@@ -93,8 +93,12 @@ internal sealed class FlowAnalysis : LoweredTreeVisitor
     // What is assigned after a value that the lowerer has stored in a local, where that is null and where it is not.
     private readonly Dictionary<VariableSymbol, (State WhenNull, State WhenPresent)> _storedOutcomes = [];
 
-    // The local that stands for the left operand of each comparison while the right one is walked, as if the lowerer had stored it.
-    private readonly Dictionary<BoundBinaryExpression, VariableSymbol> _comparedOperands = [];
+    // What is assigned after a call whose result the lowerer has stored in a local, where that is true and where it is false.
+    private readonly Dictionary<VariableSymbol, (State WhenTrue, State WhenFalse)> _storedResults = [];
+
+    // The local that stands for each operand of a comparison, or argument of a call, while the ones after it are walked, as if the
+    // lowerer had stored it.
+    private readonly Dictionary<BoundExpression, VariableSymbol> _operands = [];
 
     // The states at the jumps to each loop's exit and to its continue point.
     private readonly Dictionary<LoopTarget, List<State>> _breaks = new();
@@ -278,6 +282,8 @@ internal sealed class FlowAnalysis : LoweredTreeVisitor
             // block of a 'when' only stores its subject.
             if (statement is BoundVariableDeclaration { Initializer: { } operand } stored && (stored.Syntax == block?.Syntax || block?.Syntax is WhenExpression) && MayBeNull(operand))
                 Store(stored.Variable, operand);
+            else if (statement is BoundVariableDeclaration { Variable: var returned, Initializer: BoundCallExpression call, Syntax: CallExpression syntax } && syntax == block?.Syntax)
+                StoreResult(returned, call);
             else
                 Visit(statement);
 
@@ -539,7 +545,14 @@ internal sealed class FlowAnalysis : LoweredTreeVisitor
     }
 
     /// <inheritdoc/>
-    protected internal override void VisitCallExpression(BoundCallExpression node)
+    protected internal override void VisitCallExpression(BoundCallExpression node) => VisitCall(node);
+
+    /// <summary>
+    /// Follows <paramref name="node"/> and returns the states where it gives <c>true</c> and where it gives <c>false</c>, or
+    /// <see langword="null"/> if they do not differ. <see cref="_state"/> is the state after either. Where a .NET method says that an
+    /// argument is not null (rule 10.1.1), the arguments of a safe call in it have run.
+    /// </summary>
+    private (State WhenTrue, State WhenFalse)? VisitCall(BoundCallExpression node)
     {
         // What a member of 'self' needs is checked when the call runs, after the arguments.
         var receiver = node.Receiver is BoundCastExpression { Kind: CastKind.Known, Operand: BoundSelfExpression smartCast } ? smartCast : node.Receiver;
@@ -550,12 +563,15 @@ internal sealed class FlowAnalysis : LoweredTreeVisitor
         // call itself, which runs after every argument, reads the first kind and overwrites the
         // second (rule 4.19.2). Of a field or an element, what holds it is read in its turn.
         List<(BoundVariableExpression Local, bool IsRead)>? references = null;
+        List<(VariableSymbol Argument, State WhenNull, State WhenPresent, CallResults NotNullAfter)>? tested = null;
         for (var i = 0; i < node.Arguments.Count; i++)
         {
             if (node.ParameterOf(i) is { TakesVariable: true } parameter && node.Arguments[i] is BoundVariableExpression local)
                 (references ??= []).Add((local, parameter.IsRef));
-            else
+            else if (node.NotNullAfter(i) is var results && results == CallResults.None)
                 Visit(node.Arguments[i]);
+            else if (VisitNullable(node.Arguments[i]) is var (whenNull, whenPresent))
+                (tested ??= []).Add((StoreOperand(node.Arguments[i], whenNull, whenPresent), whenNull, whenPresent, results));
         }
 
         foreach (var (local, _) in references?.Where(static reference => reference.IsRead) ?? [])
@@ -571,6 +587,16 @@ internal sealed class FlowAnalysis : LoweredTreeVisitor
             if (!isFirstAssignment)
                 WarnIfOverridable(node);
         }
+
+        if (tested is null)
+            return null;
+
+        _state = AfterResults(CallResults.Any);
+        return (AfterResults(CallResults.True), AfterResults(CallResults.False));
+
+        State AfterResults(CallResults results)
+            => tested.Where(argument => argument.NotNullAfter == results)
+                .Aggregate(_state.Clone(), static (state, argument) => state.Where(argument.Argument, argument.WhenPresent, argument.WhenNull));
     }
 
     /// <summary>
@@ -807,6 +833,12 @@ internal sealed class FlowAnalysis : LoweredTreeVisitor
             _state.AssumeAssigned(value => value.Name == name);
         else if (syntax is Argument { Expression: MemberAccessExpression { Name: var member, Target: var target } } && IsSelf(target))
             _state.AssumeAssigned(value => value is PropertySymbol && value.Name == member);
+        else if (syntax is Argument { Expression: var argument })
+        {
+            // The call may be meant to say that it is not null (rule 10.1.1).
+            _state = VisitRejectedPresent(argument, conditionals);
+            return;
+        }
 
         if (syntax is UnaryExpression { Kind: UnaryOperatorKind.NotNull, Operand: var operand })
         {
@@ -1030,6 +1062,12 @@ internal sealed class FlowAnalysis : LoweredTreeVisitor
             } equality when ExcludesNull(equality.Left) || ExcludesNull(equality.Right):
                 return NegateUnless(kind is BoundBinaryOperatorKind.StringEqual or BoundBinaryOperatorKind.ObjectEqual, VisitEqualityWithPresent(equality));
 
+            case BoundCallExpression call:
+                return VisitCall(call) ?? (_state, _state.Clone());
+
+            case BoundVariableExpression { Variable: var variable } when _storedResults.TryGetValue(variable, out var stored):
+                return (_state.Where(variable, stored.WhenTrue, stored.WhenFalse), _state.Where(variable, stored.WhenFalse, stored.WhenTrue));
+
             case BoundTypeTestExpression { Operand: var tested } test:
                 return WhetherPresent(
                     VisitNullable(tested), mayBeFalseIfPresent: test.TestedType != TypeSymbol.Any && test.TestedType != tested.Type.NonNullable);
@@ -1073,11 +1111,21 @@ internal sealed class FlowAnalysis : LoweredTreeVisitor
             return (_state, _state.Clone());
         }
 
-        if (!_comparedOperands.TryGetValue(equality, out var left))
-            _comparedOperands.Add(equality, left = new VariableSymbol("<left>", equality.Left.Type));
-        _state = State.JoinOutcomes(left, whenNull, whenPresent);
+        var left = StoreOperand(equality.Left, whenNull, whenPresent);
         Visit(equality.Right);
         return (_state.Where(left, whenPresent, whenNull), _state);
+    }
+
+    /// <summary>
+    /// Goes on after <paramref name="operand"/>, which ends in <paramref name="whenNull"/> or <paramref name="whenPresent"/>, and
+    /// returns the local that stands for it, with which <see cref="State.Where"/> tells the two apart after the code that follows.
+    /// </summary>
+    private VariableSymbol StoreOperand(BoundExpression operand, State whenNull, State whenPresent)
+    {
+        if (!_operands.TryGetValue(operand, out var stored))
+            _operands.Add(operand, stored = new VariableSymbol("<operand>", operand.Type));
+        _state = State.JoinOutcomes(stored, whenNull, whenPresent);
+        return stored;
     }
 
     /// <summary>
@@ -1179,6 +1227,25 @@ internal sealed class FlowAnalysis : LoweredTreeVisitor
         else
         {
             _storedOutcomes.Remove(variable);
+        }
+
+        _initialized.Add(variable);
+    }
+
+    /// <summary>
+    /// Follows <paramref name="call"/>, whose result the lowerer stores in <paramref name="variable"/> because more code runs before it is
+    /// used, and remembers what is assigned for each result.
+    /// </summary>
+    private void StoreResult(VariableSymbol variable, BoundCallExpression call)
+    {
+        if (VisitCall(call) is var (whenTrue, whenFalse))
+        {
+            _state = State.JoinOutcomes(variable, whenTrue, whenFalse);
+            _storedResults[variable] = (whenTrue, whenFalse);
+        }
+        else
+        {
+            _storedResults.Remove(variable);
         }
 
         _initialized.Add(variable);

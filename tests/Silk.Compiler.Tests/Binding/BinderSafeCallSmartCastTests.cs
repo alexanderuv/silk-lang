@@ -41,6 +41,7 @@ public sealed class BinderSafeCallSmartCastTests
     [InlineData("let l = a?.F(x!!) as A; N(x)")]
     [InlineData("let l = a?.F(x!!) as A?; N(^x)")]
     [InlineData("let l = (a?.F(x!!) as? A) ?? return 0; N(x)")]
+    [InlineData("let l = (a?.F(x!!) as Any?) ?? return 0; N(x)")]
     [InlineData("s?[x!!] ?? return -1; N(x)")]
     [InlineData("a?.V = x!!; N(^x)")]
     [InlineData("a?.F(x!!)?.V += N(x); N(^x)")]
@@ -68,6 +69,7 @@ public sealed class BinderSafeCallSmartCastTests
     [InlineData("if a?.F(x!!) is A { N(x) } else { N(^x) }")]
     [InlineData("if a?.F(x!!) is A? { N(^x) } else { N(x) }")]
     [InlineData("if a?.F(x!!) !is A { return 1 }; N(x)")]
+    [InlineData("if (a?.F(x!!) as A?) != null { N(x) } else { N(^x) }")]
     [InlineData("if a?.G(x!!) == 4 { N(x) } else { N(^x) }")]
     [InlineData("if -4 != a?.G(x!!) { N(^x) } else { N(x) }")]
     [InlineData("if a?.G(x!!) == i { N(x) }")]
@@ -100,7 +102,40 @@ public sealed class BinderSafeCallSmartCastTests
     [InlineData("when a?.F(x!!) { !is A -> return 1; else -> N(x) }; N(x)")]
     [InlineData("when a?.G(x!!) { 1, i -> N(x); 2, j -> N(^x); null -> N(^x); in 3...4 -> N(x); else -> N(x) }")]
     [InlineData("when a?.Q(x!!) { true, false -> N(x); null -> N(^x) }")]
+    [InlineData("when i { a?.G(x!!) -> N(x); else -> N(^x) }")]
+    [InlineData("when j { a?.G(x!!) -> N(^x); else -> N(^x) }")]
+    [InlineData("when j { null -> 0; a?.G(x!!) -> N(x); else -> N(^x) }")]
     public void Arguments_ProveInAWhenOverTheValue(string statements) => AssertMarkedErrors(statements);
+
+    /// <summary>
+    /// A .NET method can say that its argument is not null, and so that the arguments of a safe call in it have run (rule 10.1.1).
+    /// </summary>
+    [Theory]
+    [InlineData("if !String.IsNullOrEmpty(a?.T(\"\" + x!!)) { N(x) } else { N(^x) }")]
+    [InlineData("if String.IsNullOrEmpty(a?.T(\"\" + x!!)) { return 1 }; N(x)")]
+    [InlineData("if c || String.IsNullOrEmpty(a?.T(\"\" + x!!)) { N(^x) } else { N(x) }")]
+    [InlineData("if !String.IsNullOrEmpty(a?.T(\"\" + x!!)) && N(x) > 1 { N(x) }")]
+    [InlineData("if !String.IsNullOrEmpty(a?.T(\"\" + x!!)) && c || c { N(^x) }")]
+    [InlineData("while String.IsNullOrEmpty(a?.T(\"\" + x!!)) { if c { return 1 }; N(^x) }; N(x)")]
+    [InlineData("while true { if !String.IsNullOrEmpty(a?.T(\"\" + x!!)) { break } }; N(x)")]
+    [InlineData("when { String.IsNullOrEmpty(a?.T(\"\" + x!!)) -> N(^x); else -> N(x) }")]
+    [InlineData("let l = String.IsNullOrEmpty(a?.T(\"\" + x!!)) ? N(^x) : N(x)")]
+    [InlineData("if !String.IsNullOrEmpty(a?.T(String.IsNullOrEmpty(a?.T(\"\" + x!!)) ? \"\" : \"b\")) { N(^x) }")]
+    [InlineData("System.ArgumentNullException.ThrowIfNull(a?.F(x!!)); N(x)")]
+    [InlineData("System.ArgumentNullException.ThrowIfNull(a?.F(x!!)?.P); N(x)")]
+    [InlineData("System.ArgumentNullException.ThrowIfNull(a?.F(1)?.F(x!!)); N(x)")]
+    [InlineData("System.ArgumentNullException.ThrowIfNull(s?[x!!]); N(x)")]
+    [InlineData("System.ArgumentNullException.ThrowIfNull((a?.F(x!!) ?? there.F(x!!)) as Any?); N(x)")]
+    [InlineData("System.ArgumentNullException.ThrowIfNull(a?.F(x!!) ?? a); N(^x)")]
+    [InlineData("System.ArgumentNullException.ThrowIfNull(c ? a?.F(x!!) : null); N(x)")]
+    [InlineData("System.ArgumentNullException.ThrowIfNull(a?.F(x ?? return 1)); N(x)")]
+    [InlineData("if x == null { System.ArgumentNullException.ThrowIfNull(a?.F(return 1)) }; N(x)")]
+    [InlineData("if x == null { System.ArgumentNullException.ThrowIfNull(null) }; N(^x)")]
+    [InlineData("if x == null { System.ArgumentNullException.ThrowIfNull(null as A? as Any?) }; N(^x)")]
+    [InlineData("let b = String.IsNullOrEmpty(a?.T(\"\" + x!!)); if !b { N(^x) }")]
+    [InlineData("if String.IsNullOrEmpty(a?.T(\"\" + x!!)) == false { N(^x) }")]
+    [InlineData("if c ? !String.IsNullOrEmpty(a?.T(\"\" + x!!)) : false { N(^x) }")]
+    public void Arguments_ProveWhereATestMethodRulesNullOut(string statements) => AssertMarkedErrors(statements);
 
     /// <summary>
     /// A safe call on a receiver that is never null always runs, also if it is of a type that .NET code can break.
@@ -133,6 +168,11 @@ public sealed class BinderSafeCallSmartCastTests
     [InlineData("a?.G(wrong + x!!); N(^x)", 6)]
     [InlineData("wrong?.G(x!!); N(x)", 1)]
     [InlineData("wrong?.G(x!!) ?? return 0; N(x)", 1)]
+    [InlineData("if !String.IsNullOrEmpty(a?.T(wrong + x!!)) { N(x) }", 31)]
+    [InlineData("if wrong && !String.IsNullOrEmpty(a?.T(\"\" + x!!)) { N(x) }", 4)]
+    [InlineData("System.ArgumentNullException.ThrowIfNull(a?.F(wrong + x!!)); N(x)", 47)]
+    [InlineData("wrong.Test(a?.F(x!!)); N(x)", 1)]
+    [InlineData("N(a?.G(wrong + x!!) ?? 1); N(^x)", 8)]
     public void SafeCallWithAnError_ProvesTheSame(string statements, int column)
         => AssertMarkedErrors(statements, $"SILK2001 5:{column}: The name 'wrong' does not exist in the current context");
 
@@ -169,5 +209,20 @@ public sealed class BinderSafeCallSmartCastTests
         AssertErrorsBesideWarnings(
             $"{Declarations}\n{text}{end}\nreturn 0 }}\nfunc Main() {{ }}",
             $"SILK2351 5:{text.Length - 5}: Cannot use 'Length' on a value of type 'String?' because it may be null; use '?.', '!!' or check for null first");
+    }
+
+    /// <summary>
+    /// The error of a <c>var</c> names a test in the arguments that would have counted, unless a later argument assigns the variable.
+    /// </summary>
+    [Theory]
+    [InlineData("\"\"", true)]
+    [InlineData("if c { w = null; \"\" } else { \"\" }", false)]
+    public void TestOfAVarInATestMethod_IsNamedUnlessItIsAssignedAfterIt(string second, bool isNamed)
+    {
+        var text = $"var w = s; System.ArgumentNullException.ThrowIfNull(s?.IndexOf(w!!), {second}); w.Length";
+        var note = isNamed ? $"\n5:{text.IndexOf("w!!", StringComparison.Ordinal) + 1}: 'w' is not smart-cast because 'w' is declared with 'var'; copy it into a 'let' local and check the copy" : "";
+        AssertErrorsBesideWarnings(
+            $"{Declarations}\n{text}\nreturn 0 }}\nfunc Main() {{ }}",
+            $"SILK2351 5:{text.Length - 5}: Cannot use 'Length' on a value of type 'String?' because it may be null; use '?.', '!!' or check for null first{note}");
     }
 }

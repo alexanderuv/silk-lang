@@ -330,27 +330,67 @@ internal sealed partial class Binder
     {
         // A trial may have found another function.
         _conditionOutcomes.Remove(syntax);
-        if (!_testedArguments.Remove(syntax, out var arguments))
+        if (!_testedArguments.Remove(syntax, out var arguments) || !ProvesArguments(syntax, context))
             return end;
 
-        // While an overload is chosen, it is not known which type has the '.Create' of an argument '.Create(s)', nor what that proves.
-        // If it proved something afterwards, an error that only the choice found would not be reported (#791).
-        if (syntax is CallExpression { Callee: ImplicitMemberExpression } && context.IsInArgument)
-            return end;
-
-        var always = AfterResults(end.SmartCasts, CallResults.Any);
+        var always = AfterResults(end, CallResults.Any);
 
         // The result of a safe call is no condition, because it may be null.
         if (PartsOfSafeCall(syntax) is null)
-            _conditionOutcomes[syntax] = new(AfterResults(always, CallResults.True), AfterResults(always, CallResults.False));
-        return end with { SmartCasts = always };
+            _conditionOutcomes[syntax] = new(AfterResults(always, CallResults.True).SmartCasts, AfterResults(always, CallResults.False).SmartCasts);
+        return always;
 
-        SmartCasts AfterResults(SmartCasts before, CallResults results)
+        PathEnd AfterResults(PathEnd before, CallResults results)
             => arguments.Where(argument => argument.NotNullAfter == results).Aggregate(before, (known, argument) =>
-                FindTested(syntax, argument.Syntax, argument.Value, context with { SmartCasts = known }) is { } tested
-                    ? Proved(tested, argument.Value.Type.NonNullable, isTested: false)
-                    : known);
+            {
+                known = AfterPresent(syntax, argument.Syntax, known, context);
+                return FindTested(syntax, argument.Syntax, argument.Value, context with { SmartCasts = known.SmartCasts }) is { } tested
+                    ? known with { SmartCasts = Proved(tested, argument.Value.Type.NonNullable, isTested: false) }
+                    : known;
+            });
     }
+
+    /// <summary>
+    /// Gets how <paramref name="syntax"/>, a call or a condition of a <c>when</c> bound in <paramref name="context"/>, ends where
+    /// <paramref name="operand"/>, an argument of the call or the value of the condition, was not null, so that the arguments of a safe
+    /// call in it have run (rule 6.7.1). Whatever the operand is, it ends in <paramref name="end"/>.
+    /// </summary>
+    private PathEnd AfterPresent(SyntaxNode syntax, Expression operand, PathEnd end, BindingContext context)
+    {
+        var ends = EndsOf(operand, context);
+        if (!ends.Differ)
+            return end;
+
+        // Later arguments of a call may have changed what it tests.
+        var present = WithoutTestsOfChangedIn(syntax, ends.WhenPresent.SmartCasts, onlyUnbound: false);
+        return new(Both(end.SmartCasts, present, ends.End.SmartCasts), Last(end.Kind, ends.WhenPresent.Kind));
+    }
+
+    /// <summary>
+    /// Gets whether <paramref name="call"/> in <paramref name="context"/> proves what its function says about the arguments. While an
+    /// overload is chosen, it is not known which type has the <c>.Create</c> of an argument <c>.Create(s)</c>, nor what that proves.
+    /// If it proved something afterwards, an error that only the choice found would not be reported (#791).
+    /// </summary>
+    private static bool ProvesArguments(SyntaxNode call, BindingContext context)
+        => !(call is CallExpression { Callee: ImplicitMemberExpression } && context.IsInArgument);
+
+    /// <summary>
+    /// Gets the <see cref="BoundCallExpression.ProvedParameters"/> of <paramref name="call"/>, whose arguments have just been bound in
+    /// <paramref name="context"/>, for the flow analysis.
+    /// </summary>
+    private Dictionary<int, CallResults>? FindProvedParameters(SyntaxNode call, BindingContext context)
+        => ProvesArguments(call, context) && _testedArguments.TryGetValue(call, out var arguments)
+            ? arguments.ToDictionary(static argument => argument.Parameter, static argument => argument.NotNullAfter) : null;
+
+    /// <summary>
+    /// Gets whether <paramref name="value"/> is <c>null</c>, cast or not. That a method says that it is not null tells nothing about other code.
+    /// </summary>
+    private static bool IsNullLiteral(Expression value) => WithoutParentheses(value) switch
+    {
+        LiteralExpression { Kind: LiteralKind.Null } => true,
+        AsExpression { Expression: var cast } => IsNullLiteral(cast),
+        _ => false,
+    };
 
     /// <summary>
     /// Finds what is known at <paramref name="context"/> about <paramref name="value"/>, which <paramref name="tested"/> is bound
@@ -696,8 +736,9 @@ internal sealed partial class Binder
     /// </summary>
     /// <param name="Syntax">The argument, without its <c>&amp;</c>.</param>
     /// <param name="Value">The value or variable, before it is converted to the type of the parameter.</param>
+    /// <param name="Parameter">The index of the parameter that it fills.</param>
     /// <param name="NotNullAfter">The <see cref="ParameterSymbol.NotNullAfter"/> of the parameter.</param>
-    private readonly record struct TestedArgument(Expression Syntax, BoundExpression Value, CallResults NotNullAfter);
+    private readonly record struct TestedArgument(Expression Syntax, BoundExpression Value, int Parameter, CallResults NotNullAfter);
 
     /// <summary>
     /// What is proved after a condition.

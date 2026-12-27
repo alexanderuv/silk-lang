@@ -246,9 +246,14 @@ internal sealed partial class Binder
 
         // An assertion proves the same whatever it is, and what a condition proves depends on its result.
         var isAssertion = syntax is UnaryExpression { Kind: UnaryOperatorKind.NotNull } or AsExpression;
-        var ends = isAssertion && _conditionOutcomes.TryGetValue(syntax, out var proved) ? ValueEnds.Same(new(proved.WhenTrue, EndOfParts(syntax, context).Kind))
-            : EndsOfSafeCall(syntax, context) ?? EndsOfSafeCast(syntax, context)
-                ?? ValueEnds.Same(type == TypeSymbol.Error && syntax is BinaryExpression binary ? EndOfRejected(binary, context) : EndOfParts(syntax, context));
+        var ends = EndsOfSafeCall(syntax, context) ?? EndsOfSafeCast(syntax, context)
+            ?? ValueEnds.Same(type == TypeSymbol.Error && syntax is BinaryExpression binary ? EndOfRejected(binary, context) : EndOfParts(syntax, context));
+        if (isAssertion && _conditionOutcomes.TryGetValue(syntax, out var proved))
+        {
+            var before = ends.End.SmartCasts;
+            ends = ends.Select(end => end with { SmartCasts = Both(end.SmartCasts, proved.WhenTrue, before) });
+        }
+
         if (syntax is CallExpression)
         {
             if (PartsOfSafeCall(syntax) is null)
@@ -261,6 +266,8 @@ internal sealed partial class Binder
         {
             var names = NamesTestedIn(syntax, onlyAssertions: syntax is not TryExpression, context).ToList();
             ends = ends.Select(end => end with { SmartCasts = WithoutTestsOfChangedIn(syntax, end.SmartCasts.WithUnknown(names)) });
+            if (syntax is CallExpression failed && MayMeanDotNetCall(failed, context))
+                ends = ends.Select(end => end with { SmartCasts = WithUnknownProofs(failed.Arguments, end.SmartCasts, context) });
 
             // It may call a function that never returns. The code in a 'try' is not bound yet. In a trial, a member of the expected
             // type is an error only because that type is not known.
@@ -549,6 +556,14 @@ internal sealed partial class Binder
             MemberAccessExpression member => member.Name,
             _ => null,
         }).OfType<string>();
+
+    /// <summary>
+    /// Returns <paramref name="smartCasts"/>, what is proved after a call in <paramref name="context"/> with an error, which may be meant
+    /// to prove that <paramref name="arguments"/> are not null: what only holds then may hold too.
+    /// </summary>
+    private SmartCasts WithUnknownProofs(SeparatedList<Argument> arguments, SmartCasts smartCasts, BindingContext context)
+        => arguments.Select(argument => EndsOf(argument.Expression, context)).Where(static ends => ends.Differ)
+            .Aggregate(smartCasts, static (known, ends) => Both(known, Uncertain(ends.WhenPresent.SmartCasts, ends.End.SmartCasts), ends.End.SmartCasts));
 
     /// <summary>
     /// How code ends.

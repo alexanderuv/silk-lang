@@ -196,6 +196,62 @@ public sealed class TestMethodTests
         Print(v.Length)
         """, "4\n");
 
+    /// <summary>
+    /// Where a call says that an argument is not null, the arguments of a safe call in it have run (rule 6.7.1).
+    /// </summary>
+    [Fact]
+    public Task ArgumentsOfASafeCall_HaveRunWhereItsValueIsPresent() => AssertRunsAsync("""
+        class A(let V: Int) {
+            func S(n: Int): String? = n > V ? "s$n" : null
+            func T(b: Bool): String? = b ? "t" : null
+        }
+        class Place(var At: Corner = Corner()) { }
+        class Named : Check {
+            init(a: A?, x: Int?) : super(a?.S(x!!)) { Print("named ${x + 1}") }
+        }
+        func Assigned(a: A?, text: String): Int {
+            let x: Int
+            if !String.IsNullOrEmpty(a?.T(Int.TryParse(text, &x))) { return x }
+            return -1
+        }
+        func Narrowed(a: A?, x: Int?): Int = Check.IsPresent(a?.S(x!!)) ? x + 1 : -1
+        func Reordered(a: A?, x: Int?, y: Int?): Int {
+            let n: Int
+            if Check.Three(third: null, second: a?.S(x!!), first: a?.T(Int.TryParse("7", &n))) { return x * 10 + n }
+            return n
+        }
+        func Both(a: A?, x: Int?, y: Int?): String {
+            if Check.IsPresent(a?.S(x!!)) && !Check.IsMissing(a?.S(y!!)) { return "${x + y}" }
+            return "-"
+        }
+        func Number(s: String?, i: Int?): Int {
+            while Check.IsMissing(s?[i!!]) { return -1 }
+            return i + 1
+        }
+        func InAProperty(p: Place, a: A?): Int {
+            let n: Int
+            if !Check.Add(&p.At.X, a?.T(Int.TryParse("6", &n))) || p.At.X > 1 { return p.At.X * -1 }
+            return n + p.At.X
+        }
+        func Entries(a: A?, x: Int?): Int = when {
+            Check.IsMissing(a?.S(x!!)) -> 0
+            else -> x
+        }
+        func Created(a: A?, x: Int?): Int { let c: Check = .Create(a?.S(x!!)); return x }
+        func Main() {
+            let a = A(2)
+            Print("${Assigned(a, "5")} ${Assigned(a, "z")} ${Assigned(null, "5")}")
+            Print("${Narrowed(a, 3)} ${Narrowed(a, 1)} ${Narrowed(null, null)}")
+            Print("${Reordered(a, 3, 4)} ${Reordered(a, 1, 4)}")
+            Print("${Both(a, 3, 4)} ${Both(a, 3, 1)} ${Both(null, null, null)}")
+            Print("${Number("abc", 1)} ${Number(null, null)}")
+            let p = Place()
+            Print("${InAProperty(p, a)} ${InAProperty(p, null)} ${InAProperty(p, a)}")
+            Print("${Entries(a, 3)} ${Entries(null, null)} ${Created(a, 4)}")
+            let named = Named(a, 5)
+        }
+        """, "5 -1 -1\n4 -1 -1\n37 7\n7 - -\n2 -1\n7 -1 -2\n3 0 4\nnamed 6\n", WithLibrary);
+
     private static string MayBeNull(string member, int column, string type = "String?")
         => $"SILK2351 2:{column}: Cannot use '{member}' on a value of type '{type}' because it may be null; use '?.', '!!' or check for null first";
 
@@ -222,6 +278,41 @@ public sealed class TestMethodTests
             WithLibrary,
             $"func F(s: String?, check: Check?) {{\n{statements}\n}}\nclass Own() : Check(\"\") {{ override func Accepts(text: String?): Bool = true }}\nfunc Main() {{ }}",
             MayBeNull("Length", column));
+
+    /// <summary>
+    /// What a call does not say about the value of a safe call is not known of its arguments either.
+    /// </summary>
+    [Theory]
+    [InlineData("if check?.Accepts(a?.S(s!!)) ?? false { s.Length }", 43)]
+    [InlineData("if check?.Accepts(a?.S(s!!)) == true { s.Length }", 42)]
+    [InlineData("if Check.IsPresent(Check.Same(a?.S(s!!))) { s.Length }", 47)]
+    [InlineData("if Check.Count(a?.S(s!!)) > 0 { s.Length }", 35)]
+    [InlineData("if Own().Accepts(a?.S(s!!)) { s.Length }", 33)]
+    [InlineData("if Check.Three(first: \"\", third: a?.S(s!!), second: \"\") { s.Length }", 61)]
+    [InlineData("Check.Three(a?.S(s!!), (s.Length > 1 ? \"\" : null), null)", 27)]
+    [InlineData("One(.Create(a?.S(s!!)), 1); s.Length", 31)]
+    [InlineData("if Check.IsPresent(a?.S(s!!)) || Check.IsPresent(a) { s.Length }", 57)]
+    public void ArgumentsOfASafeCall_MayNotHaveRun(string statements, int column)
+        => AssertDiagnostics(
+            WithLibrary,
+            $"func F(s: String?, a: A?, check: Check?) {{\n{statements}\n}}\nclass Own() : Check(\"\") {{ override func Accepts(text: String?): Bool = true }}\nclass A {{ func S(s: String): String? = s }}\nfunc One(c: Check, n: Int) {{ }}\nfunc Main() {{ }}",
+            MayBeNull("Length", column));
+
+    [Theory]
+    [InlineData("if check?.Accepts(a?.S(Int.TryParse(\"3\", &n))) ?? false { Print(n) }", 65)]
+    [InlineData("if check?.Accepts(a?.S(Int.TryParse(\"3\", &n))) == true { Print(n) }", 64)]
+    [InlineData("Check.Three(a?.S(Int.TryParse(\"3\", &n)), (n > 1 ? \"\" : null), null)", 43)]
+    [InlineData("One(.Create(a?.S(Int.TryParse(\"3\", &n))), 1); Print(n)", 53)]
+    // What is said about 'null' does not count, however the call passes it.
+    [InlineData("if Check.IsNumber(null) { Print(n) }", 33)]
+    [InlineData("if Check.Three(second: null as String?, first: \"\", third: \"\") { Print(n) }", 71)]
+    [InlineData("if Check.Add(&p.At.X, null as String?) { Print(n) }", 48)]
+    [InlineData("if Check.Add(&p.At.X, a?.S(Int.TryParse(\"3\", &n))) { Print(n) }; Print(n)", 72)]
+    public void LocalThatTheArgumentsOfASafeCallAssign_MayBeUnassigned(string statements, int column)
+        => AssertDiagnostics(
+            WithLibrary,
+            $"func F(a: A?, check: Check?, p: Place) {{ let n: Int\n{statements}\n}}\nclass Place(var At: Corner = Corner()) {{ }}\nclass A {{ func S(b: Bool): String? = null }}\nfunc One(c: Check, n: Int) {{ }}\nfunc Main() {{ }}",
+            $"SILK2030 2:{column}: Variable 'n' must be assigned before it is used");
 
     /// <summary>
     /// The type that has a <c>.Create</c> is not known while an overload is chosen, and so not what it proves (#791). The error is
@@ -284,6 +375,7 @@ public sealed class TestMethodTests
     [InlineData("}\nclass Own(let S: String?) : Check(\"\") { func G() { if Accepts(S, 1) { Print(S.Length) } }", "SILK2006 3:66: Too many arguments for 'Check.Accepts': it takes 1")]
     [InlineData("}\nclass Own(let S: String?) : Check(\"\") { func G() { if Acepts(S) { Print(S.Length) } }", "SILK2002 3:55: The function 'Acepts' does not exist")]
     [InlineData("}\nclass Own : Check { init(s: String?) : super(s, 1) { Print(s.Length) }", "SILK2006 3:49: Too many arguments for 'Check': it takes 1")]
+    [InlineData("}\nclass Own : Check { init(p: Person, i: Int?) : super(p.Friend?.Same(\"${i!!}\"), 1) { Print(i + 1) }", "SILK2006 3:80: Too many arguments for 'Check': it takes 1")]
     [InlineData("let c: Check = .Create(s, 1); Print(s.Length)", "SILK2006 2:27: Too many arguments for 'Check.Create': it takes 1")]
     [InlineData("let c: Check = .Creat(s); Print(s.Length)", "SILK2065 2:17: The type 'Check' has no member named 'Creat'")]
     // So do the members of each interface and of each type that is proved for a value.

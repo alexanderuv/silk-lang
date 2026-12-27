@@ -89,6 +89,12 @@ internal sealed class BoundCallExpression(
     public MethodSymbol? HiddenOverride { get; init; }
 
     /// <summary>
+    /// Gets, by the index of its parameter, after which results of the call each argument is not null that a .NET method says so
+    /// about (rule 10.1.1), or <see langword="null"/> if there is none.
+    /// </summary>
+    public IReadOnlyDictionary<int, CallResults>? ProvedParameters { get; init; }
+
+    /// <summary>
     /// Gets how <see cref="Receiver"/> is passed.
     /// </summary>
     public ReceiverPassing ReceiverPassing { get; } = PassingOf(receiver, function);
@@ -130,12 +136,18 @@ internal sealed class BoundCallExpression(
             Property = Property,
             InheritedDefaults = InheritedDefaults,
             HiddenOverride = HiddenOverride,
+            ProvedParameters = ProvedParameters,
         };
 
     /// <summary>
     /// Gets the parameter that the argument at <paramref name="index"/> fills.
     /// </summary>
     public ParameterSymbol ParameterOf(int index) => Function.Parameters[ParameterForArgument?[index] ?? index];
+
+    /// <summary>
+    /// Gets the results of the call after which the argument at <paramref name="index"/> is known not to be null.
+    /// </summary>
+    public CallResults NotNullAfter(int index) => ProvedParameters?.GetValueOrDefault(ParameterForArgument?[index] ?? index) ?? CallResults.None;
 
     /// <summary>
     /// Gets whether each argument fills a later parameter than the argument before it,
