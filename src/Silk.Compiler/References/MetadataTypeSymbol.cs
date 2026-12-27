@@ -814,7 +814,8 @@ internal sealed class MetadataTypeSymbol : NamedTypeSymbol
             if ((isListed || lists) && declaring.Methods.FirstOrDefault(own => own is { IsVirtual: true, IsLeftOut: false } && own.HasSignatureOf(method, LookupLevels.TypeArgumentsOf(declaring))) is { } match)
             {
                 var running = classes.SelectMany(static type => type.Methods).First(own => own == match || Overrides(own, match));
-                return isNeverNull && running.MayReturnNullFor(method) || running.AnnotatedValueType.DiffersInElements(method.AnnotatedValueType);
+                var valueType = running.AnnotatedValueType.WithNullsOf(AnnotatedTypeArgumentsOf(running.DeclaringType));
+                return isNeverNull && running.MayReturnNullFor(method, valueType) || valueType.DiffersInElements(method.AnnotatedValueType);
             }
 
             isListed |= lists && !(declaring.Assembly.IsSilk && classes.Skip(i + 1).Any(type => !type.Assembly.IsSilk && type.Implements(method)));
@@ -829,6 +830,33 @@ internal sealed class MetadataTypeSymbol : NamedTypeSymbol
         // 'IsCheckedOutsideSilk', one that lists it again counts.
         static bool IsImplementedIn(MetadataTypeSymbol declaring, MetadataTypeSymbol @interface)
             => declaring.Lists(@interface) || declaring.Kind != MetadataTypeKind.AbstractClass && declaring.Supertypes.Types.Contains(@interface);
+    }
+
+    /// <summary>
+    /// Gets the type arguments that <paramref name="baseClass"/>, a class that this one extends, has here, with what the classes
+    /// that name them say about null. There are none if it is not generic, or this class itself.
+    /// </summary>
+    private ImmutableArray<AnnotatedType> AnnotatedTypeArgumentsOf(MetadataTypeSymbol baseClass)
+    {
+        ImmutableArray<AnnotatedType> arguments = [];
+        foreach (var type in LookupLevels.Types.SelectMany(static level => level).TakeWhile(type => type != baseClass))
+            arguments = [.. type.BaseTypeArguments.Select(argument => argument.WithNullsOf(arguments))];
+        return arguments;
+    }
+
+    // Those that this class itself names for its base class, which can have the type parameters of this one.
+    private ImmutableArray<AnnotatedType> BaseTypeArguments
+    {
+        get
+        {
+            if (field.IsDefault)
+            {
+                field = Assembly.Read(reader => NullableAnnotations.OfBaseTypeArguments(
+                    reader, reader.GetTypeDefinition(_handle), new SignatureTypeProvider(_references, Assembly), NullableContext));
+            }
+
+            return field;
+        }
     }
 
     /// <summary>

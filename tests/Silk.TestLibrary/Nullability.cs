@@ -237,6 +237,9 @@ public static class Annotated
     /// <summary>Only types that are not null.</summary>
     public static List<string[]> NoneMayBeNull() => [];
 
+    /// <summary>Pointers to value types, and to functions with types of their own.</summary>
+    public static unsafe Dictionary<int*[], Dictionary<delegate*<string, string?, int, object>[], string?>> Pointers() => [];
+
     /// <summary>A type parameter.</summary>
     public static T? Any<T>(T? value) => value;
 }
