@@ -25,29 +25,7 @@ internal sealed class BranchHoister : BoundTreeRewriter
     /// <summary>
     /// Returns <paramref name="program"/>, which has no errors, with every body, initializer and parameter default rewritten.
     /// </summary>
-    public static LoweredProgram Rewrite(LoweredProgram program)
-    {
-        var hoister = new BranchHoister();
-        var functions = new List<BoundFunction>(program.Functions.Count);
-        BoundFunction? main = null;
-        foreach (var function in program.Functions)
-        {
-            var rewritten = new BoundFunction(
-                function.Symbol, function.Parameters, function.Body is { } body ? hoister.RewriteBlock(body) : null, hoister.RewriteDefaults(function), function.DefaultConstants);
-            functions.Add(rewritten);
-            if (function == program.MainFunction)
-                main = rewritten;
-        }
-
-        return new LoweredProgram(
-            [.. program.Types.Select(type => type.Rewrite(hoister.RewriteBlock, hoister.RewriteDefaults))],
-            program.Properties with { Initializers = hoister.RewriteBlock(program.Properties.Initializers) },
-            functions,
-            main,
-            program.Namespace);
-    }
-
-    private IReadOnlyList<BoundExpression?> RewriteDefaults(BoundCallable callable) => [.. callable.Defaults.Select(RewriteOptional)];
+    public static LoweredProgram Rewrite(LoweredProgram program) => program.RewriteWith(new BranchHoister());
 
     /// <summary>
     /// Stores a value that branches in a local if the field is one of a struct.

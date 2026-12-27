@@ -218,4 +218,29 @@ public sealed class SmartCastIdentityTests
                 if c is Hidden? { c?.Inc(); Print(c!!.Inc()) }
             }
             """, "4\n");
+
+    /// <summary>
+    /// What is assigned only where a value is there, or only where it is null, is still followed (rule 6.7.1), and the object is kept.
+    /// </summary>
+    [Fact]
+    public Task Assignment_IsFollowedByWhetherTheObjectIsNull()
+        => AssertRunsAsync("""
+            interface Counted { func Get(): Int }
+            struct Counter(var N: Int) : Counted { override func Get(): Int = N; func Plus(x: Int): Int = N + x }
+            func Same(a: Any?, b: Any?): Bool = System.Object.ReferenceEquals(a, b)
+            func Present(c: Any, b: Bool): Int { if c !is Int { return 0 }; let x: Int; let n = (if b { x = 3; c } else { null }) ?? return -1; return n + x }
+            func PresentOrNull(n: Any?, b: Bool): Int { if n !is Int? { return 0 }; let x: Int; let v = (if b { x = 3; n } else { null }) ?? return -1; return v + x }
+            func PresentObject(c: Any, b: Bool): Bool { if c !is Counter { return false }; let x: Int; let v: Any = (if b { x = 3; c } else { null }) ?? return false; return Same(v, c) && x == 3 }
+            func Absent(c: Any, s: String, b: Bool): Int { if c !is Int { return 0 }; let x: Int; return (b && Int.TryParse(s, &x) ? null : c) ?? x }
+            func AbsentObject(c: Any, b: Bool): Any { if c !is Counter { return 0 }; let x: Int; let v: Any = (b && Int.TryParse("3", &x) ? null : c) ?? Counter(x); return v }
+            func Called(c: Any, b: Bool): Int? { if c !is Counter { return null }; let x: Int; return (b && Int.TryParse("5", &x) ? c : null)?.Plus(x) }
+            func Asserted(c: Any, b: Bool): Int { if c !is Int { return 0 }; let x: Int; let v: Any = (if b { x = 3; c } else { null })!!; return Same(v, c) ? x : 0 }
+            func Main() {
+                let c: Any = Counter(1)
+                Print("${Present(4, true)} ${Present(4, false)} ${PresentOrNull(4, true)} ${PresentOrNull(null, true)}")
+                Print("${PresentObject(c, true)} ${PresentObject(c, false)}")
+                Print("${Absent(1, "5", true)} ${Absent(1, "a", true)} ${AbsentObject(c, true)} ${Same(AbsentObject(c, false), c)}")
+                Print("${Called(c, true)} ${Called(c, false)} ${Asserted(1, true)}")
+            }
+            """, "7 -1 7 -1\ntrue false\n5 1 Counter(N=3) true\n6 null 3\n");
 }

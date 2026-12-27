@@ -54,8 +54,8 @@ internal sealed class TextConversion(CoreTypes core)
             return new BoundBlockExpression(syntax, [new BoundExpressionStatement(syntax, value)], Literal("null", syntax));
 
         // The method that gives the text of a smart-cast value runs on the object, as it does without the test.
-        if (MayChangeForText(value.Type.NonNullable) && SmartCastObject.Find(value, TypeSymbol.Any) is { } @object)
-            return TextOfObject(@object, syntax);
+        if (MayChangeForText(value.Type.NonNullable) && SmartCastObjects.Find(value, TypeSymbol.Any) is not null)
+            return TextOfObject(new BoundConversionExpression(value, TypeSymbol.Any, syntax), syntax);
 
         if (value.Type is NullableTypeSymbol { IsValueType: true, UnderlyingType: var underlying })
             return TextOfNullable(value, underlying, syntax);

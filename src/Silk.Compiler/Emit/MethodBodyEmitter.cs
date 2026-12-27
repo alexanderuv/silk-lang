@@ -3,7 +3,6 @@ using System.Diagnostics;
 using System.Reflection.Metadata;
 using System.Reflection.Metadata.Ecma335;
 using Silk.Compiler.Binding;
-using Silk.Compiler.Lowering;
 using Silk.Compiler.References;
 using Silk.Compiler.Symbols;
 
@@ -576,17 +575,9 @@ internal sealed partial class MethodBodyEmitter : LoweredTreeVisitor
     /// <inheritdoc/>
     protected internal override void VisitIncrementExpression(BoundIncrementExpression node) => EmitIncrement(node, valueUsed: true);
 
-    /// <summary>
-    /// Emits a conversion. One of a smart-cast value to a reference type gives the object that the value is in, not a copy of it.
-    /// </summary>
+    /// <inheritdoc/>
     protected internal override void VisitConversionExpression(BoundConversionExpression node)
     {
-        if (!node.Type.IsValueType && SmartCastObject.Find(node.Operand, node.Type) is { } @object)
-        {
-            Visit(@object);
-            return;
-        }
-
         Visit(node.Operand);
         if (node.Type is NullableTypeSymbol { IsValueType: true } nullable)
             _il.NewObject(_context.References.GetNullableConstructor(nullable));

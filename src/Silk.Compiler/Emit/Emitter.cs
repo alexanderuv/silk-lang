@@ -28,7 +28,7 @@ internal sealed class Emitter(LoweredProgram program, string moduleName, CoreTyp
     /// </summary>
     private const string MetadataVersion = "1";
 
-    private readonly LoweredProgram _program = BranchHoister.Rewrite(program);
+    private readonly LoweredProgram _program = BranchHoister.Rewrite(SmartCastObjects.Rewrite(program));
     private readonly string _moduleName = moduleName;
     private readonly CoreTypes _core = core;
 

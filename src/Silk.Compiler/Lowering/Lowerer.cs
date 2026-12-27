@@ -401,7 +401,7 @@ internal sealed class Lowerer : BoundTreeRewriter
         {
             // An empty block is only its value, which is then spliced or dropped like any part. One around a smart-cast value makes it a copy.
             var value = part;
-            while (value is BoundBlockExpression { Statements: [], Value: { } inner } && (value.Syntax is not AsExpression || SmartCastObject.Find(inner, TypeSymbol.Any) is null))
+            while (value is BoundBlockExpression { Statements: [], Value: { } inner } && (value.Syntax is not AsExpression || SmartCastObjects.Find(inner, TypeSymbol.Any) is null))
                 value = inner;
 
             switch (value)
@@ -542,15 +542,11 @@ internal sealed class Lowerer : BoundTreeRewriter
 
     /// <summary>
     /// Stores the operand of <c>a!!</c> in a local if it is of a nullable value type, whose address is needed, and is not in a
-    /// variable that only this code uses: <c>{ let value = a; value!! }</c>. If the operand is a smart-cast object, that is tested
-    /// instead, and the value is then taken out of it.
+    /// variable that only this code uses: <c>{ let value = a; value!! }</c>.
     /// </summary>
     protected internal override BoundNode VisitNotNullExpression(BoundNotNullExpression node)
     {
         var check = (BoundNotNullExpression)base.VisitNotNullExpression(node);
-        if (SmartCastObject.Find(check.Operand, TypeSymbol.Any) is { } @object)
-            return new BoundCastExpression(check.Syntax, new BoundNotNullExpression(check.Syntax, @object), check.Type);
-
         return InVariable(check, check.Operand, static (syntax, value) => new BoundNotNullExpression(syntax, value));
     }
 
@@ -573,15 +569,21 @@ internal sealed class Lowerer : BoundTreeRewriter
             return node;
 
         var syntax = node.Syntax!;
-        var value = new VariableSymbol("<value>", operand.Type);
+        var value = new VariableSymbol("<value>", operand.Type) { Object = ObjectOf(operand) };
         return new BoundBlockExpression(syntax, [new BoundVariableDeclaration(syntax, value, operand)], create(syntax, new BoundVariableExpression(syntax, value)));
     }
 
     /// <summary>
+    /// Creates the <see cref="VariableSymbol.Object"/> of a local that holds <paramref name="value"/>, or returns
+    /// <see langword="null"/> if that is not a smart-cast value taken out of an object.
+    /// </summary>
+    private static VariableSymbol? ObjectOf(BoundExpression value)
+        => SmartCastObjects.Find(value, TypeSymbol.Any) is null ? null : new VariableSymbol("<object>", TypeSymbol.Any);
+
+    /// <summary>
     /// Makes a choice by whether <paramref name="receiver"/>, which is evaluated once, is null. Of a reference type, it is
     /// <c>{ let present = receiver; if present is Any { then } else { otherwise } }</c>, and of a value type
-    /// <c>{ let value = receiver; if value is T { let present = value as T; then } else { otherwise } }</c>. If the receiver is a
-    /// smart-cast object, <c>value</c> is that object.
+    /// <c>{ let value = receiver; if value is T { let present = value as T; then } else { otherwise } }</c>.
     /// </summary>
     /// <param name="syntax">The syntax that needs the choice.</param>
     /// <param name="receiver">The value, of a nullable type unless it is the receiver of a safe call that is not needed.</param>
@@ -594,12 +596,10 @@ internal sealed class Lowerer : BoundTreeRewriter
         if (!present.Type.IsValueType)
             return Choose(present, receiver.Type is NullableTypeSymbol ? new BoundConversionExpression(receiver, present.Type, syntax) : receiver, then);
 
-        // The object is kept for a conversion of the value to a reference type.
-        var @object = SmartCastObject.Find(receiver, TypeSymbol.Any);
-        var value = new VariableSymbol("<value>", (@object ?? receiver).Type);
-        present.Object = @object is null ? null : value;
+        var value = new VariableSymbol("<value>", receiver.Type) { Object = ObjectOf(receiver) };
+        present.Object = value.Object;
         var read = new BoundCastExpression(syntax, new BoundVariableExpression(syntax, value), present.Type);
-        return Choose(value, @object ?? receiver, new BoundBlockExpression(syntax, [new BoundVariableDeclaration(syntax, present, read)], then));
+        return Choose(value, receiver, new BoundBlockExpression(syntax, [new BoundVariableDeclaration(syntax, present, read)], then));
 
         BoundBlockExpression Choose(VariableSymbol tested, BoundExpression initializer, BoundExpression whenPresent)
             => new(

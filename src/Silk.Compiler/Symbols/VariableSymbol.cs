@@ -56,8 +56,9 @@ internal sealed class VariableSymbol(
     public bool IsCopyOfNullable { get; init; }
 
     /// <summary>
-    /// Gets or sets the local with the object that the value of this one, for which <see cref="IsCopyOfNullable"/> is
-    /// <see langword="true"/>, was taken out of, or <see langword="null"/> if it comes from none. The lowerer sets it.
+    /// Gets or sets the local for the object that the value of this one, which the lowerer declares or which
+    /// <see cref="IsCopyOfNullable"/>, was taken out of, or <see langword="null"/> if it comes from none. The lowerer sets it, and
+    /// <see cref="Lowering.SmartCastObjects"/> declares the local if it is needed.
     /// </summary>
     public VariableSymbol? Object { get; set; }
 }

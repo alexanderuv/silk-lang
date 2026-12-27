@@ -635,7 +635,7 @@ For nullable types, `x is T?` tests for null before `isinst`. `x as T?` is the s
 
 A smart cast (spec section 7.3) is made at each read of the variable or property, which keeps its declared type. The type is known, so nothing is tested again: the read is followed by `castclass` for a more derived reference type and by `unbox.any` for a value type in an object, and by nothing where only null is ruled out. From a `Nullable<T>`, the value is read with `GetValueOrDefault`, without a box. That of a property is stored in a local first, so the property is read once.
 
-A conversion of a smart-cast value to a reference type gives the object itself, because `unbox.any` followed by `box` would make another one, and lose what is changed through it (spec rule 7.12.2). The read is then followed by `castclass` if the type is not the declared one or `Any`. In a conditional or a block, each value it ends in is converted in this way. `??`, `?.` and `!!` test the object for null before they take the value out of it.
+A conversion of a smart-cast value to a reference type gives the object itself, because `unbox.any` followed by `box` would make another one, and lose what is changed through it (spec rule 7.12.2). The read is then followed by `castclass` if the type is not the declared one or `Any`. In a conditional or a block, each value it ends in is converted in this way. Where the value comes from a `??`, `?.` or `!!` that needs it in a local, the object is kept in a local of its own.
 
 ### 10.14 `try` Inside an Expression
 
