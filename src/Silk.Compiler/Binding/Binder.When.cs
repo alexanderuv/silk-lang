@@ -49,7 +49,7 @@ internal sealed partial class Binder
             subjectValue = BindExpression(syntax.Subject, context);
             subjectEnd = EndOf(syntax.Subject, context).Kind;
             context = After(syntax.Subject, context);
-            subjectVariable = new VariableSymbol("<subject>", CheckHasOwnType(subjectValue) ? subjectValue.Type : TypeSymbol.Error, hasPlatformType: IsPlatformValue(subjectValue));
+            subjectVariable = new VariableSymbol("<subject>", CheckHasOwnType(subjectValue) ? subjectValue.Type : TypeSymbol.Error);
             subject = new BoundVariableExpression(syntax.Subject, subjectVariable);
             if (FindTestedValue(syntax.Subject, subjectValue, context) is { } stable)
                 _subjectValues.Add(subjectVariable, stable);

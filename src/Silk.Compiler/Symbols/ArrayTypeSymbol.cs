@@ -9,7 +9,7 @@ namespace Silk.Compiler.Symbols;
 internal sealed class ArrayTypeSymbol(TypeSymbol elementType, ElementNullability elementNullability = ElementNullability.NotNull) : TypeSymbol
 {
     /// <summary>
-    /// Gets the type of the elements, without <c>?</c> or <c>!</c>.
+    /// Gets the type of the elements, without <c>?</c>.
     /// </summary>
     public TypeSymbol ElementType { get; } = elementType;
 
@@ -17,7 +17,7 @@ internal sealed class ArrayTypeSymbol(TypeSymbol elementType, ElementNullability
     /// Gets the type of the values that are read from the array and stored in it: <see cref="ElementType"/>, with <c>?</c> if
     /// an element may be null.
     /// </summary>
-    public TypeSymbol ElementValueType => ElementNullability is ElementNullability.Nullable or ElementNullability.NullableForArgument ? new NullableTypeSymbol(ElementType) : ElementType;
+    public TypeSymbol ElementValueType => ElementNullability != ElementNullability.NotNull ? new NullableTypeSymbol(ElementType) : ElementType;
 
     /// <summary>
     /// Gets what .NET says about null for the elements.
@@ -44,26 +44,18 @@ internal sealed class ArrayTypeSymbol(TypeSymbol elementType, ElementNullability
     /// <summary>
     /// Gets the name of this array when that of its elements' type is <paramref name="elementType"/>.
     /// </summary>
-    public string NameOf(string elementType) => $"Array<{elementType}{ElementNullability switch
-    {
-        ElementNullability.Nullable or ElementNullability.NullableForArgument => "?",
-        ElementNullability.Unannotated => "!",
-        _ => "",
-    }}>";
+    public string NameOf(string elementType) => $"Array<{elementType}{(ElementNullability == ElementNullability.NotNull ? "" : "?")}>";
 
     /// <inheritdoc/>
     public override bool Equals(TypeSymbol? other)
         => other is ArrayTypeSymbol array && ElementType == array.ElementType && ElementNullability == array.ElementNullability;
 
     /// <summary>
-    /// Gets whether <paramref name="other"/> converts to this type: they are the same apart from
-    /// what an unannotated one of them does not say about null (rule 7.16.1), or this is the
-    /// type for an argument (rule 10.1.4).
+    /// Gets whether <paramref name="other"/> converts to this type: they are the same, or this
+    /// is the type for an argument (rule 10.1.4).
     /// </summary>
     public bool Accepts(ArrayTypeSymbol other)
-        => (ElementNullability == other.ElementNullability
-                || ElementNullability is ElementNullability.Unannotated or ElementNullability.NullableForArgument
-                || other.ElementNullability == ElementNullability.Unannotated)
+        => (ElementNullability == other.ElementNullability || ElementNullability == ElementNullability.NullableForArgument)
             && (ElementType == other.ElementType
                 || ElementType is ArrayTypeSymbol element && other.ElementType is ArrayTypeSymbol otherElement && element.Accepts(otherElement));
 

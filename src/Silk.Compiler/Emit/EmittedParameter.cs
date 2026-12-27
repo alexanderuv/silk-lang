@@ -9,14 +9,13 @@ namespace Silk.Compiler.Emit;
 /// A parameter of an emitted method: its <paramref name="Name"/>, its <paramref name="Type"/>
 /// and, when its default value is a constant, that <paramref name="Constant"/>, which
 /// makes the parameter optional in metadata. Unless <paramref name="ReferenceKind"/> is
-/// <see cref="ReferenceKind.None"/>, it takes a reference to a variable of the type. The type is a platform type
-/// (rule 7.16) if <paramref name="IsPlatform"/> says so.
+/// <see cref="ReferenceKind.None"/>, it takes a reference to a variable of the type.
 /// </summary>
 internal readonly record struct EmittedParameter(
-    string Name, TypeSymbol Type, ConstantValue? Constant = null, ReferenceKind ReferenceKind = ReferenceKind.None, bool IsPlatform = false)
+    string Name, TypeSymbol Type, ConstantValue? Constant = null, ReferenceKind ReferenceKind = ReferenceKind.None)
 {
     /// <summary>What the parameter says about null (see <see cref="NullabilityAnnotation"/>).</summary>
-    public ImmutableArray<byte> Annotation => NullabilityAnnotation.Of(Type, IsPlatform);
+    public ImmutableArray<byte> Annotation => NullabilityAnnotation.Of(Type);
 
     /// <summary>
     /// Gets the parameters of <paramref name="function"/>, none of them optional in metadata. That of a
@@ -26,8 +25,7 @@ internal readonly record struct EmittedParameter(
         => [.. function.Parameters.Select(parameter => new EmittedParameter(
             function is AccessorSymbol ? AccessorSymbol.ValueParameterName : parameter.Name,
             parameter.Type,
-            ReferenceKind: parameter.ReferenceKind,
-            IsPlatform: parameter.HasPlatformType))];
+            ReferenceKind: parameter.ReferenceKind))];
 
     /// <summary>
     /// Gets the parameters of <paramref name="callable"/>. One whose default is a constant is
@@ -40,7 +38,7 @@ internal readonly record struct EmittedParameter(
     /// <paramref name="declaration"/>, which it may override.
     /// </summary>
     public static ImmutableArray<EmittedParameter> Of(BoundCallable callable, BoundCallable declaration)
-        => [.. callable.Parameters.Select((parameter, i) => new EmittedParameter(parameter.Name, parameter.Type, declaration.DefaultConstants[i], IsPlatform: parameter.HasPlatformType))];
+        => [.. callable.Parameters.Select((parameter, i) => new EmittedParameter(parameter.Name, parameter.Type, declaration.DefaultConstants[i]))];
 
     /// <summary>
     /// Gets the parameters of <paramref name="callable"/>, which overrides or implements <paramref name="declaration"/>, a
@@ -48,5 +46,5 @@ internal readonly record struct EmittedParameter(
     /// </summary>
     public static ImmutableArray<EmittedParameter> Of(BoundCallable callable, MetadataMethod declaration)
         => [.. callable.Parameters.Select((parameter, i) => new EmittedParameter(
-            parameter.Name, parameter.Type, declaration.Parameters[i] is { HasDefault: true } optional ? declaration.ReadDefault(optional).Constant : null, IsPlatform: parameter.HasPlatformType))];
+            parameter.Name, parameter.Type, declaration.Parameters[i] is { HasDefault: true } optional ? declaration.ReadDefault(optional).Constant : null))];
 }

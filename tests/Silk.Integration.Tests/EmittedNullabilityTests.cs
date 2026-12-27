@@ -44,9 +44,7 @@ public sealed class EmittedNullabilityTests
         func Main() { }
         """;
 
-    /// <summary>
-    /// A nullable type is written with <c>?</c>, and one about which nothing is said with <c>!</c>.
-    /// </summary>
+    /// <summary>A nullable type is written with <c>?</c>, also one that is inferred from a member without annotations.</summary>
     [Fact]
     public void Members_SayWhatTheyDeclareAboutNull() => WithLoadedProgram(
         Source,
@@ -54,13 +52,13 @@ public sealed class EmittedNullabilityTests
             """
             Program
               <Top>k__BackingField: String?
-              <Held>k__BackingField: String!
+              <Held>k__BackingField: String?
               Top: String?
-              Held: String!
+              Held: String?
               get_Top(): String?
               set_Top(String?): Void
-              get_Held(): String!
-              set_Held(String!): Void
+              get_Held(): String?
+              set_Held(String?): Void
               Process(String, String?, Int32?): String?
               Box(Object, Object?, Int32, DayOfWeek): Object
               Fill(String?, String?, String): String?
@@ -68,7 +66,7 @@ public sealed class EmittedNullabilityTests
               Parts(Person): String?[]
               Rows(Person): String?[][]
               Words(): String[]
-              UnmarkedItems(): String![]!
+              UnmarkedItems(): String?[]?
               Main(): Void
             Finder
               Best: Finder
@@ -100,7 +98,7 @@ public sealed class EmittedNullabilityTests
               System.IQuietRadio.Play(): String
             LeavesOut
               init()
-              Play(): String!
+              Play(): String?
             Tag
               <Text>k__BackingField: String
               <Hint>k__BackingField: String?
@@ -133,13 +131,13 @@ public sealed class EmittedNullabilityTests
         import System
         public open class Heir : Legacy()
         public open class Idle { public open func Rest(): Any = 1 }
-        public open class Rests : Idle() { override func Rest() = Legacy().Next }
+        public open class Rests : Idle() { override func Rest() = Legacy() }
         public interface Resting { func Rest(): Heir }
         public abstract class Leads : Rests(), Resting
         func Main() { }
         """,
         static program => Assert.Equal(
-            ["  init()", "  Rest(): Heir", "  Rests.Rest(): Legacy!", "  Idle.Rest(): Legacy!"],
+            ["  init()", "  Rest(): Heir", "  Rests.Rest(): Legacy", "  Idle.Rest(): Legacy"],
             MembersOf(program.Assembly.GetType("Leads")!)),
         WithLibrary);
 
@@ -166,7 +164,7 @@ public sealed class EmittedNullabilityTests
         return info.ReadState switch
         {
             NullabilityState.Nullable => $"{name}?",
-            NullabilityState.Unknown when type != typeof(void) => $"{name}!",
+            NullabilityState.Unknown when type != typeof(void) => $"{name} (unknown)",
             _ => name,
         };
     }

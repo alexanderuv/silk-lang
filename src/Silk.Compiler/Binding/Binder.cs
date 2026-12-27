@@ -490,8 +490,6 @@ internal sealed partial class Binder
 
         var (function, bodyType) = BindToInfer(symbol, () => (BindFunction(symbol, out var type), type));
         _boundFunctions[symbol] = function;
-        if (ReturnedValueOf(function) is { } value && IsPlatformValue(value))
-            symbol.InferPlatformType();
         if (_inInferenceCycles.Contains(symbol) || bodyType is null)
             return TypeSymbol.Error;
 
@@ -975,8 +973,7 @@ internal sealed partial class Binder
             name,
             type,
             isMutable,
-            hasInitializer: boundInitializer is not null,
-            hasPlatformType: declaredType is null && boundInitializer is not null && IsPlatformValue(boundInitializer));
+            hasInitializer: boundInitializer is not null);
 
         if (!TryDeclareLocal(syntax.Name, variable, context))
         {
@@ -1737,9 +1734,7 @@ internal sealed partial class Binder
                     OwnerOf(hider).Name,
                     hider.Name);
             }
-            else if (resolution is { Best.IsEmpty: true, NullForAnother: { } refused })
-                ReportNullForDotNet(list.Arguments[refused].Expression);
-            else if (!resolution.FollowsFromErrors && !(resolution.Best.IsEmpty && ReportNullForDotNet(boundArguments, candidates)))
+            else if (!resolution.FollowsFromErrors)
                 ReportOverloadResolutionFailure(name, candidates, resolution.Best);
 
             return null;
@@ -1770,12 +1765,6 @@ internal sealed partial class Binder
             {
                 // The argument is not converted to Any, so that a number is not boxed for its text.
                 argumentsOk &= CheckHasValue(boundArguments[i]);
-                continue;
-            }
-            else if (resolution.NullForAnother == i)
-            {
-                ReportNullForDotNet(argument.Expression);
-                argumentsOk = false;
                 continue;
             }
             else
@@ -1960,9 +1949,6 @@ internal sealed partial class Binder
             _diagnostics.Report(DiagnosticDescriptors.Binder.ArgumentNeedsReference, argument.Syntax!.Span, name, namedBy.DisplayName);
             return new BoundErrorExpression(argument.Syntax);
         }
-
-        if (parameter.Nullability == ValueNullability.Unannotated && ReportNullForDotNet(argument, parameter.Type))
-            return new BoundErrorExpression(argument.Syntax);
 
         return BindConversion(argument, ArgumentType(function, parameter), () =>
         {

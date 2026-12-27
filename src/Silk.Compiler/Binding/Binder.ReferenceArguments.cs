@@ -114,12 +114,6 @@ internal sealed partial class Binder
 
         if (!IsExactType(variable.Type, parameter.Type))
         {
-            if (parameter.Nullability == ValueNullability.Unannotated && variable.Type is NullableTypeSymbol { UnderlyingType: { IsValueType: false } underlying } && IsExactType(underlying, parameter.Type))
-            {
-                ReportNullForDotNet(operand);
-                return error;
-            }
-
             var typeNames = new TypeNames([variable.Type, .. TypesIn(namedBy)]);
             _diagnostics.Report(DiagnosticDescriptors.Binder.ReferenceTypeMismatch, operand.Span,
                 name, NameOf(namedBy, typeNames), typeNames.Of(parameter.Type), typeNames.Of(variable.Type));
@@ -172,17 +166,9 @@ internal sealed partial class Binder
 
     /// <summary>
     /// Gets whether a variable of type <paramref name="variable"/> can be passed for a <c>ref</c> or
-    /// <c>out</c> parameter of type <paramref name="parameter"/>: no conversion applies, but an array
-    /// that says nothing about null for its elements matches either (rule 10.1.3). A type that
-    /// failed to bind matches every type.
+    /// <c>out</c> parameter of type <paramref name="parameter"/>: no conversion applies (rule 10.1.3).
+    /// A type that failed to bind matches every type.
     /// </summary>
     private static bool IsExactType(TypeSymbol variable, TypeSymbol parameter)
-        => variable == parameter
-            || variable == TypeSymbol.Error
-            || parameter == TypeSymbol.Error
-            || variable is NullableTypeSymbol == parameter is NullableTypeSymbol
-            && variable.NonNullable is ArrayTypeSymbol array
-            && parameter.NonNullable is ArrayTypeSymbol other
-            && array.Accepts(other)
-            && other.Accepts(array);
+        => variable == parameter || variable == TypeSymbol.Error || parameter == TypeSymbol.Error;
 }

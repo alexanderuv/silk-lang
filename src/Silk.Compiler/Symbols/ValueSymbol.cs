@@ -12,9 +12,4 @@ internal abstract class ValueSymbol : Symbol
     /// </summary>
     public virtual NamedTypeSymbol? ContainingType => null;
 
-    /// <summary>
-    /// Gets whether the type of the values is a platform type <c>T!</c>: they come from a .NET member that says nothing
-    /// about null, or the type is inferred from such a value or taken over from such a member (rule 7.16).
-    /// </summary>
-    public virtual bool HasPlatformType => false;
 }

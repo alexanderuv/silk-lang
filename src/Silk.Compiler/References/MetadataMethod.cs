@@ -236,9 +236,6 @@ internal sealed class MetadataMethod : MetadataFunction
     /// </summary>
     public ValueNullability ReturnNullability { get; }
 
-    /// <inheritdoc/>
-    public override bool HasPlatformType => ReturnNullability == ValueNullability.Unannotated;
-
     /// <summary>
     /// Gets the type that the signature of the method returns, or that a setter assigns, with what the method says about null.
     /// </summary>
@@ -250,17 +247,16 @@ internal sealed class MetadataMethod : MetadataFunction
     /// </summary>
     public ImmutableArray<AnnotatedType> AnnotatedParameters { get; }
 
-    /// <summary>Gets whether the method returns a reference and says that it may be null.</summary>
+    /// <summary>Gets whether the method returns a reference that may be null.</summary>
     public bool MayReturnNull => ReturnType.HasValue && ReturnNullability == ValueNullability.Nullable;
 
     /// <summary>
-    /// Gets whether what the method returns is never null, as far as it says. A C# method can also say nothing about null. In an
-    /// assembly of Silk, that is one with a platform type, which has no <c>?</c> and so counts as it does in the program.
+    /// Gets whether what the method returns is never null, as far as it says.
     /// </summary>
-    public bool IsNeverNull => ReturnNullability == ValueNullability.NotNull || ReturnNullability == ValueNullability.Unannotated && DeclaringType.Assembly.IsSilk;
+    public bool IsNeverNull => ReturnNullability == ValueNullability.NotNull;
 
     /// <summary>
-    /// Gets whether the method says that it may return null where it runs for <paramref name="member"/>, one of an interface with
+    /// Gets whether the method may return null where it runs for <paramref name="member"/>, one of an interface with
     /// the same signature. For a type parameter, that depends on the type that <paramref name="member"/> has instead.
     /// </summary>
     /// <param name="member">The method or accessor of the interface.</param>
@@ -484,7 +480,7 @@ internal sealed class MetadataMethod : MetadataFunction
                 && signature.ReturnType.Type == TypeSymbol.Bool;
 
         static ParameterSymbol CreateParameter(string name, AnnotatedType type, int ordinal, ReferenceKind referenceKind, bool hasDefault = false, bool isVararg = false)
-            => new(name, type.Type, ordinal, hasDefault, isVararg, referenceKind) { Nullability = type.Nullability };
+            => new(name, type.Type, ordinal, hasDefault, isVararg, referenceKind);
     }
 
     /// <summary>
@@ -574,10 +570,7 @@ internal sealed class MetadataMethod : MetadataFunction
     {
         FunctionSymbol[] declarations = [.. implemented.SelectMany(static method => method.DefaultsDeclarations)];
         return [.. body.Parameters.Select((parameter, i) => new ParameterSymbol(
-            parameter.Name, parameter.Type, i, declarations.Any(declaration => declaration.Parameters[i].HasDefault), referenceKind: parameter.ReferenceKind)
-        {
-            Nullability = parameter.Nullability,
-        })];
+            parameter.Name, parameter.Type, i, declarations.Any(declaration => declaration.Parameters[i].HasDefault), referenceKind: parameter.ReferenceKind))];
     }
 
     /// <inheritdoc/>

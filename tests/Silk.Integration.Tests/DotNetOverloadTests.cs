@@ -358,7 +358,7 @@ public sealed class DotNetOverloadTests
     public Task WhatArraysSayAboutNull_DoesNotCountInTheChoice() => AssertBodyRunsAsync("""
         let filler = Filler()
         Print(filler.Pick("a b".Split(' '), "x"))
-        Print(filler.Pick(Legacy.Items(), "x"))
+        Print(filler.Pick(Legacy.Items()!!, "x"))
         Print(filler.Pick(names: "a b".Split(' '), other: 5))
         """, "text 2 x\ntext 2 x\nany 2 5\n");
 

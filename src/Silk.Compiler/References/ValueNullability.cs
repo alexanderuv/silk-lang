@@ -8,9 +8,6 @@ internal enum ValueNullability
     /// <summary>The value is not null, or is of a value type.</summary>
     NotNull,
 
-    /// <summary>The value may be null.</summary>
+    /// <summary>The value may be null, or nothing is said about that (rule 7.16).</summary>
     Nullable,
-
-    /// <summary>Nothing, so the value is of a platform type and may be null too (rule 7.16).</summary>
-    Unannotated,
 }

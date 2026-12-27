@@ -57,7 +57,9 @@ internal sealed partial class Binder
             return false;
         }
 
-        return types.Exists(static type => type is NullableTypeSymbol) || CheckNullOperator(left.Type.NonNullable, IsPlatformValue(left), "??", syntax.Operator.Span);
+        if (!types.Exists(static type => type is NullableTypeSymbol))
+            CheckNullOperator(left.Type.NonNullable, "??", syntax.Operator.Span);
+        return true;
     }
 
     /// <summary>

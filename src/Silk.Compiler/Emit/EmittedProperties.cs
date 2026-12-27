@@ -91,7 +91,7 @@ internal sealed class EmittedProperties
             // Every field of a readonly struct is read-only, that of a 'var' included.
             if (property.BackingField.IsReadOnly || property.DeclaringType is StructSymbol { IsReadOnly: true })
                 attributes |= FieldAttributes.InitOnly;
-            field = new EmittedField(property.BackingField.Name, property.Type, attributes, property.HasPlatformType);
+            field = new EmittedField(property.BackingField.Name, property.Type, attributes);
         }
 
         var getter = DefineAccessor(property.Getter);
@@ -111,7 +111,6 @@ internal sealed class EmittedProperties
         return new EmittedMethod(accessor.MetadataName, attributes, EmittedParameter.Of(accessor), accessor.MetadataReturnType)
         {
             IsReadOnly = accessor is { EnclosingType: StructSymbol, IsMutating: false },
-            ReturnsPlatformType = accessor.HasPlatformType,
         };
     }
 

@@ -164,7 +164,7 @@ public sealed class TypeTestTests
             public class Store { public func Items() = System.Legacy.Items() }
             func Main() { }
             """, WithLibrary);
-        const string Source = "func Main() { let items = Lib.Store().Items(); Print(\"${items[0] is String} ${items[1] is String}\") }";
+        const string Source = "func Main() { let items = Lib.Store().Items()!!; Print(\"${items[0] is String} ${items[1] is String}\") }";
 
         Assert.Empty(new Compilation(SourceText.From(Source), "program", library.Options).Compile(new InMemoryAssemblyOutput()));
         await AssertRunsAsync(Source, "true false\n", library.Options);

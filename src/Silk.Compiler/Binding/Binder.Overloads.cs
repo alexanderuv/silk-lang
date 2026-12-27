@@ -208,8 +208,7 @@ internal sealed partial class Binder
         var mayTakeAnyType = candidates.UnresolvedType is { } type && RefersToAType(resolution, type)
             || MayReferToUnknownFunction(resolution, candidates);
         // A member that is no candidate, but is why the call fails, still says what the arguments are for, if it accepts them.
-        // So does a .NET method that would take them if a parameter took null.
-        var uses = mayTakeAnyType || resolution is { Unusable: not null, IsApplicable: false } or { Best.IsEmpty: true, NullForAnother: not null }
+        var uses = mayTakeAnyType || resolution is { Unusable: not null, IsApplicable: false }
             ? [.. arguments.Select(static _ => ExpressionUse.Expecting(TypeSymbol.Error))]
             : (resolution.Function ?? resolution.Best.FirstOrDefault() ?? resolution.Hider ?? resolution.Unusable) is { } function ? ArgumentUses(function, resolution.NamedBy ?? function, arguments) : null;
         var isAmbiguous = resolution is { Function: null, FollowsFromErrors: false };
@@ -326,7 +325,7 @@ internal sealed partial class Binder
 
         ExpressionUse UseFor(ParameterSymbol parameter) => function.Intrinsic == Intrinsic.Print
             ? ExpressionUse.Printed
-            : ExpressionUse.Expecting(ArgumentType(function, parameter)) with { IsForUnannotated = parameter.Nullability == ValueNullability.Unannotated };
+            : ExpressionUse.Expecting(ArgumentType(function, parameter));
     }
 
     /// <summary>
@@ -472,27 +471,6 @@ internal sealed partial class Binder
             ? hiders.FirstOrDefault(hider => FitsOf(hider, names, candidates).Exists(hiding => AcceptsAllByMarker(fit with { Mapping = hiding.Mapping })))
             : null;
 
-        // Gets the 'null', or the reference that may be null, that keeps a .NET method from being applicable that the call
-        // could mean instead of the chosen one.
-        int? FindNullForAnother(FunctionSymbol? chosen, Fit applicable)
-        {
-            var level = fittingByLevel.FindIndex(fits => fits.Exists(fit => fit.Function == applicable.Function));
-            foreach (var other in fittingByLevel.Take(level + 1).SelectMany(static fits => fits).Where(fit => fit.Function != chosen))
-            {
-                var refused = indices.Where(argument => !Accepts(other, argument)).ToList();
-                if (refused.Count > 0
-                    && refused.TrueForAll(argument => FitsByMarker(other, argument)
-                        && other.ParameterFor(argument).Nullability == ValueNullability.Unannotated
-                        && boundArguments[argument].Type.DotNetType is { IsValueType: false }
-                        && MayTakeAsNullable(other.ParameterTypeFor(argument), boundArguments[argument].Type)))
-                {
-                    return refused[0];
-                }
-            }
-
-            return null;
-        }
-
         // The applicable candidates of the innermost level that has any.
         List<Fit>? InnermostApplicable(Predicate<Fit> accepts)
         {
@@ -521,7 +499,6 @@ internal sealed partial class Binder
             {
                 DependsOnUnknownTypes = fittingByLevel.Sum(static fits => fits.Count) > 1
                     && DependsOnUnknownTypes(applicable, chosen, valueTypes),
-                NullForAnother = FindNullForAnother(chosen.Function, applicable[0]),
             };
         }
 
@@ -555,32 +532,7 @@ internal sealed partial class Binder
         return fitting.Count == 1
             ? OverloadResolution.Of(fitting[0]) with { IsApplicable = false }
             : new(null, [], AreArgumentsReportedOnTheirOwnAllThatFail(
-                fitting, boundArguments, Accepts, i => hasNoTypeOfItsOwn(i) && !EndsInImplicitMember(arguments[i].Expression)),
-                NullForAnother: FindNullWithoutType());
-
-        // Gets the first argument that a .NET method would only take if its parameter, which has no annotations, took null, where
-        // some argument is a conditional or '??' without a type of its own, which would be reported although the method takes it.
-        int? FindNullWithoutType()
-        {
-            foreach (var fit in fitting)
-            {
-                var refused = indices.Where(argument => !Accepts(fit, argument)).ToList();
-                if (refused.Count > 0 && indices.Any(hasNoTypeOfItsOwn) && refused.TrueForAll(argument => WouldFitWithNull(fit, argument)))
-                    return refused[0];
-            }
-
-            return null;
-        }
-
-        bool WouldFitWithNull(Fit fit, int argument)
-        {
-            var type = fit.ParameterTypeFor(argument);
-            return FitsByMarker(fit, argument)
-                && fit.ParameterFor(argument).Nullability == ValueNullability.Unannotated
-                && (hasNoTypeOfItsOwn(argument)
-                    ? !type.IsValueType && argumentConvertsTo(argument, MadeNullable(type))
-                    : MayTakeAsNullable(type, boundArguments[argument].Type));
-        }
+                fitting, boundArguments, Accepts, i => hasNoTypeOfItsOwn(i) && !EndsInImplicitMember(arguments[i].Expression)));
     }
 
     /// <summary>
@@ -1233,11 +1185,6 @@ internal sealed partial class Binder
     /// It is another one where several interfaces declare the method (rule 4.17.6).
     /// </param>
     /// <param name="Defaults"><inheritdoc cref="Fit" path="/param[@name='Defaults']"/></param>
-    /// <param name="NullForAnother">
-    /// The index of an argument <c>null</c>, or of a nullable reference type, that another .NET method may take too because
-    /// its parameter has no annotations, or <see langword="null"/> if there is none. The call may mean that method. Where no
-    /// overload accepts the arguments, it is one that such a method would take if its parameter took null.
-    /// </param>
     private readonly record struct OverloadResolution(
         FunctionSymbol? Function,
         ImmutableArray<FunctionSymbol> Best,
@@ -1247,8 +1194,7 @@ internal sealed partial class Binder
         bool IsApplicable = true,
         bool DependsOnUnknownTypes = false,
         FunctionSymbol? NamedBy = null,
-        FunctionSymbol? Defaults = null,
-        int? NullForAnother = null)
+        FunctionSymbol? Defaults = null)
     {
         /// <summary>Gets the choice of <paramref name="fit"/>.</summary>
         public static OverloadResolution Of(Fit fit) => new(fit.Function, [fit.Function], NamedBy: fit.NamedBy, Defaults: fit.Defaults);

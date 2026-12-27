@@ -37,10 +37,7 @@ internal abstract class MetadataValueMember(MetadataTypeSymbol declaringType, st
     /// <summary>Gets what the member says about null for the value that is read from it.</summary>
     public abstract ValueNullability Nullability { get; }
 
-    /// <inheritdoc/>
-    public override bool HasPlatformType => Nullability == ValueNullability.Unannotated;
-
-    /// <summary>Gets whether the member holds a reference and says that it may be null.</summary>
+    /// <summary>Gets whether the member holds a reference that may be null.</summary>
     public bool MayBeNull => Type.HasValue && Nullability == ValueNullability.Nullable;
 
     /// <summary>Gets what a program that uses the member is told.</summary>

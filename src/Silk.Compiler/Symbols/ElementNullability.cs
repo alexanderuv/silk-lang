@@ -8,11 +8,8 @@ internal enum ElementNullability
     /// <summary>No element is null, or they are of a value type.</summary>
     NotNull,
 
-    /// <summary>An element may be null, as in a C# <c>string?[]</c>.</summary>
+    /// <summary>An element may be null, as in a C# <c>string?[]</c>, or nothing is said about that (rule 7.16).</summary>
     Nullable,
-
-    /// <summary>Nothing, so the elements are of a platform type (rule 7.16.1).</summary>
-    Unannotated,
 
     /// <summary>
     /// An element may be null, but arrays without nulls are taken too. Only the type that an

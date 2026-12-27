@@ -96,8 +96,8 @@ public sealed class EqualsOverrideTests
         }
         class Ranked(n: Int) : Weighed(n), IComparable
         class Last(n: Int) : Weighed(n), IComparable {
-            override func CompareTo(other: Any): Int = 9
-            override func Equals(left: Any, right: Any): Bool = left == right
+            override func CompareTo(other: Any?): Int = 9
+            override func Equals(left: Any?, right: Any?): Bool = left == right
         }
         func Main() {
             Print("${Token(1, "a") == Token(2, "a")} ${Token(1, "a") == Token(1, "b")} ${Weighed(1) == Token(1, "b")}")
@@ -182,11 +182,10 @@ public sealed class EqualsOverrideTests
     /// implementing the interface again cannot hide that (rule 4.9.1).
     /// </summary>
     [Theory]
-    [InlineData("class B(n: Int) : Weighed(n), IComparable { override func CompareTo(other: Any?): Int = 2 }", 1, 59, "Any?", "Weighed", "Any")]
-    [InlineData("open class A(n: Int) : Weighed(n) { override func CompareTo(other: Any): Int = 1 }\nclass B(n: Int) : A(n), IComparable { override func CompareTo(other: Any?): Int = 2 }", 2, 53, "Any?", "A", "Any")]
+    [InlineData("class B(n: Int) : Weighed(n), IComparable { override func CompareTo(other: Any): Int = 2 }", 1, 59, "Any", "Weighed", "Any?")]
     [InlineData("open class A : IComparable { final override func CompareTo(other: Any?): Int = 1 }\nclass B : A(), IComparable { override func CompareTo(other: Any): Int = 2 }", 2, 44, "Any", "A", "Any?")]
     [InlineData("open class A { func CompareTo(other: Any): Int = 1 }\nclass B : A(), IComparable { override func CompareTo(other: Any?): Int = 2 }", 2, 44, "Any?", "A", "Any")]
-    [InlineData("open class A(n: Int) : Weighed(n) { final override func CompareTo(other: Any): Int = 1 }\nclass B(n: Int) : A(n) { override func CompareTo(other: Any?): Int = 2 }", 2, 40, "Any?", "A", "Any")]
+    [InlineData("open class A(n: Int) : Weighed(n) { final override func CompareTo(other: Any?): Int = 1 }\nclass B(n: Int) : A(n) { override func CompareTo(other: Any): Int = 2 }", 2, 40, "Any", "A", "Any?")]
     [InlineData("class B : Ranking(), IComparable { override func CompareTo(other: Any?): Int = 2 }", 1, 50, "Any?", "Ranking", "Any")]
     [InlineData("open class A { open func CompareTo(other: Any): Int = 1 }\nclass B : A() { override func CompareTo(other: Any?): Int = 2 }", 2, 31, "Any?", "A", "Any")]
     public void CompareTo_ThatDiffersFromAnInheritedOneInNull_IsReported(
