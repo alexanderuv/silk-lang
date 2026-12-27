@@ -437,8 +437,8 @@ internal sealed partial class Binder
     /// <param name="member">The method or property.</param>
     /// <param name="receiver">The value that it is used on, or <see langword="null"/> if there is none.</param>
     /// <param name="name">Where the program names the member.</param>
-    /// <param name="context">The context of the use.</param>
-    private bool CheckDefaultOnStruct(ValueSymbol member, BoundExpression? receiver, TextSpan name, BindingContext context)
+    /// <param name="scope">The scope of the use.</param>
+    private bool CheckDefaultOnStruct(ValueSymbol member, BoundExpression? receiver, TextSpan name, Scope scope)
     {
         if (receiver?.Type is not NamedTypeSymbol { IsValueType: true } type || member.ContainingType is not { IsInterface: true } named)
             return true;
@@ -467,7 +467,7 @@ internal sealed partial class Binder
             member.Name,
             names.Of(type),
             mutating.Name,
-            isSameThroughInterface ? $"; call it on '{SuggestedCast(named, IsUsedByName(receiver) && !CanCastSelf(context) ? null : receiver, context.Scope)}'" : "");
+            isSameThroughInterface ? $"; call it on '{SuggestedCast(named, receiver, scope)}'" : "");
         return false;
     }
 

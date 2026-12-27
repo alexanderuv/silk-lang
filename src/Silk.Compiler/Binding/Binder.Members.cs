@@ -205,7 +205,7 @@ internal sealed partial class Binder
             if (syntax.TypeArguments is null)
             {
                 var used = receiver is null ? null : OnObject(member, receiver);
-                return CheckPropertyOfSuper(member, receiver, name) && CheckDefaultOnStruct(member, used, name, context)
+                return CheckPropertyOfSuper(member, receiver, name) && CheckDefaultOnStruct(member, used, name, context.Scope)
                     ? new ValueMemberMeaning(member, used)
                     : null;
             }

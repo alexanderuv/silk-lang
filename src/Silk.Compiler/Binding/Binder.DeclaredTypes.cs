@@ -703,7 +703,7 @@ internal sealed partial class Binder
     /// for <paramref name="syntax"/>, which is <c>self</c> or the name of a member.
     /// </summary>
     private static BoundSelfExpression SelfAt(SyntaxNode syntax, DeclaredTypeSymbol type, BindingContext context)
-        => new(syntax, type, isMutable: type is StructSymbol && FindReasonNotToChangeSelf(context) is null);
+        => new(syntax, type, isMutable: type is StructSymbol && FindReasonNotToChangeSelf(context) is null) { CanBeCast = !context.RunsBeforeObject && !context.IsConstruction };
 
     /// <summary>
     /// Gets what the code at <paramref name="context"/> uses <paramref name="property"/> through:

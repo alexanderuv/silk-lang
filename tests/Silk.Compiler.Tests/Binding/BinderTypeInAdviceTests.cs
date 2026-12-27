@@ -78,7 +78,7 @@ public sealed class BinderTypeInAdviceTests
             $"SILK2315 6:{statement.LastIndexOf("F()", StringComparison.Ordinal) + 1}: 'C' implements 'I.F' only for 'I'; use it on '({cast})'\n2:31: 'C.I.F' is declared here");
 
     /// <summary>
-    /// A member used by its name alone is one of <c>self</c>, which the advice names only where a program can cast it.
+    /// The advice names <c>self</c>, written or not, only where a program can cast it.
     /// </summary>
     [Theory]
     [InlineData("func G() { F() }", 12, "self as I")]
@@ -86,6 +86,11 @@ public sealed class BinderTypeInAdviceTests
     [InlineData("var P: Int get() = F()", 20, "self as I")]
     [InlineData("let P: Int = F()", 14, "... as I")]
     [InlineData("init { F() }", 8, "... as I")]
+    [InlineData("func G() { self.F() }", 17, "self as I")]
+    [InlineData("func G() { self@C.F() }", 19, "self@C as I")]
+    [InlineData("func G(n: Int = self.F()) { }", 22, "self as I")]
+    [InlineData("let P: Int = self.F()", 19, "... as I")]
+    [InlineData("init { (self).F() }", 15, "... as I")]
     [InlineData("init(s: String) : self(F()) { }", 24, "... as I")]
     [InlineData("init(n: Int = F(), s: String) : self(n) { }", 15, "... as I")]
     public void CastInAdvice_NamesSelfWhereItCanBeUsed(string member, int column, string cast)
