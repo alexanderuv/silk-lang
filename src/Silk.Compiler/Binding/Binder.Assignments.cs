@@ -201,13 +201,18 @@ internal sealed partial class Binder
 
     /// <summary>
     /// Creates the target <paramref name="member"/> of <paramref name="receiver"/>. A property that several interfaces of the
-    /// receiver declare takes null only if each of them does (rule 10.1.1), whichever is used.
+    /// receiver declare takes null only if each of them does (rule 10.1.1), whichever is used. On <c>super</c>, only the one
+    /// that runs counts.
     /// </summary>
     private MemberTarget TargetOf(ValueMemberSymbol member, BoundExpression? receiver, BindingContext context)
     {
         var target = new MemberTarget(member, receiver);
-        if (receiver is null || member.ContainingType is not { IsInterface: true } || member.AssignedType is not NullableTypeSymbol { IsValueType: false, UnderlyingType: var withoutNull })
+        if (receiver is null or { Syntax: SuperExpression }
+            || member.ContainingType is not { IsInterface: true }
+            || member.AssignedType is not NullableTypeSymbol { IsValueType: false, UnderlyingType: var withoutNull })
+        {
             return target;
+        }
 
         var type = NamedTypeOf(receiver.Type);
         IEnumerable<ValueSymbol> declarations = InheritingTypeOf(type) is { } inheriting ? EffectiveMembersOf(inheriting, member.Name, isSuper: false, UseSite.Of(receiver, context.Scope))

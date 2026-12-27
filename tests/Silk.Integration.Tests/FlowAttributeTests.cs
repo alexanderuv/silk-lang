@@ -259,6 +259,33 @@ public sealed class FlowAttributeTests
         CompileToBytes($"{types}\nfunc F(x: {type}) {{ x.Allowed = \"a\"; x.Allowed += \"b\"; (x as IFlow).Allowed = null }}\nfunc Main() {{ }}", options: WithLibrary);
     }
 
+    /// <summary>
+    /// An assignment on <c>super</c> runs one default, so what the other interfaces take does not matter.
+    /// </summary>
+    [Fact]
+    public Task PropertyOnSuper_TakesWhatTheOneThatRunsDoes()
+    {
+        AssertDiagnostics(
+            WithLibrary,
+            "class Own : IDefaultFlow, IDefaultPlainFlow {\noverride var Allowed: String = \"own\"\nfunc Clear() { super<IDefaultPlainFlow>.Allowed = null }\n}\nfunc Main() { }",
+            NoNull(51, line: 3));
+        return AssertRunsAsync("""
+            class Two : IDefaultFlow, IDefaultPlainFlow {
+                override var Allowed: String = "own"
+                func Clear() { super<IDefaultFlow>.Allowed = null; super<IDefaultPlainFlow>.Allowed = "a" }
+            }
+            interface Abstract { var Allowed: String }
+            class One : Abstract, IDefaultFlow {
+                override var Allowed: String = "own"
+                func Clear() { super.Allowed = null }
+            }
+            func Main() {
+                Two().Clear()
+                One().Clear()
+            }
+            """, "default = null\nplain = a\ndefault = null\n", WithLibrary);
+    }
+
     [Theory]
     [InlineData("IFlowFirst")]
     [InlineData("IFlowLast")]

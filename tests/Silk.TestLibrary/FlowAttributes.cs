@@ -193,6 +193,21 @@ public interface ILenientFlow
     string Allowed { get; set; }
 }
 
+/// <summary>Has a body for one of them.</summary>
+public interface IDefaultFlow
+{
+    /// <inheritdoc cref="Flow.Allowed"/>
+    [AllowNull]
+    string Allowed { get => "default"; set => Console.WriteLine($"default = {value ?? "null"}"); }
+}
+
+/// <summary>Has a body for the same property without the attribute.</summary>
+public interface IDefaultPlainFlow
+{
+    /// <inheritdoc cref="Flow.Allowed"/>
+    string Allowed { get => "plain"; set => Console.WriteLine($"plain = {value}"); }
+}
+
 /// <summary>Has an indexer that takes null.</summary>
 public interface IFlowTable
 {

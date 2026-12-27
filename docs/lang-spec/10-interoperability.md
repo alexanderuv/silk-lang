@@ -380,7 +380,7 @@ let value = person.GetValue()  // String?
 > - `[AllowNull]` and `[DisallowNull]` make a by-value parameter, the setter of a property, or a field that is assigned, take `T?` or `T`.
 > - `[MaybeNull]` and `[NotNull]` make a return value, the getter of a property, or a field that is read, `T?` or `T`.
 > - An `out` parameter marked `[MaybeNull]` or `[MaybeNullWhen(b)]` has type `T?`.
-> - So a property or field can give a `T` and take a `T?`, or the reverse. In `a.P += b`, the value that is read has the first type, and the result must convert to the second. A property that several interfaces of a type declare takes null only if each of them does.
+> - So a property or field can give a `T` and take a `T?`, or the reverse. In `a.P += b`, the value that is read has the first type, and the result must convert to the second. A property that several interfaces of a type declare takes null only if each of them does. On `super`, only the one that runs counts.
 > - A property that a Silk type declares has one type, also when it overrides or implements such a .NET property: that of the getter. The null that the .NET property takes can still get into it.
 >
 > A call also narrows an argument to which smart casts apply (rule 7.12), including a `let` local passed for an `out` parameter:
