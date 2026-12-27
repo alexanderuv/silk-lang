@@ -438,6 +438,23 @@ public sealed class CompilationTests
 
             """
         },
+        // The operators for null on a value that is never null are only warnings.
+        {
+            "never-null-operators.silk",
+            """
+            3 true ANN A Ann 3 false true
+            5 5 4 true 5 3
+            7 6 1 1.5 Friday
+            Rob null Joe false 4
+            8
+            Tile(Side=7) Tile(Side=21) 49 false Tile(Side=7) 2
+            6 own
+            Max 3 true Max false true
+            4 text text false e
+            41 41 42 true
+
+            """
+        },
         // A test for a type is false for null, and one for a nullable type is true. A cast says in its type whether it gives null.
         {
             "nullable-type-tests.silk",
@@ -1685,7 +1702,7 @@ public sealed class CompilationTests
                 $"{Binder.TypeMismatch.Id} 14:16: Cannot convert type 'Int' to 'String'",
                 $"{Binder.TypeMismatch.Id} 15:21: Cannot convert type 'Array<String>' to 'Int'",
                 $"{Binder.CannotAssignToMember.Id} 16:14: Cannot assign to 'String.Length' because it has no setter",
-                $"{Binder.UnsupportedConstruct.Id} 17:16: '?[' on a value whose type is not nullable is not yet supported by the compiler",
+                $"{Binder.UnneededNullOperator.Id} 17:16: '?[' is not needed because a value of type 'Array<String>' is never null",
                 $"{Binder.MemberOfNullable.Id} 21:21: Cannot use 'ToString' on a value of type 'Any?' because it may be null; use '?.', '!!' or check for null first",
                 $"{Binder.MemberOfNullable.Id} 22:31: Cannot use 'ToString' on a value of type 'Any?' because it may be null; use '?.', '!!' or check for null first",
             ]
@@ -2224,8 +2241,8 @@ public sealed class CompilationTests
                 $"{Binder.ExpressionHasNoValue.Id} 16:13: An expression of type 'Unit' does not produce a value",
                 $"{Binder.UndefinedBinaryOperator.Id} 19:15: Operator '+' cannot be applied to operands of type 'Int' and 'Int?'",
                 $"{Binder.UndefinedIdentifier.Id} 20:13: The name 'missing' does not exist in the current context",
-                $"{Binder.UnsupportedConstruct.Id} 23:17: '??' on a value whose type is not nullable is not yet supported by the compiler",
-                $"{Binder.UnsupportedConstruct.Id} 24:21: '??' on a value whose type is not nullable is not yet supported by the compiler",
+                $"{Binder.UnneededNullOperator.Id} 23:17: '??' is not needed because a value of type 'String' is never null",
+                $"{Binder.UnneededNullOperator.Id} 24:21: '??' is not needed because a value of type 'Int' is never null",
             ]
         },
         {
@@ -2249,8 +2266,8 @@ public sealed class CompilationTests
                 $"{Binder.CannotChangeNullable.Id} 42:5: Cannot change 'c' in place because its type 'Counter?' is nullable; copy it to a 'var', change the copy and assign it back",
                 $"{Binder.CannotChangeNullable.Id} 43:5: Cannot change 'c' in place because its type 'Counter?' is nullable; copy it to a 'var', change the copy and assign it back",
                 $"{Binder.CannotChangeNullable.Id} 44:5: Cannot change 'box!!.Item' in place because its type 'Counter?' is nullable; copy it to a 'var', change the copy and assign it back",
-                $"{Binder.UnsupportedConstruct.Id} 47:8: '!!' on a value whose type is not nullable is not yet supported by the compiler",
-                $"{Binder.UnsupportedConstruct.Id} 48:16: '!!' on a value whose type is not nullable is not yet supported by the compiler",
+                $"{Binder.UnneededNullOperator.Id} 47:8: '!!' is not needed because a value of type 'String' is never null",
+                $"{Binder.UnneededNullOperator.Id} 48:16: '!!' is not needed because a value of type 'Int' is never null",
             ]
         },
         {
@@ -2281,12 +2298,12 @@ public sealed class CompilationTests
                 $"{Binder.CannotAssignToMember.Id} 44:19: Cannot assign to 'String.subscript' because it has no setter",
                 $"{Binder.CannotAssignToLet.Id} 45:8: Cannot assign to 'Inner' because it is declared with 'let'; declare it with 'var' to allow changes",
                 $"{Binder.UndefinedIdentifier.Id} 45:16: The name 'missing' does not exist in the current context",
-                $"{Binder.UnsupportedConstruct.Id} 46:17: '?[' on a value whose type is not nullable is not yet supported by the compiler",
+                $"{Binder.UnneededNullOperator.Id} 46:17: '?[' is not needed because a value of type 'String' is never null",
                 $"{Binder.TypeMismatch.Id} 47:16: Cannot convert type 'Int?' to 'Int'",
                 $"{Binder.UndefinedBinaryOperator.Id} 48:14: Operator '+=' cannot be applied to operands of type 'Int' and 'String'",
                 $"{Binder.IncrementOfSafeCall.Id} 49:13: '++' cannot be applied to a safe call; write 'a?.Level += 1'",
                 $"{Binder.CannotChangeNullable.Id} 50:14: Cannot change 'c' in place because its type 'Counter?' is nullable; copy it to a 'var', change the copy and assign it back",
-                $"{Binder.UnsupportedConstruct.Id} 51:17: '?.' on a value whose type is not nullable is not yet supported by the compiler",
+                $"{Binder.UnneededNullOperator.Id} 51:17: '?.' is not needed because a value of type 'String' is never null",
                 $"{Binder.ReferenceNeedsVariable.Id} 52:24: '&' needs a variable, and a safe call is not one",
                 $"{Binder.MemberOfNullable.Id} 55:21: Cannot use 'Inner' on a value of type 'Logger?' because it may be null; use '?.', '!!' or check for null first",
                 $"{Binder.SubscriptOfNullable.Id} 56:5: Cannot index a value of type 'String?' because it may be null; use '?[', '!!' or check for null first",

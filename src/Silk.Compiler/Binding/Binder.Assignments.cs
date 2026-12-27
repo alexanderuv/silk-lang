@@ -95,7 +95,7 @@ internal sealed partial class Binder
             return new BoundErrorExpression(syntax);
         }
 
-        if (target is SafeTarget)
+        if (syntax.Operand is MemberAccessExpression { IsSafeNavigation: true } or IndexExpression { IsSafeNavigation: true })
         {
             var (@operator, compound) = syntax.Kind is UnaryOperatorKind.PrefixIncrement or UnaryOperatorKind.PostfixIncrement ? ("++", "+=") : ("--", "-=");
             _diagnostics.Report(

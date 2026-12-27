@@ -268,7 +268,7 @@ public sealed class BinderSmartCastTests
     {
         AssertErrorsIn("if (s ?? null) != null { s.Length }", MayBeNull(28, "Length", "String?"));
         AssertErrorsIn("if s?.Length != null { s.Length }", MayBeNull(26, "Length", "String?"));
-        AssertErrorsIn("if v != null && v!! is Dog { v.Bark() }", "SILK2065 7:32: The type 'Any' has no member named 'Bark'");
+        AssertErrorsIn("if v!! is Dog { v.Bark() }", MayBeNull(19, "Bark", "Any?"));
         AssertErrorsIn("if named is Hidden? { named.Side; named.Tag }", MayBeNull(29, "Side", "Hidden?"), MayBeNull(41, "Tag", "Hidden?"));
         AssertErrorsIn("if (n as Any?) is Int { n + 1 }",
             "SILK2020 7:27: Operator '+' cannot be applied to operands of type 'Int?' and 'Int'\n7:25: 'Int?' may be null; use '??', '!!' or check for null first");
@@ -307,23 +307,16 @@ public sealed class BinderSmartCastTests
     public void Misuse_NamesTheProvedType(string statements, params string[] errors) => AssertErrorsIn(statements, errors);
 
     /// <summary>
-    /// The operators for null still take a smart-cast value.
-    /// </summary>
-    [Fact]
-    public void OperatorForNull_TakesANarrowedValue()
-        => AssertErrorsIn("if v is String && n != null { let a: Int = v?.Length ?? 0; let b: String = v ?? \"\"; let d: Bool = v != null && null == n; let e: Int = n ?? n!!; let f = v?[0] }");
-
-    /// <summary>
     /// A member that an object of the proved type has only for an interface is found through the declared type (rule 7.12.2).
     /// </summary>
     [Fact]
     public void MemberOfTheDeclaredType_CanStillBeUsed()
     {
-        AssertErrorsIn("if named is Hidden { named?.Tag(); named!!.Tag() }; if named is Hidden? { named?.Tag(); named!!.Tag() }");
+        AssertErrorsIn("if named is Hidden? { named?.Tag(); named!!.Tag() }");
         AssertErrorsIn("if named is Hidden { named.Tag(); named.Side; named.X }", "SILK2065 7:53: The type 'Hidden' has no member named 'X'");
         AssertErrors("""
             import System.Collections.IList
-            func F(list: IList) { if list is System.Array { list[0] = "a"; list.Contains(list.Length); list.IndexOf("a"); list?.Clear() } }
+            func F(list: IList) { if list is System.Array { list[0] = "a"; list.Contains(list.Length); list.IndexOf("a") } }
             func Main() { }
             """);
     }

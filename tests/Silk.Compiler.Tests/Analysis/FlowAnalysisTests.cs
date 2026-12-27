@@ -626,7 +626,7 @@ public sealed class FlowAnalysisTests
 
     [Theory]
     [InlineData("let x: Int = s ?? break", "SILK2009 2:27: Cannot convert type 'String?' to 'Int?'")]
-    [InlineData("let x = 5 ?? (break)", "SILK2015 2:24: '??' on a value whose type is not nullable is not yet supported by the compiler")]
+    [InlineData("let x: Bool = s ?? (break)", "SILK2009 2:28: Cannot convert type 'String?' to 'Bool?'")]
     [InlineData("Print(1 - (s ?? break))", "SILK2020 2:22: Operator '-' cannot be applied to operands of type 'Int' and 'String'")]
     public void JumpForNullInRejectedCode_MayLeaveTheLoop(string statement, string error)
         => AssertErrors($"func F(s: String?): Int {{\nwhile true {{ {statement} }}\nreturn 1 }}\nfunc Main() {{ }}", error);
@@ -636,8 +636,8 @@ public sealed class FlowAnalysisTests
     {
         AssertNoDiagnostics("func F(s: String?) { let n: Int\nlet x = (if true { n = 1; s } else { n = 2; s }) ?? \"a\"\nPrint(n) }\nfunc Main() { }");
         AssertErrors(
-            "func Main() { let n: Int\nlet x = (if true { n = 1; 5 } else { n = 2; 5 }) ?? \"a\"\nPrint(n) }",
-            "SILK2015 2:50: '??' on a value whose type is not nullable is not yet supported by the compiler");
+            "func F(s: String?) { let n: Int\nlet x = (if true { n = 1; s } else { n = 2; s }) ?? 5\nPrint(n) }\nfunc Main() { }",
+            "SILK2034 2:50: The branches of '??' have incompatible types 'String' and 'Int'");
     }
 
     [Theory]
@@ -1409,7 +1409,7 @@ public sealed class FlowAnalysisTests
     [InlineData("let y: Int = B() || (if B() { x = 5; true } else { x = 6; true })", "SILK2009 6:14: Cannot convert type 'Bool' to 'Int'", "SILK2030 7:7: Variable 'x' must be assigned before it is used")]
     [InlineData("let y: Int = (if B() { x = 5; true } else { x = 6; true }) && B()", "SILK2009 6:14: Cannot convert type 'Bool' to 'Int'")]
     [InlineData("let y: Int = B() && (if B() { return } else { return }); x = 1", "SILK2016 6:22: An expression of type 'Nothing' does not produce a value")]
-    [InlineData("let s: Int = \"a\" ?? (if B() { x = 5; \"a\" } else { x = 6; \"b\" })", "SILK2015 6:18: '??' on a value whose type is not nullable is not yet supported by the compiler", "SILK2030 7:7: Variable 'x' must be assigned before it is used")]
+    [InlineData("let s = null ?? (if B() { x = 5; \"a\" } else { x = 6; \"b\" })", "SILK2355 6:9: 'null' has no type here; use it where a nullable type is expected", "SILK2030 7:7: Variable 'x' must be assigned before it is used")]
     public void BranchesOfAConditionalWithoutAValue_AreFollowed(string statement, params string[] errors)
         => AssertErrors(BeforeUseOfX(statement), errors);
 

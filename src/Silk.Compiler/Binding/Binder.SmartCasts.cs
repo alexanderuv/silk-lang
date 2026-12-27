@@ -245,22 +245,6 @@ internal sealed partial class Binder
     }
 
     /// <summary>
-    /// Converts <paramref name="value"/> to a nullable type if a smart cast has proved that it is not null. The operators for
-    /// null then still take it. The warning that they are not needed (rule 7.11.1) is not yet given.
-    /// </summary>
-    /// <param name="value">The operand.</param>
-    /// <param name="memberName">The member after a <c>?.</c>, or <see langword="null"/> for another operator.</param>
-    /// <param name="scope">The scope of the operator.</param>
-    private BoundExpression ForNullOperator(BoundExpression value, string? memberName, Scope scope)
-    {
-        if (WithoutSmartCast(value) == value)
-            return value;
-
-        var used = memberName is null ? value : WithMember(value, memberName, scope);
-        return used.Type is NullableTypeSymbol ? used : new BoundConversionExpression(used, MadeNullable(used.Type));
-    }
-
-    /// <summary>
     /// What is proved after a condition.
     /// </summary>
     /// <param name="WhenTrue">What is proved where it was true.</param>

@@ -19,8 +19,6 @@ internal sealed partial class Binder
         use = use with { IsValueUsed = true };
 
         var left = BindFlexible(syntax.Left, context, use with { ExpectedType = use.ExpectedType is { } expected ? MadeNullable(expected) : null });
-        if (left is SettledValue { Expression: var value })
-            left = new SettledValue(ForNullOperator(value, memberName: null, context.Scope));
         var right = BindFlexible(syntax.Right, context, use);
 
         // Where the '??' is rejected, a jump on its right may still leave a loop.
@@ -40,8 +38,8 @@ internal sealed partial class Binder
     }
 
     /// <summary>
-    /// Checks that both operands of <paramref name="syntax"/> have a value and that the left one may be null, or reports why
-    /// not. A left operand that is never null is not yet supported.
+    /// Checks that both operands of <paramref name="syntax"/> have a value and that the left one has a type, or reports why
+    /// not. It also warns about a left operand that is never null.
     /// </summary>
     private bool CheckCoalescedOperands(BinaryExpression syntax, FlexibleValue left, FlexibleValue right)
     {
@@ -58,13 +56,7 @@ internal sealed partial class Binder
             return false;
         }
 
-        if (!types.Exists(static type => type is NullableTypeSymbol))
-        {
-            ReportUnsupported(syntax.Operator.Span, "'??' on a value whose type is not nullable");
-            return false;
-        }
-
-        return true;
+        return types.Exists(static type => type is NullableTypeSymbol) || CheckNullOperator(left.Type.NonNullable, IsPlatformValue(left), "??", syntax.Operator.Span);
     }
 
     /// <summary>
@@ -72,14 +64,17 @@ internal sealed partial class Binder
     /// </summary>
     private BoundExpression SettleCoalesce(FlexibleCoalesce coalesce, TypeSymbol type)
     {
-        // The value of an operand that is no conditional is converted once it is known not to be null.
-        var nullable = MadeNullable(type);
+        // The value of an operand that is no conditional is converted once it is known not to be null, unless that is known already.
         var operand = coalesce.Left.Nullable;
-        var left = operand is SettledValue { Expression: var settled } && CanConvert(settled, nullable) ? settled : SettleOn(operand, nullable);
+        var nullable = MadeNullable(type);
+        var left = operand.Type is not NullableTypeSymbol ? SettleOn(operand, type)
+            : operand is SettledValue { Expression: var settled } && CanConvert(settled, nullable) ? settled
+            : SettleOn(operand, nullable);
         var right = SettleOn(coalesce.Right, type);
         if (type == TypeSymbol.Error || left.Type == TypeSymbol.Error || right.Type == TypeSymbol.Error)
             return new BoundErrorExpression(coalesce.Syntax);
 
+        left = AsNullable(left);
         var present = PresentValueOf(left, coalesce.Syntax.Left);
         return new BoundNullCoalescingExpression(coalesce.Syntax, left, present.Variable, BindConversion(present, type), right);
     }
