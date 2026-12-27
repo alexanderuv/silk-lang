@@ -70,30 +70,6 @@ public sealed class BinderDiagnosticTests
     }
 
     [Fact]
-    public void UnsupportedMemberAccess_IsDescribedInWords()
-    {
-        var d = AssertSingleError("""
-            func Main() {
-                let s = "a"
-                let n = s?.Length
-            }
-            """, DiagnosticDescriptors.Binder.UnsupportedExpression, 3, 13);
-        Assert.Equal("A member access is not yet supported by the compiler", d.Message);
-    }
-
-    [Fact]
-    public void UnsupportedCallee_IsDescribedInWords()
-    {
-        var d = AssertSingleError("""
-            func Main() {
-                let s = "a"
-                s?.Trim()
-            }
-            """, DiagnosticDescriptors.Binder.UnsupportedConstruct, 3, 5);
-        Assert.Equal("Calling a member is not yet supported by the compiler", d.Message);
-    }
-
-    [Fact]
     public void CallingTheResultOfACall_IsReportedAsNotCallable()
     {
         var d = AssertSingleError("""

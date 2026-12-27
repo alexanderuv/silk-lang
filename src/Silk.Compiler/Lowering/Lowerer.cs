@@ -31,6 +31,7 @@ namespace Silk.Compiler.Lowering;
 /// or takes a field of it by reference, into one that uses a copy, which is then stored back;</item>
 /// <item>an argument of an <c>in</c> parameter that has no address to pass into a local;</item>
 /// <item>a conversion to a nullable value type that also converts the value into one of the value alone, which null skips;</item>
+/// <item>a safe call into a test of its receiver, stored in a local, for null;</item>
 /// <item>the end of each function body into an explicit <c>return</c>, or, for a
 /// function that returns a value, an unreachable end.</item>
 /// </list>
@@ -396,6 +397,54 @@ internal sealed class Lowerer : BoundTreeRewriter
         BoundVariableExpression Read() => new(syntax, variable);
         BoundConversionExpression Convert(BoundExpression value)
             => new(value.Type == underlying ? value : new BoundConversionExpression(value, underlying, syntax), type, syntax);
+    }
+
+    /// <summary>
+    /// Lowers <c>a?.b</c> to <c>a</c> tested for null, with <c>b</c> or null as its value (see <see cref="IfPresent"/>).
+    /// </summary>
+    protected internal override BoundNode VisitSafeCallExpression(BoundSafeCallExpression node)
+    {
+        var (syntax, type) = (node.Syntax, node.Type);
+        var receiver = RewriteExpression(node.Receiver);
+        var access = RewriteExpression(node.Access);
+        return IfPresent(
+            syntax,
+            receiver,
+            node.Present,
+            access.Type == type ? access : new BoundConversionExpression(access, type, syntax),
+            new BoundTypedConstantExpression(syntax, value: null, type));
+    }
+
+    /// <summary>
+    /// Makes a choice by whether <paramref name="receiver"/>, which is evaluated once, is null. Of a reference type, it is
+    /// <c>{ let present = receiver; if present is Any { then } else { otherwise } }</c>, and of a value type
+    /// <c>{ let value = receiver; if value is T { let present = value as T; then } else { otherwise } }</c>.
+    /// </summary>
+    /// <param name="syntax">The syntax that needs the choice.</param>
+    /// <param name="receiver">The value of a nullable type.</param>
+    /// <param name="present">The local that <paramref name="then"/> uses for the value, of the type without the <c>?</c>.</param>
+    /// <param name="then">What is evaluated if there is a value.</param>
+    /// <param name="otherwise">What is evaluated for null, of the same type.</param>
+    private static BoundBlockExpression IfPresent(
+        SyntaxNode syntax, BoundExpression receiver, VariableSymbol present, BoundExpression then, BoundExpression otherwise)
+    {
+        if (!present.Type.IsValueType)
+        {
+            return Choose(
+                new BoundVariableDeclaration(syntax, present, new BoundConversionExpression(receiver, present.Type, syntax)),
+                new BoundTypeTestExpression(syntax, new BoundVariableExpression(syntax, present), TypeSymbol.Any),
+                then);
+        }
+
+        var value = new VariableSymbol("<value>", receiver.Type);
+        var read = new BoundCastExpression(syntax, new BoundVariableExpression(syntax, value), present.Type);
+        return Choose(
+            new BoundVariableDeclaration(syntax, value, receiver),
+            new BoundTypeTestExpression(syntax, new BoundVariableExpression(syntax, value), present.Type),
+            new BoundBlockExpression(syntax, [new BoundVariableDeclaration(syntax, present, read)], then));
+
+        BoundBlockExpression Choose(BoundVariableDeclaration stored, BoundTypeTestExpression isPresent, BoundExpression value)
+            => new(syntax, [stored], new BoundIfExpression(syntax, isPresent, value, otherwise, otherwise.Type));
     }
 
     /// <summary>

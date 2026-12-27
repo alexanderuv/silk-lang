@@ -542,6 +542,25 @@ public sealed class FlowAnalysisTests
             func Main() { }
             """);
 
+    // The arguments of a safe call run only if there is a receiver (rule 7.5).
+    [Theory]
+    [InlineData("s?.PadLeft(return)")]
+    [InlineData("s?.PadLeft(if true { return } else { return })")]
+    public void ArgumentOfASafeCallThatJumps_LeavesTheCodeAfterItReachable(string call)
+        => AssertNoDiagnostics($"func F(s: String?) {{\nlet x = {call}\nPrint(1) }}\nfunc Main() {{ }}");
+
+    [Fact]
+    public void ArgumentOfARejectedSafeCallThatJumps_LeavesTheCodeAfterItReachable()
+        => AssertErrors(
+            "func F(s: String?) {\nlet x = s?.PadLeft(true, if true { return } else { return })\nPrint(1) }\nfunc Main() { }",
+            "SILK2007 2:20: Argument for parameter 'totalWidth' of 'String.PadLeft': cannot convert type 'Bool' to 'Int'");
+
+    [Fact]
+    public void AssignmentInAnArgumentOfASafeCall_MayNotHappen()
+        => AssertErrors(
+            "func F(s: String?) {\nlet n: Int\nlet x = s?.PadLeft(if true { n = 1; 1 } else { n = 2; 2 })\nPrint(n) }\nfunc Main() { }",
+            "SILK2030 4:7: Variable 'n' must be assigned before it is used");
+
     // ---- Missing return ----
 
     [Fact]

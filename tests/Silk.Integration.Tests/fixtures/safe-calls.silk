@@ -1,0 +1,154 @@
+// 'a?.b' uses a member of 'a' if there is one, and is null otherwise. A struct prints null for a property that is null.
+struct Shown(let Value: Any?)
+
+interface Named {
+    let Name: String
+    func Greet(other: String): String { return "$Name greets $other" }
+}
+
+open class Animal(let Kind: String) {
+    open func Sound(): String = "..."
+    func Same(): Animal = self
+}
+
+class Dog(override let Name: String, var Age: Int, let Owner: String?) : Animal("dog"), Named {
+    let Tag: Int? = Age > 3 ? null : Age
+    let `class`: String = "good"
+    override func Sound(): String = "Woof"
+    func Older(by: Int = Next(), times: Int = 1): Int = Age + by * times
+    func Pick(n: Int): String = "Int $n"
+    func Pick(n: Long): String = "Long $n"
+    func Pick(s: String): String = "String $s"
+    func Wide(n: Double, last: String = "end"): String = "$n $last"
+    func Mother(): Dog? { return nobody }
+    func SuperSound(): String? { let dog: Dog? = self; return dog?.Join(super.Sound()) }
+    func Join(text: String): String = "$text ${Sound()}"
+}
+
+struct Counter(var Count: Int, let Step: Int?) : Named {
+    override var Name: String get() = "counter $Count"
+    func Plus(n: Int): Counter = Counter(Count + n, Step)
+    mutating func Increment(): Int { Count += 1; return Count }
+}
+
+class Holder(var Item: Counter?, let Day: DayOfWeek?)
+
+let nobody: Dog? = null
+var calls: Int = 0
+
+func Next(): Int { calls += 1; Print("next $calls"); return calls }
+func Find(dog: Dog?): Dog? { Print("find"); return dog }
+func Tell(name: String, value: Any?) { Print("$name: ${Shown(value)}") }
+func LengthOf(text: String?) = text?.Length
+
+func Main() {
+    let rex: Dog? = Dog("Rex", 3, null)
+    let old: Dog? = Dog("Old", 9, "Ann")
+
+    // A class: members of a reference type, a value type and a nullable type, in the class and in its base class.
+    Tell("Name", rex?.Name)
+    Tell("Age", rex?.Age)
+    Tell("Tag", rex?.Tag)
+    Tell("no Tag", old?.Tag)
+    Tell("Owner", old?.Owner)
+    Tell("no Owner", rex?.Owner)
+    Tell("Kind", rex?.Kind)
+    Tell("Sound", rex?.Sound())
+    Tell("Mother", rex?.Mother())
+    Tell("SuperSound", Dog("Pup", 1, null).SuperSound())
+    Tell("class", rex?.class)
+    Tell("null", nobody?.Name)
+    Tell("null", nobody?.Age)
+    Tell("null", nobody?.Tag)
+    Tell("null", nobody?.Sound())
+    let base: Animal? = rex
+    Tell("override", base?.Sound())
+    let same: Animal? = base?.Same()
+    Tell("same", same?.Kind)
+
+    // The receiver runs once, and for null neither the arguments nor the defaults run.
+    Tell("Older", Find(rex)?.Older(Next()))
+    Tell("Older", Find(rex)?.Older())
+    Tell("Older", Find(rex)?.Older(times: Next(), by: Next()))
+    Tell("null", Find(null)?.Older(Next()))
+    Tell("null", Find(null)?.Older())
+    Tell("null", Find(null)?.Older(times: Next(), by: Next()))
+
+    // The same overload as with '.', with the same conversions.
+    Tell("Pick", rex?.Pick(1))
+    Tell("Pick", rex?.Pick(1L))
+    Tell("Pick", rex?.Pick("a"))
+    Tell("Wide", rex?.Wide(1))
+    Tell("Wide", rex?.Wide(last: "z", n: 2f))
+
+    // An interface, also on a struct, and one of its members with a body.
+    let named: Named? = rex
+    let boxed: Named? = Counter(4, null)
+    let noName: Named? = null
+    Tell("named", named?.Name)
+    Tell("named", named?.Greet("you"))
+    Tell("boxed", boxed?.Name)
+    Tell("null", noName?.Greet("you"))
+
+    // A struct in a local, a property and the result of a call.
+    var counter: Counter? = Counter(1, 5)
+    Tell("Count", counter?.Count)
+    Tell("Step", counter?.Step)
+    Tell("Name", counter?.Name)
+    Tell("Plus", counter?.Plus(Next()))
+    let more = counter?.Plus(10)
+    Tell("Plus", more?.Count)
+    counter = null
+    Tell("null", counter?.Count)
+    Tell("null", counter?.Plus(Next()))
+    let holder: Holder? = Holder(Counter(7, null), .Friday)
+    let item = holder?.Item
+    Tell("Item", item?.Plus(1))
+    let sure = Holder(Counter(8, null), null)
+    Tell("Item", sure.Item?.Name)
+    sure.Item = null
+    Tell("null", sure.Item?.Name)
+
+    // Numbers and texts.
+    let n: Int? = 41
+    let none: Int? = null
+    let text: String? = "abc"
+    let noText: String? = null
+    Tell("ToLong", n?.ToLong())
+    Tell("ToString", n?.ToString())
+    Tell("CompareTo", n?.CompareTo(50))
+    Tell("GetHashCode", n?.GetHashCode())
+    Tell("Equals", n?.Equals(41))
+    Tell("null", none?.ToLong())
+    Tell("null", none?.ToString())
+    Tell("Length", LengthOf(text))
+    Tell("null", LengthOf(noText))
+    Tell("Substring", text?.Substring(1, 1))
+    Tell("null", noText?.Substring(Next(), Next()))
+    let wide: Long? = text?.Length
+    let any: Any? = text
+    Tell("widened", wide)
+    Tell("Any", any?.ToString())
+
+    // .NET types: an enum, and a struct with properties and fields.
+    let day: DayOfWeek? = .Monday
+    let vector: System.Numerics.Vector2? = System.Numerics.Vector2(3f, 4f)
+    let time: TimeSpan? = TimeSpan.FromMinutes(90.0)
+    Tell("enum", day?.ToString())
+    Tell("enum", day?.CompareTo(DayOfWeek.Sunday))
+    Tell("field", vector?.X)
+    Tell("Length", vector?.Length())
+    Tell("Hours", time?.Hours)
+    Tell("Add", time?.Add(TimeSpan.FromMinutes(1.0)))
+
+    // As an operand among others, in a loop, a condition and an argument.
+    var i = 0
+    while i < 2 {
+        let dog = i == 0 ? rex : nobody
+        Print("${i + 1} ${Shown(dog?.Older(i))} ${Shown(dog?.Pick(LengthIn(dog?.Name)))}")
+        i += 1
+    }
+    Print("calls $calls")
+}
+
+func LengthIn(text: String?): Int = Shown(text?.Length) == Shown(null) ? 0 : 1

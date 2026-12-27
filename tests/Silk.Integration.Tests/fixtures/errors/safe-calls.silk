@@ -1,0 +1,53 @@
+// Each is one error, and nothing follows from it.
+struct Counter(var Count: Int) {
+    mutating func Increment(): Int { Count += 1; return Count }
+}
+
+class Logger(var Level: Int, let Inner: Logger?) {
+    func Log(text: String) { }
+    func Add(n: Int): Int = n
+    private let Hidden: Int = 1
+}
+
+func Main() {
+    let n: Int? = 1
+    let a: Logger? = null
+    var c: Counter? = null
+
+    // A nullable value has no members, and a safe call has only those of the type without '?'.
+    n.HasValue
+    n.Value
+    n.GetValueOrDefault()
+    n.ToString()
+    n.Equals(1)
+    n.GetHashCode()
+    let e1 = n?.HasValue
+    let e2 = n?.GetValueOrDefault()
+    let e3 = n?.MaxValue
+    let e4 = a?.Hidden
+    let e5 = a?.Add
+    let e6 = a?.Add("x")
+    let e7: Int = a?.Level
+    let e8 = a?.Inner.Level
+    let e9 = missing?.Add(missing)
+    let e10 = null?.Length
+
+    // '?.' needs a value.
+    let t1 = Math?.Max(1, 2)
+    let t2 = System.Math?.PI
+    let t3 = System?.Math
+    let t4 = Counter?.Count
+    Math?.PI = 3.0
+
+    // Not yet supported.
+    let u1 = a?.Inner?.Level
+    let u2 = a?.Log("x")
+    a?.Log("x")
+    a?.Add(1)
+    a?.Level = 1
+    a?.Level += 1
+    a?.Level++
+    let u3 = c?.Increment()
+    let u4 = "a"?.Length
+    Int.TryParse("1", &a?.Level)
+}

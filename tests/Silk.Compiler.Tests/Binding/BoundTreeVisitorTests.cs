@@ -56,6 +56,8 @@ public sealed class BoundTreeVisitorTests
             var v = System.Numerics.Vector2(1f, 2f)
             v.X = v.Y + 1f
             Print("abc".Length)
+            let text: String? = "abc"
+            let padded = text?.PadLeft(5)
             Print(String.Empty)
             let parts = "a b".Split(' ')
             parts[x - x] = parts[0]

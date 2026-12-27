@@ -1070,7 +1070,8 @@ internal sealed partial class Binder
         SelfExpression self => BindSelfExpression(self, context),
         ImplicitMemberExpression member => CheckNotNull(BindImplicitMember(member, call: null, context, use), use),
         CallExpression { Callee: ImplicitMemberExpression member } call => CheckNotNull(BindImplicitMember(member, call, context, use), use),
-        CallExpression call => CheckNotNull(BindCallExpression(call, context), use),
+        CallExpression call => CheckNotNull(BindCallExpression(call, context, use), use),
+        MemberAccessExpression { IsSafeNavigation: true } member => BindSafeRead(member, context, use),
         MemberAccessExpression member => BindMemberAccessExpression(member, context, use),
         IndexExpression index => CheckNotNull(BindIndexExpression(index, context), use),
         UnaryExpression unary => BindUnaryExpression(unary, context, use),
@@ -1410,7 +1411,7 @@ internal sealed partial class Binder
         }
     }
 
-    private BoundExpression BindCallExpression(CallExpression syntax, BindingContext context)
+    private BoundExpression BindCallExpression(CallExpression syntax, BindingContext context, ExpressionUse use)
     {
         // Only the header of a constructor can call another one for the same object (rules 4.6 and 4.7.2).
         var otherName = FindOtherNameInCall(syntax, context);
@@ -1430,7 +1431,7 @@ internal sealed partial class Binder
         }
 
         if (syntax.Callee is MemberAccessExpression member)
-            return BindCallOfMember(syntax, member, context);
+            return BindCallOfMember(syntax, member, context, use);
 
         if (syntax.Callee is not IdentifierExpression identifier)
             return BindCallOfValue(syntax, context);

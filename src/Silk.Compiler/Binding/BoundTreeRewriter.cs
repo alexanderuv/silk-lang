@@ -283,6 +283,14 @@ internal abstract class BoundTreeRewriter : BoundTreeVisitor<BoundNode>
     }
 
     /// <inheritdoc/>
+    protected internal override BoundNode VisitSafeCallExpression(BoundSafeCallExpression node)
+    {
+        var receiver = RewriteExpression(node.Receiver);
+        var access = RewriteExpression(node.Access);
+        return receiver == node.Receiver && access == node.Access ? node : new BoundSafeCallExpression(node.Syntax, receiver, node.Present, access);
+    }
+
+    /// <inheritdoc/>
     protected internal override BoundNode VisitIfExpression(BoundIfExpression node)
     {
         var condition = RewriteExpression(node.Condition);
