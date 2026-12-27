@@ -231,6 +231,21 @@ public sealed class BinderSmartCastTests
     [InlineData("s == null && return; s.Length", "SILK2016 7:14: An expression of type 'Nothing' does not produce a value")]
     public void ErrorInAnExit_IsReportedOnce(string statements, string error) => AssertErrorsIn(statements, error);
 
+    /// <summary>
+    /// The end of each operand is found once. Twice for each level would never finish.
+    /// </summary>
+    [Theory]
+    [InlineData("c || (", "c")]
+    [InlineData("c && (", "return")]
+    [InlineData("s == null && (", "c")]
+    public void NestedOperands_AreFollowedOnce(string operand, string last)
+    {
+        const int Depth = 60;
+        var condition = string.Concat(Enumerable.Repeat(operand, Depth)) + last + new string(')', Depth);
+        var (_, diagnostics, _) = Analyze($"func F(s: String?, c: Bool) {{ let x = {condition}; Print(1) }}\nfunc Main() {{ }}");
+        Assert.Equal(last == "return", diagnostics.Count > 0);
+    }
+
     [Fact]
     public void FunctionWithAFailedReturnType_MayNeverReturn()
         => AssertErrors(

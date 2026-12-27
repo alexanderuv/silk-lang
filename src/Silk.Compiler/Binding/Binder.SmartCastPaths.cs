@@ -46,11 +46,11 @@ internal sealed partial class Binder
         {
             case ErrorExpression error:
                 return new(context.SmartCasts.WithUnknown(NamesSkippedIn(error)), PathEndKind.Unknown);
-            // A right operand that leaves is an error, but it leaves for one result of the left one.
-            case BinaryExpression { Operator.Kind: BinaryOperatorKind.And or BinaryOperatorKind.Or } logical when EndOf(logical.Right, context).Kind == PathEndKind.Leaves:
-                return new(After(logical.Left, outcome: logical.Operator.Kind == BinaryOperatorKind.Or, context).SmartCasts, EndOf(logical.Left, context).Kind);
-            case BinaryExpression { Operator.Kind: BinaryOperatorKind.And or BinaryOperatorKind.Or or BinaryOperatorKind.NullCoalescing } binary:
-                return WithSkippable(EndOf(binary.Left, context), [binary.Right]);
+            case BinaryExpression { Operator.Kind: BinaryOperatorKind.And or BinaryOperatorKind.Or } logical:
+                var (left, right) = (EndOf(logical.Left, context), EndOf(logical.Right, context));
+                return right.Kind == PathEndKind.Leaves ? WithoutRight(logical, left) : Join(left, InOrder(left, right));
+            case BinaryExpression { Operator.Kind: BinaryOperatorKind.NullCoalescing } coalesce:
+                return WithSkippable(EndOf(coalesce.Left, context), [coalesce.Right]);
             case var _ when PartsOfSafeCall(syntax) is var (receiver, skippable):
                 return WithSkippable(EndOf(receiver, context), skippable);
             default:
@@ -62,13 +62,17 @@ internal sealed partial class Binder
         PathEnd EndOfAll(IEnumerable<SyntaxNode> parts, PathEnd end)
         {
             foreach (var part in parts)
-            {
-                var next = EndOf(part, context);
-                end = new(Both(end.SmartCasts, next.SmartCasts, context.SmartCasts), Last(end.Kind, next.Kind));
-            }
-
+                end = InOrder(end, EndOf(part, context));
             return end;
         }
+
+        PathEnd InOrder(PathEnd first, PathEnd second)
+            => new(Both(first.SmartCasts, second.SmartCasts, context.SmartCasts), Last(first.Kind, second.Kind));
+
+        // A right operand that leaves is an error, but it leaves for one result of the left one.
+        PathEnd WithoutRight(BinaryExpression logical, PathEnd left)
+            => !_conditionOutcomes.TryGetValue(WithoutParentheses(logical.Left), out var outcomes) ? left
+                : left with { SmartCasts = logical.Operator.Kind == BinaryOperatorKind.Or ? outcomes.WhenTrue : outcomes.WhenFalse };
     }
 
     /// <summary>
