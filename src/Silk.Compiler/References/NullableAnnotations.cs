@@ -85,7 +85,8 @@ internal static class NullableAnnotations
             return new AnnotatedType(
                 type.Type is ArrayTypeSymbol ? ArrayOf(parts[0]) : type.Type,
                 type.IsValueType ? ValueNullability.NotNull : ToNullability(annotation),
-                parts);
+                parts,
+                type);
         }
 
         byte? ReadNext() => annotations switch

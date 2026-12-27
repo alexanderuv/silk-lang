@@ -1,5 +1,6 @@
 using Silk.Compiler;
 using Silk.Compiler.Text;
+using Silk.Testing;
 using static Silk.Testing.ProgramRunner;
 using static Silk.Testing.TestReferences;
 
@@ -630,6 +631,144 @@ public sealed class NullabilityTests
             class B : Solved(), ISure
             func Main() { Print("${(A() as ISure).Solve()} ${(A() as IPuzzle).Solve()} ${(B() as ISure).Solve().Length}") }
             """, "own own 6\n", WithLibrary);
+    }
+
+    /// <summary>
+    /// A C# class does not implement a member whose array says something else about null in its elements (rules 4.10.3 and
+    /// 10.1.4), also where .NET would take it.
+    /// </summary>
+    [Theory]
+    [InlineData("class C : GappedManifest(), IManifest",
+        "SILK2198 2:7: 'C' does not implement 'IManifest.Items(): Array<String>', 'IManifest.Rows(): Array<Array<String>>' and 'IManifest.Tags: Array<String>'",
+        "SILK2225 2:29: 'C' cannot inherit both 'GappedManifest.Labels' and 'IManifest.Labels' because no return type fits both")]
+    // The caller of the interface could store null in the array.
+    [InlineData("class C : FullManifest(), IGappedManifest",
+        "SILK2198 2:7: 'C' does not implement 'IGappedManifest.Items(): Array<String?>', 'IGappedManifest.Rows(): Array<Array<String?>>' and 'IGappedManifest.Tags: Array<String?>'",
+        "SILK2225 2:27: 'C' cannot inherit both 'FullManifest.Labels' and 'IGappedManifest.Labels' because no return type fits both")]
+    [InlineData("class C : FilledItemList(), IGappedManifest", "SILK2198 2:7: 'C' does not implement 'IGappedManifest.Items(): Array<String?>'")]
+    [InlineData("abstract class B : GappedManifest(), IItemList; class C : B()", "SILK2198 2:55: 'C' does not implement 'IItemList.Items(): Array<String>'")]
+    // The C# class has the interface, but not the one that promises the same.
+    [InlineData("interface I : IItemList { override func Items() = \"a\".Split(' ') }; class C : ItemList(), I",
+        "SILK2198 2:75: 'C' does not implement 'I.Items(): Array<String>'")]
+    // A property that is only assigned.
+    [InlineData("class C : FullManifest(), IGappedLabelled",
+        "SILK2225 2:27: 'C' cannot inherit both 'FullManifest.Labels' and 'IGappedLabelled.Labels' because no return type fits both")]
+    [InlineData("class C : GappedManifest(), ILabelled",
+        "SILK2225 2:29: 'C' cannot inherit both 'GappedManifest.Labels' and 'ILabelled.Labels' because no return type fits both")]
+    [InlineData("class C : TextItems(), IItemList", "SILK2068 2:24: 'ItemsOf.Items' needs generic types, which is not yet supported by the compiler")]
+    public void ArrayOfAMember_WithOtherNullsThanTheInterface_IsReported(string declaration, params string[] expected)
+        => AssertDiagnostics(WithLibrary, $"import System\n{declaration}\nfunc Main() {{ }}", expected);
+
+    /// <summary>An abstract class of a library leaves such a member to its subclasses, too.</summary>
+    [Fact]
+    public async Task ArrayOfAMember_WithOtherNullsThanTheInterface_IsLeftOutByAnAbstractClass()
+    {
+        using var library = new SilkLibrary("Lib", "import System; public abstract class B : GappedManifest(), IItemList; func Main() { }", WithLibrary);
+        AssertDiagnostics(library.Options, "class C : B(); func Main() { }", "SILK2198 1:7: 'C' does not implement 'IItemList.Items(): Array<String>'");
+        await AssertRunsAsync("""
+            import System
+            class C : B(), IItemList { override func IItemList.Items() = "own".Split(' ') }
+            func Main() { Print("${(C() as IItemList).Items()[0]} ${C().Items()[0]}") }
+            """, "own null\n", library.Options);
+    }
+
+    /// <summary>
+    /// The same arrays implement each other, and so do those that say nothing about null. A C# class also implements the
+    /// interfaces that it lists itself.
+    /// </summary>
+    [Fact]
+    public Task ArrayOfAMember_WithTheNullsOfTheInterface_ImplementsIt() => AssertRunsAsync("""
+        class Full : FullManifest(), IManifest
+        class Gapped : GappedManifest(), IGappedManifest
+        class Unmarked : UnmarkedManifest(), IManifest
+        class UnmarkedGapped : UnmarkedManifest(), IGappedManifest
+        class FullUnmarked : FullManifest(), IUnmarkedManifest
+        class GappedUnmarked : GappedManifest(), IUnmarkedManifest
+        class Listed : ItemList(), IItemList
+        class Filled : FilledItemList(), IItemList
+        class Numbers : NumberItems(), INumberList
+        class Labelled : FullManifest(), ILabelled
+        class Own : GappedManifest(), IItemList { override func IItemList.Items() = "own".Split(' ') }
+        func Show(m: IManifest) {
+            m.Labels = "a b".Split(' ')
+            Print("${m.Items()[0]} ${m.Rows()[0][0]} ${m.Tags[0]} ${m.Labels[1]}")
+        }
+        func ShowGapped(m: IGappedManifest) = Print("${m.Items()[0]} ${m.Rows()[0][0]} ${m.Tags[0]} ${m.Labels[0]}")
+        func ShowUnmarked(m: IUnmarkedManifest) = Print("${m.Items().Length} ${m.Tags.Length}")
+        func Main() {
+            Show(Full())
+            Show(Unmarked())
+            ShowGapped(Gapped())
+            ShowGapped(UnmarkedGapped())
+            ShowUnmarked(FullUnmarked())
+            ShowUnmarked(GappedUnmarked())
+            Print("${(Listed() as IItemList).Items().Length} ${(Filled() as IItemList).Items()[0]}")
+            let labelled = Labelled()
+            (labelled as ILabelled).Labels = "c d".Split(' ')
+            Print(labelled.Labels[1])
+            Print("${(Numbers() as INumberList).Items()[0]} ${(Own() as IItemList).Items()[0]}")
+        }
+        """, """
+        full full row full tag b
+        unmarked unmarked row unmarked tag b
+        null null null null
+        unmarked unmarked row unmarked tag unmarked label
+        1 1
+        1 1
+        1 filled
+        d
+        0 own
+
+        """, WithLibrary);
+
+    /// <summary>
+    /// A member with exactly the type of the interface member implements it where another hides it (rule 4.10.3), although .NET,
+    /// for which the two arrays have the same type, would run the other.
+    /// </summary>
+    [Fact]
+    public Task ArrayOfAMember_ThatAnotherHides_ImplementsTheInterfaceWithItsNulls() => AssertRunsAsync("""
+        interface IFull { func Items() = "default".Split(' ') }
+        class Full : HidingManifest(), IManifest, IFull
+        class Gapped : HidingManifest(), IGappedManifest
+        func Main() {
+            let full = Full() as IManifest
+            full.Labels = "a b".Split(' ')
+            Print("${full.Items()[0]} ${full.Rows()[0][0]} ${full.Tags[0]} ${full.Labels[1]} ${(full as IFull).Items()[0]}")
+            let gapped = Gapped() as IGappedManifest
+            Print("${gapped.Items()[0]} ${gapped.Rows()[0][0]} ${gapped.Tags[0]} ${gapped.Labels[0]} ${Full().Items()[0]}")
+        }
+        """, """
+        full full row full tag b full
+        null null null null null
+
+        """, WithLibrary);
+
+    /// <summary>
+    /// A subclass keeps what its base class implements the interface with (rule 4.10.3) if it overrides the hiding member, which
+    /// .NET would take for the implementation, too. Only a class that lists the interface again must fit it.
+    /// </summary>
+    [Fact]
+    public async Task ArrayOfAMember_ThatAnotherHides_IsKeptBelowAnOverrideOfThat()
+    {
+        const string Base = "public open class Base : HidingManifest(), IManifest";
+        const string Program = """
+            class C : Base() {
+                override func Items() = GappedManifest().Items()
+                override let Tags = GappedManifest().Tags
+            }
+            func Main() {
+                let full = C() as IManifest
+                Print("${full.Items()[0]} ${full.Tags[0]} ${C().Items()[0]} ${C().Tags[0]}")
+            }
+            """;
+        const string Output = "full full tag null null\n";
+        await AssertRunsAsync($"{Base}\n{Program}", Output, WithLibrary);
+        using var library = new SilkLibrary("Lib", $"import System; {Base}; func Main() {{ }}", WithLibrary);
+        await AssertRunsAsync($"import System\n{Program}", Output, library.Options);
+        AssertDiagnostics(
+            WithLibrary,
+            $"{Base}\nclass C : Base(), IManifest {{ override func Items() = GappedManifest().Items() }}\nfunc Main() {{ }}",
+            "SILK2126 2:45: 'Items' returns 'Array<String?>', but 'IManifest.Items' returns 'Array<String>'; an override returns the same type or a reference type that is a subtype of it");
     }
 
     [Fact]

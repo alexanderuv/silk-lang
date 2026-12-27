@@ -41,6 +41,7 @@ internal sealed class MetadataMethod : MetadataFunction
         ImmutableArray<TypeSymbol> parameterTypes,
         TypeSymbol returnType,
         ValueNullability returnNullability,
+        AnnotatedType annotatedValueType,
         bool isInitOnly,
         MemberObstacle? ownObstacle)
         : base(name, parameters, returnType, declaringType, MemberObstacle.Worst(ownObstacle, declaringType.Arity > 0 ? MemberObstacle.GenericTypes : null))
@@ -59,6 +60,7 @@ internal sealed class MetadataMethod : MetadataFunction
         IsInitOnly = isInitOnly;
         ParameterTypes = parameterTypes;
         ReturnNullability = returnNullability;
+        AnnotatedValueType = annotatedValueType;
     }
 
     private MetadataMethod(MetadataMethod method, MetadataMethod declaration)
@@ -78,6 +80,7 @@ internal sealed class MetadataMethod : MetadataFunction
         IsInitOnly = method.IsInitOnly;
         ParameterTypes = method.ParameterTypes;
         ReturnNullability = method.ReturnNullability;
+        AnnotatedValueType = method.AnnotatedValueType;
         NamedBy = declaration;
         Body = method.Body;
         ExplicitName = method.ExplicitName;
@@ -99,6 +102,7 @@ internal sealed class MetadataMethod : MetadataFunction
         IsSpecialName = isAccessor;
         ParameterTypes = body.ParameterTypes;
         ReturnNullability = body.ReturnNullability;
+        AnnotatedValueType = body.AnnotatedValueType;
         Body = body;
         ExplicitName = explicitName;
         Implemented = implemented;
@@ -216,6 +220,11 @@ internal sealed class MetadataMethod : MetadataFunction
     /// </summary>
     public ValueNullability ReturnNullability { get; }
 
+    /// <summary>
+    /// Gets the type that the signature of the method returns, or that a setter assigns, with what the method says about null.
+    /// </summary>
+    public AnnotatedType AnnotatedValueType { get; }
+
     /// <summary>Gets whether the method returns a reference and says that it may be null.</summary>
     public bool MayReturnNull => ReturnType.HasValue && ReturnNullability == ValueNullability.Nullable;
 
@@ -326,6 +335,7 @@ internal sealed class MetadataMethod : MetadataFunction
         }
 
         var parameters = ImmutableArray.CreateBuilder<ParameterSymbol>(types.Length);
+        AnnotatedType? last = null;
         for (var i = 0; i < types.Length; i++)
         {
             var type = types[i];
@@ -335,7 +345,8 @@ internal sealed class MetadataMethod : MetadataFunction
             obstacle = MemberObstacle.Worst(obstacle, type.Obstacle);
             if (rows[i] is not { } row)
             {
-                parameters.Add(CreateParameter("", TypeOf(type, attributes: null, takesVariable: type.IsByReference), i, type.IsByReference ? ReferenceKind.Ref : ReferenceKind.None));
+                last = TypeOf(type, attributes: null, takesVariable: type.IsByReference);
+                parameters.Add(CreateParameter("", last, i, type.IsByReference ? ReferenceKind.Ref : ReferenceKind.None));
                 continue;
             }
 
@@ -356,10 +367,10 @@ internal sealed class MetadataMethod : MetadataFunction
 
             // As in C#, a variable cannot be left out, even where the parameter is marked as optional.
             var takesVariable = referenceKind is ReferenceKind.Ref or ReferenceKind.Out;
-            var annotated = TypeOf(type, attributes, takesVariable);
+            last = TypeOf(type, attributes, takesVariable);
             parameters.Add(CreateParameter(
                 reader.GetString(row.Name),
-                isVararg ? annotated.Parts[0] : annotated,
+                isVararg ? last.Parts[0] : last,
                 i,
                 referenceKind,
                 hasDefault: !isVararg && !takesVariable && row.Attributes.HasFlag(ParameterAttributes.Optional),
@@ -383,6 +394,7 @@ internal sealed class MetadataMethod : MetadataFunction
             [.. types.Select(static type => type.Type)],
             isConstructor ? declaringType.SilkType : returned.Type,
             returned.Nullability,
+            isAccessor && signature.ReturnType.Type == TypeSymbol.Unit && last is not null ? last : returned,
             signature.ReturnType.IsExternalInit,
             obstacle);
 
