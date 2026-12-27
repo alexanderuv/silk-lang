@@ -56,6 +56,12 @@ internal sealed partial class Binder
             return false;
         }
 
+        if (hidden is FunctionSymbol inheritedMethod && member is MethodSymbol method && DifferOnlyInNull(inheritedMethod, method, type))
+        {
+            ReportOverloadOfInherited(method, inheritedMethod, type, span);
+            return true;
+        }
+
         var name = member.Name;
         var owner = TypeNames.Of(type, declaring).Second;
         var notes = NotesAt(declaredAt, owner, name);
@@ -76,6 +82,31 @@ internal sealed partial class Binder
         }
 
         return true;
+    }
+
+    /// <summary>
+    /// Reports that <paramref name="method"/>, named at <paramref name="span"/>, differs from <paramref name="inherited"/>, which
+    /// its type <paramref name="type"/> inherits, only in whether reference types are nullable (rule 4.17.1). If one of the two is
+    /// for an interface, the type can have both by implementing that one explicitly (rule 4.10.6), so a note says so.
+    /// </summary>
+    private void ReportOverloadOfInherited(MethodSymbol method, FunctionSymbol inherited, DeclaredTypeSymbol type, TextSpan span)
+    {
+        List<DiagnosticNote> notes =
+        [
+            inherited.DeclaredAt is { } declaredAt
+                ? NoteAtPrevious(inherited, declaredAt)
+                : new DiagnosticNote(span, $"The inherited one is '{SignatureWithNames(inherited, new TypeNames(TypesIn(inherited)))}'"),
+        ];
+        var ofInterface = inherited.ContainingType is { IsInterface: true } ? inherited : method.Implemented.FirstOrDefault();
+        // In an interface, an explicit implementation would be a default for a member that has none.
+        if (ofInterface is not null
+            && !(type is InterfaceSymbol && ofInterface.IsAbstract)
+            && AdviceToImplementExplicitly(type, ofInterface, $"'{SignatureWithNames(ofInterface, new TypeNames(TypesIn(ofInterface)))}'") is { } advice)
+        {
+            notes.Add(new DiagnosticNote(span, $"To have both, {advice}"));
+        }
+
+        _diagnostics.Report(DiagnosticDescriptors.Binder.OverloadsDifferOnlyInNull, span, [.. notes], NameOf(inherited, new TypeNames(TypesIn(inherited))));
     }
 
     /// <summary>
@@ -100,13 +131,14 @@ internal sealed partial class Binder
     /// <summary>
     /// Finds the closest member that <paramref name="type"/> inherits and that <paramref name="member"/>, a method,
     /// property or nested type of it, would hide: one with the same name, except that a method hides only a
-    /// method with the same parameter types, and that a nested type can have the name of another. A member that the
+    /// method with the same parameter types, and that a nested type can have the name of another. What is nullable in the parameters
+    /// does not count, because .NET cannot tell such methods apart (rule 4.17.1). A member that the
     /// type cannot use does not count (see <see cref="IsInherited(Visibility, DeclaredTypeSymbol, DeclaredTypeSymbol)"/>),
     /// and neither does a .NET one that a subclass in another assembly cannot use. A property that should override the
     /// inherited one has been reported.
     /// </summary>
     /// <returns>
-    /// The type that declares the member, the member itself if it is one of the program or a .NET property, its kind,
+    /// The type that declares the member, the member itself if it is a method or property, or a nested type of the program, its kind,
     /// and where the program declares it, or <see langword="null"/> if there is none.
     /// </returns>
     private (TypeSymbol Declaring, Symbol? Member, string Kind, TextSpan? DeclaredAt)? FindMemberHiddenBy(DeclaredTypeSymbol type, Symbol member)
@@ -134,8 +166,8 @@ internal sealed partial class Binder
 
             foreach (var owner in declaring.Levels.SelectMany(static level => level))
             {
-                if (owner.Methods.Concat(owner.ProtectedMethods).Any(method => IsNamed(method, name) && Hides(method) && IsInheritedIfLeftOut(declaring, method)))
-                    return (owner.SilkType, null, Method, null);
+                if (owner.Methods.Concat(owner.ProtectedMethods).FirstOrDefault(method => IsNamed(method, name) && Hides(method) && IsInheritedIfLeftOut(declaring, method)) is { } hiddenInDotNet)
+                    return (owner.SilkType, hiddenInDotNet, Method, null);
                 if (owner.FindOtherMember(name) is not { Kind: not MetadataMemberKind.Method } other || !other.IsPublic && other.Visibility != Visibility.Protected.Keyword)
                     continue;
 
@@ -167,15 +199,27 @@ internal sealed partial class Binder
             return (around, null, Type, null);
         }
 
-        var ofInterface = InheritedFromInterfaces(type, name).FirstOrDefault(inherited => IsHiddenInInterface(inherited, member) && !IsHiddenInDotNet(type, inherited));
+        List<ValueSymbol> ofInterfaces = [.. InheritedFromInterfaces(type, name).Where(inherited => !IsHiddenInDotNet(type, inherited))];
+        var ofInterface = ofInterfaces.Find(inherited => IsHiddenInInterface(inherited, member)) ?? WithoutOverridden(ofInterfaces).Find(IsLikeButForNull);
         return ofInterface is null ? null : (OwnerOf(ofInterface), ofInterface, ofInterface is FunctionSymbol ? Method : "property", DeclaredAtOf(ofInterface));
 
-        // .NET takes one that is given null for the same method as one that is not (rule 4.9.4).
         bool Hides(FunctionSymbol inherited)
-            => member is not FunctionSymbol method
-                || HasParametersOf(inherited, method, type)
-                || inherited is MetadataFunction && HaveSameDotNetParameters(inherited, method, (type as ClassSymbol)?.DotNetBaseClass) && TakesMoreNulls(inherited, method);
+            => member is not FunctionSymbol method || HaveSameDotNetParameters(inherited, method, (type as ClassSymbol)?.DotNetBaseClass);
+
+        // A class or struct that lacks an implementation of an abstract one is reported for that.
+        bool IsLikeButForNull(ValueSymbol inherited)
+            => member is FunctionSymbol method
+                && inherited is FunctionSymbol other
+                && (type is InterfaceSymbol || !IsAbstractIn(type, other))
+                && DifferOnlyInNull(other, method, type);
     }
+
+    /// <summary>
+    /// Gets whether .NET cannot tell <paramref name="inherited"/>, a method that <paramref name="type"/> inherits, from
+    /// <paramref name="method"/>, one of that type with its name, although a reference type is nullable in only one of them.
+    /// </summary>
+    private bool DifferOnlyInNull(FunctionSymbol inherited, FunctionSymbol method, DeclaredTypeSymbol type)
+        => HaveSameDotNetParameters(inherited, method, (type as ClassSymbol)?.DotNetBaseClass) && !HasParametersOf(inherited, method, type);
 
     /// <summary>
     /// Gets whether <paramref name="member"/> of a type would hide <paramref name="inherited"/>, one of an interface with its

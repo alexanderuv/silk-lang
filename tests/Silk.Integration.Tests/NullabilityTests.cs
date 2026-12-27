@@ -560,6 +560,8 @@ public sealed class NullabilityTests
 
         """, WithLibrary);
 
+    private const string OnlyInNull = "is already declared; overloads cannot differ only in whether a reference type is nullable";
+
     /// <summary>
     /// .NET would take a method for the one that is given null, and a caller could give it null.
     /// </summary>
@@ -567,7 +569,9 @@ public sealed class NullabilityTests
     [InlineData("class C : Intricate() { override func Quote(text: String): String = text }",
         "SILK2125 2:39: 'Quote(String)' overrides nothing; 'Intricate' declares 'Quote(String?)'")]
     [InlineData("class C : Intricate() { func Quote(text: String): String = text }",
-        "SILK2129 2:30: 'Quote' would hide the inherited method 'Intricate.Quote'")]
+        $"SILK2363 2:30: Function 'Intricate.Quote' {OnlyInNull}")]
+    [InlineData("class C : Rejecting() { func Repeat(text: String?): String = \"$text\" }", $"SILK2363 2:30: Function 'Rejecting.Repeat' {OnlyInNull}")]
+    [InlineData("class C : Unsaying() { func Repeat(text: String): String = text }", $"SILK2363 2:29: Function 'Unsaying.Repeat' {OnlyInNull}")]
     [InlineData("class C : Annotating() { override func Repeat(text: String): String = text }",
         "SILK2125 2:40: 'Repeat(String)' overrides nothing; 'Annotating' declares 'Repeat(String?)'")]
     [InlineData("class C : Unsaying() { override func Repeat(text: String): String = text }",
@@ -583,7 +587,7 @@ public sealed class NullabilityTests
     [InlineData("class C : Demanding.INullable { func Quote(text: String): String = text }",
         "SILK2198 2:7: 'C' does not implement 'INullable.Quote(String?): String'")]
     [InlineData("open class C : IGreeter { override let Target: String = \"\"; open func Quote(text: String): String = text }",
-        "SILK2015 2:71: A method that differs from an interface method with a body only in what is nullable is not yet supported by the compiler")]
+        $"SILK2363 2:71: Function 'IGreeter.Quote' {OnlyInNull}")]
     [InlineData("interface I { let Nick: String }; class C : Intricate(), I", "SILK2198 2:41: 'C' does not implement 'I.Nick: String'")]
     [InlineData("interface I { func Quote(text: String): String }; class C : Intricate(), I",
         "SILK2198 2:57: 'C' does not implement 'I.Quote(String): String'")]

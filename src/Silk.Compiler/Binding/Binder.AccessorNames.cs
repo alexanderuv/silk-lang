@@ -265,7 +265,7 @@ internal sealed partial class Binder
 
     /// <summary>
     /// Gets whether <paramref name="own"/>, a method or accessor of a class or struct, has the signature that .NET needs to match
-    /// it with <paramref name="slot"/>, one of an interface with the same name.
+    /// it with <paramref name="slot"/>, one of an interface with the same name. What may be null does not count there.
     /// </summary>
     /// <param name="own">The method or accessor.</param>
     /// <param name="slot">The one of the interface.</param>
@@ -281,7 +281,7 @@ internal sealed partial class Binder
             case (MetadataMethod, _) or (_, MetadataMethod):
                 return own is not MetadataMethod { IsInitOnly: true }
                     && slot is not MetadataMethod { IsInitOnly: true }
-                    && HaveSameParameters(own, slot, extended)
+                    && HaveSameDotNetParameters(own, slot, extended)
                     && ReturnIdentityOf(own) is { } identity
                     && identity == ReturnIdentityOf(slot);
             default:

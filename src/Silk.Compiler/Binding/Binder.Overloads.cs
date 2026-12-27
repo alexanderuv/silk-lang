@@ -52,14 +52,18 @@ internal sealed partial class Binder
     private void ReportDuplicateOverload(FunctionSymbol overload, FunctionSymbol previous)
     {
         _duplicates.UnionWith([overload, previous]);
-        _diagnostics.Report(
-            DiagnosticDescriptors.Binder.DuplicateOverload,
-            DeclarationSpan(overload),
-            notes: [new DiagnosticNote(
-                DeclarationSpan(previous),
-                $"{(previous is ConstructorSymbol ? "Constructor" : "Previous declaration of")} '{SignatureWithNames(previous, new TypeNames(TypesIn(previous)))}'")],
-            SignatureWithTypes(overload));
+        ImmutableArray<DiagnosticNote> notes = [NoteAtPrevious(previous, DeclarationSpan(previous))];
+        if (HaveSameSignature(overload, previous))
+            _diagnostics.Report(DiagnosticDescriptors.Binder.DuplicateOverload, DeclarationSpan(overload), notes, SignatureWithTypes(overload));
+        else
+            _diagnostics.Report(DiagnosticDescriptors.Binder.OverloadsDifferOnlyInNull, DeclarationSpan(overload), notes, NameOf(previous, new TypeNames(TypesIn(previous))));
     }
+
+    /// <summary>
+    /// Gets a note at <paramref name="declaredAt"/> about <paramref name="previous"/>, which keeps another function from being declared.
+    /// </summary>
+    private static DiagnosticNote NoteAtPrevious(FunctionSymbol previous, TextSpan declaredAt)
+        => new(declaredAt, $"{(previous is ConstructorSymbol ? "Constructor" : "Previous declaration of")} '{SignatureWithNames(previous, new TypeNames(TypesIn(previous)))}'");
 
     /// <summary>
     /// Gets whether the declaration of <paramref name="function"/> has been reported for its parameters or because it has the

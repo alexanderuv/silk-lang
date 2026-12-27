@@ -1162,7 +1162,8 @@ internal sealed partial class Binder
     /// once the type of every member is known: .NET finds only a virtual method with exactly the same signature, in the
     /// closest class that has one, and none in a base class for an interface that the .NET base class has too (runtime
     /// semantics 10.13). In an interface, it has a method apart for everything that is overridden. Others keep .NET from
-    /// matching a member that implements nothing (see <see cref="BridgesToDefaultsOfDotNetBase"/>).
+    /// matching a member that implements nothing (see <see cref="BridgesToDefaultsOfDotNetBase"/> and
+    /// <see cref="BridgesPastMethodsLikeDefaults"/>).
     /// </summary>
     private void DefineBridges()
     {
@@ -1206,6 +1207,8 @@ internal sealed partial class Binder
                         : BridgesToKept(type, member)),
                 .. BridgesToDefaultsOfDotNetBase(type),
             ];
+            // An explicit implementation in an interface has its bridge already.
+            bridges = [.. bridges, .. BridgesPastMethodsLikeDefaults(type, forwarders).ExceptBy(bridges.Select(static bridge => bridge.Member), static bridge => bridge.Member)];
             // No other assembly can call a method of an interface that it cannot use, but .NET lets it implement one.
             type.Bridges = [.. bridges.Where(bridge => CanUse(type, bridge.Implementation.ContainingType))];
             if (!hasErrors && bridges.Except(type.Bridges).Select(static bridge => bridge.Member).FirstOrDefault(member => CanUse(type, member.ContainingType)) is { } needed)
