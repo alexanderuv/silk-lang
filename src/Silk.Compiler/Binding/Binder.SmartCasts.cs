@@ -126,14 +126,14 @@ internal sealed partial class Binder
         if (!_testedArguments.Remove(syntax, out var arguments) || PartsOfSafeCall(syntax) is not null)
             return end;
 
-        var always = Proved(end.SmartCasts, CallResults.Any);
-        _conditionOutcomes[syntax] = new(Proved(always, CallResults.True), Proved(always, CallResults.False));
+        var always = AfterResults(end.SmartCasts, CallResults.Any);
+        _conditionOutcomes[syntax] = new(AfterResults(always, CallResults.True), AfterResults(always, CallResults.False));
         return end with { SmartCasts = always };
 
-        SmartCasts Proved(SmartCasts before, CallResults results)
+        SmartCasts AfterResults(SmartCasts before, CallResults results)
             => arguments.Where(argument => argument.NotNullAfter == results).Aggregate(before, (known, argument) =>
                 FindTested(syntax, argument.Syntax, argument.Value, context with { SmartCasts = known }) is { } tested
-                    ? this.Proved(tested, argument.Value.Type.NonNullable, isTested: false)
+                    ? Proved(tested, argument.Value.Type.NonNullable, isTested: false)
                     : known);
     }
 

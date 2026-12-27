@@ -1644,7 +1644,11 @@ internal sealed partial class Binder
 
         var list = ArgumentList.Of(syntax, name);
         if (BindArguments(list, candidates, context) is not { } call)
+        {
+            RecordFailure(syntax, candidates);
             return new BoundErrorExpression(syntax);
+        }
+
         receiver = call.Receiver ?? receiver;
         // To choose may have inferred a type that is not known.
         if (candidates.CalledOn is { } calledOn && MayMeanFailedMember(calledOn, call.Function.Name))

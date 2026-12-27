@@ -97,7 +97,8 @@ internal static class NullableAnnotations
         var maybeNullWhen = MetadataAttributes.ReadCondition(reader, attributes, CodeAnalysis, "MaybeNullWhenAttribute");
         var isMaybeNull = MetadataAttributes.Has(reader, attributes, CodeAnalysis, "MaybeNullAttribute");
 
-        // A type parameter can stand for a type that may be null.
+        // A type parameter can stand for a type that may be null. Generic types (#11) have to decide this once it is known, so
+        // that 'Dictionary<String, String>.TryGetValue' narrows its argument.
         var isTypeWithoutNull = takesVariable
             && annotated is { Declared: ValueNullability.NotNull, WithoutNull: not NullableTypeSymbol, Signature.TypeParameter: null };
         return (IsNotNullAfter(true) ? CallResults.True : CallResults.None) | (IsNotNullAfter(false) ? CallResults.False : CallResults.None);

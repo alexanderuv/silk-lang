@@ -1,4 +1,5 @@
 using Silk.Compiler.Lexer;
+using Silk.Compiler.References;
 using Silk.Compiler.Symbols;
 using Silk.Compiler.Syntax;
 using Silk.Compiler.Syntax.Nodes.Expressions;
@@ -16,6 +17,10 @@ internal sealed partial class Binder
     // How the code bound so far ends, for each jump, conditional, block and loop, and for each expression that has an error or
     // proves something. Any other expression proves nothing.
     private readonly Dictionary<SyntaxNode, PathEnd> _ends = [];
+
+    // The calls that prove nothing else than what is recorded: those bound without an error, and those with one of a function
+    // that only the program can declare or that never proves anything.
+    private readonly HashSet<SyntaxNode> _knownCalls = [];
 
     // The jumps out of, and to the condition of, each loop bound so far.
     private readonly Dictionary<LoopTarget, LoopJumps> _loopJumps = [];
@@ -127,12 +132,15 @@ internal sealed partial class Binder
         var end = isAssertion && _conditionOutcomes.TryGetValue(syntax, out var proved) ? new(proved.WhenTrue, EndOfParts(syntax, context).Kind)
             : EndOfParts(syntax, context);
         if (syntax is CallExpression)
+        {
             end = EndOfCall(syntax, end, context);
+            if (type != TypeSymbol.Error)
+                _knownCalls.Add(syntax);
+        }
+
         if (type == TypeSymbol.Error)
         {
-            var smartCasts = end.SmartCasts.WithUnknown(NamesTestedIn(syntax, onlyAssertions: syntax is not TryExpression));
-            if (syntax is CallExpression { Callee: MemberAccessExpression } failed)
-                smartCasts = smartCasts.WithUnknown(NamesPassedTo(failed, context));
+            var smartCasts = end.SmartCasts.WithUnknown(NamesTestedIn(syntax, onlyAssertions: syntax is not TryExpression, context));
             end = end with { SmartCasts = WithoutTestsOfChangedIn(syntax, smartCasts) };
 
             // It may call a function that never returns. The code in a 'try' is not bound yet. In a trial, a member of the expected
@@ -293,18 +301,20 @@ internal sealed partial class Binder
 
     /// <summary>
     /// Gets the names in <paramref name="error"/>, code that the parser skipped, if it may test one, as in
-    /// <c>if x == null return</c>.
+    /// <c>if x == null return</c> or <c>if String.IsNullOrEmpty(x) return</c>.
     /// </summary>
     private static IEnumerable<string> NamesSkippedIn(ErrorExpression error)
         => error.SkippedTokens.Any(static token => token.Kind is TokenKind.NullKeyword or TokenKind.IsKeyword or TokenKind.AsKeyword or TokenKind.Bang or TokenKind.QuestionQuestion)
+            || error.SkippedTokens.Zip(error.SkippedTokens.Skip(1), error.SkippedTokens.Skip(2)).Any(static tokens => tokens is ({ Kind: TokenKind.Dot }, { Kind: TokenKind.Identifier }, { Kind: TokenKind.OpenParen }))
             ? error.SkippedTokens.Where(static token => token.Kind == TokenKind.Identifier).Select(static token => token.Value).OfType<string>()
             : [];
 
     /// <summary>
     /// Gets the names of the variables and properties that <paramref name="code"/> tests, or only of those about which it proves
-    /// something once it completes, without the parts that are bound and have recorded what they prove.
+    /// something once it completes, without the parts that are bound and have recorded what they prove. A call of a .NET method
+    /// may prove something either way.
     /// </summary>
-    private IEnumerable<string> NamesTestedIn(SyntaxNode code, bool onlyAssertions)
+    private IEnumerable<string> NamesTestedIn(SyntaxNode code, bool onlyAssertions, BindingContext context)
     {
         List<string> names = [];
         Stack<SyntaxNode> rest = new([code]);
@@ -334,6 +344,8 @@ internal sealed partial class Binder
                 names.Add(name);
             if (part is ErrorExpression error)
                 names.AddRange(NamesSkippedIn(error));
+            if (part is CallExpression call && MayMeanDotNetCall(call, context))
+                names.AddRange(NamesPassedIn(call.Arguments, context));
             foreach (var child in part.Children)
                 rest.Push(child);
         }
@@ -342,24 +354,50 @@ internal sealed partial class Binder
     }
 
     /// <summary>
-    /// Gets the names of the values that <paramref name="call"/>, which has an error, passes and that may be null: the .NET method
-    /// that is meant may say that they are not (rule 10.1.1), as with a wrong name or a missing import.
+    /// Gets whether <paramref name="call"/>, one in <paramref name="context"/> with an error or in code that is not bound, may be
+    /// meant to call a .NET method or constructor, which can prove something for its arguments (rule 10.1.1).
     /// </summary>
-    private IEnumerable<string> NamesPassedTo(CallExpression call, BindingContext context)
+    private bool MayMeanDotNetCall(CallExpression call, BindingContext context) => !_knownCalls.Contains(call) && call.Callee switch
     {
-        foreach (var argument in call.Arguments)
+        MemberAccessExpression => true,
+        IdentifierExpression { Name: var name } => LookupFunctionLevels(name, context) is { Count: > 0 } levels
+            ? levels.Exists(static level => level.Functions.Any(static function => function is MetadataFunction))
+            : context.EnclosingType is { } type && MayHaveDotNetMembers(type)
+                || LookUpType(name, context.Scope) is { } types && types.Types.Any(static type => type.Type is MetadataTypeSymbol),
+        _ => false,
+    };
+
+    /// <summary>
+    /// Records that <paramref name="call"/>, which none of <paramref name="candidates"/> accepts, proves nothing if none of them
+    /// ever does and no other function can be meant.
+    /// </summary>
+    private void RecordFailure(SyntaxNode call, Candidates candidates)
+    {
+        if (candidates is { Levels.IsEmpty: false, UnresolvedType: null, MayMissInherited: false, MayMissConstructors: false }
+            && candidates.OnOtherTypes.Select(static other => other.Candidates).Prepend(candidates).SelectMany(static all => all.Levels)
+                .All(static level => level.All(static function => function.Parameters.All(static parameter => parameter.NotNullAfter == CallResults.None))))
         {
-            switch (WithoutParentheses(argument.Expression))
-            {
-                case IdentifierExpression name when LookUpValue(name, context) is not (VariableSymbol { Type: not NullableTypeSymbol } or ParameterSymbol { Type: not NullableTypeSymbol }):
-                    yield return name.Name;
-                    break;
-                case MemberAccessExpression member:
-                    yield return member.Name;
-                    break;
-            }
+            _knownCalls.Add(call);
         }
     }
+
+    /// <summary>
+    /// Gets whether <paramref name="type"/> may have members of a .NET type: it is one, extends one, or has a supertype that is not
+    /// known. An interface may extend one.
+    /// </summary>
+    private static bool MayHaveDotNetMembers(TypeSymbol type)
+        => type is not DeclaredTypeSymbol declared || declared is InterfaceSymbol || declared.HasUnknownSupertypes || DotNetPartOf(declared) is not null;
+
+    /// <summary>
+    /// Gets the names of those of <paramref name="arguments"/> that may be null.
+    /// </summary>
+    private IEnumerable<string> NamesPassedIn(SeparatedList<Argument> arguments, BindingContext context)
+        => arguments.Select(argument => WithoutParentheses(argument.Expression) switch
+        {
+            IdentifierExpression name when LookUpValue(name, context) is not (VariableSymbol { Type: not NullableTypeSymbol } or ParameterSymbol { Type: not NullableTypeSymbol }) => name.Name,
+            MemberAccessExpression member => member.Name,
+            _ => null,
+        }).OfType<string>();
 
     /// <summary>
     /// How code ends.

@@ -162,6 +162,12 @@ public sealed class TestMethodTests
         """, "3\n3\n2 3 -1 4\n5\n", WithLibrary);
 
     [Fact]
+    public Task UnannotatedParameter_NarrowsItsArgument() => AssertBodyRunsAsync("""
+        let s: String? = "abc"
+        if Check.IsText(s) { Print(s.Length) }
+        """, "3\n");
+
+    [Fact]
     public Task NarrowedArgument_ChoosesAnotherOverload() => AssertBodyRunsAsync("""
         let s: String? = "a"
         Print(Check.Pick(s))
@@ -180,6 +186,7 @@ public sealed class TestMethodTests
     [InlineData("let v: String?; if Check.FindText(\"a\", &v) { } else { v.Length }", 57)]
     [InlineData("if Check.IsPresent(s) { } else { s.Length }", 36)]
     [InlineData("let ok = Check.IsPresent(s); if ok { s.Length }", 40)]
+    [InlineData("var x = s; Check.Fill(&x); x.Length", 30)]
     [InlineData("if Check.IsPresent(s) == true { s.Length }", 35)]
     [InlineData("if Check.IsPresent(s as Any?) { s.Length }", 35)]
     [InlineData("if (check?.Accepts(s) ?? true) { s.Length }", 36)]
@@ -211,6 +218,19 @@ public sealed class TestMethodTests
     // A function of the program proves nothing, so the second error is one too.
     [InlineData("if Has(s) { Print(s.Length) }", "SILK2002 2:4: The function 'Has' does not exist", "SILK2351 2:21: Cannot use 'Length' on a value of type 'String?' because it may be null; use '?.', '!!' or check for null first")]
     [InlineData("let v: Version? = null; if v != null && Version.TryParse(\"1\", &v) { Print(v.Major) }", "SILK2031 2:64: Cannot assign to 'v' because it is declared with 'let' and may already have been assigned")]
+    // The same goes for constructors and inherited methods, and for calls in code that is not bound.
+    [InlineData("Check(s, 1); Print(s.Length)", "SILK2006 2:10: Too many arguments for 'Check': it takes 1")]
+    [InlineData("zz(Check.Present(s)); Print(s.Length)", "SILK2002 2:1: The function 'zz' does not exist")]
+    [InlineData("for i in Check.Present(s) { }; Print(s.Length)", "SILK2015 2:10: A 'for' loop over anything but a range is not yet supported by the compiler")]
+    [InlineData("try { if String.IsNullOrEmpty(s) { return } } catch e: Exception { return }; Print(s.Length)", "SILK2005 2:1: A 'try' expression is not yet supported by the compiler")]
+    [InlineData("if String.IsNullOrEmpty(s): return\nPrint(s.Length)", "SILK1001 2:27: Expected '{', got ':'")]
+    [InlineData("}\nclass Own(let S: String?) : Check(\"\") { func G() { if Accepts(S, 1) { Print(S.Length) } }", "SILK2006 3:66: Too many arguments for 'Check.Accepts': it takes 1")]
+    [InlineData("}\nclass Own(let S: String?) : Check(\"\") { func G() { if Acepts(S) { Print(S.Length) } }", "SILK2002 3:55: The function 'Acepts' does not exist")]
+    [InlineData("}\nclass Own : Check { init(s: String?) : super(s, 1) { Print(s.Length) }", "SILK2006 3:49: Too many arguments for 'Check': it takes 1")]
+    // A .NET method without such an attribute proves nothing either.
+    [InlineData("Version(s, 1); Print(s.Length)", "SILK2007 2:9: Argument for parameter 'major' of 'Version': cannot convert type 'String?' to 'Int'", "SILK2351 2:24: Cannot use 'Length' on a value of type 'String?' because it may be null; use '?.', '!!' or check for null first")]
+    // One of the program proves nothing here either.
+    [InlineData("p.Has(s); p.Same(s, 1); Print(s.Length)", "SILK2065 2:3: The type 'Person' has no member named 'Has'", "SILK2006 2:21: Too many arguments for 'Person.Same': it takes 1", "SILK2351 2:33: Cannot use 'Length' on a value of type 'String?' because it may be null; use '?.', '!!' or check for null first")]
     public void CallWithAnError_CausesNoOther(string statements, params string[] expected)
-        => AssertDiagnostics(WithLibrary, $"func F(s: String?, p: Person) {{\n{statements}\n}}\nclass Person(let Name: String?, let Friend: Person?)\nfunc Main() {{ }}", expected);
+        => AssertDiagnostics(WithLibrary, $"func F(s: String?, p: Person) {{\n{statements}\n}}\nclass Person(let Name: String?, let Friend: Person?) {{ func Same(s: String?): String? = s }}\nfunc Main() {{ }}", expected);
 }
