@@ -51,6 +51,40 @@ public sealed class NullAdviceTests
     }
 
     /// <summary>
+    /// The error is the same on a value that is not null (rule 7.3.1).
+    /// </summary>
+    [Theory]
+    [InlineData("Traced", "o.WriteOnly += 1", "SILK2086 2:3: Cannot read 'Traced.WriteOnly' because it has no getter")]
+    [InlineData("Traced", "o.WriteOnly++", "SILK2086 2:3: Cannot read 'Traced.WriteOnly' because it has no getter")]
+    [InlineData("Traced", "o.HiddenGetter += 1", "SILK2086 2:3: Cannot read 'Traced.HiddenGetter' because its getter is private")]
+    [InlineData("Sink", "Print(o[0])", "SILK2086 2:8: Cannot read 'Sink.subscript' because it has no getter")]
+    [InlineData("Sink", "o[0] += 1", "SILK2086 2:2: Cannot read 'Sink.subscript' because it has no getter")]
+    [InlineData("Sink", "o[0]++", "SILK2086 2:2: Cannot read 'Sink.subscript' because it has no getter")]
+    [InlineData("Sink", "Print(o.Level)", "SILK2077 2:9: 'Level' is obsolete: Gone.")]
+    [InlineData("Sink", "o.Level = 1", "SILK2077 2:3: 'Level' is obsolete: Gone.")]
+    [InlineData("Sink", "o.Drain()", "SILK2077 2:3: 'Drain' is obsolete: Gone.")]
+    [InlineData("Order", "Int.TryParse(\"1\", &o.Me)", "SILK2084 2:22: 'Order.Me' is a method and must be called")]
+    public void MemberThatIsTheProblem_IsTheErrorWithAndWithoutNull(string type, string statement, string error)
+    {
+        AssertDiagnostics(WithLibrary, Program($"{type}?"), error);
+        AssertDiagnostics(WithLibrary, Program(type), error);
+
+        string Program(string type) => $"func F(o: {type}) {{\n{statement}\n}}\nclass Order {{ func Me(): Int = 1 }}\nfunc Main() {{ }}";
+    }
+
+    [Theory]
+    [InlineData("o.WriteOnly = 1", "SILK2351 2:3: Cannot use 'WriteOnly' on a value of type 'Traced?' because it may be null; use '?.', '!!' or check for null first", "o?.WriteOnly = 1", "write 1\n")]
+    [InlineData("s[0] = 1", "SILK2352 2:1: Cannot index a value of type 'Sink?' because it may be null; use '?[', '!!' or check for null first", "s?[0] = 1", "set 0 = 1\n")]
+    [InlineData("s.Fill(2)", "SILK2351 2:3: Cannot use 'Fill' on a value of type 'Sink?' because it may be null; use '?.', '!!' or check for null first", "s?.Fill(2)", "fill 2\n")]
+    public async Task MemberThatCanBeUsed_IsUsedAsTheErrorSays(string statement, string error, string corrected, string output)
+    {
+        AssertDiagnostics(WithLibrary, Program(statement), error);
+        await AssertRunsAsync(Program(corrected), output, WithLibrary);
+
+        static string Program(string statement) => $"func F(o: Traced?, s: Sink?) {{\n{statement}\n}}\nfunc Main() {{ F(Traced(), Sink()) }}";
+    }
+
+    /// <summary>
     /// A static method of a .NET class that hides one of its base class cannot be called on any value, whatever the arguments are, and neither can
     /// one that no program can use.
     /// </summary>

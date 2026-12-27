@@ -30,7 +30,7 @@ public sealed class BinderUnusableMemberTests
     private static string Private(int column, string member) => $"SILK2066 13:{column}: '{member}' is private and cannot be used here";
 
     /// <summary>
-    /// The error is the same as on a value that is not null, also where the use has more parts or a check rules null out.
+    /// The error is the same as on a value that is not null, also where the use has more parts.
     /// </summary>
     [Theory]
     [InlineData("Order", "o.Line()", 3, "Line")]

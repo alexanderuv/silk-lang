@@ -43,6 +43,9 @@ internal sealed partial class Binder
         /// <summary>It is assigned.</summary>
         Assignment,
 
+        /// <summary>It is read and then assigned, as by <c>+=</c> and <c>++</c>.</summary>
+        Update,
+
         /// <summary>It is passed with <c>&amp;</c>, so it is a variable, which a property is not, and can be assigned.</summary>
         Reference,
     }
@@ -566,6 +569,12 @@ internal sealed partial class Binder
                     .Where(method => !IsStatic(method) && method is not MetadataFunction { Obstacle: not null } && !IsHiddenFromCalls(method)
                         && (member.TypeArguments is null || IsGeneric(method)))
                     .ToList();
+                if (methods is [MetadataMethod first, ..]
+                    && methods.TrueForAll(static method => method is MetadataMethod dotNet && dotNet.UsageNotices.Any(static notice => notice.Kind == UsageNoticeKind.ObsoleteAsError)))
+                {
+                    ReportUsageNotices(first, member.MemberName.Span);
+                }
+
                 return methods.Count > 0
                     && (!(isCopy ? methods.Exists(static method => method.IsMutating) : methods.TrueForAll(static method => method.IsMutating))
                         || CheckCanChange(DiagnosticDescriptors.Binder.CannotCallMutatingMethod, member.MemberName.Span, member.Name, member, value, context));
@@ -576,18 +585,22 @@ internal sealed partial class Binder
                 return member != syntax;
             if (member == target && assignedElement is null)
             {
-                return (use is not { Kind: UseKind.Reference } || meaning is ValueMemberMeaning { Member: MetadataField })
-                    && BindMemberTarget(member, meaning, isRead: false, context) is not null;
+                // That a property is no variable is reported only once the parameter is known.
+                if (use is { Kind: UseKind.Reference } && meaning is not ValueMemberMeaning { Member: MetadataField })
+                {
+                    if (meaning is MethodMeaning)
+                        _ = ReadMemberAfterDot(member, meaning, context);
+                    return false;
+                }
+
+                return BindMemberTarget(member, meaning, isRead: use is { Kind: UseKind.Update }, context) is not null;
             }
 
-            var count = _diagnostics.Count;
             value = ReadMemberAfterDot(member, meaning, context);
-            if (member == syntax && _diagnostics.HasErrorsAfter(count))
-                return false;
             if (member == target)
             {
                 value = PresentIn(value, assignedElement!.Target);
-                if (HasIndexer(value, assignedElement, use: null, context))
+                if (HasIndexer(value, context.Scope))
                     return HasIndexer(value, assignedElement, use!.Value.Kind, context);
             }
         }

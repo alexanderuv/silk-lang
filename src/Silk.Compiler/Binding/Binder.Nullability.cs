@@ -378,9 +378,9 @@ internal sealed partial class Binder
     /// <param name="use">The member or element with what is before it, but without the arguments of a call.</param>
     /// <param name="target">What is before the member or element, which is bound to the receiver.</param>
     /// <param name="receiver">Its value.</param>
-    /// <param name="canUse">Gets whether a value that is not null can be used in that way, or reports why not.</param>
+    /// <param name="check">Reports why a value that is not null cannot be used in that way, if it cannot.</param>
     /// <returns>Whether that is so; otherwise nothing is reported.</returns>
-    private bool ReportUseThatNoCheckAllows(Expression use, Expression target, BoundExpression receiver, Func<BoundExpression, bool> canUse)
+    private bool ReportUseThatNoCheckAllows(Expression use, Expression target, BoundExpression receiver, Action<BoundExpression> check)
     {
         if (receiver.Type is not NullableTypeSymbol || receiver.Type == TypeSymbol.Null)
             return false;
@@ -388,12 +388,11 @@ internal sealed partial class Binder
         var diagnostics = _diagnostics;
         var trial = new DiagnosticBag();
         (_diagnostics, _trialDepth) = (trial, _trialDepth + 1);
-        var isAllowed = canUse(PresentOf(receiver, target));
+        check(PresentOf(receiver, target));
         (_diagnostics, _trialDepth) = (diagnostics, _trialDepth - 1);
 
         // An error that is further right, such as one about a member of the member, is another question.
-        if (isAllowed
-            || trial.FirstOrDefault(error => error.Severity == DiagnosticSeverity.Error
+        if (trial.FirstOrDefault(error => error.Severity == DiagnosticSeverity.Error
                 && error.Span.End <= (error.Descriptor == DiagnosticDescriptors.Binder.CannotChangeNullable ? target : use).Span.End) is not { } error)
         {
             return false;

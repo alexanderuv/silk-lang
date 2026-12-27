@@ -62,26 +62,24 @@ internal sealed partial class Binder
             return ResolveSubscriptOf(receiver, syntax, context);
 
         var count = _diagnostics.Count;
-        if (!ReportUseThatNoCheckAllows(syntax, syntax.Target, receiver, present => CanIndex(present, syntax, context)))
+        if (!ReportUseThatNoCheckAllows(syntax, syntax.Target, receiver, present => CheckCanIndex(present, syntax, context)))
             _diagnostics.Report(DiagnosticDescriptors.Binder.SubscriptOfNullable, syntax.Target.Span, NotesOnUnannotated(receiver), receiver.Type.Name);
         NoteUnusedTestOfIndexed(count, receiver, syntax, context);
         return null;
     }
 
     /// <summary>
-    /// Gets whether <paramref name="present"/>, a value that is not null, has elements that <paramref name="syntax"/> can read, or assign if
-    /// it is assigned, or reports why not. Whether the arguments fit is another question.
+    /// Reports why <paramref name="present"/>, a value that is not null, has no elements, or why they cannot be used as
+    /// <paramref name="syntax"/> is, if that is so whatever the arguments are.
     /// </summary>
-    private bool CanIndex(BoundExpression present, IndexExpression syntax, BindingContext context)
+    private void CheckCanIndex(BoundExpression present, IndexExpression syntax, BindingContext context)
     {
-        var count = _diagnostics.Count;
-        if (HasIndexer(present, syntax, UseOf(syntax) == UseKind.Assignment ? UseKind.Assignment : null, context))
-            return true;
-
         // Without an indexer to choose, the arguments are not bound.
-        if (!_diagnostics.HasErrorsAfter(count))
+        if (!HasIndexer(present, context.Scope))
             _ = ResolveSubscriptOfCore(present, syntax, context);
-        return false;
+        // That an indexer is no variable is reported only once the parameter is known.
+        else if (UseOf(syntax) is not UseKind.Reference and var use)
+            _ = HasIndexer(present, syntax, use, context);
     }
 
     /// <summary>
@@ -110,13 +108,52 @@ internal sealed partial class Binder
 
     /// <summary>
     /// Gets whether <paramref name="value"/> is an array or has an indexer for <paramref name="syntax"/>, whatever the arguments, one that
-    /// can be used as <paramref name="use"/> says: only an element of an array is a variable. If not, that may be reported.
+    /// can be used as <paramref name="use"/> says: only an element of an array is a variable. If none of its indexers can, the reasons
+    /// are reported.
     /// </summary>
     private bool HasIndexer(BoundExpression value, IndexExpression syntax, UseKind? use, BindingContext context)
-        => value.Type is ArrayTypeSymbol
-            || use != UseKind.Reference && value.Type is not NullableTypeSymbol && value.Type != TypeSymbol.Error
-                && AsEachType(value).Any(typed => IndexersOf(typed, context.Scope).Candidates.Levels.Any(level => level.Any(indexer => use != UseKind.Assignment
-                    || indexer is MetadataIndexer { Property: var property } && CheckCanAssign(syntax.OpenBracket.Span, syntax, property, typed, isRead: false, context))));
+    {
+        if (value.Type is ArrayTypeSymbol)
+            return true;
+        if (use == UseKind.Reference)
+            return false;
+
+        var count = _diagnostics.Count;
+        if (!IndexersOnEachType(value, context.Scope).Any(found => CanUse(found.Value, found.Indexer)))
+            return false;
+
+        // What prevents the use of another one says nothing.
+        _diagnostics.Truncate(count);
+        return true;
+
+        bool CanUse(BoundExpression typed, FunctionSymbol indexer)
+        {
+            if (indexer is not MetadataIndexer { Property: var property })
+                return use is null;
+
+            var (bracket, before) = (syntax.OpenBracket.Span, _diagnostics.Count);
+            if (use is not null)
+                return CheckCanAssign(bracket, syntax, property, typed, isRead: use == UseKind.Update, context) && !_diagnostics.HasErrorsAfter(before);
+            if (!CheckCanRead(bracket, property, typed, context))
+                return false;
+
+            ReportUsageNotices(property, bracket, isRead: true, isAssigned: false);
+            return !_diagnostics.HasErrorsAfter(before);
+        }
+    }
+
+    /// <summary>
+    /// Gets whether <paramref name="value"/> is an array or has an indexer that the code in <paramref name="scope"/> can mean.
+    /// </summary>
+    private bool HasIndexer(BoundExpression value, Scope scope) => value.Type is ArrayTypeSymbol || IndexersOnEachType(value, scope).Any();
+
+    /// <summary>
+    /// Gets the indexers that the code in <paramref name="scope"/> can mean by a subscript of <paramref name="value"/>, each with the value
+    /// as one of the type that has it. One that may be null has none.
+    /// </summary>
+    private IEnumerable<(BoundExpression Value, FunctionSymbol Indexer)> IndexersOnEachType(BoundExpression value, Scope scope)
+        => value.Type is NullableTypeSymbol || value.Type == TypeSymbol.Error ? []
+            : AsEachType(value).SelectMany(typed => IndexersOf(typed, scope).Candidates.Levels.SelectMany(static level => level).Select(indexer => (typed, indexer)));
 
     private AssignmentTarget? ResolveSubscriptOfCore(BoundExpression receiver, IndexExpression syntax, BindingContext context)
     {

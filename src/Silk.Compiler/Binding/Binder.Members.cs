@@ -335,7 +335,7 @@ internal sealed partial class Binder
         CallExpression syntax, MemberAccessExpression callee, NamedType type, BoundExpression receiver, BoundExpression used, BindingContext context)
     {
         var count = _diagnostics.Count;
-        var call = !ReportUseThatNoCheckAllows(callee, callee.Target, receiver, present => CanCall(syntax, callee, present, type.HiddenByValue, context))
+        var call = !ReportUseThatNoCheckAllows(callee, callee.Target, receiver, present => CheckCanCall(syntax, callee, present, type.HiddenByValue, context))
             && CheckCanUseMember(receiver, callee.Name, callee.MemberName.Span) ? BindMethodCall(syntax, callee, type, used, context) : new BoundErrorExpression(syntax);
         if (call.Type == TypeSymbol.Error)
         {
@@ -353,26 +353,21 @@ internal sealed partial class Binder
     }
 
     /// <summary>
-    /// Gets whether <paramref name="present"/>, a value that is not null, has a method that <paramref name="callee"/> can call, or reports
-    /// why not. Whether the arguments of <paramref name="syntax"/>, the call, fit is another question. The value before the dot hides
+    /// Reports why <paramref name="present"/>, a value that is not null, has no method that <paramref name="callee"/> can call, if that is
+    /// so. Whether the arguments of <paramref name="syntax"/>, the call, fit is another question. The value before the dot hides
     /// <paramref name="hidden"/>, if anything.
     /// </summary>
-    private bool CanCall(CallExpression syntax, MemberAccessExpression callee, BoundExpression present, HiddenMeaning? hidden, BindingContext context)
+    private void CheckCanCall(CallExpression syntax, MemberAccessExpression callee, BoundExpression present, HiddenMeaning? hidden, BindingContext context)
     {
         var count = _diagnostics.Count;
-        if (CanUseMember(callee, present, (callee, UseKind.Call), isCopy: false, context))
-            return true;
+        if (CanUseMember(callee, present, (callee, UseKind.Call), isCopy: false, context) || _diagnostics.HasErrorsAfter(count))
+            return;
 
         // Without a method to choose, the arguments are bound only if the call may mean one that is not known.
-        if (!_diagnostics.HasErrorsAfter(count))
-        {
-            var value = WithMember(present, callee.Name, context.Scope, isCall: true);
-            BindMethodCall(syntax, callee, TypeOfMembers(new ValueMeaning(value) { Hidden = hidden }), value, context, static method => !IsHiddenFromCalls(method));
-            if (!_diagnostics.HasErrorsAfter(count, callee.Span))
-                _knownCalls.Remove(syntax);
-        }
-
-        return false;
+        var value = WithMember(present, callee.Name, context.Scope, isCall: true);
+        BindMethodCall(syntax, callee, TypeOfMembers(new ValueMeaning(value) { Hidden = hidden }), value, context, static method => !IsHiddenFromCalls(method));
+        if (!_diagnostics.HasErrorsAfter(count, callee.Span))
+            _knownCalls.Remove(syntax);
     }
 
     /// <summary>
