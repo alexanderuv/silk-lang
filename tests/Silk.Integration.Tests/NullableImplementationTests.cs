@@ -35,6 +35,7 @@ public sealed class NullableImplementationTests
     [InlineData("class C : DubbedSilence(), StrictTrack", "'StrictTrack.Track: String'")]
     // Only the interface says something about null, and that its members may be null.
     [InlineData("class C : UnmarkedSecret(), StrictQuiet", "'StrictQuiet.Play(): String' and 'StrictQuiet.Track: String'")]
+    // The implementation only calls another method.
     [InlineData("class C : RelayedSound(), Strict", "'Strict.Play(): String'")]
     [InlineData("class C : UnmarkedRelay(), StrictQuietPlay", "'StrictQuietPlay.Play(): String'")]
     [InlineData("class C : InternalRelay(), Strict", "'Strict.Play(): String'")]
@@ -118,13 +119,15 @@ public sealed class NullableImplementationTests
 
     /// <summary>A type with an error says nothing about null, so the class has no error of its own.</summary>
     [Theory]
-    [InlineData("OpenSilence")]
-    [InlineData("SecretSilence")]
-    [InlineData("DubbedSilence")]
-    public void MemberWithAnError_IsTheOnlyErrorReported(string baseClass) => AssertDiagnostics(
+    [InlineData("OpenSilence", "IUnmarkedPlayer", "Play")]
+    [InlineData("SecretSilence", "IUnmarkedPlayer", "Play")]
+    [InlineData("DubbedSilence", "IUnmarkedPlayer", "Play")]
+    [InlineData("SecretItemList", "IItemList", "Items")]
+    [InlineData("DubbedItemList", "IItemList", "Items")]
+    public void MemberWithAnError_IsTheOnlyErrorReported(string baseClass, string @interface, string method) => AssertDiagnostics(
         TestReferences.WithLibrary,
-        $"import System\ninterface I : IUnmarkedPlayer {{ override func Play() = nope }}\nclass C : {baseClass}(), I\nfunc Main() {{ }}",
-        "SILK2001 2:56: The name 'nope' does not exist in the current context");
+        $"import System\nclass C : {baseClass}(), I\nfunc Main() {{ }}\ninterface I : {@interface} {{\noverride func {method}() =\nnope }}",
+        "SILK2001 6:1: The name 'nope' does not exist in the current context");
 
     /// <summary>
     /// The class overrides what the implementation calls with a method that is never null, although a program cannot do that yet.
@@ -148,6 +151,17 @@ public sealed class NullableImplementationTests
             $"{Interface}class C : {baseClass}(), I{Main}",
             "SILK2198 3:7: 'C' does not implement 'I.Items(): Array<String>'");
         await AssertRunsAsync($"{Interface}class C : {baseClass}(), I {{ override func I.Items() = \"C.Items\".Split(' ') }}{Main}", "C.Items\n", TestReferences.WithLibrary);
-        await AssertRunsAsync($"{Interface}class C : SureItemList(), I{Main}", "SureItemList.Items\n", TestReferences.WithLibrary);
     }
+
+    /// <summary>An explicit implementation with the same array implements the member.</summary>
+    [Fact]
+    public Task ArrayOfAnImplementation_WithTheSameNulls_ImplementsTheMember() => AssertRunsAsync(
+        """
+        import System
+        interface I : IItemList { override func Items() = "I.Items".Split(' ') }
+        class C : SureItemList(), I
+        func Main() { Print((C() as I).Items()[0]) }
+        """,
+        "SureItemList.Items\n",
+        TestReferences.WithLibrary);
 }

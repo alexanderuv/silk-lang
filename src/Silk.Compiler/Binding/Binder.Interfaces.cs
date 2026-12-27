@@ -388,7 +388,7 @@ internal sealed partial class Binder
 
         bool IsRunByDotNet(MetadataMethod called, FunctionSymbol method)
             => IsImplementedByDotNet(type, called)
-                && !DiffersInNull(type, called, member.ContainingType!, IsNeverNull(method))
+                && !(method.ReturnType != TypeSymbol.Error && DiffersInNull(type, called, member.ContainingType!, IsNeverNull(method)))
                 && !(FindImplementationOf(method) is { } implementation && HidesMatch(type, called, implementation));
 
         FunctionSymbol? FindImplementationOf(FunctionSymbol method)
