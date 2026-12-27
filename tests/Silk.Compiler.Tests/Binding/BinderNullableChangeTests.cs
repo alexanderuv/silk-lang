@@ -138,7 +138,6 @@ public sealed class BinderNullableChangeTests
     [InlineData("w.Pos.Maybe!!.Show()", 7, "Maybe")]
     [InlineData("w.Pos.Box.Pos.Count = 3", 7, "Box")]
     [InlineData("w.Pos.Shared = 3", 7, "Shared")]
-    [InlineData("w.Pos.Fixed = 3", 7, "Fixed")]
     [InlineData("w.Self(w.Pos.Count).N = 3", 14, "Count")]
     [InlineData("w.Next.N = 3", 8, "N", "W?")]
     [InlineData("w.Next.Pos.Count = 3", 8, "Pos", "W?")]

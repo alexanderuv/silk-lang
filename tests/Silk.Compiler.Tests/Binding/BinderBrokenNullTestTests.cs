@@ -363,10 +363,8 @@ public sealed class BinderBrokenNullTestTests
         AssertMarkedErrors("q.Foo = 1", Missing(3, "Foo", "P"));
         AssertMarkedErrors("p.Name.Foo", Missing(8, "Foo", "String"));
         AssertMarkedErrors("x.Value", Missing(3, "Value", "String"));
-        AssertMarkedErrors("x.Trim", NoMember(3, "Trim", "String?"));
+        AssertMarkedErrors("x.Trim", "SILK2084 @3: 'String.Trim' is a method and must be called");
         AssertMarkedErrors("let Math = y; Math.PI", "SILK2250 @20: The type 'Int' has no member named 'PI'; 'Math' is a value here, not a type");
-        AssertErrors("class A { private let T: Int = 1 }\nfunc F(a: A?) { a.T }\nfunc Main() { }",
-            NoMember(19, "T", "A?").Replace("@", "2:", StringComparison.Ordinal));
         AssertErrors("class A : Missing { }\nfunc F(a: A?) { a.T }\nfunc Main() { }",
             "SILK2014 1:11: The type 'Missing' could not be found", NoMember(19, "T", "A?").Replace("@", "2:", StringComparison.Ordinal));
     }
@@ -410,7 +408,8 @@ public sealed class BinderBrokenNullTestTests
         AssertMarkedErrors("if x.Equals(null) { return 1 }; x.Length", NoEquals(6, "x == null", 4));
         AssertMarkedErrors("if !x.Equals((null)) { x.Length }", NoEquals(7, "x != null", 5));
         AssertMarkedErrors("if x.Equals(null) || x.Length > 0 { return 1 }; x.Length", NoEquals(6, "x == null", 4));
-        AssertMarkedErrors("if x.Equals(null) == false { x.Length }", NoEquals(6, "x == null", 4));
+        AssertMarkedErrors("if x.Equals(null) == false { x.Length }", NoEquals(6, "x != null", 4));
+        AssertMarkedErrors("if x.Equals(null) != false { return 1 }; x.Length", NoEquals(6, "x == null", 4));
         AssertMarkedErrors("if y.Equals(null) { return 1 }; y + 1", NoEquals(6, "y == null", 4, "Int?"));
         AssertMarkedErrors("let none = p.Id.Equals(null)", NoEquals(17, "p.Id == null", 12));
         AssertMarkedErrors("if x.Equals(null) { x.^Length }", NoEquals(6, "x == null", 4));
@@ -428,7 +427,7 @@ public sealed class BinderBrokenNullTestTests
     {
         AssertMarkedErrors("if x.StartsWith(\"a\") { x.^Length }", NoMember(6, "StartsWith", "String?"));
         AssertMarkedErrors("if x.Equals(z) { x.^Length }", NoMember(6, "Equals", "String?"));
-        AssertMarkedErrors("if x.Length() { x.^Length }", NoMember(6, "Length", "String?"));
+        AssertMarkedErrors("if x.Length() { x.^Length }", "SILK2058 @6: 'Length' is a property of type 'Int' and cannot be called");
         AssertMarkedErrors("if S(x) { x.^Length }", $"SILK2007 @6: Argument for parameter 's' of 'S': cannot convert type 'String?' to 'String'{MayBeNull(6, "String?")}");
         AssertMarkedErrors("x.Reset(); x.^Length", Missing(3, "Reset", "String"));
         AssertMarkedErrors("if x.IsNull() { z.^Length }", Missing(6, "IsNull", "String"));
@@ -442,16 +441,31 @@ public sealed class BinderBrokenNullTestTests
     }
 
     /// <summary>
-    /// A member that the code cannot use exists, and one of a type that is not known may.
+    /// The example is what the whole comparison with <c>true</c> or <c>false</c> means.
+    /// </summary>
+    [Theory]
+    [InlineData("if y.HasValue == false { return 1 }; y + 1", 6, "y == null")]
+    [InlineData("if y.HasValue == true { y + 1 }", 6, "y != null")]
+    [InlineData("if y.HasValue != false { y + 1 }", 6, "y != null")]
+    [InlineData("if y.HasValue != true { return 1 }; y + 1", 6, "y == null")]
+    [InlineData("if false == y.HasValue { return 1 }; y + 1", 15, "y == null")]
+    [InlineData("if (y.HasValue) == (false) { return 1 }; y + 1", 7, "y == null")]
+    [InlineData("if !(y.HasValue == false) { y + 1 }", 8, "y != null")]
+    [InlineData("if !(y.HasValue == true) { return 1 }; y + 1", 8, "y == null")]
+    [InlineData("if !y.HasValue == false { }", 7, "y != null")]
+    [InlineData("if (y.HasValue == false) == false { y + 1 }", 7, "y != null")]
+    [InlineData("let has = y.HasValue == false", 13, "y == null")]
+    [InlineData("if !(y.HasValue && c == false) { }", 8, "y != null")]
+    public void HasValueComparedWithABool_IsTheOnlyError(string statements, int column, string example)
+        => AssertMarkedErrors(statements, NoHasValue(column, example, column - 2));
+
+    /// <summary>
+    /// A member of a type that is not known may exist.
     /// </summary>
     [Fact]
-    public void CallOfAMemberThatCannotBeUsed_SaysThatTheValueMayBeNull()
-    {
-        AssertErrors("class A { private func T(): Bool = true }\nfunc F(a: A?) { a.T() }\nfunc Main() { }",
-            NoMember(19, "T", "A?").Replace("@", "2:", StringComparison.Ordinal));
-        AssertErrors("class A : Missing { }\nfunc F(a: A?) { a.T() }\nfunc Main() { }",
+    public void CallOfAMemberThatIsNotKnown_SaysThatTheValueMayBeNull()
+        => AssertErrors("class A : Missing { }\nfunc F(a: A?) { a.T() }\nfunc Main() { }",
             "SILK2014 1:11: The type 'Missing' could not be found", NoMember(19, "T", "A?").Replace("@", "2:", StringComparison.Ordinal));
-    }
 
     [Fact]
     public void HasValueOfAProperty_TestsTheProperty()

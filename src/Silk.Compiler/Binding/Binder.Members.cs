@@ -164,11 +164,8 @@ internal sealed partial class Binder
     /// </summary>
     private Meaning? ResolveMemberOfValue(MemberAccessExpression syntax, NamedType type, BoundExpression receiver, BoundExpression used, BindingContext context)
     {
-        if (ReportMemberThatChangesNullable(syntax.Target, receiver, present => CanUseMember(syntax, present, _use, isCopy: false, context)))
-            return null;
-
         var count = _diagnostics.Count;
-        var member = !ReportMissingMember(syntax, syntax, type, used, context, onType => ResolveMemberOfType(syntax, onType, used, context))
+        var member = !ReportUseThatNoCheckAllows(syntax, syntax.Target, receiver, present => CanUseMember(syntax, present, _use, isCopy: false, context, type.HiddenByValue))
             && CheckCanUseMember(receiver, syntax.Name, syntax.MemberName.Span) ? ResolveMemberOfType(syntax, type, used, context) : null;
         if (member is null)
         {
@@ -337,11 +334,8 @@ internal sealed partial class Binder
     private BoundExpression BindMethodCallOnValue(
         CallExpression syntax, MemberAccessExpression callee, NamedType type, BoundExpression receiver, BoundExpression used, BindingContext context)
     {
-        if (ReportMemberThatChangesNullable(callee.Target, receiver, present => CanUseMember(callee, present, (callee, UseKind.Call), isCopy: false, context)))
-            return new BoundErrorExpression(syntax);
-
         var count = _diagnostics.Count;
-        var call = !ReportMissingMember(syntax, callee, type, used, context, onType => BindMethodCall(syntax, callee, onType, used, context))
+        var call = !ReportUseThatNoCheckAllows(callee, callee.Target, receiver, present => CheckCanCall(syntax, callee, present, type.HiddenByValue, context))
             && CheckCanUseMember(receiver, callee.Name, callee.MemberName.Span) ? BindMethodCall(syntax, callee, type, used, context) : new BoundErrorExpression(syntax);
         if (call.Type == TypeSymbol.Error)
         {
@@ -359,30 +353,29 @@ internal sealed partial class Binder
     }
 
     /// <summary>
-    /// Reports that <paramref name="receiver"/>, of type <paramref name="type"/>, may be null but has no member that
-    /// <paramref name="member"/> can name, or only a static one, so that no check for null helps. The member is what <paramref name="syntax"/>
-    /// calls, or that itself if it is no call, and <paramref name="bind"/> binds it as one of the type that it is given.
+    /// Reports why <paramref name="present"/>, a value that is not null, has no method that <paramref name="callee"/> can call, if that is
+    /// so. Whether the arguments of <paramref name="syntax"/>, the call, fit is another question. The value before the dot hides
+    /// <paramref name="hidden"/>, if anything.
     /// </summary>
-    /// <returns>Whether that is so; otherwise nothing is reported.</returns>
-    private bool ReportMissingMember(
-        Expression syntax, MemberAccessExpression member, NamedType type, BoundExpression receiver, BindingContext context, Action<NamedType> bind)
+    private void CheckCanCall(CallExpression syntax, MemberAccessExpression callee, BoundExpression present, HiddenMeaning? hidden, BindingContext context)
     {
-        if (receiver.Type is not NullableTypeSymbol { UnderlyingType: var underlying } || receiver.Type == TypeSymbol.Null
-            || AsEachType(receiver).Any(typed => HasMemberOfObject(NamedTypeOf(typed.Type.NonNullable), member.Name, context.Scope)))
-        {
-            return false;
-        }
-
         var count = _diagnostics.Count;
-        bind(NamedTypeOf(underlying) with { HiddenByValue = type.HiddenByValue });
-        if (IsReportedAsMissing(syntax, count))
-            return true;
+        if (CanUseMember(callee, present, (callee, UseKind.Call), isCopy: false, context) || _diagnostics.HasErrorsAfter(count))
+            return;
 
-        // It may have one that the code cannot use, or that is not known.
-        _diagnostics.RemoveIn(syntax.Span, count);
-        _knownCalls.Remove(syntax);
-        return false;
+        // Without a method to choose, the arguments are bound only if the call may mean one that is not known.
+        var value = WithMember(present, callee.Name, context.Scope, isCall: true);
+        BindMethodCall(syntax, callee, TypeOfMembers(new ValueMeaning(value) { Hidden = hidden }), value, context, static method => !IsHiddenFromCalls(method));
+        if (!_diagnostics.HasErrorsAfter(count, callee.Span))
+            _knownCalls.Remove(syntax);
     }
+
+    /// <summary>
+    /// Gets whether a call of <paramref name="method"/>, one of a value, means a .NET member that hides it and that cannot be called on a
+    /// value: a static one, or one that no program can use.
+    /// </summary>
+    private static bool IsHiddenFromCalls(FunctionSymbol method)
+        => method is MetadataFunction { Hiders: var hiders } && hiders.Any(static hider => IsStatic(hider) || hider is MetadataFunction { Obstacle: not null });
 
     /// <summary>
     /// Binds a call of the method that <paramref name="callee"/> names, of

@@ -1,5 +1,6 @@
 using System.Collections.Immutable;
 using System.Diagnostics;
+using Silk.Compiler.Diagnostics;
 using Silk.Compiler.Lexer;
 using Silk.Compiler.References;
 using Silk.Compiler.Syntax.Nodes.Declarations;
@@ -172,6 +173,12 @@ internal sealed class PropertySymbol : ValueMemberSymbol
 
     /// <inheritdoc/>
     public override string KindName => "property";
+
+    /// <summary>
+    /// Gets the note for an error that the value of the property may be null, if it is a <c>let</c> that has its type from a .NET member
+    /// that says nothing about that (rule 7.16). It is known once the type is inferred.
+    /// </summary>
+    public DiagnosticNote? NoteOnNull { get; set; }
 
     /// <summary>Gets whether the property is a <c>var</c> and not a <c>let</c>.</summary>
     public bool IsMutable { get; }

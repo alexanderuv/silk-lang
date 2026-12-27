@@ -895,6 +895,34 @@ public sealed class NullabilityTests
     }
 
     /// <summary>
+    /// A <c>let</c> property without a written type is like a local one, wherever it is declared and used.
+    /// </summary>
+    [Theory]
+    [InlineData("let Top = Legacy.Something()\nfunc F() { Print(Top.Length) }", "1:11")]
+    [InlineData("func F() { Print(Top.Length) }\nlet Top = Legacy.Something()", "2:11")]
+    [InlineData("class K { let P = Legacy.Something()\nfunc F() { Print(P.Length) } }", "1:19")]
+    [InlineData("class K { let P = Legacy.Something()\nfunc F() { Print(self.P.Length) } }", "1:19")]
+    [InlineData("class K { let P = Legacy.Something() }\nfunc F(k: K) { let s: String = k.P }", "1:19")]
+    [InlineData("class K { let P = Legacy.Something() }\nfunc F(k: K) { let p = k.P; p.Trim() }", "1:19")]
+    [InlineData("struct S { let P = Legacy.Something()\nfunc F() { P.Trim() } }", "1:20")]
+    [InlineData("let Top = Legacy.Something()\nlet Other = Top\nfunc F() { Other.Trim() }", "1:11")]
+    [InlineData("var Top = Legacy.Something()\nfunc F() { Top.Trim() }", null)]
+    [InlineData("let Top: String? = Legacy.Something()\nfunc F() { Top.Trim() }", null)]
+    [InlineData("class K { let P = Legacy.Something() get() = field }\nfunc F(k: K) { k.P.Trim() }", null)]
+    public void LetPropertyWithTheValueOfAMemberWithoutAnnotations_NamesTheMember(string declarations, string? position)
+    {
+        var text = SourceText.From($"{declarations}\nfunc Main() {{ }}");
+        var error = Assert.Single(new Compilation(text, "program", WithLibrary).Compile(new InMemoryAssemblyOutput()), static diagnostic => diagnostic.Severity == DiagnosticSeverity.Error);
+
+        var notes = error.Notes.Where(static note => note.Message == "the .NET member 'Legacy.Something' says nothing about null").Select(note =>
+        {
+            var (line, column) = text.GetLineAndColumn(note.Span.Start);
+            return $"{line}:{column}";
+        });
+        Assert.Equal(position is null ? [] : [position], notes);
+    }
+
+    /// <summary>
     /// Beside that note, a value that is not smart-cast has the one that says why (rule 7.15.2), and a copy of it can be checked.
     /// </summary>
     [Fact]
