@@ -33,7 +33,9 @@ public sealed class NullableImplementationTests
     [InlineData("class C : DubbedSilence(), Strict", "'Strict.Play(): String'")]
     [InlineData("class C : DubbedSilence(), StrictDefault", "'StrictDefault.Play(): String'")]
     [InlineData("class C : DubbedSilence(), StrictTrack", "'StrictTrack.Track: String'")]
-    // Only the interface says something about null, and that its members may be null.
+    // The class says nothing about null.
+    [InlineData("class C : UnmarkedSecret(), Strict, StrictTrack", "'Strict.Play(): String' and 'StrictTrack.Track: String'")]
+    [InlineData("class C : UnmarkedRelay(), Strict", "'Strict.Play(): String'")]
     [InlineData("class C : UnmarkedSecret(), StrictQuiet", "'StrictQuiet.Play(): String' and 'StrictQuiet.Track: String'")]
     // The implementation only calls another method.
     [InlineData("class C : RelayedSound(), Strict", "'Strict.Play(): String'")]
@@ -59,35 +61,31 @@ public sealed class NullableImplementationTests
         AssertDiagnostics(library.Options, $"{Import}{program}{Main}", expected);
     }
 
-    /// <summary>What says that it is never null, or that says nothing where the interface does not either, implements the member.</summary>
+    /// <summary>What says that it is never null implements the member.</summary>
     [Fact]
     public Task ImplementationThatIsNeverNull_ImplementsTheMember() => AssertRunsWithLibraryAsync(
         Interfaces,
         """
         class A : SecretSound(), Strict, StrictTrack
         class B : SecretQuietSound(), StrictQuiet
-        class C : UnmarkedSecret(), Strict, StrictTrack
         class D : RelayedPart(), Strict
         class E : SureInternalRelay(), Strict
-        class F : UnmarkedRelay(), Strict
         class G : SureHumming(), Strict
         class H : ExplainedFailure(), Caused
         func Main() {
-            let a = A(); let c = C()
+            let a = A()
             Print("${(a as Strict).Play()} ${(a as StrictTrack).Track}")
             Print("${(B() as StrictQuiet).Play()} ${(B() as StrictQuiet).Track}")
-            Print("${(c as Strict).Play()} ${(c as StrictTrack).Track}")
             Print((D() as Strict).Play())
-            Print("${(E() as Strict).Play()} ${(F() as Strict).Play()} ${(G() as Strict).Play()}")
+            Print("${(E() as Strict).Play()} ${(G() as Strict).Play()}")
             Print((H() as Caused).InnerException.Message)
         }
         """,
         """
         SecretSound.Play SecretSound.Track
         SecretQuietSound.Play SecretQuietSound.Track
-        UnmarkedSecret.Play UnmarkedSecret.Track
         RelayedPart.PlayPart
-        SureInternalRelay.PlayPart UnmarkedRelay.PlayPart Humming.Play
+        SureInternalRelay.PlayPart Humming.Play
         cause
 
         """,

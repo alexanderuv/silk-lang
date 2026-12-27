@@ -34,16 +34,13 @@ internal sealed class EmittedMethod(
     /// <summary>The method's return type; <c>Unit</c> is <c>void</c>.</summary>
     public TypeSymbol ReturnType { get; } = returnType;
 
-    /// <summary>Whether the return type is a platform type (rule 7.16).</summary>
-    public bool ReturnsPlatformType { get; init; }
-
     /// <summary>What the method says about null for what it returns (see <see cref="NullabilityAnnotation"/>).</summary>
     public ImmutableArray<byte> ReturnAnnotation
     {
         get
         {
             if (field.IsDefault)
-                field = NullabilityAnnotation.Of(ReturnType, ReturnsPlatformType);
+                field = NullabilityAnnotation.Of(ReturnType);
             return field;
         }
     }

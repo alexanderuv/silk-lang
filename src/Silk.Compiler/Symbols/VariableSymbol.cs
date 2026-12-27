@@ -1,3 +1,5 @@
+using Silk.Compiler.Diagnostics;
+
 namespace Silk.Compiler.Symbols;
 
 /// <summary>
@@ -9,8 +11,7 @@ internal sealed class VariableSymbol(
     bool isMutable = false,
     bool hasInitializer = true,
     bool isLoopVariable = false,
-    bool isReference = false,
-    bool hasPlatformType = false) : ValueSymbol
+    bool isReference = false) : ValueSymbol
 {
     /// <inheritdoc/>
     public override string Name { get; } = name;
@@ -20,8 +21,11 @@ internal sealed class VariableSymbol(
     /// </summary>
     public TypeSymbol Type { get; } = type;
 
-    /// <inheritdoc/>
-    public override bool HasPlatformType { get; } = hasPlatformType;
+    /// <summary>
+    /// Gets the note that says why this <c>let</c>, whose type is inferred, may be null: a .NET member that its value comes from
+    /// says nothing about that (rule 7.16). It is <see langword="null"/> for any other variable.
+    /// </summary>
+    public DiagnosticNote? NoteOnNull { get; init; }
 
     /// <summary>
     /// Gets whether this variable is mutable (var vs let).

@@ -48,7 +48,7 @@ internal sealed partial class Binder
 
         // Null passes the test for a nullable type and no other one, so it decides that of a value that may be null.
         var isAlwaysSame = AsEachType(value).Any(typed => _core.IsSubtype(typed.Type.NonNullable, type.NonNullable))
-            && (type is NullableTypeSymbol || value.Type is not NullableTypeSymbol && !IsPlatformValue(value));
+            && (type is NullableTypeSymbol || value.Type is not NullableTypeSymbol);
 
         if (!isNegated && coveredTypes?.Exists(IsCovered) is true)
             _diagnostics.Report(DiagnosticDescriptors.Binder.DuplicateWhenValue, syntax.Span, $"is {type.Name}");
@@ -58,7 +58,7 @@ internal sealed partial class Binder
             coveredTypes?.Add(type);
 
         // A test that always has the same result is done all the same. The value may be null where .NET code breaks what
-        // it says, or gave it to a Silk variable that is not checked yet (rule 7.17), and null is of no type (rule 3.15.1).
+        // it says, and null is of no type (rule 3.15.1).
         BoundExpression test = new BoundTypeTestExpression(syntax, ToObject(value), type);
         return isNegated && OperatorTable.ApplyUnary(syntax, UnaryOperatorKind.Not, test) is { } negated ? negated : test;
 

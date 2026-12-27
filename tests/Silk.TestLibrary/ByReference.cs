@@ -201,5 +201,8 @@ public class ByReference
 #nullable disable
     /// <summary>Assigns null without saying so.</summary>
     public static void Forget(ref string text) => text = null;
+
+    /// <summary>Assigns an array that holds null without saying so.</summary>
+    public static void Gather(out string[] parts) => parts = ["a", null];
 #nullable restore
 }

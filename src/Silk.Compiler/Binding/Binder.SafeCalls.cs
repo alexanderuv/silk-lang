@@ -31,9 +31,10 @@ internal sealed partial class Binder
             return null;
         }
 
-        if (!CheckHasOwnType(value) || !CheckNullOperator(value.Type, IsPlatformValue(value), SafeOperatorText(@operator), @operator.Span))
+        if (!CheckHasOwnType(value))
             return null;
 
+        CheckNullOperator(value.Type, SafeOperatorText(@operator), @operator.Span);
         if (memberName is not null)
             value = WithMember(value, memberName, context.Scope, isCall);
         return new ValueMeaning(IsCertainlyNotNull(value) ? value : AsNullable(value));

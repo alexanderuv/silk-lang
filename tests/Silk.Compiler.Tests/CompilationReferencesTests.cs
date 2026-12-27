@@ -317,7 +317,7 @@ public sealed class CompilationReferencesTests : IDisposable
     [InlineData("Thing.M() as System.IO.Stream", "SILK2070 24: The type 'Other.Space.Missing' is defined in the assembly 'Other', which is not referenced")]
     [InlineData("Print(Thing.M() is IDisposable)")]
     [InlineData("Print(Thing.M() is Int)", "SILK2275 30: A value of type 'Thing' can never be a 'Int'")]
-    [InlineData("Print(Thing.Many() === \"a\".ToCharArray())", "SILK2020 33: Operator '===' cannot be applied to operands of type 'Array<Thing!>' and 'Array<Char>'")]
+    [InlineData("Print(Thing.Many() === \"a\".ToCharArray())", "SILK2020 33: Operator '===' cannot be applied to operands of type 'Array<Thing>' and 'Array<Char>'")]
     public void ConversionOrComparison_WhenABaseTypeIsNotReferenced_NamesTheAssemblyOfTheBaseType(string statement, params string[] expected)
     {
         var path = Path.Combine(_directory.FullPath, "Lib.dll");
@@ -326,6 +326,7 @@ public sealed class CompilationReferencesTests : IDisposable
             Types = [("System", "Thing")],
             TypeReferences = [("Other", "Other.Space", "Missing")],
             BaseType = MetadataTokens.TypeReferenceHandle(1),
+            NullableContexts = [(TestAssembly.ModuleOwner, 1)],
             Methods = [("M", [0x00, 0x00, 0x12, 0x08]), ("Many", [0x00, 0x00, 0x1D, 0x12, 0x08])], // static Thing M(), static Thing[] Many()
         }.Build());
 
@@ -352,6 +353,7 @@ public sealed class CompilationReferencesTests : IDisposable
             TypeReferences = [("Other", "Other.Space", "Missing"), ("System.Runtime", "System", baseType)],
             BaseType = MetadataTokens.TypeReferenceHandle(2),
             Interface = MetadataTokens.TypeReferenceHandle(1),
+            NullableContexts = [(TestAssembly.ModuleOwner, 1)],
             Methods = [("M", [0x00, 0x00, typeCode, 0x08])], // static Thing M()
         }.Build());
 

@@ -30,6 +30,8 @@ public sealed class NullableTypeArgumentTests
     [InlineData("GappedRelayFeed(), IFeed", "Feed.First", "Feed.Last")]
     [InlineData("LooseTextFeed(), IFeed", "Feed.First", "Feed.Last")]
     [InlineData("GappedMemberFeed(), IFeed", "Feed.First", "Feed.Last")]
+    [InlineData("UnmarkedFeed(), IFeed", "Feed.First", "Feed.Last")]
+    [InlineData("FullSource(), IFeed", "UnmarkedSource.First", "UnmarkedSource.Last")]
     [InlineData("GappedSource(), IFeed", "UnmarkedSource.First", "UnmarkedSource.Last")]
     [InlineData("GappedFeed(), IManifest", "Feed.Items", "Feed.Rows", "Feed.Tags", "Feed.Labels")]
     [InlineData("GappedBatchFeed(), IBatchFeed", "Feed.First")]
@@ -96,8 +98,8 @@ public sealed class NullableTypeArgumentTests
             class Hiding : FullHidingFeed(), IItemList
             class Filled : FilledFeed(), IFeed, Firsts, Lasts
             class Listed : ListedFeed(), IFeed
-            class Unmarked : UnmarkedFeed(), IFeed, IManifest, IGappedFeed
-            class Source : FullSource(), IFeed, IGappedFeed
+            class Unmarked : UnmarkedFeed(), IGappedFeed
+            class Source : FullSource(), IGappedFeed
             func Show(f: IFeed) = Print("${f.First()} ${f.Last}")
             func Show(f: IGappedFeed) = Print("${f.First()} ${f.Last}")
             func Show(m: IManifest) = Print("${m.Items()[0]} ${m.Rows()[0][0]} ${m.Tags[0]} ${m.Labels[0]}")
@@ -122,9 +124,8 @@ public sealed class NullableTypeArgumentTests
                 Show(Filled() as IFeed)
                 Print("${(Filled() as Firsts).First()} ${(Filled() as Lasts).Last}")
                 Show(Listed() as IFeed)
-                Show(Unmarked() as IFeed)
-                Show(Unmarked() as IManifest)
-                Show(Source() as IFeed)
+                Show(Unmarked() as IGappedFeed)
+                Show(Source() as IGappedFeed)
             }
             """, """
             full full
@@ -146,7 +147,6 @@ public sealed class NullableTypeArgumentTests
             filled filled last
             null null
             unmarked unmarked
-            unmarked unmarked unmarked unmarked
             source source
 
             """, library.Options);

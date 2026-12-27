@@ -270,6 +270,9 @@ public class Legacy
     /// <summary>Returns a text.</summary>
     public static string Something() => "something";
 
+    /// <summary>Returns its argument.</summary>
+    public static object Same(object value) => value;
+
     /// <summary>Takes a text, or null.</summary>
     public static bool IsNull(string text) => text is null;
 
@@ -303,6 +306,19 @@ public class Legacy
 
     /// <summary>Takes an address.</summary>
     public static string Kind(Uri address) => $"address {address}";
+
+    /// <summary>Takes a text.</summary>
+    public static string Pair(string text) => text;
+
+    /// <summary>Takes an address, which is no text.</summary>
+    public static string Pair(Uri address) => address.Host;
+
+    /// <summary>Finds a text.</summary>
+    public static bool TryFind(string key, out string found)
+    {
+        found = key;
+        return key is not null;
+    }
 
     /// <summary>Repeats a text.</summary>
     public virtual string Repeat(string text) => text;
@@ -394,6 +410,25 @@ public class Unsaying : Annotating
     public override string Repeat(string text) => text;
 }
 #nullable restore
+
+/// <summary>Has a method with one parameter that may be null, and one that may not.</summary>
+public class Labeling
+{
+    /// <summary>Joins the two.</summary>
+    public virtual string Label(string? text, string suffix) => text + suffix;
+}
+
+/// <summary>Overrides it and says something about null for only one of the parameters.</summary>
+public class HalfLabeling : Labeling
+{
+    /// <inheritdoc/>
+    public override string Label(
+        string? text,
+#nullable disable
+        string suffix
+#nullable restore
+        ) => $"{text}{suffix ?? "none"}";
+}
 
 /// <summary>Has members with arrays that hold no nulls.</summary>
 public interface IManifest

@@ -39,13 +39,7 @@ internal sealed partial class Binder
         // `x op= e` means `x = x op e`, so only a plain assignment converts e to x's type.
         if (assignment.Compound is not { } compound)
         {
-            var isForUnannotated = target is MemberTarget { Member: MetadataValueMember { Nullability: ValueNullability.Unannotated } }
-                or IndexerTarget { Property.Nullability: ValueNullability.Unannotated }
-                or ElementTarget { Array.Type: ArrayTypeSymbol { ElementNullability: ElementNullability.Unannotated } };
-            var value = BindExpression(syntax.Value, valueContext, ExpressionUse.Expecting(target.Type) with { IsForUnannotated = isForUnannotated });
-            var assigned = isForUnannotated && ReportNullForDotNet(value, target.Type)
-                ? new BoundErrorExpression(syntax.Value)
-                : BindConversion(value, target.Type);
+            var assigned = BindConversion(BindExpression(syntax.Value, valueContext, ExpressionUse.Expecting(target.Type)), target.Type);
             if (ChangesCopy(target))
             {
                 // Nothing between a variable and the assignment changes it.
@@ -92,7 +86,7 @@ internal sealed partial class Binder
         var op = OperatorTable.LookupUnary(syntax.Kind, target.Type);
         if (op is null)
         {
-            ReportUnaryOperator(syntax.Kind, SpanOf(syntax.OperatorTokens), target.Type, syntax.Operand);
+            ReportUnaryOperator(syntax.Kind, SpanOf(syntax.OperatorTokens), target.Type, [NoteOnNull(syntax.Operand, target.Type.Name)]);
             return new BoundErrorExpression(syntax);
         }
 

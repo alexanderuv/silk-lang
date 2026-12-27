@@ -198,13 +198,7 @@ internal sealed partial class Binder
             return TypeSymbol.Error;
 
         if (use.ExpectedType is { HasValue: true } expectedType)
-        {
-            if (!use.IsForUnannotated || values.Find(v => MayTakeAsNullable(expectedType, v.Type)) is not { } nullable)
-                return expectedType;
-
-            ReportNullForDotNet(nullable is FlexibleBlock { Value: { } value } ? value.Syntax : nullable.Syntax);
-            return TypeSymbol.Error;
-        }
+            return expectedType;
 
         // Nothing gives a type to a 'null' that every branch is.
         if (values.TrueForAll(static v => v.Type == TypeSymbol.Null))
@@ -233,9 +227,7 @@ internal sealed partial class Binder
     /// preferring a value that does not end in unsuffixed literals (rule 5.9.2), so a
     /// literal adapts to the other values when it fits, and otherwise keeps its own type,
     /// which the other values convert to. When one may be null, the types are compared without their <c>?</c>, and the common
-    /// type has one. Arrays of a platform type convert to those of <c>T</c> and
-    /// of <c>T?</c> and back, so of these the type that allows null is preferred, and then the
-    /// platform type (rule 7.16).
+    /// type has one.
     /// The branches of a conditional, the operands of a <c>??</c> and the bounds of a range unify this way.
     /// </summary>
     /// <returns>The common type, or <see langword="null"/> when there is none.</returns>
@@ -245,7 +237,6 @@ internal sealed partial class Binder
         return values
             .Where(static v => v.Type != TypeSymbol.Null)
             .OrderBy(static v => EndsInLiterals(v) ? 1 : 0)
-            .ThenBy(static v => v.Type.NonNullable is ArrayTypeSymbol array ? PreferenceOf(array) : 0)
             .Select(v => mayBeNull ? MadeNullable(v.Type) : v.Type)
             .Distinct()
             .FirstOrDefault(t => values.All(v => CanSettle(v, t)));
@@ -309,8 +300,8 @@ internal sealed partial class Binder
     /// <summary>
     /// Gets the type that keeps <paramref name="value"/> from settling on <paramref name="type"/>, nullable or not:
     /// its own type if a branch of that type does not convert, and otherwise the type of the first
-    /// nested branch that does not. When everything converts, as between arrays that convert to
-    /// each other, it is the value's own type.
+    /// nested branch that does not. When everything converts, it is the
+    /// value's own type.
     /// </summary>
     private TypeSymbol TypeThatCannotSettle(FlexibleValue value, TypeSymbol type)
     {
@@ -329,20 +320,6 @@ internal sealed partial class Binder
         PresentValue present => TypesThatCannotSettle(present.Nullable, MadeNullable(type)).Select(static misfit => misfit.NonNullable),
         _ => Branches(value).SelectMany(branch => TypesThatCannotSettle(branch, type)),
     };
-
-    /// <summary>
-    /// Gets the place of <paramref name="array"/> among the types that branches may have in common, the first being 0.
-    /// </summary>
-    private static int PreferenceOf(ArrayTypeSymbol array)
-    {
-        var own = array.ElementNullability switch
-        {
-            ElementNullability.Nullable => 0,
-            ElementNullability.Unannotated => 1,
-            _ => 2,
-        };
-        return array.ElementType is ArrayTypeSymbol element ? Math.Min(own, PreferenceOf(element)) : own;
-    }
 
     /// <summary>
     /// Gets whether every value <paramref name="value"/> can produce is an unsuffixed
@@ -705,7 +682,7 @@ internal sealed partial class Binder
         if (bound.Type == TypeSymbol.Null)
             return CheckHasOwnType(Settle(bound));
 
-        ReportNotAnInteger(bound.Syntax.Span, bound.Type, bound.Type.NonNullable.IsInteger ? [NoteOnNull(bound.Syntax, bound.Type.Name)] : []);
+        ReportNotAnInteger(bound.Syntax.Span, bound.Type, bound.Type.NonNullable.IsInteger ? NotesOnNull((Settle(bound), bound.Type.Name)) : []);
         return false;
     }
 

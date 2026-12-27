@@ -11,7 +11,7 @@ internal static class NullableAnnotations
 {
     private const string CodeAnalysis = "System.Diagnostics.CodeAnalysis";
 
-    /// <summary>The annotation of a type about which nothing is said (runtime semantics 10.4).</summary>
+    /// <summary>The annotation of a type about which nothing is said, so that it may be null (rule 7.16).</summary>
     public const byte Unannotated = 0;
 
     /// <summary>The annotation of a type that is never null.</summary>
@@ -127,9 +127,12 @@ internal static class NullableAnnotations
             };
             return new AnnotatedType(
                 type.Type is ArrayTypeSymbol ? ArrayOf(parts[0]) : type.Type,
-                type.IsValueType ? ValueNullability.NotNull : ToNullability(annotation),
+                type.IsValueType || annotation == NotNull ? ValueNullability.NotNull : ValueNullability.Nullable,
                 parts,
-                type);
+                type)
+            {
+                IsUnannotated = annotation is null or Unannotated,
+            };
         }
 
         byte? ReadNext() => annotations switch
@@ -140,19 +143,8 @@ internal static class NullableAnnotations
         };
     }
 
-    private static ArrayTypeSymbol ArrayOf(AnnotatedType element) => new(element.Unannotated, element.Nullability switch
-    {
-        ValueNullability.NotNull => ElementNullability.NotNull,
-        ValueNullability.Nullable => ElementNullability.Nullable,
-        _ => ElementNullability.Unannotated,
-    });
-
-    private static ValueNullability ToNullability(byte? annotation) => annotation switch
-    {
-        NotNull => ValueNullability.NotNull,
-        Nullable => ValueNullability.Nullable,
-        _ => ValueNullability.Unannotated,
-    };
+    private static ArrayTypeSymbol ArrayOf(AnnotatedType element)
+        => new(element.WithoutNull, element.Nullability == ValueNullability.Nullable ? ElementNullability.Nullable : ElementNullability.NotNull);
 
     /// <summary>
     /// Finds the annotation of what <paramref name="method"/>, one of <paramref name="declaringType"/>, returns and takes that

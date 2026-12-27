@@ -13,9 +13,6 @@ internal interface IFieldSymbol
     /// <summary>Gets the type of the field's value.</summary>
     TypeSymbol Type { get; }
 
-    /// <inheritdoc cref="ValueSymbol.HasPlatformType"/>
-    bool HasPlatformType { get; }
-
     /// <summary>Gets whether the field is used without an instance.</summary>
     bool IsStatic { get; }
 

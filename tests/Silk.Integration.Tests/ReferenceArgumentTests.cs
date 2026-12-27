@@ -82,7 +82,7 @@ public sealed class ReferenceArgumentTests
         var parts = "a".Split(" ")
         ByReference.Split("b c d", &parts)
         Print("${parts.Length}${parts[2]}")
-        var text = "text"
+        var text: String? = "text"
         ByReference.Forget(&text)
         Print(text)
         var found: Int
@@ -301,8 +301,7 @@ public sealed class ReferenceArgumentTests
     [InlineData("ByReference.Clear(&ByReference().Text)", "SILK2094 2:20: Parameter 'text' of 'ByReference.Clear' needs a variable of type 'String?', not 'String'")]
     [InlineData("ByReference.Clear(&\"a\".Split(\" \")[0])", "SILK2094 2:20: Parameter 'text' of 'ByReference.Clear' needs a variable of type 'String?', not 'String'")]
     [InlineData("var u: Uri; Uri.TryCreate(\"a\", UriKind.Absolute, &u)", "SILK2055 2:17: No overload of 'Uri.TryCreate' accepts these arguments")]
-    [InlineData("ByReference.Forget(&ByReference().Alias)", "SILK2015 2:21: Giving a .NET member a value that may be null is not yet supported by the compiler")]
-    [InlineData("ByReference.Forget(&Person().Parts()[0])", "SILK2015 2:21: Giving a .NET member a value that may be null is not yet supported by the compiler")]
+    [InlineData("ByReference.Forget(&ByReference().Text)", "SILK2094 2:21: Parameter 'text' of 'ByReference.Forget' needs a variable of type 'String?', not 'String'")]
     public void ArgumentThatCannotBePassed_IsOneError(string statement, string expected) => AssertErrors(statement, expected);
 
     [Theory]

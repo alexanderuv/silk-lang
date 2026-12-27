@@ -19,7 +19,7 @@ internal sealed class MetadataField : MetadataValueMember, IFieldSymbol
         TypeSymbol type,
         FieldAttributes attributes,
         bool isVolatile,
-        ValueNullability nullability,
+        AnnotatedType annotated,
         ConstantValue? constant,
         MemberObstacle? obstacle)
         : base(declaringType, name, type, attributes.HasFlag(FieldAttributes.Static), obstacle)
@@ -28,7 +28,8 @@ internal sealed class MetadataField : MetadataValueMember, IFieldSymbol
         IsConstant = attributes.HasFlag(FieldAttributes.Literal);
         IsReadOnly = attributes.HasFlag(FieldAttributes.InitOnly);
         IsVolatile = isVolatile;
-        Nullability = nullability;
+        Nullability = annotated.Nullability;
+        IsUnannotated = annotated.IsUnannotated;
         Constant = constant;
     }
 
@@ -53,6 +54,9 @@ internal sealed class MetadataField : MetadataValueMember, IFieldSymbol
 
     /// <inheritdoc/>
     public override ValueNullability Nullability { get; }
+
+    /// <summary>Gets whether the value may be null only because the field says nothing about that (rule 7.16).</summary>
+    public bool IsUnannotated { get; }
 
     /// <inheritdoc/>
     public override string KindName => IsConstant ? "constant" : "field";
@@ -101,6 +105,10 @@ internal sealed class MetadataField : MetadataValueMember, IFieldSymbol
             constant = MetadataConstant.Read(reader, definition.GetDefaultValue());
             if (constant.IsNull ? type.Type.IsValueType : !CanBeConstantOf(constant, type.Type))
                 throw new BadImageFormatException("A constant has a value of its own type.");
+
+            // Without an annotation, the value says whether it is null.
+            if (annotated.IsUnannotated && !constant.IsNull)
+                annotated = annotated with { Nullability = ValueNullability.NotNull };
         }
 
         return new MetadataField(
@@ -110,7 +118,7 @@ internal sealed class MetadataField : MetadataValueMember, IFieldSymbol
             annotated.Type,
             definition.Attributes,
             type.IsVolatile,
-            annotated.Nullability,
+            annotated,
             constant,
             obstacle);
     }

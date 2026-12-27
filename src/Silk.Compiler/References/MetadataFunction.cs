@@ -120,7 +120,7 @@ internal abstract class MetadataFunction(
             var named = declaration.Parameters[i];
             return new ParameterSymbol(named.Name, parameter.Type, parameter.Ordinal, named.HasDefault && !parameter.IsVararg, parameter.IsVararg, parameter.ReferenceKind)
             {
-                Nullability = parameter.Nullability,
+                IsUnannotated = parameter.IsUnannotated,
             };
         })];
 

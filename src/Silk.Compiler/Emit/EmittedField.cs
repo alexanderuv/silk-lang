@@ -14,8 +14,7 @@ namespace Silk.Compiler.Emit;
 /// <param name="name">The field's name.</param>
 /// <param name="type">The field's type.</param>
 /// <param name="attributes">The field's attributes.</param>
-/// <param name="isPlatform">Whether the field's type is a platform type (rule 7.16).</param>
-internal sealed class EmittedField(string name, TypeSymbol type, FieldAttributes attributes, bool isPlatform = false)
+internal sealed class EmittedField(string name, TypeSymbol type, FieldAttributes attributes)
 {
     /// <summary>The field's name.</summary>
     public string Name { get; } = name;
@@ -27,5 +26,5 @@ internal sealed class EmittedField(string name, TypeSymbol type, FieldAttributes
     public FieldAttributes Attributes { get; } = attributes;
 
     /// <summary>What the field says about null (see <see cref="NullabilityAnnotation"/>).</summary>
-    public ImmutableArray<byte> Annotation { get; } = NullabilityAnnotation.Of(type, isPlatform);
+    public ImmutableArray<byte> Annotation { get; } = NullabilityAnnotation.Of(type);
 }

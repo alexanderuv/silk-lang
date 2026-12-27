@@ -410,7 +410,7 @@ public sealed class ReferenceSetTests : IDisposable
         var levels = FindType(core.References, "System", "LegacyFiller").LookupLevels.FindMembers(static type => type.Indexers);
 
         // The override says nothing about null, unlike what it overrides.
-        Assert.Equal(["LegacyFiller(Any)", "LegacyFiller(Array<String!>)"], levels.Take(2).Select(static level =>
+        Assert.Equal(["LegacyFiller(Any?)", "LegacyFiller(Array<String?>?)"], levels.Take(2).Select(static level =>
         {
             var indexer = Assert.Single(level);
             return $"{indexer.DeclaringType.Name}({indexer.Parameters[0].Type.Name})";
@@ -590,7 +590,7 @@ public sealed class ReferenceSetTests : IDisposable
     [InlineData("Person", "GetType", nameof(ValueNullability.NotNull))]
     [InlineData("Object", "ToString", nameof(ValueNullability.NotNull))]
     [InlineData("Object", "GetHashCode", nameof(ValueNullability.NotNull))]
-    [InlineData("Legacy", "Something", nameof(ValueNullability.Unannotated))]
+    [InlineData("Legacy", "Something", nameof(ValueNullability.Nullable))] // It says nothing
     [InlineData("Legacy", "Marked", nameof(ValueNullability.Nullable))]
     [InlineData("Silent", "ToString", nameof(ValueNullability.NotNull))]
     public void Method_SaysWhetherItMayReturnNull(string typeName, string name, string expected)
@@ -605,7 +605,7 @@ public sealed class ReferenceSetTests : IDisposable
     [InlineData("Person", "Lines", "Array<String>?")]
     [InlineData("Person", "Rows", "Array<Array<String?>>")]
     [InlineData("Person", "Pages", "Array<Array<String>?>")]
-    [InlineData("Legacy", "Items", "Array<String!>")] // It says nothing
+    [InlineData("Legacy", "Items", "Array<String?>?")] // It says nothing
     [InlineData("Arrays", "Numbers", "Array<Int>")]
     public void Method_SaysWhetherTheElementsItReturnsMayBeNull(string typeName, string name, string expected)
         => Assert.Equal(expected, FindType(LoadLibrary(), "System", typeName).Methods.First(method => method.Name == name).ReturnType.Name);
@@ -613,7 +613,7 @@ public sealed class ReferenceSetTests : IDisposable
     [Theory]
     [InlineData("Person", "Count", "Array<String?>")]
     [InlineData("Person", "CountAll", "Array<String>")]
-    [InlineData("Legacy", "Count", "Array<String!>")]
+    [InlineData("Legacy", "Count", "Array<String?>?")]
     [InlineData("Arrays", "Join", "Array<Int>")]
     public void Parameter_SaysWhetherTheElementsItTakesMayBeNull(string typeName, string name, string expected)
         => Assert.Equal(expected, FindType(LoadLibrary(), "System", typeName).Methods.First(method => method.Name == name).Parameters[0].Type.Name);
@@ -623,8 +623,8 @@ public sealed class ReferenceSetTests : IDisposable
     [InlineData("Person", "Aliases", "Array<String?>")]
     [InlineData("Person", "Names", "Array<String>")]
     [InlineData("Person", "Titles", "Array<String>")]
-    [InlineData("Legacy", "Names", "Array<String!>")]
-    [InlineData("Legacy", "Titles", "Array<String!>")]
+    [InlineData("Legacy", "Names", "Array<String?>?")]
+    [InlineData("Legacy", "Titles", "Array<String?>?")]
     public void PropertyOrField_SaysWhetherItsElementsMayBeNull(string typeName, string name, string expected)
         => Assert.Equal(expected, FindType(LoadLibrary(), "System", typeName).FindValueMember(name)?.Type.Name);
 
@@ -639,8 +639,8 @@ public sealed class ReferenceSetTests : IDisposable
     [InlineData("Person", "Name", nameof(ValueNullability.NotNull))] // [AllowNull]
     [InlineData("Person", "Email", nameof(ValueNullability.Nullable))] // [MaybeNull]
     [InlineData("Person", "Phone", nameof(ValueNullability.NotNull))] // [NotNull]
-    [InlineData("Legacy", "Field", nameof(ValueNullability.Unannotated))]
-    [InlineData("Legacy", "Next", nameof(ValueNullability.Unannotated))]
+    [InlineData("Legacy", "Field", nameof(ValueNullability.Nullable))] // It says nothing
+    [InlineData("Legacy", "Next", nameof(ValueNullability.Nullable))] // It says nothing
     [InlineData("Traced", "WriteOnly", nameof(ValueNullability.NotNull))]
     [InlineData("Exception", "InnerException", nameof(ValueNullability.Nullable))]
     [InlineData("Exception", "Message", nameof(ValueNullability.NotNull))]
@@ -648,14 +648,14 @@ public sealed class ReferenceSetTests : IDisposable
         => Assert.Equal(expected, FindType(LoadLibrary(), "System", typeName).FindValueMember(name)?.Nullability.ToString());
 
     [Theory]
-    [InlineData("", false)]
+    [InlineData("", true)]
     [InlineData("M=2", true)]
     [InlineData("Inner=2", true)]
     [InlineData("Outer=2", true)]
     [InlineData("<module>=2", true)]
     [InlineData("<module>=1", false)]
     [InlineData("<module>=2 Outer=1", false)]
-    [InlineData("Outer=2 Inner=0", false)]
+    [InlineData("Outer=1 Inner=0", true)]
     [InlineData("Outer=1 Inner=2 M=1", false)]
     [InlineData("Outer=1 Inner=1 M=2", true)]
     public void NullableContext_IsThatOfTheInnermostDeclarationThatHasOne(string contexts, bool mayReturnNull)

@@ -1,5 +1,3 @@
-using Silk.Compiler.References;
-
 namespace Silk.Compiler.Symbols;
 
 /// <summary>
@@ -22,13 +20,9 @@ internal sealed class ParameterSymbol(
     public TypeSymbol Type { get; } = type;
 
     /// <summary>
-    /// Gets what a .NET method says about null for this parameter. One that says nothing has a platform type (rule 7.16), of
-    /// which <see cref="Type"/> is the type without <c>!</c>. So has that of the setter of a property with such a type.
+    /// Gets whether this parameter of a .NET method may be null only because the method says nothing about that (rule 7.16).
     /// </summary>
-    public ValueNullability Nullability { get; init; }
-
-    /// <inheritdoc/>
-    public override bool HasPlatformType => Nullability == ValueNullability.Unannotated;
+    public bool IsUnannotated { get; init; }
 
     /// <summary>
     /// Gets the zero-based position of this parameter in the parameter list.

@@ -127,37 +127,21 @@ public sealed class LibraryNullabilityTests
         => AssertFailsWithLibrary(Kennel, $"{program}\nfunc Main() {{ }}", expected);
 
     /// <summary>
-    /// A type that the library infers from a .NET value about which nothing is said has no <c>?</c>, but a test of it may fail
-    /// (rule 7.16).
+    /// A type that the library infers from a .NET value about which nothing is said has a <c>?</c> (rule 7.16). So a C# member
+    /// that may be null implements one with such a type.
     /// </summary>
     [Fact]
-    public Task InferredPlatformType_StaysOne() => AssertRunsWithLibraryAsync(
-        Kennel,
+    public Task TypeInferredFromAMemberWithoutAnnotations_MayBeNull() => AssertRunsWithLibraryAsync(
+        Kennel + "\npublic interface Plays { func Play() = Legacy.Something() }",
         """
+        class C : UnmarkedPlayer(), Plays
         func Main() {
             let dog = Dog("Rex")
-            let text: String? = dog.Unmarked()
-            Print("${dog.Unmarked() is String} ${dog.Items()[1] is String} ${text ?? "null"}")
+            Print("${dog.Unmarked()?.Length} ${dog.Items()?[1]} ${(C() as Plays).Play() ?? "none"}")
         }
         """,
-        "false false null\n",
+        "null null none\n",
         WithLibrary);
-
-    /// <summary>
-    /// A member of a library interface with such a type has no <c>?</c> either, so one that may be null does not implement it.
-    /// </summary>
-    [Theory]
-    [InlineData("class C : OpenSilence(), Plays")]
-    [InlineData("class C : UnmarkedPlayer(), Plays")]
-    [InlineData("class C : OpenSilence(), Overrides")]
-    public void MemberThatMayBeNull_DoesNotImplementOneWithAnInferredPlatformType(string program)
-        => AssertFailsWithLibrary(
-            """
-            public interface Plays { func Play() = Legacy.Something() }
-            public interface Overrides : IUnmarkedPlayer { override func Play() = Legacy.Something() }
-            """,
-            $"{program}\nfunc Main() {{ }}",
-            $"SILK2198 2:7: 'C' does not implement '{program[(program.IndexOf(',') + 2)..]}.Play(): String'");
 
     /// <summary>
     /// A property that can be assigned has the same type as that of the interface, so that no null comes back from one that is never

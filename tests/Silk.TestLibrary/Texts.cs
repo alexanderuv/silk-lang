@@ -1,34 +1,34 @@
 namespace System;
 
-#nullable disable
-/// <summary>Members that return null, or an object without a text, and do not say so.</summary>
+/// <summary>Members that return null although they say that they do not.</summary>
 public static class Nulls
 {
     /// <summary>Returns no object.</summary>
-    public static object Object() => null;
+    public static object Object() => null!;
 
     /// <summary>Returns no text.</summary>
-    public static string Text() => null;
+    public static string Text() => null!;
 
     /// <summary>Returns no object of a class that cannot be extended.</summary>
-    public static Text.StringBuilder Builder() => null;
+    public static Text.StringBuilder Builder() => null!;
 
     /// <summary>Returns no object of a class that can be extended.</summary>
-    public static Piece Piece() => null;
+    public static Piece Piece() => null!;
 
     /// <summary>Returns no object of a class that formats its values.</summary>
-    public static Formatted Formatted() => null;
+    public static Formatted Formatted() => null!;
 
     /// <summary>Returns no object of an interface.</summary>
-    public static IComparable Comparable() => null;
+    public static IComparable Comparable() => null!;
 
     /// <summary>Returns no array.</summary>
-    public static int[] Array() => null;
+    public static int[] Array() => null!;
 
-    /// <summary>Returns an array that does not say whether its elements may be null.</summary>
+    /// <summary>Returns an array of texts.</summary>
     public static string[] Texts() => ["a", "b"];
 }
 
+#nullable disable
 /// <summary>A class whose <c>ToString()</c> returns null.</summary>
 public class Silent
 {

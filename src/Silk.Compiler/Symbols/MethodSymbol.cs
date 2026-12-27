@@ -245,7 +245,7 @@ internal sealed class MethodSymbol(
     }
 
     private static ParameterSymbol[] CopyParameters(FunctionSymbol function)
-        => [.. function.Parameters.Select(static (parameter, i) => new ParameterSymbol(parameter.Name, parameter.Type, i) { Nullability = parameter.Nullability })];
+        => [.. function.Parameters.Select(static (parameter, i) => new ParameterSymbol(parameter.Name, parameter.Type, i))];
 
     /// <summary>
     /// Gets whether the compiler generates the method and the program does not declare it.
