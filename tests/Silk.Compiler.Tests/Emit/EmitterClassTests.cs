@@ -755,6 +755,7 @@ public sealed class EmitterClassTests
             abstract class Tape : Recorder() {
                 override func Record(time: Int, name: String, day: DayOfWeek, side: Char, speed: Double): String = name
                 override func Pay(price: Decimal, day: DateTime): String = "$price"
+                override func Note(text: String?, count: Int?, day: DayOfWeek?, size: Long?): String = "$text"
             }
             class Gauge(override let Level: Int, override var Unit: String) : IGauge { override func Raise(n: Int, why: String): Int = n }
             interface Raising : IGauge { override func Raise(n: Int, why: String): Int = n }
@@ -766,7 +767,8 @@ public sealed class EmitterClassTests
         var reader = pe.GetMetadataReader();
 
         Assert.Equal(["time = 30", "name = take", "day = 5", "side = A", "speed = 1.5"], ParametersOf("Tape", "Record"));
-        Assert.Equal(["price", "day"], ParametersOf("Tape", "Pay"));
+        Assert.Equal(["price", "day = null"], ParametersOf("Tape", "Pay"));
+        Assert.Equal(["text = null", "count = null", "day = null", "size = 5"], ParametersOf("Tape", "Note"));
         Assert.Equal(["n = 5", "why = up"], ParametersOf("Gauge", "Raise"));
         Assert.All(FindType(reader, "Raising").GetMethods(), handle => Assert.All(
             reader.GetMethodDefinition(handle).GetParameters(), parameter => Assert.True(reader.GetParameter(parameter).GetDefaultValue().IsNil)));
@@ -820,6 +822,6 @@ public sealed class EmitterClassTests
     {
         var constant = parameter.GetDefaultValue();
         Assert.Equal(!constant.IsNil, parameter.Attributes.HasFlag(ParameterAttributes.Optional | ParameterAttributes.HasDefault));
-        return reader.GetString(parameter.Name) + (constant.IsNil ? "" : $" = {reader.GetBlobReader(reader.GetConstant(constant).Value).ReadConstant(reader.GetConstant(constant).TypeCode)}");
+        return reader.GetString(parameter.Name) + (constant.IsNil ? "" : $" = {reader.GetBlobReader(reader.GetConstant(constant).Value).ReadConstant(reader.GetConstant(constant).TypeCode) ?? "null"}");
     }
 }

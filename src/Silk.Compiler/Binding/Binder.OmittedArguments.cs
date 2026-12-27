@@ -71,7 +71,7 @@ internal sealed partial class Binder
         if (value.ConstructorArguments is { IsEmpty: false } arguments && type.NonNullable is MetadataTypeSymbol created)
             return BindConversion(CreateFromConstants(syntax, created, arguments), type);
 
-        return value.Constant is { } constant ? BindConstant(syntax, constant, type) : new BoundTypedConstantExpression(syntax, null, type);
+        return value.Constant is { IsNull: false } constant ? BindConstant(syntax, constant, type) : new BoundTypedConstantExpression(syntax, null, type);
     }
 
     /// <summary>

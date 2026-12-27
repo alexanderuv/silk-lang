@@ -5,7 +5,7 @@ using Silk.Compiler.Symbols;
 namespace Silk.Compiler.Binding;
 
 /// <summary>
-/// A value known at compile time, of a primitive type, such as that of a literal or of a .NET constant.
+/// A value known at compile time, of a primitive type or <c>null</c>, such as that of a literal or of a .NET constant.
 /// </summary>
 /// <remarks>
 /// Conversions between constants are computed here, without reflection, and are exact:
@@ -32,9 +32,20 @@ internal sealed class ConstantValue : IEquatable<ConstantValue>
     }
 
     /// <summary>
-    /// Gets the primitive type of the value.
+    /// The constant <c>null</c>.
+    /// </summary>
+    public static readonly ConstantValue Null = new(SpecialType.Nothing);
+
+    /// <summary>
+    /// Gets the primitive type of the value, or <see cref="SpecialType.Nothing"/> for <see cref="Null"/>, whose own type is
+    /// <c>Nothing?</c>.
     /// </summary>
     public SpecialType Type { get; }
+
+    /// <summary>
+    /// Gets whether this is <see cref="Null"/>.
+    /// </summary>
+    public bool IsNull => Type == SpecialType.Nothing;
 
     /// <summary>
     /// Creates an <c>Int</c> constant.
@@ -72,11 +83,12 @@ internal sealed class ConstantValue : IEquatable<ConstantValue>
     public static ConstantValue Create(bool value) => new(SpecialType.Bool, value ? 1UL : 0UL);
 
     /// <summary>
-    /// Creates a constant of the type that <paramref name="value"/>, a boxed .NET primitive or a
-    /// string, has in Silk. It is the inverse of <see cref="BoxedValue"/>.
+    /// Creates a constant of the type that <paramref name="value"/>, a boxed .NET primitive, a
+    /// string or <see langword="null"/>, has in Silk. It is the inverse of <see cref="BoxedValue"/>.
     /// </summary>
-    public static ConstantValue CreateFromBoxed(object value) => value switch
+    public static ConstantValue CreateFromBoxed(object? value) => value switch
     {
+        null => Null,
         sbyte number => new(SpecialType.Int8, unchecked((ulong)number)),
         short number => new(SpecialType.Int16, unchecked((ulong)number)),
         int number => Create(number),
@@ -140,10 +152,11 @@ internal sealed class ConstantValue : IEquatable<ConstantValue>
 
     /// <summary>
     /// Gets the value boxed as the .NET primitive that represents its type, the form
-    /// metadata constants are written in.
+    /// metadata constants are written in. That of <see cref="Null"/> is <see langword="null"/>.
     /// </summary>
-    public object BoxedValue => Type switch
+    public object? BoxedValue => Type switch
     {
+        SpecialType.Nothing => null,
         SpecialType.Int8 => unchecked((sbyte)_bits),
         SpecialType.Int16 => unchecked((short)_bits),
         SpecialType.Int => unchecked((int)_bits),
@@ -254,7 +267,8 @@ internal sealed class ConstantValue : IEquatable<ConstantValue>
         SpecialType.Char => $"'{CharValue}'",
         SpecialType.String => $"\"{StringValue}\"",
         SpecialType.Bool => BooleanValue ? "true" : "false",
-        _ => ((IFormattable)BoxedValue).ToString(format: null, CultureInfo.InvariantCulture),
+        SpecialType.Nothing => "null",
+        _ => ((IFormattable)BoxedValue!).ToString(format: null, CultureInfo.InvariantCulture),
     };
 
     private static bool IsInteger(SpecialType type) => TypeSymbol.FromSpecialType(type).IsInteger;

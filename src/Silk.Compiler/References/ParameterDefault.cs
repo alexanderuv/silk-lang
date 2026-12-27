@@ -20,8 +20,8 @@ namespace Silk.Compiler.References;
 /// <c>DateTime</c>, which metadata has no constants of, or none.
 /// </param>
 /// <remarks>
-/// Without a constant and constructor arguments, the default is the zero value of the
-/// parameter's type, which is <c>null</c> for a reference type.
+/// Without constructor arguments, the default is the zero value of the parameter's type if there is no constant or it
+/// is <c>null</c>. That is <c>null</c> for a reference type or a nullable one, and C# writes it so for any struct.
 /// </remarks>
 internal sealed record ParameterDefault(
     CallerInfo CallerInfo,

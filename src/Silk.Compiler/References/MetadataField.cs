@@ -41,7 +41,7 @@ internal sealed class MetadataField : MetadataValueMember, IFieldSymbol
     /// <summary>
     /// Gets the value of a constant, of the underlying type if it is one of an enum and of
     /// <c>Int</c> or <c>UInt32</c> if it is an <c>NInt</c> or <c>NUInt</c>, or
-    /// <see langword="null"/> if the value is <c>null</c> or this is not a constant.
+    /// <see langword="null"/> if this is not a constant.
     /// </summary>
     public ConstantValue? Constant { get; }
 
@@ -99,7 +99,7 @@ internal sealed class MetadataField : MetadataValueMember, IFieldSymbol
         if (definition.Attributes.HasFlag(FieldAttributes.Literal) && obstacle is null)
         {
             constant = MetadataConstant.Read(reader, definition.GetDefaultValue());
-            if (constant is null ? type.Type.IsValueType : !CanBeConstantOf(constant, type.Type))
+            if (constant.IsNull ? type.Type.IsValueType : !CanBeConstantOf(constant, type.Type))
                 throw new BadImageFormatException("A constant has a value of its own type.");
         }
 

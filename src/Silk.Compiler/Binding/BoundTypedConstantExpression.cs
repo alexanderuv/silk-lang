@@ -32,4 +32,8 @@ internal sealed class BoundTypedConstantExpression(SyntaxNode syntax, ConstantVa
 
     /// <inheritdoc/>
     public override TypeSymbol Type { get; } = type;
+
+    /// <inheritdoc/>
+    /// <remarks>Of the values that this has, only <c>null</c> is one that a literal has.</remarks>
+    public override ConstantValue? ConstantValue => Value is null && Type is NullableTypeSymbol ? ConstantValue.Null : null;
 }

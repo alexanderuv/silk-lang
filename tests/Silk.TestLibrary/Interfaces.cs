@@ -312,7 +312,10 @@ public abstract class Recorder
     public virtual string Record(int seconds = 30, string label = "take", DayOfWeek day = DayOfWeek.Friday, char side = 'A', double speed = 1.5)
         => $"{seconds} {label} {day} {side} {speed.ToString(Globalization.CultureInfo.InvariantCulture)}";
 
-    /// <summary>Has default values that metadata has no constant of.</summary>
+    /// <summary>Has default values that are null, and one that is not, of types that may be null.</summary>
+    public virtual string Note(string? text = null, int? count = null, DayOfWeek? day = null, long? size = 5) => $"{text ?? "-"} {count ?? 0} {day ?? DayOfWeek.Friday} {size}";
+
+    /// <summary>Has a default value that metadata has no constant of, and one that is the zero value of a struct.</summary>
     public virtual string Pay(decimal price = 2.5m, DateTime day = default) => $"{price.ToString(Globalization.CultureInfo.InvariantCulture)} {day.Year}";
 
     /// <summary>Must be implemented too.</summary>

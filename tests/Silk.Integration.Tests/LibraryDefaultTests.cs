@@ -1198,4 +1198,44 @@ public sealed class LibraryDefaultTests
     }
 
     private const string OnSuper = "Using a member on 'super' that an interface which the program cannot use overrides is not yet supported by the compiler";
+
+    /// <summary>
+    /// A call can leave out what has <c>null</c>, or a literal for a nullable primitive type, as its default value, of functions of
+    /// every kind, and an override in the program has the default values of the library.
+    /// </summary>
+    [Fact]
+    public Task DefaultValueThatIsNull_CanBeLeftOut() => AssertRunsWithLibraryAsync(
+        """
+        public struct Place(let X: Int? = null, let Y: Int? = 2)
+        public open class Base(let Name: String? = null, let Size: Long? = 7) {
+            init(n: Int, text: String? = null) : self(text, n) { }
+            func Call(a: String? = null, at: Place? = null, day: DayOfWeek? = null, any: Any? = null) = "$a $at $day $any"
+            open func Open(a: Int? = null, b: Bool? = true) = "$a $b"
+        }
+        public interface Shows { func Show(a: Int? = null, at: Place? = null): String; func Twice(at: Place? = null) = "$at" }
+        public struct Card(let N: Int) : Shows { override func Show(a: Int?, at: Place?) = "$N $a $at" }
+        """,
+        """
+        class Derived(n: Int? = null, let Next: Int = n ?? 6) : Base(Size: n), Shows {
+            override func Open(a: Int?, b: Bool?) = "[${super.Open()} ${super.Open(a, b)}]"
+            override func Show(a: Int?, at: Place?) = "derived $a $at"
+            func Own() = Call(at: Place(3))
+        }
+        func Main() {
+            Print("${Place()} ${Place(Y: null)} ${Place(1)}")
+            Print("${Base().Name} ${Base().Size} ${Base("n").Size} ${Base(n: 3).Name} ${Base(n: 3).Size}")
+            Print("${Base().Call()}, ${Base().Call("a", day: .Friday)}, ${Derived().Own()}")
+            Print("${Base().Open()}, ${Derived().Open()}, ${(Derived() as Base).Open(b: false)}, ${Derived(4).Size} ${Derived().Next}")
+            let shows: Shows? = Derived()
+            Print("${shows?.Show()}, ${shows?.Twice()}, ${Card(1).Show(at: Place())}, ${Card(1).Twice()}, ${Derived().Show(5)}")
+        }
+        """,
+        """
+        Place(X=null, Y=2) Place(X=null, Y=null) Place(X=1, Y=2)
+        null 7 7 null 3
+        null null null null, a null Friday null, null Place(X=3, Y=2) null null
+        null true, [null true null true], [null true null false], 4 6
+        derived null null, null, 1 null Place(X=null, Y=2), null, derived 5 null
+
+        """);
 }

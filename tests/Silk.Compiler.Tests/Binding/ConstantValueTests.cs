@@ -33,7 +33,7 @@ public sealed class ConstantValueTests
 
         Assert.Equal(target, converted.Type);
         Assert.Equal(expected, converted.BoxedValue);
-        Assert.Equal(expected.GetType(), converted.BoxedValue.GetType());
+        Assert.Equal(expected.GetType(), converted.BoxedValue?.GetType());
     }
 
     [Theory]
@@ -189,7 +189,7 @@ public sealed class ConstantValueTests
         {
             Assert.Equal(type, constant.Type);
             Assert.Equal(boxed, constant.BoxedValue);
-            Assert.Equal(boxed.GetType(), constant.BoxedValue.GetType());
+            Assert.Equal(boxed.GetType(), constant.BoxedValue?.GetType());
         }
     }
 
@@ -292,6 +292,17 @@ public sealed class ConstantValueTests
         {
             CultureInfo.CurrentCulture = previous;
         }
+    }
+
+    [Fact]
+    public void Null_IsAConstantOfItsOwn()
+    {
+        Assert.Same(ConstantValue.Null, ConstantValue.CreateFromBoxed(null));
+        Assert.True(ConstantValue.Null.IsNull);
+        Assert.Null(ConstantValue.Null.BoxedValue);
+        Assert.Equal("null", ConstantValue.Null.ToString());
+        Assert.False(ConstantValue.Create(0).IsNull);
+        Assert.NotEqual(ConstantValue.Null, ConstantValue.Create(0));
     }
 
     [Theory]
