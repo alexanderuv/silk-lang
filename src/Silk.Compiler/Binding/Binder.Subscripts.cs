@@ -104,7 +104,7 @@ internal sealed partial class Binder
     private AssignmentTarget? ResolveSubscriptOfCore(BoundExpression receiver, IndexExpression syntax, BindingContext context)
     {
         var list = ArgumentList.Of(syntax);
-        context = After(syntax.Target, context);
+        context = syntax.IsSafeNavigation ? AfterPresent(syntax.Target, context) : After(syntax.Target, context);
         if (receiver.Type is ArrayTypeSymbol array)
         {
             return BindArguments(list, SplitCandidates([[new ArraySubscript(array)]]), context) is { Arguments: [var index] }

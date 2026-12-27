@@ -18,6 +18,10 @@ internal sealed partial class Binder
     // proves something. Any other expression proves nothing.
     private readonly Dictionary<SyntaxNode, PathEnd> _ends = [];
 
+    // How the code ends for each value of an expression bound so far, if that makes a difference: other code has run where it is
+    // null than where it is not.
+    private readonly Dictionary<SyntaxNode, ValueEnds> _valueEnds = [];
+
     // The calls that prove nothing else than what is recorded: those bound without an error, and those with one of a function
     // that only the program can declare or that never proves anything.
     private readonly HashSet<SyntaxNode> _knownCalls = [];
@@ -70,9 +74,12 @@ internal sealed partial class Binder
                 return Join(
                     left with { SmartCasts = After(logical.Left, !isAnd, context).SmartCasts },
                     right with { Kind = Last(left.Kind, right.Kind) });
-            case var _ when PartsOfSafeCall(syntax) is var (receiver, skippable):
-                var skipped = EndOf(receiver, context);
-                return Join(skipped, EndOfAll(skippable, skipped, context));
+            case UnaryExpression { Kind: UnaryOperatorKind.NotNull, Operand: var asserted }:
+                return EndsOf(asserted, context).WhenPresent;
+            case AsExpression { IsSafe: false, Expression: var cast, Type: var type } when !TakesNull(type):
+                return EndsOf(cast, context).WhenPresent;
+            case var _ when EndsOfSafeCall(syntax, context) is { } ends:
+                return ends.End;
             default:
                 return EndOfAll(syntax.Children, new(context.SmartCasts, PathEndKind.Continues), context);
         }
@@ -85,14 +92,112 @@ internal sealed partial class Binder
     private PathEnd EndOfAll(IEnumerable<SyntaxNode> parts, PathEnd end, BindingContext context)
     {
         foreach (var part in parts)
-        {
-            // A part that was bound after the others has kept what they prove.
-            var next = EndOf(part, context);
-            var smartCasts = next.Before == end.SmartCasts ? next.SmartCasts : Both(end.SmartCasts, next.SmartCasts, context.SmartCasts);
-            end = new(smartCasts, Last(end.Kind, next.Kind));
-        }
-
+            end = Then(end, EndOf(part, context), context);
         return end;
+    }
+
+    /// <summary>
+    /// Gets how two parts end, bound in <paramref name="context"/> or in one after it, of which the one that ends in
+    /// <paramref name="next"/> runs after the one that ends in <paramref name="end"/>.
+    /// </summary>
+    private static PathEnd Then(PathEnd end, PathEnd next, BindingContext context)
+    {
+        // A part that was bound after the others has kept what they prove.
+        var smartCasts = next.Before == end.SmartCasts ? next.SmartCasts : Both(end.SmartCasts, next.SmartCasts, context.SmartCasts);
+        return new(smartCasts, Last(end.Kind, next.Kind));
+    }
+
+    /// <summary>
+    /// Gets what <see cref="Then"/> does for <paramref name="end"/>, one of those of the left operand, and the right operand
+    /// <paramref name="code"/>, which ends in <paramref name="next"/> and was bound after all of them: tests of what it changes say nothing.
+    /// </summary>
+    private PathEnd ThenOperand(PathEnd end, SyntaxNode code, PathEnd next, BindingContext context)
+        => Then(end with { SmartCasts = WithoutTestsOfChangedIn(code, end.SmartCasts, onlyUnbound: false) }, next, context);
+
+    /// <summary>
+    /// Gets how <paramref name="syntax"/>, an operator with an error bound in <paramref name="context"/>, ends. Hardly any but an
+    /// equality takes null, so what may be null is meant to be tested first.
+    /// </summary>
+    private PathEnd EndOfRejected(BinaryExpression syntax, BindingContext context)
+        => IsEquality(syntax.Operator.Kind) || syntax.Operator.Kind is BinaryOperatorKind.And or BinaryOperatorKind.Or ? EndOfParts(syntax, context)
+            : ThenOperand(EndsOf(syntax.Left, context).WhenPresent, syntax.Right, EndsOf(syntax.Right, After(syntax.Left, context)).WhenPresent, context);
+
+    /// <summary>
+    /// Gets how <paramref name="syntax"/>, an expression or a branch bound in <paramref name="context"/>, ends for each value that it
+    /// may have.
+    /// </summary>
+    private ValueEnds EndsOf(SyntaxNode syntax, BindingContext context)
+    {
+        if (syntax is Expression expression)
+            syntax = WithoutParentheses(expression);
+        if (_valueEnds.TryGetValue(syntax, out var known))
+            return known;
+
+        var end = EndOf(syntax, context);
+        return syntax is LiteralExpression { Kind: LiteralKind.Null } ? new(end, end, end with { Kind = PathEndKind.Leaves }) : ValueEnds.Same(end);
+    }
+
+    /// <summary>
+    /// Gets how <paramref name="syntax"/>, bound in <paramref name="context"/>, ends if it is a safe call or an assignment to one, or
+    /// returns <see langword="null"/>. Where its value is not null, the receiver is not null either, and the arguments have run (rule 6.7.1).
+    /// </summary>
+    private ValueEnds? EndsOfSafeCall(SyntaxNode syntax, BindingContext context)
+    {
+        if (PartsOfSafeCall(syntax) is not var (receiver, skippable))
+            return null;
+
+        var (_, skipped, present) = EndsOf(receiver, context);
+        var ran = EndOfAll(skippable, present, context);
+        if (syntax is CallExpression)
+            ran = EndOfCall(syntax, ran, context);
+
+        // The member may give null too.
+        var end = Join(skipped, ran);
+        return new(end, end, ran);
+    }
+
+    /// <summary>
+    /// Gets how <paramref name="syntax"/>, bound in <paramref name="context"/>, ends if it is an <c>as</c> whose result may be null, or
+    /// returns <see langword="null"/>. Where it is not null, the value that is cast is not null either.
+    /// </summary>
+    private ValueEnds? EndsOfSafeCast(Expression syntax, BindingContext context)
+        => syntax is AsExpression { Expression: var cast, IsSafe: var isSafe, Type: var type } && (isSafe || TakesNull(type))
+            && EndsOf(cast, context) is { Differ: true } ends
+                ? ends with { WhenNull = ends.End }
+                : null;
+
+    /// <summary>
+    /// Gets how the parts of <paramref name="syntax"/>, a test of <paramref name="value"/> bound in <paramref name="context"/>, end for
+    /// each value of that, which <paramref name="tested"/> is bound to unless it is the subject of a <c>when</c>.
+    /// </summary>
+    private ValueEnds EndsOfTested(SyntaxNode syntax, Expression? tested, BoundExpression value, BindingContext context)
+    {
+        if (tested is not null)
+            return EndsOf(tested, context);
+
+        var end = EndOfParts(syntax, context);
+        if (!_valueEnds.TryGetValue(WithoutParentheses((Expression)value.Syntax!), out var subject))
+            return ValueEnds.Same(end);
+
+        // The conditions before this one have run since the subject was evaluated.
+        return new(end, With(subject.WhenNull), With(subject.WhenPresent));
+
+        PathEnd With(PathEnd ofSubject) => end with { SmartCasts = Both(end.SmartCasts, ofSubject.SmartCasts, subject.End.SmartCasts) };
+    }
+
+    /// <summary>
+    /// Gets the context of code that runs only where <paramref name="syntax"/>, bound in <paramref name="context"/>, is not null.
+    /// </summary>
+    private BindingContext AfterPresent(Expression syntax, BindingContext context) => After(EndsOf(syntax, context).WhenPresent, context);
+
+    /// <summary>
+    /// Records that the path on which <paramref name="target"/>, the receiver of a safe call bound in <paramref name="context"/>, is null
+    /// is one of <paramref name="kind"/>: it leaves if the receiver is never null, because the call then always runs (rule 6.7.1).
+    /// </summary>
+    private void RecordReceiver(Expression target, PathEndKind kind, BindingContext context)
+    {
+        var ends = EndsOf(target, context);
+        _valueEnds[WithoutParentheses(target)] = ends with { WhenNull = ends.WhenNull with { Kind = kind } };
     }
 
     /// <summary>
@@ -101,13 +206,25 @@ internal sealed partial class Binder
     /// </summary>
     private BindingContext AfterTarget(Expression target, BindingContext context)
         => PartsOfSafeCall(target) is var (receiver, arguments)
-            ? After(EndOfAll(arguments, EndOf(receiver, context), context), context)
+            ? After(EndOfAll(arguments, EndsOf(receiver, context).WhenPresent, context), context)
             : After(target, context);
 
     /// <summary>
     /// Records that <paramref name="syntax"/>, bound in <paramref name="context"/>, ends in <paramref name="end"/>.
     /// </summary>
     private void RecordEnd(SyntaxNode syntax, PathEnd end, BindingContext context) => _ends[syntax] = end with { Before = context.SmartCasts };
+
+    /// <summary>
+    /// Records that <paramref name="syntax"/>, bound in <paramref name="context"/>, ends in <paramref name="ends"/>.
+    /// </summary>
+    private void RecordEnds(SyntaxNode syntax, ValueEnds ends, BindingContext context)
+    {
+        RecordEnd(syntax, ends.End, context);
+        if (ends.Differ)
+            _valueEnds[syntax] = ends.Select(end => end with { Before = context.SmartCasts });
+        else
+            _valueEnds.Remove(syntax);
+    }
 
     /// <summary>
     /// Records how <paramref name="syntax"/>, bound in <paramref name="context"/> as a value of <paramref name="type"/>, ends,
@@ -129,47 +246,49 @@ internal sealed partial class Binder
 
         // An assertion proves the same whatever it is, and what a condition proves depends on its result.
         var isAssertion = syntax is UnaryExpression { Kind: UnaryOperatorKind.NotNull } or AsExpression;
-        var end = isAssertion && _conditionOutcomes.TryGetValue(syntax, out var proved) ? new(proved.WhenTrue, EndOfParts(syntax, context).Kind)
-            : EndOfParts(syntax, context);
+        var ends = isAssertion && _conditionOutcomes.TryGetValue(syntax, out var proved) ? ValueEnds.Same(new(proved.WhenTrue, EndOfParts(syntax, context).Kind))
+            : EndsOfSafeCall(syntax, context) ?? EndsOfSafeCast(syntax, context)
+                ?? ValueEnds.Same(type == TypeSymbol.Error && syntax is BinaryExpression binary ? EndOfRejected(binary, context) : EndOfParts(syntax, context));
         if (syntax is CallExpression)
         {
-            end = EndOfCall(syntax, end, context);
+            if (PartsOfSafeCall(syntax) is null)
+                ends = ValueEnds.Same(EndOfCall(syntax, ends.End, context));
             if (type != TypeSymbol.Error)
                 _knownCalls.Add(syntax);
         }
 
         if (type == TypeSymbol.Error)
         {
-            var smartCasts = end.SmartCasts.WithUnknown(NamesTestedIn(syntax, onlyAssertions: syntax is not TryExpression, context));
-            end = end with { SmartCasts = WithoutTestsOfChangedIn(syntax, smartCasts) };
+            var names = NamesTestedIn(syntax, onlyAssertions: syntax is not TryExpression, context).ToList();
+            ends = ends.Select(end => end with { SmartCasts = WithoutTestsOfChangedIn(syntax, end.SmartCasts.WithUnknown(names)) });
 
             // It may call a function that never returns. The code in a 'try' is not bound yet. In a trial, a member of the expected
             // type is an error only because that type is not known.
             if (syntax is TryExpression || syntax is CallExpression call && !(_trialDepth > 0 && call.Callee is ImplicitMemberExpression))
-                end = MayLeave(syntax, end, context);
+                ends = MayLeave(syntax, ends, context);
         }
 
         if (syntax is UnaryExpression increment && IsIncrement(increment))
-            end = end with { SmartCasts = WithoutTestsOfChanged(increment.Operand, end.SmartCasts) };
-        if (isAssertion || type == TypeSymbol.Error || end.Kind != PathEndKind.Continues || end.SmartCasts != context.SmartCasts)
-            RecordEnd(syntax, end, context);
+            ends = ends.Select(end => end with { SmartCasts = WithoutTestsOfChanged(increment.Operand, end.SmartCasts) });
+        if (isAssertion || type == TypeSymbol.Error || ends.Differ || ends.End.Kind != PathEndKind.Continues || ends.End.SmartCasts != context.SmartCasts)
+            RecordEnds(syntax, ends, context);
     }
 
     /// <summary>
     /// Gets how <paramref name="syntax"/>, a branch of a conditional or the right operand of a <c>??</c> that is bound in
-    /// <paramref name="context"/> to <paramref name="value"/>, ends. One with an error, such as <c>retrun</c>, may have been
+    /// <paramref name="context"/> to <paramref name="value"/>, ends for each value. One with an error, such as <c>retrun</c>, may have been
     /// meant to leave, but not a member of the expected type, which has none yet while an overload is tried.
     /// </summary>
-    private PathEnd EndOfBranch(SyntaxNode syntax, FlexibleValue value, BindingContext context)
+    private ValueEnds EndsOfBranch(SyntaxNode syntax, FlexibleValue value, BindingContext context)
     {
         while (value is FlexibleBlock { Value: { } inner })
             value = inner;
 
         // A conditional in it has recorded how its own branches end. A 'when' entry without braces may be a block without a value.
-        var end = EndOf(syntax, context);
+        var ends = EndsOf(syntax, context);
         var isUnknown = value is SettledValue && value.Type == TypeSymbol.Error && ImplicitMemberOf(value) is null
             || syntax is Expression && value is FlexibleBlock { Statements: [BoundExpressionStatement { Expression: BoundErrorExpression }] };
-        return isUnknown ? MayLeave(syntax, end, context) : end;
+        return isUnknown ? MayLeave(syntax, ends, context) : ends;
     }
 
     /// <summary>
@@ -202,12 +321,22 @@ internal sealed partial class Binder
     }
 
     /// <summary>
+    /// Returns <paramref name="ends"/>, those of <paramref name="syntax"/> in <paramref name="context"/>, as <see cref="MayLeave(SyntaxNode, PathEnd, BindingContext)"/> does.
+    /// </summary>
+    private ValueEnds MayLeave(SyntaxNode syntax, ValueEnds ends, BindingContext context)
+    {
+        _ = MayLeave(syntax, ends.End, context);
+        return ends.After(PathEndKind.Unknown);
+    }
+
+    /// <summary>
     /// Removes what is recorded about the end of <paramref name="syntax"/> in <paramref name="context"/>: it may have had an error only
     /// in a trial binding, where less is known.
     /// </summary>
     private void ForgetUnknownEnd(SyntaxNode syntax, BindingContext context)
     {
         _ends.Remove(syntax);
+        _valueEnds.Remove(syntax);
         if (!context.Loops.IsEmpty)
             _loopJumps[context.Loops.Peek()].Unknown.Remove(syntax);
     }
@@ -218,16 +347,33 @@ internal sealed partial class Binder
     /// </summary>
     private void RecordCoalesce(BinaryExpression syntax, FlexibleValue left, FlexibleValue right, BindingContext context)
     {
-        var present = EndOf(syntax.Left, context);
-        var afterLeft = After(present, context);
-        var other = EndOfBranch(syntax.Right, right, afterLeft);
-        other = other with { Kind = Last(present.Kind, other.Kind) };
+        _conditionOutcomes.Remove(syntax);
+        var ofLeft = EndsOf(syntax.Left, context);
+        var afterLeft = After(ofLeft.WhenNull, context);
+        var other = EndsOfBranch(syntax.Right, right, afterLeft).After(ofLeft.WhenNull.Kind);
 
         // Without a jump or a proof on the right, nothing is shared that did not hold before.
-        var mayProve = other.Kind != PathEndKind.Continues || other.SmartCasts != afterLeft.SmartCasts;
-        if (mayProve && left is SettledValue { Expression: { Type: NullableTypeSymbol } value } && FindTested(syntax, syntax.Left, value, afterLeft) is { } tested)
+        if (!ofLeft.Differ && other.End.Kind == PathEndKind.Continues && other.End.SmartCasts == afterLeft.SmartCasts)
+        {
+            RecordEnds(syntax, ValueEnds.Same(other.End), context);
+            return;
+        }
+
+        var present = ofLeft.WhenPresent;
+        if (left is SettledValue { Expression: { Type: NullableTypeSymbol } value } && FindTested(syntax, syntax.Left, value, After(present, context)) is { } tested)
             present = present with { SmartCasts = Proved(tested, value.Type.NonNullable, isTested: false) };
-        RecordEnd(syntax, mayProve ? Join(present, other) : other, context);
+        RecordEnds(syntax, new(Join(present, other.End), other.WhenNull, Join(present, other.WhenPresent)), context);
+
+        // As a condition, it has the result of the right operand only where the left one is null.
+        if (WithoutParentheses(syntax.Right) is LiteralExpression { Value: bool result })
+        {
+            var both = Join(present, other.End);
+            RecordOutcomes(syntax, result ? both : present, result ? present : both);
+        }
+        else if (_conditionOutcomes.TryGetValue(WithoutParentheses(syntax.Right), out var outcomes))
+        {
+            RecordOutcomes(syntax, Join(present, other.End with { SmartCasts = outcomes.WhenTrue }), Join(present, other.End with { SmartCasts = outcomes.WhenFalse }));
+        }
     }
 
     /// <summary>
@@ -239,18 +385,19 @@ internal sealed partial class Binder
     /// Records how the conditional <paramref name="syntax"/> ends: where the ends of its <paramref name="branches"/> meet, unless
     /// <paramref name="start"/>, that of its condition or subject in <paramref name="context"/>, is no end that they run after.
     /// </summary>
-    private void RecordConditional(Expression syntax, BindingContext context, PathEndKind start, params IEnumerable<PathEnd> branches)
+    private void RecordConditional(Expression syntax, BindingContext context, PathEndKind start, params IEnumerable<ValueEnds> branches)
     {
-        var end = branches.Aggregate(Join);
-        RecordEnd(syntax, start == PathEndKind.Continues ? end : end with { Kind = start }, context);
+        var ends = branches.Aggregate((left, right) => !left.Differ && !right.Differ ? ValueEnds.Same(Join(left.End, right.End))
+            : new(Join(left.End, right.End), Join(left.WhenNull, right.WhenNull), Join(left.WhenPresent, right.WhenPresent)));
+        RecordEnds(syntax, start == PathEndKind.Continues ? ends : ends.Select(end => end with { Kind = start }), context);
     }
 
     /// <summary>
     /// Gets how a branch in <paramref name="context"/> ends that the program does not have: it does nothing, unless the
     /// conditional needs it, which has been reported.
     /// </summary>
-    private static PathEnd EndOfMissing(BindingContext context, bool isNeeded)
-        => new(context.SmartCasts, isNeeded ? PathEndKind.Unknown : PathEndKind.Continues);
+    private static ValueEnds EndsOfMissing(BindingContext context, bool isNeeded)
+        => ValueEnds.Same(new(context.SmartCasts, isNeeded ? PathEndKind.Unknown : PathEndKind.Continues));
 
     /// <summary>
     /// Records how the loop <paramref name="syntax"/> in <paramref name="context"/> ends: where its condition is false, in
@@ -414,6 +561,35 @@ internal sealed partial class Binder
         /// Gets what was proved where the code begins, all of which holds at its end too, or <see langword="null"/> if that is not recorded.
         /// </summary>
         public SmartCasts? Before { get; init; }
+    }
+
+    /// <summary>
+    /// How an expression ends for each value that it may have.
+    /// </summary>
+    /// <param name="End">How it ends, whatever the value is.</param>
+    /// <param name="WhenNull">How it ends where it is null, which leaves if the expression is a receiver that never is.</param>
+    /// <param name="WhenPresent">How it ends where it is not null.</param>
+    private readonly record struct ValueEnds(PathEnd End, PathEnd WhenNull, PathEnd WhenPresent)
+    {
+        /// <summary>
+        /// Gets whether the value makes a difference.
+        /// </summary>
+        public bool Differ => WhenNull != WhenPresent;
+
+        /// <summary>
+        /// Gets the ends of an expression that ends in <paramref name="end"/> for every value.
+        /// </summary>
+        public static ValueEnds Same(PathEnd end) => new(end, end, end);
+
+        /// <summary>
+        /// Gets these ends after other code that ends as <paramref name="kind"/> says.
+        /// </summary>
+        public ValueEnds After(PathEndKind kind) => kind == PathEndKind.Continues ? this : Select(end => end with { Kind = Last(kind, end.Kind) });
+
+        /// <summary>
+        /// Gets what <paramref name="change"/> makes of each end.
+        /// </summary>
+        public ValueEnds Select(Func<PathEnd, PathEnd> change) => Differ ? new(change(End), change(WhenNull), change(WhenPresent)) : Same(change(End));
     }
 
     /// <summary>

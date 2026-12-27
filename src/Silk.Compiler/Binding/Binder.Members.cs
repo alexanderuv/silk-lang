@@ -270,7 +270,7 @@ internal sealed partial class Binder
         var target = callee.IsSafeNavigation ? ResolveSafeTarget(callee.Target, callee.OperatorToken, context, callee.Name, isCall: true) : ResolveTarget(callee, context);
         _use = around;
         RecordEnd(callee, target is null ? TypeSymbol.Error : TypeSymbol.Unit, context);
-        context = After(callee.Target, context);
+        context = callee.IsSafeNavigation ? AfterPresent(callee.Target, context) : After(callee.Target, context);
         if (target is ValueOrTypeMeaning both)
         {
             // Of an interface, a method comes before the constructor of a nested type.

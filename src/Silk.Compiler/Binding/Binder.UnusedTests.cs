@@ -288,10 +288,11 @@ internal sealed partial class Binder
         => NameOfChanged(target) is { } name ? WithoutTestsOf(smartCasts, changed => changed == name) : smartCasts;
 
     /// <summary>
-    /// Returns <paramref name="smartCasts"/> without the tests of what <paramref name="code"/> changes in parts that are not bound.
+    /// Returns <paramref name="smartCasts"/> without the tests of what <paramref name="code"/> changes, or only of what it changes in
+    /// parts that are not bound.
     /// </summary>
-    private SmartCasts WithoutTestsOfChangedIn(SyntaxNode code, SmartCasts smartCasts)
-        => smartCasts.UnusedTests.IsEmpty ? smartCasts : WithoutTestsOf(smartCasts, FindChangesIn(code, onlyUnbound: true).ContainsKey);
+    private SmartCasts WithoutTestsOfChangedIn(SyntaxNode code, SmartCasts smartCasts, bool onlyUnbound = true)
+        => smartCasts.UnusedTests.IsEmpty ? smartCasts : WithoutTestsOf(smartCasts, FindChangesIn(code, onlyUnbound).ContainsKey);
 
     private SmartCasts WithoutTestsOf(SmartCasts smartCasts, Func<string, bool> isChanged)
         => smartCasts.UnusedTests.IsEmpty || !_namesOfChangeable.Any(isChanged) ? smartCasts

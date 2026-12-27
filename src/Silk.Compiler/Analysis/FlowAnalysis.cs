@@ -93,6 +93,9 @@ internal sealed class FlowAnalysis : LoweredTreeVisitor
     // What is assigned after a value that the lowerer has stored in a local, where that is null and where it is not.
     private readonly Dictionary<VariableSymbol, (State WhenNull, State WhenPresent)> _storedOutcomes = [];
 
+    // The local that stands for the left operand of each comparison while the right one is walked, as if the lowerer had stored it.
+    private readonly Dictionary<BoundBinaryExpression, VariableSymbol> _comparedOperands = [];
+
     // The states at the jumps to each loop's exit and to its continue point.
     private readonly Dictionary<LoopTarget, List<State>> _breaks = new();
     private readonly Dictionary<LoopTarget, List<State>> _continues = new();
@@ -277,11 +280,15 @@ internal sealed class FlowAnalysis : LoweredTreeVisitor
                 Store(stored.Variable, operand);
             else
                 Visit(statement);
+
+            // A safe call on a receiver whose type is not nullable always runs (rule 6.7.1).
+            if (statement is BoundVariableDeclaration { Variable: { IsCopyOfNullable: true } receiver, Initializer: { } value } && !MayBeNull(value))
+                _storedOutcomes[receiver] = (State.Impossible(_state), _state.Clone());
             previous = statement.Syntax?.Span ?? previous;
         }
 
-        if (block?.Value is { } value)
-            ReportIfUnreachable(value.Syntax, previous, mayReport);
+        if (block?.Value is { } result)
+            ReportIfUnreachable(result.Syntax, previous, mayReport);
     }
 
     /// <summary>
@@ -789,7 +796,7 @@ internal sealed class FlowAnalysis : LoweredTreeVisitor
             return;
         }
 
-        if (syntax is BinaryExpression { Operator.Kind: BinaryOperatorKind.NullCoalescing } || PartsOfSafeCall(syntax) is not null)
+        if (syntax is BinaryExpression { Operator.Kind: BinaryOperatorKind.NullCoalescing } or AsExpression || PartsOfSafeCall(syntax) is not null)
         {
             if (VisitRejectedNullable(syntax, conditionals) is var (whenNull, whenPresent))
                 _state = State.Join(whenNull, whenPresent);
@@ -807,18 +814,25 @@ internal sealed class FlowAnalysis : LoweredTreeVisitor
             return;
         }
 
+        // Hardly any operator but an equality takes null, so what may be null is meant to be tested first.
+        if (syntax is BinaryExpression { Left: var left, Right: var right, Operator.Kind: var kind } && !Binder.IsEquality(kind))
+        {
+            _state = VisitRejectedPresent(left, conditionals);
+            _state = VisitRejectedPresent(right, conditionals);
+            return;
+        }
+
         foreach (var child in syntax.Children)
             VisitRejected(child, conditionals);
     }
 
     /// <summary>
-    /// Gets the parts of <paramref name="syntax"/> as <see cref="Binder.PartsOfSafeCall"/> does, also if it is a safe call without
-    /// arguments. Any other assignment to a member or element counts too, because it may have been rejected for lacking the <c>?</c>.
+    /// Gets the parts of <paramref name="syntax"/> as <see cref="Binder.PartsOfSafeCall"/> does. Any other assignment to a member or
+    /// element counts too, because it may have been rejected for lacking the <c>?</c>.
     /// </summary>
     private static (Expression Target, IEnumerable<SyntaxNode> Skippable)? PartsOfSafeCall(SyntaxNode syntax)
         => Binder.PartsOfSafeCall(syntax) ?? syntax switch
         {
-            MemberAccessExpression { IsSafeNavigation: true, Target: var target } => (target, []),
             AssignmentStatement { Target: (MemberAccessExpression or IndexExpression) and var target, Value: var value } => (target, [value]),
             _ => null,
         };
@@ -903,12 +917,25 @@ internal sealed class FlowAnalysis : LoweredTreeVisitor
 
         if (syntax is ParenthesizedExpression parenthesized)
             return VisitRejectedNullable(parenthesized.Expression, conditionals);
+        if (syntax is AsExpression cast)
+        {
+            if (VisitRejectedNullable(cast.Expression, conditionals) is not var (castNull, castPresent))
+                return null;
+            if (cast.IsSafe || Binder.TakesNull(cast.Type))
+                return (cast.IsSafe ? State.Join(castNull, castPresent) : castNull, castPresent);
+
+            _state = castPresent;
+            return null;
+        }
 
         // The value for null may be null itself.
         if (syntax is BinaryExpression { Operator.Kind: BinaryOperatorKind.NullCoalescing } coalesce)
         {
             var (isNull, isPresent) = Split(VisitRejectedNullable(coalesce.Left, conditionals));
             _state = isNull;
+            if (coalesce.Right is LiteralExpression { Kind: LiteralKind.Null })
+                return (isNull, isPresent);
+
             var (otherIsNull, otherIsPresent) = Split(VisitRejectedNullable(coalesce.Right, conditionals));
             return (otherIsNull, State.Join(isPresent, otherIsPresent));
         }
@@ -919,6 +946,8 @@ internal sealed class FlowAnalysis : LoweredTreeVisitor
         {
             var outcomes = VisitRejectedNullable(receiver, conditionals);
             var (skipped, isPresent) = Split(outcomes);
+            if (conditionals.TryGetValue(receiver, out var bound) && bound.Type is not NullableTypeSymbol && bound.Type != TypeSymbol.Error)
+                skipped = State.Impossible(isPresent);
             _state = isPresent;
             foreach (var part in skippable)
                 VisitRejected(part, conditionals);
@@ -991,13 +1020,15 @@ internal sealed class FlowAnalysis : LoweredTreeVisitor
 
             case BoundBinaryExpression
             {
-                Operator.Kind: (BoundBinaryOperatorKind.Equal or BoundBinaryOperatorKind.NotEqual or BoundBinaryOperatorKind.StringEqual or BoundBinaryOperatorKind.StringNotEqual) and var kind,
-            } equality when (equality.Right as BoundLiteralExpression ?? equality.Left as BoundLiteralExpression) is { Value: { Type: SpecialType.Bool or SpecialType.String } value } literal:
-                var operand = literal == equality.Right ? equality.Left : equality.Right;
-                var equals = value.Type == SpecialType.Bool
-                    ? NegateUnless(value.BooleanValue, VisitCondition(operand))
-                    : WhetherPresent(VisitNullable(operand), mayBeFalseIfPresent: true);
-                return NegateUnless(kind is BoundBinaryOperatorKind.Equal or BoundBinaryOperatorKind.StringEqual, equals);
+                Operator.Kind: (BoundBinaryOperatorKind.Equal or BoundBinaryOperatorKind.NotEqual) and var kind,
+            } equality when (equality.Right as BoundLiteralExpression ?? equality.Left as BoundLiteralExpression) is { Value: { Type: SpecialType.Bool } value } literal:
+                return NegateUnless(value.BooleanValue == kind is BoundBinaryOperatorKind.Equal, VisitCondition(literal == equality.Right ? equality.Left : equality.Right));
+
+            case BoundBinaryExpression
+            {
+                Operator.Kind: (BoundBinaryOperatorKind.StringEqual or BoundBinaryOperatorKind.StringNotEqual or BoundBinaryOperatorKind.ObjectEqual or BoundBinaryOperatorKind.ObjectNotEqual) and var kind,
+            } equality when ExcludesNull(equality.Left) || ExcludesNull(equality.Right):
+                return NegateUnless(kind is BoundBinaryOperatorKind.StringEqual or BoundBinaryOperatorKind.ObjectEqual, VisitEqualityWithPresent(equality));
 
             case BoundTypeTestExpression { Operand: var tested } test:
                 return WhetherPresent(
@@ -1025,6 +1056,57 @@ internal sealed class FlowAnalysis : LoweredTreeVisitor
     }
 
     /// <summary>
+    /// Follows <paramref name="equality"/>, of which one operand is never null, and returns the states where the operands are equal, so
+    /// that the other one is not null either, and where they are not.
+    /// </summary>
+    private (State WhenTrue, State WhenFalse) VisitEqualityWithPresent(BoundBinaryExpression equality)
+    {
+        if (ExcludesNull(equality.Left))
+        {
+            Visit(equality.Left);
+            return WhetherPresent(VisitNullable(equality.Right), mayBeFalseIfPresent: true);
+        }
+
+        if (VisitNullable(equality.Left) is not var (whenNull, whenPresent))
+        {
+            Visit(equality.Right);
+            return (_state, _state.Clone());
+        }
+
+        if (!_comparedOperands.TryGetValue(equality, out var left))
+            _comparedOperands.Add(equality, left = new VariableSymbol("<left>", equality.Left.Type));
+        _state = State.JoinOutcomes(left, whenNull, whenPresent);
+        Visit(equality.Right);
+        return (_state.Where(left, whenPresent, whenNull), _state);
+    }
+
+    /// <summary>
+    /// Gets whether <paramref name="operand"/> of an equality rules null out for the other one (rule 6.7.1). One that the program casts to a
+    /// type that may be null, or to a reference type, does not. The conversion of an operand for the operator has the syntax of the operand.
+    /// </summary>
+    private static bool ExcludesNull(BoundExpression operand)
+    {
+        for (var value = operand; value is BoundConversionExpression { Operand: var converted } conversion; value = converted)
+        {
+            if (conversion.Syntax is AsExpression && conversion.Syntax != converted.Syntax)
+                return false;
+        }
+
+        return IsNeverNull(operand);
+    }
+
+    /// <summary>
+    /// Gets whether <paramref name="value"/> is known not to be null: it is a literal, of a value type, or the local of a <c>??</c>, which
+    /// holds the left operand once that is not null.
+    /// </summary>
+    private static bool IsNeverNull(BoundExpression value) => value switch
+    {
+        BoundConversionExpression { Operand: var operand } => IsNeverNull(operand),
+        BoundVariableExpression { Variable.IsCopyOfNullable: true } or BoundLiteralExpression => true,
+        _ => value.Type is { IsValueType: true } and not NullableTypeSymbol,
+    };
+
+    /// <summary>
     /// Follows <paramref name="expression"/> and returns the states where its value is null and where it is not, or
     /// <see langword="null"/> if they do not differ. Then <see cref="_state"/> is the state after it.
     /// </summary>
@@ -1037,6 +1119,11 @@ internal sealed class FlowAnalysis : LoweredTreeVisitor
 
             case BoundConversionExpression conversion:
                 return VisitNullable(conversion.Operand);
+
+            // A cast gives null for null, and 'as?' also for a value of another type.
+            case BoundCastExpression cast:
+                return VisitNullable(cast.Operand) is not var (isNull, isPresent) ? null
+                    : (cast.Kind == CastKind.Safe ? State.Join(isNull, isPresent) : isNull, isPresent);
 
             case BoundVariableExpression { Variable: var variable } when _storedOutcomes.TryGetValue(variable, out var stored):
                 return (_state.Where(variable, stored.WhenNull, stored.WhenPresent), _state.Where(variable, stored.WhenPresent, stored.WhenNull));
@@ -1072,8 +1159,10 @@ internal sealed class FlowAnalysis : LoweredTreeVisitor
 
         // .NET code may leave a null where the type has no '?', but not in a value type.
         (State WhenNull, State WhenPresent)? VisitBranch(BoundExpression branch)
-            => VisitNullable(branch)
-                ?? (branch is BoundConversionExpression { Operand.Type: { IsValueType: true } and not NullableTypeSymbol } ? (State.Impossible(_state), _state) : null);
+        {
+            var outcomes = VisitNullable(branch);
+            return IsNeverNull(branch) ? (State.Impossible(_state), outcomes?.WhenPresent ?? _state) : outcomes;
+        }
     }
 
     /// <summary>
