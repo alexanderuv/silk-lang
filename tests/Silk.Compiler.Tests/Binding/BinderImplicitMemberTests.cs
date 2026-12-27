@@ -173,6 +173,14 @@ public sealed class BinderImplicitMemberTests
     }
 
     [Fact]
+    public void Overload_WithANullableTypeIsCloserThanASupertype()
+        => AssertNoDiagnostics("""
+            func F(b: Bool?): Int = 1
+            func F(x: Any): String = ""
+            func Main() { let n: Int = F(.Equals(1, 2)); let m: Int = F(n > 0 ? .Equals(1, 2) : true) }
+            """);
+
+    [Fact]
     public void CallNoOverloadFits_IsReportedOnce()
     {
         const string Candidates = "\n1:6: Candidate: Two(day: DayOfWeek)\n2:6: Candidate: Two(name: String)";

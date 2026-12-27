@@ -57,7 +57,7 @@ The parser and `grammar/silk.ebnf` disagreed in five places. Each is assigned to
 - **V3 (functions)** is complete; its done-when program runs.
   - Parameters are `name: Type`; there are no external labels, so a label before the name is an ordinary syntax error. Calls take positional arguments, then named ones in any order, evaluated in source order.
   - Default arguments may be any expression, including earlier parameters. Each function with defaults gets a `$default` stub that computes them, so changing a default reaches callers without recompiling them. Constant defaults are also optional parameters C# can omit.
-  - Overloads differ in parameter types. A call chooses by arity, defaults and argument names, then argument types, then specificity (an exact match beats a widening), and on a tie prefers the overload that fills no parameter from a default; otherwise it is ambiguous.
+  - Overloads differ in parameter types. A call chooses by arity, defaults and argument names, then argument types, then specificity (an exact match beats a widening), and on a tie prefers the overload that fills no parameter from a default, and then a `T?` to a supertype of `T`; otherwise it is ambiguous.
   - The ternary `c ? a : b` is the inline conditional; `if` always takes braces. Only the selected branch is evaluated, and its type unifies the branches like an `if` expression's.
   - Lookup is levelled: built-ins sit outside the program's top-level functions, which shadow a built-in of the same name only for the calls they fit. A local or parameter whose value cannot be called hides no function of its name.
 - **V4 (consuming .NET)** is complete; its done-when program runs.
