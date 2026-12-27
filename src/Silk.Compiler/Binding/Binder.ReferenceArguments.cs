@@ -43,7 +43,7 @@ internal sealed partial class Binder
                 }
 
                 return new BoundErrorExpression(operand);
-            case IndexExpression index:
+            case IndexExpression { IsSafeNavigation: false } index:
                 switch (ResolveSubscript(index, context))
                 {
                     case ElementTarget { Array: var array, Index: var position }:
@@ -161,7 +161,7 @@ internal sealed partial class Binder
             PropertySymbol or MetadataProperty => "a property",
             _ => null,
         },
-        MemberAccessExpression { IsSafeNavigation: true } => "a safe call",
+        MemberAccessExpression { IsSafeNavigation: true } or IndexExpression { IsSafeNavigation: true } => "a safe call",
         MemberAccessExpression => bound is BoundFieldExpression ? null : "a property",
         IndexExpression => bound is BoundElementExpression ? null : "a subscript",
         CallExpression => "the result of a call",

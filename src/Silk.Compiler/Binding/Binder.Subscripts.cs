@@ -13,12 +13,19 @@ namespace Silk.Compiler.Binding;
 internal sealed partial class Binder
 {
     /// <summary>
-    /// Binds a subscript used as a value.
+    /// Binds a subscript used as a value, which is not a <c>?[</c> (see <see cref="BindSafeSubscript"/>).
     /// </summary>
     private BoundExpression BindIndexExpression(IndexExpression syntax, BindingContext context)
+        => ReadSubscript(syntax, ResolveSubscript(syntax, context), context);
+
+    /// <summary>
+    /// Reads <paramref name="target"/>, the element or indexer that <paramref name="syntax"/> was found to refer to, if any,
+    /// or reports why it has no value.
+    /// </summary>
+    private BoundExpression ReadSubscript(IndexExpression syntax, AssignmentTarget? target, BindingContext context)
     {
         var bracket = syntax.OpenBracket.Span;
-        switch (ResolveSubscript(syntax, context))
+        switch (target)
         {
             case ElementTarget { Array: var array, Index: var index }:
                 return new BoundElementExpression(syntax, array, index);
@@ -51,13 +58,6 @@ internal sealed partial class Binder
         if (receiver.Type == TypeSymbol.Error)
             return null;
 
-        // The type of a value that `?[` is applied to is not looked into, because it says nothing yet about null.
-        if (syntax.IsSafeNavigation)
-        {
-            BindUnsupportedExpression(syntax);
-            return null;
-        }
-
         if (!CheckHasOwnType(receiver))
             return null;
 
@@ -67,6 +67,15 @@ internal sealed partial class Binder
             return null;
         }
 
+        return ResolveSubscriptOf(receiver, syntax, context);
+    }
+
+    /// <summary>
+    /// Finds what the arguments of <paramref name="syntax"/> refer to in <paramref name="receiver"/>, whose type is not
+    /// nullable, as <see cref="ResolveSubscript"/> does.
+    /// </summary>
+    private AssignmentTarget? ResolveSubscriptOf(BoundExpression receiver, IndexExpression syntax, BindingContext context)
+    {
         var list = ArgumentList.Of(syntax);
         if (receiver.Type is ArrayTypeSymbol array)
         {

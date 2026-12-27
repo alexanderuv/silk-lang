@@ -61,6 +61,10 @@ internal sealed class FlowAnalysis : LoweredTreeVisitor
     // The locals declared in the code walked so far, and the properties below: all that is tracked.
     private readonly HashSet<ValueSymbol> _tracked;
 
+    // The locals that start with a value, and so are assigned wherever they can be used. They are not in the state, which each
+    // branch copies, because the lowerer adds many.
+    private readonly HashSet<ValueSymbol> _initialized = [];
+
     // The properties that must be assigned before the object that the code creates can be used, in
     // source order. There are none in code that creates no object.
     private readonly ImmutableArray<PropertySymbol> _properties;
@@ -313,8 +317,14 @@ internal sealed class FlowAnalysis : LoweredTreeVisitor
     /// <inheritdoc/>
     protected internal override void VisitVariableDeclaration(BoundVariableDeclaration node)
     {
-        VisitOptional(node.Initializer);
-        _state.Declare(node.Variable, assigned: node.Initializer is not null);
+        if (node.Initializer is { } initializer)
+        {
+            Visit(initializer);
+            _initialized.Add(node.Variable);
+            return;
+        }
+
+        _state.Declare(node.Variable, assigned: false);
         _tracked.Add(node.Variable);
     }
 
@@ -763,11 +773,11 @@ internal sealed class FlowAnalysis : LoweredTreeVisitor
         }
 
         // The arguments of a safe call whose receiver may be null may not be evaluated.
-        if (syntax is CallExpression { Callee: MemberAccessExpression { IsSafeNavigation: true } callee } call && conditionals.TryGetValue(callee, out var receiver))
+        if (PartsOfSafeCall(syntax) is var (called, arguments) && conditionals.TryGetValue(called, out var receiver))
         {
             Visit(receiver);
             var skipped = _state.Clone();
-            foreach (var argument in call.Arguments)
+            foreach (var argument in arguments)
                 VisitRejected(argument, conditionals);
             _state = State.Join(skipped, _state);
             return;
@@ -781,6 +791,16 @@ internal sealed class FlowAnalysis : LoweredTreeVisitor
         foreach (var child in syntax.Children)
             VisitRejected(child, conditionals);
     }
+
+    /// <summary>
+    /// Gets the receiver and the arguments of <paramref name="syntax"/> if it is a safe call that has arguments.
+    /// </summary>
+    private static (Expression Target, SeparatedList<Argument> Arguments)? PartsOfSafeCall(SyntaxNode syntax) => syntax switch
+    {
+        CallExpression { Callee: MemberAccessExpression { IsSafeNavigation: true, Target: var target }, Arguments: var arguments } => (target, arguments),
+        IndexExpression { IsSafeNavigation: true, Target: var target, Arguments: var arguments } => (target, arguments),
+        _ => null,
+    };
 
     private static bool IsSelf(Expression expression)
         => expression is SelfExpression || expression is ParenthesizedExpression parenthesized && IsSelf(parenthesized.Expression);
@@ -858,7 +878,7 @@ internal sealed class FlowAnalysis : LoweredTreeVisitor
     private void Assign(ValueSymbol value, TextSpan span)
     {
         var isMutable = value is VariableSymbol { IsMutable: true } or PropertySymbol { IsMutable: true };
-        if (_state.IsReachable && !isMutable && _state.MaybeAssigned.Contains(value))
+        if (_state.IsReachable && !isMutable && (_state.MaybeAssigned.Contains(value) || _initialized.Contains(value)))
             Report(DiagnosticDescriptors.Binder.LetAlreadyAssigned, span, value.Name);
 
         _state.Assigned.Add(value);

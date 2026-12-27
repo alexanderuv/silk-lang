@@ -1073,6 +1073,7 @@ internal sealed partial class Binder
         CallExpression call => CheckNotNull(BindCallExpression(call, context, use), use),
         MemberAccessExpression { IsSafeNavigation: true } member => BindSafeRead(member, context, use),
         MemberAccessExpression member => BindMemberAccessExpression(member, context, use),
+        IndexExpression { IsSafeNavigation: true } index => BindSafeSubscript(index, context, use),
         IndexExpression index => CheckNotNull(BindIndexExpression(index, context), use),
         UnaryExpression unary => BindUnaryExpression(unary, context, use),
         BinaryExpression binary => BindBinaryExpression(binary, context, use),

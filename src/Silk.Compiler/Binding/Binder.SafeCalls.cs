@@ -1,4 +1,5 @@
 using Silk.Compiler.Diagnostics;
+using Silk.Compiler.Lexer;
 using Silk.Compiler.Symbols;
 using Silk.Compiler.Syntax;
 using Silk.Compiler.Syntax.Nodes.Expressions;
@@ -6,49 +7,43 @@ using Silk.Compiler.Syntax.Nodes.Expressions;
 namespace Silk.Compiler.Binding;
 
 /// <summary>
-/// Safe calls <c>a?.b</c> (rules 7.4 and 7.5), which use a member of a value that may be null as <c>.</c> does one of a value
-/// that is not.
+/// Safe calls <c>a?.b</c> and <c>a?[i]</c> (rules 7.4 and 7.5), which use a member or an element of a value that may be null as
+/// <c>.</c> and <c>[</c> do one of a value that is not.
 /// </summary>
 internal sealed partial class Binder
 {
     /// <summary>
-    /// Binds the value before the <c>?.</c> of <paramref name="syntax"/>, or reports that there is none, or that the safe call
-    /// is not yet supported.
+    /// Binds <paramref name="target"/>, the value before <paramref name="operator"/>, a <c>?.</c> or <c>?[</c>, or reports that
+    /// there is none, or that the safe call is not yet supported.
     /// </summary>
     /// <returns>The value, whose type is nullable, or <see langword="null"/> after an error.</returns>
-    private ValueMeaning? ResolveSafeTarget(MemberAccessExpression syntax, BindingContext context)
+    private ValueMeaning? ResolveSafeTarget(Expression target, Token @operator, BindingContext context)
     {
         var count = _diagnostics.Count;
-        var value = BindExpression(syntax.Target, context);
+        var value = BindExpression(target, context);
         if (value.Type == TypeSymbol.Error)
         {
-            ReportNameBeforeSafeCall(syntax, count);
+            ReportNameBeforeSafeCall(target, @operator, count);
             return null;
         }
 
         if (!CheckHasOwnType(value))
             return null;
 
-        var unsupported = value switch
-        {
-            BoundSafeCallExpression => "A chain of safe calls",
-            { Type: not NullableTypeSymbol } => "'?.' on a value whose type is not nullable",
-            _ => null,
-        };
-        if (unsupported is null)
+        if (value.Type is NullableTypeSymbol)
             return new ValueMeaning(value);
 
-        ReportUnsupported(syntax.OperatorToken.Span, unsupported);
+        ReportUnsupported(@operator.Span, $"'{SafeOperatorText(@operator)}' on a value whose type is not nullable");
         return null;
     }
 
     /// <summary>
-    /// Replaces the error, after the first <paramref name="count"/> diagnostics, that the name before the <c>?.</c> of
-    /// <paramref name="syntax"/> is that of a type or namespace with one that says what <c>?.</c> needs (rule 5.5.8).
+    /// Replaces the error, after the first <paramref name="count"/> diagnostics, that the name <paramref name="target"/>
+    /// before <paramref name="operator"/> is that of a type or namespace with one that says what the operator needs (rule 5.5.8).
     /// </summary>
-    private void ReportNameBeforeSafeCall(MemberAccessExpression syntax, int count)
+    private void ReportNameBeforeSafeCall(Expression target, Token @operator, int count)
     {
-        var name = syntax.Target is IdentifierExpression identifier ? identifier.Identifier.Span : syntax.Target.Span;
+        var name = target is IdentifierExpression identifier ? identifier.Identifier.Span : target.Span;
         if (_diagnostics.Skip(count).FirstOrDefault(diagnostic => diagnostic.Span == name) is not { Descriptor: var descriptor })
             return;
 
@@ -60,21 +55,37 @@ internal sealed partial class Binder
 
         _diagnostics.Truncate(count);
         _diagnostics.Report(
-            DiagnosticDescriptors.Binder.SafeCallNeedsValue, syntax.OperatorToken.Span, "?.", WrittenName(syntax.Target), kind);
+            DiagnosticDescriptors.Binder.SafeCallNeedsValue, @operator.Span, SafeOperatorText(@operator), WrittenName(target), kind);
     }
+
+    private static string SafeOperatorText(Token @operator) => @operator.Kind == TokenKind.QuestionDot ? "?." : "?[";
 
     /// <summary>
     /// Binds a safe call that reads a property or field.
     /// </summary>
     private BoundExpression BindSafeRead(MemberAccessExpression syntax, BindingContext context, ExpressionUse use)
     {
-        if (ResolveSafeTarget(syntax, context) is not { Value: var receiver })
+        if (ResolveSafeTarget(syntax.Target, syntax.OperatorToken, context) is not { Value: var receiver })
             return new BoundErrorExpression(syntax);
 
-        var present = PresentValueOf(receiver, syntax);
+        var present = PresentValueOf(receiver, syntax.Target);
         return ResolveMemberOfType(syntax, NamedTypeOf(present.Type), present, context) is { } member
-            ? MakeSafe(syntax, receiver, present, ReadMemberAfterDot(syntax, member, context, use), use)
+            ? MakeSafe(syntax, receiver, present, ReadMemberAfterDot(syntax, member, context, use))
             : new BoundErrorExpression(syntax);
+    }
+
+    /// <summary>
+    /// Binds a safe subscript <c>a?[i]</c> used as a value.
+    /// </summary>
+    private BoundExpression BindSafeSubscript(IndexExpression syntax, BindingContext context, ExpressionUse use)
+    {
+        if (ResolveSafeTarget(syntax.Target, syntax.OpenBracket, context) is not { Value: var receiver })
+            return new BoundErrorExpression(syntax);
+
+        _conditionals[syntax.Target] = receiver;
+        var present = PresentValueOf(receiver, syntax.Target);
+        var element = ReadSubscript(syntax, ResolveSubscriptOf(present, syntax, context), context);
+        return MakeSafe(syntax, receiver, present, CheckNotNull(element, use));
     }
 
     /// <summary>
@@ -83,31 +94,24 @@ internal sealed partial class Binder
     private BoundExpression BindSafeMethodCall(
         CallExpression syntax, MemberAccessExpression callee, BoundExpression receiver, BindingContext context, ExpressionUse use)
     {
-        _conditionals[callee] = receiver;
-        var present = PresentValueOf(receiver, callee);
+        _conditionals[callee.Target] = receiver;
+        var present = PresentValueOf(receiver, callee.Target);
         var call = BindMethodCall(syntax, callee, NamedTypeOf(present.Type), present, context);
-        return MakeSafe(syntax, receiver, present, CheckNotNull(call, use), use);
+        return MakeSafe(syntax, receiver, present, CheckNotNull(call, use));
     }
 
     /// <summary>
-    /// Creates what the member of a safe call is used on: a local for the value of <paramref name="receiver"/> without its <c>?</c>.
+    /// Creates what the member of a safe call is used on: a local for the value of <paramref name="receiver"/>, which
+    /// <paramref name="target"/> is bound to, without its <c>?</c>.
     /// </summary>
-    private static BoundVariableExpression PresentValueOf(BoundExpression receiver, MemberAccessExpression syntax)
-        => new(syntax.Target, new VariableSymbol("<receiver>", receiver.Type.NonNullable, isMutable: true) { IsCopyOfNullable = true });
+    private static BoundVariableExpression PresentValueOf(BoundExpression receiver, Expression target)
+        => new(target, new VariableSymbol("<receiver>", receiver.Type.NonNullable, isMutable: true) { IsCopyOfNullable = true });
 
     /// <summary>
-    /// Makes <paramref name="access"/>, which uses a member of <paramref name="present"/>, a safe call on
-    /// <paramref name="receiver"/>. One without a value is not yet supported.
+    /// Makes <paramref name="access"/>, which uses a member or element of <paramref name="present"/>, a safe call on
+    /// <paramref name="receiver"/>, unless it is an error.
     /// </summary>
-    private BoundExpression MakeSafe(
-        Expression syntax, BoundExpression receiver, BoundVariableExpression present, BoundExpression access, ExpressionUse use)
-    {
-        if (access.Type == TypeSymbol.Error)
-            return access;
-        if (access.Type.HasValue && !use.IsDiscardedInTheEnd)
-            return new BoundSafeCallExpression(syntax, receiver, present.Variable, access);
-
-        ReportUnsupported(syntax.Span, use.IsDiscardedInTheEnd ? "A safe call as a statement" : "A safe call of a member without a value");
-        return new BoundErrorExpression(syntax);
-    }
+    private static BoundExpression MakeSafe(
+        Expression syntax, BoundExpression receiver, BoundVariableExpression present, BoundExpression access)
+        => access.Type == TypeSymbol.Error ? access : new BoundSafeCallExpression(syntax, receiver, present.Variable, access);
 }
