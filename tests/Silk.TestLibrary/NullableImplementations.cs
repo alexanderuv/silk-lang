@@ -77,6 +77,16 @@ public class SecretQuietSound : IQuietRadio
     string IQuietRadio.Play() => "SecretQuietSound.Play";
 }
 
+/// <summary>Implements the interface with public members that are never null, one of them with a setter.</summary>
+public class OpenQuietSound : IQuietRadio
+{
+    /// <inheritdoc/>
+    public virtual string Track { get; set; } = "OpenQuietSound.Track";
+
+    /// <inheritdoc/>
+    public virtual string Play() => "OpenQuietSound.Play";
+}
+
 #nullable disable
 /// <summary>Says nothing about null in explicit implementations.</summary>
 public class UnmarkedSecret : IUnmarkedPlayer, IQuietRadio
