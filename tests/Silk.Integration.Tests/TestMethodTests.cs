@@ -162,6 +162,17 @@ public sealed class TestMethodTests
         """, "3\n3\n2 3 -1 4\n5\n", WithLibrary);
 
     [Fact]
+    public Task CallWithoutItsType_AndOneOfADefaultMember_NarrowTheirArguments() => AssertRunsAsync("""
+        class Tester : ICheck { }
+        func Of(s: String?): Int { let c: Check = .Create(s); return s.Length }
+        func Main() {
+            let s: String? = "abcd"
+            if Tester().Tests(s) { Print(s.Length) }
+            Print(Of("ab"))
+        }
+        """, "4\n2\n", WithLibrary);
+
+    [Fact]
     public Task UnannotatedParameter_NarrowsItsArgument() => AssertBodyRunsAsync("""
         let s: String? = "abc"
         if Check.IsText(s) { Print(s.Length) }
@@ -227,10 +238,18 @@ public sealed class TestMethodTests
     [InlineData("}\nclass Own(let S: String?) : Check(\"\") { func G() { if Accepts(S, 1) { Print(S.Length) } }", "SILK2006 3:66: Too many arguments for 'Check.Accepts': it takes 1")]
     [InlineData("}\nclass Own(let S: String?) : Check(\"\") { func G() { if Acepts(S) { Print(S.Length) } }", "SILK2002 3:55: The function 'Acepts' does not exist")]
     [InlineData("}\nclass Own : Check { init(s: String?) : super(s, 1) { Print(s.Length) }", "SILK2006 3:49: Too many arguments for 'Check': it takes 1")]
+    [InlineData("let c: Check = .Create(s, 1); Print(s.Length)", "SILK2006 2:27: Too many arguments for 'Check.Create': it takes 1")]
+    [InlineData("let c: Check = .Creat(s); Print(s.Length)", "SILK2065 2:17: The type 'Check' has no member named 'Creat'")]
+    [InlineData("Two(.Create(s, 1), 1); Print(s.Length)", "SILK2006 2:16: Too many arguments for 'Check.Create': it takes 1")]
+    // So do the members of each interface and of each type that is proved for a value.
+    [InlineData("if t.Tests(s, 1) { Print(s.Length) }", "SILK2006 2:15: Too many arguments for 'ICheck.Tests': it takes 1")]
+    [InlineData("if t.Test(s) { Print(s.Length) }", "SILK2065 2:6: The type 'Tester' has no member named 'Test'")]
+    [InlineData("if x is ICheck && x is Person && x.Tests(s, 1) { Print(s.Length) }", "SILK2006 2:45: Too many arguments for 'ICheck.Tests': it takes 1")]
+    [InlineData("if x is ICheck && x is Person && x.Test(s) { Print(s.Length) }", "SILK2065 2:36: The type 'Person' has no member named 'Test'")]
     // A .NET method without such an attribute proves nothing either.
     [InlineData("Version(s, 1); Print(s.Length)", "SILK2007 2:9: Argument for parameter 'major' of 'Version': cannot convert type 'String?' to 'Int'", "SILK2351 2:24: Cannot use 'Length' on a value of type 'String?' because it may be null; use '?.', '!!' or check for null first")]
     // One of the program proves nothing here either.
     [InlineData("p.Has(s); p.Same(s, 1); Print(s.Length)", "SILK2065 2:3: The type 'Person' has no member named 'Has'", "SILK2006 2:21: Too many arguments for 'Person.Same': it takes 1", "SILK2351 2:33: Cannot use 'Length' on a value of type 'String?' because it may be null; use '?.', '!!' or check for null first")]
     public void CallWithAnError_CausesNoOther(string statements, params string[] expected)
-        => AssertDiagnostics(WithLibrary, $"func F(s: String?, p: Person) {{\n{statements}\n}}\nclass Person(let Name: String?, let Friend: Person?) {{ func Same(s: String?): String? = s }}\nfunc Main() {{ }}", expected);
+        => AssertDiagnostics(WithLibrary, $"func F(s: String?, p: Person, t: Tester, x: Any) {{\n{statements}\n}}\nclass Tester : ICheck {{ }}; func Two(c: Check, n: Int) {{ }}; func Two(p: Person, n: Int) {{ }}\nopen class Person(let Name: String?, let Friend: Person?) {{ func Same(s: String?): String? = s }}\nfunc Main() {{ }}", expected);
 }

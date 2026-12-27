@@ -8,6 +8,9 @@ public class Check
     /// <summary>Creates one for a text that is not null.</summary>
     public Check([NotNull] string? text) => Present(text);
 
+    /// <summary>Creates one for a text that is not null.</summary>
+    public static Check Create([NotNull] string? text) => new(text);
+
     /// <summary>Is true only for a value.</summary>
     public static bool IsPresent([NotNullWhen(true)] object? value) => value is not null;
 
@@ -105,6 +108,13 @@ public class Check
     /// <summary>Assigns null without saying so.</summary>
     public static bool Forget(out string text) => (text = null) is null;
 #nullable restore
+}
+
+/// <summary>Has a method with a body, which a type that implements the interface inherits.</summary>
+public interface ICheck
+{
+    /// <summary>Is true only for a text.</summary>
+    bool Tests([NotNullWhen(true)] string? text) => text is not null;
 }
 
 /// <summary>Overrides a method with another parameter name and the same attribute.</summary>

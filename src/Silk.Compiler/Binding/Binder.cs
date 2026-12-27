@@ -1073,6 +1073,10 @@ internal sealed partial class Binder
     private FlexibleValue BindFlexible(Expression syntax, BindingContext context, ExpressionUse use)
     {
         _nestingDepth++;
+
+        // In a trial, the call may have been one of another type.
+        if (syntax is CallExpression)
+            _knownCalls.Remove(syntax);
         var value = syntax switch
         {
             // What parentheses hold is a value, even in an expression statement.

@@ -305,7 +305,7 @@ internal sealed partial class Binder
     /// </summary>
     private static IEnumerable<string> NamesSkippedIn(ErrorExpression error)
         => error.SkippedTokens.Any(static token => token.Kind is TokenKind.NullKeyword or TokenKind.IsKeyword or TokenKind.AsKeyword or TokenKind.Bang or TokenKind.QuestionQuestion)
-            || error.SkippedTokens.Zip(error.SkippedTokens.Skip(1), error.SkippedTokens.Skip(2)).Any(static tokens => tokens is ({ Kind: TokenKind.Dot }, { Kind: TokenKind.Identifier }, { Kind: TokenKind.OpenParen }))
+            || error.SkippedTokens.Zip(error.SkippedTokens.Skip(1)).Any(static tokens => tokens is ({ Kind: TokenKind.Identifier }, { Kind: TokenKind.OpenParen }))
             ? error.SkippedTokens.Where(static token => token.Kind == TokenKind.Identifier).Select(static token => token.Value).OfType<string>()
             : [];
 
@@ -360,6 +360,8 @@ internal sealed partial class Binder
     private bool MayMeanDotNetCall(CallExpression call, BindingContext context) => !_knownCalls.Contains(call) && call.Callee switch
     {
         MemberAccessExpression => true,
+        // A trial may not know the type yet that has the member.
+        ImplicitMemberExpression => _trialDepth == 0,
         IdentifierExpression { Name: var name } => LookupFunctionLevels(name, context) is { Count: > 0 } levels
             ? levels.Exists(static level => level.Functions.Any(static function => function is MetadataFunction))
             : context.EnclosingType is { } type && MayHaveDotNetMembers(type)
@@ -382,11 +384,14 @@ internal sealed partial class Binder
     }
 
     /// <summary>
-    /// Gets whether <paramref name="type"/> may have members of a .NET type: it is one, extends one, or has a supertype that is not
-    /// known. An interface may extend one.
+    /// Gets whether <paramref name="type"/> may have members of a .NET type: it is one, extends or implements one, or has a
+    /// supertype that is not known.
     /// </summary>
     private static bool MayHaveDotNetMembers(TypeSymbol type)
-        => type is not DeclaredTypeSymbol declared || declared is InterfaceSymbol || declared.HasUnknownSupertypes || DotNetPartOf(declared) is not null;
+        => type is not DeclaredTypeSymbol declared
+            || declared.HasUnknownSupertypes
+            || DotNetPartOf(declared) is not null
+            || declared.AllInterfaces.Any(static @interface => @interface is MetadataTypeSymbol);
 
     /// <summary>
     /// Gets the names of those of <paramref name="arguments"/> that may be null.
