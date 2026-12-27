@@ -1,3 +1,4 @@
+using System.Collections.Immutable;
 using Silk.Compiler.References;
 using Silk.Compiler.Symbols;
 using Silk.Compiler.Syntax;
@@ -18,13 +19,13 @@ internal sealed class BoundCastExpression : BoundExpression, ILoweredNode
     /// Creates the cast of <paramref name="operand"/> to <paramref name="type"/>.
     /// </summary>
     /// <param name="syntax">The syntax of the expression that needs the cast.</param>
-    /// <param name="operand">The object, of a reference type, or a variable of the type <c>T?</c> for a value type <c>T</c>.</param>
+    /// <param name="operand">The object, of a reference type, or a variable of the type <c>T</c> or <c>T?</c> for a value type <c>T</c>.</param>
     /// <param name="type">The type of the result.</param>
     /// <param name="kind">What the cast does with null and an object of another type.</param>
     /// <exception cref="ArgumentException"><paramref name="operand"/> is of another value type.</exception>
     public BoundCastExpression(SyntaxNode syntax, BoundExpression operand, TypeSymbol type, CastKind kind = CastKind.Known)
     {
-        if (operand.Type.IsValueType && operand.Type != new NullableTypeSymbol(type))
+        if (operand.Type.IsValueType && operand.Type.NonNullable != type)
             throw new ArgumentException($"A value of type '{operand.Type.Name}' is not an object.", nameof(operand));
 
         Syntax = syntax;
@@ -49,6 +50,12 @@ internal sealed class BoundCastExpression : BoundExpression, ILoweredNode
 
     /// <inheritdoc/>
     public override TypeSymbol Type { get; }
+
+    /// <summary>
+    /// Gets the other types that a value has which tests have proved to be of <see cref="Type"/> (rule 7.12.2), without their
+    /// <c>?</c>: first the one that was tested last, and at the end the declared one.
+    /// </summary>
+    public ImmutableArray<TypeSymbol> OtherTypes { get; init; } = [];
 
     /// <summary>
     /// Gets what the cast does with null and with an object that is not one of <see cref="Type"/>.

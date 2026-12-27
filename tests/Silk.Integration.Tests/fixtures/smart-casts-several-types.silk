@@ -1,0 +1,93 @@
+import System.Collections.ICollection
+import System.Collections.IList
+import System.Collections.IStructuralEquatable
+import System.Globalization
+
+interface Named { let Name: String; func Tag(): Int; func Hello(): String = "named" }
+interface Loud { let Name: Int; func Shout(n: Int): String = "S$n"; func Hello(): String = "loud" }
+open class Shape { let Name: String = "shape"; var Side: Int = 1; func Area(): Int = Side * Side; func Tag(s: String): String = s }
+class Tee : Shape(), Named, Loud {
+    override let Named.Name: String = "tee"
+    override let Loud.Name: Int = 9
+    override func Named.Tag(): Int = 11
+    override func Named.Hello(): String = "tn"
+    override func Loud.Hello(): String = "tl"
+}
+struct Tile(let Side: Int, override let Name: String) : Named { override func Named.Tag(): Int = Side }
+open class Animal { func Test() { if self is Dog && self is Named { Print("${self.Tag()} ${self.Tag(5)} ${self.Name}") } } }
+open class Dog : Animal(), Named { override let Name: String = "dog"; override func Named.Tag(): Int = 3; func Tag(n: Int): Int = n }
+class Cat : Animal()
+
+func OfNamed(named: Named): String = "N" + named.Name
+func OfLoud(loud: Loud): Int = loud.Name
+func Pick(shape: Shape): String = "shape"
+func Pick(loud: Loud): String = "loud"
+
+// The value has a member only through its declared type.
+func Declared(x: IConvertible, named: Named, list: IList?) {
+    if x is Int { Print("${x.ToDouble(CultureInfo.InvariantCulture)} ${x + 1}") }
+    if named is Dog { Print("${named.Tag()} ${named.Tag(4)} ${named.Tag(named is Dog ? 1 : 2)}") }
+    if list is System.Array { Print("${list?[0] == "a"} ${list[1] == "b"} ${list!![0] == "a"}") }
+}
+
+func Several(v: Any?) {
+    if v is Shape { if v is Named { if v is Loud {
+        Print("${v.Name + 1} ${v.Area()} ${v.Tag()} ${v.Tag("q")} ${v.Shout(2)} ${v.Hello()} ${OfNamed(v)} ${OfLoud(v)} ${Pick(v)}")
+        v.Side = 3
+        v.Side += 1
+        let last = v
+        let named: Named = v
+        let shape: Shape = v
+        Print("${last.Name + 1} ${named.Name} ${shape.Area()} ${v == named} ${shape === v} ${v is Tee}")
+        Print(when v { shape -> "same"; else -> "other" })
+        if v is Shape { Print("${v.Name} ${Pick(v)} ${v.Hello()}") }
+    } } }
+}
+
+func MayBeNull(v: Any?, tile: Tile?) {
+    if v is Shape? && v is Loud? {
+        Print("${v?.Area()} ${v?.Name} ${v?.Shout(1)}")
+        v?.Side = 2
+        let shape: Shape = v ?? Shape()
+        let loud: Loud = v ?? Tee()
+        if tile != null { Print(v!!.Area() + v!!.Name) }
+        Print("${shape.Area()} ${loud.Name}")
+        if tile is Named { Print("${tile.Tag()} ${tile.Side} ${tile.Name}") }
+        if v == null { return }
+        Print(v.Area() + v.Name)
+    }
+}
+
+func Branches(animal: Animal?, c: Bool) {
+    if animal is Dog? {
+        let either = animal ?? Cat()
+        Print("${either is Dog} ${either is Cat}")
+    }
+    let b = animal is Dog ? animal : Cat()
+    let d = if animal is Dog { if c { animal } else { Dog() } } else { Cat() }
+    let e = when { animal is Dog -> animal; else -> Cat() }
+    let dog = animal is Dog ? animal : Dog()
+    Print("${b is Dog} ${d is Cat} ${e is Dog} ${dog.Tag(6)}")
+}
+
+func OfDotNet(v: Any) {
+    if v is IStructuralEquatable && v is IList { Print("${v[0] == "a"} ${v.Contains("b")} ${v.Count}") }
+    if v is IList && v is IStructuralEquatable { Print("${v[0] == "a"} ${v.Contains("c")} ${v.Count}") }
+}
+
+func AfterLoop(v: Any?) {
+    while true { if v is Shape && v is Named { break }; return }
+    Print("${v.Area()} ${v.Name}")
+}
+
+func Main() {
+    Declared(3, Dog(), "a b".Split(' '))
+    Several(Tee())
+    MayBeNull(Tee(), Tile(4, "tile"))
+    MayBeNull(null, null)
+    Branches(Dog(), true)
+    Branches(null, false)
+    OfDotNet("a b".Split(' '))
+    AfterLoop(Tee())
+    Dog().Test()
+}

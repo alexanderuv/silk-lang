@@ -1272,8 +1272,8 @@ internal sealed partial class Binder
         var (binary, whyNoCommonType) = IsEquality(kind)
             ? OperatorTable.ApplyAnyEquality(syntax, kind, left, right, _core)
             : OperatorTable.ApplyBinary(syntax, kind, left, right);
-        if (binary is not null)
-            return binary;
+        if ((binary ?? (IsEquality(kind) ? CompareOtherTypes() : null)) is { } found)
+            return found;
 
         if (IsEquality(kind))
         {
@@ -1314,6 +1314,13 @@ internal sealed partial class Binder
         }
 
         return new BoundErrorExpression(syntax);
+
+        // A smart-cast value can equal one of any type that has nothing to do with the one it is used as. What that derives
+        // from does not count: a value that is known to be an 'Int' is never equal to a 'String'.
+        BoundBinaryExpression? CompareOtherTypes()
+            => AsEachUnrelatedType(left)
+                .SelectMany(_ => AsEachUnrelatedType(right), (first, second) => OperatorTable.ApplyAnyEquality(syntax, kind, first, second, _core).Expression)
+                .FirstOrDefault(static comparison => comparison is not null);
     }
 
     private static bool IsEquality(BinaryOperatorKind kind)
@@ -1606,6 +1613,7 @@ internal sealed partial class Binder
         var list = ArgumentList.Of(syntax, name);
         if (BindArguments(list, candidates, context) is not { } call)
             return new BoundErrorExpression(syntax);
+        receiver = call.Receiver ?? receiver;
         // To choose may have inferred a type that is not known.
         if (candidates.CalledOn is { } calledOn && MayMeanFailedMember(calledOn, call.Function.Name))
             return new BoundErrorExpression(syntax);
@@ -1705,6 +1713,7 @@ internal sealed partial class Binder
         }
 
         var (boundArguments, resolution) = BindArgumentsAndResolveOverload(list.Arguments, candidates, context);
+        candidates = resolution.On?.Candidates ?? candidates;
         if (candidates.UnresolvedType is { } types && RefersToAType(resolution, types))
         {
             _ = GetOnlyType(types, name);
@@ -1796,8 +1805,8 @@ internal sealed partial class Binder
             _assumedDefaults.AddRange(function.Parameters.Where(parameter => mapping.ArgumentForParameter[parameter.Ordinal] < 0).Select(omitted => (list.Close.Span, function, omitted, defaults, type)));
 
         return (defaults ?? (function as MethodSymbol)?.DefaultsDeclaration ?? function) is MetadataFunction dotNet
-            ? AddOmittedArguments(list, function, dotNet, boundArguments, mapping, context)
-            : new ChosenCall(function, boundArguments, mapping.ParameterForArgument) { InheritedDefaults = defaults as MethodSymbol };
+            ? AddOmittedArguments(list, function, dotNet, boundArguments, mapping, context) is { } complete ? complete with { Receiver = resolution.On?.Receiver } : null
+            : new ChosenCall(function, boundArguments, mapping.ParameterForArgument) { InheritedDefaults = defaults as MethodSymbol, Receiver = resolution.On?.Receiver };
 
         // One without a value fits no function, known or not.
         void CheckArgumentsHaveValues()
@@ -2028,6 +2037,12 @@ internal sealed partial class Binder
     {
         /// <inheritdoc cref="BoundCallExpression.InheritedDefaults"/>
         public MethodSymbol? InheritedDefaults { get; init; }
+
+        /// <summary>
+        /// Gets the value that it is called on, as one of another type that a smart-cast value has, or <see langword="null"/> if
+        /// that is the one the candidates are of (see <see cref="Candidates.OnOtherTypes"/>).
+        /// </summary>
+        public BoundExpression? Receiver { get; init; }
     }
 
     /// <summary>

@@ -190,19 +190,19 @@ internal sealed partial class Binder
         if (!arguments.Any(IsFlexible))
         {
             List<BoundExpression> boundFirst = BindInOrder(arguments, context, (argument, _, afterOthers) => BindArgument(argument, ExpressionUse.Value, afterOthers));
-            return (boundFirst, ResolveOverload(
-                candidates, arguments, boundFirst, [.. boundFirst.Select(static argument => (IReadOnlyList<TypeSymbol>)[argument.Type])],
-                (i, type) => CanConvert(boundFirst[i], type), static _ => false));
+            return (boundFirst, ResolveOnEachType(candidates, onType => ResolveOverload(
+                onType, arguments, boundFirst, [.. boundFirst.Select(static argument => (IReadOnlyList<TypeSymbol>)[argument.Type])],
+                (i, type) => CanConvert(boundFirst[i], type), static _ => false)));
         }
 
         // A name with a single candidate refers to it whatever the arguments, unless it is also
         // the name of a type whose constructors are not known, or may be that of another function,
         // or the arguments can have the parameter names of another declaration of the candidate.
-        var resolution = candidates is { Levels: [[var only]], Unusable.IsEmpty: true, UnresolvedType: null, MayMissInherited: false, MayMissConstructors: false }
+        var resolution = candidates is { Levels: [[var only]], Unusable.IsEmpty: true, UnresolvedType: null, MayMissInherited: false, MayMissConstructors: false, OnOtherTypes.Count: 0 }
             && only is not MetadataFunction { Hiders.IsEmpty: false }
             && (ArgumentNames(arguments).All(static name => name is null) || SameMethodDeclarations(only, candidates).Count == 1)
             ? OverloadResolution.Of(ClosestNaming(only, ArgumentNames(arguments), candidates))
-            : ResolveOverloadByTrials(arguments, candidates, context);
+            : ResolveOnEachType(candidates, onType => ResolveOverloadByTrials(arguments, onType, context));
 
         // What a type that is not known creates may take a flexible argument of any type, and so may another function.
         var mayTakeAnyType = candidates.UnresolvedType is { } type && RefersToAType(resolution, type)
@@ -218,6 +218,27 @@ internal sealed partial class Binder
 
         ExpressionUse UseOf(Argument argument, int i)
             => uses is null || (isAmbiguous && EndsInImplicitMember(argument.Expression)) ? ExpressionUse.Misplaced : uses[i];
+    }
+
+    /// <summary>
+    /// Chooses with <paramref name="resolve"/> among <paramref name="candidates"/>, or, if none of them accepts the arguments,
+    /// among the first of <see cref="Candidates.OnOtherTypes"/> of which one does.
+    /// </summary>
+    private static OverloadResolution ResolveOnEachType(Candidates candidates, Func<Candidates, OverloadResolution> resolve)
+    {
+        var resolution = resolve(candidates);
+        if (IsAccepted(resolution))
+            return resolution;
+
+        foreach (var other in candidates.OnOtherTypes)
+        {
+            if (resolve(other.Candidates) is var onOther && IsAccepted(onOther))
+                return onOther with { On = other };
+        }
+
+        return resolution;
+
+        static bool IsAccepted(OverloadResolution resolution) => resolution is { IsApplicable: true, Best.IsEmpty: false };
     }
 
     /// <summary>
@@ -937,9 +958,21 @@ internal sealed partial class Binder
                 return false;
 
             better |= FitsBetter(type, firstType, secondType);
+
+            // Of two types that a smart-cast value has, neither of which converts to the other, the one tested last counts.
+            var (firstRank, secondRank) = (RankOf(arguments[i], firstType), RankOf(arguments[i], secondType));
+            if (firstRank != secondRank && !IsImplicitConversion(firstType, secondType) && !IsImplicitConversion(secondType, firstType))
+            {
+                if (secondRank < firstRank)
+                    return false;
+                better = true;
+            }
         }
 
         return better;
+
+        int RankOf(BoundExpression argument, TypeSymbol type)
+            => argument is BoundCastExpression { OtherTypes.IsEmpty: false } ? AsEachType(argument).TakeWhile(value => !IsImplicitConversion(value.Type, type)).Count() : 0;
 
         // What .NET says about the elements of an array does not choose the overload (rule 10.1.4).
         static TypeSymbol WithoutElementNullability(TypeSymbol type) => type switch
@@ -1193,6 +1226,12 @@ internal sealed partial class Binder
         /// several of them (see <see cref="InterfaceMethodsOf"/> and <see cref="WithOneForSeveralInterfaces"/>).
         /// </summary>
         public ImmutableArray<FunctionSymbol> InterfaceMembers { get; init; } = [];
+
+        /// <summary>
+        /// Gets the candidates that a smart-cast value has through each other type, which count where those before them do not
+        /// accept the arguments (rule 7.12.2), with the value as one of that type.
+        /// </summary>
+        public IReadOnlyList<(BoundExpression Receiver, Candidates Candidates)> OnOtherTypes { get; init; } = [];
     }
 
     /// <summary>
@@ -1252,6 +1291,11 @@ internal sealed partial class Binder
     {
         /// <summary>Gets the choice of <paramref name="fit"/>.</summary>
         public static OverloadResolution Of(Fit fit) => new(fit.Function, [fit.Function], NamedBy: fit.NamedBy, Defaults: fit.Defaults);
+
+        /// <summary>
+        /// Gets which of <see cref="Candidates.OnOtherTypes"/> were chosen from, or <see langword="null"/> for the candidates themselves.
+        /// </summary>
+        public (BoundExpression Receiver, Candidates Candidates)? On { get; init; }
     }
 
     /// <summary>

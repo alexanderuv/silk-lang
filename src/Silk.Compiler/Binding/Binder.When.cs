@@ -53,6 +53,8 @@ internal sealed partial class Binder
             subject = new BoundVariableExpression(syntax.Subject, subjectVariable);
             if (FindTestedValue(syntax.Subject, subjectValue, context) is { } stable)
                 _subjectValues.Add(subjectVariable, stable);
+            else
+                context = context with { SmartCasts = context.SmartCasts.With(new(subjectVariable), [subjectValue.Type, .. AsEachType(subjectValue).Reverse().Select(static typed => typed.Type)]) };
         }
 
         List<FlexibleWhenEntry> tests = [];

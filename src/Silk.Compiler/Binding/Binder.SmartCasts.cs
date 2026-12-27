@@ -112,7 +112,7 @@ internal sealed partial class Binder
         if (FindTestedValue(tested, value, context) is not { } stable)
             return null;
 
-        return new(this, context.SmartCasts, stable, context.SmartCasts.TypesOf(stable) is { IsEmpty: false } proved ? proved : [WithoutSmartCast(value).Type]);
+        return new(context.SmartCasts, stable, context.SmartCasts.TypesOf(stable) is { IsEmpty: false } proved ? proved : [WithoutSmartCast(value).Type]);
     }
 
     /// <summary>
@@ -194,8 +194,8 @@ internal sealed partial class Binder
             if (types == others)
                 continue;
 
-            ImmutableArray<TypeSymbol> common = [.. types.Insert(1, types[0].NonNullable).Concat(others).Distinct()
-                .Where(type => type == TypeSymbol.Error || Proves(types, type) && Proves(others, type))];
+            var present = types[0].NonNullable;
+            ImmutableArray<TypeSymbol> common = [.. (types.Contains(present) ? types : types.Insert(1, present)).Concat(others).Distinct().Where(type => type == TypeSymbol.Error || Proves(types, type) && Proves(others, type))];
             joined = joined.With(value, common);
         }
 
@@ -219,37 +219,45 @@ internal sealed partial class Binder
         if (context.SmartCasts == SmartCasts.None || FindStableValue(read, context) is not { } value)
             return read;
 
-        var type = SmartCastType(value, read.Type, context);
-        return type == read.Type ? read
-            : type == TypeSymbol.Error ? new BoundErrorExpression(syntax)
-            : new BoundCastExpression(syntax, read, type);
+        var types = SmartCastTypes(value, read.Type, context);
+        return types is [var only] && only == read.Type ? read
+            : types[0] == TypeSymbol.Error ? new BoundErrorExpression(syntax)
+            : new BoundCastExpression(syntax, read, types[0]) { OtherTypes = [.. types.Skip(1).Select(static type => type.NonNullable)] };
     }
 
     /// <summary>
-    /// Gets the type that <paramref name="value"/>, declared with <paramref name="declared"/>, has at
-    /// <paramref name="context"/>: the one that derives from the others, without the <c>?</c> if one of them has none. A type
-    /// that is not related to those before it does not count yet, as the value would need the members of both (rule 7.12.2). It
-    /// is the error type if code with an error may have tested the value.
+    /// Gets the type that a use of <paramref name="value"/> gives it: the first of its <see cref="SmartCastTypes"/>.
     /// </summary>
-    private TypeSymbol SmartCastType(StableValue value, TypeSymbol declared, BindingContext context)
+    private TypeSymbol SmartCastType(StableValue value, TypeSymbol declared, BindingContext context) => SmartCastTypes(value, declared, context)[0];
+
+    /// <summary>
+    /// Gets the types that <paramref name="value"/>, declared with <paramref name="declared"/>, has at <paramref name="context"/>:
+    /// first the one that derives from all others, or the one tested last if there is none, and then the others, of which
+    /// the one tested last comes first (rule 7.12.2). They have no <c>?</c> if one of them has none. The only one is the
+    /// error type if code with an error may have tested the value.
+    /// </summary>
+    private ImmutableArray<TypeSymbol> SmartCastTypes(StableValue value, TypeSymbol declared, BindingContext context)
     {
-        if (value.Symbol is { Name: var name } && context.SmartCasts.UnknownNames.Contains(name))
-            return TypeSymbol.Error;
+        var proved = context.SmartCasts.TypesOf(value);
+        if (value.Symbol is { Name: var name } && context.SmartCasts.UnknownNames.Contains(name) || proved.Contains(TypeSymbol.Error))
+            return [TypeSymbol.Error];
+        var mayBeNull = proved.All(static type => type is NullableTypeSymbol);
 
-        var type = declared.NonNullable;
-        var mayBeNull = declared is NullableTypeSymbol;
-        foreach (var proved in context.SmartCasts.TypesOf(value))
+        // What may still be a null of a value type can only be tested for that.
+        if (proved.IsEmpty || declared.IsValueType && mayBeNull)
+            return [declared];
+
+        List<TypeSymbol> types = [.. proved.Reverse().Select(static type => type.NonNullable).Distinct()];
+
+        // Nothing derives from a value type.
+        var main = declared.IsValueType ? declared.NonNullable : types.Find(type => types.TrueForAll(other => DerivesFrom(type, other)));
+        if (main is not null)
         {
-            if (proved == TypeSymbol.Error)
-                return proved;
-
-            mayBeNull &= proved is NullableTypeSymbol;
-            // Nothing derives from a value type.
-            if (!type.IsValueType && DerivesFrom(proved, type))
-                type = proved.NonNullable;
+            types.Remove(main);
+            types.Insert(0, main);
         }
 
-        return mayBeNull ? MadeNullable(type) : type;
+        return mayBeNull ? [.. types.Select(MadeNullable)] : [.. types];
     }
 
     /// <summary>
@@ -259,44 +267,92 @@ internal sealed partial class Binder
     private static BoundExpression WithoutSmartCast(BoundExpression value) => value is BoundCastExpression { Kind: CastKind.Known } cast ? cast.Operand : value;
 
     /// <summary>
-    /// Gets the read that <paramref name="value"/> is a smart cast of, or <c>!!</c> of one, as a value of its declared type
-    /// that is known not to be null as well, or <see langword="null"/> if there is no smart cast. The value has the members of
-    /// both types (rule 7.12.2), and one that its class has only for an interface (rule 4.10.6) can be used only through the
-    /// declared type.
+    /// Gets <paramref name="value"/>, and if it is a smart cast, or an <c>!!</c> of one, also the value that is cast as one of each
+    /// other type that it has. It has the members of all of them (rule 7.12.2), and one that its class has only for an
+    /// interface (rule 4.10.6) can be used only through that.
     /// </summary>
-    private static BoundExpression? AsDeclared(BoundExpression value) => value switch
+    private static IEnumerable<BoundExpression> AsEachType(BoundExpression value) => value switch
     {
-        BoundNotNullExpression { Operand: BoundCastExpression { Kind: CastKind.Known, Operand: var read } } check => new BoundNotNullExpression(check.Syntax, read),
-        BoundCastExpression { Kind: CastKind.Known, Type: not NullableTypeSymbol, Operand: { Type: NullableTypeSymbol { UnderlyingType: var declared } } read } cast
-            => new BoundCastExpression(cast.Syntax, read, declared),
-        BoundCastExpression { Kind: CastKind.Known, Operand: var read } => read,
-        _ => null,
+        BoundCastExpression { Kind: CastKind.Known, OtherTypes.IsEmpty: false } cast => cast.OtherTypes.Select(type => CastTo(cast, type)).Prepend(value),
+        BoundNotNullExpression { Operand: BoundCastExpression { Kind: CastKind.Known, OtherTypes.IsEmpty: false } cast } check
+            => cast.OtherTypes.Select(type => (BoundExpression)new BoundNotNullExpression(check.Syntax, CastTo(cast, type))).Prepend(value),
+        _ => [value],
     };
 
     /// <summary>
-    /// Returns <paramref name="value"/>, or its read <see cref="AsDeclared">as declared</see> if only an object of that type
-    /// has the member <paramref name="name"/>.
+    /// Gets those of <see cref="AsEachType"/> whose type the one of <paramref name="value"/> does not derive from, and that itself.
     /// </summary>
-    private BoundExpression WithMember(BoundExpression value, string name, Scope scope)
-    {
-        return AsDeclared(value) is { } declared && !HasMember(value) && HasMember(declared) ? declared : value;
+    private IEnumerable<BoundExpression> AsEachUnrelatedType(BoundExpression value)
+        => AsEachType(value).Where(typed => typed == value || !DerivesFrom(value.Type, typed.Type));
 
-        bool HasMember(BoundExpression receiver) => HasMemberOfObject(NamedTypeOf(receiver.Type.NonNullable), name, scope);
+    /// <summary>
+    /// Gets <paramref name="value"/> as one of the first type it has that converts to <paramref name="target"/>, or itself if there is none.
+    /// </summary>
+    private BoundExpression AsConvertible(BoundExpression value, TypeSymbol target)
+        => value is BoundCastExpression or BoundNotNullExpression && AsEachType(value).FirstOrDefault(typed => IsImplicitConversion(typed.Type, target)) is { } converting
+            ? converting
+            : value;
+
+    /// <summary>
+    /// Gets what <paramref name="cast"/>, a smart cast, reads as one of <paramref name="type"/>, another type that it has.
+    /// </summary>
+    private static BoundExpression CastTo(BoundCastExpression cast, TypeSymbol type)
+    {
+        var target = cast.Type is NullableTypeSymbol ? MadeNullable(type) : type;
+        return cast.Operand.Type == target ? cast.Operand
+            : cast.Operand.Type.IsValueType ? new BoundConversionExpression(cast, target)
+            : new BoundCastExpression(cast.Syntax, cast.Operand, target) { OtherTypes = cast.OtherTypes.Replace(type, cast.Type.NonNullable) };
+    }
+
+    /// <summary>
+    /// Returns <paramref name="copy"/>, a local with the value of <paramref name="value"/>, with the other types that this has.
+    /// </summary>
+    private static BoundExpression WithTypesOf(BoundExpression value, BoundExpression copy)
+        => AsEachType(value).Skip(1).Select(static typed => typed.Type.NonNullable).ToImmutableArray() is { IsEmpty: false } types
+            ? new BoundCastExpression(copy.Syntax!, copy, copy.Type) { OtherTypes = types }
+            : copy;
+
+    /// <summary>
+    /// Returns <paramref name="value"/> as one of the first type it has with a member <paramref name="name"/> that the use can
+    /// mean: a method if it <paramref name="isCall"/>, and otherwise a property or field. If there is none, any member of the name counts.
+    /// </summary>
+    private BoundExpression WithMember(BoundExpression value, string name, Scope scope, bool isCall = false)
+    {
+        if (value is not (BoundCastExpression or BoundNotNullExpression))
+            return value;
+
+        BoundExpression? withOther = null;
+        foreach (var typed in AsEachType(value))
+        {
+            var type = NamedTypeOf(typed.Type.NonNullable);
+            if (HasMemberOfObject(type, name, scope) && HasMethodOfObject(type, name, scope) == isCall)
+                return typed;
+            if (HasMemberOfObject(type, name, scope))
+                withOther ??= typed;
+        }
+
+        return withOther ?? value;
     }
 
     /// <summary>
     /// A value that cannot change, where it is tested.
     /// </summary>
-    /// <param name="Binder">The binder.</param>
     /// <param name="Before">What is proved before the test.</param>
     /// <param name="Value">The value.</param>
     /// <param name="Types">Its declared type, and those that are proved for it.</param>
-    private readonly record struct TestedValue(Binder Binder, SmartCasts Before, StableValue Value, ImmutableArray<TypeSymbol> Types)
+    private readonly record struct TestedValue(SmartCasts Before, StableValue Value, ImmutableArray<TypeSymbol> Types)
     {
         /// <summary>
         /// Gets what is proved after a test that proves <paramref name="type"/>, or nothing if it is <see langword="null"/>.
         /// </summary>
-        public SmartCasts With(TypeSymbol? type) => type is null || Binder.Proves(Types, type) ? Before : Before.With(Value, Types.Add(type));
+        /// <remarks>
+        /// The type becomes the last one that was tested, also if it was proved before. The declared type stays the first one. A
+        /// struct that is not nullable converts to all of its types by being boxed, so nothing is proved for it.
+        /// </remarks>
+        public SmartCasts With(TypeSymbol? type)
+            => type is null || type == Types[^1] || Types.Contains(TypeSymbol.Error) || type != TypeSymbol.Error && Types[0] is { IsValueType: true } and not NullableTypeSymbol
+                ? Before
+                : Before.With(Value, [Types[0], .. Types.Skip(1).Where(other => other != type), type]);
     }
 
     /// <summary>

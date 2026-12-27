@@ -255,7 +255,7 @@ class Example {
 >
 > While an object is created, what is proved holds inside one property initializer or one `init` block, and from the call in the header of an `init(...)` into its body, but not from one initializer or `init` block, or from the header of the class, into another: with `class P(name: String?)`, each initializer that needs it writes `name!!`.
 
-> **Rule 7.12.2:** Several tests add up: the value converts to every type proved for it and has the members of all of them. Where two of the types offer the same member, the type tested last is used. The inferred type of the value, as in `let y = x`, is the proved type that derives from all the others, or the type tested last when there is none.
+> **Rule 7.12.2:** Several tests add up: the value converts to every type proved for it and has the members of all of them. Where two of the types offer the same member, the type tested last is used. A method that does not take the arguments gives way to one of another type that does. A value is also equal to, or the same as, only what one of the types allows. The inferred type of the value, as in `let y = x`, is the proved type that derives from all the others, or the type tested last when there is none.
 
 > **Rule 7.13:** Smart casts do NOT apply to `var` variables and properties, even when they are never reassigned.
 

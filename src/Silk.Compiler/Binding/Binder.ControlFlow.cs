@@ -219,8 +219,11 @@ internal sealed partial class Binder
         if (use.AllowsMixedBranches)
             return MayBeNull(values) ? MadeNullable(TypeSymbol.Any) : TypeSymbol.Any;
 
-        var (first, other) = IncompatibleTypes(values);
-        var (firstName, otherName) = TypeNames.Of(first, other);
+        if (CommonOtherType(values) is { } other)
+            return other;
+
+        var (first, second) = IncompatibleTypes(values);
+        var (firstName, otherName) = TypeNames.Of(first, second);
         _diagnostics.Report(DiagnosticDescriptors.Binder.IncompatibleBranchTypes, keywordSpan, construct, firstName, otherName);
         return TypeSymbol.Error;
     }
@@ -248,6 +251,32 @@ internal sealed partial class Binder
             .FirstOrDefault(t => values.All(v => CanSettle(v, t)));
     }
 
+    /// <summary>
+    /// Finds the type that all <paramref name="values"/>, which have no <see cref="CommonType"/>, settle on among the other types
+    /// that the smart-cast ones have, the declared ones included: one that derives from the others, or else the first (rule 5.9.2).
+    /// </summary>
+    private TypeSymbol? CommonOtherType(IReadOnlyList<FlexibleValue> values)
+    {
+        var mayBeNull = MayBeNull(values);
+        List<TypeSymbol> common =
+        [
+            .. values
+                .SelectMany(OtherTypes)
+                .Select(type => mayBeNull ? MadeNullable(type) : type)
+                .Distinct()
+                .Where(type => values.All(value => CanSettle(value, type))),
+        ];
+        return common.Find(type => common.TrueForAll(other => IsImplicitConversion(type, other))) ?? common.FirstOrDefault();
+
+        static IEnumerable<TypeSymbol> OtherTypes(FlexibleValue value) => value switch
+        {
+            SettledValue settled => AsEachType(settled.Expression).Skip(1).Select(static typed => typed.Type.NonNullable),
+            FlexibleBlock block => block.Value is { } last ? OtherTypes(last) : [],
+            PresentValue present => OtherTypes(present.Nullable),
+            _ => Branches(value).SelectMany(OtherTypes),
+        };
+    }
+
     private static bool MayBeNull(IReadOnlyList<FlexibleValue> values) => values.Any(static v => v.Type is NullableTypeSymbol);
 
     /// <summary>
@@ -268,7 +297,8 @@ internal sealed partial class Binder
         // A value that converts to the type of another, whose type does not convert back, is not
         // the one to compare with: the other is closer to what the common type would be.
         values = [.. values.Where(static v => v.Type != TypeSymbol.Null)];
-        var widest = values.First(v => !values.Any(other => CanSettle(v, MadeNullable(other.Type)) && !IsImplicitConversion(other.Type, MadeNullable(v.Type))));
+        // Two that each convert to the type of the other are smart casts, which can both have several types.
+        var widest = values.FirstOrDefault(v => !values.Any(other => CanSettle(v, MadeNullable(other.Type)) && !IsImplicitConversion(other.Type, MadeNullable(v.Type)))) ?? values[0];
         var misfit = values.First(v => !CanSettle(v, MadeNullable(widest.Type)));
         var widestType = TypeThatCannotSettle(widest, misfit.Type);
         var misfitType = TypeThatCannotSettle(misfit, widest.Type);

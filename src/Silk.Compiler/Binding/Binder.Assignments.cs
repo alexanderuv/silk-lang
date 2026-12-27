@@ -554,6 +554,7 @@ internal sealed partial class Binder
     private static Unchangeable? FindReasonNotToChange(BoundExpression value, BindingContext context) => value switch
     {
         BoundVariableExpression { Variable: { IsCopyOfNullable: true, Type: var type }, Syntax: Expression held } => new Unchangeable(held, MadeNullable(type)),
+        BoundCastExpression { Kind: CastKind.Known, Operand: BoundVariableExpression { Variable.IsCopyOfNullable: true } copy } => FindReasonNotToChange(copy, context),
         // A cast 'x as T' makes the same node, but gives a temporary copy, as one of a value that is never null does.
         BoundNotNullExpression { Syntax: UnaryExpression { Operand: var held }, Operand.Type: var type } => new Unchangeable(held, type),
         BoundVariableExpression { Variable: { IsLoopVariable: true, Name: var name } } => $"'{name}' is a loop variable; copy it into a 'var' first",

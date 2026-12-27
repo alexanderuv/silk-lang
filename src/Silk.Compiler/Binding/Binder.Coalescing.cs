@@ -69,7 +69,7 @@ internal sealed partial class Binder
         var operand = coalesce.Left.Nullable;
         var nullable = MadeNullable(type);
         var left = operand.Type is not NullableTypeSymbol ? SettleOn(operand, type)
-            : operand is SettledValue { Expression: var settled } && CanConvert(settled, nullable) ? settled
+            : operand is SettledValue { Expression: var settled } && CanConvert(settled, nullable) ? AsConvertible(settled, nullable)
             : SettleOn(operand, nullable);
         var right = SettleOn(coalesce.Right, type);
         if (type == TypeSymbol.Error || left.Type == TypeSymbol.Error || right.Type == TypeSymbol.Error)

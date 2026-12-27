@@ -107,7 +107,8 @@ internal sealed partial class Binder
             return new BoundErrorExpression(syntax);
 
         RecordAssertion(syntax, syntax.Operand, operand, operand.Type.NonNullable, context);
-        return operand is BoundCastExpression { Kind: CastKind.Known, Type: not NullableTypeSymbol, Operand: var read } ? new BoundCastExpression(syntax, read, operand.Type)
+        return operand is BoundCastExpression { Kind: CastKind.Known, Type: not NullableTypeSymbol, Operand: var read, OtherTypes: var others }
+                ? new BoundCastExpression(syntax, read, operand.Type) { OtherTypes = others }
             : IsCertainlyNotNull(operand) ? operand
             : new BoundNotNullExpression(syntax, AsNullable(operand));
     }

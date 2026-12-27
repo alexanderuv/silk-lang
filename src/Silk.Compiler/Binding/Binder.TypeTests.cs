@@ -41,13 +41,13 @@ internal sealed partial class Binder
         if (!hasValue || value.Type == TypeSymbol.Error)
             return new BoundErrorExpression(syntax);
 
-        var canSucceed = type != TypeSymbol.Error && CheckMayBe(value.Type, type, operatorSpan);
+        var canSucceed = type != TypeSymbol.Error && CheckMayBe(value, type, operatorSpan);
         RecordTypeTest(syntax, value, isNegated, typeSyntax, canSucceed ? type : TypeSymbol.Error, context);
         if (!canSucceed)
             return new BoundErrorExpression(syntax);
 
         // Null passes the test for a nullable type and no other one, so it decides that of a value that may be null.
-        var isAlwaysSame = _core.IsSubtype(value.Type.NonNullable, type.NonNullable)
+        var isAlwaysSame = AsEachType(value).Any(typed => _core.IsSubtype(typed.Type.NonNullable, type.NonNullable))
             && (type is NullableTypeSymbol || value.Type is not NullableTypeSymbol && !IsPlatformValue(value));
 
         if (!isNegated && coveredTypes?.Exists(IsCovered) is true)
@@ -99,7 +99,7 @@ internal sealed partial class Binder
             return new BoundErrorExpression(syntax);
         }
 
-        if (!CheckMayBe(from, to, operatorSpan))
+        if (!CheckMayBe(value, to, operatorSpan))
             return Reject();
 
         if (syntax.IsSafe)
@@ -181,6 +181,12 @@ internal sealed partial class Binder
     /// </summary>
     private static bool IsWithoutValues(NamedType type)
         => type.Type == TypeSymbol.Unit || type.Type == TypeSymbol.Nothing || type.Definition is { Kind: MetadataTypeKind.StaticClass };
+
+    /// <summary>
+    /// Checks for each type of <paramref name="value"/> what <see cref="CheckMayBe(TypeSymbol, TypeSymbol, TextSpan)"/> does.
+    /// </summary>
+    private bool CheckMayBe(BoundExpression value, TypeSymbol to, TextSpan operatorSpan)
+        => AsEachType(value).All(typed => CheckMayBe(typed.Type, to, operatorSpan));
 
     /// <summary>
     /// Checks that a value of type <paramref name="from"/> can be one of <paramref name="to"/>, both without their <c>?</c>,

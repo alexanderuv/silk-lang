@@ -249,7 +249,7 @@ internal sealed partial class Binder
     /// </summary>
     private BoundExpression BindCallOfMember(CallExpression syntax, MemberAccessExpression callee, BindingContext context)
     {
-        var target = callee.IsSafeNavigation ? ResolveSafeTarget(callee.Target, callee.OperatorToken, context, callee.Name) : ResolveTarget(callee, context);
+        var target = callee.IsSafeNavigation ? ResolveSafeTarget(callee.Target, callee.OperatorToken, context, callee.Name, isCall: true) : ResolveTarget(callee, context);
         RecordEnd(callee, target is null ? TypeSymbol.Error : TypeSymbol.Unit, context);
         context = After(callee.Target, context);
         if (target is ValueOrTypeMeaning both)
@@ -297,7 +297,7 @@ internal sealed partial class Binder
                 && (LookUpValue(identifier, context) is VariableSymbol { Type: ErrorTypeSymbol } || LookUpType(identifier.Name, context.Scope) is { IsErroneous: true }):
                 return BindCallOfFailed(syntax, context);
             case ValueMeaning { Value: var receiver } value when CheckCanUseMember(receiver, callee.Name, callee.MemberName.Span):
-                value = value with { Value = WithMember(receiver, callee.Name, context.Scope) };
+                value = value with { Value = WithMember(receiver, callee.Name, context.Scope, isCall: true) };
                 return BindMethodCall(syntax, callee, TypeOfMembers(value), value.Value, context);
         }
 
@@ -366,16 +366,11 @@ internal sealed partial class Binder
 
         if (!candidates.Levels.IsEmpty || mayMeanUnknown)
         {
-            candidates = InheritingTypeOf(type) is { } inheritor
-                ? candidates with { InterfaceMembers = [.. EffectiveMembersOf(inheritor, callee.Name, type.IsSuper, site).OfType<FunctionSymbol>()] }
-                : type.IsSuper ? candidates : WithOneForSeveralInterfaces(candidates);
-            return BindCallOfCandidates(syntax, callee.MemberName.Span, candidates with
+            var onOtherTypes = receiver is null ? [] : MethodsOnOtherTypes(receiver, callee, methods, context.Scope, ref mayMeanUnknown);
+            return BindCallOfCandidates(syntax, callee.MemberName.Span, CandidatesOn(type, candidates, callee.Name, isStatic && typeOrValue is null, site) with
             {
                 MayMissInherited = mayMeanUnknown,
-                IsSuper = type.IsSuper,
-                // A static method implements nothing.
-                InheritedDefaults = isStatic && typeOrValue is null ? null : FindInheritedDefaults(type, callee.Name, site),
-                CalledOn = type,
+                OnOtherTypes = onOtherTypes,
             }, receiver, context, typeOrValue);
         }
 
@@ -387,6 +382,47 @@ internal sealed partial class Binder
             _diagnostics.Report(DiagnosticDescriptors.Binder.NotCallable, callee.MemberName.Span, member.Name, member.KindName, member.Type.Name);
 
         return new BoundErrorExpression(syntax);
+    }
+
+    /// <summary>
+    /// Completes <paramref name="candidates"/>, the methods <paramref name="name"/> that a call on <paramref name="type"/> can
+    /// mean, with what the interfaces of the type say about them.
+    /// </summary>
+    private Candidates CandidatesOn(NamedType type, Candidates candidates, string name, bool isStatic, UseSite site)
+    {
+        candidates = InheritingTypeOf(type) is { } inheritor
+            ? candidates with { InterfaceMembers = [.. EffectiveMembersOf(inheritor, name, type.IsSuper, site).OfType<FunctionSymbol>()] }
+            : type.IsSuper ? candidates : WithOneForSeveralInterfaces(candidates);
+        return candidates with
+        {
+            IsSuper = type.IsSuper,
+            // A static method implements nothing.
+            InheritedDefaults = isStatic ? null : FindInheritedDefaults(type, name, site),
+            CalledOn = type,
+        };
+    }
+
+    /// <summary>
+    /// Gets the methods that a call of <paramref name="callee"/> on <paramref name="receiver"/>, a smart-cast value, can mean if
+    /// none of <paramref name="methods"/>, those of the type it is used as, accepts the arguments: those of each other type
+    /// that it has (rule 7.12.2). One of these that has an error <paramref name="mayMeanUnknown"/>.
+    /// </summary>
+    private List<(BoundExpression Receiver, Candidates Candidates)> MethodsOnOtherTypes(
+        BoundExpression receiver, MemberExpression callee, List<ImmutableArray<FunctionSymbol>> methods, Scope scope, ref bool mayMeanUnknown)
+    {
+        List<(BoundExpression, Candidates)> others = [];
+        foreach (var other in AsEachType(receiver).Skip(1))
+        {
+            var type = NamedTypeOf(other.Type);
+            var ofObjects = MethodsOf(type, callee.Name, isStatic: false, scope)
+                .ConvertAll(level => level.Where(method => !IsStatic(method) && (callee.TypeArguments is null || IsGeneric(method))));
+            mayMeanUnknown |= MayMeanFailedMember(type, callee.Name) || ofObjects.Exists(level => level.Any(HasErrorInDeclaration));
+            var candidates = SplitCandidates(ofObjects);
+            if (candidates.Levels.Any(level => level.Any(method => !methods.Exists(known => known.Contains(method)))))
+                others.Add((other, CandidatesOn(type, candidates, callee.Name, isStatic: false, UseSite.Of(type, isStatic: false, scope))));
+        }
+
+        return others;
     }
 
     /// <summary>
