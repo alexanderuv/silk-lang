@@ -351,6 +351,9 @@ public class LegacyDefaults
     /// <summary>A property for subclasses.</summary>
     protected string Hidden { get; set; }
 
+    /// <summary>An indexer for subclasses.</summary>
+    protected string this[int index] => null;
+
     /// <summary>A property of which a subclass overrides only the setter.</summary>
     public virtual string Shown { get; set; }
 

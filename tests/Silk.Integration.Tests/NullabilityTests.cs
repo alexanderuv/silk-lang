@@ -850,6 +850,7 @@ public sealed class NullabilityTests
     [InlineData("ILegacyDefaults.Common.Trim()", "ILegacyDefaults.Common", "3:1")]
     [InlineData("}\nclass C : LegacyDefaults() { func F() { Hidden.Trim() }", "LegacyDefaults.Hidden", "4:41")]
     [InlineData("}\nclass C : LegacyDefaults() { func F() { LegacyDefaults.Secret.Trim() }", "LegacyDefaults.Secret", "4:41")]
+    [InlineData("}\nclass C : LegacyDefaults() { func F() { self[0].Trim() }", "LegacyDefaults.subscript", "4:41")]
     [InlineData("LegacyDefaults.Origin.Trim()", "LegacyDefaults.Origin", "3:1")]
     [InlineData("LegacyDefaults.get_Method().Trim()", "LegacyDefaults.get_Method", "3:1")]
     [InlineData("Legacy.Items()[0]", "Legacy.Items", "3:1")]
