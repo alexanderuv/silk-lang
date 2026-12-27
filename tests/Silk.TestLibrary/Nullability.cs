@@ -382,3 +382,12 @@ public class Rejecting : Annotating
     public override string Repeat(string text) => text;
 }
 #nullable restore warnings
+
+#nullable disable
+/// <summary>Says nothing about null in a method that it overrides.</summary>
+public class Unsaying : Annotating
+{
+    /// <inheritdoc/>
+    public override string Repeat(string text) => text;
+}
+#nullable restore

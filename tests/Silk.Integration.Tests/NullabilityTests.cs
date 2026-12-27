@@ -524,6 +524,7 @@ public sealed class NullabilityTests
         interface Nicked { let Nick: String?; func Quote(text: String?): String }
         class Inheriting : Intricate(), Nicked, Demanding.INullable
         class Repeating : Annotating() { override func Repeat(text: String?): String = "$text " + super.Repeat(text) }
+        class Echoing : Unsaying() { override func Repeat(text: String?): String = "echo $text" }
         struct Money(let Amount: Int) : IFormattable {
             override func ToString(format: String?, provider: IFormatProvider?): String = "$Amount coins ($format)"
         }
@@ -543,6 +544,7 @@ public sealed class NullabilityTests
             Print("${items[0]} ${items[1]} ${items[2]}")
             Print((Quoter() as Demanding.INullable).Quote(null))
             Print((Repeating() as Annotating).Repeat(null))
+            Print((Echoing() as Annotating).Repeat(null))
             Print("${(Inheriting() as Nicked).Nick} ${(Inheriting() as Nicked).Quote(null)} ${(Inheriting() as Demanding.INullable).Quote("a")}")
             Print("${Money(3)} ${String.Format("{0:x}", Money(4))}")
         }
@@ -553,6 +555,7 @@ public sealed class NullabilityTests
         z null a
         default null
         null nothing
+        echo null
         null <> <a>
         3 coins (null) 4 coins (x)
 
