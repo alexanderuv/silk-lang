@@ -882,9 +882,13 @@ internal sealed partial class Binder
 
     /// <summary>
     /// Gets whether a base class of <paramref name="type"/> that is not from Silk implements <paramref name="member"/>, one of an
-    /// interface, and no class of Silk does so explicitly. That comes before an explicit default (rule 4.10.3), so a member of the
-    /// type which differs from <paramref name="member"/> only in null is not apart from it: it is an error.
+    /// interface, and no class of Silk does so explicitly. That comes before an explicit default (rule 4.10.3), so a property of
+    /// the type that overrides the one which implements <paramref name="member"/> is not apart from it.
     /// </summary>
+    /// <remarks>
+    /// A property beside an explicit implementation of that base class should be apart, but if it is virtual, .NET would run it for
+    /// <paramref name="member"/>. Until that is prevented, it is an error too (#799).
+    /// </remarks>
     private bool IsRunOutsideSilk(TypeSymbol type, ValueSymbol member)
         => type is ClassSymbol { DotNetBaseClass.ClosestOutsideSilk: { } dotNet } @class
             && SlotsOf(member).Any(slot => slot is MetadataMethod method && dotNet.Implements(method))
