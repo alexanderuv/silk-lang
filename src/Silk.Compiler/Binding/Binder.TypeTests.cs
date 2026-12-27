@@ -38,12 +38,17 @@ internal sealed partial class Binder
         var operatorSpan = TextSpan.FromBounds((bang ?? isKeyword).Span.Start, isKeyword.Span.End);
         var hasValue = CheckHasOwnType(value);
         var type = BindTestedType(typeSyntax, isNegated ? "!is" : "is", context.Scope);
-        if (!hasValue || value.Type == TypeSymbol.Error || type == TypeSymbol.Error
-            || syntax is WhenCondition && ReportNullInWhen(value, type, typeSyntax, operatorSpan)
-            || !CheckMayBe(value.Type, type, operatorSpan))
+        if (!hasValue || value.Type == TypeSymbol.Error
+            || syntax is WhenCondition && type != TypeSymbol.Error && ReportNullInWhen(value, type, typeSyntax, operatorSpan))
         {
             return new BoundErrorExpression(syntax);
         }
+
+        var canSucceed = type != TypeSymbol.Error && CheckMayBe(value.Type, type, operatorSpan);
+        if (syntax is IsExpression test)
+            RecordTypeTest(test, value, canSucceed ? type : TypeSymbol.Error, context);
+        if (!canSucceed)
+            return new BoundErrorExpression(syntax);
 
         // Null passes the test for a nullable type and no other one, so it decides that of a value that may be null.
         var isAlwaysSame = _core.IsSubtype(value.Type.NonNullable, type.NonNullable)
@@ -58,8 +63,8 @@ internal sealed partial class Binder
 
         // A test that always has the same result is done all the same. The value may be null where .NET code breaks what
         // it says, or gave it to a Silk variable that is not checked yet (rule 7.17), and null is of no type (rule 3.15.1).
-        BoundExpression test = new BoundTypeTestExpression(syntax, ToObject(value), type);
-        return isNegated && OperatorTable.ApplyUnary(syntax, UnaryOperatorKind.Not, test) is { } negated ? negated : test;
+        BoundExpression result = new BoundTypeTestExpression(syntax, ToObject(value), type);
+        return isNegated && OperatorTable.ApplyUnary(syntax, UnaryOperatorKind.Not, result) is { } negated ? negated : result;
     }
 
     /// <summary>

@@ -9,7 +9,7 @@ namespace Silk.Compiler.Binding;
 /// value type, the value in the box. It is an <c>as</c> or <c>as?</c> of the program, or one that
 /// the lowerer makes after a <see cref="BoundTypeTestExpression"/>, of an object that is known to be of
 /// the type. The lowerer also makes one of a variable of a nullable value type <c>T?</c> that holds a
-/// <c>T</c>, to get that. An implicit conversion is a <see cref="BoundConversionExpression"/>.
+/// <c>T</c>, to get that, and the binder one of a variable for which tests have proved the type (rule 7.12). An implicit conversion is a <see cref="BoundConversionExpression"/>.
 /// </summary>
 internal sealed class BoundCastExpression : BoundExpression, ILoweredNode
 {

@@ -60,7 +60,8 @@ internal sealed partial class Binder
             case CallExpression call:
                 return BindCallExpression(call, context, ExpressionUse.Value);
             default:
-                return BindExpression(operand, context);
+                // A call can change the variable itself, which is of its declared type.
+                return WithoutSmartCast(BindExpression(operand, context));
         }
     }
 

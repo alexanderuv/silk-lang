@@ -88,13 +88,9 @@ internal sealed partial class Binder
         if (receiver.Type is DeclaredTypeSymbol declared && (declared.HasUnknownSupertypes || SelfAndSupertypesOf(declared).Any(DeclaresSubscript)))
             return null;
 
-        // A class of the program has the indexers of the .NET class that it extends.
-        var type = DotNetPartOf(receiver.Type) is { } dotNet ? NamedTypeOf(dotNet) : NamedTypeOf(receiver.Type);
-        var site = UseSite.Of(receiver, context.Scope);
-        var candidates = SplitCandidates(type
-            .FindMembers(declaring => (IsUsableInSubclass(declaring, site) ? declaring.Indexers.Concat(declaring.ProtectedIndexers) : declaring.Indexers)
-                .Where(indexer => !IsOnlyInInterfaceOfLibrary(type.Definition, indexer)))
-            .Select(static level => level.AsEnumerable()));
+        var (type, site, candidates) = IndexersOf(receiver);
+        if (candidates.Levels.IsEmpty && AsDeclared(receiver) is { } declaredValue && IndexersOf(declaredValue) is { Candidates: { Levels.IsEmpty: false } ofDeclared })
+            (receiver, candidates) = (declaredValue, ofDeclared);
         if (!candidates.Levels.IsEmpty)
         {
             return BindArguments(list, WithOneForSeveralInterfaces(candidates), context) is { Function: MetadataIndexer indexer, Arguments: var arguments }
@@ -112,6 +108,17 @@ internal sealed partial class Binder
         else if (type.Definition is not { } dotNetType || !ReportSettledIndexer(dotNetType, list.Name, context.Scope))
             _diagnostics.Report(DiagnosticDescriptors.Binder.CannotIndex, list.Name, receiver.Type.Name);
         return null;
+
+        (NamedType Type, UseSite Site, Candidates Candidates) IndexersOf(BoundExpression value)
+        {
+            // A class of the program has the indexers of the .NET class that it extends.
+            var type = DotNetPartOf(value.Type) is { } dotNet ? NamedTypeOf(dotNet) : NamedTypeOf(value.Type);
+            var site = UseSite.Of(value, context.Scope);
+            return (type, site, SplitCandidates(type
+                .FindMembers(declaring => (IsUsableInSubclass(declaring, site) ? declaring.Indexers.Concat(declaring.ProtectedIndexers) : declaring.Indexers)
+                    .Where(indexer => !IsOnlyInInterfaceOfLibrary(type.Definition, indexer)))
+                .Select(static level => level.AsEnumerable())));
+        }
     }
 
     /// <summary>

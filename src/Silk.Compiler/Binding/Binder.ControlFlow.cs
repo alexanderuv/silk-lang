@@ -37,14 +37,15 @@ internal sealed partial class Binder
     private FlexibleValue BindIf(IfExpression syntax, BindingContext context, ExpressionUse use)
     {
         var condition = BindCondition(syntax.Condition, context);
-        var then = BindBranch(syntax.ThenBranch, context, use);
+        var then = BindBranch(syntax.ThenBranch, After(syntax.Condition, true, context), use);
 
         // The nested if of an `else if` is the branch itself, not a block holding it.
+        var elseContext = After(syntax.Condition, false, context);
         FlexibleValue? @else = syntax.ElseBranch switch
         {
             null => null,
-            IfExpression elseIf => BindElseIf(elseIf, context, use),
-            var branch => BindBranch(branch, context, use),
+            IfExpression elseIf => BindElseIf(elseIf, elseContext, use),
+            var branch => BindBranch(branch, elseContext, use),
         };
 
         if (!use.IsValueUsed)
@@ -86,8 +87,8 @@ internal sealed partial class Binder
     {
         var valueUse = use with { IsValueUsed = true };
         var condition = BindCondition(syntax.Condition, context);
-        var whenTrue = BindBranch(syntax.WhenTrue, context, valueUse);
-        var whenFalse = BindBranch(syntax.WhenFalse, context, valueUse);
+        var whenTrue = BindBranch(syntax.WhenTrue, After(syntax.Condition, true, context), valueUse);
+        var whenFalse = BindBranch(syntax.WhenFalse, After(syntax.Condition, false, context), valueUse);
         var type = UnifyBranches(syntax.QuestionToken.Span, "? :", [whenTrue, whenFalse], use);
         return new FlexibleIf(syntax, condition, whenTrue, whenFalse, type);
     }

@@ -626,8 +626,8 @@ internal sealed partial class MethodBodyEmitter : LoweredTreeVisitor
         else if (node is { Kind: CastKind.Checked, Type: { IsValueType: false } and not NullableTypeSymbol })
             EmitNullCheck();
 
-        // Every object is an 'Any'.
-        if (type == TypeSymbol.Any)
+        // Every object is an 'Any'. One that is only known not to be null is of the type already.
+        if (type == TypeSymbol.Any || node.Kind == CastKind.Known && node.Operand.Type.NonNullable == type)
             return;
 
         if (node.Kind == CastKind.Safe)

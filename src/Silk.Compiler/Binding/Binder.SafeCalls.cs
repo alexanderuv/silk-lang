@@ -30,6 +30,7 @@ internal sealed partial class Binder
         if (!CheckHasOwnType(value))
             return null;
 
+        value = ForNullOperator(value);
         if (value.Type is NullableTypeSymbol)
             return new ValueMeaning(value);
 

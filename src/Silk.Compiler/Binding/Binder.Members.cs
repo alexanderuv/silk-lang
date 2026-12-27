@@ -327,8 +327,9 @@ internal sealed partial class Binder
             case null when callee.Target is IdentifierExpression identifier
                 && (LookUpValue(identifier, context) is VariableSymbol { Type: ErrorTypeSymbol } || LookUpType(identifier.Name, context.Scope) is { IsErroneous: true }):
                 return BindCallOfFailed(syntax, context);
-            case ValueMeaning { Value: var receiver } meaning when CheckCanUseMember(receiver, callee.Name, callee.MemberName.Span):
-                return BindMethodCall(syntax, callee, TypeOfMembers(meaning), receiver, context);
+            case ValueMeaning { Value: var receiver } value when CheckCanUseMember(receiver, callee.Name, callee.MemberName.Span):
+                value = WithMember(value, callee.Name, context.Scope);
+                return BindMethodCall(syntax, callee, TypeOfMembers(value), value.Value, context);
         }
 
         return new BoundErrorExpression(syntax);

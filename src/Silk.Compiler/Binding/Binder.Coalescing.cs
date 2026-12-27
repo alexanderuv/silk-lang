@@ -26,6 +26,8 @@ internal sealed partial class Binder
             ExpectedType = use.ExpectedType is { } expected ? MadeNullable(expected) : null,
             IsDiscardedInTheEnd = false,
         });
+        if (left is SettledValue { Expression: var value })
+            left = new SettledValue(ForNullOperator(value));
         var right = BindFlexible(syntax.Right, context, use);
         if (left.Type != TypeSymbol.Error && right.Type != TypeSymbol.Error && !CheckCoalescedOperands(syntax, left, right))
         {

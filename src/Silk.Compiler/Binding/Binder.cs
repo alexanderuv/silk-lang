@@ -1173,6 +1173,8 @@ internal sealed partial class Binder
         }
 
         var operand = BindExpression(syntax.Operand, context);
+        if (syntax.Kind == UnaryOperatorKind.Not)
+            RecordNegation(syntax, syntax.Operand);
         if (operand.Type == TypeSymbol.Error || !CheckHasOwnType(operand))
             return new BoundErrorExpression(syntax);
 
@@ -1203,9 +1205,21 @@ internal sealed partial class Binder
     private BoundExpression BindBinaryExpression(BinaryExpression syntax, BindingContext context)
     {
         var kind = syntax.Operator.Kind;
-        var (left, right) = kind is BinaryOperatorKind.Equals or BinaryOperatorKind.NotEquals
-            ? BindComparedOperands(syntax, context)
-            : (BindExpression(syntax.Left, context), BindExpression(syntax.Right, context));
+        var (left, right) = kind switch
+        {
+            BinaryOperatorKind.Equals or BinaryOperatorKind.NotEquals => BindComparedOperands(syntax, context),
+            BinaryOperatorKind.And or BinaryOperatorKind.Or => BindLogicalOperands(syntax, context),
+            _ => (BindExpression(syntax.Left, context), BindExpression(syntax.Right, context)),
+        };
+        if (IsEquality(kind))
+        {
+            RecordComparison(syntax, left, right, context);
+            if (left.Type == TypeSymbol.Null)
+                right = ForNullOperator(right);
+            else if (right.Type == TypeSymbol.Null)
+                left = ForNullOperator(left);
+        }
+
         return BindBinaryOperator(syntax, kind, syntax.Operator.Span, BinaryOperatorTable.ByKind[kind].Spelling, left, right);
     }
 
@@ -1365,7 +1379,7 @@ internal sealed partial class Binder
         switch (LookUpValue(syntax, context))
         {
             case VariableSymbol variable:
-                return new BoundVariableExpression(syntax, variable);
+                return SmartCast(syntax, new BoundVariableExpression(syntax, variable), variable, context);
             // A default is computed in parameter order, so only earlier parameters hold their values.
             case ParameterSymbol parameter when context.DefaultOf is { } owner && parameter.Ordinal >= owner.Ordinal:
                 // One whose type is not known may be named like that type, which the default can use.
@@ -1373,7 +1387,7 @@ internal sealed partial class Binder
                     _diagnostics.Report(DiagnosticDescriptors.Binder.DefaultRefersToLaterParameter, nameSpan, owner.Name, parameter.Name);
                 return new BoundErrorExpression(syntax);
             case ParameterSymbol parameter:
-                return new BoundParameterExpression(syntax, parameter);
+                return SmartCast(syntax, new BoundParameterExpression(syntax, parameter), parameter, context);
             case PropertySymbol property:
                 _ = TypeOf(property, nameSpan);
                 return TryBindOwner(property, syntax, context, out var self)
@@ -1491,13 +1505,13 @@ internal sealed partial class Binder
         // be called; one whose type failed to bind has already been reported.
         switch (value)
         {
-            case VariableSymbol variable when variable.Type != TypeSymbol.Error:
-                _diagnostics.Report(DiagnosticDescriptors.Binder.NotCallable, nameSpan, name, "variable", variable.Type.Name);
+            case VariableSymbol variable when SmartCastType(variable, variable.Type, context) is var type && type != TypeSymbol.Error:
+                _diagnostics.Report(DiagnosticDescriptors.Binder.NotCallable, nameSpan, name, "variable", type.Name);
                 break;
             case VariableSymbol:
                 return BindCallOfFailed(syntax, context);
-            case ParameterSymbol parameter when parameter.Type != TypeSymbol.Error:
-                _diagnostics.Report(DiagnosticDescriptors.Binder.NotCallable, nameSpan, name, "parameter", parameter.Type.Name);
+            case ParameterSymbol parameter when SmartCastType(parameter, parameter.Type, context) is var type && type != TypeSymbol.Error:
+                _diagnostics.Report(DiagnosticDescriptors.Binder.NotCallable, nameSpan, name, "parameter", type.Name);
                 break;
             case PropertySymbol property when TypeOf(property, nameSpan) != TypeSymbol.Error:
                 _diagnostics.Report(DiagnosticDescriptors.Binder.NotCallable, nameSpan, name, property.KindName, property.Type.Name);
