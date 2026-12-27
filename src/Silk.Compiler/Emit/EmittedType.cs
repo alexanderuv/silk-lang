@@ -48,6 +48,17 @@ internal sealed class EmittedType(
     public ImmutableArray<EmittedProperty> Properties { get; } = properties;
 
     /// <summary>
+    /// What most members say about null, for those without an attribute of their own, or <see langword="null"/> if none of
+    /// them needs it.
+    /// </summary>
+    public byte? NullableContext => NullabilityAnnotation.FindMostCommon(
+    [
+        .. Fields.Select(static own => own.Annotation),
+        .. Properties.Select(static property => property.Annotation),
+        .. Methods.Select(static method => method.NullableContext).OfType<byte>().Select(static value => ImmutableArray.Create(value)),
+    ]);
+
+    /// <summary>
     /// The type it derives from, or <see langword="null"/> for none. It can be another type that the emitter
     /// defines, so it has a handle only once the layout is known.
     /// </summary>

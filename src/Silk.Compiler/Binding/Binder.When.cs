@@ -47,8 +47,7 @@ internal sealed partial class Binder
             subjectValue = BindExpression(syntax.Subject, context);
             subjectEnd = EndOf(syntax.Subject, context).Kind;
             context = After(syntax.Subject, context);
-            subjectVariable = new VariableSymbol("<subject>", CheckHasOwnType(subjectValue) ? subjectValue.Type : TypeSymbol.Error);
-            RecordPlatformValue(subjectVariable, subjectValue);
+            subjectVariable = new VariableSymbol("<subject>", CheckHasOwnType(subjectValue) ? subjectValue.Type : TypeSymbol.Error, hasPlatformType: IsPlatformValue(subjectValue));
             subject = new BoundVariableExpression(syntax.Subject, subjectVariable);
         }
 

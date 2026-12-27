@@ -22,10 +22,12 @@ internal static class MetadataTestHelper
         => ILReader.Instructions(ILReader.CompileToBytes(source), type, method, parameters);
 
     /// <summary>
-    /// Gets the names of the types of <paramref name="attributes"/>, separated by spaces.
+    /// Gets the names of the types of <paramref name="attributes"/>, separated by spaces, without those that say something about
+    /// null, which nearly every definition has.
     /// </summary>
     public static string AttributesOf(MetadataReader reader, CustomAttributeHandleCollection attributes)
         => string.Join(' ', attributes
             .Select(handle => reader.GetMemberReference((MemberReferenceHandle)reader.GetCustomAttribute(handle).Constructor).Parent)
-            .Select(type => reader.GetString(reader.GetTypeReference((TypeReferenceHandle)type).Name)));
+            .Select(type => reader.GetString(reader.GetTypeReference((TypeReferenceHandle)type).Name))
+            .Where(static name => name is not ("NullableAttribute" or "NullableContextAttribute")));
 }

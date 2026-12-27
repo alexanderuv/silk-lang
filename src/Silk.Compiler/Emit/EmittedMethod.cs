@@ -6,7 +6,7 @@ namespace Silk.Compiler.Emit;
 
 /// <summary>
 /// A method the emitter defines: a MethodDef row of its declaring <see cref="EmittedType"/>,
-/// which owns one Param row per parameter.
+/// which owns one Param row per parameter, after one for what it returns if it <see cref="HasReturnRow"/>.
 /// </summary>
 /// <remarks>
 /// Definitions are told apart by identity, so <see cref="MetadataLayout"/> gives each
@@ -33,6 +33,29 @@ internal sealed class EmittedMethod(
 
     /// <summary>The method's return type; <c>Unit</c> is <c>void</c>.</summary>
     public TypeSymbol ReturnType { get; } = returnType;
+
+    /// <summary>Whether the return type is a platform type (rule 7.16).</summary>
+    public bool ReturnsPlatformType { get; init; }
+
+    /// <summary>What the method says about null for what it returns (see <see cref="NullabilityAnnotation"/>).</summary>
+    public ImmutableArray<byte> ReturnAnnotation
+    {
+        get
+        {
+            if (field.IsDefault)
+                field = NullabilityAnnotation.Of(ReturnType, ReturnsPlatformType);
+            return field;
+        }
+    }
+
+    /// <summary>
+    /// What most types in the signature say about null, for those without a <c>[Nullable]</c> of their own, or
+    /// <see langword="null"/> if none of them needs it.
+    /// </summary>
+    public byte? NullableContext => NullabilityAnnotation.FindMostCommon([ReturnAnnotation, .. Parameters.Select(static parameter => parameter.Annotation)]);
+
+    /// <summary>Whether what the method returns needs a Param row of its own, because it has a <c>[Nullable]</c>.</summary>
+    public bool HasReturnRow => NullabilityAnnotation.IsNeeded(ReturnAnnotation, NullableContext);
 
     /// <summary>
     /// Whether this is an instance method of a struct that does not change it, a <c>readonly</c>

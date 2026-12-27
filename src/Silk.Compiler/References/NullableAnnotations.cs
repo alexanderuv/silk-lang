@@ -11,9 +11,14 @@ internal static class NullableAnnotations
 {
     private const string CodeAnalysis = "System.Diagnostics.CodeAnalysis";
 
-    // The values of an annotation for a type that is not null, and for one that may be (runtime semantics 10.4).
-    private const byte NotNull = 1;
-    private const byte Nullable = 2;
+    /// <summary>The annotation of a type about which nothing is said (runtime semantics 10.4).</summary>
+    public const byte Unannotated = 0;
+
+    /// <summary>The annotation of a type that is never null.</summary>
+    public const byte NotNull = 1;
+
+    /// <summary>The annotation of a type that may be null.</summary>
+    public const byte Nullable = 2;
 
     /// <summary>
     /// Annotates the type of the value that a field, a property or a return value gives. <c>[MaybeNull]</c> and <c>[NotNull]</c>
