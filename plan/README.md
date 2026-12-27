@@ -153,7 +153,7 @@ The parser and `grammar/silk.ebnf` disagreed in five places. Each is assigned to
   - Overloads that differ only in the `?` of a reference type are an error.
   - C# callers see every `?`, and that a type without one is never null, in functions, constructors, properties and generated members. So does a program that uses a Silk library: it calls, overrides and implements the members of the library with the types that they were declared with.
   - `?.`, `?[`, `??` and `!!` on a value that is never null, and a comparison of it with `null`, are a warning each, also after a smart cast. They keep their meaning: `name?.Length` is an `Int?`.
-  - Not yet supported: overriding a member of type `T?` of the program with one of type `T`.
+  - An override or implementation can return a `String` for a `String?`, and one member can implement an `F(): Any` and an `F(): String?`. Its parameters keep their `?`, and `Int` and `Int?` stay different types.
 - **Diagnostics:** report real `line:col` positions. Anything else is rejected with a "not yet supported" error instead of producing a broken assembly.
 - **Next:** the rest of V8 (null safety). Bitwise operators were deferred out of V1; ranges become values with the standard library (V14).
 
