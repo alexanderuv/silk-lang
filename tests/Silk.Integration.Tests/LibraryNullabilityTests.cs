@@ -13,6 +13,7 @@ public sealed class LibraryNullabilityTests
 {
     private const string Kennel = """
         public interface Finder { func Find(name: String?): String?; var Last: String?; func Sure(): String }
+        public abstract class Leaves : Finder
         public open class Dog(let Name: String, var Owner: String? = null) {
             public open func Call(to: String?, by: String = "by"): String? = to
             public open let Tag: String? = null
@@ -77,6 +78,7 @@ public sealed class LibraryNullabilityTests
             override var Last: String? = null
             override func Sure(): String = "own"
         }
+        class Leaf : Leaves() { override func Find(name: String?): String? = name; override var Last: String? = null; override func Sure(): String = "leaf" }
         class Inherits : Lost(), Finder
         func Show(finder: Finder) {
             Print("${finder.Find(null) ?? "none"} ${finder.Last ?? "none"} ${finder.Sure().Length}")
@@ -87,12 +89,15 @@ public sealed class LibraryNullabilityTests
             let dog: Dog = Pup()
             Print("${dog.Call(null)} ${dog.Tag} ${dog.Owner} ${dog.Parts()[0]} ${dog.Split().Length}")
             Show(Own())
+            Show(Leaf())
             Show(Inherits())
         }
         """,
         """
         by tag Ann Countess 3
         none none 3
+        last
+        none none 4
         last
         none none 4
         last
@@ -161,11 +166,12 @@ public sealed class LibraryNullabilityTests
     [Theory]
     [InlineData("class C : Full(), IGappedTextSlot", "SILK2225 2:19: 'C' cannot inherit both 'Full.Slot' and 'IGappedTextSlot.Slot' because no return type fits both")]
     [InlineData("class C : Gapped(), ITextSlot", "SILK2225 2:21: 'C' cannot inherit both 'Gapped.Slot' and 'ITextSlot.Slot' because no return type fits both")]
+    [InlineData("class C : Gapped(), ILenientTextSlot", "SILK2225 2:21: 'C' cannot inherit both 'Gapped.Slot' and 'ILenientTextSlot.Slot' because no return type fits both")]
     [InlineData("class C : Full(), GappedSlots", "SILK2198 2:7: 'C' does not implement 'GappedSlots.Slot: String?'")]
     [InlineData("class C : Gapped(), Slots", "SILK2198 2:7: 'C' does not implement 'Slots.Slot: String'")]
     [InlineData("class C : FullSlot(), GappedSlots", "SILK2198 2:7: 'C' does not implement 'GappedSlots.Slot: String?'")]
     [InlineData("class C : GappedSlot(), Slots", "SILK2198 2:7: 'C' does not implement 'Slots.Slot: String'")]
-    [InlineData("class C : Full(), ITextSlot, Slots; class D : Gapped(), IGappedTextSlot, GappedSlots; class E : FullSlot(), Slots; class F : GappedSlot(), GappedSlots")]
+    [InlineData("class C : Full(), ITextSlot, Slots; class D : Gapped(), IGappedTextSlot, GappedSlots; class E : FullSlot(), Slots; class F : GappedSlot(), GappedSlots; class G : Below(), ILenientTextSlot")]
     public void PropertyWithASetter_NeedsTheNullsOfTheInterface(string program, params string[] expected)
     {
         const string Import = "import System\n";
@@ -174,6 +180,7 @@ public sealed class LibraryNullabilityTests
             Import + """
             public open class Full { public open var Slot: String = "a" }
             public open class Gapped { public open var Slot: String? = null }
+            public open class Below : FullSlot() { override var Slot: String = "b" }
             public interface Slots { var Slot: String }
             public interface GappedSlots { var Slot: String? }
             func Main() { }
@@ -221,7 +228,10 @@ public sealed class LibraryNullabilityTests
             "SILK2198 2:7: 'C' does not implement 'Strict.Track: String'");
     }
 
-    /// <summary>The class can implement the member itself, and a library member that is never null implements it.</summary>
+    /// <summary>
+    /// The class can implement the member itself, and a library member that is never null implements it. No property of Silk can say
+    /// <c>[AllowNull]</c>, so one without it implements one of C# that has it.
+    /// </summary>
     [Fact]
     public async Task LibraryMemberThatIsNeverNull_ImplementsOneThatIsNot()
     {
@@ -231,6 +241,7 @@ public sealed class LibraryNullabilityTests
             import System
             {{Players}}
             public open class Explicit : IQuietRadio { override func IQuietRadio.Play(): String = "explicit"; override let IQuietRadio.Track: String? = null }
+            public open class Full { public open var Slot: String = "a" }
             public open class Sure : IQuietRadio { override func Play(): String = "sure"; override let Track: String? = null }
             func Main() { }
             """,
@@ -242,13 +253,16 @@ public sealed class LibraryNullabilityTests
             class Own : Hidden(), Strict { override func Strict.Play(): String = "own" }
             class A : Explicit(), StrictRadio
             class B : Sure(), StrictRadio
+            class D : Full(), ILenientTextSlot
             func Main() {
                 let own: Strict = Own()
                 let a: StrictRadio = A()
                 let b: StrictRadio = B()
-                Print("${own.Play()} ${a.Play()} ${b.Play()} ${a.Play().Length}")
+                let d: ILenientTextSlot = D()
+                d.Slot = "z"
+                Print("${own.Play()} ${a.Play()} ${b.Play()} ${a.Play().Length} ${d.Slot}")
             }
-            """, "own explicit sure 8\n", library.Options);
+            """, "own explicit sure 8 z\n", library.Options);
     }
 
     /// <summary>

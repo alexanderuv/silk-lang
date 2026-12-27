@@ -285,8 +285,10 @@ internal sealed class MetadataMethod : MetadataFunction
                 continue;
 
             var actual = AnnotatedParameters[i].WithNullsOf(typeArguments);
+            // No property of Silk can say [AllowNull], so what only that attribute allows in the interface does not count for one.
+            var isCompared = !DeclaringType.Assembly.IsSilk || expected.Declared == ValueNullability.Nullable;
             if (actual.DiffersInElements(expected)
-                || (isAssigned ? actual.TakesFewerNulls(expected) && IsNeverNull(actual) : actual.DiffersAsVariable(expected, isRef: kind == ReferenceKind.Ref)))
+                || (isAssigned ? isCompared && actual.TakesFewerNulls(expected) && IsNeverNull(actual) : actual.DiffersAsVariable(expected, isRef: kind == ReferenceKind.Ref)))
             {
                 return true;
             }
