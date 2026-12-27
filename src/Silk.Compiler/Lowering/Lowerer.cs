@@ -61,6 +61,9 @@ internal sealed class Lowerer : BoundTreeRewriter
     // Those of the program, also in rejected code
     private readonly IReadOnlyDictionary<SyntaxNode, BoundExpression> _conditionals;
 
+    // The locals that replace those of a safe call or '??' whose value comes from an object, which only the lowered receiver shows.
+    private readonly Dictionary<VariableSymbol, VariableSymbol> _valuesOfObjects = [];
+
     private Lowerer(BoundProgram program)
     {
         _core = program.Core;
@@ -399,9 +402,9 @@ internal sealed class Lowerer : BoundTreeRewriter
         var operands = ImmutableArray.CreateBuilder<BoundExpression>(parts.Count);
         foreach (var part in parts)
         {
-            // An empty block is only its value, which is then spliced or dropped like any part.
+            // An empty block is only its value, which is then spliced or dropped like any part. One around a smart-cast value makes it a copy.
             var value = part;
-            while (value is BoundBlockExpression { Statements: [], Value: { } inner })
+            while (value is BoundBlockExpression { Statements: [], Value: { } inner } && (value.Syntax is not AsExpression || SmartCastObjects.Find(inner, TypeSymbol.Any) is null))
                 value = inner;
 
             switch (value)
@@ -522,14 +525,15 @@ internal sealed class Lowerer : BoundTreeRewriter
     {
         var (syntax, type) = (node.Syntax, node.Type);
         var receiver = RewriteExpression(node.Receiver);
+        var present = WithObject(node.Present, receiver);
         var access = RewriteExpression(node.Access);
         if (!type.HasValue)
-            return IfPresent(syntax, receiver, node.Present, access, otherwise: null);
+            return IfPresent(syntax, receiver, present, access, otherwise: null);
 
         return IfPresent(
             syntax,
             receiver,
-            node.Present,
+            present,
             access.Type == type ? access : new BoundConversionExpression(access, type, syntax),
             new BoundTypedConstantExpression(syntax, value: null, type));
     }
@@ -538,7 +542,31 @@ internal sealed class Lowerer : BoundTreeRewriter
     /// Lowers <c>a ?? b</c> to <c>a</c> tested for null, with its value or <c>b</c> as the value (see <see cref="IfPresent"/>).
     /// </summary>
     protected internal override BoundNode VisitNullCoalescingExpression(BoundNullCoalescingExpression node)
-        => IfPresent(node.Syntax, RewriteExpression(node.Left), node.Present, RewriteExpression(node.Value), RewriteExpression(node.Right));
+    {
+        var left = RewriteExpression(node.Left);
+        var present = WithObject(node.Present, left);
+        return IfPresent(node.Syntax, left, present, RewriteExpression(node.Value), RewriteExpression(node.Right));
+    }
+
+    /// <summary>
+    /// Returns <paramref name="present"/>, the local for the value of <paramref name="receiver"/>, which is lowered, or if that is taken
+    /// out of an object, a local with its <see cref="VariableSymbol.Object"/> that replaces it in the code lowered from here on.
+    /// </summary>
+    private VariableSymbol WithObject(VariableSymbol present, BoundExpression receiver)
+    {
+        if (!present.Type.IsValueType || ObjectOf(receiver) is not { } @object)
+            return present;
+
+        var replacement = new VariableSymbol(present.Name, present.Type, present.IsMutable) { IsCopyOfNullable = present.IsCopyOfNullable, Object = @object };
+        _valuesOfObjects[present] = replacement;
+        return replacement;
+    }
+
+    /// <summary>
+    /// Reads the local that replaces the one of a safe call or <c>??</c>, if there is one (see <see cref="WithObject"/>).
+    /// </summary>
+    protected internal override BoundNode VisitVariableExpression(BoundVariableExpression node)
+        => _valuesOfObjects.TryGetValue(node.Variable, out var replacement) ? new BoundVariableExpression(node.Syntax, replacement) : node;
 
     /// <summary>
     /// Stores the operand of <c>a!!</c> in a local if it is of a nullable value type, whose address is needed, and is not in a
@@ -569,9 +597,16 @@ internal sealed class Lowerer : BoundTreeRewriter
             return node;
 
         var syntax = node.Syntax!;
-        var value = new VariableSymbol("<value>", operand.Type);
+        var value = new VariableSymbol("<value>", operand.Type) { Object = ObjectOf(operand) };
         return new BoundBlockExpression(syntax, [new BoundVariableDeclaration(syntax, value, operand)], create(syntax, new BoundVariableExpression(syntax, value)));
     }
+
+    /// <summary>
+    /// Creates the <see cref="VariableSymbol.Object"/> of a local that holds <paramref name="value"/>, or returns
+    /// <see langword="null"/> if that is not a smart-cast value taken out of an object.
+    /// </summary>
+    private static VariableSymbol? ObjectOf(BoundExpression value)
+        => SmartCastObjects.Find(value, TypeSymbol.Any) is null ? null : new VariableSymbol("<object>", TypeSymbol.Any);
 
     /// <summary>
     /// Makes a choice by whether <paramref name="receiver"/>, which is evaluated once, is null. Of a reference type, it is
@@ -589,7 +624,7 @@ internal sealed class Lowerer : BoundTreeRewriter
         if (!present.Type.IsValueType)
             return Choose(present, receiver.Type is NullableTypeSymbol ? new BoundConversionExpression(receiver, present.Type, syntax) : receiver, then);
 
-        var value = new VariableSymbol("<value>", receiver.Type);
+        var value = new VariableSymbol("<value>", receiver.Type) { Object = present.Object };
         var read = new BoundCastExpression(syntax, new BoundVariableExpression(syntax, value), present.Type);
         return Choose(value, receiver, new BoundBlockExpression(syntax, [new BoundVariableDeclaration(syntax, present, read)], then));
 

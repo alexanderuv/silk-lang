@@ -7,7 +7,7 @@ namespace Silk.Compiler.Lowering;
 /// what flow analysis and the emitter take. Only a program without errors is emitted.
 /// </summary>
 /// <remarks>
-/// Only <see cref="Lowerer.Lower"/>, <see cref="FirstAssignmentRewriter.Rewrite"/> and <see cref="BranchHoister.Rewrite"/>
+/// Only <see cref="Lowerer.Lower"/>, <see cref="FirstAssignmentRewriter.Rewrite"/> and the passes that use <see cref="RewriteWith"/>
 /// build one outside tests. The type does not check its nodes: a node of a kind the lowerer
 /// rewrites fails when a <see cref="LoweredTreeVisitor"/> visits it.
 /// </remarks>
@@ -49,4 +49,31 @@ internal sealed class LoweredProgram(
     /// Gets the namespace the program is emitted in, or an empty string for the root one.
     /// </summary>
     public string Namespace { get; } = @namespace;
+
+    /// <summary>
+    /// Returns the program with every body, initializer and parameter default rewritten by <paramref name="rewriter"/>.
+    /// </summary>
+    public LoweredProgram RewriteWith(BoundTreeRewriter rewriter)
+    {
+        var functions = new List<BoundFunction>(Functions.Count);
+        BoundFunction? main = null;
+        foreach (var function in Functions)
+        {
+            var rewritten = new BoundFunction(
+                function.Symbol, function.Parameters, function.Body is { } body ? rewriter.RewriteBlock(body) : null, RewriteDefaults(function), function.DefaultConstants);
+            functions.Add(rewritten);
+            if (function == MainFunction)
+                main = rewritten;
+        }
+
+        return new LoweredProgram(
+            [.. Types.Select(type => type.Rewrite(rewriter.RewriteBlock, RewriteDefaults))],
+            Properties with { Initializers = rewriter.RewriteBlock(Properties.Initializers) },
+            functions,
+            main,
+            Namespace);
+
+        IReadOnlyList<BoundExpression?> RewriteDefaults(BoundCallable callable)
+            => [.. callable.Defaults.Select(value => value is null ? null : rewriter.RewriteExpression(value))];
+    }
 }

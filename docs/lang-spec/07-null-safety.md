@@ -265,6 +265,7 @@ class Example {
 > - A method that does not take the arguments gives way to one of the next type that does. An overload that takes the value as one of its types is chosen in the same order ([rule 4.17.2](04-declarations.md#overload-resolution)).
 > - `==` and `===` also take what they would take for another of the types, but not for one that the inferred type derives from: a value declared as an `Animal` that is known to be a `Dog` cannot be compared with a `Cat`.
 > - A test proves nothing more for a struct in a variable of its own type, which would have to be boxed.
+> - A test never changes which object a value is. With `c: Counted` and a struct `Counter`, after `c is Counter` a conversion of `c` to `Counted`, another interface or `Any` gives the object that `c` holds, also in a branch of a conditional or an operand of `??`, and that object gives the text form of `c`. Used as the struct, `c` is a copy: when a member of `Counter` is used, in `let k = c`, and in `c as Counter`.
 
 > **Rule 7.13:** Smart casts do NOT apply to `var` variables and properties, even when they are never reassigned.
 

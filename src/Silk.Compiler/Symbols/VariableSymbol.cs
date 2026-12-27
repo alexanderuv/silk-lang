@@ -54,4 +54,10 @@ internal sealed class VariableSymbol(
     /// Gets whether this is a local that holds the value of a nullable one for a safe call or <c>??</c>, so that a change of it would be lost.
     /// </summary>
     public bool IsCopyOfNullable { get; init; }
+
+    /// <summary>
+    /// Gets the local for the object that the value of this one, which the lowerer adds, was taken out of, or
+    /// <see langword="null"/> if it comes from none. <see cref="Lowering.SmartCastObjects"/> declares that local if it is needed.
+    /// </summary>
+    public VariableSymbol? Object { get; init; }
 }

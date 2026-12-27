@@ -35,7 +35,7 @@ z = Compute()              // Must initialize before use
 
 > **Rule 6.4:** For classes, including .NET classes, `let` only prevents reassignment. Any method can be called, and any property with a setter assigned, through a `let` binding, because the binding holds a reference and other references can change the same object.
 
-> **Rule 6.4.1:** Rule 6.4 also applies to a value of an interface type or of type `Any`. Converting a struct to such a type copies it into a new object. Variables assigned from that value refer to the same object, and later changes to the original struct do not affect it. Casting back to the struct copies it out again.
+> **Rule 6.4.1:** Rule 6.4 also applies to a value of an interface type or of type `Any`. Converting a struct to such a type copies it into a new object. Variables assigned from that value refer to the same object, and later changes to the original struct do not affect it. Casting back to the struct copies it out again. A test does not: after `c is Counter`, converting `c` to an interface or `Any` still gives the same object ([rule 7.12.2](07-null-safety.md#smart-cast-rules)).
 
 ### Var Declarations (Mutable Binding)
 
