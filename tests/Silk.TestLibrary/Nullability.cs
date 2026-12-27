@@ -335,6 +335,51 @@ public class Legacy
 #nullable disable
     }
 }
+
+/// <summary>A class with static members, and some for subclasses, that say nothing about null.</summary>
+public class LegacyDefaults
+{
+    /// <summary>A static property.</summary>
+    public static string Current { get; set; }
+
+    /// <summary>A static field.</summary>
+    public static string Origin;
+
+    /// <summary>A static property for subclasses.</summary>
+    protected static string Secret { get; set; }
+
+    /// <summary>A property for subclasses.</summary>
+    protected string Hidden { get; set; }
+
+    /// <summary>An indexer for subclasses.</summary>
+    protected string this[int index] => null;
+
+    /// <summary>A property of which a subclass overrides only the setter.</summary>
+    public virtual string Shown { get; set; }
+
+    /// <summary>A method with a name like that of a getter.</summary>
+    public static string get_Method() => null;
+}
+
+/// <summary>Inherits the static members, and overrides only a setter.</summary>
+public class LegacySettings : LegacyDefaults
+{
+    /// <inheritdoc/>
+    public override string Shown { set => base.Shown = value; }
+}
+
+/// <summary>A generic class that inherits the static members.</summary>
+public class LegacyDefaultsOf<T> : LegacyDefaults;
+
+/// <summary>Inherits the static members through a generic class.</summary>
+public class LegacyNumbers : LegacyDefaultsOf<int>;
+
+/// <summary>An interface with a static property.</summary>
+public interface ILegacyDefaults
+{
+    /// <summary>A static property.</summary>
+    static string Common { get; set; }
+}
 #nullable restore
 
 /// <summary>An interface whose members may be null.</summary>
