@@ -449,12 +449,12 @@ internal sealed partial class Binder
 
     /// <summary>
     /// Gets whether <paramref name="dotNet"/>, a class of another language that <paramref name="type"/> extends, implements
-    /// <paramref name="member"/>, one of a .NET interface, with one that may be null although <paramref name="member"/> never is, and an
+    /// <paramref name="member"/>, one of its own interface, with one that may be null although <paramref name="member"/> never is, and an
     /// interface of Silk overrides that, so that the type must implement it (rule 4.10.3). A method that takes no null is left to the
     /// default instead, and an override of Silk that may be null is reported itself.
     /// </summary>
     private bool MayBeNullBesideExplicitOverride(DeclaredTypeSymbol type, MetadataTypeSymbol dotNet, ValueSymbol member)
-        => member is MetadataMethod or MetadataProperty
+        => IsOfOtherLanguage(member)
             && SlotsOf(member).OfType<MetadataMethod>().Any(slot => dotNet.Implements(slot)
                 && FindOverridingInSilk(type, slot) is { } overriding
                 && DiffersInNull(type, slot, overriding, slot.IsNeverNull)

@@ -212,6 +212,15 @@ public class RelayingTagger : ITagger
     string ITagger.Tag(string? text) => Tag(text!);
 }
 
+/// <summary>Implements the interface explicitly with the method of the base class, which this class overrides.</summary>
+public class BaseTagger : Tagger, ITagger
+{
+    /// <inheritdoc/>
+    public override string Tag(string text) => $"base {text}";
+
+    string ITagger.Tag(string? text) => base.Tag(text!);
+}
+
 /// <summary>Hides a member that implements the interface.</summary>
 public class RenewedFiler : Filer
 {

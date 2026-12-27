@@ -106,6 +106,26 @@ public class BoastingDonor : IDonor
     string IDonor.Gift => Gift!;
 }
 
+/// <summary>Implements the interface with members of a generic class that may be null here.</summary>
+public class GenericDonor : Gifts<string?>, IDonor;
+
+/// <summary>Has members of any type.</summary>
+public class Gifts<T>
+{
+    /// <inheritdoc cref="IDonor.Give"/>
+    public virtual T Give() => default!;
+
+    /// <inheritdoc cref="IDonor.Gift"/>
+    public virtual T Gift => default!;
+}
+
+/// <summary>Takes no null where the interface does, and may return null where that never does.</summary>
+public class LooseTagger : ITagger
+{
+    /// <summary>Tags a text.</summary>
+    public virtual string? Tag(string text) => text.Length > 1 ? text : null;
+}
+
 /// <summary>Implements the interface with a property that may be null.</summary>
 public class Store : IStore
 {

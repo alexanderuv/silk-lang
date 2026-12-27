@@ -852,7 +852,8 @@ internal sealed partial class Binder
                 && SlotsOf(member).OfType<MetadataMethod>().FirstOrDefault(slot => slot.IsNeverNull
                     && dotNet.Implements(slot)
                     && FindOverridingInSilk(type, slot) is { } overriding
-                    && dotNet.FindDifferingInNull(slot, overriding, isNeverNull: true) is { MayReturnNull: true }) is { } implemented
+                    && dotNet.FindDifferingInNull(slot, overriding, isNeverNull: true) is { } differing
+                    && dotNet.MayReturnNullUnlike(differing, slot)) is { } implemented
                 && AdviceToImplementExplicitly(type, member, "the member", ParametersOrTypeOf(member)) is { } way)
             {
                 var classNames = new TypeNames([dotNet, implemented.DeclaringType]);

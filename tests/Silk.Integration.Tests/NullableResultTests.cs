@@ -52,9 +52,46 @@ public sealed class NullableResultTests
     }
 
     /// <summary>
+    /// Only the explicit form can name a member that a generic base class implements.
+    /// </summary>
+    [Fact]
+    public void MemberOfAGenericBaseClassThatMayBeNull_MustBeImplementedAgain() => AssertBoth("", "class A : GenericDonor(), GivesX", diagnostics =>
+    {
+        var diagnostic = Assert.Single(diagnostics);
+        Assert.Equal("'A' does not implement 'IDonor.Give(): String' and 'IDonor.Gift: String'", diagnostic.Message);
+        Assert.Equal(
+            [
+                "'GenericDonor' implements 'IDonor.Give' with a method that may return null; implement the member explicitly, as 'override func IDonor.Give()'",
+                "'GenericDonor' implements 'IDonor.Gift' with a property that may be null; implement the member explicitly, as 'override let IDonor.Gift: String'",
+            ],
+            diagnostic.Notes.Select(static note => note.Message));
+    });
+
+    /// <summary>
+    /// A method that also takes no null does not implement the member already because of its parameter, so an explicit default runs.
+    /// </summary>
+    [Fact]
+    public Task MethodThatTakesNoNullAndMayReturnNull_IsLeftToAnExplicitDefault() => AssertRunsWithLibraryAsync(
+        "public interface TagsX : ITagger { override func ITagger.Tag(text: String?): String = \"TagsX ${text ?? \"null\"}\" }",
+        """
+        class A : LooseTagger(), TagsX
+        func Main() {
+            Print((A() as ITagger).Tag(null))
+            Print((A() as ITagger).Tag("a"))
+        }
+        """,
+        """
+        TagsX null
+        TagsX a
+
+        """,
+        WithLibrary);
+
+    /// <summary>
     /// What the notes say compiles, and no null is left.
     /// </summary>
     [Theory]
+    [InlineData("GenericDonor")]
     [InlineData("Donor")]
     [InlineData("Stranger")]
     [InlineData("RenewedDonor")]
