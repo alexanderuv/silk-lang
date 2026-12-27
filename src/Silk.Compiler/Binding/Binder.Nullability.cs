@@ -316,40 +316,40 @@ internal sealed partial class Binder
     }
 
     /// <summary>
-    /// Finds the method or accessor of <paramref name="type"/>, or of a class of Silk that it extends, that overrides
-    /// <paramref name="inherited"/>, one of the .NET base class, and <see cref="IsUnlike">says something else about null</see> than
-    /// <paramref name="implemented"/>, one of an interface. Neither implements that then (rule 4.9.1), although
-    /// <paramref name="inherited"/> alone would if both are from another language (rule 4.10.3).
+    /// Finds the method that <see cref="FindRunningFor"/> does for <paramref name="inherited"/>, if it takes null in other parameters
+    /// than <paramref name="member"/>, a method or accessor of an interface, so that neither implements that (rule 4.9.1). Where both
+    /// are from another language, <paramref name="inherited"/> implements it all the same (rule 4.10.3). But if a member of Silk
+    /// overrides one of the two, null must not reach a method that takes none.
     /// </summary>
-    private static FunctionSymbol? FindOverrideUnlike(DeclaredTypeSymbol type, MetadataMethod inherited, MetadataMethod implemented)
+    /// <returns>The method, or <see langword="null"/> if it fits.</returns>
+    private FunctionSymbol? FindUnlikeFor(DeclaredTypeSymbol type, MetadataMethod inherited, FunctionSymbol member)
     {
-        if (type is not ClassSymbol { DotNetBaseClass: { } baseClass } derived)
-            return null;
-
-        FunctionSymbol? closest = null;
-        for (var current = derived; current is not null && closest is null; current = BaseClassOf(current))
-            closest = FunctionsNamed(current, inherited.Name).FirstOrDefault(own => Overrides(derived, own, inherited));
-        closest ??= baseClass.FindClosestOverride(inherited);
-        return !IsOfOtherLanguage(closest) && IsUnlike(closest, implemented) ? closest : null;
+        var running = FindRunningFor(type, inherited, member);
+        var fits = !IsOfOtherLanguage(member) || member is not MetadataMethod slot ? TakesSameNulls(running, member)
+            : !RefusesNull(running, slot) || IsOfOtherLanguage(running) && !IsOverriddenInSilk(type, slot);
+        return fits ? null : running;
     }
 
     /// <summary>
     /// Gets whether <paramref name="own"/> takes no null where <paramref name="implemented"/>, a method or accessor of an interface
-    /// with as many parameters, does, or may return null where that never does.
+    /// with as many parameters, does.
     /// </summary>
-    private static bool IsUnlike(FunctionSymbol own, MetadataMethod implemented)
+    private static bool RefusesNull(FunctionSymbol own, MetadataMethod implemented)
     {
-        if (!IsTypeKnown(own is AccessorSymbol accessor ? accessor.Property : own))
-            return false;
-
         // No property of Silk can say that only its setter takes null, as [AllowNull] does.
         var isSetter = IsAccessor(implemented) && implemented.Parameters.Count > 0;
-        return (!isSetter || implemented.DeclaringType.FindPropertyWith(implemented) is { Type: NullableTypeSymbol }) && TakesMoreNulls(implemented, own)
-            || own.ReturnType is NullableTypeSymbol { IsValueType: false } && implemented.IsNeverNull;
+        return (!isSetter || implemented.DeclaringType.FindPropertyWith(implemented) is { Type: NullableTypeSymbol }) && TakesMoreNulls(implemented, own);
     }
 
     /// <summary>
-    /// Gets what a message says about <paramref name="own"/>, which <see cref="IsUnlike"/> <paramref name="implemented"/>.
+    /// Gets whether <paramref name="own"/> may return null where <paramref name="implemented"/>, a method or accessor of an interface,
+    /// never does.
+    /// </summary>
+    private static bool MayReturnNullUnlike(FunctionSymbol own, MetadataMethod implemented)
+        => own.ReturnType is NullableTypeSymbol { IsValueType: false } && implemented.IsNeverNull;
+
+    /// <summary>
+    /// Gets what a message says about <paramref name="own"/>, which says something else about null than <paramref name="implemented"/>.
     /// </summary>
     private static string DescribeUnlike(FunctionSymbol own, MetadataMethod implemented, TypeNames names)
     {
@@ -363,8 +363,8 @@ internal sealed partial class Binder
 
     /// <summary>
     /// Reports each member of <paramref name="type"/> that is the first of Silk to override one with which a class of another
-    /// language implements a member of its own interface, and that <see cref="IsUnlike"/> that member: null would come through the
-    /// interface (rule 4.10.3). An explicit implementation prevents that. So does an override of the member in an interface of Silk
+    /// language implements a member of its own interface, and that takes no null where that member does, or may return null where it
+    /// never does: null would come through the interface (rule 4.10.3). An explicit implementation prevents that. So does an override of the member in an interface of Silk
     /// that the type has, which is either its default or missing.
     /// </summary>
     private void CheckOverridesUnlikeInterfaces(DeclaredTypeSymbol type)
@@ -375,36 +375,42 @@ internal sealed partial class Binder
         HashSet<ValueSymbol> reported = [];
         foreach (var own in type.Methods.Concat<ValueSymbol>(type.Properties).Where(static own => own is MethodSymbol { IsVirtual: true } or PropertySymbol { Overridden: not null }).SelectMany(WithTypeInferred))
         {
-            var overridden = own.Overridden;
-            while (overridden is not (null or MetadataMethod))
-                overridden = overridden.Overridden;
-            foreach (var slot in settling.Supertypes.Types.Where(static supertype => supertype.IsInterface).SelectMany(SlotsOf))
+            // No program could override the method if it cannot name the interface, and the other language broke its own promise.
+            foreach (var slot in settling.Supertypes.Types.Where(supertype => supertype.IsInterface && type.CanUse(supertype)).SelectMany(SlotsOf))
             {
+                var implements = own.Overridden is MetadataMethod overridden && IsOfOtherLanguage(overridden) && settling.Runs(overridden, slot);
                 if (slot.Parameters.Count == own.Parameters.Count
-                    && IsUnlike(own, slot)
-                    && (IsRunFor(overridden, slot) ? own.Overridden == overridden && !IsOverriddenInSilk(type, slot) : IsMatchedAgain(own, slot))
+                    && (RefusesNull(own, slot) || MayReturnNullUnlike(own, slot))
+                    && (implements ? !IsOverriddenInSilk(type, slot) : IsMatchedAgain(@class, slot) && BaseClassOf(@class) is var extended && !IsMatchedAgain(extended, slot))
                     && FindNamedMember(slot.DeclaringType, slot) is { } member
                     && !MayMeanFailedMember(type, member.Name)
                     && !IsImplementedExplicitly(slot)
+                    && AdviceToImplementExplicitly(type, member, "the member", ParametersOrTypeOf(member)) is { } advice
                     && reported.Add(member))
                 {
                     var names = new TypeNames([type, settling, slot.DeclaringType, .. TypesIn(own), .. TypesIn(slot)]);
-                    var advice = DeclarationObstacleOf(member) is null && AdviceToImplementExplicitly(type, member, "the member", ParametersOrTypeOf(member)) is { } way ? $"; {way}" : "";
-                    var implementing = IsRunFor(overridden, slot) ? $"'{names.Of(settling)}' implements '{names.Of(slot.DeclaringType)}' with '{member.Name}', but " : "";
+                    var implementing = implements ? $"'{names.Of(settling)}' implements '{names.Of(slot.DeclaringType)}' with '{member.Name}', but " : "";
                     var span = DeclaredAtOf(own is AccessorSymbol { Property: var property } ? property : own)!.Value;
-                    ReportNotImplemented(type, [member], span, [new DiagnosticNote(span, $"{implementing}{DescribeUnlike(own, slot, names)}{advice}")], toList: null, implementing: []);
+                    ReportNotImplemented(type, [member], span, [new DiagnosticNote(span, $"{implementing}{DescribeUnlike(own, slot, names)}; {advice}")], toList: null, implementing: []);
                 }
             }
         }
 
-        bool IsRunFor(FunctionSymbol? overridden, MetadataMethod slot) => overridden is MetadataMethod dotNet && baseClass.Runs(dotNet, slot);
-
         // .NET takes the method of a class that lists the interface again, also if a base class implements the member explicitly.
-        bool IsMatchedAgain(FunctionSymbol own, MetadataMethod slot)
-            => settling.Implements(slot)
-                && type.ReimplementedInterfaces.Contains(slot.DeclaringType)
-                && own.Name == slot.Name
-                && HasRuntimeSignatureOf(own, slot);
+        bool IsMatchedAgain(ClassSymbol? current, MetadataMethod slot)
+        {
+            for (; current is not null; current = BaseClassOf(current))
+            {
+                if (settling.Implements(slot)
+                    && current.ReimplementedInterfaces.Contains(slot.DeclaringType)
+                    && FunctionsNamed(current, slot.Name).Any(own => own.IsVirtual && HasRuntimeSignatureOf(own, slot)))
+                {
+                    return true;
+                }
+            }
+
+            return false;
+        }
 
         static IEnumerable<FunctionSymbol> WithTypeInferred(ValueSymbol own)
         {
@@ -431,19 +437,13 @@ internal sealed partial class Binder
         => member is FunctionSymbol method ? ParametersWithNames(method, new TypeNames(TypesIn(method))) : $": {new TypeNames([TypeOf(member)]).Of(TypeOf(member))}";
 
     /// <summary>
-    /// Gets whether <paramref name="inherited"/>, a method of the .NET base class of <paramref name="type"/>, takes no null where
-    /// <paramref name="slot"/>, one of an interface, does, and an interface of Silk that the type has overrides that. The member to
-    /// implement is one of Silk then.
-    /// </summary>
-    private static bool IsOverriddenUnlike(DeclaredTypeSymbol type, MetadataMethod inherited, MetadataMethod slot)
-        => TakesMoreNulls(slot, inherited) && IsOverriddenInSilk(type, slot);
-
-    /// <summary>
     /// Gets whether an interface of Silk that <paramref name="type"/> has overrides <paramref name="slot"/>, a method or accessor of a
     /// .NET one. What implements that is a member of Silk then.
     /// </summary>
     private static bool IsOverriddenInSilk(DeclaredTypeSymbol type, MetadataMethod slot)
-        => type.AllInterfaces.SelectMany(PublicMembersOf).SelectMany(MethodsOf).Any(own => !IsOfOtherLanguage(own) && own.CalledThrough.Contains(slot));
+        => type.AllInterfaces.Any(@interface => @interface is InterfaceSymbol declared
+            ? declared.Methods.Concat<ValueSymbol>(declared.Properties).Concat(declared.ExplicitMembers).SelectMany(MethodsOf).Any(own => own.CalledThrough.Contains(slot) || own.ExplicitlyImplemented.Contains(slot))
+            : @interface is MetadataTypeSymbol { Assembly.IsSilk: true } dotNet && dotNet.ExplicitImplementations.Any(own => own.Overridden == slot));
 
     /// <summary>
     /// Finds the defaults that <paramref name="type"/> has beside a method of a class that .NET would take for an implementation of
@@ -496,6 +496,6 @@ internal sealed partial class Binder
 
         FunctionSymbol? FindMethodLike(FunctionSymbol slot)
             => !IsAccessor(slot) && FunctionsLike(type, slot).FirstOrDefault(static own => own.IsVirtual) is { } own && !IsAccessor(own)
-                && (DifferOnlyInNull(own, slot, type) || own is MetadataMethod inherited && slot is MetadataMethod called && IsOverriddenUnlike(type, inherited, called)) ? own : null;
+                && (DifferOnlyInNull(own, slot, type) || own is MetadataMethod inherited && FindUnlikeFor(type, inherited, slot) is not null) ? own : null;
     }
 }

@@ -832,13 +832,13 @@ internal sealed partial class Binder
             foreach (var slot in member.ContainingType is { IsInterface: true } ? SlotsOf(member).OfType<MetadataMethod>() : [])
             {
                 if ((type as ClassSymbol)?.DotNetBaseClass?.FindMatchFor(slot) is not { } match
-                    || (FindOverrideUnlike(type, match, slot) ?? (IsUnlike(match, slot) ? match : null)) is not { } unlike
+                    || FindRunningFor(type, match, slot) is var running && !RefusesNull(running, slot) && !MayReturnNullUnlike(running, slot)
                     || AdviceToImplementExplicitly(type, member, "the member", ParametersOrTypeOf(member)) is not { } advice)
                 {
                     continue;
                 }
 
-                return new DiagnosticNote(unlike.DeclaredAt ?? type.Declaration.Name.Span, $"{DescribeUnlike(unlike, slot, new TypeNames([.. TypesIn(unlike), .. TypesIn(slot)]))}; {advice}");
+                return new DiagnosticNote(running.DeclaredAt ?? type.Declaration.Name.Span, $"{DescribeUnlike(running, slot, new TypeNames([.. TypesIn(running), .. TypesIn(slot)]))}; {advice}");
             }
 
             return null;

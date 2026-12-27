@@ -190,6 +190,33 @@ public class RenamedFiler : CarefulFiler, IFiler
     public virtual string FileAny(string? name, int number) => $"any {name ?? "null"}";
 }
 
+/// <summary>Overrides a member beside the explicit implementation.</summary>
+public class StricterFiler : CarefulFiler
+{
+    /// <inheritdoc/>
+    public override string File(string name, int number) => $"stricter {name ?? "null"}";
+}
+
+/// <summary>Implements the interface with a method that only calls another one, and passes it the null.</summary>
+public class RelayingFiler : CarefulFiler, IFiler
+{
+    string IFiler.File(string? name, int number) => File(name!, number);
+}
+
+/// <summary>Hides a member that implements the interface.</summary>
+public class RenewedFiler : Filer
+{
+    /// <summary>Files under a name.</summary>
+    public new virtual string File(string name, int number) => $"renewed {name ?? "null"}";
+}
+
+/// <summary>Has a default for a member like that of the class.</summary>
+public interface IDefaultFiler
+{
+    /// <summary>Files under a name or none.</summary>
+    string File(string? name, int number) => $"default {name ?? "null"}";
+}
+
 /// <summary>Has nothing but explicit implementations.</summary>
 public class HiddenFiler : IFiler
 {

@@ -818,7 +818,7 @@ internal sealed class MetadataTypeSymbol : NamedTypeSymbol
             if (declaring.ExplicitImplementations.Any(own => own.Overridden == method))
                 return declaring.FindBodyOf(method) is { } body ? FindDiffering(body) : null;
             if ((isListed || lists) && declaring.Methods.FirstOrDefault(own => own is { IsVirtual: true, IsLeftOut: false } && own.HasSignatureOf(method, LookupLevels.TypeArgumentsOf(declaring))) is { } match)
-                return FindClosestOverride(match) is var closest && PublicDiffers(closest) ? closest : null;
+                return FindClosest(match) is var closest && PublicDiffers(closest) ? closest : null;
 
             isListed |= lists && !(declaring.Assembly.IsSilk && classes.Skip(i + 1).Any(type => !type.Assembly.IsSilk && type.Implements(method)));
         }
@@ -834,7 +834,7 @@ internal sealed class MetadataTypeSymbol : NamedTypeSymbol
             if (isDeclaredInSilk || FindOnlyCalled(body) is not var (called, isVirtual) || (called.DeclaringType.Arity > 0 && !classes.Contains(called.DeclaringType)))
                 return Differs(body) ? body : null;
 
-            var run = isVirtual ? FindClosestOverride(called) : called;
+            var run = isVirtual ? FindClosest(called) : called;
             var differs = IsAdded(body, called)
                 ? PublicDiffers(run)
                 : Differs(body) && Differs(run);
@@ -860,27 +860,23 @@ internal sealed class MetadataTypeSymbol : NamedTypeSymbol
                     && body.ReturnNullability == method.ReturnNullability
                     && called.Name == body.Name[(body.Name.LastIndexOf('.') + 1)..];
 
+        // The runtime runs the closest override of a method.
+        MetadataMethod FindClosest(MetadataMethod match)
+            => classes.SelectMany(static type => type.Methods.Concat(type.ProtectedMethods).Concat(type.InaccessibleMethods))
+                .FirstOrDefault(own => own == match || Overrides(own, match)) ?? match;
+
+        bool Overrides(MetadataMethod own, MetadataMethod match) => own.IsOverride && HaveSameParameters(own, match) && RunTheSame(own, match);
+
         // An override with the same signature would have been taken itself. But one that returns a more derived type runs too.
         MetadataMethod FindDerivedOverride(MetadataMethod taken)
             => classes.SelectMany(static type => type.Methods)
-                .First(own => own == taken || !own.HasSignatureOf(method, LookupLevels.TypeArgumentsOf(own.DeclaringType)) && IsOverrideOf(own, taken));
+                .First(own => own == taken || !own.HasSignatureOf(method, LookupLevels.TypeArgumentsOf(own.DeclaringType)) && Overrides(own, taken));
 
         // An abstract class that only inherits it from one of Silk may leave the member to its subclasses. Unlike for
         // 'IsCheckedOutsideSilk', one that lists it again counts.
         static bool IsImplementedIn(MetadataTypeSymbol declaring, MetadataTypeSymbol @interface)
             => declaring.Lists(@interface) || declaring.Kind != MetadataTypeKind.AbstractClass && declaring.Supertypes.Types.Contains(@interface);
     }
-
-    /// <summary>
-    /// Finds the method that the runtime runs for <paramref name="method"/>, one of this class or of one that it extends: its closest
-    /// override, or the method itself.
-    /// </summary>
-    public MetadataMethod FindClosestOverride(MetadataMethod method)
-        => LookupLevels.Types.SelectMany(static level => level)
-            .SelectMany(static type => type.Methods.Concat(type.ProtectedMethods).Concat(type.InaccessibleMethods))
-            .FirstOrDefault(own => own == method || IsOverrideOf(own, method)) ?? method;
-
-    private bool IsOverrideOf(MetadataMethod own, MetadataMethod method) => own.IsOverride && HaveSameParameters(own, method) && RunTheSame(own, method);
 
     /// <summary>
     /// Gets the type arguments that <paramref name="baseClass"/>, a class that this one extends, has here, with what the classes
