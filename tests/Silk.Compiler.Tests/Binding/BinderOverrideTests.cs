@@ -468,6 +468,23 @@ public sealed class BinderOverrideTests
     }
 
     /// <summary>
+    /// A <c>GetHashCode</c> that has been reported is there, so it is not reported as left out (rules 4.4.6 and 4.9.6).
+    /// </summary>
+    [Theory]
+    [InlineData("override func GetHashCode(): Int = 1")]
+    [InlineData("override func GetHashCode(seed: Int): Int = 1", "SILK2125 3:15: 'GetHashCode(Int)' overrides nothing; 'Any' declares 'GetHashCode()'")]
+    [InlineData("func GetHashCode(): Int = 1", "SILK2122 3:6: 'GetHashCode' must be marked 'override' because it overrides 'Any.GetHashCode'")]
+    [InlineData("override func GetHashCode(): Long = 1L", "SILK2126 3:30: 'GetHashCode' returns 'Long', but 'Any.GetHashCode' returns 'Int'; an override returns the same type or a reference type that is a subtype of it")]
+    [InlineData("override func GetHashCode<T>(): Int = 1", "SILK2015 3:26: A generic method is not yet supported by the compiler")]
+    [InlineData("func GetHashCode(seed: Int): Int = 1", "SILK2358 2:15: 'C' overrides 'Equals' but not 'GetHashCode'; equal values must have equal hash codes")]
+    [InlineData("override func Equals(other: Int): Bool = true", "SILK2125 3:15: 'Equals(Int)' overrides nothing; 'Any' declares 'Equals(Any?)'", "SILK2358 2:15: 'C' overrides 'Equals' but not 'GetHashCode'; equal values must have equal hash codes")]
+    public void EqualsAndHashCode_AreOverriddenTogether(string member, params string[] errors)
+    {
+        foreach (var kind in new[] { "class", "struct" })
+            AssertErrors($"{kind} C {{\noverride func Equals(other: Any?): Bool = true\n{member} }}{Main}", errors);
+    }
+
+    /// <summary>
     /// The methods of a .NET base class are overridden like those of a class of the program.
     /// </summary>
     [Theory]

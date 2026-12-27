@@ -3,6 +3,10 @@ interface Shape
 class Tile(let Side: Int) : Shape
 class Dot : Shape
 struct Point(let X: Int, let Y: Double)
+class Name(let Text: String) {
+    override func Equals(other: Any?): Bool = other == Text
+    override func GetHashCode(): Int = Text.Length
+}
 
 let one: Shape = Tile(1)
 let two: Shape = Dot()
@@ -26,6 +30,7 @@ func Points(a: Point?, b: Point?) = Mark(a == b, b == a, a != b)
 func Days(a: DayOfWeek?, b: DayOfWeek?) = Mark(a == b, b == a, a != b)
 func Ids(a: Guid?, b: Guid?) = Mark(a == b, b == a, a != b)
 func Versions(a: Version?, b: Version?) = Mark(a == b, b == a, a != b)
+func Names(a: Name?, b: Name?) = Mark(a == b, b == a, a != b)
 func Shapes(a: Shape?, b: Shape?) = Mark(a == b, b == a, a != b)
 func Objects(a: Any?, b: Any?) = Mark(a == b, b == a, a != b)
 func Boxed(a: Any?, b: Int?) = Mark(a == b, b == a, a != b)
@@ -52,6 +57,7 @@ func Main() {
     Print("DayOfWeek? ${Days(null, null)}${Days(null, .Sunday)}${Days(.Monday, null)}${Days(.Monday, .Monday)}${Days(.Monday, .Friday)}")
     Print("Guid? ${Ids(null, null)}${Ids(null, Guid())}${Ids(Guid(), null)}${Ids(Guid(), Guid.Empty)}${Ids(Guid(), Guid.NewGuid())}")
     Print("Version? ${Versions(null, null)}${Versions(null, Version(1, 0))}${Versions(Version(1, 0), null)}${Versions(Version(1, 0), Version(1, 0))}${Versions(Version(1, 0), Version(2, 0))}")
+    Print("Name? ${Names(null, null)}${Names(null, Name("a"))}${Names(Name("a"), null)}${Names(Name("a"), Name("a"))}${Names(Name("a"), Name("b"))}")
     Print("Shape? ${Shapes(null, null)}${Shapes(null, one)}${Shapes(one, null)}${Shapes(one, one)}${Shapes(one, two)}")
     Print("Any? ${Objects(null, null)}${Objects(null, 1)}${Objects("a", null)}${Objects("a", "a")}${Objects(1, 1L)}")
     Print("Any?, Int? ${Boxed(null, null)}${Boxed(null, 1)}${Boxed("a", null)}${Boxed(1, 1)}${Boxed(1L, 1)}")

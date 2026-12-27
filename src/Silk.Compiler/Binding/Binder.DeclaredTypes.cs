@@ -539,11 +539,13 @@ internal sealed partial class Binder
             if (mutating is not null)
                 _diagnostics.Report(DiagnosticDescriptors.Binder.MutatingOverride, mutating.Span, method.Name);
 
-            var hasValidModifiers = CheckOverrideVisibility(declaration.Modifiers, replaced, replaced.Visibility, type) && mutating is null;
+            var isValid = CheckOverrideVisibility(declaration.Modifiers, replaced, replaced.Visibility, type)
+                & !ReportDefaultValues(declaration, replaced, type)
+                && mutating is null;
             if (!method.IsReturnTypeInferred)
-                return CheckOverrideType(method, method.ReturnType, replaced, _diagnostics) && hasValidModifiers;
+                return CheckOverrideType(method, method.ReturnType, replaced, _diagnostics) && isValid;
             _overrides.Add(method, replaced);
-            return hasValidModifiers;
+            return isValid;
         }
         else if (InheritedMethodsOf(type, method.Name).FirstOrDefault(inherited => HaveSameSignature(inherited, method)) is { } inherited)
         {

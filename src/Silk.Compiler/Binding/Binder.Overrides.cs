@@ -254,8 +254,7 @@ internal sealed partial class Binder
     /// <summary>
     /// Gets whether <paramref name="first"/> and <paramref name="second"/>, two methods of the same name, have the same
     /// parameter types, as <see cref="HasParametersOf"/> compares them. Null fits both or neither, except between
-    /// two .NET methods, and that a .NET parameter whose annotation is not read yet is still like one of the program that does not
-    /// take null.
+    /// two .NET methods, and where a .NET parameter says nothing about null or has an annotation that its type does not show yet.
     /// </summary>
     /// <param name="first">A method.</param>
     /// <param name="second">Another one.</param>
@@ -270,7 +269,7 @@ internal sealed partial class Binder
         static bool TakesMoreNulls(FunctionSymbol method, FunctionSymbol other)
             => method.Parameters.Zip(other.Parameters).Any(pair => pair.First.Type is NullableTypeSymbol
                 && pair.Second.Type is not NullableTypeSymbol
-                && !(other is MetadataMethod dotNet && dotNet.AcceptsNull(pair.Second)));
+                && !(other is MetadataMethod dotNet && dotNet.MayAcceptNull(pair.Second)));
     }
 
     /// <summary>

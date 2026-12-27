@@ -398,6 +398,18 @@ public sealed class EmitterStructTests
             ["ldarg.1", "isinst S", "brfalse label", "ldarg.0", "ldarg.1", "unbox.any S", "call Equals(other)", "ret", "ldc.i4.0", "ret"],
             InstructionsOf("struct S(let N: Int)\nfunc Main() { }", "S", "Equals", "obj"));
 
+    /// <summary>
+    /// Where the program declares the <c>Equals</c> with an object, the generated one with the struct calls it.
+    /// </summary>
+    [Fact]
+    public void GeneratedEquals_CallsTheDeclaredOneWithAnObject()
+    {
+        const string Source = "struct S(let N: Int) {\noverride func Equals(value: Any?): Bool = false\noverride func GetHashCode(): Int = 1 }\nfunc Main() { }";
+
+        Assert.Equal(["ldarg.0", "ldarg.1", "box S", "call Equals(value)", "ret"], InstructionsOf(Source, "S", "Equals", "other"));
+        Assert.Equal(["ldc.i4.0", "ret"], InstructionsOf(Source, "S", "Equals", "value"));
+    }
+
     [Fact]
     public void GeneratedGetHashCode_AddsEachFieldInOrder()
         => Assert.Equal(

@@ -281,6 +281,7 @@ public sealed class CompilationTests
             DayOfWeek? =!!=!
             Guid? =!!=!
             Version? =!!=!
+            Name? =!!=!
             Shape? =!!=!
             Any? =!!=!
             Any?, Int? =!!=!
@@ -307,6 +308,23 @@ public sealed class CompilationTests
             null
             Monday
             11
+
+            """
+        },
+        // The override is used wherever values are compared, and 'CompareTo' by a .NET list.
+        {
+            "overridden-equality.silk",
+            """
+            true false false false true false
+            true true true false
+            Ann nobody
+            true false false true false
+            true true true true false
+            true false false
+            true true
+            true true false false
+            0 1 2 -1
+            0 1 2
 
             """
         },
@@ -1763,6 +1781,19 @@ public sealed class CompilationTests
             ]
         },
         {
+            "errors/overridden-equality.silk",
+            [
+                $"{Binder.EqualsWithoutHashCode.Id} 3:19: 'NoHash' overrides 'Equals' but not 'GetHashCode'; equal values must have equal hash codes",
+                $"{Binder.EqualsWithoutHashCode.Id} 6:19: 'NoHashEither' overrides 'Equals' but not 'GetHashCode'; equal values must have equal hash codes",
+                $"{Binder.EqualsWithoutHashCode.Id} 13:19: 'Derived' overrides 'Equals' but not 'GetHashCode'; equal values must have equal hash codes",
+                $"{Binder.OverridesNoSignature.Id} 17:19: 'Equals(Any)' overrides nothing; 'Any' declares 'Equals(Any?)'",
+                $"{Binder.OverridesNoSignature.Id} 18:19: 'CompareTo(Any)' overrides nothing; 'IComparable' declares 'CompareTo(Any?)'",
+                $"{Binder.MissingOverride.Id} 21:10: 'Equals' must be marked 'override' because it overrides 'Any.Equals'",
+                $"{Binder.MissingOverrideOfInterfaceMember.Id} 22:10: 'CompareTo' must be marked 'override' because it implements 'IComparable.CompareTo'",
+                $"{Binder.MembersNotImplemented.Id} 24:7: 'LeftOut' does not implement 'IComparable.CompareTo(Any?): Int'",
+            ]
+        },
+        {
             "errors/nullable-equality.silk",
             [
                 $"{Binder.UndefinedBinaryOperator.Id} 16:14: Operator '==' cannot be applied to operands of type 'Int?' and 'String?'",
@@ -1971,7 +2002,7 @@ public sealed class CompilationTests
                 $"{Binder.OverridesNoSignature.Id} 11:19: 'GetType(Int)' overrides nothing; 'Any' declares 'GetType()'",
                 $"{Binder.UnknownArgumentName.Id} 16:25: 'Named.Copy' has no parameter named 'Z'",
                 $"{Binder.CommonMemberDeclared.Id} 21:10: 'Equals(Same)' is defined for every struct and cannot be declared",
-                $"{Binder.CommonMemberDeclared.Id} 22:10: 'Equals(Any)' is defined for every struct and cannot be declared",
+                $"{Binder.MissingOverride.Id} 22:10: 'Equals' must be marked 'override' because it overrides 'Any.Equals'",
                 $"{Binder.CommonMemberDeclared.Id} 23:10: 'GetType()' is defined for every struct and cannot be declared",
                 $"{Binder.CommonMemberDeclared.Id} 24:10: 'op_Equality(Same, Same)' is defined for every struct and cannot be declared",
                 $"{Binder.CommonMemberDeclared.Id} 25:10: 'op_Inequality(Same, Same)' is defined for every struct and cannot be declared",

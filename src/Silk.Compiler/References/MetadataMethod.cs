@@ -260,8 +260,24 @@ internal sealed class MetadataMethod : MetadataFunction
     /// <summary>
     /// Gets whether the signature says that null may be passed for <paramref name="parameter"/>.
     /// </summary>
-    public bool AcceptsNull(ParameterSymbol parameter)
-        => !parameter.Type.IsValueType && DeclaringType.Assembly.Read(reader => NullableAnnotations.AcceptsNull(reader, Handle, parameter.Ordinal));
+    public bool AcceptsNull(ParameterSymbol parameter) => NullabilityOf(parameter) == ValueNullability.Nullable;
+
+    /// <summary>
+    /// Gets whether an override may take null for <paramref name="parameter"/>: the signature says that null may be passed, or
+    /// says nothing about it (rule 4.9.1). An assembly of Silk has no annotations yet, although its types say it.
+    /// </summary>
+    public bool MayAcceptNull(ParameterSymbol parameter)
+        => NullabilityOf(parameter) switch
+        {
+            ValueNullability.Nullable => true,
+            ValueNullability.Unannotated => !DeclaringType.Assembly.IsSilk,
+            _ => false,
+        };
+
+    private ValueNullability NullabilityOf(ParameterSymbol parameter)
+        => parameter.Type.IsValueType
+            ? ValueNullability.NotNull
+            : DeclaringType.Assembly.Read(reader => NullableAnnotations.OfParameter(reader, Handle, parameter.Ordinal));
 
     /// <summary>Gets what a program that uses the method is told.</summary>
     public ImmutableArray<UsageNotice> UsageNotices
