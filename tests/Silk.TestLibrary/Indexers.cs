@@ -377,3 +377,45 @@ public class NotIndexed
     /// <summary>A property without parameters that has the usual name of an indexer.</summary>
     public int Item { get; set; } = 4;
 }
+
+/// <summary>An interface whose members change what they belong to.</summary>
+public interface ILedger
+{
+    /// <summary>Gets or sets a cell.</summary>
+    string this[int index] { get; set; }
+
+    /// <summary>The area.</summary>
+    Area Area { get; set; }
+
+    /// <summary>Gets the number of uses.</summary>
+    int Uses { get; }
+
+    /// <summary>Uses it.</summary>
+    int Use();
+
+    /// <summary>Uses it twice.</summary>
+    int UseTwice() => Use() + Use();
+}
+
+/// <summary>A struct that implements it, with public members like those that only the interface has.</summary>
+public struct Ledger : ILedger
+{
+    private string _cell;
+
+    /// <inheritdoc/>
+    public string this[int index] { readonly get => $"{_cell}{index}"; set => _cell = value; }
+
+    /// <inheritdoc/>
+    public Area Area { get; set; }
+
+    /// <inheritdoc/>
+    public int Uses { get; set; }
+
+    /// <inheritdoc/>
+    public int Use() => ++Uses;
+
+    /// <summary>Is not the one of the interface.</summary>
+    public int UseTwice() => Uses += 100;
+
+    int ILedger.UseTwice() => Uses += 2;
+}

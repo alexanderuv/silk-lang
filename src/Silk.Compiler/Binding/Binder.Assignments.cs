@@ -203,6 +203,7 @@ internal sealed partial class Binder
                     ForgetErrorsOfUnknownMember(syntax, owner, count, context);
                 return assignable;
             case ValueMemberMeaning { Member: MetadataValueMember assigned, Receiver: var receiver }:
+                receiver = OnObjectToSet(assigned, receiver);
                 return CheckCanAssign(syntax, assigned, receiver, isRead, context) ? TargetOf(assigned, receiver, context) : null;
             case NamedType or NamespaceMeaning:
                 ReportNotAValue(meaning, syntax, context);
@@ -244,8 +245,13 @@ internal sealed partial class Binder
     /// any, can be assigned, or reports why not.
     /// </summary>
     private AssignmentTarget? BindSubscriptTarget(IndexExpression syntax, AssignmentTarget? target, bool isRead, BindingContext context)
-        => target is IndexerTarget { Property: var property, Receiver: var receiver }
-            && !CheckCanAssign(syntax.OpenBracket.Span, syntax, property, receiver, isRead, context) ? null : target;
+    {
+        if (target is not IndexerTarget indexer)
+            return target;
+
+        indexer = indexer with { Receiver = OnObjectToSet(indexer.Indexer, indexer.Receiver) };
+        return CheckCanAssign(syntax.OpenBracket.Span, syntax, indexer.Property, indexer.Receiver, isRead, context) ? indexer : null;
+    }
 
     /// <summary>
     /// Binds the target <c>self</c>, which only <c>=</c> assigns, in a <c>mutating</c> member, or
@@ -323,9 +329,10 @@ internal sealed partial class Binder
         if (isInitialized)
             return new MemberTarget(property.BackingField, WithoutSmartCast(receiver!));
 
+        receiver = OnObjectToSet(property, receiver);
         return !MustChange(receiver, property.Setter)
             || CheckCanChange(DiagnosticDescriptors.Binder.CannotChangeMember, name, property.Name, syntax, receiver, context)
-            ? TargetOf(StorageOf(property, context), receiver, context)
+            ? TargetOf(StorageOf(property, receiver, context), receiver, context)
             : null;
     }
 
@@ -608,11 +615,12 @@ internal sealed partial class Binder
 
     /// <summary>
     /// Gets why <paramref name="value"/>, a struct or <c>self</c>, cannot change, or <see langword="null"/> if it
-    /// is in a place where it may (rule 4.4), or is a copy that could be stored back through a
+    /// is in a place where it may (rule 4.4), which an object always is, or is a copy that could be stored back through a
     /// property or an indexer (rule 4.4.2). Of several reasons, it is the first from the left.
     /// </summary>
-    private static Unchangeable? FindReasonNotToChange(BoundExpression value, BindingContext context) => value switch
+    private Unchangeable? FindReasonNotToChange(BoundExpression value, BindingContext context) => value switch
     {
+        BoundCastExpression { Kind: CastKind.InPlace } => null,
         BoundVariableExpression { Variable: { IsCopyOfNullable: true, Type: var type }, Syntax: Expression held }
             => new Unchangeable(new NullableValue(WithoutParentheses(held), MadeNullable(type), value)),
         BoundCastExpression { Kind: CastKind.Known, Operand: BoundVariableExpression { Variable.IsCopyOfNullable: true } copy } => FindReasonNotToChange(copy, context),
@@ -638,9 +646,9 @@ internal sealed partial class Binder
         BoundFieldExpression { Field: BackingFieldSymbol { Property: var property }, Receiver: var receiver }
             => FindReasonNotToChangeOwner(receiver, context) ?? FindReasonNotToChangeProperty(property, receiver, context),
         BoundCallExpression { Function: AccessorSymbol { Property: var property }, Receiver: var receiver }
-            => FindReasonNotToChangeOwner(receiver, context, property.Setter) ?? FindReasonNotToChangeProperty(property, receiver, context),
+            => FindReasonNotToChangeOwner(OnObjectToSet(property, receiver), context, property.Setter) ?? FindReasonNotToChangeProperty(property, receiver, context),
         BoundCallExpression { Property: { } property, Receiver: var receiver }
-            => FindReasonNotToChangeOwner(receiver, context, property.Setter?.Method) ?? FindReasonNotToAssign(property, receiver, context, isNamed: true),
+            => FindReasonNotToChangeOwner(OnObjectToSet(property, receiver), context, property.Setter?.Method) ?? FindReasonNotToAssign(property, receiver, context, isNamed: true),
         BoundCallExpression => "it belongs to a copy returned by a call",
         _ => "it belongs to a temporary copy",
     };
@@ -698,7 +706,7 @@ internal sealed partial class Binder
     /// Gets why a member of <paramref name="receiver"/> cannot be assigned, through
     /// <paramref name="setter"/> if it has one, as far as the receiver is concerned.
     /// </summary>
-    private static Unchangeable? FindReasonNotToChangeOwner(BoundExpression? receiver, BindingContext context, FunctionSymbol? setter = null)
+    private Unchangeable? FindReasonNotToChangeOwner(BoundExpression? receiver, BindingContext context, FunctionSymbol? setter = null)
         => MustChange(receiver, setter) ? FindReasonNotToChange(receiver, context) : null;
 
     /// <summary>

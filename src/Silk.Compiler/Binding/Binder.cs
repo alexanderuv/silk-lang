@@ -1415,9 +1415,15 @@ internal sealed partial class Binder
         // A smart-cast value can equal one of any type that has nothing to do with the one it is used as. What that derives
         // from does not count: a value that is known to be an 'Int' is never equal to a 'String'.
         BoundBinaryExpression? CompareOtherTypes()
-            => AsEachUnrelatedType(left)
-                .SelectMany(_ => AsEachUnrelatedType(right), (first, second) => OperatorTable.ApplyAnyEquality(syntax, kind, first, second, _core).Expression)
+            => AsEachCompared(left)
+                .SelectMany(_ => AsEachCompared(right), (first, second) => OperatorTable.ApplyAnyEquality(syntax, kind, first, second, _core).Expression)
                 .FirstOrDefault(static comparison => comparison is not null);
+
+        // A test for a struct does not change which object the value is.
+        IEnumerable<BoundExpression> AsEachCompared(BoundExpression value)
+            => OperatorTable.IsReferenceEquality(kind) && TypesOfObject(value) is { IsEmpty: false } types
+                ? types.Select(type => new BoundConversionExpression(value, value.Type is NullableTypeSymbol ? MadeNullable(type) : type, value.Syntax))
+                : AsEachUnrelatedType(value);
     }
 
     internal static bool IsEquality(BinaryOperatorKind kind)
@@ -1745,6 +1751,7 @@ internal sealed partial class Binder
         {
             // A method called by its name alone runs on the object or struct that the code around it is in.
             receiver ??= BindSelfExpression(syntax.Callee, context, usedByName: call.Function);
+            receiver = OnObject(call.Function, receiver);
             if (receiver is BoundErrorExpression
                 || call.Function.IsMutating
                 && !CheckCanChange(DiagnosticDescriptors.Binder.CannotCallMutatingMethod, name, call.Function.DisplayName, syntax, receiver, context)

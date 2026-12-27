@@ -90,7 +90,7 @@ internal sealed class StackTrackingEncoder(bool returnsValue)
             case ILOpCode.Ldsflda:
                 PushAddress(pop: 0);
                 break;
-            case ILOpCode.Ldflda:
+            case ILOpCode.Ldflda or ILOpCode.Unbox:
                 PushAddress(pop: 1);
                 break;
             case ILOpCode.Ldelema:
