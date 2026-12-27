@@ -167,7 +167,7 @@ x %= 3      // x = x % 3
 
 > **Rule 6.9.3:** For `x op= e`, the result of `x op e` must convert implicitly to the type of `x`.
 
-> **Rule 6.9.3.1:** `a?.B = v` and `a?[i] = v`, and their compound forms, assign only if `a` is not null. `a` is evaluated once and first; when it is null, `i` and `v` are not evaluated. `v` must convert to the type of `B`. `++` and `--` cannot be applied to a safe call; write `a?.B += 1`.
+> **Rule 6.9.3.1:** `a?.B = v` and `a?[i] = v`, and their compound forms, assign only if `a` is not null. `a` is evaluated once and first; when it is null, `i` and `v` are not evaluated. `v` must convert to the type of `B`. `++` and `--` cannot be applied to a safe call; write `a?.B += 1`. Where `B` is an `Int8`, `Int16`, `UInt8` or `UInt16`, whose sum with `1` is an `Int`, or where the value is used, check `a` for null first.
 
 ### Increment and Decrement
 

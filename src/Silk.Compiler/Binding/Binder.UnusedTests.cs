@@ -491,6 +491,21 @@ internal sealed partial class Binder
         return AsOneOf(read.Type is NullableTypeSymbol ? all : [.. all.Select(static type => type.NonNullable)], value.Syntax!, read);
     }
 
+    /// <summary>Gets how the member or element <paramref name="syntax"/> is used, or <see langword="null"/> if it is read.</summary>
+    private UseKind? UseOf(Expression syntax) => _use is var (used, kind) && WithoutParentheses(used) == syntax ? kind : null;
+
+    /// <summary>
+    /// Gets the value whose member or element is used after <paramref name="written"/>, without the parentheses and the <c>!!</c>, which
+    /// leave a struct in it where it is.
+    /// </summary>
+    private static Expression ValueBefore(Expression written)
+    {
+        var part = WithoutParentheses(written);
+        while (part is UnaryExpression { Kind: UnaryOperatorKind.NotNull, Operand: var asserted })
+            part = WithoutParentheses(asserted);
+        return part;
+    }
+
     /// <summary>
     /// Returns a <c>let</c> copy of <paramref name="original"/>, which <paramref name="syntax"/> is bound to, with all of its types, or
     /// only the first one if it may be null, since it has no members then.
@@ -507,20 +522,35 @@ internal sealed partial class Binder
     /// could then be used so. What is changed in a copy of a struct is lost, so it cannot be.
     /// </summary>
     private bool CanUseMemberOfCopy(MemberAccessExpression syntax, BoundExpression original, (Expression Syntax, UseKind Kind)? use, BindingContext context)
+        => CanUseMember(syntax, CopyOf(original, syntax.Target), use, isCopy: true, context);
+
+    /// <summary>
+    /// Gets whether <paramref name="syntax"/> would find its member in <paramref name="value"/>, as <see cref="CanUseMemberOfCopy"/> does
+    /// if that <paramref name="isCopy"/>. A member on the way that may be null is used as if it were not, also without an
+    /// <c>!!</c>. A call of a member that is no copy changes a struct only if all methods of the name do.
+    /// </summary>
+    private bool CanUseMember(
+        MemberAccessExpression syntax, BoundExpression value, (Expression Syntax, UseKind Kind)? use, bool isCopy, BindingContext context)
     {
         // An assignment to an element changes a struct too.
         var assignedElement = use is { Kind: not UseKind.Call, Syntax: var assigned } ? WithoutParentheses(assigned) as IndexExpression : null;
-        var target = assignedElement is null ? use?.Syntax : WithoutParentheses(assignedElement.Target);
+        var target = assignedElement is not null ? ValueBefore(assignedElement.Target)
+            : use is var (written, _) ? WithoutParentheses(written)
+            : null;
         Stack<MemberAccessExpression> members = [];
-        for (var part = target; part is MemberAccessExpression member && part != syntax; part = WithoutParentheses(member.Target))
+        for (var part = target; part is MemberAccessExpression member && part != syntax; part = ValueBefore(member.Target))
             members.Push(member);
-        if ((members.TryPeek(out var next) ? WithoutParentheses(next.Target) : target) != syntax)
+        if ((members.TryPeek(out var next) ? ValueBefore(next.Target) : target) != syntax)
             (members, use, target) = ([], null, null);
 
-        var value = CopyOf(original, syntax.Target);
+        // Neither a safe call nor what is in parentheses is a variable.
+        if (use is { Kind: UseKind.Reference, Syntax: not (MemberAccessExpression { IsSafeNavigation: false } or IndexExpression { IsSafeNavigation: false }) })
+            return false;
+
         members.Push(syntax);
         foreach (var member in members)
         {
+            value = PresentIn(value, member.Target);
             // Another error on the way is another question.
             if (value.Type is NullableTypeSymbol || value.Type == TypeSymbol.Error)
                 return member != syntax;
@@ -535,7 +565,7 @@ internal sealed partial class Binder
                     .Where(static method => !IsStatic(method))
                     .ToList();
                 return methods.Count > 0
-                    && (!methods.Exists(static method => method.IsMutating)
+                    && (!(isCopy ? methods.Exists(static method => method.IsMutating) : methods.TrueForAll(static method => method.IsMutating))
                         || CheckCanChange(DiagnosticDescriptors.Binder.CannotCallMutatingMethod, member.MemberName.Span, member.Name, member, value, context));
             }
 
@@ -548,10 +578,18 @@ internal sealed partial class Binder
             }
 
             value = ReadMemberAfterDot(member, meaning, context);
-            if (member == target && HasIndexer(value, assignedElement!, use: null, context))
-                return HasIndexer(value, assignedElement!, use!.Value.Kind, context);
+            if (member == target)
+            {
+                value = PresentIn(value, assignedElement!.Target);
+                if (HasIndexer(value, assignedElement, use: null, context))
+                    return HasIndexer(value, assignedElement, use!.Value.Kind, context);
+            }
         }
 
         return value.Type != TypeSymbol.Error;
+
+        // Whether a copy itself may be null is what a test of it says.
+        BoundExpression PresentIn(BoundExpression part, Expression written)
+            => part.Type is NullableTypeSymbol && !(isCopy && written == syntax.Target) ? PresentOf(part, written) : part;
     }
 }

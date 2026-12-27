@@ -144,7 +144,7 @@ public sealed class BinderUnusedTestTests
     [InlineData("if g?.Friend!!.S != null { One(g?.Friend!!.S) }", "32 <- 4 g?.Friend!!.S: it is a safe call")]
     [InlineData("if Find(1, g?.Id) != null { One(Find(1, g?.Id)) }", "33 <- 4 Find(1, g?.Id): it is the result of a call")]
     [InlineData("if g?.Pet is Dog { g?.Pet.Bark(1); g?.Pet?.Bark(1); g?.Pet.Trim() }", "27 <- 4 g?.Pet: it is a safe call", "44 <- 4 g?.Pet: it is a safe call", "60")]
-    [InlineData("if g?.P != null { g?.P.X; g?.P.X = 1 }", "24 <- 4 g?.P: it is a safe call", "32")]
+    [InlineData("if g?.P != null { g?.P.X; g?.P.X = 1 }", "24 <- 4 g?.P: it is a safe call", "27")]
     // The forms of tests.
     [InlineData("if g?.S == null { return 1 }; One(g?.S)", "35 <- 4 g?.S: it is a safe call")]
     [InlineData("g?.S!!; One(g?.S)", "13 <- 1 g?.S: it is a safe call")]
@@ -250,7 +250,7 @@ public sealed class BinderUnusedTestTests
     [InlineData("if x?.Length != null { x.Length }", "26")]
     [InlineData("let t = x != null; if t { x.Length }", "29")]
     [InlineData("if h.P != null { h.P.X = 1; h.P.Go(); h.P.In.V = 1; h.P.In.Up(); let v = h.P.X; h.P.Stay() }",
-        "22", "33", "43", "57", "78 <- 4 h.P: 'P' is declared with 'var'", "85 <- 4 h.P: 'P' is declared with 'var'")]
+        "18", "29", "39", "53", "78 <- 4 h.P: 'P' is declared with 'var'", "85 <- 4 h.P: 'P' is declared with 'var'")]
     [InlineData("if a is Dog { a.Tag = \"\"; a.Age = 1; a.Tag }", "17", "29 <- 4 " + AIsVar, "40 <- 4 " + AIsVar)]
     [InlineData("if a is String { a.Length = 1 }", "20")]
     [InlineData("if a is Holder { a.Fixed.V = 1; a.Fixed.Up(); a.Free.V = 1; a.Free.Up(); a.Fixed.V }",

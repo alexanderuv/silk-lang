@@ -152,7 +152,7 @@ c2.Increment()  // OK: 'var' binding allows mutating calls
 >
 > Only on such a struct can code call a `mutating` method, assign a property or a writable field, or use a subscript setter. A setter that does not change the struct is the exception and can be used on any struct: a Silk setter that is not `mutating`, or a .NET setter where the setter or its struct is marked `readonly`.
 >
-> A `let` binding to an array or class object does not stop the structs inside it from changing (Rule 6.4). The struct inside a nullable value is not in such a place: `c?.Increment()` and `c!!.Count = 5` are errors for a `var c: Counter?`. Copy it into a `var`, change the copy, and assign it back.
+> A `let` binding to an array or class object does not stop the structs inside it from changing (Rule 6.4). The struct inside a nullable value is not in such a place: `c?.Increment()`, `c!!.Count = 5` and `c.Count = 5` are errors for a `var c: Counter?`. Copy its value into a `var` with `!!`, change the copy, and assign it back: `var copy = c!!`, `copy.Count = 5`, `c = copy`.
 
 > **Rule 4.4.1:** `mutating` applies only to struct members, including those in an [extension block](#471-extension-blocks) of a struct; on any other function, including an extension function, it is an error. Class and object methods are never marked, and there are no `mutating` parameters: a function changes the caller's struct through a [`ref` parameter](#the-ref-parameter-modifier). To promise that a function does not change a collection, give the parameter a [read-only type](03-types.md#310-collection-types):
 

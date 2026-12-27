@@ -164,6 +164,9 @@ internal sealed partial class Binder
     /// </summary>
     private Meaning? ResolveMemberOfValue(MemberAccessExpression syntax, NamedType type, BoundExpression receiver, BoundExpression used, BindingContext context)
     {
+        if (ReportMemberThatChangesNullable(syntax.Target, receiver, present => CanUseMember(syntax, present, _use, isCopy: false, context)))
+            return null;
+
         var count = _diagnostics.Count;
         var member = !ReportMissingMember(syntax, syntax, type, used, context, onType => ResolveMemberOfType(syntax, onType, used, context))
             && CheckCanUseMember(receiver, syntax.Name, syntax.MemberName.Span) ? ResolveMemberOfType(syntax, type, used, context) : null;
@@ -334,6 +337,9 @@ internal sealed partial class Binder
     private BoundExpression BindMethodCallOnValue(
         CallExpression syntax, MemberAccessExpression callee, NamedType type, BoundExpression receiver, BoundExpression used, BindingContext context)
     {
+        if (ReportMemberThatChangesNullable(callee.Target, receiver, present => CanUseMember(callee, present, (callee, UseKind.Call), isCopy: false, context)))
+            return new BoundErrorExpression(syntax);
+
         var count = _diagnostics.Count;
         var call = !ReportMissingMember(syntax, callee, type, used, context, onType => BindMethodCall(syntax, callee, onType, used, context))
             && CheckCanUseMember(receiver, callee.Name, callee.MemberName.Span) ? BindMethodCall(syntax, callee, type, used, context) : new BoundErrorExpression(syntax);

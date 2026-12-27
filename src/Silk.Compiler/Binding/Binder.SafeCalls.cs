@@ -13,6 +13,9 @@ namespace Silk.Compiler.Binding;
 /// </summary>
 internal sealed partial class Binder
 {
+    // What each local made by 'PresentOf' holds the value of.
+    private readonly Dictionary<VariableSymbol, BoundExpression> _nullableReceivers = [];
+
     /// <summary>
     /// Binds <paramref name="target"/>, the value before <paramref name="operator"/>, a <c>?.</c> or <c>?[</c>, or reports that
     /// there is none. The member after a <c>?.</c> is <paramref name="memberName"/>, a method if it <paramref name="isCall"/>.
@@ -130,8 +133,15 @@ internal sealed partial class Binder
     /// Gets what the member of a safe call is used on: the local for the value of <paramref name="receiver"/>, which
     /// <paramref name="target"/> is bound to, or the receiver itself if it is certainly there (see <see cref="ResolveSafeTarget"/>).
     /// </summary>
-    private static BoundExpression PresentOf(BoundExpression receiver, Expression target)
-        => IsCertainlyNotNull(receiver) ? receiver : WithTypesOf(receiver, PresentValueOf(receiver, target));
+    private BoundExpression PresentOf(BoundExpression receiver, Expression target)
+    {
+        if (IsCertainlyNotNull(receiver))
+            return receiver;
+
+        var present = PresentValueOf(receiver, target);
+        _nullableReceivers.Add(present.Variable, receiver);
+        return WithTypesOf(receiver, present);
+    }
 
     /// <summary>
     /// Finds the local that <paramref name="present"/>, a result of <see cref="PresentOf"/>, reads, or returns <see langword="null"/> if it is the receiver.

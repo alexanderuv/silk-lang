@@ -60,6 +60,8 @@ internal sealed partial class Binder
 
         if (receiver.Type is not NullableTypeSymbol)
             return ResolveSubscriptOf(receiver, syntax, context);
+        if (UseOf(syntax) == UseKind.Assignment && ReportMemberThatChangesNullable(syntax.Target, receiver, present => HasIndexer(present, syntax, UseKind.Assignment, context)))
+            return null;
 
         var count = _diagnostics.Count;
         _diagnostics.Report(DiagnosticDescriptors.Binder.SubscriptOfNullable, syntax.Target.Span, NotesOnUnannotated(receiver), receiver.Type.Name);
@@ -87,7 +89,7 @@ internal sealed partial class Binder
     /// </summary>
     private void NoteUnusedTestOfIndexed(int count, BoundExpression receiver, IndexExpression syntax, BindingContext context)
     {
-        UseKind? use = _use is var (target, kind) && WithoutParentheses(target) == syntax ? kind : null;
+        var use = UseOf(syntax);
         NoteUnusedTest(count, receiver, value => HasIndexer(CopyOf(value, syntax.Target), syntax, use, context));
     }
 

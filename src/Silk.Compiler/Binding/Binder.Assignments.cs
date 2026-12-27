@@ -93,15 +93,17 @@ internal sealed partial class Binder
         var op = OperatorTable.LookupUnary(syntax.Kind, target.ReadType);
         if (op is null)
         {
-            ReportUnaryOperator(syntax.Kind, SpanOf(syntax.OperatorTokens), target.ReadType, [NoteOnNull(syntax.Operand, target.ReadType.Name)], otherNotes: []);
+            ReportUnaryOperator(syntax.Kind, SpanOf(syntax.OperatorTokens), target.ReadType, [NoteOnNullTarget(syntax, target.ReadType, use)], otherNotes: []);
             return new BoundErrorExpression(syntax);
         }
 
         if (syntax.Operand is MemberAccessExpression { IsSafeNavigation: true } or IndexExpression { IsSafeNavigation: true })
         {
-            var (@operator, compound) = syntax.Kind is UnaryOperatorKind.PrefixIncrement or UnaryOperatorKind.PostfixIncrement ? ("++", "+=") : ("--", "-=");
+            // An assignment has no value, and the sum of a narrow integer and 1 is an 'Int'.
+            var @operator = OperatorOfIncrement(syntax);
             _diagnostics.Report(
-                DiagnosticDescriptors.Binder.IncrementOfSafeCall, SpanOf(syntax.OperatorTokens), @operator, $"{TextOf(syntax.Operand)} {compound} 1");
+                DiagnosticDescriptors.Binder.IncrementOfSafeCall, SpanOf(syntax.OperatorTokens), $"{@operator}{@operator}",
+                use.IsValueUsed || target.ReadType.IsNarrowInteger ? "check for null first" : $"write '{TextOf(syntax.Operand)} {@operator}= 1'");
             return new BoundErrorExpression(syntax);
         }
 
@@ -127,6 +129,10 @@ internal sealed partial class Binder
         statements.Add(Assign(syntax, target, isPrefix ? assigned : new BoundUnaryExpression(syntax, op, assigned)));
         return new BoundBlockExpression(syntax, [.. statements, .. stores], new BoundVariableExpression(syntax, value));
     }
+
+    /// <summary>Gets the <c>+</c> or <c>-</c> of <paramref name="syntax"/>, a <c>++</c> or <c>--</c>.</summary>
+    private static char OperatorOfIncrement(UnaryExpression syntax)
+        => syntax.Kind is UnaryOperatorKind.PrefixIncrement or UnaryOperatorKind.PostfixIncrement ? '+' : '-';
 
     /// <summary>
     /// Binds the target of an assignment, or of <c>++</c> or <c>--</c>: a <c>var</c> local, a
@@ -480,8 +486,8 @@ internal sealed partial class Binder
                 case { Accessor: { } accessor }:
                     _settersMissingMutating.Add(accessor);
                     break;
-                case { Nullable: var (nullable, type) }:
-                    _diagnostics.Report(DiagnosticDescriptors.Binder.CannotChangeNullable, nullable.Span, TextOf(nullable), type.Name);
+                case { Nullable: { } nullable }:
+                    ReportChangeInNullable(nullable, context);
                     break;
                 case { Text: { } text }:
                     _diagnostics.Report(error, span, name, text);
@@ -523,6 +529,32 @@ internal sealed partial class Binder
                 IdentifierExpression inherited => inherited.Identifier.Span,
                 _ => throw new UnreachableException("A .NET property is used by its name."),
             };
+    }
+
+    /// <summary>
+    /// Reports that the struct in <paramref name="nullable"/> cannot change, and says to copy it where a local can be declared, and to
+    /// assign the changed copy back if the value can be assigned. A check for null helps only if the value is smart-cast by it. If it
+    /// cannot be assigned because it is part of a struct in another nullable value, that one is what must be copied.
+    /// </summary>
+    private void ReportChangeInNullable(NullableValue nullable, BindingContext context)
+    {
+        while (true)
+        {
+            var value = nullable.Value is BoundVariableExpression { Variable: { IsCopyOfNullable: true } present } ? _nullableReceivers[present] : nullable.Value;
+            var place = WithoutSmartCast(value) is BoundSafeCallExpression safe ? safe.Access : FindConvertedAccess(value) ?? WithoutSmartCast(value);
+            var reason = FindReasonNotToChange(place, context);
+            if (reason?.Nullable is not { } outer)
+            {
+                var isSmartCast = FindChangeableValue(value, context) is (_, null);
+                _diagnostics.Report(DiagnosticDescriptors.Binder.CannotChangeNullable, nullable.Syntax.Span, TextOf(nullable.Syntax), nullable.Type.Name,
+                    context.CanDeclareLocal
+                        ? $"; copy its value to a 'var' with '!!'{(isSmartCast ? " or after a null check" : "")}{(reason is null ? ", change the copy and assign it back" : ", and change the copy")}"
+                        : "");
+                return;
+            }
+
+            nullable = outer;
+        }
     }
 
     /// <summary>
@@ -581,10 +613,12 @@ internal sealed partial class Binder
     /// </summary>
     private static Unchangeable? FindReasonNotToChange(BoundExpression value, BindingContext context) => value switch
     {
-        BoundVariableExpression { Variable: { IsCopyOfNullable: true, Type: var type }, Syntax: Expression held } => new Unchangeable(held, MadeNullable(type)),
+        BoundVariableExpression { Variable: { IsCopyOfNullable: true, Type: var type }, Syntax: Expression held }
+            => new Unchangeable(new NullableValue(WithoutParentheses(held), MadeNullable(type), value)),
         BoundCastExpression { Kind: CastKind.Known, Operand: BoundVariableExpression { Variable.IsCopyOfNullable: true } copy } => FindReasonNotToChange(copy, context),
         // A cast 'x as T' makes the same node, but gives a temporary copy, as one of a value that is never null does.
-        BoundNotNullExpression { Syntax: UnaryExpression { Operand: var held }, Operand.Type: var type } => new Unchangeable(held, type),
+        BoundNotNullExpression { Syntax: UnaryExpression { Operand: var held }, Operand: var operand }
+            => new Unchangeable(new NullableValue(WithoutParentheses(held), operand.Type, operand)),
         BoundVariableExpression { Variable: { IsLoopVariable: true, Name: var name } } => $"'{name}' is a loop variable; copy it into a 'var' first",
         BoundVariableExpression { Variable: { IsMutable: false, Name: var name } } => DeclaredWithLet(name),
         BoundVariableExpression => null,
@@ -819,14 +853,14 @@ internal sealed partial class Binder
         /// <summary>Creates the reason that <paramref name="accessor"/>, which the code is in, does not change its struct.</summary>
         public Unchangeable(AccessorSymbol accessor) => Accessor = accessor;
 
-        /// <summary>Creates the reason that <paramref name="value"/>, of the nullable type <paramref name="type"/>, holds the struct.</summary>
-        public Unchangeable(Expression value, TypeSymbol type) => Nullable = (WithoutParentheses(value), type);
+        /// <summary>Creates the reason that <paramref name="nullable"/> holds the struct.</summary>
+        public Unchangeable(NullableValue nullable) => Nullable = nullable;
 
         /// <summary>Gets the accessor, or <see langword="null"/> if it is not why.</summary>
         public AccessorSymbol? Accessor { get; }
 
         /// <summary>Gets the nullable value, or <see langword="null"/> if it is not why.</summary>
-        public (Expression Value, TypeSymbol Type)? Nullable { get; }
+        public NullableValue? Nullable { get; }
 
         /// <summary>Gets the text, or <see langword="null"/> if something else is why.</summary>
         public string? Text { get; }
@@ -834,6 +868,12 @@ internal sealed partial class Binder
         [return: NotNullIfNotNull(nameof(text))]
         public static implicit operator Unchangeable?(string? text) => text is null ? null : new Unchangeable(text);
     }
+
+    /// <summary>A nullable value that holds a struct, which a safe call or <c>!!</c> uses.</summary>
+    /// <param name="Syntax">The value, without parentheses.</param>
+    /// <param name="Type">Its type.</param>
+    /// <param name="Value">What it is bound to, or the local of a safe call (see <see cref="_nullableReceivers"/>).</param>
+    private sealed record NullableValue(Expression Syntax, TypeSymbol Type, BoundExpression Value);
 
     /// <summary>
     /// What an assignment stores a value in.

@@ -4,6 +4,7 @@ using Silk.Compiler.References;
 using Silk.Compiler.Symbols;
 using Silk.Compiler.Syntax;
 using Silk.Compiler.Syntax.Nodes.Expressions;
+using Silk.Compiler.Syntax.Nodes.Statements;
 using Silk.Compiler.Syntax.Nodes.Types;
 using Silk.Compiler.Text;
 
@@ -87,6 +88,48 @@ internal sealed partial class Binder
         => new(value.Span, $"'{type}' may be null; use '??', '!!' or check for null first");
 
     /// <summary>
+    /// Gets what <see cref="NoteOnNull"/> does for the target of <paramref name="syntax"/>, whose <paramref name="left"/> value may be null.
+    /// Only <c>=</c> can assign it then: <c>x!!</c> is no target, and a check proves nothing about one.
+    /// </summary>
+    private DiagnosticNote NoteOnNullTarget(AssignmentStatement syntax, BinaryOperatorKind kind, BoundExpression left, string type, BoundExpression right)
+    {
+        var (present, value) = (OperatorTable.WithoutNull(left), TextOf(syntax.Value));
+        if (syntax.Value is not (LiteralExpression or InterpolatedStringExpression or IdentifierExpression or SelfExpression or MemberExpression
+            or IndexExpression or CallExpression or ParenthesizedExpression or UnaryExpression { Kind: UnaryOperatorKind.NotNull }))
+        {
+            value = $"({value})";
+        }
+
+        var result = OperatorTable.ApplyBinary(syntax, kind, present, right).Expression;
+        if (result is null)
+            (result, value) = (OperatorTable.ApplyBinary(syntax, kind, present, OperatorTable.WithoutNull(right)).Expression, $"{value}!!");
+        var fits = result is not null && IsImplicitConversion(result.Type, left.Type);
+        return NoteOnNullTarget(syntax.Target, type, fits && !IsOnSeveralLines(syntax.Value) ? $"{BinaryOperatorTable.ByKind[kind].Spelling} {value}" : null);
+    }
+
+    /// <summary>
+    /// Gets the note for the operand of <paramref name="syntax"/>, a <c>++</c> or <c>--</c>, of the nullable type <paramref name="type"/>.
+    /// Where the value of that is used, no assignment can replace it.
+    /// </summary>
+    private DiagnosticNote NoteOnNullTarget(UnaryExpression syntax, TypeSymbol type, ExpressionUse use)
+        => use.IsValueUsed ? new(syntax.Operand.Span, $"'{type.Name}' may be null")
+            : NoteOnNullTarget(syntax.Operand, type.Name, type.NonNullable.IsNarrowInteger ? null : $"{OperatorOfIncrement(syntax)} 1");
+
+    /// <summary>
+    /// Gets the note for <paramref name="target"/>, with an example that applies <paramref name="operation"/>, an operator and its right
+    /// operand, unless there is none, or the target has an effect that would happen twice.
+    /// </summary>
+    private DiagnosticNote NoteOnNullTarget(Expression target, string type, string? operation)
+    {
+        var text = TextOf(target);
+        var example = operation is null || IsOnSeveralLines(target) || Contains(target, static part => part is CallExpression || part is UnaryExpression unary && IsIncrement(unary))
+            ? "" : $", as in '{text} = {text}!! {operation}'";
+        return new(target.Span, $"'{type}' may be null; use '=' with '??' or '!!' instead{example}");
+    }
+
+    private bool IsOnSeveralLines(Expression syntax) => _source.GetText(syntax.Span).AsSpan().ContainsAny('\r', '\n');
+
+    /// <summary>
     /// Gets a note at <paramref name="value"/>, which is used as a <c>Bool</c>, if it <see cref="IsUsedAsNullTest"/>: how to test that
     /// there is a value, or that there is none if it <paramref name="isTestForNull"/>. One of several lines is too long to show.
     /// </summary>
@@ -99,7 +142,7 @@ internal sealed partial class Binder
     private ImmutableArray<DiagnosticNote> NotesOnNullTest(Expression tested, bool isTestForNull)
     {
         tested = WithoutParentheses(tested);
-        if (_source.GetText(tested.Span).AsSpan().ContainsAny('\r', '\n'))
+        if (IsOnSeveralLines(tested))
             return [];
 
         var text = tested is TernaryExpression or IfExpression or WhenExpression ? $"({TextOf(tested)})" : TextOf(tested);
@@ -114,7 +157,7 @@ internal sealed partial class Binder
     private bool IsHasValue(MemberAccessExpression syntax, BoundExpression receiver, Scope scope)
         => syntax.Name == "HasValue"
             && IsMissingInValueType(syntax, receiver, scope)
-            && !(_use is { Kind: not UseKind.Call, Syntax: var assigned } && WithoutParentheses(assigned) == syntax);
+            && UseOf(syntax) is null or UseKind.Call;
 
     /// <summary>
     /// Gets whether <paramref name="receiver"/> may be null and is of a value type that has no member that <paramref name="syntax"/> can
@@ -130,7 +173,7 @@ internal sealed partial class Binder
     /// </summary>
     private void NoteValueOfNullable(int count, MemberAccessExpression syntax, BoundExpression receiver, BindingContext context)
     {
-        if (syntax.Name != "Value" || !IsMissingInValueType(syntax, receiver, context.Scope) || _source.GetText(syntax.Target.Span).AsSpan().ContainsAny('\r', '\n'))
+        if (syntax.Name != "Value" || !IsMissingInValueType(syntax, receiver, context.Scope) || IsOnSeveralLines(syntax.Target))
             return;
 
         // The closest part of what is assigned, passed with '&' or called that is a member or an element of the value.
@@ -139,7 +182,7 @@ internal sealed partial class Binder
         while (part != syntax && part is MemberAccessExpression or IndexExpression)
         {
             around = part;
-            part = WithoutParentheses(part is MemberAccessExpression { Target: var target } ? target : ((IndexExpression)part).Target);
+            part = ValueBefore(part is MemberAccessExpression { Target: var target } ? target : ((IndexExpression)part).Target);
         }
 
         if (part != syntax || around is MemberAccessExpression member && Fits(value => CanUseMemberOfCopy(member, value, _use, context), new BoundNotNullExpression(syntax.Target, receiver)))
@@ -317,6 +360,37 @@ internal sealed partial class Binder
 
         _diagnostics.Report(DiagnosticDescriptors.Binder.MemberOfNullable, name, NotesOnUnannotated(receiver), member, receiver.Type.Name);
         return false;
+    }
+
+    /// <summary>
+    /// Reports that a struct in <paramref name="receiver"/>, which <paramref name="target"/> is bound to, cannot change in place, if it
+    /// may be null and the use of its member or element would change it, so that neither <c>?</c> nor <c>!!</c> helps.
+    /// </summary>
+    /// <param name="target">What is before the member or element.</param>
+    /// <param name="receiver">Its value.</param>
+    /// <param name="canUse">Gets whether a value that is not null can be used in that way, or reports why not.</param>
+    /// <returns>Whether that is so; otherwise nothing is reported.</returns>
+    private bool ReportMemberThatChangesNullable(Expression target, BoundExpression receiver, Func<BoundExpression, bool> canUse)
+    {
+        if (receiver.Type is not NullableTypeSymbol { IsValueType: true })
+            return false;
+
+        var diagnostics = _diagnostics;
+        var trial = new DiagnosticBag();
+        (_diagnostics, _trialDepth) = (trial, _trialDepth + 1);
+        var isAllowed = canUse(PresentOf(receiver, target));
+        (_diagnostics, _trialDepth) = (diagnostics, _trialDepth - 1);
+
+        // One that is further right, in an object, is another question.
+        if (isAllowed
+            || trial.FirstOrDefault(static diagnostic => diagnostic.Descriptor == DiagnosticDescriptors.Binder.CannotChangeNullable) is not { } error
+            || error.Span.End > target.Span.End)
+        {
+            return false;
+        }
+
+        _diagnostics.Add(error);
+        return true;
     }
 
     /// <summary>

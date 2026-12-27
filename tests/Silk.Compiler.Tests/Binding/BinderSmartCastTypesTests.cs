@@ -128,7 +128,7 @@ public sealed class BinderSmartCastTypesTests
     [InlineData("if named is Square { named.Tag(\"\") }", "SILK2007 8:32: Argument for parameter 'n' of 'Square.Tag': cannot convert type 'String' to 'Int'")]
     [InlineData("Two(circle, shape); shape as Named; Two(circle, shape)", "SILK2056 8:37: The call to 'Two' is ambiguous between 2 overloads\n6:237: Candidate: Two(a: Shape, b: Any)\n6:274: Candidate: Two(a: Any, b: Named)")]
     [InlineData("if tile is Named { tile.Grow() }", "SILK2105 8:25: Cannot call 'mutating' method 'Tile.Grow' because 'tile' is a parameter; copy it into a 'var' first")]
-    [InlineData("if v is Tile? { v?.Grow() }", "SILK2360 8:17: Cannot change 'v' in place because its type 'Tile?' is nullable; copy it to a 'var', change the copy and assign it back")]
+    [InlineData("if v is Tile? { v?.Grow() }", "SILK2360 8:17: Cannot change 'v' in place because its type 'Tile?' is nullable; copy its value to a 'var' with '!!' or after a null check, and change the copy")]
     public void UseThatNoTypeAllows_IsReportedForTheTypeOfTheValue(string statements, string error) => AssertErrorsIn(statements, error);
 
     /// <summary>

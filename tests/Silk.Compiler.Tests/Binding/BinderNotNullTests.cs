@@ -59,19 +59,20 @@ public sealed class BinderNotNullTests
     /// A struct in a nullable value is in no place that it may change in (rule 4.4).
     /// </summary>
     [Theory]
-    [InlineData("item!!.Up()", 1, "item")]
-    [InlineData("item!!.N = 1", 1, "item")]
-    [InlineData("item!!.N++", 1, "item")]
-    [InlineData("k!!.Item!!.N += 1", 1, "k!!.Item")]
-    [InlineData("k?.Item!!.N = 1", 1, "k?.Item")]
-    [InlineData("((item))!!.N = 1", 3, "item")]
-    [InlineData("item!!.Inner.M = 5", 1, "item")]
-    [InlineData("item!!.Inner.M++", 1, "item")]
-    [InlineData("(item as C?)!!.N = 1", 2, "item as C?")]
-    public void StructInANullable_CannotBeChangedInPlace(string statement, int column, string value)
+    [InlineData("item!!.Up()", 1, "item", false, true)]
+    [InlineData("item!!.N = 1", 1, "item", false, true)]
+    [InlineData("item!!.N++", 1, "item", false, true)]
+    [InlineData("k!!.Item!!.N += 1", 1, "k!!.Item", true)]
+    [InlineData("k?.Item!!.N = 1", 1, "k?.Item", true)]
+    [InlineData("((item))!!.N = 1", 3, "item", false, true)]
+    [InlineData("item!!.Inner.M = 5", 1, "item", false, true)]
+    [InlineData("item!!.Inner.M++", 1, "item", false, true)]
+    [InlineData("(item as C?)!!.N = 1", 2, "item as C?", false)]
+    public void StructInANullable_CannotBeChangedInPlace(string statement, int column, string value, bool isAssignedBack, bool isChecked = false)
         => AssertErrorsIn(
             statement,
-            $"SILK2360 6:{column}: Cannot change '{value}' in place because its type 'C?' is nullable; copy it to a 'var', change the copy and assign it back");
+            $"SILK2360 6:{column}: Cannot change '{value}' in place because its type 'C?' is nullable; copy its value to a 'var' with '!!'"
+                + (isAssignedBack ? ", change the copy and assign it back" : isChecked ? " or after a null check, and change the copy" : ", and change the copy"));
 
     /// <summary>
     /// A cast to a type without <c>?</c> throws for null as <c>!!</c> does, but its value is a copy, as that of any cast.
