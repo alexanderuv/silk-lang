@@ -28,3 +28,14 @@ func Main() {
     let name = person.Name
     if name != null { Print(name.Length) }
 }
+
+// An implementation may compute 'Label', and a member of a struct may replace 'self'.
+interface Named { let Label: String? }
+func LengthOf(named: Named): Int = named.Label != null ? named.Label.Length : 0
+struct Town(let Name: String?) {
+    var Size: Int
+        get() = Name != null ? Name.Length : 0
+        mutating set(value) { if Name != null { Print(Name.Length) } }
+    init { if Name != null { Print(Name.Length) } }
+    init(size: Int) : self("a") { if self.Name != null { Print(self.Name.Length) } }
+}

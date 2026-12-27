@@ -14,12 +14,16 @@ public sealed class BinderUnusedTestTests
         class Dog(let Tag: String?) : Animal() { func Bark(n: Int): Int = n; var Age: Int = 3; func G(): Int = 1 }
         struct Inner(var V: Int) { mutating func Up() { V = 2 } }
         struct Point(var X: Int, var In: Inner) { mutating func Go() { X = 1 }; func Stay() { } }
-        class Holder { var P: Point? = null; let Friend: Holder? = null; var S: String? = null; let Fixed: Inner = Inner(1); var Free: Inner = Inner(1) }
-        func Find(n: Int): String? = null
+        class Holder { var P: Point? = null; let Friend: Holder? = null; var S: String? = null; let Fixed: Inner = Inner(1); var Free: Inner = Inner(1); func Get(n: Int): String? = null }
+        func Find(n: Int, s: String? = null): String? = null
         func One(s: String): Int = 1
         interface Aging { var Years: Int }; interface Aged { let Years: Int }
-        func F(h: Holder, c: Bool, error: System.Exception): Int {
-        var x: String? = ""; var y: String? = ""; var n: Int? = 1; var a: Any? = 1; var b: Bool? = true
+        class Wine : Aging, Aged { override var Years: Int = 1 }; func Store(w: Aging) { }; func Store(w: Aged) { }
+        func Over(s: String) { }; func Over(n: Int) { }
+        func Both(c: System.ICloneable, a: Animal) { }; func Pick(a: Animal, n: Int) { }; func Pick(c: System.ICloneable) { }
+        func Two(a: String, b: String) { }; func Two(a: Int, b: Int) { }
+        func F(h: Holder, c: Bool, i: Int, list: System.Collections.ArrayList, error: System.Exception): Int {
+        var x: String? = ""; var y: String? = ""; var n: Int? = 1; var a: Any? = 1; var b: Bool? = true; var o: Any = 1; var z: System.ICloneable? = null; var sum = 1
         """;
 
     /// <summary>
@@ -48,6 +52,7 @@ public sealed class BinderUnusedTestTests
 
     private const string XIsVar = "x: 'x' is declared with 'var'";
     private const string AIsVar = "a: 'a' is declared with 'var'";
+    private const string ZIsVar = "z: 'z' is declared with 'var'";
     private const string NIsVar = "n: 'n' is declared with 'var'";
 
     [Theory]
@@ -78,16 +83,34 @@ public sealed class BinderUnusedTestTests
     public void EveryFormOfTest_IsNoted(string statements, params string[] expected) => AssertNotes(statements, expected);
 
     [Theory]
-    [InlineData("if x != null { One(x); return c ? 1 : One(s: x) }", "20 <- 4 " + XIsVar, "46 <- 4 " + XIsVar)]
+    [InlineData("if x != null { One(x); return x == \"\" ? 1 : One(s: x) }", "20 <- 4 " + XIsVar, "52 <- 4 " + XIsVar)]
     [InlineData("if x != null { let s: String = x; h.S = x; var t = \"\"; t = x }", "32 <- 4 " + XIsVar, "60 <- 4 " + XIsVar)]
     [InlineData("if n != null { return n }", "23 <- 4 " + NIsVar)]
     [InlineData("if n != null { return c ? n : 1 }", "27 <- 4 " + NIsVar)]
+    [InlineData("if n != null { sum += n; -n; n > 1 }", "20 <- 4 " + NIsVar, "26 <- 4 " + NIsVar, "32 <- 4 " + NIsVar)]
+    [InlineData("if n != null { for k in 0...n { } }", "29 <- 4 " + NIsVar)]
+    [InlineData("if n != null { when n { in 1...3 -> { } } }", "25 <- 4 " + NIsVar)]
     [InlineData("if b != null { if b { } }", "19 <- 4 b: 'b' is declared with 'var'")]
+    [InlineData("if b != null && b { }", "14 <- 4 b: 'b' is declared with 'var'")]
+    [InlineData("if x != null { x[0]; Over(x); Two(x, \"\") }", "16 <- 4 " + XIsVar, "22 <- 4 " + XIsVar, "31 <- 4 " + XIsVar)]
+    [InlineData("if o is System.Collections.ArrayList { o[0] }", "41 <- 4 o: 'o' is declared with 'var'")]
     [InlineData("if a is Dog { a?.Bark(1); a?.Age; a.Age = 1; a?.Age = 2 }",
         "18 <- 4 " + AIsVar, "30 <- 4 " + AIsVar, "37 <- 4 " + AIsVar, "49 <- 4 " + AIsVar)]
+    [InlineData("if x != null && y != null { Two(x, y) }", "29 <- 4 " + XIsVar + " <- 17 y: 'y' is declared with 'var'")]
+    [InlineData("if n != null { n + n; Two(n, n) }", "18 <- 4 " + NIsVar, "23 <- 4 " + NIsVar)]
     public void EveryUse_IsNoted(string statements, params string[] expected) => AssertNotes(statements, expected);
 
     [Theory]
+    [InlineData("if Find(1) != null { Find(1).Length }", "30 <- 4 Find(1): it is the result of a call")]
+    [InlineData("if Find(i + 1, s: \"a\") != null { Find( i+1, \"a\" ).Length }", "51 <- 4 Find(i + 1, s: \"a\"): it is the result of a call")]
+    [InlineData("if Find(1) != null { Find(2).Length }", "30")]
+    [InlineData("if Find(sum++) != null { Find(sum++).Length }", "38")]
+    [InlineData("if Find(One(\"\")) != null { Find(One(\"\")).Length }", "42 <- 4 Find(One(\"\")): it is the result of a call")]
+    [InlineData("if Find(s: \"a\", n: 1) != null { Find(n: 1, s: \"a\").Length }", "52 <- 4 Find(s: \"a\", n: 1): it is the result of a call")]
+    [InlineData("if h.Get(1) != null { h.Get(1).Length }", "32 <- 4 h.Get(1): it is the result of a call")]
+    [InlineData("if list[i] is Dog { list[i].Bark(1); list[0].Bark(1) }", "29 <- 4 list[i]: it is an indexed value", "46")]
+    [InlineData("let all = list.ToArray(); if all[0] is Dog { all[0].Bark(1); all[0] = 1; all[0].Bark(1) }",
+        "53 <- 30 all[0]: it is an indexed value", "81")]
     [InlineData("if error.StackTrace != null { error.StackTrace.Length }", "48 <- 4 error.StackTrace: 'StackTrace' is declared in another assembly")]
     [InlineData("if h /* the holder */ .S != null { h.S.Length }", "40 <- 4 h.S: 'S' is declared with 'var'")]
     public void EveryKindOfValue_IsNoted(string statements, params string[] expected) => AssertNotes(statements, expected);
@@ -108,18 +131,35 @@ public sealed class BinderUnusedTestTests
     public void ClosestTest_IsNoted(string statements, params string[] expected) => AssertNotes(statements, expected);
 
     /// <summary>
+    /// A copy has all types that are proved for it, and the declared one (rule 7.12.2). The note is at the test for the one that the use needs.
+    /// </summary>
+    [Theory]
+    [InlineData("if a is Animal && a is System.ICloneable { a.Clone(); let p: Animal = a; Both(a, a); a.Trim() }", "46 <- 19 " + AIsVar, "71 <- 4 " + AIsVar, "79 <- 19 " + AIsVar, "82 <- 4 " + AIsVar, "88")]
+    [InlineData("if z is Animal { z.Clone(); let p: Animal = z; Both(z, z) }", "20 <- 4 " + ZIsVar, "45 <- 4 " + ZIsVar, "53 <- 4 " + ZIsVar, "56 <- 4 " + ZIsVar)]
+    [InlineData("if z is Animal { let p: System.ICloneable = c ? z : z!!; let q: Animal = c ? z : Dog(null) }", "49 <- 4 " + ZIsVar, "78 <- 4 " + ZIsVar)]
+    [InlineData("if a is Animal && a is System.ICloneable { Pick(a, 1); Pick(a) }", "49 <- 4 " + AIsVar, "61 <- 19 " + AIsVar)]
+    [InlineData("if a is Aging && a is Wine { Store(a); a.Years }", "30", "42 <- 18 " + AIsVar)]
+    public void ValueWithSeveralTypes_IsNotedForTheOneThatIsNeeded(string statements, params string[] expected) => AssertNotes(statements, expected);
+
+    /// <summary>
     /// A test says nothing about a value that is assigned after it, also by an earlier run of a loop.
     /// </summary>
     [Theory]
     [InlineData("if x != null { x = Find(1); x.Length }", "31")]
     [InlineData("if n != null { System.Int32.TryParse(\"\", &n); let m: Int = n }", "43", "60")]
+    [InlineData("if n != null { System.Int32.TryParse(\"\", &n); n + 1 }", "43", "49")]
     [InlineData("if x != null { if c { x = null; return 1 }; x.Length }", "47 <- 4 " + XIsVar)]
     [InlineData("if x != null { if c { x = null } else { x.Length }; x.Length }", "43 <- 4 " + XIsVar, "55")]
     [InlineData("if x != null { while c { x.Length }; x.Length }", "28 <- 4 " + XIsVar, "40 <- 4 " + XIsVar)]
     [InlineData("if x != null { while c { do { x.Length } while c; x = null }; x.Length }", "33", "65")]
     [InlineData("if x != null { for k in 0...2 { x.Length; h.S = null }; x = null }", "35 <- 4 " + XIsVar)]
     [InlineData("while c { if x != null { x.Length; x = null } }", "28 <- 14 " + XIsVar)]
+    [InlineData("if list[i] is Dog { i.ToString(); sum++; list[i].Bark(1) }", "50 <- 4 list[i]: it is an indexed value")]
+    [InlineData("if list[sum] is Dog { sum++; list[sum].Bark(1) }", "40")]
     [InlineData("if h.S != null { h.S = null; h.S.Length }", "34")]
+    [InlineData("if list[0] is Dog { list[0] = 1; list[0].Bark(1) }", "42")]
+    [InlineData("if list[0] is Dog { while c { list[0].Bark(1); list[0] = 1 } }", "39")]
+    [InlineData("var all = list.ToArray(); if all[0] is Dog { all[1] = 1; all[0].Bark(1) }", "65")]
     [InlineData("if x != null { for e in h { x = null }; x.Length }", "25", "43")]
     [InlineData("if x != null { try { x = null } catch e: System.Exception { }; x.Length }", "16", "66")]
     [InlineData("if x != null { func G() { x = null }; x.Length }", "16", "41")]
@@ -136,12 +176,15 @@ public sealed class BinderUnusedTestTests
     [InlineData("if a !is Point? { } else { a.X; a.X = 1; a.Stay(); a.Wrong }", "30", "35", "44", "54")]
     [InlineData("when a { !is Int? -> { }; in 1...3 -> { }; else -> { } }", "27")]
     [InlineData("if a is Dog { a.Bark(c) }", "17 <- 4 " + AIsVar)]
+    [InlineData("if x != null { Two(x, 1); One(1) }", "16", "31")]
+    [InlineData("if n != null { n += 1; n++ }", "18", "25")]
     [InlineData("if x === null { return 1 }; x.Length", "6", "31")]
     [InlineData("if x == null { retrun }; x.Length", "16", "28")]
     [InlineData("if a !is Wrong { return 1 }; a.Bark(1)", "10", "32")]
     [InlineData("if a is Wrong? { } else { a.ToString() }", "9", "29")]
     [InlineData("when n { in 1...3 -> { }; else -> { let m: Int = n } }", "10", "50")]
     [InlineData("while true { if x != null { One(x) } }; x.Length", "33 <- 17 " + XIsVar, "43")]
+    [InlineData("when n { in 1...3 -> { }; else -> n + 1 }", "10", "37")]
     [InlineData("if x?.Length != null { x.Length }", "26")]
     [InlineData("let t = x != null; if t { x.Length }", "29")]
     [InlineData("if h.P != null { h.P.X = 1; h.P.Go(); h.P.In.V = 1; h.P.In.Up(); let v = h.P.X; h.P.Stay() }",
@@ -151,4 +194,28 @@ public sealed class BinderUnusedTestTests
     [InlineData("if a is Holder { a.Fixed.V = 1; a.Fixed.Up(); a.Free.V = 1; a.Free.Up(); a.Fixed.V }",
         "20", "35", "49 <- 4 " + AIsVar, "63 <- 4 " + AIsVar, "76 <- 4 " + AIsVar)]
     public void UseThatACopyDoesNotAllow_IsNotNoted(string statements, params string[] expected) => AssertNotes(statements, expected);
+
+    /// <summary>
+    /// A <c>self</c> that is not written is not the first part of the value.
+    /// </summary>
+    [Fact]
+    public void PropertyOfSelf_IsNotedForWhatIsWritten()
+        => AssertErrors("""
+            struct S(let Name: String?, var Nick: String?) {
+                mutating func F() { if Nick != null { Nick.Length }; if self.Nick != null { self.Nick.Length } }
+            }
+            class C { var P: String? = null
+                get() { if field != null { field.Length; P.Length }; return field } }
+            func Main() { }
+            """,
+            MayBeNull(2, 48) + Note(2, 28, "Nick", "'Nick' is declared with 'var'"),
+            MayBeNull(2, 91) + Note(2, 61, "self.Nick", "'self' can change here"),
+            MayBeNull(5, 38) + Note(5, 16, "field", "'P' has a custom getter"),
+            MayBeNull(5, 48));
+
+    private static string MayBeNull(int line, int column)
+        => $"SILK2351 {line}:{column}: Cannot use 'Length' on a value of type 'String?' because it may be null; use '?.', '!!' or check for null first";
+
+    private static string Note(int line, int column, string value, string reason)
+        => $"\n{line}:{column}: '{value}' is not smart-cast because {reason}; copy it into a 'let' local and check the copy";
 }

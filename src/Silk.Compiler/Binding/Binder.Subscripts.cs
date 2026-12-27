@@ -55,6 +55,23 @@ internal sealed partial class Binder
     private AssignmentTarget? ResolveSubscript(IndexExpression syntax, BindingContext context)
     {
         var receiver = BindExpression(syntax.Target, context);
+        var count = _diagnostics.Count;
+        var target = ResolveSubscriptOfValue(receiver, syntax, context);
+        if (target is null)
+        {
+            // Whether the arguments fit is another question.
+            NoteUnusedTest(count, receiver, value => value.Type is ArrayTypeSymbol
+                || value.Type is not NullableTypeSymbol && AsEachType(value).Any(typed => !IndexersOf(typed, context.Scope).Candidates.Levels.IsEmpty));
+        }
+
+        return target;
+    }
+
+    /// <summary>
+    /// Finds what <see cref="ResolveSubscript"/> does in <paramref name="receiver"/>, or reports that it may be null.
+    /// </summary>
+    private AssignmentTarget? ResolveSubscriptOfValue(BoundExpression receiver, IndexExpression syntax, BindingContext context)
+    {
         if (receiver.Type == TypeSymbol.Error)
             return null;
 
@@ -89,11 +106,11 @@ internal sealed partial class Binder
         if (receiver.Type is DeclaredTypeSymbol declared && (declared.HasUnknownSupertypes || SelfAndSupertypesOf(declared).Any(DeclaresSubscript)))
             return null;
 
-        var (type, site, candidates) = IndexersOf(receiver);
+        var (type, site, candidates) = IndexersOf(receiver, context.Scope);
 
         // A smart-cast value has the indexers of all of its types (rule 7.12.2).
         var usable = AsEachType(receiver)
-            .Select(value => (Receiver: value, Candidates: WithOneForSeveralInterfaces(value == receiver ? candidates : IndexersOf(value).Candidates)))
+            .Select(value => (Receiver: value, Candidates: WithOneForSeveralInterfaces(value == receiver ? candidates : IndexersOf(value, context.Scope).Candidates)))
             .Where(static indexers => !indexers.Candidates.Levels.IsEmpty)
             .ToList();
         if (usable is [var first, .. var others])
@@ -120,17 +137,21 @@ internal sealed partial class Binder
         else if (type.Definition is not { } dotNetType || !ReportSettledIndexer(dotNetType, list.Name, context.Scope))
             _diagnostics.Report(DiagnosticDescriptors.Binder.CannotIndex, list.Name, receiver.Type.Name);
         return null;
+    }
 
-        (NamedType Type, UseSite Site, Candidates Candidates) IndexersOf(BoundExpression value)
-        {
-            // A class of the program has the indexers of the .NET class that it extends.
-            var type = DotNetPartOf(value.Type) is { } dotNet ? NamedTypeOf(dotNet) : NamedTypeOf(value.Type);
-            var site = UseSite.Of(value, context.Scope);
-            return (type, site, SplitCandidates(type
-                .FindMembers(declaring => (IsUsableInSubclass(declaring, site) ? declaring.Indexers.Concat(declaring.ProtectedIndexers) : declaring.Indexers)
-                    .Where(indexer => !IsOnlyInInterfaceOfLibrary(type.Definition, indexer)))
-                .Select(static level => level.AsEnumerable())));
-        }
+    /// <summary>
+    /// Gets the indexers that the code in <paramref name="scope"/> can mean by a subscript of <paramref name="value"/>, and the type that
+    /// has them.
+    /// </summary>
+    private (NamedType Type, UseSite Site, Candidates Candidates) IndexersOf(BoundExpression value, Scope scope)
+    {
+        // A class of the program has the indexers of the .NET class that it extends.
+        var type = DotNetPartOf(value.Type) is { } dotNet ? NamedTypeOf(dotNet) : NamedTypeOf(value.Type);
+        var site = UseSite.Of(value, scope);
+        return (type, site, SplitCandidates(type
+            .FindMembers(declaring => (IsUsableInSubclass(declaring, site) ? declaring.Indexers.Concat(declaring.ProtectedIndexers) : declaring.Indexers)
+                .Where(indexer => !IsOnlyInInterfaceOfLibrary(type.Definition, indexer)))
+            .Select(static level => level.AsEnumerable())));
     }
 
     /// <summary>

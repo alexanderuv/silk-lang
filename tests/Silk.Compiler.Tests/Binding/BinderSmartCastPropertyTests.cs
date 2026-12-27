@@ -63,7 +63,7 @@ public sealed class BinderSmartCastPropertyTests
     [InlineData("guest.Label", "'Label' is 'override'")]
     [InlineData("named.Label", "'Label' is declared in an interface")]
     [InlineData("Setting", "'Setting' is declared with 'var'")]
-    [InlineData("Find().Nick", null)]
+    [InlineData("Find().Nick", "it is the result of a call")]
     [InlineData("p.Work.City", "'Work' is declared with 'var'")]
     [InlineData("p.Home.Street", "'Street' is declared with 'var'")]
     [InlineData("changing.Nick", "'changing' is declared with 'var'")]

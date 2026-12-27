@@ -56,12 +56,13 @@ public sealed class DiagnosticBag : IEnumerable<Diagnostic>
     }
 
     /// <summary>
-    /// Adds <paramref name="note"/> to the first error after the first <paramref name="count"/> diagnostics, if there is one.
+    /// Adds <paramref name="note"/> to the first error after the first <paramref name="count"/> diagnostics, if there is one and it does not
+    /// have the note yet.
     /// </summary>
     internal void AddNoteToErrorAfter(int count, DiagnosticNote note)
     {
         var index = _diagnostics.FindIndex(count, static d => d.Severity == DiagnosticSeverity.Error);
-        if (index >= 0)
+        if (index >= 0 && !_diagnostics[index].Notes.Contains(note))
             _diagnostics[index] = _diagnostics[index].With(note);
     }
 

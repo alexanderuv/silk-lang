@@ -83,7 +83,7 @@ internal sealed partial class Binder
             case BoundParameterExpression { Parameter: var parameter }:
                 return (new(parameter), null);
             case BoundSelfExpression self:
-                return (new(self.SuperType is { } super ? super : ChangeableValue.Self), FindStableValue(self, context) is null ? "'self' can change here" : null);
+                return (new(self.SuperType is { } super ? super : ValueKind.Self), FindStableValue(self, context) is null ? "'self' can change here" : null);
             case BoundCallExpression { Function: AccessorSymbol { Property: var property }, Receiver: var owner }:
                 return MemberOf(owner, property, WhyNotStable(property), isKnown: IsStable(property));
             // Only code in the accessors uses the field of a property that has some of its own.
@@ -93,6 +93,11 @@ internal sealed partial class Binder
                 return MemberOf(owner, field, $"'{field.Name}' is declared in another assembly");
             case BoundCallExpression { Property: { } property, Arguments: [], Receiver: var owner }:
                 return MemberOf(owner, property, $"'{property.Name}' is declared in another assembly");
+            case BoundElementExpression { Array: var array, Index: var index }:
+                return CallOf(array, ValueKind.Element, [index], null, "it is an indexed value");
+            case BoundCallExpression { InitializesReceiver: false } call when !call.Arguments.Index().Any(argument => call.ParameterOf(argument.Index).TakesVariable):
+                return call.Property is { } indexer ? CallOf(call.Receiver, indexer, call.Arguments, call.ParameterForArgument, "it is an indexed value")
+                    : CallOf(call.Receiver, call.Function, call.Arguments, call.ParameterForArgument, "it is the result of a call");
             default:
                 return null;
         }
@@ -109,7 +114,40 @@ internal sealed partial class Binder
             var isWritten = WithoutSmartCast(owner) is not BoundSelfExpression { Syntax: not (SelfExpression or SuperExpression) };
             return (new(member, value), isWritten ? ofOwner ?? reason : reason ?? ofOwner);
         }
+
+        (ChangeableValue, string?)? CallOf(BoundExpression? owner, object member, IReadOnlyList<BoundExpression> arguments, IReadOnlyList<int>? parameters, string reason)
+        {
+            ChangeableValue? list = null;
+            foreach (var (parameter, value) in arguments.Select((argument, i) => (parameters?[i] ?? i, argument)).OrderByDescending(static argument => argument.Item1))
+            {
+                if (FindArgument(value, context) is not { } argument)
+                    return null;
+                list = new(parameter, argument, list);
+            }
+
+            if (owner is null)
+                return (new(member, Owner: null, list), reason);
+            if (FindChangeableValue(WithoutAssertion(owner), context) is not var (called, ofOwner))
+                return null;
+
+            // What a method of 'self' returns is no part of it that stays the same.
+            return (new(member, called, list), owner is BoundSelfExpression ? reason : ofOwner ?? reason);
+        }
     }
+
+    /// <summary>
+    /// Finds what <see cref="FindChangeableValue"/> does for <paramref name="argument"/>, which may also be a constant, or
+    /// arithmetic with constants and values. Anything else, such as <c>i++</c>, may give another value for each call.
+    /// </summary>
+    private ChangeableValue? FindArgument(BoundExpression argument, BindingContext context) => argument switch
+    {
+        BoundLiteralExpression { Value: var constant } => new(constant),
+        BoundConversionExpression { Operand: var operand } => FindArgument(operand, context),
+        BoundUnaryExpression { Operator.Kind: var kind, Operand: var operand } when FindArgument(operand, context) is { } value => new(kind, value),
+        BoundBinaryExpression { Operator.Kind: var kind, Left: var left, Right: var right }
+            when FindArgument(left, context) is { } first && FindArgument(right, context) is { } second => new(kind, first, second),
+        _ => FindChangeableValue(WithoutAssertion(argument), context)?.Value,
+    };
 
     /// <summary>
     /// Gets why smart casts do not apply to <paramref name="property"/>, one of the program, as a message says it, or
@@ -201,11 +239,8 @@ internal sealed partial class Binder
     /// </summary>
     private void RecordChange(SyntaxNode syntax, Expression target, BindingContext context)
     {
-        if (NameOfChanged(target) is not { } name)
-            return;
-
         var end = EndOfParts(syntax, context);
-        RecordEnd(syntax, end with { SmartCasts = WithoutTestsOf(end.SmartCasts, changed => changed == name) }, context);
+        RecordEnd(syntax, end with { SmartCasts = WithoutTestsOfChanged(target, end.SmartCasts) }, context);
     }
 
     /// <summary>
@@ -247,6 +282,12 @@ internal sealed partial class Binder
     }
 
     /// <summary>
+    /// Returns <paramref name="smartCasts"/> without the tests of what an assignment to <paramref name="target"/> changes.
+    /// </summary>
+    private SmartCasts WithoutTestsOfChanged(Expression target, SmartCasts smartCasts)
+        => NameOfChanged(target) is { } name ? WithoutTestsOf(smartCasts, changed => changed == name) : smartCasts;
+
+    /// <summary>
     /// Returns <paramref name="smartCasts"/> without the tests of what <paramref name="code"/> changes in parts that are not bound.
     /// </summary>
     private SmartCasts WithoutTestsOfChangedIn(SyntaxNode code, SmartCasts smartCasts)
@@ -272,6 +313,7 @@ internal sealed partial class Binder
             var changed = part switch
             {
                 AssignmentStatement assignment => assignment.Target,
+                UnaryExpression { Operand: var operand } unary when IsIncrement(unary) => operand,
                 Argument { Ampersand: not null, Expression: var variable } => variable,
                 _ => null,
             };
@@ -298,9 +340,13 @@ internal sealed partial class Binder
     {
         IdentifierExpression { Name: var name } => name,
         MemberAccessExpression { Name: var name } => name,
+        IndexExpression => ChangeableValue.NameOfElement,
         SelfExpression => "self",
         _ => null,
     };
+
+    private static bool IsIncrement(UnaryExpression syntax)
+        => syntax.Kind is UnaryOperatorKind.PrefixIncrement or UnaryOperatorKind.PostfixIncrement or UnaryOperatorKind.PrefixDecrement or UnaryOperatorKind.PostfixDecrement;
 
     /// <summary>
     /// Adds a note to the first error after <paramref name="count"/> diagnostics, one about <paramref name="used"/>, if a test of that
@@ -338,6 +384,25 @@ internal sealed partial class Binder
     }
 
     /// <summary>
+    /// Adds the notes of <see cref="NoteUnusedTest"/> for a call that none of <paramref name="candidates"/>, or more than one, accepts with
+    /// <paramref name="bound"/>, the values of <paramref name="arguments"/>.
+    /// </summary>
+    private void NoteUnusedTestsOfArguments(int count, SeparatedList<Argument> arguments, List<BoundExpression> bound, Candidates candidates)
+    {
+        List<BoundExpression> tried = [.. bound.Select(AsIfSmartCast)];
+        for (var i = 0; i < bound.Count; i++)
+        {
+            NoteUnusedTest(count, bound[i], value =>
+            {
+                List<BoundExpression> given = [.. tried[..i], value, .. tried[(i + 1)..]];
+                return ResolveOnEachType(candidates, onType => ResolveOverload(
+                    onType, arguments, given, [.. given.Select(static argument => (IReadOnlyList<TypeSymbol>)[argument.Type])],
+                    (argument, type) => CanConvert(given[argument], type), static _ => false)).Function is not null;
+            });
+        }
+    }
+
+    /// <summary>
     /// Finds the tests that would have proved something about <paramref name="used"/> where it is read, or returns
     /// <see langword="null"/> if there are none.
     /// </summary>
@@ -347,6 +412,12 @@ internal sealed partial class Binder
             && FindChangeableValue(tested.Read, tested.Context) is var (value, _)
                 ? tested.Context.SmartCasts.UnusedTests.GetValueOrDefault(value)
                 : null;
+
+    /// <summary>
+    /// Returns <paramref name="value"/> as one with the types that the tests of it would have proved, or as it is if there are none.
+    /// </summary>
+    private BoundExpression AsIfSmartCast(BoundExpression value)
+        => FindUnusedTests(value) is { } unused ? AsOneOf(TypesInOrder(unused.Declared, unused.Types), value.Syntax!, WithoutSmartCast(value)) : value;
 
     /// <summary>
     /// Gets whether <paramref name="syntax"/> would find its member in a <c>let</c> copy of <paramref name="original"/>, and if it is

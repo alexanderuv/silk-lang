@@ -530,6 +530,26 @@ public sealed class CompilationTests
 
             """
         },
+        // A copy of a value that is not smart-cast is.
+        {
+            "smart-cast-copies.silk",
+            """
+            6
+            A
+            3
+            1
+            true
+            NOTE
+            5
+            b
+            none
+            42
+            99
+            2 0
+            14 null
+
+            """
+        },
         // A stored 'let' property is smart-cast like a variable, and so is 'self'.
         {
             "smart-casts-properties.silk",
@@ -2944,6 +2964,10 @@ public sealed class CompilationTests
                 $"{Binder.MemberOfNullable.Id} 21:38: Cannot use 'Length' on a value of type 'String?' because it may be null; use '?.', '!!' or check for null first",
                 $"{Binder.MemberOfNullable.Id} 23:52: Cannot use 'Length' on a value of type 'String?' because it may be null; use '?.', '!!' or check for null first",
                 $"{Binder.MemberOfNullable.Id} 25:58: Cannot use 'Length' on a value of type 'String?' because it may be null; use '?.', '!!' or check for null first",
+                $"{Binder.MemberOfNullable.Id} 34:70: Cannot use 'Length' on a value of type 'String?' because it may be null; use '?.', '!!' or check for null first",
+                $"{Binder.MemberOfNullable.Id} 38:60: Cannot use 'Length' on a value of type 'String?' because it may be null; use '?.', '!!' or check for null first",
+                $"{Binder.MemberOfNullable.Id} 39:41: Cannot use 'Length' on a value of type 'String?' because it may be null; use '?.', '!!' or check for null first",
+                $"{Binder.MemberOfNullable.Id} 40:74: Cannot use 'Length' on a value of type 'String?' because it may be null; use '?.', '!!' or check for null first",
             ]
         },
         {
