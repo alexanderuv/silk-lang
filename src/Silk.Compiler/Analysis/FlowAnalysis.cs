@@ -22,6 +22,8 @@ namespace Silk.Compiler.Analysis;
 /// <item>reading a property of an object that is being created, or using the object in any other way,
 /// before the property, or every one, is assigned, and constructors that leave one unassigned (rule 4.6.3);</item>
 /// <item>using a member of such an object that a subclass can override, as a warning (rule 4.7.4);</item>
+/// <item>using a function in an initializer at the top level that reads a later property there, as a warning
+/// (rule 4.22.7, see <see cref="EarlyReads"/>);</item>
 /// <item>unreachable statements, as a warning (rule 6.28);</item>
 /// <item>a function that returns a value whose end is reachable.</item>
 /// </list>
@@ -110,6 +112,12 @@ internal sealed class FlowAnalysis : LoweredTreeVisitor
     // The loops whose bodies enclose the code being walked, innermost on top.
     private readonly Stack<LoopTarget> _enclosingLoops = new();
 
+    // Where the initializers at the top level are recorded, while they are walked.
+    private EarlyReads? _initializers;
+
+    // Where what the walked code uses is recorded, or null if that is not needed.
+    private EarlyReads.Code? _code;
+
     private FlowAnalysis(DiagnosticBag diagnostics, ImmutableArray<PropertySymbol> properties)
     {
         _diagnostics = diagnostics;
@@ -134,19 +142,20 @@ internal sealed class FlowAnalysis : LoweredTreeVisitor
         var diagnostics = new DiagnosticBag();
         HashSet<BoundCallExpression> firstAssignments = [];
         HashSet<PropertySymbol> unassigned = [];
+        var earlyReads = program.Properties.Symbols.Length > 1 ? new EarlyReads() : null;
         var constructors = program.Types.SelectMany(static type => type.Constructors);
-        foreach (var value in constructors.Concat<BoundCallable>(program.Functions).SelectMany(static callable => callable.Defaults))
+        foreach (var (parameter, value) in constructors.Concat<BoundCallable>(program.Functions).SelectMany(static callable => callable.Parameters.Zip(callable.Defaults)))
         {
             if (value is not null)
-                new FlowAnalysis(diagnostics, properties: []).Visit(value);
+                new FlowAnalysis(diagnostics, properties: []) { _code = earlyReads?.CodeOf(parameter) }.Visit(value);
         }
 
         // An initializer that names a top-level property too early is reported by the binder (rule 4.22.7).
-        new FlowAnalysis(diagnostics, properties: []).Visit(program.Properties.Initializers);
+        new FlowAnalysis(diagnostics, properties: []) { _initializers = earlyReads }.Visit(program.Properties.Initializers);
 
         foreach (var type in program.Types)
         {
-            var construction = AnalyzeConstruction(type, diagnostics);
+            var construction = AnalyzeConstruction(type, diagnostics, earlyReads);
             firstAssignments.UnionWith(construction._firstAssignments);
             unassigned.UnionWith(construction._unassigned);
         }
@@ -156,7 +165,7 @@ internal sealed class FlowAnalysis : LoweredTreeVisitor
             // A function that returns a value must not be able to fall off its end.
             var symbol = function.Symbol;
             var returnType = symbol.ReturnType;
-            if (function.Body is { } body && Analyze(body, diagnostics) && returnType != TypeSymbol.Unit && returnType != TypeSymbol.Error)
+            if (function.Body is { } body && Analyze(body, diagnostics, earlyReads?.CodeOf(symbol)) && returnType != TypeSymbol.Unit && returnType != TypeSymbol.Error)
             {
                 if (symbol is AccessorSymbol { Property.Name: var property, Syntax: { } accessor })
                 {
@@ -170,19 +179,20 @@ internal sealed class FlowAnalysis : LoweredTreeVisitor
             }
         }
 
+        earlyReads?.Report(diagnostics);
         return new FlowAnalysisResult(diagnostics, firstAssignments, unassigned);
     }
 
     /// <summary>
-    /// Analyzes a lowered <paramref name="body"/>, reporting into <paramref name="diagnostics"/>,
-    /// and returns whether its end is reachable: the end of the block, or the
+    /// Analyzes a lowered <paramref name="body"/>, reporting into <paramref name="diagnostics"/> and
+    /// recording what it uses in <paramref name="code"/>, and returns whether its end is reachable: the end of the block, or the
     /// <see cref="BoundUnreachableStatement"/> that the lowerer ends a function that
     /// returns a value with. The <c>return</c> that the lowerer ends a <c>Unit</c>
     /// function with makes the end of its body unreachable.
     /// </summary>
-    private static bool Analyze(BoundBlockStatement body, DiagnosticBag diagnostics)
+    private static bool Analyze(BoundBlockStatement body, DiagnosticBag diagnostics, EarlyReads.Code? code)
     {
-        var analysis = new FlowAnalysis(diagnostics, properties: []);
+        var analysis = new FlowAnalysis(diagnostics, properties: []) { _code = code };
         analysis.Visit(body);
         return analysis._reachesUnreachable || analysis._state.IsReachable;
     }
@@ -191,13 +201,13 @@ internal sealed class FlowAnalysis : LoweredTreeVisitor
     /// Analyzes the code that creates the objects of <paramref name="type"/>. The initializers run in
     /// every constructor that does not delegate, after its call of the base constructor, so they are walked
     /// once, and the body of each of these constructors goes on from where they end. In one that delegates,
-    /// the other constructor has assigned every property.
+    /// the other constructor has assigned every property. <paramref name="earlyReads"/>, if any, gets what the code uses.
     /// </summary>
     /// <returns>
     /// The analysis, which has those of <see cref="FlowAnalysisResult.FirstAssignments"/> and
     /// <see cref="FlowAnalysisResult.UnassignedProperties"/> that the code has.
     /// </returns>
-    private static FlowAnalysis AnalyzeConstruction(BoundDeclaredType type, DiagnosticBag diagnostics)
+    private static FlowAnalysis AnalyzeConstruction(BoundDeclaredType type, DiagnosticBag diagnostics, EarlyReads? earlyReads)
     {
         var analysis = new FlowAnalysis(diagnostics, type);
         foreach (var property in type.Symbol.PrimaryConstructor?.Properties ?? [])
@@ -215,12 +225,15 @@ internal sealed class FlowAnalysis : LoweredTreeVisitor
                 continue;
 
             analysis._state = start.Clone();
+            analysis._code = earlyReads?.CodeOf(constructor.Symbol);
+            analysis._code?.InitializersOf = type.Symbol;
             analysis.VisitOptional(constructor.Call);
             baseCalls.Add(constructor, analysis._state);
         }
 
         // Where every constructor delegates, which is an error, the initializers are walked all the same.
         analysis._state = baseCalls.Count == 0 ? start : baseCalls.Values.Aggregate(State.Join);
+        analysis._code = earlyReads?.CodeOf(type.Symbol);
         analysis.Visit(type.Initializers);
         var initialized = analysis._state;
         foreach (var constructor in type.Constructors)
@@ -230,7 +243,7 @@ internal sealed class FlowAnalysis : LoweredTreeVisitor
                 // Every property counts as assigned from the start, so a 'self(...)' that is missing or
                 // failed, or a 'self.init(...)' in its place, causes no further errors. A 'let' counts as
                 // already assigned only once the call has run.
-                var delegating = new FlowAnalysis(diagnostics, type);
+                var delegating = new FlowAnalysis(diagnostics, type) { _code = earlyReads?.CodeOf(constructor.Symbol) };
                 delegating._state.AssumeAssigned(static _ => true);
                 delegating.VisitOptional(constructor.Call);
                 delegating.VisitBody(constructor);
@@ -239,6 +252,7 @@ internal sealed class FlowAnalysis : LoweredTreeVisitor
 
             // The initializers only run in this constructor if its own call of the base constructor ends.
             analysis._constructor = constructor.Symbol;
+            analysis._code = earlyReads?.CodeOf(constructor.Symbol);
             analysis._state = called.IsReachable ? initialized.Clone() : called;
             analysis.VisitBody(constructor);
             analysis.CheckEveryPropertyIsAssigned(end: null);
@@ -359,6 +373,17 @@ internal sealed class FlowAnalysis : LoweredTreeVisitor
         {
             Visit(node.Value);
             Assign(property, node.Syntax is AssignmentStatement assignment ? NameOf(assignment).Span : node.Syntax.Span);
+            return;
+        }
+
+        // At the top level, only what stores an initializer assigns a field, and elsewhere only a setter does.
+        if (node.Field is BackingFieldSymbol { IsStatic: true, Property: var stored })
+        {
+            _code?.Writes.Add(stored);
+            var around = _code;
+            _code = _initializers?.AddInitializer(stored) ?? around;
+            Visit(node.Value);
+            _code = around;
             return;
         }
 
@@ -532,6 +557,9 @@ internal sealed class FlowAnalysis : LoweredTreeVisitor
             Read(property, NameOf(node.Syntax).Span);
         else if (!IsSelf(node.Receiver))
             VisitOptional(node.Receiver);
+
+        if (node.Field is BackingFieldSymbol { IsStatic: true, Property: var read } && _reporting && _state.IsReachable)
+            _code?.Reads.Add(read);
     }
 
     /// <inheritdoc/>
@@ -578,6 +606,9 @@ internal sealed class FlowAnalysis : LoweredTreeVisitor
             Read(local.Variable, local.Syntax.Span);
         foreach (var (local, _) in references?.Where(static reference => !reference.IsRead) ?? [])
             Assign(local.Variable, local.Syntax.Span);
+
+        if (_reporting && _state.IsReachable)
+            _code?.Add(node);
 
         if (node.IsDelegation)
             AssignEveryProperty();
@@ -773,6 +804,8 @@ internal sealed class FlowAnalysis : LoweredTreeVisitor
     /// </summary>
     protected internal override void VisitErrorExpression(BoundErrorExpression node)
     {
+        _code?.HasError = true;
+
         // Where it is not known whether the code is reached, a jump in it may still leave a loop.
         if (node.Kind == BoundErrorKind.Rejected)
         {
@@ -1388,10 +1421,9 @@ internal sealed class FlowAnalysis : LoweredTreeVisitor
         => _state.IsReachable ? _properties.Where(property => !_state.IsAssigned(property)) : [];
 
     /// <summary>
-    /// Gets the member of <c>self</c>, or the <c>self</c>, that <paramref name="syntax"/> uses, and
-    /// where it is named.
+    /// Gets the function or member, or the <c>self</c>, that <paramref name="syntax"/> uses, and where it is named.
     /// </summary>
-    private static (string Name, TextSpan Span) NameOf(SyntaxNode syntax) => syntax switch
+    internal static (string Name, TextSpan Span) NameOf(SyntaxNode syntax) => syntax switch
     {
         AssignmentStatement assignment => NameOf(assignment.Target),
         UnaryExpression increment => NameOf(increment.Operand),
