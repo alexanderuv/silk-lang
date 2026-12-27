@@ -24,7 +24,7 @@ internal sealed partial class Binder
     {
         switch (operand)
         {
-            case MemberAccessExpression member:
+            case MemberAccessExpression { IsSafeNavigation: false } member:
                 switch (ResolveMember(member, memberName: null, context))
                 {
                     case ValueMemberMeaning { Member: MetadataField field, Receiver: var receiver }:
@@ -58,7 +58,7 @@ internal sealed partial class Binder
                 return new BoundErrorExpression(operand);
             // What a call returns is no variable, whether it may be null or not.
             case CallExpression call:
-                return BindCallExpression(call, context);
+                return BindCallExpression(call, context, ExpressionUse.Value);
             default:
                 return BindExpression(operand, context);
         }
@@ -161,6 +161,7 @@ internal sealed partial class Binder
             PropertySymbol or MetadataProperty => "a property",
             _ => null,
         },
+        MemberAccessExpression { IsSafeNavigation: true } => "a safe call",
         MemberAccessExpression => bound is BoundFieldExpression ? null : "a property",
         IndexExpression => bound is BoundElementExpression ? null : "a subscript",
         CallExpression => "the result of a call",

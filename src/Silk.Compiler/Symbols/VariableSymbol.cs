@@ -41,4 +41,9 @@ internal sealed class VariableSymbol(
     /// where an address is passed.
     /// </summary>
     public bool IsReference { get; } = isReference;
+
+    /// <summary>
+    /// Gets whether this is a local that holds the value of a nullable one for a safe call, so that a change of it would be lost.
+    /// </summary>
+    public bool IsCopyOfNullable { get; init; }
 }

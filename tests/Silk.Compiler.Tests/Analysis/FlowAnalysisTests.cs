@@ -542,6 +542,40 @@ public sealed class FlowAnalysisTests
             func Main() { }
             """);
 
+    // The arguments of a safe call run only if there is a receiver (rule 7.5).
+    [Theory]
+    [InlineData("s?.PadLeft(return)")]
+    [InlineData("s?.PadLeft(if true { return } else { return })")]
+    public void ArgumentOfASafeCallThatJumps_LeavesTheCodeAfterItReachable(string call)
+        => AssertNoDiagnostics($"func F(s: String?) {{\nlet x = {call}\nPrint(1) }}\nfunc Main() {{ }}");
+
+    [Fact]
+    public void ArgumentOfARejectedSafeCallThatJumps_LeavesTheCodeAfterItReachable()
+        => AssertErrors(
+            "func F(s: String?) {\nlet x = s?.PadLeft(true, if true { return } else { return })\nPrint(1) }\nfunc Main() { }",
+            "SILK2007 2:20: Argument for parameter 'totalWidth' of 'String.PadLeft': cannot convert type 'Bool' to 'Int'");
+
+    [Theory]
+    [InlineData("func F(c: Bool, s: String?) { let n: Int\nlet x = (if c { n = 1; s } else { n = 2; s })?.PadLeft(true)\nPrint(n) }", 56)]
+    [InlineData("func F(c: Bool, s: String?): Int {\nlet x = G(if c { return 1 } else { return 2 })?.PadLeft(true) }", 57)]
+    public void ReceiverOfARejectedSafeCall_IsFollowed(string function, int column)
+        => AssertErrors(
+            $"{function}\nfunc G(s: String?): String? = s\nfunc Main() {{ }}",
+            $"SILK2007 2:{column}: Argument for parameter 'totalWidth' of 'String.PadLeft': cannot convert type 'Bool' to 'Int'");
+
+    // The arguments always run after a '.', which is right after a type.
+    [Fact]
+    public void ArgumentAfterATypeAndAQuestionDot_CountsAsEvaluated()
+        => AssertErrors(
+            "func Main() { let n: Int\nlet x = Int?.TryParse(\"1\", &n)\nPrint(n) }",
+            "SILK2357 2:12: '?.' needs a value on its left, but 'Int' is a type");
+
+    [Fact]
+    public void AssignmentInAnArgumentOfASafeCall_MayNotHappen()
+        => AssertErrors(
+            "func F(s: String?) {\nlet n: Int\nlet x = s?.PadLeft(if true { n = 1; 1 } else { n = 2; 2 })\nPrint(n) }\nfunc Main() { }",
+            "SILK2030 4:7: Variable 'n' must be assigned before it is used");
+
     // ---- Missing return ----
 
     [Fact]

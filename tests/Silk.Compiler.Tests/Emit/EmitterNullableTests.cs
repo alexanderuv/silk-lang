@@ -47,6 +47,21 @@ public sealed class EmitterNullableTests
     }
 
     /// <summary>
+    /// The receiver is tested once, and a struct is used in a local, without a box.
+    /// </summary>
+    [Theory]
+    [InlineData("String?", "Int?", "value?.CompareTo(\"a\")",
+        "ldarg.0", "stloc.0", "ldloc.0", "brfalse label", "ldloc.0", "ldstr \"a\"", "callvirt String::CompareTo", "newobj Nullable<Int32>::.ctor", "br label",
+        "ldloca.s 1", "initobj TypeSpecification", "ldloc.1", "ret")]
+    [InlineData("Any?", "String?", "value?.ToString()",
+        "ldarg.0", "stloc.0", "ldloc.0", "brfalse label", "ldloc.0", "callvirt Object::ToString", "br label", "ldnull", "ret")]
+    [InlineData("Guid?", "String?", "value?.ToString(\"N\")",
+        "ldarg.0", "stloc.0", "ldloca.s 0", "call Nullable<Guid>::get_HasValue", "brfalse label", "ldloca.s 0", "call Nullable<Guid>::GetValueOrDefault", "stloc.1",
+        "ldloca.s 1", "ldstr \"N\"", "call Guid::ToString", "br label", "ldnull", "ret")]
+    public void SafeCall_TestsTheReceiverOnce(string receiver, string type, string call, params string[] expected)
+        => Assert.Equal(expected, ILReader.Instructions($"func F(value: {receiver}): {type} = {call}\nfunc Main() {{ }}", "F"));
+
+    /// <summary>
     /// A comparison with null calls no <c>Equals</c>, and two values are only compared where both are present.
     /// </summary>
     [Theory]

@@ -178,7 +178,7 @@ public sealed class InstanceCallTests
     [InlineData("Box().Secret()", "SILK2066 2:7: 'Secret' is protected and cannot be used here")]
     [InlineData("System.Text.StringBuilder().MemberwiseClone()", "SILK2066 2:29: 'MemberwiseClone' is protected and cannot be used here")]
     [InlineData("Box().Size()", "SILK2058 2:7: 'Size' is a property of type 'Int' and cannot be called")]
-    [InlineData("\"abc\"?.Trim()", "SILK2015 2:1: Calling a member is not yet supported by the compiler")]
+    [InlineData("\"abc\"?.Trim()", "SILK2015 2:6: '?.' on a value whose type is not nullable is not yet supported by the compiler")]
     [InlineData("\"abc\".CopyTo(1)", "SILK2068 2:7: 'String.CopyTo' needs 'ref struct' types, which is not yet supported by the compiler")]
     [InlineData("Box().Join(1)", "SILK2050 2:13: No argument for parameter 'second' of 'Box.Join'")]
     [InlineData("Box().Join(1, \"b\")", "SILK2007 2:15: Argument for parameter 'second' of 'Box.Join': cannot convert type 'String' to 'Int'")]
