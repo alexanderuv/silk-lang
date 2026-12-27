@@ -1000,7 +1000,7 @@ internal sealed partial class Binder
                 : new BoundExpressionStatement(syntax, abandoned);
         }
 
-        var expression = BindExpression(syntax.Expression, context, ExpressionUse.Discarded);
+        var expression = BindDiscarded(syntax.Expression, context);
 
         // 'retrun' or 'retrun -1' may be a misspelled 'return'.
         ForgetUnknownEnd(syntax, context);

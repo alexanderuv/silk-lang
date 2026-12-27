@@ -17,6 +17,9 @@ internal sealed partial class Binder
     // What 'CheckOverridesUnlikeInterfaces' reports at each class that it has looked at.
     private readonly Dictionary<ClassSymbol, List<(ValueSymbol Member, TextSpan Reported, string Note)>> _overridesUnlikeInterfaces = [];
 
+    // The first expression of each body without its braces, for which the parser has reported an error.
+    private readonly HashSet<Expression> _statementsWithoutBraces = [];
+
     /// <summary>
     /// Binds <c>T?</c>, which is <c>T</c> if that is nullable already (rule 3.7.2).
     /// </summary>
@@ -229,6 +232,19 @@ internal sealed partial class Binder
 
         _diagnostics.Report(DiagnosticDescriptors.Binder.NullWithoutType, value.Syntax!.Span);
         return false;
+    }
+
+    /// <summary>
+    /// Binds <paramref name="syntax"/>, a statement or a branch of one, whose value is discarded, and reports a <c>null</c>, which
+    /// nothing gives a type there (rule 6.1), unless the statement has another error.
+    /// </summary>
+    private BoundExpression BindDiscarded(Expression syntax, BindingContext context)
+    {
+        var count = _diagnostics.Count;
+        var value = BindExpression(syntax, context, ExpressionUse.Discarded);
+        if (value.Type == TypeSymbol.Null && !_diagnostics.HasErrorsAfter(count) && !_statementsWithoutBraces.Contains(syntax))
+            _ = CheckHasOwnType(value);
+        return value;
     }
 
     /// <summary>

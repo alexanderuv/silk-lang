@@ -159,6 +159,84 @@ public sealed class BinderNullableTypeTests
     public void NullWithoutAType_IsOneError(string statement, int column)
         => AssertErrorsIn(statement, $"SILK2355 {Line}:{column}: 'null' has no type here; use it where a nullable type is expected");
 
+    /// <summary>
+    /// Nothing gives a type to a <c>null</c> that is discarded (rule 6.1). A conditional is one statement, unless its branches are.
+    /// </summary>
+    [Theory]
+    [InlineData("null", 15)]
+    [InlineData("((null))", 17)]
+    [InlineData("null; null", 15, 21)]
+    [InlineData("C() ? null : null", 15)]
+    [InlineData("(C() ? null : (C() ? null : null))", 16)]
+    [InlineData("C() ? return : null", 15)]
+    [InlineData("(if C() { null } else { null })", 16)]
+    [InlineData("(when { C() -> null; else -> null })", 16)]
+    [InlineData("if C() { null }", 24)]
+    [InlineData("if C() { null } else if C() { null } else { null }", 24, 45, 59)]
+    [InlineData("if C() { null } else { T(\"a\") }", 24)]
+    [InlineData("when { C() -> null; else -> { null } }", 29, 45)]
+    [InlineData("when { C() -> (null); else -> C() ? null : null }", 30, 45)]
+    [InlineData("while C() { null }", 27)]
+    [InlineData("do { null } while C()", 20)]
+    [InlineData("for i in 0..<2 { null }", 32)]
+    [InlineData("let x: Int? = if C() { null; 1 } else { null }", 38)]
+    [InlineData("let x: Int? = C() ? 1 : (when { C() -> { null; null }; else -> 2 })", 56)]
+    public void DiscardedNull_IsOneErrorForEachStatement(string statements, params int[] columns)
+        => AssertErrorsIn(statements, [.. columns.Select(static column => $"SILK2355 {Line}:{column}: 'null' has no type here; use it where a nullable type is expected")]);
+
+    /// <summary>
+    /// A <c>null</c> with a type can be discarded like any other value, and one that is no statement has the rules of its place.
+    /// </summary>
+    [Theory]
+    [InlineData("S()")]
+    [InlineData("C() ? 1 : null")]
+    [InlineData("null as String?")]
+    [InlineData("(if C() { null } else { 1 })")]
+    [InlineData("let x: Int? = if C() { null } else { null }")]
+    [InlineData("let x = when { C() -> null; else -> 1 }")]
+    [InlineData("Print(C() ? null : null)")]
+    public void NullWithAType_IsDiscarded(string statements) => AssertErrorsIn(statements);
+
+    /// <summary>
+    /// A statement of which a part has an error is not reported again for its value.
+    /// </summary>
+    [Theory]
+    [InlineData("null ?? null", "SILK2355 8:15: 'null' has no type here; use it where a nullable type is expected")]
+    [InlineData("null!!", "SILK2355 8:15: 'null' has no type here; use it where a nullable type is expected")]
+    [InlineData("C() ? wrong : null", "SILK2001 8:21: The name 'wrong' does not exist in the current context")]
+    [InlineData("wrong ? null : null", "SILK2001 8:15: The name 'wrong' does not exist in the current context")]
+    [InlineData("(if wrong { null } else { null })", "SILK2001 8:19: The name 'wrong' does not exist in the current context")]
+    [InlineData("(when { wrong -> null; else -> null })", "SILK2001 8:23: The name 'wrong' does not exist in the current context")]
+    [InlineData("S() ? null : null", "SILK2029 8:15: A condition must be of type 'Bool', not 'String?'\n8:15: compare it with 'null', as in 'S() != null'")]
+    [InlineData("C() ? T(\"a\") : null", "SILK2016 8:21: An expression of type 'Unit' does not produce a value")]
+    [InlineData("let x = if C() { null }", "SILK2033 8:23: 'if' must have an 'else' branch when its value is used")]
+    public void DiscardedNullInAnotherError_IsOneError(string statement, string error) => AssertErrorsIn(statement, error);
+
+    [Theory]
+    [InlineData("if C() null")]
+    [InlineData("if C() null else null")]
+    [InlineData("while C() null")]
+    [InlineData("if C()\nC() ? null : null")]
+    public void DiscardedNullWithoutBraces_IsOnlyASyntaxError(string statement)
+        => AssertSyntaxErrors(1, $"{Declarations}func Main() {{ {statement} }}");
+
+    /// <summary>
+    /// The last statement of a block is not what its function returns, so without the <c>return</c> its value is discarded.
+    /// </summary>
+    [Fact]
+    public void DiscardedNullInsteadOfAReturn_IsAnErrorBesideTheMissingOne()
+        => AssertErrors($"{Declarations}func R(): String? {{ null }}\nfunc Main() {{ }}",
+            "SILK2010 8:6: Function 'R' must return a value of type 'String?'",
+            "SILK2355 8:21: 'null' has no type here; use it where a nullable type is expected");
+
+    [Fact]
+    public void DiscardedNullInAnotherBody_IsAnError()
+        => AssertErrors(
+            $"{Declarations}class K {{ init {{ null }}\nvar A: Int get() {{ null; return 1 }} set(value) {{ null }} }}\nfunc Main() {{ }}",
+            "SILK2355 8:18: 'null' has no type here; use it where a nullable type is expected",
+            "SILK2355 9:20: 'null' has no type here; use it where a nullable type is expected",
+            "SILK2355 9:50: 'null' has no type here; use it where a nullable type is expected");
+
     [Fact]
     public void VariableWithoutAKnownType_CausesNoMoreErrors()
         => AssertErrorsIn("let x = null; x.F(); T(x); Print(x); x + 1", "SILK2354 8:23: The type of 'x' cannot be inferred from 'null'; add a type annotation");

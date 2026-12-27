@@ -2368,6 +2368,17 @@ public sealed class CompilationTests
             ]
         },
         {
+            "errors/discarded-null.silk",
+            [
+                $"{Binder.NullWithoutType.Id} 4:5: 'null' has no type here; use it where a nullable type is expected",
+                $"{Binder.NullWithoutType.Id} 5:6: 'null' has no type here; use it where a nullable type is expected",
+                $"{Binder.NullWithoutType.Id} 6:5: 'null' has no type here; use it where a nullable type is expected",
+                $"{Binder.NullWithoutType.Id} 7:12: 'null' has no type here; use it where a nullable type is expected",
+                $"{Binder.NullWithoutType.Id} 7:26: 'null' has no type here; use it where a nullable type is expected",
+                $"{Binder.NullWithoutType.Id} 8:17: 'null' has no type here; use it where a nullable type is expected",
+            ]
+        },
+        {
             "errors/null-coalescing.silk",
             [
                 $"{Binder.NullWithoutType.Id} 8:11: 'null' has no type here; use it where a nullable type is expected",
