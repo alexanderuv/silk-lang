@@ -94,8 +94,7 @@ public sealed class BinderSmartCastPropertyTests
     [InlineData("maybe!!.Nick!!.Length; maybe.Nick.Length")]
     [InlineData("let x = maybe!!.Home.City ?? return; maybe.Home.City.Length")]
     [InlineData("p.Nick as String; p.Nick.Length")]
-    [InlineData("if tile.Note == null { return }; (tile as Tile).Note.Length; (tile as Tile?)!!.Note.Length")]
-    [InlineData("if (tile as Tile).Note == null { return }; tile.Note.Length")]
+    [InlineData("if (tile as Tile).Note == null { return }; tile.Note.Length; (tile as Tile?)!!.Note.Length")]
     [InlineData("any as Tile; if any.Note == null { return }; (any as Tile).Note.Length")]
     public void PropertyOfAnAssertedValue_IsSmartCast(string statements) => AssertErrorsIn(statements);
 

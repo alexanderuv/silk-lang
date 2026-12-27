@@ -318,7 +318,7 @@ public sealed class BinderSmartCastTests
     [Theory]
     [InlineData("while true { if s != null { break } }", "String")]
     [InlineData("while true { if s != null { break }; if c { break } }", "String?")]
-    [InlineData("while s == null { }", "String")]
+    [InlineData("while s != null { s.Length }; while s == null { }", "String")]
     [InlineData("while s == null { if c { break } }", "String?")]
     [InlineData("while s == null || c { s?.Length }", "String")]
     [InlineData("while s!!.Length > 1 { s.Length }", "String")]
@@ -385,6 +385,8 @@ public sealed class BinderSmartCastTests
     [Theory]
     [InlineData("while true { if s != null { brek } }; s.Length")]
     [InlineData("while true { if s != null { break@a } }; s.Length")]
+    [InlineData("while true { let x = s != null ? brek : 1 }; s.Length")]
+    [InlineData("while true { let x = if s != null { brek } else { 1 } }; s.Length")]
     public void ErrorInTheOnlyWayOutOfALoop_IsTheOnlyOne(string statements)
         => Assert.Single(Analyze($"{Declarations}\n{statements} }}\nfunc Main() {{ }}").Diagnostics, static diagnostic => diagnostic.Severity == DiagnosticSeverity.Error);
 

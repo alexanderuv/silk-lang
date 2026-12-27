@@ -153,9 +153,8 @@ internal sealed partial class Binder
 
         // A conditional in it has recorded how its own branches end.
         var end = EndOf(syntax, context);
-        return value is SettledValue && value.Type == TypeSymbol.Error && ImplicitMemberOf(value) is null
-            ? end with { Kind = Last(end.Kind, PathEndKind.Unknown) }
-            : end;
+        var isUnknown = value is SettledValue && value.Type == TypeSymbol.Error && ImplicitMemberOf(value) is null;
+        return isUnknown ? MayLeave(syntax, end, context) : end;
     }
 
     /// <summary>
@@ -239,8 +238,8 @@ internal sealed partial class Binder
         => new(context.SmartCasts, isNeeded ? PathEndKind.Unknown : PathEndKind.Continues);
 
     /// <summary>
-    /// Records how the loop <paramref name="syntax"/> in <paramref name="context"/> ends: where its condition is false, in <paramref name="end"/>, and where a
-    /// <c>break</c> jumps out of <paramref name="target"/>.
+    /// Records how the loop <paramref name="syntax"/> in <paramref name="context"/> ends: where its condition is false, in
+    /// <paramref name="end"/>, and where a <c>break</c> jumps out of <paramref name="target"/>.
     /// </summary>
     private void RecordLoop(Statement syntax, LoopTarget target, PathEnd end, BindingContext context)
         => RecordEnd(syntax, WithJumps(end, _loopJumps[target].Breaks, target), context);
