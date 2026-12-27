@@ -107,7 +107,7 @@ internal sealed partial class Binder
 
         if (!IsExactType(variable.Type, parameter.Type))
         {
-            if (variable.Type is NullableTypeSymbol { UnderlyingType: var underlying } && IsExactType(underlying, parameter.Type))
+            if (variable.Type is NullableTypeSymbol { UnderlyingType: { IsValueType: false } underlying } && IsExactType(underlying, parameter.Type))
             {
                 ReportNullForDotNet(operand);
                 return error;

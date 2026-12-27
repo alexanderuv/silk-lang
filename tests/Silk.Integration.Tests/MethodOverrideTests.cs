@@ -398,7 +398,7 @@ public sealed class MethodOverrideTests
             TestReferences.WithLibrary);
 
     [Fact]
-    public void OverrideThatMatchesNoMethodThatTakesNull_ShowsNoSignatureOfThat()
+    public void OverrideThatMatchesNoMethodThatTakesNull_ShowsTheSignatureOfThat()
         => AssertDiagnostics(
             TestReferences.WithLibrary,
             """
@@ -411,10 +411,10 @@ public sealed class MethodOverrideTests
             }
             func Main() { }
             """,
-            "SILK2201 2:19: 'Turn()' overrides nothing; 'Dial' declares 'Turn' with other parameters",
-            "SILK2196 3:19: Cannot override 'Dial.Turn' because its signature has a nullable type, which is not yet supported",
-            "SILK2196 4:19: Cannot override 'Dial.Turn' because its signature has a nullable type, which is not yet supported",
-            "SILK2201 5:19: 'Read(Int)' overrides nothing; 'Dial' declares 'Read' with other parameters",
+            "SILK2125 2:19: 'Turn()' overrides nothing; 'Dial' declares 'Turn(Int?)'",
+            "SILK2125 3:19: 'Turn(Int)' overrides nothing; 'Dial' declares 'Turn(Int?)'",
+            "SILK2125 4:19: 'Turn(String)' overrides nothing; 'Dial' declares 'Turn(Int?)'",
+            "SILK2125 5:19: 'Read(Int)' overrides nothing; 'Dial' declares 'Read(Int?)'",
             "SILK2196 6:19: Cannot override 'Dial.Sum' because Silk cannot declare 'params' parameters yet");
 
     [Theory]

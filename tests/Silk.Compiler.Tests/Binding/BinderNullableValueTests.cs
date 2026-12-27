@@ -1,0 +1,146 @@
+using static Silk.Compiler.Tests.Binding.BinderTestHelper;
+
+namespace Silk.Compiler.Tests.Binding;
+
+/// <summary>
+/// Nullable value types: what converts to them, what an error says that only null causes, and which overloads and overrides
+/// they fit.
+/// </summary>
+public sealed class BinderNullableValueTests
+{
+    private const string Declarations = """
+        struct Point(let X: Int)
+        func N(): Int? = null
+        func L(): Long? = null
+        func B(): Bool? = null
+        func S(): String? = null
+        func T(n: Int) { }
+
+        """;
+
+    /// <summary>
+    /// Binds the statements after <see cref="Declarations"/>; errors in them are in line 7, from column 15.
+    /// </summary>
+    private static void AssertErrorsIn(string statements, params string[] expected)
+        => AssertErrors($"{Declarations}func Main() {{ {statements} }}", expected);
+
+    private static string MayBeNull(int column, string type) => $"\n7:{column}: '{type}' may be null; use '??', '!!' or check for null first";
+
+    [Theory]
+    [InlineData("Int32?", "Int?")]
+    [InlineData("Byte?", "UInt8?")]
+    [InlineData("Bool?", "Bool?")]
+    [InlineData("Char?", "Char?")]
+    [InlineData("NInt?", "NInt?")]
+    [InlineData("Point?", "Point?")]
+    [InlineData("DayOfWeek?", "DayOfWeek?")]
+    [InlineData("System.DateTime?", "DateTime?")]
+    public void ValueType_IsNullableEverywhere(string type, string name)
+    {
+        var program = AssertNoDiagnostics($$"""
+            {{Declarations}}interface I { let A: {{type}}
+              func F(a: {{type}}): {{type}} }
+            class K(let A: {{type}}) { var B: {{type}} = null }
+            struct V(let A: {{type}}, var B: {{type}})
+            let top: {{type}} = null
+            func F(a: {{type}}, b: {{type}} = null): {{type}} { return a }
+            func Main() { var x: {{type}} = null; x = F(null); F(x, V(x, null).A); K(x).B = null; let a: Any? = x }
+            """);
+
+        Assert.Equal(name, program.Functions.Single(static function => function.Symbol is { Name: "F", Parameters.Count: 2 }).Symbol.Parameters[0].Type.Name);
+    }
+
+    [Theory]
+    [InlineData("let a: Long? = N(); let b: Double? = N(); let c: Long? = 5; let d: Long? = -5; let e: UInt8? = 255; let f: Float? = 1")]
+    [InlineData("let a: Int? = 'a'; let b: Char? = 'a'; let c: Long? = b; let d: DayOfWeek? = .Monday")]
+    [InlineData("let a: Any? = N(); let b: IFormattable? = N(); let c: IComparable? = 5")]
+    [InlineData("let a: Double? = true ? 1 : N(); let b: UInt8? = true ? 1 : null; let c = true ? N() : 1; let d: Long? = c")]
+    public void Value_ConvertsToANullableType(string statements) => AssertErrorsIn(statements);
+
+    [Theory]
+    [InlineData("let a: UInt8? = 300", "SILK2012 7:31: Integer literal '300' is out of range for type 'UInt8?'")]
+    [InlineData("let a: Int? = L()", "SILK2026 7:29: Cannot implicitly convert type 'Long?' to 'Int?' because the conversion could lose data; use '?.ToInt()' to convert it")]
+    [InlineData("let a: Int? = 5L", "SILK2026 7:29: Cannot implicitly convert type 'Long' to 'Int?' because the conversion could lose data; use 'ToInt()' to convert it")]
+    [InlineData("let a: Int = L()", "SILK2009 7:28: Cannot convert type 'Long?' to 'Int'")]
+    [InlineData("let a: Point? = N()", "SILK2009 7:31: Cannot convert type 'Int?' to 'Point?'")]
+    [InlineData("let a: Point = null", "SILK2353 7:30: 'null' cannot be converted to 'Point'; only a nullable type can hold it")]
+    public void OtherValue_DoesNotConvert(string statement, string error) => AssertErrorsIn(statement, error);
+
+    /// <summary>
+    /// The error has a note at the value where only null is wrong.
+    /// </summary>
+    [Theory]
+    [InlineData("let a: Long = N()", "SILK2009 7:29: Cannot convert type 'Int?' to 'Long'", 29, "Int?")]
+    [InlineData("let a: Any = N()", "SILK2009 7:28: Cannot convert type 'Int?' to 'Any'", 28, "Int?")]
+    [InlineData("let a: String = S()", "SILK2009 7:31: Cannot convert type 'String?' to 'String'", 31, "String?")]
+    [InlineData("T(N())", "SILK2007 7:17: Argument for parameter 'n' of 'T': cannot convert type 'Int?' to 'Int'", 17, "Int?")]
+    [InlineData("func F(n: Int = N()) { }", "SILK2051 7:31: Default value of parameter 'n' of 'F': cannot convert type 'Int?' to 'Int'", 31, "Int?")]
+    [InlineData("1 < N()", "SILK2020 7:17: Operator '<' cannot be applied to operands of type 'Int' and 'Int?'", 19, "Int?")]
+    [InlineData("B() && true", "SILK2020 7:19: Operator '&&' cannot be applied to operands of type 'Bool?' and 'Bool'", 15, "Bool?")]
+    [InlineData("var b: UInt8? = 1; b += 1", "SILK2020 7:36: Operator '+=' cannot be applied to operands of type 'UInt8?' and 'Int'", 34, "UInt8?")]
+    [InlineData("!B()", "SILK2021 7:15: Operator '!' cannot be applied to an operand of type 'Bool?'", 16, "Bool?")]
+    [InlineData("var n: Int? = 1; n++", "SILK2021 7:33: Operator '++' cannot be applied to an operand of type 'Int?'", 32, "Int?")]
+    [InlineData("while B() { }", "SILK2029 7:21: A condition must be of type 'Bool', not 'Bool?'", 21, "Bool?")]
+    [InlineData("for i in 0...L() { }", "SILK2037 7:28: The bounds of a range must be integers, not 'Long?'", 28, "Long?")]
+    public void NullWhereTheRestFits_IsNoted(string statement, string error, int column, string type)
+    {
+        if (statement.StartsWith("func", StringComparison.Ordinal))
+            AssertErrors($"{Declarations}{new string(' ', 14)}{statement}\nfunc Main() {{ }}", error + MayBeNull(column, type));
+        else
+            AssertErrorsIn(statement, error + MayBeNull(column, type));
+    }
+
+    [Theory]
+    [InlineData("-B()", "SILK2021 7:15: Operator '-' cannot be applied to an operand of type 'Bool?'")]
+    [InlineData("N() + true", "SILK2020 7:19: Operator '+' cannot be applied to operands of type 'Int?' and 'Bool'")]
+    [InlineData("if N() { }", "SILK2029 7:18: A condition must be of type 'Bool', not 'Int?'")]
+    [InlineData("for i in 0...B() { }", "SILK2037 7:28: The bounds of a range must be integers, not 'Bool?'")]
+    [InlineData("N().Value", "SILK2351 7:19: Cannot use 'Value' on a value of type 'Int?' because it may be null; use '?.', '!!' or check for null first")]
+    [InlineData("Print(N())", "SILK2015 7:21: The text of a value that may be null is not yet supported by the compiler")]
+    [InlineData("N() == 1", "SILK2015 7:19: '==' on a value that may be null is not yet supported by the compiler")]
+    [InlineData("N() is Int", "SILK2015 7:19: A type test or cast of a value that may be null is not yet supported by the compiler")]
+    [InlineData("5 as Int?", "SILK2015 7:20: A nullable type is not yet supported by the compiler")]
+    [InlineData("when N() { 1 -> { }; else -> { } }", "SILK2015 7:26: '==' on a value that may be null is not yet supported by the compiler")]
+    [InlineData("let a = true ? N() : 1L", "SILK2015 7:28: A conditional with branches of different types, one of which may be null, is not yet supported by the compiler")]
+    [InlineData("Console.WriteLine(N())", "SILK2015 7:33: Giving a .NET member a value that may be null is not yet supported by the compiler")]
+    [InlineData("var n: Int? = 1; Int.TryParse(\"1\", &n)", "SILK2094 7:51: Parameter 'result' of 'Int.TryParse' needs a variable of type 'Int', not 'Int?'")]
+    public void OtherUse_IsOneError(string statement, string error) => AssertErrorsIn(statement, error);
+
+    [Fact]
+    public void Main_CannotReturnANullableInt()
+        => AssertErrors("func Main(): Int? = null", "SILK2019 1:14: The entry point 'Main' must return 'Unit' or 'Int', not 'Int?'");
+
+    [Fact]
+    public void Struct_CannotContainItselfThroughANullable()
+        => AssertErrors(
+            "struct A(let B: B?)\nstruct B(let A: A)\nclass C(let Next: C?, let Value: A?)\nfunc Main() { }",
+            "SILK2108 1:14: Struct 'A' contains itself: A -> B -> A; use a class for a recursive structure",
+            "SILK2108 2:14: Struct 'B' contains itself: B -> A -> B; use a class for a recursive structure");
+
+    [Theory]
+    [InlineData("func F(n: Int) = 1; func F(n: Int?) = \"\"", "Int")]
+    [InlineData("func F(n: Long?) = 1; func F(n: Double?) = \"\"", "Int")]
+    [InlineData("func F(n: Long) = 1; func F(n: Double?) = \"\"", "Int")]
+    [InlineData("func F(n: Int?) = 1; func F(n: Any?) = \"\"", "Int")]
+    public void Overload_WithANullableType_IsChosen(string functions, string type)
+        => AssertNoDiagnostics($"{functions.Replace("; ", "\n", StringComparison.Ordinal)}\nfunc Main() {{ let result: {type} = F(5) }}");
+
+    [Fact]
+    public void IntegerOverloadWithANullableType_DoesNotBeatANumberWithoutOne()
+        => AssertErrors(
+            "func F(n: Int?) { }\nfunc F(n: Double) { }\nfunc Main() { F(5) }",
+            "SILK2056 3:15: The call to 'F' is ambiguous between 2 overloads\n1:6: Candidate: F(n: Int?)\n2:6: Candidate: F(n: Double)");
+
+    [Fact]
+    public void Override_HasExactlyTheOverriddenValueType()
+        => AssertErrors(
+            "interface I { func F(): Int? }\ninterface J { func F(): Int }\nclass A : I { override func F(): Int = 1 }\nclass B : I, J\nfunc Main() { }",
+            "SILK2126 3:34: 'F' returns 'Int', but 'I.F' returns 'Int?'; an override returns the same type or a reference type that is a subtype of it\n1:20: 'I.F' is declared here",
+            "SILK2225 4:14: 'B' cannot inherit both 'I.F' and 'J.F' because no return type fits both\n1:20: 'I.F' is declared here\n2:20: 'J.F' is declared here");
+
+    [Fact]
+    public void InheritedMembersThatDifferByBoxing_AreLikeThoseWithoutNull()
+        => AssertErrors(
+            "interface I { func F(): Any? }\ninterface J { func F(): Int? }\ninterface K : I, J\nfunc G(k: K): Int? = k.F()\nclass C : I, J { override func F(): Int? = 1 }\nfunc Main() { }",
+            "SILK2226 5:14: 'C' cannot implement 'I.F' because its type and the type of 'J.F' differ by boxing, which is not yet supported\n1:20: 'I.F' is declared here\n2:20: 'J.F' is declared here");
+}

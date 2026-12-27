@@ -587,7 +587,9 @@ internal sealed partial class MethodBodyEmitter : LoweredTreeVisitor
     protected internal override void VisitConversionExpression(BoundConversionExpression node)
     {
         Visit(node.Operand);
-        if (node.Type.IsValueType)
+        if (node.Type is NullableTypeSymbol { IsValueType: true } nullable)
+            _il.NewObject(_context.References.GetNullableConstructor(nullable));
+        else if (node.Type.IsValueType)
             EmitNumericConversion(node.Operand.Type, node.Type);
         else if (node.Operand.Type.IsValueType)
             EmitBox(node.Operand.Type);
@@ -600,6 +602,9 @@ internal sealed partial class MethodBodyEmitter : LoweredTreeVisitor
     protected internal override void VisitTypeTestExpression(BoundTypeTestExpression node)
     {
         EmitTestedReference(node);
+        if (node.Operand.Type.IsValueType)
+            return;
+
         _il.OpCode(ILOpCode.Ldnull);
         _il.OpCode(ILOpCode.Cgt_un);
     }
@@ -607,6 +612,13 @@ internal sealed partial class MethodBodyEmitter : LoweredTreeVisitor
     /// <inheritdoc/>
     protected internal override void VisitCastExpression(BoundCastExpression node)
     {
+        if (node.Operand.Type is NullableTypeSymbol { IsValueType: true } nullable)
+        {
+            EmitAddress(node.Operand);
+            _il.Call(_context.References.GetNullableValue(nullable));
+            return;
+        }
+
         Visit(node.Operand);
         if (node.NeedsTypeTest)
             EmitTypeCheck(node.Type);
@@ -969,10 +981,17 @@ internal sealed partial class MethodBodyEmitter : LoweredTreeVisitor
     }
 
     /// <summary>
-    /// Pushes a reference that is null exactly when <paramref name="test"/> is false.
+    /// Pushes a reference that is null exactly when <paramref name="test"/> is false, or for a nullable value type its result.
     /// </summary>
     private void EmitTestedReference(BoundTypeTestExpression test)
     {
+        if (test.Operand.Type is NullableTypeSymbol { IsValueType: true } nullable)
+        {
+            EmitAddress(test.Operand);
+            _il.Call(_context.References.GetNullableHasValue(nullable));
+            return;
+        }
+
         Visit(test.Operand);
         if (test.TestedType == TypeSymbol.Any)
             return;
@@ -1471,7 +1490,7 @@ internal sealed partial class MethodBodyEmitter : LoweredTreeVisitor
     /// </summary>
     private void EmitZeroValue(TypeSymbol type)
     {
-        if (type is NamedTypeSymbol { IsValueType: true })
+        if (type is NamedTypeSymbol { IsValueType: true } or NullableTypeSymbol { IsValueType: true })
         {
             // The slot is written and read at once, so every zero value of the type can use the same one.
             if (!_zeroValueSlots.TryGetValue(type, out var slot))

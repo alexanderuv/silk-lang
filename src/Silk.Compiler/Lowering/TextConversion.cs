@@ -46,6 +46,10 @@ internal sealed class TextConversion(CoreTypes core)
                 return new BoundBlockExpression(syntax, block.Statements, ToText(last, syntax));
         }
 
+        // The box of a nullable value holds the value alone, and is null for null.
+        if (value.Type is NullableTypeSymbol { IsValueType: true })
+            return TextOfObject(new BoundConversionExpression(value, TypeSymbol.Any, syntax), syntax);
+
         if (value.Type is StructSymbol type && !_core.IsSubtype(type, _core.Formattable))
             return TextOfDeclaredStruct(value, type, syntax);
 

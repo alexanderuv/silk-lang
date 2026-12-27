@@ -39,29 +39,35 @@ internal sealed partial class Binder
         if (!CheckHasValue(expression))
             return new BoundErrorExpression(expression.Syntax);
 
+        // Whether a number fits a nullable type depends on the type without its '?'.
+        var target = targetType.NonNullable;
         if (expression is BoundLiteralExpression { AdaptsToTargetType: true } literal)
         {
             var value = literal.Value.Int64Value;
-            if (targetType.IsInteger)
+            if (target.IsInteger)
             {
-                if (targetType.CanRepresent(value))
-                    return literal.AdaptTo(targetType);
+                if (target.CanRepresent(value))
+                    return Adapt();
 
                 _diagnostics.Report(DiagnosticDescriptors.Binder.IntegerLiteralOutOfRange, literal.Syntax.Span, value, targetType.Name);
                 return new BoundErrorExpression(literal.Syntax);
             }
 
-            if (targetType.NumericKind == NumericKind.FloatingPoint && Conversions.IsExactlyRepresentable(value, targetType))
-                return literal.AdaptTo(targetType);
+            if (target.NumericKind == NumericKind.FloatingPoint && Conversions.IsExactlyRepresentable(value, target))
+                return Adapt();
+
+            BoundExpression Adapt()
+                => literal.AdaptTo(target) is var adapted && targetType == target ? adapted : new BoundConversionExpression(adapted, targetType);
         }
 
         if (IsImplicitConversion(type, targetType))
             return new BoundConversionExpression(expression, targetType);
 
-        if (type.IsNumeric && targetType.IsNumeric)
+        // The conversion of a value that may be null is one that skips null, but it cannot give a type without '?'.
+        if (type.NonNullable.IsNumeric && target.IsNumeric && (type.IsNumeric || targetType is NullableTypeSymbol))
         {
             _diagnostics.Report(DiagnosticDescriptors.Binder.ExplicitConversionRequired, expression.Syntax!.Span,
-                type.Name, targetType.Name, Conversions.WhyNotImplicit(type, targetType), NumericConversion.NameFor(targetType));
+                type.Name, targetType.Name, Conversions.WhyNotImplicit(type.NonNullable, target), $"{(type.IsNumeric ? "" : "?.")}{NumericConversion.NameFor(target)}");
         }
         else if ((type is not NullableTypeSymbol || targetType is NullableTypeSymbol) && _core.FindMissingSupertype(type.NonNullable, targetType.NonNullable) is { } missing)
         {
@@ -76,7 +82,7 @@ internal sealed partial class Binder
         else
         {
             var (from, to) = TypeNames.Of(type, targetType);
-            _diagnostics.Report(DiagnosticDescriptors.Binder.TypeMismatch, expression.Syntax!.Span, from, to);
+            _diagnostics.Report(DiagnosticDescriptors.Binder.TypeMismatch, expression.Syntax!.Span, NotesOnNull(expression, from, targetType), from, to);
         }
 
         return new BoundErrorExpression(expression.Syntax);
@@ -169,9 +175,10 @@ internal sealed partial class Binder
         {
             case BoundLiteralExpression { AdaptsToTargetType: true } literal:
                 var value = literal.Value.Int64Value;
-                if (targetType.IsInteger)
-                    return targetType.CanRepresent(value);
-                if (targetType.NumericKind == NumericKind.FloatingPoint && Conversions.IsExactlyRepresentable(value, targetType))
+                var target = targetType.NonNullable;
+                if (target.IsInteger)
+                    return target.CanRepresent(value);
+                if (target.NumericKind == NumericKind.FloatingPoint && Conversions.IsExactlyRepresentable(value, target))
                     return true;
                 break;
         }

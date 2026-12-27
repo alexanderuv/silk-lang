@@ -1,0 +1,96 @@
+// A nullable value type holds a value or null, wherever a type is written. A number widens through the '?', and null stays
+// null. A struct prints null for a property that is null.
+struct Point(var X: Int, let Y: Int?)
+
+interface Counted {
+    let Count: Int32?
+    func Next(by: Int?): Long?
+    func Move(point: Point?): Point? { return point }
+}
+
+class Counter(var Start: Int?, let Scale: Double?) : Counted {
+    var Day: DayOfWeek? = null
+    var Place: Point? = Point(1, null)
+    override let Count: Int? = Start
+
+    override func Next(by: Int?): Long? { return by }
+}
+
+// Shows every kind of value: 'Item' holds what is in the '?', without it.
+struct Box(let Number: Int?, let Wide: Long?, let Item: Any?)
+struct Row(let Flag: Bool?, let Letter: Char?, let Small: UInt8?, let Ratio: Double?, let Day: DayOfWeek?, let Id: Guid?, let At: Point?)
+
+let top: Int? = 5
+var none: Long? = null
+
+func Echo(n: Int?): Int? { Print("echo"); return n }
+func Widen(n: Int): Long? = n
+func WithDefaults(a: Int? = 3, b: Long? = 4, c: Any? = null) = Box(a, b, c)
+func Pick(kind: Int): Double? = when kind {
+    0 -> null
+    1 -> 1
+    else -> 2.5
+}
+func IsReady() = true
+
+func Main() {
+    Print(Row(true, 'c', 200, 0.5, .Friday, Guid.Empty, Point(1, 2)))
+    Print(Row(null, null, null, null, null, null, null))
+
+    // Locals, parameters, return values and defaults.
+    let some: Int? = 1
+    var changed: Int?
+    changed = 2
+    Print(Box(some, changed, top))
+    changed = null
+    none = 6
+    Print(Box(changed, none, changed))
+    none = null
+    Print(Box(Echo(null), none, Echo(7)))
+    Print(WithDefaults())
+    Print(WithDefaults(null, b: null, 'x'))
+    Print(Box(null, null, Pick(0)))
+    Print(Box(null, Widen(8), Pick(1)))
+
+    // Every numeric conversion without '?' is one with it, for a value and for null.
+    let small: UInt8? = 5
+    let letter: Char? = 'a'
+    let negative: Long? = -5
+    let half: Double? = 0.5f
+    let absent: UInt8? = null
+    let wideAbsent: UInt64? = absent
+    let single: Double? = small
+    Print(Box(letter, letter, single))
+    Print(Box(null, negative, half))
+    Print(Box(null, null, wideAbsent))
+
+    // Properties of a class, also in a struct that one holds.
+    let counter = Counter(null, 1.5)
+    Print(Box(counter.Start, counter.Next(null), counter.Place))
+    counter.Start = 9
+    counter.Day = .Monday
+    counter.Place = null
+    Print(Box(counter.Start, counter.Next(counter.Start), counter.Day))
+    Print(Box(counter.Count, null, counter.Place))
+    let counted: Counted = counter
+    Print(Box(counted.Count, counted.Next(4), counted.Move(Point(3, 4))))
+    Print(Box(null, null, counted.Move(null)))
+
+    // The branches of a conditional take the type that is expected.
+    let chosen: Long? = IsReady() ? Echo(10) : 1
+    let other: Any? = if IsReady() { null } else { Echo(11) }
+    Print(Box(IsReady() ? null : 1, chosen, other))
+    let inferred = IsReady() ? some : 12
+    Print(Box(inferred, inferred, inferred))
+
+    // A struct in a '?' is boxed as itself, and null as null.
+    let shown: IFormattable? = some
+    let missing: IFormattable? = changed
+    Print(Box(null, null, shown))
+    Print(Box(null, null, missing))
+
+    // The generated members take null like any other value.
+    let box = Box(1, null, 2)
+    Print(box.Copy(Number: null, Wide: 3))
+    Print("${box == Box(1, null, 2)} ${box == box.Copy(Number: null)} ${box.GetHashCode() == Box(1, null, 2).GetHashCode()}")
+}

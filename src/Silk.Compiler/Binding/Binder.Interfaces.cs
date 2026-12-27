@@ -1481,8 +1481,8 @@ internal sealed partial class Binder
             && general.ContainingType is { IsInterface: true }
             && !HasSetter(general)
             && TypeOf(specific) is { IsValueType: true } type
-            && type != TypeOf(general)
-            && _core.IsSubtype(type, TypeOf(general).NonNullable);
+            && TypeOf(general) is { IsValueType: false } reference
+            && IsImplicitConversion(type, reference);
 
     /// <summary>
     /// Finds the abstract members of the interfaces that <paramref name="type"/>, a struct or a class that can be created,

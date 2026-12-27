@@ -1,3 +1,4 @@
+using System.Collections.Immutable;
 using System.Diagnostics;
 using Silk.Compiler.Diagnostics;
 using Silk.Compiler.Lexer;
@@ -23,7 +24,7 @@ internal sealed partial class Binder
         return BindConversion(condition, TypeSymbol.Bool, () =>
         {
             var (needed, actual) = TypeNames.Of(TypeSymbol.Bool, condition.Type);
-            _diagnostics.Report(DiagnosticDescriptors.Binder.ConditionMustBeBool, syntax.Span, needed, actual);
+            _diagnostics.Report(DiagnosticDescriptors.Binder.ConditionMustBeBool, syntax.Span, NotesOnNull(condition, actual, TypeSymbol.Bool), needed, actual);
         });
     }
 
@@ -586,7 +587,7 @@ internal sealed partial class Binder
         if (bound.Type == TypeSymbol.Null)
             return CheckHasOwnType(Settle(bound));
 
-        ReportNotAnInteger(bound.Syntax.Span, bound.Type);
+        ReportNotAnInteger(bound.Syntax.Span, bound.Type, bound.Type.NonNullable.IsInteger ? [NoteOnNull(bound.Syntax, bound.Type.Name)] : []);
         return false;
     }
 
@@ -594,12 +595,12 @@ internal sealed partial class Binder
     /// Reports a range whose bounds have <paramref name="type"/>, which no range can have, or, for
     /// a native-sized integer, cannot have yet.
     /// </summary>
-    private void ReportNotAnInteger(Text.TextSpan span, TypeSymbol type)
+    private void ReportNotAnInteger(Text.TextSpan span, TypeSymbol type, ImmutableArray<DiagnosticNote> notes = default)
     {
         if (IsNativeInteger(type))
             ReportUnsupported(span, "A range of 'NInt' or 'NUInt'");
         else
-            _diagnostics.Report(DiagnosticDescriptors.Binder.RangeBoundsMustBeIntegers, span, type.Name);
+            _diagnostics.Report(DiagnosticDescriptors.Binder.RangeBoundsMustBeIntegers, span, notes.IsDefault ? [] : notes, type.Name);
     }
 
     /// <summary>

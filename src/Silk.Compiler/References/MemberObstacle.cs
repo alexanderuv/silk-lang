@@ -32,35 +32,32 @@ internal sealed record MemberObstacle(MemberObstacleKind Kind, int Rank, string 
     /// <summary>A method with type parameters.</summary>
     public static MemberObstacle GenericMethods { get; } = Needs(4, "generic methods");
 
-    /// <summary>A nullable value type.</summary>
-    public static MemberObstacle NullableValues { get; } = Needs(5, "Nullable<T>");
-
     /// <summary>A method that returns a reference to a variable.</summary>
-    public static MemberObstacle RefReturns { get; } = Needs(6, "'ref' returns");
+    public static MemberObstacle RefReturns { get; } = Needs(5, "'ref' returns");
 
     /// <summary>A <c>ref struct</c>, such as a span.</summary>
-    public static MemberObstacle RefStructs { get; } = Needs(7, "'ref struct' types");
+    public static MemberObstacle RefStructs { get; } = Needs(6, "'ref struct' types");
 
     /// <summary>A constructor that leaves <c>required</c> members to its caller.</summary>
-    public static MemberObstacle RequiredMembers { get; } = new(MemberObstacleKind.CannotBeCreated, 8, "it has 'required' members");
+    public static MemberObstacle RequiredMembers { get; } = new(MemberObstacleKind.CannotBeCreated, 7, "it has 'required' members");
 
     /// <summary>An array with several dimensions.</summary>
-    public static MemberObstacle MultidimensionalArray { get; } = CannotBeUsed(9, "it uses an array with more than one dimension");
+    public static MemberObstacle MultidimensionalArray { get; } = CannotBeUsed(8, "it uses an array with more than one dimension");
 
     /// <summary>A <c>static abstract</c> or <c>static virtual</c> member of an interface.</summary>
-    public static MemberObstacle StaticVirtual { get; } = CannotBeUsed(10, "it can only be called through a type parameter");
+    public static MemberObstacle StaticVirtual { get; } = CannotBeUsed(9, "it can only be called through a type parameter");
 
     /// <summary>A pointer.</summary>
-    public static MemberObstacle Pointer { get; } = CannotBeUsed(11, "it uses a pointer");
+    public static MemberObstacle Pointer { get; } = CannotBeUsed(10, "it uses a pointer");
 
     /// <summary>A function pointer.</summary>
-    public static MemberObstacle FunctionPointer { get; } = CannotBeUsed(12, "it uses a function pointer");
+    public static MemberObstacle FunctionPointer { get; } = CannotBeUsed(11, "it uses a function pointer");
 
     /// <summary>Arguments of any number and type, without a parameter.</summary>
-    public static MemberObstacle ArgList { get; } = CannotBeUsed(13, "it uses '__arglist'");
+    public static MemberObstacle ArgList { get; } = CannotBeUsed(12, "it uses '__arglist'");
 
     /// <summary>A required modifier or compiler feature that this compiler does not know.</summary>
-    public static MemberObstacle UnknownFeature { get; } = CannotBeUsed(14, "it uses a modifier or feature that this compiler does not know");
+    public static MemberObstacle UnknownFeature { get; } = CannotBeUsed(13, "it uses a modifier or feature that this compiler does not know");
 
     /// <summary>
     /// A type of an assembly that is not referenced.
@@ -68,7 +65,7 @@ internal sealed record MemberObstacle(MemberObstacleKind Kind, int Rank, string 
     /// <param name="type">The full name of the type.</param>
     /// <param name="assembly">The name of the assembly metadata expects it in.</param>
     public static MemberObstacle MissingReference(string type, string assembly)
-        => new(MemberObstacleKind.NeedsReference, 15, type, assembly);
+        => new(MemberObstacleKind.NeedsReference, 14, type, assembly);
 
     /// <summary>
     /// A type that the referenced version of its assembly does not have.
@@ -76,7 +73,7 @@ internal sealed record MemberObstacle(MemberObstacleKind Kind, int Rank, string 
     /// <param name="type">The full name of the type.</param>
     /// <param name="assembly">The name of the assembly.</param>
     public static MemberObstacle MissingFromReference(string type, string assembly)
-        => new(MemberObstacleKind.NeedsOtherVersion, 15, type, assembly);
+        => new(MemberObstacleKind.NeedsOtherVersion, 14, type, assembly);
 
     /// <summary>
     /// Gets the obstacle of a member that has both <paramref name="first"/> and <paramref name="second"/>.

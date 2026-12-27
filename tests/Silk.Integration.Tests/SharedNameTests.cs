@@ -227,7 +227,7 @@ public sealed class SharedNameTests
             func F() { DateTime.Now }
         }
         func Main() { }
-        """, "SILK2068 2:16: 'Edition.DateTime' needs Nullable<T>, which is not yet supported by the compiler");
+        """, "SILK2351 2:25: Cannot use 'Now' on a value of type 'DateTime?' because it may be null; use '?.', '!!' or check for null first");
 
     /// <summary>
     /// A <c>protected</c> property hides a type of its name as any other does.

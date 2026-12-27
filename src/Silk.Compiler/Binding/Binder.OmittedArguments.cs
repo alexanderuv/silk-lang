@@ -68,8 +68,8 @@ internal sealed partial class Binder
         if (callerInfo is not null && BindConstant(syntax, callerInfo, type) is { } information)
             return information;
 
-        if (value.ConstructorArguments is { IsEmpty: false } arguments && type is MetadataTypeSymbol created)
-            return CreateFromConstants(syntax, created, arguments);
+        if (value.ConstructorArguments is { IsEmpty: false } arguments && type.NonNullable is MetadataTypeSymbol created)
+            return BindConversion(CreateFromConstants(syntax, created, arguments), type);
 
         return value.Constant is { } constant ? BindConstant(syntax, constant, type) : new BoundTypedConstantExpression(syntax, null, type);
     }
@@ -83,6 +83,8 @@ internal sealed partial class Binder
     {
         switch (type)
         {
+            case NullableTypeSymbol { UnderlyingType: var underlying }:
+                return BindConstant(syntax, value, underlying) is { } present ? BindConversion(present, type) : null;
             case MetadataTypeSymbol { Namespace: "System", MetadataName: "Decimal" } number:
                 return (value.Widen(SpecialType.Long) ?? value.Widen(SpecialType.UInt64)) is { } integer ? CreateFromConstants(syntax, number, [integer]) : null;
             // C# writes only a value of the enum itself, in its underlying type.

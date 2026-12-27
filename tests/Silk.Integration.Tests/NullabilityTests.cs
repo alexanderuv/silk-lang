@@ -284,22 +284,112 @@ public sealed class NullabilityTests
         """, "4\nString a\nInt32 5\nDayOfWeek Friday\ntrue\n");
 
     [Fact]
-    public void NullableValueType_IsNotYetSupported() => AssertErrors("""
-        Library.TakesNullable(1)
-        Person().Height
-        Person().Height = 180
+    public Task NullableValueType_IsUsedLikeOneOfTheProgram() => AssertRunsAsync("""
+        struct Box(let Value: Any?)
+        class Knob : Dial() { override func Turn(steps: Int?): String = "Knob, " + super.Turn(steps) }
+        class Numbered(override let Number: Int?) : Demanding.INullableValue
+        func Show(value: Demanding.INullableValue) { Print(Box(value.Number)) }
+
+        func Main() {
+            let n: Int? = 7
+            Print("${Library.TakesNullable(1)} ${Library.TakesNullable(n)} ${Library.TakesNullable(null)}")
+
+            let person = Person()
+            Print(Box(person.Height))
+            person.Height = 180
+            person.Birthday = .Sunday
+            Print(Box(person.Height))
+            Print(Box(person.Birthday))
+            person.Height = null
+            Print(Box(person.Height))
+            person.Marks[1] = person.Marks[0]
+            person.Marks[0] = null
+            Print(Box(person.Marks[0]))
+            Print(Box(person.Marks[1]))
+
+            var found: Int? = 1
+            ByReference.FindNullable(&found)
+            Print(Box(found))
+            Print("${Person.Weigh(n)} ${Person.Weigh(3)} ${Person.Weigh(null)}")
+
+            Print("${Person.Rate(n)}, ${Person.Rate("good")}, ${Person.Pair(null, "b")}")
+            Print("${Person.Grade(1)}, ${Person.Grade(n)}, ${Person.Grade("a")}, ${Person.Grade(0.5)}")
+            Print(Person.Measure())
+            Print(Person.Measure(size: 7, count: n, price: null, line: 3))
+            let dial: Dial = Knob()
+            Print("${dial.Turn(2)}; ${dial.Turn(null)}")
+            Show(Numbered(4))
+            Show(Numbered(null))
+        }
         """,
-        "SILK2068 2:9: 'Library.TakesNullable' needs Nullable<T>, which is not yet supported by the compiler",
-        "SILK2068 3:10: 'Person.Height' needs Nullable<T>, which is not yet supported by the compiler",
-        "SILK2068 4:10: 'Person.Height' needs Nullable<T>, which is not yet supported by the compiler");
+        """
+        1 7 0
+        Box(Value=null)
+        Box(Value=180)
+        Box(Value=Sunday)
+        Box(Value=null)
+        Box(Value=null)
+        Box(Value=1)
+        Box(Value=null)
+        7 3 none
+        7 points, good,  b
+        long? 1, long? 7, object a, object 0.5
+        none 5 Friday 1.5 30
+        7 7 Friday  3
+        Knob, Dial.Turn 2; Knob, Dial.Turn 0
+        Box(Value=4)
+        Box(Value=null)
+
+        """, WithLibrary);
+
+    /// <summary>
+    /// The parameters of an override are those of the .NET method, also where they choose the overload (rule 4.17.2).
+    /// </summary>
+    [Fact]
+    public Task OverloadWithANullableNumber_IsChosenBesideAnOverrideWithAny() => AssertRunsAsync("""
+        class One() : Assessor() {
+            override func Mark(value: Any): String = "One $value"
+            func Unqualified(): String = Mark(1)
+        }
+        class Both() : Assessor() {
+            override func Mark(value: Any): String = "Both $value"
+            override func Mark(value: Int?): String = "Both, Int?"
+        }
+        interface Extending : IAssessor { override func Mark(value: Any): String { return "Extending $value" } }
+        class Extended : Extending
+        interface Declaring { func Mark(value: Any): String }
+        interface Several : Declaring, IAssessor
+        class OfSeveral : Several {
+            override func Mark(value: Any): String = "Several $value"
+            func OnSuper(): String = super.Mark(2)
+        }
+        func Show(assessor: Extending) { Print("${assessor.Mark(1)}, ${assessor.Mark("a")}") }
+
+        func Main() {
+            Print("${One().Mark(1)}, ${One().Unqualified()}, ${One().Mark("a")}")
+            Print("${Both().Mark(1)}, ${Both().Mark("a")}")
+            Show(Extended())
+            let several: Several = OfSeveral()
+            Print("${several.Mark(1)}, ${several.Mark("a")}, ${OfSeveral().OnSuper()}")
+        }
+        """,
+        """
+        int? 1, int? 1, One a
+        Both, Int?, Both a
+        default int? 1, Extending a
+        default int? 1, Several a, default int? 2
+
+        """, WithLibrary);
 
     [Fact]
     public void NullForAMember_IsNotYetSupported() => AssertErrors("""
         Person.LengthOf(null)
         Person().Nickname = null
+        Person.Rate(null)
         """,
         "SILK2015 2:17: Giving a .NET member a value that may be null is not yet supported by the compiler",
-        "SILK2015 3:21: Giving a .NET member a value that may be null is not yet supported by the compiler");
+        "SILK2015 3:21: Giving a .NET member a value that may be null is not yet supported by the compiler",
+        "SILK2015 4:13: Giving a .NET member a value that may be null is not yet supported by the compiler");
 
     [Fact]
     public async Task ValueOfAMemberWithoutAnnotations_IsUsedAsNotNull_WithoutAWarning()

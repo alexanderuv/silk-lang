@@ -6,7 +6,8 @@ namespace Silk.Compiler.Binding;
 /// <summary>
 /// Whether the object <see cref="Operand"/> refers to is one of <see cref="TestedType"/>, boxed if
 /// that is a value type. Null is of no type, so a test for <c>Any</c> is one for null. It is an <c>is</c>
-/// of the program, or one that the lowerer makes to find the text form of an object.
+/// of the program, or one that the lowerer makes to find the text form of an object, or to find out whether a variable of a
+/// nullable value type <c>T?</c> holds a <c>T</c>.
 /// </summary>
 internal sealed class BoundTypeTestExpression : BoundExpression, ILoweredNode
 {
@@ -14,12 +15,12 @@ internal sealed class BoundTypeTestExpression : BoundExpression, ILoweredNode
     /// Creates the test of <paramref name="operand"/> for <paramref name="testedType"/>.
     /// </summary>
     /// <param name="syntax">The syntax of the expression that needs the test.</param>
-    /// <param name="operand">The object, of a reference type.</param>
+    /// <param name="operand">The object, of a reference type, or a variable of the type <c>T?</c> for a value type <c>T</c>.</param>
     /// <param name="testedType">The type to test for.</param>
-    /// <exception cref="ArgumentException"><paramref name="operand"/> is of a value type.</exception>
+    /// <exception cref="ArgumentException"><paramref name="operand"/> is of another value type.</exception>
     public BoundTypeTestExpression(SyntaxNode syntax, BoundExpression operand, TypeSymbol testedType)
     {
-        if (operand.Type.IsValueType)
+        if (operand.Type.IsValueType && operand.Type != new NullableTypeSymbol(testedType))
             throw new ArgumentException($"A value of type '{operand.Type.Name}' is not an object.", nameof(operand));
 
         Syntax = syntax;
@@ -37,7 +38,7 @@ internal sealed class BoundTypeTestExpression : BoundExpression, ILoweredNode
     void ILoweredNode.Accept(LoweredTreeVisitor visitor) => visitor.VisitTypeTestExpression(this);
 
     /// <summary>
-    /// Gets the reference to test.
+    /// Gets the reference or the nullable value to test.
     /// </summary>
     public BoundExpression Operand { get; }
 

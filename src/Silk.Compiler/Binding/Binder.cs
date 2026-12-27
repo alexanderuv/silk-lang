@@ -735,7 +735,7 @@ internal sealed partial class Binder
             var value = BindConversion(bound, parameter.Type, () =>
             {
                 var (from, to) = TypeNames.Of(bound.Type, parameter.Type);
-                _diagnostics.Report(DiagnosticDescriptors.Binder.DefaultValueTypeMismatch, syntax.Span, parameter.Name, symbol.DisplayName, from, to);
+                _diagnostics.Report(DiagnosticDescriptors.Binder.DefaultValueTypeMismatch, syntax.Span, NotesOnNull(bound, from, parameter.Type), parameter.Name, symbol.DisplayName, from, to);
             });
             defaults[i] = value;
         }
@@ -1190,7 +1190,7 @@ internal sealed partial class Binder
         if (OperatorTable.ApplyUnary(syntax, syntax.Kind, operand) is { } unary)
             return unary;
 
-        ReportUnaryOperator(syntax.Kind, syntax.OperatorTokens[0].Span, operand.Type);
+        ReportUnaryOperator(syntax.Kind, syntax.OperatorTokens[0].Span, operand.Type, syntax.Operand);
         return new BoundErrorExpression(syntax);
     }
 
@@ -1268,7 +1268,8 @@ internal sealed partial class Binder
         else
         {
             var (leftName, rightName) = TypeNames.Of(left.Type, right.Type);
-            _diagnostics.Report(DiagnosticDescriptors.Binder.UndefinedBinaryOperator, operatorSpan, spelling, leftName, rightName);
+            var notes = IsDefinedWithoutNull(syntax, kind, left, right) ? NotesOnNull((left, leftName), (right, rightName)) : [];
+            _diagnostics.Report(DiagnosticDescriptors.Binder.UndefinedBinaryOperator, operatorSpan, notes, spelling, leftName, rightName);
         }
 
         return new BoundErrorExpression(syntax);
@@ -1730,6 +1731,12 @@ internal sealed partial class Binder
                 argumentsOk &= CheckHasText(boundArguments[i]);
                 continue;
             }
+            else if (resolution.NullForAnother == i)
+            {
+                ReportNullForDotNet(argument.Expression);
+                argumentsOk = false;
+                continue;
+            }
             else
             {
                 boundArguments[i] = BindArgumentConversion(parameter, function, namedBy, boundArguments[i]);
@@ -1919,8 +1926,9 @@ internal sealed partial class Binder
         return BindConversion(argument, ArgumentType(function, parameter), () =>
         {
             var typeNames = new TypeNames([argument.Type, parameter.Type, .. DeclaringTypeOf(namedBy)]);
-            _diagnostics.Report(DiagnosticDescriptors.Binder.ArgumentTypeMismatch, argument.Syntax!.Span,
-                name, NameOf(namedBy, typeNames), typeNames.Of(argument.Type), typeNames.Of(parameter.Type));
+            var type = typeNames.Of(argument.Type);
+            _diagnostics.Report(DiagnosticDescriptors.Binder.ArgumentTypeMismatch, argument.Syntax!.Span, NotesOnNull(argument, type, parameter.Type),
+                name, NameOf(namedBy, typeNames), type, typeNames.Of(parameter.Type));
         });
     }
 

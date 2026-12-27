@@ -252,7 +252,8 @@ internal sealed partial class Binder
 
         static bool TakesMoreNulls(FunctionSymbol method, FunctionSymbol other)
             => method.Parameters.Zip(other.Parameters).Any(pair => pair.First.Type is NullableTypeSymbol
-                && !(other is MetadataMethod dotNet ? dotNet.AcceptsNull(pair.Second) : pair.Second.Type is NullableTypeSymbol));
+                && pair.Second.Type is not NullableTypeSymbol
+                && !(other is MetadataMethod dotNet && dotNet.AcceptsNull(pair.Second)));
     }
 
     /// <summary>
@@ -282,7 +283,7 @@ internal sealed partial class Binder
                 : method.Parameters.Select(IdentityOf);
 
         string? IdentityOf(ParameterSymbol parameter)
-            => this.IdentityOf(parameter.Type.DotNetType) is { } type
+            => this.IdentityOf(parameter.Type) is { } type
                 ? $"{type}{(parameter.IsVararg ? "[]" : "")}{(parameter.ReferenceKind == ReferenceKind.Ref ? "&" : "")}"
                 : null;
     }
@@ -291,12 +292,17 @@ internal sealed partial class Binder
     /// Gets <paramref name="type"/> as <see cref="TypeIdentityProvider"/> writes it, or <see langword="null"/> if the program
     /// declares it, since it is not the type of a .NET member then.
     /// </summary>
-    private string? IdentityOf(TypeSymbol type) => type switch
+    private string? IdentityOf(TypeSymbol type)
     {
-        ArrayTypeSymbol array => IdentityOf(array.ElementType) is { } element ? $"{element}[]" : null,
-        PrimitiveTypeSymbol or MetadataTypeSymbol when NamedTypeOf(type).Definition is { } definition => TypeIdentityProvider.IdentityOf(definition),
-        _ => null,
-    };
+        type = type.DotNetType;
+        return type switch
+        {
+            NullableTypeSymbol { UnderlyingType: var underlying } => IdentityOf(underlying) is { } value ? $"{TypeIdentityProvider.IdentityOf(_core.Nullable)}<{value}>" : null,
+            ArrayTypeSymbol array => IdentityOf(array.ElementType) is { } element ? $"{element}[]" : null,
+            PrimitiveTypeSymbol or MetadataTypeSymbol when NamedTypeOf(type).Definition is { } definition => TypeIdentityProvider.IdentityOf(definition),
+            _ => null,
+        };
+    }
 
     /// <summary>
     /// Gets the methods <paramref name="name"/> that <paramref name="type"/> inherits, from the closest base class out,

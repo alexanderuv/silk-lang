@@ -441,6 +441,25 @@ internal sealed partial class Binder
             ? hiders.FirstOrDefault(hider => FitsOf(hider, names, candidates).Exists(hiding => AcceptsAllByMarker(fit with { Mapping = hiding.Mapping })))
             : null;
 
+        // Gets the 'null' that keeps a .NET method from being applicable that the call could mean instead of the chosen one.
+        int? FindNullForAnother(FunctionSymbol? chosen, Fit applicable)
+        {
+            var level = fittingByLevel.FindIndex(fits => fits.Exists(fit => fit.Function == applicable.Function));
+            foreach (var other in fittingByLevel.Take(level + 1).SelectMany(static fits => fits).Where(fit => fit.Function != chosen && fit.Function is MetadataFunction))
+            {
+                var refused = indices.Where(argument => !Accepts(other, argument)).ToList();
+                if (refused.Count > 0
+                    && refused.TrueForAll(argument => FitsByMarker(other, argument)
+                        && boundArguments[argument].Type == TypeSymbol.Null
+                        && MayTakeAsNullable(other.ParameterTypeFor(argument), TypeSymbol.Null)))
+                {
+                    return refused[0];
+                }
+            }
+
+            return null;
+        }
+
         // The applicable candidates of the innermost level that has any.
         List<Fit>? InnermostApplicable(Predicate<Fit> accepts)
         {
@@ -458,7 +477,7 @@ internal sealed partial class Binder
             innermostApplicable = InnermostApplicable(AcceptsAll);
         if (innermostApplicable is { } applicable)
         {
-            var chosen = ChooseMostSpecific(applicable, boundArguments, hasNoTypeOfItsOwn, candidates.IsSuper);
+            var chosen = ChooseMostSpecific(applicable, boundArguments, hasNoTypeOfItsOwn, candidates);
 
             // No valid argument with these markers fits any of the candidates, so none makes the call ambiguous between them.
             if (ignoresMarkers && chosen.Function is null)
@@ -469,6 +488,7 @@ internal sealed partial class Binder
             {
                 DependsOnUnknownTypes = fittingByLevel.Sum(static fits => fits.Count) > 1
                     && DependsOnUnknownTypes(applicable, chosen, valueTypes),
+                NullForAnother = FindNullForAnother(chosen.Function, applicable[0]),
             };
         }
 
@@ -590,11 +610,11 @@ internal sealed partial class Binder
     /// <see cref="ResolveOverload"/>).
     /// </summary>
     private OverloadResolution ChooseMostSpecific(
-        List<Fit> applicable, IReadOnlyList<BoundExpression> boundArguments, Func<int, bool> hasNoTypeOfItsOwn, bool isSuper)
+        List<Fit> applicable, IReadOnlyList<BoundExpression> boundArguments, Func<int, bool> hasNoTypeOfItsOwn, Candidates candidates)
     {
         // The candidates no other is more specific than: the one the call refers to, or
         // those it is ambiguous between.
-        var best = applicable.Where(fit => !applicable.Any(other => IsMoreSpecific(other, fit, boundArguments, hasNoTypeOfItsOwn))).ToList();
+        var best = applicable.Where(fit => !applicable.Any(other => IsMoreSpecific(other, fit, boundArguments, hasNoTypeOfItsOwn, candidates))).ToList();
         if (best.Count == 1)
             return OverloadResolution.Of(best[0]);
 
@@ -617,7 +637,7 @@ internal sealed partial class Binder
         // some whose types do fit, unless those of one put the arguments in other places than those of another (rule 4.17.6).
         if (!best[0].FillsFromADefault
             && best.TrueForAll(fit => fit.HasSamePlacesAs(best[0]))
-            && FindOneForAll([.. best.Select(static fit => fit.Function)], isSuper) is { } one)
+            && FindOneForAll([.. best.Select(static fit => fit.Function)], candidates.IsSuper) is { } one)
         {
             return OverloadResolution.Of(best.Find(fit => fit.Function == one));
         }
@@ -841,7 +861,8 @@ internal sealed partial class Binder
     /// <param name="second">The candidate it is compared with.</param>
     /// <param name="arguments">The arguments bound with their own types.</param>
     /// <param name="hasNoTypeOfItsOwn">Gets whether an argument, by index, has no type of its own though it has no error either.</param>
-    private bool IsMoreSpecific(Fit first, Fit second, IReadOnlyList<BoundExpression> arguments, Func<int, bool> hasNoTypeOfItsOwn)
+    /// <param name="candidates">The candidates of the call.</param>
+    private bool IsMoreSpecific(Fit first, Fit second, IReadOnlyList<BoundExpression> arguments, Func<int, bool> hasNoTypeOfItsOwn, Candidates candidates)
     {
         var better = false;
         for (var i = 0; i < arguments.Count; i++)
@@ -853,6 +874,7 @@ internal sealed partial class Binder
                 continue;
 
             var (firstType, secondType) = (WithoutNullability(first.ParameterTypeFor(i)), WithoutNullability(second.ParameterTypeFor(i)));
+            (firstType, secondType) = (WithNull(first, firstType, secondType), WithNull(second, secondType, firstType));
             if (FitsBetter(type, secondType, firstType))
                 return false;
 
@@ -863,6 +885,17 @@ internal sealed partial class Binder
 
         // What .NET says about the elements of an array does not choose the overload (rule 10.1.4).
         static TypeSymbol WithoutNullability(TypeSymbol type) => type is ArrayTypeSymbol array ? array.WithoutNullability : type;
+
+        // A reference type of .NET does not say yet whether it takes null, which makes no difference to C# here: 'int?' is
+        // more specific than 'object' and 'object?' (rule 4.17.2).
+        TypeSymbol WithNull(Fit fit, TypeSymbol type, TypeSymbol other)
+            => type is { IsValueType: false } and not NullableTypeSymbol && other is NullableTypeSymbol { IsValueType: true } && (IsOfDotNet(fit.Function) || InterfaceMethodsFor(fit.Function, candidates).Exists(IsOfDotNet))
+                ? new NullableTypeSymbol(type)
+                : type;
+
+        // An override has the parameter types of what it overrides, and so have the declarations that several interfaces have.
+        static bool IsOfDotNet(FunctionSymbol function)
+            => function is MetadataFunction || function.Overridden is { } overridden && IsOfDotNet(overridden) || function.Implemented.Any(IsOfDotNet);
     }
 
     /// <summary>
@@ -885,7 +918,7 @@ internal sealed partial class Binder
     /// matches it exactly, or else <paramref name="first"/> converts implicitly to
     /// <paramref name="second"/> and not the reverse, or else neither does, the argument and
     /// <paramref name="first"/> are integers and <paramref name="second"/> is a floating-point
-    /// type.
+    /// type. Each may have a <c>?</c>, but <paramref name="first"/> only if <paramref name="second"/> has one too, as in C#.
     /// </summary>
     /// <param name="argument">
     /// The type of the argument, or <see langword="null"/> for one without a type of its
@@ -903,7 +936,10 @@ internal sealed partial class Binder
         return (IsImplicitConversion(first, second), IsImplicitConversion(second, first)) switch
         {
             (true, false) => true,
-            (false, false) => argument is { IsInteger: true } && first.IsInteger && second.NumericKind == NumericKind.FloatingPoint,
+            (false, false) => (first is not NullableTypeSymbol || second is NullableTypeSymbol)
+                && argument?.NonNullable is { IsInteger: true }
+                && first.NonNullable.IsInteger
+                && second.NonNullable.NumericKind == NumericKind.FloatingPoint,
             _ => false,
         };
     }
@@ -1127,6 +1163,10 @@ internal sealed partial class Binder
     /// It is another one where several interfaces declare the method (rule 4.17.6).
     /// </param>
     /// <param name="Defaults"><inheritdoc cref="Fit" path="/param[@name='Defaults']"/></param>
+    /// <param name="NullForAnother">
+    /// The index of an argument <c>null</c> that another .NET method may take too, or <see langword="null"/> if there is none.
+    /// What the annotations of .NET say about null is not read yet, so the call may mean that method.
+    /// </param>
     private readonly record struct OverloadResolution(
         FunctionSymbol? Function,
         ImmutableArray<FunctionSymbol> Best,
@@ -1136,7 +1176,8 @@ internal sealed partial class Binder
         bool IsApplicable = true,
         bool DependsOnUnknownTypes = false,
         FunctionSymbol? NamedBy = null,
-        FunctionSymbol? Defaults = null)
+        FunctionSymbol? Defaults = null,
+        int? NullForAnother = null)
     {
         /// <summary>Gets the choice of <paramref name="fit"/>.</summary>
         public static OverloadResolution Of(Fit fit) => new(fit.Function, [fit.Function], NamedBy: fit.NamedBy, Defaults: fit.Defaults);

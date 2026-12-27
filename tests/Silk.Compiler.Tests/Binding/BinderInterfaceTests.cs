@@ -1380,7 +1380,7 @@ public sealed class BinderInterfaceTests
     [InlineData("interface I { func F(): Int }\ninterface J : I { func F(): String }", "SILK2122 2:24: 'F' must be marked 'override' because it overrides 'I.F'\n1:20: 'I.F' is declared here")]
     [InlineData("interface X : Missing; interface I { func F(): X }\ninterface J { func F(): IFormattable }", "SILK2014 1:15: The type 'Missing' could not be found")]
     [InlineData("interface I { func F(): Missing }\ninterface J { func F(): String }", "SILK2014 1:25: The type 'Missing' could not be found")]
-    [InlineData("interface I { func F(): Int? }\ninterface J { func F(): String }", "SILK2015 1:25: A nullable value type is not yet supported by the compiler")]
+    [InlineData("interface I { func F(): List<Int> }\ninterface J { func F(): String }", "SILK2015 1:25: A generic type is not yet supported by the compiler")]
     public void MemberWithAnError_IsNotAmbiguous(string interfaces, string error)
     {
         AssertErrors($"{interfaces}\ninterface Both : I, J\nfunc Use(b: Both) {{ b.F() }}{Main}", error);

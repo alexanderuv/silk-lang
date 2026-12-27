@@ -294,6 +294,39 @@ public sealed class CompilationTests
 
             """
         },
+        // Null is no number, and a struct in a '?' is boxed as itself.
+        {
+            "nullable-values.silk",
+            """
+            Row(Flag=true, Letter=c, Small=200, Ratio=0.5, Day=Friday, Id=00000000-0000-0000-0000-000000000000, At=Point(X=1, Y=2))
+            Row(Flag=null, Letter=null, Small=null, Ratio=null, Day=null, Id=null, At=null)
+            Box(Number=1, Wide=2, Item=5)
+            Box(Number=null, Wide=6, Item=null)
+            echo
+            echo
+            Box(Number=null, Wide=null, Item=7)
+            Box(Number=3, Wide=4, Item=null)
+            Box(Number=null, Wide=null, Item=x)
+            Box(Number=null, Wide=null, Item=null)
+            Box(Number=null, Wide=8, Item=1)
+            Box(Number=97, Wide=97, Item=5)
+            Box(Number=null, Wide=-5, Item=0.5)
+            Box(Number=null, Wide=null, Item=null)
+            Box(Number=null, Wide=null, Item=Point(X=1, Y=null))
+            Box(Number=9, Wide=9, Item=Monday)
+            Box(Number=null, Wide=null, Item=null)
+            Box(Number=null, Wide=4, Item=Point(X=3, Y=4))
+            Box(Number=null, Wide=null, Item=null)
+            echo
+            Box(Number=null, Wide=10, Item=null)
+            Box(Number=1, Wide=1, Item=1)
+            Box(Number=null, Wide=null, Item=1)
+            Box(Number=null, Wide=null, Item=null)
+            Box(Number=null, Wide=3, Item=2)
+            true false true
+
+            """
+        },
         { "numeric-conversions.silk", "1666666666.6666667\n2\n200\n33\n255\n46\n705032704 4294967295 0.1\n" },
         // The defaults are those of the first declaration.
         {
@@ -1543,6 +1576,28 @@ public sealed class CompilationTests
                 $"{Binder.UndefinedType.Id} 31:14: The type 'Person.Dog' could not be found",
                 $"{Binder.UnknownMember.Id} 31:34: The type 'Person' has no member named 'Dog'",
                 $"{Binder.TypeMismatch.Id} 33:12: Cannot convert type 'String' to 'Int'",
+            ]
+        },
+        {
+            "errors/nullable-values.silk",
+            [
+                $"{Binder.DefaultValueTypeMismatch.Id} 6:23: Default value of parameter 'n' of 'Default': cannot convert type 'Int?' to 'Int'",
+                $"{Binder.StructContainsItself.Id} 8:33: Struct 'Node' contains itself: Node -> Node; use a class for a recursive structure",
+                $"{Binder.MainInvalidReturnType.Id} 10:14: The entry point 'Main' must return 'Unit' or 'Int', not 'Int?'",
+                $"{Binder.TypeMismatch.Id} 11:23: Cannot convert type 'Int?' to 'Int'",
+                $"{Binder.ArgumentTypeMismatch.Id} 12:10: Argument for parameter 'n' of 'Take': cannot convert type 'Int?' to 'Long'",
+                $"{Binder.UndefinedBinaryOperator.Id} 13:13: Operator '+' cannot be applied to operands of type 'Int?' and 'Int'",
+                $"{Binder.UndefinedBinaryOperator.Id} 15:11: Operator '+=' cannot be applied to operands of type 'Int?' and 'Int?'",
+                $"{Binder.UndefinedUnaryOperator.Id} 16:10: Operator '++' cannot be applied to an operand of type 'Int?'",
+                $"{Binder.UndefinedUnaryOperator.Id} 17:5: Operator '-' cannot be applied to an operand of type 'Int?'",
+                $"{Binder.UndefinedUnaryOperator.Id} 18:5: Operator '!' cannot be applied to an operand of type 'Bool?'",
+                $"{Binder.ConditionMustBeBool.Id} 19:8: A condition must be of type 'Bool', not 'Bool?'",
+                $"{Binder.RangeBoundsMustBeIntegers.Id} 20:18: The bounds of a range must be integers, not 'Int?'",
+                $"{Binder.IntegerLiteralOutOfRange.Id} 23:25: Integer literal '300' is out of range for type 'UInt8?'",
+                $"{Binder.ExplicitConversionRequired.Id} 24:24: Cannot implicitly convert type 'Long?' to 'Int?' because the conversion could lose data; use '?.ToInt()' to convert it",
+                $"{Binder.TypeMismatch.Id} 25:21: Cannot convert type 'Long?' to 'Int'",
+                $"{Binder.TypeMismatch.Id} 26:25: Cannot convert type 'Int?' to 'String?'",
+                $"{Binder.MemberOfNullable.Id} 28:13: Cannot use 'HasValue' on a value of type 'Int?' because it may be null; use '?.', '!!' or check for null first",
             ]
         },
         // Each is one error, and nothing follows from it.

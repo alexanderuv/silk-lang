@@ -1,3 +1,4 @@
+using System.Collections.Immutable;
 using Silk.Compiler.Diagnostics;
 using Silk.Compiler.References;
 using Silk.Compiler.Symbols;
@@ -14,18 +15,12 @@ namespace Silk.Compiler.Binding;
 internal sealed partial class Binder
 {
     /// <summary>
-    /// Binds <c>T?</c>. Value types cannot be made nullable yet.
+    /// Binds <c>T?</c>.
     /// </summary>
     private TypeSymbol BindNullableType(NullableTypeSyntax syntax, Scope scope)
     {
         var type = BindElementType(syntax, scope);
-        if (type == TypeSymbol.Error)
-            return type;
-        if (!type.IsValueType)
-            return new NullableTypeSymbol(type);
-
-        ReportUnsupported(syntax.Span, "A nullable value type");
-        return TypeSymbol.Error;
+        return type == TypeSymbol.Error ? type : new NullableTypeSymbol(type);
     }
 
     /// <summary>
@@ -43,6 +38,43 @@ internal sealed partial class Binder
 
         _diagnostics.Report(DiagnosticDescriptors.Binder.TypeCannotBeNullable, syntax.Span, named.Name);
         return TypeSymbol.Error;
+    }
+
+    /// <summary>
+    /// Gets the notes of an error about <paramref name="value"/>, whose type the error calls <paramref name="type"/>, where
+    /// <paramref name="target"/> is needed: that the value may be null, if it would convert otherwise.
+    /// </summary>
+    private ImmutableArray<DiagnosticNote> NotesOnNull(BoundExpression value, string type, TypeSymbol target)
+        => value.Type is NullableTypeSymbol { UnderlyingType: var underlying } && IsImplicitConversion(underlying, target) ? NotesOnNull((value, type)) : [];
+
+    /// <summary>
+    /// Gets a note at each of <paramref name="values"/> that may be null, for an error that only null causes. Each comes with
+    /// the name that the error has for its type.
+    /// </summary>
+    private static ImmutableArray<DiagnosticNote> NotesOnNull(params ReadOnlySpan<(BoundExpression Value, string Type)> values)
+    {
+        List<DiagnosticNote> notes = [];
+        foreach (var (value, type) in values)
+        {
+            if (value.Type is NullableTypeSymbol)
+                notes.Add(NoteOnNull(value.Syntax!, type));
+        }
+
+        return [.. notes];
+    }
+
+    private static DiagnosticNote NoteOnNull(SyntaxNode value, string type)
+        => new(value.Span, $"'{type}' may be null; use '??', '!!' or check for null first");
+
+    /// <summary>
+    /// Gets whether binary operator <paramref name="kind"/> would be defined for its operands if neither could be null.
+    /// </summary>
+    private static bool IsDefinedWithoutNull(SyntaxNode syntax, BinaryOperatorKind kind, BoundExpression left, BoundExpression right)
+    {
+        return OperatorTable.ApplyBinary(syntax, kind, WithoutNull(left), WithoutNull(right)).Expression is not null;
+
+        BoundExpression WithoutNull(BoundExpression operand)
+            => operand.Type is NullableTypeSymbol { UnderlyingType: var underlying } ? new BoundCastExpression(syntax, operand, underlying) : operand;
     }
 
     /// <summary>

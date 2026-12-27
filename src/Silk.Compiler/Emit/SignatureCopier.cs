@@ -63,6 +63,12 @@ internal static class SignatureCopier
                     // The modified type follows.
                     target.WriteCompressedInteger(CodedIndex.TypeDefOrRefOrSpec(translate(source.ReadTypeHandle())));
                     break;
+                case SignatureTypeCode.GenericTypeInstance:
+                    // The type and the number of its arguments, of which 'Nullable' has one. That follows.
+                    target.WriteByte(source.ReadByte());
+                    target.WriteCompressedInteger(CodedIndex.TypeDefOrRefOrSpec(translate(source.ReadTypeHandle())));
+                    target.WriteCompressedInteger(source.ReadCompressedInteger());
+                    break;
                 case SignatureTypeCode.SZArray or SignatureTypeCode.ByReference:
                     // The type of the elements or of the variable follows.
                     break;

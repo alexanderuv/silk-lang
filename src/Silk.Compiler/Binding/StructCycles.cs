@@ -26,16 +26,16 @@ internal static class StructCycles
         IReadOnlyList<StructSymbol> structs, Action<StructSymbol>? onVisit = null)
     {
         var components = StronglyConnectedComponents<StructSymbol>.Find(
-            structs, static type => PartsOf(type).Select(static property => property.Type).OfType<StructSymbol>(), onVisit);
+            structs, static type => PartsOf(type).Select(static property => property.Type.NonNullable).OfType<StructSymbol>(), onVisit);
 
         return structs
             .SelectMany(static type => PartsOf(type).Select(property => (Type: type, Property: property)))
-            .Where(part => part.Property.Type is StructSymbol type && components[type] == components[part.Type])
+            .Where(part => part.Property.Type.NonNullable is StructSymbol type && components[type] == components[part.Type])
             .Select(static part => (part.Property, PathThrough(part.Type, part.Property)));
     }
 
     /// <summary>
-    /// Gets the properties whose values are inside a value of <paramref name="type"/>: those that are
+    /// Gets the properties whose values, nullable or not, are inside a value of <paramref name="type"/>: those that are
     /// stored, but not that of a <c>vararg</c> parameter, which holds an array, nor one with the name of
     /// an earlier one, which has been reported, nor one with an unknown modifier, which may be static, as in
     /// <c>static let Zero: V = V(0)</c>.
@@ -61,7 +61,7 @@ internal static class StructCycles
     /// </summary>
     private static IReadOnlyList<StructSymbol> PathThrough(StructSymbol type, PropertySymbol property)
     {
-        var first = (StructSymbol)property.Type;
+        var first = (StructSymbol)property.Type.NonNullable;
         Dictionary<StructSymbol, StructSymbol> previous = new() { [first] = type };
         Queue<StructSymbol> pending = new([first]);
         while (pending.TryDequeue(out var current))
@@ -76,7 +76,7 @@ internal static class StructCycles
                 return path;
             }
 
-            foreach (var part in PartsOf(current).Select(static property => property.Type).OfType<StructSymbol>())
+            foreach (var part in PartsOf(current).Select(static property => property.Type.NonNullable).OfType<StructSymbol>())
             {
                 if (previous.TryAdd(part, current))
                     pending.Enqueue(part);

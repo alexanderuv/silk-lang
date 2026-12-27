@@ -566,6 +566,7 @@ public sealed class CompilationReferencesTests : IDisposable
                 ("System", "IEquatable`1"),
                 ("System", "IFormatProvider"),
                 ("System", "IFormattable"),
+                ("System", "Nullable`1"),
                 ("System", "ValueType"),
                 ("System.Globalization", "CultureInfo"),
                 ("System.Reflection", "AssemblyMetadataAttribute"),

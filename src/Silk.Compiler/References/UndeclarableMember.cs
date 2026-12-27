@@ -45,7 +45,7 @@ internal static class UndeclarableMember
         return method.MayReturnNull
             || HasNullableElements(method.ReturnType)
             || method.Parameters.Any(parameter => HasNullableElements(parameter.Type) || method.AcceptsNull(parameter))
-                ? Describe(MemberObstacle.NullableValues)
+                ? SignatureHas("a nullable type")
                 : null;
 
         static string? KeywordOf(ParameterSymbol parameter) => parameter switch
@@ -70,15 +70,14 @@ internal static class UndeclarableMember
             MemberObstacleKind.NeedsReference => $"it needs the type '{obstacle.Text}' of the assembly '{obstacle.Assembly}', which is not referenced",
             MemberObstacleKind.NeedsOtherVersion => $"it needs the type '{obstacle.Text}', which the referenced version of the assembly '{obstacle.Assembly}' does not have",
             _ when obstacle == MemberObstacle.GenericTypes => SignatureHas("a generic type"),
-            _ when obstacle == MemberObstacle.NullableValues => SignatureHas("a nullable type"),
             _ when obstacle == MemberObstacle.RefStructs => SignatureHas("a 'ref struct' type"),
             _ when obstacle == MemberObstacle.Delegates => SignatureHas("a delegate type"),
             _ when obstacle == MemberObstacle.RefReturns => "Silk cannot declare 'ref' returns yet",
             _ => obstacle.Text,
         };
-
-        static string SignatureHas(string type) => $"its signature has {type}, which is not yet supported";
     }
+
+    private static string SignatureHas(string type) => $"its signature has {type}, which is not yet supported";
 
     private static bool HasNullableElements(TypeSymbol type)
         => type is ArrayTypeSymbol array && (array.ElementNullability == ElementNullability.Nullable || HasNullableElements(array.ElementType));

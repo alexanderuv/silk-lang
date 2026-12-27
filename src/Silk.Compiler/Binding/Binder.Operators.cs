@@ -1,3 +1,4 @@
+using System.Collections.Immutable;
 using Silk.Compiler.Diagnostics;
 using Silk.Compiler.References;
 using Silk.Compiler.Symbols;
@@ -18,10 +19,10 @@ internal sealed partial class Binder
 
     /// <summary>
     /// Reports that unary operator <paramref name="kind"/> cannot be applied to a value of
-    /// <paramref name="type"/>, which the operator table has none for. A struct that declares
+    /// <paramref name="type"/>, that of <paramref name="operand"/>, which the operator table has none for. A struct that declares
     /// operators may have it, and they have been reported.
     /// </summary>
-    private void ReportUnaryOperator(UnaryOperatorKind kind, TextSpan operatorSpan, TypeSymbol type)
+    private void ReportUnaryOperator(UnaryOperatorKind kind, TextSpan operatorSpan, TypeSymbol type, SyntaxNode operand)
     {
         if (MayHaveOperators(type))
             return;
@@ -41,7 +42,8 @@ internal sealed partial class Binder
         }
         else
         {
-            _diagnostics.Report(DiagnosticDescriptors.Binder.UndefinedUnaryOperator, operatorSpan, UnaryOperatorTable.ByKind[kind].Spelling, type.Name);
+            ImmutableArray<DiagnosticNote> notes = OperatorTable.LookupUnary(kind, type.NonNullable) is null ? [] : [NoteOnNull(operand, type.Name)];
+            _diagnostics.Report(DiagnosticDescriptors.Binder.UndefinedUnaryOperator, operatorSpan, notes, UnaryOperatorTable.ByKind[kind].Spelling, type.Name);
         }
     }
 
