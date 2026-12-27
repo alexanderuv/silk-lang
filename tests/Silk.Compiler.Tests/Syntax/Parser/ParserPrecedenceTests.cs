@@ -80,6 +80,14 @@ public sealed class ParserPrecedenceTests
     // 14 prefix, 13 type cast
     [InlineData("-a as T", "((-a) as T)")]
     [InlineData("!a as? T", "((!a) as? T)")]
+    // A postfix operator after the type applies to the cast.
+    [InlineData("a as? T!!", "((a as? T)!!)")]
+    [InlineData("-a as T!! as? U?.b", "(((((-a) as T)!!) as? U)?.b)")]
+    [InlineData("a as T?.b(c)?[0]", "((((a as T)?.b)(c))?[0])")]
+    [InlineData("a as (T).b", "((a as (T)).b)")]
+    [InlineData("a as (T?).\n    b()", "(((a as (T?)).b)())")]
+    [InlineData("a as (T) -> (U).b", "((a as (T) -> (U)).b)")]
+    [InlineData("a as T? ?? b!!", "((a as T?) ?? (b!!))")]
     // 13 type cast, 12 multiplicative
     [InlineData("a as T * b", "((a as T) * b)")]
     [InlineData("a * b as T", "(a * (b as T))")]

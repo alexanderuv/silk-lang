@@ -223,6 +223,15 @@ public sealed class NullableOverloadTests
         "SILK2056 4:5: The call to 'F' is ambiguous between 2 overloads",
         "SILK2056 5:16: The call to 'NullPicker.Either' is ambiguous between 2 overloads");
 
+    [Fact]
+    public void Null_WhereNoOverloadTakesIt_IsAnError() => AssertDiagnostics(
+        """
+        func F(s: String) { }
+        func F(n: Int) { }
+        func Main() { F(null) }
+        """,
+        "SILK2055 3:15: No overload of 'F' accepts these arguments");
+
     private const string Writers = """
         public open class Writer { public open func Write(text: String): String = "Writer ${text.Length}" }
         public interface Log { func Write(text: String?): String = "Log ${text ?? "null"}" }

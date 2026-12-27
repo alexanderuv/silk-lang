@@ -195,6 +195,7 @@ public sealed class ParserRoundTripTests
     [InlineData("a.b.c")]
     [InlineData("obj?.prop")]
     [InlineData("a?.b?.c")]
+    [InlineData("a?[0]?.b(c)!!.d")]
     public void RoundTrip_MemberAccess(string source)
     {
         AssertRoundTrip(source);
@@ -239,6 +240,8 @@ public sealed class ParserRoundTripTests
     [InlineData("x as (Int?)?")]
     [InlineData("x as ((Int)?)")]
     [InlineData("x as ((A) -> B)?")]
+    [InlineData("x as? Int!!")]
+    [InlineData("x as? A?.b ?? c")]
     public void RoundTrip_TypeCheck(string source)
     {
         AssertRoundTrip(source);
@@ -257,6 +260,8 @@ public sealed class ParserRoundTripTests
     [InlineData("a ?? b ?? c")]
     [InlineData("a ?? b > c")]
     [InlineData("a ?? (b || c)")]
+    [InlineData("a?.b(c) ?? d!!")]
+    [InlineData("a as T? ?? b")]
     public void RoundTrip_NullCoalescing(string source)
     {
         AssertRoundTrip(source);
@@ -268,6 +273,7 @@ public sealed class ParserRoundTripTests
     [InlineData("(a ? b : c) ? d : e")]
     [InlineData("n <= 1 ? 1 : n * f(n - 1)")]
     [InlineData("c ? a ?? b : d")]
+    [InlineData("c ? a?[0] : b!!")]
     [InlineData("(c ? a : b) + 1")]
     public void RoundTrip_Ternary(string source)
     {
@@ -299,6 +305,12 @@ public sealed class ParserRoundTripTests
     [InlineData("func F(a: ref Int, b: ref T) {}")]
     [InlineData("func F(vararg a: ref Int) {}")]
     public void RoundTrip_ParameterModifiers(string source) => AssertFunctionRoundTrip(source);
+
+    [Theory]
+    [InlineData("func F(a: Int?, b: (Int)?): (Int?)? = a")]
+    [InlineData("func F(a: ((A) -> B)?, b: (A) -> B?) {}")]
+    [InlineData("func F(a: String?.() -> Int) {}")]
+    public void RoundTrip_NullableTypes(string source) => AssertFunctionRoundTrip(source);
 
     [Fact]
     public void RoundTrip_FunctionWithDefaultValue()

@@ -144,6 +144,23 @@ public sealed class EmitterNullableTests
         => Assert.Equal(expected, ILReader.Instructions($"func F(value: {receiver}): {type} = {call}\nfunc Main() {{ }}", "F"));
 
     /// <summary>
+    /// A member of a struct that may be null runs on a copy of the value in a local.
+    /// </summary>
+    [Theory]
+    [InlineData("Point?", "value?.Sum() ?? 0")]
+    [InlineData("Point?", "value!!.Sum()")]
+    [InlineData("Point?", "value != null ? value.Sum() : 0")]
+    [InlineData("Point?", "(value ?? Point(1)).Sum()")]
+    [InlineData("Any?", "value is Point ? value.Sum() : 0")]
+    public void MemberOfAStructThatMayBeNull_IsCalledWithoutABox(string type, string call)
+    {
+        var il = ILReader.Instructions($"struct Point(let X: Int) {{ func Sum(): Int = X }}\nfunc F(value: {type}): Int = {call}\nfunc Main() {{ }}", "F");
+
+        Assert.Contains("call Sum", il);
+        Assert.DoesNotContain(il, static instruction => instruction.StartsWith("box", StringComparison.Ordinal));
+    }
+
+    /// <summary>
     /// The receiver is tested once, and what is assigned only runs after that.
     /// </summary>
     [Theory]

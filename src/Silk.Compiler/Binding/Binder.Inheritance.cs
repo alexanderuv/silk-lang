@@ -232,11 +232,20 @@ internal sealed partial class Binder
     private NamedTypeSymbol? FindListedType(TypeSyntax syntax, DeclaredTypeSymbol type)
     {
         var scope = _memberScopes[type];
+        var inner = WithoutParentheses(syntax);
+        if (inner != syntax)
+        {
+            // What is wrong with the type without the parentheses is reported alone.
+            if (FindListedType(inner, type) is { } listed)
+                Reject($"({listed.Name})", "the type is in parentheses", listed);
+            return null;
+        }
+
         if (NamesOf(syntax) is not { } names)
         {
-            // A name with '?' or in parentheses is a type, but not one that another can list.
-            if (BindType(syntax, scope) != TypeSymbol.Error)
-                ReportUnsupported(syntax.Span, Capitalize(syntax.DescriptionWithArticle));
+            // A name with '?' is a type, but not one that another can list.
+            if (BindType(syntax, scope) is var nullable && nullable != TypeSymbol.Error)
+                Reject(nullable.Name, "no type can extend or implement a nullable type", nullable.NonNullable);
             return null;
         }
 
@@ -279,6 +288,12 @@ internal sealed partial class Binder
         // What a type itself tells a program that uses it is reported with the call of its constructor.
         ReportUsageNotices(types, names, types.Length - 1);
         return (NamedTypeSymbol)named.Type;
+
+        void Reject(string written, string reason, TypeSymbol rejected)
+        {
+            _diagnostics.Report(DiagnosticDescriptors.Binder.CannotExtendType, syntax.Span, written, reason);
+            AddRejectedSupertype(type, rejected);
+        }
     }
 
     /// <summary>
@@ -510,7 +525,7 @@ internal sealed partial class Binder
     /// Gets whether <paramref name="type"/> is a struct whose header lists a type that is no interface, which has been
     /// reported. It may be meant to be a class, which has the static members and nested types of the one that it extends.
     /// </summary>
-    private bool ListsClass(TypeSymbol type) => type is StructSymbol @struct && _rejectedSupertypes.ContainsKey(@struct);
+    private bool ListsClass(TypeSymbol type) => type is StructSymbol @struct && _rejectedSupertypes.GetValueOrDefault(@struct)?.Exists(static rejected => !rejected.IsInterface) is true;
 
     /// <summary>
     /// Gets whether <paramref name="type"/> is or has an interface with a type <paramref name="name"/> in its body, where none can
