@@ -342,6 +342,36 @@ public sealed class NullabilityTests
 
         """, WithLibrary);
 
+    /// <summary>
+    /// The parameters of an override are those of the .NET method, also where they choose the overload (rule 4.17.2).
+    /// </summary>
+    [Fact]
+    public Task OverloadWithANullableNumber_IsChosenBesideAnOverrideWithAny() => AssertRunsAsync("""
+        class One() : Assessor() {
+            override func Mark(value: Any): String = "One $value"
+            func Unqualified(): String = Mark(1)
+        }
+        class Both() : Assessor() {
+            override func Mark(value: Any): String = "Both $value"
+            override func Mark(value: Int?): String = "Both, Int?"
+        }
+        interface Extending : IAssessor { override func Mark(value: Any): String { return "Extending $value" } }
+        class Extended : Extending
+        func Show(assessor: Extending) { Print("${assessor.Mark(1)}, ${assessor.Mark("a")}") }
+
+        func Main() {
+            Print("${One().Mark(1)}, ${One().Unqualified()}, ${One().Mark("a")}")
+            Print("${Both().Mark(1)}, ${Both().Mark("a")}")
+            Show(Extended())
+        }
+        """,
+        """
+        int? 1, int? 1, One a
+        Both, Int?, Both a
+        default int? 1, Extending a
+
+        """, WithLibrary);
+
     [Fact]
     public void NullForAMember_IsNotYetSupported() => AssertErrors("""
         Person.LengthOf(null)

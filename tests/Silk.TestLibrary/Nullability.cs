@@ -3,6 +3,26 @@ using System.Runtime.CompilerServices;
 
 namespace System;
 
+/// <summary>A class with overloads for any object and for a number that may be null, which is more specific.</summary>
+public class Assessor
+{
+    /// <summary>Can be overridden.</summary>
+    public virtual string Mark(object value) => $"object {value}";
+
+    /// <summary>Can be overridden too.</summary>
+    public virtual string Mark(int? value) => $"int? {value}";
+}
+
+/// <summary>An interface with such overloads.</summary>
+public interface IAssessor
+{
+    /// <summary>Must be implemented.</summary>
+    string Mark(object value);
+
+    /// <summary>Has a body.</summary>
+    string Mark(int? value) => $"default int? {value}";
+}
+
 /// <summary>Members that differ in what they say about null.</summary>
 public class Person
 {

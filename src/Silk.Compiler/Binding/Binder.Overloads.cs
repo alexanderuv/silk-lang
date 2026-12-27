@@ -886,11 +886,15 @@ internal sealed partial class Binder
         static TypeSymbol WithoutNullability(TypeSymbol type) => type is ArrayTypeSymbol array ? array.WithoutNullability : type;
 
         // A reference type of .NET does not say yet whether it takes null, which makes no difference to C# here: 'int?' is
-        // more specific than 'object' and 'object?'.
+        // more specific than 'object' and 'object?' (rule 4.17.2).
         static TypeSymbol WithNull(Fit fit, TypeSymbol type, TypeSymbol other)
-            => fit.Function is MetadataFunction && type is { IsValueType: false } and not NullableTypeSymbol && other is NullableTypeSymbol { IsValueType: true }
+            => type is { IsValueType: false } and not NullableTypeSymbol && other is NullableTypeSymbol { IsValueType: true } && IsOfDotNet(fit.Function)
                 ? new NullableTypeSymbol(type)
                 : type;
+
+        // An override has the parameter types of what it overrides.
+        static bool IsOfDotNet(FunctionSymbol function)
+            => function is MetadataFunction || function.Overridden is { } overridden && IsOfDotNet(overridden) || function.Implemented.Any(IsOfDotNet);
     }
 
     /// <summary>
