@@ -848,8 +848,14 @@ internal sealed partial class Binder
 
             foreach (var slot in member.ContainingType is { IsInterface: true } ? SlotsOf(member).OfType<MetadataMethod>() : [])
             {
-                if ((type as ClassSymbol)?.DotNetBaseClass?.FindMatchFor(slot) is not { } match
-                    || FindRunningFor(type, match, slot) is var running && !RefusesNull(running, slot) && !MayReturnNullUnlike(running, slot)
+                if ((type as ClassSymbol)?.DotNetBaseClass is not { } baseClass || baseClass.FindMatchFor(slot) is not { } match)
+                    continue;
+
+                var running = FindRunningFor(type, match, slot);
+                // Another method of C# can hide the one that runs for the interface.
+                if (IsOfOtherLanguage(running) && DotNetFitOf(type, baseClass, slot) is DotNetFit.IsLeftToSilk)
+                    running = baseClass.FindPublicRunFor(slot) ?? running;
+                if (!RefusesNull(running, slot) && !MayReturnNullUnlike(running, slot)
                     || AdviceToImplementExplicitly(type, member, "the member", ParametersOrTypeOf(member)) is not { } advice)
                 {
                     continue;

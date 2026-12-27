@@ -1092,7 +1092,7 @@ internal sealed partial class Binder
     private bool InheritsMemberLike(DeclaredTypeSymbol type, ValueSymbol member)
         => member is FunctionSymbol method
             ? GeneratedMethodsOf(type, method.Name).Concat(InheritedMethodsOf(type, method.Name)).Any(inherited => CanBeLike(inherited, method, type))
-            : PropertiesToInheritOf(type, member.Name).Any();
+            : PropertiesToInheritOf(type, member.Name).Any(inherited => !IsLeftToSilk(type, inherited, member));
 
     /// <summary>
     /// Gets where the header of <paramref name="type"/> lists <paramref name="inherited"/>, an interface, or one that extends

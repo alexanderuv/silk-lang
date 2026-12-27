@@ -403,13 +403,15 @@ internal sealed partial class Binder
     private bool ComesBeforeDefault(
         NamedTypeSymbol type, NamedTypeSymbol first, ValueSymbol member, ImmutableArray<ValueSymbol> shared, NamedTypeSymbol overriding, IEnumerable<FunctionSymbol> methods)
     {
-        // An explicit implementation of C# comes first also if it may be null (rule 4.10.3).
+        // An explicit implementation of C# comes first also if it may be null, but not a public member (rule 4.10.3).
         if (MustReplaceDotNet(type, member))
             return true;
+        var libraryClass = DotNetClassOf(type);
+        if (IsReplacedInSilk(type, member) || libraryClass is { Assembly.IsSilk: true } && LeavesToSilk(libraryClass, member))
+            return false;
 
         // Where a library class has the interface already, only an 'override' implements the member again, so no unrelated one of
         // a class between does (rule 4.10.6). Nor does one below a class of C# that has it (rule 4.10.3).
-        var libraryClass = DotNetClassOf(type);
         if (first is DeclaredTypeSymbol declaring
             && !HasDotNetInterface(declaring, overriding)
             && !shared.Any(other => libraryClass?.AllInterfaces.Contains(other.ContainingType) is true))
@@ -649,7 +651,7 @@ internal sealed partial class Binder
         [
             .. MethodsOf(member)
                 .SelectMany(method => method.CalledThrough.OfType<MetadataMethod>()
-                    .Where(slot => dotNet.Supertypes.Types.Contains(slot.DeclaringType) && dotNet.Implements(slot))
+                    .Where(slot => dotNet.Supertypes.Types.Contains(slot.DeclaringType) && dotNet.Implements(slot) && !IsReplacedInSilk(type, dotNet, slot))
                     .Select(slot => (Slot: slot, HasOtherType: slot.ReturnType.DotNetType != method.ReturnType.DotNetType, DiffersInNull: DiffersInNull(type, slot, member.ContainingType!, IsNeverNull(method)))))
                 .Where(static slot => slot.HasOtherType || slot.DiffersInNull)
                 .Select(static slot => (slot.Slot, slot.DiffersInNull)),
@@ -1096,11 +1098,12 @@ internal sealed partial class Binder
     private IEnumerable<(FunctionSymbol Member, FunctionSymbol Implementation)> BridgesToExplicit(
         DeclaredTypeSymbol type, ValueSymbol member, ValueSymbol implementation, Dictionary<FunctionSymbol, MethodSymbol> forwarders)
     {
-        // What a class of C# runs for an interface of its own comes before a default, whatever members classes of Silk below it have.
+        // What a class of C# runs for an interface of its own comes before a default, whatever members classes of Silk below it have,
+        // unless it is left to the default.
         var outside = implementation.ContainingType is { IsInterface: true } ? (type as ClassSymbol)?.DotNetBaseClass?.ClosestOutsideSilk : null;
         foreach (var (slot, running) in MethodsToMatch(member, implementation).Where(static pair => pair.Member.CalledThrough.IsEmpty))
         {
-            if (slot is MetadataMethod ofDotNet && outside?.Implements(ofDotNet) is true)
+            if (slot is MetadataMethod ofDotNet && outside?.Implements(ofDotNet) is true && !IsReplacedInSilk(type, outside, ofDotNet))
                 continue;
 
             if (running.EnclosingType == type)

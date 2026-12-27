@@ -315,8 +315,57 @@ internal sealed partial class Binder
         var running = FindRunningFor(type, inherited, member);
         var fits = !IsOfOtherLanguage(member) || member is not MetadataMethod slot ? TakesSameNulls(running, member)
             : !RefusesNull(running, slot) || IsOfOtherLanguage(running) && !IsOverriddenInSilk(type, slot);
-        return fits ? null : running;
+        return !fits ? running : IsOfOtherLanguage(inherited) ? FindReplacedInSilk(type, inherited, member) : null;
     }
+
+    /// <summary>
+    /// Finds the method that runs for <paramref name="own"/>, one of a class that <paramref name="type"/> is or extends, and does not
+    /// implement <paramref name="member"/>, a method or accessor of an interface, although another language would allow it, because an
+    /// interface of Silk that the type has overrides the member (rule 4.10.3): it may return null where the member never does. An
+    /// accessor that takes no null counts too, and so does the other accessor of the property.
+    /// </summary>
+    /// <returns>The method, or <see langword="null"/> if there is none.</returns>
+    private FunctionSymbol? FindReplacedInSilk(NamedTypeSymbol type, FunctionSymbol own, FunctionSymbol member)
+        => member.CalledThrough.DefaultIfEmpty(member)
+            .OfType<MetadataMethod>()
+            .Where(slot => IsReplaceableInSilk(type, slot))
+            .SelectMany(slot => PairsToFit(type, own, slot))
+            .Select(pair => (Running: pair.Own is MetadataMethod inherited ? FindRunningFor(type, inherited, pair.Slot) : pair.Own, pair.Slot))
+            .FirstOrDefault(pair => DiffersInNull(type, pair.Running, pair.Slot))
+            .Running;
+
+    /// <summary>
+    /// Gets whether <paramref name="member"/>, one of an interface, is not implemented by <paramref name="own"/>, one that
+    /// <paramref name="type"/> inherits from a class of another language, because of what <see cref="FindReplacedInSilk"/> finds, or
+    /// because of what the class runs for <paramref name="member"/> instead (see <see cref="DotNetFitOf"/>).
+    /// </summary>
+    private bool IsLeftToSilk(NamedTypeSymbol type, ValueSymbol own, ValueSymbol member)
+        => IsOfOtherLanguage(own)
+            && (MethodsToMatch(member, own).Any(pair => FindReplacedInSilk(type, pair.Implementation, pair.Member) is not null)
+                || HasFit(type, member, DotNetFit.IsLeftToSilk));
+
+    /// <summary>
+    /// Gets whether <paramref name="type"/>, a class of a Silk library, leaves <paramref name="member"/>, one of an interface, to Silk
+    /// although it extends a class of another language that has a member for it.
+    /// </summary>
+    private bool LeavesToSilk(MetadataTypeSymbol type, ValueSymbol member)
+        => IsInterfaceOfOtherLanguage(type, member) ? IsReplacedInSilk(type, member) : MembersLike(type, member).Any(own => IsLeftToSilk(type, own, member));
+
+    /// <summary>
+    /// Gets whether <paramref name="type"/> runs a default for <paramref name="member"/>, one of an interface, although it inherits
+    /// a public member like it from a class of another language (see <see cref="FindReplacedInSilk"/>).
+    /// </summary>
+    private bool HasDefaultBesideDotNet(NamedTypeSymbol type, ValueSymbol member)
+        => ClosestOutsideSilk(type) is not null
+            && FindRunningDefault(type, member) is not null
+            && (IsInterfaceOfOtherLanguage(type, member) ? IsReplacedInSilk(type, member) : FindMemberLike(type, member) is null);
+
+    /// <summary>
+    /// Gets whether the closest class of <paramref name="type"/> that is not from Silk has the interface that declares
+    /// <paramref name="member"/>, or a member that this overrides.
+    /// </summary>
+    private static bool IsInterfaceOfOtherLanguage(NamedTypeSymbol type, ValueSymbol member)
+        => ClosestOutsideSilk(type) is { } dotNet && SlotsOf(member).Any(slot => dotNet.Supertypes.Types.Contains(slot.ContainingType));
 
     /// <summary>
     /// Gets whether <paramref name="own"/>, a method of a class that <paramref name="type"/> is or extends, may return null where
@@ -333,6 +382,22 @@ internal sealed partial class Binder
     /// question which members a class has.
     /// </summary>
     private bool CanAskForType(ValueSymbol member) => !IsTypeInferred(member) || _areAllDeclared && _beingInferred.Count == 0;
+
+    /// <summary>
+    /// Gets <paramref name="own"/>, a method or accessor of a class that <paramref name="type"/> is or extends, with
+    /// <paramref name="slot"/>, one of an interface that it is like, or all accessors of the two properties. There is none if <paramref name="own"/> does not implement the member for another reason than null: it is
+    /// not <c>public</c>, or static, or has another type, or its property lacks an accessor.
+    /// </summary>
+    private ImmutableArray<(FunctionSymbol Own, MetadataMethod Slot)> PairsToFit(NamedTypeSymbol type, FunctionSymbol own, MetadataMethod slot)
+    {
+        var slots = AccessorsWith(slot);
+        ImmutableArray<(FunctionSymbol Own, MetadataMethod Slot)> pairs = MemberWith(slot) is ValueMemberSymbol property && MemberWith(own) is ValueMemberSymbol implementing
+            ? [.. MethodsToMatch(property, implementing).Select(static pair => (pair.Implementation, (MetadataMethod)pair.Member))]
+            : [(own, slot)];
+        return pairs.Length == slots.Length
+            && pairs.All(static pair => IsPublicInstanceMember(pair.Own))
+            && (IsDotNet(own) ? HasTypeOf(MemberWith(own), MemberWith(slot), DotNetClassOf(type)!) : TypeOf(MemberWith(own)).DotNetType == TypeOf(MemberWith(slot)).DotNetType) ? pairs : [];
+    }
 
     /// <summary>
     /// Gets <paramref name="slot"/>, or if it is an accessor, all those of its property.
@@ -514,11 +579,19 @@ internal sealed partial class Binder
 
     /// <summary>
     /// Gets whether <paramref name="dotNet"/>, a class that <paramref name="type"/> extends, runs a public method for
-    /// <paramref name="slot"/> that takes no null where that does, and an interface of Silk that the type has overrides that. The member
-    /// of Silk is then left to its default or to the type (rule 4.10.3).
+    /// <paramref name="slot"/> that does not fit in what it says about null, in its parameters too, and that an interface of Silk
+    /// overrides. The member of Silk is then left to its default or to the type (rule 4.10.3).
     /// </summary>
-    private static bool IsReplacedInSilk(DeclaredTypeSymbol type, MetadataTypeSymbol dotNet, MetadataMethod slot)
-        => IsOverriddenInSilk(type, slot) && dotNet.FindPublicRunFor(slot) is { } run && RefusesNull(run, slot);
+    private bool IsReplacedInSilk(NamedTypeSymbol type, MetadataTypeSymbol dotNet, MetadataMethod slot)
+        => !IsAccessor(slot) && IsOverriddenInSilk(type, slot) && dotNet.FindPublicRunFor(slot) is { } run && RefusesNull(run, slot)
+            || DotNetFitOf(type, dotNet, slot) is DotNetFit.IsLeftToSilk;
+
+    /// <summary>
+    /// Gets whether <see cref="IsReplacedInSilk(NamedTypeSymbol, MetadataTypeSymbol, MetadataMethod)"/> says so for
+    /// <paramref name="member"/>, one of an interface, and the closest class that is not from Silk.
+    /// </summary>
+    private bool IsReplacedInSilk(NamedTypeSymbol type, ValueSymbol member)
+        => ClosestOutsideSilk(type) is { IsInterface: false } dotNet && SlotsOf(member).OfType<MetadataMethod>().Any(slot => IsReplacedInSilk(type, dotNet, slot));
 
     /// <summary>
     /// Gets whether <paramref name="type"/> must implement <paramref name="member"/>, one of an interface, because the closest class that
@@ -602,11 +675,12 @@ internal sealed partial class Binder
     /// </summary>
     private void CheckMethodsLikeDefaults(DeclaredTypeSymbol type)
     {
-        foreach (var (slot, method, body) in DefaultsLikeMethods(type))
+        // A property has a default for each accessor.
+        foreach (var (slot, method) in DefaultsLikeMethods(type)
+            .Where(static found => found.Body is null)
+            .Select(static found => (Slot: MemberWith(found.Slot), Method: MemberWith(found.Method)))
+            .DistinctBy(static found => found.Slot))
         {
-            if (body is not null)
-                continue;
-
             var names = new TypeNames([type, slot.ContainingType!, method.ContainingType!]);
             var name = $"{names.Of(slot.ContainingType!)}.{slot.Name}";
             var advice = AdviceToImplementExplicitly(type, slot, "it") is { } way ? $"; {way}" : "";
@@ -639,12 +713,13 @@ internal sealed partial class Binder
 
         FunctionSymbol? FindMethodLike(FunctionSymbol slot)
         {
-            // What the class of C# runs for its own interface can also be hidden, or not virtual.
-            if (slot is MetadataMethod { IsSpecialName: false } ofDotNet && @class.DotNetBaseClass is { } dotNet && IsReplacedInSilk(type, dotNet, ofDotNet))
+            // What the class of C# runs for its own interface can also be hidden, or an explicit implementation that calls it.
+            if (slot is MetadataMethod ofDotNet && @class.DotNetBaseClass is { } dotNet && IsReplacedInSilk(type, dotNet, ofDotNet))
                 return dotNet.FindPublicRunFor(ofDotNet);
 
-            return FunctionsLike(type, slot).FirstOrDefault(static own => own.IsVirtual) is { } own && !IsAccessor(slot) && !IsAccessor(own)
-                && (DifferOnlyInNull(own, slot, type) || own is MetadataMethod inherited && FindUnlikeFor(type, inherited, slot) is not null) ? own : null;
+            return FunctionsLike(type, slot).FirstOrDefault(static own => own.IsVirtual) is { } own && IsAccessor(own) == IsAccessor(slot)
+                && (FindReplacedInSilk(type, own, slot) is not null
+                    || !IsAccessor(slot) && (DifferOnlyInNull(own, slot, type) || own is MetadataMethod inherited && FindUnlikeFor(type, inherited, slot) is not null)) ? own : null;
         }
     }
 }

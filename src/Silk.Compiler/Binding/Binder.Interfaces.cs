@@ -366,8 +366,13 @@ internal sealed partial class Binder
         if (match is null || hasInterface && !baseClass.Runs(match, method))
             return !IsReplacedInSilk(type, baseClass, method);
 
+        if (DotNetFitOf(type, baseClass, method) is DotNetFit.IsLeftToSilk)
+            return false;
+
         // An override of what a class of another language has for its own interface is reported itself (see 'CheckOverridesUnlikeInterfaces').
         return FindUnlikeFor(type, match, method) is not { } unlike
+            // An explicit implementation that only calls the method can say that it is never null.
+            || hasInterface && IsOfOtherLanguage(unlike) && !RefusesNull(unlike, method)
             || baseClass.ClosestOutsideSilk?.Supertypes.Types.Contains(method.DeclaringType) is true && !IsOverriddenInSilk(type, method) && !IsOfOtherLanguage(unlike);
     }
 
@@ -475,6 +480,7 @@ internal sealed partial class Binder
     {
         if (ClosestOutsideSilk(type) is not { IsInterface: false } dotNet
             || !SlotsOf(member).All(slot => slot is MetadataMethod method && dotNet.Implements(method))
+            || HasFit(type, member, DotNetFit.IsLeftToSilk)
             || !dotNet.Supertypes.Types.Contains(member.ContainingType) && HasMoreSpecificTypeThanOverridden())
         {
             return false;
@@ -794,19 +800,28 @@ internal sealed partial class Binder
         if (type is not MetadataTypeSymbol dotNet)
             return type is DeclaredTypeSymbol declared ? FindMemberLike(declared, member, kept) : null;
 
-        IEnumerable<ValueSymbol> named = member is FunctionSymbol method
-            ? dotNet.LookupLevels.Types
-                .SelectMany(static level => level)
-                .SelectMany(static declaring => declaring.Methods.Concat(declaring.ProtectedMethods))
-                .Where(own => IsNamed(own, method.Name) && HasParametersOf(own, method, dotNet))
-            : dotNet.FindProperties(member.Name);
-        ImmutableArray<ValueSymbol> all = [.. named.Where(static own => !IsLeftOut(own))];
+        ImmutableArray<ValueSymbol> all = [.. MembersLike(dotNet, member).Where(own => !IsLeftToSilk(dotNet, own, member))];
         // One of a class of Silk comes first, also if it is not public and so implements nothing (rule 4.11).
         if (all is [var closest, ..] && IsBelowDotNet(dotNet, closest) && !IsPublicInstanceMember(closest))
             return null;
 
         ImmutableArray<ValueSymbol> alike = [.. all.Where(IsPublicInstanceMember)];
         return alike.IsEmpty ? null : FindDotNetMemberLike(dotNet, member, alike, dotNet, kept);
+    }
+
+    /// <summary>
+    /// Gets the members that <paramref name="type"/>, one of another assembly, declares or inherits from its base classes, with the name
+    /// of <paramref name="member"/>, one of an interface, and for a method with its parameters, the closest first.
+    /// </summary>
+    private IEnumerable<ValueSymbol> MembersLike(MetadataTypeSymbol type, ValueSymbol member)
+    {
+        IEnumerable<ValueSymbol> named = member is FunctionSymbol method
+            ? type.LookupLevels.Types
+                .SelectMany(static level => level)
+                .SelectMany(static declaring => declaring.Methods.Concat(declaring.ProtectedMethods))
+                .Where(own => IsNamed(own, method.Name) && HasParametersOf(own, method, type))
+            : type.FindProperties(member.Name);
+        return named.Where(static own => !IsLeftOut(own));
     }
 
     /// <summary>
@@ -880,7 +895,8 @@ internal sealed partial class Binder
         }
         else
         {
-            alike = includesOwn && type.FindProperty(member.Name) is { } declared ? [declared] : PropertiesToInheritOf(type, member.Name);
+            alike = includesOwn && type.FindProperty(member.Name) is { } declared ? [declared]
+                : PropertiesToInheritOf(type, member.Name).Where(inherited => !IsLeftToSilk(type, inherited, member));
         }
 
         return IsKeptFromLibrary(type, member) ? alike.Where(static own => own is MetadataMethod or MetadataProperty) : alike;
@@ -893,7 +909,7 @@ internal sealed partial class Binder
     private bool CanBeLike(FunctionSymbol inherited, FunctionSymbol method, DeclaredTypeSymbol type)
         => !IsLeftOut(inherited)
             && HasParametersOf(inherited, method, type)
-            && (inherited is not MetadataMethod dotNet || FindUnlikeFor(type, dotNet, method) is null);
+            && (inherited is not MetadataMethod dotNet || FindUnlikeFor(type, dotNet, method) is null && !IsLeftToSilk(type, inherited, method));
 
     /// <summary>
     /// Gets the properties <paramref name="name"/> of the base classes of <paramref name="type"/> that an interface member can
@@ -2036,8 +2052,9 @@ internal sealed partial class Binder
 
     /// <summary>
     /// Gets whether <paramref name="member"/> overrides one of a base class that implements <paramref name="implemented"/> or has
-    /// been reported because it does not fit: a class that can be created has a member for each one of its interfaces. The
-    /// class of <paramref name="member"/> is checked all the same for an interface that it lists again.
+    /// been reported because it does not fit: a class that can be created has a member for each one of its interfaces, unless it has
+    /// a default beside that of another language (see <see cref="HasDefaultBesideDotNet"/>). The class of <paramref name="member"/> is
+    /// checked all the same for an interface that it lists again.
     /// </summary>
     private bool IsCheckedInBaseClass(ValueSymbol member, ValueSymbol implemented)
     {
@@ -2046,6 +2063,7 @@ internal sealed partial class Binder
 
         var (type, owner) = (DeclaringTypeOfMember(member)!, implemented.ContainingType!);
         return !type.Interfaces.Any(listed => _core.IsSubtype(listed, owner))
+            && !(SilkBaseClassOf(type) is { } baseClass && HasDefaultBesideDotNet(baseClass, implemented))
             && (SelfAndSupertypesOf(type).OfType<ClassSymbol>().Skip(1).Any(inherited => !inherited.IsAbstract && inherited.IsOrImplements(owner))
                 || (type as ClassSymbol)?.DotNetBaseClass?.SilkClasses.Any(inherited => inherited.Kind != MetadataTypeKind.AbstractClass && inherited.AllInterfaces.Contains(owner)) is true);
     }
