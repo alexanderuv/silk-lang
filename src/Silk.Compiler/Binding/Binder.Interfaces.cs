@@ -349,13 +349,24 @@ internal sealed partial class Binder
     /// of an interface, whatever types its signature has: as a member of an interface of its own, which can be with a method
     /// that no program can name, or for any other interface with a public virtual method of exactly the same signature that no
     /// closer class hides (see <see cref="MetadataTypeSymbol.FindMatchFor"/>). That one does not implement the method if it says
-    /// something else about null than the interface (see <see cref="MetadataTypeSymbol.DiffersInNull(MetadataMethod)"/>).
+    /// something else about null than the interface (see <see cref="MetadataTypeSymbol.DiffersInNull(MetadataMethod)"/>), and
+    /// neither does an override of Silk (see <see cref="FindOverrideWithoutNull"/>).
     /// </summary>
     private static bool IsImplementedByDotNet(DeclaredTypeSymbol type, MetadataMethod method)
-        => type is ClassSymbol { DotNetBaseClass: { } baseClass }
-            && (baseClass.Supertypes.Types.Contains(method.DeclaringType)
-                ? baseClass.Implements(method)
-                : baseClass.FindMatchFor(method) is not null && !baseClass.DiffersInNull(method));
+    {
+        if (type is not ClassSymbol { DotNetBaseClass: { } baseClass })
+            return false;
+
+        var hasInterface = baseClass.Supertypes.Types.Contains(method.DeclaringType);
+        var match = baseClass.FindMatchFor(method);
+        if (hasInterface ? !baseClass.Implements(method) : match is null || baseClass.DiffersInNull(method))
+            return false;
+
+        // The compiler of another language has checked its own classes, and an explicit implementation is not overridden.
+        return match is null
+            || hasInterface && (baseClass.ClosestOutsideSilk?.Supertypes.Types.Contains(method.DeclaringType) is true || !baseClass.Runs(match, method))
+            || FindOverrideWithoutNull(type, match, method) is null;
+    }
 
     /// <summary>
     /// Gets whether the .NET base class of <paramref name="type"/> implements <paramref name="method"/>, which belongs to
@@ -876,12 +887,13 @@ internal sealed partial class Binder
 
     /// <summary>
     /// Gets whether <paramref name="inherited"/>, a method that <paramref name="type"/> has, is like <paramref name="method"/>, one
-    /// of an interface: it has the same parameters, and so has the one that runs for them (see <see cref="FindRunningFor"/>).
+    /// of an interface: it has the same parameters, and so has what overrides it (see <see cref="FindOverrideWithoutNull"/>).
     /// </summary>
     private bool CanBeLike(FunctionSymbol inherited, FunctionSymbol method, DeclaredTypeSymbol type)
         => !IsLeftOut(inherited)
             && HasParametersOf(inherited, method, type)
-            && (inherited is not MetadataMethod dotNet || TakesSameNulls(FindRunningFor(type, dotNet, method), method));
+            && (inherited is not MetadataMethod dotNet || TakesSameNulls(FindRunningFor(type, dotNet, method), method))
+            && !(inherited is MetadataMethod dotNet && FindOverrideWithoutNull(type, dotNet, method) is not null);
 
     /// <summary>
     /// Gets the properties <paramref name="name"/> of the base classes of <paramref name="type"/> that an interface member can
@@ -1652,7 +1664,7 @@ internal sealed partial class Binder
         var members = type.AllInterfaces
             .SelectMany(static inherited => PublicMembersOf(inherited).OrderBy(static member => DeclaredAtOf(member)?.Start))
             .Where(member => (unfitting.ContainsKey(member)
-                    || (!checkedInterfaces.Contains(member.ContainingType) || LosesBody(member)) && !overridden.Contains(member) && !ImplementedBy(member).Any(unfitting.ContainsKey))
+                    || (!checkedInterfaces.Contains(member.ContainingType) || LosesBody(member) || LosesImplementation(member)) && !overridden.Contains(member) && !ImplementedBy(member).Any(unfitting.ContainsKey))
                 && DeclarationObstacleOf(member) is null
                 && (checkedBase is null || !IsLeftOutByDotNet(checkedBase, member))
                 && (IsKnownTo(type, member) || !IsOfDotNetClass(member))
@@ -1669,6 +1681,12 @@ internal sealed partial class Binder
                     missing.Add(member);
                 }
 
+                continue;
+            }
+
+            if (LosesImplementation(member))
+            {
+                missing.Add(member);
                 continue;
             }
 
@@ -1742,6 +1760,15 @@ internal sealed partial class Binder
                 && !IsAbstractIn(checkedClass, member)
                 && IsAbstractIn(type, member)
                 && (!HasMemberLike(checkedClass, member) || IsOnlyInInterface(checkedClass, member));
+
+        // The checked class can implement a member with a method of .NET that the type overrides with one that takes no null. The type
+        // can still implement the member explicitly, or list the interface again and have the default.
+        bool LosesImplementation(ValueSymbol member)
+            => checkedClass is not null
+                && SlotsOf(member).OfType<MetadataMethod>().Any(slot => !IsImplementedByDotNet(type, slot)
+                    && (checkedBase is not null ? IsImplementedByDotNet(checkedBase, slot) : dotNetBase!.Implements(slot))
+                    && !DefaultsLikeMethods(type).Any(found => found.Slot == slot))
+                && FindExplicitImplementation(type, member) is null;
 
         bool HasMatchOfOtherKind(ValueSymbol member) => FindSharedMembers(member, type).Any(shared => FindMatchOfOtherKind(type, shared) is not null);
 

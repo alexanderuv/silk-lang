@@ -316,6 +316,24 @@ internal sealed partial class Binder
     }
 
     /// <summary>
+    /// Finds the method of <paramref name="type"/>, or of a class of Silk that it extends, that overrides
+    /// <paramref name="inherited"/>, one of the .NET base class, and takes no null where <paramref name="implemented"/>, one of an
+    /// interface, does. Neither implements that then (rule 4.9.1), although <paramref name="inherited"/> alone would if both are
+    /// from another language (rule 4.10.3).
+    /// </summary>
+    private static FunctionSymbol? FindOverrideWithoutNull(DeclaredTypeSymbol type, MetadataMethod inherited, FunctionSymbol implemented)
+    {
+        if (type is not ClassSymbol { DotNetBaseClass: { } baseClass } derived)
+            return null;
+
+        FunctionSymbol? closest = null;
+        for (var current = derived; current is not null && closest is null; current = BaseClassOf(current))
+            closest = current.Methods.FirstOrDefault(own => own.Name == inherited.Name && Overrides(derived, own, inherited));
+        closest ??= baseClass.FindClosestOverride(inherited);
+        return !IsOfOtherLanguage(closest) && TakesMoreNulls(implemented, closest) ? closest : null;
+    }
+
+    /// <summary>
     /// Finds the defaults that <paramref name="type"/> has beside a method of a class that .NET would take for an implementation of
     /// them, although a reference type is nullable in only one of the two (rule 4.9.1). A bridge keeps the default.
     /// </summary>

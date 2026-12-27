@@ -1,3 +1,4 @@
+using Silk.Compiler.Diagnostics;
 using Silk.Testing;
 using static Silk.Integration.Tests.LibraryInterfaceTests;
 using static Silk.Testing.ProgramRunner;
@@ -439,4 +440,97 @@ public sealed class NullableOverloadTests
             "SILK2198 4:7: 'B' does not implement 'Tags.Tag(String?): String'",
             "SILK2226 5:18: 'C' cannot implement 'ILabeler.Label' because .NET would then run 'Own.Label' for 'ILabeler.Label', which differs in what is nullable; implement it explicitly, as 'override func ILabeler.Label'");
     }
+
+    private const string TaggerOverride = "public open class Own : Tagger() { override func Tag(text: String): String = \"own ${text.Length}\" }";
+
+    private const string SettledTagger = "public open class Settled : Tagger(), ITagger";
+
+    /// <summary>
+    /// Once a class of Silk overrides a C# method that takes no null, that does not implement the one of a C# interface that
+    /// does (rule 4.10.3). The class that lists the interface can be the one with the override, or one below or above it.
+    /// </summary>
+    [Theory]
+    [InlineData("", "class A : Tagger(), ITagger { override func Tag(text: String): String = text }", "'A.Tag(text: String)' takes no null; implement")]
+    [InlineData("", "class A : StrictTagger(), ITagger { override func Tag(text: String): String = text }", "'A.Tag(text: String)' takes no null; implement")]
+    [InlineData(TaggerOverride, "class A : Own(), ITagger", "'Own.Tag(text: String)' takes no null; implement")]
+    [InlineData(SettledTagger, "class A : Settled() { override func Tag(text: String): String = text }", "'A.Tag(text: String)' takes no null; list 'ITagger' and implement")]
+    [InlineData("public abstract class Settled : Tagger(), ITagger", "class A : Settled() { override func Tag(text: String): String = text }", "'A.Tag(text: String)' takes no null; list 'ITagger' and implement")]
+    public void OverrideOfADotNetMethodThatTakesNoNull_ImplementsNoneThatDoes(string declarations, string program, string note)
+    {
+        const string Main = "\nfunc Main() { }";
+        AssertError(CompileWithErrors($"{program}\n{declarations}{Main}", WithLibrary).Diagnostics);
+        using var library = new SilkLibrary("Lib", declarations + Main, WithLibrary);
+        AssertError(CompileWithErrors(program + Main, library.Options).Diagnostics);
+
+        void AssertError(IEnumerable<Diagnostic> diagnostics)
+        {
+            var diagnostic = Assert.Single(diagnostics);
+            Assert.Equal("'A' does not implement 'ITagger.Tag(String?): String'", diagnostic.Message);
+            Assert.Equal($"{note} the member explicitly, as 'override func ITagger.Tag(text: String?)'", Assert.Single(diagnostic.Notes).Message);
+        }
+    }
+
+    /// <summary>
+    /// What the note of that error says compiles, and the null reaches only the explicit implementation. A default of the
+    /// interface needs none, because it stays where the class lists the interface.
+    /// </summary>
+    [Fact]
+    public async Task OverrideOfADotNetMethodThatTakesNoNull_CanBeBesideAnExplicitImplementation()
+    {
+        const string Library = $$"""
+            {{TaggerOverride}}
+            {{SettledTagger}}
+            public open class OwnLabel : LabelMaker() { override func Label(text: String): String = "own ${text.Length}" }
+            """;
+        const string Program = """
+            class A : Tagger(), ITagger {
+                override func Tag(text: String): String = "A ${text.Length}"
+                override func ITagger.Tag(text: String?): String = "explicit ${text ?? "null"}"
+            }
+            class B : Own(), ITagger { override func ITagger.Tag(text: String?): String = "below ${text ?? "null"}" }
+            class C : Settled(), ITagger {
+                override func Tag(text: String): String = "C ${text.Length}"
+                override func ITagger.Tag(text: String?): String = "again ${text ?? "null"}"
+            }
+            class D : LooseText(), ITexter { override func Text(text: String?): String = "D ${text ?? "null"}" }
+            class E : OwnLabel(), ILabeler
+            func Show(all: ITagger, some: Tagger) { Print("${all.Tag(null)}, ${some.Tag("a")}") }
+            func Main() {
+                Show(A(), A())
+                Show(B(), B())
+                Show(C(), C())
+                Show(Settled(), Settled())
+                Print("${(D() as ITexter).Text(null)}, ${(E() as ILabeler).Label(null)}, ${E().Label("a")}")
+            }
+            """;
+        const string Output = """
+            explicit null, A 1
+            below null, own 1
+            again null, C 1
+            tagged null, tagged a
+            D null, labeled null, own 1
+
+            """;
+        await AssertRunsAsync($"{Library}\n{Program}", Output, WithLibrary);
+        await AssertRunsWithLibraryAsync(Library, Program, Output, WithLibrary);
+    }
+
+    /// <summary>
+    /// The override itself keeps the null of the C# method (rule 4.9.1), and a property with a setter has the type of both.
+    /// </summary>
+    [Fact]
+    public void OverrideOfADotNetMember_KeepsWhatItTakes() => AssertDiagnostics(
+        WithLibrary,
+        """
+        class A : Tagger(), ITagger { override func Tag(text: String?): String = "" }
+        class B : StrictTagger(), ITagger { override func Tag(text: String?): String = "" }
+        class C : FullSlot(), IGappedTextSlot { override var Slot: String = "" }
+        open class Own : FullSlot() { override var Slot: String = "" }
+        class D : Own(), IGappedTextSlot
+        func Main() { }
+        """,
+        "SILK2125 1:45: 'Tag(String?)' overrides nothing; 'Tagger' declares 'Tag(String)'",
+        "SILK2125 2:51: 'Tag(String?)' overrides nothing; 'StrictTagger' declares 'Tag(String)'",
+        "SILK2210 3:60: Property 'Slot' must have type 'String?' like 'IGappedTextSlot.Slot', because it has a setter",
+        "SILK2198 5:7: 'D' does not implement 'IGappedTextSlot.Slot: String?'");
 }

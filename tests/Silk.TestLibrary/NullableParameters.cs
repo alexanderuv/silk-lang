@@ -37,6 +37,36 @@ public interface ILoudLabeler : ILabeler
     string ILabeler.Label(string? text) => $"LABELED {text ?? "null"}";
 }
 
+/// <summary>Has a method like the default, but says that it takes no null.</summary>
+public class LabelMaker
+{
+    /// <summary>Labels a text.</summary>
+    public virtual string Label(string text) => $"made {text ?? "null"}";
+}
+
+#nullable disable
+/// <summary>Says nothing about null.</summary>
+public interface ITexter
+{
+    /// <summary>Gives a text.</summary>
+    string Text(string text);
+}
+
+/// <summary>Has the method of the interface, and says nothing about null either.</summary>
+public class LooseText
+{
+    /// <summary>Gives a text.</summary>
+    public virtual string Text(string text) => $"loose {text ?? "null"}";
+}
+#nullable restore
+
+/// <summary>Has a method like that of the interface, and says only with an attribute that it takes no null.</summary>
+public class StrictTagger
+{
+    /// <summary>Tags a text.</summary>
+    public virtual string Tag([System.Diagnostics.CodeAnalysis.DisallowNull] string? text) => $"strict {text ?? "null"}";
+}
+
 /// <summary>Overloads that differ in what may be null.</summary>
 public static class NullPicker
 {
