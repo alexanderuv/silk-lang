@@ -1073,7 +1073,7 @@ internal sealed partial class Binder
     /// subject of an error.
     /// </summary>
     private static string DescribeType(MemberObstacle obstacle)
-        => obstacle == MemberObstacle.GenericTypes || obstacle == MemberObstacle.NullableValues ? "A generic type"
+        => obstacle == MemberObstacle.GenericTypes ? "A generic type"
             : obstacle == MemberObstacle.Delegates ? "A delegate type"
             : obstacle == MemberObstacle.RefStructs ? "A 'ref struct' type"
             : "A type that uses a feature this compiler does not know";

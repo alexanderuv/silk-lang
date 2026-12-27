@@ -247,7 +247,7 @@ internal static class ILReader
     {
         var signature = reader.GetBlobReader(reader.GetTypeSpecification(handle).Signature);
         Assert.Equal(SignatureTypeCode.GenericTypeInstance, signature.ReadSignatureTypeCode());
-        Assert.Equal((byte)SignatureTypeKind.Class, signature.ReadByte());
+        Assert.True((SignatureTypeKind)signature.ReadByte() is SignatureTypeKind.Class or SignatureTypeKind.ValueType);
         var definition = MemberName(reader, signature.ReadTypeHandle()).Split('`')[0];
         return $"{definition}<{ReadSingleArgument(reader, ref signature)}>";
     }

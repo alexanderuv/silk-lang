@@ -21,6 +21,7 @@ internal sealed class CoreTypes
         ("System", "IEquatable`1"),
         ("System", "IFormatProvider"),
         ("System", "IFormattable"),
+        ("System", "Nullable`1"),
         ("System", "ValueType"),
         ("System.Collections.Generic", "EqualityComparer`1"),
         ("System.Globalization", "CultureInfo"),
@@ -69,6 +70,9 @@ internal sealed class CoreTypes
 
     /// <summary>Gets <c>System.IFormattable</c>.</summary>
     public MetadataTypeSymbol Formattable => _types[("System", "IFormattable")];
+
+    /// <summary>Gets the definition of <c>System.Nullable&lt;T&gt;</c>.</summary>
+    public MetadataTypeSymbol Nullable => _types[("System", "Nullable`1")];
 
     /// <summary>Gets <c>System.ValueType</c>.</summary>
     public MetadataTypeSymbol ValueType => _types[("System", "ValueType")];

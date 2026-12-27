@@ -243,10 +243,10 @@ public sealed class BinderDiagnosticTests
     public void UnsupportedTypeSyntax_IsDescribedInWords()
     {
         var d = AssertSingleError("""
-            func F(x: Int?) { }
+            func F(x: (Int) -> Int) { }
             func Main() { }
             """, DiagnosticDescriptors.Binder.UnsupportedConstruct, 1, 11);
-        Assert.Equal("A nullable value type is not yet supported by the compiler", d.Message);
+        Assert.Equal("A function type is not yet supported by the compiler", d.Message);
     }
 
     [Fact]

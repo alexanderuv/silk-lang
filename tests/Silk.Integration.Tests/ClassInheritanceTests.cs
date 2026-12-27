@@ -714,7 +714,6 @@ public sealed class ClassInheritanceTests
     [InlineData("AddClaims(other: 1)", "SILK2068", "'ClaimsIdentity.AddClaims' needs generic types, which is not yet supported by the compiler")]
     [InlineData("AddClaims(true ? .A : 1, .B)", "SILK2068", "'ClaimsIdentity.AddClaims' needs generic types, which is not yet supported by the compiler")]
     [InlineData("Fill(1)", "SILK2069", "'Abacus.Fill' cannot be used from Silk because it uses an array with more than one dimension")]
-    [InlineData("Slide()", "SILK2068", "'Abacus.Slide' needs Nullable<T>, which is not yet supported by the compiler")]
     [InlineData("Shift()", "SILK2068", "'Abacus.Shift' needs generic types, which is not yet supported by the compiler")]
     [InlineData("Shift(1)", "SILK2069", "'Abacus.Shift' cannot be used from Silk because it uses an array with more than one dimension")]
     [InlineData("Reckon(1)", "SILK2068", "'ICounts.Reckon' needs generic types, which is not yet supported by the compiler")]

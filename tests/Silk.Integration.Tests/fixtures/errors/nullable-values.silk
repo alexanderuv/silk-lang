@@ -1,0 +1,30 @@
+// A number that may be null never reaches a type without '?', and has no operators, although it would without the '?'.
+func Maybe(): Int? = 1
+func Wide(): Long? = 1
+func Flag(): Bool? = true
+func Take(n: Long) { }
+func Default(n: Int = Maybe()) { }
+
+struct Node(let Value: Int, let Next: Node?)
+
+func Main(): Int? {
+    let number: Int = Maybe()
+    Take(Maybe())
+    Maybe() + 1
+    var count: Int? = 1
+    count += Maybe()
+    count++
+    -Maybe()
+    !Flag()
+    if Flag() { }
+    for i in 0..<Maybe() { }
+
+    // Without the '?', these do not convert either, so nothing is said about null.
+    let small: UInt8? = 300
+    let narrow: Int? = Wide()
+    let lost: Int = Wide()
+    let text: String? = Maybe()
+
+    Maybe().HasValue
+    return null
+}

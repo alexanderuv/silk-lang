@@ -95,10 +95,14 @@ internal sealed class SignatureTypeProvider(ReferenceSet references, ReferenceAs
     /// <inheritdoc/>
     public SignatureType GetGenericInstantiation(SignatureType genericType, ImmutableArray<SignatureType> typeArguments)
     {
-        var obstacle = typeArguments.Aggregate(genericType.Obstacle, static (worst, argument) => MemberObstacle.Worst(worst, argument.Obstacle));
         var definition = genericType.Type as MetadataTypeSymbol;
+        var isNullable = definition is { Namespace: "System", MetadataName: "Nullable`1" };
+        var obstacle = typeArguments.Aggregate(isNullable ? null : genericType.Obstacle, static (worst, argument) => MemberObstacle.Worst(worst, argument.Obstacle));
         return new(
-            definition is { Namespace: "System", MetadataName: "Nullable`1" } ? typeArguments[0].Type : SignatureType.Unrepresentable,
+            !isNullable ? SignatureType.Unrepresentable
+                // It stands for a type that Silk does not have, or does not know.
+                : typeArguments[0].Type is var value && (value == TypeSymbol.Error || value == SignatureType.Unrepresentable) ? value
+                : new NullableTypeSymbol(value),
             obstacle,
             definition is { Namespace: "System", MetadataName: "ReadOnlySpan`1" } ? typeArguments[0].Type : null);
     }

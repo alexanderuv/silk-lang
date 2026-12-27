@@ -611,7 +611,6 @@ public sealed class DotNetInterfaceTests
     [InlineData("IIn", "IIn.Peek", "Silk cannot declare 'in' parameters yet")]
     [InlineData("IParams", "IParams.Sum", "Silk cannot declare 'params' parameters yet")]
     [InlineData("INullable", "INullable.Quote", "its signature has a nullable type, which is not yet supported")]
-    [InlineData("INullableValue", "INullableValue.Number", "its signature has a nullable type, which is not yet supported")]
     [InlineData("IGenericType", "IGenericType.Values", "its signature has a generic type, which is not yet supported")]
     [InlineData("IRefStruct", "IRefStruct.Width", "its signature has a 'ref struct' type, which is not yet supported")]
     public void InterfaceWithAMemberThatSilkCannotDeclare_CannotBeImplemented(string name, string member, string reason)

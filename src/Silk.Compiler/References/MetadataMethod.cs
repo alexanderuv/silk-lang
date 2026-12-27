@@ -293,12 +293,10 @@ internal sealed class MetadataMethod : MetadataFunction
 
     /// <summary>
     /// Gets whether Silk has no type for one of the parameters, so that the signature cannot be shown: the parameter has
-    /// a type parameter, a type that no value can have, or a <c>Nullable</c>, for which its type stands in
-    /// (see <see cref="SignatureType"/>).
+    /// a type parameter or a type that no value can have (see <see cref="SignatureType"/>).
     /// </summary>
     public bool HasParameterWithoutSilkType
-        => Parameters.Any(static parameter => parameter.Type == TypeSymbol.Error || parameter.Type == SignatureType.Unrepresentable)
-            || IdentifyParameters([]).Any(static identity => identity.Contains("]System.Nullable`1<", StringComparison.Ordinal));
+        => Parameters.Any(static parameter => parameter.Type == TypeSymbol.Error || parameter.Type == SignatureType.Unrepresentable);
 
     /// <inheritdoc/>
     public override string NameWith(string typeName) => IsConstructor ? typeName : base.NameWith(typeName);
@@ -504,7 +502,7 @@ internal sealed class MetadataMethod : MetadataFunction
             callerInfo,
             argumentName,
             row.GetDefaultValue() is { IsNil: false } constant ? MetadataConstant.Read(reader, constant) : null,
-            MetadataAttributes.ReadConstructorArguments(reader, attributes, parameter.Type));
+            MetadataAttributes.ReadConstructorArguments(reader, attributes, parameter.Type.NonNullable));
     });
 
     // The method that an override in an interface has the default value from.

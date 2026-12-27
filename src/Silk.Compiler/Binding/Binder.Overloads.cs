@@ -885,7 +885,7 @@ internal sealed partial class Binder
     /// matches it exactly, or else <paramref name="first"/> converts implicitly to
     /// <paramref name="second"/> and not the reverse, or else neither does, the argument and
     /// <paramref name="first"/> are integers and <paramref name="second"/> is a floating-point
-    /// type.
+    /// type, each with or without a <c>?</c>.
     /// </summary>
     /// <param name="argument">
     /// The type of the argument, or <see langword="null"/> for one without a type of its
@@ -903,7 +903,9 @@ internal sealed partial class Binder
         return (IsImplicitConversion(first, second), IsImplicitConversion(second, first)) switch
         {
             (true, false) => true,
-            (false, false) => argument is { IsInteger: true } && first.IsInteger && second.NumericKind == NumericKind.FloatingPoint,
+            (false, false) => argument?.NonNullable is { IsInteger: true }
+                && first.NonNullable.IsInteger
+                && second.NonNullable.NumericKind == NumericKind.FloatingPoint,
             _ => false,
         };
     }

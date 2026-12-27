@@ -30,6 +30,7 @@ namespace Silk.Compiler.Lowering;
 /// <item>a call that changes a struct read from a property, because the method is <c>mutating</c>
 /// or takes a field of it by reference, into one that uses a copy, which is then stored back;</item>
 /// <item>an argument of an <c>in</c> parameter that has no address to pass into a local;</item>
+/// <item>a conversion to a nullable value type that also converts the value into one of the value alone, which null skips;</item>
 /// <item>the end of each function body into an explicit <c>return</c>, or, for a
 /// function that returns a value, an unreachable end.</item>
 /// </list>
@@ -361,6 +362,40 @@ internal sealed class Lowerer : BoundTreeRewriter
             throw new UnreachableException("A numeric conversion member is called on a number, without arguments.");
 
         return new BoundConversionExpression(RewriteExpression(number), node.Type, node.Syntax);
+    }
+
+    /// <summary>
+    /// Lowers a conversion to a nullable value type <c>U?</c> to ones that the emitter knows. That of a <c>T</c> becomes one to
+    /// <c>U</c> and one to <c>U?</c>, and that of a <c>T?</c> becomes <c>{ let v = value; if v is T { v as T } else { null } }</c>,
+    /// whose branches are converted to <c>U?</c>.
+    /// </summary>
+    protected internal override BoundNode VisitConversionExpression(BoundConversionExpression node)
+    {
+        var conversion = (BoundConversionExpression)base.VisitConversionExpression(node);
+        if (conversion is not { Type: NullableTypeSymbol { IsValueType: true, UnderlyingType: var underlying } type, Operand: var operand, Syntax: { } syntax })
+            return conversion;
+
+        // Every value of 'Nothing?' is null.
+        var @null = new BoundTypedConstantExpression(syntax, value: null, type);
+        if (operand.Type == TypeSymbol.Null)
+            return new BoundBlockExpression(syntax, [new BoundExpressionStatement(syntax, operand)], @null);
+        if (operand.Type is not NullableTypeSymbol { UnderlyingType: var from })
+            return Convert(operand);
+
+        var variable = new VariableSymbol("<value>", operand.Type);
+        return new BoundBlockExpression(
+            syntax,
+            [new BoundVariableDeclaration(syntax, variable, operand)],
+            new BoundIfExpression(
+                syntax,
+                new BoundTypeTestExpression(syntax, Read(), from),
+                Convert(new BoundCastExpression(syntax, Read(), from)),
+                @null,
+                type));
+
+        BoundVariableExpression Read() => new(syntax, variable);
+        BoundConversionExpression Convert(BoundExpression value)
+            => new(value.Type == underlying ? value : new BoundConversionExpression(value, underlying, syntax), type, syntax);
     }
 
     /// <summary>

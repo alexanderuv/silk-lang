@@ -284,22 +284,71 @@ public sealed class NullabilityTests
         """, "4\nString a\nInt32 5\nDayOfWeek Friday\ntrue\n");
 
     [Fact]
-    public void NullableValueType_IsNotYetSupported() => AssertErrors("""
-        Library.TakesNullable(1)
-        Person().Height
-        Person().Height = 180
+    public Task NullableValueType_IsUsedLikeOneOfTheProgram() => AssertRunsAsync("""
+        struct Box(let Value: Any?)
+        class Knob : Dial() { override func Turn(steps: Int?): String = "Knob, " + super.Turn(steps) }
+        class Numbered(override let Number: Int?) : Demanding.INullableValue
+        func Show(value: Demanding.INullableValue) { Print(Box(value.Number)) }
+
+        func Main() {
+            let n: Int? = 7
+            Print("${Library.TakesNullable(1)} ${Library.TakesNullable(n)} ${Library.TakesNullable(null)}")
+
+            let person = Person()
+            Print(Box(person.Height))
+            person.Height = 180
+            person.Birthday = .Sunday
+            Print(Box(person.Height))
+            Print(Box(person.Birthday))
+            person.Height = null
+            Print(Box(person.Height))
+            person.Marks[1] = person.Marks[0]
+            person.Marks[0] = null
+            Print(Box(person.Marks[0]))
+            Print(Box(person.Marks[1]))
+
+            var found: Int? = 1
+            ByReference.FindNullable(&found)
+            Print(Box(found))
+            Print("${Person.Weigh(n)} ${Person.Weigh(3)} ${Person.Weigh(null)}")
+
+            Print("${Person.Rate(n)}, ${Person.Rate("good")}")
+            Print(Person.Measure())
+            Print(Person.Measure(size: 7, count: n, price: null, line: 3))
+            let dial: Dial = Knob()
+            Print("${dial.Turn(2)}; ${dial.Turn(null)}")
+            Show(Numbered(4))
+            Show(Numbered(null))
+        }
         """,
-        "SILK2068 2:9: 'Library.TakesNullable' needs Nullable<T>, which is not yet supported by the compiler",
-        "SILK2068 3:10: 'Person.Height' needs Nullable<T>, which is not yet supported by the compiler",
-        "SILK2068 4:10: 'Person.Height' needs Nullable<T>, which is not yet supported by the compiler");
+        """
+        1 7 0
+        Box(Value=null)
+        Box(Value=180)
+        Box(Value=Sunday)
+        Box(Value=null)
+        Box(Value=null)
+        Box(Value=1)
+        Box(Value=null)
+        7 3 none
+        7 points, good
+        none 5 Friday 1.5 29
+        7 7 Friday  3
+        Knob, Dial.Turn 2; Knob, Dial.Turn 0
+        Box(Value=4)
+        Box(Value=null)
+
+        """, WithLibrary);
 
     [Fact]
     public void NullForAMember_IsNotYetSupported() => AssertErrors("""
         Person.LengthOf(null)
         Person().Nickname = null
+        Person.Rate(null)
         """,
         "SILK2015 2:17: Giving a .NET member a value that may be null is not yet supported by the compiler",
-        "SILK2015 3:21: Giving a .NET member a value that may be null is not yet supported by the compiler");
+        "SILK2015 3:21: Giving a .NET member a value that may be null is not yet supported by the compiler",
+        "SILK2015 4:13: Giving a .NET member a value that may be null is not yet supported by the compiler");
 
     [Fact]
     public async Task ValueOfAMemberWithoutAnnotations_IsUsedAsNotNull_WithoutAWarning()

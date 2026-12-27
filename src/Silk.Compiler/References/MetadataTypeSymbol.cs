@@ -979,7 +979,6 @@ internal sealed class MetadataTypeSymbol : NamedTypeSymbol
                 UnknownFeatureObstacle = unknownFeature,
                 Obstacle = unknownFeature ?? (@namespace, name) switch
                 {
-                    ("System", "Nullable`1") => MemberObstacle.NullableValues,
                     _ when MetadataAttributes.HasByRefLike(reader, attributes) => MemberObstacle.RefStructs,
                     _ when baseType is ("System", "MulticastDelegate") => MemberObstacle.Delegates,
                     _ => arity > 0 ? MemberObstacle.GenericTypes : null,

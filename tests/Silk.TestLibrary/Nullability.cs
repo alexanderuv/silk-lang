@@ -1,4 +1,5 @@
 using System.Diagnostics.CodeAnalysis;
+using System.Runtime.CompilerServices;
 
 namespace System;
 
@@ -49,6 +50,25 @@ public class Person
 
     /// <summary>A property of a value type that may be null.</summary>
     public int? Height { get; set; }
+
+    /// <summary>A field of a value type that may be null.</summary>
+    public DayOfWeek? Birthday;
+
+    /// <summary>An array whose elements may be null.</summary>
+    public int?[] Marks { get; } = [1, null];
+
+    /// <summary>Has parameters of value types that may be null, with every kind of default value.</summary>
+    public static string Measure(int? count = null, byte? size = 5, DayOfWeek? day = DayOfWeek.Friday, decimal? price = 1.5m, [CallerLineNumber] int? line = null)
+        => FormattableString.Invariant($"{count?.ToString() ?? "none"} {size} {day} {price} {line}");
+
+    /// <summary>Takes a number that may be null.</summary>
+    public static string Rate(int? points) => $"{points ?? 0} points";
+
+    /// <summary>Takes a text that may be null.</summary>
+    public static string Rate(string? text) => $"{text}";
+
+    /// <summary>Takes a reference to a value that may be null.</summary>
+    public static string Weigh(in long? weight) => $"{weight?.ToString() ?? "none"}";
 
     /// <summary>Returns another object, or null, and prints that it ran.</summary>
     public Person? Find(string name)

@@ -112,7 +112,6 @@ public sealed class StaticCallTests
     [InlineData("Library.TakesParamsSpan(1, 2)", "Library.TakesParamsSpan", "'ref struct' types")]
     [InlineData("Library.ReturnsRef()", "Library.ReturnsRef", "'ref' returns")]
     [InlineData("Library.TakesRefStruct(1)", "Library.TakesRefStruct", "'ref struct' types")]
-    [InlineData("Library.TakesNullable(1)", "Library.TakesNullable", "Nullable<T>")]
     [InlineData("Library.Changed()", "Library.Changed", "events")]
     [InlineData("Library.Changed += Main", "Library.Changed", "events", "SILK2084 2:20: 'Main' is a function and must be called")]
     [InlineData("Holder.Describe()", "Holder.Describe", "generic types")]

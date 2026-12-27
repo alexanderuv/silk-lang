@@ -7,8 +7,7 @@ namespace Silk.Compiler.References;
 /// </summary>
 /// <param name="Type">
 /// The Silk type. For a type with an obstacle, it is what the type accepts from an argument, as
-/// far as Silk can tell: the referred type for a by-reference type, <c>T</c> for
-/// <c>Nullable&lt;T&gt;</c>, <see cref="TypeSymbol.Error"/>, which accepts anything, for a type
+/// far as Silk can tell: the referred type for a by-reference type, <see cref="TypeSymbol.Error"/>, which accepts anything, for a type
 /// parameter, and <see cref="Unrepresentable"/> for anything else.
 /// </param>
 /// <param name="Obstacle">Why no program can use the type, or <see langword="null"/> if it can.</param>

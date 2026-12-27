@@ -87,7 +87,7 @@ public class Announcer : Speaker
     public string Self(object value) => $"Announcer {value}";
 
     /// <summary>Does not hide the one with an <c>Int</c>.</summary>
-    public string Blocked(int? value) => $"Announcer {value}";
+    public string Blocked<T>(T value) => $"Announcer {value}";
 
     /// <summary>Hides one that a program could use.</summary>
     public new ref int Unusable(int value)

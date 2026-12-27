@@ -251,7 +251,7 @@ public sealed class ReferenceArgumentTests
         "SILK2001 2:29: The name 'nope' does not exist in the current context", "SILK2001 2:43: The name 'nope' does not exist in the current context")]
     [InlineData("var n = 1; Math.Max(&n, 1)", "SILK2055 2:17: No overload of 'Math.Max' accepts these arguments")]
     [InlineData("Math.Max(&nope, 1)", "SILK2001 2:11: The name 'nope' does not exist in the current context")]
-    [InlineData("var n = 1; ByReference.FindNullable(&n)", "SILK2068 2:24: 'ByReference.FindNullable' needs Nullable<T>, which is not yet supported by the compiler")]
+    [InlineData("var n = 1; ByReference.FindNullable(&n)", "SILK2094 2:38: Parameter 'found' of 'ByReference.FindNullable' needs a variable of type 'Int?', not 'Int'")]
     [InlineData("var n = 1; ByReference.FindAny(&n)", "SILK2068 2:24: 'ByReference.FindAny' needs generic methods, which is not yet supported by the compiler")]
     [InlineData("ByReference.Optional()", "SILK2050 2:22: No argument for parameter 'value' of 'ByReference.Optional'")]
     public void CallWithoutAMatchingOverload_IsAnError(string statement, params string[] expected) => AssertErrors(statement, expected);

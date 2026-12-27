@@ -10,6 +10,8 @@ namespace Silk.Compiler.Binding;
 /// operand to <c>Int</c>;</item>
 /// <item>a conversion to <c>Any</c>, a base class or an interface, which boxes a value type and
 /// leaves an object as it is;</item>
+/// <item>that of a value of type <c>T</c> or <c>T?</c> to the nullable value type <c>U?</c>, where <c>T</c> converts to <c>U</c>; the
+/// lowerer leaves only those of <c>T</c> to <c>T?</c>;</item>
 /// <item>that of an array to one that differs in what it says about null, which is the same .NET type;</item>
 /// <item>that of an <c>NInt</c> or <c>NUInt</c> to the 64-bit integer whose text it has, which
 /// only the lowerer makes;</item>

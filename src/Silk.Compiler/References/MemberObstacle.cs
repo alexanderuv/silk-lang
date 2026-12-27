@@ -32,9 +32,6 @@ internal sealed record MemberObstacle(MemberObstacleKind Kind, int Rank, string 
     /// <summary>A method with type parameters.</summary>
     public static MemberObstacle GenericMethods { get; } = Needs(4, "generic methods");
 
-    /// <summary>A nullable value type.</summary>
-    public static MemberObstacle NullableValues { get; } = Needs(5, "Nullable<T>");
-
     /// <summary>A method that returns a reference to a variable.</summary>
     public static MemberObstacle RefReturns { get; } = Needs(6, "'ref' returns");
 

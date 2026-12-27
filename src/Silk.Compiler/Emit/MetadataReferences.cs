@@ -35,6 +35,7 @@ internal sealed class MetadataReferences(MetadataBuilder metadata, CoreTypes cor
     private readonly Dictionary<MetadataField, MemberReferenceHandle> _fields = [];
     private readonly Dictionary<TypeSymbol, (CallTarget GetDefault, CallTarget Compare)> _equalityComparers = [];
     private readonly Dictionary<TypeSymbol, CallTarget> _hashCodeAdditions = [];
+    private readonly Dictionary<(NullableTypeSymbol Type, string Name), MemberReferenceHandle> _nullableMembers = [];
     private MemberReferenceHandle _addToHashCode;
 
     /// <summary>
@@ -71,7 +72,7 @@ internal sealed class MetadataReferences(MetadataBuilder metadata, CoreTypes cor
 
     /// <summary>
     /// The .NET type of the values of <paramref name="type"/>, a primitive type, a .NET one, a
-    /// type of the module or an array, as the operand of an instruction.
+    /// type of the module, a nullable value type or an array, as the operand of an instruction.
     /// </summary>
     public EntityHandle GetType(TypeSymbol type)
     {
@@ -84,7 +85,7 @@ internal sealed class MetadataReferences(MetadataBuilder metadata, CoreTypes cor
                 return _definitions[defined];
             case PrimitiveTypeSymbol primitive:
                 return GetTypeReference(_core.GetPrimitive(primitive));
-            case ArrayTypeSymbol:
+            case ArrayTypeSymbol or NullableTypeSymbol:
                 var signature = new BlobBuilder();
                 Encode(new BlobEncoder(signature).TypeSpecificationSignature(), type);
                 return GetTypeSpecification(signature);
@@ -227,6 +228,46 @@ internal sealed class MetadataReferences(MetadataBuilder metadata, CoreTypes cor
     /// The method <c>HashCode.ToHashCode()</c>.
     /// </summary>
     public CallTarget GetHashCodeResult() => GetMethodReference(_core.HashCode.GetRequiredMethod("ToHashCode", isStatic: false));
+
+    /// <summary>
+    /// The constructor of <paramref name="type"/>, a nullable value type <c>T?</c>, which takes the <c>T</c>.
+    /// </summary>
+    public CallTarget GetNullableConstructor(NullableTypeSymbol type)
+        => new(GetNullableMember(type, MetadataMethod.ConstructorName, static signature => signature.Parameters(
+            1,
+            static returnType => returnType.Void(),
+            static parameters => parameters.AddParameter().Type().GenericTypeParameter(0))), ParameterCount: 1, ReturnsValue: true);
+
+    /// <summary>
+    /// The method of <paramref name="type"/>, a nullable value type, that gets whether it holds a value.
+    /// </summary>
+    public CallTarget GetNullableHasValue(NullableTypeSymbol type)
+        => new(GetNullableMember(type, "get_HasValue", static signature => signature.Parameters(
+            0, static returnType => returnType.Type().Boolean(), static _ => { })), ParameterCount: 1, ReturnsValue: true);
+
+    /// <summary>
+    /// The method of <paramref name="type"/>, a nullable value type, that gets the value it holds, or the zero value for null.
+    /// </summary>
+    public CallTarget GetNullableValue(NullableTypeSymbol type)
+        => new(GetNullableMember(type, "GetValueOrDefault", static signature => signature.Parameters(
+            0, static returnType => returnType.Type().GenericTypeParameter(0), static _ => { })), ParameterCount: 1, ReturnsValue: true);
+
+    /// <summary>
+    /// Returns the reference to the member <paramref name="name"/> of <paramref name="type"/>. Its signature, which
+    /// <paramref name="encode"/> writes, is that of the definition, so <c>T</c> is its first type parameter.
+    /// </summary>
+    private MemberReferenceHandle GetNullableMember(NullableTypeSymbol type, string name, Action<MethodSignatureEncoder> encode)
+    {
+        if (!_nullableMembers.TryGetValue((type, name), out var handle))
+        {
+            var signature = new BlobBuilder();
+            encode(new BlobEncoder(signature).MethodSignature(isInstanceMethod: true));
+            handle = _metadata.AddMemberReference(GetType(type), _metadata.GetOrAddString(name), _metadata.GetOrAddBlob(signature));
+            _nullableMembers.Add((type, name), handle);
+        }
+
+        return handle;
+    }
 
     /// <summary>
     /// The generic class or interface <paramref name="definition"/>, which has one type parameter,
@@ -376,6 +417,9 @@ internal sealed class MetadataReferences(MetadataBuilder metadata, CoreTypes cor
                 break;
             case DeclaredTypeSymbol defined:
                 encoder.Type(_definitions[defined], defined.IsValueType);
+                break;
+            case NullableTypeSymbol nullable:
+                Encode(encoder.GenericInstantiation(GetTypeReference(_core.Nullable), 1, isValueType: true).AddArgument(), nullable.UnderlyingType);
                 break;
             case ArrayTypeSymbol array:
                 Encode(encoder.SZArray(), array.ElementType);

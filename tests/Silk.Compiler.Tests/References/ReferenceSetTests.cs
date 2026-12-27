@@ -305,7 +305,7 @@ public sealed class ReferenceSetTests : IDisposable
     [Theory]
     [InlineData("System", "ByReadOnlyReference", "Mixed", "in Int32&, Int32, in Int32&")]
     [InlineData("System", "Announcer", "ByReference", "Int32&")]
-    [InlineData("System", "Announcer", "Blocked", "[System.Runtime]System.Nullable`1<Int32>")]
+    [InlineData("System", "Dial", "Turn", "[System.Runtime]System.Nullable`1<Int32>")]
     [InlineData("System", "GenericPerformer`1", "Say", "!0")]
     [InlineData("System", "Environment", "GetFolderPath", "[System.Runtime]System.Environment+SpecialFolder")]
     [InlineData("System", "Buffer", "MemoryCopy", "Void*, Void*, Int64, Int64")]

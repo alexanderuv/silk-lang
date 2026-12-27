@@ -693,9 +693,6 @@ public class Abacus
     /// <summary>Takes an array with two dimensions.</summary>
     public string Fill(int start, int[,] beads) => "Abacus";
 
-    /// <summary>Can be called only by subclasses.</summary>
-    protected string Slide(int? row) => "Abacus";
-
     /// <summary>Is static.</summary>
     public static string Total(List<int> rows) => "Abacus";
 

@@ -84,7 +84,7 @@ public sealed class BinderNullableTypeTests
     [InlineData("func F() { 5 is Unit? }", "SILK2356 8:17: 'Unit' cannot be made nullable")]
     [InlineData("func F() { null as Nothing? }", "SILK2356 8:20: 'Nothing' cannot be made nullable")]
     [InlineData("func F(u: Missing?) { }", "SILK2014 8:11: The type 'Missing' could not be found")]
-    [InlineData("struct V(let A: V?)", "SILK2015 8:17: A nullable value type is not yet supported by the compiler")]
+    [InlineData("struct V(let A: V?)", "SILK2108 8:14: Struct 'V' contains itself: V -> V; use a class for a recursive structure")]
     [InlineData("class K : Shape? { }", "SILK2015 8:11: A nullable type is not yet supported by the compiler")]
     public void WrongDeclaration_IsOneError(string declaration, string error)
         => AssertErrors($"{Declarations}{declaration}\nfunc Main() {{ }}", error);
@@ -108,7 +108,7 @@ public sealed class BinderNullableTypeTests
 
     [Theory]
     [InlineData("Square(null).Tag.ToString()", "SILK2351 8:32: Cannot use 'ToString' on a value of type 'String?' because it may be null; use '?.', '!!' or check for null first")]
-    [InlineData("S() + \"a\"", "SILK2020 8:19: Operator '+' cannot be applied to operands of type 'String?' and 'String'")]
+    [InlineData("S() + \"a\"", "SILK2020 8:19: Operator '+' cannot be applied to operands of type 'String?' and 'String'\n8:15: 'String?' may be null; use '??', '!!' or check for null first")]
     [InlineData("if S() { }", "SILK2029 8:18: A condition must be of type 'Bool', not 'String?'")]
     public void NullableValue_HasNoMembersOrOperators(string statement, string error) => AssertErrorsIn(statement, error);
 

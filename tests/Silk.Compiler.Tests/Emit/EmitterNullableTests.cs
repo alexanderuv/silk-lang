@@ -1,0 +1,48 @@
+using System.Reflection.Metadata;
+using System.Reflection.Metadata.Ecma335;
+
+namespace Silk.Compiler.Tests.Emit;
+
+/// <summary>
+/// The signatures and the instructions of nullable types: a <c>?</c> on a value type is a <c>System.Nullable</c>, and on a
+/// reference type it is nothing.
+/// </summary>
+public sealed class EmitterNullableTests
+{
+    [Fact]
+    public void NullableType_InASignature()
+        => MetadataTestHelper.Inspect("func F(a: String?, b: Int?): Int? = b\nfunc Main() { }", static reader =>
+        {
+            var method = reader.MethodDefinitions.Select(reader.GetMethodDefinition).Single(method => reader.GetString(method.Name) == "F");
+            var nullable = MetadataTokens.TypeReferenceHandle(1 + reader.TypeReferences.ToList().FindIndex(
+                type => reader.GetString(reader.GetTypeReference(type).Name) == "Nullable`1"));
+            var scope = reader.GetTypeReference(nullable).ResolutionScope;
+            Assert.Equal("System.Runtime", reader.GetString(reader.GetAssemblyReference((AssemblyReferenceHandle)scope).Name));
+
+            // GENERICINST VALUETYPE Nullable`1 with one argument, I4
+            byte[] ofInt = [0x15, 0x11, (byte)CodedIndex.TypeDefOrRefOrSpec(nullable), 1, 0x08];
+            Assert.Equal([0x00, 2, .. ofInt, 0x0E, .. ofInt], reader.GetBlobBytes(method.Signature));
+        });
+
+    [Theory]
+    // No function checks its parameters for null.
+    [InlineData("String?", "String?", "ldarg.0", "ret")]
+    [InlineData("Int?", "Int?", "ldarg.0", "ret")]
+    [InlineData("Int", "Int?", "ldarg.0", "newobj Nullable<Int32>::.ctor", "ret")]
+    [InlineData("Int", "Long?", "ldarg.0", "conv.i8", "newobj Nullable<Int64>::.ctor", "ret")]
+    [InlineData("Guid", "Guid?", "ldarg.0", "newobj Nullable<Guid>::.ctor", "ret")]
+    // .NET boxes only the value in the '?'.
+    [InlineData("Int", "Any?", "ldarg.0", "box Int32", "ret")]
+    public void Conversion_ToANullableType(string from, string to, params string[] expected)
+        => Assert.Equal(expected, ILReader.Instructions($"func F(value: {from}): {to} = value\nfunc Main() {{ }}", "F"));
+
+    [Fact]
+    public void Conversion_OfANullableNumber_SkipsNull()
+    {
+        var il = ILReader.Instructions("func F(value: Int?): Double? = value\nfunc Main() { }", "F");
+
+        ILReader.AssertInOrder(
+            il, "ldarg.0", "stloc.0", "ldloca.s 0", "call Nullable<Int32>::get_HasValue", "ldloca.s 0", "call Nullable<Int32>::GetValueOrDefault", "conv.r8",
+            "newobj Nullable<Double>::.ctor", "ldloca.s 1", "initobj TypeSpecification", "ldloc.1", "ret");
+    }
+}
