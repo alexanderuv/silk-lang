@@ -41,6 +41,27 @@ internal static class NullableAnnotations
         => Annotate(reader, type, attributes, context, maybeNull: takesVariable ? ["MaybeNullAttribute", "MaybeNullWhenAttribute"] : ["AllowNullAttribute"]);
 
     /// <summary>
+    /// Adds what the attributes of a parameter say beyond the type of an argument (rule 10.1.1), to compare two methods. After a
+    /// call, a variable with <c>[NotNull]</c> is not null, and one with <c>[AllowNull]</c> may be null before it. A setter with
+    /// <c>[DisallowNull]</c> does not take null.
+    /// </summary>
+    /// <param name="reader">The metadata that has the parameter.</param>
+    /// <param name="annotated">What <see cref="OfParameter"/> says about the parameter.</param>
+    /// <param name="attributes">The attributes of the parameter.</param>
+    /// <param name="takesVariable">Whether it is a <c>ref</c> or <c>out</c> parameter, and not that of a setter.</param>
+    public static AnnotatedType ToCompare(MetadataReader reader, AnnotatedType annotated, CustomAttributeHandleCollection attributes, bool takesVariable)
+    {
+        if (annotated.Signature.IsValueType)
+            return annotated;
+
+        if (takesVariable && MetadataAttributes.Has(reader, attributes, CodeAnalysis, "AllowNullAttribute"))
+            annotated = annotated with { TakesNull = true };
+        return !annotated.IsRefined && MetadataAttributes.Has(reader, attributes, CodeAnalysis, takesVariable ? "NotNullAttribute" : "DisallowNullAttribute")
+            ? annotated with { Nullability = ValueNullability.NotNull, IsRefined = true }
+            : annotated;
+    }
+
+    /// <summary>
     /// Annotates the type arguments of the base class of <paramref name="type"/>, whose own annotation is that of its base class.
     /// </summary>
     /// <param name="reader">The metadata that has the type.</param>

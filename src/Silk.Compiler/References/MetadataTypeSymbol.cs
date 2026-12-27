@@ -793,8 +793,9 @@ internal sealed class MetadataTypeSymbol : NamedTypeSymbol
     /// Finds the method because of which this class does not implement a member of <paramref name="promising"/>, which is the
     /// interface of <paramref name="method"/> itself or one that overrides that method. The runtime runs it for
     /// <paramref name="method"/> on an object of this class: a public method, an explicit implementation, or the method that this
-    /// only calls. It says that it may return null although the member <paramref name="isNeverNull"/>, or something else about the
-    /// elements of an array (rules 4.10.3 and 10.1.4). A class that is not from Silk and has <paramref name="promising"/> itself
+    /// only calls. It says that it may return null although the member <paramref name="isNeverNull"/>, something else about the
+    /// elements of an array, or something else about a variable that it sets (rules 4.10.3 and 10.1.4, see
+    /// <see cref="MetadataMethod.DiffersInVariables"/>). A class that is not from Silk and has <paramref name="promising"/> itself
     /// implements the member all the same.
     /// </summary>
     /// <returns>The method, which a subclass may override with one that is never null, or <see langword="null"/> if there is none.</returns>
@@ -814,7 +815,7 @@ internal sealed class MetadataTypeSymbol : NamedTypeSymbol
             if (declaring.ExplicitImplementations.Any(own => own.Overridden == method))
                 return declaring.FindBodyOf(method) is { } body ? FindDiffering(body) : null;
             if ((isListed || lists) && declaring.Methods.FirstOrDefault(own => own is { IsVirtual: true, IsLeftOut: false } && own.HasSignatureOf(method, LookupLevels.TypeArgumentsOf(declaring))) is { } match)
-                return FindClosest(match) is var closest && Differs(closest, SaysNull(closest)) ? closest : null;
+                return FindClosest(match) is var closest && PublicDiffers(closest) ? closest : null;
 
             isListed |= lists && !(declaring.Assembly.IsSilk && classes.Skip(i + 1).Any(type => !type.Assembly.IsSilk && type.Implements(method)));
         }
@@ -831,12 +832,16 @@ internal sealed class MetadataTypeSymbol : NamedTypeSymbol
 
             var run = isVirtual ? FindClosest(called) : called;
             var differs = IsAdded(body, called)
-                ? Differs(run, SaysNull(run))
+                ? PublicDiffers(run)
                 : Differs(body, MayReturnNull(body)) && Differs(run, MayReturnNull(run));
             return differs ? run : null;
         }
 
         bool Differs(MetadataMethod own, bool mayReturnNull) => isNeverNull && mayReturnNull || ValueTypeOf(own).DiffersInElements(method.AnnotatedValueType);
+
+        // No null that an explicit implementation takes comes back from a member of the class.
+        bool PublicDiffers(MetadataMethod own)
+            => Differs(own, SaysNull(own)) || own.DiffersInVariables(method, AnnotatedTypeArgumentsOf(own.DeclaringType));
 
         // A method that says nothing about null may return it if the interface says so. One of Silk never does.
         bool MayReturnNull(MetadataMethod own)
