@@ -79,11 +79,12 @@ internal sealed partial class Binder
     }
 
     /// <summary>
-    /// Records that <paramref name="syntax"/>, a test of <paramref name="value"/>, which <paramref name="tested"/> is bound to, proves one type for the value if it is true
-    /// and another if it is false, or nothing where the type is <see langword="null"/>. Only a value that cannot change
-    /// keeps what is proved for it (rules 7.12 to 7.15).
+    /// Records that <paramref name="syntax"/>, a test of <paramref name="value"/>, which <paramref name="tested"/> is bound to,
+    /// proves one type for the value if it is true and another if it is false, or nothing where the type is
+    /// <see langword="null"/>. Only a value that cannot change keeps what is proved for it (rules 7.12 to 7.15).
     /// </summary>
-    private void RecordTest(Expression syntax, Expression tested, BoundExpression value, TypeSymbol? whenTrue, TypeSymbol? whenFalse, BindingContext context)
+    private void RecordTest(
+        Expression syntax, Expression tested, BoundExpression value, TypeSymbol? whenTrue, TypeSymbol? whenFalse, BindingContext context)
     {
         // A test of 'x!!' is none of 'x' (rule 7.12.1).
         var read = WithoutSmartCast(value);
