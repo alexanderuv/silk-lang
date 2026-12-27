@@ -225,8 +225,12 @@ internal sealed class FlowAnalysis : LoweredTreeVisitor
                 continue;
 
             analysis._state = start.Clone();
-            analysis._code = earlyReads?.CodeOf(constructor.Symbol);
-            analysis._code?.Runs.Add(earlyReads!.CodeOf(type.Symbol));
+            if (earlyReads is not null)
+            {
+                analysis._code = earlyReads.CodeOf(constructor.Symbol);
+                analysis._code.Runs.Add(earlyReads.CodeOf(type.Symbol));
+            }
+
             analysis.VisitOptional(constructor.Call);
             baseCalls.Add(constructor, analysis._state);
         }

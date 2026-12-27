@@ -260,7 +260,8 @@ internal sealed class EarlyReads
         public HashSet<PropertySymbol> Names { get; } = [];
 
         /// <summary>
-        /// Gets or sets whether it uses .NET code or compares objects, which can run what overrides a member of .NET.
+        /// Gets or sets whether it uses .NET code or a generated method, or compares objects, which can run what overrides a
+        /// member of .NET.
         /// </summary>
         public bool MayRunOverridesOfDotNet { get; set; }
 
@@ -279,7 +280,7 @@ internal sealed class EarlyReads
                 return;
 
             Calls.Add(call);
-            MayRunOverridesOfDotNet |= call.Function is MetadataMethod;
+            MayRunOverridesOfDotNet |= call.Function is MetadataMethod or MethodSymbol { IsGenerated: true };
             if (property is not null && call.Function is AccessorSymbol { IsGenerated: true })
                 (call.Function == property.Getter ? Reads : Writes).Add(property);
         }

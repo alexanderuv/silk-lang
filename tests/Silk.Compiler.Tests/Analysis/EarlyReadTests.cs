@@ -175,6 +175,7 @@ public sealed class EarlyReadTests
     [InlineData("var Zero = 0\nlet Middle: Int = G()\nlet Late: Int = Zero + 1\nfunc G(): Int { Zero = 3; return 1 }")]
     [InlineData("let Middle: Int = Shared + 1\nlet Late: Int = G()\nfunc G(): Int { Shared = 3; return 1 }")]
     [InlineData("let Late: Int = C() == C() ? 1 : 2\nclass C { override func Equals(other: Any?): Bool = First == 7; override func GetHashCode(): Int = 1 }")]
+    [InlineData("let Late: Int = S(C()).Equals(S(C())) ? 1 : 2\nstruct S(let V: C)\nclass C { override func Equals(other: Any?): Bool = First == 7; override func GetHashCode(): Int = 1 }")]
     [InlineData("let Late: Int = when C() { C() -> 1; else -> 2 }\nclass C { override func Equals(other: Any?): Bool = First == 7; override func GetHashCode(): Int = 1 }")]
     [InlineData("let Late: Int = String.Format(\"{0}\", C()).Length\nclass C { override func ToString(): String = \"$First\" }")]
     [InlineData("let Late: Int = String.Format(\"{0}\", S(1)).Length\nstruct S(let N: Int) { override func ToString(): String = \"$First\" }")]
