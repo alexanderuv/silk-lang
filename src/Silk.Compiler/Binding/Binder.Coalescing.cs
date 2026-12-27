@@ -18,12 +18,7 @@ internal sealed partial class Binder
     {
         use = use with { IsValueUsed = true };
 
-        // The operator sees the value on the left, also where nothing sees the result.
-        var left = BindFlexible(syntax.Left, context, use with
-        {
-            ExpectedType = use.ExpectedType is { } expected ? MadeNullable(expected) : null,
-            IsDiscardedInTheEnd = false,
-        });
+        var left = BindFlexible(syntax.Left, context, use with { ExpectedType = use.ExpectedType is { } expected ? MadeNullable(expected) : null });
         var right = BindFlexible(syntax.Right, context, use);
 
         // Where the '??' is rejected, a jump on its right may still leave a loop.
