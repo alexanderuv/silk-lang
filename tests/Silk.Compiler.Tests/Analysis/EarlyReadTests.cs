@@ -5,7 +5,7 @@ using static Silk.Compiler.Tests.Binding.BinderTestHelper;
 namespace Silk.Compiler.Tests.Analysis;
 
 /// <summary>
-/// The warning about an initializer at the top level that uses a function which reads a later property (rule 4.22.7).
+/// The warning about an initializer at the top level that uses a function which reads its own or a later property (rule 4.22.7).
 /// </summary>
 public sealed class EarlyReadTests
 {
@@ -112,7 +112,6 @@ public sealed class EarlyReadTests
     [InlineData("let First: String = \"${C()}\"\nlet Late = 5\nclass C { override func ToString(): String = \"$Late\" }")]
     [InlineData("let First: Int = Make().F()\nlet Late = 5\nabstract class B { abstract func F(): Int }\nclass C : B() { override func F(): Int = Late }\nfunc Make(): B = C()")]
     [InlineData("let First: Int = Make().F()\nlet Late = 5\nopen class B { open func F(): Int = 1 }\nclass C : B() { override func F(): Int = Late }\nfunc Make(): B = C()")]
-    [InlineData("let First: Int = F()\nfunc F(): Int = First")]
     public void WhatReadsNoLaterProperty_IsNotReported(string declarations)
         => AssertWarnings($"{declarations}\nfunc Main() {{ }}");
 
@@ -128,6 +127,33 @@ public sealed class EarlyReadTests
 
         Assert.Equal(DiagnosticDescriptors.Binder.UnreachableCode, Assert.Single(diagnostics).Descriptor);
     }
+
+    [Theory]
+    [InlineData("let Own: Int = F()\nfunc F(): Int = Own")]
+    [InlineData("var Own: Int = F()\nfunc F(): Int = Own++")]
+    [InlineData("let Own: Int = F()\nfunc F(): Int = G()\nfunc G(): Int = C().N\nclass C { let N: Int = Own }")]
+    [InlineData("var Own: Int = F()\nget() = field + 1\nfunc F(): Int = Own")]
+    [InlineData("let Own: Int = F()\nlet Later = 1\nfunc F(): Int = Own")]
+    public void FunctionThatReadsThePropertyBeingInitialized_IsReportedWithoutAdvice(string declarations)
+        => AssertWarnings($"{declarations}\nfunc Main() {{ }}", "1:16: 'F' reads 'Own' before it is initialized");
+
+    [Theory]
+    [InlineData("var Own: Int = F()\nfunc F(): Int { Own = 1; return 2 }")]
+    [InlineData("var Own: Int = F()\nget() = 1\nset(v) { field = v }\nfunc F(): Int = Own")]
+    public void FunctionThatDoesNotReadTheFieldOfThePropertyBeingInitialized_IsNotReported(string declarations)
+        => AssertWarnings($"{declarations}\nfunc Main() {{ }}");
+
+    [Fact]
+    public void OwnAndLaterProperty_AreBothReported_AndOnlyTheLaterOneCanMove()
+        => AssertWarnings(
+            """
+            let Own: Int = F()
+            let Late = 1
+            func F(): Int = Own + Late
+            func Main() { }
+            """,
+            "1:16: 'F' reads 'Own' before it is initialized",
+            "1:16: 'F' reads 'Late' before it is initialized; declare 'Late' above 'Own'");
 
     [Fact]
     public void EachUseAndEachProperty_IsReportedOnce()

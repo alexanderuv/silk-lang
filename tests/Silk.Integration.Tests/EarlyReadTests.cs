@@ -8,7 +8,7 @@ using static Silk.Testing.ProgramRunner;
 namespace Silk.Integration.Tests;
 
 /// <summary>
-/// The warning about an initializer at the top level that uses a function which reads a later property (rule 4.22.7): what the
+/// The warning about an initializer at the top level that uses a function which reads its own or a later property (rule 4.22.7): what the
 /// program prints, and what it prints once the advice is followed.
 /// </summary>
 public sealed partial class EarlyReadTests

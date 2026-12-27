@@ -1414,7 +1414,7 @@ internal static class DiagnosticDescriptors
             severity: DiagnosticSeverity.Error);
 
         /// <summary>
-        /// A use in the initializer of a top-level property of a function that reads a later one, which does not have its
+        /// A use in the initializer of a top-level property of a function that reads that one or a later one, which does not have its
         /// value yet (rule 4.22.7). Arguments: the function, the property that it reads, and the advice, which is empty
         /// where moving that property would not help.
         /// </summary>

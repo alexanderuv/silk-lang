@@ -10,7 +10,7 @@ using Silk.Compiler.Text;
 namespace Silk.Compiler.Analysis;
 
 /// <summary>
-/// Finds the initializers at the top level that use a function which reads a property declared after theirs, so that it
+/// Finds the initializers at the top level that use a function which reads their own property or one declared after it, so that it
 /// still is zero or null (rule 4.22.7). <see cref="FlowAnalysis"/> records what each piece of code uses while it follows
 /// it, so no code is walked again here.
 /// </summary>
@@ -50,7 +50,7 @@ internal sealed class EarlyReads
     }
 
     /// <summary>
-    /// Reports each use in an initializer of a function that reads a later property, once for each such property. All of the
+    /// Reports each use in an initializer of a function that reads its own or a later property, once for each such property. All of the
     /// program has been recorded.
     /// </summary>
     public void Report(DiagnosticBag diagnostics)
@@ -65,14 +65,15 @@ internal sealed class EarlyReads
                 if (FindUse(call) is not var (name, span))
                     continue;
 
-                var early = CodeRunBy(call).SelectMany(run => reads[run]).Where(property => IsInitializedAfter(property, initialized));
+                var early = CodeRunBy(call).SelectMany(run => reads[run]).Where(property => IsReadTooEarly(property, initialized));
                 foreach (var property in early.OrderBy(property => _positions[property]))
                 {
                     if (!reported.Add((span, property)))
                         continue;
 
                     lastNeeded ??= FindLastNeeded();
-                    var advice = lastNeeded[_positions[property]] < _positions[initialized] ? $"; declare '{property.Name}' above '{initialized.Name}'" : "";
+                    var canMove = property != initialized && lastNeeded[_positions[property]] < _positions[initialized];
+                    var advice = canMove ? $"; declare '{property.Name}' above '{initialized.Name}'" : "";
                     diagnostics.Report(DiagnosticDescriptors.Binder.TopLevelPropertyReadBeforeInitialized, span, name, property.Name, advice);
                 }
             }
@@ -114,12 +115,13 @@ internal sealed class EarlyReads
     }
 
     /// <summary>
-    /// Gets whether <paramref name="property"/> has an initializer that runs after that of <paramref name="initialized"/>. After
-    /// an error that leaves open how it gets its value, it counts as if it had none.
+    /// Gets whether <paramref name="property"/> does not have its value yet while the initializer of
+    /// <paramref name="initialized"/> runs: it is that property, or its own initializer runs later. After an error that leaves
+    /// open how it gets its value, it counts as if it had none.
     /// </summary>
-    private bool IsInitializedAfter(PropertySymbol property, PropertySymbol initialized)
+    private bool IsReadTooEarly(PropertySymbol property, PropertySymbol initialized)
         => _positions.TryGetValue(property, out var position)
-            && position > _positions[initialized]
+            && position >= _positions[initialized]
             && !property.MayLackBackingField
             && !property.HasUnknownAccessors
             && property.Modifiers.All(static modifier => modifier.Kind != ModifierKind.Const);
