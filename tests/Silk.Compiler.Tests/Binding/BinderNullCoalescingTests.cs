@@ -171,13 +171,4 @@ public sealed class BinderNullCoalescingTests
     [InlineData("Missing(n ?? \"a\")", "SILK2002 9:1: The function 'Missing' does not exist")]
     [InlineData("Missing(n ?? (c ? 1 : \"a\"), c ? n : \"a\")", "SILK2002 9:1: The function 'Missing' does not exist")]
     public void EarlierError_IsTheOnlyOne(string statement, string error) => AssertErrorsIn(statement, error);
-
-    [Theory]
-    [InlineData("let x = \"a\" ?? \"b\"", "'??' on a value whose type is not nullable", 13)]
-    [InlineData("let x: Int = \"a\" ?? (c ? 1 : \"b\")", "'??' on a value whose type is not nullable", 18)]
-    [InlineData("let x = 5 as Int?? 0", "'??' on a value whose type is not nullable", 17)]
-    [InlineData("let x: Int = (c ? 1 : 2) ?? 3", "'??' on a value whose type is not nullable", 26)]
-    [InlineData("let x = (n ?? 1) ?? 2", "'??' on a value whose type is not nullable", 18)]
-    public void LaterPartOfNullSafety_IsNotYetSupported(string statement, string what, int column)
-        => AssertErrorsIn(statement, $"SILK2015 {Line}:{column}: {what} is not yet supported by the compiler");
 }

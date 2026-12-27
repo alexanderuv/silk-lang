@@ -21,6 +21,11 @@ internal sealed record BindingContext(Scope Scope, FunctionSymbol Function, Immu
     public SmartCasts SmartCasts { get; init; } = SmartCasts.None;
 
     /// <summary>
+    /// Gets whether the code at this position may run: no statement before it always ends in a jump.
+    /// </summary>
+    public bool IsReachable { get; init; } = true;
+
+    /// <summary>
     /// Gets the type whose members have a meaning by their names alone at this position, or
     /// <see langword="null"/> outside a type.
     /// </summary>

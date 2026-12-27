@@ -1,0 +1,30 @@
+// Only a stored 'let' that nothing else computes, reached through a value that cannot change, is smart-cast (rules 7.12 to 7.15).
+open class Person(let Nick: String?, var Name: String?, var Home: Home) {
+    var Short: String? get() = Nick
+    open let Title: String? = null
+    func Length(): Int = Name != null ? Name.Length : 0
+}
+class Boss : Person(null, null, Home(null)) { override let Title: String? = "Boss" }
+struct Home(let City: String?) {
+    mutating func Move() { if City != null { Print(City.Length); self = Home(null) } }
+}
+func Find(): Person = Boss()
+var Config: String? = null
+
+func Main() {
+    let person = Find()
+    if person.Name != null { Print(person.Name.Length) }
+    if person.Short != null { Print(person.Short.Length) }
+    if person.Title != null { Print(person.Title.Length) }
+    if person.Home.City != null { Print(person.Home.City.Length) }
+    if Find().Nick != null { Print(Find().Nick.Length) }
+    if Config != null { Print(Config.Length) }
+    var changing = person
+    if changing.Nick != null { Print(changing.Nick.Length) }
+    let error = System.Exception()
+    if error.StackTrace != null { Print(error.StackTrace.Length) }
+
+    // A copy in a 'let' is smart-cast.
+    let name = person.Name
+    if name != null { Print(name.Length) }
+}

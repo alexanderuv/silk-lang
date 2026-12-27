@@ -3,6 +3,7 @@ using Silk.Compiler.Lexer;
 using Silk.Compiler.Symbols;
 using Silk.Compiler.Syntax;
 using Silk.Compiler.Syntax.Nodes.Expressions;
+using Silk.Compiler.Syntax.Nodes.Statements;
 
 namespace Silk.Compiler.Binding;
 
@@ -14,9 +15,12 @@ internal sealed partial class Binder
 {
     /// <summary>
     /// Binds <paramref name="target"/>, the value before <paramref name="operator"/>, a <c>?.</c> or <c>?[</c>, or reports that
-    /// there is none, or that the safe call is not yet supported. The member after a <c>?.</c> is <paramref name="memberName"/>.
+    /// there is none. The member after a <c>?.</c> is <paramref name="memberName"/>.
     /// </summary>
-    /// <returns>The value, whose type is nullable, or <see langword="null"/> after an error.</returns>
+    /// <returns>
+    /// The value, or <see langword="null"/> after an error. If its type is not nullable, the member is used as after a <c>.</c>,
+    /// because the value is <see cref="IsCertainlyNotNull">certainly there</see>.
+    /// </returns>
     private ValueMeaning? ResolveSafeTarget(Expression target, Token @operator, BindingContext context, string? memberName = null)
     {
         var count = _diagnostics.Count;
@@ -27,15 +31,12 @@ internal sealed partial class Binder
             return null;
         }
 
-        if (!CheckHasOwnType(value))
+        if (!CheckHasOwnType(value) || !CheckNullOperator(value.Type, IsPlatformValue(value), SafeOperatorText(@operator), @operator.Span))
             return null;
 
-        value = ForNullOperator(value, memberName, context.Scope);
-        if (value.Type is NullableTypeSymbol)
-            return new ValueMeaning(value);
-
-        ReportUnsupported(@operator.Span, $"'{SafeOperatorText(@operator)}' on a value whose type is not nullable");
-        return null;
+        if (memberName is not null)
+            value = WithMember(value, memberName, context.Scope);
+        return new ValueMeaning(IsCertainlyNotNull(value) ? value : AsNullable(value));
     }
 
     /// <summary>
@@ -69,7 +70,7 @@ internal sealed partial class Binder
         if (ResolveSafeTarget(syntax.Target, syntax.OperatorToken, context, syntax.Name) is not { Value: var receiver })
             return new BoundErrorExpression(syntax);
 
-        var present = PresentValueOf(receiver, syntax.Target);
+        var present = PresentOf(receiver, syntax.Target);
         return ResolveMemberOfType(syntax, NamedTypeOf(present.Type), present, context) is { } member
             ? MakeSafe(syntax, receiver, present, ReadMemberAfterDot(syntax, member, context))
             : new BoundErrorExpression(syntax);
@@ -84,7 +85,7 @@ internal sealed partial class Binder
             return new BoundErrorExpression(syntax);
 
         _conditionals[syntax.Target] = receiver;
-        var present = PresentValueOf(receiver, syntax.Target);
+        var present = PresentOf(receiver, syntax.Target);
         var element = ReadSubscript(syntax, ResolveSubscriptOf(present, syntax, context), context);
         return MakeSafe(syntax, receiver, present, element);
     }
@@ -95,7 +96,7 @@ internal sealed partial class Binder
     private BoundExpression BindSafeMethodCall(CallExpression syntax, MemberAccessExpression callee, BoundExpression receiver, BindingContext context)
     {
         _conditionals[callee.Target] = receiver;
-        var present = PresentValueOf(receiver, callee.Target);
+        var present = PresentOf(receiver, callee.Target);
         var call = BindMethodCall(syntax, callee, NamedTypeOf(present.Type), present, context);
         return MakeSafe(syntax, receiver, present, call);
     }
@@ -109,16 +110,24 @@ internal sealed partial class Binder
     /// <param name="context">The context of the assignment.</param>
     /// <param name="memberName">The member after a <c>?.</c>, or <see langword="null"/> for an element.</param>
     /// <param name="bindAccess">Binds the member or element of the value that is not null, or reports why it cannot be assigned.</param>
-    private SafeTarget? BindSafeTarget(
-        Expression target, Token @operator, BindingContext context, string? memberName, Func<BoundVariableExpression, AssignmentTarget?> bindAccess)
+    private AssignmentTarget? BindSafeTarget(
+        Expression target, Token @operator, BindingContext context, string? memberName, Func<BoundExpression, AssignmentTarget?> bindAccess)
     {
         if (ResolveSafeTarget(target, @operator, context, memberName) is not { Value: var receiver })
             return null;
 
         _conditionals[target] = receiver;
-        var present = PresentValueOf(receiver, target);
-        return bindAccess(present) is { } access ? new SafeTarget(access, receiver, present.Variable) : null;
+        var present = PresentOf(receiver, target);
+        var access = bindAccess(present);
+        return access is not null && present is BoundVariableExpression { Variable: { IsCopyOfNullable: true } variable } ? new SafeTarget(access, receiver, variable) : access;
     }
+
+    /// <summary>
+    /// Gets what the member of a safe call is used on: the local for the value of <paramref name="receiver"/>, which
+    /// <paramref name="target"/> is bound to, or the receiver itself if its type is not nullable (see <see cref="ResolveSafeTarget"/>).
+    /// </summary>
+    private static BoundExpression PresentOf(BoundExpression receiver, Expression target)
+        => receiver.Type is NullableTypeSymbol ? PresentValueOf(receiver, target) : receiver;
 
     /// <summary>
     /// Creates what the member of a safe call is used on, or what a <c>??</c> gives if its left operand is not null: a local for
@@ -128,10 +137,26 @@ internal sealed partial class Binder
         => new(target, new VariableSymbol("<receiver>", receiver.Type.NonNullable, isMutable: true) { IsCopyOfNullable = true });
 
     /// <summary>
-    /// Makes <paramref name="access"/>, which uses a member or element of <paramref name="present"/>, a safe call on
-    /// <paramref name="receiver"/>, unless it is an error.
+    /// Gets the receiver of <paramref name="syntax"/>, if it is a safe call that has arguments or an assignment to a safe call,
+    /// and what is evaluated only if that is not null: the arguments, and then the value to assign.
     /// </summary>
-    private static BoundExpression MakeSafe(
-        Expression syntax, BoundExpression receiver, BoundVariableExpression present, BoundExpression access)
-        => access.Type == TypeSymbol.Error ? access : new BoundSafeCallExpression(syntax, receiver, present.Variable, access);
+    internal static (Expression Target, IEnumerable<SyntaxNode> Skippable)? PartsOfSafeCall(SyntaxNode syntax) => syntax switch
+    {
+        CallExpression { Callee: MemberAccessExpression { IsSafeNavigation: true, Target: var target }, Arguments: var arguments } => (target, arguments),
+        IndexExpression { IsSafeNavigation: true, Target: var target, Arguments: var arguments } => (target, arguments),
+        AssignmentStatement { Target: MemberAccessExpression { IsSafeNavigation: true, Target: var target }, Value: var value } => (target, [value]),
+        AssignmentStatement { Target: IndexExpression { IsSafeNavigation: true, Target: var target, Arguments: var arguments }, Value: var value } => (target, [.. arguments, value]),
+        _ => null,
+    };
+
+    /// <summary>
+    /// Makes <paramref name="access"/>, which uses a member or element of <paramref name="present"/>, a safe call on
+    /// <paramref name="receiver"/>, unless it is an error. If both are the same value, nothing is tested, but the type is that of
+    /// a safe call all the same (rule 7.4).
+    /// </summary>
+    private static BoundExpression MakeSafe(Expression syntax, BoundExpression receiver, BoundExpression present, BoundExpression access)
+        => access.Type == TypeSymbol.Error ? access
+            : present is BoundVariableExpression { Variable: { IsCopyOfNullable: true } variable } ? new BoundSafeCallExpression(syntax, receiver, variable, access)
+            : access.Type.HasValue && access.Type is not NullableTypeSymbol ? new BoundConversionExpression(access, MadeNullable(access.Type), syntax)
+            : access;
 }

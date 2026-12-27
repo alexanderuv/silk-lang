@@ -98,23 +98,70 @@ internal sealed partial class Binder
     }
 
     /// <summary>
-    /// Binds <c>a!!</c>, which has the type of <c>a</c> without its <c>?</c> (rule 7.8), or reports that <c>a</c> has no value or
-    /// type, or that one that is never null is not supported yet.
+    /// Binds <c>a!!</c>, which has the type of <c>a</c> without its <c>?</c> (rule 7.8), or reports that <c>a</c> has no value or type.
     /// </summary>
     private BoundExpression BindNotNull(UnaryExpression syntax, BindingContext context)
     {
         var operand = BindExpression(syntax.Operand, context);
-        if (operand.Type == TypeSymbol.Error || !CheckHasOwnType(operand))
+        if (operand.Type == TypeSymbol.Error || !CheckHasOwnType(operand) || !CheckNullOperator(operand.Type, IsPlatformValue(operand), "!!", SpanOf(syntax.OperatorTokens)))
             return new BoundErrorExpression(syntax);
-        if (operand.Type is NullableTypeSymbol)
-            return new BoundNotNullExpression(syntax, operand);
 
-        // A smart cast has proved it already. The warning about that (rule 7.11.1) is not yet given.
-        if (operand is BoundCastExpression { Kind: CastKind.Known, Operand: var read })
-            return new BoundCastExpression(syntax, read, operand.Type);
+        return operand is BoundCastExpression { Kind: CastKind.Known, Type: not NullableTypeSymbol, Operand: var read } ? new BoundCastExpression(syntax, read, operand.Type)
+            : IsCertainlyNotNull(operand) ? operand
+            : new BoundNotNullExpression(syntax, AsNullable(operand));
+    }
 
-        ReportUnsupported(SpanOf(syntax.OperatorTokens), "'!!' on a value whose type is not nullable");
-        return new BoundErrorExpression(syntax);
+    /// <summary>
+    /// Warns at <paramref name="span"/> that <paramref name="operator"/>, one of those for null, is not needed for a value of
+    /// <paramref name="type"/> if that is never null (rule 7.11.1), or reports that it is not supported yet for a platform value.
+    /// </summary>
+    /// <returns>Whether the operator can be applied.</returns>
+    private bool CheckNullOperator(TypeSymbol type, bool isPlatformValue, string @operator, TextSpan span)
+    {
+        if (type is NullableTypeSymbol)
+            return true;
+
+        if (isPlatformValue && !type.IsValueType)
+        {
+            ReportUnsupported(span, $"'{@operator}' on a value from .NET without nullability annotations");
+            return false;
+        }
+
+        _diagnostics.Report(DiagnosticDescriptors.Binder.UnneededNullOperator, span, @operator, type.Name);
+        return true;
+    }
+
+    /// <summary>
+    /// Gets whether <paramref name="value"/> needs no check for null: it is <c>self</c> or of a value type, or a test has ruled null
+    /// out. Any other value whose type is not nullable can still be null in a few cases (section 7.1).
+    /// </summary>
+    private static bool IsCertainlyNotNull(BoundExpression value)
+        => value.Type is not NullableTypeSymbol && (value.Type.IsValueType || value is BoundSelfExpression or BoundCastExpression { Kind: CastKind.Known });
+
+    /// <summary>
+    /// Converts <paramref name="value"/> to a nullable type if it has none, so that the operators for null take it and keep
+    /// their meaning (rule 7.11.1).
+    /// </summary>
+    private static BoundExpression AsNullable(BoundExpression value)
+        => value.Type is NullableTypeSymbol ? value : new BoundConversionExpression(value, MadeNullable(value.Type));
+
+    /// <summary>
+    /// Returns <paramref name="value"/>, which <paramref name="syntax"/> compares with <c>null</c>, as one of a nullable type,
+    /// and warns that the result is always the same if it has none (rule 7.11.1). A value that the operator cannot compare, or
+    /// that has an error, is left as it is.
+    /// </summary>
+    private BoundExpression ComparedWithNull(BinaryExpression syntax, BoundExpression value)
+    {
+        var kind = syntax.Operator.Kind;
+        if (!value.Type.HasValue || value.Type is NullableTypeSymbol || !value.Type.IsValueType && IsPlatformValue(value)
+            || OperatorTable.IsReferenceEquality(kind) && !OperatorTable.HasReferenceEquality(value.Type))
+        {
+            return value;
+        }
+
+        var result = kind is BinaryOperatorKind.Equals or BinaryOperatorKind.ReferenceEquals ? "false" : "true";
+        _diagnostics.Report(DiagnosticDescriptors.Binder.NullComparisonAlwaysSame, syntax.Span, result, value.Type.Name);
+        return AsNullable(value);
     }
 
     /// <summary>
@@ -220,7 +267,7 @@ internal sealed partial class Binder
 
     /// <summary>
     /// Checks that an equality with the literal <c>null</c> has a value that may be null as its other operand, or reports that
-    /// it is not supported yet for one that is never null, or that <c>null</c> has no type next to another <c>null</c>. A type
+    /// it is not supported yet for a platform value, or that <c>null</c> has no type next to another <c>null</c>. A type
     /// that <c>===</c> is not defined for is left to the operator table.
     /// </summary>
     private bool CheckComparedWithNull(BinaryOperatorKind kind, TextSpan operatorSpan, BoundExpression left, BoundExpression right)
@@ -235,7 +282,7 @@ internal sealed partial class Binder
         if (other is NullableTypeSymbol || (OperatorTable.IsReferenceEquality(kind) && !OperatorTable.HasReferenceEquality(other)))
             return true;
 
-        ReportUnsupported(operatorSpan, "Comparing 'null' with a value that is never null");
+        ReportUnsupported(operatorSpan, "Comparing 'null' with a value from .NET without nullability annotations");
         return false;
     }
 

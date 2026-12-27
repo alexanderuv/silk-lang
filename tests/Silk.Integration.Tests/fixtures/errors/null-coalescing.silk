@@ -19,7 +19,7 @@ func Main() {
     let f = 1 + n ?? 2
     let g = missing ?? 1
 
-    // Not yet supported.
+    // Not needed, which is only a warning.
     let h = "a" ?? "b"
     let i = 5 as Int?? 0
 }

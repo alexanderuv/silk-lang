@@ -388,6 +388,73 @@ public sealed class CompilationTests
 
             """
         },
+        // After a test whose other outcome leaves, the variable has the proved type in the rest of the block.
+        {
+            "smart-casts-after-exit.silk",
+            """
+            AB <none>
+            null, Int 5, other x, Shape 9, Tile 2 true
+            at 0: a
+            at 1: b
+            at 2: c
+            empty
+            131 6
+            -1 -4 -3
+            side 2
+            area 4, no square, area 9, no shape
+            4
+            area 16, no tile, three, area 25, nothing
+            4 4
+            13 -1 -2
+            5 0
+            text of 3
+            fallback z
+            a z
+
+            """
+        },
+        // A stored 'let' property is smart-cast like a variable, and so is 'self'.
+        {
+            "smart-casts-properties.silk",
+            """
+            Ann 3 true, nobody, 81, 1
+            LIMA 16 15 7.5
+            3 9 16 9 RED 3 r
+            Tile(Side=3, Note=red)
+            3
+            ROME 8 7 3.5
+            2 4 9 4 tile 2 -
+            Tile(Side=2, Note=null)
+            no home
+            none, alone, 39 Monday true, ANN, 49 Monday true
+            7 15 Rex true, 42 -41 true, 4 text! t, 4 9 Tile(Side=4, Note=null), other null
+            boss of 3 Eve 3 true 3, shape Joe 3 true, person
+            - BLUE 4 tile 5
+            9 6
+            pet Tim 1
+            first! 1
+            6 1
+            50 Tile(Side=5, Note=null) 0 3 2
+
+            """
+        },
+        // The operators for null on a value that is never null are only warnings.
+        {
+            "never-null-operators.silk",
+            """
+            3 true ANN A Ann 3 false true
+            5 5 4 true 5 3
+            7 6 1 1.5 Friday
+            Rob null Joe false 4
+            8
+            Tile(Side=7) Tile(Side=21) 49 false Tile(Side=7) 2
+            6 own
+            Max 3 true Max false true
+            4 text text false e
+            41 41 42 true
+
+            """
+        },
         // A test for a type is false for null, and one for a nullable type is true. A cast says in its type whether it gives null.
         {
             "nullable-type-tests.silk",
@@ -1635,7 +1702,7 @@ public sealed class CompilationTests
                 $"{Binder.TypeMismatch.Id} 14:16: Cannot convert type 'Int' to 'String'",
                 $"{Binder.TypeMismatch.Id} 15:21: Cannot convert type 'Array<String>' to 'Int'",
                 $"{Binder.CannotAssignToMember.Id} 16:14: Cannot assign to 'String.Length' because it has no setter",
-                $"{Binder.UnsupportedConstruct.Id} 17:16: '?[' on a value whose type is not nullable is not yet supported by the compiler",
+                $"{Binder.UnneededNullOperator.Id} 17:16: '?[' is not needed because a value of type 'Array<String>' is never null",
                 $"{Binder.MemberOfNullable.Id} 21:21: Cannot use 'ToString' on a value of type 'Any?' because it may be null; use '?.', '!!' or check for null first",
                 $"{Binder.MemberOfNullable.Id} 22:31: Cannot use 'ToString' on a value of type 'Any?' because it may be null; use '?.', '!!' or check for null first",
             ]
@@ -2174,8 +2241,8 @@ public sealed class CompilationTests
                 $"{Binder.ExpressionHasNoValue.Id} 16:13: An expression of type 'Unit' does not produce a value",
                 $"{Binder.UndefinedBinaryOperator.Id} 19:15: Operator '+' cannot be applied to operands of type 'Int' and 'Int?'",
                 $"{Binder.UndefinedIdentifier.Id} 20:13: The name 'missing' does not exist in the current context",
-                $"{Binder.UnsupportedConstruct.Id} 23:17: '??' on a value whose type is not nullable is not yet supported by the compiler",
-                $"{Binder.UnsupportedConstruct.Id} 24:21: '??' on a value whose type is not nullable is not yet supported by the compiler",
+                $"{Binder.UnneededNullOperator.Id} 23:17: '??' is not needed because a value of type 'String' is never null",
+                $"{Binder.UnneededNullOperator.Id} 24:21: '??' is not needed because a value of type 'Int' is never null",
             ]
         },
         {
@@ -2199,8 +2266,8 @@ public sealed class CompilationTests
                 $"{Binder.CannotChangeNullable.Id} 42:5: Cannot change 'c' in place because its type 'Counter?' is nullable; copy it to a 'var', change the copy and assign it back",
                 $"{Binder.CannotChangeNullable.Id} 43:5: Cannot change 'c' in place because its type 'Counter?' is nullable; copy it to a 'var', change the copy and assign it back",
                 $"{Binder.CannotChangeNullable.Id} 44:5: Cannot change 'box!!.Item' in place because its type 'Counter?' is nullable; copy it to a 'var', change the copy and assign it back",
-                $"{Binder.UnsupportedConstruct.Id} 47:8: '!!' on a value whose type is not nullable is not yet supported by the compiler",
-                $"{Binder.UnsupportedConstruct.Id} 48:16: '!!' on a value whose type is not nullable is not yet supported by the compiler",
+                $"{Binder.UnneededNullOperator.Id} 47:8: '!!' is not needed because a value of type 'String' is never null",
+                $"{Binder.UnneededNullOperator.Id} 48:16: '!!' is not needed because a value of type 'Int' is never null",
             ]
         },
         {
@@ -2231,12 +2298,12 @@ public sealed class CompilationTests
                 $"{Binder.CannotAssignToMember.Id} 44:19: Cannot assign to 'String.subscript' because it has no setter",
                 $"{Binder.CannotAssignToLet.Id} 45:8: Cannot assign to 'Inner' because it is declared with 'let'; declare it with 'var' to allow changes",
                 $"{Binder.UndefinedIdentifier.Id} 45:16: The name 'missing' does not exist in the current context",
-                $"{Binder.UnsupportedConstruct.Id} 46:17: '?[' on a value whose type is not nullable is not yet supported by the compiler",
+                $"{Binder.UnneededNullOperator.Id} 46:17: '?[' is not needed because a value of type 'String' is never null",
                 $"{Binder.TypeMismatch.Id} 47:16: Cannot convert type 'Int?' to 'Int'",
                 $"{Binder.UndefinedBinaryOperator.Id} 48:14: Operator '+=' cannot be applied to operands of type 'Int' and 'String'",
                 $"{Binder.IncrementOfSafeCall.Id} 49:13: '++' cannot be applied to a safe call; write 'a?.Level += 1'",
                 $"{Binder.CannotChangeNullable.Id} 50:14: Cannot change 'c' in place because its type 'Counter?' is nullable; copy it to a 'var', change the copy and assign it back",
-                $"{Binder.UnsupportedConstruct.Id} 51:17: '?.' on a value whose type is not nullable is not yet supported by the compiler",
+                $"{Binder.UnneededNullOperator.Id} 51:17: '?.' is not needed because a value of type 'String' is never null",
                 $"{Binder.ReferenceNeedsVariable.Id} 52:24: '&' needs a variable, and a safe call is not one",
                 $"{Binder.MemberOfNullable.Id} 55:21: Cannot use 'Inner' on a value of type 'Logger?' because it may be null; use '?.', '!!' or check for null first",
                 $"{Binder.SubscriptOfNullable.Id} 56:5: Cannot index a value of type 'String?' because it may be null; use '?[', '!!' or check for null first",
@@ -2702,6 +2769,34 @@ public sealed class CompilationTests
                 $"{Binder.UnknownMember.Id} 32:58: The type 'Shape' has no member named 'Tag'",
                 $"{Binder.TypeMismatch.Id} 35:33: Cannot convert type 'String' to 'Int'",
                 $"{Binder.UnknownMember.Id} 36:25: The type 'Dog' has no member named 'Bark'",
+            ]
+        },
+        {
+            "errors/smart-casts-after-exit.silk",
+            [
+                $"{Binder.MemberOfNullable.Id} 4:13: Cannot use 'Length' on a value of type 'String?' because it may be null; use '?.', '!!' or check for null first",
+                $"{Binder.MemberOfNullable.Id} 6:13: Cannot use 'Length' on a value of type 'String?' because it may be null; use '?.', '!!' or check for null first",
+                $"{Binder.MemberOfNullable.Id} 8:13: Cannot use 'Length' on a value of type 'String?' because it may be null; use '?.', '!!' or check for null first",
+                $"{Binder.MemberOfNullable.Id} 10:13: Cannot use 'Length' on a value of type 'String?' because it may be null; use '?.', '!!' or check for null first",
+                $"{Binder.MemberOfNullable.Id} 12:13: Cannot use 'Length' on a value of type 'String?' because it may be null; use '?.', '!!' or check for null first",
+                $"{Binder.MemberOfNullable.Id} 14:13: Cannot use 'Length' on a value of type 'String?' because it may be null; use '?.', '!!' or check for null first",
+                $"{Binder.MemberOfNullable.Id} 20:20: Cannot use 'Length' on a value of type 'String?' because it may be null; use '?.', '!!' or check for null first",
+                $"{Binder.UnsupportedExpression.Id} 24:20: A 'throw' expression is not yet supported by the compiler",
+            ]
+        },
+        {
+            "errors/smart-casts-properties.silk",
+            [
+                $"{Binder.MemberOfNullable.Id} 5:46: Cannot use 'Length' on a value of type 'String?' because it may be null; use '?.', '!!' or check for null first",
+                $"{Binder.MemberOfNullable.Id} 9:57: Cannot use 'Length' on a value of type 'String?' because it may be null; use '?.', '!!' or check for null first",
+                $"{Binder.MemberOfNullable.Id} 16:48: Cannot use 'Length' on a value of type 'String?' because it may be null; use '?.', '!!' or check for null first",
+                $"{Binder.MemberOfNullable.Id} 17:50: Cannot use 'Length' on a value of type 'String?' because it may be null; use '?.', '!!' or check for null first",
+                $"{Binder.MemberOfNullable.Id} 18:50: Cannot use 'Length' on a value of type 'String?' because it may be null; use '?.', '!!' or check for null first",
+                $"{Binder.MemberOfNullable.Id} 19:58: Cannot use 'Length' on a value of type 'String?' because it may be null; use '?.', '!!' or check for null first",
+                $"{Binder.MemberOfNullable.Id} 20:48: Cannot use 'Length' on a value of type 'String?' because it may be null; use '?.', '!!' or check for null first",
+                $"{Binder.MemberOfNullable.Id} 21:38: Cannot use 'Length' on a value of type 'String?' because it may be null; use '?.', '!!' or check for null first",
+                $"{Binder.MemberOfNullable.Id} 23:52: Cannot use 'Length' on a value of type 'String?' because it may be null; use '?.', '!!' or check for null first",
+                $"{Binder.MemberOfNullable.Id} 25:58: Cannot use 'Length' on a value of type 'String?' because it may be null; use '?.', '!!' or check for null first",
             ]
         },
         {

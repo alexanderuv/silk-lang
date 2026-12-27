@@ -631,14 +631,15 @@ internal sealed partial class Binder
         if (type is not ClassSymbol { DotNetBaseClass.ClosestOutsideSilk: { } dotNet })
             return false;
 
-        // What runs always fits an override that has the type of the member itself. What an explicit implementation says about
-        // null is not known, so it counts as one that may be null.
-        ImmutableArray<MetadataMethod> slots =
+        // What runs always fits an override that has the type of the member itself, unless the two differ in null.
+        ImmutableArray<(MetadataMethod Method, bool DiffersInNull)> slots =
         [
             .. MethodsOf(member)
-                .SelectMany(static method => method.CalledThrough.Where(slot => slot.ReturnType != method.ReturnType))
-                .OfType<MetadataMethod>()
-                .Where(slot => dotNet.Supertypes.Types.Contains(slot.DeclaringType) && dotNet.Implements(slot)),
+                .SelectMany(method => method.CalledThrough.OfType<MetadataMethod>()
+                    .Where(slot => dotNet.Supertypes.Types.Contains(slot.DeclaringType) && dotNet.Implements(slot))
+                    .Select(slot => (Slot: slot, HasOtherType: slot.ReturnType.DotNetType != method.ReturnType.DotNetType, DiffersInNull: DiffersInNull(type, slot, member.ContainingType!, IsNeverNull(method)))))
+                .Where(static slot => slot.HasOtherType || slot.DiffersInNull)
+                .Select(static slot => (slot.Slot, slot.DiffersInNull)),
         ];
         var isApart = FindKeptImplementations(type, member).Length > 1;
         if (slots.IsEmpty && !isApart)
@@ -659,7 +660,8 @@ internal sealed partial class Binder
         [
             .. MembersLike(type, member).Where(own => !IsBelowDotNet(type, own) && IsPublicInstanceMember(own) && CanImplement(own, member)),
         ];
-        return !slots.All(slot => fitting.Any(own => IsRunFor(slot, own)));
+        // One that differs in null fits only as a 'T' of a generic class, which is reported as such unless another member hides it.
+        return slots.Any(slot => !(slot.DiffersInNull ? fitting.Take(1) : fitting).Any(own => IsRunFor(slot.Method, own)));
 
         bool IsRunFor(MetadataMethod slot, ValueSymbol own)
             => MethodsToMatch(member, own)

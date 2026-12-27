@@ -48,6 +48,8 @@ public sealed class SmartCastTests
                 func Ternary{{i}}(x: {{from}}): {{proved}}? = x is {{test}} ? x : null
                 func Else{{i}}(x: {{from}}): Any? { let y = x; if y !is {{test}} { return null } else { let z: {{proved}}? = y; return z } }
                 func Operand{{i}}(x: {{from}}): Bool = x is {{test}} && Take(x) == Take(x)
+                class Held{{i}}(let Value: {{from}})
+                func Property{{i}}(x: {{from}}): {{proved}}? { let held = Held{{i}}(x); if held.Value !is {{test}} { return null }; return held.Value }
                 {{present}}
 
                 """;
@@ -75,6 +77,7 @@ public sealed class SmartCastTests
                     Assert.True(Equals(succeeds ? value : null, Call($"Ternary{i}", value)), name);
                     Assert.True(Equals(succeeds ? value : null, Call($"Else{i}", value)), name);
                     Assert.True(succeeds.Equals(Call($"Operand{i}", value)), name);
+                    Assert.True(Equals(succeeds ? value : null, Call($"Property{i}", value)), name);
                     if (fromMark == "" || toMark == "")
                         Assert.True(Equals(succeeds ? value : "no", Call($"Present{i}", value)), name);
                     checks++;
