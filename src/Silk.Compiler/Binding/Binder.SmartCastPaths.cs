@@ -45,7 +45,10 @@ internal sealed partial class Binder
         switch (syntax)
         {
             case ErrorExpression error:
-                return new(context.SmartCasts.WithUnknown(NamesTestedIn(error)), PathEndKind.Unknown);
+                return new(context.SmartCasts.WithUnknown(NamesSkippedIn(error)), PathEndKind.Unknown);
+            // A right operand that leaves is an error, but it leaves for one result of the left one.
+            case BinaryExpression { Operator.Kind: BinaryOperatorKind.And or BinaryOperatorKind.Or } logical when EndOf(logical.Right, context).Kind == PathEndKind.Leaves:
+                return new(After(logical.Left, outcome: logical.Operator.Kind == BinaryOperatorKind.Or, context).SmartCasts, EndOf(logical.Left, context).Kind);
             case BinaryExpression { Operator.Kind: BinaryOperatorKind.And or BinaryOperatorKind.Or or BinaryOperatorKind.NullCoalescing } binary:
                 return WithSkippable(EndOf(binary.Left, context), [binary.Right]);
             case var _ when PartsOfSafeCall(syntax) is var (receiver, skippable):
@@ -72,6 +75,17 @@ internal sealed partial class Binder
     /// Records that <paramref name="syntax"/>, in <paramref name="context"/>, is a jump, also if it has been reported.
     /// </summary>
     private void RecordJump(Expression syntax, BindingContext context) => _ends[syntax] = new(context.SmartCasts, PathEndKind.Leaves);
+
+    /// <summary>
+    /// Records that it is not known how <paramref name="syntax"/> in <paramref name="context"/> ends, because
+    /// <paramref name="reported"/>, which is all that it consists of, has been reported: it may have been meant to leave, or
+    /// calls a function that may never return. The code in a <c>try</c> is not bound yet, so what it proves is not known either.
+    /// </summary>
+    private void RecordUnknownEnd(SyntaxNode syntax, Expression reported, BindingContext context)
+    {
+        var end = reported is TryExpression ? new(context.SmartCasts.WithUnknown(NamesTestedIn(reported)), PathEndKind.Unknown) : EndOf(reported, context);
+        _ends[syntax] = end with { Kind = Last(end.Kind, PathEndKind.Unknown) };
+    }
 
     /// <summary>
     /// Gets how two parts end that run one after the other.
@@ -132,10 +146,32 @@ internal sealed partial class Binder
     /// Gets the names in <paramref name="error"/>, code that the parser skipped, if it may test one, as in
     /// <c>if x == null return</c>.
     /// </summary>
-    private static IEnumerable<string> NamesTestedIn(ErrorExpression error)
+    private static IEnumerable<string> NamesSkippedIn(ErrorExpression error)
         => error.SkippedTokens.Any(static token => token.Kind is TokenKind.NullKeyword or TokenKind.IsKeyword)
             ? error.SkippedTokens.Where(static token => token.Kind == TokenKind.Identifier).Select(static token => token.Value).OfType<string>()
             : [];
+
+    /// <summary>
+    /// Gets the names of the variables and properties that <paramref name="code"/>, which is not bound, tests.
+    /// </summary>
+    private static IEnumerable<string> NamesTestedIn(SyntaxNode code)
+    {
+        var tested = code switch
+        {
+            BinaryExpression { Left: LiteralExpression { Kind: LiteralKind.Null }, Right: var value } => value,
+            BinaryExpression { Right: LiteralExpression { Kind: LiteralKind.Null }, Left: var value } => value,
+            IsExpression { Expression: var value } => value,
+            _ => null,
+        };
+        var name = tested is null ? null : WithoutParentheses(tested) switch
+        {
+            IdentifierExpression identifier => identifier.Name,
+            MemberAccessExpression member => member.Name,
+            _ => null,
+        };
+        var inside = code.Children.SelectMany(NamesTestedIn);
+        return name is null ? inside : inside.Prepend(name);
+    }
 
     /// <summary>
     /// How code ends.

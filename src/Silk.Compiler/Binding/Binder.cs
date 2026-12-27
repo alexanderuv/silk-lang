@@ -996,9 +996,9 @@ internal sealed partial class Binder
 
         var expression = BindExpression(syntax.Expression, context, ExpressionUse.Discarded);
 
-        // A name alone that means nothing may be a misspelled 'return'.
-        if (syntax.Expression is IdentifierExpression && expression is BoundErrorExpression)
-            _ends[syntax] = new(context.SmartCasts, PathEndKind.Unknown);
+        // 'retrun' or 'retrun -1' may be a misspelled 'return'.
+        if (expression.Type == TypeSymbol.Error)
+            RecordUnknownEnd(syntax, syntax.Expression, context);
         return new BoundExpressionStatement(syntax, expression);
     }
 
@@ -1079,6 +1079,8 @@ internal sealed partial class Binder
         };
         if (syntax is ReturnExpression or BreakExpression or ContinueExpression or ThrowExpression)
             RecordJump(syntax, context);
+        else if (syntax is CallExpression or TryExpression && value.Type == TypeSymbol.Error)
+            RecordUnknownEnd(syntax, syntax, context);
         _nestingDepth--;
         return value;
     }

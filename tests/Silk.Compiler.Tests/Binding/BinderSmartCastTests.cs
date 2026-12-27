@@ -222,7 +222,20 @@ public sealed class BinderSmartCastTests
     [InlineData("if s == null { break }; s.Length", "SILK2039 7:16: 'break' can only be used inside a loop")]
     [InlineData("if v !is Wrong { return }; v.X(1); v()", "SILK2014 7:10: The type 'Wrong' could not be found")]
     [InlineData("if s == null { wrong }; s.Length", "SILK2001 7:16: The name 'wrong' does not exist in the current context")]
+    [InlineData("if s == null { retrun -1 }; s.Length", "SILK2001 7:16: The name 'retrun' does not exist in the current context")]
+    [InlineData("if s == null { Fail() }; s.Length", "SILK2002 7:16: The function 'Fail' does not exist")]
+    [InlineData("let x = if s == null { Fail(1) } else { 1 }; s.Length", "SILK2002 7:24: The function 'Fail' does not exist")]
+    [InlineData("if s == null { try { return } finally { } }; s.Length", "SILK2005 7:16: A 'try' expression is not yet supported by the compiler")]
+    [InlineData("try { if (s) == null || v !is Int { return } } finally { }; s.Length; v + 1", "SILK2005 7:1: A 'try' expression is not yet supported by the compiler")]
+    [InlineData("s != null || return; s.Length", "SILK2016 7:14: An expression of type 'Nothing' does not produce a value")]
+    [InlineData("s == null && return; s.Length", "SILK2016 7:14: An expression of type 'Nothing' does not produce a value")]
     public void ErrorInAnExit_IsReportedOnce(string statements, string error) => AssertErrorsIn(statements, error);
+
+    [Fact]
+    public void FunctionWithAFailedReturnType_MayNeverReturn()
+        => AssertErrors(
+            "func Fail(): Nothing { while true { } }\nfunc F(s: String?): Int { if s == null { Fail() }; return s.Length }\nfunc Main() { }",
+            "SILK2015 1:14: The 'Nothing' type in a type annotation is not yet supported by the compiler");
 
     [Theory]
     [InlineData("if s == null return\n    s.Length")]
