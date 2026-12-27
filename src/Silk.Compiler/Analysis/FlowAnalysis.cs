@@ -1027,7 +1027,7 @@ internal sealed class FlowAnalysis : LoweredTreeVisitor
             case BoundBinaryExpression
             {
                 Operator.Kind: (BoundBinaryOperatorKind.StringEqual or BoundBinaryOperatorKind.StringNotEqual or BoundBinaryOperatorKind.ObjectEqual or BoundBinaryOperatorKind.ObjectNotEqual) and var kind,
-            } equality when IsNeverNull(equality.Left) || IsNeverNull(equality.Right):
+            } equality when ExcludesNull(equality.Left) || ExcludesNull(equality.Right):
                 return NegateUnless(kind is BoundBinaryOperatorKind.StringEqual or BoundBinaryOperatorKind.ObjectEqual, VisitEqualityWithPresent(equality));
 
             case BoundTypeTestExpression { Operand: var tested } test:
@@ -1061,7 +1061,7 @@ internal sealed class FlowAnalysis : LoweredTreeVisitor
     /// </summary>
     private (State WhenTrue, State WhenFalse) VisitEqualityWithPresent(BoundBinaryExpression equality)
     {
-        if (IsNeverNull(equality.Left))
+        if (ExcludesNull(equality.Left))
         {
             Visit(equality.Left);
             return WhetherPresent(VisitNullable(equality.Right), mayBeFalseIfPresent: true);
@@ -1078,6 +1078,21 @@ internal sealed class FlowAnalysis : LoweredTreeVisitor
         _state = State.JoinOutcomes(left, whenNull, whenPresent);
         Visit(equality.Right);
         return (_state.Where(left, whenPresent, whenNull), _state);
+    }
+
+    /// <summary>
+    /// Gets whether <paramref name="operand"/> of an equality rules null out for the other one (rule 6.7.1). One that the program casts to a
+    /// type that may be null, or to a reference type, does not. The conversion of an operand for the operator has the syntax of the operand.
+    /// </summary>
+    private static bool ExcludesNull(BoundExpression operand)
+    {
+        for (var value = operand; value is BoundConversionExpression { Operand: var converted } conversion; value = converted)
+        {
+            if (conversion.Syntax is AsExpression && conversion.Syntax != converted.Syntax)
+                return false;
+        }
+
+        return IsNeverNull(operand);
     }
 
     /// <summary>
