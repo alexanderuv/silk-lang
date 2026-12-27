@@ -64,3 +64,26 @@ public static class NullPicker
     /// <summary>Takes a number or null.</summary>
     public static string Sure(int? value) => "int?";
 }
+
+/// <summary>Overrides the method with one that takes null.</summary>
+public class LenientTagger : Tagger
+{
+    /// <inheritdoc/>
+    public override string Tag(string? text) => $"lenient {text ?? "null"}";
+}
+
+/// <summary>Takes no null again.</summary>
+#pragma warning disable CS8765 // The nulls differ.
+public class SevereTagger : LenientTagger
+{
+    /// <inheritdoc/>
+    public override string Tag(string text) => $"severe {text ?? "null"}";
+}
+#pragma warning restore CS8765
+
+/// <summary>Hides the method with another one.</summary>
+public class RetaggedTagger : LenientTagger
+{
+    /// <summary>Tags a text.</summary>
+    public new virtual string Tag(string text) => $"new {text ?? "null"}";
+}

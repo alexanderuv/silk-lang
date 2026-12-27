@@ -864,7 +864,7 @@ internal sealed partial class Binder
             alike = type.Methods.Where(own => includesOwn && own.Name == method.Name)
                 .Concat(GeneratedMethodsOf(type, method.Name))
                 .Concat(InheritedMethodsOf(type, method.Name))
-                .Where(inherited => !IsLeftOut(inherited) && HasParametersOf(inherited, method, type));
+                .Where(inherited => CanBeLike(inherited, method, type));
         }
         else
         {
@@ -873,6 +873,15 @@ internal sealed partial class Binder
 
         return IsKeptFromLibrary(type, member) ? alike.Where(static own => own is MetadataMethod or MetadataProperty) : alike;
     }
+
+    /// <summary>
+    /// Gets whether <paramref name="inherited"/>, a method that <paramref name="type"/> has, is like <paramref name="method"/>, one
+    /// of an interface: it has the same parameters, and so has the one that runs for them (see <see cref="FindRunningFor"/>).
+    /// </summary>
+    private bool CanBeLike(FunctionSymbol inherited, FunctionSymbol method, DeclaredTypeSymbol type)
+        => !IsLeftOut(inherited)
+            && HasParametersOf(inherited, method, type)
+            && (inherited is not MetadataMethod dotNet || TakesSameNulls(FindRunningFor(type, dotNet, method), method));
 
     /// <summary>
     /// Gets the properties <paramref name="name"/> of the base classes of <paramref name="type"/> that an interface member can

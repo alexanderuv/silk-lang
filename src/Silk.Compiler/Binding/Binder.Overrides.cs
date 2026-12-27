@@ -296,7 +296,14 @@ internal sealed partial class Binder
     /// </param>
     private bool HaveSameParameters(FunctionSymbol first, FunctionSymbol second, MetadataTypeSymbol? extended = null)
         => HaveSameDotNetParameters(first, second, extended)
-            && (IsOfOtherLanguage(first) && IsOfOtherLanguage(second) || !TakesMoreNulls(first, second) && !TakesMoreNulls(second, first));
+            && TakesSameNulls(first, second);
+
+    /// <summary>
+    /// Gets whether each parameter of <paramref name="first"/> and <paramref name="second"/>, two methods with as many, takes null in both
+    /// or in neither. Between two methods of another language that does not count.
+    /// </summary>
+    private static bool TakesSameNulls(FunctionSymbol first, FunctionSymbol second)
+        => IsOfOtherLanguage(first) && IsOfOtherLanguage(second) || !TakesMoreNulls(first, second) && !TakesMoreNulls(second, first);
 
     private static bool IsOfOtherLanguage(FunctionSymbol method) => method is MetadataFunction { DeclaringType.Assembly.IsSilk: false };
 

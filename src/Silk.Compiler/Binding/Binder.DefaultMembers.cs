@@ -1091,7 +1091,7 @@ internal sealed partial class Binder
     /// </summary>
     private bool InheritsMemberLike(DeclaredTypeSymbol type, ValueSymbol member)
         => member is FunctionSymbol method
-            ? GeneratedMethodsOf(type, method.Name).Concat(InheritedMethodsOf(type, method.Name)).Any(inherited => !IsLeftOut(inherited) && HasParametersOf(inherited, method, type))
+            ? GeneratedMethodsOf(type, method.Name).Concat(InheritedMethodsOf(type, method.Name)).Any(inherited => CanBeLike(inherited, method, type))
             : PropertiesToInheritOf(type, member.Name).Any();
 
     /// <summary>

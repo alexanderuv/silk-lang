@@ -285,6 +285,37 @@ internal sealed partial class Binder
             && (IsSubtypeOfNullable(TypeOf(first), TypeOf(second)) || IsSubtypeOfNullable(TypeOf(second), TypeOf(first)));
 
     /// <summary>
+    /// Finds the method that .NET runs for a call with the signature of <paramref name="inherited"/> on an object of
+    /// <paramref name="type"/>, which has that from its .NET base class. What this one says about null decides whether
+    /// <paramref name="inherited"/> can implement a member of an interface: the closest method of Silk with the .NET parameters, or
+    /// the closest one that overrides <paramref name="inherited"/> or hides it with the same signature.
+    /// </summary>
+    /// <param name="type">The class.</param>
+    /// <param name="inherited">The method or accessor.</param>
+    /// <param name="member">The method or accessor of an interface, which has the .NET parameters of <paramref name="inherited"/>.</param>
+    private FunctionSymbol FindRunningFor(DeclaredTypeSymbol type, MetadataMethod inherited, FunctionSymbol member)
+    {
+        if (type is not ClassSymbol { DotNetBaseClass: { } baseClass })
+            return inherited;
+
+        for (var current = type; current is not null; current = BaseClassOf(current))
+        {
+            if (FunctionsNamed(current, member.Name).FirstOrDefault(IsLike) is { } own)
+                return own;
+        }
+
+        return baseClass.LookupLevels.Types.SelectMany(static level => level)
+            .SelectMany(static declaring => declaring.Methods)
+            .FirstOrDefault(own => own == inherited
+                || own is { IsStatic: false, IsLeftOut: false } && own.Name == member.Name && IsLike(own)
+                    && (own.DeclaringType.Assembly.IsSilk || own.ReturnType.DotNetType == inherited.ReturnType.DotNetType || baseClass.RunTheSame(inherited, own)))
+            ?? inherited;
+
+        bool IsLike(FunctionSymbol own)
+            => own.Visibility == Visibility.Public && IsAccessor(own) == IsAccessor(member) && HaveSameDotNetParameters(own, member, baseClass);
+    }
+
+    /// <summary>
     /// Finds the defaults that <paramref name="type"/> has beside a method of a class that .NET would take for an implementation of
     /// them, although a reference type is nullable in only one of the two (rule 4.9.1). A bridge keeps the default.
     /// </summary>

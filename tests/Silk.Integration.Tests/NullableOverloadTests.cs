@@ -294,6 +294,71 @@ public sealed class NullableOverloadTests
     }
 
     /// <summary>
+    /// What the closest method that .NET runs says about null counts, also if one that it overrides or hides says something else.
+    /// </summary>
+    [Fact]
+    public async Task ClosestMethodOfSeveralThatDifferInNull_Counts()
+    {
+        const string Library = """
+            public interface Any { func Tag(text: String?): String = "any" }
+            public interface Some { func Tag(text: String): String = "some" }
+            public open class Own : SevereTagger() { override func Tag(text: String): String = "own ${text.Length}" }
+            """;
+        const string Program = """
+            class A : LenientTagger(), Any
+            class B : LenientTagger(), Some
+            class C : SevereTagger(), Any
+            class D : SevereTagger(), Some
+            class E : RetaggedTagger(), Any
+            class F : RetaggedTagger(), Some
+            class G : Own(), Any
+            class H : SevereTagger(), Any { override func Tag(text: String): String = "H ${text.Length}" }
+            func Show(all: Any) { Print("${all.Tag(null)}, ${(all as Tagger).Tag("a")}") }
+            func ShowSome(some: Some) { Print("${some.Tag("a")}, ${(some as Tagger).Tag("a")}") }
+            func Main() {
+                Show(A())
+                ShowSome(B())
+                Show(C())
+                ShowSome(D())
+                Show(E())
+                ShowSome(F())
+                Show(G())
+                Show(H())
+            }
+            """;
+        const string Output = """
+            lenient null, lenient a
+            some, lenient a
+            any, severe a
+            severe a, severe a
+            any, lenient a
+            new a, lenient a
+            any, own 1
+            any, H 1
+
+            """;
+        await AssertRunsAsync($"{Library}\n{Program}", Output, WithLibrary);
+        await AssertRunsWithLibraryAsync(Library, Program, Output, WithLibrary);
+    }
+
+    /// <summary>
+    /// Without a default, a member that the closest method does not implement is missing.
+    /// </summary>
+    [Theory]
+    [InlineData("class A : SevereTagger(), Tags")]
+    [InlineData("class A : RetaggedTagger(), Tags")]
+    [InlineData("class A : SevereTagger(), Tags { override func Tag(text: String): String = text }")]
+    public void MethodThatACloserOneReplaces_ImplementsNothing(string program)
+    {
+        const string Library = "public interface Tags { func Tag(text: String?): String }";
+        const string Main = "\nfunc Main() { }";
+        const string Expected = "SILK2198 1:7: 'A' does not implement 'Tags.Tag(String?): String'";
+        AssertDiagnostics(WithLibrary, $"{program}\n{Library}{Main}", Expected);
+        using var library = new SilkLibrary("Lib", Library + Main, WithLibrary);
+        AssertDiagnostics(library.Options, program + Main, Expected);
+    }
+
+    /// <summary>
     /// The error is the same beside a method of a library, where a note shows the signature of that.
     /// </summary>
     [Fact]
