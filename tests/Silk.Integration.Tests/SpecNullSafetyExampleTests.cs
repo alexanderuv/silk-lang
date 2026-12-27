@@ -5,8 +5,9 @@ namespace Silk.Integration.Tests;
 
 /// <summary>
 /// The examples of chapter 7 and section 10.6 of the language specification, with calls that show what their comments say. The
-/// lines that their comments call errors are in tests of their own. The examples that are missing need features that come later,
-/// such as <c>throw</c>, generic types and lambdas.
+/// lines that their comments call errors are in tests of their own. <see cref="NullabilityTests"/> has more on .NET members with
+/// and without annotations and on arrays. The other examples that are missing need features that come later, such as <c>throw</c>,
+/// generic types and lambdas.
 /// </summary>
 public sealed class SpecNullSafetyExampleTests
 {
@@ -39,6 +40,11 @@ public sealed class SpecNullSafetyExampleTests
             let same: String? = if value is String { value } else { null }
             Print("$str $same")
         }
+        func Assert(nullableName: String?) {
+            let name: String = nullableName!!
+            let length = name?.Length    // warning: name is never null
+            Print("$name $length")
+        }
         func Main() {
             Show(Person("Ann", 20, Address(City("Oslo"))))
             Show(Person("Bob", 20, null))
@@ -47,11 +53,32 @@ public sealed class SpecNullSafetyExampleTests
             Process(null)
             Cast("a")
             Cast(1)
+            let name: String = "Alice"     // Cannot be null
+            let nickname: String? = null   // Can be null
+            Print("$name $nickname")
+            Assert("Bo")
         }
-        """, "Ann Ann Oslo Ann 3 30\nBob Bob null Bob 3 30\nnull null null Unknown 0 null\n6\na a\nnull null\n");
+        """, "Ann Ann Oslo Ann 3 30\nBob Bob null Bob 3 30\nnull null null Unknown 0 null\n6\na a\nnull null\nAlice null\nBo 2\n");
 
     [Fact]
     public Task SmartCasts() => AssertRunsAsync("""
+        func PrintLength(name: String?) {
+            if name != null {
+                // name is smart-cast to String here
+                Print(name.Length)
+            }
+        }
+        func Describe(value: Any) {
+            if value is String {
+                // value is smart-cast to String here
+                Print("String of length ${value.Length}")
+            }
+        }
+        func PrintUpper(input: String?) {
+            if input == null { return }
+            // input is smart-cast to String after this point
+            Print(input.ToUpper())
+        }
         func Compare(x: String?): String {
             if x != null && x.Length > 5 { return "long" }
             if x == null || x.Length == 0 { return "nothing" } else { return x }
@@ -77,6 +104,9 @@ public sealed class SpecNullSafetyExampleTests
             }
         }
         func Main() {
+            PrintLength("abc"); PrintLength(null)
+            Describe("ab"); Describe(1)
+            PrintUpper("a"); PrintUpper(null)
             Print("${Compare("abcdef")} ${Compare("abc")} ${Compare("")} ${Compare(null)}")
             Print("${Process(null)}, ${Process("hi")}, ${Process(5)}, ${Process(2.5)}")
             let example = Example()
@@ -84,7 +114,7 @@ public sealed class SpecNullSafetyExampleTests
             example.Name = "Al"
             example.Test()
         }
-        """, "long abc nothing nothing\nnull, String: HI, Int: 6, Unknown\n2\n2\n");
+        """, "3\nString of length 2\nA\nlong abc nothing nothing\nnull, String: HI, Int: 6, Unknown\n2\n2\n");
 
     [Fact]
     public Task DotNetValues() => AssertRunsAsync("""
@@ -114,14 +144,20 @@ public sealed class SpecNullSafetyExampleTests
     [Theory]
     [InlineData("let error: String = null", "SILK2353 5:21: 'null' cannot be converted to 'String'; only a nullable type can hold it")]
     [InlineData("let city = person?.Address.City", "SILK2351 5:28: Cannot use 'City' on a value of type 'Address?' because it may be null; use '?.', '!!' or check for null first")]
-    [InlineData("var parts = Person().Parts(); parts = \"a b\".Split(' ')", null)]
-    public void LineThatIsAnError(string statement, string? error)
+    public void LineThatIsAnError(string statement, string error)
+        => AssertDiagnostics($"{People}func F(person: Person?) {{\n{statement} }}\nfunc Main() {{ }}", error);
+
+    [Fact]
+    public void LinesThatAreErrorsForDotNetValues()
     {
-        // The library has a 'Person' too, whose array may hold nulls.
-        var isOfLibrary = error is null;
+        // The error has a note that names the member that says nothing about null.
         AssertDiagnostics(
-            isOfLibrary ? WithLibrary : Silk.Compiler.CompilationOptions.Default,
-            $"{(isOfLibrary ? "\n\n\n" : People)}func F(person: Person?) {{\n{statement} }}\nfunc Main() {{ }}",
-            error ?? "SILK2009 5:39: Cannot convert type 'Array<String>' to 'Array<String?>'");
+            WithLibrary,
+            "func Main() {\nlet title = Legacy.Nothing()\ntitle.Length }",
+            "SILK2351 3:7: Cannot use 'Length' on a value of type 'String?' because it may be null; use '?.', '!!' or check for null first");
+        AssertDiagnostics(
+            WithLibrary,
+            "func Main() {\nvar parts = Person().Parts()\nparts = \"a b\".Split(' ') }",
+            "SILK2009 3:9: Cannot convert type 'Array<String>' to 'Array<String?>'");
     }
 }

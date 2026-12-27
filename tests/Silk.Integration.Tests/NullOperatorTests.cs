@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Reflection;
 using static Silk.Testing.ProgramRunner;
 
@@ -33,7 +34,7 @@ public sealed class NullOperatorTests
         ("return 1 + Take(1, 2 * ((#) ?? 5), #)", static value => 1 + 100 + 20 * (value() ?? 5) + (value() ?? 50)),
         // A condition, a branch and a receiver.
         ("return if (#) == null { null } else { # }", static value => value()),
-        ("return (#)?.ToString()?.Length", static value => value()?.ToString(System.Globalization.CultureInfo.InvariantCulture).Length),
+        ("return (#)?.ToString()?.Length", static value => value()?.ToString(CultureInfo.InvariantCulture).Length),
         // In a loop, where a jump leaves values on the stack behind.
         ("var sum = 0; for i in 1...3 { sum += i * ((#) ?? continue); if sum > 9 { break } }; return sum", static value =>
         {
@@ -59,7 +60,7 @@ public sealed class NullOperatorTests
             from middle in Operators
             from place in Places
             select (
-                Body: place.Body.Replace("#", outer.Text.Replace("#", middle.Text.Replace("#", "s?.Length"))),
+                Body: Fill(place.Body, Fill(outer.Text, Fill(middle.Text, "s?.Length"))),
                 Value: (Func<string?, int?, int?>)((s, n) => place.Value(() => outer.Value(() => middle.Value(() => s?.Length, n), n))))).ToList();
         var source = $$"""
             func Take(a: Int, b: Int, c: Int?): Int = a * 100 + b * 10 + (c ?? 50)
@@ -75,10 +76,15 @@ public sealed class NullOperatorTests
                 foreach (var s in (string?[])[null, "", "abc"])
                 {
                     foreach (var n in (int?[])[null, 1, 4])
-                        Assert.True(Equals(Outcome(() => value(s, n)), Outcome(() => method.Invoke(null, [s, n]))), $"{body} with s = {s ?? "null"} and n = {n}");
+                    {
+                        var (expected, actual) = (Outcome(() => value(s, n)), Outcome(() => method.Invoke(null, [s, n])));
+                        Assert.True(Equals(expected, actual), $"'{body}' with s = '{s}' and n = '{n}' gives '{actual}', not '{expected}'");
+                    }
                 }
             }
         });
+
+        static string Fill(string text, string nested) => text.Replace("#", nested, StringComparison.Ordinal);
 
         // The value, or the type of what is thrown.
         static object? Outcome(Func<object?> run)

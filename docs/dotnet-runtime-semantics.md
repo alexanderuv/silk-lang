@@ -1376,14 +1376,18 @@ PRESENT:
 
 A call of `ToString()` has the check of `s!!` after it, because an override may return null (spec section 3.1). It is left out for the primitive types, enums and structs with the generated method, which never do, and in text conversion, which replaces the null.
 
-`n!!` and `n ?? 0` with `n: Int?` need the address of the `Nullable<int32>`, so a value that is not a variable is stored in a temporary first. Both test `get_HasValue` and then read `GetValueOrDefault`, and so does `?.` on a nullable struct, which stores the value in another temporary and calls the member on its address, without a box. `!!` does not call `get_Value`, which throws `InvalidOperationException`. This is `n ?? 0`:
+`n!!` and `n ?? 0` with `n: Int?` need the address of the `Nullable<int32>`. `!!` uses that of a variable, and stores any other value in a temporary first. `??` and `?.` always use a temporary. All test `get_HasValue` and then read `GetValueOrDefault`. `?.` stores that in another temporary and calls the member on its address, without a box. `!!` does not call `get_Value`, which throws `InvalidOperationException`. This is `n ?? 0`:
 
 ```il
-ldloca.s n
+ldarg.0
+stloc.0
+ldloca.s 0
 call instance bool valuetype [rt]System.Nullable`1<int32>::get_HasValue()
 brfalse.s NULL
-ldloca.s n
+ldloca.s 0
 call instance !0 valuetype [rt]System.Nullable`1<int32>::GetValueOrDefault()
+stloc.1
+ldloc.1
 br.s END
 NULL:
 ldc.i4.0

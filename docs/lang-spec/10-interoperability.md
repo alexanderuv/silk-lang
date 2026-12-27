@@ -391,7 +391,7 @@ let value = person.GetValue()  // String?
 >
 > The attributes of the member that is called count, also where an override runs. A member declared in Silk has none.
 >
-> A call in an argument of another call that names its type only by the dot ([rule 5.5.13](05-expressions.md#members-of-the-expected-type)) narrows nothing, also inside a block or a comparison there. After `One(.Create(s), 1)`, `s` is not narrowed. After `One(Check.Create(s), 1)` or `let c: Check = .Create(s)`, it is.
+> A call written `.Name(...)`, without its type ([rule 5.5.13](05-expressions.md#members-of-the-expected-type)), narrows nothing while it is part of an argument of a call or a subscript, also inside a block or a comparison there. After `One(.Create(s), 1)`, `s` is not narrowed. After `One(Check.Create(s), 1)` or `let c: Check = .Create(s)`, it is.
 >
 > `[DoesNotReturn]` is covered by rule 10.8.1. Other flow attributes have no effect.
 

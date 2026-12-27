@@ -234,14 +234,16 @@ internal sealed partial class Binder
         var scope = _memberScopes[type];
         if (NamesOf(syntax) is not { } names)
         {
-            // A name with '?' or in parentheses is a type, but not one that another can list.
-            var written = BindType(syntax, scope);
-            if (written == TypeSymbol.Error)
+            // A name with '?' or in parentheses is a type, but not one that another can list. What is wrong without them comes first.
+            var inner = WithoutParentheses(syntax);
+            var isInParentheses = inner != syntax && inner is not NullableTypeSyntax;
+            var written = isInParentheses ? FindListedType(inner, type) : BindType(inner, scope);
+            if (written is null || written == TypeSymbol.Error)
                 return null;
 
-            var (shown, wrong) = written is NullableTypeSymbol
-                ? (written.Name, "no type can extend or implement a nullable type")
-                : ($"({written.Name})", "the type is in parentheses");
+            var (shown, wrong) = isInParentheses
+                ? ($"({written.Name})", "the type is in parentheses")
+                : (written.Name, "no type can extend or implement a nullable type");
             _diagnostics.Report(DiagnosticDescriptors.Binder.CannotExtendType, syntax.Span, shown, wrong);
             AddRejectedSupertype(type, written.NonNullable);
             return null;
