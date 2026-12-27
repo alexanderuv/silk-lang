@@ -53,6 +53,10 @@ internal sealed class TextConversion(CoreTypes core)
         if (value.Type == TypeSymbol.Null)
             return new BoundBlockExpression(syntax, [new BoundExpressionStatement(syntax, value)], Literal("null", syntax));
 
+        // The method that gives the text of a smart-cast value runs on the object, as it does without the test.
+        if (MayChangeForText(value.Type.NonNullable) && SmartCastObject.Find(value, TypeSymbol.Any) is { } @object)
+            return TextOfObject(@object, syntax);
+
         if (value.Type is NullableTypeSymbol { IsValueType: true, UnderlyingType: var underlying })
             return TextOfNullable(value, underlying, syntax);
 
@@ -163,20 +167,25 @@ internal sealed class TextConversion(CoreTypes core)
         if (!isFormattable && !IsKnownNotFormattable(value.Type))
             return TextOfObject(new BoundConversionExpression(value, TypeSymbol.Any, syntax), syntax);
 
-        if (value is
-            {
-                IsPlace: true,
-                Type: StructSymbol { IsReadOnly: true } or MetadataTypeSymbol { IsReadOnly: true } or MetadataTypeSymbol { Kind: MetadataTypeKind.Enum },
-            })
-        {
+        if (value.IsPlace && !MayChangeForText(value.Type))
             return OwnText(value, isFormattable, syntax);
-        }
 
         var variable = new VariableSymbol("<value>", value.Type);
         return new BoundBlockExpression(syntax,
             [new BoundVariableDeclaration(syntax, variable, value)],
             OwnText(new BoundVariableExpression(syntax, variable), isFormattable, syntax));
     }
+
+    /// <summary>
+    /// Gets whether the method that gives the text of a value of <paramref name="type"/> may change the value, as far as the type says:
+    /// that of a primitive type or an enum does not, and neither does the <c>ToString()</c> of a struct that the program declares.
+    /// </summary>
+    private bool MayChangeForText(TypeSymbol type) => type switch
+    {
+        StructSymbol @struct => !@struct.IsReadOnly && _core.IsSubtype(@struct, _core.Formattable),
+        MetadataTypeSymbol { IsValueType: true, IsReadOnly: false, Kind: not MetadataTypeKind.Enum } => true,
+        _ => false,
+    };
 
     /// <summary>
     /// Returns the text of <paramref name="value"/>, of the nullable value type <c>T?</c>, where <c>T</c> is

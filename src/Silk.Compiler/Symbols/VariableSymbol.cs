@@ -54,4 +54,10 @@ internal sealed class VariableSymbol(
     /// Gets whether this is a local that holds the value of a nullable one for a safe call or <c>??</c>, so that a change of it would be lost.
     /// </summary>
     public bool IsCopyOfNullable { get; init; }
+
+    /// <summary>
+    /// Gets or sets the local with the object that the value of this one, for which <see cref="IsCopyOfNullable"/> is
+    /// <see langword="true"/>, was taken out of, or <see langword="null"/> if it comes from none. The lowerer sets it.
+    /// </summary>
+    public VariableSymbol? Object { get; set; }
 }

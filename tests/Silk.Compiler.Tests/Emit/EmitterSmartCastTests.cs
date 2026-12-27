@@ -28,4 +28,19 @@ public sealed class EmitterSmartCastTests
             Body("func F(a: Animal?): Int = a is Dog ? a.Bark() : 0"));
         Assert.Equal(["ldarg.0", "isinst Int32", "brfalse label", "ldarg.0", "unbox.any Int32", "br label", "ldc.i4.0", "ret"], Body("func F(a: Any): Int = a is Int ? a : 0"));
     }
+
+    [Fact]
+    public void ObjectOfATestedValueType_IsNotBoxedAgain()
+    {
+        Assert.Equal(["ldarg.0", "isinst Int32", "brfalse label", "ldarg.0", "br label", "ldnull", "ret"], Body("func F(a: Any): Any? = a is Int ? a : null"));
+        Assert.Equal(
+            ["ldarg.0", "isinst Int32", "brfalse label", "ldarg.0", "castclass IComparable", "stloc.0", "br label", "ldnull", "stloc.0", "ldloc.0", "ret"],
+            Body("func F(a: Any): System.IComparable? = a is Int ? a : null"));
+    }
+
+    [Fact]
+    public void ValueWithoutAnObject_IsBoxed()
+        => Assert.Equal(
+            ["ldarg.0", "stloc.0", "ldloca.s 0", "call Nullable<Int32>::get_HasValue", "brfalse label", "ldarga.s 0", "call Nullable<Int32>::GetValueOrDefault", "box Int32", "br label", "ldnull", "ret"],
+            Body("func F(a: Int?): Any? = a != null ? a : null"));
 }
