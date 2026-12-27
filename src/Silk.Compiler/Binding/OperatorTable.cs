@@ -206,10 +206,10 @@ internal static class OperatorTable
     /// <summary>
     /// Gets the IL that compares two values of a property of type <paramref name="type"/> for the
     /// generated equality of its struct (rule 4.4.5): that of <c>==</c>, except that <c>Float</c>
-    /// and <c>Double</c> are compared by <c>Equals</c>, so that a <c>NaN</c> equals a <c>NaN</c>.
+    /// and <c>Double</c>, nullable or not, are compared by <c>Equals</c>, so that a <c>NaN</c> equals a <c>NaN</c>.
     /// </summary>
     public static OperatorIL PropertyEquality(TypeSymbol type)
-        => type.NumericKind != NumericKind.FloatingPoint && LookupBinary(BinaryOperatorKind.Equals, type, type) is { } equals
+        => type.NonNullable.NumericKind != NumericKind.FloatingPoint && LookupBinary(BinaryOperatorKind.Equals, type, type) is { } equals
             ? equals.IL
             : ValueEquality(BinaryOperatorKind.Equals, type).IL;
 

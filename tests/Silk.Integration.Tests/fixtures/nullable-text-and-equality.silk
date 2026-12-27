@@ -1,0 +1,89 @@
+// A null value prints as null, and any other as it does without the '?'. The members that every struct has take null for a
+// property of a nullable type like any other value. What is printed the same is also equal here, except for a NaN.
+class Dog(let Name: String) {
+    override func ToString(): String = Name
+}
+
+struct Place(let City: String?, let Zip: Int?)
+struct Person(let Name: String, let Nick: String?, var Age: Int?, let Home: Place?)
+
+func Nick(known: Bool): String? = known ? "Al" : null
+func Age(known: Bool): Int? = known ? 30 : null
+func Home(known: Bool): Place? = known ? Place("Lima", null) : null
+func Pet(known: Bool): Dog? = known ? Dog("Rex") : null
+func Thing(known: Bool): Any? = known ? 2.5 : null
+func IsOpen(known: Bool): Bool? = known ? true : null
+
+func Show(known: Bool) {
+    Print(Nick(known))
+    Print(Age(known))
+    Print("${Home(known)} ${Pet(known)}")
+    Print("thing " + Thing(known) + ", open " + IsOpen(known))
+}
+
+// Parentheses mean nothing in a type, and a second '?' changes nothing.
+func Twice(n: (Int?)?): ((Int)?) = n
+
+// The same two values are printed, compared, and compared again as the properties of a struct and as 'Any?'.
+struct Texts(let V: String?)
+struct Numbers(let V: Int?)
+struct Ratios(let V: Double?)
+struct Homes(let V: Place?)
+struct Pets(let V: Dog?)
+struct Things(let V: Any?)
+
+func Same(a: Any?, b: Any?) = a == b
+func Compare(a: String?, b: String?) = "$a == $b: ${a == b} ${Texts(a) == Texts(b)} ${Same(a, b)}"
+func Compare(a: Int?, b: Int?) = "$a == $b: ${a == b} ${Numbers(a) == Numbers(b)} ${Same(a, b)}"
+func Compare(a: Double?, b: Double?) = "$a == $b: ${a == b} ${Ratios(a) == Ratios(b)} ${Same(a, b)}"
+func Compare(a: Place?, b: Place?) = "$a == $b: ${a == b} ${Homes(a) == Homes(b)} ${Same(a, b)}"
+func Compare(a: Dog?, b: Dog?) = "$a == $b: ${a == b} ${Pets(a) == Pets(b)} ${Same(a, b)}"
+func CompareThings(a: Any?, b: Any?) = "$a == $b: ${a == b} ${Things(a) == Things(b)} ${Same(a, b)}"
+
+func CompareAll() {
+    Print(Compare(Nick(true), "Al"))
+    Print(Compare(Nick(true), Nick(false)))
+    Print(Compare(Nick(false), Nick(false)))
+    Print(Compare(Age(true), 30))
+    Print(Compare(0, Age(false)))
+    Print(Compare(Age(false), Age(false)))
+    let nan: Double? = Double.NaN
+    let half: Double? = 0.5
+    let noRatio: Double? = null
+    Print(Compare(nan, nan))
+    Print(Compare(half, 0.5))
+    Print(Compare(nan, noRatio))
+    Print(Compare(noRatio, noRatio))
+    Print(Compare(Home(true), Home(true)))
+    Print(Compare(Home(true), Place("Lima", 1)))
+    Print(Compare(Home(false), Place(null, null)))
+    let rex = Pet(true)
+    Print(Compare(rex, rex))
+    Print(Compare(rex, Pet(false)))
+    Print(CompareThings(Thing(true), 2.5))
+    Print(CompareThings(Thing(true), Thing(false)))
+    Print("${Age(false)}: ${Age(false) == null}, ${Age(true)}: ${null == Age(true)}")
+}
+
+func Main() {
+    CompareAll()
+    Show(true)
+    Show(false)
+    Print(null)
+    Print("$${null} " + null)
+    Print("${Twice(4)} ${Twice(null)}")
+
+    let ann = Person("Ann", "A", 30, Place("Lima", 15001))
+    let plain = Person("Ann", null, null, null)
+    Print(ann)
+    Print(plain)
+
+    // Copy sets a property to null only when null is given.
+    Print(ann.Copy())
+    Print(ann.Copy(Nick: null))
+    Print(ann.Copy(Nick: null, Age: null, Home: null) == plain)
+
+    // Null equals only null, and equal values have equal hash codes.
+    let same = Person("Ann", null, null, null)
+    Print("${plain == same} ${plain.GetHashCode() == same.GetHashCode()} ${plain == plain.Copy(Age: 0)} ${plain == plain.Copy(Nick: "")}")
+}
