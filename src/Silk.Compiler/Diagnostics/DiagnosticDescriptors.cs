@@ -1413,6 +1413,17 @@ internal static class DiagnosticDescriptors
             messageFormat: "'{0}' cannot be used in this initializer because it is not initialized yet",
             severity: DiagnosticSeverity.Error);
 
+        /// <summary>
+        /// A use in the initializer of a top-level property of a function that reads that property or a later
+        /// one, which does not have its value yet (rule 4.22.7). Arguments: the function, the property that it reads, and
+        /// the advice, which is empty where moving that property would not help.
+        /// </summary>
+        public static readonly DiagnosticDescriptor TopLevelPropertyReadBeforeInitialized = new(
+            id: "SILK2364",
+            title: "Top-level property read before it is initialized",
+            messageFormat: "'{0}' reads '{1}' before it is initialized{2}",
+            severity: DiagnosticSeverity.Warning);
+
         /// <summary>A member with a leading dot where no type is expected (rule 5.5.13). Argument: its name.</summary>
         public static readonly DiagnosticDescriptor MemberOfUnknownType = new(
             id: "SILK2183",

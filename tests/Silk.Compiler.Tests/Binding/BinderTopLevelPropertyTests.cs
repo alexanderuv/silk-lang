@@ -145,7 +145,7 @@ public sealed class BinderTopLevelPropertyTests
     [InlineData("let A = if true { let B = 2; B } else { 1 }\nlet B = 1")]
     [InlineData("let A: Int = 1\nget() = field + B\nlet B = 1")]
     public void InitializerOrOtherCode_CanReachALaterProperty_WhereItDoesNotNameOne(string declarations)
-        => AssertNoDiagnostics($"{declarations}\nfunc Main() {{ Print(A) }}");
+        => AssertErrorsBesideWarnings($"{declarations}\nfunc Main() {{ Print(A) }}");
 
     /// <summary>
     /// A property that is reported itself, and may get its value in another way than it says, is not

@@ -102,7 +102,7 @@ The parser and `grammar/silk.ebnf` disagreed in five places. Each is assigned to
   - `init { }` blocks run in source order with the property initializers. `init(...)` declares more constructors, which can delegate in their header, `init(...) : self(...) { }`, and must when there is a primary constructor.
   - Every property is assigned before the object can be used, and a `let` property once, on every path. The errors name the property, or the member that was used too early.
   - Assigning a property runs its setter once, and `+=`, `++` and the like run its getter and its setter once each. A struct in such a property can change too: `box.Item.Count = 5` reads `Item`, changes the copy and stores it back through the setter. This works at every depth, and for .NET properties.
-  - `let` and `var` work at the top level, with initializers that run in source order before `Main`, and with accessors.
+  - `let` and `var` work at the top level, with initializers that run in source order before `Main`, and with accessors. An initializer that uses a function which reads the property being initialized or a later one gets a warning, with the order that works if there is one.
   - Classes and structs can be nested in a class: `Outer.Inner`. An unqualified call tries locals first, then members, nested types of the classes around it, top-level declarations and built-ins.
   - `public`, `internal`, `protected` and `private` are enforced and mapped to .NET, also on a setter: `private set`. A top-level declaration is `internal` unless it says otherwise, and no declaration can show a type that is less visible than itself.
   - `===` compares references, and `==` calls `Equals`. An object converts to `Any`, and its text is the full .NET name of its class.
@@ -165,7 +165,7 @@ The parser and `grammar/silk.ebnf` disagreed in five places. Each is assigned to
   → Parser     (src/Silk.Compiler/Syntax)      recursive descent + Pratt expressions, error recovery
   → Binder     (src/Silk.Compiler/Binding)     name resolution, type checking → bound tree
   → Lowerer    (src/Silk.Compiler/Lowering)    rewrites when, for over ranges, range tests, string templates and String + value chains (into one flat concatenation with explicit text conversions), calls of the intrinsics (Print and the numeric conversion members), out-of-order named arguments, receivers and read-only references that need a temporary, and function ends into the lowered node set
-  → Flow       (src/Silk.Compiler/Analysis)    reachability, definite assignment and single assignment of let, on the lowered tree
+  → Flow       (src/Silk.Compiler/Analysis)    reachability, definite assignment, single assignment of let and too early reads of top-level properties, on the lowered tree
   → Emitter    (src/Silk.Compiler/Emit)        first keeps the object of a smart-cast value where it is converted or a member runs on it (SmartCastObjects, in Lowering), then evaluates values that branch before it pushes an address (BranchHoister, in Lowering), then IL via System.Reflection.Metadata → in-memory PE image
   → Output     (src/Silk.Compiler)             IAssemblyOutput: DiskAssemblyOutput writes .dll + runtimeconfig (CLI), InMemoryAssemblyOutput keeps the image (tests)
 ```
