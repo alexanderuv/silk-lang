@@ -100,6 +100,18 @@ public sealed class BinderNeverNullTests
             NotNeeded(31, "?.", "Array"), NotNeeded(46, "!!", "Array"));
 
     /// <summary>
+    /// A test of <c>x!!</c> is none of <c>x</c> (rule 7.12.1).
+    /// </summary>
+    [Fact]
+    public void TestOfNotNull_NarrowsNothing()
+    {
+        AssertReports("if any != null && any!! is Dog { any.Bark() }", NotNeeded(22, "!!", "Any"), "SILK2065 4:38: The type 'Any' has no member named 'Bark'");
+
+        var (_, diagnostics, _) = Analyze("open class A { func F(): Int = (self!!) is B ? self.N : 0 }\nclass B(let N: Int) : A()\nfunc Main() { }");
+        Assert.Equal(["'!!' is not needed because a value of type 'A' is never null", "The type 'A' has no member named 'N'"], diagnostics.Select(static diagnostic => diagnostic.Message));
+    }
+
+    /// <summary>
     /// A member of a struct is used as with '.', so that it can change where the struct can, and an error does not call the
     /// type nullable.
     /// </summary>

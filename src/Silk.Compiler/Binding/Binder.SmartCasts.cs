@@ -63,7 +63,7 @@ internal sealed partial class Binder
         var value = left.Type == TypeSymbol.Null ? right : left;
         var isEqual = syntax.Operator.Kind is BinaryOperatorKind.Equals or BinaryOperatorKind.ReferenceEquals;
         var present = value.Type.NonNullable;
-        RecordTest(syntax, value, isEqual ? null : present, isEqual ? present : null, context);
+        RecordTest(syntax, value == left ? syntax.Left : syntax.Right, value, isEqual ? null : present, isEqual ? present : null, context);
     }
 
     /// <summary>
@@ -75,19 +75,19 @@ internal sealed partial class Binder
     {
         // Null is of every nullable type, so a value that is not of one is not null.
         var otherwise = WithoutParentheses(syntax.Type) is NullableTypeSyntax ? value.Type.NonNullable : null;
-        RecordTest(syntax, value, syntax.IsNegated ? otherwise : type, syntax.IsNegated ? type : otherwise, context);
+        RecordTest(syntax, syntax.Expression, value, syntax.IsNegated ? otherwise : type, syntax.IsNegated ? type : otherwise, context);
     }
 
     /// <summary>
-    /// Records that <paramref name="syntax"/>, a test of <paramref name="value"/>, proves one type for the value if it is true
+    /// Records that <paramref name="syntax"/>, a test of <paramref name="value"/>, which <paramref name="tested"/> is bound to, proves one type for the value if it is true
     /// and another if it is false, or nothing where the type is <see langword="null"/>. Only a value that cannot change
     /// keeps what is proved for it (rules 7.12 to 7.15).
     /// </summary>
-    private void RecordTest(Expression syntax, BoundExpression value, TypeSymbol? whenTrue, TypeSymbol? whenFalse, BindingContext context)
+    private void RecordTest(Expression syntax, Expression tested, BoundExpression value, TypeSymbol? whenTrue, TypeSymbol? whenFalse, BindingContext context)
     {
         // A test of 'x!!' is none of 'x' (rule 7.12.1).
         var read = WithoutSmartCast(value);
-        if (value.Syntax != read.Syntax || FindStableValue(read, context) is not { } stable)
+        if (WithoutParentheses(tested) is UnaryExpression { Kind: UnaryOperatorKind.NotNull } || FindStableValue(read, context) is not { } stable)
             return;
 
         var smartCasts = context.SmartCasts;
