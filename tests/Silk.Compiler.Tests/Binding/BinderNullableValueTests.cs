@@ -102,10 +102,6 @@ public sealed class BinderNullableValueTests
     [InlineData("if N() { }", "SILK2029 7:18: A condition must be of type 'Bool', not 'Int?'")]
     [InlineData("for i in 0...B() { }", "SILK2037 7:28: The bounds of a range must be integers, not 'Bool?'")]
     [InlineData("N().Value", "SILK2351 7:19: Cannot use 'Value' on a value of type 'Int?' because it may be null; use '?.', '!!' or check for null first")]
-    [InlineData("when N() { is Int -> { }; else -> { } }", "SILK2015 7:26: A 'when' condition with a value that may be null is not yet supported by the compiler")]
-    [InlineData("when N() { 1 -> { }; else -> { } }", "SILK2015 7:26: A 'when' condition with a value that may be null is not yet supported by the compiler")]
-    [InlineData("when 5 { N() -> { }; else -> { } }", "SILK2015 7:24: A 'when' condition with a value that may be null is not yet supported by the compiler")]
-    [InlineData("when S() { null -> { }; else -> { } }", "SILK2015 7:26: A 'when' condition with a value that may be null is not yet supported by the compiler")]
     [InlineData("var n: Int? = 1; Int.TryParse(\"1\", &n)", "SILK2094 7:51: Parameter 'result' of 'Int.TryParse' needs a variable of type 'Int', not 'Int?'")]
     public void OtherUse_IsOneError(string statement, string error) => AssertErrorsIn(statement, error);
 

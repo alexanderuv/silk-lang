@@ -1,0 +1,21 @@
+// A 'when' on a value that may be null: a value that no entry covers, conditions that need the value, and what is not proved.
+func Covers(b: Bool?): Int {
+    let value = when b { true -> 1; false -> 2 }
+    when b { true -> return value; false -> return 0 }
+}
+
+func Conditions(n: Int?, s: String?) {
+    when n { in 1...5 -> Print("few"); null -> Print("none") }
+    when s { null -> { }; null -> { }; "a", 5 -> { } }
+    when n { is String -> { }; is Missing -> n.X(); else -> n + 1 }
+}
+
+func Entries(v: Any?, s: String?) {
+    when v { is String, is Int -> Print(v.Length); else -> v.ToString() }
+    when s { "a" -> s.Length; null -> s.Length; else -> Print(s.Length) }
+    Print(s.Length)
+    var changing = s
+    when changing { null -> return; else -> Print(changing.Length) }
+}
+
+func Main() { }

@@ -1,3 +1,4 @@
+using System.Collections.Immutable;
 using System.Diagnostics;
 using Silk.Compiler.Diagnostics;
 using Silk.Compiler.Symbols;
@@ -22,8 +23,8 @@ internal sealed partial class Binder
     /// <param name="context">The context at the <c>when</c>.</param>
     /// <param name="use">
     /// How the value is used: where it is, the bodies must unify, and <c>else</c> is
-    /// required unless the entries cover every value of a <c>Bool</c> subject, or may do so
-    /// because the type of the subject is not known or is <c>sealed</c>, which is not supported yet.
+    /// required unless the entries cover every value of a <c>Bool</c> or <c>Bool?</c> subject, or may do so
+    /// because of an error, or because the type of the subject is <c>sealed</c>, which is not supported yet.
     /// </param>
     private FlexibleValue BindWhen(WhenExpression syntax, BindingContext context, ExpressionUse use)
     {
@@ -50,40 +51,54 @@ internal sealed partial class Binder
             subjectVariable = new VariableSymbol("<subject>", CheckHasOwnType(subjectValue) ? subjectValue.Type : TypeSymbol.Error);
             RecordPlatformValue(subjectVariable, subjectValue);
             subject = new BoundVariableExpression(syntax.Subject, subjectVariable);
+            if (FindTestedValue(syntax.Subject, subjectValue, context) is { } stable)
+                _subjectValues.Add(subjectVariable, stable);
         }
 
         List<FlexibleWhenEntry> tests = [];
+        List<PathEnd> ends = [];
         FlexibleValue? elseBody = null;
-        WhenCoverage covered = new([], []);
+        var covered = new WhenCoverage();
 
         foreach (var entry in entries)
         {
-            var conditions = entry.IsElse ? null : BindWhenConditions(entry, subject, covered, context);
-            var body = BindBranch(entry.Body, context, use);
+            var bodyContext = context;
+            var conditions = entry.IsElse ? null : BindWhenConditions(entry, subject, covered, ref context, out bodyContext);
+            var body = BindBranch(entry.Body, bodyContext, use);
+            ends.Add(EndOf(entry.Body, bodyContext));
             if (conditions is null)
                 elseBody = body;
             else
                 tests.Add(new FlexibleWhenEntry(entry, conditions, body));
         }
 
-        // The type of the subject, or its 'sealed', has been reported, and the entries may cover its values, or not.
-        var mayBeExhaustive = elseBody is null && tests.Count > 0
-            && (subject?.Type == TypeSymbol.Error
-                || subject?.Type is DeclaredTypeSymbol { Declaration.Modifiers: var modifiers } && modifiers.Any(static modifier => modifier.Kind == ModifierKind.Sealed));
-
-        // A Bool subject tested against both true and false is covered whatever its
+        // A Bool subject tested against true, false and null, if it may be that, is covered whatever its
         // value, so if every earlier entry fails the last one must match.
-        var isExhaustive = elseBody is null && tests.Count > 0 && covered.Bools.Count == 2;
+        var mayBeMissing = elseBody is null && tests.Count > 0;
+        var isBool = subject?.Type.NonNullable == TypeSymbol.Bool;
+        var unmatched = subject is null ? null : ReadSubject(subject, context).Type;
+        var uncovered = 2 - covered.Bools.Count + (unmatched is NullableTypeSymbol ? 1 : 0);
+        var isExhaustive = mayBeMissing && isBool && uncovered == 0 && unmatched != TypeSymbol.Error;
 
-        var ends = entries.Select(entry => EndOf(entry.Body, context));
-        RecordConditional(syntax, subjectEnd, elseBody is null && !isExhaustive ? ends.Append(EndOfMissing(context, isNeeded: use.IsValueUsed || mayBeExhaustive)) : ends);
+        // An error in the subject or a condition, or the 'sealed' of the subject, has been reported, and the entries may cover
+        // its values, or not.
+        var mayBeExhaustive = mayBeMissing && !isExhaustive
+            && (unmatched == TypeSymbol.Error
+                || isBool && uncovered <= covered.UnknownValues
+                || subject?.Type.NonNullable is DeclaredTypeSymbol { Declaration.Modifiers: var modifiers } && modifiers.Any(static modifier => modifier.Kind == ModifierKind.Sealed));
+
+        if (elseBody is null && !isExhaustive)
+            ends.Add(EndOfMissing(context, isNeeded: use.IsValueUsed || mayBeExhaustive));
+        RecordConditional(syntax, subjectEnd, ends);
+        if (subjectVariable is not null)
+            _ends[syntax] = _ends[syntax] with { SmartCasts = _ends[syntax].SmartCasts.Without(new(subjectVariable)) };
 
         TypeSymbol type = TypeSymbol.Unit;
         if (use.IsValueUsed)
         {
             if (elseBody is null && !isExhaustive && !mayBeExhaustive)
             {
-                // Only an exhaustive Bool subject can do without else (rule 5.10).
+                // Only an exhaustive subject can do without else (rule 5.10.6).
                 _diagnostics.Report(DiagnosticDescriptors.Binder.WhenExpressionMissingElse, syntax.WhenKeyword.Span);
                 return new FlexibleWhen(syntax, subjectValue, subjectVariable, tests, MissingElse(syntax), isExhaustive, TypeSymbol.Error);
             }
@@ -103,7 +118,7 @@ internal sealed partial class Binder
     }
 
     /// <summary>
-    /// Binds the conditions of an entry, in order.
+    /// Binds the conditions of an entry, in order. Each one runs where the ones before it were false, and what they prove holds in it.
     /// </summary>
     /// <param name="entry">The entry whose conditions to bind.</param>
     /// <param name="subject">
@@ -111,13 +126,33 @@ internal sealed partial class Binder
     /// Each condition gets a read of its own, so no node appears twice in the tree.
     /// </param>
     /// <param name="covered">What earlier conditions tested the subject for.</param>
-    /// <param name="context">The context at the <c>when</c>.</param>
-    private List<BoundExpression> BindWhenConditions(WhenEntry entry, BoundVariableExpression? subject, WhenCoverage covered, BindingContext context)
-        => entry.Conditions
-            .Select(condition => subject is null
-                ? BindWhenCondition(condition, context)
-                : BindSubjectCondition(condition, new BoundVariableExpression(subject.Syntax, subject.Variable), covered, context))
-            .ToList();
+    /// <param name="context">The context at the entry, and then the one where none of its conditions holds.</param>
+    /// <param name="bodyContext">The context of the body, where only what each of the conditions proves holds (rule 7.12.1).</param>
+    private List<BoundExpression> BindWhenConditions(
+        WhenEntry entry, BoundVariableExpression? subject, WhenCoverage covered, ref BindingContext context, out BindingContext bodyContext)
+    {
+        List<BoundExpression> conditions = [];
+        bodyContext = context;
+        foreach (var condition in entry.Conditions)
+        {
+            conditions.Add(subject is null ? BindWhenCondition(condition, context) : BindSubjectCondition(condition, subject, covered, context));
+
+            // Only without a subject is the value of the expression that of the condition.
+            SyntaxNode test = subject is null && condition is ExpressionWhenCondition { Expression: var expression } ? expression : condition;
+            var matched = After(test, true, context);
+            bodyContext = conditions.Count == 1 ? matched : bodyContext with { SmartCasts = Join(bodyContext.SmartCasts, matched.SmartCasts) };
+            context = After(test, false, context);
+        }
+
+        return conditions;
+    }
+
+    /// <summary>
+    /// Reads the local of <paramref name="subject"/> as the type that the conditions before <paramref name="context"/> prove for
+    /// it. It cannot change, whatever the subject is (rule 5.10.5).
+    /// </summary>
+    private BoundExpression ReadSubject(BoundVariableExpression subject, BindingContext context)
+        => SmartCast(subject.Syntax!, new BoundVariableExpression(subject.Syntax, subject.Variable), context);
 
     /// <summary>
     /// Binds a condition of a subjectless <c>when</c>, which must be a <c>Bool</c>.
@@ -144,13 +179,19 @@ internal sealed partial class Binder
     /// of <c>==</c>, a range it must (<c>in</c>) or must not (<c>!in</c>) lie in, or a type it must
     /// (<c>is</c>) or must not (<c>!is</c>) have.
     /// </summary>
-    private BoundExpression BindSubjectCondition(WhenCondition condition, BoundExpression subject, WhenCoverage covered, BindingContext context)
+    private BoundExpression BindSubjectCondition(WhenCondition condition, BoundVariableExpression subjectRead, WhenCoverage covered, BindingContext context)
     {
+        var subject = ReadSubject(subjectRead, context);
         switch (condition)
         {
             case ExpressionWhenCondition e:
                 var value = BindExpression(e.Expression, context, ExpressionUse.ComparedWith(subject.Type));
-                if (subject.Type == TypeSymbol.Bool && value is BoundLiteralExpression { Value.Type: SpecialType.Bool } literal
+                if (value.Type == TypeSymbol.Error)
+                    covered.UnknownValues++;
+                if (value.Type == TypeSymbol.Null)
+                    return BindNullCondition(e, subject, value, wasNullable: subjectRead.Type is NullableTypeSymbol, context);
+
+                if (subjectRead.Type.NonNullable == TypeSymbol.Bool && value is BoundLiteralExpression { Value.Type: SpecialType.Bool } literal
                     && !covered.Bools.Add(literal.Value.BooleanValue))
                 {
                     _diagnostics.Report(DiagnosticDescriptors.Binder.DuplicateWhenValue, e.Span, literal.Value.ToString());
@@ -174,6 +215,23 @@ internal sealed partial class Binder
     }
 
     /// <summary>
+    /// Binds the condition <c>null</c>, and warns if the subject is never null there: because an earlier condition covers null, if
+    /// the subject <paramref name="wasNullable"/> before the first one (rule 5.10.6), or because of its type (rule 7.11.1).
+    /// </summary>
+    private BoundExpression BindNullCondition(ExpressionWhenCondition condition, BoundExpression subject, BoundExpression @null, bool wasNullable, BindingContext context)
+    {
+        RecordTest(condition, tested: null, subject, whenTrue: null, whenFalse: subject.Type.NonNullable, context);
+        if (wasNullable && subject.Type.HasValue && subject.Type is not NullableTypeSymbol)
+        {
+            _diagnostics.Report(DiagnosticDescriptors.Binder.DuplicateWhenValue, condition.Span, "null");
+            subject = AsNullable(subject);
+        }
+
+        return BindBinaryOperator(
+            condition, BinaryOperatorKind.Equals, condition.Span, "==", ComparedWithNull(BinaryOperatorKind.Equals, condition.Span, subject), @null);
+    }
+
+    /// <summary>
     /// Binds <c>in range</c> or <c>!in range</c> on the subject. The bounds and the
     /// subject are compared in the subject's type if the bounds settle on it (literals
     /// adapt), otherwise in the range's element type if the subject converts to it, as a
@@ -189,7 +247,7 @@ internal sealed partial class Binder
 
         var subjectType = subject.Type;
         TypeSymbol type;
-        if (subjectType.IsInteger && lower.Type.IsInteger && upper.Type.IsInteger && CanSettle(lower, subjectType) && CanSettle(upper, subjectType))
+        if (BoundsFit(subjectType))
         {
             type = subjectType;
         }
@@ -202,7 +260,10 @@ internal sealed partial class Binder
             if (!Conversions.IsImplicit(subjectType, elementType))
             {
                 var (subjectName, elementName) = TypeNames.Of(subjectType, elementType);
-                _diagnostics.Report(DiagnosticDescriptors.Binder.SubjectNotInRangeType, condition.Span, subjectName, elementName);
+                ImmutableArray<DiagnosticNote> notes = subjectType is NullableTypeSymbol { UnderlyingType: var underlying } && (BoundsFit(underlying) || Conversions.IsImplicit(underlying, elementType))
+                    ? [new(subject.Syntax!.Span, $"'{subjectName}' may be null; handle 'null' in an earlier entry")]
+                    : [];
+                _diagnostics.Report(DiagnosticDescriptors.Binder.SubjectNotInRangeType, condition.Span, notes, subjectName, elementName);
                 return Reject();
             }
 
@@ -212,6 +273,9 @@ internal sealed partial class Binder
         return new BoundRangeTestExpression(condition,
             BindConversion(subject, type), BindConversion(lower, type), BindConversion(upper, type),
             range.IsInclusive, condition.IsNegated);
+
+        bool BoundsFit(TypeSymbol type)
+            => type.IsInteger && lower.Type.IsInteger && upper.Type.IsInteger && CanSettle(lower, type) && CanSettle(upper, type);
 
         BoundErrorExpression Reject()
         {
@@ -226,7 +290,21 @@ internal sealed partial class Binder
     /// What the conditions of a <c>when</c> bound so far test its subject for, so that a later one that can never match is
     /// found.
     /// </summary>
-    /// <param name="Bools">The <c>Bool</c> values that the subject is compared with.</param>
-    /// <param name="Types">The types of the <c>is</c> conditions.</param>
-    private sealed record WhenCoverage(HashSet<bool> Bools, List<TypeSymbol> Types);
+    private sealed class WhenCoverage
+    {
+        /// <summary>
+        /// Gets the <c>Bool</c> values that the subject is compared with.
+        /// </summary>
+        public HashSet<bool> Bools { get; } = [];
+
+        /// <summary>
+        /// Gets the types of the <c>is</c> conditions.
+        /// </summary>
+        public List<TypeSymbol> Types { get; } = [];
+
+        /// <summary>
+        /// Gets or sets the number of value conditions with an error, each of which may be meant to be any value.
+        /// </summary>
+        public int UnknownValues { get; set; }
+    }
 }

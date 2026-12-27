@@ -1,0 +1,136 @@
+// A 'when' on a value that may be null, and what its entries prove (rules 5.10.5, 5.10.6 and 7.12.1).
+import System.DayOfWeek
+
+interface Shape { func Area(): Int }
+struct Point(let X: Int, let Y: Int)
+class Square(let Side: Int) : Shape { override func Area(): Int = Side * Side }
+class Circle(let Radius: Int) : Shape { override func Area(): Int = 3 * Radius * Radius }
+
+func Process(value: Any?) {
+    when {
+        value == null -> Print("null")
+        value is String -> Print("String: ${value.ToUpper()}")
+        value is Int -> Print("Int: ${value + 1}")
+        else -> Print("Unknown")
+    }
+}
+
+func Find(n: Int?): Int? { Print("find"); return n }
+
+func Text(s: String?): String = when s {
+    null -> "null"
+    "a", "b" -> "letter"
+    else -> "other ${s.Length}"
+}
+
+// The subject is evaluated once, and is not null after the first entry, although it is no variable.
+func Number(n: Int?): String = when Find(n) {
+    null -> "none"
+    in 1...5 -> "small"
+    !in 0...100, 50 -> "special"
+    else -> "other"
+}
+
+func Byte(b: UInt8?): Int = when b { 200 -> 1; null -> 2; in 0...9, 255 -> 3; else -> 4 }
+func Wide(n: Int?): Int = when n { 5L -> 1; 3000000000L -> 2; null -> 3; in 0L...4L -> 4; else -> n }
+
+func Flag(b: Bool?): Int = when b { true -> 1; false -> 2; null -> 3 }
+func FlagReturns(b: Bool?): String {
+    when b {
+        null -> return "null"
+        false -> return "false"
+        true -> return "true"
+    }
+}
+func FlagAssigns(b: Bool?): Int {
+    let n: Int
+    when b { true, false -> n = b!! ? 1 : 0; null -> n = -1 }
+    return n
+}
+
+func Day(day: DayOfWeek?): String = when day { .Monday -> "Monday"; null -> "no day"; else -> "day ${day.ToString()}" }
+func Place(p: Point?): String = when p { Point(1, 2) -> "found"; null -> "nowhere"; else -> "x ${p.X}" }
+
+func Kind(shape: Shape?): Int {
+    when shape {
+        is Square -> return shape.Side
+        null -> return -1
+        !is Circle -> return 0
+    }
+    return shape.Radius * 100
+}
+
+func Any(value: Any?): String {
+    return when value {
+        "text", 7 -> "value"
+        is Int? -> value == null ? "null" : "Int ${value + 1}"
+        !is Shape, is Circle -> "no square"
+        else -> "area ${value.Area()}"
+    }
+}
+
+func Tests(value: Any?): String {
+    var text = ""
+    when value { is Int? -> text += "1"; else -> text += "-" }
+    when value { !is Int? -> text += "2"; else -> text += "-" }
+    when value { "x", is Int? -> text += "3"; else -> text += "-" }
+    when value { "x", !is Int? -> text += "4"; else -> text += "-" }
+    when value { is Int -> text += "5"; else -> text += "-" }
+    when value { !is Int -> text += "6"; else -> text += "-" }
+    return text
+}
+
+// An entry that leaves, or paths that all prove it, narrow what comes after.
+func After(s: String?, c: Bool): Int {
+    when s { null -> return -1 }
+    when { c && s.Length > 2 -> return s.Length; else -> { } }
+    return s.Length * 10
+}
+
+func NoSubject(s: String?, n: Int?): Int {
+    return when {
+        s == null && n == null -> 0
+        s == null || n == null -> 1
+        else -> s.Length + n
+    }
+}
+
+// The entries after 'null' know what was assigned where the subject is not null.
+func Parsed(s: String?): Int {
+    let n: Int
+    return when s == null ? null : Int.TryParse(s, &n) { null -> -1; true -> n; false -> n - 2 }
+}
+
+// The conditions of the last entry run too, although one of them has to fit.
+func Say(b: Bool): Bool { Print("say"); return b }
+func Last(b: Bool?): Int = when b { null -> 0; true -> 1; Say(true), false -> 2 }
+
+class Holder(let Name: String?) {
+    func Length(): Int = when Name { null -> 0; "" -> -1; else -> Name.Length }
+    func Describe(other: Holder?): String {
+        when other { null -> return "none"; else -> Print("other") }
+        when other.Name { null -> return "no name"; else -> return "${other.Name.Length}" }
+    }
+}
+
+func Main() {
+    Process(null); Process("hi"); Process(5); Process(2.5)
+    Print("${Text(null)} ${Text("b")} ${Text("word")}")
+    Print(Number(null)); Print(Number(3)); Print(Number(50)); Print(Number(-1)); Print(Number(60))
+    Print("${Byte(200)} ${Byte(null)} ${Byte(7)} ${Byte(255)} ${Byte(100)}")
+    Print("${Wide(5)} ${Wide(null)} ${Wide(0)} ${Wide(77)}")
+    Print("${Flag(true)} ${Flag(false)} ${Flag(null)}")
+    Print("${FlagReturns(true)} ${FlagReturns(false)} ${FlagReturns(null)}")
+    Print("${FlagAssigns(true)} ${FlagAssigns(false)} ${FlagAssigns(null)}")
+    Print("${Day(.Monday)} ${Day(null)} ${Day(.Friday)}")
+    Print("${Place(Point(1, 2))} ${Place(null)} ${Place(Point(3, 4))}")
+    Print("${Kind(Square(4))} ${Kind(null)} ${Kind(Circle(2))}")
+    Print("${Any("text")} ${Any(7)} ${Any(null)} ${Any(1)} ${Any(2.5)} ${Any(Circle(1))} ${Any(Square(3))}")
+    Print("${Tests(null)} ${Tests(1)} ${Tests("x")} ${Tests("y")}")
+    Print("${After(null, true)} ${After("abc", true)} ${After("ab", true)}")
+    Print("${NoSubject(null, null)} ${NoSubject("a", null)} ${NoSubject("ab", 3)}")
+    Print("${Parsed(null)} ${Parsed("12")} ${Parsed("b")}")
+    Print("${Last(null)} ${Last(true)}"); Print(Last(false))
+    Print("${Holder(null).Length()} ${Holder("").Length()} ${Holder("abc").Length()}")
+    Print(Holder(null).Describe(Holder("abcd"))); Print(Holder(null).Describe(Holder(null))); Print(Holder(null).Describe(null))
+}

@@ -38,15 +38,11 @@ internal sealed partial class Binder
         var operatorSpan = TextSpan.FromBounds((bang ?? isKeyword).Span.Start, isKeyword.Span.End);
         var hasValue = CheckHasOwnType(value);
         var type = BindTestedType(typeSyntax, isNegated ? "!is" : "is", context.Scope);
-        if (!hasValue || value.Type == TypeSymbol.Error
-            || syntax is WhenCondition && type != TypeSymbol.Error && ReportNullInWhen(value, type, typeSyntax, operatorSpan))
-        {
+        if (!hasValue || value.Type == TypeSymbol.Error)
             return new BoundErrorExpression(syntax);
-        }
 
         var canSucceed = type != TypeSymbol.Error && CheckMayBe(value.Type, type, operatorSpan);
-        if (syntax is IsExpression expression)
-            RecordTypeTest(expression, value, canSucceed ? type : TypeSymbol.Error, context);
+        RecordTypeTest(syntax, value, isNegated, typeSyntax, canSucceed ? type : TypeSymbol.Error, context);
         if (!canSucceed)
             return new BoundErrorExpression(syntax);
 
@@ -54,7 +50,7 @@ internal sealed partial class Binder
         var isAlwaysSame = _core.IsSubtype(value.Type.NonNullable, type.NonNullable)
             && (type is NullableTypeSymbol || value.Type is not NullableTypeSymbol && !IsPlatformValue(value));
 
-        if (!isNegated && coveredTypes?.Exists(covered => _core.IsSubtype(type, covered)) is true)
+        if (!isNegated && coveredTypes?.Exists(IsCovered) is true)
             _diagnostics.Report(DiagnosticDescriptors.Binder.DuplicateWhenValue, syntax.Span, $"is {type.Name}");
         else if (isAlwaysSame)
             _diagnostics.Report(DiagnosticDescriptors.Binder.TypeTestAlwaysSame, operatorSpan, isNegated ? "false" : "true");
@@ -65,6 +61,11 @@ internal sealed partial class Binder
         // it says, or gave it to a Silk variable that is not checked yet (rule 7.17), and null is of no type (rule 3.15.1).
         BoundExpression test = new BoundTypeTestExpression(syntax, ToObject(value), type);
         return isNegated && OperatorTable.ApplyUnary(syntax, UnaryOperatorKind.Not, test) is { } negated ? negated : test;
+
+        // Null is of a nullable type, unless an earlier condition has ruled it out.
+        bool IsCovered(TypeSymbol covered)
+            => _core.IsSubtype(type.NonNullable, covered.NonNullable)
+                && (type is not NullableTypeSymbol || covered is NullableTypeSymbol || value.Type is not NullableTypeSymbol);
     }
 
     /// <summary>
@@ -124,21 +125,6 @@ internal sealed partial class Binder
         // The result is a copy, and no literal, which would adapt to its context and be a constant as a default value. The value
         // of a block is that already.
         return result as BoundBlockExpression ?? new BoundBlockExpression(syntax, [], result);
-    }
-
-    /// <summary>
-    /// Reports a condition of a <c>when</c> that tests a value that may be null, or tests for a nullable type, as not yet supported.
-    /// </summary>
-    private bool ReportNullInWhen(BoundExpression subject, TypeSymbol type, TypeSyntax typeSyntax, TextSpan operatorSpan)
-    {
-        if (type is NullableTypeSymbol)
-            ReportUnsupported(WithoutParentheses(typeSyntax).Span, "A nullable type");
-        else if (subject.Type is NullableTypeSymbol)
-            ReportUnsupported(operatorSpan, "A 'when' condition with a value that may be null");
-        else
-            return false;
-
-        return true;
     }
 
     /// <summary>

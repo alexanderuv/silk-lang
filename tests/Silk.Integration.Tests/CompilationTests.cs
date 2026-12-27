@@ -388,6 +388,50 @@ public sealed class CompilationTests
 
             """
         },
+        // The entries of a 'when' take null, cover a 'Bool?', and prove a type for the entries after them.
+        {
+            "when-null.silk",
+            """
+            null
+            String: HI
+            Int: 6
+            Unknown
+            null letter other 4
+            find
+            none
+            find
+            small
+            find
+            special
+            find
+            special
+            find
+            other
+            1 2 3 3 4
+            1 3 4 77
+            1 2 3
+            true false null
+            1 0 -1
+            Monday no day day Friday
+            found nowhere x 3
+            4 -1 200
+            value value null Int 2 no square no square area 9
+            1-3--6 1-3-5- -234-6 -2-4-6
+            -1 3 20
+            0 1 5
+            -1 12 -2
+            0 1
+            say
+            2
+            0 -1 3
+            other
+            4
+            other
+            no name
+            none
+
+            """
+        },
         // After a test whose other outcome leaves, the variable has the proved type in the rest of the block.
         {
             "smart-casts-after-exit.silk",
@@ -2769,6 +2813,25 @@ public sealed class CompilationTests
                 $"{Binder.UnknownMember.Id} 32:58: The type 'Shape' has no member named 'Tag'",
                 $"{Binder.TypeMismatch.Id} 35:33: Cannot convert type 'String' to 'Int'",
                 $"{Binder.UnknownMember.Id} 36:25: The type 'Dog' has no member named 'Bark'",
+            ]
+        },
+        {
+            "errors/when-null.silk",
+            [
+                $"{Binder.MissingReturnValue.Id} 2:6: Function 'Covers' must return a value of type 'Int'",
+                $"{Binder.WhenExpressionMissingElse.Id} 3:17: 'when' must have an 'else' branch when its value is used, unless its entries cover every value",
+                $"{Binder.SubjectNotInRangeType.Id} 8:14: A subject of type 'Int?' cannot be tested against a range of 'Int'",
+                $"{Binder.DuplicateWhenValue.Id} 9:27: 'null' is already covered by an earlier 'when' entry",
+                $"{Binder.UndefinedBinaryOperator.Id} 9:45: Operator '==' cannot be applied to operands of type 'String' and 'Int'",
+                $"{Binder.TypeTestNeverSucceeds.Id} 10:14: A value of type 'Int' can never be a 'String'",
+                $"{Binder.UndefinedType.Id} 10:35: The type 'Missing' could not be found",
+                $"{Binder.UndefinedBinaryOperator.Id} 10:63: Operator '+' cannot be applied to operands of type 'Int?' and 'Int'",
+                $"{Binder.UnknownMember.Id} 14:43: The type 'Any' has no member named 'Length'",
+                $"{Binder.MemberOfNullable.Id} 14:62: Cannot use 'ToString' on a value of type 'Any?' because it may be null; use '?.', '!!' or check for null first",
+                $"{Binder.MemberOfNullable.Id} 15:23: Cannot use 'Length' on a value of type 'String?' because it may be null; use '?.', '!!' or check for null first",
+                $"{Binder.MemberOfNullable.Id} 15:41: Cannot use 'Length' on a value of type 'String?' because it may be null; use '?.', '!!' or check for null first",
+                $"{Binder.MemberOfNullable.Id} 16:13: Cannot use 'Length' on a value of type 'String?' because it may be null; use '?.', '!!' or check for null first",
+                $"{Binder.MemberOfNullable.Id} 18:60: Cannot use 'Length' on a value of type 'String?' because it may be null; use '?.', '!!' or check for null first",
             ]
         },
         {

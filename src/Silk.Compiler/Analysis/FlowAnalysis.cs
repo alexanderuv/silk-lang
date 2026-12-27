@@ -268,8 +268,9 @@ internal sealed class FlowAnalysis : LoweredTreeVisitor
         {
             mayReport = ReportIfUnreachable(statement.Syntax, previous, mayReport);
 
-            // A local that the lowerer stores an operand in has the syntax of the construct that the block stands for.
-            if (statement is BoundVariableDeclaration { Initializer: { } operand } stored && stored.Syntax == block?.Syntax && MayBeNull(operand))
+            // A local that the lowerer stores an operand in has the syntax of the construct that the block stands for. The
+            // block of a 'when' only stores its subject.
+            if (statement is BoundVariableDeclaration { Initializer: { } operand } stored && (stored.Syntax == block?.Syntax || block?.Syntax is WhenExpression) && MayBeNull(operand))
                 Store(stored.Variable, operand);
             else
                 Visit(statement);

@@ -1240,9 +1240,9 @@ internal sealed partial class Binder
         {
             RecordComparison(syntax, left, right, context);
             if (left.Type == TypeSymbol.Null)
-                right = ComparedWithNull(syntax, right);
+                right = ComparedWithNull(kind, syntax.Span, right);
             else if (right.Type == TypeSymbol.Null)
-                left = ComparedWithNull(syntax, left);
+                left = ComparedWithNull(kind, syntax.Span, left);
         }
 
         return BindBinaryOperator(syntax, kind, syntax.Operator.Span, BinaryOperatorTable.ByKind[kind].Spelling, left, right);
@@ -1264,7 +1264,7 @@ internal sealed partial class Binder
         // Error operands were already reported; Unit operands are reported here.
         if (left.Type == TypeSymbol.Error || right.Type == TypeSymbol.Error)
             return new BoundErrorExpression(syntax);
-        if (!CheckHasValue(left) | !CheckHasValue(right) || !CheckNullableOperands(syntax, kind, operatorSpan, left, right))
+        if (!CheckHasValue(left) | !CheckHasValue(right) || !CheckNullableOperands(kind, operatorSpan, left, right))
             return new BoundErrorExpression(syntax);
 
         var (binary, whyNoCommonType) = IsEquality(kind)
