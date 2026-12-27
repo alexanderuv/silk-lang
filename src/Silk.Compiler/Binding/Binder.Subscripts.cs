@@ -88,10 +88,18 @@ internal sealed partial class Binder
     private void NoteUnusedTestOfIndexed(int count, BoundExpression receiver, IndexExpression syntax, BindingContext context)
     {
         var isAssigned = _use is { IsAssignment: true, Syntax: var target } && WithoutParentheses(target) == syntax;
-        NoteUnusedTest(count, receiver, value => value.Type is ArrayTypeSymbol
-            || value.Type is not NullableTypeSymbol && AsEachType(value).Any(typed => IndexersOf(typed, context.Scope).Candidates.Levels
-                .Any(level => level.Any(indexer => !isAssigned || indexer is MetadataIndexer { Property.HasSetter: true }))));
+        NoteUnusedTest(count, receiver, value => HasIndexer(CopyOf(value, syntax.Target), syntax, isAssigned, context));
     }
+
+    /// <summary>
+    /// Gets whether <paramref name="value"/> is an array or has an indexer for <paramref name="syntax"/>, whatever the arguments, one that
+    /// can be assigned if it <paramref name="isAssigned"/>. If not, that may be reported.
+    /// </summary>
+    private bool HasIndexer(BoundExpression value, IndexExpression syntax, bool isAssigned, BindingContext context)
+        => value.Type is ArrayTypeSymbol
+            || value.Type is not NullableTypeSymbol && value.Type != TypeSymbol.Error
+                && AsEachType(value).Any(typed => IndexersOf(typed, context.Scope).Candidates.Levels.Any(level => level.Any(indexer => !isAssigned
+                    || indexer is MetadataIndexer { Property: var property } && CheckCanAssign(syntax.OpenBracket.Span, syntax, property, typed, isRead: false, context))));
 
     private AssignmentTarget? ResolveSubscriptOfCore(BoundExpression receiver, IndexExpression syntax, BindingContext context)
     {

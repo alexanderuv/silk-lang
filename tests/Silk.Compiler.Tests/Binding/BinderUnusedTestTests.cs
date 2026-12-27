@@ -21,6 +21,8 @@ public sealed class BinderUnusedTestTests
         class Wine : Aging, Aged { override var Years: Int = 1 }; func Store(w: Aging) { }; func Store(w: Aged) { }
         func Over(s: String) { }; func Over(n: Int) { }
         func Both(c: System.ICloneable, a: Animal) { }; func Pick(a: Animal, n: Int) { }; func Pick(c: System.ICloneable) { }
+        func Td(a: Animal, b: String) { }; func Td(a: String, b: Int) { }
+        struct Bits(var C: System.Collections.Specialized.BitVector32) { }; class Bitty(var C: System.Collections.Specialized.BitVector32, let T: String) { }
         func Two(a: String, b: String) { }; func Two(a: Int, b: Int) { }
         func F(h: Holder, c: Bool, i: Int, list: System.Collections.ArrayList, error: System.Exception): Int {
         var x: String? = ""; var y: String? = ""; var n: Int? = 1; var a: Any? = 1; var b: Bool? = true; var o: Any = 1; var z: System.ICloneable? = null; var sum = 1
@@ -97,6 +99,9 @@ public sealed class BinderUnusedTestTests
     [InlineData("if a is System.Collections.ArrayList? { a?[0]; a?[0] = 1 }", "42 <- 4 " + AIsVar, "49 <- 4 " + AIsVar)]
     [InlineData("if a is System.Collections.ArrayList { a?[0]; a?[0] = 1 }", "41 <- 4 " + AIsVar, "48 <- 4 " + AIsVar)]
     [InlineData("if a is Dog? { a!!.Age; One(a!!); (a!!).Bark(1); a!!.Wrong }", "20 <- 4 " + AIsVar, "29", "41 <- 4 " + AIsVar, "54")]
+    [InlineData("if a is Dog? && y != null { Td(a!!, y) }", "29 <- 4 " + AIsVar + " <- 17 y: 'y' is declared with 'var'")]
+    [InlineData("if a is String? && y != null { Two(a!!, y) }", "32 <- 4 " + AIsVar + " <- 20 y: 'y' is declared with 'var'")]
+    [InlineData("if a is Bitty { a.C[1] = true }", "19 <- 4 " + AIsVar)]
     [InlineData("if o is System.Collections.ArrayList { o[0] }", "41 <- 4 o: 'o' is declared with 'var'")]
     [InlineData("if a is Dog { a?.Bark(1); a?.Age; a.Age = 1; a?.Age = 2 }",
         "18 <- 4 " + AIsVar, "30 <- 4 " + AIsVar, "37 <- 4 " + AIsVar, "49 <- 4 " + AIsVar)]
@@ -179,7 +184,9 @@ public sealed class BinderUnusedTestTests
     [InlineData("if a != null { a.Length }", "18")]
     [InlineData("if a is Aging && a is Aged { a.Years = 1; a.Years }", "32", "45 <- 18 " + AIsVar)]
     [InlineData("if a is String { a[0] = 1; a?[0] = 1 }", "18", "29")]
-    [InlineData("if a is Int? { a.ToString() }", "18")]
+    [InlineData("if a is System.Collections.Specialized.BitVector32 { a[1] = true; a?[1] = true }", "54", "68")]
+    [InlineData("if a is Bits { a.C[1] = true }; if a is Bitty { a.T[0] = 1 }", "18", "51")]
+    [InlineData("if a is Int? { a.ToString(); a[0] }", "18", "30")]
     [InlineData("if a !is Point? { } else { a.X; a.X = 1; a.Stay(); a.Wrong }", "30", "35", "44", "54")]
     [InlineData("when a { !is Int? -> { }; in 1...3 -> { }; else -> { } }", "27")]
     [InlineData("if a is Dog { a.Bark(c) }", "17 <- 4 " + AIsVar)]

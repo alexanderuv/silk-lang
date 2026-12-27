@@ -366,12 +366,7 @@ internal sealed partial class Binder
         _diagnostics.AddNoteToErrorAfter(count, new(test.Syntax.Span,
             $"'{TextOf(test.Value)}' is not smart-cast because {test.Reason}; copy it into a 'let' local and check the copy"));
 
-        // What a safe call uses is not null.
-        BoundExpression AsProvedBy(params IEnumerable<UnusedTest> tests)
-        {
-            var (read, types) = (WithoutSmartCast(used), TypesInOrder(unused.Declared, unused.TypesAfter(tests)));
-            return AsOneOf(read.Type is NullableTypeSymbol ? types : [.. types.Select(static type => type.NonNullable)], used.Syntax!, read);
-        }
+        BoundExpression AsProvedBy(params IEnumerable<UnusedTest> tests) => AsIfProved(used, unused.Declared, unused.TypesAfter(tests));
 
         bool FitsQuietly(BoundExpression value)
         {
@@ -422,7 +417,27 @@ internal sealed partial class Binder
     /// Returns <paramref name="value"/> as one with the types that the tests of it would have proved, or as it is if there are none.
     /// </summary>
     private BoundExpression AsIfSmartCast(BoundExpression value)
-        => FindUnusedTests(value) is { } unused ? AsOneOf(TypesInOrder(unused.Declared, unused.Types), value.Syntax!, WithoutSmartCast(value)) : value;
+        => FindUnusedTests(value) is { } unused ? AsIfProved(value, unused.Declared, unused.Types) : value;
+
+    /// <summary>
+    /// Returns <paramref name="value"/>, declared with <paramref name="declared"/>, as one for which <paramref name="types"/> are proved.
+    /// </summary>
+    private BoundExpression AsIfProved(BoundExpression value, TypeSymbol declared, ImmutableArray<ProvedType> types)
+    {
+        // What a safe call uses, or an '!!' gives, is not null.
+        var (read, all) = (WithoutSmartCast(value), TypesInOrder(declared, types));
+        return AsOneOf(read.Type is NullableTypeSymbol ? all : [.. all.Select(static type => type.NonNullable)], value.Syntax!, read);
+    }
+
+    /// <summary>
+    /// Returns a <c>let</c> copy of <paramref name="original"/>, which <paramref name="syntax"/> is bound to, with all of its types, or
+    /// only the first one if it may be null, since it has no members then.
+    /// </summary>
+    private static BoundExpression CopyOf(BoundExpression original, Expression syntax)
+    {
+        var copy = new BoundVariableExpression(syntax, new VariableSymbol("copy", original.Type));
+        return original.Type is NullableTypeSymbol ? copy : WithTypesOf(original, copy);
+    }
 
     /// <summary>
     /// Gets whether <paramref name="syntax"/> would find its member in a <c>let</c> copy of <paramref name="original"/>, and if it is
@@ -431,16 +446,16 @@ internal sealed partial class Binder
     /// </summary>
     private bool CanUseMemberOfCopy(MemberAccessExpression syntax, BoundExpression original, (Expression Syntax, bool IsAssignment)? use, BindingContext context)
     {
-        if (original.Type is NullableTypeSymbol)
-            return false;
-
+        // An assignment to an element changes a struct too.
+        var assignedElement = use is { IsAssignment: true, Syntax: var assigned } ? WithoutParentheses(assigned) as IndexExpression : null;
+        var target = assignedElement is null ? use?.Syntax : WithoutParentheses(assignedElement.Target);
         Stack<MemberAccessExpression> members = [];
-        for (var part = use?.Syntax; part is MemberAccessExpression member && part != syntax; part = WithoutParentheses(member.Target))
+        for (var part = target; part is MemberAccessExpression member && part != syntax; part = WithoutParentheses(member.Target))
             members.Push(member);
-        if (use is null || (members.TryPeek(out var next) ? WithoutParentheses(next.Target) : use.Value.Syntax) != syntax)
-            (members, use) = ([], null);
+        if ((members.TryPeek(out var next) ? WithoutParentheses(next.Target) : target) != syntax)
+            (members, use, target) = ([], null, null);
 
-        var value = WithTypesOf(original, new BoundVariableExpression(syntax.Target, new VariableSymbol("copy", original.Type)));
+        var value = CopyOf(original, syntax.Target);
         members.Push(syntax);
         foreach (var member in members)
         {
@@ -464,10 +479,12 @@ internal sealed partial class Binder
 
             if (ResolveMemberOfType(member, NamedTypeOf(value.Type), value, context) is not { } meaning)
                 return member != syntax;
-            if (member == use?.Syntax)
+            if (member == target && assignedElement is null)
                 return BindMemberTarget(member, meaning, isRead: false, context) is not null;
 
             value = ReadMemberAfterDot(member, meaning, context);
+            if (member == target && HasIndexer(value, assignedElement!, isAssigned: false, context))
+                return HasIndexer(value, assignedElement!, isAssigned: true, context);
         }
 
         return value.Type != TypeSymbol.Error;
