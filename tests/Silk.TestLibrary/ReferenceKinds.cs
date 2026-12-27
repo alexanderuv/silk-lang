@@ -197,6 +197,34 @@ public class OutOverGappedProbe<T> : GappedOverOutProbe<T>
 /// <summary>Has both methods for texts.</summary>
 public class TextOutOverGappedProbe : OutOverGappedProbe<string>;
 
+/// <summary>Creates a value.</summary>
+public interface IOutMaker
+{
+    /// <summary>Creates a value and sets <paramref name="x"/>.</summary>
+    object Make(out string x);
+}
+
+/// <summary>Has methods that .NET does not tell apart if <typeparamref name="T"/> is <c>string</c>.</summary>
+public class RefOrOutMaker<T>
+{
+    /// <summary>Creates a value and changes <paramref name="x"/>.</summary>
+    public virtual object Make(ref T x) => "RefOrOutMaker.ref";
+
+    /// <inheritdoc cref="IOutMaker.Make"/>
+    public virtual object Make(out string x) => x = "RefOrOutMaker.out";
+}
+
+/// <summary>Overrides the method that .NET runs with one that has a more derived type and sets the text to null.</summary>
+public class GappedMaker : RefOrOutMaker<string>
+{
+    /// <summary>Sets <paramref name="x"/> to null.</summary>
+    public override string Make(out string? x)
+    {
+        x = null;
+        return "GappedMaker";
+    }
+}
+
 /// <summary>Has methods of which .NET runs one that may set the text to null.</summary>
 public class RefOrGappedOutProbe<T>
 {

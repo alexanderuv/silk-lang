@@ -43,6 +43,16 @@ public sealed class ReferenceKindTests
             $"SILK2226 1:{"class C : ".Length + supertypes.IndexOf(' ') + 2}: 'C' cannot implement '{declaring}.Probe' because Silk cannot declare '{keyword}' parameters yet");
 
     /// <summary>
+    /// An override that returns a more derived type decides about null for the method that it overrides, and for no other.
+    /// </summary>
+    [Fact]
+    public void OverrideWithAMoreDerivedType_IsThatOfTheMethodWithTheSameKindOfReference()
+        => AssertDiagnostics(
+            WithLibrary,
+            "class C : GappedMaker(), IOutMaker\nfunc Main() { }",
+            "SILK2226 1:26: 'C' cannot implement 'IOutMaker.Make' because Silk cannot declare 'out' parameters yet");
+
+    /// <summary>
     /// Only the class that lists the interface is reported, also where a class or an interface of the program is in between.
     /// </summary>
     [Theory]

@@ -1339,9 +1339,16 @@ internal sealed class MetadataTypeSymbol : NamedTypeSymbol
             if (!current.IsOverride)
                 yield break;
 
-            if (declaring.Methods.Concat(declaring.ProtectedMethods).Concat(declaring.InaccessibleMethods).FirstOrDefault(other => other.IsVirtual && other.IsSpecialName == method.IsSpecialName && HaveSameParameters(other, method) && !IsBeside(other)) is { } overridden)
+            if (declaring.Methods.Concat(declaring.ProtectedMethods).Concat(declaring.InaccessibleMethods).FirstOrDefault(other => other.IsVirtual && other.IsSpecialName == method.IsSpecialName && HasParametersOfCurrent(other) && !IsBeside(other)) is { } overridden)
                 yield return current = overridden;
         }
+
+        // The class that declares the override says which one it is. Its type arguments can make others alike here.
+        bool HasParametersOfCurrent(MetadataMethod other)
+            => other.Name == current.Name
+                && other.Arity == current.Arity
+                && other.HasReferenceKindsOf(current)
+                && other.IdentifyParameters(current.DeclaringType.LookupLevels.TypeArgumentsOf(other.DeclaringType)).SequenceEqual(current.IdentifyParameters([]));
 
         // A public member can override one of a base class, but not the abstract one that a class between has for an interface.
         bool IsBeside(MetadataMethod other)
