@@ -185,9 +185,9 @@ internal sealed class FlowAnalysis : LoweredTreeVisitor
 
     /// <summary>
     /// Analyzes a lowered <paramref name="body"/>, reporting into <paramref name="diagnostics"/> and
-    /// recording what it uses in <paramref name="code"/>, and returns whether its end is reachable: the end of the block, or the
-    /// <see cref="BoundUnreachableStatement"/> that the lowerer ends a function that
-    /// returns a value with. The <c>return</c> that the lowerer ends a <c>Unit</c>
+    /// recording what it uses in <paramref name="code"/>, and returns whether its end is reachable:
+    /// the end of the block, or the <see cref="BoundUnreachableStatement"/> that the lowerer ends a
+    /// function that returns a value with. The <c>return</c> that the lowerer ends a <c>Unit</c>
     /// function with makes the end of its body unreachable.
     /// </summary>
     private static bool Analyze(BoundBlockStatement body, DiagnosticBag diagnostics, EarlyReads.Code? code)
@@ -226,7 +226,7 @@ internal sealed class FlowAnalysis : LoweredTreeVisitor
 
             analysis._state = start.Clone();
             analysis._code = earlyReads?.CodeOf(constructor.Symbol);
-            analysis._code?.InitializersOf = type.Symbol;
+            analysis._code?.Runs.Add(earlyReads!.CodeOf(type.Symbol));
             analysis.VisitOptional(constructor.Call);
             baseCalls.Add(constructor, analysis._state);
         }
@@ -607,8 +607,8 @@ internal sealed class FlowAnalysis : LoweredTreeVisitor
         foreach (var (local, _) in references?.Where(static reference => !reference.IsRead) ?? [])
             Assign(local.Variable, local.Syntax.Span);
 
-        if (_reporting && _state.IsReachable)
-            _code?.Add(node);
+        if (_reporting)
+            _code?.Add(node, _state.IsReachable);
 
         if (node.IsDelegation)
             AssignEveryProperty();
@@ -1035,6 +1035,8 @@ internal sealed class FlowAnalysis : LoweredTreeVisitor
     /// <inheritdoc/>
     protected internal override void VisitBinaryExpression(BoundBinaryExpression binary)
     {
+        RecordEquality(binary);
+
         // The right operand of && and || only runs on some paths.
         if (binary.Operator.Kind is BoundBinaryOperatorKind.LogicalAnd or BoundBinaryOperatorKind.LogicalOr)
         {
@@ -1045,6 +1047,13 @@ internal sealed class FlowAnalysis : LoweredTreeVisitor
 
         Visit(binary.Left);
         Visit(binary.Right);
+    }
+
+    // An 'Equals' of the program may run.
+    private void RecordEquality(BoundBinaryExpression binary)
+    {
+        if (binary.Operator.Kind is BoundBinaryOperatorKind.ObjectEqual or BoundBinaryOperatorKind.ObjectNotEqual)
+            _code?.MayRunOverridesOfDotNet = true;
     }
 
     /// <inheritdoc/>
@@ -1132,6 +1141,7 @@ internal sealed class FlowAnalysis : LoweredTreeVisitor
     /// </summary>
     private (State WhenTrue, State WhenFalse) VisitEqualityWithPresent(BoundBinaryExpression equality)
     {
+        RecordEquality(equality);
         if (ExcludesNull(equality.Left))
         {
             Visit(equality.Left);

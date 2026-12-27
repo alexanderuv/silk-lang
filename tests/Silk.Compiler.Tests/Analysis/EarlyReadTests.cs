@@ -171,11 +171,59 @@ public sealed class EarlyReadTests
     [InlineData("let Late: Int = Make().G()\nabstract class B { abstract func G(): Int }\nclass C : B() { override func G(): Int = First }\nfunc Make(): B = C()")]
     [InlineData("let Late: Int = (C() as I).G()\ninterface I { func G(): Int }\nclass C : I { override func I.G(): Int = First }")]
     [InlineData("let Late: Int = (C() as I).P\ninterface I { let P: Int }\nclass C : I { override var I.P: Int get() = First }")]
+    [InlineData("var Middle: Int = 1\nget() = 2\nset(v) { field = v }\nlet Late: Int = Middle + 1")]
+    [InlineData("var Zero = 0\nlet Middle: Int = G()\nlet Late: Int = Zero + 1\nfunc G(): Int { Zero = 3; return 1 }")]
+    [InlineData("let Middle: Int = Shared + 1\nlet Late: Int = G()\nfunc G(): Int { Shared = 3; return 1 }")]
+    [InlineData("let Late: Int = C() == C() ? 1 : 2\nclass C { override func Equals(other: Any?): Bool = First == 7; override func GetHashCode(): Int = 1 }")]
+    [InlineData("let Late: Int = when C() { C() -> 1; else -> 2 }\nclass C { override func Equals(other: Any?): Bool = First == 7; override func GetHashCode(): Int = 1 }")]
+    [InlineData("let Late: Int = String.Format(\"{0}\", C()).Length\nclass C { override func ToString(): String = \"$First\" }")]
+    [InlineData("let Late: Int = String.Format(\"{0}\", S(1)).Length\nstruct S(let N: Int) { override func ToString(): String = \"$First\" }")]
+    [InlineData("let Late: Int = String.Format(\"{0}\", D()).Length\nopen class C { override func ToString(): String = \"c\" }\nclass D : C() { override func ToString(): String = \"$First\" }")]
     [InlineData("let Late: Int = \"${C()}\".Length\nclass C { override func ToString(): String = \"$First\" }")]
     public void PropertyThatCannotMoveUp_IsReportedWithoutAdvice(string declarations)
         => AssertWarnings(
-            $"let First: Int = F()\n{declarations}\nfunc F(): Int = Late\nfunc Main() {{ }}",
-            "1:18: 'F' reads 'Late' before it is initialized");
+            $"var Shared = 0\nlet First: Int = F()\n{declarations}\nfunc F(): Int = Late\nfunc Main() {{ }}",
+            "2:18: 'F' reads 'Late' before it is initialized");
+
+    [Fact]
+    public void PropertyThatIsOnlyNamed_WhereNothingRuns_LeavesTheAdviceOut()
+    {
+        var warnings = Warnings("""
+            let First: Int = F()
+            let Late: Int = if B() { while true { }; First } else { 3 }
+            func B(): Bool = false
+            func F(): Int = Late
+            func Main() { }
+            """);
+
+        Assert.Equal(["2:42: Unreachable code", "1:18: 'F' reads 'Late' before it is initialized"], warnings);
+    }
+
+    [Fact]
+    public void OverrideThatDotNetCannotCall_DoesNotLeaveTheAdviceOut()
+        => AssertWarnings(
+            """
+            let First: Int = F()
+            let Late: Int = String.Format("{0}", 1).Length
+            open class C { open func Show(): String = "$First" }
+            class D : C() { override func Show(): String = "$First" }
+            func F(): Int = Late
+            func Main() { }
+            """,
+            "1:18: 'F' reads 'Late' before it is initialized; declare 'Late' above 'First'");
+
+    [Fact]
+    public void TypeUsedByTheNameOfAnImport_IsReported()
+        => AssertWarnings(
+            """
+            namespace Shop
+            import Shop.C as D
+            let First: Int = D().N
+            let Late = 3
+            class C { let N: Int = Late }
+            func Main() { }
+            """,
+            "3:18: 'C' reads 'Late' before it is initialized; declare 'Late' above 'First'");
 
     [Fact]
     public void Advice_CountsOnlyWhatTheMoveWouldPass()
@@ -210,13 +258,32 @@ public sealed class EarlyReadTests
             Warnings("let First: Int = F()\nlet Late: Int = G(x)\nfunc F(): Int = Late\nfunc G(n: Int): Int = n\nfunc Main() { }"));
 
     [Fact]
-    public void ManyInitializersThatShareALongChain_AreFollowedOnce()
+    public void ManyInitializersThatShareALongChain_AreAllReported()
     {
         const int Count = 1_000;
-        var initializers = string.Join('\n', Enumerable.Range(0, Count).Select(static i => $"let P{i}: Int = F0()"));
-        var chain = string.Join('\n', Enumerable.Range(0, Count).Select(static i => $"func F{i}(): Int = F{i + 1}()"));
+        var early = Lines(static i => $"let P{i}: Int = F0()");
+        var late = Lines(static i => $"let Q{i}: Int = G0()");
+        var reads = Lines(static i => $"Print(Q{i})");
+        var chains = Lines(static i => $"func F{i}(): Int = F{i + 1}()\nfunc G{i}(): Int = G{i + 1}()");
 
-        Assert.Equal(Count, Warnings($"{initializers}\nlet Late = 1\n{chain}\nfunc F{Count}(): Int = Late\nfunc Main() {{ }}").Count);
+        // Each of the later properties is reported once at the first initializer, and one of them at each of the others.
+        Assert.Equal(
+            Count + Count,
+            Warnings($$"""
+                let First: Int = ReadAll()
+                {{early}}
+                {{late}}
+                {{chains}}
+                func F{{Count}}(): Int = Q0
+                func G{{Count}}(): Int = 1
+                func ReadAll(): Int {
+                {{reads}}
+                return 1
+                }
+                func Main() { }
+                """).Count);
+
+        static string Lines(Func<int, string> line) => string.Join('\n', Enumerable.Range(0, Count).Select(line));
     }
 
     /// <summary>
