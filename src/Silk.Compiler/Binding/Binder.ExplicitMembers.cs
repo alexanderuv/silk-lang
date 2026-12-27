@@ -869,7 +869,8 @@ internal sealed partial class Binder
     /// </summary>
     private bool Fits(ValueSymbol member, ValueSymbol implemented)
     {
-        var (type, expected) = TypesToFit(member, implemented);
+        // One with a setter has the same type, also as far as null is concerned (rule 4.9.1).
+        var (type, expected) = HasSetter(member) ? (TypeOf(member), TypeOf(implemented)) : TypesToFit(member, implemented);
         return (HasSetter(member) || !HasSetter(implemented))
             && (type == expected
                 || type == TypeSymbol.Error
