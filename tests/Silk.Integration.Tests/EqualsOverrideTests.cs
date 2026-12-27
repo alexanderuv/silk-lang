@@ -95,7 +95,10 @@ public sealed class EqualsOverrideTests
             override func GetHashCode(): Int = 1
         }
         class Ranked(n: Int) : Weighed(n), IComparable
-        class Last(n: Int) : Weighed(n), IComparable { override func CompareTo(other: Any?): Int = 9 }
+        class Last(n: Int) : Weighed(n), IComparable {
+            override func CompareTo(other: Any): Int = 9
+            override func Equals(left: Any, right: Any): Bool = left == right
+        }
         func Main() {
             Print("${Token(1, "a") == Token(2, "a")} ${Token(1, "a") == Token(1, "b")} ${Weighed(1) == Token(1, "b")}")
             Print((Token(1, "a") as IMatches).Equals(Token(2, "a")))
@@ -105,9 +108,9 @@ public sealed class EqualsOverrideTests
             Print("${Failure("a") == Failure("a")} ${Failure("a") == Failure("b")}")
             Print((Ranked(5) as IComparable).CompareTo(Ranked(3)))
             let last: Weighed = Last(1)
-            Print("${last.CompareTo(last)} ${(last as IComparable).CompareTo(last)}")
+            Print("${last.CompareTo(last)} ${(last as IComparable).CompareTo(last)} ${last.Equals(1, 1)}")
         }
-        """, "true false true\ntrue\nGold\nfalse\nEquals(Coin)\ntrue\ntrue false\n2\n9 9\n", WithLibrary);
+        """, "true false true\ntrue\nGold\nfalse\nEquals(Coin)\ntrue\ntrue false\n2\n9 9 true\n", WithLibrary);
 
     [Fact]
     public Task CompareTo_IsImplementedInEveryWay() => AssertRunsAsync("""
@@ -173,6 +176,22 @@ public sealed class EqualsOverrideTests
         "SILK2196 1:37: Cannot override 'Settled.Equals' because it is marked 'final'",
         "SILK2358 2:46: 'B' overrides 'Equals' but not 'GetHashCode'; equal values must have equal hash codes",
         "SILK2125 3:46: 'Equals(Any)' overrides nothing; 'Weighed' declares 'Equals(Any?)'");
+
+    /// <summary>
+    /// .NET cannot tell methods apart that differ only in what may be null, so an override is compared with the closest one, and
+    /// implementing the interface again cannot hide that (rule 4.9.1).
+    /// </summary>
+    [Theory]
+    [InlineData("class B(n: Int) : Weighed(n), IComparable { override func CompareTo(other: Any?): Int = 2 }", 1, 59, "Any?", "Weighed", "Any")]
+    [InlineData("open class A(n: Int) : Weighed(n) { override func CompareTo(other: Any): Int = 1 }\nclass B(n: Int) : A(n), IComparable { override func CompareTo(other: Any?): Int = 2 }", 2, 53, "Any?", "A", "Any")]
+    [InlineData("open class A : IComparable { final override func CompareTo(other: Any?): Int = 1 }\nclass B : A(), IComparable { override func CompareTo(other: Any): Int = 2 }", 2, 44, "Any", "IComparable", "Any?")]
+    [InlineData("open class A { open func CompareTo(other: Any): Int = 1 }\nclass B : A() { override func CompareTo(other: Any?): Int = 2 }", 2, 31, "Any?", "A", "Any")]
+    public void CompareTo_ThatDiffersFromAnInheritedOneInNull_IsReported(
+        string classes, int line, int column, string parameter, string declaring, string declared)
+        => AssertDiagnostics(
+            WithLibrary,
+            $"{classes}\nfunc Main() {{ }}",
+            $"SILK2125 {line}:{column}: 'CompareTo({parameter})' overrides nothing; '{declaring}' declares 'CompareTo({declared})'");
 
     /// <summary>
     /// Every <c>Equals</c> with one <c>Any</c> takes null. Where another overload of .NET may be meant, that has to wait for its annotations.

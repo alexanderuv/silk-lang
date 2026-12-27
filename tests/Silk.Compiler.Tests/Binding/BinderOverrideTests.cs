@@ -468,6 +468,18 @@ public sealed class BinderOverrideTests
     }
 
     /// <summary>
+    /// A class that must implement an abstract <c>GetHashCode</c> has one error, and an abstract class that leaves it to others
+    /// another one.
+    /// </summary>
+    [Theory]
+    [InlineData("class", "SILK2198 2:7: 'D' does not implement 'A.GetHashCode(): Int'")]
+    [InlineData("abstract class", "SILK2358 2:40: 'D' overrides 'Equals' but not 'GetHashCode'; equal values must have equal hash codes")]
+    public void AbstractHashCode_IsLeftOutOnce(string kind, string error)
+        => AssertErrors(
+            $"abstract class A {{ abstract override func Equals(o: Any?): Bool; abstract override func GetHashCode(): Int }}\n{kind} D : A() {{ override func Equals(o: Any?): Bool = true }}{Main}",
+            error);
+
+    /// <summary>
     /// A <c>GetHashCode</c> that has been reported is there, so it is not reported as left out (rules 4.4.6 and 4.9.6).
     /// </summary>
     [Theory]

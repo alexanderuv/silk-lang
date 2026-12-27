@@ -1165,8 +1165,9 @@ internal sealed partial class Binder
     /// </param>
     /// <param name="Defaults"><inheritdoc cref="Fit" path="/param[@name='Defaults']"/></param>
     /// <param name="NullForAnother">
-    /// The index of an argument <c>null</c>, or of a nullable reference type, that another .NET method may take too, or <see langword="null"/> if there is none.
-    /// What the annotations of .NET say about null is not read yet, so the call may mean that method.
+    /// The index of an argument <c>null</c>, or of a nullable reference type, that another .NET method may take too, or
+    /// <see langword="null"/> if there is none. What the annotations of .NET say about null is not read yet, so the call may
+    /// mean that method.
     /// </param>
     private readonly record struct OverloadResolution(
         FunctionSymbol? Function,

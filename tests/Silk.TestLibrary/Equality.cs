@@ -99,6 +99,9 @@ public class Weighed(int value) : IComparable
 
     /// <inheritdoc/>
     public virtual int CompareTo(object other) => value - other.GetHashCode();
+
+    /// <summary>Compares two objects, unlike the method that every object has.</summary>
+    public new virtual bool Equals(object left, object right) => false;
 }
 #nullable restore
 

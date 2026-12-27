@@ -518,6 +518,11 @@ internal sealed partial class Binder
         {
             _diagnostics.Report(DiagnosticDescriptors.Binder.CommonMemberDeclared, span, SignatureInItsType(method));
         }
+        else if (replaced is not null && !HaveSameSignature(replaced, method))
+        {
+            // 'Equals(Any)', which .NET takes for 'Equals(Any?)', so it is no overload.
+            ReportOverrideOfNothing(method, span);
+        }
         else if (!method.IsOverride)
         {
             if (HidesMethodOfAny(method))
@@ -528,10 +533,6 @@ internal sealed partial class Binder
                 return !ReportHidingMember(type, method, span);
             else
                 _diagnostics.Report(DiagnosticDescriptors.Binder.MissingOverride, span, method.Name, TypeSymbol.Any.Name);
-        }
-        else if (replaced is not null && !HaveSameSignature(replaced, method))
-        {
-            ReportOverrideOfNothing(method, span);
         }
         else if (replaced is not null)
         {

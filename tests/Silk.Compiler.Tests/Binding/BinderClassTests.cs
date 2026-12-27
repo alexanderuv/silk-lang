@@ -307,7 +307,7 @@ public sealed class BinderClassTests
     [Theory]
     [InlineData("func ToString(): String = \"\"", "SILK2122 2:6: 'ToString' must be marked 'override' because it overrides 'Any.ToString'")]
     [InlineData("func GetHashCode(): Int = 1", "SILK2122 2:6: 'GetHashCode' must be marked 'override' because it overrides 'Any.GetHashCode'")]
-    [InlineData("func Equals(other: Any): Bool = true", "SILK2122 2:6: 'Equals' must be marked 'override' because it overrides 'Any.Equals'")]
+    [InlineData("func Equals(other: Any): Bool = true", "SILK2125 2:6: 'Equals(Any)' overrides nothing; 'Any' declares 'Equals(Any?)'")]
     [InlineData("func GetType(): Int = 1", "SILK2129 2:6: 'GetType' would hide the inherited method 'Any.GetType'")]
     [InlineData("func Finalize() { }", "SILK2129 2:6: 'Finalize' would hide the inherited method 'Any.Finalize'")]
     [InlineData("func MemberwiseClone(): Any = self", "SILK2129 2:6: 'MemberwiseClone' would hide the inherited method 'Any.MemberwiseClone'")]
