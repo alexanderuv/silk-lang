@@ -14,7 +14,7 @@ public sealed class BinderSmartCastTests
         interface Shape { func Area(): Int }; interface Named { func Tag(): Int }
         open class Animal(let Id: Int); class Dog(id: Int) : Animal(id) { func Bark() { } }; class Cat(id: Int) : Animal(id)
         struct Tile(var Side: Int) : Shape { override func Area(): Int = Side; mutating func Grow() { Side += 1 } }
-        class Square(let Side: Int) : Shape { override func Area(): Int = Side }
+        class Square(let Side: Int) : Shape { override func Area(): Int = Side }; class Plate : Shape, Named { override func Area(): Int = 1; override func Named.Tag(): Int = 2 }
         struct Hidden(let Side: Int) : Named { override func Named.Tag(): Int = Side }
         func F(c: Bool, v: Any?, any: Any, s: String?, n: Int?, animal: Animal, tile: Tile?, shape: Shape?, solid: Shape, named: Named?) {
         """;
@@ -97,13 +97,26 @@ public sealed class BinderSmartCastTests
     public void SeveralTests_ProveWhatTheyShare(string condition, string type) => Assert.Equal(type, TypesAfter(condition, "v").WhenTrue);
 
     /// <summary>
-    /// The value has both types, which needs the members of both. Until then it keeps the first one, but is not null.
+    /// The inferred type is the one tested last of those that no other one derives from (rule 7.12.2).
     /// </summary>
     [Theory]
-    [InlineData("solid is Named", "solid")]
-    [InlineData("shape is Named", "shape")]
-    public void TestForAnUnrelatedType_ProvesOnlyThatThereIsAValue(string condition, string variable)
-        => Assert.Equal("Shape", TypesAfter(condition, variable).WhenTrue);
+    [InlineData("solid is Named", "solid", "Named")]
+    [InlineData("shape is Named", "shape", "Named")]
+    [InlineData("shape is Named?", "shape", "Named?")]
+    [InlineData("v is Named? && v is Shape?", "v", "Shape?")]
+    [InlineData("v is Named? && v is Shape", "v", "Shape")]
+    [InlineData("v is Shape && v is Named? && v != null", "v", "Named")]
+    [InlineData("v is Shape && v is Named && v is Shape", "v", "Shape")]
+    [InlineData("v is Shape && v is Named && v is Plate", "v", "Plate")]
+    [InlineData("v is Plate && v is Named && v is Shape", "v", "Plate")]
+    [InlineData("v is Shape && v is Named && v is Any", "v", "Named")]
+    [InlineData("(v is Shape && v is Named) || (v is Named && v is Shape)", "v", "Named")]
+    [InlineData("v is Shape && v is Named && (c || v is Shape)", "v", "Named")]
+    [InlineData("v is Shape && v is Named && (v is Shape || c)", "v", "Named")]
+    [InlineData("v is Shape && v is Named && (c ? v is Shape : (v is Shape && c))", "v", "Named")]
+    [InlineData("(v is Shape && v is Named) || v is Plate", "v", "Named")]
+    [InlineData("(v is Shape && v is Named) || v is Shape", "v", "Shape")]
+    public void SeveralTests_AddUp(string condition, string variable, string type) => Assert.Equal(type, TypesAfter(condition, variable).WhenTrue);
 
     [Theory]
     [InlineData("Print(s != null && s.Length > 5); Print(s == null || s.Length == 0)")]

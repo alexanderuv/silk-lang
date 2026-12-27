@@ -90,18 +90,22 @@ internal sealed partial class Binder
             return null;
 
         var (type, site, candidates) = IndexersOf(receiver);
-        if (candidates.Levels.IsEmpty && AsDeclared(receiver) is { } declaredValue && IndexersOf(declaredValue) is { Candidates: { Levels.IsEmpty: false } ofDeclared })
-            (receiver, candidates) = (declaredValue, ofDeclared);
-        if (!candidates.Levels.IsEmpty)
+
+        // A smart-cast value has the indexers of all of its types (rule 7.12.2).
+        var usable = AsEachType(receiver)
+            .Select(value => (Receiver: value, Candidates: WithOneForSeveralInterfaces(value == receiver ? candidates : IndexersOf(value).Candidates)))
+            .Where(static indexers => !indexers.Candidates.Levels.IsEmpty)
+            .ToList();
+        if (usable is [var first, .. var others])
         {
-            candidates = WithOneForSeveralInterfaces(candidates);
-            if (BindArguments(list, candidates, context) is not { Function: MetadataIndexer indexer, Arguments: var arguments })
+            if (BindArguments(list, first.Candidates with { OnOtherTypes = others }, context) is not { Function: MetadataIndexer indexer, Arguments: var arguments } chosen)
                 return null;
 
             // One that several interfaces declare takes null only if each of them does, as a property does.
-            var target = new IndexerTarget(indexer, receiver, [.. arguments]);
+            var target = new IndexerTarget(indexer, chosen.Receiver ?? first.Receiver, [.. arguments]);
             return target.Type is NullableTypeSymbol { IsValueType: false, UnderlyingType: var withoutNull }
-                && candidates.InterfaceMembers.Any(other => other is MetadataIndexer { Property: { HasSetter: true, AssignedType: not NullableTypeSymbol } } && AreOneMethod(other, indexer))
+                && usable.Find(indexers => indexers.Receiver == target.Receiver).Candidates.InterfaceMembers
+                    .Any(other => other is MetadataIndexer { Property: { HasSetter: true, AssignedType: not NullableTypeSymbol } } && AreOneMethod(other, indexer))
                     ? target with { Type = withoutNull }
                     : target;
         }

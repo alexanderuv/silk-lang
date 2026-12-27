@@ -15,13 +15,13 @@ internal sealed partial class Binder
 {
     /// <summary>
     /// Binds <paramref name="target"/>, the value before <paramref name="operator"/>, a <c>?.</c> or <c>?[</c>, or reports that
-    /// there is none. The member after a <c>?.</c> is <paramref name="memberName"/>.
+    /// there is none. The member after a <c>?.</c> is <paramref name="memberName"/>, a method if it <paramref name="isCall"/>.
     /// </summary>
     /// <returns>
     /// The value, or <see langword="null"/> after an error. If its type is not nullable, the member is used as after a <c>.</c>,
     /// because the value is <see cref="IsCertainlyNotNull">certainly there</see>.
     /// </returns>
-    private ValueMeaning? ResolveSafeTarget(Expression target, Token @operator, BindingContext context, string? memberName = null)
+    private ValueMeaning? ResolveSafeTarget(Expression target, Token @operator, BindingContext context, string? memberName = null, bool isCall = false)
     {
         var count = _diagnostics.Count;
         var value = BindExpression(target, context);
@@ -36,7 +36,7 @@ internal sealed partial class Binder
 
         CheckNullOperator(value.Type, SafeOperatorText(@operator), @operator.Span);
         if (memberName is not null)
-            value = WithMember(value, memberName, context.Scope);
+            value = WithMember(value, memberName, context.Scope, isCall);
         return new ValueMeaning(IsCertainlyNotNull(value) ? value : AsNullable(value));
     }
 
@@ -120,7 +120,7 @@ internal sealed partial class Binder
         _conditionals[target] = receiver;
         var present = PresentOf(receiver, target);
         var access = bindAccess(present);
-        return access is not null && present is BoundVariableExpression { Variable: { IsCopyOfNullable: true } variable } ? new SafeTarget(access, receiver, variable) : access;
+        return access is not null && FindCopy(present) is { } variable ? new SafeTarget(access, receiver, variable) : access;
     }
 
     /// <summary>
@@ -128,7 +128,13 @@ internal sealed partial class Binder
     /// <paramref name="target"/> is bound to, or the receiver itself if its type is not nullable (see <see cref="ResolveSafeTarget"/>).
     /// </summary>
     private static BoundExpression PresentOf(BoundExpression receiver, Expression target)
-        => receiver.Type is NullableTypeSymbol ? PresentValueOf(receiver, target) : receiver;
+        => receiver.Type is NullableTypeSymbol ? WithTypesOf(receiver, PresentValueOf(receiver, target)) : receiver;
+
+    /// <summary>
+    /// Finds the local that <paramref name="present"/>, a result of <see cref="PresentOf"/>, reads, or returns <see langword="null"/> if it is the receiver.
+    /// </summary>
+    private static VariableSymbol? FindCopy(BoundExpression present)
+        => WithoutSmartCast(present) is BoundVariableExpression { Variable: { IsCopyOfNullable: true } variable } ? variable : null;
 
     /// <summary>
     /// Creates what the member of a safe call is used on, or what a <c>??</c> gives if its left operand is not null: a local for
@@ -157,7 +163,7 @@ internal sealed partial class Binder
     /// </summary>
     private static BoundExpression MakeSafe(Expression syntax, BoundExpression receiver, BoundExpression present, BoundExpression access)
         => access.Type == TypeSymbol.Error ? access
-            : present is BoundVariableExpression { Variable: { IsCopyOfNullable: true } variable } ? new BoundSafeCallExpression(syntax, receiver, variable, access)
+            : FindCopy(present) is { } variable ? new BoundSafeCallExpression(syntax, receiver, variable, access)
             : access.Type.HasValue && access.Type is not NullableTypeSymbol ? new BoundConversionExpression(access, MadeNullable(access.Type), syntax)
             : access;
 }

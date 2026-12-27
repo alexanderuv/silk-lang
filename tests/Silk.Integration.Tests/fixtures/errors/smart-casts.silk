@@ -27,9 +27,9 @@ func Main() {
     // A struct in a 'let' does not change, and no test makes it a variable.
     if counter != null { counter.Up(); counter.N = 5 }
 
-    // Two tests prove only what both of them do, and an interface that the type does not have adds nothing yet.
+    // Two tests prove only what both of them do, and a copy has only the type that was tested last.
     if any is Dog || any is Cat { Print(any.Id) }
-    if shape is Named { Print(shape.Area()); Print(shape.Tag()) }
+    if shape is Named { let copy = shape; Print(shape.Area()); Print(copy.Area()) }
 
     // The errors are about the proved type.
     if s != null { let n: Int = s }

@@ -1,0 +1,112 @@
+using Silk.Compiler.Diagnostics;
+using static Silk.Compiler.Tests.Binding.BinderTestHelper;
+
+namespace Silk.Compiler.Tests.Binding;
+
+/// <summary>
+/// A smart-cast value has all the types that tests have proved for it, and the one it is declared with (rules 5.9.2 and 7.12.2).
+/// </summary>
+public sealed class BinderSmartCastTypesTests
+{
+    private const string Declarations = """
+        interface Named { let Name: String; func Tag(): Int; func Size(): Int }
+        interface Loud { let Name: Int; func Tag(): Int; func Size(n: Int): Int; let Shape: Int }
+        open class Shape { let Name: Bool = true; var Side: Int = 1; func Area(): Int = 1 }
+        class Circle : Shape(); class Square : Shape(), Named { override let Named.Name: String = ""; override func Named.Tag(): Int = 1; override func Named.Size(): Int = 1; func Tag(n: Int): Int = n }
+        open class Animal; class Dog : Animal(), Named { override let Name: String = ""; override func Tag(): Int = 1; override func Size(): Int = 1 }; class Cat : Animal(); struct Tile(var Side: Int, override let Name: String) : Named { override func Named.Tag(): Int = 1; override func Size(): Int = 1; mutating func Grow() { Side += 1 } }
+        func OfShape(shape: Shape): Int = 1; func OfNamed(named: Named): Int = 1; func Pick(a: Shape): String = ""; func Pick(a: Named): Int = 1; func Pick(a: Loud): Bool = true; func One(a: Any): String = ""; func One(a: Named): Int = 1; func Two(a: Shape, b: Any): Int = 1; func Two(a: Any, b: Named): Int = 2
+        func F(c: Bool, v: Any?, shape: Shape, animal: Animal, cat: Cat, circle: Circle, square: Square, named: Named, tile: Tile?) {
+        """;
+
+    private const string All = "if v !is Shape || v !is Named || v !is Loud { return }; ";
+
+    /// <summary>
+    /// Asserts the errors of <paramref name="statements"/>, which start line 8.
+    /// </summary>
+    private static void AssertErrorsIn(string statements, params string[] expected)
+        => AssertErrors($"{Declarations}\n{statements} }}\nfunc Main() {{ }}", expected);
+
+    [Theory]
+    [InlineData("v.Area() + v.Side + v.Size() + v.Size(2) + v.Tag()")]
+    [InlineData("let a: Int = v.Name; v as Named; let b: Int = v.Name; let d: Bool = Pick(v)")]
+    [InlineData("if c { v as Shape }; while c { v as Named; break }; let a: Int = v.Name")]
+    [InlineData("OfShape(v) + OfNamed(v); let s: Shape = v; let n: Named? = v; let x: Bool = Pick(v)")]
+    [InlineData("let x: Bool = Pick(c ? v : v); let y: Bool = Pick(when { c -> v; else -> { v } })")]
+    [InlineData("v == shape; shape != v; v === shape; v == circle; v == named; named === v")]
+    [InlineData("when v { shape -> 1; named -> 2; else -> 3 }; when v { is Circle -> 1; else -> 2 }", "SILK2275 8:112: A value of type 'Loud' can never be a 'Circle'")]
+    [InlineData("v.Side = 2; v.Side += 1")]
+    [InlineData("let a: Shape = c ? v : circle; let b = c ? v : circle; b.Side; let d = c ? named : v; d.Tag()")]
+    [InlineData("v is Square", "SILK2275 8:59: A value of type 'Loud' can never be a 'Square'")]
+    [InlineData("let l = v; l.Area()", "SILK2065 8:70: The type 'Loud' has no member named 'Area'")]
+    [InlineData("v.Nope", "SILK2065 8:59: The type 'Loud' has no member named 'Nope'")]
+    [InlineData("v == 5", "SILK2020 8:59: Operator '==' cannot be applied to operands of type 'Loud' and 'Int'")]
+    [InlineData("let x: Cat = v", "SILK2009 8:70: Cannot convert type 'Loud' to 'Cat'")]
+    public void ValueWithSeveralTypes_IsUsedAsEachOfThem(string statements, params string[] errors)
+        => AssertErrorsIn(All + statements, errors);
+
+    /// <summary>
+    /// A value that may still be null has the types too, and so has the one that a safe call or a <c>??</c> uses.
+    /// </summary>
+    [Theory]
+    [InlineData("if v is Shape? && v is Named? { v?.Area(); v?.Size(); v?.Side = 2; v!!.Side; v.Area() }")]
+    [InlineData("if v is Shape? && v is Named? { let s: Shape = v ?? circle; let n: Named = v ?? named; let x = v ?? circle; x.Side }")]
+    [InlineData("if named is Square { named.Tag() + named.Tag(1) }; if shape is Named { shape.Side + shape.Size() }")]
+    [InlineData("if tile is Named { tile.Tag() + tile.Side }")]
+    [InlineData("if v is Loud && v is Named { let b: String = v.Name; let x: Int = Pick(v) }; if v is Named && v is Shape { let d: Bool = v.Name; let y: String = Pick(v) }")]
+    [InlineData("if v is Named? && v is Shape? { let e: String = Pick(v ?? circle); let d: String = Pick(v!!) }")]
+    [InlineData("shape as Named; let d: Bool = shape.Name; let y: String = Pick(shape); shape.Tag(); let n: Named = shape; let s = shape; s.Area()")]
+    [InlineData("let a: String = One(shape); shape as Named; let b: Int = One(shape); Two(circle, circle)")]
+    [InlineData("v as Named; v as Shape; let b: String = v.Name; let x: Int = Pick(v); v.Area()")]
+    [InlineData("if shape is Named { if c { v as Shape } else { v as Named }; let x: Int = Pick(shape) }")]
+    [InlineData("if v is Tile? { when v { null -> 0; else -> v.Side } }; if v is Shape? && v is Named? { when v!! { circle -> 1; named -> 2; else -> v.Area() + v.Size() } }")]
+    [InlineData("when named { is Shape -> named.Area() + named.Tag(); !is Loud -> named.Size(); else -> named.Size() + named.Size(1) }")]
+    public void NullableValueWithSeveralTypes_IsUsedAsEachOfThem(string statements) => AssertErrorsIn(statements);
+
+    /// <summary>
+    /// Where the branches have no common type, those that a smart-cast one has besides count, most derived first (rule 5.9.2).
+    /// </summary>
+    [Theory]
+    [InlineData("let b = animal is Dog ? animal : Cat()", "Animal")]
+    [InlineData("let b = animal is Dog ? animal : Dog()", "Dog")]
+    [InlineData("let b = if animal is Dog { animal } else { Cat() }", "Animal")]
+    [InlineData("let b = when { animal is Dog -> animal; else -> Cat() }", "Animal")]
+    [InlineData("let b = animal is Dog ? (c ? animal : Dog()) : Cat()", "Animal")]
+    [InlineData("let b = animal is Dog ? (c ? animal : null) : Cat()", "Animal?")]
+    [InlineData("v as Animal?; v as Dog?; let b = v ?? Cat()", "Animal")]
+    [InlineData("v as Animal; v as Dog; let b = c ? v : Cat()", "Animal")]
+    [InlineData("v as Dog; let b = c ? v : Cat()", "Any")]
+    [InlineData("v as Shape; v as Named; let b = c ? v : circle", "Shape")]
+    [InlineData("if named !is Loud || v !is Loud || v !is Named { return }; let b = c ? named : v", "Loud")]
+    public void Conditional_HasAnotherTypeOfASmartCastBranch(string statements, string type)
+        => AssertErrorsIn($"{statements}; let z: Cat = b", $"SILK2009 8:{statements.Length + 16}: Cannot convert type '{type}' to 'Cat'");
+
+    [Theory]
+    [InlineData("if animal is Dog { animal == cat }", "SILK2020 8:27: Operator '==' cannot be applied to operands of type 'Dog' and 'Cat'")]
+    [InlineData("let b = animal is Dog ? animal : 5", "SILK2034 8:23: The branches of '? :' have incompatible types 'Dog' and 'Int'")]
+    [InlineData("v as Shape; v as Named; let b = c ? v : c ? shape : cat", "SILK2034 8:43: The branches of '? :' have incompatible types 'Shape' and 'Cat'")]
+    [InlineData("if named is Square { named.Tag(\"\") }", "SILK2007 8:32: Argument for parameter 'n' of 'Square.Tag': cannot convert type 'String' to 'Int'")]
+    [InlineData("Two(circle, shape); shape as Named; Two(circle, shape)", "SILK2056 8:37: The call to 'Two' is ambiguous between 2 overloads\n6:237: Candidate: Two(a: Shape, b: Any)\n6:274: Candidate: Two(a: Any, b: Named)")]
+    [InlineData("if tile is Named { tile.Grow() }", "SILK2105 8:25: Cannot call 'mutating' method 'Tile.Grow' because 'tile' is a parameter; copy it into a 'var' first")]
+    [InlineData("if v is Tile? { v?.Grow() }", "SILK2360 8:17: Cannot change 'v' in place because its type 'Tile?' is nullable; copy it to a 'var', change the copy and assign it back")]
+    public void UseThatNoTypeAllows_IsReportedForTheTypeOfTheValue(string statements, string error) => AssertErrorsIn(statements, error);
+
+    /// <summary>
+    /// A tested type with a supertype that is not known may have any member, so only that is reported.
+    /// </summary>
+    [Theory]
+    [InlineData("v is Named && v is Broken")]
+    [InlineData("v is Broken && v is Named")]
+    public void MemberThatATypeMayInheritFromAnUnknownOne_IsNoSecondError(string condition) => AssertErrors(
+        $"interface Broken : Nope {{ }}; interface Named {{ func Tag(): Int }}\nfunc F(v: Any) {{ if {condition} {{ v.Tag(\"s\"); v.Nope; v.Nope() }} }}\nfunc Main() {{ }}",
+        "SILK2014 1:20: The type 'Nope' could not be found");
+
+    /// <summary>
+    /// The value has its other types also where a test names the one it is declared with again, which is only a warning.
+    /// </summary>
+    [Fact]
+    public void DeclaredTypeTestedAgain_KeepsTheOthers()
+    {
+        var (_, diagnostics, _) = Analyze($"{Declarations}\nif named is Loud {{ if named is Named {{ named.Size(); named.Size(1) }} }} }}\nfunc Main() {{ }}");
+        Assert.DoesNotContain(diagnostics, static diagnostic => diagnostic.Severity == DiagnosticSeverity.Error);
+    }
+}
