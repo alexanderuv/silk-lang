@@ -59,6 +59,9 @@ public sealed class BinderConstantValueTests
     [InlineData("let x: Any? = 1")]
     [InlineData("let x: Any? = \"s\"")]
     [InlineData("let x = null as String?")]
+    [InlineData("let x = \"s\" as String?")]
+    [InlineData("let x = 5 as Int?")]
+    [InlineData("let x = 5 as? Int")]
     [InlineData("let x: Int? = true ? null : 1")]
     public void OtherExpressions_HaveNoConstantValue(string body)
     {

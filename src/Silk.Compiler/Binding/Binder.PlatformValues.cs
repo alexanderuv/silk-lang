@@ -28,7 +28,7 @@ internal sealed partial class Binder
     /// </summary>
     private bool IsPlatformValue(BoundExpression value) => value switch
     {
-        BoundFieldExpression { Field: MetadataField { Constant: null } field } => IsPlatformMember(field.Nullability, field.DeclaringType),
+        BoundFieldExpression { Field: MetadataField { Constant: null or { IsNull: true } } field } => IsPlatformMember(field.Nullability, field.DeclaringType),
         BoundFieldExpression { Field: BackingFieldSymbol { Property: var property } } => _platformSymbols.Contains(property),
         BoundCallExpression { Function: MetadataMethod method } => IsPlatformMember(method.ReturnNullability, method.DeclaringType),
         BoundCallExpression { Function: AccessorSymbol { Property: var property } } => _platformSymbols.Contains(property),

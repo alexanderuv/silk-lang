@@ -426,11 +426,11 @@ public sealed class DefaultArgumentTests
     }
 
     /// <summary>
-    /// <c>null</c>, and a literal for a type with a <c>?</c>, are optional for .NET callers in every function, as C# writes them
-    /// (rule 10.5.1). Any other default is not.
+    /// A parameter whose default is <c>null</c>, or a literal for a nullable primitive type, is optional for .NET callers in every
+    /// function, with the constant that C# writes (rule 10.5.1). One with any other default is not.
     /// </summary>
     [Fact]
-    public void NullAndLiteralsForNullableTypes_AreOptionalInMetadata() => WithLoadedProgram(
+    public void NullAndLiteralsForNullablePrimitives_AreOptionalInMetadata() => WithLoadedProgram(
         """
         public struct Place(let X: Int? = null)
         public interface Shows { func Show(a: String? = null, at: Place? = null): String }
@@ -442,13 +442,13 @@ public sealed class DefaultArgumentTests
             override func Show(a: String?, at: Place?) = "shown"
         }
         public func F(a: String? = null, b: String? = "b", c: Int? = null, d: Int? = -5, e: UInt8? = 200, f: Char? = 'x', g: Bool? = true, h: Place? = null, i: DayOfWeek? = null) { }
-        public func G(a: String?, b: Int = a?.Length ?? 0, c: String? = a, d: Any? = 5, e: Int? = 1 + 1, f: String? = null as String?) { }
+        public func G(a: String?, b: Int = a?.Length ?? 0, c: String? = a, d: Any? = 5, e: Int? = 1 + 1, f: String? = null as String?, g: Int? = 5 as Int?) { }
         func Main() { }
         """,
         static program =>
         {
             Assert.Equal("a = null, b = b, c = null, d = -5, e = 200, f = x, g = True, h = null, i = null", Describe(Method(program, "F")));
-            Assert.Equal("a, b, c, d, e, f", Describe(Method(program, "G")));
+            Assert.Equal("a, b, c, d, e, f, g", Describe(Method(program, "G")));
             Assert.IsType<byte>(Method(program, "F").GetParameters()[4].DefaultValue);
 
             Assert.Equal("a = null, at = null", Describe(Type("Shows").GetMethod("Show")!));

@@ -1200,7 +1200,7 @@ public sealed class LibraryDefaultTests
     private const string OnSuper = "Using a member on 'super' that an interface which the program cannot use overrides is not yet supported by the compiler";
 
     /// <summary>
-    /// A call can leave out what has <c>null</c>, or a literal for a type with a <c>?</c>, as its default value, of functions of
+    /// A call can leave out what has <c>null</c>, or a literal for a nullable primitive type, as its default value, of functions of
     /// every kind, and an override in the program has the default values of the library.
     /// </summary>
     [Fact]
