@@ -187,7 +187,7 @@ public sealed class StringTests
     }
 
     [Fact]
-    public async Task DollarSelf_InsertsTheObjectInEveryKindOfMember()
+    public async Task DollarSelf_InsertsTheObject()
     {
         await AssertRunsAsync(""""
             interface Labelled { func Label(): String = "label $self" }
