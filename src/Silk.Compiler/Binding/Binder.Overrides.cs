@@ -118,7 +118,7 @@ internal sealed partial class Binder
     {
         var overridden = InheritedMethodsOf(type, method.Name).FirstOrDefault(inherited => HasParametersOf(inherited, method, type));
 
-        // A .NET method can say something else about null than the one that it overrides. The closest one that says anything counts.
+        // A .NET method can say something else about null than the one that it overrides. The closest one counts, unless it says nothing about null.
         var inDotNet = FindInheritedInDotNet(method, type);
         if (inDotNet is MetadataFunction && inDotNet.Parameters.Zip(method.Parameters).Any(static pair
             => pair.First.Nullability != ValueNullability.Unannotated && (pair.First.Type is NullableTypeSymbol) != (pair.Second.Type is NullableTypeSymbol)))
