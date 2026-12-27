@@ -124,7 +124,8 @@ internal sealed class Lowerer : BoundTreeRewriter
 
     /// <summary>
     /// Lowers <c>when</c> to <c>{ let subject = s; if c1 || c2 { a } else if c3 { b } else { e } }</c>.
-    /// The last entry of an exhaustive <c>when</c> becomes the final <c>else</c>.
+    /// The last entry of an exhaustive <c>when</c> becomes the final <c>else</c>. Its conditions are only evaluated if they are
+    /// more than comparisons with literals (rule 5.10.1).
     /// </summary>
     protected internal override BoundNode VisitWhenExpression(BoundWhenExpression node)
     {
@@ -133,12 +134,19 @@ internal sealed class Lowerer : BoundTreeRewriter
         var @else = RewriteOptional(node.Else);
 
         var tested = node.IsExhaustive ? entries.Count - 1 : entries.Count;
-        var chain = node.IsExhaustive ? entries[^1].Body : @else;
+        var chain = @else;
+        if (node.IsExhaustive)
+        {
+            var last = entries[^1];
+            chain = node.Entries[^1].Conditions.All(IsComparisonWithLiteral)
+                ? last.Body
+                : new BoundBlockExpression(last.Syntax, [new BoundExpressionStatement(last.Syntax, ConditionOf(last))], last.Body);
+        }
+
         for (var i = tested - 1; i >= 0; i--)
         {
             var entry = entries[i];
-            var condition = entry.Conditions.Aggregate((left, right) => Binary(entry.Syntax, BinaryOperatorKind.Or, left, right));
-            chain = new BoundIfExpression(entry.Syntax, condition, entry.Body, chain, node.Type);
+            chain = new BoundIfExpression(entry.Syntax, ConditionOf(entry), entry.Body, chain, node.Type);
         }
 
         chain ??= new BoundBlockExpression(node.Syntax, [], value: null);
@@ -149,6 +157,12 @@ internal sealed class Lowerer : BoundTreeRewriter
             ?? throw new UnreachableException("A 'when' with a subject has a subject variable.");
         var declaration = new BoundVariableDeclaration(subject.Syntax ?? node.Syntax, variable, subject);
         return new BoundBlockExpression(node.Syntax, [declaration], chain);
+
+        static BoundExpression ConditionOf(BoundWhenEntry entry)
+            => entry.Conditions.Aggregate((left, right) => Binary(entry.Syntax, BinaryOperatorKind.Or, left, right));
+
+        static bool IsComparisonWithLiteral(BoundExpression condition)
+            => condition is BoundBinaryExpression { Right: BoundLiteralExpression or BoundTypedConstantExpression };
     }
 
     /// <summary>

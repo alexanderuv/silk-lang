@@ -43,6 +43,11 @@ internal sealed class SmartCasts
         => new(types.Length > 1 ? _types.SetItem(value, types) : _types.Remove(value), UnknownNames);
 
     /// <summary>
+    /// Returns these smart casts without what is proved for <paramref name="value"/>.
+    /// </summary>
+    public SmartCasts Without(StableValue value) => _types.ContainsKey(value) ? With(value, []) : this;
+
+    /// <summary>
     /// Returns these smart casts with <paramref name="names"/> among the <see cref="UnknownNames"/>.
     /// </summary>
     public SmartCasts WithUnknown(IEnumerable<string> names)

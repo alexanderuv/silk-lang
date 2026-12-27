@@ -146,13 +146,12 @@ internal sealed partial class Binder
         => value.Type is NullableTypeSymbol ? value : new BoundConversionExpression(value, MadeNullable(value.Type));
 
     /// <summary>
-    /// Returns <paramref name="value"/>, which <paramref name="syntax"/> compares with <c>null</c>, as one of a nullable type,
+    /// Returns <paramref name="value"/>, which the operator <paramref name="kind"/> compares with <c>null</c>, as one of a nullable type,
     /// and warns that the result is always the same if it has none (rule 7.11.1). A value that the operator cannot compare, or
     /// that has an error, is left as it is.
     /// </summary>
-    private BoundExpression ComparedWithNull(BinaryExpression syntax, BoundExpression value)
+    private BoundExpression ComparedWithNull(BinaryOperatorKind kind, TextSpan comparison, BoundExpression value)
     {
-        var kind = syntax.Operator.Kind;
         if (!value.Type.HasValue || value.Type is NullableTypeSymbol || !value.Type.IsValueType && IsPlatformValue(value)
             || OperatorTable.IsReferenceEquality(kind) && !OperatorTable.HasReferenceEquality(value.Type))
         {
@@ -160,7 +159,7 @@ internal sealed partial class Binder
         }
 
         var result = kind is BinaryOperatorKind.Equals or BinaryOperatorKind.ReferenceEquals ? "false" : "true";
-        _diagnostics.Report(DiagnosticDescriptors.Binder.NullComparisonAlwaysSame, syntax.Span, result, value.Type.Name);
+        _diagnostics.Report(DiagnosticDescriptors.Binder.NullComparisonAlwaysSame, comparison, result, value.Type.Name);
         return AsNullable(value);
     }
 
@@ -248,16 +247,10 @@ internal sealed partial class Binder
     /// supported yet for a value that may be null, or that nothing gives <c>null</c> a type. Most operators take no nullable
     /// operand (rule 5.5.3.2), which is left to the operator table.
     /// </summary>
-    private bool CheckNullableOperands(SyntaxNode syntax, BinaryOperatorKind kind, TextSpan operatorSpan, BoundExpression left, BoundExpression right)
+    private bool CheckNullableOperands(BinaryOperatorKind kind, TextSpan operatorSpan, BoundExpression left, BoundExpression right)
     {
         if (left.Type is not NullableTypeSymbol && right.Type is not NullableTypeSymbol)
             return true;
-
-        if (syntax is WhenCondition)
-        {
-            ReportUnsupported(operatorSpan, "A 'when' condition with a value that may be null");
-            return false;
-        }
 
         if (IsEquality(kind))
             return CheckComparedWithNull(kind, operatorSpan, left, right);

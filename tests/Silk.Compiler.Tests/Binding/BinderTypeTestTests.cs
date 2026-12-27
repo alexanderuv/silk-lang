@@ -532,7 +532,7 @@ public sealed class BinderTypeTestTests
     [Theory]
     [InlineData("when x { is Dog -> 1; is Animal -> 2; is Cat -> 3 }", "Warning SILK2046 3:39: 'is Cat' is already covered by an earlier 'when' entry")]
     [InlineData("when x { is Dog -> 1; is Animal -> 2 }")]
-    [InlineData("when x { !is Dog -> 1; is Dog -> 2 }")]
+    [InlineData("when x { !is Dog -> 1; is Dog -> 2 }", "Warning SILK2276 3:24: The result of this test is always 'true'")]
     [InlineData("when x { is Dog, is Cat -> 1; 5, \"a\" -> 2; !is Int -> 3; else -> 4 }")]
     [InlineData("when dog { is Animal -> 1; is Cat -> 2 }",
         "Warning SILK2276 3:12: The result of this test is always 'true'", "Error SILK2275 3:28: A value of type 'Dog' can never be a 'Cat'")]
