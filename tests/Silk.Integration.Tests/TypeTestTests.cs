@@ -203,6 +203,18 @@ public sealed class TypeTestTests
         Print(boxed as Int == 40 ? animal as Animal === animal : false)
         """, "8 HOWL hound\n80\nflag\ntrue\n");
 
+    /// <summary>The <c>.</c> after a type in parentheses reads a member of the result (rule 5.9.7).</summary>
+    [Fact]
+    public Task CastToATypeInParentheses_HasAMemberAfterIt() => AssertBodyRunsAsync("""
+        let animal: Animal = Hound()
+        animal as (Dog).Age = 3
+        Print("${animal as (Dog).Age} ${animal as (Loud).Shout()}")
+        let boxed: Any? = 40
+        Print(boxed as (Int).ToString() + "!")
+        let other: Any? = 40
+        Print(other as? (String)?.Length ?? -1)
+        """, "3 HOWL\n40!\n-1\n");
+
     /// <summary>
     /// The IL of a cast to an integer branches, so it is evaluated before the address of a struct that it changes is taken.
     /// </summary>
