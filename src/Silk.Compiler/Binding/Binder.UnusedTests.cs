@@ -31,7 +31,7 @@ internal sealed partial class Binder
     // The changes of variables and members in the outermost loop that needed them last.
     private (TextSpan Loop, Dictionary<string, List<int>> Positions) _changesInLoop = (default, []);
 
-    // The target of the assignment, the operand of the '&' or the callee of the call, of which a part is being bound.
+    // The target of the assignment, the operand of the '&' or the call, of which a part is being bound: of a call, one of the callee.
     private (Expression Syntax, UseKind Kind)? _use;
 
     /// <summary>How a member or element is used, if it is not read.</summary>
@@ -498,7 +498,15 @@ internal sealed partial class Binder
     }
 
     /// <summary>Gets how the member or element <paramref name="syntax"/> is used, or <see langword="null"/> if it is read.</summary>
-    private UseKind? UseOf(Expression syntax) => _use is var (used, kind) && WithoutParentheses(used) == syntax ? kind : null;
+    private UseKind? UseOf(Expression syntax) => PartUsed(_use) == syntax ? _use?.Kind : null;
+
+    /// <summary>Gets the member, element or variable that <paramref name="use"/> assigns, passes or calls, if there is one.</summary>
+    private static Expression? PartUsed((Expression Syntax, UseKind Kind)? use) => use switch
+    {
+        null => null,
+        { Kind: UseKind.Call, Syntax: CallExpression { Callee: var callee } } => callee,
+        var (used, _) => WithoutParentheses(used),
+    };
 
     /// <summary>
     /// Gets the value whose member or element is used after <paramref name="written"/>, without the parentheses and the <c>!!</c>, which
@@ -530,34 +538,25 @@ internal sealed partial class Binder
 
     /// <summary>
     /// Gets whether <paramref name="syntax"/> would find its member in a <c>let</c> copy of <paramref name="original"/>, and if it is
-    /// a part of <paramref name="use"/>, the target of an assignment, the operand of an <c>&amp;</c> or the callee of a call, whether that
+    /// a part of <paramref name="use"/>, the target of an assignment, the operand of an <c>&amp;</c> or a call, whether that
     /// could then be used so. What is changed in a copy of a struct is lost, so it cannot be.
     /// </summary>
-    private bool CanUseMemberOfCopy(
-        MemberAccessExpression syntax, BoundExpression original, (Expression Syntax, UseKind Kind)? use, BindingContext context, SeparatedList<Argument>? arguments = null)
-        => CanUseMember(syntax, CopyOf(original, syntax.Target), use, isCopy: true, context, arguments: arguments);
+    private bool CanUseMemberOfCopy(MemberAccessExpression syntax, BoundExpression original, (Expression Syntax, UseKind Kind)? use, BindingContext context)
+        => CanUseMember(syntax, CopyOf(original, syntax.Target), use, isCopy: true, context);
 
     /// <summary>
     /// Gets whether <paramref name="syntax"/> would find its member in <paramref name="value"/>, as <see cref="CanUseMemberOfCopy"/> does
     /// if that <paramref name="isCopy"/>. A member on the way that may be null is used as if it were not, also without an
-    /// <c>!!</c>. A method can be used unless it would change a struct that cannot change, itself or through a default. Of those that take
-    /// as many <paramref name="arguments"/> of such names, if they are known, one is enough, but a copy must be able to use all. If the
-    /// value is written with a name, that hides <paramref name="hidden"/>, if anything.
+    /// <c>!!</c>. A method can be used unless it would change a struct that cannot change, itself or through a default. If the value is
+    /// written with a name, that hides <paramref name="hidden"/>, if anything.
     /// </summary>
     private bool CanUseMember(
-        MemberAccessExpression syntax,
-        BoundExpression value,
-        (Expression Syntax, UseKind Kind)? use,
-        bool isCopy,
-        BindingContext context,
-        HiddenMeaning? hidden = null,
-        SeparatedList<Argument>? arguments = null)
+        MemberAccessExpression syntax, BoundExpression value, (Expression Syntax, UseKind Kind)? use, bool isCopy, BindingContext context, HiddenMeaning? hidden = null)
     {
         // An assignment to an element changes a struct too.
-        var assignedElement = use is { Kind: not UseKind.Call, Syntax: var assigned } ? WithoutParentheses(assigned) as IndexExpression : null;
-        var target = assignedElement is not null ? ValueBefore(assignedElement.Target)
-            : use is var (written, _) ? WithoutParentheses(written)
-            : null;
+        var used = PartUsed(use);
+        var assignedElement = used as IndexExpression;
+        var target = assignedElement is not null ? ValueBefore(assignedElement.Target) : used;
         Stack<MemberAccessExpression> members = [];
         for (var part = target; part is MemberAccessExpression member && part != syntax; part = ValueBefore(member.Target))
             members.Push(member);
@@ -576,7 +575,7 @@ internal sealed partial class Binder
             if (value.Type is NullableTypeSymbol || value.Type == TypeSymbol.Error)
                 return member != syntax;
 
-            var isCalled = use is { Kind: UseKind.Call } && member == use.Value.Syntax;
+            var isCalled = use is { Kind: UseKind.Call } && member == target;
             value = WithMember(value, member.Name, context.Scope, isCalled);
             if (isCalled)
             {
@@ -591,16 +590,12 @@ internal sealed partial class Binder
                     ReportUsageNotices(first, member.MemberName.Span);
                 }
 
-                if (arguments is { } given && methods.FindAll(method => ArgumentMapping.Map(method.Parameters, ArgumentNames(given)).Succeeded) is { Count: > 0 } taking)
-                    methods = taking;
-
-                // Which of several takes the types of the arguments is another question, so a copy must have none that cannot be called.
-                return methods.Count > 0 && (isCopy ? methods.TrueForAll(method => CanCall(method, member, value)) : CanCallOne(methods, member, value));
+                return methods.Count > 0 && CanCallMeant(methods, (CallExpression)use!.Value.Syntax, member, value);
             }
 
             var type = TypeOfMembers(new ValueMeaning(value) { Hidden = member == syntax ? hidden : null });
             if (ResolveMemberOfType(member, type, value, context) is not { } meaning)
-                return member != syntax;
+                return member != syntax && member != target;
             if (member == target && assignedElement is null)
             {
                 // That a property is no variable is reported only once the parameter is known.
@@ -625,14 +620,34 @@ internal sealed partial class Binder
 
         return value.Type != TypeSymbol.Error;
 
-        // Gets whether one of the methods can be called. If none can, for different reasons, only the arguments tell which one to report.
-        bool CanCallOne(List<FunctionSymbol> methods, MemberAccessExpression called, BoundExpression owner)
+        // Gets whether the one of the methods that the call means can be called. The arguments are bound only if they decide that, and
+        // whether they fit is another question.
+        bool CanCallMeant(List<FunctionSymbol> methods, CallExpression call, MemberAccessExpression called, BoundExpression owner)
         {
             var count = _diagnostics.Count;
-            var canCall = methods.Exists(method => CanCall(method, called, owner));
-            if (canCall || _diagnostics.Skip(count).DistinctBy(static error => error.Message).Count() > 1)
-                _diagnostics.Truncate(count);
-            return canCall;
+            var canCallAny = false;
+            foreach (var method in methods)
+                canCallAny |= CanCall(method, called, owner);
+
+            ImmutableArray<Diagnostic> reasons = [.. _diagnostics.Skip(count).Where(static reason => reason.Severity == DiagnosticSeverity.Error)];
+            if (!canCallAny && reasons.DistinctBy(static reason => reason.Message).Count() <= 1)
+                return false;
+
+            _diagnostics.Truncate(count);
+            if (reasons.IsEmpty)
+                return true;
+
+            var (type, isKnown) = (TypeOfMembers(new ValueMeaning(owner) { Hidden = called == syntax ? hidden : null }), _knownCalls.Contains(call));
+            BindMethodCall(call, called, type, owner, context, static method => !IsHiddenFromCalls(method));
+            if (!isKnown)
+                _knownCalls.Remove(call);
+            var reason = _diagnostics.Skip(count).FirstOrDefault(error => reasons.Any(known => known.Descriptor == error.Descriptor && known.Span == error.Span));
+            _diagnostics.Truncate(count);
+            if (reason is null)
+                return true;
+
+            _diagnostics.Add(reason);
+            return false;
         }
 
         // A method that would change a copy of a struct cannot be called, whether it is one of the struct or a default (rule 4.4.1.2).

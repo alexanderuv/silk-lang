@@ -129,24 +129,44 @@ public sealed class BinderSmartCastMemberTests
         => AssertInTest(test, use, $"SILK2285 9:{column}: Calling the default 'Counted.{member}' {ChangesCopy} '{cast}'{NIsHere}");
 
     /// <summary>
-    /// The error is about the method that the arguments mean, and there is only one about null if that can be called.
+    /// The arguments tell which of several methods is meant, by their number or by their types. That one decides whether the error is at
+    /// once that it would change a copy, and whether there is a note, also where the call is further right than the value.
     /// </summary>
     [Theory]
-    [InlineData("s.Go()", "SILK2285 8:3: Calling the default 'A.Go' would change a copy of 'S', because its 'Up' is 'mutating'; call it on '(s as A?)'\n4:54: 'S.Up' is declared here")]
-    [InlineData("s.Go(1)", "SILK2285 8:3: Calling the default 'B.Go' would change a copy of 'S', because its 'Down' is 'mutating'; call it on '(s as B?)'\n4:94: 'S.Down' is declared here")]
-    [InlineData("s.Go(1, 2)", "SILK2351 8:3: Cannot use 'Go' on a value of type 'S?' because it may be null; use '?.', '!!' or check for null first\n7:4: 's' is not smart-cast because 's' is declared with 'var'; copy it into a 'let' local and check the copy")]
-    [InlineData("s.Pick(1)", "SILK2285 8:3: Calling the default 'A.Pick' would change a copy of 'S', because its 'Up' is 'mutating'; call it on '(s as A?)'\n4:54: 'S.Up' is declared here")]
-    [InlineData("s.Pick(\"\")", "SILK2285 8:3: Calling the default 'B.Pick' would change a copy of 'S', because its 'Down' is 'mutating'; call it on '(s as B?)'\n4:94: 'S.Down' is declared here")]
-    public void ArgumentsTellWhichDefaultIsMeant(string use, string error)
+    [InlineData("s.Go()", "A.Go", "Up", "4:54")]
+    [InlineData("s.Go(1)", "B.Go", "Down", "4:94")]
+    [InlineData("s.Pick(1)", "A.Pick", "Up", "4:54")]
+    [InlineData("s.Pick(\"\")", "B.Pick", "Down", "4:94")]
+    [InlineData("s.Mix(1)", "A.Mix", "Up", "4:54")]
+    public void DefaultThatTheArgumentsMean_IsTheErrorAtOnce(string use, string member, string mutating, string declaredAt)
+        => AssertErrorsWithOverloads(use,
+            $"SILK2285 9:3: Calling the default '{member}' would change a copy of 'S', because its '{mutating}' is 'mutating'; call it on '(s as {member[0]}?)'\n{declaredAt}: 'S.{mutating}' is declared here");
+
+    [Theory]
+    [InlineData("s.Go(1, 2)", "9:3: Cannot use 'Go'", "S?", "s")]
+    [InlineData("s.Mix(\"\")", "9:3: Cannot use 'Mix'", "S?", "s")]
+    [InlineData("s.Mix(wrong)", "9:3: Cannot use 'Mix'", "S?", "s")]
+    [InlineData("b.In.Go(1, 2)", "9:3: Cannot use 'In'", "Box?", "b")]
+    [InlineData("b.In.Mix(\"\")", "9:3: Cannot use 'In'", "Box?", "b")]
+    [InlineData("b.In.Go()", "9:3: Cannot use 'In'", "Box?", null)]
+    [InlineData("b.In.Mix(1)", "9:3: Cannot use 'In'", "Box?", null)]
+    [InlineData("b.In.Two = 1", "9:3: Cannot use 'In'", "Box?", null)]
+    public void MethodThatTheArgumentsMean_DecidesAboutTheNote(string use, string error, string type, string? noted)
+        => AssertErrorsWithOverloads(use,
+            $"SILK2351 {error} on a value of type '{type}' because it may be null; use '?.', '!!' or check for null first"
+                + (noted is null ? "" : $"\n8:{(noted == "s" ? 4 : 17)}: '{noted}' is not smart-cast because '{noted}' is declared with 'var'{Copy}"));
+
+    private static void AssertErrorsWithOverloads(string use, string error)
         => AssertErrors(
             $$"""
-            interface A { func Up(); func Go() { Up() }; func Pick(n: Int) { Up() } }
+            interface A { func Up(); func Go() { Up() }; func Pick(n: Int) { Up() }; func Mix(n: Int) { Up() }; var Two: Int get() = 1 set(v) { Up() } }
             interface B { func Down(); func Go(n: Int) { Down() }; func Pick(s: String) { Down() } }
-
-            struct S(var N: Int) : A, B { override mutating func Up() { N += 1 }; override mutating func Down() { N -= 1 }; func Go(n: Int, m: Int) { } }
+            class Box(let In: S)
+            struct S(var N: Int) : A, B { override mutating func Up() { N += 1 }; override mutating func Down() { N -= 1 }; func Go(n: Int, m: Int) { }; func Mix(s: String) { } }
             func F() {
             var s: S? = S(1)
-            if s != null {
+            var b: Box? = null
+            if s != null && b != null {
             {{use}}
             } }
             func Main() { }
