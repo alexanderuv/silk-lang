@@ -140,6 +140,63 @@ public class OutThenRefProbe<T> : RefProbeOf<T>
 /// <summary>Has both methods for texts.</summary>
 public class TextOutThenRefProbe : OutThenRefProbe<string>;
 
+/// <summary>Has an override that the C# compiler gives a place of its own, because .NET would take it for another method.</summary>
+public class RefOverBothProbe<T> : TextAndOutProbe<T>
+{
+    /// <inheritdoc/>
+    public override string Probe(ref string x) => "RefOverBothProbe.ref";
+}
+
+/// <summary>Has both methods for texts.</summary>
+public class TextRefOverBothProbe : RefOverBothProbe<string>;
+
+/// <summary>Adds a method that .NET does not tell from the others if <typeparamref name="T"/> is <c>string</c>.</summary>
+public class TextAndOutProbe<T> : OutOverRefProbe
+{
+    /// <summary>Sets <paramref name="x"/>.</summary>
+    public virtual string Probe(out T x)
+    {
+        x = default!;
+        return "TextAndOutProbe.out";
+    }
+}
+
+/// <summary>Has a method with the type parameter.</summary>
+public class OutProbeOf<T>
+{
+    /// <summary>Sets <paramref name="x"/>.</summary>
+    public virtual string Probe(out T x)
+    {
+        x = default!;
+        return "OutProbeOf";
+    }
+}
+
+/// <summary>Adds a method that may set the text to null.</summary>
+public class GappedOverOutProbe<T> : OutProbeOf<T>
+{
+    /// <summary>Sets <paramref name="x"/> to null.</summary>
+    public virtual string Probe(out string? x)
+    {
+        x = null;
+        return "GappedOverOutProbe";
+    }
+}
+
+/// <summary>Overrides the method that .NET does not run.</summary>
+public class OutOverGappedProbe<T> : GappedOverOutProbe<T>
+{
+    /// <inheritdoc/>
+    public override string Probe(out T x)
+    {
+        x = default!;
+        return "OutOverGappedProbe";
+    }
+}
+
+/// <summary>Has both methods for texts.</summary>
+public class TextOutOverGappedProbe : OutOverGappedProbe<string>;
+
 /// <summary>Has methods of which .NET runs one that may set the text to null.</summary>
 public class RefOrGappedOutProbe<T>
 {

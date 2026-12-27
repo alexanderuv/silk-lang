@@ -806,7 +806,7 @@ internal sealed class MetadataTypeSymbol : NamedTypeSymbol
             return null;
 
         if (!Supertypes.Types.Contains(method.DeclaringType))
-            return FindTakenFor(method) is { } taken ? FindDifferingPublic(taken) : null;
+            return FindTakenFor(method) is { } taken && FindDerivedOverride(taken) is var run && PublicDiffers(run) ? run : null;
 
         // As in 'Implements', a public method runs for an interface that this class has only if the class that lists the
         // interface is, or extends, the declaring one. One of Silk that lists it again keeps what a base class which is not from
@@ -818,14 +818,12 @@ internal sealed class MetadataTypeSymbol : NamedTypeSymbol
             if (declaring.ExplicitImplementations.Any(own => own.Overridden == method))
                 return declaring.FindBodyOf(method) is { } body ? FindDiffering(body) : null;
             if ((isListed || lists) && declaring.Methods.FirstOrDefault(own => own is { IsVirtual: true, IsLeftOut: false } && own.HasSignatureOf(method, LookupLevels.TypeArgumentsOf(declaring))) is { } match)
-                return FindDifferingPublic(match);
+                return FindClosest(match) is var closest && PublicDiffers(closest) ? closest : null;
 
             isListed |= lists && !(declaring.Assembly.IsSilk && classes.Skip(i + 1).Any(type => !type.Assembly.IsSilk && type.Implements(method)));
         }
 
         return null;
-
-        MetadataMethod? FindDifferingPublic(MetadataMethod match) => FindClosest(match) is var closest && PublicDiffers(closest) ? closest : null;
 
         // If an implementation only calls another method, what that method says decides, but only where the implementation itself may
         // return null or was added by the compiler. That of a generic type which is no base class decides nothing, because the type
@@ -872,7 +870,12 @@ internal sealed class MetadataTypeSymbol : NamedTypeSymbol
             => classes.SelectMany(static type => type.Methods.Concat(type.ProtectedMethods).Concat(type.InaccessibleMethods))
                 .FirstOrDefault(own => own == match || Overrides(own, match)) ?? match;
 
-        bool Overrides(MetadataMethod own, MetadataMethod match) => own.IsOverride && own.HasReferenceKindsOf(match) && HaveSameParameters(own, match) && RunTheSame(own, match);
+        bool Overrides(MetadataMethod own, MetadataMethod match) => own.IsOverride && HaveSameParameters(own, match) && RunTheSame(own, match);
+
+        // An override with the same signature would have been taken itself. But one that returns a more derived type runs too.
+        MetadataMethod FindDerivedOverride(MetadataMethod taken)
+            => classes.SelectMany(static type => type.Methods)
+                .First(own => own == taken || !own.HasSignatureOf(method, LookupLevels.TypeArgumentsOf(own.DeclaringType)) && Overrides(own, taken));
 
         // An abstract class that only inherits it from one of Silk may leave the member to its subclasses. Unlike for
         // 'IsCheckedOutsideSilk', one that lists it again counts.
@@ -1263,7 +1266,7 @@ internal sealed class MetadataTypeSymbol : NamedTypeSymbol
     /// Finds the method that the runtime takes for <paramref name="method"/>, one of an interface that this class does not have: a
     /// public virtual one of exactly the same signature. Usually it is that of the closest class. But type arguments can make
     /// several methods alike, such as a <c>F(T)</c> and a <c>F(string)</c>. Then it is the one whose place among the virtual
-    /// methods is the last, and an override has the place of what it overrides.
+    /// methods is the last, and an override has the place of what it overrides unless it <see cref="MetadataMethod.IsNewSlot"/>.
     /// </summary>
     private MetadataMethod? FindTakenFor(MetadataMethod method)
     {
@@ -1273,7 +1276,7 @@ internal sealed class MetadataTypeSymbol : NamedTypeSymbol
             foreach (var own in declaring.Methods.Where(own => own is { IsVirtual: true, IsLeftOut: false } && own.Name == method.Name))
             {
                 // A class overrides a method of its base class that has the same signature before anything replaces its type parameters.
-                var place = own.IsOverride
+                var place = own is { IsOverride: true, IsNewSlot: false }
                     ? places.FindLastIndex(other => other.HasSignatureOf(own, declaring.LookupLevels.TypeArgumentsOf(other.DeclaringType)))
                     : -1;
                 if (place < 0)

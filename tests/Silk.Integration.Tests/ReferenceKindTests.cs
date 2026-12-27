@@ -29,7 +29,10 @@ public sealed class ReferenceKindTests
     [InlineData("TextRefOrOutProbe(), IRefProbe", "IRefProbe", "ref")]
     [InlineData("TextRefOverRefOrOutProbe(), IRefProbe", "IRefProbe", "ref")]
     [InlineData("TextOutThenRefProbe(), IRefProbe", "IRefProbe", "ref")]
+    [InlineData("TextRefOverBothProbe(), IOutProbe", "IOutProbe", "out")]
+    // The one that .NET runs sets the text to null.
     [InlineData("TextRefOrGappedOutProbe(), IOutProbe", "IOutProbe", "out")]
+    [InlineData("TextOutOverGappedProbe(), IOutProbe", "IOutProbe", "out")]
     // What a C# class implements for one interface says nothing about another.
     [InlineData("ExplicitOutProbe(), IDefaultOutProbe", "IDefaultOutProbe", "out")]
     [InlineData("ListedOutProbe(), IOutProbe", "IOutProbe", "out")]
@@ -66,6 +69,7 @@ public sealed class ReferenceKindTests
         class RefOrOut : TextRefOrOutProbe(), IOutProbe
         class RefOverRefOrOut : TextRefOverRefOrOutProbe(), IOutProbe
         class OutThenRef : TextOutThenRefProbe(), IOutProbe
+        class RefOverBoth : TextRefOverBothProbe(), IRefProbe
         class GappedRefOrOut : GappedTextRefOrOutProbe(), IOutProbe
         class Explicit : ExplicitOutProbe(), IOutProbe, IRefProbe
         class Listed : ListedOutProbe(), IDefaultOutProbe, IRefProbe
@@ -78,6 +82,7 @@ public sealed class ReferenceKindTests
             Print(Probes.Run(OutOverRef() as IOutProbe))
             Print("${Probes.Run(RefOrOut() as IOutProbe)} ${Probes.Run(RefOverRefOrOut() as IOutProbe)}")
             Print("${Probes.Run(OutThenRef() as IOutProbe)} ${Probes.Run(GappedRefOrOut() as IOutProbe)}")
+            Print(Probes.Run(RefOverBoth() as IRefProbe))
             Print("${Probes.Run(Explicit() as IOutProbe)} ${Probes.Run(Explicit() as IRefProbe)}")
             Print("${Probes.Run(Listed() as IDefaultOutProbe)} ${Probes.Run(Listed() as IRefProbe)}")
         }
@@ -90,6 +95,7 @@ public sealed class ReferenceKindTests
         OutOverRefProbe
         RefOrOutProbe.out RefOrOutProbe.out
         OutThenRefProbe.out RefOrOutProbe.out
+        RefOverBothProbe.ref
         ExplicitOutProbe RefProbe
         ListedOutProbe ListedOutProbe
 
