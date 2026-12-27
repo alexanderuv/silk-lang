@@ -208,7 +208,8 @@ internal sealed partial class Binder
         var mayTakeAnyType = candidates.UnresolvedType is { } type && RefersToAType(resolution, type)
             || MayReferToUnknownFunction(resolution, candidates);
         // A member that is no candidate, but is why the call fails, still says what the arguments are for, if it accepts them.
-        var uses = mayTakeAnyType || resolution is { Unusable: not null, IsApplicable: false }
+        // So does a .NET method that would take them if a parameter took null.
+        var uses = mayTakeAnyType || resolution is { Unusable: not null, IsApplicable: false } or { Best.IsEmpty: true, NullForAnother: not null }
             ? [.. arguments.Select(static _ => ExpressionUse.Expecting(TypeSymbol.Error))]
             : (resolution.Function ?? resolution.Best.FirstOrDefault() ?? resolution.Hider ?? resolution.Unusable) is { } function ? ArgumentUses(function, resolution.NamedBy ?? function, arguments) : null;
         var isAmbiguous = resolution is { Function: null, FollowsFromErrors: false };
@@ -525,7 +526,31 @@ internal sealed partial class Binder
         return fitting.Count == 1
             ? OverloadResolution.Of(fitting[0]) with { IsApplicable = false }
             : new(null, [], AreArgumentsReportedOnTheirOwnAllThatFail(
-                fitting, boundArguments, Accepts, i => hasNoTypeOfItsOwn(i) && !EndsInImplicitMember(arguments[i].Expression)));
+                fitting, boundArguments, Accepts, i => hasNoTypeOfItsOwn(i) && !EndsInImplicitMember(arguments[i].Expression)),
+                NullForAnother: FindNullWithoutType());
+
+        // Gets the first argument that a .NET method would only take if its parameter took null, where one of them is a
+        // conditional or '??' that has no type of its own, so that its type does not say so.
+        int? FindNullWithoutType()
+        {
+            foreach (var fit in fitting.Where(static fit => fit.Function is MetadataFunction))
+            {
+                var refused = indices.Where(argument => !Accepts(fit, argument)).ToList();
+                if (refused.Exists(argument => hasNoTypeOfItsOwn(argument)) && refused.TrueForAll(argument => WouldFitWithNull(fit, argument)))
+                    return refused[0];
+            }
+
+            return null;
+        }
+
+        bool WouldFitWithNull(Fit fit, int argument)
+        {
+            var type = fit.ParameterTypeFor(argument);
+            return FitsByMarker(fit, argument)
+                && (hasNoTypeOfItsOwn(argument)
+                    ? !type.IsValueType && argumentConvertsTo(argument, MadeNullable(type))
+                    : MayTakeAsNullable(type, boundArguments[argument].Type));
+        }
     }
 
     /// <summary>
@@ -1169,7 +1194,8 @@ internal sealed partial class Binder
     /// <param name="Defaults"><inheritdoc cref="Fit" path="/param[@name='Defaults']"/></param>
     /// <param name="NullForAnother">
     /// The index of an argument <c>null</c>, or of a nullable reference type, that another .NET method may take too, or
-    /// <see langword="null"/> if there is none. What the annotations of .NET say about null is not read yet, so the call may
+    /// <see langword="null"/> if there is none. Where no overload accepts the arguments, it is one that a .NET method would
+    /// take if its parameter took null. What the annotations of .NET say about null is not read yet, so the call may
     /// mean that method.
     /// </param>
     private readonly record struct OverloadResolution(

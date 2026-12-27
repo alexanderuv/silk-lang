@@ -572,7 +572,12 @@ public sealed class FlowAnalysisTests
 
     [Fact]
     public void ValueBeforeACoalesce_IsAlwaysEvaluated()
-        => AssertNoDiagnostics("func F(s: String?) { let n: Int\nlet x = (if true { n = 1; s } else { n = 2; s }) ?? \"a\"\nPrint(n) }\nfunc Main() { }");
+    {
+        AssertNoDiagnostics("func F(s: String?) { let n: Int\nlet x = (if true { n = 1; s } else { n = 2; s }) ?? \"a\"\nPrint(n) }\nfunc Main() { }");
+        AssertErrors(
+            "func Main() { let n: Int\nlet x = (if true { n = 1; 5 } else { n = 2; 5 }) ?? \"a\"\nPrint(n) }",
+            "SILK2015 2:50: '??' on a value whose type is not nullable is not yet supported by the compiler");
+    }
 
     [Theory]
     [InlineData("func F(c: Bool, s: String?) { let n: Int\nlet x = (if c { n = 1; s } else { n = 2; s })?.PadLeft(true)\nPrint(n) }", 56)]

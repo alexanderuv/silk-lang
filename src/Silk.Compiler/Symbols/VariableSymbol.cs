@@ -43,7 +43,7 @@ internal sealed class VariableSymbol(
     public bool IsReference { get; } = isReference;
 
     /// <summary>
-    /// Gets whether this is a local that holds the value of a nullable one for a safe call, so that a change of it would be lost.
+    /// Gets whether this is a local that holds the value of a nullable one for a safe call or <c>??</c>, so that a change of it would be lost.
     /// </summary>
     public bool IsCopyOfNullable { get; init; }
 }

@@ -208,6 +208,16 @@ public sealed class BinderTypeTestTests
             Format(program.Diagnostics, text));
     }
 
+    /// <summary>
+    /// The value on the right of a <c>??</c> may be null after it, but not the one on the left.
+    /// </summary>
+    [Theory]
+    [InlineData("let p: Pawn? = Pawn(); Print((p ?? Upcasts.MissingPawn()) is Pawn)")]
+    [InlineData("let p: Pawn? = Pawn(); Print((p ?? Pawn()) is Pawn)", "Warning SILK2276 3:44: The result of this test is always 'true'")]
+    [InlineData("let c = true; let x = c ? Person().Names : null; let y = c ? Legacy.Items() : x; Print((y ?? Person().Names)[1] is String)")]
+    public void Test_OfACoalesce_LooksAtTheRightOperand(string statements, params string[] expected)
+        => Assert.Equal(expected, DiagnoseWithLibrary(statements));
+
     [Fact]
     public void Test_OfANetValue_ThatCanNeverSucceed_IsAnError()
         => Assert.Equal(["Error SILK2275 3:23: A value of type 'Pawn' can never be a 'Queen'"], DiagnoseWithLibrary("Upcasts.MissingPawn() is Queen"));

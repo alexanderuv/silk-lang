@@ -101,8 +101,8 @@ internal sealed partial class Binder
     }
 
     /// <summary>
-    /// Creates what the member of a safe call is used on: a local for the value of <paramref name="receiver"/>, which
-    /// <paramref name="target"/> is bound to, without its <c>?</c>.
+    /// Creates what the member of a safe call is used on, or what a <c>??</c> gives if its left operand is not null: a local for
+    /// the value of <paramref name="receiver"/>, which <paramref name="target"/> is bound to, without its <c>?</c>.
     /// </summary>
     private static BoundVariableExpression PresentValueOf(BoundExpression receiver, Expression target)
         => new(target, new VariableSymbol("<receiver>", receiver.Type.NonNullable, isMutable: true) { IsCopyOfNullable = true });

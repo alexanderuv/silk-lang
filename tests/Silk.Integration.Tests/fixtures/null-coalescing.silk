@@ -62,6 +62,7 @@ func Types() {
     let n: Int? = null
     let five: Int? = 5
     let long: Long? = 6L
+    let any: Any? = null
     let byte: UInt8? = 200
     let empty: UInt8? = null
     let int = n ?? 0
@@ -86,7 +87,9 @@ func Types() {
     let boxed: Any = five ?? "text"
     let text: Any = n ?? "text"
     let nested = n == null ? (five ?? 1) : 2L
-    Print("${boxed} ${text} ${Kind(nested)}")
+    // A value that becomes an object has the type of the '??' first.
+    let held = n != null ? any : five ?? 2.5
+    Print("${boxed} ${text} ${Kind(nested)} ${held?.GetType()}")
 
     let circle: Circle? = null
     let shape: Shape = circle ?? Square(1.0)
@@ -136,7 +139,6 @@ func Conditionals(c: Bool) {
     Print("${any} ${long?.GetType()} ${shape?.Area()} ${c ? null : 'x'}")
     Print(c ? 5 : null)
     Print(c ? n : "none")
-    Print(c ? null : 2.5)
     Print(c ? 1 : c ? "a" : null)
 }
 

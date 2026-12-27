@@ -24,7 +24,7 @@ namespace Silk.Compiler.Binding;
 /// </param>
 /// <param name="AllowsMixedBranches">
 /// Whether the branches of a conditional need no common type. Without one, the conditional has
-/// type <c>Any</c>, and each branch keeps its own type until it is converted to that.
+/// type <c>Any</c>, or <c>Any?</c> if a branch may be null, and each branch keeps its own type until it is converted to that.
 /// </param>
 /// <param name="IsForDotNet">
 /// Whether a .NET member takes the value, so that its <paramref name="ExpectedType"/> does not say yet whether it takes null.

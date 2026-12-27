@@ -20,12 +20,11 @@ internal sealed partial class Binder
         var isMisplaced = use is { AllowsMixedBranches: true, MemberType: ErrorTypeSymbol };
         use = use with { IsValueUsed = true, AllowsMixedBranches = isMisplaced, ExpectedType = isMisplaced ? TypeSymbol.Error : use.ExpectedType };
 
-        // The operator sees the value on the left, and only that of the result goes to a .NET member.
+        // The operator sees the value on the left, also where nothing sees the result.
         var left = BindFlexible(syntax.Left, context, use with
         {
             ExpectedType = use.ExpectedType is { } expected ? MadeNullable(expected) : null,
             IsDiscardedInTheEnd = false,
-            IsForDotNet = false,
         });
         var right = BindFlexible(syntax.Right, context, use);
         if (left.Type != TypeSymbol.Error && right.Type != TypeSymbol.Error && !CheckCoalescedOperands(syntax, left, right))

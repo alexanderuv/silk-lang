@@ -118,6 +118,12 @@ public sealed class BinderNullCoalescingTests
     [InlineData("let x = c ? null : return", "SILK2354 9:9: The type of 'x' cannot be inferred from 'null'; add a type annotation")]
     public void OperandsThatDoNotFit_AreOneError(string statement, string error) => AssertErrorsIn(statement, error);
 
+    [Theory]
+    [InlineData("Console.WriteLine(c ? n ?? 0 : \"a\")")]
+    [InlineData("\"a\".IndexOf(c ? n : \"a\")", "SILK2034 9:15: The branches of '? :' have incompatible types 'Int?' and 'String'")]
+    [InlineData("Console.ReadLine() ?? \"a\"", "SILK2089 9:9: 'Console.ReadLine' may return null, and nullable values are not yet supported by the compiler")]
+    public void OperandsForDotNet_AreCheckedByWhatTheParameterTakes(string statement, params string[] errors) => AssertErrorsIn(statement, errors);
+
     /// <summary>
     /// The left operand gets no type from the right one, nor from an expected type.
     /// </summary>
@@ -157,6 +163,11 @@ public sealed class BinderNullCoalescingTests
     [InlineData("let x = n ?? (if c { return } else { return })", "A jump on the right of '??'", 15)]
     [InlineData("Console.WriteLine(s ?? s)", "Giving a .NET member a value that may be null", 19)]
     [InlineData("String.IsNullOrEmpty(s ?? s)", "Giving a .NET member a value that may be null", 27)]
+    // Any would take each of the branches, which have no type in common.
+    [InlineData("Console.WriteLine(c ? n : \"a\")", "Giving a .NET member a value that may be null", 19)]
+    [InlineData("Console.WriteLine(n ?? (c ? null : \"a\"))", "Giving a .NET member a value that may be null", 19)]
+    [InlineData("Console.WriteLine(\"{0} {1}\", 1, c ? n : \"a\")", "Giving a .NET member a value that may be null", 33)]
+    [InlineData("String.Concat(s, c ? n : \"a\")", "Giving a .NET member a value that may be null", 15)]
     [InlineData("\"a\".Contains(s ?? (c ? \"b\" : null))", "Giving a .NET member a value that may be null", 14)]
     public void LaterPartOfNullSafety_IsNotYetSupported(string statement, string what, int column)
         => AssertErrorsIn(statement, $"SILK2015 {Line}:{column}: {what} is not yet supported by the compiler");

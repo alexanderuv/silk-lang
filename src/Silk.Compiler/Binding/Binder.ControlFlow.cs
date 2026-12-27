@@ -199,7 +199,7 @@ internal sealed partial class Binder
         if (values.TrueForAll(static v => v.Type == TypeSymbol.Null))
             return TypeSymbol.Null;
 
-        // A nested conditional without a common type has type Any, and leaves this one without a
+        // A nested conditional without a common type has type Any or Any?, and leaves this one without a
         // common type too, even when each of its branches converts to the type of another branch.
         var isMixed = use.AllowsMixedBranches && values.Exists(static v => v.Type.NonNullable == TypeSymbol.Any);
         if (!isMixed && CommonType(values) is { } type)

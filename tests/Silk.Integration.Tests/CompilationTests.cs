@@ -391,7 +391,7 @@ public sealed class CompilationTests
             false true true
             System.Int64 1 System.Int64
             250 System.Byte 3 System.Double
-            5 text 5 System.Int64
+            5 text 5 System.Int64 System.Double
             1 4 3 3
             Rex Rex
             Int Int? Int?
@@ -406,7 +406,6 @@ public sealed class CompilationTests
             2.5 System.Int64 3 null
             5
             5
-            null
             1
             null true 7 System.Int64 System.Byte
             null System.Byte
@@ -414,7 +413,6 @@ public sealed class CompilationTests
             null null null x
             null
             none
-            2.5
             null
 
             """

@@ -1697,6 +1697,8 @@ internal sealed partial class Binder
                     OwnerOf(hider).Name,
                     hider.Name);
             }
+            else if (resolution is { Best.IsEmpty: true, NullForAnother: { } refused })
+                ReportNullForDotNet(list.Arguments[refused].Expression);
             else if (!resolution.FollowsFromErrors && !(resolution.Best.IsEmpty && ReportNullForDotNet(boundArguments, candidates)))
                 ReportOverloadResolutionFailure(name, candidates, resolution.Best);
 
