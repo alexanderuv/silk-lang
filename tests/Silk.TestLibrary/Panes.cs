@@ -120,10 +120,8 @@ public struct Area
     /// <summary>A field that holds a struct.</summary>
     public Spot Center;
 
-    /// <summary>A field of a class type, which does not say that it may be null.</summary>
-#nullable disable
+    /// <summary>A field of a class type, which is null although it says that it is not.</summary>
     public Fields Owner;
-#nullable restore
 
     private Spot _corner;
     private int _reads;

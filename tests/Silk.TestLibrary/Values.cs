@@ -61,10 +61,8 @@ public class Traced
     /// <summary>Is not public.</summary>
     protected int Secret { get; set; }
 
-    /// <summary>Another object, or null, without saying so.</summary>
-#nullable disable
-    public Traced Other { get; set; }
-#nullable restore
+    /// <summary>Another object, or null, although it says that it is not.</summary>
+    public Traced Other { get; set; } = null!;
 
     /// <summary>A struct.</summary>
     public Spot Place { get; set; }
@@ -253,10 +251,8 @@ public static class Unready
 /// <summary>A class with fields.</summary>
 public class Fields
 {
-    /// <summary>A field of a class type, which does not say that it may be null.</summary>
-#nullable disable
-    public Fields Next;
-#nullable restore
+    /// <summary>A field of a class type, which is null although it says that it is not.</summary>
+    public Fields Next = null!;
 
     /// <summary>A field of a struct type.</summary>
     public Spot Spot;

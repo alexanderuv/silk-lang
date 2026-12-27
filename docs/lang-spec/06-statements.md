@@ -418,7 +418,7 @@ func F(): Int {
 throw ArgumentException("Invalid input: $value")
 ```
 
-> **Rule 6.23:** The operand of `throw` must convert implicitly to `System.Exception`. So `throw null`, a nullable exception and a value held as `Any` are errors. An operand with a platform type is allowed; if it is null at run time, `throw` throws `NullReferenceException` instead ([rule 7.17](07-null-safety.md#platform-type-behavior)).
+> **Rule 6.23:** The operand of `throw` must convert implicitly to `System.Exception`. So `throw null`, a nullable exception and a value held as `Any` are errors.
 
 > **Rule 6.23.1:** `throw e`, where `e` is the variable of an enclosing `catch`, throws the same exception again and keeps its original stack trace. `throw` always needs an operand.
 

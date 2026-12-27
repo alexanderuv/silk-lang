@@ -359,7 +359,7 @@ C# records nullable reference types as `[NullableContext]` and `[Nullable]` meta
 |------------------|-----------|
 | `string?` in nullable-enabled code | `String?` |
 | `string` in nullable-enabled code | `String` |
-| `string` in nullable-oblivious code (no annotations) | `String!` (platform type) |
+| `string` in code without annotations | `String?` |
 | `int?` (`System.Nullable<int>`) | `Int?` |
 
 ```silk
@@ -369,11 +369,11 @@ let nickname: String? = person.GetNickname()
 // C# (nullable enabled): string GetName()
 let name: String = person.GetName()
 
-// C# (nullable oblivious): string GetValue()
-let value = person.GetValue()  // Platform type String!
+// C# (without annotations): string GetValue()
+let value = person.GetValue()  // String?
 ```
 
-> **Rule 10.1:** A .NET reference type's nullability comes from its `[Nullable]`/`[NullableContext]` metadata. Oblivious or missing metadata produces a platform type.
+> **Rule 10.1:** A .NET reference type's nullability comes from its `[Nullable]`/`[NullableContext]` metadata. A type about which the metadata says nothing may be null ([rule 7.16](07-null-safety.md#75-net-values-without-annotations)).
 
 > **Rule 10.1.1:** Flow attributes on .NET members refine what rule 10.1 reads. They change the types below when the type is a reference type after type arguments are filled in. A value type stays as it is, and a type parameter of a Silk declaration follows rule 8.4.2.1:
 >
@@ -398,7 +398,7 @@ if Version.TryParse("1.2", &v) {
 
 ### Nullability of Array Elements
 
-> **Rule 10.1.4:** Rule 10.1 also applies to the elements of an array: a C# `string?[]` is an `Array<String?>`, and a `string[]` without annotations is an `Array<String!>`, which rule 7.16.1 converts both ways. As an argument of a .NET method, constructor or indexer, an `Array<T>` also converts to `Array<T?>`, and so do the arrays in an array of arrays. In the choice of an overload, arrays that differ only in this way count as one type, as in C#, so an `Array<T>` also matches `Array<T?>` exactly (Rule 4.17.2). An `Array<T?>` does not convert to `Array<T>`. Everywhere else, such as in an assignment or a call of a Silk function, the element types match exactly, as [rule 8.5](08-generics.md#85-variance) says.
+> **Rule 10.1.4:** Rule 10.1 also applies to the elements of an array: a C# `string?[]` is an `Array<String?>`, and a `string[]` without annotations an `Array<String?>?`. As an argument of a .NET method, constructor or indexer, an `Array<T>` also converts to `Array<T?>`, and so do the arrays in an array of arrays. In the choice of an overload, arrays that differ only in this way count as one type, as in C#, so an `Array<T>` also matches `Array<T?>` exactly (Rule 4.17.2). An `Array<T?>` does not convert to `Array<T>`. Everywhere else, such as in an assignment or a call of a Silk function, the element types match exactly, as [rule 8.5](08-generics.md#85-variance) says.
 
 The conversion exists because .NET methods that only read an array usually take one that may hold nulls. A method that stores a null in the array breaks the promise of `Array<T>`, and Silk does not check for this.
 
@@ -437,7 +437,7 @@ See [.NET Runtime Semantics §10.4](../dotnet-runtime-semantics.md#104-nullabili
 
 ### Nullability of By-Reference Arguments
 
-> **Rule 10.1.3:** The type of an `out` or `ref` argument matches the parameter's type, including nullability. For a parameter of platform type, `T` and `T?` both match, and a variable of type `T` is checked after the call, as rule 7.17 says.
+> **Rule 10.1.3:** The type of an `out` or `ref` argument matches the parameter's type, including nullability. So a `String?` variable is passed for an `out string` without annotations.
 
 ## 10.7 Async/Await
 
@@ -676,12 +676,11 @@ let list3 = System.Collections.Generic.List<Int>()  // Same type as list2, but v
 let name: String? = obj.GetName()?.Trim()
 ```
 
-### Handle Platform Types Explicitly
+### Handle Null from .NET Code Without Annotations
 
 ```silk
-// Make platform types explicit
-let result: String = NetMethod() ?? ""  // Handle null
-let result: String? = NetMethod()        // Or accept nullable
+// C# without annotations: static string NetMethod()
+func Result(): String = NetMethod() ?? ""  // Declare the type once, in a function around it
 ```
 
 ### Use Extension Functions for .NET APIs

@@ -819,11 +819,11 @@ public sealed class NullabilityTests
     }
 
     [Theory]
-    [InlineData("Legacy.Nothing().Trim()")]
-    [InlineData("Legacy.Nothing().ToString()")]
-    [InlineData("Print(Legacy.Nothing().Length)")]
-    [InlineData("Legacy().Next.Next = Legacy()")]
-    [InlineData("Print(Legacy.IsNull(Legacy().Next.Field))")]
+    [InlineData("Nulls.Text().Trim()")]
+    [InlineData("Nulls.Text().ToString()")]
+    [InlineData("Print(Nulls.Text().Length)")]
+    [InlineData("Fields().Next.Next = Fields()")]
+    [InlineData("Print(Fields().Next.Spot.X)")]
     public async Task MemberOfANullReference_Throws(string statement)
     {
         var result = await RunAsync($"func Main() {{\nPrint(\"start\")\n{statement}\nPrint(\"end\")\n}}", options: WithLibrary);
