@@ -350,7 +350,7 @@ internal sealed partial class Binder
     /// that no program can name, or for any other interface with a public virtual method of exactly the same signature that no
     /// closer class hides (see <see cref="MetadataTypeSymbol.FindMatchFor"/>). That one does not implement the method if it says
     /// something else about null than the interface (see <see cref="MetadataTypeSymbol.DiffersInNull(MetadataMethod)"/>), and
-    /// neither does an override of Silk (see <see cref="FindOverrideWithoutNull"/>).
+    /// neither does an override of Silk (see <see cref="FindOverrideUnlike"/>).
     /// </summary>
     private static bool IsImplementedByDotNet(DeclaredTypeSymbol type, MetadataMethod method)
     {
@@ -362,10 +362,14 @@ internal sealed partial class Binder
         if (hasInterface ? !baseClass.Implements(method) : match is null || baseClass.DiffersInNull(method))
             return false;
 
-        // The compiler of another language has checked its own classes, and an explicit implementation is not overridden.
-        return match is null
-            || hasInterface && (baseClass.ClosestOutsideSilk?.Supertypes.Types.Contains(method.DeclaringType) is true || !baseClass.Runs(match, method))
-            || FindOverrideWithoutNull(type, match, method) is null;
+        // An explicit implementation is not overridden.
+        if (match is null || hasInterface && !baseClass.Runs(match, method))
+            return true;
+        if (IsOverriddenUnlike(type, match, method))
+            return false;
+
+        // An override of what a class of another language has for its own interface is reported itself (see 'CheckOverridesUnlikeInterfaces').
+        return baseClass.ClosestOutsideSilk?.Supertypes.Types.Contains(method.DeclaringType) is true || FindOverrideUnlike(type, match, method) is null;
     }
 
     /// <summary>
@@ -887,13 +891,15 @@ internal sealed partial class Binder
 
     /// <summary>
     /// Gets whether <paramref name="inherited"/>, a method that <paramref name="type"/> has, is like <paramref name="method"/>, one
-    /// of an interface: it has the same parameters, and so has what overrides it (see <see cref="FindOverrideWithoutNull"/>).
+    /// of an interface: it has the same parameters, and so have the overrides of both (see <see cref="FindOverrideUnlike"/> and
+    /// <see cref="IsOverriddenUnlike"/>).
     /// </summary>
     private bool CanBeLike(FunctionSymbol inherited, FunctionSymbol method, DeclaredTypeSymbol type)
         => !IsLeftOut(inherited)
             && HasParametersOf(inherited, method, type)
-            && (inherited is not MetadataMethod dotNet || TakesSameNulls(FindRunningFor(type, dotNet, method), method))
-            && !(inherited is MetadataMethod dotNet && FindOverrideWithoutNull(type, dotNet, method) is not null);
+            && (inherited is not MetadataMethod ofDotNet || TakesSameNulls(FindRunningFor(type, ofDotNet, method), method))
+            && !(inherited is MetadataMethod dotNet && method is MetadataMethod slot
+                && (IsOverriddenUnlike(type, dotNet, slot) || FindOverrideUnlike(type, dotNet, slot) is not null));
 
     /// <summary>
     /// Gets the properties <paramref name="name"/> of the base classes of <paramref name="type"/> that an interface member can
@@ -1686,7 +1692,8 @@ internal sealed partial class Binder
 
             if (LosesImplementation(member))
             {
-                missing.Add(member);
+                if (!IsInConflict(type, member))
+                    missing.Add(member);
                 continue;
             }
 

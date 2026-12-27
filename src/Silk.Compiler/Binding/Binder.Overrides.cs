@@ -796,6 +796,13 @@ internal sealed partial class Binder
     /// interface. That these override nothing is not reported apart then.
     /// </summary>
     private void ReportNotImplemented(DeclaredTypeSymbol type, ValueSymbol[] missing, string? toList, ValueSymbol[] implementing)
+        => ReportNotImplemented(type, missing, type.Declaration.Name.Span, notes: null, toList, implementing);
+
+    /// <summary>
+    /// Reports at <paramref name="reported"/> what the other overload does, with <paramref name="notes"/> if there are any, and otherwise
+    /// with those that say why null keeps a member of .NET from implementing one of <paramref name="missing"/>.
+    /// </summary>
+    private void ReportNotImplemented(DeclaredTypeSymbol type, ValueSymbol[] missing, TextSpan reported, ImmutableArray<DiagnosticNote>? notes, string? toList, ValueSymbol[] implementing)
     {
         _undecidedMembers.UnionWith(missing.Select(member => (type, member.Name)));
         if (type is ClassSymbol @class)
@@ -811,24 +818,30 @@ internal sealed partial class Binder
 
         _diagnostics.Report(
             DiagnosticDescriptors.Binder.MembersNotImplemented,
-            type.Declaration.Name.Span,
-            [.. missing.OfType<FunctionSymbol>().Select(NoteOnNull).OfType<DiagnosticNote>()],
+            reported,
+            notes ?? [.. missing.Select(NoteOnNull).OfType<DiagnosticNote>()],
             type.Name,
             Enumerate(missing.Select(member => $"{SignatureOf(member)}{(TypeOf(member) == TypeSymbol.Unit ? "" : $": {names.Of(TypeOf(member))}")}")),
             advice);
         foreach (var member in implementing)
             _overridesOfNothing.Remove(member);
 
-        // A method of .NET would implement the member, but not with the override that a class of Silk has for it.
-        DiagnosticNote? NoteOnNull(FunctionSymbol member)
+        // A member of .NET would implement this one, but a member of Silk overrides one of the two.
+        DiagnosticNote? NoteOnNull(ValueSymbol member)
         {
-            var overriding = InheritedMethodsOf(type, member.Name).OfType<MetadataMethod>()
-                .Where(inherited => HasParametersOf(inherited, member, type))
-                .Select(inherited => FindOverrideWithoutNull(type, inherited, member))
-                .FirstOrDefault(static found => found is not null);
-            return overriding is not null && AdviceToImplementExplicitly(type, member, "the member", ParametersWithNames(member, names)) is { } advice
-                ? new DiagnosticNote(overriding.DeclaredAt ?? type.Declaration.Name.Span, $"'{SignatureWithNames(overriding, names)}' takes no null; {advice}")
-                : null;
+            foreach (var slot in SlotsOf(member).OfType<MetadataMethod>())
+            {
+                if ((type as ClassSymbol)?.DotNetBaseClass?.FindMatchFor(slot) is not { } match
+                    || (FindOverrideUnlike(type, match, slot) ?? (IsUnlike(match, slot) ? match : null)) is not { } unlike
+                    || AdviceToImplementExplicitly(type, member, "the member", ParametersOrTypeOf(member)) is not { } advice)
+                {
+                    continue;
+                }
+
+                return new DiagnosticNote(unlike.DeclaredAt ?? type.Declaration.Name.Span, $"{DescribeUnlike(unlike, slot, new TypeNames([.. TypesIn(unlike), .. TypesIn(slot)]))}; {advice}");
+            }
+
+            return null;
         }
 
         string SignatureOf(ValueSymbol member)

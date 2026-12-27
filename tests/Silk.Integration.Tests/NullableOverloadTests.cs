@@ -450,11 +450,11 @@ public sealed class NullableOverloadTests
     /// does (rule 4.10.3). The class that lists the interface can be the one with the override, or one below or above it.
     /// </summary>
     [Theory]
-    [InlineData("", "class A : Tagger(), ITagger { override func Tag(text: String): String = text }", "'A.Tag(text: String)' takes no null; implement")]
-    [InlineData("", "class A : StrictTagger(), ITagger { override func Tag(text: String): String = text }", "'A.Tag(text: String)' takes no null; implement")]
-    [InlineData(TaggerOverride, "class A : Own(), ITagger", "'Own.Tag(text: String)' takes no null; implement")]
-    [InlineData(SettledTagger, "class A : Settled() { override func Tag(text: String): String = text }", "'A.Tag(text: String)' takes no null; list 'ITagger' and implement")]
-    [InlineData("public abstract class Settled : Tagger(), ITagger", "class A : Settled() { override func Tag(text: String): String = text }", "'A.Tag(text: String)' takes no null; list 'ITagger' and implement")]
+    [InlineData("", "class A : Tagger(), ITagger { override func Tag(text: String): String = text }", "'A.Tag(text: String)' takes no null for 'text'; implement")]
+    [InlineData("", "class A : StrictTagger(), ITagger { override func Tag(text: String): String = text }", "'A.Tag(text: String)' takes no null for 'text'; implement")]
+    [InlineData(TaggerOverride, "class A : Own(), ITagger", "'Own.Tag(text: String)' takes no null for 'text'; implement")]
+    [InlineData(SettledTagger, "class A : Settled() { override func Tag(text: String): String = text }", "'A.Tag(text: String)' takes no null for 'text'; list 'ITagger' and implement")]
+    [InlineData("public abstract class Settled : Tagger(), ITagger", "class A : Settled() { override func Tag(text: String): String = text }", "'A.Tag(text: String)' takes no null for 'text'; list 'ITagger' and implement")]
     public void OverrideOfADotNetMethodThatTakesNoNull_ImplementsNoneThatDoes(string declarations, string program, string note)
     {
         const string Main = "\nfunc Main() { }";
@@ -533,4 +533,164 @@ public sealed class NullableOverloadTests
         "SILK2125 2:51: 'Tag(String?)' overrides nothing; 'StrictTagger' declares 'Tag(String)'",
         "SILK2210 3:60: Property 'Slot' must have type 'String?' like 'IGappedTextSlot.Slot', because it has a setter",
         "SILK2198 5:7: 'D' does not implement 'IGappedTextSlot.Slot: String?'");
+
+    private const string OverridesAndImplements = """
+        public open class Both : Filer(), IFiler {
+            override func File(name: String, number: Int): String = "Both ${name.Length}"
+            override func IFiler.File(name: String?, number: Int): String = "explicit ${name ?? "null"}"
+            override var Name: String = "both"
+            override var IFiler.Name: String? = null
+            override func Give(): String = "given"
+        }
+        """;
+
+    /// <summary>
+    /// It is the same where the C# class has the interface itself, whether the class of Silk lists that or not, and for a value that
+    /// comes back. The error is at the first override, and not again further down.
+    /// </summary>
+    [Theory]
+    [InlineData("class A : Filer(), IFiler { override func File(name: String, number: Int): String = name }", "1:43", "File(String?, Int): String",
+        "'Filer' implements 'IFiler' with 'File', but 'A.File(name: String, number: Int)' takes no null for 'name'; implement the member explicitly, as 'override func IFiler.File(name: String?, number: Int)'")]
+    [InlineData("open class A : Filer() { override func File(name: String, number: Int): String = name }\nopen class B : A()\nclass C : B(), IFiler\nclass D : B() { override func File(name: String, number: Int): String = \"\" }", "1:40", "File(String?, Int): String",
+        "'Filer' implements 'IFiler' with 'File', but 'A.File(name: String, number: Int)' takes no null for 'name'; list 'IFiler' and implement the member explicitly, as 'override func IFiler.File(name: String?, number: Int)'")]
+    [InlineData("abstract class A : Filer() { override var Name: String = \"\" }\nclass B : A()", "1:43", "Name: String?",
+        "'Filer' implements 'IFiler' with 'Name', but 'A.Name' takes no null; list 'IFiler' and implement the member explicitly, as 'override var IFiler.Name: String?'")]
+    [InlineData("class A : Filer() { override func Give() = None() }\nfunc None(): String? = null", "1:35", "Give(): String",
+        "'Filer' implements 'IFiler' with 'Give', but 'A.Give()' may return null; list 'IFiler' and implement the member explicitly, as 'override func IFiler.Give()'")]
+    public void OverrideInAClassWhoseBaseHasTheInterface_IsReportedOnce(string program, string position, string member, string note)
+    {
+        program += "\nfunc Main() { }";
+        AssertDiagnostics(WithLibrary, program, $"SILK2198 {position}: 'A' does not implement 'IFiler.{member}'");
+        var diagnostic = Assert.Single(CompileWithErrors(program, WithLibrary).Diagnostics);
+        Assert.Equal(note, Assert.Single(diagnostic.Notes).Message);
+    }
+
+    /// <summary>
+    /// An interface without annotations takes null (rule 10.1), and C# does not warn about a class that does not. No program can
+    /// implement a member of an interface that it cannot use.
+    /// </summary>
+    [Theory]
+    [InlineData("class A : LooseFiler() { override func Store(text: String): String = text }", "ILooseFiler.Store(String?): String?",
+        "'LooseFiler' implements 'ILooseFiler' with 'Store', but 'A.Store(text: String)' takes no null for 'text'; list 'ILooseFiler' and implement the member explicitly, as 'override func ILooseFiler.Store(text: String?)'")]
+    [InlineData("class A : HiddenTagger() { override func Tag(text: String): String = text }", "IHiddenTagger.Tag(String?): String",
+        "'HiddenTagger' implements 'IHiddenTagger' with 'Tag', but 'A.Tag(text: String)' takes no null for 'text'")]
+    public void OverrideInAClassWhoseInterfaceSaysNothing_IsReported(string program, string member, string note)
+    {
+        var diagnostic = Assert.Single(CompileWithErrors($"{program}\nfunc Main() {{ }}", WithLibrary).Diagnostics);
+        Assert.Equal($"'A' does not implement '{member}'", diagnostic.Message);
+        Assert.Equal(note, Assert.Single(diagnostic.Notes).Message);
+    }
+
+    /// <summary>
+    /// An explicit implementation takes the null, in Silk or in C#, and so does another method that the C# class has for the interface.
+    /// An override further down then needs nothing.
+    /// </summary>
+    [Fact]
+    public async Task OverrideInAClassWhoseBaseHasTheInterface_CanBeBesideAnExplicitImplementation()
+    {
+        const string Program = """
+            class Below : Both() { override func File(name: String, number: Int): String = "Below ${name.Length}" }
+            class Careful : CarefulFiler() {
+                override func File(name: String, number: Int): String = "Careful ${name.Length}"
+                override var Name: String = ""
+                override func Give(): String? = null
+            }
+            class Renamed : RenamedFiler() {
+                override func File(name: String, number: Int): String = "Renamed ${name.Length}"
+                override func FileAny(name: String?, number: Int): String = "any ${name ?? "null"}"
+            }
+            func Show(filer: IFiler) {
+                filer.Name = null
+                Print("${filer.File(null, 1)}, ${filer.Name}, ${filer.Give()}")
+            }
+            func Main() {
+                Show(Both())
+                Show(Below())
+                Show(Careful())
+                Show(Renamed())
+                Print("${Both().File("ab", 1)}, ${Below().File("ab", 1)}, ${Both().Name}")
+            }
+            """;
+        const string Output = """
+            explicit null, null, given
+            explicit null, null, given
+            Careful 4, none, none
+            any null, none, none
+            Both 2, Below 2, both
+
+            """;
+        await AssertRunsAsync($"{OverridesAndImplements}\n{Program}", Output, WithLibrary);
+        await AssertRunsWithLibraryAsync(OverridesAndImplements, Program, Output, WithLibrary);
+    }
+
+    private const string OverridingInterfaces = """
+        public interface Tags : ITagger { override func Tag(text: String?): String = "Tags ${text ?? "null"}" }
+        public interface Files : IFiler { override func File(name: String?, number: Int): String = "Files ${name ?? "null"}" }
+        public interface MustTag : ITagger { override func Tag(text: String?): String }
+        public interface MustFile : IFiler { override func File(name: String?, number: Int): String }
+        """;
+
+    /// <summary>
+    /// An override in an interface of Silk is a member of Silk, so a C# method that takes no null does not implement it. Its default
+    /// runs, also through the C# interface.
+    /// </summary>
+    [Fact]
+    public async Task DefaultForACSharpInterface_RunsBesideAMethodThatTakesNoNull()
+    {
+        const string Program = """
+            class A : Tagger(), Tags
+            class B : Filer(), Files
+            class C : Filer(), Files { override func File(name: String, number: Int): String = "C ${name.Length}" }
+            class D : Tagger(), MustTag { override func MustTag.Tag(text: String?): String = "D ${text ?? "null"}" }
+            func Tag(all: ITagger, some: Tagger) { Print("${all.Tag(null)}, ${some.Tag("a")}") }
+            func File(all: IFiler, some: Filer) { Print("${all.File(null, 1)}, ${some.File("a", 1)}") }
+            func Main() {
+                Tag(A(), A())
+                Print((A() as Tags).Tag(null))
+                File(B(), B())
+                File(C(), C())
+                Tag(D(), D())
+            }
+            """;
+        const string Output = "Tags null, tagged a\nTags null\nFiles null, filed a\nFiles null, C 1\nD null, tagged a\n";
+        await AssertRunsAsync($"{OverridingInterfaces}\n{Program}", Output, WithLibrary);
+        await AssertRunsWithLibraryAsync(OverridingInterfaces, Program, Output, WithLibrary);
+    }
+
+    /// <summary>
+    /// Without a default, the member is missing.
+    /// </summary>
+    [Theory]
+    [InlineData("class A : Tagger(), MustTag", "MustTag.Tag(String?): String", "'Tagger.Tag(text: String)' takes no null for 'text'; implement the member explicitly, as 'override func MustTag.Tag(text: String?)'")]
+    [InlineData("class A : Tagger(), MustTag { override func Tag(text: String): String = text }", "MustTag.Tag(String?): String", "'A.Tag(text: String)' takes no null for 'text'; implement the member explicitly, as 'override func MustTag.Tag(text: String?)'")]
+    [InlineData("class A : Filer(), MustFile", "MustFile.File(String?, Int): String", "'Filer.File(name: String, number: Int)' takes no null for 'name'; implement the member explicitly, as 'override func MustFile.File(name: String?, number: Int)'")]
+    [InlineData("class A : Filer(), MustFile { override func File(name: String, number: Int): String = name }", "MustFile.File(String?, Int): String", "'A.File(name: String, number: Int)' takes no null for 'name'; implement the member explicitly, as 'override func MustFile.File(name: String?, number: Int)'")]
+    public void OverrideInAnInterface_IsNotImplementedByAMethodThatTakesNoNull(string program, string member, string note)
+    {
+        const string Main = "\nfunc Main() { }";
+        AssertError(CompileWithErrors($"{program}\n{OverridingInterfaces}{Main}", WithLibrary).Diagnostics);
+        using var library = new SilkLibrary("Lib", OverridingInterfaces + Main, WithLibrary);
+        AssertError(CompileWithErrors(program + Main, library.Options).Diagnostics);
+
+        void AssertError(IEnumerable<Diagnostic> diagnostics)
+        {
+            var diagnostic = Assert.Single(diagnostics);
+            Assert.Equal($"'A' does not implement '{member}'", diagnostic.Message);
+            Assert.Equal(note, Assert.Single(diagnostic.Notes).Message);
+        }
+    }
+
+    /// <summary>
+    /// A conflict of the interface with another is the only error, also below a class that implemented the member.
+    /// </summary>
+    [Fact]
+    public void OverrideBesideAConflict_IsNotReportedAsWell() => AssertDiagnostics(
+        WithLibrary,
+        """
+        open class A : Tagger()
+        interface Tags { func Tag(text: String?): String = "" }
+        class B : A(), ITagger, Tags { override func Tag(text: String): String = text }
+        func Main() { }
+        """,
+        "SILK2267 3:25: 'B' inherits 'Tag' from both 'ITagger' and 'Tags'; implement it explicitly for one of them");
 }

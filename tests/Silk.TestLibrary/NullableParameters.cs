@@ -117,3 +117,105 @@ public class RetaggedTagger : LenientTagger
     /// <summary>Tags a text.</summary>
     public new virtual string Tag(string text) => $"new {text ?? "null"}";
 }
+
+/// <summary>Files under a name, and has a name that can be changed.</summary>
+public interface IFiler
+{
+    /// <summary>Gets or sets the name.</summary>
+    string? Name { get; set; }
+
+    /// <summary>Files under a name or none.</summary>
+    string File(string? name, int number);
+
+    /// <summary>Gives a name.</summary>
+    string Give();
+}
+
+/// <summary>Implements the interface with members that say something else about null, which C# only warns about.</summary>
+#pragma warning disable CS8766, CS8767 // The nulls differ.
+public class Filer : IFiler
+{
+    /// <inheritdoc/>
+    public virtual string Name { get; set; } = "filer";
+
+    /// <inheritdoc/>
+    public virtual string File(string name, int number) => $"filed {name ?? "null"}";
+
+    /// <inheritdoc/>
+    public virtual string? Give() => null;
+}
+
+/// <summary>Implements it for every type argument.</summary>
+public class FilerOf<T> : IFiler
+{
+    /// <inheritdoc/>
+    public string? Name { get; set; }
+
+    /// <inheritdoc/>
+    public virtual string File(string name, int number) => $"filed {name ?? "null"} of {typeof(T).Name}";
+
+    /// <inheritdoc/>
+    public string Give() => "";
+}
+#pragma warning restore CS8766, CS8767
+
+/// <summary>Extends a constructed class.</summary>
+public class TextFiler : FilerOf<string>;
+
+/// <summary>Implements the interface explicitly, and keeps null from the members of its own.</summary>
+public class CarefulFiler : IFiler
+{
+    /// <inheritdoc cref="IFiler.Name"/>
+    public virtual string Name { get; set; } = "careful";
+
+    string? IFiler.Name { get => Name; set => Name = value ?? "none"; }
+
+    /// <inheritdoc cref="IFiler.File"/>
+    public virtual string File(string name, int number) => $"careful {name}";
+
+    string IFiler.File(string? name, int number) => File(name ?? "none", number);
+
+    /// <inheritdoc cref="IFiler.Give"/>
+    public virtual string? Give() => null;
+
+    string IFiler.Give() => Give() ?? "none";
+}
+
+/// <summary>Implements the interface with another method than its own.</summary>
+public class RenamedFiler : CarefulFiler, IFiler
+{
+    string IFiler.File(string? name, int number) => FileAny(name, number);
+
+    /// <summary>Files under a name or none.</summary>
+    public virtual string FileAny(string? name, int number) => $"any {name ?? "null"}";
+}
+
+#nullable disable
+/// <summary>Says nothing about null.</summary>
+public interface ILooseFiler
+{
+    /// <summary>Stores a text.</summary>
+    string Store(string text);
+}
+#nullable restore
+
+/// <summary>Says that it takes no null, about which C# does not warn.</summary>
+public class LooseFiler : ILooseFiler
+{
+    /// <inheritdoc/>
+    public virtual string Store(string text) => $"stored {text ?? "null"}";
+}
+
+internal interface IHiddenTagger
+{
+    string Tag(string? text);
+}
+
+/// <summary>Implements an interface that no other assembly can use.</summary>
+#pragma warning disable CS8767 // The nulls differ.
+public class HiddenTagger : IHiddenTagger
+{
+    /// <summary>Tags a text.</summary>
+    public virtual string Tag(string text) => text;
+}
+#pragma warning restore CS8767
