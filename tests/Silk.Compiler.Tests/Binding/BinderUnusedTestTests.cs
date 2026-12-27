@@ -107,6 +107,8 @@ public sealed class BinderUnusedTestTests
     [InlineData("if Find(sum++) != null { Find(sum++).Length }", "38")]
     [InlineData("if Find(One(\"\")) != null { Find(One(\"\")).Length }", "42 <- 4 Find(One(\"\")): it is the result of a call")]
     [InlineData("if Find(s: \"a\", n: 1) != null { Find(n: 1, s: \"a\").Length }", "52 <- 4 Find(s: \"a\", n: 1): it is the result of a call")]
+    [InlineData("if Find(1, x!!) != null { Find(1, x).Length }", "38 <- 4 Find(1, x!!): it is the result of a call")]
+    [InlineData("if x != null && Find(1, x) != null { Find(1, x!!).Length }", "51 <- 17 Find(1, x): it is the result of a call")]
     [InlineData("if h.Get(1) != null { h.Get(1).Length }", "32 <- 4 h.Get(1): it is the result of a call")]
     [InlineData("if list[i] is Dog { list[i].Bark(1); list[0].Bark(1) }", "29 <- 4 list[i]: it is an indexed value", "46")]
     [InlineData("let all = list.ToArray(); if all[0] is Dog { all[0].Bark(1); all[0] = 1; all[0].Bark(1) }",
