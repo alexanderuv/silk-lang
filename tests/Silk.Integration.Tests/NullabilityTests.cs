@@ -468,6 +468,8 @@ public sealed class NullabilityTests
     [InlineData("person.Find(name: person.Alias)", "SILK2007 2:19: Argument for parameter 'name' of 'Person.Find': cannot convert type 'String?' to 'String'")]
     [InlineData("person[person.Alias]", "SILK2055 2:7: No overload of 'Person.subscript' accepts these arguments")]
     [InlineData("\"a\".Contains(person.Alias)", "SILK2055 2:5: No overload of 'String.Contains' accepts these arguments")]
+    [InlineData("\"a\".Contains(person.Alias ?? (true ? \"b\" : null))", "SILK2055 2:5: No overload of 'String.Contains' accepts these arguments")]
+    [InlineData("let n: Int? = 1; Legacy.Kind(true ? n : \"a\")", "SILK2015 2:30: Giving a .NET member a value that may be null is not yet supported by the compiler")]
     // As in C#, 'null' fits both, and neither is more specific.
     [InlineData("Person.Rate(null)", "SILK2056 2:8: The call to 'Person.Rate' is ambiguous between 2 overloads")]
     [InlineData("Console.WriteLine(null)", "SILK2056 2:9: The call to 'Console.WriteLine' is ambiguous between 2 overloads")]
@@ -566,6 +568,8 @@ public sealed class NullabilityTests
         "SILK2129 2:30: 'Quote' would hide the inherited method 'Intricate.Quote'")]
     [InlineData("class C : Annotating() { override func Repeat(text: String): String = text }",
         "SILK2125 2:40: 'Repeat(String)' overrides nothing; 'Annotating' declares 'Repeat(String?)'")]
+    [InlineData("class C : Rejecting() { override func Repeat(text: String?): String = \"$text\" }",
+        "SILK2125 2:39: 'Repeat(String?)' overrides nothing; 'Rejecting' declares 'Repeat(String)'")]
     [InlineData("class C : Demanding.INullable { override func Quote(text: String): String = text }",
         "SILK2125 2:47: 'Quote(String)' overrides nothing; 'INullable' declares 'Quote(String?)'")]
     [InlineData("class C : Demanding.INullable { func Quote(text: String): String = text }",

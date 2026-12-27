@@ -388,8 +388,10 @@ internal sealed class MetadataMethod : MetadataFunction
 
         // The parameter of 'Equals(other: Any?): Bool', which every type has from 'Any', accepts null too.
         AnnotatedType TypeOf(SignatureType type, CustomAttributeHandleCollection? attributes, bool takesVariable)
-            => NullableAnnotations.OfParameter(reader, type, attributes, context, takesVariable) is var annotated && IsEqualsOfAny() ? annotated with { Nullability = ValueNullability.Nullable }
-                : annotated;
+        {
+            var annotated = NullableAnnotations.OfParameter(reader, type, attributes, context, takesVariable);
+            return IsEqualsOfAny() ? annotated with { Nullability = ValueNullability.Nullable } : annotated;
+        }
 
         bool IsEqualsOfAny()
             => name == "Equals"

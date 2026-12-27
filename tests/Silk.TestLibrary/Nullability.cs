@@ -295,6 +295,12 @@ public class Legacy
     /// <summary>An indexer that is null.</summary>
     public string this[int index] => null;
 
+    /// <summary>Takes any object.</summary>
+    public static string Kind(object value) => $"object {value}";
+
+    /// <summary>Takes an address.</summary>
+    public static string Kind(Uri address) => $"address {address}";
+
     /// <summary>Repeats a text.</summary>
     public virtual string Repeat(string text) => text;
 
@@ -367,3 +373,12 @@ public class Annotating : Legacy
     /// <inheritdoc/>
     public override string Repeat(string? text) => text ?? "nothing";
 }
+
+#nullable disable warnings
+/// <summary>Says that a method takes no null, although the one that it overrides does.</summary>
+public class Rejecting : Annotating
+{
+    /// <inheritdoc/>
+    public override string Repeat(string text) => text;
+}
+#nullable restore warnings

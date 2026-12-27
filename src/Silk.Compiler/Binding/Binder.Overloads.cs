@@ -536,11 +536,11 @@ internal sealed partial class Binder
                 fitting, boundArguments, Accepts, i => hasNoTypeOfItsOwn(i) && !EndsInImplicitMember(arguments[i].Expression)),
                 NullForAnother: FindNullWithoutType());
 
-        // Gets the first argument that a .NET method would only take if its parameter took null, where some argument is a
-        // conditional or '??' without a type of its own, which would be reported although the method takes it.
+        // Gets the first argument that a .NET method would only take if its parameter, which has no annotations, took null, where
+        // some argument is a conditional or '??' without a type of its own, which would be reported although the method takes it.
         int? FindNullWithoutType()
         {
-            foreach (var fit in fitting.Where(static fit => fit.Function is MetadataFunction))
+            foreach (var fit in fitting)
             {
                 var refused = indices.Where(argument => !Accepts(fit, argument)).ToList();
                 if (refused.Count > 0 && indices.Any(hasNoTypeOfItsOwn) && refused.TrueForAll(argument => WouldFitWithNull(fit, argument)))
@@ -554,6 +554,7 @@ internal sealed partial class Binder
         {
             var type = fit.ParameterTypeFor(argument);
             return FitsByMarker(fit, argument)
+                && fit.ParameterFor(argument).Nullability == ValueNullability.Unannotated
                 && (hasNoTypeOfItsOwn(argument)
                     ? !type.IsValueType && argumentConvertsTo(argument, MadeNullable(type))
                     : MayTakeAsNullable(type, boundArguments[argument].Type));
@@ -1211,10 +1212,9 @@ internal sealed partial class Binder
     /// </param>
     /// <param name="Defaults"><inheritdoc cref="Fit" path="/param[@name='Defaults']"/></param>
     /// <param name="NullForAnother">
-    /// The index of an argument <c>null</c>, or of a nullable reference type, that another .NET method may take too, or
-    /// <see langword="null"/> if there is none. Where no overload accepts the arguments, it is one that a .NET method would
-    /// take if its parameter took null. What the annotations of .NET say about null is not read yet, so the call may
-    /// mean that method.
+    /// The index of an argument <c>null</c>, or of a nullable reference type, that another .NET method may take too because
+    /// its parameter has no annotations, or <see langword="null"/> if there is none. The call may mean that method. Where no
+    /// overload accepts the arguments, it is one that such a method would take if its parameter took null.
     /// </param>
     private readonly record struct OverloadResolution(
         FunctionSymbol? Function,

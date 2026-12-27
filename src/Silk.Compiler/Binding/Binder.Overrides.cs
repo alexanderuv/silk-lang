@@ -118,9 +118,9 @@ internal sealed partial class Binder
     {
         var overridden = InheritedMethodsOf(type, method.Name).FirstOrDefault(inherited => HasParametersOf(inherited, method, type));
 
-        // A .NET method can take null although the one that it overrides does not say so.
+        // A .NET method can say something else about null than the one that it overrides. The closest one counts.
         var inDotNet = FindInheritedInDotNet(method, type);
-        if (inDotNet is MetadataFunction && TakesMoreNulls(inDotNet, method))
+        if (inDotNet is MetadataFunction && inDotNet != overridden)
             overridden = null;
 
         // One that inherits another visibility from its base class implements nothing (rule 4.9.2).

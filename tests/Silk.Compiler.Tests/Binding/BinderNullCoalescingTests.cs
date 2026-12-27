@@ -137,7 +137,6 @@ public sealed class BinderNullCoalescingTests
     [InlineData("Console.WriteLine(\"{0} {1}\", 1, c ? n : \"a\")")]
     [InlineData("Console.WriteLine(\"{0} {1}\", n ?? \"a\", s)")]
     [InlineData("String.Concat(s, c ? n : \"a\")")]
-    [InlineData("\"a\".Contains(s ?? (c ? \"b\" : null))", "SILK2055 9:5: No overload of 'String.Contains' accepts these arguments")]
     public void OperandsForDotNet_AreCheckedByWhatTheParameterTakes(string statement, params string[] errors) => AssertErrorsIn(statement, errors);
 
     /// <summary>
