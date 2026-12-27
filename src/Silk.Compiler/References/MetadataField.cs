@@ -99,7 +99,7 @@ internal sealed class MetadataField : MetadataValueMember, IFieldSymbol
             type.Obstacle,
         ];
         var obstacle = obstacles.Aggregate(MemberObstacle.Worst);
-        var annotated = NullableAnnotations.OfValueRead(reader, type, customAttributes, declaringType.NullableContext);
+        var annotated = NullableAnnotations.OfFieldRead(reader, type, customAttributes, declaringType.NullableContext);
         ConstantValue? constant = null;
         if (definition.Attributes.HasFlag(FieldAttributes.Literal) && obstacle is null)
         {

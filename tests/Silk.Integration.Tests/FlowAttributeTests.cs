@@ -31,9 +31,6 @@ public sealed class FlowAttributeTests
         Print(flow.Items[0].Length)
         flow[1] = null
         flow[1] += "?"
-        flow.AllowedField = null
-        flow.AllowedField = "new"
-        Print(flow.AllowedField.Length)
         flow.NeverField = maybe
         """, """
         Allowed = null
@@ -49,9 +46,50 @@ public sealed class FlowAttributeTests
         Allowed = null
         [1] = none?
         Allowed = none?
-        3
 
         """);
+
+    /// <summary>
+    /// A setter can replace null, but a field keeps it, so it is read as one that may be null.
+    /// </summary>
+    [Fact]
+    public Task FieldThatTakesNull_MayGiveIt() => AssertBodyRunsAsync("""
+        let flow = Flow()
+        Print(flow.AllowedField ?? "-")
+        flow.AllowedField = null
+        let read: String? = flow.AllowedField
+        Print("${read ?? "none"} ${flow.AllowedField?.Length} ${flow.AllowedField == null}")
+        flow.AllowedField = "new"
+        Print(flow.AllowedField?.Length)
+        flow.AllowedField = flow.AllowedField!! + "er"
+        let copy = flow.AllowedField
+        if copy != null { Print(copy.Length) }
+        Flow.SharedField = null
+        Print(Flow.SharedField ?? "none")
+        flow.ItemsField = null
+        Print(flow.ItemsField?[0])
+        flow.CountField += 1
+        flow.TrustedField = "sure"
+        Print("${flow.CountField} ${flow.TrustedField.Length}")
+        let holder = FlowHolder()
+        holder.Value.Text = null
+        Print(holder.Value.Text ?? "empty")
+        let maybe: Flow? = flow
+        maybe?.AllowedField = null
+        Print(maybe?.AllowedField ?? "gone")
+        """, "field\nnone null true\n3\n5\nnone\nnull\n1 4\nempty\ngone\n");
+
+    [Theory]
+    [InlineData("let s: String = flow.AllowedField", "SILK2009 2:17: Cannot convert type 'String?' to 'String'")]
+    [InlineData("flow.AllowedField.Length", "SILK2351 2:19: Cannot use 'Length' on a value of type 'String?' because it may be null; use '?.', '!!' or check for null first")]
+    [InlineData("flow.AllowedField += \"a\"", "SILK2020 2:19: Operator '+=' cannot be applied to operands of type 'String?' and 'String'")]
+    [InlineData("let f: Flow? = flow; f?.AllowedField += \"a\"", "SILK2020 2:38: Operator '+=' cannot be applied to operands of type 'String?' and 'String'")]
+    [InlineData("let s: String = FlowValue().Text", "SILK2009 2:17: Cannot convert type 'String?' to 'String'")]
+    [InlineData("let s: String = Flow.SharedField", "SILK2009 2:17: Cannot convert type 'String?' to 'String'")]
+    // A field of .NET is not smart-cast.
+    [InlineData("if flow.AllowedField != null { flow.AllowedField.Length }", "SILK2351 2:50: Cannot use 'Length' on a value of type 'String?' because it may be null; use '?.', '!!' or check for null first")]
+    public void FieldThatTakesNull_IsNotReadAsOneThatIsNeverNull(string statement, string expected)
+        => AssertDiagnostics(WithLibrary, $"func F(flow: Flow) {{\n{statement}\n}}\nfunc Main() {{ }}", expected);
 
     [Fact]
     public Task MemberThatTakesNull_IsAssignedInASafeCallAndInAStructOfAProperty() => AssertBodyRunsAsync("""
@@ -132,20 +170,20 @@ public sealed class FlowAttributeTests
     [Fact]
     public Task Field_IsPassedByReference() => AssertBodyRunsAsync("""
         let flow = Flow()
-        Flow.Extend(&flow.AllowedField)
         Flow.Extend(&flow.NeverField)
         Print("${flow.AllowedField} ${flow.NeverField}")
         Flow.Reset(&flow.AllowedField)
-        Flow.Fill(&flow.AllowedField)
+        Flow.Fill(&flow.NeverField)
         Flow.Clear(&flow.NeverField)
         Flow.Empty(&flow.AllowedField)
-        Flow.Fill(&flow.AllowedField)
         Flow.Fill(&flow.DisallowedField)
         Flow.Fill(&flow.MaybeField)
         Print("${flow.AllowedField} ${flow.DisallowedField} ${flow.MaybeField}")
-        """, "field! field!\nReset = field!\nReset = filled\nfilled filled filled\n");
+        """, "field field!\nReset = field\nReset = null\nnull filled filled\n");
 
     [Theory]
+    [InlineData("Extend", "AllowedField", "String", "String?")]
+    [InlineData("Fill", "AllowedField", "String", "String?")]
     [InlineData("Extend", "DisallowedField", "String", "String?")]
     [InlineData("Extend", "MaybeField", "String", "String?")]
     [InlineData("Reset", "DisallowedField", "String?", "String")]
