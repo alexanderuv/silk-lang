@@ -89,9 +89,10 @@ internal sealed partial class Binder
 
         if (elseBody is null && !isExhaustive)
             ends.Add(EndOfMissing(context, isNeeded: use.IsValueUsed || mayBeExhaustive));
-        RecordConditional(syntax, subjectEnd, ends);
-        if (subjectVariable is not null)
-            _ends[syntax] = _ends[syntax] with { SmartCasts = _ends[syntax].SmartCasts.Without(new(subjectVariable)) };
+
+        // Nothing reads the local of the subject after the 'when'.
+        var local = subjectVariable is null ? null : new StableValue(subjectVariable);
+        RecordConditional(syntax, subjectEnd, local is null ? ends : ends.Select(end => end with { SmartCasts = end.SmartCasts.Without(local) }));
 
         TypeSymbol type = TypeSymbol.Unit;
         if (use.IsValueUsed)
@@ -186,8 +187,6 @@ internal sealed partial class Binder
         {
             case ExpressionWhenCondition e:
                 var value = BindExpression(e.Expression, context, ExpressionUse.ComparedWith(subject.Type));
-                if (value.Type == TypeSymbol.Error)
-                    covered.UnknownValues++;
                 if (value.Type == TypeSymbol.Null)
                     return BindNullCondition(e, subject, value, wasNullable: subjectRead.Type is NullableTypeSymbol, context);
 
@@ -197,7 +196,10 @@ internal sealed partial class Binder
                     _diagnostics.Report(DiagnosticDescriptors.Binder.DuplicateWhenValue, e.Span, literal.Value.ToString());
                 }
 
-                return BindBinaryOperator(e, BinaryOperatorKind.Equals, e.Span, "==", subject, value);
+                var comparison = BindBinaryOperator(e, BinaryOperatorKind.Equals, e.Span, "==", subject, value);
+                if (comparison is BoundErrorExpression)
+                    covered.UnknownValues++;
+                return comparison;
 
             case InWhenCondition e:
                 if (WithoutParentheses(e.Range) is RangeExpression range)
@@ -260,9 +262,14 @@ internal sealed partial class Binder
             if (!Conversions.IsImplicit(subjectType, elementType))
             {
                 var (subjectName, elementName) = TypeNames.Of(subjectType, elementType);
-                ImmutableArray<DiagnosticNote> notes = subjectType is NullableTypeSymbol { UnderlyingType: var underlying } && (BoundsFit(underlying) || Conversions.IsImplicit(underlying, elementType))
-                    ? [new(subject.Syntax!.Span, $"'{subjectName}' may be null; handle 'null' in an earlier entry")]
-                    : [];
+                ImmutableArray<DiagnosticNote> notes = [];
+                if (subjectType is NullableTypeSymbol { UnderlyingType: var underlying } && (BoundsFit(underlying) || Conversions.IsImplicit(underlying, elementType)))
+                {
+                    // Once an earlier entry handles null, the subject is not null here and in the entries after this one.
+                    notes = [new(subject.Syntax!.Span, $"'{subjectName}' may be null; handle 'null' in an earlier entry")];
+                    RecordTest(condition, tested: null, subject, whenTrue: TypeSymbol.Error, whenFalse: TypeSymbol.Error, context);
+                }
+
                 _diagnostics.Report(DiagnosticDescriptors.Binder.SubjectNotInRangeType, condition.Span, notes, subjectName, elementName);
                 return Reject();
             }

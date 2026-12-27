@@ -5,9 +5,9 @@ func Covers(b: Bool?): Int {
 }
 
 func Conditions(n: Int?, s: String?) {
-    when n { in 1...5 -> Print("few"); null -> Print("none") }
     when s { null -> { }; null -> { }; "a", 5 -> { } }
     when n { is String -> { }; is Missing -> n.X(); else -> n + 1 }
+    when n { in 1...5 -> Print("few"); null -> Print("none") }
 }
 
 func Entries(v: Any?, s: String?) {

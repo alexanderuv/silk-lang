@@ -19,7 +19,6 @@ func Main() {
     x as System.Collections.Generic.List<Int>
     x !is (() -> Int)?
     when x {
-        is Int? -> Print("nullable")
         is System.Collections.Generic.List<Int> -> Print("generic")
         !is () -> Int -> Print("function")
         else -> Print("else")

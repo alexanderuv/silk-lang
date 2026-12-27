@@ -90,6 +90,9 @@ internal sealed class FlowAnalysis : LoweredTreeVisitor
     // Off while a loop body is walked to find the state at the loop's head.
     private bool _reporting = true;
 
+    // What is assigned after a value that the lowerer has stored in a local, where that is null and where it is not.
+    private readonly Dictionary<VariableSymbol, (State WhenNull, State WhenPresent)> _storedOutcomes = [];
+
     // The states at the jumps to each loop's exit and to its continue point.
     private readonly Dictionary<LoopTarget, List<State>> _breaks = new();
     private readonly Dictionary<LoopTarget, List<State>> _continues = new();
@@ -1035,8 +1038,8 @@ internal sealed class FlowAnalysis : LoweredTreeVisitor
             case BoundConversionExpression conversion:
                 return VisitNullable(conversion.Operand);
 
-            case BoundVariableExpression { Variable: var variable } when _state.TakeOutcomes(variable) is { } outcomes:
-                return outcomes;
+            case BoundVariableExpression { Variable: var variable } when _storedOutcomes.TryGetValue(variable, out var stored):
+                return (_state.Where(stored.WhenNull, stored.WhenPresent), _state.Where(stored.WhenPresent, stored.WhenNull));
 
             case BoundBlockExpression { Value: { } value } block:
                 VisitSequence(block.Statements, block);
@@ -1075,14 +1078,18 @@ internal sealed class FlowAnalysis : LoweredTreeVisitor
 
     /// <summary>
     /// Follows <paramref name="operand"/>, which the lowerer stores in <paramref name="variable"/> to test it for null, and
-    /// remembers what is assigned in either case for the test.
+    /// remembers what is assigned in either case for the tests.
     /// </summary>
     private void Store(VariableSymbol variable, BoundExpression operand)
     {
         if (VisitNullable(operand) is var (whenNull, whenPresent))
         {
             _state = State.Join(whenNull, whenPresent);
-            _state.Remember(variable, whenNull, whenPresent);
+            _storedOutcomes[variable] = (whenNull, whenPresent);
+        }
+        else
+        {
+            _storedOutcomes.Remove(variable);
         }
 
         _initialized.Add(variable);
@@ -1257,9 +1264,6 @@ internal sealed class FlowAnalysis : LoweredTreeVisitor
         private readonly HashSet<ValueSymbol> _maybeUnassigned;
         private readonly HashSet<ValueSymbol> _maybeAssigned;
 
-        // What a local that the lowerer has just stored an operand in tells about the paths to this point.
-        private (VariableSymbol Variable, State WhenNull, State WhenPresent)? _stored;
-
         private State(bool isReachable, HashSet<ValueSymbol> maybeUnassigned, HashSet<ValueSymbol> maybeAssigned, bool isUnknown = false)
         {
             IsReachable = isReachable;
@@ -1336,7 +1340,6 @@ internal sealed class FlowAnalysis : LoweredTreeVisitor
         /// </summary>
         public void Declare(ValueSymbol variable)
         {
-            _stored = null;
             _maybeUnassigned.Add(variable);
             _maybeAssigned.Remove(variable);
         }
@@ -1356,38 +1359,26 @@ internal sealed class FlowAnalysis : LoweredTreeVisitor
         /// <summary>
         /// Makes <paramref name="value"/> count as assigned from here on, after an error.
         /// </summary>
-        public void AssumeAssigned(ValueSymbol value)
-        {
-            _stored = null;
-            _maybeUnassigned.Remove(value);
-        }
+        public void AssumeAssigned(ValueSymbol value) => _maybeUnassigned.Remove(value);
 
         /// <summary>
         /// Makes what <paramref name="matches"/> count as assigned from here on, after an error.
         /// </summary>
-        public void AssumeAssigned(Predicate<ValueSymbol> matches)
-        {
-            _stored = null;
-            _maybeUnassigned.RemoveWhere(matches);
-        }
+        public void AssumeAssigned(Predicate<ValueSymbol> matches) => _maybeUnassigned.RemoveWhere(matches);
 
         /// <summary>
-        /// Remembers the states where <paramref name="variable"/>, which never changes, is null and where it is not. They hold until
-        /// something else is assigned.
+        /// Gets the state here for only the paths that came through <paramref name="outcome"/>, where every path came through
+        /// that or through <paramref name="other"/>: what differs between the two is as in the first.
         /// </summary>
-        public void Remember(VariableSymbol variable, State whenNull, State whenPresent) => _stored = (variable, whenNull, whenPresent);
-
-        /// <summary>
-        /// Gets the states remembered for <paramref name="variable"/>, if they still hold. The caller changes them, so they are
-        /// not remembered any longer.
-        /// </summary>
-        public (State WhenNull, State WhenPresent)? TakeOutcomes(VariableSymbol variable)
+        public State Where(State outcome, State other)
         {
-            if (_stored is not { } stored || stored.Variable != variable)
-                return null;
+            if (!IsReachable || !outcome.IsReachable)
+                return (IsReachable ? outcome : this).Clone();
 
-            _stored = null;
-            return (stored.WhenNull, stored.WhenPresent);
+            var state = Clone();
+            state._maybeUnassigned.RemoveWhere(value => other._maybeUnassigned.Contains(value) && !outcome._maybeUnassigned.Contains(value));
+            state._maybeAssigned.RemoveWhere(value => other._maybeAssigned.Contains(value) && !outcome._maybeAssigned.Contains(value));
+            return state;
         }
 
         public bool IsSameAs(State other)

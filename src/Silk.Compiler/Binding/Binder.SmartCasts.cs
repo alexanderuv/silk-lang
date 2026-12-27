@@ -153,6 +153,7 @@ internal sealed partial class Binder
     /// <summary>
     /// Gets what is proved where the code that proved <paramref name="left"/> or the code that proved <paramref name="right"/>
     /// ran: the types that a test on one path names, or that the value has if it is not null, as far as both prove them (rule 7.12.1).
+    /// A type that is not known on one of the paths is not known after them.
     /// </summary>
     private SmartCasts Join(SmartCasts left, SmartCasts right)
     {
@@ -166,7 +167,8 @@ internal sealed partial class Binder
             if (types == others)
                 continue;
 
-            ImmutableArray<TypeSymbol> common = [.. types.Insert(1, types[0].NonNullable).Concat(others).Distinct().Where(type => Proves(types, type) && Proves(others, type))];
+            ImmutableArray<TypeSymbol> common = [.. types.Insert(1, types[0].NonNullable).Concat(others).Distinct()
+                .Where(type => type == TypeSymbol.Error || Proves(types, type) && Proves(others, type))];
             joined = joined.With(value, common);
         }
 

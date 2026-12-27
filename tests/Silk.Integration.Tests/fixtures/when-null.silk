@@ -95,10 +95,14 @@ func NoSubject(s: String?, n: Int?): Int {
     }
 }
 
-// The entries after 'null' know what was assigned where the subject is not null.
+// The entries know what was assigned where the subject is not null.
 func Parsed(s: String?): Int {
     let n: Int
     return when s == null ? null : Int.TryParse(s, &n) { null -> -1; true -> n; false -> n - 2 }
+}
+func ParsedFirst(s: String?): Int {
+    let n: Int
+    return when s == null ? null : Int.TryParse(s, &n) { true -> n; null -> -1; false -> n - 2 }
 }
 
 // The conditions of the last entry run too, although one of them has to fit.
@@ -130,6 +134,7 @@ func Main() {
     Print("${After(null, true)} ${After("abc", true)} ${After("ab", true)}")
     Print("${NoSubject(null, null)} ${NoSubject("a", null)} ${NoSubject("ab", 3)}")
     Print("${Parsed(null)} ${Parsed("12")} ${Parsed("b")}")
+    Print("${ParsedFirst(null)} ${ParsedFirst("12")} ${ParsedFirst("b")}")
     Print("${Last(null)} ${Last(true)}"); Print(Last(false))
     Print("${Holder(null).Length()} ${Holder("").Length()} ${Holder("abc").Length()}")
     Print(Holder(null).Describe(Holder("abcd"))); Print(Holder(null).Describe(Holder(null))); Print(Holder(null).Describe(null))

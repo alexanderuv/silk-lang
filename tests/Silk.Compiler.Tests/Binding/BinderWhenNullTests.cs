@@ -64,6 +64,8 @@ public sealed class BinderWhenNullTests
         "SILK2045 7:10: A subject of type 'Int?' cannot be tested against a range of 'Int'\n7:6: 'Int?' may be null; handle 'null' in an earlier entry")]
     [InlineData("let x: Int16? = 1; when x { !in 0...70000, null -> 2 }",
         "SILK2045 7:29: A subject of type 'Int16?' cannot be tested against a range of 'Int'\n7:25: 'Int16?' may be null; handle 'null' in an earlier entry")]
+    [InlineData("when n { in 1...5 -> n + 1; in 6...9 -> 2; null -> 3; else -> n + 2 }",
+        "SILK2045 7:10: A subject of type 'Int?' cannot be tested against a range of 'Int'\n7:6: 'Int?' may be null; handle 'null' in an earlier entry")]
     [InlineData("when s { in 1...5 -> 1 }", "SILK2045 7:10: A subject of type 'String?' cannot be tested against a range of 'Int'")]
     [InlineData("when s { null -> 1; in 1...5 -> 1 }", "SILK2045 7:21: A subject of type 'String' cannot be tested against a range of 'Int'")]
     [InlineData("when s { 5 -> 1; null -> 2 }", "SILK2020 7:10: Operator '==' cannot be applied to operands of type 'String?' and 'Int'")]
@@ -103,9 +105,20 @@ public sealed class BinderWhenNullTests
     [Theory]
     [InlineData("let r = when c { true -> 1; wrong -> 2 }", "SILK2001 7:29: The name 'wrong' does not exist in the current context")]
     [InlineData("let r = when b { true -> 1; wrong, null -> 2 }", "SILK2001 7:29: The name 'wrong' does not exist in the current context")]
+    [InlineData("let r = when c { true -> 1; 0 -> 2 }", "SILK2020 7:29: Operator '==' cannot be applied to operands of type 'Bool' and 'Int'")]
     [InlineData("let r = when b { true, false -> 1; !is Wrong -> 2 }", "SILK2014 7:40: The type 'Wrong' could not be found")]
     [InlineData("let r = when b { wrong -> 1; null -> 2 }", $"SILK2042 7:9: {MissingElse}", "SILK2001 7:18: The name 'wrong' does not exist in the current context")]
     public void ValueThatAnErrorMayCover_IsNotReported(string statements, params string[] errors) => AssertErrorsIn(statements, errors);
+
+    /// <summary>
+    /// The assignments that differ between a subject that is null and one that is not count in each entry, in any order.
+    /// </summary>
+    [Theory]
+    [InlineData("null -> 0; else -> r")]
+    [InlineData("5 -> r; null -> 0; else -> r")]
+    [InlineData("5, null -> r; else -> r", "SILK2030 7:75: Variable 'r' must be assigned before it is used")]
+    public void Entries_KnowWhatIsAssigned(string entries, params string[] errors)
+        => AssertErrorsIn($"let r: Int; when s?.CompareTo(Int.TryParse(\"1\", &r) ? s : s) {{ {entries} }}", errors);
 
     [Theory]
     [InlineData("when s { null -> { let x = s }; else -> { let x = s } }", "String?, String")]
@@ -138,11 +151,14 @@ public sealed class BinderWhenNullTests
     public void WhatEveryPathProves_HoldsAfterwards(string statements, params string[] errors) => AssertErrorsIn(statements, errors);
 
     /// <summary>
-    /// The type of the value is then not known in the entry, or in those after it.
+    /// The type of the value is then not known in the entry, in those after it, or after the <c>when</c>.
     /// </summary>
     [Theory]
     [InlineData("when v { is Wrong -> v.X(); else -> { } }", "SILK2014 7:13: The type 'Wrong' could not be found")]
     [InlineData("when v { !is Wrong -> { }; in 1...5 -> v.X(); null -> v.Y() }", "SILK2014 7:14: The type 'Wrong' could not be found")]
     [InlineData("when { v !is Wrong -> { }; v == 5 -> v.X() }", "SILK2014 7:14: The type 'Wrong' could not be found")]
-    public void ErrorInACondition_IsReportedOnce(string when, string error) => AssertErrorsIn(when, error);
+    [InlineData("when { v !is Dog -> wrong(v); c -> { }; else -> { } }; v is Square", "SILK2002 7:21: The function 'wrong' does not exist")]
+    [InlineData("when s { null -> wrong(); \"a\" -> { }; else -> { } }; var t = s; t = null; Print(s?.Length)", "SILK2002 7:18: The function 'wrong' does not exist")]
+    [InlineData("if c { if v !is Dog { wrong() } } else if v !is Dog { return 1 }; v is Square", "SILK2002 7:23: The function 'wrong' does not exist")]
+    public void Error_IsReportedOnce(string when, string error) => AssertErrorsIn(when, error);
 }

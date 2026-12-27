@@ -420,6 +420,7 @@ public sealed class CompilationTests
             -1 3 20
             0 1 5
             -1 12 -2
+            -1 12 -2
             0 1
             say
             2
@@ -1898,9 +1899,8 @@ public sealed class CompilationTests
                 $"{Binder.UnsupportedConstruct.Id} 18:10: A generic type is not yet supported by the compiler",
                 $"{Binder.UnsupportedConstruct.Id} 19:10: A generic type is not yet supported by the compiler",
                 $"{Binder.UnsupportedConstruct.Id} 20:12: A function type is not yet supported by the compiler",
-                $"{Binder.UnsupportedConstruct.Id} 22:12: A nullable type is not yet supported by the compiler",
-                $"{Binder.UnsupportedConstruct.Id} 23:12: A generic type is not yet supported by the compiler",
-                $"{Binder.UnsupportedConstruct.Id} 24:13: A function type is not yet supported by the compiler",
+                $"{Binder.UnsupportedConstruct.Id} 22:12: A generic type is not yet supported by the compiler",
+                $"{Binder.UnsupportedConstruct.Id} 23:13: A function type is not yet supported by the compiler",
             ]
         },
         // Uses that fit the members of two interfaces, and members that cannot implement the one of an interface that they match.
@@ -2820,12 +2820,12 @@ public sealed class CompilationTests
             [
                 $"{Binder.MissingReturnValue.Id} 2:6: Function 'Covers' must return a value of type 'Int'",
                 $"{Binder.WhenExpressionMissingElse.Id} 3:17: 'when' must have an 'else' branch when its value is used, unless its entries cover every value",
-                $"{Binder.SubjectNotInRangeType.Id} 8:14: A subject of type 'Int?' cannot be tested against a range of 'Int'",
-                $"{Binder.DuplicateWhenValue.Id} 9:27: 'null' is already covered by an earlier 'when' entry",
-                $"{Binder.UndefinedBinaryOperator.Id} 9:45: Operator '==' cannot be applied to operands of type 'String' and 'Int'",
-                $"{Binder.TypeTestNeverSucceeds.Id} 10:14: A value of type 'Int' can never be a 'String'",
-                $"{Binder.UndefinedType.Id} 10:35: The type 'Missing' could not be found",
-                $"{Binder.UndefinedBinaryOperator.Id} 10:63: Operator '+' cannot be applied to operands of type 'Int?' and 'Int'",
+                $"{Binder.DuplicateWhenValue.Id} 8:27: 'null' is already covered by an earlier 'when' entry",
+                $"{Binder.UndefinedBinaryOperator.Id} 8:45: Operator '==' cannot be applied to operands of type 'String' and 'Int'",
+                $"{Binder.TypeTestNeverSucceeds.Id} 9:14: A value of type 'Int' can never be a 'String'",
+                $"{Binder.UndefinedType.Id} 9:35: The type 'Missing' could not be found",
+                $"{Binder.UndefinedBinaryOperator.Id} 9:63: Operator '+' cannot be applied to operands of type 'Int?' and 'Int'",
+                $"{Binder.SubjectNotInRangeType.Id} 10:14: A subject of type 'Int?' cannot be tested against a range of 'Int'",
                 $"{Binder.UnknownMember.Id} 14:43: The type 'Any' has no member named 'Length'",
                 $"{Binder.MemberOfNullable.Id} 14:62: Cannot use 'ToString' on a value of type 'Any?' because it may be null; use '?.', '!!' or check for null first",
                 $"{Binder.MemberOfNullable.Id} 15:23: Cannot use 'Length' on a value of type 'String?' because it may be null; use '?.', '!!' or check for null first",
