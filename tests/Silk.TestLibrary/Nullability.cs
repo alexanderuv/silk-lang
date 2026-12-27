@@ -526,6 +526,20 @@ public class FilledItemList : GappedManifest
     public override string[] Items() => ["filled"];
 }
 
+/// <summary>Only takes an array without nulls.</summary>
+public interface ILabelled
+{
+    /// <summary>Sets the array.</summary>
+    string[] Labels { set; }
+}
+
+/// <summary>Only takes an array that may hold nulls.</summary>
+public interface IGappedLabelled
+{
+    /// <inheritdoc cref="ILabelled.Labels"/>
+    string?[] Labels { set; }
+}
+
 /// <summary>Has an array of numbers.</summary>
 public interface INumberList
 {

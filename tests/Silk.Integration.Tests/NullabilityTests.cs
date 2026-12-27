@@ -650,6 +650,11 @@ public sealed class NullabilityTests
     // The C# class has the interface, but not the one that promises the same.
     [InlineData("interface I : IItemList { override func Items() = \"a\".Split(' ') }; class C : ItemList(), I",
         "SILK2198 2:75: 'C' does not implement 'I.Items(): Array<String>'")]
+    // A property that is only assigned.
+    [InlineData("class C : FullManifest(), IGappedLabelled",
+        "SILK2225 2:27: 'C' cannot inherit both 'FullManifest.Labels' and 'IGappedLabelled.Labels' because no return type fits both")]
+    [InlineData("class C : GappedManifest(), ILabelled",
+        "SILK2225 2:29: 'C' cannot inherit both 'GappedManifest.Labels' and 'ILabelled.Labels' because no return type fits both")]
     [InlineData("class C : TextItems(), IItemList", "SILK2068 2:24: 'ItemsOf.Items' needs generic types, which is not yet supported by the compiler")]
     public void ArrayOfAMember_WithOtherNullsThanTheInterface_IsReported(string declaration, params string[] expected)
         => AssertDiagnostics(WithLibrary, $"import System\n{declaration}\nfunc Main() {{ }}", expected);
@@ -682,6 +687,7 @@ public sealed class NullabilityTests
         class Listed : ItemList(), IItemList
         class Filled : FilledItemList(), IItemList
         class Numbers : NumberItems(), INumberList
+        class Labelled : FullManifest(), ILabelled
         class Own : GappedManifest(), IItemList { override func IItemList.Items() = "own".Split(' ') }
         func Show(m: IManifest) {
             m.Labels = "a b".Split(' ')
@@ -697,6 +703,9 @@ public sealed class NullabilityTests
             ShowUnmarked(FullUnmarked())
             ShowUnmarked(GappedUnmarked())
             Print("${(Listed() as IItemList).Items().Length} ${(Filled() as IItemList).Items()[0]}")
+            let labelled = Labelled()
+            (labelled as ILabelled).Labels = "c d".Split(' ')
+            Print(labelled.Labels[1])
             Print("${(Numbers() as INumberList).Items()[0]} ${(Own() as IItemList).Items()[0]}")
         }
         """, """
@@ -707,6 +716,7 @@ public sealed class NullabilityTests
         1 1
         1 1
         1 filled
+        d
         0 own
 
         """, WithLibrary);
@@ -732,6 +742,34 @@ public sealed class NullabilityTests
         null null null null null
 
         """, WithLibrary);
+
+    /// <summary>
+    /// A subclass keeps what its base class implements the interface with (rule 4.10.3) if it overrides the hiding member, which
+    /// .NET would take for the implementation, too. Only a class that lists the interface again must fit it.
+    /// </summary>
+    [Fact]
+    public async Task ArrayOfAMember_ThatAnotherHides_IsKeptBelowAnOverrideOfThat()
+    {
+        const string Base = "public open class Base : HidingManifest(), IManifest";
+        const string Program = """
+            class C : Base() {
+                override func Items() = GappedManifest().Items()
+                override let Tags = GappedManifest().Tags
+            }
+            func Main() {
+                let full = C() as IManifest
+                Print("${full.Items()[0]} ${full.Tags[0]} ${C().Items()[0]} ${C().Tags[0]}")
+            }
+            """;
+        const string Output = "full full tag null null\n";
+        await AssertRunsAsync($"{Base}\n{Program}", Output, WithLibrary);
+        using var library = new SilkLibrary("Lib", $"import System; {Base}; func Main() {{ }}", WithLibrary);
+        await AssertRunsAsync($"import System\n{Program}", Output, library.Options);
+        AssertDiagnostics(
+            WithLibrary,
+            $"{Base}\nclass C : Base(), IManifest {{ override func Items() = GappedManifest().Items() }}\nfunc Main() {{ }}",
+            "SILK2126 2:45: 'Items' returns 'Array<String?>', but 'IManifest.Items' returns 'Array<String>'; an override returns the same type or a reference type that is a subtype of it");
+    }
 
     [Fact]
     public async Task ValueOfAMemberWithoutAnnotations_IsUsedAsNotNull_WithoutAWarning()

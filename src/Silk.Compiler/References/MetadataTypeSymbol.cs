@@ -814,7 +814,7 @@ internal sealed class MetadataTypeSymbol : NamedTypeSymbol
             if ((isListed || lists) && declaring.Methods.FirstOrDefault(own => own is { IsVirtual: true, IsLeftOut: false } && own.HasSignatureOf(method, LookupLevels.TypeArgumentsOf(declaring))) is { } match)
             {
                 var running = classes.SelectMany(static type => type.Methods).First(own => own == match || Overrides(own, match));
-                return isNeverNull && running.MayReturnNullFor(method) || running.AnnotatedReturnType.DiffersInElements(method.AnnotatedReturnType);
+                return isNeverNull && running.MayReturnNullFor(method) || running.AnnotatedValueType.DiffersInElements(method.AnnotatedValueType);
             }
 
             isListed |= lists && !(declaring.Assembly.IsSilk && classes.Skip(i + 1).Any(type => !type.Assembly.IsSilk && type.Implements(method)));
@@ -1184,8 +1184,8 @@ internal sealed class MetadataTypeSymbol : NamedTypeSymbol
     /// a class that extends this one and lists the interface, although this class has a public one of the same signature: one
     /// that another hides or that is an accessor where <paramref name="method"/> is none, or the reverse (see
     /// <see cref="FindMatchFor"/>), or the default of the interface, because the one of this class is not virtual or because
-    /// this class has the interface and leaves the method to it. So is one that may return null although the interface says that
-    /// it does not.
+    /// this class has the interface and leaves the method to it. So is one that says something else about null (see
+    /// <see cref="DiffersInNull(MetadataMethod)"/>).
     /// </summary>
     public bool HasUnmatchedMethodFor(MetadataMethod method)
     {

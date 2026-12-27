@@ -1146,7 +1146,7 @@ internal sealed partial class Binder
                         // An abstract class can leave a member to its subclasses because the implementation does not fit.
                         ? Fits(known, member) ? BridgesToExplicit(type, member, known, forwarders) : []
                         : !IsLeftToDotNet(type, member) && FindImplementation(type, member) is { } implementation ? BridgesTo(type, member, implementation)
-                        : []),
+                        : BridgesToKept(type, member)),
                 .. BridgesToDefaultsOfDotNetBase(type),
             ];
             // No other assembly can call a method of an interface that it cannot use, but .NET lets it implement one.
@@ -1177,6 +1177,24 @@ internal sealed partial class Binder
                 && IsOnlyInInterface(baseClass, member))
             .Select(pair => (pair.Member, FindCalledByBridge(type, pair.Member, pair.Implementation)
                 ?? throw new UnreachableException($"A bridge can call '{pair.Implementation.Name}'.")));
+
+    /// <summary>
+    /// Finds what .NET would match with a member of <paramref name="type"/> that does not fit <paramref name="member"/>, one of
+    /// an interface, although a base class of Silk implements that with another, which the type keeps (rule 4.10.3): the two
+    /// return arrays that differ in null, so for .NET they have the same type (rule 10.1.4).
+    /// </summary>
+    private IEnumerable<(FunctionSymbol Member, FunctionSymbol Implementation)> BridgesToKept(DeclaredTypeSymbol type, ValueSymbol member)
+        => FindMemberLike(type, member) is { } own
+            && TypeOf(own).DotNetType is ArrayTypeSymbol actual
+            && TypeOf(member).DotNetType is ArrayTypeSymbol expected
+            && !expected.Accepts(actual)
+            && FindKeptImplementations(type, member) is [var kept]
+            ? MethodsToMatch(member, kept)
+                .Where(pair => pair.Member.CalledThrough.IsEmpty && HasVirtualMethodLike(type, pair.Member, until: null))
+                .Select(pair => (pair.Member, Implementation: FindCalledByBridge(type, pair.Member, pair.Implementation)))
+                .Where(static pair => pair.Implementation is not null)
+                .Select(static pair => (pair.Member, pair.Implementation!))
+            : [];
 
     /// <summary>
     /// Gets whether <paramref name="type"/>, a class or struct, needs a bridge because .NET would not match
@@ -1823,8 +1841,8 @@ internal sealed partial class Binder
 
     /// <summary>
     /// Gets whether <paramref name="member"/> is one of an interface that the .NET base class of <paramref name="type"/> has,
-    /// and that class leaves it to its subclasses (see <see cref="MetadataTypeSymbol.Implements"/>), or has one that may be null,
-    /// which comes before a default (rule 4.11). For an override in a Silk interface, that is so if it leaves what .NET calls it
+    /// and that class leaves it to its subclasses (see <see cref="MetadataTypeSymbol.Implements"/>), or has one that says
+    /// something else about null, which comes before a default (rule 4.11). For an override in a Silk interface, that is so if it leaves what .NET calls it
     /// through, which another override can implement too.
     /// </summary>
     private static bool IsLeftOutByDotNet(DeclaredTypeSymbol type, ValueSymbol member)
