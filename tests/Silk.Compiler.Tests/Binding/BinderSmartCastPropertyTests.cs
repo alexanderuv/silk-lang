@@ -19,9 +19,9 @@ public sealed class BinderSmartCastPropertyTests
         class Guest(let Host: Person, let Room: Int?, let Title: String) : Person(null, null, Address(null, null), null, 1, Address(null, null)), Named {
             override let Open: String? = null; override let Label: String? = null
         }
-        let Config: String? = "a"; var Setting: String? = "a"; struct Tile(var Side: Int, let Note: String?)
+        let Config: String? = "a"; var Setting: String? = "a"; struct Tile(var Side: Int, let Note: String?); abstract class Entry { abstract let Key: String? }
         func Find(): Person = Person(null, null, Address(null, null), null, 1, Address(null, null))
-        func F(p: Person, q: Person, maybe: Person?, any: Any, guest: Guest, named: Named, home: Address, c: Bool, list: System.Collections.ArrayList, tile: Tile) {
+        func F(p: Person, q: Person, maybe: Person?, any: Any, guest: Guest, named: Named, home: Address, c: Bool, list: System.Collections.ArrayList, tile: Tile, entry: Entry) {
         """;
 
     /// <summary>
@@ -61,6 +61,7 @@ public sealed class BinderSmartCastPropertyTests
     [InlineData("p.Open", "'Open' is 'open'")]
     [InlineData("guest.Open", "'Open' is 'override'")]
     [InlineData("guest.Label", "'Label' is 'override'")]
+    [InlineData("entry.Key", "'Key' is 'abstract'")]
     [InlineData("named.Label", "'Label' is declared in an interface")]
     [InlineData("Setting", "'Setting' is declared with 'var'")]
     [InlineData("Find().Nick", "it is the result of a call")]
