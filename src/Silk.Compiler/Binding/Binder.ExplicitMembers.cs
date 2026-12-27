@@ -886,9 +886,9 @@ internal sealed partial class Binder
     /// type which differs from <paramref name="member"/> only in null is not apart from it: it is an error.
     /// </summary>
     private bool IsRunOutsideSilk(TypeSymbol type, ValueSymbol member)
-        => type is ClassSymbol { DotNetBaseClass.ClosestOutsideSilk: { } dotNet }
+        => type is ClassSymbol { DotNetBaseClass.ClosestOutsideSilk: { } dotNet } @class
             && SlotsOf(member).Any(slot => slot is MetadataMethod method && dotNet.Implements(method))
-            && FindExplicitImplementation((ClassSymbol)type, member) is not { ContainingType.IsInterface: false };
+            && FindExplicitImplementation(@class, member) is not { ContainingType.IsInterface: false };
 
     /// <summary>
     /// Reports the use at <paramref name="span"/> of a member <paramref name="name"/> on a <paramref name="type"/> that has it
