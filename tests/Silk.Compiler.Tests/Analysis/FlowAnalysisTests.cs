@@ -546,14 +546,19 @@ public sealed class FlowAnalysisTests
     [Theory]
     [InlineData("s?.PadLeft(return)")]
     [InlineData("s?.PadLeft(if true { return } else { return })")]
+    [InlineData("s?[return]")]
+    [InlineData("s?.Trim()?.PadLeft(return)?[return]")]
     public void ArgumentOfASafeCallThatJumps_LeavesTheCodeAfterItReachable(string call)
         => AssertNoDiagnostics($"func F(s: String?) {{\nlet x = {call}\nPrint(1) }}\nfunc Main() {{ }}");
 
-    [Fact]
-    public void ArgumentOfARejectedSafeCallThatJumps_LeavesTheCodeAfterItReachable()
+    [Theory]
+    [InlineData("s?.PadLeft(true, if true { return } else { return })", "SILK2007 2:20: Argument for parameter 'totalWidth' of 'String.PadLeft': cannot convert type 'Bool' to 'Int'")]
+    [InlineData("s?.Trim()?.PadLeft(true, if true { return } else { return })", "SILK2007 2:28: Argument for parameter 'totalWidth' of 'String.PadLeft': cannot convert type 'Bool' to 'Int'")]
+    [InlineData("s?[if true { return } else { return }, true]", "SILK2006 2:48: Too many arguments for 'String.subscript': it takes 1")]
+    public void ArgumentOfARejectedSafeCallThatJumps_LeavesTheCodeAfterItReachable(string call, string error)
         => AssertErrors(
-            "func F(s: String?) {\nlet x = s?.PadLeft(true, if true { return } else { return })\nPrint(1) }\nfunc Main() { }",
-            "SILK2007 2:20: Argument for parameter 'totalWidth' of 'String.PadLeft': cannot convert type 'Bool' to 'Int'");
+            $"func F(s: String?) {{\nlet x = {call}\nPrint(1) }}\nfunc Main() {{ }}",
+            error);
 
     [Theory]
     [InlineData("func F(c: Bool, s: String?) { let n: Int\nlet x = (if c { n = 1; s } else { n = 2; s })?.PadLeft(true)\nPrint(n) }", 56)]
@@ -570,10 +575,13 @@ public sealed class FlowAnalysisTests
             "func Main() { let n: Int\nlet x = Int?.TryParse(\"1\", &n)\nPrint(n) }",
             "SILK2357 2:12: '?.' needs a value on its left, but 'Int' is a type");
 
-    [Fact]
-    public void AssignmentInAnArgumentOfASafeCall_MayNotHappen()
+    [Theory]
+    [InlineData("s?.PadLeft(if true { n = 1; 1 } else { n = 2; 2 })")]
+    [InlineData("s?.Trim()?.PadLeft(if true { n = 1; 1 } else { n = 2; 2 })")]
+    [InlineData("s?[if true { n = 1; 1 } else { n = 2; 2 }]")]
+    public void AssignmentInAnArgumentOfASafeCall_MayNotHappen(string call)
         => AssertErrors(
-            "func F(s: String?) {\nlet n: Int\nlet x = s?.PadLeft(if true { n = 1; 1 } else { n = 2; 2 })\nPrint(n) }\nfunc Main() { }",
+            $"func F(s: String?) {{\nlet n: Int\nlet x = {call}\nPrint(n) }}\nfunc Main() {{ }}",
             "SILK2030 4:7: Variable 'n' must be assigned before it is used");
 
     // ---- Missing return ----

@@ -206,6 +206,17 @@ public sealed class ParserTerminatorTests
         Assert.Equal("b", Assert.IsType<IdentifierExpression>(coalescing.Right).Name);
     }
 
+    [Theory]
+    [InlineData("a!!\n    .B", "a!!.B")]
+    [InlineData("a!!\n    ?.B", "a!!?.B")]
+    [InlineData("a!!\n    ?? b", "a!! ?? b")]
+    [InlineData("a\n    ?.B!!\n    // comment\n    .C\n    ?? b\n    ?? c", "a?.B!!.C ?? b ?? c")]
+    [InlineData("a\n    ?.B?[0]\n    ?.C()", "a?.B?[0]?.C()")]
+    [InlineData("if c {\n    a\n    // comment\n    ?.B()\n    d!!\n    .E()\n}", "if c { a?.B(); d!!.E() }")]
+    [InlineData("when x {\n    1 -> a\n        ?.B()\n    2 -> a!!\n        .B()\n    else -> a\n        // comment\n        ?? b\n}", "when x { 1 -> a?.B(); 2 -> a!!.B(); else -> a ?? b }")]
+    public void LinesStartingWithANullOperator_MeanTheSameAsOnOneLine(string lines, string line)
+        => Assert.Equal(Helpers.PrettyPrinter.Print(ParseWithoutErrors(line)), Helpers.PrettyPrinter.Print(ParseWithoutErrors(lines)));
+
     [Fact]
     public void LineStartingWithNullCoalescing_AfterACast_AppliesToTheCast()
     {
