@@ -24,6 +24,35 @@ internal sealed record AnnotatedType(TypeSymbol Unannotated, ValueNullability Nu
             : Unannotated;
 
     /// <summary>
+    /// Gets whether <see cref="Nullability"/> comes from an attribute such as <c>[NotNull]</c>, so that it also holds for a
+    /// reference type that a type parameter stands for (rule 10.1.1).
+    /// </summary>
+    public bool IsRefined { get; init; }
+
+    /// <summary>
+    /// Fills in what the type arguments of the declaring type say about null: a type parameter stands for its argument, which
+    /// may be null if either has a <c>?</c>. Of a type that only contains type parameters, just the <see cref="Parts"/> change.
+    /// </summary>
+    /// <param name="typeArguments">The type arguments, or none if they are not known.</param>
+    public AnnotatedType WithNullsOf(ImmutableArray<AnnotatedType> typeArguments)
+    {
+        if (typeArguments.IsEmpty)
+            return this;
+        if (Signature.TypeParameter is not { } position)
+            return this with { Parts = [.. Parts.Select(part => part.WithNullsOf(typeArguments))] };
+
+        var argument = typeArguments[position];
+        return argument.Signature.IsValueType ? argument : argument with
+        {
+            IsRefined = IsRefined,
+            Nullability = IsRefined ? Nullability
+                : Nullability == ValueNullability.Nullable || argument.Nullability == ValueNullability.Nullable ? ValueNullability.Nullable
+                : Nullability == ValueNullability.Unannotated ? ValueNullability.Unannotated
+                : argument.Nullability,
+        };
+    }
+
+    /// <summary>
     /// Gets whether this and <paramref name="other"/>, the same type for the runtime, are arrays, or arrays of arrays, of which
     /// only one says that an element may be null, so that neither converts to the other (rules 8.5 and 10.1.4).
     /// </summary>

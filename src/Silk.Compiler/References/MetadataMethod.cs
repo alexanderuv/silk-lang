@@ -238,11 +238,13 @@ internal sealed class MetadataMethod : MetadataFunction
     /// Gets whether the method says that it may return null where it runs for <paramref name="member"/>, one of an interface with
     /// the same signature. For a type parameter, that depends on the type that <paramref name="member"/> has instead.
     /// </summary>
-    public bool MayReturnNullFor(MetadataMethod member)
+    /// <param name="member">The method or accessor of the interface.</param>
+    /// <param name="valueType">The <see cref="AnnotatedValueType"/> with what the type arguments of the declaring type say about null.</param>
+    public bool MayReturnNullFor(MetadataMethod member, AnnotatedType valueType)
         => MayReturnNull
             || ReturnType == TypeSymbol.Error
                 && member.ReturnType is { HasValue: true, IsValueType: false }
-                && ReturnNullability == ValueNullability.Nullable;
+                && valueType.Nullability == ValueNullability.Nullable;
 
     /// <summary>
     /// Gets why no method of Silk can override or implement this one, or <see langword="null"/> if one can (see

@@ -24,6 +24,9 @@ namespace Silk.Compiler.References;
 /// </param>
 /// <param name="IsExternalInit">Whether it has the modifier that marks the return type of a C# <c>init</c> setter.</param>
 /// <param name="IsVolatile">Whether it has the modifier that marks the type of a <c>volatile</c> field.</param>
+/// <param name="TypeParameter">
+/// The position of the type parameter that this is among those of the declaring type, otherwise <see langword="null"/>.
+/// </param>
 internal sealed record SignatureType(
     TypeSymbol Type,
     MemberObstacle? Obstacle = null,
@@ -33,7 +36,8 @@ internal sealed record SignatureType(
     bool HasAnnotation = true,
     bool IsByReference = false,
     bool IsExternalInit = false,
-    bool IsVolatile = false)
+    bool IsVolatile = false,
+    int? TypeParameter = null)
 {
     /// <summary>
     /// Gets the type that stands for every type that no value in a Silk program can have. No

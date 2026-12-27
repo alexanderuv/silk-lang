@@ -115,7 +115,7 @@ internal sealed class SignatureTypeProvider(ReferenceSet references, ReferenceAs
     public SignatureType GetGenericMethodParameter(object? genericContext, int index) => new(TypeSymbol.Error, MemberObstacle.GenericMethods);
 
     /// <inheritdoc/>
-    public SignatureType GetGenericTypeParameter(object? genericContext, int index) => new(TypeSymbol.Error, MemberObstacle.GenericTypes);
+    public SignatureType GetGenericTypeParameter(object? genericContext, int index) => new(TypeSymbol.Error, MemberObstacle.GenericTypes, TypeParameter: index);
 
     /// <inheritdoc/>
     /// <remarks>Only a custom modifier can be a constructed type here, and none like that is known.</remarks>

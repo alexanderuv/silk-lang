@@ -40,6 +40,23 @@ internal static class NullableAnnotations
         MetadataReader reader, SignatureType type, CustomAttributeHandleCollection? attributes, Lazy<byte?> context, bool takesVariable)
         => Annotate(reader, type, attributes, context, maybeNull: takesVariable ? ["MaybeNullAttribute", "MaybeNullWhenAttribute"] : ["AllowNullAttribute"]);
 
+    /// <summary>
+    /// Annotates the type arguments of the base class of <paramref name="type"/>, whose own annotation is that of its base class.
+    /// </summary>
+    /// <param name="reader">The metadata that has the type.</param>
+    /// <param name="type">The type.</param>
+    /// <param name="provider">Turns the type arguments into Silk types.</param>
+    /// <param name="context">Finds the annotation of a type argument that has none of its own.</param>
+    /// <returns>The type arguments, or none if the base class is not a constructed one.</returns>
+    public static ImmutableArray<AnnotatedType> OfBaseTypeArguments(
+        MetadataReader reader, TypeDefinition type, SignatureTypeProvider provider, Lazy<byte?> context)
+        => type.BaseType is { Kind: HandleKind.TypeSpecification } baseType
+            ? Annotate(
+                reader.GetTypeSpecification((TypeSpecificationHandle)baseType).DecodeSignature(provider, genericContext: null),
+                MetadataAttributes.ReadNullable(reader, type.GetCustomAttributes()),
+                context).Parts
+            : [];
+
     private static AnnotatedType Annotate(
         MetadataReader reader,
         SignatureType type,
@@ -55,11 +72,11 @@ internal static class NullableAnnotations
         foreach (var name in maybeNull)
         {
             if (MetadataAttributes.Has(reader, flow, CodeAnalysis, name))
-                return annotated with { Nullability = ValueNullability.Nullable };
+                return annotated with { Nullability = ValueNullability.Nullable, IsRefined = true };
         }
 
         return notNull is not null && MetadataAttributes.Has(reader, flow, CodeAnalysis, notNull)
-            ? annotated with { Nullability = ValueNullability.NotNull }
+            ? annotated with { Nullability = ValueNullability.NotNull, IsRefined = true }
             : annotated;
     }
 

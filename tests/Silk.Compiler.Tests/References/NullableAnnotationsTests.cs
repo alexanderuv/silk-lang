@@ -95,6 +95,46 @@ public sealed class NullableAnnotationsTests
         Assert.Equal(expected, other.DiffersInElements(one));
     }
 
+    /// <summary>
+    /// A type parameter may be null if it or its type argument says so. If neither does, nothing is known unless both say that it
+    /// is not. The same goes for one inside another type.
+    /// </summary>
+    [Theory]
+    [InlineData(1, 1, "1", "1[1]")]
+    [InlineData(1, 2, "?", "1[?]")]
+    [InlineData(1, 0, "0", "1[0]")]
+    [InlineData(2, 1, "?", "?[?]")]
+    [InlineData(2, 0, "?", "?[?]")]
+    [InlineData(0, 1, "0", "0[0]")]
+    [InlineData(0, 2, "?", "0[?]")]
+    public void TypeParameter_HasTheNullsOfItsTypeArgument(byte annotation, byte argument, string expected, string expectedArray)
+    {
+        var context = new Lazy<byte?>((byte?)null);
+        var parameter = new SignatureType(TypeSymbol.Error, TypeParameter: 1);
+        var array = new SignatureType(SignatureType.Unrepresentable, ElementType: parameter);
+        ImmutableArray<AnnotatedType> arguments =
+        [
+            NullableAnnotations.Annotate(new SignatureType(TypeSymbol.Int, IsValueType: true, HasAnnotation: false), [], context),
+            NullableAnnotations.Annotate(new SignatureType(TypeSymbol.String), [argument], context),
+        ];
+
+        var value = NullableAnnotations.Annotate(parameter, [annotation], context).WithNullsOf(arguments);
+        Assert.Equal(TypeSymbol.String, value.Unannotated);
+        Assert.Equal(expected, Describe(value));
+        Assert.Equal(expectedArray, Describe(NullableAnnotations.Annotate(array, [annotation], context).WithNullsOf(arguments)));
+    }
+
+    /// <summary>A value type is never null, whatever the type parameter says.</summary>
+    [Fact]
+    public void TypeParameter_OfAValueType_IsNotNull()
+    {
+        var context = new Lazy<byte?>((byte?)null);
+        var number = NullableAnnotations.Annotate(new SignatureType(TypeSymbol.Int, IsValueType: true, HasAnnotation: false), [], context);
+        var parameter = NullableAnnotations.Annotate(new SignatureType(TypeSymbol.Error, TypeParameter: 0), [2], context);
+
+        Assert.Equal(number, parameter.WithNullsOf([number]));
+    }
+
     [Theory]
     [InlineData(new byte[] { 1, 2 }, "Array<String?>")]
     [InlineData(new byte[] { 2, 1 }, "Array<String>?")]
