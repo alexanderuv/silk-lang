@@ -63,7 +63,7 @@ internal sealed partial class Binder
         var value = left.Type == TypeSymbol.Null ? right : left;
         var isEqual = syntax.Operator.Kind is BinaryOperatorKind.Equals or BinaryOperatorKind.ReferenceEquals;
         var present = value.Type.NonNullable;
-        RecordTest(syntax, value, isEqual ? null : present, isEqual ? present : null, context);
+        RecordTest(syntax, value == left ? syntax.Left : syntax.Right, value, isEqual ? null : present, isEqual ? present : null, context);
     }
 
     /// <summary>
@@ -75,19 +75,20 @@ internal sealed partial class Binder
     {
         // Null is of every nullable type, so a value that is not of one is not null.
         var otherwise = WithoutParentheses(syntax.Type) is NullableTypeSyntax ? value.Type.NonNullable : null;
-        RecordTest(syntax, value, syntax.IsNegated ? otherwise : type, syntax.IsNegated ? type : otherwise, context);
+        RecordTest(syntax, syntax.Expression, value, syntax.IsNegated ? otherwise : type, syntax.IsNegated ? type : otherwise, context);
     }
 
     /// <summary>
-    /// Records that <paramref name="syntax"/>, a test of <paramref name="value"/>, proves one type for the value if it is true
-    /// and another if it is false, or nothing where the type is <see langword="null"/>. Only a value that cannot change
-    /// keeps what is proved for it (rules 7.12 to 7.15).
+    /// Records that <paramref name="syntax"/>, a test of <paramref name="value"/>, which <paramref name="tested"/> is bound to,
+    /// proves one type for the value if it is true and another if it is false, or nothing where the type is
+    /// <see langword="null"/>. Only a value that cannot change keeps what is proved for it (rules 7.12 to 7.15).
     /// </summary>
-    private void RecordTest(Expression syntax, BoundExpression value, TypeSymbol? whenTrue, TypeSymbol? whenFalse, BindingContext context)
+    private void RecordTest(
+        Expression syntax, Expression tested, BoundExpression value, TypeSymbol? whenTrue, TypeSymbol? whenFalse, BindingContext context)
     {
         // A test of 'x!!' is none of 'x' (rule 7.12.1).
         var read = WithoutSmartCast(value);
-        if (value.Syntax != read.Syntax || FindStableValue(read, context) is not { } stable)
+        if (WithoutParentheses(tested) is UnaryExpression { Kind: UnaryOperatorKind.NotNull } || FindStableValue(read, context) is not { } stable)
             return;
 
         var smartCasts = context.SmartCasts;
@@ -242,22 +243,6 @@ internal sealed partial class Binder
         return AsDeclared(value) is { } declared && !HasMember(value) && HasMember(declared) ? declared : value;
 
         bool HasMember(BoundExpression receiver) => HasMemberOfObject(NamedTypeOf(receiver.Type.NonNullable), name, scope);
-    }
-
-    /// <summary>
-    /// Converts <paramref name="value"/> to a nullable type if a smart cast has proved that it is not null. The operators for
-    /// null then still take it. The warning that they are not needed (rule 7.11.1) is not yet given.
-    /// </summary>
-    /// <param name="value">The operand.</param>
-    /// <param name="memberName">The member after a <c>?.</c>, or <see langword="null"/> for another operator.</param>
-    /// <param name="scope">The scope of the operator.</param>
-    private BoundExpression ForNullOperator(BoundExpression value, string? memberName, Scope scope)
-    {
-        if (WithoutSmartCast(value) == value)
-            return value;
-
-        var used = memberName is null ? value : WithMember(value, memberName, scope);
-        return used.Type is NullableTypeSymbol ? used : new BoundConversionExpression(used, MadeNullable(used.Type));
     }
 
     /// <summary>

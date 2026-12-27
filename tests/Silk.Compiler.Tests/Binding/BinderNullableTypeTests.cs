@@ -151,12 +151,6 @@ public sealed class BinderNullableTypeTests
     [InlineData("if S() { }", "SILK2029 8:18: A condition must be of type 'Bool', not 'String?'")]
     public void NullableValue_HasNoMembersOrOperators(string statement, string error) => AssertErrorsIn(statement, error);
 
-    [Theory]
-    [InlineData("\"a\" == null", "Comparing 'null' with a value that is never null", 19)]
-    [InlineData("null !== Square(null)", "Comparing 'null' with a value that is never null", 20)]
-    public void LaterPartOfNullSafety_IsNotYetSupported(string statement, string what, int column)
-        => AssertErrorsIn(statement, Unsupported(what, Line, column));
-
     /// <summary>
     /// What is wrong with a use of null does not hide that the thing used is unknown, and the other way around.
     /// </summary>

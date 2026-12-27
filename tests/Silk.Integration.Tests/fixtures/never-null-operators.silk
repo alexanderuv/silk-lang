@@ -1,0 +1,60 @@
+// The operators for null on a value that is never null, also because of a smart cast, are not needed, but keep their meaning (rule 7.11.1).
+interface Shape { func Area(): Int }
+struct Tile(var Side: Int) : Shape {
+    override func Area(): Int = Side * Side
+    mutating func Grow(): Int { Side += 1; return Side }
+}
+open class Pet(var Name: String, var Tile: Tile) {
+    var Tag: String? = null
+    func Rename(name: String): Pet { Name = name; return self }
+    func Own(): Int { self?.Name = "own"; return self!!.Name.Length + (self?.Name?.Length ?? 0) }
+}
+class Dog(name: String) : Pet(name, Tile(1))
+
+var Count = 0
+func Find(name: String): Pet { Count += 1; return Pet(name, Tile(Count)) }
+func Number(value: Int): Int { Count += 1; return value }
+func Skipped(): Int { Print("skipped"); return 0 }
+
+func Main() {
+    let name = "Ann"
+    let length = name?.Length
+    Print("$length ${length is Int} ${name?.ToUpper()} ${name?[0]} ${name ?? "none"} ${name!!.Length} ${name == null} ${null != name}")
+    Print("${5!!} ${5 ?? Skipped()} ${Number(3)!! + 1} ${Number(4) != null} ${Number(5) ?? Skipped()} $Count")
+    let small: UInt8 = 7 ?? 8
+    let wide: Long = Number(6) ?? 9L
+    let maybe: Int? = (Count > 2 ? 1 : 2) ?? 3
+    Print("$small $wide $maybe ${1.5 ?? 2.5} ${DayOfWeek.Friday?.ToString()}")
+
+    // The value before the operator is evaluated once, and a safe call stops at the first null.
+    Count = 0
+    Print("${Find("Bob")?.Rename("Rob")?.Name} ${Find("Eve")?.Tag?.Length} ${Find("Joe")!!.Name} ${Find("Kim") == null} $Count")
+    Find("x")?.Name = "y"
+    Find("x")?.Rename("z")
+    Find("x")?.Tile = Tile(Number(2))
+    Print(Count)
+
+    // A struct is used where it is, as with '.'.
+    var tile = Tile(1)
+    tile?.Side = 4
+    tile?.Side += 1
+    tile?.Grow()
+    tile!!.Grow()
+    let pet = Pet("Pia", tile)
+    pet.Tile?.Side = 20
+    pet.Tile?.Grow()
+    let area: Int? = tile?.Area()
+    Print("$tile ${pet.Tile} $area ${tile == null} ${tile ?? Tile(0)} ${tile?.Copy(Side: 2)?.Side}")
+    Print("${pet.Own()} ${pet.Name}")
+
+    let any: Any? = Dog("Rex")
+    if any is Dog {
+        any?.Name = "Max"
+        Print("${any?.Name} ${any!!.Name.Length} ${any != null} ${(any ?? pet).Name} ${any === null} ${any?.Rename("Leo") === any}")
+    }
+    let text: String? = "text"
+    if text == null { return }
+    Print("${text?.Length} ${text ?? "none"} ${text!!} ${text == null} ${text?[1]}")
+    let boxed: Any = 41
+    if boxed is Int { Print("${boxed?.ToLong()} ${boxed ?? 0} ${boxed!! + 1} ${boxed != null}") }
+}

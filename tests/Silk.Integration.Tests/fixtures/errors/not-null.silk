@@ -43,7 +43,7 @@ func Main() {
     c!!.Count += 5
     box!!.Item!!.Increment()
 
-    // Not yet supported.
+    // Not needed, which is only a warning.
     "a"!!
     let b = n!!!!
 }

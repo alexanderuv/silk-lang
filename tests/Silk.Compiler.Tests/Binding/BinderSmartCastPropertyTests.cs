@@ -40,7 +40,7 @@ public sealed class BinderSmartCastPropertyTests
     [InlineData("if p.Pet is Person && p.Pet.Nick != null { p.Pet.Nick.Length }")]
     [InlineData("if p.Home.City != null { p.Home.City.Length }")]
     [InlineData("if home.City != null { home.City.Length }")]
-    [InlineData("if (p.Friend) != null && (p.Friend).Nick != null { (p.Friend.Nick).Length; p.Friend!!.Nick.Length }")]
+    [InlineData("if (p.Friend) != null && (p.Friend).Nick != null { (p.Friend.Nick).Length }")]
     [InlineData("let person = Find(); if person.Nick != null { person.Nick.Length }")]
     [InlineData("let person: Person; person = q; if person.Nick != null { person.Nick.Length }")]
     [InlineData("if maybe != null && maybe.Nick != null { maybe.Nick.Length }")]

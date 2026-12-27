@@ -49,6 +49,17 @@ internal sealed partial class Binder
     };
 
     /// <summary>
+    /// Gets whether <paramref name="value"/> ends in a value that is a platform value.
+    /// </summary>
+    private bool IsPlatformValue(FlexibleValue value) => value switch
+    {
+        SettledValue settled => IsPlatformValue(settled.Expression),
+        FlexibleBlock block => block.Value is { } last && IsPlatformValue(last),
+        PresentValue present => IsPlatformValue(present.Nullable),
+        _ => Branches(value).Any(IsPlatformValue),
+    };
+
+    /// <summary>
     /// Gets whether a member of <paramref name="declaringType"/> with <paramref name="nullability"/> gives platform
     /// values. An assembly of Silk has no annotations yet, so its values count as not null, as most are. One whose type
     /// was inferred from a platform value may be null all the same, which only annotations can tell.
