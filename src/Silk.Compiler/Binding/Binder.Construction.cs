@@ -258,6 +258,10 @@ internal sealed partial class Binder
         if (BindArguments(list, constructors, context) is not { Function: var constructor, Arguments: var arguments, ParameterForArgument: var parameters })
             return null;
 
+        // What the call proves holds in the body of the constructor (rule 7.12.1).
+        if (_testedArguments.ContainsKey(list.Syntax))
+            RecordEnd(list.Syntax, EndOfCall(list.Syntax, EndOfParts(list.Syntax, context), context), context);
+
         var self = new BoundSelfExpression(list.Syntax, type, isMutable: type is StructSymbol);
         var call = new BoundCallExpression(list.Syntax, constructor, arguments, parameters, self);
         if (!CheckChangedProperties(call))

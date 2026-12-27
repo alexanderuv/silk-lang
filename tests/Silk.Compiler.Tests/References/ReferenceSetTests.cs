@@ -618,6 +618,32 @@ public sealed class ReferenceSetTests : IDisposable
     public void Parameter_SaysWhetherTheElementsItTakesMayBeNull(string typeName, string name, string expected)
         => Assert.Equal(expected, FindType(LoadLibrary(), "System", typeName).Methods.First(method => method.Name == name).Parameters[0].Type.Name);
 
+    /// <summary>
+    /// The attributes on the last parameter say after which results of a call the argument is not null (rule 10.1.1).
+    /// </summary>
+    [Theory]
+    [InlineData("IsPresent", nameof(CallResults.True))]
+    [InlineData("IsMissing", nameof(CallResults.False))]
+    [InlineData("Present", nameof(CallResults.Any))]
+    [InlineData("Find", nameof(CallResults.True))]
+    [InlineData("FindText", nameof(CallResults.True))]
+    [InlineData("FindSurely", nameof(CallResults.True))]
+    [InlineData("FindNumber", nameof(CallResults.True))]
+    [InlineData("FindNoNumber", nameof(CallResults.None))]
+    [InlineData("FindMaybe", nameof(CallResults.None))]
+    [InlineData("FindOptional", nameof(CallResults.None))]
+    [InlineData("FindUnmarked", nameof(CallResults.None))]
+    [InlineData("Forget", nameof(CallResults.None))]
+    [InlineData("Contradict", nameof(CallResults.False))]
+    [InlineData("AnyOf", nameof(CallResults.None))]
+    [InlineData("Same", nameof(CallResults.None))]
+    public void Parameter_SaysAfterWhichResultsItsArgumentIsNotNull(string name, string expected)
+        => Assert.Equal(expected, FindType(LoadLibrary(), "System", "Check").Methods.First(method => method.Name == name).Parameters[^1].NotNullAfter.ToString());
+
+    [Fact]
+    public void ParameterOfTheTypeOfATypeParameter_MayStandForOneThatMayBeNull()
+        => Assert.Equal(CallResults.None, FindType(LoadLibrary(), "System.Collections.Generic", "Dictionary`2").Methods.First(static method => method.Name == "TryGetValue").Parameters[^1].NotNullAfter);
+
     [Theory]
     [InlineData("Person", "Nicknames", "Array<String?>")]
     [InlineData("Person", "Aliases", "Array<String?>")]

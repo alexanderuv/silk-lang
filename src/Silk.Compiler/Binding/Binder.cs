@@ -1801,10 +1801,13 @@ internal sealed partial class Binder
             return null;
 
         var argumentsOk = true;
+        List<TestedArgument> testedArguments = [];
         for (var i = 0; i < boundArguments.Count; i++)
         {
             var parameter = function.Parameters[mapping.ParameterForArgument[i]];
             var argument = list.Arguments[i];
+            if (parameter.NotNullAfter != CallResults.None)
+                testedArguments.Add(new(argument.Expression, boundArguments[i], parameter.NotNullAfter));
             if (argument.Ampersand is { } ampersand)
             {
                 boundArguments[i] = BindReferenceArgument(argument, ampersand, boundArguments[i], parameter, function, namedBy, context);
@@ -1826,6 +1829,10 @@ internal sealed partial class Binder
         // Another function may be the one that is meant, so the result has an unknown type.
         if (!argumentsOk)
             return null;
+
+        // A subscript is no call.
+        if (testedArguments.Count > 0 && list.Syntax is not IndexExpression)
+            _testedArguments[list.Syntax] = testedArguments;
 
         // Whether the function implements the method with the default values can depend on a type that is not known yet.
         // The binding that keeps a trial's result chooses again, so a trial assumes nothing.

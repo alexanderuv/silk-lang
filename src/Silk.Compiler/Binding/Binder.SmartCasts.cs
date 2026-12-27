@@ -16,6 +16,9 @@ internal sealed partial class Binder
     // where another part of the condition has an error.
     private readonly Dictionary<SyntaxNode, ConditionOutcomes> _conditionOutcomes = [];
 
+    // The arguments that each call bound so far proves something for, until it is recorded how the call ends.
+    private readonly Dictionary<SyntaxNode, List<TestedArgument>> _testedArguments = [];
+
     // What the locals hold that the subjects of a 'when' are stored in, where that cannot change: a test of the one is a test of the other.
     private readonly Dictionary<VariableSymbol, StableValue> _subjectValues = [];
 
@@ -111,6 +114,28 @@ internal sealed partial class Binder
     /// </summary>
     private void RecordAssertion(Expression syntax, Expression asserted, BoundExpression value, TypeSymbol type, BindingContext context)
         => RecordTest(syntax, asserted, value, type, type, context);
+
+    /// <summary>
+    /// Gets how <paramref name="syntax"/>, a call bound in <paramref name="context"/>, ends after its parts, which end in
+    /// <paramref name="end"/>, and records what it proves for its arguments if it is a condition (rule 10.1.1).
+    /// </summary>
+    private PathEnd EndOfCall(SyntaxNode syntax, PathEnd end, BindingContext context)
+    {
+        // A trial may have found another function. A safe call may not run.
+        _conditionOutcomes.Remove(syntax);
+        if (!_testedArguments.Remove(syntax, out var arguments) || PartsOfSafeCall(syntax) is not null)
+            return end;
+
+        var always = Proved(end.SmartCasts, CallResults.Any);
+        _conditionOutcomes[syntax] = new(Proved(always, CallResults.True), Proved(always, CallResults.False));
+        return end with { SmartCasts = always };
+
+        SmartCasts Proved(SmartCasts before, CallResults results)
+            => arguments.Where(argument => argument.NotNullAfter == results).Aggregate(before, (known, argument) =>
+                FindTested(syntax, argument.Syntax, argument.Value, context with { SmartCasts = known }) is { } tested
+                    ? this.Proved(tested, argument.Value.Type.NonNullable, isTested: false)
+                    : known);
+    }
 
     /// <summary>
     /// Finds what is known at <paramref name="context"/> about <paramref name="value"/>, which <paramref name="tested"/> is bound
@@ -446,6 +471,14 @@ internal sealed partial class Binder
     /// <param name="Unused">The value and the test of it if it may change.</param>
     private readonly record struct TestedValue(
         SmartCasts Before, StableValue? Value, ImmutableArray<ProvedType> Types, TypeSymbol Type, (ChangeableValue Value, UnusedTest Test)? Unused);
+
+    /// <summary>
+    /// An argument of a .NET method that says after which results it is not null.
+    /// </summary>
+    /// <param name="Syntax">The argument, without its <c>&amp;</c>.</param>
+    /// <param name="Value">The value or variable, before it is converted to the type of the parameter.</param>
+    /// <param name="NotNullAfter">The <see cref="ParameterSymbol.NotNullAfter"/> of the parameter.</param>
+    private readonly record struct TestedArgument(Expression Syntax, BoundExpression Value, CallResults NotNullAfter);
 
     /// <summary>
     /// What is proved after a condition.

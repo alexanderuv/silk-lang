@@ -126,9 +126,13 @@ internal sealed partial class Binder
         var isAssertion = syntax is UnaryExpression { Kind: UnaryOperatorKind.NotNull } or AsExpression;
         var end = isAssertion && _conditionOutcomes.TryGetValue(syntax, out var proved) ? new(proved.WhenTrue, EndOfParts(syntax, context).Kind)
             : EndOfParts(syntax, context);
+        if (syntax is CallExpression)
+            end = EndOfCall(syntax, end, context);
         if (type == TypeSymbol.Error)
         {
             var smartCasts = end.SmartCasts.WithUnknown(NamesTestedIn(syntax, onlyAssertions: syntax is not TryExpression));
+            if (syntax is CallExpression { Callee: MemberAccessExpression } failed)
+                smartCasts = smartCasts.WithUnknown(NamesPassedTo(failed, context));
             end = end with { SmartCasts = WithoutTestsOfChangedIn(syntax, smartCasts) };
 
             // It may call a function that never returns. The code in a 'try' is not bound yet. In a trial, a member of the expected
@@ -335,6 +339,26 @@ internal sealed partial class Binder
         }
 
         return names;
+    }
+
+    /// <summary>
+    /// Gets the names of the values that <paramref name="call"/>, which has an error, passes and that may be null: the .NET method
+    /// that is meant may say that they are not (rule 10.1.1), as with a wrong name or a missing import.
+    /// </summary>
+    private IEnumerable<string> NamesPassedTo(CallExpression call, BindingContext context)
+    {
+        foreach (var argument in call.Arguments)
+        {
+            switch (WithoutParentheses(argument.Expression))
+            {
+                case IdentifierExpression name when LookUpValue(name, context) is not (VariableSymbol { Type: not NullableTypeSymbol } or ParameterSymbol { Type: not NullableTypeSymbol }):
+                    yield return name.Name;
+                    break;
+                case MemberAccessExpression member:
+                    yield return member.Name;
+                    break;
+            }
+        }
     }
 
     /// <summary>

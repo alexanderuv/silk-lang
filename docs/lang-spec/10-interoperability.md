@@ -383,11 +383,13 @@ let value = person.GetValue()  // String?
 > - So a property or field can give a `T` and take a `T?`, or the reverse. In `a.P += b`, the value that is read has the first type, and the result must convert to the second. A property that several interfaces of a type declare takes null only if each of them does. On `super`, only the one that runs counts.
 > - A property that a Silk type declares has one type, also when it overrides or implements such a .NET property: that of the getter. The null that the .NET property takes can still get into it.
 >
-> A call also narrows an argument to which smart casts apply (rule 7.12), including a `let` local passed for an `out` parameter:
+> A call of a method or constructor also narrows an argument to which smart casts apply ([rule 7.12](07-null-safety.md#smart-cast-limitations)), including a `let` local passed for an `out` parameter:
 >
 > - `[NotNullWhen(b)]` narrows it to its non-null type where the call returned `b`.
-> - `[MaybeNullWhen(b)]` narrows it the same way where the call returned the opposite of `b`.
+> - `[MaybeNullWhen(b)]` on an `out` parameter narrows it the same way where the call returned the opposite of `b`, unless the type of the parameter may be null without the attribute: after a `[MaybeNullWhen(false)] out string?`, or a `string` without annotations, it may be null for either result.
 > - `[NotNull]` narrows it the same way after the call.
+>
+> The attributes of the member that is called count, also where an override runs. A member declared in Silk has none.
 >
 > `[DoesNotReturn]` is covered by rule 10.8.1. Other flow attributes have no effect.
 
