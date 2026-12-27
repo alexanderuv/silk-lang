@@ -210,19 +210,19 @@ public class RefOrOutMaker<T>
     /// <summary>Creates a value and changes <paramref name="x"/>.</summary>
     public virtual object Make(ref T x) => "RefOrOutMaker.ref";
 
-    /// <inheritdoc cref="IOutMaker.Make"/>
-    public virtual object Make(out string x) => x = "RefOrOutMaker.out";
-}
-
-/// <summary>Overrides the method that .NET runs with one that has a more derived type and sets the text to null.</summary>
-public class GappedMaker : RefOrOutMaker<string>
-{
-    /// <summary>Sets <paramref name="x"/> to null.</summary>
-    public override string Make(out string? x)
+    /// <summary>Creates a value and sets <paramref name="x"/> to null.</summary>
+    public virtual object Make(out string? x)
     {
         x = null;
-        return "GappedMaker";
+        return "RefOrOutMaker.out";
     }
+}
+
+/// <summary>Overrides the method that .NET runs with one that has a more derived type and never sets the text to null.</summary>
+public class FullMaker : RefOrOutMaker<string>
+{
+    /// <inheritdoc cref="IOutMaker.Make"/>
+    public override string Make(out string x) => x = "FullMaker";
 }
 
 /// <summary>Has methods of which .NET runs one that may set the text to null.</summary>
@@ -271,6 +271,13 @@ public class ListedOutProbe : IDefaultOutProbe
 /// <summary>Calls the members of the interfaces.</summary>
 public static class Probes
 {
+    /// <summary>Gets the text that <paramref name="maker"/> sets.</summary>
+    public static string Run(IOutMaker maker)
+    {
+        maker.Make(out var x);
+        return x;
+    }
+
     /// <summary>Gets what <paramref name="probe"/> returns.</summary>
     public static string Run(IOutProbe probe) => probe.Probe(out _);
 
