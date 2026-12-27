@@ -1488,7 +1488,7 @@ public sealed class CompilationTests
                 $"{Binder.ExplicitPropertyInConstructor.Id} 18:36: 'B.F' cannot be declared in a primary constructor; declare it in the body of 'InConstructor'",
                 $"{Binder.ExplicitPropertyWithoutValue.Id} 19:48: 'A.P' must have an initializer or an accessor with a body, because no other code can give it a value",
                 $"{Binder.OverridesExplicitImplementation.Id} 20:33: 'F' overrides nothing; 'D' implements 'B.F' explicitly",
-                $"{Binder.ExplicitMemberUsedOnType.Id} 21:42: 'D' implements 'B.F' only for 'B'; use it on '(... as B)'",
+                $"{Binder.ExplicitMemberUsedOnType.Id} 21:42: 'D' implements 'B.F' only for 'B'; use it on '(self as B)'",
             ]
         },
         {
@@ -2627,7 +2627,7 @@ public sealed class CompilationTests
             "errors/struct-interfaces.silk",
             [
                 $"{Binder.SuperOutsideClassReachesOnlyDefaults.Id} 6:55: In an interface, 'super' reaches only the defaults of interfaces, and 'ToString' is a member of 'Any'",
-                $"{Binder.DefaultChangesCopy.Id} 11:20: Calling the default 'Steps.Twice' would change a copy of 'Counter', because its 'Step' is 'mutating'; call it on '(... as Steps)'",
+                $"{Binder.DefaultChangesCopy.Id} 11:20: Calling the default 'Steps.Twice' would change a copy of 'Counter', because its 'Step' is 'mutating'; call it on '(self as Steps)'",
                 $"{Binder.DefaultChangesCopy.Id} 11:35: Calling the default 'Steps.Twice' would change a copy of 'Counter', because its 'Step' is 'mutating'; call it on '(... as Steps)'",
                 $"{Binder.SuperOutsideClassReachesOnlyDefaults.Id} 12:33: In a struct, 'super' reaches only the defaults of interfaces, and 'ToString' is a member of 'Any'",
                 $"{Binder.SuperTypeNotListed.Id} 13:26: 'Counter' does not list 'Loud' as a base type, so 'super<Loud>' is not available",
@@ -2638,11 +2638,11 @@ public sealed class CompilationTests
                 $"{Binder.OverrideReturnTypeMismatch.Id} 18:33: 'Name' returns 'Int', but 'Steps.Name' returns 'String'; an override returns the same type or a reference type that is a subtype of it",
                 $"{Binder.ListsOnlyInterfaces.Id} 19:18: 'Extends' can list only interfaces, and 'Base' is not an interface",
                 $"{Binder.CannotCallMutatingMethod.Id} 23:13: Cannot call 'mutating' method 'Counter.Step' because 'counter' is declared with 'let'; declare it with 'var' to allow changes",
-                $"{Binder.DefaultChangesCopy.Id} 24:13: Calling the default 'Steps.Twice' would change a copy of 'Counter', because its 'Step' is 'mutating'; call it on '(... as Steps)'",
+                $"{Binder.DefaultChangesCopy.Id} 24:13: Calling the default 'Steps.Twice' would change a copy of 'Counter', because its 'Step' is 'mutating'; call it on '(counter as Steps)'",
                 $"{Binder.CannotChangeMember.Id} 26:24: Cannot change 'N' because it belongs to a temporary copy",
                 $"{Binder.TypeMismatch.Id} 27:22: Cannot convert type 'Counter' to 'Loud'",
                 $"{Binder.DefaultValueChangesCopy.Id} 52:12: The default value of 'n' may change a copy of 'Ticket', because 'Ticket.Next' is 'mutating'; pass an argument for it",
-                $"{Binder.DefaultChangesCopy.Id} 56:10: Calling the default 'Numbered.Restart' would change a copy of 'Tape', because its 'Rewind' is 'mutating'; call it on '(... as Numbered)'",
+                $"{Binder.DefaultChangesCopy.Id} 56:10: Calling the default 'Numbered.Restart' would change a copy of 'Tape', because its 'Rewind' is 'mutating'; call it on '(tape as Numbered)'",
             ]
         },
         // What the parser accepts or abandons in a struct is reported once, and uses of its name report nothing.

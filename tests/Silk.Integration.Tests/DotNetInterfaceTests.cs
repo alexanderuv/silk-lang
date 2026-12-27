@@ -228,8 +228,8 @@ public sealed class DotNetInterfaceTests
                 s.Greeting
             }
             """,
-            "SILK2285 3:26: Calling the default 'IGreeter.Greeting' would change a copy of 'S', because its 'Greet' is 'mutating'; call it on '(... as IGreeter)'",
-            "SILK2285 7:7: Calling the default 'IGreeter.Greeting' would change a copy of 'S', because its 'Greet' is 'mutating'; call it on '(... as IGreeter)'");
+            "SILK2285 3:26: Calling the default 'IGreeter.Greeting' would change a copy of 'S', because its 'Greet' is 'mutating'; call it on '(self as IGreeter)'",
+            "SILK2285 7:7: Calling the default 'IGreeter.Greeting' would change a copy of 'S', because its 'Greet' is 'mutating'; call it on '(s as IGreeter)'");
 
     /// <summary>
     /// The default can call the members of the .NET interface that gives it its body, and a default value can call the default.

@@ -122,7 +122,7 @@ public sealed class SpecStructExampleTests
             var c = Counter(0)
             c.Twice()
         }
-        """, "SILK2285 11:7: Calling the default 'Steps.Twice' would change a copy of 'Counter', because its 'Step' is 'mutating'; call it on '(... as Steps)'");
+        """, "SILK2285 11:7: Calling the default 'Steps.Twice' would change a copy of 'Counter', because its 'Step' is 'mutating'; call it on '(c as Steps)'");
 
     private const string Numbered = """
         interface Numbered {

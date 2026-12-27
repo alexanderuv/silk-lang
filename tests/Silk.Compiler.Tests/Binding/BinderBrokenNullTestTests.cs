@@ -276,7 +276,7 @@ public sealed class BinderBrokenNullTestTests
         AssertInStruct("if s.HasValue && s is IHas { s.Value }", "s != null");
         AssertInStruct("if s.HasValue { s as IHas; s.Value }", "s != null");
         AssertInStruct("if s.HasValue { if s is IHas { s.Value } }", "s != null");
-        AssertInStruct("if s.HasValue { s.Value }", "s != null", "SILK2315 3:35: 'S' implements 'IHas.Value' only for 'IHas'; use it on '(... as IHas)'\n2:49: 'S.IHas.Value' is declared here");
+        AssertInStruct("if s.HasValue { s.Value }", "s != null", "SILK2315 3:35: 'S' implements 'IHas.Value' only for 'IHas'; use it on '(s as IHas)'\n2:49: 'S.IHas.Value' is declared here");
         AssertMarkedErrors("if y.HasValue && y is Missing { y.Value }", NoHasValue(6, "y != null", 4), "SILK2014 @23: The type 'Missing' could not be found");
         AssertMarkedErrors("if y is Missing { y.Value }", "SILK2014 @9: The type 'Missing' could not be found");
         AssertMarkedErrors("y as Missing; y.Value", "SILK2014 @6: The type 'Missing' could not be found");

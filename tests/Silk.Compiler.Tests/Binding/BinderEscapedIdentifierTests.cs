@@ -85,10 +85,10 @@ public sealed class BinderEscapedIdentifierTests
         "SILK2330 2:29: The method 'C.get_class' cannot implement the getter of 'Outer.in.class'; implement the property explicitly, as 'override let Outer.`in`.`class`'\n1:36: 'Outer.in.class' is declared here")]
     [InlineData(
         "interface `in` { func F() }; class C : `in` { override func `in`.F() { } }; func G(c: C) {\nc.F() }",
-        "SILK2315 2:3: 'C' implements 'in.F' only for 'in'; use it on '(... as `in`)'\n1:66: 'C.in.F' is declared here")]
+        "SILK2315 2:3: 'C' implements 'in.F' only for 'in'; use it on '(c as `in`)'\n1:66: 'C.in.F' is declared here")]
     [InlineData(
         "interface `in` { func F(); func G() { F() } }; struct S : `in` { var n = 0; override mutating func F() { n = 1 } }; func H() { var s = S()\ns.G() }",
-        "SILK2285 2:3: Calling the default 'in.G' would change a copy of 'S', because its 'F' is 'mutating'; call it on '(... as `in`)'\n1:100: 'S.F' is declared here")]
+        "SILK2285 2:3: Calling the default 'in.G' would change a copy of 'S', because its 'F' is 'mutating'; call it on '(s as `in`)'\n1:100: 'S.F' is declared here")]
     [InlineData(
         "class `in` { let `init`: Int = 1 }; func F(value: Any) {\nlet n = value as `in`.`init` }",
         "SILK2279 2:23: 'in' has no nested type 'init'; use '(... as `in`).`init`' to read the member")]

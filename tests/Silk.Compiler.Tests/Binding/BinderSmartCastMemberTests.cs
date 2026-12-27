@@ -58,7 +58,7 @@ public sealed class BinderSmartCastMemberTests
     [InlineData("c is Counter", "(b ? c as Counter : Counter(1)).Inc()", "SILK2105 7:33: Cannot call 'mutating' method 'Counter.Inc' because it belongs to a temporary copy")]
     [InlineData("c is Counter", "let l = c; l.Inc()", "SILK2105 7:14: Cannot call 'mutating' method 'Counter.Inc' because 'l' is declared with 'let'; declare it with 'var' to allow changes")]
     [InlineData("c is Counter", "let l = c; l === c", "SILK2020 7:14: Operator '===' cannot be applied to operands of type 'Counter' and 'Counter'")]
-    [InlineData("k != null", "k.Twice()", "SILK2285 7:3: Calling the default 'Counted.Twice' would change a copy of 'Counter', because its 'Inc' is 'mutating'; call it on '(... as Counted)'" + Note)]
+    [InlineData("k != null", "k.Twice()", "SILK2285 7:3: Calling the default 'Counted.Twice' would change a copy of 'Counter', because its 'Inc' is 'mutating'; call it on '(k as Counted)'" + Note)]
     [InlineData("k != null", "k.Inc()", "SILK2105 7:3: Cannot call 'mutating' method 'Counter.Inc' because 'k' is a parameter; copy it into a 'var' first")]
     public void ValueWithoutAnObject_CannotChange(string test, string statements, string expected) => AssertErrorsIn(test, statements, expected);
 }

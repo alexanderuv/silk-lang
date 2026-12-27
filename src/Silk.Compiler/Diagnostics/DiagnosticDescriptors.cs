@@ -1986,12 +1986,12 @@ internal static class DiagnosticDescriptors
 
         /// <summary>
         /// A use of an interface member on a type that implements it explicitly (rule 4.10.6). Arguments: the type that
-        /// implements it, the member with the interface, and the interface, by its name and in code.
+        /// implements it, the member with the interface, the interface, and the value as one of the interface, in code.
         /// </summary>
         public static readonly DiagnosticDescriptor ExplicitMemberUsedOnType = new(
             id: "SILK2315",
             title: "Use of an explicit implementation without its interface",
-            messageFormat: "'{0}' implements '{1}' only for '{2}'; use it on '(... as {3})'",
+            messageFormat: "'{0}' implements '{1}' only for '{2}'; use it on '{3}'",
             severity: DiagnosticSeverity.Error);
 
         /// <summary>

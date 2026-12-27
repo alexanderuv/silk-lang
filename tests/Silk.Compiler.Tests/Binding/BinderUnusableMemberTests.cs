@@ -77,7 +77,7 @@ public sealed class BinderUnusableMemberTests
     [Fact]
     public void MemberOfAnInterfaceOnly_IsTheErrorWithANullableCast()
         => AssertErrorIn("Order?", "o.Show()",
-            "SILK2315 13:3: 'Order' implements 'IShow.Show' only for 'IShow'; use it on '(... as IShow?)'\n9:25: 'Order.IShow.Show' is declared here");
+            "SILK2315 13:3: 'Order' implements 'IShow.Show' only for 'IShow'; use it on '(o as IShow?)'\n9:25: 'Order.IShow.Show' is declared here");
 
     /// <summary>
     /// The arguments do not decide whether a member can be used, and neither does what is used of the member.

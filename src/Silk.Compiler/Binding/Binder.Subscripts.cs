@@ -199,7 +199,7 @@ internal sealed partial class Binder
             ReportInaccessible(list.Name, MetadataIndexer.SilkName, hidden, site);
         else if (type.Definition is { LookupLevels.Missing: { } missing } definition)
             ReportObstacle(list.Name, definition, MetadataIndexer.SilkName, missing);
-        else if (type.Definition is not { } dotNetType || !ReportSettledIndexer(dotNetType, isOfSafeCall: FindCopy(receiver) is not null, list.Name, context.Scope))
+        else if (type.Definition is not { } dotNetType || !ReportSettledIndexer(dotNetType, receiver, list.Name, context.Scope))
             _diagnostics.Report(DiagnosticDescriptors.Binder.CannotIndex, list.Name, receiver.Type.Name);
         return null;
     }

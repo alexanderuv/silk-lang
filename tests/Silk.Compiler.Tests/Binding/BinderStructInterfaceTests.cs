@@ -160,8 +160,8 @@ public sealed class BinderStructInterfaceTests
     public void Change_NeedsAStructThatMayChange_OrAnObject(string statements, params string[] errors)
         => AssertErrors($"{Steps}func Main() {{\n{statements} }}", errors);
 
-    private static string Lost(string position, string member, string type = "Steps", string mutating = "Step", string note = "3:24", bool hasAdvice = true, string? typeInCode = null)
-        => $"SILK2285 {position}: Calling the default '{type}.{member}' would change a copy of 'S', because its '{mutating}' is 'mutating'{(hasAdvice ? $"; call it on '(... as {typeInCode ?? type})'" : "")}\n{note}: 'S.{mutating}' is declared here";
+    private static string Lost(string position, string member, string type = "Steps", string mutating = "Step", string note = "3:24", bool hasAdvice = true, string? typeInCode = null, string receiver = "s")
+        => $"SILK2285 {position}: Calling the default '{type}.{member}' would change a copy of 'S', because its '{mutating}' is 'mutating'{(hasAdvice ? $"; call it on '({receiver} as {typeInCode ?? type})'" : "")}\n{note}: 'S.{mutating}' is declared here";
 
     /// <summary>
     /// A cast to an interface without <c>?</c> would throw for a receiver that is null.
@@ -182,7 +182,7 @@ public sealed class BinderStructInterfaceTests
             """,
             Lost("5:4", "Twice", typeInCode: "Steps?"),
             Lost("6:4", "Size", typeInCode: "Steps?"),
-            Lost("8:5", "Twice"));
+            Lost("8:5", "Twice", receiver: "..."));
 
     /// <summary>
     /// A default runs on a copy of the struct, and the <c>mutating</c> member that it may call changes only that (rule
@@ -208,15 +208,15 @@ public sealed class BinderStructInterfaceTests
             }
             func Main() { var s = S(1); s.Twice(); s.Size = 2; (s as Steps).Twice() }
             """,
-            Lost("5:1", "Twice"),
-            Lost("6:6", "Twice"),
-            Lost("7:7", "Twice"),
-            Lost("8:14", "Twice"),
-            Lost("9:7", "Twice"),
-            Lost("10:1", "Size"),
-            Lost("10:14", "Size"),
-            Lost("11:1", "Size"),
-            Lost("12:7", "Size"),
+            Lost("5:1", "Twice", receiver: "self"),
+            Lost("6:6", "Twice", receiver: "self"),
+            Lost("7:7", "Twice", receiver: "..."),
+            Lost("8:14", "Twice", receiver: "..."),
+            Lost("9:7", "Twice", receiver: "other"),
+            Lost("10:1", "Size", receiver: "self"),
+            Lost("10:14", "Size", receiver: "other"),
+            Lost("11:1", "Size", receiver: "self"),
+            Lost("12:7", "Size", receiver: "..."),
             "SILK2084 13:1: 'Steps.Twice' is a method and must be called",
             Lost("15:31", "Twice"),
             Lost("15:42", "Size"));
@@ -244,7 +244,7 @@ public sealed class BinderStructInterfaceTests
             func H() { super<B>.F() } }{{Main}}
             """,
             Lost("4:21", "F", "A", note: "3:54", hasAdvice: false),
-            Lost("5:21", "F", "B", note: "3:54"));
+            Lost("5:21", "F", "B", note: "3:54", receiver: "..."));
 
     /// <inheritdoc cref="DefaultThatIsReplaced_IsReportedOnSuperWithoutAdvice"/>
     [Fact]
@@ -271,7 +271,7 @@ public sealed class BinderStructInterfaceTests
             }
             func Main() { var n = Outer.S(3); n.F() }
             """,
-            Lost("6:37", "F", "V", note: "4:55", typeInCode: "Outer.V"));
+            Lost("6:37", "F", "V", note: "4:55", typeInCode: "Outer.V", receiver: "n"));
 
     /// <summary>
     /// Only the members of the interface with the default, and of those that it extends, matter.
@@ -452,7 +452,7 @@ public sealed class BinderStructInterfaceTests
             {{members}} }
             func Main() { S(1).D() }
             """,
-            mutating is null ? [] : [Lost("5:20", "D", "L", mutating, note!)]);
+            mutating is null ? [] : [Lost("5:20", "D", "L", mutating, note!, receiver: "...")]);
 
     /// <summary>
     /// A generated method uses the default values of the interface, and so does a default that <c>super</c> reaches.
