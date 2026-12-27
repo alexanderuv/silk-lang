@@ -2,11 +2,11 @@ class Events : System.ComponentModel.INotifyPropertyChanged
 class Indexed : System.Runtime.CompilerServices.ITuple
 class GenericMethod : System.Linq.IQueryProvider
 class OutParameter : System.ISpanFormattable
-class NullableType : System.Collections.IComparer
+class Comparer : System.Collections.IComparer { override func Compare(x: Any, y: Any): Int = 0 }
 class NoConstructor : System.Text.RegularExpressions.Group()
 class HidesEvent : System.ComponentModel.Component() { let Disposed: Int = 1 }
 class Overrides : System.IO.StringWriter() {
-    override func Write(format: String, value: Int) { }
+    override func Write(format: String, value: Any) { }
     override func Close(now: Bool) { }
     override func ToString(): Int = 1
     override func GetLifetimeService(): Any = 1

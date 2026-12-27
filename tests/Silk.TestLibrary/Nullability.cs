@@ -179,6 +179,24 @@ public class Person
     [MaybeNull]
     public string this[bool flag] => null;
 
+    /// <summary>Has parameters that may be null, with default values.</summary>
+    public static string Greet(string? name = null, string? greeting = "Hello") => $"{greeting ?? "-"} {name ?? "stranger"}";
+
+    /// <summary>Can take null, but not for the object.</summary>
+    public static string Mix(int? first, object second) => $"{first} object {second}";
+
+    /// <summary>Has the parameters of the other one in the other order.</summary>
+    public static string Mix(object first, int? second) => $"object {first} {second}";
+
+    /// <summary>Can take null for both.</summary>
+    public static string Blend(int? first, object? second) => $"{first} object? {second}";
+
+    /// <summary>Has the parameters of the other one in the other order.</summary>
+    public static string Blend(object? first, int? second) => $"object? {first} {second}";
+
+    /// <summary>Counts the elements of an array that may be null, and may hold nulls.</summary>
+    public static string CountAny(string?[]? values) => $"{values?.Length.ToString(Globalization.CultureInfo.InvariantCulture) ?? "none"}";
+
     /// <summary>Takes any object, or null.</summary>
     public static string Describe(object? value) => value is null ? "null" : $"{value.GetType().Name} {value}";
 
@@ -190,6 +208,37 @@ public class Person
 
     /// <summary>Hides the method of <see cref="object"/>, and says that it may return null.</summary>
     public new Type? GetType() => typeof(Person);
+}
+
+/// <summary>Methods that return constructed types and arrays, for which the metadata has one annotation for each type in them.</summary>
+public static class Annotated
+{
+    /// <summary>An optional dictionary.</summary>
+    public static Dictionary<string, int?>? Counts() => null;
+
+    /// <summary>A value type with annotations of its own.</summary>
+    public static KeyValuePair<string, string?> Pair() => default;
+
+    /// <summary>An optional value type.</summary>
+    public static KeyValuePair<string?, string>? MaybePair() => default;
+
+    /// <summary>Types inside of types.</summary>
+    public static Dictionary<string, List<(int, string?)>?> Nested() => [];
+
+    /// <summary>An array in a constructed type in an array.</summary>
+    public static List<string?[]>[]? Lists() => null;
+
+    /// <summary>An array of two dimensions.</summary>
+    public static string?[,]? Grid() => null;
+
+    /// <summary>Only types that may be null.</summary>
+    public static List<string?>? AllMayBeNull() => null;
+
+    /// <summary>Only types that are not null.</summary>
+    public static List<string[]> NoneMayBeNull() => [];
+
+    /// <summary>A type parameter.</summary>
+    public static T? Any<T>(T? value) => value;
 }
 
 #nullable disable
@@ -246,6 +295,15 @@ public class Legacy
     /// <summary>An indexer that is null.</summary>
     public string this[int index] => null;
 
+    /// <summary>Takes any object.</summary>
+    public static string Kind(object value) => $"object {value}";
+
+    /// <summary>Takes an address.</summary>
+    public static string Kind(Uri address) => $"address {address}";
+
+    /// <summary>Repeats a text.</summary>
+    public virtual string Repeat(string text) => text;
+
     /// <summary>A nested class in which one member says something about null.</summary>
     public class Inner
     {
@@ -257,5 +315,79 @@ public class Legacy
         public static string? Maybe() => null;
 #nullable disable
     }
+}
+#nullable restore
+
+/// <summary>An interface whose members may be null.</summary>
+public interface IPuzzle
+{
+    /// <summary>Gets the clue.</summary>
+    object? Clue { get; }
+
+    /// <summary>Gets the answer.</summary>
+    string? Solve();
+}
+
+/// <summary>A class that gives the interface null, and has a method that is never null beside that.</summary>
+public class Unsolved : IPuzzle
+{
+    /// <inheritdoc/>
+    public virtual object? Clue => null;
+
+    /// <summary>Gets an answer.</summary>
+    public virtual string Solve() => "solved";
+
+    string? IPuzzle.Solve() => null;
+}
+
+/// <summary>A class whose answer is never null.</summary>
+public class Solved : IPuzzle
+{
+    /// <inheritdoc/>
+    public virtual object? Clue => null;
+
+    /// <inheritdoc/>
+    public virtual string Solve() => "solved";
+}
+
+/// <summary>An interface with an answer of any type.</summary>
+public interface IAnswer
+{
+    /// <summary>Gets the answer.</summary>
+    object? Solve();
+}
+
+/// <summary>A generic class that overrides the answer.</summary>
+public class SolvedBy<T> : Solved
+{
+    /// <inheritdoc/>
+    public override string Solve() => "solved by one";
+}
+
+/// <summary>A class with the answer of a generic one.</summary>
+public class SolvedByOne : SolvedBy<int>;
+
+/// <summary>Says that a method which it overrides takes null.</summary>
+public class Annotating : Legacy
+{
+    /// <inheritdoc/>
+    public override string Repeat(string? text) => text ?? "nothing";
+}
+
+#nullable disable warnings
+/// <summary>Says that a method takes no null, although the one that it overrides does.</summary>
+public class Rejecting : Annotating
+{
+    /// <inheritdoc/>
+    public override string Repeat(string text) => text;
+}
+#nullable restore warnings
+
+#nullable disable
+/// <summary>Says nothing about null in a method that it overrides.</summary>
+public class Unsaying : Annotating
+{
+    /// <inheritdoc/>
+    public override string Repeat(string text) => text;
 }
 #nullable restore

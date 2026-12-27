@@ -38,9 +38,11 @@ internal sealed partial class Binder
         // `x op= e` means `x = x op e`, so only a plain assignment converts e to x's type.
         if (assignment.Compound is not { } compound)
         {
-            var isForDotNet = target is MemberTarget { Member: MetadataValueMember } or IndexerTarget or ElementTarget;
-            var value = BindExpression(syntax.Value, context, ExpressionUse.Expecting(target.Type) with { IsForDotNet = isForDotNet });
-            var assigned = isForDotNet && ReportNullForDotNet(value, target.Type)
+            var isForUnannotated = target is MemberTarget { Member: MetadataValueMember { Nullability: ValueNullability.Unannotated } }
+                or IndexerTarget { Property.Nullability: ValueNullability.Unannotated }
+                or ElementTarget { Array.Type: ArrayTypeSymbol { ElementNullability: ElementNullability.Unannotated } };
+            var value = BindExpression(syntax.Value, context, ExpressionUse.Expecting(target.Type) with { IsForUnannotated = isForUnannotated });
+            var assigned = isForUnannotated && ReportNullForDotNet(value, target.Type)
                 ? new BoundErrorExpression(syntax.Value)
                 : BindConversion(value, target.Type);
             if (ChangesCopy(target))
@@ -200,19 +202,8 @@ internal sealed partial class Binder
     /// any, can be assigned, or reports why not.
     /// </summary>
     private AssignmentTarget? BindSubscriptTarget(IndexExpression syntax, AssignmentTarget? target, bool isRead, BindingContext context)
-    {
-        var bracket = syntax.OpenBracket.Span;
-        switch (target)
-        {
-            case IndexerTarget { Property: var property, Receiver: var indexed } indexer:
-                return CheckCanAssign(bracket, syntax, property, indexed, isRead, context) ? indexer : null;
-            case ElementTarget { Array.Type: ArrayTypeSymbol { ElementNullability: ElementNullability.Nullable } array } when isRead:
-                _diagnostics.Report(DiagnosticDescriptors.Binder.MemberMayBeNull, bracket, array.Name, MetadataIndexer.SilkName);
-                return null;
-            default:
-                return target;
-        }
-    }
+        => target is IndexerTarget { Property: var property, Receiver: var receiver }
+            && !CheckCanAssign(syntax.OpenBracket.Span, syntax, property, receiver, isRead, context) ? null : target;
 
     /// <summary>
     /// Binds the target <c>self</c>, which only <c>=</c> assigns, in a <c>mutating</c> member, or
@@ -414,12 +405,6 @@ internal sealed partial class Binder
 
         if (isRead && !CheckCanRead(name, member, receiver, context))
             return false;
-
-        if (isRead && member.MayBeNull)
-        {
-            _diagnostics.Report(DiagnosticDescriptors.Binder.MemberMayBeNull, name, member.DeclaringType.SilkName, member.MemberName);
-            return false;
-        }
 
         if (MustChange(receiver, (member as MetadataProperty)?.Setter?.Method)
             && !CheckCanChange(DiagnosticDescriptors.Binder.CannotChangeMember, name, member.MemberName, syntax, receiver, context))

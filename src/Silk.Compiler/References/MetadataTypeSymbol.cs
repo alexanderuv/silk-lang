@@ -125,6 +125,11 @@ internal sealed class MetadataTypeSymbol : NamedTypeSymbol
     public MemberObstacle? UnknownFeatureObstacle { get; private init; }
 
     /// <summary>
+    /// Gets the annotation of the types in the signatures of the members that have none of their own (rule 10.1).
+    /// </summary>
+    public Lazy<byte?> NullableContext => field ??= new(() => Assembly.Read(reader => NullableAnnotations.FindContext(reader, _handle)));
+
+    /// <summary>
     /// Gets whether the type's members have been read from its assembly.
     /// </summary>
     public bool HasReadMembers => !_methods.IsDefault;
@@ -776,7 +781,7 @@ internal sealed class MetadataTypeSymbol : NamedTypeSymbol
             .SelectMany(static member => member is MetadataProperty property ? new[] { property.Getter?.Method, property.Setter?.Method } : [(MetadataMethod)member])
             .OfType<MetadataMethod>()
             .Any(other => other.CalledThrough.Contains(method)
-                && other.ReturnType != method.ReturnType);
+                && other.ReturnType.DotNetType != method.ReturnType.DotNetType);
 
     /// <summary>
     /// Gets whether <paramref name="method"/>, one of an interface, says that it never returns null, but the public method that

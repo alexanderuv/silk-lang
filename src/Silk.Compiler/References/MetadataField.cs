@@ -94,6 +94,7 @@ internal sealed class MetadataField : MetadataValueMember, IFieldSymbol
             type.Obstacle,
         ];
         var obstacle = obstacles.Aggregate(MemberObstacle.Worst);
+        var annotated = NullableAnnotations.OfValueRead(reader, type, customAttributes, declaringType.NullableContext);
         ConstantValue? constant = null;
         if (definition.Attributes.HasFlag(FieldAttributes.Literal) && obstacle is null)
         {
@@ -106,11 +107,10 @@ internal sealed class MetadataField : MetadataValueMember, IFieldSymbol
             declaringType,
             handle,
             reader.GetString(definition.Name),
-            NullableAnnotations.AnnotateElements(
-                reader, type.Type, customAttributes, () => NullableAnnotations.FindContext(reader, definition.GetDeclaringType())),
+            annotated.Type,
             definition.Attributes,
             type.IsVolatile,
-            type.Type.IsValueType ? ValueNullability.NotNull : NullableAnnotations.OfField(reader, definition),
+            annotated.Nullability,
             constant,
             obstacle);
     }

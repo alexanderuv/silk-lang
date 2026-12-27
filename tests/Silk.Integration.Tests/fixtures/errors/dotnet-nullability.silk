@@ -1,17 +1,19 @@
-// .NET values that may be null cannot be used yet.
+// .NET values that may be null are not used where that is not allowed.
 func Read(): String = Console.ReadLine()
 
 func Main() {
     let line = Console.ReadLine()
-    Print(Console.ReadLine())
+    Print(line.Length)
     Print(Environment.GetEnvironmentVariable("HOME").Length)
 
     let error = Exception("broken")
     let cause: Any = error.InnerException
     error.InnerException.Source = "engine"
     error.Source += "!"
-    if error.HelpLink == "" { }
 
-    // Neither can null be given to a .NET member.
-    error.Source = null
+    // Neither is null given to a .NET member that does not take it.
+    Console.Out.NewLine = null
+    Version(line)
+    Uri.EscapeDataString(null)
+    "a".Split(" ")[0] = line
 }

@@ -270,16 +270,16 @@ public sealed class BinderStructFormTests
     public void UsesOfAListedInterface_ReportNothing()
         => AssertErrors(
             """
-            import System.Collections
-            struct S(let X: Int) : IComparer {
+            import System.ComponentModel
+            struct S(let X: Int) : INotifyPropertyChanged {
             func F() { Inherited(); Inherited; Inherited = 1; self[0] }
             }
-            func Close(d: IComparer) { }
-            func Main() { let d: IComparer = S(1); Close(S(1)); S(1).Inherited(); S(1).Inherited
+            func Close(d: INotifyPropertyChanged) { }
+            func Main() { let d: INotifyPropertyChanged = S(1); Close(S(1)); S(1).Inherited(); S(1).Inherited
             S(1) == d; d != S(1); S(1)[0]; let c = true ? S(1) : d
             let n: Int = S(1) }
             """,
-            "SILK2226 2:24: 'S' cannot implement 'IComparer.Compare' because its signature has a nullable type, which is not yet supported",
+            "SILK2226 2:24: 'S' cannot implement 'INotifyPropertyChanged.PropertyChanged' because Silk cannot declare events yet",
             "SILK2009 8:14: Cannot convert type 'S' to 'Int'");
 
     [Fact]
@@ -298,21 +298,21 @@ public sealed class BinderStructFormTests
 
     [Theory]
     [InlineData("func F(c: IDisposable): Int = 1", "func F(c: Any): String = \"\"")]
-    [InlineData("func F(c: IDisposable): Int = 1", "func F(d: IComparer): String = \"\"")]
-    [InlineData("func F(c: IComparer): Int = 1", "func F(c: ValueType): String = \"\"")]
+    [InlineData("func F(c: IDisposable): Int = 1", "func F(d: INotifyPropertyChanged): String = \"\"")]
+    [InlineData("func F(c: INotifyPropertyChanged): Int = 1", "func F(c: ValueType): String = \"\"")]
     public void OverloadThatDependsOnAListedInterface_IsNotChosen(string first, string second)
         => AssertErrors(
-            $"import System; import System.Collections\nstruct S : IComparer\n{first}\n{second}\nfunc Main() {{ let s: String = F(S()); let n: Int = F(S()) }}",
-            "SILK2226 2:12: 'S' cannot implement 'IComparer.Compare' because its signature has a nullable type, which is not yet supported");
+            $"import System; import System.ComponentModel\nstruct S : INotifyPropertyChanged\n{first}\n{second}\nfunc Main() {{ let s: String = F(S()); let n: Int = F(S()) }}",
+            "SILK2226 2:12: 'S' cannot implement 'INotifyPropertyChanged.PropertyChanged' because Silk cannot declare events yet");
 
     [Theory]
-    [InlineData("func F(s: S): Int = 1", "func F(d: IComparer): String = \"\"", "S()")]
-    [InlineData("func F(a: Any, n: Int): Int = 1", "func F(d: IComparer, s: String): String = \"\"", "S(), 1")]
-    [InlineData("func F(d: IComparer, n: Int = 1): Int = 1", "func F(s: S): String = \"\"", "S(), 2")]
+    [InlineData("func F(s: S): Int = 1", "func F(d: INotifyPropertyChanged): String = \"\"", "S()")]
+    [InlineData("func F(a: Any, n: Int): Int = 1", "func F(d: INotifyPropertyChanged, s: String): String = \"\"", "S(), 1")]
+    [InlineData("func F(d: INotifyPropertyChanged, n: Int = 1): Int = 1", "func F(s: S): String = \"\"", "S(), 2")]
     public void OverloadThatDoesNotDependOnAListedInterface_IsChosen(string first, string second, string arguments)
         => AssertErrors(
-            $"import System; import System.Collections\nstruct S : IComparer\n{first}\n{second}\nfunc Main() {{\nlet s: String = F({arguments}) }}",
-            "SILK2226 2:12: 'S' cannot implement 'IComparer.Compare' because its signature has a nullable type, which is not yet supported",
+            $"import System; import System.ComponentModel\nstruct S : INotifyPropertyChanged\n{first}\n{second}\nfunc Main() {{\nlet s: String = F({arguments}) }}",
+            "SILK2226 2:12: 'S' cannot implement 'INotifyPropertyChanged.PropertyChanged' because Silk cannot declare events yet",
             "SILK2009 6:17: Cannot convert type 'Int' to 'String'");
 
     [Theory]

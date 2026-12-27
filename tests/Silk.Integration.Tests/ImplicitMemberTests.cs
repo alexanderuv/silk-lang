@@ -38,9 +38,9 @@ public sealed class ImplicitMemberTests
         """, "text 'day Monday'\ntext 'text ''Int 2147483647'\nday Friday\n");
 
     [Fact]
-    public void MemberThatMayBeNull_IsNotYetSupported() => AssertDiagnostics(WithLibrary, """
+    public void MemberThatMayBeNull_DoesNotFitATypeThatIsNot() => AssertDiagnostics(WithLibrary, """
         func Main() {
             let p: Person = .Current
         }
-        """, "SILK2089 2:22: 'Person.Current' may return null, and nullable values are not yet supported by the compiler");
+        """, "SILK2009 2:22: Cannot convert type 'Person?' to 'Person'");
 }

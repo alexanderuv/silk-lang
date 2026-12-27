@@ -6,14 +6,10 @@ using static Silk.Testing.TestReferences;
 namespace Silk.Integration.Tests;
 
 /// <summary>
-/// .NET members that say whether they may be null, and those that say nothing, until the
-/// compiler supports nullable values.
+/// .NET members that say whether they may be null, and those that say nothing.
 /// </summary>
 public sealed class NullabilityTests
 {
-    private static string Unsupported(string position, string member)
-        => $"SILK2089 {position}: '{member}' may return null, and nullable values are not yet supported by the compiler";
-
     /// <summary>
     /// Runs a <c>Main</c> of <paramref name="body"/> that can use the library.
     /// </summary>
@@ -58,43 +54,115 @@ public sealed class NullabilityTests
         Print(person.Name)
         """, "Grace\n");
 
+    /// <summary>
+    /// The error for a conversion that never fits names the type of each member (rule 10.1).
+    /// </summary>
     [Theory]
-    [InlineData("let x = person.Find(\"a\")", "2:16", "Person.Find")]
-    [InlineData("let x: Person = person.Find(\"a\")", "2:24", "Person.Find")]
-    [InlineData("let x: Any = person.Nickname", "2:21", "Person.Nickname")]
-    [InlineData("var x: String; x = person.Alias", "2:27", "Person.Alias")]
-    [InlineData("person.Title = person.Nickname", "2:23", "Person.Nickname")]
-    [InlineData("person.Nickname = person.Nickname", "2:26", "Person.Nickname")] // The target can be null, but the value is used
-    [InlineData("person.Find(\"a\").Name", "2:8", "Person.Find")]
-    [InlineData("person.Find(\"a\").Find(\"b\")", "2:8", "Person.Find")]
-    [InlineData("Person.Current.Name", "2:8", "Person.Current")]
-    [InlineData("Person.Current.Name = \"a\"", "2:8", "Person.Current")]
-    [InlineData("Person.Current.Find(\"a\")", "2:8", "Person.Current")]
-    [InlineData("person.Alias.Length", "2:8", "Person.Alias")]
-    [InlineData("person.Nickname += \"a\"", "2:8", "Person.Nickname")]
-    [InlineData("person.Alias += \"a\"", "2:8", "Person.Alias")]
-    [InlineData("Print(person.Email)", "2:14", "Person.Email")]
-    [InlineData("Print(person.Friend())", "2:14", "Person.Friend")]
-    [InlineData("Print(Person.Species)", "2:14", "Person.Species")]
-    [InlineData("Print(person.Motto)", "2:14", "Person.Motto")]
-    [InlineData("Print(person.Lines())", "2:14", "Person.Lines")]
-    [InlineData("Print(Legacy.Marked())", "2:14", "Legacy.Marked")]
-    [InlineData("Print(Legacy.Inner.Maybe())", "2:20", "Inner.Maybe")]
-    [InlineData("Print(\"${person.Nickname}\")", "2:17", "Person.Nickname")]
-    [InlineData("Print(\"a\" + person.Nickname)", "2:20", "Person.Nickname")]
-    [InlineData("Print(person.Nickname == \"a\")", "2:14", "Person.Nickname")]
-    [InlineData("Print(person.Nickname?.Length)", "2:14", "Person.Nickname")]
-    [InlineData("Print(Person.LengthOf(person.Nickname))", "2:30", "Person.Nickname")]
-    [InlineData("Print(Math.Max(1, person.Nickname.Length))", "2:26", "Person.Nickname")]
-    [InlineData("Print(true ? \"a\" : person.Nickname)", "2:27", "Person.Nickname")]
-    [InlineData("let x = if true { person.Nickname } else { \"a\" }", "2:26", "Person.Nickname")]
-    [InlineData("let x = when { true -> person.Nickname; else -> \"a\" }", "2:31", "Person.Nickname")]
-    [InlineData("when person.Nickname { \"a\" -> { }; else -> { } }", "2:13", "Person.Nickname")]
-    [InlineData("when \"a\" { person.Nickname -> { }; else -> { } }", "2:19", "Person.Nickname")]
-    [InlineData("(person.Nickname + \"a\")", "2:9", "Person.Nickname")]
-    [InlineData("true ? person.Nickname.Length : 1", "2:15", "Person.Nickname")]
-    public void OtherUseOfANullableValue_IsAnErrorAtTheMember(string statement, string position, string member)
-        => AssertDiagnostics(WithLibrary, $"func F(person: Person) {{\n{statement}\n}}\nfunc Main() {{ }}", Unsupported(position, member));
+    [InlineData("person.Find(\"a\")", "Person?")]
+    [InlineData("Person.Current", "Person?")]
+    [InlineData("person.Nickname", "String?")]
+    [InlineData("person.Alias", "String?")]
+    [InlineData("person.Title", "String")]
+    [InlineData("person.Name", "String")]
+    [InlineData("person.Height", "Int?")]
+    [InlineData("person.Age", "Int")]
+    [InlineData("Person.Species", "String?")]
+    [InlineData("person.Lines()", "Array<String>?")]
+    [InlineData("person.Parts()", "Array<String?>")]
+    [InlineData("Console.ReadLine()", "String?")]
+    [InlineData("\"a\".ToUpper()", "String")]
+    // An attribute says that the type is not enough.
+    [InlineData("person.Email", "String?")]
+    [InlineData("person.Motto", "String?")]
+    [InlineData("person.Friend()", "Person?")]
+    [InlineData("person.Phone", "String")]
+    [InlineData("person.Country", "String")]
+    [InlineData("person.Self()", "Person")]
+    // Only this member of its class says something.
+    [InlineData("Legacy.Marked()", "String?")]
+    [InlineData("Legacy.Inner.Maybe()", "String?")]
+    [InlineData("Legacy.Nothing()", "String")]
+    // An indexer, and an element.
+    [InlineData("person[0]", "String?")]
+    [InlineData("person[true]", "String?")]
+    [InlineData("person[\"a\"]", "String")]
+    [InlineData("person.Parts()[0]", "String?")]
+    [InlineData("person.Nicknames[0]", "String?")]
+    [InlineData("person.Aliases[0]", "String?")]
+    [InlineData("person.Names[0]", "String")]
+    [InlineData("person.Rows()[0]", "Array<String?>")]
+    [InlineData("person.Rows()[0][0]", "String?")]
+    [InlineData("person.Pages()[0]", "Array<String>?")]
+    [InlineData("Parts()[0]", "String?")]
+    [InlineData("(true ? Legacy.Items() : person.Parts())[0]", "String?")]
+    [InlineData("(true ? person.Parts() : Legacy.Items())[0]", "String?")]
+    public void Member_HasTheTypeThatItsAnnotationsSay(string value, string type)
+        => AssertDiagnostics(
+            WithLibrary,
+            $"func F(person: Person) {{\nlet x: Bool = {value}\n}}\nfunc Parts() = Person().Parts()\nfunc Main() {{ }}",
+            $"SILK2009 2:15: Cannot convert type '{type}' to 'Bool'");
+
+    [Theory]
+    [InlineData("let x: Person = person.Find(\"a\")", "SILK2009 2:17: Cannot convert type 'Person?' to 'Person'")]
+    [InlineData("let x: Any = person.Nickname", "SILK2009 2:14: Cannot convert type 'String?' to 'Any'")]
+    [InlineData("person.Title = person.Nickname", "SILK2009 2:16: Cannot convert type 'String?' to 'String'")]
+    [InlineData("person.Title = null", "SILK2353 2:16: 'null' cannot be converted to 'String'; only a nullable type can hold it")]
+    [InlineData("let x = person.Find(\"a\"); person.Title = x?.Title", "SILK2009 2:42: Cannot convert type 'String?' to 'String'")]
+    [InlineData("person.Nickname += \"a\"", "SILK2020 2:17: Operator '+=' cannot be applied to operands of type 'String?' and 'String'")]
+    [InlineData("person[0] += \"a\"", "SILK2020 2:11: Operator '+=' cannot be applied to operands of type 'String?' and 'String'")]
+    [InlineData("person.Parts()[0] = 1", "SILK2009 2:21: Cannot convert type 'Int' to 'String?'")]
+    [InlineData("person.Names[0] = person[0]", "SILK2009 2:19: Cannot convert type 'String?' to 'String'")]
+    public void NullableValue_IsNotUsedAsOneThatIsNot(string statement, string expected)
+        => AssertDiagnostics(WithLibrary, $"func F(person: Person) {{\n{statement}\n}}\nfunc Main() {{ }}", expected);
+
+    [Theory]
+    [InlineData("person.Find(\"a\").Name", "2:18", "Name", "Person?")]
+    [InlineData("Person.Current.Name = \"a\"", "2:16", "Name", "Person?")]
+    [InlineData("Person.Current.Find(\"a\")", "2:16", "Find", "Person?")]
+    [InlineData("person[0].Length", "2:11", "Length", "String?")]
+    [InlineData("person.Parts()[0].Length", "2:19", "Length", "String?")]
+    [InlineData("person.Lines().Length", "2:16", "Length", "Array<String>?")]
+    [InlineData("let parts = person.Parts(); Print(parts[0].Length)", "2:44", "Length", "String?")]
+    public void MemberOfANullableValue_IsAnError(string statement, string position, string member, string type)
+        => AssertDiagnostics(
+            WithLibrary,
+            $"func F(person: Person) {{\n{statement}\n}}\nfunc Main() {{ }}",
+            $"SILK2351 {position}: Cannot use '{member}' on a value of type '{type}' because it may be null; use '?.', '!!' or check for null first");
+
+    [Fact]
+    public Task NullableValue_IsUsedLikeOneOfTheProgram() => AssertRunsAsync("""
+        func Show(text: String?): String = "<$text ${text?.Length}>"
+        func Inferred() = Person().Nickname
+        func Main() {
+            let person = Person()
+            Print("${person.Nickname} ${person.Nickname == null} ${Inferred() == "a"}")
+            person.Nickname = "Countess"
+            let nickname: String? = person.Nickname
+            Print("$nickname ${person.Nickname == "Countess"} ${Show(person.Nickname)} ${Show(person.Email)}")
+            person.Nickname = person.Alias
+            Print("${person.Nickname} ${Show(person[0])} ${Show(person[1])}")
+            Print("${Person.Current?.Name} ${person.Find("Ada")?.Find("Bob")?.Name}")
+            Print("a" + person.Nickname + Person.Species)
+            person.Parts()[0] = null
+            Print("${Show(person.Parts()[0])} ${Show(person.Parts()[1])}")
+            Print("${person.Lines()?.Length} ${person.Pages()[0]?.Length} ${person.Pages()[1]?.Length}")
+            person.Nickname = null
+            person.Alias = null
+            Print("${person.Nickname}")
+        }
+        """, """
+        null true false
+        Countess true <Countess 8> <null null>
+        null <first 5> <null null>
+        find Ada
+        find Bob
+        null null
+        anullhuman
+        <a 1> <null null>
+        null 1 null
+        null
+
+        """, WithLibrary);
 
     [Fact]
     public Task NullableIndexerAndElement_AreDiscardedAndAssigned() => AssertBodyRunsAsync("""
@@ -111,31 +179,6 @@ public sealed class NullabilityTests
         person.Nicknames = parts
         Print(person.Nicknames.Length)
         """, "set 0 = one\n2\n");
-
-    [Theory]
-    [InlineData("Print(person[0])", "2:13", "Person.subscript")]
-    [InlineData("let x = person[true]", "2:15", "Person.subscript")]
-    [InlineData("person[0].Length", "2:7", "Person.subscript")]
-    [InlineData("person[0] += \"a\"", "2:7", "Person.subscript")]
-    [InlineData("Print(person.Parts()[0])", "2:21", "Array<String?>.subscript")]
-    [InlineData("let x: String = person.Parts()[0]", "2:31", "Array<String?>.subscript")]
-    [InlineData("person.Parts()[0].Length", "2:15", "Array<String?>.subscript")]
-    [InlineData("person.Parts()[0] += \"a\"", "2:15", "Array<String?>.subscript")]
-    [InlineData("Print(person.Nicknames[0])", "2:23", "Array<String?>.subscript")]
-    [InlineData("Print(person.Aliases[0])", "2:21", "Array<String?>.subscript")]
-    [InlineData("Print(person.Rows()[0][0])", "2:23", "Array<String?>.subscript")]
-    [InlineData("Print(person.Pages()[0][0])", "2:21", "Array<Array<String>?>.subscript")]
-    [InlineData("person.Pages()[0][0] = \"a\"", "2:15", "Array<Array<String>?>.subscript")]
-    // What the array says is kept wherever its type is inferred.
-    [InlineData("let parts = person.Parts(); Print(parts[0])", "2:40", "Array<String?>.subscript")]
-    [InlineData("let parts = true ? Legacy.Items() : person.Parts(); Print(parts[0])", "2:64", "Array<String?>.subscript")]
-    [InlineData("let parts = true ? person.Parts() : Legacy.Items(); Print(parts[0])", "2:64", "Array<String?>.subscript")]
-    [InlineData("Print(Parts()[0])", "2:14", "Array<String?>.subscript")]
-    public void OtherUseOfANullableIndexerOrElement_IsAnErrorAtTheBracket(string statement, string position, string member)
-        => AssertDiagnostics(
-            WithLibrary,
-            $"func F(person: Person) {{\n{statement}\n}}\nfunc Parts() = Person().Parts()\nfunc Main() {{ }}",
-            Unsupported(position, member));
 
     [Fact]
     public Task ArrayWithoutNulls_IsUsed() => AssertBodyRunsAsync("""
@@ -235,7 +278,7 @@ public sealed class NullabilityTests
         """, "2 2 2\n3 3 3\n3\na\ntrue\ntrue\n");
 
     [Fact]
-    public void NullableValue_CannotBeReturnedOrBeADefault() => AssertDiagnostics(WithLibrary, """
+    public void NullableValue_IsNotReturnedOrADefaultWhereNullIsNotAllowed() => AssertDiagnostics(WithLibrary, """
         func Block(): String {
             return Console.ReadLine()
         }
@@ -243,13 +286,13 @@ public sealed class NullabilityTests
         func Inferred() = Console.ReadLine()
         func Default(text: String = Console.ReadLine()) { }
         func Main() {
-            Print(Inferred())
+            let text: String = Inferred()
         }
         """,
-        Unsupported("2:20", "Console.ReadLine"),
-        Unsupported("4:37", "Console.ReadLine"),
-        Unsupported("5:27", "Console.ReadLine"),
-        Unsupported("6:37", "Console.ReadLine"));
+        "SILK2009 2:12: Cannot convert type 'String?' to 'String'",
+        "SILK2009 4:29: Cannot convert type 'String?' to 'String'",
+        "SILK2051 6:29: Default value of parameter 'text' of 'Default': cannot convert type 'String?' to 'String'",
+        "SILK2009 8:24: Cannot convert type 'String?' to 'String'");
 
     [Fact]
     public Task MemberMarkedAsNotNull_IsUsed() => AssertBodyRunsAsync("""
@@ -381,15 +424,213 @@ public sealed class NullabilityTests
 
         """, WithLibrary);
 
+    /// <summary>
+    /// A parameter takes null if it says so (V8-74). An overload that does not is not one of those for null.
+    /// </summary>
     [Fact]
-    public void NullForAMember_IsNotYetSupported() => AssertErrors("""
-        Person.LengthOf(null)
-        Person().Nickname = null
-        Person.Rate(null)
-        """,
-        "SILK2015 2:17: Giving a .NET member a value that may be null is not yet supported by the compiler",
-        "SILK2015 3:21: Giving a .NET member a value that may be null is not yet supported by the compiler",
-        "SILK2015 4:13: Giving a .NET member a value that may be null is not yet supported by the compiler");
+    public Task Argument_MayBeNullWhereTheParameterSaysSo() => AssertBodyRunsAsync("""
+        let none: String? = null
+        let some: String? = "some"
+        let n: Int? = 2
+        let person = Person()
+        Print("${Person.LengthOf(null)} ${Person.LengthOf(none)} ${Person.LengthOf(some)} ${Person.LengthOf(text: null)}")
+        Print("${Person.Rate(n)}, ${Person.Rate(some)}, ${Person.Describe(null)}, ${Person.Describe(n)}, ${Person.Describe(some)}")
+        Print("${Person.Greet()}, ${Person.Greet(greeting: null)}, ${Person.Greet(some, "Hi")}, ${Person.Greet("Ada")}")
+        Print("${Person.Mix(n, 1)}, ${Person.Mix(1, n)}, ${Person.Mix(null, "a")}, ${Person.Blend(n, "a")}, ${Person.Blend(none, 1)}")
+        Print("${Person.CountAny(null)} ${Person.CountAny(person.Parts())} ${Person.CountAny("a b c".Split(' '))} ${Person.CountAny(person.Lines())}")
+
+        let values = System.Collections.Specialized.NameValueCollection()
+        values[null] = "x"
+        values["a"] = none
+        Print("${values[null]} ${values["a"]}")
+
+        var text: String? = "a"
+        ByReference.Clear(&text)
+        Print(text)
+        var link: Uri?
+        Print("${Uri.TryCreate("https://silk.example", UriKind.Absolute, &link)} ${link?.Host}")
+        """, """
+        -1 -1 4 -1
+        2 points, some, null, Int32 2, String some
+        Hello stranger, - stranger, Hi some, Hello Ada
+        2 object 1, object 1 2,  object a, 2 object? a, object?  1
+        none 2 3 none
+        x null
+        null
+        true silk.example
+
+        """);
+
+    [Theory]
+    [InlineData("Person.CountAll(person.Lines())", "SILK2007 2:17: Argument for parameter 'values' of 'Person.CountAll': cannot convert type 'Array<String>?' to 'Array<String>'")]
+    [InlineData("Version(person.Nickname)", "SILK2007 2:9: Argument for parameter 'version' of 'Version': cannot convert type 'String?' to 'String'")]
+    [InlineData("person.Find(null)", "SILK2353 2:13: 'null' cannot be converted to 'String'; only a nullable type can hold it")]
+    [InlineData("person.Find(name: person.Alias)", "SILK2007 2:19: Argument for parameter 'name' of 'Person.Find': cannot convert type 'String?' to 'String'")]
+    [InlineData("person[person.Alias]", "SILK2055 2:7: No overload of 'Person.subscript' accepts these arguments")]
+    [InlineData("\"a\".Contains(person.Alias)", "SILK2055 2:5: No overload of 'String.Contains' accepts these arguments")]
+    [InlineData("\"a\".Contains(person.Alias ?? (true ? \"b\" : null))", "SILK2055 2:5: No overload of 'String.Contains' accepts these arguments")]
+    [InlineData("let n: Int? = 1; Legacy.Kind(true ? n : \"a\")", "SILK2015 2:30: Giving a .NET member a value that may be null is not yet supported by the compiler")]
+    // As in C#, 'null' fits both, and neither is more specific.
+    [InlineData("Person.Rate(null)", "SILK2056 2:8: The call to 'Person.Rate' is ambiguous between 2 overloads")]
+    [InlineData("Console.WriteLine(null)", "SILK2056 2:9: The call to 'Console.WriteLine' is ambiguous between 2 overloads")]
+    [InlineData("let n: Int? = 1; Person.Blend(n, 1)", "SILK2056 2:25: The call to 'Person.Blend' is ambiguous between 2 overloads")]
+    [InlineData("Person.Mix(1, 1)", "SILK2056 2:8: The call to 'Person.Mix' is ambiguous between 2 overloads")]
+    // The parameters say nothing about null.
+    [InlineData("Legacy.IsNull(null)", "SILK2015 2:15: Giving a .NET member a value that may be null is not yet supported by the compiler")]
+    [InlineData("Legacy()[\"a\"] = null", "SILK2015 2:17: Giving a .NET member a value that may be null is not yet supported by the compiler")]
+    public void Argument_ThatDoesNotFitWhatTheParameterSaysAboutNull_IsAnError(string statement, string expected)
+        => AssertDiagnostics(WithLibrary, $"func F(person: Person) {{\n{statement}\n}}\nfunc Main() {{ }}", expected);
+
+    /// <summary>
+    /// The constructor of a .NET base class takes null like any other method.
+    /// </summary>
+    [Fact]
+    public Task BaseConstructor_TakesNull() => AssertRunsAsync("""
+        class Failure(text: String?) : Exception(text) {
+            override var Source: String? = null
+        }
+        class Wrapped : Exception {
+            init(cause: Exception?) : super(null, cause) { }
+        }
+        func Main() {
+            Print("${Failure("a").Message} ${Failure(null).InnerException == null} ${Failure("a").Source}")
+            Print("${Wrapped(null).InnerException == null} ${Wrapped(Failure("b")).InnerException?.Message}")
+        }
+        """, """
+        a true null
+        true b
+
+        """, WithLibrary);
+
+    /// <summary>
+    /// A member that takes or gives null is overridden and implemented with the types it has. One that gives none fits a .NET
+    /// member that may (rule 10.1.3).
+    /// </summary>
+    [Fact]
+    public Task MemberWithNullableTypes_IsOverriddenAndImplemented() => AssertRunsAsync("""
+        class Simple() : Intricate() {
+            override func Quote(text: String?): String = "'$text' " + super.Quote(text)
+            override let Nick: String? = null
+        }
+        class Named() : Intricate() { override let Nick: String = "named" }
+        class Greeter : IGreeter {
+            override let Target: String = "t"
+            override let Nick = "nick"
+            override func Quote(text: String?): String = "($text)"
+        }
+        struct Reversed : System.Collections.IComparer {
+            override func Compare(x: Any?, y: Any?): Int = "$y".CompareTo("$x")
+        }
+        interface Nicked { let Nick: String?; func Quote(text: String?): String }
+        class Inheriting : Intricate(), Nicked, Demanding.INullable
+        class Repeating : Annotating() { override func Repeat(text: String?): String = "$text " + super.Repeat(text) }
+        class Echoing : Unsaying() { override func Repeat(text: String?): String = "echo $text" }
+        struct Money(let Amount: Int) : IFormattable {
+            override func ToString(format: String?, provider: IFormatProvider?): String = "$Amount coins ($format)"
+        }
+        interface Quoting : Demanding.INullable { override func Quote(text: String?): String { return "default $text" } }
+        class Quoter : Quoting
+        func Main() {
+            let simple: Intricate = Simple()
+            Print("${simple.Quote(null)} ${simple.Quote("a")} ${simple.Nick}")
+            Print("${(Named() as Intricate).Nick} ${Named().Nick.Length}")
+            let greeter: IGreeter = Greeter()
+            Print("${greeter.Quote(null)} ${greeter.Nick} ${Clients.NickOf(greeter)} ${Greeter().Nick.Length}")
+            let items = System.Collections.ArrayList()
+            items.Add("a")
+            items.Add(null)
+            items.Add("z")
+            items.Sort(Reversed())
+            Print("${items[0]} ${items[1]} ${items[2]}")
+            Print((Quoter() as Demanding.INullable).Quote(null))
+            Print((Repeating() as Annotating).Repeat(null))
+            Print((Echoing() as Annotating).Repeat(null))
+            Print("${(Inheriting() as Nicked).Nick} ${(Inheriting() as Nicked).Quote(null)} ${(Inheriting() as Demanding.INullable).Quote("a")}")
+            Print("${Money(3)} ${String.Format("{0:x}", Money(4))}")
+        }
+        """, """
+        'null' <> 'a' <a> null
+        named 5
+        (null) nick nick 4
+        z null a
+        default null
+        null nothing
+        echo null
+        null <> <a>
+        3 coins (null) 4 coins (x)
+
+        """, WithLibrary);
+
+    /// <summary>
+    /// .NET would take a method for the one that is given null, and a caller could give it null.
+    /// </summary>
+    [Theory]
+    [InlineData("class C : Intricate() { override func Quote(text: String): String = text }",
+        "SILK2125 2:39: 'Quote(String)' overrides nothing; 'Intricate' declares 'Quote(String?)'")]
+    [InlineData("class C : Intricate() { func Quote(text: String): String = text }",
+        "SILK2129 2:30: 'Quote' would hide the inherited method 'Intricate.Quote'")]
+    [InlineData("class C : Annotating() { override func Repeat(text: String): String = text }",
+        "SILK2125 2:40: 'Repeat(String)' overrides nothing; 'Annotating' declares 'Repeat(String?)'")]
+    [InlineData("class C : Rejecting() { override func Repeat(text: String?): String = \"$text\" }",
+        "SILK2125 2:39: 'Repeat(String?)' overrides nothing; 'Rejecting' declares 'Repeat(String)'")]
+    [InlineData("class C : Demanding.INullable { override func Quote(text: String): String = text }",
+        "SILK2125 2:47: 'Quote(String)' overrides nothing; 'INullable' declares 'Quote(String?)'")]
+    [InlineData("class C : Demanding.INullable { func Quote(text: String): String = text }",
+        "SILK2198 2:7: 'C' does not implement 'INullable.Quote(String?): String'")]
+    [InlineData("open class C : IGreeter { override let Target: String = \"\"; open func Quote(text: String): String = text }",
+        "SILK2015 2:71: A method that differs from an interface method with a body only in what is nullable is not yet supported by the compiler")]
+    [InlineData("interface I { let Nick: String }; class C : Intricate(), I", "SILK2198 2:41: 'C' does not implement 'I.Nick: String'")]
+    [InlineData("interface I { func Quote(text: String): String }; class C : Intricate(), I",
+        "SILK2198 2:57: 'C' does not implement 'I.Quote(String): String'")]
+    [InlineData("class C : Intricate() { override func Quote(text: String?): String? = text }",
+        "SILK2126 2:61: 'Quote' returns 'String?', but 'Intricate.Quote' returns 'String'; an override returns the same type or a reference type that is a subtype of it")]
+    public void MemberThatDiffersInWhatIsNullable_IsReported(string declaration, string expected)
+        => AssertDiagnostics(WithLibrary, $"import System\n{declaration}\nfunc Main() {{ }}", expected);
+
+    /// <summary>A member that may be null implements a .NET one of a less specific type that may be null (rule 4.9.1).</summary>
+    [Fact]
+    public Task MemberThatMayBeNull_ImplementsOneOfALessSpecificType() => AssertRunsAsync("""
+        class Riddle : IPuzzle, IAnswer {
+            override let Clue: String? = "clue"
+            override func Solve() = Environment.GetEnvironmentVariable("SILK_IS_NOT_SET")
+        }
+        struct Short : IAnswer { override func Solve(): String? = "short" }
+        interface INamed : IAnswer { override func Solve(): String? }
+        class Named : INamed { override func Solve(): String? = "named" }
+        open class Answering { open func Solve(): String? = "inherited" }
+        class Inheriting : Answering(), IAnswer
+        class OfGeneric : SolvedByOne(), IAnswer
+        func Main() {
+            let riddle = Riddle()
+            Print("${(riddle as IPuzzle).Clue} ${(riddle as IPuzzle).Solve()} ${(riddle as IAnswer).Solve()}")
+            Print("${(Short() as IAnswer).Solve()} ${(Named() as IAnswer).Solve()} ${(Inheriting() as IAnswer).Solve()}")
+            Print((OfGeneric() as IAnswer).Solve())
+        }
+        """, """
+        clue null null
+        short named inherited
+        solved by one
+
+        """, WithLibrary);
+
+    /// <summary>
+    /// What a .NET class runs for its interface may be null, although it has a member that is not. A Silk interface that
+    /// promises more is not implemented then (rule 4.10.3).
+    /// </summary>
+    [Fact]
+    public async Task MemberThatIsNeverNull_IsNotImplementedByOneThatRunsForItAndMayBe()
+    {
+        const string Sure = "interface ISure : IPuzzle { override func Solve(): String }\n";
+        AssertDiagnostics(
+            WithLibrary,
+            Sure + "class C : Unsolved(), ISure; func Main() { }",
+            "SILK2198 2:7: 'C' does not implement 'ISure.Solve(): String'");
+        await AssertRunsAsync(Sure + """
+            class A : Unsolved(), ISure { override func Solve(): String = "own" }
+            class B : Solved(), ISure
+            func Main() { Print("${(A() as ISure).Solve()} ${(A() as IPuzzle).Solve()} ${(B() as ISure).Solve().Length}") }
+            """, "own own 6\n", WithLibrary);
+    }
 
     [Fact]
     public async Task ValueOfAMemberWithoutAnnotations_IsUsedAsNotNull_WithoutAWarning()

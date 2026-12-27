@@ -1,4 +1,3 @@
-using System.Diagnostics;
 using Silk.Compiler.Diagnostics;
 using Silk.Compiler.Lexer;
 using Silk.Compiler.References;
@@ -39,7 +38,7 @@ internal sealed partial class Binder
                         ReportNotAValue(meaning, operand, context);
                         break;
                     case { } method:
-                        return ReadMemberAfterDot(member, method, context, ExpressionUse.Value);
+                        return ReadMemberAfterDot(member, method, context);
                 }
 
                 return new BoundErrorExpression(operand);
@@ -58,7 +57,7 @@ internal sealed partial class Binder
                 return new BoundErrorExpression(operand);
             // What a call returns is no variable, whether it may be null or not.
             case CallExpression call:
-                return BindCallExpression(call, context, ExpressionUse.Value);
+                return BindCallExpression(call, context);
             default:
                 return BindExpression(operand, context);
         }
@@ -107,7 +106,7 @@ internal sealed partial class Binder
 
         if (!IsExactType(variable.Type, parameter.Type))
         {
-            if (variable.Type is NullableTypeSymbol { UnderlyingType: { IsValueType: false } underlying } && IsExactType(underlying, parameter.Type))
+            if (parameter.Nullability == ValueNullability.Unannotated && variable.Type is NullableTypeSymbol { UnderlyingType: { IsValueType: false } underlying } && IsExactType(underlying, parameter.Type))
             {
                 ReportNullForDotNet(operand);
                 return error;
@@ -119,17 +118,7 @@ internal sealed partial class Binder
             return error;
         }
 
-        if (!CheckCanReference(operand, variable, parameter, context))
-            return error;
-
-        if (function is MetadataMethod method && method.MayAssignNull(parameter))
-        {
-            _diagnostics.Report(DiagnosticDescriptors.Binder.VariableMayBecomeNull, TextSpan.FromBounds(ampersand.Span.Start, operand.Span.End),
-                NameOfVariable(variable), name, namedBy.DisplayName);
-            return error;
-        }
-
-        return variable;
+        return CheckCanReference(operand, variable, parameter, context) ? variable : error;
     }
 
     /// <summary>
@@ -144,7 +133,7 @@ internal sealed partial class Binder
         (IdentifierExpression identifier, _) => BindNameTarget(identifier, context, isRead: true) is not null,
         (MemberAccessExpression member, BoundFieldExpression { Field: MetadataField field, Receiver: var receiver })
             => CheckCanAssign(member, field, receiver, isRead: true, context),
-        _ => CheckNotNull(variable, ExpressionUse.Value) is not BoundErrorExpression,
+        _ => true,
     };
 
     /// <summary>
@@ -174,18 +163,6 @@ internal sealed partial class Binder
         => _diagnostics.Report(DiagnosticDescriptors.Binder.ReferenceNeedsVariable, operand.Span, description);
 
     /// <summary>
-    /// Gets the name of <paramref name="variable"/> in a message.
-    /// </summary>
-    private static string NameOfVariable(BoundExpression variable) => variable switch
-    {
-        BoundVariableExpression { Variable.Name: var name } => name,
-        BoundParameterExpression { Parameter.Name: var name } => name,
-        BoundFieldExpression { Field: MetadataField field } => $"{field.DeclaringType.SilkName}.{field.Name}",
-        BoundElementExpression { Array.Type.Name: var array } => $"{array}.{MetadataIndexer.SilkName}",
-        _ => throw new UnreachableException($"'{variable.GetType().Name}' is not a variable."),
-    };
-
-    /// <summary>
     /// Gets whether a variable of type <paramref name="variable"/> can be passed for a <c>ref</c> or
     /// <c>out</c> parameter of type <paramref name="parameter"/>: no conversion applies, but an array
     /// that says nothing about null for its elements matches either (rule 10.1.3). A type that
@@ -195,5 +172,9 @@ internal sealed partial class Binder
         => variable == parameter
             || variable == TypeSymbol.Error
             || parameter == TypeSymbol.Error
-            || variable is ArrayTypeSymbol array && parameter is ArrayTypeSymbol other && array.Accepts(other) && other.Accepts(array);
+            || variable is NullableTypeSymbol == parameter is NullableTypeSymbol
+            && variable.NonNullable is ArrayTypeSymbol array
+            && parameter.NonNullable is ArrayTypeSymbol other
+            && array.Accepts(other)
+            && other.Accepts(array);
 }

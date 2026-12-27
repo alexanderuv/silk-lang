@@ -26,7 +26,7 @@ func Main() {
     var unassigned: Int
     Interlocked.Increment(&unassigned)
 
-    // Nullable values are not supported yet.
+    // A variable for an 'Uri?' must be able to take null.
     var link = Uri("https://example.com")
     Uri.TryCreate("a", UriKind.Absolute, &link)
 }

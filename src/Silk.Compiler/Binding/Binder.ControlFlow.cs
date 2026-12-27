@@ -190,7 +190,7 @@ internal sealed partial class Binder
 
         if (use.ExpectedType is { HasValue: true } expectedType)
         {
-            if (!use.IsForDotNet || values.Find(v => MayTakeAsNullable(expectedType, v.Type)) is not { } nullable)
+            if (!use.IsForUnannotated || values.Find(v => MayTakeAsNullable(expectedType, v.Type)) is not { } nullable)
                 return expectedType;
 
             ReportNullForDotNet(nullable is FlexibleBlock { Value: { } value } ? value.Syntax : nullable.Syntax);
@@ -458,14 +458,12 @@ internal sealed partial class Binder
     }
 
     /// <summary>
-    /// Gets how the program writes <paramref name="expression"/>, for a message: on one line, and without comments.
+    /// Gets how the program writes <paramref name="expression"/>, for a message: without comments and line breaks, except
+    /// those in a raw string.
     /// </summary>
     private string TextOf(Expression expression)
     {
         var text = _source.GetText(expression.Span);
-        if (!text.Contains('\n', StringComparison.Ordinal))
-            return text;
-
         var line = new StringBuilder();
         Token? last = null;
         foreach (var token in new Lexer.Lexer(SourceText.From(text)).Tokenize())
@@ -473,14 +471,16 @@ internal sealed partial class Binder
             if (token.Kind == TokenKind.EndOfFile)
                 break;
 
-            // A member after a line break belongs to what is before it.
-            if (last?.IsJoinedTo(token) == false && token.Kind is not (TokenKind.Dot or TokenKind.QuestionDot))
+            // The operator before a member is written against both of its sides.
+            if (last?.IsJoinedTo(token) == false && !IsDot(token) && !IsDot(last.Value))
                 line.Append(' ');
             line.Append(text.AsSpan(token.Span.Start, token.Span.Length));
             last = token;
         }
 
         return line.ToString();
+
+        static bool IsDot(Token token) => token.Kind is TokenKind.Dot or TokenKind.QuestionDot;
     }
 
     private BoundExpression BindBreakExpression(BreakExpression syntax, BindingContext context)

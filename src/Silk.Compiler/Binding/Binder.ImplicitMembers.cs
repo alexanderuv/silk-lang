@@ -56,7 +56,7 @@ internal sealed partial class Binder
             if (call is null && nested.Type != TypeSymbol.Error)
                 _diagnostics.Report(DiagnosticDescriptors.Binder.TypeUsedAsValue, syntax.MemberName.Span, $"{type.Name}.{syntax.Name}");
             else if (nested.Type != TypeSymbol.Error)
-                ReportMemberOfOtherType(syntax, expected, nested.Type);
+                ReportMemberOfOtherType(syntax, expected, nested.Type, use);
             return error;
         }
 
@@ -67,7 +67,7 @@ internal sealed partial class Binder
             if (methods.Count == 0 || mayMeanUnknown || methods.Exists(method => MayGive(method, expected)))
                 return BindMethodCall(call, syntax, type, receiver: null, context, method => MayGive(method, expected));
 
-            ReportMemberOfOtherType(syntax, expected, methods[0].ReturnType);
+            ReportMemberOfOtherType(syntax, expected, methods[0].ReturnType, use);
             return error;
         }
 
@@ -76,7 +76,7 @@ internal sealed partial class Binder
             case null:
                 return error;
             case ValueMemberMeaning { Member.Type: var actual } when actual != expected:
-                ReportMemberOfOtherType(syntax, expected, actual);
+                ReportMemberOfOtherType(syntax, expected, actual, use);
                 return error;
             case var member:
                 return BindMemberRead(syntax, syntax.MemberName.Span, member, context);
@@ -85,15 +85,15 @@ internal sealed partial class Binder
 
     /// <summary>
     /// Reports a member of the type <paramref name="actual"/> where one of <paramref name="expected"/> is due.
-    /// Where the value converts, writing the type is all it takes.
+    /// Where the value converts to the type that <paramref name="use"/> gives, writing the type is all it takes.
     /// </summary>
-    private void ReportMemberOfOtherType(ImplicitMemberExpression syntax, TypeSymbol expected, TypeSymbol actual)
+    private void ReportMemberOfOtherType(ImplicitMemberExpression syntax, TypeSymbol expected, TypeSymbol actual, ExpressionUse use)
     {
         if (actual == TypeSymbol.Error)
             return;
 
         var (expectedName, actualName) = TypeNames.Of(expected, actual);
-        if (IsImplicitConversion(actual, expected))
+        if (IsImplicitConversion(actual, use.MemberType ?? expected))
             _diagnostics.Report(DiagnosticDescriptors.Binder.MemberOfOtherType, syntax.MemberName.Span, expectedName, syntax.Name, actualName);
         else
             _diagnostics.Report(DiagnosticDescriptors.Binder.TypeMismatch, syntax.MemberName.Span, actualName, expectedName);

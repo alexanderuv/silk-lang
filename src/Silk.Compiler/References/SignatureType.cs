@@ -1,3 +1,4 @@
+using System.Collections.Immutable;
 using Silk.Compiler.Symbols;
 
 namespace Silk.Compiler.References;
@@ -12,15 +13,24 @@ namespace Silk.Compiler.References;
 /// </param>
 /// <param name="Obstacle">Why no program can use the type, or <see langword="null"/> if it can.</param>
 /// <param name="ElementType">The element type of an array or a <c>ReadOnlySpan</c>, otherwise <see langword="null"/>.</param>
+/// <param name="TypeArguments">The type arguments of a constructed type, and the element type of an array of several dimensions.</param>
+/// <param name="IsValueType">Whether it is a value type, which <see cref="Type"/> does not say for a type with an obstacle.</param>
+/// <param name="HasAnnotation">
+/// Whether the metadata has an annotation for the type itself: one of a reference type, a type parameter or a constructed value
+/// type other than <c>Nullable</c> has one (runtime semantics 10.4).
+/// </param>
 /// <param name="IsByReference">
 /// Whether this is a reference to a variable of the type, which a parameter may be, but not yet a return type.
 /// </param>
 /// <param name="IsExternalInit">Whether it has the modifier that marks the return type of a C# <c>init</c> setter.</param>
 /// <param name="IsVolatile">Whether it has the modifier that marks the type of a <c>volatile</c> field.</param>
-internal readonly record struct SignatureType(
+internal sealed record SignatureType(
     TypeSymbol Type,
     MemberObstacle? Obstacle = null,
-    TypeSymbol? ElementType = null,
+    SignatureType? ElementType = null,
+    ImmutableArray<SignatureType> TypeArguments = default,
+    bool IsValueType = false,
+    bool HasAnnotation = true,
     bool IsByReference = false,
     bool IsExternalInit = false,
     bool IsVolatile = false)

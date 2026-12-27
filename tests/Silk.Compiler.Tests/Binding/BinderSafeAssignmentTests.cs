@@ -87,6 +87,7 @@ public sealed class BinderSafeAssignmentTests
     [InlineData("a?.Count++", 9, "++", "a?.Count += 1")]
     [InlineData("--a?.Count", 1, "--", "a?.Count -= 1")]
     [InlineData("let x = a?.Next?.Wide--", 22, "--", "a?.Next?.Wide -= 1")]
+    [InlineData("a /* why */ ?. Count++", 21, "++", "a?.Count += 1")]
     [InlineData("++a?.Next // why\n ?.Count", 1, "++", "a?.Next?.Count += 1")]
     [InlineData("(a // why\n ?? a)?.Count++", 14, "++", "(a ?? a)?.Count += 1", 11)]
     public void IncrementOfASafeCall_NamesTheAssignment(string statement, int column, string @operator, string replacement, int line = 10)

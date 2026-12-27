@@ -1129,8 +1129,7 @@ public sealed class ExplicitImplementationTests
         class Q : IOpenSecret, ISecret { override func ISecret.Read(secret: ISecret): String = "" }
         func Main() { C().Name(); F().Dispose(); Print(M(1).Greeting) }
         """,
-        "SILK2226 4:27: 'A' cannot implement 'IGreeter.Nick' because its signature has a nullable type, which is not yet supported",
-        "SILK2226 5:28: 'A' cannot implement 'IGreeter.Quote' because its signature has a nullable type, which is not yet supported",
+        "SILK2313 5:28: 'IGreeter' has no member that 'IGreeter.Quote' could implement",
         "SILK2226 6:28: 'A' cannot implement 'IGreeter.Echo' because Silk cannot declare generic methods yet",
         "SILK2313 7:28: 'IGreeter' has no member that 'IGreeter.Missing' could implement",
         "SILK2226 10:27: 'B' cannot implement 'ISignals.Rang' because Silk cannot declare events yet",

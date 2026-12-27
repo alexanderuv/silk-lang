@@ -578,6 +578,18 @@ public sealed class FlowAnalysisTests
             $"class Box(var Count: Int, var Next: Box?)\nfunc F(b: Box?, s: System.Text.StringBuilder?, n: Int?) {{\n{statement}\nPrint(1) }}\nfunc Main() {{ }}",
             errors);
 
+    // With '?.' the end can be reached, and with '!!' or on a value that is never null it cannot, so neither is reported.
+    [Theory]
+    [InlineData("b.Count = if true { return 1 } else { return 2 }", "SILK2351 3:3: Cannot use 'Count' on a value of type 'Box?' because it may be null; use '?.', '!!' or check for null first")]
+    [InlineData("b?.Next.Count = if true { return 1 } else { return 2 }", "SILK2351 3:9: Cannot use 'Count' on a value of type 'Box?' because it may be null; use '?.', '!!' or check for null first")]
+    [InlineData("s[0] = if true { return 1 } else { return 2 }", "SILK2352 3:1: Cannot index a value of type 'StringBuilder?' because it may be null; use '?[', '!!' or check for null first")]
+    [InlineData("missing?.Count = if true { return 1 } else { return 2 }", "SILK2001 3:1: The name 'missing' does not exist in the current context")]
+    public void JumpInAnAssignmentThatMayLackAQuestionMark_LeavesOpenWhatIsReachable(string statement, string error)
+    {
+        AssertErrors($"class Box(var Count: Int, var Next: Box?)\nfunc F(b: Box?, s: System.Text.StringBuilder?): Int {{\n{statement}\nPrint(1) }}\nfunc Main() {{ }}", error);
+        AssertErrors($"class Box(var Count: Int, var Next: Box?)\nfunc F(b: Box?, s: System.Text.StringBuilder?): Int {{\n{statement} }}\nfunc Main() {{ }}", error);
+    }
+
     [Theory]
     [InlineData("b?.Count = if true { n = 1; 1 } else { n = 2; 2 }")]
     [InlineData("b?.Count += if true { n = 1; 1 } else { n = 2; 2 }")]

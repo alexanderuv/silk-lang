@@ -93,7 +93,10 @@ public sealed class SafeAssignmentTests
             person?.Score += Next(1)
             person?.Alias = "Al"
             nobody?.Score += Next(2)
-            Print("${person?.Title} ${person?.Score}")
+            Print("${person?.Title} ${person?.Score} ${person?.Alias}")
+            person?.Alias = null
+            person?.Nickname = null
+            Print("${person?.Alias} ${person?.Nickname}")
 
             let grid: Grid? = Grid()
             let noGrid: Grid? = null
@@ -125,7 +128,8 @@ public sealed class SafeAssignmentTests
         """,
         """
         next 1
-        Prof 8
+        Prof 8 Al
+        null null
         next 3
         next 4
         next 5
@@ -159,6 +163,11 @@ public sealed class SafeAssignmentTests
             limits?[1]++
             Int.TryParse("1", &spot!!.X)
         }
+        func G(person: Person?) {
+            person?.Alias += "a"
+            person?.Title = null
+            person?.Title = person?.Alias
+        }
         func Main() { }
         """,
         "SILK2085 2:15: Cannot assign to 'Settings.Size' because it can only be set while the object is created",
@@ -169,5 +178,8 @@ public sealed class SafeAssignmentTests
         "SILK2360 7:5: Cannot change 'cells' in place because its type 'Cells?' is nullable; copy it to a 'var', change the copy and assign it back",
         "SILK2360 8:5: Cannot change 'cells' in place because its type 'Cells?' is nullable; copy it to a 'var', change the copy and assign it back",
         "SILK2086 9:11: Cannot read 'Restricted.subscript' because it has no getter",
-        "SILK2360 10:24: Cannot change 'spot' in place because its type 'Spot?' is nullable; copy it to a 'var', change the copy and assign it back");
+        "SILK2360 10:24: Cannot change 'spot' in place because its type 'Spot?' is nullable; copy it to a 'var', change the copy and assign it back",
+        "SILK2020 13:19: Operator '+=' cannot be applied to operands of type 'String?' and 'String'",
+        "SILK2353 14:21: 'null' cannot be converted to 'String'; only a nullable type can hold it",
+        "SILK2009 15:21: Cannot convert type 'String?' to 'String'");
 }
