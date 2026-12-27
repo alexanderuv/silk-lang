@@ -184,7 +184,10 @@ public sealed class EqualsOverrideTests
     [Theory]
     [InlineData("class B(n: Int) : Weighed(n), IComparable { override func CompareTo(other: Any?): Int = 2 }", 1, 59, "Any?", "Weighed", "Any")]
     [InlineData("open class A(n: Int) : Weighed(n) { override func CompareTo(other: Any): Int = 1 }\nclass B(n: Int) : A(n), IComparable { override func CompareTo(other: Any?): Int = 2 }", 2, 53, "Any?", "A", "Any")]
-    [InlineData("open class A : IComparable { final override func CompareTo(other: Any?): Int = 1 }\nclass B : A(), IComparable { override func CompareTo(other: Any): Int = 2 }", 2, 44, "Any", "IComparable", "Any?")]
+    [InlineData("open class A : IComparable { final override func CompareTo(other: Any?): Int = 1 }\nclass B : A(), IComparable { override func CompareTo(other: Any): Int = 2 }", 2, 44, "Any", "A", "Any?")]
+    [InlineData("open class A { func CompareTo(other: Any): Int = 1 }\nclass B : A(), IComparable { override func CompareTo(other: Any?): Int = 2 }", 2, 44, "Any?", "A", "Any")]
+    [InlineData("open class A(n: Int) : Weighed(n) { final override func CompareTo(other: Any): Int = 1 }\nclass B(n: Int) : A(n) { override func CompareTo(other: Any?): Int = 2 }", 2, 40, "Any?", "A", "Any")]
+    [InlineData("class B : Ranking(), IComparable { override func CompareTo(other: Any?): Int = 2 }", 1, 50, "Any?", "Ranking", "Any")]
     [InlineData("open class A { open func CompareTo(other: Any): Int = 1 }\nclass B : A() { override func CompareTo(other: Any?): Int = 2 }", 2, 31, "Any?", "A", "Any")]
     public void CompareTo_ThatDiffersFromAnInheritedOneInNull_IsReported(
         string classes, int line, int column, string parameter, string declaring, string declared)
@@ -192,6 +195,18 @@ public sealed class EqualsOverrideTests
             WithLibrary,
             $"{classes}\nfunc Main() {{ }}",
             $"SILK2125 {line}:{column}: 'CompareTo({parameter})' overrides nothing; '{declaring}' declares 'CompareTo({declared})'");
+
+    /// <summary>
+    /// No type can have an <c>Equals(Any)</c> beside that of <c>Any</c>, also not for an interface that asks for another type.
+    /// </summary>
+    [Theory]
+    [InlineData("class")]
+    [InlineData("struct")]
+    public void EqualsOfAnInterface_WithAnotherType_IsReported(string kind)
+        => AssertDiagnostics(
+            WithLibrary,
+            $"{kind} K : ICountsEqual {{\n    override func Equals(other: Any): Int = 1 }}\nfunc Main() {{ }}",
+            "SILK2125 2:19: 'Equals(Any)' overrides nothing; 'Any' declares 'Equals(Any?)'");
 
     /// <summary>
     /// Every <c>Equals</c> with one <c>Any</c> takes null. Where another overload of .NET may be meant, that has to wait for its annotations.

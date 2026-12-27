@@ -121,12 +121,10 @@ internal sealed partial class Binder
         // One that inherits another visibility from its base class implements nothing (rule 4.9.2).
         ImmutableArray<ValueSymbol> toImplement = overridden is null or { Visibility: Visibility.Public } ? FindMembersToImplement(method, type, overridden) : [];
         // .NET would take the method for an override of the inherited one, or keep both, where only their nullability differs.
-        if (overridden is null
-            && method.IsOverride
-            && InheritedMethodsOf(type, method.Name).Any(inherited => HaveSameDotNetParameters(inherited, method, type.DotNetBaseClass)))
+        if (overridden is null && method.IsOverride && FindInheritedInDotNet(method, type) is not null)
         {
-            toImplement = toImplement.RemoveAll(static member => member is MetadataMethod dotNet
-                && dotNet.Parameters.Any(static parameter => parameter.Type is NullableTypeSymbol { IsValueType: false }));
+            toImplement = toImplement.RemoveAll(member => HasSignatureOfAny(method)
+                || member is MetadataMethod dotNet && dotNet.Parameters.Any(static parameter => parameter.Type is NullableTypeSymbol { IsValueType: false }));
         }
 
         Implement(method, type, toImplement.Where(static other => DeclarationObstacleOf(other) is null), overridden);
@@ -141,6 +139,13 @@ internal sealed partial class Binder
             type.AddMethod(method, replaced: null);
         return isValid;
     }
+
+    /// <summary>
+    /// Finds the closest method that <paramref name="type"/> inherits from a base class and that .NET cannot tell from
+    /// <paramref name="method"/>, one of that type: their parameters differ at most in what may be null.
+    /// </summary>
+    private FunctionSymbol? FindInheritedInDotNet(MethodSymbol method, DeclaredTypeSymbol type)
+        => InheritedMethodsOf(type, method.Name).FirstOrDefault(inherited => HaveSameDotNetParameters(inherited, method, (type as ClassSymbol)?.DotNetBaseClass));
 
     /// <summary>
     /// Finds what <paramref name="method"/> implements or replaces, and adds it to <paramref name="type"/>, its struct.
@@ -411,8 +416,9 @@ internal sealed partial class Binder
             return;
         }
 
+        // The one that differs only in null is meant, also if it cannot be overridden.
         var overridable = inherited.Where(static other => FindReasonNotToOverride(other) is null);
-        if ((overridable.FirstOrDefault(HasSilkSignature) ?? overridable.FirstOrDefault() ?? inherited.FirstOrDefault()) is { } closest)
+        if ((FindInheritedInDotNet(method, type) ?? overridable.FirstOrDefault(HasSilkSignature) ?? overridable.FirstOrDefault() ?? inherited.FirstOrDefault()) is { } closest)
         {
             var signature = SignatureInItsType(method);
             var owner = OwnerNameOf(closest, type);

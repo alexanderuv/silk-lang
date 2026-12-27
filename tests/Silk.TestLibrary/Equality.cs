@@ -115,6 +115,20 @@ public class Settled
     public override int GetHashCode() => 1;
 }
 
+/// <summary>A class whose objects are ordered by a method that is not virtual.</summary>
+public class Ranking
+{
+    /// <summary>Compares two values that are not null.</summary>
+    public int CompareTo(object other) => 0;
+}
+
+/// <summary>An interface whose <c>Equals</c> is not the one that every object has.</summary>
+public interface ICountsEqual
+{
+    /// <summary>Counts what is equal.</summary>
+    int Equals(object other);
+}
+
 /// <summary>An interface that asks for the <c>Equals</c> that every object has.</summary>
 public interface IMatches
 {
