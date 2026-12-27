@@ -76,6 +76,34 @@ public sealed class BinderSmartCastTypesTests
     public void OverloadWithANullableType_IsComparedByTheTypesOfTheValue(string statements) => AssertErrorsIn(statements);
 
     /// <summary>
+    /// The type that converts to the other and the first type of the value choose different overloads, so of three with one
+    /// parameter, none is more specific than both others (rule 4.17.2).
+    /// </summary>
+    [Theory]
+    [InlineData("Star", "x is Animal", "F(x: Pet); F(x: Named?); F(x: Any)", 2)]
+    [InlineData("Animal", "x is Pet && x is Named", "F(x: Animal); F(x: Pet?); F(x: Any)", 3)]
+    public void OverloadsOfWhichNoneIsTheClosest_AreAmbiguous(string declared, string test, string overloads, int count)
+    {
+        var functions = overloads.Split("; ");
+        AssertErrors(
+            $$"""
+            func Use(x: {{declared}}) { if {{test}} { F(x) } }
+            {{string.Join('\n', functions.Select(static function => $"func {function} {{ }}"))}}
+            func Main() { }
+            interface Pet
+            interface Named
+            interface Star : Pet, Named
+            open class Animal
+            class Lion : Animal(), Star
+            """,
+            string.Join('\n',
+            [
+                $"SILK2056 1:{"func Use(x: ) { if  { ".Length + declared.Length + test.Length + 1}: The call to 'F' is ambiguous between {count} overloads",
+                .. functions.Take(count).Select(static (function, i) => $"{i + 2}:6: Candidate: {function}"),
+            ]));
+    }
+
+    /// <summary>
     /// Where the branches have no common type, those that a smart-cast one has besides count, most derived first (rule 5.9.2).
     /// </summary>
     [Theory]

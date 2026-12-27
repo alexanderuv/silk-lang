@@ -243,10 +243,21 @@ public sealed class ReadOnlyReferenceTests
         Print(ValueOrReference.Default(1))
         """, "in int 1\nin 1\n");
 
+    /// <summary>
+    /// The first overload is the only one that none is more specific than, and ties with the third. Taking a value can choose the
+    /// first of these, but not the third, because the second is more specific than it (rule 4.17.2).
+    /// </summary>
+    [Fact]
+    public Task OverloadByValue_WinsATieOnlyIfNoneIsMoreSpecificThanIt() => AssertBodyRunsAsync("""
+        let list = System.Collections.ArrayList()
+        Print(ValueOrReference.FirstByValue(list, list, 1))
+        """, "first\n");
+
     [Theory]
     [InlineData("let n: Int; ByReadOnlyReference.Variable(n)", "SILK2030 2:42: Variable 'n' must be assigned before it is used")]
     [InlineData("ByReadOnlyReference.Number(\"a\")", "SILK2007 2:28: Argument for parameter 'value' of 'ByReadOnlyReference.Number': cannot convert type 'String' to 'Long'")]
     [InlineData("ValueOrReference.Opposite(1, 2)", "SILK2056 2:18: The call to 'ValueOrReference.Opposite' is ambiguous between 2 overloads")]
+    [InlineData("let list = System.Collections.ArrayList(); ValueOrReference.LastByValue(list, list, 1)", "SILK2056 2:61: The call to 'ValueOrReference.LastByValue' is ambiguous between 2 overloads")]
     [InlineData("ValueOrReference.Variable(missing)", "SILK2001 2:27: The name 'missing' does not exist in the current context")]
     [InlineData("ValueOrReference.Omitted(1)", "SILK2056 2:18: The call to 'ValueOrReference.Omitted' is ambiguous between 2 overloads")]
     public void ArgumentThatDoesNotFit_IsAnError(string statement, string expected)

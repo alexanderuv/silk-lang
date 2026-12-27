@@ -1038,6 +1038,8 @@ A call to an overloaded name chooses one overload in six steps:
    - It fits better the parameter whose type converts implicitly to the other's and not the reverse: a `MemoryStream` prefers `Stream` to `Any`, a `UInt8` prefers `UInt32` to `UInt64`, an `Int16` prefers `Float` to `Double`, and `null` prefers `String?` to `Any?`.
    - When neither type converts to the other, an argument of an integer type fits an integer parameter better than a `Float` or `Double` one, so an `Int` prefers `Long` to `Double`. Each of the types may have a `?`, but an integer parameter with one does not win over a floating-point parameter without one, as in C#: `Show(Int?)` and `Show(Double)` are ambiguous.
    - A conditional whose branches have no common type of their own (`if c { a } else { b }` with `a: Int16` and `b: UInt16`) matches no parameter exactly, so with `Show(Float)` and `Show(Double)` it chooses `Show(Float)`.
+
+   Between unrelated types there may be no such overload. The first of three can be more specific than the second, and the second than the third, but the first not than the third, or even the third than the first. When only one overload is left that none is more specific than, steps 4 and 5 and the rules for .NET overloads (Rule 4.17.2) compare it with those that it is not more specific than, and choose it or none. When there is no such overload either, they choose none.
 4. **No `vararg`.** When several overloads are left that none is more specific than, those without a `vararg` parameter win, if there are any.
 5. **Fewest defaults.** When several are still left, those that fill no parameter from a default win. The call chooses the only one of them. When several fill no parameter from a default, or all of them fill one, they are still tied.
 6. **Nullable types.** A call that is ambiguous after all that is decided by steps 3 to 5 once more. This time an argument that fits neither of two parameters better also fits one of type `T?` better than one whose type is a supertype of `T`: a base class, an interface or `Any`. So a `Dog` prefers `Dog?` to `Animal`, and an `Int` prefers `Int?` to `Any`. `T?` does not convert to these types, because it may be null, but the argument is not null. Conversions between numbers do not count, so `Show(Int?)` and `Show(Double)` stay ambiguous for an `Int`, as in C#. If the call is still ambiguous, it is an error.
@@ -1084,6 +1086,18 @@ func Walk(animal: Animal, meters: Int): String = "Animal"
 
 Feed(Dog())      // "Dog?": it is closer than Animal
 Walk(Dog(), 5)   // "Animal": the second argument decides, so the call is not ambiguous
+
+interface Swimmer
+interface Diver : Swimmer
+class Duck : Animal(), Diver, IDisposable {
+    override func Dispose() { }
+}
+
+func Pair(a: Animal, b: Diver) { }
+func Pair(a: Diver, b: Swimmer) { }
+func Pair(a: Swimmer, b: IDisposable) { }
+
+Pair(Duck(), Duck())    // ERROR: ambiguous; the first is more specific than the second, but not than the third
 ```
 
 > **Rule 4.17.2:** A call chooses among overloads in order: by arity, defaults and argument names (Rule 4.17), then by argument types, where each argument must convert implicitly to its parameter's type, or, for an argument such as `.Monday`, that type must have the member ([rule 5.5.13](05-expressions.md#members-of-the-expected-type)), then by specificity, then in favor of the overloads without a `vararg` parameter, and last in favor of those that fill no parameter from a default. Between .NET overloads that are still tied, rules [10.4.2](10-interoperability.md#rules-for-net-members) and 10.4.1 can choose one. A call that is ambiguous after that is decided once more, with a `T?` that also counts as more specific than a supertype of `T`, conversions between numbers not included.
@@ -1092,7 +1106,7 @@ Walk(Dog(), 5)   // "Animal": the second argument decides, so the call is not am
 >
 > What a .NET member says about null decides whether an overload takes an argument, but not which one is more specific: a parameter of a reference type that the member declares counts as if it had a `?`, and matches an argument of its type exactly with or without one, also in an override of the member. As in C#, a call `F(1)` therefore prefers `F(int? n)` to `F(object n)`, and `F("a")` prefers `F(string? s)` to `F(object o)`.
 
-> **Rule 4.17.3:** When no overload fits a call, the call is an error that lists every candidate, at its declaration or, for a built-in, at the call. An argument of type `Unit` in a call no overload fits is reported as having no value; when it is all that keeps an overload from fitting, that is the only error. Likewise, a conditional argument whose branches have no common type, in a call no overload fits, is reported as having incompatible branches, and that is the only error when it is all that keeps an overload from fitting. When several overloads fit, none is more specific than all the others, and neither steps 4 to 6 nor the rules for .NET overloads break the tie, the call is ambiguous, an error that lists the overloads still tied after them.
+> **Rule 4.17.3:** When no overload fits a call, the call is an error that lists every candidate, at its declaration or, for a built-in, at the call. An argument of type `Unit` in a call no overload fits is reported as having no value; when it is all that keeps an overload from fitting, that is the only error. Likewise, a conditional argument whose branches have no common type, in a call no overload fits, is reported as having incompatible branches, and that is the only error when it is all that keeps an overload from fitting. When several overloads fit, none is more specific than all the others, and neither steps 4 to 6 nor the rules for .NET overloads break the tie, the call is ambiguous, an error that lists the overloads still tied after them. When only one is left that none is more specific than, it is tied with those that it is not more specific than. When there is no such overload, those that are less specific than each other in a circle are tied.
 
 > **Rule 4.17.4:** When exactly one overload fits a call by arity, defaults and names, but its argument types do not, the call is checked against that overload, and the error names the argument that does not convert.
 

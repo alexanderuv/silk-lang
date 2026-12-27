@@ -1,3 +1,4 @@
+using System.Collections;
 using System.Runtime.CompilerServices;
 
 namespace System;
@@ -321,6 +322,24 @@ public class ValueOrReference
 
     /// <summary>Takes a value and a reference.</summary>
     public static string Opposite(int first, in int second) => $"value {first}, in {second}";
+
+    /// <summary>Is more specific than the second for an <see cref="ArrayList"/>, but not than the third.</summary>
+    public static string LastByValue(ICloneable first, ICollection second, in int third) => "first";
+
+    /// <summary>Is more specific than the third.</summary>
+    public static string LastByValue(ICollection first, IEnumerable second, in int third) => "second";
+
+    /// <summary>The only one that takes a value.</summary>
+    public static string LastByValue(IEnumerable first, ICloneable second, int third) => "third";
+
+    /// <summary>The same, but this one takes a value.</summary>
+    public static string FirstByValue(ICloneable first, ICollection second, int third) => "first";
+
+    /// <summary>Is more specific than the third.</summary>
+    public static string FirstByValue(ICollection first, IEnumerable second, in int third) => "second";
+
+    /// <summary>Takes a reference.</summary>
+    public static string FirstByValue(IEnumerable first, ICloneable second, in int third) => "third";
 
     /// <summary>Takes two references.</summary>
     public static string Several(in int first, in int second) => $"in {first}, in {second}";
