@@ -46,7 +46,7 @@ internal sealed record AnnotatedType(TypeSymbol WithoutNull, ValueNullability Nu
 
     /// <summary>
     /// Fills in what the type arguments of the declaring type say about null: a type parameter stands for its argument, which
-    /// may be null if either has a <c>?</c>. Of a type that only contains type parameters, just the <see cref="Parts"/> change.
+    /// may be null unless both say that it is not. Of a type that only contains type parameters, just the <see cref="Parts"/> change.
     /// </summary>
     /// <param name="typeArguments">The type arguments, or none if they are not known.</param>
     public AnnotatedType WithNullsOf(ImmutableArray<AnnotatedType> typeArguments)
