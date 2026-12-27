@@ -13,7 +13,7 @@ func Chains(b: Box?) {
     let q: Int; let y = b?.Text?[Int.TryParse("1", &q) ? 1 : 2]; Print(q)
 }
 
-// On the right of '??', '&&' and '||', also in a branch or in one another.
+// On the right of '??', '&&' and '||', also in a branch or in one another. Where a '||' is false, both of its operands have run.
 func Operators(s: String?, t: String?, c: Bool) {
     let n: Int; let x = s ?? (Int.TryParse("1", &n) ? "a" : "b"); Print(n)
     let m: Int; let y = s ?? t ?? (Int.TryParse("1", &m) ? "a" : "b"); Print(m)

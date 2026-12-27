@@ -27,6 +27,58 @@ public sealed class FlowAnalysisTests
             """, "yes\nno\n");
     }
 
+    /// <summary>
+    /// A branch reads what the condition assigns on the paths that lead to it, with a value for each path (rule 6.7.1).
+    /// </summary>
+    [Fact]
+    public Task AssignmentInACondition_CanBeReadInItsBranch()
+        => AssertRunsAsync("""
+            class Box(var X: Int) {
+                func Plus(n: Int): Box? = n > 0 ? Box(X + n) : null
+                func Is(n: Int): Bool = X == n
+            }
+            func Parse(s: String?): Int {
+                let n: Int
+                if s != null && Int.TryParse(s, &n) { return n }
+                return -1
+            }
+            func ParseOr(s: String?, other: Int): Int {
+                var n: Int
+                if s == null || !Int.TryParse(s, &n) { n = other }
+                return n
+            }
+            func ParseLast(first: String, second: String): Int {
+                let n: Int
+                if !(first == "" || (first == "-" ? !Int.TryParse(second, &n) : !Int.TryParse(first, &n))) { return n }
+                return -2
+            }
+            func Add(b: Box?, s: String): Int {
+                let n: Int
+                if b?.Plus(Int.TryParse(s, &n) ? n : 0)?.Is(n + 1) ?? false { return n }
+                let r = b?.Plus(3)?.Plus(1)
+                return r?.X ?? -3
+            }
+            func Find(text: String, other: String?): Int {
+                var n: Int
+                var i = 0
+                outer@ while true {
+                    while i == text.Length || !Int.TryParse(text[i].ToString(), &n) {
+                        if i == text.Length { return Int.TryParse(other ?? break@outer, &n) ? n * 10 : -4 }
+                        i++
+                    }
+                    return n
+                }
+                return -5
+            }
+            func Main() {
+                Print("${Parse("5")} ${Parse("x")} ${Parse(null)}")
+                Print("${ParseOr("6", 1)} ${ParseOr(null, 2)}")
+                Print("${ParseLast("7", "")} ${ParseLast("-", "8")} ${ParseLast("-", "y")} ${ParseLast("", "9")}")
+                Print("${Add(Box(1), "4")} ${Add(Box(1), "0")} ${Add(null, "4")}")
+                Print("${Find("ab3d", null)} ${Find("ab", "6")} ${Find("ab", "y")} ${Find("ab", null)}")
+            }
+            """, "5 -1 -1\n6 2\n7 8 -2 -2\n4 5 -3\n3 60 -4 -5\n");
+
     [Fact]
     public async Task FunctionReturningFromBothBranches_Runs()
     {

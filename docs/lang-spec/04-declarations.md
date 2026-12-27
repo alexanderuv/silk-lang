@@ -1466,7 +1466,20 @@ struct Temperature(var Celsius: Double) {
 | `var D: Int` with `get() = A` and `set(v) { A = v }` | no | custom |
 | `let E: Int = 1` with `get() = field + 1` | yes | none |
 
-> **Rule 4.22.4:** A property's initializer stores its value directly in the backing field. So does an assignment in construction code to a property with a generated setter that is not yet assigned on every path, also when the property is `open`. Every other assignment runs the setter, in initializer blocks and constructors too. A property with a backing field and a custom `set` must therefore have an initializer.
+> **Rule 4.22.4:** A property's initializer stores its value directly in the backing field. So does an assignment in construction code to a property with a generated setter that is not yet assigned on every path, also when the property is `open`. Every other assignment runs the setter, in initializer blocks and constructors too. A property with a backing field and a custom `set` must therefore have an initializer. [Rule 6.7.1](06-statements.md#var-declarations-mutable-binding) says on which paths it is assigned:
+
+```silk
+open class Gauge(a: Bool, b: Bool) {
+    open var Level: Int
+    init {
+        if a && (if b { Level = 1; true } else { false }) {
+            Level = 2        // runs the setter: 'Level' is assigned on every path to here
+        } else {
+            Level = 3        // stores in the field: 'Level' may be unassigned
+        }
+    }
+}
+```
 
 ### Writing Accessors
 

@@ -423,7 +423,7 @@ public sealed class BinderPropertyOverrideTests
     [Theory]
     [InlineData("let P: Int; init { P = 1 }")]
     [InlineData("let P: Int; init { while true { } }")]
-    [InlineData("let P: Int; init { if true { P = 1 } }", "SILK2138 2:5: Property 'P' must be assigned by an initializer or an 'init' block")]
+    [InlineData("let P: Int; init { if 1 > 0 { P = 1 } }", "SILK2138 2:5: Property 'P' must be assigned by an initializer or an 'init' block")]
     [InlineData("let P: Int; init { Print(P); self.P = 1 }", "SILK2143 2:26: Property 'P' must be assigned before it is used")]
     [InlineData("let Q: Int = P; let P: Int = 1", "SILK2143 2:14: Property 'P' must be assigned before it is used")]
     [InlineData("final let P: Int", "SILK2138 2:11: Property 'P' must be assigned by an initializer or an 'init' block")]
@@ -445,7 +445,7 @@ public sealed class BinderPropertyOverrideTests
     [InlineData("final let P: Int", "")]
     [InlineData("var P: Int\nprivate set", "")]
     [InlineData("var P: Int\nget() = field + 1", "")]
-    [InlineData("let P: Int; init { if true { P = 1 } }", "")]
+    [InlineData("let P: Int; init { if 1 > 0 { P = 1 } }", "")]
     public void UnassignedPropertyOfAnAbstractClass_CanBeMarkedAbstract(string property, string advice)
     {
         var (_, diagnostics, _) = Analyze($"abstract class A {{\n{property} }}{Main}");
@@ -489,6 +489,7 @@ public sealed class BinderPropertyOverrideTests
     [InlineData("open var P: Int", "if C { P = 1 }; P = 2; P = 3", 2)]
     [InlineData("open var P: Int", "if C { P = 1 } else { P = 2 }; P = 3", 2)]
     [InlineData("open var P: Int", "while C { P = 1; P = 2 }; P = 3", 2)]
+    [InlineData("open var P: Int", "if C || (if C { P = 1; true } else { false }) { P = 2 } else { P = 3 }", 3)]
     [InlineData("open var P: Int", "do { P = 1; while C { P = 2 } } while C; P = 3", 1)]
     [InlineData("open var P: Int\nget() = field + 1", "P = 1; P = 2", 1)]
     [InlineData("open var P: Int = 0", "P = 1", 0)]
@@ -503,6 +504,21 @@ public sealed class BinderPropertyOverrideTests
         var flow = FlowAnalysis.Analyze(Lowerer.Lower(program));
         Assert.All(flow.Diagnostics, static diagnostic => Assert.Equal("SILK2245", diagnostic.Descriptor.Id));
         Assert.Equal(expected, flow.FirstAssignments.Count);
+    }
+
+    /// <summary>
+    /// A condition tells the paths apart, so the override also runs where only the paths to a branch have assigned the property.
+    /// </summary>
+    [Theory]
+    [InlineData("if C && (if C { P = 1; true } else { false }) { P = 2 } else { P = 3 }", 49)]
+    [InlineData("if true { P = 1 }; P = 2", 20)]
+    public void SecondAssignmentAfterACondition_IsReported(string statements, int column)
+    {
+        var (_, diagnostics, text) = Analyze($"open class A(let C: Bool) {{\nopen var P: Int\ninit {{\n{statements} }} }}{Main}");
+
+        var warning = Assert.Single(diagnostics);
+        Assert.Equal("SILK2245", warning.Descriptor.Id);
+        Assert.Equal((4, column), text.GetLineAndColumn(warning.Span.Start));
     }
 
     /// <summary>

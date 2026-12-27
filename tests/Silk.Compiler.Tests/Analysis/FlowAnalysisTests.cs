@@ -99,7 +99,8 @@ public sealed class FlowAnalysisTests
 
     [Theory]
     [InlineData("init { }", "SILK2138 2:5: Property 'A' must be assigned by an initializer or an 'init' block")]
-    [InlineData("init { if true { A = 1 } }", "SILK2138 2:5: Property 'A' must be assigned by an initializer or an 'init' block")]
+    [InlineData("init { if true { A = 1 } }")]
+    [InlineData("init { if false { A = 1 } }", "SILK2138 2:5: Property 'A' must be assigned by an initializer or an 'init' block")]
     [InlineData("init { while Show() > 0 { A = 1 } }", "SILK2138 2:5: Property 'A' must be assigned by an initializer or an 'init' block", "SILK2144 3:14: 'Show' cannot be used until property 'A' is assigned")]
     [InlineData("init { for i in 1...3 { A = 1 } }", "SILK2138 2:5: Property 'A' must be assigned by an initializer or an 'init' block")]
     [InlineData("init() { }", "SILK2146 3:1: This constructor must assign property 'A' on every path")]
@@ -123,7 +124,8 @@ public sealed class FlowAnalysisTests
     [InlineData("let old = ++A", "SILK2143 5:13: Property 'A' must be assigned before it is used")]
     [InlineData("A = A", "SILK2143 5:5: Property 'A' must be assigned before it is used")]
     [InlineData("Print(\"$A\")", "SILK2143 5:8: Property 'A' must be assigned before it is used")]
-    [InlineData("if true { A = 1 }; Print(A)", "SILK2143 5:26: Property 'A' must be assigned before it is used")]
+    [InlineData("if true { A = 1 }; Print(A); Show()")]
+    [InlineData("if 1 > 0 { A = 1 }; Print(A)", "SILK2143 5:27: Property 'A' must be assigned before it is used")]
     [InlineData("Show()", "SILK2144 5:1: 'Show' cannot be used until property 'A' is assigned")]
     [InlineData("self.Show(1)", "SILK2144 5:6: 'Show' cannot be used until property 'A' is assigned")]
     [InlineData("(self).Show(1)", "SILK2144 5:8: 'Show' cannot be used until property 'A' is assigned")]
@@ -178,7 +180,8 @@ public sealed class FlowAnalysisTests
     [InlineData("I.N++", "SILK2143 7:1: Property 'I' must be assigned before it is used")]
     [InlineData("I.Add()", "SILK2143 7:1: Property 'I' must be assigned before it is used")]
     [InlineData("W.S.N = 5", "SILK2143 7:1: Property 'W' must be assigned before it is used")]
-    [InlineData("if true { I = S(1) }; I.N = 1", "SILK2143 7:23: Property 'I' must be assigned before it is used")]
+    [InlineData("if true { I = S(1) }; I.N = 1")]
+    [InlineData("if 1 > 0 { I = S(1) }; I.N = 1", "SILK2143 7:24: Property 'I' must be assigned before it is used")]
     public void ChangeOfAStructInAProperty_NeedsOnlyTheProperty(string statements, params string[] errors)
         => AssertErrors($$"""
             struct S(var N: Int) { mutating func Add() { N++ } }
@@ -980,6 +983,234 @@ public sealed class FlowAnalysisTests
             """, DiagnosticDescriptors.Binder.UnassignedVariable, 4, 11);
     }
 
+    // ---- Conditions ----
+
+    /// <summary>
+    /// A branch runs with what is assigned on the paths where the condition has the value that leads to it (rule 6.7.1).
+    /// </summary>
+    [Theory]
+    [InlineData("if c && Try(&n) { return n }")]
+    [InlineData("if c && (Try(&n)) { return n }")]
+    [InlineData("if c || !Try(&n) { return 0 }; Print(n)")]
+    [InlineData("if !(c && Try(&n)) { return 0 }; Print(n)")]
+    [InlineData("if d && c && Try(&n) && n > 0 { return n }")]
+    [InlineData("if c || !Try(&n) || n > 0 { return 0 }; Print(n)")]
+    [InlineData("if c { } else if d || !Try(&n) { } else { return n }")]
+    [InlineData("Print(c && Try(&n) ? n : 0)")]
+    [InlineData("let sure = c && Try(&n) && n > 0")]
+    [InlineData("if c ? Try(&n) : false { return n }")]
+    [InlineData("if c ? !Try(&n) : true { return 0 }; Print(n)")]
+    [InlineData("if (if c { n = 1; d } else { false }) { return n }")]
+    [InlineData("if (when { c -> Try(&n); d -> { n = 2; true }; else -> false }) { return n }")]
+    [InlineData("while c && Try(&n) { return n }")]
+    [InlineData("while c || !Try(&v) { }; Print(v)")]
+    [InlineData("do { } while d || !Try(&v); Print(v)")]
+    [InlineData("when { c && Try(&n) -> return n; else -> { } }")]
+    [InlineData("when { c, !Try(&n) -> { }; n > 0 -> return n; else -> return n }")]
+    [InlineData("if (c && Try(&n)) == true { return n }")]
+    [InlineData("if false != (c && Try(&n)) { return n }")]
+    [InlineData("if (c && Try(&n)) != true { return 0 }; Print(n)")]
+    // What is assigned only where the condition has the other value, or only on some of the paths, is not.
+    [InlineData("if c || Try(&n) { return ^n }")]
+    [InlineData("if c && Try(&n) { return 0 }; Print(^n)")]
+    [InlineData("if c && Try(&n) { } else { return ^n }")]
+    [InlineData("if !(c && Try(&n)) { return ^n }")]
+    [InlineData("if c && Try(&n) || d { return ^n }")]
+    [InlineData("if (c && Try(&n)) == d { return ^n }")]
+    [InlineData("if (c && Try(&n)) == false { return ^n }")]
+    [InlineData("if c ? Try(&n) : d { return ^n }")]
+    [InlineData("while c && Try(&v) { }; Print(^v)")]
+    [InlineData("while c || Try(&v) { return ^v }")]
+    [InlineData("do { } while c && !Try(&v); Print(^v)")]
+    [InlineData("when { c, Try(&n) -> return ^n; else -> { } }")]
+    [InlineData("Print(c || Try(&n) ? ^n : 0)")]
+    [InlineData("let sure = c && Try(&n) || ^n > 0")]
+    [InlineData("let sure = c && Try(&n); if sure { return ^n }")]
+    public void Branch_RunsWithWhatItsConditionAssigns(string statement) => AssertMarkedErrors(statement);
+
+    /// <summary>
+    /// A literal condition never has the other value, so there every local declared before counts as assigned, as in C#, and no
+    /// <c>let</c> has been. An assignment there still counts for the code after it.
+    /// </summary>
+    [Theory]
+    [InlineData("if true { n = 1 }; Print(n)")]
+    [InlineData("if false { return n }")]
+    [InlineData("if (c && Try(&n)) || false { return n }")]
+    [InlineData("if true && Try(&n) { }; Print(n)")]
+    [InlineData("if false || !Try(&n) { }; Print(n)")]
+    [InlineData("while c || true { v = 1; break }; Print(v)")]
+    [InlineData("while true { if c && Try(&v) { break } }; Print(v)")]
+    [InlineData("if true || Try(&n) { return ^n }")]
+    [InlineData("if false { n = 1 }; Print(^n)")]
+    [InlineData("if false { let m: Int; return ^m }")]
+    [InlineData("if false { n = 1 }; ~n = 2")]
+    [InlineData("n = 1; if false { n = 2 }; Print(n)")]
+    [InlineData("n = 1; if false { n = 2 }; ~n = 3")]
+    [InlineData("while c && false { n = 2 }")]
+    [InlineData("if 1 > 0 { n = 1 }; Print(^n)")]
+    public void LiteralCondition_NeverHasTheOtherValue(string statement) => AssertMarkedErrors(statement);
+
+    /// <summary>
+    /// Only a loop that repeats on a literal makes the code after it unreachable.
+    /// </summary>
+    [Theory]
+    [InlineData("if true { return 1 }")]
+    [InlineData("if false { } else { return 1 }")]
+    [InlineData("while c || true { }")]
+    public void EndAfterALiteralCondition_CanBeReached(string body)
+        => AssertErrors($"func F(c: Bool): Int {{ {body} }}\nfunc Main() {{ }}", "SILK2010 1:6: Function 'F' must return a value of type 'Int'");
+
+    /// <summary>
+    /// A jump in a condition ends only the paths that take it.
+    /// </summary>
+    [Theory]
+    [InlineData("if c && (s ?? return 0) == \"\" && Try(&n) { return n }")]
+    [InlineData("if c && Same(return 0) { }; n = 1; Print(n)")]
+    [InlineData("if c || (if d { n = 1; true } else { return 0 }) { }; Print(^n)")]
+    [InlineData("if !c && (if d { n = 1; true } else { return 0 }) { return n }")]
+    [InlineData("outer@ while true { while c || !Int.TryParse(s ?? break@outer, &v) { return 0 }; return v }; Print(^v)")]
+    [InlineData("while true { if c && Int.TryParse(s ?? break, &v) { return v } }; Print(^v)")]
+    [InlineData("do { if c { continue }; v = 1 } while !Try(&v) || d; Print(v)")]
+    public void JumpInACondition_EndsOnlyItsPaths(string statement) => AssertMarkedErrors(statement);
+
+    /// <summary>
+    /// A jump in a condition also decides which code can be reached.
+    /// </summary>
+    [Theory]
+    [InlineData("if c || Same(return 5) { return 1 }")]
+    [InlineData("if c && Same(return 5) { } else { return 1 }")]
+    [InlineData("if !c && Same(return 5) { } ", "SILK2010 2:6: Function 'F' must return a value of type 'Int'")]
+    [InlineData("if c || Same(return 5) { return 1 }\nPrint(4)", "SILK2032 3:1: Unreachable code")]
+    [InlineData("while c || Same(return 5) { return 1 }\nPrint(4)", "SILK2032 3:1: Unreachable code")]
+    [InlineData("while true { if c || Same(break) { return 1 } }\nPrint(4); return 2")]
+    public void JumpInACondition_DecidesWhatIsReachable(string body, params string[] diagnostics)
+    {
+        var (_, found, text) = Analyze($"func Same(b: Bool): Bool = b\nfunc F(c: Bool): Int {{ {body} }}\nfunc Main() {{ }}");
+
+        Assert.Equal(diagnostics, found.Select(diagnostic =>
+        {
+            var (line, column) = text.GetLineAndColumn(diagnostic.Span.Start);
+            return $"{diagnostic.Descriptor.Id} {line}:{column}: {diagnostic.Message}";
+        }));
+    }
+
+    /// <summary>
+    /// What the arguments of a safe call assign is assigned where the value of the call is not null, as in C#.
+    /// </summary>
+    [Theory]
+    [InlineData("b?.F(Try(&n) ? 1 : 2)?.F(n)?.F(n)")]
+    [InlineData("b?.F(Try(&n) ? 1 : 2)?.X = n")]
+    [InlineData("if b?.F(Try(&n) ? 1 : 2) != null { return n }")]
+    [InlineData("if null == b?.F(Try(&n) ? 1 : 2) { return 0 }; Print(n)")]
+    [InlineData("if b?.I(Try(&n) ? 1 : 2) != null { return n }")]
+    [InlineData("if b?.I(Try(&n) ? 1 : 2) == null { n = 0 }; Print(n)")]
+    [InlineData("if b?.F(Try(&n) ? 1 : 2) is Box { return n }")]
+    [InlineData("if b?.I(Try(&n) ? 1 : 2) is Int { return n }")]
+    [InlineData("if b?.Q(Try(&n) ? 1 : 2) ?? false { return n }")]
+    [InlineData("if b?.Q(Try(&n) ? 1 : 2) == true { return n }")]
+    [InlineData("if b?.I(Try(&n) ? 1 : 2) == 1 { return n }")]
+    [InlineData("if b?.W(Try(&n) ? 1 : 2) == \"a\" { return n }")]
+    [InlineData("if \"a\" != b?.W(Try(&n) ? 1 : 2) { return 0 }; Print(n)")]
+    [InlineData("let j = b?.I(Try(&n) ? 1 : 2) ?? return 0; Print(n)")]
+    [InlineData("let j = b?.I(Try(&n) ? 1 : 2)!!; Print(n)")]
+    [InlineData("let j = b?.F(Try(&n) ? 1 : 2)!!; Print(n)")]
+    [InlineData("if b?.F(Try(&n) ? 1 : 2) == null { return ^n }")]
+    [InlineData("if b?.F(Try(&n) ? 1 : 2) == null { ~n = 1 }")]
+    [InlineData("if b?.Q(Try(&n) ? 1 : 2) ?? true { return ^n }")]
+    [InlineData("if b?.Q(Try(&n) ? 1 : 2) != true { return ^n }")]
+    [InlineData("if b?.I(Try(&n) ? 1 : 2) == i { return ^n }")]
+    [InlineData("if b?.W(Try(&n) ? 1 : 2) != \"a\" { return ^n }")]
+    [InlineData("let r = b?.F(Try(&n) ? 1 : 2); if r != null { return ^n }")]
+    public void SafeCall_AssignsWhereItsValueIsNotNull(string statement) => AssertMarkedErrors(statement);
+
+    /// <summary>
+    /// The branches still run with what a condition assigns when it has an error.
+    /// </summary>
+    [Theory]
+    [InlineData("if c && Int.TryParse(^missing, &n) { return n }")]
+    [InlineData("if ^missing && Try(&n) { return n }")]
+    [InlineData("if !(^missing || !(Try(&n))) { return n }")]
+    [InlineData("if (c && Int.TryParse(^missing, &n)) == true { return n }")]
+    [InlineData("if (c && Int.TryParse(^missing, &n)) || false { return n }")]
+    [InlineData("while c || !Int.TryParse(^missing, &v) { }; Print(v)")]
+    [InlineData("if (c ? Int.TryParse(^missing, &n) : false) && d { return n }")]
+    [InlineData("if b?.F(^missing + (Try(&n) ? 1 : 2)) != null { return n }")]
+    [InlineData("if null == b?.F(^missing + (Try(&n) ? 1 : 2)) { return 0 }; Print(n)")]
+    [InlineData("if b?.W(^missing + (Try(&n) ? 1 : 2)) == \"a\" { return n }")]
+    [InlineData("if b?.Q(^missing + (Try(&n) ? 1 : 2)) ?? false { return n }")]
+    [InlineData("if ^missing && b?.Q(Try(&n) ? 1 : 2) == false { return n }")]
+    [InlineData("if ^missing || b?.Q(Try(&n) ? 1 : 2) != (false) { return 0 }; Print(n)")]
+    [InlineData("if false == b?.Q(^missing + (Try(&n) ? 1 : 2)) { return n }")]
+    [InlineData("if ^missing && b?.I(Try(&n) ? 1 : 2) == -1 { return n }")]
+    [InlineData("if ^missing && b?.Q(Try(&n) ? 1 : 2) == c { return n }")]
+    [InlineData("if ^missing && b?.F(Try(&n) ? 1 : 2) !== null { return n }")]
+    [InlineData("if (c && Int.TryParse(^missing, &n)) != false { return n }")]
+    [InlineData("if (c && Int.TryParse(^missing, &n)) == false { return ^n }")]
+    [InlineData("if ^missing && b?.Q(return 0) == true { }; Print(^n)")]
+    [InlineData("if b?.Q(1) ?? Int.TryParse(^missing, &n) { return ^n }")]
+    [InlineData("if b?.F(^missing + (Try(&n) ? 1 : 2)) is Box { return n }")]
+    [InlineData("if b?.I(^missing + (Try(&n) ? 1 : 2)) == null { n = 0 }; Print(n)")]
+    [InlineData("if b?.F(^missing + (Try(&n) ? 1 : 2))?.X != null { return n }")]
+    [InlineData("b?.F(^missing + (Try(&n) ? 1 : 2))?.F(n)")]
+    [InlineData("let j = b?.F(^missing + (Try(&n) ? 1 : 2))!!; Print(n)")]
+    [InlineData("let j = b?.F(^missing + (Try(&n) ? 1 : 2)) ?? return 0; Print(n)")]
+    [InlineData("let j = b?.F(^missing + (Try(&n) ? 1 : 2))?.X; Print(^n)")]
+    [InlineData("if c || Int.TryParse(^missing, &n) { return ^n }")]
+    [InlineData("if b?.F(^missing + (Try(&n) ? 1 : 2)) == null { return ^n }")]
+    public void ConditionWithAnError_StillAssignsForItsBranches(string statement) => AssertMarkedErrors(statement);
+
+    /// <summary>
+    /// The state that each operand copies does not hold a <c>var</c> that is assigned on every path.
+    /// </summary>
+    [Theory]
+    [InlineData("c", " && c", 5000)]
+    [InlineData("c", " || c", 5000)]
+    [InlineData("s", " ?? s", 1000)] // Binding longer ones of these two takes a while.
+    [InlineData("b", "?.F(1)", 1000)]
+    public async Task LongChain_IsFollowedWithoutANoticeableWait(string first, string link, int length)
+    {
+        var locals = string.Concat(Enumerable.Range(0, 200).Select(static i => $"var n{i}: Int; n{i} = 1; "));
+        var statement = $"{locals}let r = {first}{string.Concat(Enumerable.Repeat(link, length))}";
+
+        // The limit is far above what this takes.
+        await Task.Run(() => Nesting.RunWithEnoughStack(() =>
+        {
+            AssertMarkedErrors(statement);
+            return true;
+        })).WaitAsync(TimeSpan.FromSeconds(30));
+    }
+
+    /// <summary>
+    /// Asserts that <paramref name="statement"/> has an error exactly where it is marked: <c>^</c> is before a local that is read
+    /// too early, or the unknown name <c>missing</c>, and <c>~</c> before a <c>let</c> that is assigned again. <c>Try(&amp;n)</c>
+    /// stands for a call that assigns <c>n</c>.
+    /// </summary>
+    private static void AssertMarkedErrors(string statement)
+    {
+        List<string> errors = [];
+        var body = statement.Replace("Try(&", "Int.TryParse(\"1\", &", StringComparison.Ordinal);
+        while (body.IndexOfAny(['^', '~']) is var mark and >= 0)
+        {
+            var isRead = body[mark] == '^';
+            body = body.Remove(mark, 1);
+            errors.Add(body[mark..].StartsWith("missing", StringComparison.Ordinal)
+                ? $"SILK2001 5:{mark + 1}: The name 'missing' does not exist in the current context"
+                : isRead
+                    ? $"SILK2030 5:{mark + 1}: Variable '{body[mark]}' must be assigned before it is used"
+                    : $"SILK2031 5:{mark + 1}: Cannot assign to '{body[mark]}' because it is declared with 'let' and may already have been assigned");
+        }
+
+        AssertErrors($$"""
+            class Box(var X: Int) { func F(n: Int): Box? = null; func Q(n: Int): Bool = true; func I(n: Int): Int = n; func W(n: Int): String = "a" }
+            func Same(b: Bool): Bool = b
+            func F(c: Bool, d: Bool, b: Box?, s: String?, i: Int?): Int {
+            var v: Int; let n: Int
+            {{body}}
+            return 0 }
+            func Main() { }
+            """, [.. errors]);
+    }
+
     // ---- let assigned once ----
 
     [Fact]
@@ -994,6 +1225,18 @@ public sealed class FlowAnalysisTests
             func Main() { }
             """);
     }
+
+    /// <summary>
+    /// Each branch counts only the assignments on the paths that lead to it.
+    /// </summary>
+    [Theory]
+    [InlineData("if (if c { n = 1; true } else { false }) { return n }; n = 0; Print(n)")]
+    [InlineData("if c && (if d { n = 1; true } else { false }) { } else { n = 0 }; Print(n)")]
+    [InlineData("if c && Try(&n) { return n } else { ~n = 0 }")]
+    [InlineData("if c || Try(&n) { ~n = 0 }")]
+    [InlineData("while c && !Try(&~n) { }")]
+    [InlineData("while c && Try(&n) { return n }")]
+    public void DeferredLet_IsFollowedThroughConditions(string statement) => AssertMarkedErrors(statement);
 
     [Fact]
     public void DeferredLet_AssignedTwice_IsAnError()

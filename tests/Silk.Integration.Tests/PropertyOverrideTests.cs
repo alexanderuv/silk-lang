@@ -144,6 +144,34 @@ public sealed class PropertyOverrideTests
             "3 31 6\nX 2\nY 30\nY 31\nZ 6\nX 3\n100 7 9\n5 9\n");
 
     /// <summary>
+    /// A condition decides on which paths a property is assigned (rule 6.7.1), and a literal one has one value. The override runs
+    /// for the second assignment only where the first has run on every path.
+    /// </summary>
+    [Theory]
+    [InlineData("if a && (if b { P = 1; true } else { false }) { P = 2 } else { P = 3 }", "set 2")]
+    [InlineData("if a || (if b { P = 1; true } else { false }) { P = 2 } else { P = 3 }", "")]
+    [InlineData("if !(a && (if b { P = 1; true } else { false })) { P = 2 } else { P = 3 }", "set 3")]
+    [InlineData("if a && (if b { P = 1; true } else { false }) { }; P = 2", "")]
+    [InlineData("if true { P = 1 }; P = 2", "set 2")]
+    [InlineData("if a { P = 1 }; P = 2", "")]
+    [InlineData("if false { P = 1 }; P = 2", "")]
+    [InlineData("if false { } else { P = 1 }; P = 2; P = 3", "set 2, set 3")]
+    public Task AssignmentAfterACondition_RunsTheOverrideWhereThePropertyIsAssigned(string statement, string trace)
+        => AssertRunsAsync(
+            $$"""
+            open class A(a: Bool, b: Bool) {
+                open var P: Int
+                init { {{statement}} }
+            }
+            class B : A(true, true) {
+                override var P: Int = 0
+                    set(v) { Print("set $v"); field = v }
+            }
+            func Main() { B() }
+            """,
+            trace.Length == 0 ? "" : trace.Replace(", ", "\n", StringComparison.Ordinal) + "\n");
+
+    /// <summary>
     /// Every way to change a property through the base type runs the getter and the setter of the override once each.
     /// </summary>
     [Theory]
