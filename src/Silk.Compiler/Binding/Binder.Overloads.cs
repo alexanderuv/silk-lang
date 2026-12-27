@@ -371,7 +371,7 @@ internal sealed partial class Binder
     /// </summary>
     private FlexibleValue BindFlexibleArgument(Argument argument, ExpressionUse use, BindingContext context)
         => argument.Ampersand is null
-            ? BindFlexible(argument.Expression, context, use)
+            ? BindFlexible(argument.Expression, context.IsInArgument ? context : context with { IsInArgument = true }, use)
             : new SettledValue(BindChangedArgument(argument, context));
 
     /// <summary>

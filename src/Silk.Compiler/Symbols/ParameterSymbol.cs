@@ -25,6 +25,11 @@ internal sealed class ParameterSymbol(
     public bool IsUnannotated { get; init; }
 
     /// <summary>
+    /// Gets the results of a call after which an argument for this parameter of a .NET method is not null, as its attributes say (rule 10.1.1).
+    /// </summary>
+    public CallResults NotNullAfter { get; init; }
+
+    /// <summary>
     /// Gets the zero-based position of this parameter in the parameter list.
     /// </summary>
     public int Ordinal { get; } = ordinal;

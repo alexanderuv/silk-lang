@@ -603,7 +603,7 @@ internal sealed partial class Binder
         // Nothing in the loop is bound.
         BoundExpressionStatement Reject()
         {
-            var smartCasts = context.SmartCasts.WithUnknown(NamesTestedIn(syntax.Iterable, onlyAssertions: true));
+            var smartCasts = context.SmartCasts.WithUnknown(NamesTestedIn(syntax.Iterable, onlyAssertions: true, context));
             RecordEnd(syntax, new(WithoutTestsOfChangedIn(syntax, smartCasts), PathEndKind.Continues), context);
             return new BoundExpressionStatement(syntax, new BoundErrorExpression(syntax));
         }

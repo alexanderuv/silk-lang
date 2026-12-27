@@ -32,6 +32,13 @@ internal static class MetadataAttributes
         => Find(reader, attributes, @namespace, name) is not null;
 
     /// <summary>
+    /// Reads the only argument, a <c>bool</c>, of the attribute of the type <paramref name="name"/> in <paramref name="namespace"/>.
+    /// </summary>
+    /// <returns>The argument, or <see langword="null"/> if there is no such attribute.</returns>
+    public static bool? ReadCondition(MetadataReader reader, CustomAttributeHandleCollection attributes, string @namespace, string name)
+        => Find(reader, attributes, @namespace, name) is { } attribute ? ReadArguments(reader, attribute).ReadBoolean() : null;
+
+    /// <summary>
     /// Gets whether <paramref name="attributes"/>, those of an assembly, says that Silk emitted it,
     /// with an <c>[AssemblyMetadata]</c> whose key is <see cref="SilkVersionKey"/>.
     /// </summary>

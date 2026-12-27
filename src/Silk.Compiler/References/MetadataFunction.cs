@@ -121,6 +121,7 @@ internal abstract class MetadataFunction(
             return new ParameterSymbol(named.Name, parameter.Type, parameter.Ordinal, named.HasDefault && !parameter.IsVararg, parameter.IsVararg, parameter.ReferenceKind)
             {
                 IsUnannotated = parameter.IsUnannotated,
+                NotNullAfter = parameter.NotNullAfter,
             };
         })];
 

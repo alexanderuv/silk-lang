@@ -78,6 +78,38 @@ internal static class NullableAnnotations
     }
 
     /// <summary>
+    /// Finds the results of a call after which the argument for a parameter is not null (rule 10.1.1). <c>[NotNull]</c> and
+    /// <c>[NotNullWhen]</c> say so. <c>[MaybeNullWhen]</c> only says that a variable has the type of the parameter after the other
+    /// result, so that type must not be one that may be null.
+    /// </summary>
+    /// <param name="reader">The metadata that has the parameter.</param>
+    /// <param name="annotated">What <see cref="OfParameter"/> says about the parameter.</param>
+    /// <param name="attributes">The attributes of the parameter.</param>
+    /// <param name="takesVariable">Whether it is a <c>ref</c> or <c>out</c> parameter.</param>
+    public static CallResults FindResultsWithoutNull(
+        MetadataReader reader, AnnotatedType annotated, CustomAttributeHandleCollection attributes, bool takesVariable)
+    {
+        if (attributes.Count == 0)
+            return CallResults.None;
+
+        var isNotNull = MetadataAttributes.Has(reader, attributes, CodeAnalysis, "NotNullAttribute");
+        var notNullWhen = MetadataAttributes.ReadCondition(reader, attributes, CodeAnalysis, "NotNullWhenAttribute");
+        var maybeNullWhen = MetadataAttributes.ReadCondition(reader, attributes, CodeAnalysis, "MaybeNullWhenAttribute");
+        var isMaybeNull = MetadataAttributes.Has(reader, attributes, CodeAnalysis, "MaybeNullAttribute");
+
+        // A type parameter can stand for a type that may be null. Generic types (#11) have to decide this once it is known, so
+        // that 'Dictionary<String, String>.TryGetValue' narrows its argument.
+        var isTypeWithoutNull = takesVariable
+            && annotated is { Declared: ValueNullability.NotNull, WithoutNull: not NullableTypeSymbol, Signature.TypeParameter: null };
+        return (IsNotNullAfter(true) ? CallResults.True : CallResults.None) | (IsNotNullAfter(false) ? CallResults.False : CallResults.None);
+
+        // As in C#, [MaybeNull] gives way to [NotNullWhen], but [MaybeNullWhen] for the same result does not.
+        bool IsNotNullAfter(bool result)
+            => (isMaybeNull || maybeNullWhen != result)
+                && (isNotNull || notNullWhen == result || isTypeWithoutNull && !isMaybeNull && maybeNullWhen == !result);
+    }
+
+    /// <summary>
     /// Annotates the type arguments of the base class of <paramref name="type"/>, whose own annotation is that of its base class.
     /// </summary>
     /// <param name="reader">The metadata that has the type.</param>

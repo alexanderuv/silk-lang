@@ -443,7 +443,9 @@ internal sealed class MetadataMethod : MetadataFunction
                 i,
                 referenceKind,
                 hasDefault: !isVararg && !takesVariable && row.Attributes.HasFlag(ParameterAttributes.Optional),
-                isVararg));
+                isVararg,
+                // The attributes of a vararg parameter are about its array.
+                isVararg ? CallResults.None : NullableAnnotations.FindResultsWithoutNull(reader, last, attributes, takesVariable)));
         }
 
         // On every type, 'ToString()' and 'GetType()' have the signatures of those of 'Any' (section 3.1), whatever the annotations say.
@@ -482,8 +484,9 @@ internal sealed class MetadataMethod : MetadataFunction
                 && !definition.Attributes.HasFlag(MethodAttributes.Static)
                 && signature.ReturnType.Type == TypeSymbol.Bool;
 
-        static ParameterSymbol CreateParameter(string name, AnnotatedType type, int ordinal, ReferenceKind referenceKind, bool hasDefault = false, bool isVararg = false)
-            => new(name, type.Type, ordinal, hasDefault, isVararg, referenceKind) { IsUnannotated = type.IsUnannotated };
+        static ParameterSymbol CreateParameter(
+            string name, AnnotatedType type, int ordinal, ReferenceKind referenceKind, bool hasDefault = false, bool isVararg = false, CallResults notNullAfter = CallResults.None)
+            => new(name, type.Type, ordinal, hasDefault, isVararg, referenceKind) { IsUnannotated = type.IsUnannotated, NotNullAfter = notNullAfter };
     }
 
     /// <summary>

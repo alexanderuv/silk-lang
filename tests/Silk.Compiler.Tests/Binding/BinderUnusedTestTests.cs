@@ -82,6 +82,12 @@ public sealed class BinderUnusedTestTests
     [InlineData("let k = x ?? return 1; x.Length", "26 <- 9 " + XIsVar)]
     [InlineData("a as Dog; a.Bark(1)", "13 <- 1 " + AIsVar)]
     [InlineData("a as Wrong; a.Bark(1)", "6", "15")]
+    [InlineData("if !String.IsNullOrEmpty(x) { x.Length }", "33 <- 5 " + XIsVar)]
+    [InlineData("if String.IsNullOrEmpty(value: (h.S)) { return 1 }; h.S.Length", "57 <- 4 h.S: 'S' is declared with 'var'")]
+    [InlineData("System.ArgumentNullException.ThrowIfNull(n); sum += n", "50 <- 1 " + NIsVar)]
+    [InlineData("System.ArgumentNullException.ThrowIfNull(x); x = null; x.Length", "58")]
+    [InlineData("var v: System.Version?; while !System.Version.TryParse(\"1\", &v) { }; v.Major", "72 <- 32 v: 'v' is declared with 'var'")]
+    [InlineData("var v: System.Version?; if v != null && System.Version.TryParse(\"1\", &v) { }; v.Major", "28", "81")]
     public void EveryFormOfTest_IsNoted(string statements, params string[] expected) => AssertNotes(statements, expected);
 
     [Theory]
