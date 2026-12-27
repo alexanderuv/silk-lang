@@ -25,7 +25,7 @@ internal sealed class StructSymbol : DeclaredTypeSymbol
         : base(@namespace, declaringType, name, declaration, inheritedMethods)
     {
         EqualsMethod = new MethodSymbol(this, "Equals", [new ParameterSymbol("other", this)], TypeSymbol.Bool);
-        ObjectEqualsMethod = new MethodSymbol(this, "Equals", [new ParameterSymbol("obj", TypeSymbol.Any)], TypeSymbol.Bool) { IsOverride = true };
+        ObjectEqualsMethod = new MethodSymbol(this, "Equals", [new ParameterSymbol("obj", new NullableTypeSymbol(TypeSymbol.Any))], TypeSymbol.Bool) { IsOverride = true };
         GetHashCodeMethod = new MethodSymbol(this, "GetHashCode", [], TypeSymbol.Int) { IsOverride = true };
         ToStringMethod = new MethodSymbol(this, "ToString", [], TypeSymbol.String) { IsOverride = true };
         CommonMethods = [EqualsMethod, ObjectEqualsMethod, GetHashCodeMethod, ToStringMethod, .. CommonMethods];
@@ -43,10 +43,10 @@ internal sealed class StructSymbol : DeclaredTypeSymbol
     public MethodSymbol EqualsMethod { get; }
 
     /// <summary>
-    /// Gets the generated method that compares the struct with any value, which only one of the
-    /// same struct can equal.
+    /// Gets the method that compares the struct with any value: the generated one, which only a value of the same struct can
+    /// equal, or the one that the program declares instead (rule 4.4.6). <see cref="EqualsMethod"/> then calls it.
     /// </summary>
-    public MethodSymbol ObjectEqualsMethod { get; }
+    public MethodSymbol ObjectEqualsMethod { get; private set; }
 
     /// <summary>
     /// Gets the method that returns the hash code, which is the same for equal values: the generated
@@ -121,6 +121,8 @@ internal sealed class StructSymbol : DeclaredTypeSymbol
             ToStringMethod = method;
         else if (replaced == GetHashCodeMethod)
             GetHashCodeMethod = method;
+        else if (replaced == ObjectEqualsMethod)
+            ObjectEqualsMethod = method;
     }
 
     /// <summary>

@@ -441,7 +441,8 @@ internal sealed partial class Binder
             ? hiders.FirstOrDefault(hider => FitsOf(hider, names, candidates).Exists(hiding => AcceptsAllByMarker(fit with { Mapping = hiding.Mapping })))
             : null;
 
-        // Gets the 'null' that keeps a .NET method from being applicable that the call could mean instead of the chosen one.
+        // Gets the 'null', or the reference that may be null, that keeps a .NET method from being applicable that the call
+        // could mean instead of the chosen one.
         int? FindNullForAnother(FunctionSymbol? chosen, Fit applicable)
         {
             var level = fittingByLevel.FindIndex(fits => fits.Exists(fit => fit.Function == applicable.Function));
@@ -450,8 +451,8 @@ internal sealed partial class Binder
                 var refused = indices.Where(argument => !Accepts(other, argument)).ToList();
                 if (refused.Count > 0
                     && refused.TrueForAll(argument => FitsByMarker(other, argument)
-                        && boundArguments[argument].Type == TypeSymbol.Null
-                        && MayTakeAsNullable(other.ParameterTypeFor(argument), TypeSymbol.Null)))
+                        && boundArguments[argument].Type.DotNetType is { IsValueType: false }
+                        && MayTakeAsNullable(other.ParameterTypeFor(argument), boundArguments[argument].Type)))
                 {
                     return refused[0];
                 }
@@ -1164,8 +1165,9 @@ internal sealed partial class Binder
     /// </param>
     /// <param name="Defaults"><inheritdoc cref="Fit" path="/param[@name='Defaults']"/></param>
     /// <param name="NullForAnother">
-    /// The index of an argument <c>null</c> that another .NET method may take too, or <see langword="null"/> if there is none.
-    /// What the annotations of .NET say about null is not read yet, so the call may mean that method.
+    /// The index of an argument <c>null</c>, or of a nullable reference type, that another .NET method may take too, or
+    /// <see langword="null"/> if there is none. What the annotations of .NET say about null is not read yet, so the call may
+    /// mean that method.
     /// </param>
     private readonly record struct OverloadResolution(
         FunctionSymbol? Function,

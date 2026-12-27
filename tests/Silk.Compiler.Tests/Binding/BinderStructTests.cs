@@ -277,7 +277,7 @@ public sealed class BinderStructTests
             """
             SILK2055 5:14: No overload of 'Holder.Equals' accepts these arguments
             5:14: Candidate: Holder.Equals(other: Holder)
-            5:14: Candidate: Holder.Equals(obj: Any)
+            5:14: Candidate: Holder.Equals(obj: Any?)
             """);
 
     [Fact]

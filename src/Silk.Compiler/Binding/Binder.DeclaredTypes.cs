@@ -514,15 +514,14 @@ internal sealed partial class Binder
         var type = method.DeclaringType;
         var span = declaration.Name.Span;
 
-        if (method.IsOverride && type is StructSymbol { ObjectEqualsMethod: var equalsOfAny } && replaced == equalsOfAny)
-        {
-            if (!ReportDefaultValues(declaration, equalsOfAny, type))
-                ReportUnsupported(span, "Overriding 'Equals'");
-        }
-        else if (IsGeneratedOperator(method)
-            || replaced is not null and not { Name: "ToString" or "GetHashCode" })
+        if (IsGeneratedOperator(method) || replaced is not null and not MethodSymbol { IsOverride: true })
         {
             _diagnostics.Report(DiagnosticDescriptors.Binder.CommonMemberDeclared, span, SignatureInItsType(method));
+        }
+        else if (replaced is not null && !HaveSameSignature(replaced, method))
+        {
+            // 'Equals(Any)', which .NET takes for 'Equals(Any?)', so it is no overload.
+            ReportOverrideOfNothing(method, span);
         }
         else if (!method.IsOverride)
         {
@@ -541,13 +540,15 @@ internal sealed partial class Binder
             if (mutating is not null)
                 _diagnostics.Report(DiagnosticDescriptors.Binder.MutatingOverride, mutating.Span, method.Name);
 
-            var hasValidModifiers = CheckOverrideVisibility(declaration.Modifiers, replaced, replaced.Visibility, type) && mutating is null;
+            var isValid = CheckOverrideVisibility(declaration.Modifiers, replaced, replaced.Visibility, type)
+                & !ReportDefaultValues(declaration, replaced, type)
+                && mutating is null;
             if (!method.IsReturnTypeInferred)
-                return CheckOverrideType(method, method.ReturnType, replaced, _diagnostics) && hasValidModifiers;
+                return CheckOverrideType(method, method.ReturnType, replaced, _diagnostics) && isValid;
             _overrides.Add(method, replaced);
-            return hasValidModifiers;
+            return isValid;
         }
-        else if (InheritedMethodsOf(type, method.Name).FirstOrDefault(inherited => HaveSameSignature(inherited, method)) is { } inherited)
+        else if (InheritedMethodsOf(type, method.Name).FirstOrDefault(inherited => HaveSameDotNetSignature(inherited, method)) is { } inherited)
         {
             // Those that it can override are among the methods that every struct has.
             _diagnostics.Report(
@@ -821,16 +822,6 @@ internal sealed partial class Binder
     {
         ErrorNode => null,
         FunctionDeclaration { TypeParameters: { } typeParameters } => (ModifierTarget.Method, typeParameters.Span, "A generic method"),
-        // It may be an overload of a base class or an interface, which only its types tell (see CheckOverride and
-        // CheckOverrideInStruct). With 'Any?', which cannot be a type yet, it is meant to be that of 'Any'.
-        FunctionDeclaration
-        {
-            ExplicitInterface: null,
-            Name.Value: "Equals",
-            Parameters: [{ Type: NullableTypeSyntax { ElementType: SimpleTypeSyntax { Name.Value: "Any" } } }],
-        } method
-            when method.Modifiers.Any(static modifier => modifier.Kind == ModifierKind.Override)
-            => (ModifierTarget.Method, method.Name.Span, "Overriding 'Equals'"),
         FunctionDeclaration or PropertyDeclaration or ConstructorDeclaration or InitializerBlock => null,
         SubscriptDeclaration => (ModifierTarget.Subscript, member.Span, "A subscript"),
         _ => throw new UnreachableException($"The body of a {type.KindName} has no {member.Description}."),

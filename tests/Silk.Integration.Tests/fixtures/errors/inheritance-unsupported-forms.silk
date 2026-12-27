@@ -9,10 +9,6 @@ abstract class Table : Row {
     abstract subscript(i: Int): Int { get }
     open subscript(i: Long): Int { get() = 1 }
 }
-class Same(let N: Int) {
-    override func Equals(other: Any?): Bool = true
-    override func GetHashCode(): Int = N
-}
 
 func Main() {
     let x: Any = 1

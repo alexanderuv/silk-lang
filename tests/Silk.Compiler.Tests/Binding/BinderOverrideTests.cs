@@ -447,8 +447,8 @@ public sealed class BinderOverrideTests
     [InlineData("override func ToString(): Int = 1", "SILK2126 2:27: 'ToString' returns 'Int', but 'Any.ToString' returns 'String'; an override returns the same type or a reference type that is a subtype of it")]
     [InlineData("override func GetHashCode() = \"\"", "SILK2126 2:15: 'GetHashCode' returns 'String', but 'Any.GetHashCode' returns 'Int'; an override returns the same type or a reference type that is a subtype of it")]
     [InlineData("internal override func ToString(): String = \"\"", "SILK2163 2:1: 'ToString' must be 'public' like 'Any.ToString'")]
-    [InlineData("override func Equals(other: Any): Bool = true", "SILK2015 2:15: Overriding 'Equals' is not yet supported by the compiler")]
-    [InlineData("override func Equals(other: Any?): Bool = true", "SILK2015 2:15: Overriding 'Equals' is not yet supported by the compiler")]
+    [InlineData("override func Equals(other: Any): Bool = true", "SILK2125 2:15: 'Equals(Any)' overrides nothing; 'Any' declares 'Equals(Any?)'")]
+    [InlineData("override func Equals(other: Any?): Bool = true", "SILK2358 2:15: 'C' overrides 'Equals' but not 'GetHashCode'; equal values must have equal hash codes")]
     public void OverrideOfAMethodOfAny_ThatDoesNotFit_IsReportedOnce_AndNotAtItsUses(string method, string error)
         => AssertErrors(
             $"open class C {{\n{method} }}\nclass D : C()\nfunc Main() {{ let s: String = C().ToString(); let h: Int = D().GetHashCode(); let t: System.Type = D().GetType(); let e: Bool = D().Equals(1) }}",
@@ -461,10 +461,39 @@ public sealed class BinderOverrideTests
     public void OverrideOfEquals_IsKnownByItsParameterType()
     {
         AssertErrors(
-            "import System\nclass A { override func Equals(o: Object): Bool = true }\nclass B { override func Equals(o: System.Object): Bool = true }\nfunc Main() { Print(A() == A()) }",
-            "SILK2015 2:25: Overriding 'Equals' is not yet supported by the compiler",
-            "SILK2015 3:25: Overriding 'Equals' is not yet supported by the compiler");
+            "import System\nclass A { override func Equals(o: Object?): Bool = true }\nclass B { override func Equals(o: System.Object?): Bool = true }\nfunc Main() { Print(A() == A()) }",
+            "SILK2358 2:25: 'A' overrides 'Equals' but not 'GetHashCode'; equal values must have equal hash codes",
+            "SILK2358 3:25: 'B' overrides 'Equals' but not 'GetHashCode'; equal values must have equal hash codes");
         AssertNoDiagnostics("class Any(let N: Int)\nopen class A { open func Equals(o: Any): Bool = false }\nclass B : A() { override func Equals(o: Any): Bool = true }" + Main);
+    }
+
+    /// <summary>
+    /// A class that must implement an abstract <c>GetHashCode</c> has one error, and an abstract class that leaves it to others
+    /// another one.
+    /// </summary>
+    [Theory]
+    [InlineData("class", "SILK2198 2:7: 'D' does not implement 'A.GetHashCode(): Int'")]
+    [InlineData("abstract class", "SILK2358 2:40: 'D' overrides 'Equals' but not 'GetHashCode'; equal values must have equal hash codes")]
+    public void AbstractHashCode_IsLeftOutOnce(string kind, string error)
+        => AssertErrors(
+            $"abstract class A {{ abstract override func Equals(o: Any?): Bool; abstract override func GetHashCode(): Int }}\n{kind} D : A() {{ override func Equals(o: Any?): Bool = true }}{Main}",
+            error);
+
+    /// <summary>
+    /// A <c>GetHashCode</c> that has been reported is there, so it is not reported as left out (rules 4.4.6 and 4.9.6).
+    /// </summary>
+    [Theory]
+    [InlineData("override func GetHashCode(): Int = 1")]
+    [InlineData("override func GetHashCode(seed: Int): Int = 1", "SILK2125 3:15: 'GetHashCode(Int)' overrides nothing; 'Any' declares 'GetHashCode()'")]
+    [InlineData("func GetHashCode(): Int = 1", "SILK2122 3:6: 'GetHashCode' must be marked 'override' because it overrides 'Any.GetHashCode'")]
+    [InlineData("override func GetHashCode(): Long = 1L", "SILK2126 3:30: 'GetHashCode' returns 'Long', but 'Any.GetHashCode' returns 'Int'; an override returns the same type or a reference type that is a subtype of it")]
+    [InlineData("override func GetHashCode<T>(): Int = 1", "SILK2015 3:26: A generic method is not yet supported by the compiler")]
+    [InlineData("func GetHashCode(seed: Int): Int = 1", "SILK2358 2:15: 'C' overrides 'Equals' but not 'GetHashCode'; equal values must have equal hash codes")]
+    [InlineData("override func Equals(other: Int): Bool = true", "SILK2125 3:15: 'Equals(Int)' overrides nothing; 'Any' declares 'Equals(Any?)'", "SILK2358 2:15: 'C' overrides 'Equals' but not 'GetHashCode'; equal values must have equal hash codes")]
+    public void EqualsAndHashCode_AreOverriddenTogether(string member, params string[] errors)
+    {
+        foreach (var kind in new[] { "class", "struct" })
+            AssertErrors($"{kind} C {{\noverride func Equals(other: Any?): Bool = true\n{member} }}{Main}", errors);
     }
 
     /// <summary>

@@ -281,6 +281,7 @@ public sealed class CompilationTests
             DayOfWeek? =!!=!
             Guid? =!!=!
             Version? =!!=!
+            Name? =!!=!
             Shape? =!!=!
             Any? =!!=!
             Any?, Int? =!!=!
@@ -307,6 +308,23 @@ public sealed class CompilationTests
             null
             Monday
             11
+
+            """
+        },
+        // The override is used wherever values are compared, and 'CompareTo' by a .NET list.
+        {
+            "overridden-equality.silk",
+            """
+            true false false false true false
+            true true true false
+            Ann nobody
+            true false false true false
+            true true true true false
+            true false false
+            true true
+            true true false false
+            0 1 2 -1
+            0 1 2
 
             """
         },
@@ -1224,7 +1242,7 @@ public sealed class CompilationTests
                 $"{Binder.CannotImplement.Id} 2:17: 'Indexed' cannot implement 'ITuple.subscript' because Silk cannot declare indexers yet",
                 $"{Binder.CannotImplement.Id} 3:23: 'GenericMethod' cannot implement 'IQueryProvider.CreateQuery' because Silk cannot declare generic methods yet",
                 $"{Binder.CannotImplement.Id} 4:22: 'OutParameter' cannot implement 'ISpanFormattable.TryFormat' because Silk cannot declare 'out' parameters yet",
-                $"{Binder.CannotImplement.Id} 5:22: 'NullableType' cannot implement 'IComparable.CompareTo' because its signature has a nullable type, which is not yet supported",
+                $"{Binder.CannotImplement.Id} 5:22: 'NullableType' cannot implement 'IComparer.Compare' because its signature has a nullable type, which is not yet supported",
                 $"{Binder.CannotExtendType.Id} 6:23: Cannot extend 'Group' because it has no accessible constructor",
                 $"{Binder.HidesInheritedMember.Id} 7:60: 'Disposed' would hide the inherited event 'Component.Disposed'",
                 $"{Binder.CannotOverride.Id} 9:19: Cannot override 'TextWriter.Write' because its signature has a nullable type, which is not yet supported",
@@ -1405,16 +1423,15 @@ public sealed class CompilationTests
                 $"{Binder.UnsupportedConstruct.Id} 7:30: A generic interface is not yet supported by the compiler",
                 $"{Binder.UnsupportedConstruct.Id} 9:5: A subscript is not yet supported by the compiler",
                 $"{Binder.UnsupportedConstruct.Id} 10:5: A subscript is not yet supported by the compiler",
-                $"{Binder.UnsupportedConstruct.Id} 13:19: Overriding 'Equals' is not yet supported by the compiler",
-                $"{Binder.UnsupportedConstruct.Id} 19:10: A function type is not yet supported by the compiler",
-                $"{Binder.UnsupportedConstruct.Id} 20:11: A function type is not yet supported by the compiler",
-                $"{Binder.UnsupportedConstruct.Id} 21:10: A function type is not yet supported by the compiler",
-                $"{Binder.UnsupportedConstruct.Id} 22:10: A generic type is not yet supported by the compiler",
-                $"{Binder.UnsupportedConstruct.Id} 23:10: A generic type is not yet supported by the compiler",
-                $"{Binder.UnsupportedConstruct.Id} 24:11: A nullable type is not yet supported by the compiler",
-                $"{Binder.UnsupportedConstruct.Id} 26:12: A nullable type is not yet supported by the compiler",
-                $"{Binder.UnsupportedConstruct.Id} 27:12: A generic type is not yet supported by the compiler",
-                $"{Binder.UnsupportedConstruct.Id} 28:13: A function type is not yet supported by the compiler",
+                $"{Binder.UnsupportedConstruct.Id} 15:10: A function type is not yet supported by the compiler",
+                $"{Binder.UnsupportedConstruct.Id} 16:11: A function type is not yet supported by the compiler",
+                $"{Binder.UnsupportedConstruct.Id} 17:10: A function type is not yet supported by the compiler",
+                $"{Binder.UnsupportedConstruct.Id} 18:10: A generic type is not yet supported by the compiler",
+                $"{Binder.UnsupportedConstruct.Id} 19:10: A generic type is not yet supported by the compiler",
+                $"{Binder.UnsupportedConstruct.Id} 20:11: A nullable type is not yet supported by the compiler",
+                $"{Binder.UnsupportedConstruct.Id} 22:12: A nullable type is not yet supported by the compiler",
+                $"{Binder.UnsupportedConstruct.Id} 23:12: A generic type is not yet supported by the compiler",
+                $"{Binder.UnsupportedConstruct.Id} 24:13: A function type is not yet supported by the compiler",
             ]
         },
         // Uses that fit the members of two interfaces, and members that cannot implement the one of an interface that they match.
@@ -1805,6 +1822,19 @@ public sealed class CompilationTests
             ]
         },
         {
+            "errors/overridden-equality.silk",
+            [
+                $"{Binder.EqualsWithoutHashCode.Id} 3:19: 'NoHash' overrides 'Equals' but not 'GetHashCode'; equal values must have equal hash codes",
+                $"{Binder.EqualsWithoutHashCode.Id} 6:19: 'NoHashEither' overrides 'Equals' but not 'GetHashCode'; equal values must have equal hash codes",
+                $"{Binder.EqualsWithoutHashCode.Id} 13:19: 'Derived' overrides 'Equals' but not 'GetHashCode'; equal values must have equal hash codes",
+                $"{Binder.OverridesNoSignature.Id} 17:19: 'Equals(Any)' overrides nothing; 'Any' declares 'Equals(Any?)'",
+                $"{Binder.OverridesNoSignature.Id} 18:19: 'CompareTo(Any)' overrides nothing; 'IComparable' declares 'CompareTo(Any?)'",
+                $"{Binder.MissingOverride.Id} 21:10: 'Equals' must be marked 'override' because it overrides 'Any.Equals'",
+                $"{Binder.MissingOverrideOfInterfaceMember.Id} 22:10: 'CompareTo' must be marked 'override' because it implements 'IComparable.CompareTo'",
+                $"{Binder.MembersNotImplemented.Id} 24:7: 'LeftOut' does not implement 'IComparable.CompareTo(Any?): Int'",
+            ]
+        },
+        {
             "errors/nullable-equality.silk",
             [
                 $"{Binder.UndefinedBinaryOperator.Id} 16:14: Operator '==' cannot be applied to operands of type 'Int?' and 'String?'",
@@ -2005,7 +2035,7 @@ public sealed class CompilationTests
             [
                 $"{Binder.MissingOverride.Id} 2:10: 'ToString' must be marked 'override' because it overrides 'Any.ToString'",
                 $"{Binder.OverrideReturnTypeMismatch.Id} 3:34: 'GetHashCode' returns 'Long', but 'Any.GetHashCode' returns 'Int'; an override returns the same type or a reference type that is a subtype of it",
-                $"{Binder.UnsupportedConstruct.Id} 4:19: Overriding 'Equals' is not yet supported by the compiler",
+                $"{Binder.OverridesNoSignature.Id} 4:19: 'Equals(Any)' overrides nothing; 'Any' declares 'Equals(Any?)'",
                 $"{Binder.CommonMemberDeclared.Id} 5:10: 'Copy(Int, Int)' is defined for every struct and cannot be declared",
                 $"{Binder.OverridesNoMember.Id} 6:19: 'Move' overrides nothing; no base type of 'Point' has a member named 'Move'",
                 $"{Binder.PropertyNamedLikeCommonMember.Id} 9:18: A property cannot be named 'ToString', because every struct has a member with that name",
@@ -2013,7 +2043,7 @@ public sealed class CompilationTests
                 $"{Binder.OverridesNoSignature.Id} 11:19: 'GetType(Int)' overrides nothing; 'Any' declares 'GetType()'",
                 $"{Binder.UnknownArgumentName.Id} 16:25: 'Named.Copy' has no parameter named 'Z'",
                 $"{Binder.CommonMemberDeclared.Id} 21:10: 'Equals(Same)' is defined for every struct and cannot be declared",
-                $"{Binder.CommonMemberDeclared.Id} 22:10: 'Equals(Any)' is defined for every struct and cannot be declared",
+                $"{Binder.OverridesNoSignature.Id} 22:10: 'Equals(Any)' overrides nothing; 'Any' declares 'Equals(Any?)'",
                 $"{Binder.CommonMemberDeclared.Id} 23:10: 'GetType()' is defined for every struct and cannot be declared",
                 $"{Binder.CommonMemberDeclared.Id} 24:10: 'op_Equality(Same, Same)' is defined for every struct and cannot be declared",
                 $"{Binder.CommonMemberDeclared.Id} 25:10: 'op_Inequality(Same, Same)' is defined for every struct and cannot be declared",
@@ -2076,7 +2106,7 @@ public sealed class CompilationTests
                 $"{Binder.UnsupportedConstruct.Id} 3:11: A generic struct is not yet supported by the compiler",
                 $"{Binder.TypeMismatch.Id} 6:25: Cannot convert type 'String' to 'Int'",
                 $"{Binder.UnsupportedConstruct.Id} 8:41: A 'vararg' parameter is not yet supported by the compiler",
-                $"{Binder.CannotImplement.Id} 8:82: 'Label' cannot implement 'IComparable.CompareTo' because its signature has a nullable type, which is not yet supported",
+                $"{Binder.CannotImplement.Id} 8:82: 'Label' cannot implement 'IComparer.Compare' because its signature has a nullable type, which is not yet supported",
                 $"{Binder.UnsupportedConstruct.Id} 9:9: An array property in a struct body is not yet supported by the compiler",
                 $"{Binder.UnsupportedConstruct.Id} 10:5: The modifier 'const' is not yet supported by the compiler",
                 $"{Binder.UnsupportedConstruct.Id} 11:5: A subscript is not yet supported by the compiler",

@@ -1,0 +1,80 @@
+import System.Collections
+
+// Comparing 'other' with the text calls its own 'Equals', and that compares the two texts.
+class Name(let Text: String) {
+    override func Equals(other: Any?): Bool = other == Text.ToUpper() || other == Text
+    override func GetHashCode(): Int = Text.ToUpper().Length
+}
+
+// Only the number counts. The generated 'Equals' would compare the labels too.
+struct Tag(let Number: Int, let Label: String) {
+    override func Equals(other: Any?): Bool = other == Number
+    override func GetHashCode(): Int = Number
+}
+struct Box(let Id: Int, let Content: Tag, let Spare: Tag?)
+struct Crate(let Inside: Box)
+
+// The number of an equal value is not found among the smaller ones.
+func Order(number: Int, other: Any?): Int {
+    for smaller in 0..<number {
+        if other == smaller { return 1 }
+    }
+    return other == number ? 0 : -1
+}
+
+class Runner(let Place: Int) : System.IComparable {
+    override func Equals(other: Any?): Bool = other == Place
+    override func GetHashCode(): Int = Place
+    override func CompareTo(other: Any?): Int = Order(Place, other)
+}
+struct Version(let Major: Int, let Name: String) : System.IComparable {
+    override func Equals(other: Any?): Bool = other == Major
+    override func GetHashCode(): Int = Major
+    override func CompareTo(other: Any?): Int = Order(Major, other)
+}
+
+func Find(name: Name): String = when name {
+    Name("bob") -> "Bob"
+    Name("ANN") -> "Ann"
+    else -> "nobody"
+}
+
+func Main() {
+    // A class
+    let ann = Name("ANN")
+    let same = Name("ANN")
+    Print("${ann == same} ${ann != same} ${ann == Name("BOB")} ${ann === same} ${ann.Equals(same)} ${ann.Equals(null)}")
+    let any: Any = ann
+    Print("${any == same} ${same == any} ${any.Equals(same)} ${any == Name("BOB")}")
+    Print("${Find(same)} ${Find(Name("Eve"))}")
+
+    // A struct: by '==', by both forms of 'Equals', inside other structs, and boxed
+    let one = Tag(1, "a")
+    let other = Tag(1, "b")
+    Print("${one == other} ${one != other} ${one == Tag(2, "a")} ${one.Equals(other)} ${one.Equals(null)}")
+    let boxed: Any = one
+    Print("${boxed == other} ${other == boxed} ${boxed.Equals(other)} ${one.Equals(boxed)} ${boxed == Tag(2, "a")}")
+    let box = Box(1, one, one)
+    Print("${box == Box(1, other, other)} ${box == Box(1, other, null)} ${box == Box(1, Tag(2, "a"), one)}")
+    Print("${Crate(box) == Crate(Box(1, other, other))} ${box.GetHashCode() == Box(1, other, other).GetHashCode()}")
+
+    // Keys of a hash table, which calls both methods
+    let table = Hashtable()
+    table.Add(ann, "class")
+    table.Add(one, "struct")
+    Print("${table.ContainsKey(same)} ${table.ContainsKey(other)} ${table.ContainsKey(Name("EVE"))} ${table.ContainsKey(Tag(2, "a"))}")
+
+    // Sorted lists: the positions of the smallest value and those after it
+    let runners = ArrayList()
+    runners.Add(Runner(3))
+    runners.Add(Runner(1))
+    runners.Add(Runner(2))
+    runners.Sort()
+    Print("${runners.IndexOf(Runner(1))} ${runners.IndexOf(Runner(2))} ${runners.IndexOf(Runner(3))} ${runners.IndexOf(Runner(4))}")
+    let versions = ArrayList()
+    versions.Add(Version(2, "b"))
+    versions.Add(Version(3, "c"))
+    versions.Add(Version(1, "a"))
+    versions.Sort()
+    Print("${versions.IndexOf(Version(1, ""))} ${versions.IndexOf(Version(2, ""))} ${versions.IndexOf(Version(3, ""))}")
+}

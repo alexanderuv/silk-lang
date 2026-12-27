@@ -360,7 +360,7 @@ internal sealed class MetadataMethod : MetadataFunction
             if (rows[i] is not { } row)
             {
                 parameters.Add(new ParameterSymbol(
-                    "", Annotate(type.Type, attributes: null), i, referenceKind: type.IsByReference ? ReferenceKind.Ref : ReferenceKind.None));
+                    "", TypeOf(type.Type, attributes: null), i, referenceKind: type.IsByReference ? ReferenceKind.Ref : ReferenceKind.None));
                 continue;
             }
 
@@ -383,7 +383,7 @@ internal sealed class MetadataMethod : MetadataFunction
             var takesVariable = referenceKind is ReferenceKind.Ref or ReferenceKind.Out;
             parameters.Add(new ParameterSymbol(
                 reader.GetString(row.Name),
-                varargType ?? Annotate(type.Type, attributes),
+                varargType ?? TypeOf(type.Type, attributes),
                 i,
                 hasDefault: varargType is null && !takesVariable && row.Attributes.HasFlag(ParameterAttributes.Optional),
                 isVararg: varargType is not null,
@@ -404,9 +404,27 @@ internal sealed class MetadataMethod : MetadataFunction
             signature.ReturnType.IsExternalInit,
             obstacle);
 
+        TypeSymbol TypeOf(TypeSymbol type, CustomAttributeHandleCollection? attributes)
+            => type == TypeSymbol.Any && TakesAnyOther(declaringType, name, definition, signature) ? new NullableTypeSymbol(type) : Annotate(type, attributes);
+
         TypeSymbol Annotate(TypeSymbol type, CustomAttributeHandleCollection? attributes)
             => NullableAnnotations.AnnotateElements(reader, type, attributes, () => NullableAnnotations.FindContext(reader, definition));
     }
+
+    /// <summary>
+    /// Gets whether the only parameter of a method is an <c>Any?</c>, whatever its annotations say: that of
+    /// <c>Equals(other: Any?): Bool</c>, which every type has from <c>Any</c> (section 3.1), and that of <c>System.IComparable</c>,
+    /// which programs can implement although the annotations of other parameters are not read yet.
+    /// </summary>
+    private static bool TakesAnyOther(MetadataTypeSymbol declaringType, string name, MethodDefinition definition, MethodSignature<SignatureType> signature)
+        => signature is { ParameterTypes: [{ IsByReference: false }], GenericParameterCount: 0 }
+            && !definition.Attributes.HasFlag(MethodAttributes.Static)
+            && (name, signature.ReturnType.Type) switch
+            {
+                ("Equals", var type) => type == TypeSymbol.Bool,
+                ("CompareTo", _) => declaringType is { Namespace: "System", MetadataName: "IComparable", DeclaringType: null },
+                _ => false,
+            };
 
     /// <inheritdoc/>
     public override ImmutableArray<string> IdentifyParameters(ImmutableArray<string> typeArguments)
