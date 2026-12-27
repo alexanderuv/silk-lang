@@ -1738,7 +1738,7 @@ internal sealed partial class Binder
                     hider.Name);
             }
             else if (!resolution.FollowsFromErrors)
-                ReportOverloadResolutionFailure(name, candidates, resolution.Best, boundArguments);
+                ReportOverloadResolutionFailure(name, candidates, resolution);
 
             return null;
         }

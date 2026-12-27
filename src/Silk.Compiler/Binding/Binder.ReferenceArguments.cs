@@ -1,3 +1,4 @@
+using System.Collections.Immutable;
 using Silk.Compiler.Diagnostics;
 using Silk.Compiler.Lexer;
 using Silk.Compiler.References;
@@ -115,8 +116,11 @@ internal sealed partial class Binder
         if (!IsExactType(variable.Type, parameter.Type))
         {
             var typeNames = new TypeNames([variable.Type, .. TypesIn(namedBy)]);
+            ImmutableArray<DiagnosticNote> notes = WithoutNulls(variable.Type) != WithoutNulls(parameter.Type) ? []
+                : parameter.IsUnannotated ? [NoteOnUnannotated(operand, function.DisplayName)]
+                : NotesOnUnannotated(variable);
             _diagnostics.Report(DiagnosticDescriptors.Binder.ReferenceTypeMismatch, operand.Span,
-                parameter.IsUnannotated && variable.Type == parameter.Type.NonNullable ? [NoteOnUnannotated(operand, function.DisplayName)] : [],
+                notes,
                 name, NameOf(namedBy, typeNames), typeNames.Of(parameter.Type), typeNames.Of(variable.Type));
             return error;
         }
