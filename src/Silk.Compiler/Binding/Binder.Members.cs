@@ -337,7 +337,7 @@ internal sealed partial class Binder
             ? BindMethodCall(syntax, callee, type, used, context) : new BoundErrorExpression(syntax);
         if (call.Type == TypeSymbol.Error)
         {
-            if (receiver.Type is NullableTypeSymbol && callee.Name == "Equals" && syntax.Arguments is [{ Expression: var other }] && IsNullLiteral(other))
+            if (receiver.Type is NullableTypeSymbol && receiver.Type != TypeSymbol.Null && callee.Name == "Equals" && syntax.Arguments is [{ Expression: var other }] && IsNullLiteral(other))
             {
                 RecordMistakenTest(count, syntax, callee.Target, receiver, isTestForNull: true, context);
                 _mistakenNullTests.Add(syntax);

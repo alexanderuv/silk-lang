@@ -550,13 +550,7 @@ internal sealed partial class Binder
     /// Gets the names of those of <paramref name="arguments"/> that may be null.
     /// </summary>
     private IEnumerable<string> NamesPassedIn(SeparatedList<Argument> arguments, BindingContext context)
-        => NamesOf(arguments.Select(static argument => argument.Expression), context);
-
-    /// <summary>
-    /// Gets the names of those of <paramref name="values"/> that may be null.
-    /// </summary>
-    private IEnumerable<string> NamesOf(IEnumerable<Expression> values, BindingContext context)
-        => values.Select(value => WithoutParentheses(value) switch
+        => arguments.Select(argument => WithoutParentheses(argument.Expression) switch
         {
             IdentifierExpression name when LookUpValue(name, context) is not (VariableSymbol { Type: not NullableTypeSymbol } or ParameterSymbol { Type: not NullableTypeSymbol }) => name.Name,
             MemberAccessExpression member => member.Name,

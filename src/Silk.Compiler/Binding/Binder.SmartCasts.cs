@@ -41,7 +41,7 @@ internal sealed partial class Binder
         DiagnosticDescriptors.Binder.StaticMemberOfHidingValue,
     ];
 
-    // The operand of the closest '!' that is being bound, unless that '!' is negated itself.
+    // The operand of the closest '!' that is being bound, if an odd number of '!' in a row negates it.
     private Expression? _negated;
 
     // The '||' whose right operand runs where another one, which is its left operand or a part of that, is false.
@@ -276,10 +276,14 @@ internal sealed partial class Binder
     private void RecordRejectedCondition(Expression syntax, BoundExpression value, BindingContext context, bool isTestForNull = false)
     {
         syntax = WithoutParentheses(syntax);
-        if (value.Type == TypeSymbol.Error && NamesInMistakenTests(syntax, context) is { Count: > 0 } names)
+        if (value.Type == TypeSymbol.Error && FindMistakenlyTested(syntax, context) is { Count: > 0 } values)
         {
-            _conditionOutcomes[syntax] = new(After(syntax, true, context).SmartCasts.WithUnknown(names), After(syntax, false, context).SmartCasts.WithUnknown(names));
+            _conditionOutcomes[syntax] = new(WithUnknownTypes(outcome: true), WithUnknownTypes(outcome: false));
             return;
+
+            SmartCasts WithUnknownTypes(bool outcome)
+                => values.Aggregate(new PathEnd(After(syntax, outcome, context).SmartCasts, PathEndKind.Continues),
+                    (end, tested) => WithUnknownType(syntax, tested.Syntax, tested.Value, end, context)).SmartCasts;
         }
 
         var ends = EndsOf(syntax, context);
@@ -295,25 +299,23 @@ internal sealed partial class Binder
     }
 
     /// <summary>
-    /// Gets the names of the values that are passed to one of the <see cref="_mistakenNullTests"/>, or that it is called on, if that is
+    /// Finds the values that may be null and are passed to one of the <see cref="_mistakenNullTests"/>, or that it is called on, if that is
     /// <paramref name="condition"/>, bound in <paramref name="context"/>, or an operand of a <c>??</c> or an equality in it. What the test
     /// is meant to prove is not known, unless it is recorded.
     /// </summary>
-    private List<string> NamesInMistakenTests(Expression condition, BindingContext context)
+    private List<(Expression Syntax, BoundExpression Value)> FindMistakenlyTested(Expression condition, BindingContext context)
     {
-        List<string> names = [];
+        List<(Expression, BoundExpression)> values = [];
         Stack<Expression> rest = new([condition]);
         while (rest.TryPop(out var part))
         {
             switch (WithoutParentheses(part))
             {
                 case CallExpression call when _mistakenNullTests.Contains(call) && !(call == condition && _conditionOutcomes.ContainsKey(call)):
-                    var values = call.Arguments.Select(static argument => argument.Expression);
+                    foreach (var argument in call.Arguments)
+                        Add(argument.Expression);
                     if (call.Callee is MemberAccessExpression { Target: var target })
-                        values = values.Append(target);
-
-                    // No test proves anything for a safe call.
-                    names.AddRange(NamesOf(values.Where(static value => PartsOfSafeCall(WithoutParentheses(value)) is null), context));
+                        Add(target);
                     break;
                 case BinaryExpression { Operator.Kind: var kind } binary when kind == BinaryOperatorKind.NullCoalescing || IsEquality(kind):
                     rest.Push(binary.Left);
@@ -322,7 +324,21 @@ internal sealed partial class Binder
             }
         }
 
-        return names;
+        return values;
+
+        // The arguments of a call of something that does not exist are not bound, and nothing is reported about them.
+        void Add(Expression syntax)
+        {
+            if (WithoutParentheses(syntax) is not (IdentifierExpression or MemberAccessExpression))
+                return;
+
+            var diagnostics = _diagnostics;
+            (_diagnostics, _trialDepth) = (new DiagnosticBag(), _trialDepth + 1);
+            var value = BindExpression(syntax, context);
+            (_diagnostics, _trialDepth) = (diagnostics, _trialDepth - 1);
+            if (value.Type is NullableTypeSymbol)
+                values.Add((syntax, value));
+        }
     }
 
     /// <summary>

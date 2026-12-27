@@ -357,6 +357,11 @@ public sealed class BinderBrokenNullTestTests
         AssertMarkedErrors("if S(x) { x.^Length }", $"SILK2007 @6: Argument for parameter 's' of 'S': cannot convert type 'String?' to 'String'{MayBeNull(6, "String?")}");
         AssertMarkedErrors("x.Reset(); x.^Length", Missing(3, "Reset", "String"));
         AssertMarkedErrors("if x.IsNull() { z.^Length }", Missing(6, "IsNull", "String"));
+        AssertMarkedErrors("if p.Id.IsNull() { return 1 }; if q != null { q.Id.^Length }", Missing(9, "IsNull", "String"));
+        AssertMarkedErrors("if x != null && x.IsBlank() { return 1 }; x.^Length", Missing(19, "IsBlank", "String"));
+        AssertMarkedErrors("if x != null { if x.IsBlank() { let i: Int = x } }", Missing(21, "IsBlank", "String"),
+            "SILK2009 @46: Cannot convert type 'String' to 'Int'");
+        AssertMarkedErrors("if null.Equals(null) { }", "SILK2355 @4: 'null' has no type here; use it where a nullable type is expected");
         AssertMarkedErrors("var v = x; if v.IsNull() { return 1 }; v.^Length", Missing(17, "IsNull", "String"));
         AssertMarkedErrors("if q?.Id.IsNull() { return 1 }; q?.Id.^Length", Missing(10, "IsNull", "String"));
     }
