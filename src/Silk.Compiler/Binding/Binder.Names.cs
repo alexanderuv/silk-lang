@@ -322,6 +322,20 @@ internal sealed partial class Binder
     }
 
     /// <summary>
+    /// Gets whether a use of <paramref name="name"/>, a <see cref="HasMemberOfObject">member of an object</see> of
+    /// <paramref name="type"/>, means its methods, and not a property or field that hides them.
+    /// </summary>
+    private bool HasMethodOfObject(NamedType type, string name, Scope scope)
+    {
+        var site = UseSite.Of(type, isStatic: false, scope);
+        var owner = FindOwner(type, name, site);
+        var hasValue = owner.Type is DeclaredTypeSymbol declared
+            ? declared.FindProperty(name) is not null
+            : FindMember(owner, name, site) is { Member.Kind: MetadataMemberKind.PropertyOrField };
+        return !hasValue && MethodsOf(type, name, isStatic: false, scope).Exists(static level => level.Any(static method => !IsStatic(method)));
+    }
+
+    /// <summary>
     /// Gets <paramref name="type"/> as a named type. A .NET type that represents a primitive one
     /// is that one, and <c>System.Void</c> is <c>Unit</c>.
     /// </summary>

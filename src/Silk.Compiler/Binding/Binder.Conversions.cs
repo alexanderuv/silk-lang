@@ -60,8 +60,8 @@ internal sealed partial class Binder
                 => literal.AdaptTo(target) is var adapted && targetType == target ? adapted : new BoundConversionExpression(adapted, targetType);
         }
 
-        if (IsImplicitConversion(type, targetType))
-            return new BoundConversionExpression(expression, targetType);
+        if (AsConvertible(expression, targetType) is var converting && IsImplicitConversion(converting.Type, targetType))
+            return converting.Type == targetType ? converting : new BoundConversionExpression(converting, targetType);
 
         // The conversion of a value that may be null is one that skips null, but it cannot give a type without '?'.
         if (type.NonNullable.IsNumeric && target.IsNumeric && (type.IsNumeric || targetType is NullableTypeSymbol))
@@ -183,7 +183,7 @@ internal sealed partial class Binder
                 break;
         }
 
-        return type.HasValue && IsImplicitConversion(type, targetType);
+        return type.HasValue && IsImplicitConversion(AsConvertible(expression, targetType).Type, targetType);
     }
 
     /// <summary>

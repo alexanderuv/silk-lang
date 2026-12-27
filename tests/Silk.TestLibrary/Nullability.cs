@@ -270,6 +270,9 @@ public class Legacy
     /// <summary>Returns a text.</summary>
     public static string Something() => "something";
 
+    /// <summary>Returns its argument.</summary>
+    public static object Same(object value) => value;
+
     /// <summary>Takes a text, or null.</summary>
     public static bool IsNull(string text) => text is null;
 

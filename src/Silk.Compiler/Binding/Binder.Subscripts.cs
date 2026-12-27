@@ -90,12 +90,16 @@ internal sealed partial class Binder
             return null;
 
         var (type, site, candidates) = IndexersOf(receiver);
-        if (candidates.Levels.IsEmpty && AsDeclared(receiver) is { } declaredValue && IndexersOf(declaredValue) is { Candidates: { Levels.IsEmpty: false } ofDeclared })
-            (receiver, candidates) = (declaredValue, ofDeclared);
-        if (!candidates.Levels.IsEmpty)
+
+        // A smart-cast value has the indexers of all of its types (rule 7.12.2).
+        var usable = AsEachType(receiver)
+            .Select(value => (Receiver: value, Candidates: WithOneForSeveralInterfaces(value == receiver ? candidates : IndexersOf(value).Candidates)))
+            .Where(static indexers => !indexers.Candidates.Levels.IsEmpty)
+            .ToList();
+        if (usable is [var first, .. var others])
         {
-            return BindArguments(list, WithOneForSeveralInterfaces(candidates), context) is { Function: MetadataIndexer indexer, Arguments: var arguments }
-                ? new IndexerTarget(indexer, receiver, [.. arguments])
+            return BindArguments(list, first.Candidates with { OnOtherTypes = others }, context) is { Function: MetadataIndexer indexer, Arguments: var arguments } chosen
+                ? new IndexerTarget(indexer, chosen.Receiver ?? first.Receiver, [.. arguments])
                 : null;
         }
 

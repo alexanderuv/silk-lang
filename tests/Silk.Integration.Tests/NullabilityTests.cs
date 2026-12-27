@@ -808,6 +808,32 @@ public sealed class NullabilityTests
     }
 
     /// <summary>
+    /// Tests and assertions prove types for such a value as for any other one that may be null (rule 7.12.2).
+    /// </summary>
+    [Fact]
+    public Task ValueOfAMemberWithoutAnnotations_HasEveryTypeThatIsProvedForIt() => AssertRunsAsync("""
+        interface Named { func Tag(): Int }
+        open class Shape { let Side: Int = 2 }
+        class Square : Shape(), Named { override func Tag(): Int = 1 }
+        func Which(a: Any): String = "any"
+        func Which(a: Named): String = "named"
+        func Which(a: Shape): String = "shape"
+        func Main() {
+            let a = Legacy.Same(Square())
+            if a is Shape && a is Named {
+                let b = 1 < 2 ? a : null
+                Print("${a.Side} ${a.Tag()} ${Which(a)} ${b?.Tag()}")
+            }
+            if a is Named? && a is Shape? { Print("${a?.Tag()} ${a?.Side} ${(a ?? Shape()).Side}") }
+            a as Named
+            a as Shape
+            Print("${a.Side} ${a.Tag()}")
+            when Legacy.Same(null) { is Shape -> Print("shape"); null -> Print("null"); else -> Print("else") }
+            Print("${Legacy.Same(null) is Shape?} ${Legacy.Same(null) is Any}")
+        }
+        """, "2 1 named 1\n1 2 2\n2 1\nnull\ntrue false\n", WithLibrary);
+
+    /// <summary>
     /// C# shows no <c>?</c> for such a member, so an error about its value names it, also after one <c>let</c>. One that says
     /// that it may be null has only the usual note (rule 7.16).
     /// </summary>
@@ -833,6 +859,14 @@ public sealed class NullabilityTests
     [InlineData("Person.CountAll(Legacy.Items())", "Legacy.Items", "3:17")]
     [InlineData("Person().Names = Legacy.Items()", "Legacy.Items", "3:18")]
     [InlineData("var text = \"a\"; ByReference.Forget(&text)", "ByReference.Forget", "3:37")]
+    [InlineData("let text = Legacy.Something(); if text is IComparable? { text.Trim() }", "Legacy.Something", "3:12")]
+    [InlineData("let text = Legacy.Something(); if text is IComparable || text == null { text.Trim() }", "Legacy.Something", "3:12")]
+    [InlineData("let text = Legacy.Same(\"a\"); text as String?; let same = text; same.Trim()", "Legacy.Same", "3:12")]
+    [InlineData("let text = Legacy.Same(\"a\"); text as String?; text as IComparable?; \"a\".Replace(text, text)", "Legacy.Same", "3:12")]
+    [InlineData("let text = Legacy.Same(\"a\"); if text is IComparable? && text is ICloneable? { let same: IComparable = text }", "Legacy.Same", "3:12")]
+    [InlineData("let number = Legacy.Same(1); if number is Int? { -number }", "Legacy.Same", "3:14")]
+    [InlineData("let number = Legacy.Same(1); if number is Int? { Math.Max(number, 1) }", "Legacy.Same", "3:14")]
+    [InlineData("let text = Legacy.Something(); if text != null { text.Foo() }", null, null)]
     [InlineData("let text = Legacy.Marked(); text.Trim()", null, null)]
     [InlineData("var text = Legacy.Something(); text.Trim()", null, null)]
     [InlineData("let text: String? = Legacy.Something(); text.Trim()", null, null)]

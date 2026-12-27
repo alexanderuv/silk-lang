@@ -12,11 +12,11 @@ internal sealed class SmartCasts
     /// <summary>
     /// Where nothing has been tested.
     /// </summary>
-    public static readonly SmartCasts None = new(ImmutableDictionary<StableValue, ImmutableArray<TypeSymbol>>.Empty, []);
+    public static readonly SmartCasts None = new(ImmutableDictionary<StableValue, ImmutableArray<ProvedType>>.Empty, []);
 
-    private readonly ImmutableDictionary<StableValue, ImmutableArray<TypeSymbol>> _types;
+    private readonly ImmutableDictionary<StableValue, ImmutableArray<ProvedType>> _types;
 
-    private SmartCasts(ImmutableDictionary<StableValue, ImmutableArray<TypeSymbol>> types, ImmutableHashSet<string> unknownNames)
+    private SmartCasts(ImmutableDictionary<StableValue, ImmutableArray<ProvedType>> types, ImmutableHashSet<string> unknownNames)
         => (_types, UnknownNames) = (types, unknownNames);
 
     /// <summary>
@@ -30,16 +30,16 @@ internal sealed class SmartCasts
     public ImmutableHashSet<string> UnknownNames { get; }
 
     /// <summary>
-    /// Gets the type that <paramref name="value"/> is declared with and those proved for it, in the order of the tests. It
-    /// has all of them (rule 7.12.2). There are none if nothing is proved.
+    /// Gets the type that <paramref name="value"/> is declared with and then those proved for it. It has all of them
+    /// (rule 7.12.2). There are none if nothing is proved.
     /// </summary>
-    public ImmutableArray<TypeSymbol> TypesOf(StableValue value) => _types.GetValueOrDefault(value, []);
+    public ImmutableArray<ProvedType> TypesOf(StableValue value) => _types.GetValueOrDefault(value, []);
 
     /// <summary>
     /// Returns these smart casts with <paramref name="types"/>, the declared type first, for <paramref name="value"/>. Nothing
     /// is proved for it if there are no others.
     /// </summary>
-    public SmartCasts With(StableValue value, ImmutableArray<TypeSymbol> types)
+    public SmartCasts With(StableValue value, ImmutableArray<ProvedType> types)
         => new(types.Length > 1 ? _types.SetItem(value, types) : _types.Remove(value), UnknownNames);
 
     /// <summary>
@@ -52,4 +52,26 @@ internal sealed class SmartCasts
     /// </summary>
     public SmartCasts WithUnknown(IEnumerable<string> names)
         => UnknownNames.Union(names) is var all && all == UnknownNames ? this : new(_types, all);
+}
+
+/// <summary>
+/// A type that a value has at one position in a function body.
+/// </summary>
+/// <param name="Type">The type.</param>
+/// <param name="Order">
+/// The place of the type among those of the value. Where several offer the same member, that of the highest one is used
+/// (rule 7.12.2): a later test counts more than an earlier one, any test more than the declared type, at <see cref="Declared"/>, and
+/// this more than an assertion such as <c>x as T</c>, of which the first counts most.
+/// </param>
+internal readonly record struct ProvedType(TypeSymbol Type, int Order)
+{
+    /// <summary>
+    /// The <see cref="Order"/> of the type that the value is declared with, unless a test names it.
+    /// </summary>
+    public const int Declared = 0;
+
+    /// <summary>
+    /// The <see cref="Order"/> of a type that was tested for on only one of the paths that lead to the position.
+    /// </summary>
+    public const int TestedOnOnePath = 1;
 }

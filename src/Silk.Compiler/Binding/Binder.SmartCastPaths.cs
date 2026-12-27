@@ -211,7 +211,7 @@ internal sealed partial class Binder
         // Without a jump or a proof on the right, nothing is shared that did not hold before.
         var mayProve = other.Kind != PathEndKind.Continues || other.SmartCasts != afterLeft.SmartCasts;
         if (mayProve && left is SettledValue { Expression: { Type: NullableTypeSymbol } value } && FindTested(syntax.Left, value, afterLeft) is { } tested)
-            present = present with { SmartCasts = tested.With(value.Type.NonNullable) };
+            present = present with { SmartCasts = Proved(tested, value.Type.NonNullable, isTested: false) };
         RecordEnd(syntax, mayProve ? Join(present, other) : other, context);
     }
 
@@ -279,8 +279,8 @@ internal sealed partial class Binder
     /// </summary>
     private static SmartCasts Uncertain(SmartCasts proved, SmartCasts shared)
         => proved.Values
-            .Where(value => proved.TypesOf(value).Except(shared.TypesOf(value)).Any())
-            .Aggregate(proved, static (casts, value) => casts.With(value, casts.TypesOf(value).Add(TypeSymbol.Error)));
+            .Where(value => proved.TypesOf(value).Any(known => !Contains(shared.TypesOf(value), known.Type)))
+            .Aggregate(proved, static (casts, value) => casts.With(value, casts.TypesOf(value).Add(new(TypeSymbol.Error, ProvedType.Declared))));
 
     /// <summary>
     /// Gets the names in <paramref name="error"/>, code that the parser skipped, if it may test one, as in

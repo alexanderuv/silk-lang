@@ -501,6 +501,35 @@ public sealed class CompilationTests
 
             """
         },
+        // A value has the members of every type that is proved for it, and of the declared one, and converts to them.
+        {
+            "smart-casts-several-types.silk",
+            """
+            3 4
+            3 4 1
+            true true true
+            10 1 11 q S2 tl Ntee 9 loud
+            10 tee 16 true true true
+            same
+            shape shape tl
+            1 9 S1
+            13
+            4 9
+            4 4 tile
+            13
+            null null null
+            1 9
+            true false
+            true false true 6
+            false true
+            false true false 6
+            true true 2
+            true false 2
+            1 tee
+            3 5 dog
+
+            """
+        },
         // A stored 'let' property is smart-cast like a variable, and so is 'self'.
         {
             "smart-casts-properties.silk",
@@ -2853,7 +2882,7 @@ public sealed class CompilationTests
                 $"{Binder.CannotCallMutatingMethod.Id} 28:34: Cannot call 'mutating' method 'Counter.Up' because 'counter' is declared with 'let'; copy it into a 'var' first",
                 $"{Binder.CannotChangeMember.Id} 28:48: Cannot change 'N' because 'counter' is declared with 'let'; copy it into a 'var' first",
                 $"{Binder.UnknownMember.Id} 31:45: The type 'Any' has no member named 'Id'",
-                $"{Binder.UnknownMember.Id} 32:58: The type 'Shape' has no member named 'Tag'",
+                $"{Binder.UnknownMember.Id} 32:75: The type 'Named' has no member named 'Area'",
                 $"{Binder.TypeMismatch.Id} 35:33: Cannot convert type 'String' to 'Int'",
                 $"{Binder.UnknownMember.Id} 36:25: The type 'Dog' has no member named 'Bark'",
             ]

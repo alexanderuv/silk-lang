@@ -56,7 +56,7 @@ internal sealed partial class Binder
     /// array may be null too, no operator helps, so only a .NET member that says nothing about that is named.
     /// </summary>
     private ImmutableArray<DiagnosticNote> NotesOnNull(BoundExpression value, string type, TypeSymbol target)
-        => value.Type is NullableTypeSymbol { UnderlyingType: var underlying } && IsImplicitConversion(underlying, target) ? NotesOnNull((value, type))
+        => AsEachType(value).Any(typed => typed.Type is NullableTypeSymbol { UnderlyingType: var underlying } && IsImplicitConversion(underlying, target)) ? NotesOnNull((value, type))
             : IsImplicitConversion(WithoutNulls(value.Type), target) ? NotesOnUnannotated(value)
             : [];
 
@@ -82,10 +82,13 @@ internal sealed partial class Binder
 
     /// <summary>
     /// Gets a note that names the .NET member that <paramref name="value"/> comes from, directly or through a <c>let</c>, if it may
-    /// be null only because the member says nothing about that (rule 7.16).
+    /// be null only because the member says nothing about that (rule 7.16). A test for a nullable type leaves that as it is.
     /// </summary>
     private static ImmutableArray<DiagnosticNote> NotesOnUnannotated(BoundExpression value)
     {
+        if (value.Type is NullableTypeSymbol)
+            value = WithoutSmartCast(value);
+
         var member = value switch
         {
             BoundFieldExpression { Field: MetadataField { IsUnannotated: true } field } => $"{field.DeclaringType.SilkName}.{field.Name}",
@@ -138,7 +141,8 @@ internal sealed partial class Binder
 
         CheckNullOperator(operand.Type, "!!", SpanOf(syntax.OperatorTokens));
         RecordAssertion(syntax, syntax.Operand, operand, operand.Type.NonNullable, context);
-        return operand is BoundCastExpression { Kind: CastKind.Known, Type: not NullableTypeSymbol, Operand: var read } ? new BoundCastExpression(syntax, read, operand.Type)
+        return operand is BoundCastExpression { Kind: CastKind.Known, Type: not NullableTypeSymbol, Operand: var read, OtherTypes: var others }
+                ? new BoundCastExpression(syntax, read, operand.Type) { OtherTypes = others }
             : IsCertainlyNotNull(operand) ? operand
             : new BoundNotNullExpression(syntax, AsNullable(operand));
     }
