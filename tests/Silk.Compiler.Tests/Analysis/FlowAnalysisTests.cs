@@ -1114,14 +1114,43 @@ public sealed class FlowAnalysisTests
     [InlineData("let j = b?.I(Try(&n) ? 1 : 2) ?? return 0; Print(n)")]
     [InlineData("let j = b?.I(Try(&n) ? 1 : 2)!!; Print(n)")]
     [InlineData("let j = b?.F(Try(&n) ? 1 : 2)!!; Print(n)")]
+    [InlineData("let j = b?.F(Try(&n) ? 1 : 2) as Box; Print(n)")]
+    [InlineData("let j = (b?.F(Try(&n) ? 1 : 2) as? Box) ?? return 0; Print(n)")]
+    [InlineData("let j = (b?.F(1) ?? there.F(Try(&n) ? 1 : 2))?.F(1); if j == null { Print(^n) }")]
+    [InlineData("let j = b?.F(Try(&n) ? 1 : 2) as Box?; Print(^n)")]
     [InlineData("if b?.F(Try(&n) ? 1 : 2) == null { return ^n }")]
     [InlineData("if b?.F(Try(&n) ? 1 : 2) == null { ~n = 1 }")]
     [InlineData("if b?.Q(Try(&n) ? 1 : 2) ?? true { return ^n }")]
     [InlineData("if b?.Q(Try(&n) ? 1 : 2) != true { return ^n }")]
     [InlineData("if b?.I(Try(&n) ? 1 : 2) == i { return ^n }")]
     [InlineData("if b?.W(Try(&n) ? 1 : 2) != \"a\" { return ^n }")]
+    [InlineData("if b?.O(Try(&n) ? 1 : 2) == 5 { return n }")]
+    [InlineData("if \"a\" != b?.O(Try(&n) ? 1 : 2) { return ^n }")]
+    [InlineData("if b?.O(Try(&n) ? 1 : 2) == (5 as Int) { return n }")]
+    [InlineData("if b?.O(Try(&n) ? 1 : 2) == ((c as Any) as Bool) { return n }")]
+    [InlineData("if b?.O(Try(&n) ? 1 : 2) == (c as Any) { return ^n }")]
+    [InlineData("if (5 as Int?) == b?.O(Try(&n) ? 1 : 2) { return ^n }")]
+    [InlineData("while b?.O(Try(&n) ? 1 : 2) != (Try(&v) ? 1 : 2) { Print(v); return ^n }; Print(n + v)")]
+    [InlineData("when b?.O(Try(&n) ? 1 : 2) { 5, \"a\" -> { return n }; else -> { Print(^n) } }")]
     [InlineData("let r = b?.F(Try(&n) ? 1 : 2); if r != null { return ^n }")]
     public void SafeCall_AssignsWhereItsValueIsNotNull(string statement) => AssertMarkedErrors(statement);
+
+    /// <summary>
+    /// A safe call on a receiver that is never null always runs, whether by its type or by a smart cast.
+    /// </summary>
+    [Theory]
+    [InlineData("there?.F(Try(&n) ? 1 : 2); Print(n)")]
+    [InlineData("there?.X = Try(&n) ? 1 : 2; Print(n)")]
+    [InlineData("there?.F(Try(&n) ? 1 : 2)?.F(n); ~n = 1")]
+    [InlineData("\"abc\"?[Try(&n) ? 1 : 2]; Print(n)")]
+    [InlineData("if b == null { return 0 }; b?.F(Try(&n) ? 1 : 2); Print(n)")]
+    [InlineData("while c { there?.F(Try(&v) ? 1 : 2); Print(v) }; Print(^v)")]
+    [InlineData("there?.F(1)?.F(Try(&n) ? 1 : 2); Print(^n)")]
+    [InlineData("there?.F(^missing + (Try(&n) ? 1 : 2)); Print(n)")]
+    [InlineData("there?.X = ^missing + (Try(&n) ? 1 : 2); Print(n)")]
+    [InlineData("if b == null { return 0 }; b?.F(^missing + (Try(&n) ? 1 : 2)); Print(n)")]
+    [InlineData("if c { n = 1 } else { there?.F(return 2) }; Print(n)")]
+    public void SafeCallOnAReceiverThatIsNeverNull_Assigns(string statement) => AssertMarkedErrors(statement, mayWarn: true);
 
     /// <summary>
     /// The branches still run with what a condition assigns when it has an error.
@@ -1155,6 +1184,11 @@ public sealed class FlowAnalysisTests
     [InlineData("let j = b?.F(^missing + (Try(&n) ? 1 : 2))!!; Print(n)")]
     [InlineData("let j = b?.F(^missing + (Try(&n) ? 1 : 2)) ?? return 0; Print(n)")]
     [InlineData("let j = b?.F(^missing + (Try(&n) ? 1 : 2))?.X; Print(^n)")]
+    [InlineData("let j = b?.F(^missing + (Try(&n) ? 1 : 2)) as Box; Print(n)")]
+    [InlineData("let j = (b?.F(^missing + (Try(&n) ? 1 : 2)) as? Box) ?? return 0; Print(n)")]
+    [InlineData("let j = b?.F(^missing + (Try(&n) ? 1 : 2)) as Box?; Print(^n)")]
+    [InlineData("if (b?.F(^missing + (Try(&n) ? 1 : 2)) ?? null) != null { return n }")]
+    [InlineData("if b?.I(^missing + (Try(&n) ? 1 : 2)) > n { return n }")]
     [InlineData("if c || Int.TryParse(^missing, &n) { return ^n }")]
     [InlineData("if b?.F(^missing + (Try(&n) ? 1 : 2)) == null { return ^n }")]
     public void ConditionWithAnError_StillAssignsForItsBranches(string statement) => AssertMarkedErrors(statement);
@@ -1185,7 +1219,7 @@ public sealed class FlowAnalysisTests
     /// too early, or the unknown name <c>missing</c>, and <c>~</c> before a <c>let</c> that is assigned again. <c>Try(&amp;n)</c>
     /// stands for a call that assigns <c>n</c>.
     /// </summary>
-    private static void AssertMarkedErrors(string statement)
+    private static void AssertMarkedErrors(string statement, bool mayWarn = false)
     {
         List<string> errors = [];
         var body = statement.Replace("Try(&", "Int.TryParse(\"1\", &", StringComparison.Ordinal);
@@ -1200,10 +1234,11 @@ public sealed class FlowAnalysisTests
                     : $"SILK2031 5:{mark + 1}: Cannot assign to '{body[mark]}' because it is declared with 'let' and may already have been assigned");
         }
 
-        AssertErrors($$"""
-            class Box(var X: Int) { func F(n: Int): Box? = null; func Q(n: Int): Bool = true; func I(n: Int): Int = n; func W(n: Int): String = "a" }
+        Action<string, string[]> assert = mayWarn ? AssertErrorsBesideWarnings : AssertErrors;
+        assert($$"""
+            class Box(var X: Int) { func F(n: Int): Box? = null; func Q(n: Int): Bool = true; func I(n: Int): Int = n; func W(n: Int): String = "a"; func O(n: Int): Any = n }
             func Same(b: Bool): Bool = b
-            func F(c: Bool, d: Bool, b: Box?, s: String?, i: Int?): Int {
+            func F(c: Bool, d: Bool, b: Box?, s: String?, i: Int?, there: Box): Int {
             var v: Int; let n: Int
             {{body}}
             return 0 }

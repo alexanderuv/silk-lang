@@ -39,7 +39,10 @@ internal sealed partial class Binder
         var hasValue = CheckHasOwnType(value);
         var type = BindTestedType(typeSyntax, isNegated ? "!is" : "is", context.Scope);
         if (!hasValue || value.Type == TypeSymbol.Error)
+        {
+            RecordTypeTest(syntax, value, isNegated, typeSyntax, TypeSymbol.Error, context);
             return new BoundErrorExpression(syntax);
+        }
 
         var canSucceed = type != TypeSymbol.Error && CheckMayBe(value, type, operatorSpan);
         RecordTypeTest(syntax, value, isNegated, typeSyntax, canSucceed ? type : TypeSymbol.Error, context);

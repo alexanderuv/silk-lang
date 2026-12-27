@@ -185,6 +185,17 @@ public sealed class TestMethodTests
         if !String.IsNullOrEmpty(s) { Print(Check.Pick(s)) }
         """, "object a\ntext a\n");
 
+    /// <summary>
+    /// What a call proves for any result holds where a safe call of it has run.
+    /// </summary>
+    [Fact]
+    public Task SafeCall_ProvesWhatHoldsForAnyResult() => AssertBodyRunsAsync("""
+        let text: SureText? = SureText()
+        let v: String?
+        text?.TryGet(&v) ?? return
+        Print(v.Length)
+        """, "4\n");
+
     private static string MayBeNull(string member, int column, string type = "String?")
         => $"SILK2351 2:{column}: Cannot use '{member}' on a value of type '{type}' because it may be null; use '?.', '!!' or check for null first";
 
@@ -201,6 +212,7 @@ public sealed class TestMethodTests
     [InlineData("if Check.IsPresent(s) == true { s.Length }", 35)]
     [InlineData("if Check.IsPresent(s as Any?) { s.Length }", 35)]
     [InlineData("if (check?.Accepts(s) ?? true) { s.Length }", 36)]
+    [InlineData("if check?.Accepts(s) ?? false { s.Length }", 35)]
     [InlineData("check?.Annotate(); Check.Same(s).Length", 34)]
     [InlineData("if Check.Count(s) > 0 { s.Length }", 27)]
     [InlineData("if Own().Accepts(s) { s.Length }", 25)]

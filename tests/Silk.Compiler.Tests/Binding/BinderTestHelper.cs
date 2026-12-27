@@ -89,6 +89,20 @@ internal static class BinderTestHelper
     {
         var (_, diagnostics, text) = Analyze(source);
         Assert.All(diagnostics, static diagnostic => Assert.Equal(DiagnosticSeverity.Error, diagnostic.Severity));
+        AssertEqual(expected, diagnostics, text);
+    }
+
+    /// <summary>
+    /// Asserts what <see cref="AssertErrors"/> does for a source that may have warnings too.
+    /// </summary>
+    public static void AssertErrorsBesideWarnings(string source, params string[] expected)
+    {
+        var (_, diagnostics, text) = Analyze(source);
+        AssertEqual(expected, diagnostics.Where(static diagnostic => diagnostic.Severity == DiagnosticSeverity.Error), text);
+    }
+
+    private static void AssertEqual(string[] expected, IEnumerable<Diagnostic> diagnostics, SourceText text)
+    {
         Assert.Equal(expected.Order(StringComparer.Ordinal), diagnostics
             .Select(diagnostic => string.Join('\n',
             [

@@ -23,6 +23,7 @@ internal sealed partial class Binder
     private BoundExpression BindCondition(Expression syntax, BindingContext context)
     {
         var condition = BindExpression(syntax, context);
+        RecordRejectedCondition(syntax, condition, context);
         return BindConversion(condition, TypeSymbol.Bool, () =>
         {
             var (needed, actual) = TypeNames.Of(TypeSymbol.Bool, condition.Type);
@@ -50,8 +51,8 @@ internal sealed partial class Binder
             IfExpression elseIf => BindElseIf(elseIf, elseContext, use),
             var branch => BindBranch(branch, elseContext, use),
         };
-        RecordConditional(syntax, context, EndOf(syntax.Condition, context).Kind, EndOfBranch(syntax.ThenBranch, then, thenContext),
-            syntax.ElseBranch is { } end ? EndOfBranch(end, @else!, elseContext) : EndOfMissing(elseContext, isNeeded: use.IsValueUsed && then.Type.HasValue));
+        RecordConditional(syntax, context, EndOf(syntax.Condition, context).Kind, EndsOfBranch(syntax.ThenBranch, then, thenContext),
+            syntax.ElseBranch is { } end ? EndsOfBranch(end, @else!, elseContext) : EndsOfMissing(elseContext, isNeeded: use.IsValueUsed && then.Type.HasValue));
 
         if (!use.IsValueUsed)
             return new FlexibleIf(syntax, condition, then, @else, TypeSymbol.Unit);
@@ -96,7 +97,7 @@ internal sealed partial class Binder
         var whenTrue = BindBranch(syntax.WhenTrue, trueContext, valueUse);
         var whenFalse = BindBranch(syntax.WhenFalse, falseContext, valueUse);
         RecordConditional(syntax, context, EndOf(syntax.Condition, context).Kind,
-            EndOfBranch(syntax.WhenTrue, whenTrue, trueContext), EndOfBranch(syntax.WhenFalse, whenFalse, falseContext));
+            EndsOfBranch(syntax.WhenTrue, whenTrue, trueContext), EndsOfBranch(syntax.WhenFalse, whenFalse, falseContext));
         var type = UnifyBranches(syntax.QuestionToken.Span, "? :", [whenTrue, whenFalse], use);
         return new FlexibleIf(syntax, condition, whenTrue, whenFalse, type);
     }
@@ -138,8 +139,8 @@ internal sealed partial class Binder
             ErrorExpression error => new SettledValue(new BoundErrorExpression(error, BoundErrorKind.AbandonedStatement)),
             _ => BindFlexible(valueSyntax, scope, use),
         };
-        var valueEnd = valueSyntax is null ? new(scope.SmartCasts, end) : EndOf(valueSyntax, scope);
-        RecordEnd(block, valueEnd with { Kind = Last(end, valueEnd.Kind) }, context);
+        var ends = valueSyntax is null ? ValueEnds.Same(new(scope.SmartCasts, end)) : EndsOf(valueSyntax, scope).After(end);
+        RecordEnds(block, ends, context);
         return new FlexibleBlock(block, statements, value);
     }
 

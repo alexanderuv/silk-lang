@@ -18,8 +18,8 @@ internal sealed partial class Binder
     /// there is none. The member after a <c>?.</c> is <paramref name="memberName"/>, a method if it <paramref name="isCall"/>.
     /// </summary>
     /// <returns>
-    /// The value, or <see langword="null"/> after an error. If its type is not nullable, the member is used as after a <c>.</c>,
-    /// because the value is <see cref="IsCertainlyNotNull">certainly there</see>.
+    /// The value, or <see langword="null"/> after an error. If it is <see cref="IsCertainlyNotNull">certainly there</see>, the member
+    /// is used as after a <c>.</c>.
     /// </returns>
     private ValueMeaning? ResolveSafeTarget(Expression target, Token @operator, BindingContext context, string? memberName = null, bool isCall = false)
     {
@@ -28,6 +28,7 @@ internal sealed partial class Binder
         if (value.Type == TypeSymbol.Error)
         {
             ReportNameBeforeSafeCall(target, @operator, count);
+            RecordReceiver(target, PathEndKind.Unknown, context);
             return null;
         }
 
@@ -35,9 +36,11 @@ internal sealed partial class Binder
             return null;
 
         CheckNullOperator(value.Type, SafeOperatorText(@operator), @operator.Span);
+        if (value.Type is not NullableTypeSymbol)
+            RecordReceiver(target, PathEndKind.Leaves, context);
         if (memberName is not null)
             value = WithMember(value, memberName, context.Scope, isCall);
-        return new ValueMeaning(IsCertainlyNotNull(value) ? value : AsNullable(value));
+        return new ValueMeaning(value);
     }
 
     /// <summary>
@@ -125,10 +128,10 @@ internal sealed partial class Binder
 
     /// <summary>
     /// Gets what the member of a safe call is used on: the local for the value of <paramref name="receiver"/>, which
-    /// <paramref name="target"/> is bound to, or the receiver itself if its type is not nullable (see <see cref="ResolveSafeTarget"/>).
+    /// <paramref name="target"/> is bound to, or the receiver itself if it is certainly there (see <see cref="ResolveSafeTarget"/>).
     /// </summary>
     private static BoundExpression PresentOf(BoundExpression receiver, Expression target)
-        => receiver.Type is NullableTypeSymbol ? WithTypesOf(receiver, PresentValueOf(receiver, target)) : receiver;
+        => IsCertainlyNotNull(receiver) ? receiver : WithTypesOf(receiver, PresentValueOf(receiver, target));
 
     /// <summary>
     /// Finds the local that <paramref name="present"/>, a result of <see cref="PresentOf"/>, reads, or returns <see langword="null"/> if it is the receiver.
@@ -144,13 +147,14 @@ internal sealed partial class Binder
         => new(target, new VariableSymbol("<receiver>", receiver.Type.NonNullable, isMutable: true) { IsCopyOfNullable = true });
 
     /// <summary>
-    /// Gets the receiver of <paramref name="syntax"/>, if it is a safe call that has arguments or an assignment to a safe call,
-    /// and what is evaluated only if that is not null: the arguments, and then the value to assign.
+    /// Gets the receiver of <paramref name="syntax"/>, if it is a safe call or an assignment to one, and what is evaluated only if
+    /// that is not null: the arguments, and then the value to assign.
     /// </summary>
     internal static (Expression Target, IEnumerable<SyntaxNode> Skippable)? PartsOfSafeCall(SyntaxNode syntax) => syntax switch
     {
         CallExpression { Callee: MemberAccessExpression { IsSafeNavigation: true, Target: var target }, Arguments: var arguments } => (target, arguments),
         IndexExpression { IsSafeNavigation: true, Target: var target, Arguments: var arguments } => (target, arguments),
+        MemberAccessExpression { IsSafeNavigation: true, Target: var target } => (target, []),
         AssignmentStatement { Target: MemberAccessExpression { IsSafeNavigation: true, Target: var target }, Value: var value } => (target, [value]),
         AssignmentStatement { Target: IndexExpression { IsSafeNavigation: true, Target: var target, Arguments: var arguments }, Value: var value } => (target, [.. arguments, value]),
         _ => null,

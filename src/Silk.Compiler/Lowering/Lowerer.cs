@@ -579,7 +579,7 @@ internal sealed class Lowerer : BoundTreeRewriter
     /// <c>{ let value = receiver; if value is T { let present = value as T; then } else { otherwise } }</c>.
     /// </summary>
     /// <param name="syntax">The syntax that needs the choice.</param>
-    /// <param name="receiver">The value of a nullable type.</param>
+    /// <param name="receiver">The value, of a nullable type unless it is the receiver of a safe call that is not needed.</param>
     /// <param name="present">The local that <paramref name="then"/> uses for the value, of the type without the <c>?</c>.</param>
     /// <param name="then">What is evaluated if there is a value.</param>
     /// <param name="otherwise">What is evaluated for null, of the same type or a jump, or <see langword="null"/> if there is no value.</param>
@@ -587,7 +587,7 @@ internal sealed class Lowerer : BoundTreeRewriter
         SyntaxNode syntax, BoundExpression receiver, VariableSymbol present, BoundExpression then, BoundExpression? otherwise)
     {
         if (!present.Type.IsValueType)
-            return Choose(present, new BoundConversionExpression(receiver, present.Type, syntax), then);
+            return Choose(present, receiver.Type is NullableTypeSymbol ? new BoundConversionExpression(receiver, present.Type, syntax) : receiver, then);
 
         var value = new VariableSymbol("<value>", receiver.Type);
         var read = new BoundCastExpression(syntax, new BoundVariableExpression(syntax, value), present.Type);
