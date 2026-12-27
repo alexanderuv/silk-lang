@@ -581,6 +581,8 @@ public sealed class NullableOverloadTests
     [InlineData("", "class A : CarefulFiler(), IFiler { override func File(name: String, number: Int): String = name }", "IFiler.File(String?, Int): String", "'A.File(name: String, number: Int)' takes no null for 'name'; implement the member explicitly, as 'override func IFiler.File(name: String?, number: Int)'")]
     [InlineData("public open class Own : CarefulFiler() { override func File(name: String, number: Int): String = name }", "class A : Own(), IFiler { override func File(name: String, number: Int): String = name }", "IFiler.File(String?, Int): String", "'A.File(name: String, number: Int)' takes no null for 'name'; implement the member explicitly, as 'override func IFiler.File(name: String?, number: Int)'")]
     [InlineData("public interface Files : IFiler { override func File(name: String?, number: Int): String = \"\" }", "class A : CarefulFiler(), Files { override func File(name: String, number: Int): String = name }", "IFiler.File(String?, Int): String", "'A.File(name: String, number: Int)' takes no null for 'name'; implement the member explicitly, as 'override func IFiler.File(name: String?, number: Int)'")]
+    [InlineData("public interface Files : IFiler { override func File(name: String?, number: Int): String = \"\" }", "class A : RenamedFiler(), Files { override func File(name: String, number: Int): String = name }", "IFiler.File(String?, Int): String", "'A.File(name: String, number: Int)' takes no null for 'name'; implement the member explicitly, as 'override func IFiler.File(name: String?, number: Int)'")]
+    [InlineData("public interface Files : IFiler { override func File(name: String?, number: Int): String }", "class A : RenamedFiler(), Files { override func File(name: String, number: Int): String = name }", "IFiler.File(String?, Int): String", "'A.File(name: String, number: Int)' takes no null for 'name'; implement the member explicitly, as 'override func IFiler.File(name: String?, number: Int)'")]
     [InlineData("", "open class A : HiddenFiler(), IFiler { open func File(name: String, number: Int): String = name }", "IFiler.File(String?, Int): String", "'A.File(name: String, number: Int)' takes no null for 'name'; implement the member explicitly, as 'override func IFiler.File(name: String?, number: Int)'")]
     [InlineData("public abstract class Lists : LabelMaker(), ILabeler", "class A : Lists() { override func Label(text: String): String = text }", "ILabeler.Label(String?): String", "'A.Label(text: String)' takes no null for 'text'; list 'ILabeler' and implement the member explicitly, as 'override func ILabeler.Label(text: String?)'")]
     [InlineData("public abstract class Lists : LabelMaker(), ILabeler\npublic abstract class Own : Lists() { override func Label(text: String): String = text }", "class A : Own()", "ILabeler.Label(String?): String", "'Own.Label(text: String)' takes no null for 'text'; list 'ILabeler' and implement the member explicitly, as 'override func ILabeler.Label(text: String?)'")]
@@ -687,6 +689,7 @@ public sealed class NullableOverloadTests
             class F : SevereTagger(), Tags { override func Tag(text: String): String = "F ${text.Length}" }
             class H : RenewedFiler(), Files
             class I : CarefulFiler(), Files
+            class J : RelayingFiler(), Files
             class G : Filer(), Explicit { override func File(name: String, number: Int): String = "G ${name.Length}" }
             func Tag(all: ITagger, some: Tagger) { Print("${all.Tag(null)}, ${some.Tag("a")}") }
             func File(all: IFiler, some: Filer) { Print("${all.File(null, 1)}, ${some.File("a", 1)}") }
@@ -701,6 +704,7 @@ public sealed class NullableOverloadTests
                 File(G(), G())
                 File(H(), H())
                 Print("${(I() as Files).File(null, 1)}, ${I().File("a", 1)}")
+                Print("${(J() as Files).File(null, 1)}, ${J().File("a", 1)}")
             }
             """;
         const string Output = """
@@ -714,6 +718,7 @@ public sealed class NullableOverloadTests
             Explicit null, G 1
             Files null, filed a
             careful none, careful a
+            Files null, careful a
 
             """;
         await AssertRunsAsync($"{OverridingInterfaces}\n{Program}", Output, WithLibrary);

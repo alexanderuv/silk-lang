@@ -364,7 +364,7 @@ internal sealed partial class Binder
 
         // Nothing overrides an explicit implementation, but an interface of Silk can replace what a public method implements.
         if (match is null || hasInterface && !baseClass.Runs(match, method))
-            return !IsOverriddenInSilk(type, method) || baseClass.FindPublicRunFor(method) is not { } run || !RefusesNull(run, method);
+            return !IsReplacedInSilk(type, baseClass, method);
 
         // An override of what a class of another language has for its own interface is reported itself (see 'CheckOverridesUnlikeInterfaces').
         return FindUnlikeFor(type, match, method) is not { } unlike

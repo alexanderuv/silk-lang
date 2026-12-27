@@ -407,7 +407,7 @@ internal sealed partial class Binder
                     && (RefusesNull(own, slot) || MayReturnNullUnlike(own, slot))
                     && (implements || IsMatchedAgain(own, slot))
                     // The default of an interface of Silk comes before a public method of the C# class, but not before an explicit one.
-                    && !(settling.FindPublicRunFor(slot) is not null && IsOverriddenInSilk(type, slot))
+                    && !IsReplacedInSilk(type, settling, slot)
                     && FindNamedMember(slot.DeclaringType, slot) is { } member
                     && !MayMeanFailedMember(type, member.Name)
                     && !IsImplementedExplicitly(slot)
@@ -453,6 +453,14 @@ internal sealed partial class Binder
     /// </summary>
     private static string ParametersOrTypeOf(ValueSymbol member)
         => member is FunctionSymbol method ? ParametersWithNames(method, new TypeNames(TypesIn(method))) : $": {new TypeNames([TypeOf(member)]).Of(TypeOf(member))}";
+
+    /// <summary>
+    /// Gets whether <paramref name="dotNet"/>, a class that <paramref name="type"/> extends, runs a public method for
+    /// <paramref name="slot"/> that takes no null where that does, and an interface of Silk that the type has overrides that. The member
+    /// of Silk is then left to its default or to the type (rule 4.10.3).
+    /// </summary>
+    private static bool IsReplacedInSilk(DeclaredTypeSymbol type, MetadataTypeSymbol dotNet, MetadataMethod slot)
+        => IsOverriddenInSilk(type, slot) && dotNet.FindPublicRunFor(slot) is { } run && RefusesNull(run, slot);
 
     /// <summary>
     /// Gets whether an interface of Silk that <paramref name="type"/> has overrides <paramref name="slot"/>, a method or accessor of a
