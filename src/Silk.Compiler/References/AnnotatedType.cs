@@ -24,7 +24,7 @@ internal sealed record AnnotatedType(TypeSymbol WithoutNull, ValueNullability Nu
             : WithoutNull;
 
     /// <summary>
-    /// Gets whether the value may be null only because the member says nothing about that (rule 7.16).
+    /// Gets whether the value may be null only because nothing is said about that (rule 7.16).
     /// </summary>
     public bool IsUnannotated { get => field && Nullability == ValueNullability.Nullable && !IsRefined; init; }
 
@@ -61,7 +61,16 @@ internal sealed record AnnotatedType(TypeSymbol WithoutNull, ValueNullability Nu
             return argument;
 
         var declared = Declared == ValueNullability.Nullable || argument.Nullability == ValueNullability.Nullable ? ValueNullability.Nullable : ValueNullability.NotNull;
-        return argument with { IsRefined = IsRefined, TakesNull = TakesNull, Declared = declared, Nullability = IsRefined ? Nullability : declared };
+        return argument with
+        {
+            IsRefined = IsRefined,
+            IsUnannotated = !HasNullAnnotation(this) && !HasNullAnnotation(argument),
+            TakesNull = TakesNull,
+            Declared = declared,
+            Nullability = IsRefined ? Nullability : declared,
+        };
+
+        static bool HasNullAnnotation(AnnotatedType type) => type.Nullability == ValueNullability.Nullable && !type.IsUnannotated;
     }
 
     /// <summary>

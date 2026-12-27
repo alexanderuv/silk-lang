@@ -98,16 +98,17 @@ public sealed class NullableAnnotationsTests
 
     /// <summary>
     /// A type parameter may be null unless both it and its type argument say that it is not. The same goes for one inside another
-    /// type.
+    /// type. Nothing is said about it only if neither has a <c>?</c>.
     /// </summary>
     [Theory]
     [InlineData(1, 1, "1", "1[1]")]
     [InlineData(1, 2, "?", "1[?]")]
-    [InlineData(1, 0, "?", "1[?]")]
+    [InlineData(1, 0, "0", "1[0]")]
     [InlineData(2, 1, "?", "?[?]")]
     [InlineData(2, 0, "?", "?[?]")]
-    [InlineData(0, 1, "?", "?[?]")]
-    [InlineData(0, 2, "?", "?[?]")]
+    [InlineData(0, 0, "0", "0[0]")]
+    [InlineData(0, 1, "0", "0[0]")]
+    [InlineData(0, 2, "?", "0[?]")]
     public void TypeParameter_HasTheNullsOfItsTypeArgument(byte annotation, byte argument, string expected, string expectedArray)
     {
         var context = new Lazy<byte?>((byte?)null);
@@ -121,8 +122,8 @@ public sealed class NullableAnnotationsTests
 
         var value = NullableAnnotations.Annotate(parameter, [annotation], context).WithNullsOf(arguments);
         Assert.Equal(TypeSymbol.String, value.WithoutNull);
-        Assert.Equal(expected, Describe(value).Replace('0', '?'));
-        Assert.Equal(expectedArray, Describe(NullableAnnotations.Annotate(array, [annotation], context).WithNullsOf(arguments)).Replace('0', '?'));
+        Assert.Equal(expected, Describe(value));
+        Assert.Equal(expectedArray, Describe(NullableAnnotations.Annotate(array, [annotation], context).WithNullsOf(arguments)));
     }
 
     /// <summary>A value type is never null, whatever the type parameter says.</summary>

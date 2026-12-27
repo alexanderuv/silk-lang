@@ -524,6 +524,7 @@ public sealed class NullabilityTests
         class Inheriting : Intricate(), Nicked, Demanding.INullable
         class Repeating : Annotating() { override func Repeat(text: String?): String = "$text " + super.Repeat(text) }
         class Echoing : Unsaying() { override func Repeat(text: String?): String = "echo $text" }
+        class Labeler : HalfLabeling() { override func Label(text: String?, suffix: String?): String = "<" + super.Label(text, suffix) + ">" }
         struct Money(let Amount: Int) : IFormattable {
             override func ToString(format: String?, provider: IFormatProvider?): String = "$Amount coins ($format)"
         }
@@ -543,7 +544,8 @@ public sealed class NullabilityTests
             Print("${items[0]} ${items[1]} ${items[2]}")
             Print((Quoter() as Demanding.INullable).Quote(null))
             Print((Repeating() as Annotating).Repeat(null))
-            Print((Echoing() as Annotating).Repeat(null))
+            Print("${(Echoing() as Annotating).Repeat(null)} ${Echoing().Repeat(null)}")
+            Print("${(Labeler() as Labeling).Label(null, "a")} ${Labeler().Label(null, null)}")
             Print("${(Inheriting() as Nicked).Nick} ${(Inheriting() as Nicked).Quote(null)} ${(Inheriting() as Demanding.INullable).Quote("a")}")
             Print("${Money(3)} ${String.Format("{0:x}", Money(4))}")
         }
@@ -554,7 +556,8 @@ public sealed class NullabilityTests
         z null a
         default null
         null nothing
-        echo null
+        echo null echo null
+        <a> <none>
         null <> <a>
         3 coins (null) 4 coins (x)
 
@@ -570,6 +573,12 @@ public sealed class NullabilityTests
         "SILK2129 2:30: 'Quote' would hide the inherited method 'Intricate.Quote'")]
     [InlineData("class C : Annotating() { override func Repeat(text: String): String = text }",
         "SILK2125 2:40: 'Repeat(String)' overrides nothing; 'Annotating' declares 'Repeat(String?)'")]
+    [InlineData("class C : Unsaying() { override func Repeat(text: String): String = text }",
+        "SILK2125 2:38: 'Repeat(String)' overrides nothing; 'Unsaying' declares 'Repeat(String?)'")]
+    [InlineData("class C : HalfLabeling() { override func Label(text: String?, suffix: String): String = suffix }",
+        "SILK2125 2:42: 'Label(String?, String)' overrides nothing; 'HalfLabeling' declares 'Label(String?, String?)'")]
+    [InlineData("interface I { func Repeat(text: String): String? }; class C : Unsaying(), I",
+        "SILK2198 2:59: 'C' does not implement 'I.Repeat(String): String?'")]
     [InlineData("class C : Rejecting() { override func Repeat(text: String?): String = \"$text\" }",
         "SILK2125 2:39: 'Repeat(String?)' overrides nothing; 'Rejecting' declares 'Repeat(String)'")]
     [InlineData("class C : Demanding.INullable { override func Quote(text: String): String = text }",

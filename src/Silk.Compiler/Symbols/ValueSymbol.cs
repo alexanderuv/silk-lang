@@ -11,5 +11,4 @@ internal abstract class ValueSymbol : Symbol
     /// member of a type.
     /// </summary>
     public virtual NamedTypeSymbol? ContainingType => null;
-
 }
