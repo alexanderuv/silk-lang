@@ -2138,6 +2138,24 @@ internal static class DiagnosticDescriptors
             title: "Equals overridden without GetHashCode",
             messageFormat: "'{0}' overrides 'Equals' but not 'GetHashCode'; equal values must have equal hash codes",
             severity: DiagnosticSeverity.Error);
+
+        /// <summary>
+        /// A <c>++</c> or <c>--</c> on a safe call (rule 6.9.3.1). Arguments: the operator, and the assignment to write instead.
+        /// </summary>
+        public static readonly DiagnosticDescriptor IncrementOfSafeCall = new(
+            id: "SILK2359",
+            title: "Increment of a safe call",
+            messageFormat: "'{0}' cannot be applied to a safe call; write '{1}'",
+            severity: DiagnosticSeverity.Error);
+
+        /// <summary>
+        /// A change of a struct in a nullable value, through <c>?.</c> or <c>!!</c> (rule 4.4). Arguments: the value and its type.
+        /// </summary>
+        public static readonly DiagnosticDescriptor CannotChangeNullable = new(
+            id: "SILK2360",
+            title: "Change of a struct in a nullable value",
+            messageFormat: "Cannot change '{0}' in place because its type '{1}' is nullable; copy it to a 'var', change the copy and assign it back",
+            severity: DiagnosticSeverity.Error);
     }
 
     /// <summary>

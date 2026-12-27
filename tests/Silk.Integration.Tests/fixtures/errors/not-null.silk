@@ -37,11 +37,13 @@ func Main() {
     Print("${n ?? "x"}")
     Print("" + (n ?? "x"))
 
-    // Not yet supported.
+    // A struct in a nullable value is not changed in place.
     c!!.Increment()
     c!!.Count = 5
     c!!.Count += 5
     box!!.Item!!.Increment()
+
+    // Not yet supported.
     "a"!!
     let b = n!!!!
 }

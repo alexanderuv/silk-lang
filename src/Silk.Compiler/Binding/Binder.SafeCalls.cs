@@ -8,7 +8,7 @@ namespace Silk.Compiler.Binding;
 
 /// <summary>
 /// Safe calls <c>a?.b</c> and <c>a?[i]</c> (rules 7.4 and 7.5), which use a member or an element of a value that may be null as
-/// <c>.</c> and <c>[</c> do one of a value that is not.
+/// <c>.</c> and <c>[</c> do one of a value that is not. They can also be assigned (rule 6.9.3.1).
 /// </summary>
 internal sealed partial class Binder
 {
@@ -98,6 +98,26 @@ internal sealed partial class Binder
         var present = PresentValueOf(receiver, callee.Target);
         var call = BindMethodCall(syntax, callee, NamedTypeOf(present.Type), present, context);
         return MakeSafe(syntax, receiver, present, call);
+    }
+
+    /// <summary>
+    /// Binds the target of an assignment that is a safe call of the value <paramref name="target"/>, before
+    /// <paramref name="operator"/>.
+    /// </summary>
+    /// <param name="target">The value before the <c>?</c>.</param>
+    /// <param name="operator">The <c>?.</c> or <c>?[</c>.</param>
+    /// <param name="context">The context of the assignment.</param>
+    /// <param name="memberName">The member after a <c>?.</c>, or <see langword="null"/> for an element.</param>
+    /// <param name="bindAccess">Binds the member or element of the value that is not null, or reports why it cannot be assigned.</param>
+    private SafeTarget? BindSafeTarget(
+        Expression target, Token @operator, BindingContext context, string? memberName, Func<BoundVariableExpression, AssignmentTarget?> bindAccess)
+    {
+        if (ResolveSafeTarget(target, @operator, context, memberName) is not { Value: var receiver })
+            return null;
+
+        _conditionals[target] = receiver;
+        var present = PresentValueOf(receiver, target);
+        return bindAccess(present) is { } access ? new SafeTarget(access, receiver, present.Variable) : null;
     }
 
     /// <summary>

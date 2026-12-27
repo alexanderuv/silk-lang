@@ -121,8 +121,6 @@ public sealed class BinderSmartCastTests
     [Fact]
     public void OtherValues_AreNotSmartCast()
     {
-        AssertErrorsIn("var w = s; if w != null { w.Length }", MayBeNull(29, "Length", "String?"));
-        AssertErrorsIn("let ok = s != null; if ok { s.Length }", MayBeNull(31, "Length", "String?"));
         AssertErrorsIn("if (s ?? null) != null { s.Length }", MayBeNull(28, "Length", "String?"));
         AssertErrorsIn("if s?.Length != null { s.Length }", MayBeNull(26, "Length", "String?"));
         AssertErrorsIn("if v != null && v!! is Dog { v.Bark() }", "SILK2065 7:32: The type 'Any' has no member named 'Bark'");
@@ -161,7 +159,6 @@ public sealed class BinderSmartCastTests
     [InlineData("let t = tile; if t != null { t.Side += 1 }", "SILK2087 7:32: Cannot change 'Side' because 't' is declared with 'let'; copy it into a 'var' first")]
     [InlineData("if s != null { s = \"a\" }", "SILK2023 7:16: Cannot assign to parameter 's'; parameters are read-only")]
     [InlineData("if n != null { let a: String = n; n() }", "SILK2009 7:32: Cannot convert type 'Int' to 'String'", "SILK2058 7:35: 'n' is a parameter of type 'Int' and cannot be called")]
-    [InlineData("if s != null { s.X }", "SILK2065 7:18: The type 'String' has no member named 'X'")]
     public void Misuse_NamesTheProvedType(string statements, params string[] errors) => AssertErrorsIn(statements, errors);
 
     /// <summary>

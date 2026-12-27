@@ -1,6 +1,6 @@
 // A variable that cannot change has the type that a test proved for it, in the branches and in the rest of the condition (section 7.3).
 interface Shape { func Area(): Int }
-interface Named { func Tag(): String }
+interface Named { func Tag(): String; var Rank: Int }
 open class Animal(let Id: Int) {
     private let Secret: Int = 7
     open func Speak(): String = "..."
@@ -8,7 +8,7 @@ open class Animal(let Id: Int) {
 }
 class Dog(id: Int, var Age: Int) : Animal(id), Named {
     override func Speak(): String = "woof"
-    override func Named.Tag(): String = "dog $Id"
+    override func Named.Tag(): String = "dog $Id"; override var Named.Rank: Int = 1
 }
 class Cat(id: Int) : Animal(id)
 struct Tile(var Side: Int) : Shape {
@@ -96,7 +96,7 @@ func OfTypes(tile: Tile?, shape: Shape?, named: Named, number: IComparable) {
     if shape is Tile { Print("$shape ${shape.Side}") } else { Print(shape == null) }
     if shape != null { Print("${shape.Area()} ${shape === shape} ${Kind(shape)}") }
     // A member that the class has only for the interface is still used through that.
-    if named is Dog { Print("${named.Tag()} ${named?.Tag()} ${named!!.Tag()} ${named.Age} ${named.Peek(named)}") }
+    if named is Dog { named?.Rank += 1; Print("${named.Tag()} ${named?.Tag()} ${named!!.Tag()} ${named.Rank} ${named.Age} ${named.Peek(named)}") }
     if number is Int { Print("${number + 1} ${number.CompareTo(3)}") }
     // What both tests prove.
     let some: Any? = tile

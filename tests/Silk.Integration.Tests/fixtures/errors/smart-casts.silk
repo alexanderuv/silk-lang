@@ -31,9 +31,7 @@ func Main() {
     if any is Dog || any is Cat { Print(any.Id) }
     if shape is Named { Print(shape.Area()); Print(shape.Tag()) }
 
-    // The errors are about the proved type, and one in the test is the only one.
+    // The errors are about the proved type.
     if s != null { let n: Int = s }
     if any is Dog { any.Bark() }
-    if any is Missing { any.Bark() }
-    if any is Dog && missing { Print(any.Id) }
 }

@@ -202,6 +202,10 @@ public sealed class ParserErrorRecoveryTests
         Assert.Equal(new TextSpan(0, source.Length - 1), Assert.IsType<ErrorNode>(Assert.Single(unit.Declarations)).Span);
     }
 
+    [Fact]
+    public void NullCoalescingAssignment_DoesNotExist()
+        => ParseWithOneError("func F() {\n    a ??= b\n}\n", "SILK1002", "Unexpected '='", "=");
+
     // It is not among the lines that continue an expression (rule 6.27).
     [Fact]
     public void LineStartingWithASafeSubscript_ContinuesNothing()
