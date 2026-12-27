@@ -92,7 +92,8 @@ internal sealed partial class Binder
             BoundParameterExpression { Parameter: { ReferenceKind: ReferenceKind.None } parameter } => parameter,
             _ => null,
         };
-        if (variable is null)
+        // A test of 'x!!' is none of 'x' (rule 7.12.1).
+        if (variable is null || value.Syntax != read.Syntax)
             return;
 
         var smartCasts = context.SmartCasts;
