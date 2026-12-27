@@ -39,13 +39,10 @@ internal sealed partial class Binder
     };
 
     /// <summary>
-    /// Gets the <c>mutating</c> implementations that <paramref name="type"/> has of members of its interfaces, in source order:
-    /// methods, and properties with a <c>mutating</c> setter that an interface has too.
+    /// Gets the <see cref="StructSymbol.ChangingImplementations"/> of <paramref name="type"/> in source order.
     /// </summary>
     private static IEnumerable<ValueSymbol> ChangingImplementationsOf(StructSymbol type)
-        => type.Methods.Concat(type.ExplicitMethods).Where(static method => method.IsMutating && !method.Implemented.IsEmpty)
-            .Concat<ValueSymbol>(type.AllProperties.Where(static property => property.HasMutatingSetter && property.Implemented.Any(static implemented => implemented.HasSetter)))
-            .OrderBy(static member => DeclaredAtOf(member)?.Start);
+        => type.ChangingImplementations.OrderBy(static member => DeclaredAtOf(member)?.Start);
 
     /// <summary>
     /// Finds the member that changes <paramref name="type"/> when <paramref name="function"/>, a method or getter of an

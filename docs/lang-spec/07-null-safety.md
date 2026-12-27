@@ -30,7 +30,7 @@ In a few cases a value of a non-nullable type can still be `null` at run time:
 - a property in Silk that overrides or implements a .NET property with `[AllowNull]`, when null is assigned through the .NET type ([rule 10.1.1](10-interoperability.md#reading-net-nullability-annotations))
 - an element of an array that was passed or assigned to a .NET member, also as an `Array<T?>` ([rule 10.1.4](10-interoperability.md#nullability-of-array-elements)). It is the same array, so .NET code can write a null into it, as `System.Array.Clear(words)` does.
 - an argument from a .NET caller that ignores the annotations ([rule 10.1.2](10-interoperability.md#emitting-nullability))
-- a smart-cast property of a struct that is replaced while one of its members runs, or inside its box (rule 7.12)
+- a smart-cast property of a struct that is replaced while one of its members runs (rule 7.12)
 - a value that only the arguments of a safe call test, or a local that only they assign, where the call does not run because its receiver is `null` in one of these cases, or its value is `null` although a .NET method that it is passed to says otherwise ([rule 6.7.1](06-statements.md#var-declarations-mutable-binding))
 
 > **Rule 7.2:** `T` is a subtype of `T?` (non-nullable is assignable to nullable).
@@ -244,7 +244,7 @@ class Example {
 >
 > - `let` locals, parameters that are not `ref`, and loop variables
 > - `self`, except in a `mutating` member, an initializer block or a constructor of a struct. In other members of a struct, this assumes that the variable holding the struct is not replaced while the member runs. If it is, for example by an assignment to the array element the method was called on, a smart-cast property can be null or have another type.
-> - stored `let` properties. The property must have no custom getter, must not be delegated, `open`, `abstract`, `override` or declared in an interface, must be declared in the same assembly, and must be reached through a value that smart casts apply to, as in `person.Address.City`. One at the top level belongs to no value. For a struct that is held as an interface or `Any`, this assumes that no `mutating` implementation of an interface member replaces it between the test and the use. If one does, a smart-cast property can be null or have another type.
+> - stored `let` properties. The property must have no custom getter, must not be delegated, `open`, `abstract`, `override` or declared in an interface, must be declared in the same assembly, and must be reached through a value that smart casts apply to, as in `person.Address.City`. One at the top level belongs to no value. A struct is held as an object where a test narrows a value of a reference type, such as an interface or `Any`, to it. If it can be replaced there, neither its properties nor those that are reached through them, as in `r.Inner.Name`, are smart-cast. It can be if it has a `mutating` method that implements one of an interface, or a property or subscript with a `mutating` setter that has a body and implements a setter of an interface. These may assign `self` ([rule 4.4.4](04-declarations.md#replacing-a-whole-struct)), and whether they do makes no difference. The value itself is smart-cast, and so are the properties of a copy, as in `let b = r`.
 
 > **Rule 7.12.1:** A test of `x` is one of these, and tests can be combined with `!`, `&&`, `||` and parentheses:
 >
