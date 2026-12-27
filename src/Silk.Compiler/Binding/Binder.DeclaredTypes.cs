@@ -548,7 +548,7 @@ internal sealed partial class Binder
             _overrides.Add(method, replaced);
             return isValid;
         }
-        else if (InheritedMethodsOf(type, method.Name).FirstOrDefault(inherited => HaveSameSignature(inherited, method)) is { } inherited)
+        else if (InheritedMethodsOf(type, method.Name).FirstOrDefault(inherited => HaveSameDotNetSignature(inherited, method)) is { } inherited)
         {
             // Those that it can override are among the methods that every struct has.
             _diagnostics.Report(

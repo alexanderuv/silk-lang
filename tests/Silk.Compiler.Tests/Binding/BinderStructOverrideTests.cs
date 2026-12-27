@@ -41,6 +41,8 @@ public sealed class BinderStructOverrideTests
     [InlineData("override func Equals(other: Any? = 1): Bool = true", "SILK2199 2:36: Parameter 'other' cannot have a default value in an override; the overridden member declares the defaults")]
     [InlineData("override func Equals(other: S): Bool = true", "SILK2123 2:15: 'Equals(S)' is defined for every struct and cannot be declared")]
     [InlineData("override func Equals(a: Any, b: Any): Bool = true", "SILK2196 2:15: Cannot override 'Any.Equals' because it is not virtual in .NET")]
+    [InlineData("override func Equals(a: Any?, b: Any?): Bool = true", "SILK2196 2:15: Cannot override 'Any.Equals' because it is not virtual in .NET")]
+    [InlineData("override func ReferenceEquals(a: Any, b: Any?): Bool = true", "SILK2196 2:15: Cannot override 'Any.ReferenceEquals' because it is not virtual in .NET")]
     [InlineData("override func Equals(): Bool = true", "SILK2125 2:15: 'Equals()' overrides nothing; 'Any' declares 'Equals(Any?)'")]
     [InlineData("override func Equals(other: Missing): Bool = true", "SILK2014 2:29: The type 'Missing' could not be found")]
     [InlineData("override override func ToString(): String = \"\"", "SILK2107 2:10: The modifier 'override' is repeated")]
