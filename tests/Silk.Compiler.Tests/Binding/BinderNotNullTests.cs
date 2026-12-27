@@ -56,6 +56,24 @@ public sealed class BinderNotNullTests
     public void Misuse_IsOneError(string statement, string error) => AssertErrorsIn(statement, error);
 
     /// <summary>
+    /// A struct in a nullable value is in no place that it may change in (rule 4.4).
+    /// </summary>
+    [Theory]
+    [InlineData("item!!.Up()", 1, "item")]
+    [InlineData("item!!.N = 1", 1, "item")]
+    [InlineData("item!!.N++", 1, "item")]
+    [InlineData("k!!.Item!!.N += 1", 1, "k!!.Item")]
+    [InlineData("k?.Item!!.N = 1", 1, "k?.Item")]
+    [InlineData("((item))!!.N = 1", 3, "item")]
+    [InlineData("item!!.Inner.M = 5", 1, "item")]
+    [InlineData("item!!.Inner.M++", 1, "item")]
+    [InlineData("(item as C?)!!.N = 1", 2, "item as C?")]
+    public void StructInANullable_CannotBeChangedInPlace(string statement, int column, string value)
+        => AssertErrorsIn(
+            statement,
+            $"SILK2360 6:{column}: Cannot change '{value}' in place because its type 'C?' is nullable; copy it to a 'var', change the copy and assign it back");
+
+    /// <summary>
     /// A cast to a type without <c>?</c> throws for null as <c>!!</c> does, but its value is a copy, as that of any cast.
     /// </summary>
     [Theory]
@@ -89,10 +107,6 @@ public sealed class BinderNotNullTests
     [InlineData("s!!!!", "'!!' on a value whose type is not nullable", 4)]
     [InlineData("5!!", "'!!' on a value whose type is not nullable", 2)]
     [InlineData("n!! ?? 1", "'??' on a value whose type is not nullable", 5)]
-    [InlineData("item!!.Up()", "Changing a struct that may be null", 8)]
-    [InlineData("item!!.N = 1", "Changing a struct that may be null", 8)]
-    [InlineData("item!!.N++", "Changing a struct that may be null", 8)]
-    [InlineData("k!!.Item!!.N += 1", "Changing a struct that may be null", 12)]
     public void LaterPartOfNullSafety_IsNotYetSupported(string statement, string what, int column)
         => AssertErrorsIn(statement, $"SILK2015 6:{column}: {what} is not yet supported by the compiler");
 }

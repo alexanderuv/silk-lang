@@ -1,0 +1,120 @@
+// 'a?.B = v' and 'a?[i] = v' assign only where 'a' is not null, and otherwise evaluate neither 'i' nor 'v'.
+interface Sized { var Size: Int }
+
+struct Counter(var Count: Int) : Sized {
+    override var Size: Int
+        get() = Count
+        mutating set(value) { Count = value }
+    func Get(): Int = Count
+    mutating func Increment() { Count += 1 }
+}
+
+open class Base(var Count: Int) {
+    open var Label: String = "base"
+}
+
+class Box(count: Int, var Item: Counter?, var Next: Box?) : Base(count), Sized {
+    override var Label: String
+        get() { Print("get label"); return super.Label }
+        set(value) { Print("set label"); super.Label = value }
+    override var Size: Int = 0
+    var Wide: Long = 0
+    var Ratio: Double = 8.0
+    var Small: UInt8 = 1
+    var Note: String? = null
+    var Shape: Any = 1
+    var Doubled: Int
+        get() = Count * 2
+        private set(value) { Count = value / 2 }
+
+    func Me(): Box? { Print("me"); return self }
+    func Reset(other: Box?) { other?.Doubled = 20; Next?.Next = null }
+}
+
+func Find(box: Box?): Box? { Print("find"); return box }
+func Letters(text: String?) = text?.ToCharArray()
+func Value(n: Int): Int { Print("value $n"); return n }
+
+func Main() {
+    let box: Box? = Box(1, null, Box(2, Counter(5), null))
+    let none: Box? = null
+
+    // The value runs after the receiver, and only if there is one.
+    Find(box)?.Count = Value(3)
+    Find(none)?.Count = Value(4)
+    Print(box?.Count)
+    Find(box)?.Count += Value(4)
+    Find(none)?.Count += Value(5)
+    Print(box?.Count)
+
+    // Every operator, with widening and an own or inherited member.
+    box?.Count -= 1
+    box?.Count *= 7
+    box?.Count /= 4
+    box?.Count %= 6
+    box?.Wide = Value(9)
+    box?.Wide += box!!.Count
+    box?.Ratio /= 5
+    box?.Small = 200
+    box?.Label += "!"
+    none?.Label += "?"
+    box?.Note = "note"
+    Print("${box?.Count} ${box?.Wide} ${box?.Ratio} ${box?.Small} ${box?.Label} ${box?.Note}")
+    box?.Note = null
+    box?.Shape = Counter(2)
+    box?.Shape = true ? 'c' : 'd'
+    Print("${box?.Note} ${box?.Shape}")
+
+    // Through an interface, and inside the class.
+    let sized: Sized? = box
+    sized?.Size = 4
+    sized?.Size *= 3
+    let boxed: Sized? = Counter(1)
+    boxed?.Size += 1
+    Print("${box?.Size} ${boxed?.Size}")
+    Print(box?.Doubled)
+    box?.Reset(box)
+    box?.Reset(null)
+    Print("${box?.Doubled} ${box?.Next?.Next == null}")
+
+    // The first null in a chain skips the rest.
+    box?.Me()?.Next?.Count = Value(6)
+    box?.Next?.Next?.Me()?.Count = Value(7)
+    none?.Me()?.Next?.Count += Value(8)
+    Print(box?.Next?.Count)
+
+    // A struct is replaced as a whole, or changed in a copy.
+    let item = box?.Next?.Item
+    if item != null {
+        var copy = item!!
+        copy.Increment()
+        copy.Count += 10
+        box?.Next?.Item = copy
+    }
+    box?.Item = box?.Next?.Item
+    box?.Next?.Item = null
+    Print("${box?.Item?.Get()} ${box?.Item!!.Get()} ${box?.Next?.Item == null}")
+
+    // Elements of an array, and what .NET indexers give.
+    let letters = Letters("silk")
+    let noLetters = Letters(null)
+    letters?[Value(0)] = 'm'
+    noLetters?[Value(1)] = 'x'
+    letters?[Value(1)] = Value(2) == 2 ? 'o' : 'x'
+    Print(String(letters!!))
+    let builder: System.Text.StringBuilder? = System.Text.StringBuilder("abcd")
+    builder?[1] = 'X'
+    builder?.Length = 4
+    builder?.Length -= 1
+    Print("$builder")
+
+    // A statement wherever one can be.
+    if box != null { box?.Count = 1 } else { none?.Count = 2 }
+    when box?.Count { else -> box?.Count += 1 }
+    var i = 0
+    while i < 3 { i++; (i == 2 ? box : none)?.Count += i }
+    box
+        ?.Next
+        ?.Count = 9
+    Print("${box?.Count} ${box?.Next?.Count}")
+}

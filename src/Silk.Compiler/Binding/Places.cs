@@ -18,7 +18,7 @@ internal static class Places
     /// Returns <paramref name="receiver"/> with whatever it evaluates stored in locals, whose
     /// declarations are added to <paramref name="declarations"/>: the object it is or whose field
     /// it is, or the array and the index whose element it is. The <c>self</c> of a class is always the
-    /// same object, so it needs no local. A struct in a place stays there, and
+    /// same object, and so is what the local of a safe call holds, so they need no local. A struct in a place stays there, and
     /// one that is in none, such as the result of a call, is a copy that a local holds. The result
     /// can be evaluated any number of times (with <see cref="Copy"/>) after the declarations. It
     /// changes nothing, but it fails if there is no such element, or no object with the field.
@@ -30,7 +30,7 @@ internal static class Places
     {
         if (receiver is { IsPlace: true, Type.IsValueType: true })
             return StorePlace(syntax, receiver, declarations);
-        if (receiver is BoundSelfExpression)
+        if (receiver is BoundSelfExpression or BoundVariableExpression { Variable.IsCopyOfNullable: true })
             return receiver;
 
         var variable = new VariableSymbol("<receiver>", receiver.Type);

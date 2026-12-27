@@ -39,13 +39,13 @@ func Main() {
     let t4 = Counter?.Count
     Math?.PI = 3.0
 
-    // Not yet supported.
-    a?.Inner?.Level = 1
+    // Each safe call that is assigned needs a setter, and a value of the type of the member.
+    a?.Inner?.Level = null
     a?.Inner?.Name?[0] = 'x'
-    a?.Inner?.Name?[0]++
+    a?.Inner = missing
     let u2 = "a"?[0]
-    a?.Level = 1
-    a?.Level += 1
+    a?.Level = a?.Level
+    a?.Level += "x"
     a?.Level++
     let u3 = c?.Increment()
     let u4 = "a"?.Length
@@ -58,4 +58,17 @@ func Main() {
     let v1 = a?.Inner?.Log("x")
     Print("${a?.Log("x")}")
     Math?[0]
+
+    // A struct in a nullable value is not changed in place.
+    let box: Box? = null
+    c?.Count = 5
+    c?.Count += 5
+    box?.Item?.Count = 5
+    box
+        ?.Item // of a class
+        ?.Increment()
+    --box?.Level
+    box?.Level++ + 1
 }
+
+class Box(var Item: Counter?, var Level: Int)

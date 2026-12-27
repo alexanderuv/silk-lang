@@ -522,6 +522,39 @@ public sealed class CompilationTests
             """
         },
         {
+            "safe-assignment.silk",
+            """
+            find
+            value 3
+            find
+            3
+            find
+            value 4
+            find
+            7
+            value 9
+            get label
+            set label
+            get label
+            4 13 1.6 200 base! note
+            null c
+            12 2
+            8
+            20 true
+            me
+            value 6
+            6
+            16 16 true
+            value 0
+            value 1
+            value 2
+            molk
+            aXc
+            4 9
+
+            """
+        },
+        {
             "safe-call-chains.silk",
             """
             b
@@ -2035,12 +2068,12 @@ public sealed class CompilationTests
                 $"{Binder.InvalidAssignmentTarget.Id} 34:5: Only a variable, field, property, subscript or array element can be assigned, incremented or decremented",
                 $"{Binder.IncompatibleBranchTypes.Id} 37:16: The branches of '??' have incompatible types 'Int' and 'String'",
                 $"{Binder.IncompatibleBranchTypes.Id} 38:19: The branches of '??' have incompatible types 'Int' and 'String'",
-                $"{Binder.UnsupportedConstruct.Id} 41:9: Changing a struct that may be null is not yet supported by the compiler",
-                $"{Binder.UnsupportedConstruct.Id} 42:9: Changing a struct that may be null is not yet supported by the compiler",
-                $"{Binder.UnsupportedConstruct.Id} 43:9: Changing a struct that may be null is not yet supported by the compiler",
-                $"{Binder.UnsupportedConstruct.Id} 44:18: Changing a struct that may be null is not yet supported by the compiler",
-                $"{Binder.UnsupportedConstruct.Id} 45:8: '!!' on a value whose type is not nullable is not yet supported by the compiler",
-                $"{Binder.UnsupportedConstruct.Id} 46:16: '!!' on a value whose type is not nullable is not yet supported by the compiler",
+                $"{Binder.CannotChangeNullable.Id} 41:5: Cannot change 'c' in place because its type 'Counter?' is nullable; copy it to a 'var', change the copy and assign it back",
+                $"{Binder.CannotChangeNullable.Id} 42:5: Cannot change 'c' in place because its type 'Counter?' is nullable; copy it to a 'var', change the copy and assign it back",
+                $"{Binder.CannotChangeNullable.Id} 43:5: Cannot change 'c' in place because its type 'Counter?' is nullable; copy it to a 'var', change the copy and assign it back",
+                $"{Binder.CannotChangeNullable.Id} 44:5: Cannot change 'box!!.Item' in place because its type 'Counter?' is nullable; copy it to a 'var', change the copy and assign it back",
+                $"{Binder.UnsupportedConstruct.Id} 47:8: '!!' on a value whose type is not nullable is not yet supported by the compiler",
+                $"{Binder.UnsupportedConstruct.Id} 48:16: '!!' on a value whose type is not nullable is not yet supported by the compiler",
             ]
         },
         {
@@ -2067,14 +2100,15 @@ public sealed class CompilationTests
                 $"{Binder.SafeCallNeedsValue.Id} 38:20: '?.' needs a value on its left, but 'System' is a namespace",
                 $"{Binder.SafeCallNeedsValue.Id} 39:21: '?.' needs a value on its left, but 'Counter' is a type",
                 $"{Binder.SafeCallNeedsValue.Id} 40:9: '?.' needs a value on its left, but 'Math' is a type",
-                $"{Binder.UnsupportedConstruct.Id} 43:5: Assigning to a safe call is not yet supported by the compiler",
-                $"{Binder.UnsupportedConstruct.Id} 44:5: Assigning to a safe call is not yet supported by the compiler",
-                $"{Binder.UnsupportedConstruct.Id} 45:5: Assigning to a safe call is not yet supported by the compiler",
+                $"{Binder.NullToNonNullable.Id} 43:23: 'null' cannot be converted to 'Int'; only a nullable type can hold it",
+                $"{Binder.CannotAssignToMember.Id} 44:19: Cannot assign to 'String.subscript' because it has no setter",
+                $"{Binder.CannotAssignToLet.Id} 45:8: Cannot assign to 'Inner' because it is declared with 'let'; declare it with 'var' to allow changes",
+                $"{Binder.UndefinedIdentifier.Id} 45:16: The name 'missing' does not exist in the current context",
                 $"{Binder.UnsupportedConstruct.Id} 46:17: '?[' on a value whose type is not nullable is not yet supported by the compiler",
-                $"{Binder.UnsupportedConstruct.Id} 47:5: Assigning to a safe call is not yet supported by the compiler",
-                $"{Binder.UnsupportedConstruct.Id} 48:5: Assigning to a safe call is not yet supported by the compiler",
-                $"{Binder.UnsupportedConstruct.Id} 49:5: Assigning to a safe call is not yet supported by the compiler",
-                $"{Binder.UnsupportedConstruct.Id} 50:17: Changing a struct that may be null is not yet supported by the compiler",
+                $"{Binder.TypeMismatch.Id} 47:16: Cannot convert type 'Int?' to 'Int'",
+                $"{Binder.UndefinedBinaryOperator.Id} 48:14: Operator '+=' cannot be applied to operands of type 'Int' and 'String'",
+                $"{Binder.IncrementOfSafeCall.Id} 49:13: '++' cannot be applied to a safe call; write 'a?.Level += 1'",
+                $"{Binder.CannotChangeNullable.Id} 50:14: Cannot change 'c' in place because its type 'Counter?' is nullable; copy it to a 'var', change the copy and assign it back",
                 $"{Binder.UnsupportedConstruct.Id} 51:17: '?.' on a value whose type is not nullable is not yet supported by the compiler",
                 $"{Binder.ReferenceNeedsVariable.Id} 52:24: '&' needs a variable, and a safe call is not one",
                 $"{Binder.MemberOfNullable.Id} 55:21: Cannot use 'Inner' on a value of type 'Logger?' because it may be null; use '?.', '!!' or check for null first",
@@ -2083,6 +2117,12 @@ public sealed class CompilationTests
                 $"{Binder.ExpressionHasNoValue.Id} 58:14: An expression of type 'Unit' does not produce a value",
                 $"{Binder.ExpressionHasNoValue.Id} 59:14: An expression of type 'Unit' does not produce a value",
                 $"{Binder.SafeCallNeedsValue.Id} 60:9: '?[' needs a value on its left, but 'Math' is a type",
+                $"{Binder.CannotChangeNullable.Id} 64:5: Cannot change 'c' in place because its type 'Counter?' is nullable; copy it to a 'var', change the copy and assign it back",
+                $"{Binder.CannotChangeNullable.Id} 65:5: Cannot change 'c' in place because its type 'Counter?' is nullable; copy it to a 'var', change the copy and assign it back",
+                $"{Binder.CannotChangeNullable.Id} 66:5: Cannot change 'box?.Item' in place because its type 'Counter?' is nullable; copy it to a 'var', change the copy and assign it back",
+                $"{Binder.CannotChangeNullable.Id} 67:5: Cannot change 'box?.Item' in place because its type 'Counter?' is nullable; copy it to a 'var', change the copy and assign it back",
+                $"{Binder.IncrementOfSafeCall.Id} 70:5: '--' cannot be applied to a safe call; write 'box?.Level -= 1'",
+                $"{Binder.IncrementOfSafeCall.Id} 71:15: '++' cannot be applied to a safe call; write 'box?.Level += 1'",
             ]
         },
         {
