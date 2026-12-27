@@ -73,7 +73,8 @@ internal sealed partial class Binder
                 notes.AddRange([NoteOnNull(value.Syntax!, type), .. NotesOnUnannotated(value)]);
         }
 
-        return [.. notes];
+        // Both can come from one 'let'.
+        return [.. notes.Distinct()];
     }
 
     private static DiagnosticNote NoteOnNull(SyntaxNode value, string type)

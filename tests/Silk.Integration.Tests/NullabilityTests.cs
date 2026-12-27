@@ -822,6 +822,8 @@ public sealed class NullabilityTests
     [InlineData("Version(Legacy.Something())", "Legacy.Something", "3:9")]
     [InlineData("\"a\".Contains(Legacy.Something())", "Legacy.Something", "3:14")]
     [InlineData("let text = Legacy.Something()\n\"a\".Contains(text)", "Legacy.Something", "3:12")]
+    [InlineData("let text = Legacy.Something()\n\"a\".Replace(text, text)", "Legacy.Something", "3:12")]
+    [InlineData("let text = Legacy.Something()\ntext + text", "Legacy.Something", "3:12")]
     [InlineData("\"a\".Contains(Legacy().Next)", null, null)]
     [InlineData("\"a\".Replace(Legacy.Something(), 5)", null, null)]
     [InlineData("System.Text.StringBuilder(5, Legacy.Something())", null, null)]

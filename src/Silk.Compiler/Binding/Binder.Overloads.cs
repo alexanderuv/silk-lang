@@ -538,7 +538,8 @@ internal sealed partial class Binder
                 [
                     .. indices
                         .Where(argument => fitting.Exists(fit => !Accepts(fit, argument) && indices.All(i => Accepts(fit, i) || WouldAccept(fit, i))))
-                        .SelectMany(argument => NotesOnUnannotated(boundArguments[argument])),
+                        .SelectMany(argument => NotesOnUnannotated(boundArguments[argument]))
+                        .Distinct(),
                 ],
             };
 
