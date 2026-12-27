@@ -162,6 +162,13 @@ public class SureText
     public virtual void Swap([NotNull] ref string? x) => x ??= "sure";
 }
 
+/// <summary>An attribute says that the variable may be null before a call.</summary>
+public class AllowingText
+{
+    /// <inheritdoc cref="ITextSwap.Swap"/>
+    public virtual void Swap([AllowNull] ref string x) => x ??= "allowed";
+}
+
 /// <summary>Overrides a method that may set the variable to null with one that never does.</summary>
 public class FilledText : GappedText
 {
@@ -360,6 +367,68 @@ public class StrictSlot
     public virtual string? Slot { get; set; }
 }
 
+/// <summary>Only an attribute says that its value may be null, although it does not take null.</summary>
+public class MaybeSlot
+{
+    /// <inheritdoc cref="ITextSlot.Slot"/>
+    [MaybeNull]
+    public virtual string Slot { get; set; }
+}
+
+#nullable disable warnings
+/// <summary>Only overrides the setter, so its value may still be null. C# only warns.</summary>
+public class SetterSlot : GappedSlot
+{
+    /// <inheritdoc cref="ITextSlot.Slot"/>
+    public override string Slot { set => base.Slot = value; }
+}
+#nullable restore warnings
+
+/// <summary>Has a value that may be null and cannot be set.</summary>
+public class ReadOnlyGappedSlot
+{
+    /// <inheritdoc cref="ITextSlot.Slot"/>
+    public virtual string? Slot => null;
+}
+
+/// <summary>Has members that no Silk program can use yet, with other nulls than <see cref="UnusableText"/>.</summary>
+public interface IUnusableText
+{
+    /// <summary>Sets a list.</summary>
+    void Fill(out Collections.Generic.List<string> x);
+
+    /// <summary>Has a type parameter.</summary>
+    void Fill<T>(T value, out string x);
+
+    /// <summary>Gets or sets a list.</summary>
+    Collections.Generic.List<string>? Lines { get; set; }
+
+    /// <summary>Gets or sets a delegate.</summary>
+    Action? Done { get; set; }
+
+    /// <summary>Gets a text that is only set while the object is created.</summary>
+    string? Name { get; init; }
+}
+
+/// <summary>Has members that no Silk program can use yet.</summary>
+public class UnusableText
+{
+    /// <inheritdoc cref="IUnusableText.Fill(out Collections.Generic.List{string})"/>
+    public virtual void Fill(out Collections.Generic.List<string>? x) => x = null;
+
+    /// <inheritdoc cref="IUnusableText.Fill{T}(T, out string)"/>
+    public virtual void Fill<T>(T value, out string? x) => x = null;
+
+    /// <inheritdoc cref="IUnusableText.Lines"/>
+    public virtual Collections.Generic.List<string> Lines { get; set; } = [];
+
+    /// <inheritdoc cref="IUnusableText.Done"/>
+    public virtual Action Done { get; set; } = () => { };
+
+    /// <inheritdoc cref="IUnusableText.Name"/>
+    public virtual string Name { get; init; } = "name";
+}
+
 /// <summary>Hides a value that may be null with one that is never null.</summary>
 public class HidingSlot : GappedSlot
 {
@@ -382,6 +451,17 @@ public class SlotOf<T>(T value)
     /// <inheritdoc cref="ITextSlot.Slot"/>
     public virtual T Slot { get; set; } = value;
 }
+
+/// <summary>Has a value of its type parameter that may be null, although it does not take null.</summary>
+public class MaybeSlotOf<T>
+{
+    /// <inheritdoc cref="ITextSlot.Slot"/>
+    [MaybeNull]
+    public virtual T Slot { get; set; }
+}
+
+/// <summary>Its value may be null because of the attribute.</summary>
+public class MaybeTextSlotOf : MaybeSlotOf<string>;
 
 /// <summary>Its value is never null.</summary>
 public class FullSlotOf() : SlotOf<string>("of");

@@ -63,6 +63,8 @@ public sealed class NullableVariableTests
     [InlineData("class C : Tape(), IQuietPlayer", "SILK2225 1:19: 'C' cannot inherit both 'Tape.Title' and 'IQuietPlayer.Title' because no return type fits both")]
     // Only the interface takes null, for properties of the same type.
     [InlineData("class C : FullSlot(), ILenientTextSlot", "SILK2198 1:7: 'C' does not implement 'ILenientTextSlot.Slot: String'")]
+    // The class has no setter at all.
+    [InlineData("class C : ReadOnlyGappedSlot(), ITextSlot", "SILK2198 1:7: 'C' does not implement 'ITextSlot.Slot: String'")]
     [InlineData("class C : FullSlotOf(), IGappedTextSlot", "SILK2068 1:25: 'SlotOf.Slot' needs generic types, which is not yet supported by the compiler")]
     [InlineData("class C : GappedSlotOf(), ITextSlot", "SILK2068 1:27: 'SlotOf.Slot' needs generic types, which is not yet supported by the compiler")]
     // Only the member that does not fit is reported, and once.
@@ -103,6 +105,7 @@ public sealed class NullableVariableTests
         class Gapped : GappedText(), IGappedTextTry, IGappedTextSwap, IGappedTextSplit
         class Maybe : MaybeText(), IGappedTextTry, IGappedTextSwap
         class Sure : SureText(), ITextTry, IGappedTextTry, ITextSwap, IGappedTextSwap
+        class Allowing : AllowingText(), ITextSwap, IGappedTextSwap
         class Filled : FilledText(), ITextTry
         class Hiding : HidingFullText(), ITextTry
         class Listed : ListedText(), ITextTry
@@ -132,6 +135,7 @@ public sealed class NullableVariableTests
             Show(Sure() as ITextTry)
             Show(Sure() as ITextSwap)
             Show(Sure() as IGappedTextSwap)
+            Show(Allowing() as IGappedTextSwap)
             Show(Filled() as ITextTry)
             Show(Hiding() as ITextTry)
             Show(Unmarked() as ITextTry)
@@ -156,6 +160,7 @@ public sealed class NullableVariableTests
         sure
         a
         sure
+        allowed
         filled
         hiding
         unmarked
@@ -171,6 +176,16 @@ public sealed class NullableVariableTests
         """, WithLibrary);
 
     /// <summary>
+    /// A member that no program can use yet gives it no null, and neither does an <c>init</c> setter, so what they say about null
+    /// is not compared.
+    /// </summary>
+    [Fact]
+    public Task MemberThatSilkCannotUse_IsNotCompared() => AssertRunsAsync("""
+        class C : UnusableText(), IUnusableText
+        func Main() { Print((C() as IUnusableText).Name) }
+        """, "name\n", WithLibrary);
+
+    /// <summary>
     /// Properties and indexers of the same type implement each other, and so do those that say nothing about null. One that may be
     /// null also implements one that only takes a value, and an attribute can make a setter take null.
     /// </summary>
@@ -180,6 +195,9 @@ public sealed class NullableVariableTests
         class Gapped : GappedSlot(), IGappedTextSlot, IGappedTextSink, ITextSink
         class Lenient : LenientSlot(), ILenientTextSlot, ITextSlot, IGappedTextSlot
         class Strict : StrictSlot(), IGappedTextSlot, IStrictTextSink, ITextSink
+        class Maybe : MaybeSlot(), IGappedTextSlot, IGappedTextSink
+        class Setter : SetterSlot(), IGappedTextSlot
+        class MaybeOf : MaybeTextSlotOf(), IGappedTextSlot
         class Unmarked : UnmarkedSlot(), ITextSlot, IGappedTextSlot
         class FullOf : FullSlotOf(), ITextSlot
         class GappedOf : GappedSlotOf(), IGappedTextSlot
@@ -198,6 +216,11 @@ public sealed class NullableVariableTests
             Print(gapped.Slot)
             Show(Lenient() as ITextSlot)
             Show(Lenient() as IGappedTextSlot)
+            let maybe = Maybe()
+            Show(maybe as IGappedTextSlot)
+            Print(maybe.Slot ?? "maybe")
+            Show(Setter() as IGappedTextSlot)
+            Show(MaybeOf() as IGappedTextSlot)
             Show(Unmarked() as IGappedTextSlot)
             Show(FullOf() as ITextSlot)
             Show(GappedOf() as IGappedTextSlot)
@@ -219,6 +242,10 @@ public sealed class NullableVariableTests
         d
         a
         lenient
+        null
+        maybe
+        null
+        null
         null
         a
         null

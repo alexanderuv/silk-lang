@@ -230,8 +230,8 @@ internal sealed class MetadataMethod : MetadataFunction
     public AnnotatedType AnnotatedValueType { get; }
 
     /// <summary>
-    /// Gets the types of the parameters with what the method says about null, to compare it with another. For a <c>ref</c> or
-    /// <c>out</c> one, that is what its variable may be after a call, also where <c>[NotNull]</c> says so.
+    /// Gets the types of the parameters with what the method says about null, to compare it with another (see
+    /// <see cref="NullableAnnotations.ToCompare"/>).
     /// </summary>
     public ImmutableArray<AnnotatedType> AnnotatedParameters { get; }
 
@@ -259,13 +259,16 @@ internal sealed class MetadataMethod : MetadataFunction
     /// <summary>
     /// Gets whether the method does not implement <paramref name="member"/>, one of an interface with the same signature, because
     /// of what the two say about null for a variable (rule 4.10.3). An <c>out</c> one that this method may set to null has to be
-    /// one that may be null, and a <c>ref</c> one has the same type in both. The property that a setter assigns may not be one that
-    /// is never null if the interface takes null for it.
+    /// one that may be null, and a <c>ref</c> one has the same type in both. A setter of a property that is never null does not
+    /// implement one that takes null, which would come back from the property. A member that no program can call gives it no null.
     /// </summary>
     /// <param name="member">The method or accessor of the interface.</param>
     /// <param name="typeArguments">What the type arguments of the declaring type say about null, or none if they are not known.</param>
     public bool DiffersInVariables(MetadataMethod member, ImmutableArray<AnnotatedType> typeArguments)
     {
+        if (member.Obstacle is not null || member.IsInitOnly)
+            return false;
+
         var isSetter = member.IsSpecialName && member.DeclaringType.FindPropertyWith(member)?.SetMethod == member;
         foreach (var (i, expected) in member.AnnotatedParameters.Index())
         {
@@ -276,13 +279,18 @@ internal sealed class MetadataMethod : MetadataFunction
 
             var actual = AnnotatedParameters[i].WithNullsOf(typeArguments);
             if (actual.DiffersInElements(expected)
-                || (isAssigned ? actual.DiffersAsAssigned(expected) : actual.DiffersAsVariable(expected, isRef: kind == ReferenceKind.Ref)))
+                || (isAssigned ? actual.TakesFewerNulls(expected) && !MayGiveNull() : actual.DiffersAsVariable(expected, isRef: kind == ReferenceKind.Ref)))
             {
                 return true;
             }
         }
 
         return false;
+
+        // The property can say so with '[MaybeNull]', or have the getter of one that it overrides.
+        bool MayGiveNull()
+            => DeclaringType.FindPropertyWith(this)?.Getter?.Method is { } getter
+                && getter.AnnotatedValueType.WithNullsOf(getter.DeclaringType == DeclaringType ? typeArguments : []).Nullability == ValueNullability.Nullable;
     }
 
     /// <summary>
@@ -411,7 +419,7 @@ internal sealed class MetadataMethod : MetadataFunction
             // As in C#, a variable cannot be left out, even where the parameter is marked as optional.
             var takesVariable = referenceKind is ReferenceKind.Ref or ReferenceKind.Out;
             last = TypeOf(type, attributes, takesVariable);
-            annotatedParameters.Add(takesVariable || isAccessor ? NullableAnnotations.WithNotNull(reader, last, attributes, takesVariable) : last);
+            annotatedParameters.Add(takesVariable || isAccessor ? NullableAnnotations.ToCompare(reader, last, attributes, takesVariable) : last);
             parameters.Add(CreateParameter(
                 reader.GetString(row.Name),
                 isVararg ? last.Parts[0] : last,
