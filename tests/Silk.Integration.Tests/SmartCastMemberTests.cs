@@ -124,6 +124,7 @@ public sealed class SmartCastMemberTests
             func Last(v: Any?) { if v is Counter && v is Counted { v.Inc(); v.Twice() } }
             func Both(v: Any) { if v is Raiser { if v is Counter { v.Raise() } } }
             func Asserted(v: Any) { v as Counted; if v is Counter { v.Inc() } }
+            func Branches(c: Counted, r: Raiser, b: Bool) { if c is Counter && r is Counter { (b ? c : r).Twice(); (b ? r : c).Raise() } }
             func Subject(v: Any) { when v { is Counted -> { when v { is Counter -> v.Inc(); else -> { } } }; else -> { } } }
             func Main() {
                 let c: Counted = Counter(1)
@@ -132,8 +133,9 @@ public sealed class SmartCastMemberTests
                 Both(c); Print(c.P)
                 Asserted(c); Print(c.P)
                 Subject(c); Print(c.P)
+                Branches(c, c as Raiser, true); Print(c.P)
             }
-            """, "true\n3\n6\n7\n8\n9\n");
+            """, "true\n3\n6\n7\n8\n9\n12\n");
 
     /// <summary>
     /// What only the struct has runs on a copy, and so does a copy that the program makes.
@@ -298,4 +300,38 @@ public sealed class SmartCastMemberTests
                 if a is Int && b is Long { Print("${a == b} ${Kind(a)}") }
             }
             """, "false any\ntrue int\n");
+
+    /// <summary>
+    /// A public member of a .NET struct that differs from the one of the interface in its type or accessors, or hides one of <c>Any</c>,
+    /// is not the one that the value had. A setter that the interface has is, also without a getter.
+    /// </summary>
+    [Fact]
+    public Task DotNetMemberOfTheStructAlone_RunsOnACopy()
+        => AssertRunsAsync("""
+            import System
+            func Main() {
+                let s: ILedger = Ledger()
+                if s is Ledger {
+                    s.Start = 5
+                    Print("${s.Describe()} ${s.Describe()} ${s.ToString()} ${s.ToString()} ${s.Start} ${s.Start} ${s.Uses} ${(s as ILedger).Describe()}")
+                }
+            }
+            """, "use 6 use 6 text 6 text 6 6 6 5 of the interface\n", WithLibrary);
+
+    [Fact]
+    public void DotNetSetterOfTheStructAlone_IsAnError()
+        => AssertDiagnostics(
+            WithLibrary,
+            """
+            import System
+            func F(s: ILedger) { if s is Ledger {
+            s.Uses = 1
+            s.Uses += 1
+            s.Uses++
+            s.Start += 1
+            } }
+            func Main() { }
+            """,
+            [.. new[] { "3:3: Cannot change 'Uses'", "4:3: Cannot change 'Uses'", "5:3: Cannot change 'Uses'", "6:3: Cannot change 'Start'" }
+                .Select(static error => $"SILK2087 {error} because 's' is a parameter; copy it into a 'var' first")]);
 }

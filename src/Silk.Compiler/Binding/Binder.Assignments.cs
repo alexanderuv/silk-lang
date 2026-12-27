@@ -203,7 +203,7 @@ internal sealed partial class Binder
                     ForgetErrorsOfUnknownMember(syntax, owner, count, context);
                 return assignable;
             case ValueMemberMeaning { Member: MetadataValueMember assigned, Receiver: var receiver }:
-                receiver = OnObjectToSet(assigned, receiver);
+                receiver = OnObjectToSet(assigned, receiver, isRead);
                 return CheckCanAssign(syntax, assigned, receiver, isRead, context) ? TargetOf(assigned, receiver, context) : null;
             case NamedType or NamespaceMeaning:
                 ReportNotAValue(meaning, syntax, context);
@@ -249,7 +249,7 @@ internal sealed partial class Binder
         if (target is not IndexerTarget indexer)
             return target;
 
-        indexer = indexer with { Receiver = OnObjectToSet(indexer.Indexer, indexer.Receiver) };
+        indexer = indexer with { Receiver = OnObjectToSet(indexer.Indexer, indexer.Receiver, isRead) };
         return CheckCanAssign(syntax.OpenBracket.Span, syntax, indexer.Property, indexer.Receiver, isRead, context) ? indexer : null;
     }
 
@@ -329,7 +329,7 @@ internal sealed partial class Binder
         if (isInitialized)
             return new MemberTarget(property.BackingField, WithoutSmartCast(receiver!));
 
-        receiver = OnObjectToSet(property, receiver);
+        receiver = OnObjectToSet(property, receiver, isRead);
         return !MustChange(receiver, property.Setter)
             || CheckCanChange(DiagnosticDescriptors.Binder.CannotChangeMember, name, property.Name, syntax, receiver, context)
             ? TargetOf(StorageOf(property, receiver, context), receiver, context)
@@ -646,9 +646,9 @@ internal sealed partial class Binder
         BoundFieldExpression { Field: BackingFieldSymbol { Property: var property }, Receiver: var receiver }
             => FindReasonNotToChangeOwner(receiver, context) ?? FindReasonNotToChangeProperty(property, receiver, context),
         BoundCallExpression { Function: AccessorSymbol { Property: var property }, Receiver: var receiver }
-            => FindReasonNotToChangeOwner(OnObjectToSet(property, receiver), context, property.Setter) ?? FindReasonNotToChangeProperty(property, receiver, context),
+            => FindReasonNotToChangeOwner(OnObjectToSet(property, receiver, isRead: true), context, property.Setter) ?? FindReasonNotToChangeProperty(property, receiver, context),
         BoundCallExpression { Property: { } property, Receiver: var receiver }
-            => FindReasonNotToChangeOwner(OnObjectToSet(property, receiver), context, property.Setter?.Method) ?? FindReasonNotToAssign(property, receiver, context, isNamed: true),
+            => FindReasonNotToChangeOwner(OnObjectToSet(property, receiver, isRead: true), context, property.Setter?.Method) ?? FindReasonNotToAssign(property, receiver, context, isNamed: true),
         BoundCallExpression => "it belongs to a copy returned by a call",
         _ => "it belongs to a temporary copy",
     };

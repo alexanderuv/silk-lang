@@ -19,6 +19,16 @@ public sealed class BinderSmartCastMemberTests
 
     private const string Note = "\n4:71: 'Counter.Inc' is declared here";
 
+    [Fact]
+    public void ValueOfABranch_HasOnlyTheMembersOfEachObject()
+        => AssertErrors(
+            $$"""
+            {{Declarations}}func F(c: Counted, r: Raiser, b: Bool) { if c is Counter && r is Counter {
+            (b ? c : r).Twice(); (b ? c : r).Inc() } }
+            func Main() { }
+            """,
+            "SILK2105 7:34: Cannot call 'mutating' method 'Counter.Inc' because it belongs to a temporary copy");
+
     private static void AssertErrorsIn(string test, string statements, params string[] expected)
         => AssertErrors($"{Declarations}func F(c: Counted, v: Any, n: Any?, k: Counter?, b: Bool) {{ if {test} {{\n{statements}\n}} }}\nfunc Main() {{ }}", expected);
 

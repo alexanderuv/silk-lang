@@ -147,6 +147,7 @@ c2.Increment()  // OK: 'var' binding allows mutating calls
 > - a writable field of a class object, or of a .NET struct that may change
 > - in the body of a struct, a `var` property that is used through its backing field (Rule 4.4.2.2), of a value that may change
 > - a copy that is stored back (Rule 4.4.2)
+> - the object that a smart-cast value holds, for the members that the value had before the test ([Rule 7.12.2](07-null-safety.md#smart-cast-rules))
 >
 > Parentheses around one of these places do not make a copy, but `(c) = d` is not an assignment (grammar). Inside a `mutating` member, an initializer block or a constructor, `self` may change too.
 >
@@ -238,7 +239,7 @@ pair.B.Count = 5        // ERROR: 'B' is a 'let' property
 >
 > If the right side, an argument or the method throws, the setter does not run, and the property keeps its old value.
 
-> **Rule 4.4.2.2:** Code in the body of a struct uses a stored property of that struct through its backing field, on `self` and on any other value of the struct, unless the property has a custom accessor. A struct in such a property is therefore read and changed in place, without a copy. Code outside the body, which includes extensions, and any use of a property with a custom accessor follow Rules 4.4.2, 4.4.2.1 and 4.4.3. A backing field is not a variable that `&` accepts, so `&` before a property is an error in the body too (Rule 4.19.1).
+> **Rule 4.4.2.2:** Code in the body of a struct uses a stored property of that struct through its backing field, on `self` and on any other value of the struct, unless the property has a custom accessor. A struct in such a property is therefore read and changed in place, without a copy. A property that runs on the object of a smart-cast value ([Rule 7.12.2](07-null-safety.md#smart-cast-rules)) is used through its accessors in the body too, as without the test. Code outside the body, which includes extensions, and any use of a property with a custom accessor follow Rules 4.4.2, 4.4.2.1 and 4.4.3. A backing field is not a variable that `&` accepts, so `&` before a property is an error in the body too (Rule 4.19.1).
 
 ```silk
 struct Pair(var A: Counter) {

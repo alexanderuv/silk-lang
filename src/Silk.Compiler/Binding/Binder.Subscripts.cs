@@ -133,7 +133,7 @@ internal sealed partial class Binder
 
             var (bracket, before) = (syntax.OpenBracket.Span, _diagnostics.Count);
             if (use is not null)
-                return CheckCanAssign(bracket, syntax, property, OnObjectToSet(indexer, OnObject(indexer, typed)), isRead: use == UseKind.Update, context) && !_diagnostics.HasErrorsAfter(before);
+                return CheckCanAssign(bracket, syntax, property, OnObjectToSet(indexer, typed, isRead: use == UseKind.Update), isRead: use == UseKind.Update, context) && !_diagnostics.HasErrorsAfter(before);
             if (!CheckCanRead(bracket, property, typed, context))
                 return false;
 

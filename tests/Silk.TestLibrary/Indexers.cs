@@ -395,6 +395,12 @@ public interface ILedger
 
     /// <summary>Uses it twice.</summary>
     int UseTwice() => Use() + Use();
+
+    /// <summary>Sets the number of uses.</summary>
+    int Start { set; }
+
+    /// <summary>Describes it.</summary>
+    object Describe() => "of the interface";
 }
 
 /// <summary>A struct that implements it, with public members like those that only the interface has.</summary>
@@ -418,4 +424,13 @@ public struct Ledger : ILedger
     public int UseTwice() => Uses += 100;
 
     int ILedger.UseTwice() => Uses += 2;
+
+    /// <summary>Counts as a use when it is read, which the interface cannot do.</summary>
+    public int Start { get => ++Uses; set => Uses = value; }
+
+    /// <summary>Is not the one of the interface, because it returns another type.</summary>
+    public string Describe() => $"use {++Uses}";
+
+    /// <summary>Hides the one of <see cref="object"/>.</summary>
+    public new string ToString() => $"text {++Uses}";
 }

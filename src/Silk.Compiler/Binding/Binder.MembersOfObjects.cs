@@ -25,54 +25,75 @@ internal sealed partial class Binder
 
         return member.ContainingType is { IsValueType: false } declaring
             ? new BoundConversionExpression(receiver, (declaring as MetadataTypeSymbol)?.SilkType ?? declaring, syntax)
-            : new BoundCastExpression(syntax, new BoundConversionExpression(receiver, TypeSymbol.Any, syntax), type, CastKind.InPlace);
+            : InPlace(receiver, type);
     }
 
     /// <summary>
-    /// Gets what the setter of <paramref name="property"/>, or of an indexer, runs on, where <paramref name="receiver"/> is what the property
-    /// is used on (see <see cref="OnObject"/>): the other types may have only the getter, and the setter is then one of the struct alone.
+    /// Gets what the setter of <paramref name="property"/>, or of an indexer, runs on, and the getter too if the property
+    /// <paramref name="isRead"/> before. <paramref name="receiver"/> is what the property is used on, or the result of
+    /// <see cref="OnObject"/> for it: the other types may have only the getter, or only the setter.
     /// </summary>
     [return: NotNullIfNotNull(nameof(receiver))]
-    private BoundExpression? OnObjectToSet(ValueSymbol property, BoundExpression? receiver)
-        => receiver is BoundCastExpression { Kind: CastKind.InPlace, Operand: BoundConversionExpression { Operand: var value }, Type: NamedTypeSymbol type }
-            && !IsOfObject(property, type, value, isAssigned: true)
-                ? value
-                : receiver;
+    private BoundExpression? OnObjectToSet(ValueSymbol property, BoundExpression? receiver, bool isRead)
+    {
+        var value = receiver is BoundCastExpression { Kind: CastKind.InPlace, Operand: BoundConversionExpression { Operand: var copied } } ? copied : receiver;
+        return value is { Type: NamedTypeSymbol { IsValueType: true } type } && IsOfObject(property, type, value, isRead, isAssigned: true) ? InPlace(value, type) : value;
+    }
+
+    private static BoundCastExpression InPlace(BoundExpression value, NamedTypeSymbol type)
+        => new(value.Syntax!, new BoundConversionExpression(value, TypeSymbol.Any, value.Syntax!), type, CastKind.InPlace);
 
     /// <summary>
     /// Gets whether <paramref name="value"/>, one of the struct <paramref name="type"/>, comes from an object that has
     /// <paramref name="member"/> of the struct through another type of the value too: the member implements or overrides one of that type.
-    /// So does one that the struct inherits. A property that <paramref name="isAssigned"/> counts only if it has a setter there.
+    /// So does one that the struct inherits. Of a property, that is asked of the getter if it <paramref name="isRead"/>, and of the
+    /// setter if it <paramref name="isAssigned"/>.
     /// </summary>
-    private bool IsOfObject(ValueSymbol member, NamedTypeSymbol type, BoundExpression value, bool isAssigned = false)
+    private bool IsOfObject(ValueSymbol member, NamedTypeSymbol type, BoundExpression value, bool isRead = true, bool isAssigned = false)
     {
         var types = TypesOfObject(value);
         if (types.IsEmpty)
             return false;
+        if (member.ContainingType is { IsValueType: false })
+            return true;
 
-        return member.ContainingType is { IsValueType: false }
-            || member is FunctionSymbol method && _core.MethodsOfAny.Any(ofAny => ofAny.Name == method.Name && HaveSameParameters(ofAny, method))
-            || (type is MetadataTypeSymbol { Assembly.IsSilk: false } dotNet ? ImplementedInDotNet(dotNet, member, types) : ImplementedIn(type, member).Where(IsOfOtherType)).Any(IsUsed);
+        // A method of a .NET struct that hides one of these is not virtual.
+        if (member is FunctionSymbol method and not MetadataMethod { IsVirtual: false }
+            && _core.MethodsOfAny.Any(ofAny => ofAny.Name == method.Name && HaveSameParameters(ofAny, method)))
+        {
+            return true;
+        }
 
-        bool IsUsed(ValueSymbol implemented)
-            => !(isAssigned && implemented is ValueMemberSymbol { HasSetter: false } or MetadataIndexer { Property.HasSetter: false });
+        if (type is MetadataTypeSymbol { Assembly.IsSilk: false } dotNet)
+        {
+            ImmutableArray<MetadataMethod> slots = [.. SlotsLike(member, types)];
+            return UsedOf(member).All(own => own is MetadataMethod used && slots.Any(slot => dotNet.Runs(used, slot)));
+        }
 
-        bool IsOfOtherType(ValueSymbol implemented)
-            => implemented.ContainingType is { } declaring && types.Any(other => DerivesFrom(other, declaring));
+        return ImplementedIn(type, member).Any(implemented
+            => implemented.ContainingType is { } declaring && types.Any(other => DerivesFrom(other, declaring)) && UsedOf(implemented).All(static used => used is not null));
+
+        IEnumerable<FunctionSymbol?> UsedOf(ValueSymbol used)
+        {
+            if (PropertyOf(used) is not ValueMemberSymbol property)
+                return [(FunctionSymbol)used];
+
+            return new[] { (IsUsed: isRead, Accessor: property.GetMethod), (IsUsed: isAssigned, Accessor: property.SetMethod) }
+                .Where(static accessor => accessor.IsUsed).Select(static accessor => accessor.Accessor);
+        }
     }
 
     /// <summary>
-    /// Gets the members of the interfaces among <paramref name="types"/>, and of those that they extend, that <paramref name="member"/>
-    /// implements, a public one of the struct <paramref name="type"/>, which is not from Silk. .NET finds it by its name and signature,
-    /// unless the struct names another method for the interface.
+    /// Gets the methods and accessors of members with the name of <paramref name="member"/> that the interfaces among
+    /// <paramref name="types"/>, and those that they extend, have.
     /// </summary>
-    private IEnumerable<ValueSymbol> ImplementedInDotNet(MetadataTypeSymbol type, ValueSymbol member, ImmutableArray<TypeSymbol> types)
+    private IEnumerable<MetadataMethod> SlotsLike(ValueSymbol member, ImmutableArray<TypeSymbol> types)
         => types.OfType<NamedTypeSymbol>()
             .Where(static other => other.IsInterface)
             .SelectMany(static other => other.AllInterfaces.Prepend(other))
             .SelectMany(static @interface => PublicMembersOf(@interface).Concat(IndexersOf(@interface)))
-            .Where(declared => declared.Name == member.Name && AreSameMember(declared, member))
-            .Where(declared => InterfaceMembers.SlotsOf(PropertyOf(declared)).All(slot => type.FindBodyOf(slot) is not { } body || MethodsOf(PropertyOf(member)).Contains(body)));
+            .Where(declared => declared.Name == member.Name)
+            .SelectMany(static declared => InterfaceMembers.SlotsOf(PropertyOf(declared)));
 
     /// <summary>
     /// Gets the property that <paramref name="member"/> is if it is a .NET indexer, or the member itself.
@@ -106,8 +127,8 @@ internal sealed partial class Binder
     }
 
     /// <summary>
-    /// Gets the <see cref="TypesOfObject"/> that all of <paramref name="values"/> have which come from an object. A struct that comes from
-    /// none has all types that are proved for another one.
+    /// Gets the <see cref="TypesOfObject"/> that all of <paramref name="values"/> have which come from an object, which are at least
+    /// <c>Any</c>. A struct that comes from none has all types that are proved for another one.
     /// </summary>
     private ImmutableArray<TypeSymbol> TypesOfAll(ReadOnlySpan<BoundExpression> values)
     {
@@ -118,6 +139,6 @@ internal sealed partial class Binder
                 all.Add(types);
         }
 
-        return [.. all.SelectMany(static types => types).Distinct().Where(type => all.TrueForAll(types => types.Any(other => DerivesFrom(other, type))))];
+        return all is [] ? [] : [.. all.SelectMany(static types => types).Append(TypeSymbol.Any).Distinct().Where(type => all.TrueForAll(types => types.Any(other => DerivesFrom(other, type))))];
     }
 }
