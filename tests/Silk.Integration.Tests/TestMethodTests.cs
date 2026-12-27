@@ -303,6 +303,10 @@ public sealed class TestMethodTests
     [InlineData("if check?.Accepts(a?.S(Int.TryParse(\"3\", &n))) == true { Print(n) }", 64)]
     [InlineData("Check.Three(a?.S(Int.TryParse(\"3\", &n)), (n > 1 ? \"\" : null), null)", 43)]
     [InlineData("One(.Create(a?.S(Int.TryParse(\"3\", &n))), 1); Print(n)", 53)]
+    // What is said about 'null' does not count, however the call passes it.
+    [InlineData("if Check.IsNumber(null) { Print(n) }", 33)]
+    [InlineData("if Check.Three(second: null as String?, first: \"\", third: \"\") { Print(n) }", 71)]
+    [InlineData("if Check.Add(&p.At.X, null as String?) { Print(n) }", 48)]
     [InlineData("if Check.Add(&p.At.X, a?.S(Int.TryParse(\"3\", &n))) { Print(n) }; Print(n)", 72)]
     public void LocalThatTheArgumentsOfASafeCallAssign_MayBeUnassigned(string statements, int column)
         => AssertDiagnostics(
@@ -371,6 +375,7 @@ public sealed class TestMethodTests
     [InlineData("}\nclass Own(let S: String?) : Check(\"\") { func G() { if Accepts(S, 1) { Print(S.Length) } }", "SILK2006 3:66: Too many arguments for 'Check.Accepts': it takes 1")]
     [InlineData("}\nclass Own(let S: String?) : Check(\"\") { func G() { if Acepts(S) { Print(S.Length) } }", "SILK2002 3:55: The function 'Acepts' does not exist")]
     [InlineData("}\nclass Own : Check { init(s: String?) : super(s, 1) { Print(s.Length) }", "SILK2006 3:49: Too many arguments for 'Check': it takes 1")]
+    [InlineData("}\nclass Own : Check { init(p: Person, i: Int?) : super(p.Friend?.Same(\"${i!!}\"), 1) { Print(i + 1) }", "SILK2006 3:80: Too many arguments for 'Check': it takes 1")]
     [InlineData("let c: Check = .Create(s, 1); Print(s.Length)", "SILK2006 2:27: Too many arguments for 'Check.Create': it takes 1")]
     [InlineData("let c: Check = .Creat(s); Print(s.Length)", "SILK2065 2:17: The type 'Check' has no member named 'Creat'")]
     // So do the members of each interface and of each type that is proved for a value.

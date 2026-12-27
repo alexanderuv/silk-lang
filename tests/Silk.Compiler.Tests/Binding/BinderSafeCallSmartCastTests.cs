@@ -102,6 +102,9 @@ public sealed class BinderSafeCallSmartCastTests
     [InlineData("when a?.F(x!!) { !is A -> return 1; else -> N(x) }; N(x)")]
     [InlineData("when a?.G(x!!) { 1, i -> N(x); 2, j -> N(^x); null -> N(^x); in 3...4 -> N(x); else -> N(x) }")]
     [InlineData("when a?.Q(x!!) { true, false -> N(x); null -> N(^x) }")]
+    [InlineData("when i { a?.G(x!!) -> N(x); else -> N(^x) }")]
+    [InlineData("when j { a?.G(x!!) -> N(^x); else -> N(^x) }")]
+    [InlineData("when j { null -> 0; a?.G(x!!) -> N(x); else -> N(^x) }")]
     public void Arguments_ProveInAWhenOverTheValue(string statements) => AssertMarkedErrors(statements);
 
     /// <summary>
@@ -128,7 +131,7 @@ public sealed class BinderSafeCallSmartCastTests
     [InlineData("System.ArgumentNullException.ThrowIfNull(a?.F(x ?? return 1)); N(x)")]
     [InlineData("if x == null { System.ArgumentNullException.ThrowIfNull(a?.F(return 1)) }; N(x)")]
     [InlineData("if x == null { System.ArgumentNullException.ThrowIfNull(null) }; N(^x)")]
-    [InlineData("if x == null { System.ArgumentNullException.ThrowIfNull(null as A?) }; N(^x)")]
+    [InlineData("if x == null { System.ArgumentNullException.ThrowIfNull(null as A? as Any?) }; N(^x)")]
     [InlineData("let b = String.IsNullOrEmpty(a?.T(\"\" + x!!)); if !b { N(^x) }")]
     [InlineData("if String.IsNullOrEmpty(a?.T(\"\" + x!!)) == false { N(^x) }")]
     [InlineData("if c ? !String.IsNullOrEmpty(a?.T(\"\" + x!!)) : false { N(^x) }")]

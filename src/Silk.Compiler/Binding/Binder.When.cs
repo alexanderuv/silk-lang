@@ -205,8 +205,9 @@ internal sealed partial class Binder
                     _diagnostics.Report(DiagnosticDescriptors.Binder.DuplicateWhenValue, e.Span, literal.Value.ToString());
                 }
 
-                if (ExcludesNull(value))
-                    RecordOutcomes(e, whenTrue: EndsOfTested(e, tested: null, subject, context).WhenPresent, whenFalse: EndOfParts(e, context));
+                // Only values that are not null are equal to one that never is.
+                var whenEqual = ExcludesNull(value) ? EndsOfTested(e, tested: null, subject, context).WhenPresent : EndOfParts(e, context);
+                RecordOutcomes(e, ExcludesNull(subject) ? AfterPresent(e, e.Expression, whenEqual, context) : whenEqual, whenFalse: EndOfParts(e, context));
                 var comparison = BindBinaryOperator(e, BinaryOperatorKind.Equals, e.Span, "==", subject, value);
                 if (comparison is BoundErrorExpression)
                     covered.UnknownValues++;

@@ -313,10 +313,7 @@ internal sealed partial class Binder
     {
         // A trial may have found another function.
         _conditionOutcomes.Remove(syntax);
-        if (!_testedArguments.Remove(syntax, out var arguments))
-            return end;
-
-        if (!ProvesArguments(syntax, context))
+        if (!_testedArguments.Remove(syntax, out var arguments) || !ProvesArguments(syntax, context))
             return end;
 
         var always = AfterResults(end, CallResults.Any);
@@ -358,6 +355,24 @@ internal sealed partial class Binder
     /// </summary>
     private static bool ProvesArguments(SyntaxNode call, BindingContext context)
         => !(call is CallExpression { Callee: ImplicitMemberExpression } && context.IsInArgument);
+
+    /// <summary>
+    /// Gets the <see cref="BoundCallExpression.ProvedParameters"/> of <paramref name="call"/>, whose arguments have just been bound in
+    /// <paramref name="context"/>, for the flow analysis.
+    /// </summary>
+    private Dictionary<int, CallResults>? FindProvedParameters(SyntaxNode call, BindingContext context)
+        => ProvesArguments(call, context) && _testedArguments.TryGetValue(call, out var arguments)
+            ? arguments.ToDictionary(static argument => argument.Parameter, static argument => argument.NotNullAfter) : null;
+
+    /// <summary>
+    /// Gets whether <paramref name="value"/> is <c>null</c>, cast or not. That a method says that it is not null tells nothing about other code.
+    /// </summary>
+    private static bool IsNullLiteral(Expression value) => WithoutParentheses(value) switch
+    {
+        LiteralExpression { Kind: LiteralKind.Null } => true,
+        AsExpression { Expression: var cast } => IsNullLiteral(cast),
+        _ => false,
+    };
 
     /// <summary>
     /// Finds what is known at <paramref name="context"/> about <paramref name="value"/>, which <paramref name="tested"/> is bound
@@ -703,8 +718,9 @@ internal sealed partial class Binder
     /// </summary>
     /// <param name="Syntax">The argument, without its <c>&amp;</c>.</param>
     /// <param name="Value">The value or variable, before it is converted to the type of the parameter.</param>
+    /// <param name="Parameter">The index of the parameter that it fills.</param>
     /// <param name="NotNullAfter">The <see cref="ParameterSymbol.NotNullAfter"/> of the parameter.</param>
-    private readonly record struct TestedArgument(Expression Syntax, BoundExpression Value, CallResults NotNullAfter);
+    private readonly record struct TestedArgument(Expression Syntax, BoundExpression Value, int Parameter, CallResults NotNullAfter);
 
     /// <summary>
     /// What is proved after a condition.

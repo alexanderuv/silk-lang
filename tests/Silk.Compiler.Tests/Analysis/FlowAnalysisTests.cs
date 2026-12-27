@@ -1132,6 +1132,8 @@ public sealed class FlowAnalysisTests
     [InlineData("if (5 as Int?) == b?.O(Try(&n) ? 1 : 2) { return ^n }")]
     [InlineData("while b?.O(Try(&n) ? 1 : 2) != (Try(&v) ? 1 : 2) { Print(v); return ^n }; Print(n + v)")]
     [InlineData("when b?.O(Try(&n) ? 1 : 2) { 5, \"a\" -> { return n }; else -> { Print(^n) } }")]
+    [InlineData("when 1 { b?.I(Try(&n) ? 1 : 2) -> { return n }; else -> { Print(^n) } }")]
+    [InlineData("when i { b?.I(Try(&n) ? 1 : 2) -> { return ^n }; else -> { } }")]
     [InlineData("let r = b?.F(Try(&n) ? 1 : 2); if r != null { return ^n }")]
     public void SafeCall_AssignsWhereItsValueIsNotNull(string statement) => AssertMarkedErrors(statement);
 
@@ -1159,7 +1161,7 @@ public sealed class FlowAnalysisTests
     [InlineData("System.ArgumentNullException.ThrowIfNull(b?.F(Try(&n) ? 1 : 2) ?? b); Print(^n)")]
     [InlineData("System.ArgumentNullException.ThrowIfNull(c ? b?.F(Try(&n) ? 1 : 2) : null); Print(n)")]
     [InlineData("System.ArgumentNullException.ThrowIfNull(null); Print(^n)")]
-    [InlineData("System.ArgumentNullException.ThrowIfNull(null as Any?); Print(^n)")]
+    [InlineData("System.ArgumentNullException.ThrowIfNull(null as String? as Any?); Print(^n)")]
     [InlineData("let r = String.IsNullOrEmpty(b?.W(Try(&n) ? 1 : 2)); if !r { return ^n }")]
     [InlineData("if Same(!String.IsNullOrEmpty(b?.W(Try(&n) ? 1 : 2))) { return ^n }")]
     [InlineData("if (b?.I(Try(&n) ? 1 : 2) ?? 0) == 1 { return ^n }")]

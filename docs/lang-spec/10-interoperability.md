@@ -235,7 +235,7 @@ A literal default is visible to C#: the parameter is optional, and C# callers ma
 - one of the literals above for a parameter of type `T?`, converted to `T`, such as `5` for an `Int?` parameter;
 - `null`, for a parameter of nullable type.
 
-Any other default, such as an operator expression, a call, a string template or a reference to an earlier parameter, is not visible to C#, and C# callers must pass that argument.
+Any other default, such as an operator expression, a call, a string template, a reference to an earlier parameter or the `1` of an `Any` parameter, is not visible to C#, and C# callers must pass that argument.
 
 ```silk
 func Now(): String = "now"
@@ -251,7 +251,7 @@ Program.Greet("World", "Hi", "today");              // "Hi, World! (today)"
 
 C# writes the default into each of its calls, so a C# caller sees a changed literal default only when it is recompiled. Silk callers always evaluate the default at the time of the call (rule 4.16.3).
 
-> **Rule 10.5.1:** A parameter with a literal default is optional to .NET callers, with the literal's value, converted to the parameter's type, as its default value. Any other parameter is required. So is one of type `Any` or `Any?`, or of an interface type, with a literal default other than `null`: C# allows no other default value for these types.
+> **Rule 10.5.1:** A parameter with a literal default is optional to .NET callers, with the literal's value, converted to the parameter's type, as its default value. Any other parameter is required. So is one of a reference type other than `String`, such as `Any` or an interface, with or without `?`, whose literal default is not `null`: C# allows no other default value for it.
 
 ### Vararg Parameters
 
