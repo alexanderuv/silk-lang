@@ -45,8 +45,8 @@ internal sealed partial class Binder
         }
 
         var canSucceed = type != TypeSymbol.Error && CheckMayBe(value.Type, type, operatorSpan);
-        if (syntax is IsExpression test)
-            RecordTypeTest(test, value, canSucceed ? type : TypeSymbol.Error, context);
+        if (syntax is IsExpression expression)
+            RecordTypeTest(expression, value, canSucceed ? type : TypeSymbol.Error, context);
         if (!canSucceed)
             return new BoundErrorExpression(syntax);
 
@@ -63,8 +63,8 @@ internal sealed partial class Binder
 
         // A test that always has the same result is done all the same. The value may be null where .NET code breaks what
         // it says, or gave it to a Silk variable that is not checked yet (rule 7.17), and null is of no type (rule 3.15.1).
-        BoundExpression result = new BoundTypeTestExpression(syntax, ToObject(value), type);
-        return isNegated && OperatorTable.ApplyUnary(syntax, UnaryOperatorKind.Not, result) is { } negated ? negated : result;
+        BoundExpression test = new BoundTypeTestExpression(syntax, ToObject(value), type);
+        return isNegated && OperatorTable.ApplyUnary(syntax, UnaryOperatorKind.Not, test) is { } negated ? negated : test;
     }
 
     /// <summary>

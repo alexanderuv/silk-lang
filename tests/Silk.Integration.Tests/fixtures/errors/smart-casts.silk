@@ -1,0 +1,39 @@
+// Where a test proves nothing about a variable, it keeps its type (rules 7.12 to 7.13).
+struct Counter(var N: Int) { mutating func Up() { N += 1 } }
+interface Shape { func Area(): Int }
+interface Named { func Tag(): String }
+open class Animal(let Id: Int)
+class Dog(id: Int) : Animal(id)
+class Cat(id: Int) : Animal(id)
+
+func Unassigned() {
+    var s: String?
+    if s != null { Print(s.Length) }
+}
+
+func Main() {
+    let s: String? = "a"
+    let any: Any? = s
+    let counter: Counter? = Counter(1)
+    let shape: Shape? = null
+    var changing = s
+    if changing != null { Print(changing.Length) }
+    if s == null || any == null { Print(s.Length) } else { Print(s.Length) }
+    if s != null || any == null { Print(s.Length) }
+    if s != null { let s: String? = null; Print(s.Length) }
+    let isThere = s != null
+    if isThere { Print(s.Length) }
+
+    // A struct in a 'let' does not change, and no test makes it a variable.
+    if counter != null { counter.Up(); counter.N = 5 }
+
+    // Two tests prove only what both of them do, and an interface that the type does not have adds nothing yet.
+    if any is Dog || any is Cat { Print(any.Id) }
+    if shape is Named { Print(shape.Area()); Print(shape.Tag()) }
+
+    // The errors are about the proved type, and one in the test is the only one.
+    if s != null { let n: Int = s }
+    if any is Dog { any.Bark() }
+    if any is Missing { any.Bark() }
+    if any is Dog && missing { Print(any.Id) }
+}

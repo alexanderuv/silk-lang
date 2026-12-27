@@ -103,7 +103,7 @@ internal sealed partial class Binder
     /// </summary>
     private BoundExpression BindNotNull(UnaryExpression syntax, BindingContext context)
     {
-        var operand = BindExpression(syntax.Operand, context);
+        var operand = ForNullOperator(BindExpression(syntax.Operand, context));
         if (operand.Type == TypeSymbol.Error || !CheckHasOwnType(operand))
             return new BoundErrorExpression(syntax);
         if (operand.Type is NullableTypeSymbol)

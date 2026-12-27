@@ -167,7 +167,7 @@ public sealed class BinderSmartCastTests
     /// </summary>
     [Fact]
     public void OperatorForNull_TakesANarrowedValue()
-        => AssertErrorsIn("if v is String && n != null { let a: Int = v?.Length ?? 0; let b: String = v ?? \"\"; let d: Bool = v != null && null == n; let e: Int = n ?? 1; let f = v?[0] }");
+        => AssertErrorsIn("if v is String && n != null { let a: Int = v?.Length ?? 0; let b: String = v ?? \"\"; let d: Bool = v != null && null == n; let e: Int = n ?? n!!; let f = v?[0] }");
 
     /// <summary>
     /// A member that a type has only for an interface is found through the declared type (rule 7.12.2).
