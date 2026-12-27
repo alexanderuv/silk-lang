@@ -927,6 +927,11 @@ internal sealed partial class Binder
     /// <param name="candidates">The candidates of the call.</param>
     private bool IsMoreSpecific(Fit first, Fit second, IReadOnlyList<BoundExpression> arguments, Func<int, bool> hasNoTypeOfItsOwn, Candidates candidates)
     {
+        // Between two methods that .NET cannot tell apart, only what they say about null can choose. In another language it says nothing.
+        var comparesNulls = HaveSameDotNetSignature(first.Function, second.Function)
+            && !HaveSameSignature(first.Function, second.Function)
+            && !IsDeclaredInOtherLanguage(first.Function)
+            && !IsDeclaredInOtherLanguage(second.Function);
         var better = false;
         for (var i = 0; i < arguments.Count; i++)
         {
@@ -981,12 +986,26 @@ internal sealed partial class Binder
         {
             var type = WithoutElementNullability(fit.ParameterTypeFor(argument));
             if (type.NonNullable is not { HasValue: true, IsValueType: false } withoutNull
+                || comparesNulls
                 || !IsOfDotNet(fit.Function) && !InterfaceMethodsFor(fit.Function, candidates).Exists(IsOfDotNet))
             {
                 return type;
             }
 
             return argumentType?.NonNullable == withoutNull ? argumentType : new NullableTypeSymbol(withoutNull);
+        }
+
+        bool IsDeclaredInOtherLanguage(FunctionSymbol function) => InterfaceMethodsFor(function, candidates).Append(function).Any(IsOrOverridesOfOtherLanguage);
+
+        static bool IsOrOverridesOfOtherLanguage(FunctionSymbol function)
+        {
+            for (var current = function; current is not null; current = current.Overridden)
+            {
+                if (current.Implemented.Append(current).Any(static method => method.CalledThrough.Append(method).Any(IsOfOtherLanguage)))
+                    return true;
+            }
+
+            return false;
         }
 
         // An override has the parameter types of what it overrides, and so have the declarations that several interfaces have.

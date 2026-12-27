@@ -232,6 +232,32 @@ public sealed class NullableOverloadTests
     }
 
     /// <summary>
+    /// What is nullable chooses between two inherited methods that .NET cannot tell apart, also if they are those of a library.
+    /// </summary>
+    [Fact]
+    public async Task InheritedMethodsThatDifferInNull_AreChosenByTheArgument()
+    {
+        const string Library = """
+            public interface Log { func Write(text: String?): String = "Log ${text ?? "null"}" }
+            public interface Sized { func Write(text: String): String = "Sized ${text.Length}" }
+            public interface Both : Log, Sized
+            """;
+        const string Program = """
+            class A : Log, Sized
+            struct S : Both { override func Log.Write(text: String?) = "S ${text ?? "null"}" }
+            func Main() {
+                let some: String? = "ab"
+                Print("${A().Write("ab")}, ${A().Write(some)}, ${A().Write(null)}")
+                let both: Both = S()
+                Print("${both.Write("ab")}, ${both.Write(some)}, ${both.Write(null)}")
+            }
+            """;
+        const string Output = "Sized 2, Log ab, Log null\nSized 2, S ab, S null\n";
+        await AssertRunsAsync($"{Library}\n{Program}", Output);
+        await AssertRunsWithLibraryAsync(Library, Program, Output);
+    }
+
+    /// <summary>
     /// The error is the same beside a method of a library, where a note shows the signature of that.
     /// </summary>
     [Fact]
