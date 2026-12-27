@@ -602,7 +602,7 @@ internal sealed partial class Binder
         if (actual == expected
             || actual == TypeSymbol.Error
             || expected == TypeSymbol.Error
-            || !hasSetter && IsSubtypeForOverride(actual, expected))
+            || !hasSetter && (IsSubtypeForOverride(actual, expected) || IsDotNet(overridden) && IsSubtypeOfNullable(actual, expected)))
         {
             return true;
         }

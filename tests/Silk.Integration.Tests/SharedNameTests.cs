@@ -135,7 +135,7 @@ public sealed class SharedNameTests
         """, "true\nFriday\n1\nvalue 5 texttype 1\n", WithLibrary);
 
     [Fact]
-    public void ValueThatMayBeNull_IsStillReportedWhereItIsMeant() => AssertDiagnostics(WithLibrary, """
+    public void ValueThatMayBeNull_IsReportedWhereItIsMeant() => AssertDiagnostics(WithLibrary, """
         class Book : Edition() {
             func F() {
                 Version.Major
@@ -144,8 +144,7 @@ public sealed class SharedNameTests
         }
         func Main() { }
         """,
-        "SILK2089 3:9: 'Edition.Version' may return null, and nullable values are not yet supported by the compiler",
-        "SILK2089 4:9: 'Edition.Version' may return null, and nullable values are not yet supported by the compiler");
+        "SILK2351 3:17: Cannot use 'Major' on a value of type 'Version?' because it may be null; use '?.', '!!' or check for null first");
 
     [Fact]
     public Task TypeWithTheNameOfAValue_IsNamedInATypePositionAndInACall() => AssertRunsAsync("""

@@ -39,7 +39,7 @@ internal sealed partial class Binder
                         ReportNotAValue(meaning, operand, context);
                         break;
                     case { } method:
-                        return ReadMemberAfterDot(member, method, context, ExpressionUse.Value);
+                        return ReadMemberAfterDot(member, method, context);
                 }
 
                 return new BoundErrorExpression(operand);
@@ -58,7 +58,7 @@ internal sealed partial class Binder
                 return new BoundErrorExpression(operand);
             // What a call returns is no variable, whether it may be null or not.
             case CallExpression call:
-                return BindCallExpression(call, context, ExpressionUse.Value);
+                return BindCallExpression(call, context);
             default:
                 return BindExpression(operand, context);
         }
@@ -144,7 +144,7 @@ internal sealed partial class Binder
         (IdentifierExpression identifier, _) => BindNameTarget(identifier, context, isRead: true) is not null,
         (MemberAccessExpression member, BoundFieldExpression { Field: MetadataField field, Receiver: var receiver })
             => CheckCanAssign(member, field, receiver, isRead: true, context),
-        _ => CheckNotNull(variable, ExpressionUse.Value) is not BoundErrorExpression,
+        _ => true,
     };
 
     /// <summary>

@@ -341,7 +341,6 @@ public sealed class DotNetOverrideTests
     [Theory]
     [InlineData("var Changed: Int = 1", "Changed", "Silk cannot declare events yet")]
     [InlineData("var Start: Int = 1", "Start", "Silk cannot declare 'init' setters yet")]
-    [InlineData("let Nick: String = \"\"", "Nick", "its signature has a nullable type, which is not yet supported")]
     [InlineData("func Echo(value: Int): Int = 1", "Echo", "Silk cannot declare generic methods yet")]
     [InlineData("func Find(key: String, value: Int): Bool = true", "Find", "Silk cannot declare 'out' parameters yet")]
     [InlineData("func Grow(value: Int) { }", "Grow", "Silk cannot declare 'ref' parameters yet")]

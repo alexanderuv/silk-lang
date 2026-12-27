@@ -1145,6 +1145,23 @@ public sealed class LeftOutMemberTests
         """);
 
     /// <summary>
+    /// The body of a .NET interface that may give null runs for that interface only.
+    /// </summary>
+    [Fact]
+    public async Task DefaultThatMayBeNull_StaysBesideTheMemberOfALibrary()
+    {
+        using var library = new SilkLibrary(
+            "Lib", "public interface Tagged { func GetTag(): Any }; public abstract class Tag : Tagged; func Main() { }", TestReferences.WithLibrary);
+        await AssertRunsAsync(
+            """
+            class P : Tag(), IMayTag, Tagged { override func Tagged.GetTag(): Any = 1 }
+            func Main() { Print("${(P() as IMayTag).GetTag()} ${(P() as Tagged).GetTag()}") }
+            """,
+            "null 1\n",
+            library.Options);
+    }
+
+    /// <summary>
     /// The abstract member is in another assembly, so it is too late to leave it out for a body that no bridge can call.
     /// </summary>
     [Fact]
@@ -1160,8 +1177,6 @@ public sealed class LeftOutMemberTests
             public abstract class Level : Leveled
             public interface Counted { func get_Rank(): Int }
             public abstract class Count : Counted
-            public interface Tagged { func GetTag(): Any }
-            public abstract class Tag : Tagged
             public abstract class One : Count(), Counted { override func Counted.get_Rank(): Int = 1 }
             public abstract class Two : AbstractDefaultRank(), Counted
             func Main() { }
@@ -1183,7 +1198,6 @@ public sealed class LeftOutMemberTests
             class M : Count(), ISettlesRank, Counted { override func Counted.get_Rank(): Int = 1 }
             class N : Count(), ISettlesRank, IHiddenRank { override func get_Rank(): Int = 1 }
             class O : Count(), ISettlesRank, ISettlesRankToo, Counted { override func Counted.get_Rank(): Int = 1 }
-            class P : Tag(), IMayTag, Tagged { override func Tagged.GetTag(): Any = 1 }
             class Q : Two(), IGetsRankAgain, Counted { override func Counted.get_Rank(): Int = 1 }
             func Main() { }
             """,
@@ -1197,8 +1211,7 @@ public sealed class LeftOutMemberTests
             "SILK2198 9:12: 'K' does not implement 'INeedsRank.get_Rank(): Int'",
             "SILK2198 11:7: 'M' does not implement 'INeedsRank.get_Rank(): Int'",
             "SILK2267 13:34: 'O' inherits 'get_Rank' from both 'ISettlesRank' and 'ISettlesRankToo'; override it to choose one",
-            "SILK2226 14:18: 'P' cannot implement 'IMayTag.GetTag' because its signature has a nullable type, which is not yet supported",
-            "SILK2198 15:7: 'Q' does not implement 'IGetsRank.get_Rank(): Int'");
+            "SILK2198 14:7: 'Q' does not implement 'IGetsRank.get_Rank(): Int'");
     }
 
     /// <summary>

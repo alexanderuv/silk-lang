@@ -1254,7 +1254,7 @@ internal sealed partial class MethodBodyEmitter : LoweredTreeVisitor
         if (call.Receiver is BoundSelfExpression { SuperType: not null } super)
             return call.HiddenOverride ?? super.FindRunning(function);
 
-        return function.CalledThrough.FirstOrDefault(overridden => overridden.ReturnType == function.ReturnType) ?? function.CalledThrough.FirstOrDefault(function);
+        return function.CalledThrough.FirstOrDefault(overridden => overridden.ReturnType.DotNetType == function.ReturnType.DotNetType) ?? function.CalledThrough.FirstOrDefault(function);
     }
 
     /// <summary>
@@ -1265,7 +1265,7 @@ internal sealed partial class MethodBodyEmitter : LoweredTreeVisitor
     /// </summary>
     private void EmitCastOfResult(BoundCallExpression call)
     {
-        if (call.IsSuperCall && call.Function.ExplicitlyImplemented.IsEmpty || FindCalled(call).MetadataReturnType == call.Function.ReturnType)
+        if (call.IsSuperCall && call.Function.ExplicitlyImplemented.IsEmpty || FindCalled(call).MetadataReturnType.DotNetType == call.Function.ReturnType.DotNetType)
             return;
 
         _il.OpCode(ILOpCode.Castclass);

@@ -520,11 +520,9 @@ internal sealed partial class Binder
 
     /// <summary>
     /// Gets whether a program can read <paramref name="property"/>, one of an interface of another assembly: Silk supports its
-    /// type, and it is never null.
+    /// type.
     /// </summary>
-    private static bool CanBeRead(ValueMemberSymbol property) => property is not MetadataProperty { Obstacle: not null } && !MayBeNull(property);
-
-    private static bool MayBeNull(ValueMemberSymbol property) => property is MetadataProperty { MayBeNull: true };
+    private static bool CanBeRead(ValueMemberSymbol property) => property is not MetadataProperty { Obstacle: not null };
 
     /// <summary>
     /// Finds the properties <paramref name="name"/> that a use on a value of <paramref name="type"/>, an interface of another
@@ -560,7 +558,7 @@ internal sealed partial class Binder
         {
             var hasSetter = property.HasSetter || other.HasSetter;
             return other is MetadataProperty { Obstacle: not null } ? hasSetter
-                : hasSetter && MayBeNull(property) != MayBeNull(other) || HaveAmbiguousTypes(property, other) || HaveNoAccessorInCommon(property, other);
+                : HaveAmbiguousTypes(property, other) || HaveNoAccessorInCommon(property, other);
         }
     }
 
@@ -633,7 +631,8 @@ internal sealed partial class Binder
         if (type is not ClassSymbol { DotNetBaseClass.ClosestOutsideSilk: { } dotNet })
             return false;
 
-        // What runs always fits an override that has the type of the member itself.
+        // What runs always fits an override that has the type of the member itself. What an explicit implementation says about
+        // null is not known, so it counts as one that may be null.
         ImmutableArray<MetadataMethod> slots =
         [
             .. MethodsOf(member)
@@ -867,7 +866,7 @@ internal sealed partial class Binder
     /// </summary>
     private bool Fits(ValueSymbol member, ValueSymbol implemented)
     {
-        var (type, expected) = (TypeOf(member), TypeOf(implemented));
+        var (type, expected) = TypesToFit(member, implemented);
         return (HasSetter(member) || !HasSetter(implemented))
             && (type == expected
                 || type == TypeSymbol.Error

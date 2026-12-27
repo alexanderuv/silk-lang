@@ -42,11 +42,9 @@ internal static class UndeclarableMember
         if (Describe(method.Obstacle) is { } reason)
             return reason;
 
-        return method.MayReturnNull
-            || HasNullableElements(method.ReturnType)
-            || method.Parameters.Any(parameter => HasNullableElements(parameter.Type) || parameter.Type is not NullableTypeSymbol && parameter.Nullability == ValueNullability.Nullable)
-                ? SignatureHas("a nullable type")
-                : null;
+        return method.Parameters.Any(static parameter => HasNullableElements(parameter.Type) || parameter.Type is not NullableTypeSymbol && parameter.Nullability == ValueNullability.Nullable)
+            ? SignatureHas("a nullable type")
+            : null;
 
         static string? KeywordOf(ParameterSymbol parameter) => parameter switch
         {

@@ -128,7 +128,7 @@ public sealed class BinderNullCoalescingTests
     [Theory]
     [InlineData("Console.WriteLine(c ? n ?? 0 : \"a\")")]
     [InlineData("\"a\".IndexOf(c ? n : \"a\")", "SILK2034 9:15: The branches of '? :' have incompatible types 'Int?' and 'String'")]
-    [InlineData("Console.ReadLine() ?? \"a\"", "SILK2089 9:9: 'Console.ReadLine' may return null, and nullable values are not yet supported by the compiler")]
+    [InlineData("let a: String = Console.ReadLine() ?? \"a\"")]
     public void OperandsForDotNet_AreCheckedByWhatTheParameterTakes(string statement, params string[] errors) => AssertErrorsIn(statement, errors);
 
     /// <summary>

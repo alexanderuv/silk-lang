@@ -14,6 +14,12 @@ internal sealed class ArrayTypeSymbol(TypeSymbol elementType, ElementNullability
     public TypeSymbol ElementType { get; } = elementType;
 
     /// <summary>
+    /// Gets the type of the values that are read from the array and stored in it: <see cref="ElementType"/>, with <c>?</c> if
+    /// an element may be null.
+    /// </summary>
+    public TypeSymbol ElementValueType => ElementNullability is ElementNullability.Nullable or ElementNullability.NullableForArgument ? new NullableTypeSymbol(ElementType) : ElementType;
+
+    /// <summary>
     /// Gets what .NET says about null for the elements.
     /// </summary>
     public ElementNullability ElementNullability { get; } = elementNullability;

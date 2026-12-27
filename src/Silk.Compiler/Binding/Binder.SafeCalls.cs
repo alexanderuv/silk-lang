@@ -63,21 +63,21 @@ internal sealed partial class Binder
     /// <summary>
     /// Binds a safe call that reads a property or field.
     /// </summary>
-    private BoundExpression BindSafeRead(MemberAccessExpression syntax, BindingContext context, ExpressionUse use)
+    private BoundExpression BindSafeRead(MemberAccessExpression syntax, BindingContext context)
     {
         if (ResolveSafeTarget(syntax.Target, syntax.OperatorToken, context) is not { Value: var receiver })
             return new BoundErrorExpression(syntax);
 
         var present = PresentValueOf(receiver, syntax.Target);
         return ResolveMemberOfType(syntax, NamedTypeOf(present.Type), present, context) is { } member
-            ? MakeSafe(syntax, receiver, present, ReadMemberAfterDot(syntax, member, context, use))
+            ? MakeSafe(syntax, receiver, present, ReadMemberAfterDot(syntax, member, context))
             : new BoundErrorExpression(syntax);
     }
 
     /// <summary>
     /// Binds a safe subscript <c>a?[i]</c> used as a value.
     /// </summary>
-    private BoundExpression BindSafeSubscript(IndexExpression syntax, BindingContext context, ExpressionUse use)
+    private BoundExpression BindSafeSubscript(IndexExpression syntax, BindingContext context)
     {
         if (ResolveSafeTarget(syntax.Target, syntax.OpenBracket, context) is not { Value: var receiver })
             return new BoundErrorExpression(syntax);
@@ -85,19 +85,18 @@ internal sealed partial class Binder
         _conditionals[syntax.Target] = receiver;
         var present = PresentValueOf(receiver, syntax.Target);
         var element = ReadSubscript(syntax, ResolveSubscriptOf(present, syntax, context), context);
-        return MakeSafe(syntax, receiver, present, CheckNotNull(element, use));
+        return MakeSafe(syntax, receiver, present, element);
     }
 
     /// <summary>
     /// Binds a safe call of the method that <paramref name="callee"/> names, of <paramref name="receiver"/>.
     /// </summary>
-    private BoundExpression BindSafeMethodCall(
-        CallExpression syntax, MemberAccessExpression callee, BoundExpression receiver, BindingContext context, ExpressionUse use)
+    private BoundExpression BindSafeMethodCall(CallExpression syntax, MemberAccessExpression callee, BoundExpression receiver, BindingContext context)
     {
         _conditionals[callee.Target] = receiver;
         var present = PresentValueOf(receiver, callee.Target);
         var call = BindMethodCall(syntax, callee, NamedTypeOf(present.Type), present, context);
-        return MakeSafe(syntax, receiver, present, CheckNotNull(call, use));
+        return MakeSafe(syntax, receiver, present, call);
     }
 
     /// <summary>

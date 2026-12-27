@@ -1542,12 +1542,12 @@ public sealed class LibraryInterfaceTests
     /// </summary>
     [Theory]
     [InlineData("func F(label: IAnyLabel) = label.Note + label.Label",
-        "SILK2227 1:62: 'Label' is ambiguous between 'IFixedLabel.Label' and 'IOptionalLabel.Label'; convert the value to one of these interfaces first")]
+        "SILK2227 1:62: 'Label' is ambiguous between 'IOptionalLabel.Label' and 'IFixedLabel.Label'; convert the value to one of these interfaces first")]
     [InlineData("func F(label: IAnyLabel) { label.Label = \"a\" }",
-        "SILK2227 1:49: 'Label' is ambiguous between 'IFixedLabel.Label' and 'IOptionalLabel.Label'; convert the value to one of these interfaces first")]
-    // Only the read is wrong.
-    [InlineData("func F(labels: IOptionalLabels) { labels.Label = \"a\"; Print(labels.Label) }",
-        "SILK2089 1:83: 'IOptionalLabel.Label' may return null, and nullable values are not yet supported by the compiler")]
+        "SILK2227 1:49: 'Label' is ambiguous between 'IOptionalLabel.Label' and 'IFixedLabel.Label'; convert the value to one of these interfaces first")]
+    // Both may be null.
+    [InlineData("func F(labels: IOptionalLabels) { labels.Label = \"a\"; labels.Label = null; labels.Label.Length }",
+        "SILK2351 1:104: Cannot use 'Length' on a value of type 'String?' because it may be null; use '?.', '!!' or check for null first")]
     public void PropertyThatMayBeNullInAnotherInterface_IsAmbiguousWithASetter(string program, params string[] expected)
         => AssertDiagnostics(TestReferences.WithLibrary, $"import System; {program}; func Main() {{ }}", expected);
 

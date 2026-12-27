@@ -290,3 +290,52 @@ public class Legacy
     }
 }
 #nullable restore
+
+/// <summary>An interface whose members may be null.</summary>
+public interface IPuzzle
+{
+    /// <summary>Gets the clue.</summary>
+    object? Clue { get; }
+
+    /// <summary>Gets the answer.</summary>
+    string? Solve();
+}
+
+/// <summary>A class that gives the interface null, and has a method that is never null beside that.</summary>
+public class Unsolved : IPuzzle
+{
+    /// <inheritdoc/>
+    public virtual object? Clue => null;
+
+    /// <summary>Gets an answer.</summary>
+    public virtual string Solve() => "solved";
+
+    string? IPuzzle.Solve() => null;
+}
+
+/// <summary>A class whose answer is never null.</summary>
+public class Solved : IPuzzle
+{
+    /// <inheritdoc/>
+    public virtual object? Clue => null;
+
+    /// <inheritdoc/>
+    public virtual string Solve() => "solved";
+}
+
+/// <summary>An interface with an answer of any type.</summary>
+public interface IAnswer
+{
+    /// <summary>Gets the answer.</summary>
+    object? Solve();
+}
+
+/// <summary>A generic class that overrides the answer.</summary>
+public class SolvedBy<T> : Solved
+{
+    /// <inheritdoc/>
+    public override string Solve() => "solved by one";
+}
+
+/// <summary>A class with the answer of a generic one.</summary>
+public class SolvedByOne : SolvedBy<int>;
