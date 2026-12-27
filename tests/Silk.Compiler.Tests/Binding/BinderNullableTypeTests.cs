@@ -128,7 +128,7 @@ public sealed class BinderNullableTypeTests
     [InlineData("class K : (String) { }", "SILK2187 8:12: Cannot extend 'String' because it is a sealed .NET class")]
     [InlineData("class K : (Nothing) { }", "SILK2187 8:12: Cannot extend 'Nothing' because .NET does not allow subclasses of it")]
     [InlineData("struct V : (Square) { func F(): Square = self }", "SILK2221 8:13: 'V' can list only interfaces, and 'Square' is not an interface")]
-    [InlineData("struct V : (Shape?) { }", "SILK2187 8:12: Cannot extend 'Shape?' because no type can extend or implement a nullable type")]
+    [InlineData("struct V : (Shape?) { }", "SILK2187 8:13: Cannot extend 'Shape?' because no type can extend or implement a nullable type")]
     [InlineData("interface I : (Shape)? { }", "SILK2187 8:15: Cannot extend 'Shape?' because no type can extend or implement a nullable type")]
     [InlineData("class K : Any? { }", "SILK2187 8:11: Cannot extend 'Any?' because no type can extend or implement a nullable type")]
     [InlineData("class K : Square?(null) { func F() = Tag }", "SILK2187 8:11: Cannot extend 'Square?' because no type can extend or implement a nullable type")]

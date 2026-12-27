@@ -6,8 +6,8 @@ namespace Silk.Integration.Tests;
 /// <summary>
 /// The examples of chapter 7 and section 10.6 of the language specification, with calls that show what their comments say. The
 /// lines that their comments call errors are in tests of their own. <see cref="NullabilityTests"/> has more on .NET members with
-/// and without annotations and on arrays. The other examples that are missing need features that come later, such as <c>throw</c>,
-/// generic types and lambdas.
+/// and without annotations and on arrays, and <c>BinderNeverNullTests</c> has the warnings of rule 7.11.1. The other examples that
+/// are missing need features that come later, such as <c>throw</c>, generic types and lambdas.
 /// </summary>
 public sealed class SpecNullSafetyExampleTests
 {
@@ -150,7 +150,6 @@ public sealed class SpecNullSafetyExampleTests
     [Fact]
     public void LinesThatAreErrorsForDotNetValues()
     {
-        // The error has a note that names the member that says nothing about null.
         AssertDiagnostics(
             WithLibrary,
             "func Main() {\nlet title = Legacy.Nothing()\ntitle.Length }",

@@ -232,20 +232,20 @@ internal sealed partial class Binder
     private NamedTypeSymbol? FindListedType(TypeSyntax syntax, DeclaredTypeSymbol type)
     {
         var scope = _memberScopes[type];
+        var inner = WithoutParentheses(syntax);
+        if (inner != syntax)
+        {
+            // What is wrong with the type without the parentheses is reported alone.
+            if (FindListedType(inner, type) is { } listed)
+                Reject($"({listed.Name})", "the type is in parentheses", listed);
+            return null;
+        }
+
         if (NamesOf(syntax) is not { } names)
         {
-            // A name with '?' or in parentheses is a type, but not one that another can list. What is wrong without them comes first.
-            var inner = WithoutParentheses(syntax);
-            var isInParentheses = inner != syntax && inner is not NullableTypeSyntax;
-            var written = isInParentheses ? FindListedType(inner, type) : BindType(inner, scope);
-            if (written is null || written == TypeSymbol.Error)
-                return null;
-
-            var (shown, wrong) = isInParentheses
-                ? ($"({written.Name})", "the type is in parentheses")
-                : (written.Name, "no type can extend or implement a nullable type");
-            _diagnostics.Report(DiagnosticDescriptors.Binder.CannotExtendType, syntax.Span, shown, wrong);
-            AddRejectedSupertype(type, written.NonNullable);
+            // A name with '?' is a type, but not one that another can list.
+            if (BindType(syntax, scope) is var nullable && nullable != TypeSymbol.Error)
+                Reject(nullable.Name, "no type can extend or implement a nullable type", nullable.NonNullable);
             return null;
         }
 
@@ -288,6 +288,12 @@ internal sealed partial class Binder
         // What a type itself tells a program that uses it is reported with the call of its constructor.
         ReportUsageNotices(types, names, types.Length - 1);
         return (NamedTypeSymbol)named.Type;
+
+        void Reject(string written, string reason, TypeSymbol rejected)
+        {
+            _diagnostics.Report(DiagnosticDescriptors.Binder.CannotExtendType, syntax.Span, written, reason);
+            AddRejectedSupertype(type, rejected);
+        }
     }
 
     /// <summary>
