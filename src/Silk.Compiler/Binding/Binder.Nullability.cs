@@ -92,8 +92,9 @@ internal sealed partial class Binder
         var member = value switch
         {
             BoundFieldExpression { Field: MetadataField { IsUnannotated: true } field } => $"{field.DeclaringType.SilkName}.{field.Name}",
-            BoundCallExpression { Function: MetadataMethod { IsUnannotated: true } method }
-                => method.DeclaringType.FindPropertyWith(method) is { } property ? $"{property.DeclaringType.SilkName}.{property.MemberName}" : method.DisplayName,
+            // The getter of an override can be that of the property it overrides.
+            BoundCallExpression { Function: MetadataMethod { IsUnannotated: true } method, Property: var property }
+                => property is not null ? $"{method.DeclaringType.SilkName}.{property.MemberName}" : method.DisplayName,
             _ => null,
         };
         return member is not null ? [NoteOnUnannotated(value.Syntax!, member)]
