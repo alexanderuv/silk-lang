@@ -11,7 +11,7 @@ public sealed class BinderBrokenNullTestTests
     private const string Declarations = """
         class P(let Id: String?, var Name: String?) { func T(s: String): Bool? = true }
         func S(s: String): Bool = true
-        func F(x: String?, y: Int?, b: Bool?, a: Any?, p: P, q: P?, c: Bool): Int {
+        func F(x: String?, y: Int?, b: Bool?, a: Any?, p: P, q: P?, c: Bool, z: String?): Int {
         """;
 
     /// <summary>
@@ -104,7 +104,37 @@ public sealed class BinderBrokenNullTestTests
         AssertMarkedErrors("if q && q.Id && q.Id.Length > 0 { }", NoOperator(6, "&&", "P?", "Bool", Note("q != null", 4)));
         AssertMarkedErrors("let l = (x && S(x)) ? x.Length : 0", NoOperator(12, "&&", "String?", "Bool", Note("x != null", 10)));
         AssertMarkedErrors("if x && x.Length > wrong { x.Length }", NoOperator(6, "&&", "String?", "Bool", Note("x != null", 4)), Unknown(20, "wrong"));
-        AssertMarkedErrors("if b && b { let l: Bool = b }", NoOperator(6, "&&", "Bool?", "Bool", MayBeNull(4, "Bool?")));
+        AssertMarkedErrors("if x && x { }", NoOperator(6, "&&", "String?", "String?", Note("x != null", 4), Note("x != null", 9)));
+        AssertMarkedErrors("if b && b { let l: Bool = b }", NoOperator(6, "&&", "Bool?", "Bool?", MayBeNull(4, "Bool?"), MayBeNull(9, "Bool?")));
+    }
+
+    /// <summary>
+    /// Where a value is silent, an operator or a comparison says nothing about it, but a mistake about another value in it is still one.
+    /// </summary>
+    [Fact]
+    public void MistakeNextToASilentValue_IsReported()
+    {
+        AssertMarkedErrors("if x { if x && z { z.Length } }", NotABool(4, "String?", "x != null"),
+            NoOperator(13, "&&", "String?", "String?", Note("x != null", 11), Note("z != null", 16)));
+        AssertMarkedErrors("if x { if z && S(x) { z.Length } }", NotABool(4, "String?", "x != null"),
+            NoOperator(13, "&&", "String?", "Bool", Note("z != null", 11)));
+        AssertMarkedErrors("if x != nil && (z && x.Length > 3) { z.Length }", Unknown(9), NoOperator(19, "&&", "String?", "Bool", Note("z != null", 17)));
+        AssertMarkedErrors("if x { if S(x) || z { z.^Length } }", NotABool(4, "String?", "x != null"),
+            NoOperator(16, "||", "Bool", "String?", Note("z != null", 19)));
+        AssertMarkedErrors("if x { if x && c { x.Length } }", NotABool(4, "String?", "x != null"));
+    }
+
+    /// <summary>
+    /// Only an operand with an error of its own may be meant to be <c>null</c>.
+    /// </summary>
+    [Fact]
+    public void ComparisonWithASilentValue_ProvesNothing()
+    {
+        AssertMarkedErrors("if x { if x != z { z.^Length } }", NotABool(4, "String?", "x != null"));
+        AssertMarkedErrors("if x != nil && z != x { z.^Length }", Unknown(9));
+        AssertMarkedErrors("if x == nil { return 1 }; if x == z { return 1 }; z.^Length", Unknown(9));
+        AssertMarkedErrors("let l = wrong; if z != l { z.^Length }", Unknown(9, "wrong"));
+        AssertMarkedErrors("if x { if z != x.Lenght + wrong { z.Length } }", NotABool(4, "String?", "x != null"), Unknown(27, "wrong"));
     }
 
     /// <summary>
@@ -116,6 +146,14 @@ public sealed class BinderBrokenNullTestTests
         AssertMarkedErrors("if x || x.Length > 0 { return 1 }; x.Length", NoOperator(6, "||", "String?", "Bool", Note("x == null", 4)));
         AssertMarkedErrors("if x || x.Length > 0 { x.^Length }", NoOperator(6, "||", "String?", "Bool", Note("x == null", 4)));
         AssertMarkedErrors("if p.Id || S(p.Id) { return 1 }; p.Id.Length", NoOperator(9, "||", "String?", "Bool", Note("p.Id == null", 4)));
+        AssertMarkedErrors("if x || c || x.Length == 0 { return 1 }; x.Length", NoOperator(6, "||", "String?", "Bool", Note("x == null", 4)));
+        AssertMarkedErrors("if c || x || x.Length == 0 { return 1 }; x.Length", NoOperator(6, "||", "Bool", "String?", Note("x == null", 9)));
+        AssertMarkedErrors("if (c || (c || x)) || c || x.Length == 0 { return 1 }; x.Length", NoOperator(13, "||", "Bool", "String?", Note("x == null", 16)));
+        AssertMarkedErrors("if x || z || x.Length > z.Length { return 1 }; x.Length + z.Length",
+            NoOperator(6, "||", "String?", "String?", Note("x == null", 4), Note("z == null", 9)));
+        AssertMarkedErrors("if p.Id || S( (p) . Id ) { return 1 }; p.Id.Length", NoOperator(9, "||", "String?", "Bool", Note("p.Id == null", 4)));
+        AssertMarkedErrors("if p.Id || S(q?.Id ?? \"\") { }", NoOperator(9, "||", "String?", "Bool", Note("p.Id != null", 4)));
+        AssertMarkedErrors("if (x && c) || x == \"a\" { }", NoOperator(7, "&&", "String?", "Bool", Note("x != null", 5)));
         AssertMarkedErrors("if x || c { x.^Length } else { x.^Length }", NoOperator(6, "||", "String?", "Bool", Note("x != null", 4)));
         AssertMarkedErrors("if c || x { x.^Length }", NoOperator(6, "||", "Bool", "String?", Note("x != null", 9)));
         AssertMarkedErrors("if !(x || c) { x.^Length }", NoOperator(8, "||", "String?", "Bool", Note("x != null", 6)));
@@ -157,6 +195,11 @@ public sealed class BinderBrokenNullTestTests
     }
 
     [Fact]
+    public void PropertyOfSelf_IsTheSameWithAndWithoutSelf()
+        => AssertErrors("class K(let N: String?) { func F() { if N || self.N.Length > 0 { return }; Print(N.Length) } }\nfunc Main() { }",
+            "SILK2020 1:43: Operator '||' cannot be applied to operands of type 'String?' and 'Bool'\n1:41: compare it with 'null', as in 'N == null'");
+
+    [Fact]
     public void OtherErrorNextToAUse_Stays()
         => AssertMarkedErrors("if x { S(x.Length > wrong ? x : wrong) }", NotABool(4, "String?", "x != null"), Unknown(21, "wrong"), Unknown(33, "wrong"));
 
@@ -166,6 +209,9 @@ public sealed class BinderBrokenNullTestTests
         AssertMarkedErrors("if (c ? x : null) { }", NotABool(4, "String?", "(c ? x : null) != null", noteColumn: 5));
         AssertMarkedErrors("if x ?? p.Name { }", NotABool(4, "String?", "x ?? p.Name != null"));
         AssertMarkedErrors("if a as? String { }", NotABool(4, "String?", "a as? String != null"));
+
+        // One of several lines is not shown.
+        AssertErrors("func F(x: String?, c: Bool) {\nif (if c {\nx } else { null }) { } }\nfunc Main() { }", "SILK2029 2:4: A condition must be of type 'Bool', not 'String?'");
 
         // A copy of the value would be a 'Bool'.
         AssertMarkedErrors("var v = a; if v is Bool && v { }",

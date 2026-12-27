@@ -85,7 +85,7 @@ internal sealed partial class Binder
 
     /// <summary>
     /// Gets a note at <paramref name="value"/>, which is used as a <c>Bool</c>, if it <see cref="IsUsedAsNullTest"/>: how to test that
-    /// there is a value, or that there is none if it <paramref name="isTestForNull"/>.
+    /// there is a value, or that there is none if it <paramref name="isTestForNull"/>. One of several lines is too long to show.
     /// </summary>
     private ImmutableArray<DiagnosticNote> NotesOnNullTest(BoundExpression value, bool isTestForNull = false)
     {
@@ -93,6 +93,9 @@ internal sealed partial class Binder
             return [];
 
         var tested = WithoutParentheses((Expression)value.Syntax!);
+        if (_source.GetText(tested.Span).AsSpan().ContainsAny('\r', '\n'))
+            return [];
+
         var text = tested is TernaryExpression or IfExpression or WhenExpression ? $"({TextOf(tested)})" : TextOf(tested);
         return [new(tested.Span, $"compare it with 'null', as in '{text} {(isTestForNull ? "==" : "!=")} null'")];
     }
