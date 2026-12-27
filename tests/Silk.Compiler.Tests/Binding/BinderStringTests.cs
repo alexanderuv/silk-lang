@@ -49,6 +49,17 @@ public sealed class BinderStringTests
         Assert.Equal("Operator '+' cannot be applied to operands of type 'Int' and 'String'", d.Message);
     }
 
+    [Theory]
+    [InlineData("func F(): String = \"$self\"", "SILK2101 1:21: 'self' can be used only in a member of a type")]
+    [InlineData("func F(): String = \"${self}\"", "SILK2101 1:23: 'self' can be used only in a member of a type")]
+    [InlineData("func F(): String = \"\"\"$self\"\"\"", "SILK2101 1:23: 'self' can be used only in a member of a type")]
+    [InlineData("let P: String = \"$self.Name\"", "SILK2101 1:18: 'self' can be used only in a member of a type")]
+    [InlineData("class C(let A: String = \"$self\")", "SILK2120 1:26: The default value of constructor parameter 'A' cannot use 'self'")]
+    [InlineData("class C() { let P: String = \"$self\" }", "SILK2144 1:30: 'self' cannot be used until property 'P' is assigned")]
+    [InlineData("class C() { let P: String = \"${self}\" }", "SILK2144 1:32: 'self' cannot be used until property 'P' is assigned")]
+    public void InterpolatingSelfWhereItCannotBeUsed_ReportsItOnce(string source, string error)
+        => AssertErrors(source + "\nfunc Main() { }", error);
+
     [Fact]
     public void InterpolatingUnit_ReportsNoValue()
     {

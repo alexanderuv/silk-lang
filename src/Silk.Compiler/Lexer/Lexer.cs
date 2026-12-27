@@ -256,8 +256,8 @@ internal sealed class Lexer(SourceText source)
 
     /// <summary>
     /// The name at <paramref name="position"/>, just after a <c>$</c> in a string, that the
-    /// <c>$</c> interpolates, or <see langword="null"/> if there is none: a hard keyword is
-    /// no name without backticks, which only <c>${ … }</c> takes.
+    /// <c>$</c> interpolates, or <see langword="null"/> if there is none: a hard keyword other
+    /// than <c>self</c> is no name without backticks, which only <c>${ … }</c> takes.
     /// </summary>
     private string? InterpolatedNameAt(int position)
     {
@@ -269,7 +269,7 @@ internal sealed class Lexer(SourceText source)
             end++;
 
         var name = Source.Text[position..end];
-        return IsHardKeyword(name) ? null : name;
+        return name != "self" && IsHardKeyword(name) ? null : name;
     }
 
     /// <summary>
