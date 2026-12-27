@@ -570,6 +570,26 @@ public sealed class FlowAnalysisTests
             $"func F(s: String?) {{ let n: Int\n{statement}\nPrint(n) }}\nfunc Main() {{ }}",
             [.. errors, "SILK2030 3:7: Variable 'n' must be assigned before it is used"]);
 
+    // A jump on the right leaves only for null, so the code after it runs with what is assigned before it.
+    [Theory]
+    [InlineData("func F(s: String?): Int {\nlet x = s ?? return 1\nreturn x.Length }")]
+    [InlineData("func F(s: String?) {\nlet x: String\nx = s ?? return\nPrint(x) }")]
+    [InlineData("func F(s: String?): Int {\nwhile true { let x = s ?? break; Print(x) }\nreturn 1 }")]
+    [InlineData("func F(s: String?): Int {\nouter@ while true { while true { Print(s ?? break@outer) } }\nreturn 1 }")]
+    [InlineData("func F(s: String?) {\nlet n: Int\ndo { n = 1; Print(s ?? continue) } while false\nPrint(n) }")]
+    [InlineData("func F(s: String?) {\nlet n: Int\nlet x = (if true { n = 1; s } else { n = 2; s })!!\nPrint(x.Length + n) }")]
+    [InlineData("func F(s: String?) {\nlet n: Int\ns ?? (if true { n = 1; return } else { return })\nPrint(n) }", "SILK2030 4:7: Variable 'n' must be assigned before it is used")]
+    [InlineData("func F(s: String?): Int {\ns ?? return 1 }", "SILK2010 1:6: Function 'F' must return a value of type 'Int'")]
+    public void JumpForNull_LeavesTheCodeAfterItReachable(string function, params string[] errors)
+        => AssertErrors($"{function}\nfunc Main() {{ }}", errors);
+
+    [Theory]
+    [InlineData("let x: Int = s ?? break", "SILK2009 2:27: Cannot convert type 'String?' to 'Int?'")]
+    [InlineData("let x = 5 ?? (break)", "SILK2015 2:24: '??' on a value whose type is not nullable is not yet supported by the compiler")]
+    [InlineData("Print(1 - (s ?? break))", "SILK2020 2:22: Operator '-' cannot be applied to operands of type 'Int' and 'String'")]
+    public void JumpForNullInRejectedCode_MayLeaveTheLoop(string statement, string error)
+        => AssertErrors($"func F(s: String?): Int {{\nwhile true {{ {statement} }}\nreturn 1 }}\nfunc Main() {{ }}", error);
+
     [Fact]
     public void ValueBeforeACoalesce_IsAlwaysEvaluated()
     {

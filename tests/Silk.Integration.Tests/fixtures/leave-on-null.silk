@@ -1,0 +1,114 @@
+// A jump on the right of '??' leaves the function or a loop when the value is null, and the result is not null (rules 7.6
+// and 7.7). It may be anywhere in an expression, whose finished part is then dropped.
+interface Shape { func Area(): Int }
+struct Tile(let Side: Int) : Shape { override func Area(): Int = Side * Side }
+class Room(let Size: Int) : Shape { override func Area(): Int = Size }
+class Reader(source: Int?) {
+    let Value: Int = source ?? -1
+    var Text: String? = null
+    init(text: String?, n: Int) : self(text?.Length) {
+        Text = text ?? return
+        Print("read ${Text}")
+    }
+    var Half: Int get() {
+        let positive = (Value > 0 ? Value : null) ?? return -5
+        return positive / 2
+    }
+}
+
+func Pick(n: Int): Int? = n > 0 ? n : null
+func Note(n: Int): Int { Print("note ${n}"); return n }
+func Add(a: Int, b: Int): Int = a + b
+
+func Twice(x: Int?): Int {
+    let v = x ?? return -1
+    return v * 2
+}
+func Shout(text: String?) {
+    let v = text ?? return
+    Print(v.ToUpper())
+}
+func Inside(x: Int?): Int {
+    let sum = Add(Note(1), 2 * (x ?? return -1))
+    Print("after")
+    return sum
+}
+func Body(x: Int?): Int = x ?? return -3
+func Guard(x: Int?) {
+    x ?? return
+    Print("guarded")
+}
+func First(a: String?, b: String?): String {
+    let v = a ?? b ?? return "none"
+    return v.ToUpper()
+}
+func InBranches(c: Bool, x: Int?): Int {
+    let v = c ? x ?? return -7 : 3
+    let w = when v { 3 -> x ?? return -8; else -> v }
+    let z = if c { x ?? return -9 } else { w + 1 }
+    return v + w + z
+}
+func Either(tile: Tile?, room: Room?): Shape {
+    let shape: Shape = tile ?? room ?? return Room(100)
+    return shape
+}
+func AssignedLater(x: Int?): Int {
+    let y: Int
+    y = x ?? return 0
+    return y + 1
+}
+
+func Loops() {
+    outer@ for i in 1...3 {
+        var j = 0
+        while true {
+            j += 1
+            let v = Pick(4 - j - i) ?? break
+            if j == 2 { continue@outer }
+            Print("${i} ${j} ${v}")
+        }
+        let next = Add(i, Pick(i - 1) ?? continue)
+        Print("next ${next}")
+        do {
+            let last = 1 + (Pick(3 - i) ?? break@outer)
+            Print("last ${last}")
+        } while false
+    }
+    // In a condition, a jump leaves the loop around it.
+    var n: Int? = 2
+    while true {
+        while (n ?? break) > 0 { n = Pick((n ?? 0) - 1); Print(n) }
+        break
+    }
+}
+
+func Main() {
+    Print("${Twice(4)} ${Twice(null)}")
+    Shout("abc")
+    Shout(null)
+    Print(Inside(3))
+    Print(Inside(null))
+    Print("${Body(1)} ${Body(null)}")
+    Guard(1)
+    Guard(null)
+    Print("${First(null, "b")} ${First(null, null)} ${First("a", null)}")
+    Print("${InBranches(true, 3)} ${InBranches(true, null)} ${InBranches(false, null)} ${InBranches(false, 1)}")
+    Print("${Either(Tile(3), null).Area()} ${Either(null, Room(5)).Area()} ${Either(null, null).Area()}")
+    Print("${AssignedLater(4)} ${AssignedLater(null)}")
+    Loops()
+    Print("${Reader("ab", 1).Value} ${Reader(null, 1).Half} ${Reader(8).Half}")
+
+    // 'Print' needs no common type, and prints the selected value as its own (rule 3.12.3).
+    let age: Int? = 5
+    let none: Int? = null
+    let float: Float? = 0.5f
+    Print(age ?? "unknown")
+    Print(none ?? "unknown")
+    Print(float ?? 'x')
+    Print(true ? none ?? "a" : 2.5)
+    Print(false ? none ?? "a" : 2.5)
+    Print(none ?? (age == null ? 'c' : 1.5f))
+    Print(none ?? (age == null ? 'c' : null))
+    Print((age == null ? "s" : float) ?? true)
+    Print(none ?? (age == null ? "s" : null) ?? Tile(1))
+}

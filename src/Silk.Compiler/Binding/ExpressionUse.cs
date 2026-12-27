@@ -23,8 +23,9 @@ namespace Silk.Compiler.Binding;
 /// sees the value even where <paramref name="IsValueUsed"/> says that there must be one.
 /// </param>
 /// <param name="AllowsMixedBranches">
-/// Whether the branches of a conditional need no common type. Without one, the conditional has
-/// type <c>Any</c>, or <c>Any?</c> if a branch may be null, and each branch keeps its own type until it is converted to that.
+/// Whether the branches of a conditional, or the operands of a <c>??</c>, need no common type. Without one, the conditional or
+/// <c>??</c> has type <c>Any</c>, or <c>Any?</c> if what it gives may be null, and each branch or operand keeps its own type
+/// until it is converted to that.
 /// </param>
 /// <param name="IsForDotNet">
 /// Whether a .NET member takes the value, so that its <paramref name="ExpectedType"/> does not say yet whether it takes null.
@@ -51,7 +52,7 @@ internal readonly record struct ExpressionUse(
 
     /// <summary>
     /// Gets the use of the value that <c>Print</c> writes, which takes its own type. A
-    /// conditional whose branches have no common type is a value too (rule 3.12.3).
+    /// conditional whose branches have no common type is a value too, and so is a <c>??</c> with such operands (rule 3.12.3).
     /// </summary>
     public static ExpressionUse Printed => Value with { AllowsMixedBranches = true };
 
