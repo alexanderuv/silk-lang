@@ -1,0 +1,28 @@
+import System
+class NoHash(let N: Int) {
+    override func Equals(other: Any?): Bool = other == N
+}
+struct NoHashEither(let N: Int) {
+    override func Equals(other: Any?): Bool = other == N
+}
+open class Base(let N: Int) {
+    override func Equals(other: Any?): Bool = other == N
+    override func GetHashCode(): Int = N
+}
+class Derived(n: Int) : Base(n) {
+    override func Equals(other: Any?): Bool = false
+    func GetHashCode(seed: Int): Int = seed
+}
+class NotNull : IComparable {
+    override func Equals(other: Any): Bool = true
+    override func CompareTo(other: Any): Int = 0
+}
+struct NotMarked : IComparable {
+    func Equals(other: Any?): Bool = true
+    func CompareTo(other: Any?): Int = 0
+}
+class LeftOut : IComparable
+
+func Main() {
+    Print(NoHash(1) == NoHash(1) && NoHashEither(1) == NoHashEither(1) && Derived(1) == Base(1))
+}

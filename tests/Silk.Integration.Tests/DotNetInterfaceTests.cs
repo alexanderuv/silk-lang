@@ -640,7 +640,7 @@ public sealed class DotNetInterfaceTests
             WithLibrary,
             """
             class C : System.ComponentModel.INotifyPropertyChanged
-            class D : System.IComparable { override func CompareTo(other: Any): Int = 0 }
+            class D : System.Collections.IComparer { override func Compare(x: Any, y: Any): Int = 0 }
             class E : System.Demanding.Base()
             class F : System.Demanding.Eventful(), System.Demanding.IEvent
             class G : System.Demanding.IHidden
@@ -649,7 +649,7 @@ public sealed class DotNetInterfaceTests
             func Main() { }
             """,
             "SILK2226 1:11: 'C' cannot implement 'INotifyPropertyChanged.PropertyChanged' because Silk cannot declare events yet",
-            "SILK2226 2:11: 'D' cannot implement 'IComparable.CompareTo' because its signature has a nullable type, which is not yet supported",
+            "SILK2226 2:11: 'D' cannot implement 'IComparer.Compare' because its signature has a nullable type, which is not yet supported",
             "SILK2226 3:11: 'E' cannot implement 'Base.Changed' because Silk cannot declare events yet",
             "SILK2187 5:11: Cannot extend 'IHidden' because its abstract member 'Hide' is not accessible",
             "SILK2226 6:11: 'H' cannot implement 'IOrigin.Value' because its type and the type of 'INumberOrigin.Value' differ by boxing, which is not yet supported",

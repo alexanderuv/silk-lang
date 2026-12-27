@@ -58,6 +58,26 @@ internal sealed partial class MethodBodyEmitter
     }
 
     /// <summary>
+    /// Emits the body of <c>Equals</c> of a struct with another value of it where the program declares the one with an object,
+    /// which it calls with the boxed value (rule 4.4.6).
+    /// </summary>
+    /// <param name="context">What the method bodies share.</param>
+    /// <param name="type">The struct.</param>
+    /// <returns>The offset of the body in the IL stream.</returns>
+    public static int EmitEqualsByOverride(MethodBodyContext context, StructSymbol type)
+    {
+        var emitter = new MethodBodyEmitter(context, TypeSymbol.Bool, type);
+        var il = emitter._il;
+        il.LoadSelfAddress();
+        il.LoadArgument(1);
+        il.OpCode(ILOpCode.Box);
+        il.Token(context.References.GetType(type));
+        il.Call(context.Functions[type.ObjectEqualsMethod]);
+        il.OpCode(ILOpCode.Ret);
+        return emitter.AddMethodBody();
+    }
+
+    /// <summary>
     /// Emits the body of <c>Equals</c> of a struct with an object, which only a boxed value of the
     /// same struct can equal.
     /// </summary>
