@@ -270,7 +270,7 @@ internal sealed partial class Binder
     private BoundExpression BindCallOfMember(CallExpression syntax, MemberAccessExpression callee, BindingContext context)
     {
         var around = _use;
-        _use = (callee, IsAssignment: false);
+        _use = (callee, UseKind.Call);
         var target = callee.IsSafeNavigation ? ResolveSafeTarget(callee.Target, callee.OperatorToken, context, callee.Name, isCall: true) : ResolveTarget(callee, context);
         _use = around;
         RecordEnd(callee, target is null ? TypeSymbol.Error : TypeSymbol.Unit, context);
@@ -346,7 +346,7 @@ internal sealed partial class Binder
             }
 
             // Whether the arguments fit is another question.
-            NoteUnusedTest(count, receiver, value => CanUseMemberOfCopy(callee, value, (callee, IsAssignment: false), context));
+            NoteUnusedTest(count, receiver, value => CanUseMemberOfCopy(callee, value, (callee, UseKind.Call), context));
         }
 
         return call;

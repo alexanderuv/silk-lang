@@ -114,7 +114,7 @@ internal sealed partial class Binder
     private bool IsHasValue(MemberAccessExpression syntax, BoundExpression receiver, Scope scope)
         => syntax.Name == "HasValue"
             && IsMissingInValueType(syntax, receiver, scope)
-            && !(_use is { IsAssignment: true, Syntax: var assigned } && WithoutParentheses(assigned) == syntax);
+            && !(_use is { Kind: not UseKind.Call, Syntax: var assigned } && WithoutParentheses(assigned) == syntax);
 
     /// <summary>
     /// Gets whether <paramref name="receiver"/> may be null and is of a value type that has no member that <paramref name="syntax"/> can
@@ -133,7 +133,7 @@ internal sealed partial class Binder
         if (syntax.Name != "Value" || !IsMissingInValueType(syntax, receiver, context.Scope) || _source.GetText(syntax.Target.Span).AsSpan().ContainsAny('\r', '\n'))
             return;
 
-        // The closest part of the target of an assignment, or of the callee of a call, that is a member or an element of the value.
+        // The closest part of what is assigned, passed with '&' or called that is a member or an element of the value.
         Expression? around = null;
         var part = _use is var (used, _) ? WithoutParentheses(used) : null;
         while (part != syntax && part is MemberAccessExpression or IndexExpression)

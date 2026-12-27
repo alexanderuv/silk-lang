@@ -303,6 +303,25 @@ public sealed class BinderUnusedTestTests
             MayBeNull(8, 32) + NoteOnT(8, 18) + Advice,
             MayBeNull(9, 34) + NoteOnT(9, 20) + Advice);
 
+    /// <summary>
+    /// A property, and a member of a <c>let</c> copy of a struct, cannot be passed with <c>&amp;</c>, but an element of an array can.
+    /// </summary>
+    [Fact]
+    public void MemberAfterAmpersand_IsNotedOnlyIfThatOfACopyIsAVariable()
+        => AssertErrors("""
+            class Page(var Size: Int)
+            struct Box(var N: Int)
+            var P: Page? = null; var B: Box? = null; var T = P?.ToString()?.ToCharArray()
+            func Main() {
+                if P != null { Int.TryParse("3", &P.Size) }
+                if B != null { Int.TryParse("3", &B.N) }
+                if T != null { Char.TryParse("3", &T[0]) }
+            }
+            """,
+            "SILK2351 5:41: Cannot use 'Size' on a value of type 'Page?' because it may be null; use '?.', '!!' or check for null first",
+            "SILK2351 6:41: Cannot use 'N' on a value of type 'Box?' because it may be null; use '?.', '!!' or check for null first",
+            $"SILK2352 7:40: Cannot index a value of type 'Array<Char>?' because it may be null; use '?[', '!!' or check for null first{NoteOnT(7, 8)}{Advice}");
+
     private const string Advice = "; copy it into a 'let' local and check the copy";
 
     private static string NoteOnT(int line, int column) => $"\n{line}:{column}: 'T' is not smart-cast because 'T' is declared with 'var'";

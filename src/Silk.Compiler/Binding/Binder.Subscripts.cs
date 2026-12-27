@@ -87,7 +87,7 @@ internal sealed partial class Binder
     /// </summary>
     private void NoteUnusedTestOfIndexed(int count, BoundExpression receiver, IndexExpression syntax, BindingContext context)
     {
-        var isAssigned = _use is { IsAssignment: true, Syntax: var target } && WithoutParentheses(target) == syntax;
+        var isAssigned = _use is { Kind: not UseKind.Call, Syntax: var target } && WithoutParentheses(target) == syntax;
         NoteUnusedTest(count, receiver, value => HasIndexer(CopyOf(value, syntax.Target), syntax, isAssigned, context));
     }
 

@@ -296,6 +296,7 @@ public sealed class BinderBrokenNullTestTests
         AssertMarkedErrors("if x.HasValue { x.Length }", Missing(6, "HasValue", "String"));
         AssertMarkedErrors("if y.HasValue() { y + 1 }", Missing(6, "HasValue"));
         AssertMarkedErrors("y.HasValue = true", Missing(3, "HasValue"));
+        AssertMarkedErrors("Bool.TryParse(\"\", &y.HasValue)", Missing(22, "HasValue"));
         AssertMarkedErrors("if y?.HasValue { }", "SILK2065 @7: The type 'Int' has no member named 'HasValue'");
         AssertErrors("struct V(let HasValue: Bool, let N: Int)\nfunc F(v: V?) { if v.HasValue { v.N } }\nfunc Main() { }",
             NoMember(22, "HasValue", "V?").Replace("@", "2:", StringComparison.Ordinal), NoMember(35, "N", "V?").Replace("@", "2:", StringComparison.Ordinal));
