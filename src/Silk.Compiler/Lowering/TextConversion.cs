@@ -84,8 +84,8 @@ internal sealed class TextConversion(CoreTypes core)
     };
 
     /// <summary>
-    /// Gets whether <paramref name="text"/>, a <c>String</c>, may be null. No text form is, but .NET
-    /// members can return a null string without saying so.
+    /// Gets whether <paramref name="text"/>, a <c>String</c> or <c>String?</c>, may be null. No text form is,
+    /// but a <c>String?</c> can be, and .NET members can return a null string without saying so.
     /// </summary>
     private bool MayBeNull(BoundExpression text) => text switch
     {

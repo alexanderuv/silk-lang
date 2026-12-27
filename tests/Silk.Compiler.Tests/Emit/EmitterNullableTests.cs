@@ -45,6 +45,7 @@ public sealed class EmitterNullableTests
             il, "ldarg.0", "stloc.0", "ldloca.s 0", "call Nullable<Int32>::get_HasValue", "ldloca.s 0", "call Nullable<Int32>::GetValueOrDefault", "conv.r8",
             "newobj Nullable<Double>::.ctor", "ldloca.s 1", "initobj TypeSpecification", "ldloc.1", "ret");
     }
+
     [Fact]
     public void Text_IsThatOfTheValue_WithoutBoxing()
     {
