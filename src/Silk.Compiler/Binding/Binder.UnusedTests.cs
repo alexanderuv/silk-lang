@@ -403,15 +403,20 @@ internal sealed partial class Binder
     }
 
     /// <summary>
-    /// Finds the tests that would have proved something about <paramref name="used"/> where it is read, or returns
-    /// <see langword="null"/> if there are none.
+    /// Finds the tests that would have proved something about <paramref name="used"/>, or what it asserts with <c>!!</c>, where it is
+    /// read, or returns <see langword="null"/> if there are none.
     /// </summary>
     private UnusedTests? FindUnusedTests(BoundExpression used)
-        => used.Syntax is { } syntax
+    {
+        var syntax = used.Syntax;
+        while (syntax is Expression expression && WithoutParentheses(expression) is UnaryExpression { Kind: UnaryOperatorKind.NotNull, Operand: var asserted })
+            syntax = asserted;
+        return syntax is not null
             && _testedReads.TryGetValue(syntax, out var tested)
             && FindChangeableValue(tested.Read, tested.Context) is var (value, _)
                 ? tested.Context.SmartCasts.UnusedTests.GetValueOrDefault(value)
                 : null;
+    }
 
     /// <summary>
     /// Returns <paramref name="value"/> as one with the types that the tests of it would have proved, or as it is if there are none.

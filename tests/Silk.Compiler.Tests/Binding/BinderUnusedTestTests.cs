@@ -93,6 +93,10 @@ public sealed class BinderUnusedTestTests
     [InlineData("if b != null { if b { } }", "19 <- 4 b: 'b' is declared with 'var'")]
     [InlineData("if b != null && b { }", "14 <- 4 b: 'b' is declared with 'var'")]
     [InlineData("if x != null { x[0]; Over(x); Two(x, \"\") }", "16 <- 4 " + XIsVar, "22 <- 4 " + XIsVar, "31 <- 4 " + XIsVar)]
+    [InlineData("if a is String? { a?[0] }", "20 <- 4 " + AIsVar)]
+    [InlineData("if a is System.Collections.ArrayList? { a?[0]; a?[0] = 1 }", "42 <- 4 " + AIsVar, "49 <- 4 " + AIsVar)]
+    [InlineData("if a is System.Collections.ArrayList { a?[0]; a?[0] = 1 }", "41 <- 4 " + AIsVar, "48 <- 4 " + AIsVar)]
+    [InlineData("if a is Dog? { a!!.Age; One(a!!); (a!!).Bark(1); a!!.Wrong }", "20 <- 4 " + AIsVar, "29", "41 <- 4 " + AIsVar, "54")]
     [InlineData("if o is System.Collections.ArrayList { o[0] }", "41 <- 4 o: 'o' is declared with 'var'")]
     [InlineData("if a is Dog { a?.Bark(1); a?.Age; a.Age = 1; a?.Age = 2 }",
         "18 <- 4 " + AIsVar, "30 <- 4 " + AIsVar, "37 <- 4 " + AIsVar, "49 <- 4 " + AIsVar)]
@@ -174,6 +178,7 @@ public sealed class BinderUnusedTestTests
     [Theory]
     [InlineData("if a != null { a.Length }", "18")]
     [InlineData("if a is Aging && a is Aged { a.Years = 1; a.Years }", "32", "45 <- 18 " + AIsVar)]
+    [InlineData("if a is String { a[0] = 1; a?[0] = 1 }", "18", "29")]
     [InlineData("if a is Int? { a.ToString() }", "18")]
     [InlineData("if a !is Point? { } else { a.X; a.X = 1; a.Stay(); a.Wrong }", "30", "35", "44", "54")]
     [InlineData("when a { !is Int? -> { }; in 1...3 -> { }; else -> { } }", "27")]

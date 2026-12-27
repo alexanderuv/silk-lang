@@ -55,36 +55,16 @@ internal sealed partial class Binder
     private AssignmentTarget? ResolveSubscript(IndexExpression syntax, BindingContext context)
     {
         var receiver = BindExpression(syntax.Target, context);
+        if (receiver.Type == TypeSymbol.Error || !CheckHasOwnType(receiver))
+            return null;
+
+        if (receiver.Type is not NullableTypeSymbol)
+            return ResolveSubscriptOf(receiver, syntax, context);
+
         var count = _diagnostics.Count;
-        var target = ResolveSubscriptOfValue(receiver, syntax, context);
-        if (target is null)
-        {
-            // Whether the arguments fit is another question.
-            NoteUnusedTest(count, receiver, value => value.Type is ArrayTypeSymbol
-                || value.Type is not NullableTypeSymbol && AsEachType(value).Any(typed => !IndexersOf(typed, context.Scope).Candidates.Levels.IsEmpty));
-        }
-
-        return target;
-    }
-
-    /// <summary>
-    /// Finds what <see cref="ResolveSubscript"/> does in <paramref name="receiver"/>, or reports that it may be null.
-    /// </summary>
-    private AssignmentTarget? ResolveSubscriptOfValue(BoundExpression receiver, IndexExpression syntax, BindingContext context)
-    {
-        if (receiver.Type == TypeSymbol.Error)
-            return null;
-
-        if (!CheckHasOwnType(receiver))
-            return null;
-
-        if (receiver.Type is NullableTypeSymbol)
-        {
-            _diagnostics.Report(DiagnosticDescriptors.Binder.SubscriptOfNullable, syntax.Target.Span, NotesOnUnannotated(receiver), receiver.Type.Name);
-            return null;
-        }
-
-        return ResolveSubscriptOf(receiver, syntax, context);
+        _diagnostics.Report(DiagnosticDescriptors.Binder.SubscriptOfNullable, syntax.Target.Span, NotesOnUnannotated(receiver), receiver.Type.Name);
+        NoteUnusedTestOfIndexed(count, receiver, syntax, context);
+        return null;
     }
 
     /// <summary>
@@ -92,6 +72,28 @@ internal sealed partial class Binder
     /// nullable, as <see cref="ResolveSubscript"/> does.
     /// </summary>
     private AssignmentTarget? ResolveSubscriptOf(BoundExpression receiver, IndexExpression syntax, BindingContext context)
+    {
+        var count = _diagnostics.Count;
+        var target = ResolveSubscriptOfCore(receiver, syntax, context);
+        if (target is null)
+            NoteUnusedTestOfIndexed(count, receiver, syntax, context);
+        return target;
+    }
+
+    /// <summary>
+    /// Adds the note of <see cref="NoteUnusedTest"/> to an error about <paramref name="syntax"/>, a subscript of <paramref name="receiver"/>,
+    /// if a test would have given that a type with an indexer, one that can be assigned if <paramref name="syntax"/> is the target of
+    /// an assignment. Whether the arguments fit is another question.
+    /// </summary>
+    private void NoteUnusedTestOfIndexed(int count, BoundExpression receiver, IndexExpression syntax, BindingContext context)
+    {
+        var isAssigned = _use is { IsAssignment: true, Syntax: var target } && WithoutParentheses(target) == syntax;
+        NoteUnusedTest(count, receiver, value => value.Type is ArrayTypeSymbol
+            || value.Type is not NullableTypeSymbol && AsEachType(value).Any(typed => IndexersOf(typed, context.Scope).Candidates.Levels
+                .Any(level => level.Any(indexer => !isAssigned || indexer is MetadataIndexer { Property.HasSetter: true }))));
+    }
+
+    private AssignmentTarget? ResolveSubscriptOfCore(BoundExpression receiver, IndexExpression syntax, BindingContext context)
     {
         var list = ArgumentList.Of(syntax);
         context = After(syntax.Target, context);
