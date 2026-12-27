@@ -814,7 +814,7 @@ internal sealed class MetadataTypeSymbol : NamedTypeSymbol
             if (declaring.ExplicitImplementations.Any(own => own.Overridden == method))
                 return declaring.FindBodyOf(method) is { } body ? FindDiffering(body) : null;
             if ((isListed || lists) && declaring.Methods.FirstOrDefault(own => own is { IsVirtual: true, IsLeftOut: false } && own.HasSignatureOf(method, LookupLevels.TypeArgumentsOf(declaring))) is { } match)
-                return FindClosest(match) is var closest && Differs(closest, closest.MayReturnNullFor(method)) ? closest : null;
+                return FindClosest(match) is var closest && Differs(closest, SaysNull(closest)) ? closest : null;
 
             isListed |= lists && !(declaring.Assembly.IsSilk && classes.Skip(i + 1).Any(type => !type.Assembly.IsSilk && type.Implements(method)));
         }
@@ -830,15 +830,20 @@ internal sealed class MetadataTypeSymbol : NamedTypeSymbol
 
             var run = isVirtual ? FindClosest(called) : called;
             var differs = IsAdded(body, called)
-                ? Differs(run, run.MayReturnNullFor(method))
+                ? Differs(run, SaysNull(run))
                 : Differs(body, MayReturnNull(body)) && Differs(run, MayReturnNull(run));
             return differs ? run : null;
         }
 
-        bool Differs(MetadataMethod own, bool mayReturnNull) => isNeverNull && mayReturnNull || own.AnnotatedValueType.DiffersInElements(method.AnnotatedValueType);
+        bool Differs(MetadataMethod own, bool mayReturnNull) => isNeverNull && mayReturnNull || ValueTypeOf(own).DiffersInElements(method.AnnotatedValueType);
 
-        // A method that says nothing about null may return it if the interface says so.
-        bool MayReturnNull(MetadataMethod own) => own.MayReturnNullFor(method) || !own.IsNeverNull && method.MayReturnNull;
+        // A method that says nothing about null may return it if the interface says so. One of Silk never does.
+        bool MayReturnNull(MetadataMethod own)
+            => SaysNull(own) || method.MayReturnNull && !own.DeclaringType.Assembly.IsSilk && ValueTypeOf(own).Nullability == ValueNullability.Unannotated;
+
+        bool SaysNull(MetadataMethod own) => own.MayReturnNullFor(method, ValueTypeOf(own));
+
+        AnnotatedType ValueTypeOf(MetadataMethod own) => own.AnnotatedValueType.WithNullsOf(AnnotatedTypeArgumentsOf(own.DeclaringType));
 
         // C# adds a method that calls one of a base class where .NET would not match that: in another assembly, and not virtual. It
         // says about null what the interface says, and unlike a written accessor, it has no special name. An assembly of Silk says
@@ -862,6 +867,33 @@ internal sealed class MetadataTypeSymbol : NamedTypeSymbol
         // 'IsCheckedOutsideSilk', one that lists it again counts.
         static bool IsImplementedIn(MetadataTypeSymbol declaring, MetadataTypeSymbol @interface)
             => declaring.Lists(@interface) || declaring.Kind != MetadataTypeKind.AbstractClass && declaring.Supertypes.Types.Contains(@interface);
+    }
+
+    /// <summary>
+    /// Gets the type arguments that <paramref name="baseClass"/>, a class that this one extends, has here, with what the classes
+    /// that name them say about null. There are none if it is not generic, or this class itself.
+    /// </summary>
+    private ImmutableArray<AnnotatedType> AnnotatedTypeArgumentsOf(MetadataTypeSymbol baseClass)
+    {
+        ImmutableArray<AnnotatedType> arguments = [];
+        foreach (var type in LookupLevels.Types.SelectMany(static level => level).TakeWhile(type => type != baseClass))
+            arguments = [.. type.BaseTypeArguments.Select(argument => argument.WithNullsOf(arguments))];
+        return arguments;
+    }
+
+    // Those that this class itself names for its base class, which can have the type parameters of this one.
+    private ImmutableArray<AnnotatedType> BaseTypeArguments
+    {
+        get
+        {
+            if (field.IsDefault)
+            {
+                field = Assembly.Read(reader => NullableAnnotations.OfBaseTypeArguments(
+                    reader, reader.GetTypeDefinition(_handle), new SignatureTypeProvider(_references, Assembly), NullableContext));
+            }
+
+            return field;
+        }
     }
 
     /// <summary>

@@ -72,10 +72,11 @@ internal sealed class SignatureTypeProvider(ReferenceSet references, ReferenceAs
     public SignatureType GetByReferenceType(SignatureType elementType) => elementType with { IsByReference = true };
 
     /// <inheritdoc/>
-    public SignatureType GetPointerType(SignatureType elementType) => SignatureType.Without(MemberObstacle.Pointer) with { IsValueType = true, HasAnnotation = false };
+    public SignatureType GetPointerType(SignatureType elementType) => SignatureType.Without(MemberObstacle.Pointer) with { IsValueType = true, TypeArguments = [elementType] };
 
     /// <inheritdoc/>
-    public SignatureType GetFunctionPointerType(MethodSignature<SignatureType> signature) => SignatureType.Without(MemberObstacle.FunctionPointer);
+    public SignatureType GetFunctionPointerType(MethodSignature<SignatureType> signature)
+        => SignatureType.Without(MemberObstacle.FunctionPointer) with { IsValueType = true, TypeArguments = [signature.ReturnType, .. signature.ParameterTypes] };
 
     /// <inheritdoc/>
     /// <remarks>
@@ -115,7 +116,7 @@ internal sealed class SignatureTypeProvider(ReferenceSet references, ReferenceAs
     public SignatureType GetGenericMethodParameter(object? genericContext, int index) => new(TypeSymbol.Error, MemberObstacle.GenericMethods);
 
     /// <inheritdoc/>
-    public SignatureType GetGenericTypeParameter(object? genericContext, int index) => new(TypeSymbol.Error, MemberObstacle.GenericTypes);
+    public SignatureType GetGenericTypeParameter(object? genericContext, int index) => new(TypeSymbol.Error, MemberObstacle.GenericTypes, TypeParameter: index);
 
     /// <inheritdoc/>
     /// <remarks>Only a custom modifier can be a constructed type here, and none like that is known.</remarks>

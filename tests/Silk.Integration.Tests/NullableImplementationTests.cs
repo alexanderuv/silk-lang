@@ -164,4 +164,40 @@ public sealed class NullableImplementationTests
         """,
         "SureItemList.Items\n",
         TestReferences.WithLibrary);
+
+    private const string FeedInterfaces = """
+        import System
+        interface Strict : IUnmarkedPlayer { override func Play(): String }
+        interface StrictFirst : IUnmarkedFeed { override func First(): String }
+        interface StrictItems : IItemList { override func Items() = "StrictItems.Items".Split(' ') }
+
+        """;
+
+    /// <summary>
+    /// The type argument of a generic C# base class counts where an explicit implementation calls a member of that class, and
+    /// where a closer class hides such a member (rule 10.1).
+    /// </summary>
+    [Theory]
+    [InlineData("GappedFeedPlayer(), Strict", "SILK2198 5:7: 'C' does not implement 'Strict.Play(): String'")]
+    // The implementation only calls the public member like it, so that counts as the implementation.
+    [InlineData("GappedFeedPlayer(), StrictItems", "SILK2068 5:31: 'Feed.Items' needs generic types, which is not yet supported by the compiler")]
+    [InlineData("DubbedGappedFeedList(), StrictFirst", "SILK2198 5:7: 'C' does not implement 'StrictFirst.First(): String'")]
+    [InlineData("DubbedGappedFeedList(), StrictItems", "SILK2198 5:7: 'C' does not implement 'StrictItems.Items(): Array<String>'")]
+    public void ImplementationThatMayBeNullByATypeArgument_DoesNotImplementOneThatIsNot(string supertypes, string expected) => AssertDiagnostics(
+        TestReferences.WithLibrary,
+        $"{FeedInterfaces}class C : {supertypes}\nfunc Main() {{ }}",
+        expected);
+
+    [Fact]
+    public Task ImplementationThatIsNeverNullByATypeArgument_ImplementsTheMember() => AssertRunsAsync(
+        FeedInterfaces + """
+        class A : FullFeedPlayer(), Strict, StrictItems
+        class B : DubbedFullFeedList(), StrictFirst, StrictItems
+        func Main() {
+            Print("${(A() as Strict).Play()} ${(A() as StrictItems).Items()[0]}")
+            Print("${(B() as StrictFirst).First()} ${(B() as StrictItems).Items()[0]}")
+        }
+        """,
+        "full full\nfull full\n",
+        TestReferences.WithLibrary);
 }

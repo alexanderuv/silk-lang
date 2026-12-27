@@ -220,3 +220,58 @@ public class SureItemList : IItemList
 {
     string[] IItemList.Items() => ["SureItemList.Items"];
 }
+
+#nullable disable warnings
+/// <summary>Calls values of its generic base class, which may be null because of the type argument.</summary>
+public class GappedFeedPlayer : GappedFeed, IUnmarkedPlayer, IItemList
+{
+    string? IUnmarkedPlayer.Play() => First();
+
+    string?[] IItemList.Items() => Items();
+}
+
+/// <summary>Calls values that are never null because of the type argument.</summary>
+public class FullFeedPlayer : FullFeed, IUnmarkedPlayer, IItemList
+{
+    string? IUnmarkedPlayer.Play() => First();
+
+    string?[] IItemList.Items() => Items();
+}
+#nullable restore warnings
+
+#nullable disable
+/// <summary>Says nothing about null, and has members like those of <see cref="Feed{T}"/>.</summary>
+public interface IUnmarkedFeed
+{
+    /// <summary>Gets the first value.</summary>
+    string First();
+}
+#nullable restore
+
+#nullable disable warnings
+/// <summary>Implements the interfaces with values that may be null because of the type argument.</summary>
+public class GappedFeedList : GappedFeed, IUnmarkedFeed, IItemList;
+#nullable restore warnings
+
+/// <summary>Hides them with others that are never null.</summary>
+public class DubbedGappedFeedList : GappedFeedList
+{
+    /// <inheritdoc cref="IUnmarkedFeed.First"/>
+    public new virtual string First() => "DubbedGappedFeedList.First";
+
+    /// <inheritdoc cref="IItemList.Items"/>
+    public new virtual string[] Items() => ["DubbedGappedFeedList.Items"];
+}
+
+/// <summary>Implements the interfaces with values that are never null because of the type argument.</summary>
+public class FullFeedList : FullFeed, IUnmarkedFeed, IItemList;
+
+/// <summary>Hides them with others that may be null.</summary>
+public class DubbedFullFeedList : FullFeedList
+{
+    /// <inheritdoc cref="IUnmarkedFeed.First"/>
+    public new virtual string? First() => null;
+
+    /// <inheritdoc cref="IItemList.Items"/>
+    public new virtual string?[] Items() => [null];
+}
