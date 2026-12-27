@@ -398,12 +398,16 @@ internal sealed partial class Binder
     /// <summary>
     /// Gets whether what .NET runs for <paramref name="called"/>, one of an interface that the .NET base class of
     /// <paramref name="type"/> implements, may be null where a member of <paramref name="promising"/> is not (see
-    /// <see cref="MetadataTypeSymbol.FindNullableFor"/>), and no class of the program overrides it with a method that never is.
+    /// <see cref="MetadataTypeSymbol.FindNullableFor"/>), and no class of the program overrides it with a method that never is. What
+    /// an override with an error would be is not known.
     /// </summary>
-    private static bool MayDotNetReturnNullFor(DeclaredTypeSymbol type, MetadataMethod called, NamedTypeSymbol promising)
+    private bool MayDotNetReturnNullFor(DeclaredTypeSymbol type, MetadataMethod called, NamedTypeSymbol promising)
     {
-        if (type is not ClassSymbol { DotNetBaseClass: { } baseClass } derived || baseClass.FindNullableFor(called, promising) is not { } nullable)
+        if (type is not ClassSymbol { DotNetBaseClass: { } baseClass } derived || baseClass.FindNullableFor(called, promising) is not { } nullable
+            || MayMeanFailedMember(type, nullable.DeclaringType.FindPropertyWith(nullable)?.Name ?? nullable.Name))
+        {
             return false;
+        }
 
         for (var current = derived; current is not null; current = BaseClassOf(current))
         {

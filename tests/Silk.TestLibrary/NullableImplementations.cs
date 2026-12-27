@@ -91,7 +91,7 @@ public class UnmarkedSecret : IUnmarkedPlayer, IQuietRadio
 }
 #nullable restore
 
-/// <summary>Implements the method with one that only calls another, which is never null.</summary>
+/// <summary>Implements the method with one that only calls another, which may return null.</summary>
 public class RelayedSound : IUnmarkedPlayer
 {
     string? IUnmarkedPlayer.Play() => PlayPart();
@@ -105,6 +105,57 @@ public class RelayedPart : RelayedSound
 {
     /// <inheritdoc/>
     protected override string PlayPart() => "RelayedPart.PlayPart";
+}
+
+/// <summary>Never returns null from the property that the added method of <see cref="Failure"/> would call, and says so.</summary>
+public class ExplainedFailure : Exception, IUnmarkedFailure
+{
+    /// <summary>Creates a failure with a cause.</summary>
+    public ExplainedFailure() : base("failure", new InvalidOperationException("cause")) { }
+
+    Exception IUnmarkedFailure.InnerException => InnerException!;
+}
+
+/// <summary>Has a method that may return null.</summary>
+public class Humming
+{
+    /// <inheritdoc cref="IUnmarkedPlayer.Play"/>
+    public string? Play() => "Humming.Play";
+}
+
+/// <summary>Implements the method with one of a base class that may return null, but says that it does not.</summary>
+public class SureHumming : Humming, IUnmarkedPlayer
+{
+    string IUnmarkedPlayer.Play() => Play()!;
+}
+
+/// <summary>Implements the method with one that only calls another, which only this assembly can override.</summary>
+public class InternalRelay : IUnmarkedPlayer
+{
+    string? IUnmarkedPlayer.Play() => PlayPart();
+
+    internal virtual string? PlayPart() => null;
+}
+
+/// <summary>Never returns null from what the implementation calls.</summary>
+public class SureInternalRelay : InternalRelay
+{
+    internal override string PlayPart() => "SureInternalRelay.PlayPart";
+}
+
+/// <summary>Implements the methods of two interfaces with one that says nothing about null.</summary>
+public class UnmarkedRelay : IUnmarkedPlayer, IQuietRadio
+{
+    string? IQuietRadio.Track => null;
+
+    string? IUnmarkedPlayer.Play() => PlayPart();
+
+    string? IQuietRadio.Play() => PlayPart();
+
+#nullable disable
+    /// <summary>Plays a part.</summary>
+    protected virtual string PlayPart() => "UnmarkedRelay.PlayPart";
+#nullable restore
 }
 
 /// <summary>Leaves the property to the default of the interface.</summary>

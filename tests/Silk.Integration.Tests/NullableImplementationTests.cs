@@ -15,9 +15,11 @@ public sealed class NullableImplementationTests
         public interface StrictDefault : IUnmarkedPlayer { override func Play(): String = "default" }
         public interface StrictTrack : IUnmarkedPlayer { override let Track: String }
         public interface StrictQuiet : IQuietRadio { override func Play(): String; override let Track: String }
+        public interface StrictQuietPlay : IQuietRadio { override func Play(): String }
         public interface Caused : IUnmarkedFailure { override let InnerException: Exception }
         public abstract class Secret : SecretSilence(), Strict
         public abstract class Dubbed : DubbedSilence(), Strict
+        public abstract class SecretTwice : Secret()
         public abstract class LostTrack : LostTrackPlayer(), StrictTrack
         """;
 
@@ -31,12 +33,16 @@ public sealed class NullableImplementationTests
     [InlineData("class C : DubbedSilence(), Strict", "'Strict.Play(): String'")]
     [InlineData("class C : DubbedSilence(), StrictDefault", "'StrictDefault.Play(): String'")]
     [InlineData("class C : DubbedSilence(), StrictTrack", "'StrictTrack.Track: String'")]
-    // Only the interface says something about null, and that its members may be it.
+    // Only the interface says something about null, and that its members may be null.
     [InlineData("class C : UnmarkedSecret(), StrictQuiet", "'StrictQuiet.Play(): String' and 'StrictQuiet.Track: String'")]
     [InlineData("class C : RelayedSound(), Strict", "'Strict.Play(): String'")]
+    [InlineData("class C : UnmarkedRelay(), StrictQuietPlay", "'StrictQuietPlay.Play(): String'")]
+    [InlineData("class C : InternalRelay(), Strict", "'Strict.Play(): String'")]
+    // The C# compiler adds a method that calls the property of the base class.
     [InlineData("class C : Failure(), Caused", "'Caused.InnerException: Exception'")]
     // An abstract class leaves the member to its subclasses.
     [InlineData("class C : Secret()", "'Strict.Play(): String'")]
+    [InlineData("class C : SecretTwice()", "'Strict.Play(): String'")]
     [InlineData("class C : Dubbed()", "'Strict.Play(): String'")]
     [InlineData("class C : LostTrack()", "'StrictTrack.Track: String'")]
     public void ImplementationThatMayBeNull_DoesNotImplementOneThatIsNot(string program, string members)
@@ -59,12 +65,18 @@ public sealed class NullableImplementationTests
         class B : SecretQuietSound(), StrictQuiet
         class C : UnmarkedSecret(), Strict, StrictTrack
         class D : RelayedPart(), Strict
+        class E : SureInternalRelay(), Strict
+        class F : UnmarkedRelay(), Strict
+        class G : SureHumming(), Strict
+        class H : ExplainedFailure(), Caused
         func Main() {
             let a = A(); let c = C()
             Print("${(a as Strict).Play()} ${(a as StrictTrack).Track}")
             Print("${(B() as StrictQuiet).Play()} ${(B() as StrictQuiet).Track}")
             Print("${(c as Strict).Play()} ${(c as StrictTrack).Track}")
             Print((D() as Strict).Play())
+            Print("${(E() as Strict).Play()} ${(F() as Strict).Play()} ${(G() as Strict).Play()}")
+            Print((H() as Caused).InnerException.Message)
         }
         """,
         """
@@ -72,6 +84,8 @@ public sealed class NullableImplementationTests
         SecretQuietSound.Play SecretQuietSound.Track
         UnmarkedSecret.Play UnmarkedSecret.Track
         RelayedPart.PlayPart
+        SureInternalRelay.PlayPart UnmarkedRelay.PlayPart Humming.Play
+        cause
 
         """,
         TestReferences.WithLibrary);
@@ -86,6 +100,8 @@ public sealed class NullableImplementationTests
         class C : Dubbed() { override func Play(): String = "C" }
         class D : RelayedSound(), Strict { protected override func PlayPart() = "D" }
         class E : Relayed(), Strict
+        class F : SecretTwice(), Strict { override func Strict.Play(): String = "F" }
+        class G : SecretTwice() { override func Play(): String = "G" }
         func Show(player: Strict) = Print("${player.Play()} ${(player as IUnmarkedPlayer).Play()}")
         func Main() {
             Show(A())
@@ -93,9 +109,11 @@ public sealed class NullableImplementationTests
             Show(C() as Strict)
             Show(D())
             Show(E())
+            Show(F())
+            Show(G() as Strict)
         }
         """,
-        "A A\nB B\nC C\nD D\nRelayed Relayed\n",
+        "A A\nB B\nC C\nD D\nRelayed Relayed\nF F\nG G\n",
         TestReferences.WithLibrary);
 
     /// <summary>A type with an error says nothing about null, so the class has no error of its own.</summary>

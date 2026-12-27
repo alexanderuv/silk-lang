@@ -785,14 +785,9 @@ internal sealed class MetadataTypeSymbol : NamedTypeSymbol
 
     /// <summary>
     /// Gets whether <paramref name="method"/>, one of an interface, says that it never returns null, but the method that the
-    /// runtime runs for it says that it may, so that this class does not implement it (see <see cref="MayReturnNullFor"/>).
+    /// runtime runs for it says that it may, so that this class does not implement it (see <see cref="FindNullableFor"/>).
     /// </summary>
-    public bool MayReturnNullDespite(MetadataMethod method) => method.IsNeverNull && MayReturnNullFor(method, method.DeclaringType);
-
-    /// <summary>
-    /// Gets whether <see cref="FindNullableFor"/> finds a method.
-    /// </summary>
-    public bool MayReturnNullFor(MetadataMethod method, NamedTypeSymbol promising) => FindNullableFor(method, promising) is not null;
+    public bool MayReturnNullDespite(MetadataMethod method) => method.IsNeverNull && FindNullableFor(method, method.DeclaringType) is not null;
 
     /// <summary>
     /// Finds the method that says that it may return null among those that the runtime runs for <paramref name="method"/>, one of
@@ -825,25 +820,35 @@ internal sealed class MetadataTypeSymbol : NamedTypeSymbol
 
         return null;
 
-        // An explicit implementation that says nothing about null may return it if the interface says so. If it only calls another
-        // method, that one says more than an implementation which may return null, or which the compiler has added.
+        // If an implementation only calls another method, what that method says decides, but only where the implementation itself may
+        // return null or was added by the compiler.
         MetadataMethod? FindNullable(MetadataMethod body)
         {
-            var mayReturnNull = body.MayReturnNullFor(method) || !body.IsNeverNull && method.MayReturnNull;
-            if (FindOnlyCalled(body) is not var (called, isVirtual) || !mayReturnNull && !IsAdded(body, called))
-                return mayReturnNull ? body : null;
+            if (FindOnlyCalled(body) is not var (called, isVirtual))
+                return MayReturnNull(body) ? body : null;
 
             var run = isVirtual ? FindClosest(called) : called;
-            return run.MayReturnNullFor(method) ? run : null;
+            var mayReturnNull = IsAdded(body, called) ? run.MayReturnNullFor(method) : MayReturnNull(body) && MayReturnNull(run);
+            return mayReturnNull ? run : null;
         }
 
-        // C# adds a method that calls one of a base class in another assembly, and that says about null what the interface says.
-        static bool IsAdded(MetadataMethod body, MetadataMethod called)
-            => body.DeclaringType.Assembly.IsSilk || called.DeclaringType != body.DeclaringType && called.Name == body.Name[(body.Name.LastIndexOf('.') + 1)..];
+        // A method that says nothing about null may return it if the interface says so.
+        bool MayReturnNull(MetadataMethod own) => own.MayReturnNullFor(method) || !own.IsNeverNull && method.MayReturnNull;
+
+        // C# adds a method that calls one of a base class where .NET would not match that: in another assembly, and not virtual. It
+        // says about null what the interface says, and unlike a written accessor, it has no special name.
+        bool IsAdded(MetadataMethod body, MetadataMethod called)
+            => body.DeclaringType.Assembly.IsSilk
+                || called.DeclaringType.Assembly != body.DeclaringType.Assembly
+                    && !called.IsVirtual
+                    && !body.IsSpecialName
+                    && body.ReturnNullability == method.ReturnNullability
+                    && called.Name == body.Name[(body.Name.LastIndexOf('.') + 1)..];
 
         // The runtime runs the closest override of a method.
         MetadataMethod FindClosest(MetadataMethod match)
-            => classes.SelectMany(static type => type.Methods.Concat(type.ProtectedMethods)).FirstOrDefault(own => own == match || Overrides(own, match)) ?? match;
+            => classes.SelectMany(static type => type.Methods.Concat(type.ProtectedMethods).Concat(type.InaccessibleMethods))
+                .FirstOrDefault(own => own == match || Overrides(own, match)) ?? match;
 
         bool Overrides(MetadataMethod own, MetadataMethod match) => own.IsOverride && HaveSameParameters(own, match) && RunTheSame(own, match);
 
@@ -1251,7 +1256,7 @@ internal sealed class MetadataTypeSymbol : NamedTypeSymbol
             if (!current.IsOverride)
                 yield break;
 
-            if (declaring.Methods.Concat(declaring.ProtectedMethods).FirstOrDefault(other => other.IsVirtual && other.IsSpecialName == method.IsSpecialName && HaveSameParameters(other, method) && !IsBeside(other)) is { } overridden)
+            if (declaring.Methods.Concat(declaring.ProtectedMethods).Concat(declaring.InaccessibleMethods).FirstOrDefault(other => other.IsVirtual && other.IsSpecialName == method.IsSpecialName && HaveSameParameters(other, method) && !IsBeside(other)) is { } overridden)
                 yield return current = overridden;
         }
 
