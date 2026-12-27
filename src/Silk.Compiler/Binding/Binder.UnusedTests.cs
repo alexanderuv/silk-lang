@@ -527,10 +527,11 @@ internal sealed partial class Binder
     /// <summary>
     /// Gets whether <paramref name="syntax"/> would find its member in <paramref name="value"/>, as <see cref="CanUseMemberOfCopy"/> does
     /// if that <paramref name="isCopy"/>. A member on the way that may be null is used as if it were not, also without an
-    /// <c>!!</c>. A call of a member that is no copy changes a struct only if all methods of the name do.
+    /// <c>!!</c>. A call of a member that is no copy changes a struct only if all methods of the name do. If the value is written with a
+    /// name, that hides <paramref name="hidden"/>, if anything.
     /// </summary>
     private bool CanUseMember(
-        MemberAccessExpression syntax, BoundExpression value, (Expression Syntax, UseKind Kind)? use, bool isCopy, BindingContext context)
+        MemberAccessExpression syntax, BoundExpression value, (Expression Syntax, UseKind Kind)? use, bool isCopy, BindingContext context, HiddenMeaning? hidden = null)
     {
         // An assignment to an element changes a struct too.
         var assignedElement = use is { Kind: not UseKind.Call, Syntax: var assigned } ? WithoutParentheses(assigned) as IndexExpression : null;
@@ -562,14 +563,16 @@ internal sealed partial class Binder
                 // Which of several methods is meant depends on the arguments, so none of them may change the struct.
                 var methods = MethodsOf(NamedTypeOf(value.Type), member.Name, isStatic: false, context.Scope)
                     .SelectMany(static level => level)
-                    .Where(static method => !IsStatic(method))
+                    .Where(method => !IsStatic(method) && method is not MetadataFunction { Obstacle: not null } && !IsHiddenFromCalls(method)
+                        && (member.TypeArguments is null || IsGeneric(method)))
                     .ToList();
                 return methods.Count > 0
                     && (!(isCopy ? methods.Exists(static method => method.IsMutating) : methods.TrueForAll(static method => method.IsMutating))
                         || CheckCanChange(DiagnosticDescriptors.Binder.CannotCallMutatingMethod, member.MemberName.Span, member.Name, member, value, context));
             }
 
-            if (ResolveMemberOfType(member, NamedTypeOf(value.Type), value, context) is not { } meaning)
+            var type = TypeOfMembers(new ValueMeaning(value) { Hidden = member == syntax ? hidden : null });
+            if (ResolveMemberOfType(member, type, value, context) is not { } meaning)
                 return member != syntax;
             if (member == target && assignedElement is null)
             {
@@ -577,7 +580,10 @@ internal sealed partial class Binder
                     && BindMemberTarget(member, meaning, isRead: false, context) is not null;
             }
 
+            var count = _diagnostics.Count;
             value = ReadMemberAfterDot(member, meaning, context);
+            if (member == syntax && _diagnostics.HasErrorsAfter(count))
+                return false;
             if (member == target)
             {
                 value = PresentIn(value, assignedElement!.Target);

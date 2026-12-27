@@ -60,13 +60,28 @@ internal sealed partial class Binder
 
         if (receiver.Type is not NullableTypeSymbol)
             return ResolveSubscriptOf(receiver, syntax, context);
-        if (UseOf(syntax) == UseKind.Assignment && ReportMemberThatChangesNullable(syntax.Target, receiver, present => HasIndexer(present, syntax, UseKind.Assignment, context)))
-            return null;
 
         var count = _diagnostics.Count;
-        _diagnostics.Report(DiagnosticDescriptors.Binder.SubscriptOfNullable, syntax.Target.Span, NotesOnUnannotated(receiver), receiver.Type.Name);
+        if (!ReportUseThatNoCheckAllows(syntax, syntax.Target, receiver, present => CanIndex(present, syntax, context)))
+            _diagnostics.Report(DiagnosticDescriptors.Binder.SubscriptOfNullable, syntax.Target.Span, NotesOnUnannotated(receiver), receiver.Type.Name);
         NoteUnusedTestOfIndexed(count, receiver, syntax, context);
         return null;
+    }
+
+    /// <summary>
+    /// Gets whether <paramref name="present"/>, a value that is not null, has elements that <paramref name="syntax"/> can read, or assign if
+    /// it is assigned, or reports why not. Whether the arguments fit is another question.
+    /// </summary>
+    private bool CanIndex(BoundExpression present, IndexExpression syntax, BindingContext context)
+    {
+        var count = _diagnostics.Count;
+        if (HasIndexer(present, syntax, UseOf(syntax) == UseKind.Assignment ? UseKind.Assignment : null, context))
+            return true;
+
+        // Without an indexer to choose, the arguments are not bound.
+        if (!_diagnostics.HasErrorsAfter(count))
+            _ = ResolveSubscriptOfCore(present, syntax, context);
+        return false;
     }
 
     /// <summary>
