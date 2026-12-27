@@ -1000,7 +1000,7 @@ internal sealed partial class Binder
                 : new BoundExpressionStatement(syntax, abandoned);
         }
 
-        var expression = BindExpression(syntax.Expression, context, ExpressionUse.Discarded);
+        var expression = BindDiscarded(syntax.Expression, context);
 
         // 'retrun' or 'retrun -1' may be a misspelled 'return'.
         ForgetUnknownEnd(syntax, context);
@@ -1207,7 +1207,10 @@ internal sealed partial class Binder
                 : new BoundLiteralExpression(syntax, ConstantValue.Create(long.MinValue));
         }
 
+        var around = _negated;
+        _negated = syntax.Kind == UnaryOperatorKind.Not ? WithoutParentheses(syntax.Operand) : null;
         var operand = BindExpression(syntax.Operand, context);
+        _negated = around;
         if (syntax.Kind == UnaryOperatorKind.Not)
         {
             RecordRejectedCondition(syntax.Operand, operand, context);

@@ -1,0 +1,13 @@
+// Nothing gives a type to a 'null' whose value is discarded (rule 6.1).
+func Main() {
+    let c = true
+    null
+    (null)
+    c ? null : null
+    if c { null } else { null }
+    when { c -> null; else -> { Print("other") } }
+
+    // One with a type can be discarded.
+    c ? 1 : null
+    null as String?
+}

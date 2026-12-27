@@ -17,6 +17,9 @@ internal sealed partial class Binder
     // What 'CheckOverridesUnlikeInterfaces' reports at each class that it has looked at.
     private readonly Dictionary<ClassSymbol, List<(ValueSymbol Member, TextSpan Reported, string Note)>> _overridesUnlikeInterfaces = [];
 
+    // The first expression of each body without its braces, for which the parser has reported an error.
+    private readonly HashSet<Expression> _statementsWithoutBraces = [];
+
     /// <summary>
     /// Binds <c>T?</c>, which is <c>T</c> if that is nullable already (rule 3.7.2).
     /// </summary>
@@ -88,17 +91,31 @@ internal sealed partial class Binder
     /// there is a value, or that there is none if it <paramref name="isTestForNull"/>. One of several lines is too long to show.
     /// </summary>
     private ImmutableArray<DiagnosticNote> NotesOnNullTest(BoundExpression value, bool isTestForNull = false)
-    {
-        if (!IsUsedAsNullTest(value))
-            return [];
+        => IsUsedAsNullTest(value) ? NotesOnNullTest((Expression)value.Syntax!, isTestForNull) : [];
 
-        var tested = WithoutParentheses((Expression)value.Syntax!);
+    /// <summary>
+    /// Gets the note of <see cref="NotesOnNullTest(BoundExpression, bool)"/> at <paramref name="tested"/>, a value that is meant to be tested.
+    /// </summary>
+    private ImmutableArray<DiagnosticNote> NotesOnNullTest(Expression tested, bool isTestForNull)
+    {
+        tested = WithoutParentheses(tested);
         if (_source.GetText(tested.Span).AsSpan().ContainsAny('\r', '\n'))
             return [];
 
         var text = tested is TernaryExpression or IfExpression or WhenExpression ? $"({TextOf(tested)})" : TextOf(tested);
         return [new(tested.Span, $"compare it with 'null', as in '{text} {(isTestForNull ? "==" : "!=")} null'")];
     }
+
+    /// <summary>
+    /// Gets whether <paramref name="syntax"/>, a member of <paramref name="receiver"/> used in <paramref name="scope"/>, is an
+    /// <c>x.HasValue</c>, which tests a value of a value type for null in C#. It is no test if it is assigned, and may be none if the type
+    /// has a member of that name itself.
+    /// </summary>
+    private bool IsHasValue(MemberAccessExpression syntax, BoundExpression receiver, Scope scope)
+        => syntax.Name == "HasValue"
+            && receiver.Type is NullableTypeSymbol { IsValueType: true, UnderlyingType: var type }
+            && !HasMemberOfObject(NamedTypeOf(type), syntax.Name, scope)
+            && !(_use is { IsAssignment: true, Syntax: var assigned } && WithoutParentheses(assigned) == syntax);
 
     /// <summary>
     /// Gets whether <paramref name="value"/>, which is used as a <c>Bool</c>, is meant as a test for null: it may be null, and is no
@@ -229,6 +246,19 @@ internal sealed partial class Binder
 
         _diagnostics.Report(DiagnosticDescriptors.Binder.NullWithoutType, value.Syntax!.Span);
         return false;
+    }
+
+    /// <summary>
+    /// Binds <paramref name="syntax"/>, a statement or a branch of one, whose value is discarded, and reports a <c>null</c>, which
+    /// nothing gives a type there (rule 6.1), unless the statement has another error.
+    /// </summary>
+    private BoundExpression BindDiscarded(Expression syntax, BindingContext context)
+    {
+        var count = _diagnostics.Count;
+        var value = BindExpression(syntax, context, ExpressionUse.Discarded);
+        if (value.Type == TypeSymbol.Null && !_diagnostics.HasErrorsAfter(count) && !_statementsWithoutBraces.Contains(syntax))
+            _ = CheckHasOwnType(value);
+        return value;
     }
 
     /// <summary>

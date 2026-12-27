@@ -25,6 +25,9 @@ internal sealed partial class Binder
     // The reads bound so far of values whose types are not known, each with the declared type.
     private readonly List<BoundExpression> _unknownReads = [];
 
+    // The operand of the closest '!' that is being bound.
+    private Expression? _negated;
+
     // The '||' whose right operand runs where another one, which is its left operand or a part of that, is false.
     private readonly Dictionary<BinaryExpression, BinaryExpression> _followingOrs = [];
 
@@ -267,6 +270,20 @@ internal sealed partial class Binder
 
         if (ends.Differ || tested != present)
             _conditionOutcomes[syntax] = isTestForNull ? new(present, tested) : new(tested, present);
+    }
+
+    /// <summary>
+    /// Records that <paramref name="syntax"/>, an <c>x.HasValue</c> of <paramref name="receiver"/> in <paramref name="context"/>, whose error
+    /// is the first after <paramref name="count"/> diagnostics, proves what <c>x != null</c> does, which it is meant as and a note there says.
+    /// </summary>
+    private void RecordHasValue(int count, MemberAccessExpression syntax, BoundExpression receiver, BindingContext context)
+    {
+        foreach (var note in NotesOnNullTest(syntax.Target, isTestForNull: syntax == _negated))
+            _diagnostics.AddNoteToErrorAfter(count, note);
+
+        var ends = EndsOf(syntax.Target, context);
+        RecordTest(syntax, syntax.Target, receiver, whenTrue: receiver.Type.NonNullable, whenFalse: null, ends.WhenPresent, ends.WhenNull, context);
+        ForgetUnusedTest(syntax, context);
     }
 
     /// <summary>

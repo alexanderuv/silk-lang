@@ -41,6 +41,22 @@ public class Flow
     [AllowNull]
     public string AllowedField = "field";
 
+    /// <summary>A field that takes null, but says that it gives none.</summary>
+    [AllowNull, NotNull]
+    public string TrustedField = "field";
+
+    /// <summary>A static field that takes null.</summary>
+    [AllowNull]
+    public static string SharedField = "shared";
+
+    /// <summary>A field for a number, to which the attribute means nothing.</summary>
+    [AllowNull]
+    public int CountField;
+
+    /// <summary>A field for an array that takes null, but holds none.</summary>
+    [AllowNull]
+    public string[] ItemsField = ["item"];
+
     /// <summary>A field that does not take null.</summary>
     [DisallowNull]
     public string? DisallowedField;
@@ -122,6 +138,10 @@ public class UnmarkedFlow
     /// <summary>A field that may give null, but does not take it.</summary>
     [DisallowNull]
     public string DisallowedField;
+
+    /// <summary>A field that takes null, and says so.</summary>
+    [AllowNull]
+    public string AllowedField;
 }
 #nullable restore
 

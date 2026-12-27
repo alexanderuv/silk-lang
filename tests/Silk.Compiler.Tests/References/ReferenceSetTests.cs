@@ -681,10 +681,15 @@ public sealed class ReferenceSetTests : IDisposable
     [InlineData("Flow", "Items", "Array<String>", "Array<String>?")]
     [InlineData("Flow", "Count", "Int", "Int")]
     [InlineData("Flow", "Limit", "Int?", "Int?")]
-    [InlineData("Flow", "AllowedField", "String", "String?")]
+    [InlineData("Flow", "AllowedField", "String?", "String?")] // The null that it takes stays in it
     [InlineData("Flow", "DisallowedField", "String?", "String")]
     [InlineData("Flow", "MaybeField", "String?", "String")]
     [InlineData("Flow", "NeverField", "String", "String?")]
+    [InlineData("Flow", "TrustedField", "String", "String?")] // [NotNull] says what it gives
+    [InlineData("Flow", "SharedField", "String?", "String?")]
+    [InlineData("Flow", "CountField", "Int", "Int")]
+    [InlineData("Flow", "ItemsField", "Array<String>?", "Array<String>?")]
+    [InlineData("UnmarkedFlow", "AllowedField", "String?", "String?")]
     [InlineData("UnmarkedFlow", "Never", "String", "String?")]
     [InlineData("UnmarkedFlow", "Disallowed", "String?", "String")]
     [InlineData("UnmarkedFlow", "DisallowedField", "String?", "String")]

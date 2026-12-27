@@ -80,7 +80,7 @@ Each value is converted with its type's text form ([3.8](03-types.md#38-conversi
 null
 ```
 
-> **Rule 5.5:** `null` has type `Nothing?`, which is a subtype of all nullable types. It takes the nullable type its context gives it: a declared type, a parameter, a return type, another branch of a conditional, the other operand of `==`, `!=`, `===` or `!==`, or the target of `as T?`. Where nothing gives it a type, as in `let x = null`, `null.ToString()`, `null ?? 1` or `null == null`, it is an error. `Print`, string templates and the right side of `String +` accept it.
+> **Rule 5.5:** `null` has type `Nothing?`, which is a subtype of all nullable types. It takes the nullable type its context gives it: a declared type, a parameter, a return type, another branch of a conditional, the other operand of `==`, `!=`, `===` or `!==`, or the target of `as T?`. Where nothing gives it a type, as in `let x = null`, `null.ToString()`, `null ?? 1` or `null == null`, or where its value is discarded ([rule 6.1](06-statements.md#61-expression-statements)), it is an error. `Print`, string templates and the right side of `String +` accept it.
 
 ## 5.2 Name Expressions
 
