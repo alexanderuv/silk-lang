@@ -323,13 +323,19 @@ internal sealed partial class Binder
     /// </summary>
     private static TypeSymbol ArgumentType(FunctionSymbol function, ParameterSymbol parameter)
         => function.Intrinsic == Intrinsic.Print ? new NullableTypeSymbol(parameter.Type)
-            : function is not MetadataFunction ? parameter.Type
-            : parameter.Type switch
-            {
-                ArrayTypeSymbol array => array.ForArgument,
-                NullableTypeSymbol { UnderlyingType: ArrayTypeSymbol array } => new NullableTypeSymbol(array.ForArgument),
-                var type => type,
-            };
+            : function is MetadataFunction ? TypeForDotNet(parameter.Type)
+            : parameter.Type;
+
+    /// <summary>
+    /// Gets the type that a value converts to when a .NET member of type <paramref name="type"/> takes it, as an argument or
+    /// in an assignment (rule 10.1.4).
+    /// </summary>
+    private static TypeSymbol TypeForDotNet(TypeSymbol type) => type switch
+    {
+        ArrayTypeSymbol array => array.ForArgument,
+        NullableTypeSymbol { UnderlyingType: ArrayTypeSymbol array } => new NullableTypeSymbol(array.ForArgument),
+        _ => type,
+    };
 
     /// <summary>
     /// Gets how each argument is used: converted to the type of the parameter of

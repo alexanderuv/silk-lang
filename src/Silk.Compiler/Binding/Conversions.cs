@@ -21,7 +21,7 @@ internal static class Conversions
     /// <item>an 8- or 16-bit integer to <c>Float</c> or <c>Double</c>, and a 32-bit integer to <c>Double</c>;</item>
     /// <item><c>Float</c> to <c>Double</c>;</item>
     /// <item><c>Char</c> to <c>Int</c> or <c>Long</c>;</item>
-    /// <item>an array to one of the same type whose elements may be null, as an argument of a .NET member.</item>
+    /// <item>an array to one of the same type whose elements may be null, as an argument of a .NET member or a value assigned to one.</item>
     /// </list>
     /// Signed and unsigned integers never convert into each other implicitly.
     /// </summary>

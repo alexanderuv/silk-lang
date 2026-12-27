@@ -39,13 +39,13 @@ internal sealed partial class Binder
         // `x op= e` means `x = x op e`, so only a plain assignment converts e to x's type.
         if (assignment.Compound is not { } compound)
         {
-            var assigned = BindConversion(BindExpression(syntax.Value, valueContext, ExpressionUse.Expecting(target.Type)), target.Type);
+            var assigned = BindConversion(BindExpression(syntax.Value, valueContext, ExpressionUse.Expecting(target.AssignedType)), target.AssignedType);
             if (ChangesCopy(target))
             {
                 // Nothing between a variable and the assignment changes it.
                 target = EvaluateOnce(syntax, target, statements);
                 if (assigned is not (BoundVariableExpression or BoundParameterExpression))
-                    assigned = Places.StoreArgument(syntax, assigned, target.Type, statements);
+                    assigned = Places.StoreArgument(syntax, assigned, target.AssignedType, statements);
                 target = ReadCopies(syntax, target, statements, stores);
             }
 
@@ -805,7 +805,14 @@ internal sealed partial class Binder
     /// What an assignment stores a value in.
     /// </summary>
     /// <param name="Type">The type of the values it holds.</param>
-    private abstract record AssignmentTarget(TypeSymbol Type);
+    private abstract record AssignmentTarget(TypeSymbol Type)
+    {
+        /// <summary>
+        /// Gets the type that an assigned value converts to: <see cref="Type"/>, but a .NET member takes a value as an argument
+        /// of its setter (rule 10.1.4).
+        /// </summary>
+        public virtual TypeSymbol AssignedType => Type;
+    }
 
     /// <summary>A local.</summary>
     /// <param name="Variable">The local.</param>
@@ -824,7 +831,11 @@ internal sealed partial class Binder
     /// <summary>A property or field that can be assigned.</summary>
     /// <param name="Member">The member.</param>
     /// <param name="Receiver">The value whose member it is, or <see langword="null"/> for a static one.</param>
-    private sealed record MemberTarget(ValueMemberSymbol Member, BoundExpression? Receiver) : AssignmentTarget(Member.Type);
+    private sealed record MemberTarget(ValueMemberSymbol Member, BoundExpression? Receiver) : AssignmentTarget(Member.Type)
+    {
+        /// <inheritdoc/>
+        public override TypeSymbol AssignedType => Member is MetadataValueMember ? TypeForDotNet(Type) : Type;
+    }
 
     /// <summary>An element of an array.</summary>
     /// <param name="ElementType">The type of the elements.</param>
@@ -841,5 +852,8 @@ internal sealed partial class Binder
     {
         /// <summary>Gets the property that the indexer is in metadata.</summary>
         public MetadataProperty Property => Indexer.Property;
+
+        /// <inheritdoc/>
+        public override TypeSymbol AssignedType => TypeForDotNet(Type);
     }
 }
