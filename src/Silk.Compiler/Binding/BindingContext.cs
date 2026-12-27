@@ -26,6 +26,11 @@ internal sealed record BindingContext(Scope Scope, FunctionSymbol Function, Immu
     public bool IsReachable { get; init; } = true;
 
     /// <summary>
+    /// Gets whether this position is inside an argument, which may be bound in trials before the type that it is for is known.
+    /// </summary>
+    public bool IsInArgument { get; init; }
+
+    /// <summary>
     /// Gets the type whose members have a meaning by their names alone at this position, or
     /// <see langword="null"/> outside a type.
     /// </summary>

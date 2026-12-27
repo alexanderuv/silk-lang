@@ -126,6 +126,11 @@ internal sealed partial class Binder
         if (!_testedArguments.Remove(syntax, out var arguments) || PartsOfSafeCall(syntax) is not null)
             return end;
 
+        // While an overload is chosen, it is not known which type has the '.Create' of an argument '.Create(s)', nor what that proves.
+        // If it proved something afterwards, an error that only the choice found would not be reported (#791).
+        if (syntax is CallExpression { Callee: ImplicitMemberExpression } && context.IsInArgument)
+            return end;
+
         var always = AfterResults(end.SmartCasts, CallResults.Any);
         _conditionOutcomes[syntax] = new(AfterResults(always, CallResults.True), AfterResults(always, CallResults.False));
         return end with { SmartCasts = always };

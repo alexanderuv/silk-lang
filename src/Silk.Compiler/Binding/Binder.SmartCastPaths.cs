@@ -360,8 +360,7 @@ internal sealed partial class Binder
     private bool MayMeanDotNetCall(CallExpression call, BindingContext context) => !_knownCalls.Contains(call) && call.Callee switch
     {
         MemberAccessExpression => true,
-        // A trial may not know the type yet that has the member.
-        ImplicitMemberExpression => _trialDepth == 0,
+        ImplicitMemberExpression => !context.IsInArgument,
         IdentifierExpression { Name: var name } => LookupFunctionLevels(name, context) is { Count: > 0 } levels
             ? levels.Exists(static level => level.Functions.Any(static function => function is MetadataFunction))
             : context.EnclosingType is { } type && MayHaveDotNetMembers(type)

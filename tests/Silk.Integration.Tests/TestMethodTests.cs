@@ -165,16 +165,12 @@ public sealed class TestMethodTests
     public Task CallWithoutItsType_AndOneOfADefaultMember_NarrowTheirArguments() => AssertRunsAsync("""
         class Tester : ICheck { }
         func Of(s: String?): Int { let c: Check = .Create(s); return s.Length }
-        func One(c: Check, n: Int): Int = n
-        func Two(c: Check, n: Int): Int = n
-        func Two(c: Check, s: String): Int = -1
-        func AfterOthers(s: String?, t: String?): Int = Two(.Create(s), t!!.Length) + s.Length + t.Length
         func Main() {
             let s: String? = "abcd"
             if Tester().Tests(s) { Print(s.Length) }
-            Print("${Of("ab")} ${One(.Create(s), s.Length)} ${AfterOthers("a", "bc")}")
+            Print(Of("ab"))
         }
-        """, "4\n2 4 5\n", WithLibrary);
+        """, "4\n2\n", WithLibrary);
 
     [Fact]
     public Task UnannotatedParameter_NarrowsItsArgument() => AssertBodyRunsAsync("""
@@ -216,18 +212,37 @@ public sealed class TestMethodTests
             MayBeNull("Length", column));
 
     /// <summary>
-    /// The type that has a <c>.Create</c> is not known while an overload is chosen, and so not what it proves for the arguments after it.
+    /// The type that has a <c>.Create</c> is not known while an overload is chosen, and so not what it proves (#791). The error is
+    /// reported wherever the call is.
     /// </summary>
     [Theory]
+    [InlineData("One(.Create(s), s.Length)", 19)]
     [InlineData("Two(.Create(s), s.Length)", 19)]
     [InlineData("Two(c: true ? .Create(s) : .Create(s), n: s.Length)", 45)]
-    [InlineData("Two(.Create(s), true ? s.Length : 1)", 26)]
-    [InlineData("Two(.Create(s), \"${s.Length}\")", 22)]
     [InlineData("Late(c: .Create(s), n: s.Length)", 26)]
-    public void CallWithoutItsType_NarrowsNothingInTheOtherArgumentsOfAnOverloadedCall(string statement, int column)
+    [InlineData("Out(true ? 1 : 2, Two(.Create(s), s.Length), 1)", 37)]
+    [InlineData("Out(Two(.Create(s), s.Length), 1, true ? 1 : 2)", 23)]
+    [InlineData("Out(Dist(.Create(s), 1), s.Length, true ? 1 : 2)", 28)]
+    [InlineData("Two(.Create(s), 1); s.Length", 23)]
+    public void ArgumentWithoutItsType_NarrowsNothing(string statement, int column)
         => AssertDiagnostics(
             WithLibrary,
-            $"func F(s: String?) {{\n{statement}; Print(s.Length)\n}}\nfunc Two(c: Check, n: Int) {{ }}; func Two(c: Check, n: String) {{ }}\nfunc Late(n: Int, c: Check) {{ }}; func Late(n: String, c: Check) {{ }}\nfunc Main() {{ }}",
+            $$"""
+            func F(s: String?) {
+            {{statement}}
+            }
+            func One(c: Check, n: Int): Int = n
+            func Two(c: Check, n: Int): Int = n
+            func Two(c: Check, n: String): Int = 0
+            func Late(n: Int, c: Check) { }
+            func Late(n: String, c: Check) { }
+            func Dist(c: Check, n: Int): Int = n
+            func Dist(c: DayOfWeek, n: Int): Int = n
+            func Out(a: Int, b: Int, c: Int): Int = a
+            func Out(a: Int, b: String, c: Int): Int = a
+            func Out(a: String, b: Int, c: Int): Int = b
+            func Main() { }
+            """,
             MayBeNull("Length", column));
 
     [Theory]
@@ -259,7 +274,6 @@ public sealed class TestMethodTests
     [InlineData("}\nclass Own : Check { init(s: String?) : super(s, 1) { Print(s.Length) }", "SILK2006 3:49: Too many arguments for 'Check': it takes 1")]
     [InlineData("let c: Check = .Create(s, 1); Print(s.Length)", "SILK2006 2:27: Too many arguments for 'Check.Create': it takes 1")]
     [InlineData("let c: Check = .Creat(s); Print(s.Length)", "SILK2065 2:17: The type 'Check' has no member named 'Creat'")]
-    [InlineData("Two(.Create(s, 1), 1); Print(s.Length)", "SILK2006 2:16: Too many arguments for 'Check.Create': it takes 1")]
     // So do the members of each interface and of each type that is proved for a value.
     [InlineData("if t.Tests(s, 1) { Print(s.Length) }", "SILK2006 2:15: Too many arguments for 'ICheck.Tests': it takes 1")]
     [InlineData("if t.Test(s) { Print(s.Length) }", "SILK2065 2:6: The type 'Tester' has no member named 'Test'")]
@@ -270,5 +284,5 @@ public sealed class TestMethodTests
     // One of the program proves nothing here either.
     [InlineData("p.Has(s); p.Same(s, 1); Print(s.Length)", "SILK2065 2:3: The type 'Person' has no member named 'Has'", "SILK2006 2:21: Too many arguments for 'Person.Same': it takes 1", "SILK2351 2:33: Cannot use 'Length' on a value of type 'String?' because it may be null; use '?.', '!!' or check for null first")]
     public void CallWithAnError_CausesNoOther(string statements, params string[] expected)
-        => AssertDiagnostics(WithLibrary, $"func F(s: String?, p: Person, t: Tester, x: Any) {{\n{statements}\n}}\nclass Tester : ICheck {{ }}; func Two(c: Check, n: Int) {{ }}; func Two(p: Person, n: Int) {{ }}\nopen class Person(let Name: String?, let Friend: Person?) {{ func Same(s: String?): String? = s }}\nfunc Main() {{ }}", expected);
+        => AssertDiagnostics(WithLibrary, $"func F(s: String?, p: Person, t: Tester, x: Any) {{\n{statements}\n}}\nclass Tester : ICheck {{ }}\nopen class Person(let Name: String?, let Friend: Person?) {{ func Same(s: String?): String? = s }}\nfunc Main() {{ }}", expected);
 }
