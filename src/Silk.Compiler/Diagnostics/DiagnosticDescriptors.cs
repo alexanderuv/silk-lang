@@ -2091,11 +2091,13 @@ internal static class DiagnosticDescriptors
             messageFormat: "Cannot index a value of type '{0}' because it may be null; use '?[', '!!' or check for null first",
             severity: DiagnosticSeverity.Error);
 
-        /// <summary><c>null</c> where a type that is not nullable is expected (rule 5.5). Argument: the type.</summary>
+        /// <summary>
+        /// <c>null</c> where a type that is not nullable is expected (rule 5.5). Arguments: the type, and what to use instead, if it can be nullable.
+        /// </summary>
         public static readonly DiagnosticDescriptor NullToNonNullable = new(
             id: "SILK2353",
             title: "Null for a type that is not nullable",
-            messageFormat: "'null' cannot be converted to '{0}'; only a nullable type can hold it",
+            messageFormat: "'null' cannot be converted to '{0}'{1}",
             severity: DiagnosticSeverity.Error);
 
         /// <summary>

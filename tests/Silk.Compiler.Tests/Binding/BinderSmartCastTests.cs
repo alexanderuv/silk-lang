@@ -451,7 +451,7 @@ public sealed class BinderSmartCastTests
     public void HiddenVariable_IsAnotherOne()
     {
         AssertErrorsIn("if s != null { if c { let s: String? = null; s.Length }; s.Length }", MayBeNull(48, "Length", "String?"));
-        AssertErrorsIn("if s != null { let s: Int? = 1; if s != null { s + 1 }; s.HasValue }", MayBeNull(59, "HasValue", "Int?") + "\n7:57: compare it with 'null', as in 's != null'");
+        AssertErrorsIn("if s != null { let s: Int? = 1; if s != null { s + 1 }; s.HasValue }", "SILK2065 7:59: The type 'Int' has no member named 'HasValue'" + "\n7:57: compare it with 'null', as in 's != null'");
     }
 
     /// <summary>

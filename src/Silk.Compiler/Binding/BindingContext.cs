@@ -94,6 +94,12 @@ internal sealed record BindingContext(Scope Scope, FunctionSymbol Function, Immu
     public bool RunsBeforeObject => ConstructorDefaultOf is not null || IsInDelegation || IsInBaseCall;
 
     /// <summary>
+    /// Gets whether a local can be declared before the code at this position. A property initializer, a default value and the arguments of
+    /// another constructor are only an expression.
+    /// </summary>
+    public bool CanDeclareLocal => InitializerOf is null && DefaultOf is null && !IsInDelegation && !IsInBaseCall;
+
+    /// <summary>
     /// Gets whether the code at this position creates the object that is <c>self</c>, so that it may
     /// assign a <c>let</c> property of it (rule 4.6.3).
     /// </summary>

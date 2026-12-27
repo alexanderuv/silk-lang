@@ -370,7 +370,7 @@ internal sealed partial class Binder
     /// <summary>
     /// Adds a note to the first error after <paramref name="count"/> diagnostics, one about <paramref name="used"/>, if a test of that
     /// value would have prevented it: the value <paramref name="fits"/> with the type that the test proves, and not without.
-    /// The note is at the closest such test, and says why the value is not smart-cast.
+    /// The note is at the closest such test, and says why the value is not smart-cast, and what to do if a local can be declared there.
     /// </summary>
     private void NoteUnusedTest(int count, BoundExpression used, Func<BoundExpression, bool> fits)
     {
@@ -383,18 +383,23 @@ internal sealed partial class Binder
 
         var test = unused.Tests.LastOrDefault(test => FitsQuietly(AsProvedBy(test))) ?? unused.Tests[^1];
         _diagnostics.AddNoteToErrorAfter(count, new(test.Syntax.Span,
-            $"'{TextOf(test.Value)}' is not smart-cast because {test.Reason}; copy it into a 'let' local and check the copy"));
+            $"'{TextOf(test.Value)}' is not smart-cast because {test.Reason}{(test.CanCopy ? "; copy it into a 'let' local and check the copy" : "")}"));
 
         BoundExpression AsProvedBy(params IEnumerable<UnusedTest> tests) => AsIfProved(used, unused.Declared, unused.TypesAfter(tests));
 
-        bool FitsQuietly(BoundExpression value)
-        {
-            var diagnostics = _diagnostics;
-            (_diagnostics, _trialDepth) = (new DiagnosticBag(), _trialDepth + 1);
-            var result = fits(value);
-            (_diagnostics, _trialDepth) = (diagnostics, _trialDepth - 1);
-            return result;
-        }
+        bool FitsQuietly(BoundExpression value) => Fits(fits, value);
+    }
+
+    /// <summary>
+    /// Gets whether <paramref name="value"/> <paramref name="fits"/>, without reporting why it does not.
+    /// </summary>
+    private bool Fits(Func<BoundExpression, bool> fits, BoundExpression value)
+    {
+        var diagnostics = _diagnostics;
+        (_diagnostics, _trialDepth) = (new DiagnosticBag(), _trialDepth + 1);
+        var result = fits(value);
+        (_diagnostics, _trialDepth) = (diagnostics, _trialDepth - 1);
+        return result;
     }
 
     /// <summary>
@@ -406,15 +411,39 @@ internal sealed partial class Binder
         List<BoundExpression> tried = [.. bound.Select(AsIfSmartCast)];
         for (var i = 0; i < bound.Count; i++)
         {
-            NoteUnusedTest(count, bound[i], value =>
-            {
-                List<BoundExpression> given = [.. tried[..i], value, .. tried[(i + 1)..]];
-                return ResolveOnEachType(candidates, onType => ResolveOverload(
-                    onType, arguments, given, [.. given.Select(static argument => (IReadOnlyList<TypeSymbol>)[argument.Type])],
-                    (argument, type) => CanConvert(given[argument], type), static _ => false)).Function is not null;
-            });
+            NoteUnusedTest(count, bound[i], value => AcceptsOne(candidates, arguments, [.. tried[..i], value, .. tried[(i + 1)..]]));
         }
     }
+
+    /// <summary>
+    /// Adds to the first error after <paramref name="count"/> diagnostics, that none of <paramref name="candidates"/> accepts
+    /// <paramref name="bound"/>, the values of <paramref name="arguments"/>, a note at each argument that would only have to be not null
+    /// for one to be chosen, or, if that is so for no single one, at each of several that would.
+    /// </summary>
+    private void NoteNullArguments(int count, SeparatedList<Argument> arguments, List<BoundExpression> bound, Candidates candidates)
+    {
+        if (_trialDepth > 0 || bound.Exists(static argument => argument.Type == TypeSymbol.Error))
+            return;
+
+        // The variable after a '&' can only be used as it is.
+        List<int> nullable = [.. Enumerable.Range(0, bound.Count).Where(i => arguments[i].Ampersand is null && bound[i].Type is NullableTypeSymbol && bound[i].Type != TypeSymbol.Null)];
+        var noted = nullable.FindAll(i => AcceptsWithoutNull([i]));
+        if (noted.Count == 0 && AcceptsWithoutNull(nullable))
+            noted = nullable.FindAll(i => !AcceptsWithoutNull(nullable.FindAll(other => other != i)));
+        foreach (var note in noted.SelectMany(i => NotesOnNull((bound[i], bound[i].Type.Name))))
+            _diagnostics.AddNoteToErrorAfter(count, note);
+
+        bool AcceptsWithoutNull(List<int> checkedOnes)
+            => AcceptsOne(candidates, arguments, [.. bound.Select((value, i) => checkedOnes.Contains(i) ? new BoundNotNullExpression(value.Syntax!, value) : value)]);
+    }
+
+    /// <summary>
+    /// Gets whether a call with <paramref name="given"/> as the values of <paramref name="arguments"/> means one of <paramref name="candidates"/>.
+    /// </summary>
+    private bool AcceptsOne(Candidates candidates, SeparatedList<Argument> arguments, List<BoundExpression> given)
+        => ResolveOnEachType(candidates, onType => ResolveOverload(
+            onType, arguments, given, [.. given.Select(static argument => (IReadOnlyList<TypeSymbol>)[argument.Type])],
+            (argument, type) => CanConvert(given[argument], type), static _ => false)).Function is not null;
 
     /// <summary>
     /// Finds the tests that would have proved something about <paramref name="used"/>, or what it asserts with <c>!!</c>, where it is

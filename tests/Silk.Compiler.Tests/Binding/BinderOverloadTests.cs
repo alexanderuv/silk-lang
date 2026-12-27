@@ -20,6 +20,40 @@ public sealed class BinderOverloadTests
 
     private static (int Line, int Column) LineAndColumn(SourceText source, TextSpan span) => source.GetLineAndColumn(span.Start);
 
+    /// <summary>
+    /// If a candidate would accept the arguments that may be null without null, that is why the call fails. Only those that have to be
+    /// changed are noted, and none where another argument, or an ambiguity, would still be in the way.
+    /// </summary>
+    [Theory]
+    [InlineData("F(n, 1)", "4:3 Int?")]
+    [InlineData("F(b: n, a: 1)", "4:6 Int?")]
+    [InlineData("F(n, m)", "4:3 Int?", "4:6 Int?")]
+    [InlineData("F(n!!, m)", "4:8 Int?")]
+    [InlineData("F(s, t)", "4:3 String?")]
+    [InlineData("F(true ? n : 1, 1)", "4:3 Int?")]
+    [InlineData("F(n, true)")]
+    [InlineData("F(null, 1)")]
+    [InlineData("F(p, 1)")]
+    [InlineData("G(p)")]
+    [InlineData("F(&k, 1)")]
+    [InlineData("F(n, missing)")]
+    public void Call_NoOverloadFitsBecauseOfNull_NotesTheArguments(string call, params string[] notes)
+    {
+        var (_, diagnostics, text) = Analyze($$"""
+            interface A { }; interface B { }; class P : A, B { }; func G(a: A) { }; func G(b: B) { }
+            func F(a: Int, b: Int) { }; func F(a: String, b: String?) { }
+            func Test(n: Int?, m: Int?, s: String?, t: String?, p: P?) { var k: Int? = 1
+            {{call}} }
+            func Main() { }
+            """);
+
+        const string Advice = " may be null; use '??', '!!' or check for null first";
+        Assert.Equal(notes, diagnostics.SelectMany(static diagnostic => diagnostic.Notes)
+            .Where(static note => note.Message.EndsWith(Advice, StringComparison.Ordinal))
+            .Select(note => $"{LineAndColumn(text, note.Span).Line}:{LineAndColumn(text, note.Span).Column} {note.Message[1..^(Advice.Length + 1)]}"));
+        Assert.Contains(diagnostics, static diagnostic => diagnostic.Severity == DiagnosticSeverity.Error);
+    }
+
     // ---- Declarations ----
 
     [Fact]

@@ -1075,13 +1075,13 @@ internal sealed partial class Binder
     {
         _nestingDepth++;
 
-        // In a trial, the call may have been one of another type.
-        var call = syntax as CallExpression;
-        if (call is not null)
+        // In a trial, the call or member may have been one of another type.
+        var mayBeMissing = syntax is CallExpression or MemberAccessExpression;
+        if (mayBeMissing)
         {
-            _knownCalls.Remove(call);
-            _mistakenNullTests.Remove(call);
-            _conditionOutcomes.Remove(call);
+            _knownCalls.Remove(syntax);
+            _mistakenNullTests.Remove(syntax);
+            _conditionOutcomes.Remove(syntax);
         }
 
         var count = _diagnostics.Count;
@@ -1095,8 +1095,8 @@ internal sealed partial class Binder
             BinaryExpression { Operator.Kind: BinaryOperatorKind.NullCoalescing } coalesce => BindCoalesce(coalesce, context, use),
             _ => new SettledValue(BindSettledExpression(syntax, context, use)),
         };
-        if (call is not null && value.Type == TypeSymbol.Error && IsReportedAsMissing(call, count))
-            _mistakenNullTests.Add(call);
+        if (mayBeMissing && value.Type == TypeSymbol.Error && IsReportedAsMissing(syntax, count))
+            _mistakenNullTests.Add(syntax);
         RecordEnd(syntax, value.Type, context);
         if (value is SettledValue { Expression: var read })
             RecordRead(syntax, read, context);
@@ -1825,6 +1825,8 @@ internal sealed partial class Binder
             {
                 var count = _diagnostics.Count;
                 ReportOverloadResolutionFailure(name, candidates, resolution);
+                if (resolution.Best.IsEmpty)
+                    NoteNullArguments(count, list.Arguments, boundArguments, candidates);
                 NoteUnusedTestsOfArguments(count, list.Arguments, boundArguments, candidates);
             }
 
