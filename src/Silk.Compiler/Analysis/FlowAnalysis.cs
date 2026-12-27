@@ -33,7 +33,9 @@ namespace Silk.Compiler.Analysis;
 /// point at the source.
 /// <para>
 /// It walks the tree with an abstract <see cref="State"/>. Branches split the state and
-/// join it again afterwards. A loop can be left through its condition or a <c>break</c>,
+/// join it again afterwards. A condition ends in two states, one where it is true and one where it is
+/// false, and a value that may be null in one where it is null and one where it is not, so a branch
+/// starts with what is assigned on the paths that enter it. A loop can be left through its condition or a <c>break</c>,
 /// and its head is reached from its entry, the end of its body, or a <c>continue</c>; it
 /// is walked repeatedly, without reporting, until the state at its head stops changing,
 /// and then once more to report. Each walk of an outer loop reaches an inner one with the
@@ -53,13 +55,10 @@ namespace Silk.Compiler.Analysis;
 internal sealed class FlowAnalysis : LoweredTreeVisitor
 {
     private readonly DiagnosticBag _diagnostics;
-    private State _state = State.Start();
+    private State _state;
 
     // Whether the point the lowerer marked unreachable can be reached.
     private bool _reachesUnreachable;
-
-    // The locals declared without a value in the code walked so far, and the properties below: all that is tracked.
-    private readonly HashSet<ValueSymbol> _tracked;
 
     // The locals that start with a value, and so are assigned wherever they can be used. They are not in the state, which each
     // branch copies, because the lowerer adds many.
@@ -105,7 +104,7 @@ internal sealed class FlowAnalysis : LoweredTreeVisitor
     {
         _diagnostics = diagnostics;
         _properties = properties;
-        _tracked = [.. properties];
+        _state = State.Start(properties);
     }
 
     /// <summary>
@@ -194,7 +193,7 @@ internal sealed class FlowAnalysis : LoweredTreeVisitor
         foreach (var property in type.Symbol.PrimaryConstructor?.Properties ?? [])
         {
             if (property is not null)
-                analysis._state.Declare(property, assigned: true);
+                analysis._state.Assign(property);
         }
 
         // The base class has no properties of the type, so its constructor assigns none.
@@ -222,7 +221,7 @@ internal sealed class FlowAnalysis : LoweredTreeVisitor
                 // failed, or a 'self.init(...)' in its place, causes no further errors. A 'let' counts as
                 // already assigned only once the call has run.
                 var delegating = new FlowAnalysis(diagnostics, type);
-                delegating._state.Assigned.UnionWith(type.PropertiesToAssign);
+                delegating._state.AssumeAssigned(static _ => true);
                 delegating.VisitOptional(constructor.Call);
                 delegating.VisitBody(constructor);
                 continue;
@@ -257,26 +256,28 @@ internal sealed class FlowAnalysis : LoweredTreeVisitor
     // ---- Statements ----
 
     /// <summary>
-    /// Visits a block's statements and, for a block expression, its trailing value.
-    /// The first statement that can't be reached in a block that could be entered is
-    /// reported once, if the source wrote it.
+    /// Visits a block's statements. The first one that can't be reached in a block that could be
+    /// entered is reported once, if the source wrote it, and so is the value of <paramref name="block"/>, the
+    /// block expression that they are in, if any. The caller visits the value.
     /// </summary>
-    private void VisitSequence(IReadOnlyList<BoundStatement> statements, BoundExpression? value)
+    private void VisitSequence(IReadOnlyList<BoundStatement> statements, BoundBlockExpression? block = null)
     {
         var mayReport = _state.IsReachable;
         TextSpan? previous = null;
         foreach (var statement in statements)
         {
             mayReport = ReportIfUnreachable(statement.Syntax, previous, mayReport);
-            Visit(statement);
+
+            // A local that the lowerer stores an operand in has the syntax of the construct that the block stands for.
+            if (statement is BoundVariableDeclaration { Initializer: { } operand } stored && stored.Syntax == block?.Syntax && MayBeNull(operand))
+                Store(stored.Variable, operand);
+            else
+                Visit(statement);
             previous = statement.Syntax?.Span ?? previous;
         }
 
-        if (value is not null)
-        {
+        if (block?.Value is { } value)
             ReportIfUnreachable(value.Syntax, previous, mayReport);
-            Visit(value);
-        }
     }
 
     /// <summary>
@@ -308,7 +309,7 @@ internal sealed class FlowAnalysis : LoweredTreeVisitor
 
     /// <inheritdoc/>
     protected internal override void VisitBlockStatement(BoundBlockStatement node)
-        => VisitSequence(node.Statements, value: null);
+        => VisitSequence(node.Statements);
 
     /// <inheritdoc/>
     protected internal override void VisitExpressionStatement(BoundExpressionStatement node)
@@ -324,8 +325,7 @@ internal sealed class FlowAnalysis : LoweredTreeVisitor
             return;
         }
 
-        _state.Declare(node.Variable, assigned: false);
-        _tracked.Add(node.Variable);
+        _state.Declare(node.Variable);
     }
 
     /// <inheritdoc/>
@@ -370,18 +370,18 @@ internal sealed class FlowAnalysis : LoweredTreeVisitor
         var head = FindLoopHead(loop.Target, state =>
         {
             _state = state;
-            Visit(loop.Condition);
+            _state = VisitCondition(loop.Condition).WhenTrue;
             return VisitLoopBody(loop.Target, loop.Body);
         });
 
         _state = head;
         _breaks[loop.Target] = [];
-        Visit(loop.Condition);
+        var condition = VisitCondition(loop.Condition);
+        _state = condition.WhenTrue;
+        VisitLoopBody(loop.Target, loop.Body);
 
         // `while true` only ends through a break.
-        var conditionFalse = IsConstant(loop.Condition, true) ? State.Unreachable() : _state.Clone();
-        VisitLoopBody(loop.Target, loop.Body);
-        _state = JoinBreaks(loop.Target, conditionFalse);
+        _state = JoinBreaks(loop.Target, IsConstant(loop.Condition, true) ? State.Unreachable() : condition.WhenFalse);
     }
 
     /// <inheritdoc/>
@@ -391,17 +391,15 @@ internal sealed class FlowAnalysis : LoweredTreeVisitor
         {
             _state = state;
             _state = VisitLoopBody(loop.Target, loop.Body);
-            Visit(loop.Condition);
-            return IsConstant(loop.Condition, false) ? State.Unreachable() : _state;
+            var repeats = VisitCondition(loop.Condition).WhenTrue;
+            return IsConstant(loop.Condition, false) ? State.Unreachable() : repeats;
         });
 
         _state = head;
         _breaks[loop.Target] = [];
         _state = VisitLoopBody(loop.Target, loop.Body);
-        Visit(loop.Condition);
-
-        var conditionFalse = IsConstant(loop.Condition, true) ? State.Unreachable() : _state;
-        _state = JoinBreaks(loop.Target, conditionFalse);
+        var ends = VisitCondition(loop.Condition).WhenFalse;
+        _state = JoinBreaks(loop.Target, IsConstant(loop.Condition, true) ? State.Unreachable() : ends);
     }
 
     /// <summary>
@@ -587,7 +585,7 @@ internal sealed class FlowAnalysis : LoweredTreeVisitor
             Report(DiagnosticDescriptors.Binder.OverridableMemberInConstruction, span, name);
 
         bool IsUnknown(PropertySymbol property)
-            => property.HasBackingField && property.DeclaringType == call.Receiver?.Type && !_tracked.Contains(property);
+            => property.HasBackingField && property.DeclaringType == call.Receiver?.Type && !_properties.Contains(property);
 
         // The accessors of an indexer also take its arguments, and a setter takes the value.
         static bool IsAccessorOfIndexer(MetadataMethod method)
@@ -640,8 +638,8 @@ internal sealed class FlowAnalysis : LoweredTreeVisitor
 
             // One that only counts as assigned after an error, such as a read that came too early, has no value yet either.
             var isFirstAssignment = property.CanBeOverridden
-                && _tracked.Contains(property)
-                && !(_state.Assigned.Contains(property) && _state.MaybeAssigned.Contains(property));
+                && _properties.Contains(property)
+                && !(_state.IsAssigned(property) && _state.MayBeAssigned(property));
 
             // A loop is walked again to report once the state at its head is known.
             if (_reporting && isFirstAssignment)
@@ -683,7 +681,10 @@ internal sealed class FlowAnalysis : LoweredTreeVisitor
 
     /// <inheritdoc/>
     protected internal override void VisitNotNullExpression(BoundNotNullExpression node)
-        => Visit(node.Operand);
+    {
+        if (VisitNullable(node.Operand) is { } outcomes)
+            _state = outcomes.WhenPresent;
+    }
 
     /// <inheritdoc/>
     protected internal override void VisitCoalesceExpression(BoundCoalesceExpression node)
@@ -696,7 +697,10 @@ internal sealed class FlowAnalysis : LoweredTreeVisitor
 
     /// <inheritdoc/>
     protected internal override void VisitBlockExpression(BoundBlockExpression node)
-        => VisitSequence(node.Statements, node.Value);
+    {
+        VisitSequence(node.Statements, node);
+        VisitOptional(node.Value);
+    }
 
     /// <inheritdoc/>
     protected internal override void VisitReturnExpression(BoundReturnExpression node)
@@ -738,7 +742,7 @@ internal sealed class FlowAnalysis : LoweredTreeVisitor
 
         if (node.Kind == BoundErrorKind.MissingElse)
         {
-            _state.Assigned.UnionWith(_tracked);
+            _state.AssumeAssigned(static _ => true);
             return;
         }
 
@@ -767,53 +771,136 @@ internal sealed class FlowAnalysis : LoweredTreeVisitor
             return;
         }
 
-        if (syntax is BinaryExpression { Operator.Kind: BinaryOperatorKind.And or BinaryOperatorKind.Or or BinaryOperatorKind.NullCoalescing } binary)
+        if (syntax is BinaryExpression { Operator.Kind: BinaryOperatorKind.And or BinaryOperatorKind.Or })
         {
-            VisitRejected(binary.Left, conditionals);
-            var skipped = _state.Clone();
-            VisitRejected(binary.Right, conditionals);
-            _state = State.Join(skipped, _state);
+            var (whenTrue, whenFalse) = VisitRejectedCondition(syntax, conditionals);
+            _state = State.Join(whenTrue, whenFalse);
             return;
         }
 
-        // What a safe call evaluates only if its receiver is not null may not be evaluated. Where an error leaves open whether
-        // that may be null, it is not known whether a jump out of it is taken.
-        if (PartsOfSafeCall(syntax) is var (receiver, skippable))
+        if (syntax is BinaryExpression { Operator.Kind: BinaryOperatorKind.NullCoalescing } || PartsOfSafeCall(syntax) is not null)
         {
-            VisitRejected(receiver, conditionals);
-            var skipped = _state.Clone();
-            foreach (var part in skippable)
-                VisitRejected(part, conditionals);
-            if (conditionals.ContainsKey(receiver))
-                _state = State.Join(skipped, _state);
-            else if (skipped.IsReachable && !_state.IsReachable)
-                _state = State.Unknown();
+            if (VisitRejectedNullable(syntax, conditionals) is var (whenNull, whenPresent))
+                _state = State.Join(whenNull, whenPresent);
             return;
         }
 
         if (syntax is Argument { Expression: IdentifierExpression { Name: var name } })
-            _state.Assigned.UnionWith(_tracked.Where(value => value.Name == name));
+            _state.AssumeAssigned(value => value.Name == name);
         else if (syntax is Argument { Expression: MemberAccessExpression { Name: var member, Target: var target } } && IsSelf(target))
-            _state.Assigned.UnionWith(_properties.Where(property => property.Name == member));
+            _state.AssumeAssigned(value => value is PropertySymbol && value.Name == member);
+
+        if (syntax is UnaryExpression { Kind: UnaryOperatorKind.NotNull, Operand: var operand })
+        {
+            _state = Split(VisitRejectedNullable(operand, conditionals)).WhenPresent;
+            return;
+        }
 
         foreach (var child in syntax.Children)
             VisitRejected(child, conditionals);
     }
 
     /// <summary>
-    /// Gets the receiver of <paramref name="syntax"/>, if it is a safe call that has arguments or an assignment to a safe call,
-    /// and what is evaluated only if that is not null: the arguments, and then the value to assign. Any other assignment to a
+    /// Gets the receiver of <paramref name="syntax"/>, if it is a safe call or an assignment to one,
+    /// and what is evaluated only if that is not null: the arguments, if any, and then the value to assign. Any other assignment to a
     /// member or element counts too, because it may have been rejected for lacking the <c>?</c>.
     /// </summary>
     private static (Expression Target, IEnumerable<SyntaxNode> Skippable)? PartsOfSafeCall(SyntaxNode syntax) => syntax switch
     {
         CallExpression { Callee: MemberAccessExpression { IsSafeNavigation: true, Target: var target }, Arguments: var arguments } => (target, arguments),
         IndexExpression { IsSafeNavigation: true, Target: var target, Arguments: var arguments } => (target, arguments),
+        MemberAccessExpression { IsSafeNavigation: true, Target: var target } => (target, []),
         AssignmentStatement { Target: MemberAccessExpression { IsSafeNavigation: true, Target: var target }, Value: var value } => (target, [value]),
         AssignmentStatement { Target: IndexExpression { IsSafeNavigation: true, Target: var target, Arguments: var arguments }, Value: var value } => (target, [.. arguments, value]),
         AssignmentStatement { Target: (MemberAccessExpression or IndexExpression) and var target, Value: var value } => (target, [value]),
         _ => null,
     };
+
+    /// <summary>
+    /// Follows <paramref name="syntax"/>, a condition that did not bind, like <see cref="VisitCondition"/>.
+    /// </summary>
+    private (State WhenTrue, State WhenFalse) VisitRejectedCondition(SyntaxNode syntax, IReadOnlyDictionary<SyntaxNode, BoundExpression> conditionals)
+    {
+        if (conditionals.TryGetValue(syntax, out var conditional))
+            return VisitCondition(conditional);
+
+        switch (syntax)
+        {
+            case ParenthesizedExpression parenthesized:
+                return VisitRejectedCondition(parenthesized.Expression, conditionals);
+            case LiteralExpression { Value: bool value }:
+                return ConstantCondition(value);
+            case UnaryExpression { Kind: UnaryOperatorKind.Not } not:
+                return Negate(VisitRejectedCondition(not.Operand, conditionals));
+
+            case BinaryExpression { Operator.Kind: (BinaryOperatorKind.And or BinaryOperatorKind.Or) and var kind } binary:
+                var left = VisitRejectedCondition(binary.Left, conditionals);
+                _state = kind == BinaryOperatorKind.And ? left.WhenTrue : left.WhenFalse;
+                return ShortCircuit(kind == BinaryOperatorKind.And, left, VisitRejectedCondition(binary.Right, conditionals));
+
+            case BinaryExpression { Operator.Kind: BinaryOperatorKind.Equals or BinaryOperatorKind.NotEquals } equality
+                when (equality.Right as LiteralExpression ?? equality.Left as LiteralExpression) is { } literal:
+                var operand = literal == equality.Right ? equality.Left : equality.Right;
+                var equals = literal.Value is bool expected ? NegateUnless(expected, VisitRejectedCondition(operand, conditionals))
+                    : literal.Kind == LiteralKind.Null ? Negate(WhetherPresent(VisitRejectedNullable(operand, conditionals)))
+                    : WhetherPresent(VisitRejectedNullable(operand, conditionals), mayBeFalseIfPresent: true);
+                return NegateUnless(equality.Operator.Kind == BinaryOperatorKind.Equals, equals);
+
+            case BinaryExpression { Operator.Kind: BinaryOperatorKind.NullCoalescing } coalesce:
+                var (isNull, isPresent) = Split(VisitRejectedNullable(coalesce.Left, conditionals));
+                _state = isNull;
+                var otherwise = VisitRejectedCondition(coalesce.Right, conditionals);
+                return (State.Join(isPresent, otherwise.WhenTrue), State.Join(isPresent, otherwise.WhenFalse));
+
+            case IsExpression test:
+                return NegateUnless(
+                    test.BangToken is null, WhetherPresent(VisitRejectedNullable(test.Expression, conditionals), mayBeFalseIfPresent: true));
+
+            // It may be meant to be a test of a value that may be null.
+            default:
+                return WhetherPresent(VisitRejectedNullable(syntax, conditionals), mayBeFalseIfPresent: true);
+        }
+    }
+
+    /// <summary>
+    /// Follows <paramref name="syntax"/>, code that did not bind and whose value may be null, like <see cref="VisitNullable"/>.
+    /// </summary>
+    private (State WhenNull, State WhenPresent)? VisitRejectedNullable(SyntaxNode syntax, IReadOnlyDictionary<SyntaxNode, BoundExpression> conditionals)
+    {
+        if (conditionals.TryGetValue(syntax, out var conditional))
+            return VisitNullable(conditional);
+
+        if (syntax is ParenthesizedExpression parenthesized)
+            return VisitRejectedNullable(parenthesized.Expression, conditionals);
+
+        // The value for null may be null itself.
+        if (syntax is BinaryExpression { Operator.Kind: BinaryOperatorKind.NullCoalescing } coalesce)
+        {
+            var (isNull, isPresent) = Split(VisitRejectedNullable(coalesce.Left, conditionals));
+            _state = isNull;
+            var (otherIsNull, otherIsPresent) = Split(VisitRejectedNullable(coalesce.Right, conditionals));
+            return (otherIsNull, State.Join(isPresent, otherIsPresent));
+        }
+
+        // What a safe call evaluates only if its receiver is not null may not be evaluated. Where an error leaves open whether
+        // that may be null, it is not known whether a jump out of it is taken.
+        if (PartsOfSafeCall(syntax) is var (receiver, skippable))
+        {
+            var outcomes = VisitRejectedNullable(receiver, conditionals);
+            var (skipped, isPresent) = Split(outcomes);
+            _state = isPresent;
+            foreach (var part in skippable)
+                VisitRejected(part, conditionals);
+            if (conditionals.ContainsKey(receiver) || outcomes is not null && PartsOfSafeCall(receiver) is not null)
+                return (State.Join(skipped, _state), _state);
+            if (skipped.IsReachable && !_state.IsReachable)
+                _state = State.Unknown();
+            return null;
+        }
+
+        VisitRejected(syntax, conditionals);
+        return null;
+    }
 
     private static bool IsSelf(Expression expression)
         => expression is SelfExpression || expression is ParenthesizedExpression parenthesized && IsSelf(parenthesized.Expression);
@@ -821,34 +908,196 @@ internal sealed class FlowAnalysis : LoweredTreeVisitor
     /// <inheritdoc/>
     protected internal override void VisitBinaryExpression(BoundBinaryExpression binary)
     {
-        Visit(binary.Left);
-
         // The right operand of && and || only runs on some paths.
-        if (binary.Operator.Kind is not (BoundBinaryOperatorKind.LogicalAnd or BoundBinaryOperatorKind.LogicalOr))
+        if (binary.Operator.Kind is BoundBinaryOperatorKind.LogicalAnd or BoundBinaryOperatorKind.LogicalOr)
         {
-            Visit(binary.Right);
+            var (whenTrue, whenFalse) = VisitCondition(binary);
+            _state = State.Join(whenTrue, whenFalse);
             return;
         }
 
-        var skipped = _state.Clone();
+        Visit(binary.Left);
         Visit(binary.Right);
-        _state = State.Join(skipped, _state);
     }
 
     /// <inheritdoc/>
     protected internal override void VisitIfExpression(BoundIfExpression ifExpression)
     {
-        Visit(ifExpression.Condition);
-        var conditionFalse = _state.Clone();
+        var condition = VisitCondition(ifExpression.Condition);
 
+        _state = condition.WhenTrue;
         Visit(ifExpression.Then);
         var afterThen = _state;
 
-        _state = conditionFalse;
+        _state = condition.WhenFalse;
         VisitOptional(ifExpression.Else);
 
         _state = State.Join(afterThen, _state);
     }
+
+    // ---- Conditions ----
+
+    /// <summary>
+    /// Follows <paramref name="condition"/>, of type <c>Bool</c>, and returns the states where it is true and where it is
+    /// false, which are not the same object. The caller goes on from either.
+    /// </summary>
+    private (State WhenTrue, State WhenFalse) VisitCondition(BoundExpression condition)
+    {
+        switch (condition)
+        {
+            case BoundLiteralExpression { Value.Type: SpecialType.Bool } literal:
+                return ConstantCondition(literal.Value.BooleanValue);
+
+            case BoundUnaryExpression { Operator.Kind: BoundUnaryOperatorKind.LogicalNegation } not:
+                return Negate(VisitCondition(not.Operand));
+
+            case BoundBinaryExpression { Operator.Kind: (BoundBinaryOperatorKind.LogicalAnd or BoundBinaryOperatorKind.LogicalOr) and var kind } binary:
+                var left = VisitCondition(binary.Left);
+                _state = kind == BoundBinaryOperatorKind.LogicalAnd ? left.WhenTrue : left.WhenFalse;
+                return ShortCircuit(kind == BoundBinaryOperatorKind.LogicalAnd, left, VisitCondition(binary.Right));
+
+            case BoundBinaryExpression
+            {
+                Operator.Kind: (BoundBinaryOperatorKind.Equal or BoundBinaryOperatorKind.NotEqual or BoundBinaryOperatorKind.StringEqual or BoundBinaryOperatorKind.StringNotEqual) and var kind,
+            } equality when (equality.Right as BoundLiteralExpression ?? equality.Left as BoundLiteralExpression) is { Value: { Type: SpecialType.Bool or SpecialType.String } value } literal:
+                var operand = literal == equality.Right ? equality.Left : equality.Right;
+                var equals = value.Type == SpecialType.Bool
+                    ? NegateUnless(value.BooleanValue, VisitCondition(operand))
+                    : WhetherPresent(VisitNullable(operand), mayBeFalseIfPresent: true);
+                return NegateUnless(kind is BoundBinaryOperatorKind.Equal or BoundBinaryOperatorKind.StringEqual, equals);
+
+            case BoundTypeTestExpression { Operand: var tested } test:
+                return WhetherPresent(
+                    VisitNullable(tested), mayBeFalseIfPresent: test.TestedType != TypeSymbol.Any && test.TestedType != tested.Type.NonNullable);
+
+            case BoundBlockExpression { Value: { } value } block:
+                VisitSequence(block.Statements, block);
+                return VisitCondition(value);
+
+            case BoundIfExpression { Else: { } @else } conditional:
+                var (whenTrue, whenFalse) = VisitCondition(conditional.Condition);
+                _state = whenTrue;
+                var then = VisitCondition(conditional.Then);
+                _state = whenFalse;
+                var otherwise = VisitCondition(@else);
+                return (State.Join(then.WhenTrue, otherwise.WhenTrue), State.Join(then.WhenFalse, otherwise.WhenFalse));
+
+            case BoundErrorExpression { Kind: BoundErrorKind.Rejected, Syntax: { } syntax } error:
+                return VisitRejectedCondition(syntax, error.Conditionals);
+
+            default:
+                Visit(condition);
+                return (_state, _state.Clone());
+        }
+    }
+
+    /// <summary>
+    /// Follows <paramref name="expression"/> and returns the states where its value is null and where it is not, or
+    /// <see langword="null"/> if they do not differ. Then <see cref="_state"/> is the state after it.
+    /// </summary>
+    private (State WhenNull, State WhenPresent)? VisitNullable(BoundExpression expression)
+    {
+        switch (expression)
+        {
+            case BoundTypedConstantExpression { Value: null, Type: NullableTypeSymbol }:
+                return (_state, State.Impossible(_state));
+
+            // .NET code may leave a null where the type has no '?', but not in a value type.
+            case BoundConversionExpression { Operand: { Type: { IsValueType: true } and not NullableTypeSymbol } value }:
+                Visit(value);
+                return (State.Impossible(_state), _state);
+
+            case BoundConversionExpression conversion:
+                return VisitNullable(conversion.Operand);
+
+            case BoundVariableExpression { Variable: var variable } when _state.TakeOutcomes(variable) is { } outcomes:
+                return outcomes;
+
+            case BoundBlockExpression { Value: { } value } block:
+                VisitSequence(block.Statements, block);
+                return VisitNullable(value);
+
+            case BoundIfExpression { Else: { } @else } conditional:
+                var condition = VisitCondition(conditional.Condition);
+                _state = condition.WhenTrue;
+                var then = VisitNullable(conditional.Then);
+                var afterThen = _state;
+                _state = condition.WhenFalse;
+                var otherwise = VisitNullable(@else);
+                if (then is null && otherwise is null)
+                {
+                    _state = State.Join(afterThen, _state);
+                    return null;
+                }
+
+                var (thenNull, thenPresent) = then ?? (afterThen, afterThen);
+                var (otherNull, otherPresent) = otherwise ?? (_state, _state);
+                return (State.Join(thenNull, otherNull), State.Join(thenPresent, otherPresent));
+
+            case BoundErrorExpression { Kind: BoundErrorKind.Rejected, Syntax: { } syntax } error:
+                return VisitRejectedNullable(syntax, error.Conditionals);
+
+            default:
+                Visit(expression);
+                return null;
+        }
+    }
+
+    /// <summary>
+    /// Follows <paramref name="operand"/>, which the lowerer stores in <paramref name="variable"/> to test it for null, and
+    /// remembers what is assigned in either case for the test.
+    /// </summary>
+    private void Store(VariableSymbol variable, BoundExpression operand)
+    {
+        if (VisitNullable(operand) is var (whenNull, whenPresent))
+        {
+            _state = State.Join(whenNull, whenPresent);
+            _state.Remember(variable, whenNull, whenPresent);
+        }
+
+        _initialized.Add(variable);
+    }
+
+    private static bool MayBeNull(BoundExpression expression)
+        => expression.Type is NullableTypeSymbol || expression is BoundConversionExpression { Operand: var operand } && MayBeNull(operand);
+
+    /// <summary>
+    /// Returns the states after a condition that is always <paramref name="value"/>.
+    /// </summary>
+    private (State WhenTrue, State WhenFalse) ConstantCondition(bool value)
+        => NegateUnless(value, (_state, State.Impossible(_state)));
+
+    private static (State WhenTrue, State WhenFalse) Negate((State WhenTrue, State WhenFalse) condition)
+        => (condition.WhenFalse, condition.WhenTrue);
+
+    private static (State WhenTrue, State WhenFalse) NegateUnless(bool keep, (State WhenTrue, State WhenFalse) condition)
+        => keep ? condition : Negate(condition);
+
+    /// <summary>
+    /// Returns the states after <c>&amp;&amp;</c>, or after <c>||</c> unless <paramref name="isAnd"/>, from those after its
+    /// operands. The right one is followed from where the left one does not decide the result.
+    /// </summary>
+    private static (State WhenTrue, State WhenFalse) ShortCircuit(
+        bool isAnd, (State WhenTrue, State WhenFalse) left, (State WhenTrue, State WhenFalse) right)
+        => isAnd
+            ? (right.WhenTrue, State.Join(left.WhenFalse, right.WhenFalse))
+            : (State.Join(left.WhenTrue, right.WhenTrue), right.WhenFalse);
+
+    /// <summary>
+    /// Returns the states after a test for a value that is not null, from the <paramref name="outcomes"/> of the value. The test
+    /// may also ask for more, and so be false for one that is not null.
+    /// </summary>
+    private (State WhenTrue, State WhenFalse) WhetherPresent((State WhenNull, State WhenPresent)? outcomes, bool mayBeFalseIfPresent = false)
+    {
+        var (whenNull, whenPresent) = Split(outcomes);
+        return (whenPresent, mayBeFalseIfPresent ? State.Join(whenNull, whenPresent) : whenNull);
+    }
+
+    /// <summary>
+    /// Returns <paramref name="outcomes"/>, or the current state for both where they do not differ.
+    /// </summary>
+    private (State WhenNull, State WhenPresent) Split((State WhenNull, State WhenPresent)? outcomes)
+        => outcomes ?? (_state.Clone(), _state);
 
     private void VisitOptional(BoundNode? node)
     {
@@ -865,8 +1114,8 @@ internal sealed class FlowAnalysis : LoweredTreeVisitor
     private void Read(ValueSymbol value, TextSpan span)
     {
         // A variable that starts with a value, or is declared outside the code walked, such as an abandoned
-        // top-level declaration, is not tracked, and neither is a property of an object that exists.
-        if (!_state.IsReachable || !_tracked.Contains(value) || _state.Assigned.Contains(value))
+        // top-level declaration, counts as assigned, and so does a property of an object that exists.
+        if (!_state.IsReachable || _state.IsAssigned(value))
             return;
 
         Report(
@@ -881,7 +1130,7 @@ internal sealed class FlowAnalysis : LoweredTreeVisitor
         }
 
         // Report each one once per path.
-        _state.Assigned.Add(value);
+        _state.AssumeAssigned(value);
     }
 
     /// <summary>
@@ -891,11 +1140,10 @@ internal sealed class FlowAnalysis : LoweredTreeVisitor
     private void Assign(ValueSymbol value, TextSpan span)
     {
         var isMutable = value is VariableSymbol { IsMutable: true } or PropertySymbol { IsMutable: true };
-        if (_state.IsReachable && !isMutable && (_state.MaybeAssigned.Contains(value) || _initialized.Contains(value)))
+        if (_state.IsReachable && !isMutable && (_state.MayBeAssigned(value) || _initialized.Contains(value)))
             Report(DiagnosticDescriptors.Binder.LetAlreadyAssigned, span, value.Name);
 
-        _state.Assigned.Add(value);
-        _state.MaybeAssigned.Add(value);
+        _state.Assign(value);
     }
 
     /// <summary>
@@ -903,8 +1151,8 @@ internal sealed class FlowAnalysis : LoweredTreeVisitor
     /// </summary>
     private void AssignEveryProperty()
     {
-        _state.Assigned.UnionWith(_properties);
-        _state.MaybeAssigned.UnionWith(_properties);
+        foreach (var property in _properties)
+            _state.Assign(property);
     }
 
     /// <summary>
@@ -941,10 +1189,10 @@ internal sealed class FlowAnalysis : LoweredTreeVisitor
 
     // One that is assigned on some paths is meant to have a value.
     private string AdviceFor(PropertySymbol property)
-        => property.CanBeMarkedAbstract && !_state.MaybeAssigned.Contains(property) ? ", or be marked 'abstract'" : "";
+        => property.CanBeMarkedAbstract && !_state.MayBeAssigned(property) ? ", or be marked 'abstract'" : "";
 
     private IEnumerable<PropertySymbol> UnassignedProperties()
-        => _state.IsReachable ? _properties.Where(property => !_state.Assigned.Contains(property)) : [];
+        => _state.IsReachable ? _properties.Where(property => !_state.IsAssigned(property)) : [];
 
     /// <summary>
     /// Gets the member of <c>self</c>, or the <c>self</c>, that <paramref name="syntax"/> uses, and
@@ -969,25 +1217,39 @@ internal sealed class FlowAnalysis : LoweredTreeVisitor
 
     /// <summary>
     /// What is known at one point of the body: whether it can be reached, and which
-    /// locals and properties are assigned on every path to it (<see cref="Assigned"/>) or on at
-    /// least one (<see cref="MaybeAssigned"/>). A point no path reaches may be past
-    /// code with an unknown outcome (<see cref="IsUnknown"/>).
+    /// locals and properties are not assigned on some path to it, or are assigned on at
+    /// least one. A point no path reaches may be past code with an unknown outcome
+    /// (<see cref="IsUnknown"/>).
     /// </summary>
-    private sealed class State(bool isReachable, HashSet<ValueSymbol> assigned, HashSet<ValueSymbol> maybeAssigned, bool isUnknown = false)
+    private sealed class State
     {
-        public bool IsReachable { get; } = isReachable;
+        // The first holds only what was declared without a value, and the second also what is not.
+        private readonly HashSet<ValueSymbol> _maybeUnassigned;
+        private readonly HashSet<ValueSymbol> _maybeAssigned;
 
-        public HashSet<ValueSymbol> Assigned { get; } = assigned;
+        // What a local that the lowerer has just stored an operand in tells about the paths to this point.
+        private (VariableSymbol Variable, State WhenNull, State WhenPresent)? _stored;
 
-        public HashSet<ValueSymbol> MaybeAssigned { get; } = maybeAssigned;
+        private State(bool isReachable, HashSet<ValueSymbol> maybeUnassigned, HashSet<ValueSymbol> maybeAssigned, bool isUnknown = false)
+        {
+            IsReachable = isReachable;
+            IsUnknown = isUnknown;
+            _maybeUnassigned = maybeUnassigned;
+            _maybeAssigned = maybeAssigned;
+        }
+
+        public bool IsReachable { get; }
 
         /// <summary>
         /// Gets whether no path reaches this point because a path ended at code whose
         /// outcome is unknown (see <see cref="VisitErrorExpression"/>), so the code here is not reported unreachable.
         /// </summary>
-        public bool IsUnknown { get; } = isUnknown;
+        public bool IsUnknown { get; }
 
-        public static State Start() => new(true, [], []);
+        /// <summary>
+        /// The state where code starts that assigns <paramref name="properties"/>.
+        /// </summary>
+        public static State Start(ImmutableArray<PropertySymbol> properties) => new(true, [.. properties], []);
 
         /// <summary>
         /// The state after a jump. It joins as the identity: no path arrives from it.
@@ -1000,7 +1262,14 @@ internal sealed class FlowAnalysis : LoweredTreeVisitor
         /// </summary>
         public static State Unknown() => new(false, [], [], isUnknown: true);
 
-        public State Clone() => new(IsReachable, new(Assigned), new(MaybeAssigned), IsUnknown);
+        /// <summary>
+        /// The state where a constant condition has the other value than it always has after <paramref name="state"/>. No path gets
+        /// there, so everything is assigned on each, and nothing on any. The code there still counts as reachable: only
+        /// loops tell constant conditions apart (rule 6.28).
+        /// </summary>
+        public static State Impossible(State state) => new(state.IsReachable, [], [], state.IsUnknown);
+
+        public State Clone() => new(IsReachable, new(_maybeUnassigned), new(_maybeAssigned), IsUnknown);
 
         /// <summary>
         /// The state where the paths of <paramref name="a"/> and <paramref name="b"/> meet.
@@ -1015,33 +1284,84 @@ internal sealed class FlowAnalysis : LoweredTreeVisitor
             if (!b.IsReachable)
                 return a.Clone();
 
-            var assigned = new HashSet<ValueSymbol>(a.Assigned);
-            assigned.IntersectWith(b.Assigned);
-            var maybeAssigned = new HashSet<ValueSymbol>(a.MaybeAssigned);
-            maybeAssigned.UnionWith(b.MaybeAssigned);
-            return new State(true, assigned, maybeAssigned);
+            var joined = a.Clone();
+            joined._maybeUnassigned.UnionWith(b._maybeUnassigned);
+            joined._maybeAssigned.UnionWith(b._maybeAssigned);
+            return joined;
         }
 
         /// <summary>
-        /// Starts tracking a local at its declaration, or a property. A declaration inside a loop
+        /// Gets whether <paramref name="value"/> is assigned on every path. One that was not declared without a value is.
+        /// </summary>
+        public bool IsAssigned(ValueSymbol value) => !_maybeUnassigned.Contains(value);
+
+        /// <summary>
+        /// Gets whether <paramref name="value"/>, a <c>let</c> or a property, is assigned on at least one path.
+        /// </summary>
+        public bool MayBeAssigned(ValueSymbol value) => _maybeAssigned.Contains(value);
+
+        /// <summary>
+        /// Starts tracking a local at its declaration without a value. A declaration inside a loop
         /// runs again on each iteration, so any earlier assignment is forgotten.
         /// </summary>
-        public void Declare(ValueSymbol variable, bool assigned)
+        public void Declare(ValueSymbol variable)
         {
-            if (assigned)
-            {
-                Assigned.Add(variable);
-                MaybeAssigned.Add(variable);
-            }
-            else
-            {
-                Assigned.Remove(variable);
-                MaybeAssigned.Remove(variable);
-            }
+            _stored = null;
+            _maybeUnassigned.Add(variable);
+            _maybeAssigned.Remove(variable);
+        }
+
+        /// <summary>
+        /// Records an assignment of <paramref name="value"/>.
+        /// </summary>
+        public void Assign(ValueSymbol value)
+        {
+            AssumeAssigned(value);
+
+            // It makes no difference for a local that may be assigned again.
+            if (value is not VariableSymbol { IsMutable: true })
+                _maybeAssigned.Add(value);
+        }
+
+        /// <summary>
+        /// Makes <paramref name="value"/> count as assigned from here on, after an error.
+        /// </summary>
+        public void AssumeAssigned(ValueSymbol value)
+        {
+            _stored = null;
+            _maybeUnassigned.Remove(value);
+        }
+
+        /// <summary>
+        /// Makes what <paramref name="matches"/> count as assigned from here on, after an error.
+        /// </summary>
+        public void AssumeAssigned(Predicate<ValueSymbol> matches)
+        {
+            _stored = null;
+            _maybeUnassigned.RemoveWhere(matches);
+        }
+
+        /// <summary>
+        /// Remembers the states where <paramref name="variable"/>, which never changes, is null and where it is not. They hold until
+        /// something else is assigned.
+        /// </summary>
+        public void Remember(VariableSymbol variable, State whenNull, State whenPresent) => _stored = (variable, whenNull, whenPresent);
+
+        /// <summary>
+        /// Gets the states remembered for <paramref name="variable"/>, if they still hold. The caller changes them, so they are
+        /// not remembered any longer.
+        /// </summary>
+        public (State WhenNull, State WhenPresent)? TakeOutcomes(VariableSymbol variable)
+        {
+            if (_stored is not { } stored || stored.Variable != variable)
+                return null;
+
+            _stored = null;
+            return (stored.WhenNull, stored.WhenPresent);
         }
 
         public bool IsSameAs(State other)
             => IsReachable == other.IsReachable && IsUnknown == other.IsUnknown
-                && Assigned.SetEquals(other.Assigned) && MaybeAssigned.SetEquals(other.MaybeAssigned);
+                && _maybeUnassigned.SetEquals(other._maybeUnassigned) && _maybeAssigned.SetEquals(other._maybeAssigned);
     }
 }

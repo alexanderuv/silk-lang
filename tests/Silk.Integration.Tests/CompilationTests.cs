@@ -2671,7 +2671,6 @@ public sealed class CompilationTests
                 $"{Binder.UnassignedVariable.Id} 19:78: Variable 'm' must be assigned before it is used",
                 $"{Binder.UnassignedVariable.Id} 20:65: Variable 'k' must be assigned before it is used",
                 $"{Binder.UnassignedVariable.Id} 21:61: Variable 'q' must be assigned before it is used",
-                $"{Binder.UnassignedVariable.Id} 21:79: Variable 'q' must be assigned before it is used",
                 $"{Binder.UnassignedVariable.Id} 22:85: Variable 'r' must be assigned before it is used",
                 $"{Binder.UnassignedVariable.Id} 27:73: Variable 'n' must be assigned before it is used",
                 $"{Binder.UnassignedVariable.Id} 28:66: Variable 'm' must be assigned before it is used",
