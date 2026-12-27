@@ -5,6 +5,7 @@ using Silk.Compiler.References;
 using Silk.Compiler.Symbols;
 using Silk.Compiler.Syntax;
 using Silk.Compiler.Syntax.Nodes.Declarations;
+using Silk.Compiler.Syntax.Nodes.Expressions;
 using Silk.Compiler.Syntax.Nodes.Other;
 using Silk.Compiler.Syntax.Nodes.Types;
 using Silk.Compiler.Text;
@@ -903,11 +904,11 @@ internal sealed partial class Binder
     /// <param name="name">The name.</param>
     /// <param name="isSuper">Whether it is used on <c>super</c>.</param>
     /// <param name="isCall">Whether it is called. If two interfaces have a method and a property of the name, that tells which is meant.</param>
-    /// <param name="isOfSafeCall">See <see cref="InterfaceToCastTo"/>.</param>
+    /// <param name="receiver">The value that it is used on, or <see langword="null"/> if there is none.</param>
     /// <param name="span">Where the program names it.</param>
     /// <param name="site">The use.</param>
     /// <returns>Whether that is so; otherwise nothing is reported.</returns>
-    private bool ReportExplicitMember(NamedTypeSymbol type, string name, bool isSuper, bool isCall, bool isOfSafeCall, TextSpan span, UseSite site)
+    private bool ReportExplicitMember(NamedTypeSymbol type, string name, bool isSuper, bool isCall, BoundExpression? receiver, TextSpan span, UseSite site)
     {
         var includesOwn = !(isSuper && type is DeclaredTypeSymbol declared && IsIn(declared, site.Scope));
         var members = type.AllInterfaces
@@ -920,7 +921,7 @@ internal sealed partial class Binder
             {
                 if (FindDotNetClassWithExplicit(type, member, includesOwn) is { } dotNet)
                 {
-                    ReportExplicitInDotNetClass(dotNet, member, type, isOfSafeCall, span, site.Scope);
+                    ReportExplicitInDotNetClass(dotNet, member, type, receiver, span, site.Scope);
                     return true;
                 }
 
@@ -928,7 +929,7 @@ internal sealed partial class Binder
                     continue;
 
                 if (!IsInConflict(type, member))
-                    ReportSettledMember(settling, member, isSuper, isOfSafeCall, span, site.Scope);
+                    ReportSettledMember(settling, member, isSuper, receiver, span, site.Scope);
                 return true;
             }
 
@@ -942,7 +943,7 @@ internal sealed partial class Binder
                     OwnerNameOf(found, type),
                     found.Name,
                     ExplicitNameOf(found)!.Interface,
-                    InterfaceInCode(found, type.AllInterfaces, isOfSafeCall, site.Scope));
+                    SuggestedCastFor(found, type.AllInterfaces, receiver, site.Scope));
             }
 
             return true;
@@ -954,9 +955,9 @@ internal sealed partial class Binder
     /// <summary>
     /// Reports the use at <paramref name="span"/> of <paramref name="member"/>, one of an interface of <paramref name="type"/>,
     /// which <paramref name="implementing"/>, the result of <see cref="FindDotNetClassWithExplicit"/>, implements only explicitly.
-    /// The use is in <paramref name="scope"/>. For <paramref name="isOfSafeCall"/>, see <see cref="InterfaceToCastTo"/>.
+    /// The use is in <paramref name="scope"/>, on <paramref name="receiver"/> (see <see cref="SuggestedCast"/>).
     /// </summary>
-    private void ReportExplicitInDotNetClass(MetadataTypeSymbol implementing, ValueSymbol member, NamedTypeSymbol type, bool isOfSafeCall, TextSpan span, Scope scope)
+    private void ReportExplicitInDotNetClass(MetadataTypeSymbol implementing, ValueSymbol member, NamedTypeSymbol type, BoundExpression? receiver, TextSpan span, Scope scope)
     {
         // The implementation is for what the member overrides, if it does.
         var @interface = SlotsOf(member).First().ContainingType!;
@@ -967,15 +968,15 @@ internal sealed partial class Binder
             names.Of(implementing.SilkType),
             $"{names.Of(@interface)}.{member.Name}",
             names.Of(@interface),
-            InterfaceToCastTo(@interface, isOfSafeCall, scope));
+            SuggestedCast(@interface, receiver, scope));
     }
 
     /// <summary>
     /// Reports the use at <paramref name="span"/> of a member <paramref name="name"/> on a value of <paramref name="type"/> as
     /// <see cref="ReportExplicitMember"/> does, if the type is an interface of another assembly. The use is in <paramref name="scope"/>.
-    /// For <paramref name="isOfSafeCall"/>, see <see cref="InterfaceToCastTo"/>.
+    /// The value is <paramref name="receiver"/> (see <see cref="SuggestedCast"/>).
     /// </summary>
-    private bool ReportExplicitInLibrary(MetadataTypeSymbol type, string name, bool isSuper, bool isCall, bool isOfSafeCall, TextSpan span, Scope scope)
+    private bool ReportExplicitInLibrary(MetadataTypeSymbol type, string name, bool isSuper, bool isCall, BoundExpression? receiver, TextSpan span, Scope scope)
     {
         if (!type.IsInterface)
             return false;
@@ -994,13 +995,13 @@ internal sealed partial class Binder
                     OwnerOf(found).Name,
                     found.Name,
                     ExplicitNameOf(found)!.Interface,
-                    InterfaceInCode(found, type.AllInterfaces, isOfSafeCall, scope));
+                    SuggestedCastFor(found, type.AllInterfaces, receiver, scope));
                 return true;
             }
 
             if (FindBodyBesideAnother(type, member) is { } settling)
             {
-                ReportSettledMember(settling, member, isSuper, isOfSafeCall, span, scope);
+                ReportSettledMember(settling, member, isSuper, receiver, span, scope);
                 return true;
             }
         }
@@ -1009,22 +1010,45 @@ internal sealed partial class Binder
     }
 
     /// <summary>
-    /// Gets the interface that <paramref name="implementation"/>, an explicit one, is for, as code in <paramref name="scope"/>
-    /// writes it in a cast (see <see cref="InterfaceToCastTo"/>). It is one of <paramref name="interfaces"/>.
+    /// Gets the cast of <paramref name="receiver"/> to the interface that <paramref name="implementation"/>, an explicit one, is for,
+    /// as code in <paramref name="scope"/> writes it (see <see cref="SuggestedCast"/>). The interface is one of <paramref name="interfaces"/>.
     /// </summary>
-    private string InterfaceInCode(ValueSymbol implementation, IEnumerable<NamedTypeSymbol> interfaces, bool isOfSafeCall, Scope scope)
+    private string SuggestedCastFor(ValueSymbol implementation, IEnumerable<NamedTypeSymbol> interfaces, BoundExpression? receiver, Scope scope)
     {
         var name = ExplicitNameOf(implementation)!.FullInterface;
-        return InterfaceToCastTo(interfaces.First(@interface => @interface.FullName == name), isOfSafeCall, scope);
+        return SuggestedCast(interfaces.First(@interface => @interface.FullName == name), receiver, scope);
     }
 
     /// <summary>
-    /// Gets <paramref name="interface"/> as code in <paramref name="scope"/> writes it in the cast that an error suggests for a value whose
-    /// member can be used only through it. If the use <paramref name="isOfSafeCall"/>, the value may be null, and a cast without <c>?</c>
-    /// would throw.
+    /// Gets the cast to <paramref name="interface"/> that an error suggests for <paramref name="receiver"/>, a value whose member can be
+    /// used only through it, or <see langword="null"/> if no value can be named. The code is in <paramref name="scope"/>.
+    /// After a <c>?.</c> the value may be null, and a cast without <c>?</c> would throw.
     /// </summary>
-    private string InterfaceToCastTo(NamedTypeSymbol @interface, bool isOfSafeCall, Scope scope)
-        => TokenSpelling.InCode(NameIn(@interface, scope)) + (isOfSafeCall ? "?" : "");
+    private string SuggestedCast(NamedTypeSymbol @interface, BoundExpression? receiver, Scope scope)
+    {
+        var mayBeNull = receiver is not null && FindCopy(receiver) is not null;
+        return $"({NameOf(receiver)} as {TokenSpelling.InCode(NameIn(@interface, scope))}{(mayBeNull ? "?" : "")})";
+    }
+
+    /// <summary>
+    /// Gets how an error names <paramref name="receiver"/>, a value that the program uses a member on: as the program does if that is a
+    /// name or several separated by dots, <c>self</c> for a member used by its name alone, and otherwise <c>...</c>. That is also so for
+    /// a <c>self</c> that cannot be cast.
+    /// </summary>
+    private string NameOf(BoundExpression? receiver)
+    {
+        if (receiver is not null && WithoutSmartCast(receiver) is BoundSelfExpression self)
+            return !self.CanBeCast ? "..." : self.Syntax is SelfExpression written ? TextOf(written) : "self";
+
+        return receiver?.Syntax is Expression syntax && WithoutParentheses(syntax) is var value && IsNamed(value) ? TextOf(value) : "...";
+    }
+
+    private static bool IsNamed(Expression syntax) => syntax switch
+    {
+        IdentifierExpression or SelfExpression => true,
+        MemberAccessExpression { IsSafeNavigation: false, Target: var target } => IsNamed(target),
+        _ => false,
+    };
 
     /// <summary>
     /// Reports that <paramref name="member"/>, an <c>override</c> of <paramref name="type"/> named at <paramref name="span"/>,

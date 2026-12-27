@@ -204,8 +204,9 @@ internal sealed partial class Binder
         {
             if (syntax.TypeArguments is null)
             {
-                return CheckPropertyOfSuper(member, receiver, name) && CheckDefaultOnStruct(member, receiver, name, context.Scope)
-                    ? new ValueMemberMeaning(member, receiver)
+                var used = receiver is null ? null : OnObject(member, receiver);
+                return CheckPropertyOfSuper(member, receiver, name) && CheckDefaultOnStruct(member, used, name, context.Scope)
+                    ? new ValueMemberMeaning(member, used)
                     : null;
             }
 
@@ -739,8 +740,8 @@ internal sealed partial class Binder
         if (type.Definition is { LookupLevels.Missing: { } missing } definition)
             ReportObstacle(name, definition, memberName, missing);
         // An interface of another assembly may have it only through one that it extends.
-        else if ((isStatic || type.Definition is not { } dotNet || !ReportExplicitInLibrary(dotNet, memberName, type.IsSuper, isCall, type.IsOfSafeCall, name, site.Scope))
-            && (isStatic || InheritingTypeOf(type) is not { } inheriting || !ReportExplicitMember(inheriting, memberName, type.IsSuper, isCall, type.IsOfSafeCall, name, site))
+        else if ((isStatic || type.Definition is not { } dotNet || !ReportExplicitInLibrary(dotNet, memberName, type.IsSuper, isCall, type.Receiver, name, site.Scope))
+            && (isStatic || InheritingTypeOf(type) is not { } inheriting || !ReportExplicitMember(inheriting, memberName, type.IsSuper, isCall, type.Receiver, name, site))
             && (type.PlainSuperOf is not { } around || !ReportHiddenMember(around, memberName, name, site)))
         {
             ReportUnknownMember(type, memberName, name);

@@ -1149,10 +1149,24 @@ internal sealed partial class MethodBodyEmitter : LoweredTreeVisitor
                 // needed (runtime semantics 11.5).
                 var isStruct = receiver.Type.IsValueType;
                 Action loadReceiver = () => EmitReceiver(call);
+                int slot;
+                if (receiver is BoundCastExpression { Kind: CastKind.InPlace, Operand: var @object })
+                {
+                    // Both use the object, and not the address of the struct in it.
+                    Visit(@object);
+                    slot = _locals.Count;
+                    _locals.Add((@object.Type, IsReference: false));
+                    _il.StoreLocal(slot);
+                    EmitArgumentsAndDefaults(
+                        call.Function, declaration, ArgumentsByParameter(call), () => LoadAs(ILOpCode.Castclass, declaration.DeclaringType), () => LoadAs(ILOpCode.Unbox, receiver.Type));
+                    EmitCallInstruction(call, FindTarget(call));
+                    return;
+                }
+
                 if (!call.IsSuperCall && !(isStruct && Places.HasFixedAddress(receiver)))
                 {
                     EmitReceiver(call);
-                    var slot = _locals.Count;
+                    slot = _locals.Count;
                     _locals.Add((receiver.Type, IsReference: isStruct));
                     _il.StoreLocal(slot);
                     loadReceiver = () => _il.LoadLocal(slot, isAddress: isStruct);
@@ -1174,6 +1188,13 @@ internal sealed partial class MethodBodyEmitter : LoweredTreeVisitor
                 EmitArgumentsAndDefaults(call.Function, declaration, ArgumentsByParameter(call), loadObject, loadReceiver);
                 EmitCallInstruction(call, FindTarget(call));
                 return;
+
+                void LoadAs(ILOpCode cast, TypeSymbol type)
+                {
+                    _il.LoadLocal(slot);
+                    _il.OpCode(cast);
+                    _il.Token(_context.References.GetType(type));
+                }
             }
 
             EmitCallThroughDefaultStub(call);
@@ -1358,6 +1379,11 @@ internal sealed partial class MethodBodyEmitter : LoweredTreeVisitor
                 Visit(element.Index);
                 _il.OpCode(ILOpCode.Ldelema);
                 _il.Token(_context.References.GetType(element.Type));
+                break;
+            case BoundCastExpression { Kind: CastKind.InPlace } cast:
+                Visit(cast.Operand);
+                _il.OpCode(ILOpCode.Unbox);
+                _il.Token(_context.References.GetType(cast.Type));
                 break;
             case BoundBlockExpression { Value: { } value } block:
                 foreach (var statement in block.Statements)

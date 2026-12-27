@@ -703,16 +703,19 @@ internal sealed partial class Binder
     /// for <paramref name="syntax"/>, which is <c>self</c> or the name of a member.
     /// </summary>
     private static BoundSelfExpression SelfAt(SyntaxNode syntax, DeclaredTypeSymbol type, BindingContext context)
-        => new(syntax, type, isMutable: type is StructSymbol && FindReasonNotToChangeSelf(context) is null);
+        => new(syntax, type, isMutable: type is StructSymbol && FindReasonNotToChangeSelf(context) is null) { CanBeCast = !context.RunsBeforeObject && !context.IsConstruction };
 
     /// <summary>
     /// Gets what the code at <paramref name="context"/> uses <paramref name="property"/> through:
     /// its backing field in the body of the struct that declares it, on any value of the struct, if
     /// it has no custom accessor and none that is not known, and otherwise the property itself, whose
-    /// accessors are called (rule 4.4.2.2).
+    /// accessors are called (rule 4.4.2.2). So are those of a struct in an object, <paramref name="receiver"/>, as before the test.
     /// </summary>
-    private static ValueMemberSymbol StorageOf(PropertySymbol property, BindingContext context)
-        => property is { DeclaringType: StructSymbol type, HasCustomAccessor: false, HasUnknownAccessors: false } && context.EnclosingType == type ? property.BackingField : property;
+    private static ValueMemberSymbol StorageOf(PropertySymbol property, BoundExpression? receiver, BindingContext context)
+        => property is { DeclaringType: StructSymbol type, HasCustomAccessor: false, HasUnknownAccessors: false }
+            && context.EnclosingType == type
+            && receiver is not BoundCastExpression { Kind: CastKind.InPlace }
+                ? property.BackingField : property;
 
     /// <summary>
     /// Reports why <paramref name="name"/>, which means no value or only a top-level function, is
@@ -1060,7 +1063,7 @@ internal sealed partial class Binder
 
         var declared = InheritingTypeOf(type) as DeclaredTypeSymbol ?? throw new UnreachableException($"'{type.Name}' is a type of the program.");
         if (!MayInheritUnknownMember(declared, name, isStatic)
-            && (isStatic || !ReportExplicitMember(declared, name, type.IsSuper, isCall, type.IsOfSafeCall, span, site))
+            && (isStatic || !ReportExplicitMember(declared, name, type.IsSuper, isCall, type.Receiver, span, site))
             && !ReportHiddenMember(declared, name, span, site)
             && !ReportUnusableInheritedMember(declared, name, span, site.Scope)
             && !ReportInaccessibleMemberOfAny(name, span))

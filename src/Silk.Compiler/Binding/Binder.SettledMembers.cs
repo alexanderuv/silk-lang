@@ -130,9 +130,9 @@ internal sealed partial class Binder
     /// <summary>
     /// Reports the use at <paramref name="span"/>, in <paramref name="scope"/>, of <paramref name="member"/> on a type that has it
     /// only through its interface, because <paramref name="settling"/> gives it a body (see <see cref="FindSettlingInterface"/>).
-    /// For <paramref name="isOfSafeCall"/>, see <see cref="InterfaceToCastTo"/>.
+    /// The member is used on <paramref name="receiver"/> (see <see cref="SuggestedCast"/>).
     /// </summary>
-    private void ReportSettledMember(NamedTypeSymbol settling, ValueSymbol member, bool isSuper, bool isOfSafeCall, TextSpan span, Scope scope)
+    private void ReportSettledMember(NamedTypeSymbol settling, ValueSymbol member, bool isSuper, BoundExpression? receiver, TextSpan span, Scope scope)
     {
         if (isSuper)
         {
@@ -149,16 +149,16 @@ internal sealed partial class Binder
             names.Of(settling),
             member is MetadataIndexer indexer ? indexer.NameWith(@interface) : $"{@interface}.{member.Name}",
             @interface,
-            InterfaceToCastTo(member.ContainingType!, isOfSafeCall, scope));
+            SuggestedCast(member.ContainingType!, receiver, scope));
     }
 
     /// <summary>
     /// Reports the subscript at <paramref name="span"/>, in <paramref name="scope"/>, on a value of <paramref name="type"/> as
     /// <see cref="ReportSettledMember"/> does, if the type is an interface of another assembly that has an indexer only through
-    /// an interface that it extends. For <paramref name="isOfSafeCall"/>, see <see cref="InterfaceToCastTo"/>.
+    /// an interface that it extends. The value is <paramref name="receiver"/> (see <see cref="SuggestedCast"/>).
     /// </summary>
     /// <returns>Whether that is so; otherwise nothing is reported.</returns>
-    private bool ReportSettledIndexer(MetadataTypeSymbol type, bool isOfSafeCall, TextSpan span, Scope scope)
+    private bool ReportSettledIndexer(MetadataTypeSymbol type, BoundExpression? receiver, TextSpan span, Scope scope)
     {
         if (!type.IsInterface)
             return false;
@@ -168,7 +168,7 @@ internal sealed partial class Binder
             if (FindBodyBesideAnother(type, indexer) is not { } settling)
                 continue;
 
-            ReportSettledMember(settling, indexer, isSuper: false, isOfSafeCall, span, scope);
+            ReportSettledMember(settling, indexer, isSuper: false, receiver, span, scope);
             return true;
         }
 

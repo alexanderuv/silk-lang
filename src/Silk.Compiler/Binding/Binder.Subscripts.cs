@@ -133,7 +133,7 @@ internal sealed partial class Binder
 
             var (bracket, before) = (syntax.OpenBracket.Span, _diagnostics.Count);
             if (use is not null)
-                return CheckCanAssign(bracket, syntax, property, typed, isRead: use == UseKind.Update, context) && !_diagnostics.HasErrorsAfter(before);
+                return CheckCanAssign(bracket, syntax, property, OnObjectToSet(indexer, typed, isRead: use == UseKind.Update), isRead: use == UseKind.Update, context) && !_diagnostics.HasErrorsAfter(before);
             if (!CheckCanRead(bracket, property, typed, context))
                 return false;
 
@@ -183,9 +183,10 @@ internal sealed partial class Binder
                 return null;
 
             // One that several interfaces declare takes null only if each of them does, as a property does.
-            var target = new IndexerTarget(indexer, chosen.Receiver ?? first.Receiver, [.. arguments]);
+            var used = chosen.Receiver ?? first.Receiver;
+            var target = new IndexerTarget(indexer, OnObject(indexer, used), [.. arguments]);
             return target.Type is NullableTypeSymbol { IsValueType: false, UnderlyingType: var withoutNull }
-                && usable.Find(indexers => indexers.Receiver == target.Receiver).Candidates.InterfaceMembers
+                && usable.Find(indexers => indexers.Receiver == used).Candidates.InterfaceMembers
                     .Any(other => other is MetadataIndexer { Property: { HasSetter: true, AssignedType: not NullableTypeSymbol } } && AreOneMethod(other, indexer))
                     ? target with { Type = withoutNull }
                     : target;
@@ -198,7 +199,7 @@ internal sealed partial class Binder
             ReportInaccessible(list.Name, MetadataIndexer.SilkName, hidden, site);
         else if (type.Definition is { LookupLevels.Missing: { } missing } definition)
             ReportObstacle(list.Name, definition, MetadataIndexer.SilkName, missing);
-        else if (type.Definition is not { } dotNetType || !ReportSettledIndexer(dotNetType, isOfSafeCall: FindCopy(receiver) is not null, list.Name, context.Scope))
+        else if (type.Definition is not { } dotNetType || !ReportSettledIndexer(dotNetType, receiver, list.Name, context.Scope))
             _diagnostics.Report(DiagnosticDescriptors.Binder.CannotIndex, list.Name, receiver.Type.Name);
         return null;
     }

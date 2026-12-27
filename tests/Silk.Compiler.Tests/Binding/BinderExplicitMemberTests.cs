@@ -335,6 +335,7 @@ public sealed class BinderExplicitMemberTests
         const string C = "\n2:36: 'C.A.F' is declared here";
         const string P = "\n3:16: 'C.A.P' is declared here";
         const string F = "'C' implements 'A.F' only for 'A'; use it on '(... as A)'" + C;
+        const string FOfSelf = "'C' implements 'A.F' only for 'A'; use it on '(self as A)'" + C;
         AssertErrors(
             """
             interface A { func F(); let P: Int }
@@ -353,15 +354,15 @@ public sealed class BinderExplicitMemberTests
             C.F()
             }
             """,
-            $"SILK2315 4:12: {F}",
-            $"SILK2315 4:22: {F}",
-            $"SILK2315 4:27: 'C' implements 'A.P' only for 'A'; use it on '(... as A)'{P}",
-            $"SILK2315 4:55: {F}",
-            $"SILK2315 5:28: {F}",
+            $"SILK2315 4:12: {FOfSelf}",
+            $"SILK2315 4:22: {FOfSelf}",
+            $"SILK2315 4:27: 'C' implements 'A.P' only for 'A'; use it on '(self as A)'{P}",
+            $"SILK2315 4:55: {FOfSelf}",
+            $"SILK2315 5:28: {FOfSelf}",
             $"SILK2315 5:39: {F}",
             $"SILK2315 5:50: 'C' implements 'A.P' only for 'A'; use it on '(... as A)'{P}",
-            $"SILK2315 5:58: 'C' implements 'A.P' only for 'A'; use it on '(... as A)'{P}",
-            OfI("6:55"),
+            $"SILK2315 5:58: 'C' implements 'A.P' only for 'A'; use it on '(self as A)'{P}",
+            OfI("6:55", "self"),
             OfI("7:57"),
             OfI("7:71"),
             $"SILK2315 10:5: {F}",
@@ -374,7 +375,7 @@ public sealed class BinderExplicitMemberTests
             $"SILK2315 13:5: 'C' implements 'A.P' only for 'A'; use it on '(... as A)'{P}",
             "SILK2065 14:3: The type 'C' has no member named 'F'");
 
-        static string OfI(string position) => $"SILK2315 {position}: 'I' implements 'A.F' only for 'A'; use it on '(... as A)'\n6:35: 'I.A.F' is declared here";
+        static string OfI(string position, string receiver = "...") => $"SILK2315 {position}: 'I' implements 'A.F' only for 'A'; use it on '({receiver} as A)'\n6:35: 'I.A.F' is declared here";
     }
 
     /// <summary>
@@ -398,7 +399,7 @@ public sealed class BinderExplicitMemberTests
             class C : A { override func A.F() { }; func T() { F() } } }
             func Main() { Outer.C().F() }
             """,
-            "SILK2315 2:51: 'C' implements 'A.F' only for 'A'; use it on '(... as A)'\n2:31: 'C.A.F' is declared here",
+            "SILK2315 2:51: 'C' implements 'A.F' only for 'A'; use it on '(self as A)'\n2:31: 'C.A.F' is declared here",
             "SILK2066 3:25: 'F' is private and cannot be used here");
 
     // ---- What it settles ----
@@ -527,7 +528,7 @@ public sealed class BinderExplicitMemberTests
             struct S(var N: Int) : Steps { override mutating func Steps.Step() { N += 1 } }
             func Main() { var s = S(1); s.Twice(); (s as Steps).Twice() }
             """,
-            "SILK2285 3:31: Calling the default 'Steps.Twice' would change a copy of 'S', because its 'Steps.Step' is 'mutating'; call it on '(... as Steps)'\n2:61: 'S.Steps.Step' is declared here");
+            "SILK2285 3:31: Calling the default 'Steps.Twice' would change a copy of 'S', because its 'Steps.Step' is 'mutating'; call it on '(s as Steps)'\n2:61: 'S.Steps.Step' is declared here");
 
     /// <summary>
     /// So does an explicit default, which may call other members, and so do both where a default value of the interface uses
@@ -1378,8 +1379,8 @@ public sealed class BinderExplicitMemberTests
             class Lists : X.I { override let Y.I.W: Int = 1; override let V: Int = 1; override func W() { } }
             func Main() { S().W(); S().W }
             """,
-            "SILK2315 8:16: 'S' implements 'X.I.W' only for 'X.I'; use it on '(... as X.I)'\n6:23: 'S.X.I.W' is declared here",
-            "SILK2315 8:21: 'S' implements 'Y.I.W' only for 'Y.I'; use it on '(... as Y.I)'\n7:22: 'S.Y.I.W' is declared here",
+            "SILK2315 8:16: 'S' implements 'X.I.W' only for 'X.I'; use it on '(self as X.I)'\n6:23: 'S.X.I.W' is declared here",
+            "SILK2315 8:21: 'S' implements 'Y.I.W' only for 'Y.I'; use it on '(self as Y.I)'\n7:22: 'S.Y.I.W' is declared here",
             "SILK2311 10:34: 'Lists' does not list 'Y.I', so it cannot implement 'Y.I.W'",
             "SILK2315 11:19: 'S' implements 'X.I.W' only for 'X.I'; use it on '(... as X.I)'\n6:23: 'S.X.I.W' is declared here",
             "SILK2315 11:28: 'S' implements 'Y.I.W' only for 'Y.I'; use it on '(... as Y.I)'\n7:22: 'S.Y.I.W' is declared here");

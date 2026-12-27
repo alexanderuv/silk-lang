@@ -127,7 +127,8 @@ internal sealed partial class Binder
         /// <inheritdoc/>
         protected internal override object? VisitCallExpression(BoundCallExpression node)
         {
-            if (node.Receiver?.Type is StructSymbol type)
+            // Those of a call on an object are computed on it.
+            if (node.Receiver is { Type: StructSymbol type } and not BoundCastExpression { Kind: CastKind.InPlace })
                 Check(node, type);
             return base.VisitCallExpression(node);
         }

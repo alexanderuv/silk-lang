@@ -49,6 +49,7 @@ internal static class Places
             element.Syntax,
             StoreObject(syntax, element.Array, declarations),
             StoreArgument(syntax, element.Index, TypeSymbol.Int, declarations)),
+        BoundCastExpression { Kind: CastKind.InPlace } cast => new BoundCastExpression(cast.Syntax, StoreObject(syntax, cast.Operand, declarations), cast.Type, cast.Kind),
         _ => place,
     };
 
@@ -204,6 +205,7 @@ internal static class Places
         (BoundLiteralExpression a, BoundLiteralExpression b) => a.Value.Equals(b.Value),
         (BoundFieldExpression a, BoundFieldExpression b) => a.Field == b.Field && AreSame(a.Receiver, b.Receiver),
         (BoundElementExpression a, BoundElementExpression b) => AreSame(a.Array, b.Array) && AreSame(a.Index, b.Index),
+        (BoundCastExpression { Kind: CastKind.InPlace } a, BoundCastExpression { Kind: CastKind.InPlace } b) => AreSame(a.Operand, b.Operand),
         _ => false,
     };
 
@@ -277,6 +279,7 @@ internal static class Places
         BoundSelfExpression { Type: DeclaredTypeSymbol type } self => new BoundSelfExpression(self.Syntax, type, self.IsMutablePlace) { SuperType = self.SuperType },
         BoundFieldExpression field => new BoundFieldExpression(field.Syntax, field.Field, field.Receiver is { } receiver ? Copy(receiver) : null),
         BoundElementExpression element => new BoundElementExpression(element.Syntax, Copy(element.Array), Copy(element.Index)),
+        BoundCastExpression { Kind: CastKind.InPlace } cast => new BoundCastExpression(cast.Syntax, Copy(cast.Operand), cast.Type, cast.Kind),
         BoundLiteralExpression literal => new BoundLiteralExpression(literal.Syntax, literal.Value),
         BoundTypedConstantExpression constant => new BoundTypedConstantExpression(constant.Syntax, constant.Value, constant.Type),
         _ => throw new UnreachableException($"'{place.GetType().Name}' is not a place."),

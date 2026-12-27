@@ -11,7 +11,8 @@ namespace Silk.Compiler.Binding;
 /// the lowerer makes after a <see cref="BoundTypeTestExpression"/>, of an object that is known to be of
 /// the type. The lowerer also makes one of a variable of a nullable value type <c>T?</c> that holds a
 /// <c>T</c>, to get that. The binder makes one of a value that tests have proved to be of the type
-/// (rule 7.12). An implicit conversion is a <see cref="BoundConversionExpression"/>.
+/// (rule 7.12), and one of the object that such a value is in, for a member that runs on it (rule 7.12.2).
+/// An implicit conversion is a <see cref="BoundConversionExpression"/>.
 /// </summary>
 internal sealed class BoundCastExpression : BoundExpression, ILoweredNode
 {
@@ -62,6 +63,12 @@ internal sealed class BoundCastExpression : BoundExpression, ILoweredNode
     /// Gets what the cast does with null and with an object that is not one of <see cref="Type"/>.
     /// </summary>
     public CastKind Kind { get; }
+
+    /// <inheritdoc/>
+    public override bool IsPlace => Kind == CastKind.InPlace;
+
+    /// <inheritdoc/>
+    public override bool IsMutablePlace => IsPlace;
 
     /// <summary>
     /// Gets whether the object must be tested before the value is taken out of its box, because .NET takes a boxed enum

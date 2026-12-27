@@ -189,7 +189,7 @@ public sealed class StructInterfaceTests
     /// </summary>
     [Theory]
     [InlineData("var t = Ticket(0); t.Show(by: 2)", "SILK2290 21:22: The default value of 'n' may change a copy of 'Ticket', because 'Ticket.Next' is 'mutating'; pass an argument for it")]
-    [InlineData("var t = Tape(5); t.Restart()", "SILK2285 21:20: Calling the default 'Numbered.Restart' would change a copy of 'Tape', because its 'Rewind' is 'mutating'; call it on '(... as Numbered)'")]
+    [InlineData("var t = Tape(5); t.Restart()", "SILK2285 21:20: Calling the default 'Numbered.Restart' would change a copy of 'Tape', because its 'Rewind' is 'mutating'; call it on '(t as Numbered)'")]
     public void ChangeOfACopy_IsAnError(string statements, string error)
         => AssertDiagnostics($"{Numbered}func Main() {{\n{statements} }}", error);
 

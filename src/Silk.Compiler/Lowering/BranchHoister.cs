@@ -137,6 +137,9 @@ internal sealed class BranchHoister : BoundTreeRewriter
                 return StoreAddress(syntax, value, statements);
             case var _ when Places.HasFixedAddress(place):
                 return place;
+            // The object is stored and not the address in it.
+            case BoundCastExpression { Kind: CastKind.InPlace, Operand: var @object } cast:
+                return new BoundCastExpression(cast.Syntax, StoreValue(syntax, @object, @object.Type, statements), cast.Type, cast.Kind);
             default:
                 var variable = new VariableSymbol("<address>", place.Type, isMutable: true, isReference: true);
                 statements.Add(new BoundVariableDeclaration(syntax, variable, place));

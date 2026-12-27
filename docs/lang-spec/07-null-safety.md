@@ -265,7 +265,26 @@ class Example {
 > - A method that does not take the arguments gives way to one of the next type that does. An overload that takes the value as one of its types is chosen in the same order ([rule 4.17.2](04-declarations.md#overload-resolution)).
 > - `==` and `===` also take what they would take for another of the types, but not for one that the inferred type derives from: a value declared as an `Animal` that is known to be a `Dog` cannot be compared with a `Cat`.
 > - A test proves nothing more for a struct in a variable of its own type, which would have to be boxed.
-> - A test never changes which object a value is. With `c: Counted` and a struct `Counter`, after `c is Counter` a conversion of `c` to `Counted`, another interface or `Any` gives the object that `c` holds, also in a branch of a conditional or an operand of `??`, and that object gives the text form of `c`. Used as the struct, `c` is a copy: when a member of `Counter` is used, in `let k = c`, and in `c as Counter`.
+> - A test never changes which object a value is. With `c: Counted` and a struct `Counter`, after `c is Counter` a conversion of `c` to `Counted`, another interface or `Any` gives the object that `c` holds, also in a branch of a conditional or an operand of `??`, and that object gives the text form of `c`. `===` and `!==` compare that object, wherever they can without the test.
+> - What a value of a reference type can do before a test for a struct, it can do after it, with the same effect. A member of `Counter` that implements or overrides one of `Counted`, or of another reference type proved for `c`, runs on the object that `c` holds, as a call through that type does. That includes `mutating` members, getters, setters and indexers, and `ToString`, `Equals` and `GetHashCode`. So does every default member that `Counter` takes from an interface ([rule 4.4.1.2](04-declarations.md#structs-and-interfaces)).
+> - Anything else uses `c` as the struct, which is a copy: a member that only `Counter` has, also one of a name that `Counted` has too but that does not implement it, `let k = c` and `c as Counter`. A `mutating` member that only `Counter` has is an error on `c`, because the change would be lost.
+> - A test does change what the static type of the value decides: which member of a name, overload and parameter names are chosen, and `==` between numbers. With `1` in `a: Any` and `1L` in `b: Any`, `a == b` is `false`, and `true` once `a is Int` and `b is Long` are tested ([rule 5.5.4](05-expressions.md#equality-operators-precedence-5)).
+
+```silk
+struct Counter(var N: Int) : Counted {
+    override mutating func Inc(): Int { N += 1; return N }
+    mutating func Clear() { N = 0 }
+}
+
+func Use(c: Counted) {
+    if c is Counter {
+        c.Inc()               // changes the object, as without the test
+        c.Clear()             // ERROR: only Counter has Clear, so it would change a copy
+        var copy = c          // copies the struct out of the object
+        copy.Clear()
+    }
+}
+```
 
 > **Rule 7.13:** Smart casts do NOT apply to `var` variables and properties, even when they are never reassigned.
 

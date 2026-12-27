@@ -377,3 +377,76 @@ public class NotIndexed
     /// <summary>A property without parameters that has the usual name of an indexer.</summary>
     public int Item { get; set; } = 4;
 }
+
+/// <summary>An interface whose members change what they belong to.</summary>
+public interface ILedger
+{
+    /// <summary>Gets or sets a cell.</summary>
+    string this[int index] { get; set; }
+
+    /// <summary>The area.</summary>
+    Area Area { get; set; }
+
+    /// <summary>Gets the number of uses.</summary>
+    int Uses { get; }
+
+    /// <summary>Uses it.</summary>
+    int Use();
+
+    /// <summary>Uses it twice.</summary>
+    int UseTwice() => Use() + Use();
+
+    /// <summary>Sets the number of uses.</summary>
+    int Start { set; }
+
+    /// <summary>Describes it.</summary>
+    object Describe() => "of the interface";
+}
+
+/// <summary>A struct that implements it, with public members like those that only the interface has.</summary>
+public struct Ledger : ILedger
+{
+    private string _cell;
+
+    /// <inheritdoc/>
+    public string this[int index] { readonly get => $"{_cell}{index}"; set => _cell = value; }
+
+    /// <inheritdoc/>
+    public Area Area { get; set; }
+
+    /// <inheritdoc/>
+    public int Uses { get; set; }
+
+    /// <inheritdoc/>
+    public int Use() => ++Uses;
+
+    /// <summary>Is not the one of the interface.</summary>
+    public int UseTwice() => Uses += 100;
+
+    int ILedger.UseTwice() => Uses += 2;
+
+    /// <summary>Counts as a use when it is read, which the interface cannot do.</summary>
+    public int Start { get => ++Uses; set => Uses = value; }
+
+    /// <summary>Is not the one of the interface, because it returns another type.</summary>
+    public string Describe() => $"use {++Uses}";
+
+    /// <summary>Hides the one of <see cref="object"/>.</summary>
+    public new string ToString() => $"text {++Uses}";
+}
+
+/// <summary>An interface with a method like one of <see cref="object"/>.</summary>
+public interface ICaption
+{
+    /// <summary>Gets the text.</summary>
+    string ToString();
+}
+
+/// <summary>A struct whose method is the one of the interface, and hides the one of <see cref="object"/>.</summary>
+public struct Caption : ICaption
+{
+    private int _count;
+
+    /// <inheritdoc/>
+    public new string ToString() => $"label {++_count}";
+}

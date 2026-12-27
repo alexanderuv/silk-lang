@@ -100,7 +100,7 @@ public sealed class ExplicitDotNetMemberTests
                     options,
                     "class D : M(), J { func Use() { super.F(); F() } }; func Main() { }",
                     "SILK2315 1:39: 'C' implements 'J.F' only for 'J'; use it on '(... as J)'",
-                    "SILK2315 1:44: 'C' implements 'J.F' only for 'J'; use it on '(... as J)'");
+                    "SILK2315 1:44: 'C' implements 'J.F' only for 'J'; use it on '(self as J)'");
                 return Task.CompletedTask;
             });
 
@@ -303,7 +303,7 @@ public sealed class ExplicitDotNetMemberTests
             TestReferences.WithLibrary,
             Library,
             $"import System; {Program}",
-            $"SILK2315 1:51: {Property}",
+            $"SILK2315 1:51: {Property.Replace("...", "self", StringComparison.Ordinal)}",
             $"SILK2315 1:66: {Method}",
             $"SILK2315 2:18: {Property}",
             $"SILK2315 2:30: {Method}",

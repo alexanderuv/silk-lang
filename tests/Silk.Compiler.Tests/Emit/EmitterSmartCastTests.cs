@@ -43,4 +43,15 @@ public sealed class EmitterSmartCastTests
         => Assert.Equal(
             ["ldarg.0", "stloc.0", "ldloca.s 0", "call Nullable<Int32>::get_HasValue", "brfalse label", "ldarga.s 0", "call Nullable<Int32>::GetValueOrDefault", "box Int32", "br label", "ldnull", "ret"],
             Body("func F(a: Int?): Any? = a != null ? a : null"));
+
+    /// <summary>
+    /// A member that the value had before the test runs on the struct in the object, or on the object, and one that only the struct has on a copy.
+    /// </summary>
+    [Theory]
+    [InlineData("Get()", "unbox Counter", "call Get")]
+    [InlineData("Both()", "callvirt Both")]
+    [InlineData("Own()", "unbox.any Counter", "stloc.0", "ldloca.s 0", "call Own")]
+    public void MemberOfATestedStruct_RunsWithoutAnotherBox(string member, params string[] call)
+        => Assert.Equal(["ldarg.0", "isinst Counter", "brfalse label", "ldarg.0", .. call, "br label", "ldc.i4.0", "ret"], ILReader.Instructions(
+            $"interface Counted {{ func Get(): Int; func Both(): Int = Get() }}; struct Counter(var N: Int) : Counted {{ override func Get(): Int = N; func Own(): Int = N }}\nfunc Main() {{ }}\nfunc F(c: Counted): Int = c is Counter ? c.{member} : 0", "F"));
 }
