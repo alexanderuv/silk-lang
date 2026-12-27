@@ -1,3 +1,5 @@
+using Silk.Compiler.References;
+
 namespace Silk.Compiler.Symbols;
 
 /// <summary>
@@ -18,6 +20,12 @@ internal sealed class ParameterSymbol(
     /// Gets the type of this parameter.
     /// </summary>
     public TypeSymbol Type { get; } = type;
+
+    /// <summary>
+    /// Gets what a .NET method says about null for this parameter, which its <see cref="Type"/> does not show yet. For a
+    /// <c>ref</c> or <c>out</c> one, that is whether the variable may be null after a call.
+    /// </summary>
+    public ValueNullability Nullability { get; init; }
 
     /// <summary>
     /// Gets the zero-based position of this parameter in the parameter list.

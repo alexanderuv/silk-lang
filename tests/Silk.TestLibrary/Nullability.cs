@@ -192,6 +192,37 @@ public class Person
     public new Type? GetType() => typeof(Person);
 }
 
+/// <summary>Methods that return constructed types and arrays, for which the metadata has one annotation for each type in them.</summary>
+public static class Annotated
+{
+    /// <summary>An optional dictionary.</summary>
+    public static Dictionary<string, int?>? Counts() => null;
+
+    /// <summary>A value type with annotations of its own.</summary>
+    public static KeyValuePair<string, string?> Pair() => default;
+
+    /// <summary>An optional value type.</summary>
+    public static KeyValuePair<string?, string>? MaybePair() => default;
+
+    /// <summary>Types inside of types.</summary>
+    public static Dictionary<string, List<(int, string?)>?> Nested() => [];
+
+    /// <summary>An array in a constructed type in an array.</summary>
+    public static List<string?[]>[]? Lists() => null;
+
+    /// <summary>An array of two dimensions.</summary>
+    public static string?[,]? Grid() => null;
+
+    /// <summary>Only types that may be null.</summary>
+    public static List<string?>? AllMayBeNull() => null;
+
+    /// <summary>Only types that are not null.</summary>
+    public static List<string[]> NoneMayBeNull() => [];
+
+    /// <summary>A type parameter.</summary>
+    public static T? Any<T>(T? value) => value;
+}
+
 #nullable disable
 /// <summary>Members that say nothing about null.</summary>
 public class Legacy

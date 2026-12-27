@@ -44,7 +44,7 @@ internal static class UndeclarableMember
 
         return method.MayReturnNull
             || HasNullableElements(method.ReturnType)
-            || method.Parameters.Any(parameter => HasNullableElements(parameter.Type) || parameter.Type is not NullableTypeSymbol && method.AcceptsNull(parameter))
+            || method.Parameters.Any(parameter => HasNullableElements(parameter.Type) || parameter.Type is not NullableTypeSymbol && parameter.Nullability == ValueNullability.Nullable)
                 ? SignatureHas("a nullable type")
                 : null;
 
