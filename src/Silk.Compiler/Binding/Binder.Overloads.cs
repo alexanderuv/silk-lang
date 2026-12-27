@@ -477,7 +477,7 @@ internal sealed partial class Binder
             innermostApplicable = InnermostApplicable(AcceptsAll);
         if (innermostApplicable is { } applicable)
         {
-            var chosen = ChooseMostSpecific(applicable, boundArguments, hasNoTypeOfItsOwn, candidates.IsSuper);
+            var chosen = ChooseMostSpecific(applicable, boundArguments, hasNoTypeOfItsOwn, candidates);
 
             // No valid argument with these markers fits any of the candidates, so none makes the call ambiguous between them.
             if (ignoresMarkers && chosen.Function is null)
@@ -610,11 +610,11 @@ internal sealed partial class Binder
     /// <see cref="ResolveOverload"/>).
     /// </summary>
     private OverloadResolution ChooseMostSpecific(
-        List<Fit> applicable, IReadOnlyList<BoundExpression> boundArguments, Func<int, bool> hasNoTypeOfItsOwn, bool isSuper)
+        List<Fit> applicable, IReadOnlyList<BoundExpression> boundArguments, Func<int, bool> hasNoTypeOfItsOwn, Candidates candidates)
     {
         // The candidates no other is more specific than: the one the call refers to, or
         // those it is ambiguous between.
-        var best = applicable.Where(fit => !applicable.Any(other => IsMoreSpecific(other, fit, boundArguments, hasNoTypeOfItsOwn))).ToList();
+        var best = applicable.Where(fit => !applicable.Any(other => IsMoreSpecific(other, fit, boundArguments, hasNoTypeOfItsOwn, candidates))).ToList();
         if (best.Count == 1)
             return OverloadResolution.Of(best[0]);
 
@@ -637,7 +637,7 @@ internal sealed partial class Binder
         // some whose types do fit, unless those of one put the arguments in other places than those of another (rule 4.17.6).
         if (!best[0].FillsFromADefault
             && best.TrueForAll(fit => fit.HasSamePlacesAs(best[0]))
-            && FindOneForAll([.. best.Select(static fit => fit.Function)], isSuper) is { } one)
+            && FindOneForAll([.. best.Select(static fit => fit.Function)], candidates.IsSuper) is { } one)
         {
             return OverloadResolution.Of(best.Find(fit => fit.Function == one));
         }
@@ -861,7 +861,8 @@ internal sealed partial class Binder
     /// <param name="second">The candidate it is compared with.</param>
     /// <param name="arguments">The arguments bound with their own types.</param>
     /// <param name="hasNoTypeOfItsOwn">Gets whether an argument, by index, has no type of its own though it has no error either.</param>
-    private bool IsMoreSpecific(Fit first, Fit second, IReadOnlyList<BoundExpression> arguments, Func<int, bool> hasNoTypeOfItsOwn)
+    /// <param name="candidates">The candidates of the call.</param>
+    private bool IsMoreSpecific(Fit first, Fit second, IReadOnlyList<BoundExpression> arguments, Func<int, bool> hasNoTypeOfItsOwn, Candidates candidates)
     {
         var better = false;
         for (var i = 0; i < arguments.Count; i++)
@@ -887,12 +888,12 @@ internal sealed partial class Binder
 
         // A reference type of .NET does not say yet whether it takes null, which makes no difference to C# here: 'int?' is
         // more specific than 'object' and 'object?' (rule 4.17.2).
-        static TypeSymbol WithNull(Fit fit, TypeSymbol type, TypeSymbol other)
-            => type is { IsValueType: false } and not NullableTypeSymbol && other is NullableTypeSymbol { IsValueType: true } && IsOfDotNet(fit.Function)
+        TypeSymbol WithNull(Fit fit, TypeSymbol type, TypeSymbol other)
+            => type is { IsValueType: false } and not NullableTypeSymbol && other is NullableTypeSymbol { IsValueType: true } && (IsOfDotNet(fit.Function) || InterfaceMethodsFor(fit.Function, candidates).Exists(IsOfDotNet))
                 ? new NullableTypeSymbol(type)
                 : type;
 
-        // An override has the parameter types of what it overrides.
+        // An override has the parameter types of what it overrides, and so have the declarations that several interfaces have.
         static bool IsOfDotNet(FunctionSymbol function)
             => function is MetadataFunction || function.Overridden is { } overridden && IsOfDotNet(overridden) || function.Implemented.Any(IsOfDotNet);
     }

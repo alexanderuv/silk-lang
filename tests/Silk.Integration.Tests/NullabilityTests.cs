@@ -357,18 +357,27 @@ public sealed class NullabilityTests
         }
         interface Extending : IAssessor { override func Mark(value: Any): String { return "Extending $value" } }
         class Extended : Extending
+        interface Declaring { func Mark(value: Any): String }
+        interface Several : Declaring, IAssessor
+        class OfSeveral : Several {
+            override func Mark(value: Any): String = "Several $value"
+            func OnSuper(): String = super.Mark(2)
+        }
         func Show(assessor: Extending) { Print("${assessor.Mark(1)}, ${assessor.Mark("a")}") }
 
         func Main() {
             Print("${One().Mark(1)}, ${One().Unqualified()}, ${One().Mark("a")}")
             Print("${Both().Mark(1)}, ${Both().Mark("a")}")
             Show(Extended())
+            let several: Several = OfSeveral()
+            Print("${several.Mark(1)}, ${several.Mark("a")}, ${OfSeveral().OnSuper()}")
         }
         """,
         """
         int? 1, int? 1, One a
         Both, Int?, Both a
         default int? 1, Extending a
+        default int? 1, Several a, default int? 2
 
         """, WithLibrary);
 
