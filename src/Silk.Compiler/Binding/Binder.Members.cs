@@ -249,7 +249,7 @@ internal sealed partial class Binder
     /// </summary>
     private BoundExpression BindCallOfMember(CallExpression syntax, MemberAccessExpression callee, BindingContext context)
     {
-        var target = callee.IsSafeNavigation ? ResolveSafeTarget(callee.Target, callee.OperatorToken, context) : ResolveTarget(callee, context);
+        var target = callee.IsSafeNavigation ? ResolveSafeTarget(callee.Target, callee.OperatorToken, context, callee.Name) : ResolveTarget(callee, context);
         if (target is ValueOrTypeMeaning both)
         {
             // Of an interface, a method comes before the constructor of a nested type.
@@ -294,8 +294,9 @@ internal sealed partial class Binder
             case null when callee.Target is IdentifierExpression identifier
                 && (LookUpValue(identifier, context) is VariableSymbol { Type: ErrorTypeSymbol } || LookUpType(identifier.Name, context.Scope) is { IsErroneous: true }):
                 return BindCallOfFailed(syntax, context);
-            case ValueMeaning { Value: var receiver } meaning when CheckCanUseMember(receiver, callee.Name, callee.MemberName.Span):
-                return BindMethodCall(syntax, callee, TypeOfMembers(meaning), receiver, context);
+            case ValueMeaning { Value: var receiver } value when CheckCanUseMember(receiver, callee.Name, callee.MemberName.Span):
+                value = value with { Value = WithMember(receiver, callee.Name, context.Scope) };
+                return BindMethodCall(syntax, callee, TypeOfMembers(value), value.Value, context);
         }
 
         return new BoundErrorExpression(syntax);

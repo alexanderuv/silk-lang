@@ -630,6 +630,8 @@ It finds what implements an interface member in the same way, so the getter of `
 
 For nullable types, `x is T?` tests for null before `isinst`. `x as T?` is the same `castclass` or `unbox.any`, of `Nullable<T>` for a value type, without the test for null. `x as? T` is `isinst`, followed by `unbox.any` of `Nullable<T>` for a value type: `isinst` tells an enum from its underlying type, so nothing else comes first. When the type of `x` is nullable, `x as T` is `x as T?` and then a check that throws `NullReferenceException` with the message of spec rule 7.9.
 
+A smart cast (spec section 7.3) is made at each read of the variable, which keeps its declared type. The type is known, so nothing is tested again: the read is followed by `castclass` for a more derived reference type and by `unbox.any` for a value type in an object, and by nothing where only null is ruled out. From a `Nullable<T>`, the value is read with `GetValueOrDefault`, without a box.
+
 ### 10.14 `try` Inside an Expression
 
 The evaluation stack must be empty when a `try` block starts (10.1). When a `try` is part of a larger expression, the lowerer moves it out, as section 10.11 does for reordered arguments:
