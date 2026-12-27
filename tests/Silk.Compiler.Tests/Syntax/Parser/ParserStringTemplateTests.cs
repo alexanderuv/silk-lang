@@ -30,6 +30,24 @@ public sealed class ParserStringTemplateTests
         Assert.Equal(new TextSpan(0, 25), expr.Span);
     }
 
+    [Theory]
+    [InlineData("\"$self.Name\"", 1, ".Name")]
+    [InlineData("\"$self@Tag\"", 1, "@Tag")]
+    [InlineData("\"\"\"$self{0}\"\"\"", 3, "{0}")]
+    public void DollarSelf_IsSelfWithoutWhatFollows(string source, int start, string text)
+    {
+        var template = Assert.IsType<InterpolatedStringExpression>(ParseExpression(source));
+
+        Assert.Collection(template.Parts,
+            p =>
+            {
+                var self = Assert.IsType<SelfExpression>(Assert.IsType<InterpolatedStringInterpolation>(p).Expression);
+                Assert.Null(self.Label);
+                Assert.Equal(new TextSpan(start, 5), self.Span);
+            },
+            p => Assert.Equal(text, Assert.IsType<InterpolatedStringText>(p).Text));
+    }
+
     [Fact]
     public void RawStringWithoutTemplate_ParsesToRawStringLiteral()
     {

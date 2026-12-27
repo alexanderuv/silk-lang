@@ -220,10 +220,12 @@ internal sealed partial class Parser
                     break;
 
                 case TokenKind.InterpolatedIdentifier:
-                    // Simple $identifier interpolation
+                    // Simple $identifier interpolation, or $self. A variable `self` needs backticks, so it is never here.
                     var identToken = Advance();
-                    var identExpr = new IdentifierExpression(identToken, typeArguments: null);
-                    parts.Add(new InterpolatedStringInterpolation(null, identExpr, null));
+                    Expression named = identToken.Value is "self"
+                        ? new SelfExpression(identToken, atToken: null, label: null)
+                        : new IdentifierExpression(identToken, typeArguments: null);
+                    parts.Add(new InterpolatedStringInterpolation(null, named, null));
                     break;
 
                 case TokenKind.InterpolationStart:

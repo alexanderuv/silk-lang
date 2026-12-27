@@ -187,6 +187,66 @@ public sealed class StringTests
     }
 
     [Fact]
+    public async Task DollarSelf_InsertsTheObject()
+    {
+        await AssertRunsAsync(""""
+            interface Labelled { func Label(): String = "label $self" }
+            class Tag(let Name: String) : Labelled {
+                var Own: String
+                init { Own = "none"; Own = "own $self" }
+                override func ToString(): String = "#$Name"
+                func Show() {
+                    let selfish = "me"
+                    Print("$self")
+                    Print("$self.Name, $self@Tag, $self's, $selfish")
+                    Print("""raw $self\$self""")
+                    Print("${"inner $self"} \$self $class $null $super")
+                }
+            }
+            struct Point(var X: Int) : Labelled {
+                var Size: Int get() = "$self".Length
+                func Text(): String = "at $self"
+                mutating func Move(): String {
+                    X += 1
+                    return "now $self"
+                }
+            }
+            class Chain(var Depth: Int) {
+                override func ToString(): String {
+                    if Depth == 0 { return "end" }
+                    Depth -= 1
+                    return "<$self>"
+                }
+            }
+            func Main() {
+                let tag = Tag("a")
+                tag.Show()
+                Print(tag.Own)
+                Print(tag.Label())
+                var point = Point(1)
+                Print(point.Text())
+                Print(point.Move())
+                Print(point.Size)
+                Print(point.Label())
+                Print(Chain(2))
+            }
+            """", """
+            #a
+            #a.Name, #a@Tag, #a's, me
+            raw #a\#a
+            inner #a $self $class $null $super
+            own #a
+            label #a
+            at Point(X=1)
+            now Point(X=2)
+            10
+            label Point(X=2)
+            <<end>>
+
+            """);
+    }
+
+    [Fact]
     public async Task RawStringTemplate_InterpolatesWithoutProcessingEscapes()
     {
         await AssertRunsAsync(""""
