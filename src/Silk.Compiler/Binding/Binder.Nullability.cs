@@ -15,12 +15,12 @@ namespace Silk.Compiler.Binding;
 internal sealed partial class Binder
 {
     /// <summary>
-    /// Binds <c>T?</c>.
+    /// Binds <c>T?</c>, which is <c>T</c> if that is nullable already (rule 3.7.2).
     /// </summary>
     private TypeSymbol BindNullableType(NullableTypeSyntax syntax, Scope scope)
     {
         var type = BindElementType(syntax, scope);
-        return type == TypeSymbol.Error ? type : new NullableTypeSymbol(type);
+        return type == TypeSymbol.Error || type is NullableTypeSymbol ? type : new NullableTypeSymbol(type);
     }
 
     /// <summary>
@@ -28,7 +28,7 @@ internal sealed partial class Binder
     /// </summary>
     private TypeSymbol BindElementType(NullableTypeSyntax syntax, Scope scope)
     {
-        var element = syntax.ElementType;
+        var element = WithoutParentheses(syntax.ElementType);
         if (NamesOf(element) is not { } names)
             return BindType(element, scope);
 
@@ -38,6 +38,16 @@ internal sealed partial class Binder
 
         _diagnostics.Report(DiagnosticDescriptors.Binder.TypeCannotBeNullable, syntax.Span, named.Name);
         return TypeSymbol.Error;
+    }
+
+    /// <summary>
+    /// Gets the type in the parentheses around <paramref name="syntax"/>, which mean nothing themselves.
+    /// </summary>
+    private static TypeSyntax WithoutParentheses(TypeSyntax syntax)
+    {
+        while (syntax is ParenthesizedTypeSyntax parenthesized)
+            syntax = parenthesized.InnerType;
+        return syntax;
     }
 
     /// <summary>
@@ -129,19 +139,6 @@ internal sealed partial class Binder
     }
 
     /// <summary>
-    /// Checks that <paramref name="value"/> has a text form (section 3.8), which <c>Print</c>, templates and <c>+</c> use. That
-    /// of a value that may be null is not yet supported.
-    /// </summary>
-    private bool CheckHasText(BoundExpression value)
-    {
-        if (value.Type is not NullableTypeSymbol)
-            return CheckHasValue(value);
-
-        ReportUnsupported(value.Syntax!.Span, "The text of a value that may be null");
-        return false;
-    }
-
-    /// <summary>
     /// Reports <paramref name="value"/> as not yet supported if it may be null and something of type
     /// <paramref name="target"/> that .NET declares may take it: what the .NET annotations say about null is not read yet.
     /// </summary>
@@ -197,7 +194,7 @@ internal sealed partial class Binder
         if (IsEquality(kind))
             return CheckComparedWithNull(kind, operatorSpan, left, right);
 
-        return kind == BinaryOperatorKind.Add && left.Type == TypeSymbol.String ? CheckHasText(right) : CheckHasOwnType(left) && CheckHasOwnType(right);
+        return kind == BinaryOperatorKind.Add && left.Type == TypeSymbol.String ? CheckHasValue(right) : CheckHasOwnType(left) && CheckHasOwnType(right);
     }
 
     /// <summary>
