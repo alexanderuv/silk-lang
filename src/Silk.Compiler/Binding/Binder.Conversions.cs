@@ -25,6 +25,17 @@ internal sealed partial class Binder
     /// </param>
     private BoundExpression BindConversion(BoundExpression expression, TypeSymbol targetType, Action? reportTypeMismatch = null)
     {
+        var count = _diagnostics.Count;
+        var converted = BindConversionCore(expression, targetType, reportTypeMismatch);
+        NoteUnusedTest(count, expression, value => CanConvert(value, targetType));
+        return converted;
+    }
+
+    /// <summary>
+    /// Does what <see cref="BindConversion(BoundExpression, TypeSymbol, Action?)"/> does, without the note of an <see cref="UnusedTest"/>.
+    /// </summary>
+    private BoundExpression BindConversionCore(BoundExpression expression, TypeSymbol targetType, Action? reportTypeMismatch)
+    {
         var type = expression.Type;
         if (type == TypeSymbol.Error || targetType == TypeSymbol.Error || type == targetType)
             return expression;

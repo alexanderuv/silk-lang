@@ -12,12 +12,15 @@ internal sealed class SmartCasts
     /// <summary>
     /// Where nothing has been tested.
     /// </summary>
-    public static readonly SmartCasts None = new(ImmutableDictionary<StableValue, ImmutableArray<ProvedType>>.Empty, []);
+    public static readonly SmartCasts None = new(ImmutableDictionary<StableValue, ImmutableArray<ProvedType>>.Empty, [], ImmutableDictionary<ChangeableValue, UnusedTests>.Empty);
 
     private readonly ImmutableDictionary<StableValue, ImmutableArray<ProvedType>> _types;
 
-    private SmartCasts(ImmutableDictionary<StableValue, ImmutableArray<ProvedType>> types, ImmutableHashSet<string> unknownNames)
-        => (_types, UnknownNames) = (types, unknownNames);
+    private SmartCasts(
+        ImmutableDictionary<StableValue, ImmutableArray<ProvedType>> types,
+        ImmutableHashSet<string> unknownNames,
+        ImmutableDictionary<ChangeableValue, UnusedTests> unusedTests)
+        => (_types, UnknownNames, UnusedTests) = (types, unknownNames, unusedTests);
 
     /// <summary>
     /// Gets the values about which something is proved.
@@ -30,6 +33,11 @@ internal sealed class SmartCasts
     public ImmutableHashSet<string> UnknownNames { get; }
 
     /// <summary>
+    /// Gets the tests of values to which smart casts do not apply. They prove nothing, but an error can say so.
+    /// </summary>
+    public ImmutableDictionary<ChangeableValue, UnusedTests> UnusedTests { get; }
+
+    /// <summary>
     /// Gets the type that <paramref name="value"/> is declared with and then those proved for it. It has all of them
     /// (rule 7.12.2). There are none if nothing is proved.
     /// </summary>
@@ -40,7 +48,7 @@ internal sealed class SmartCasts
     /// is proved for it if there are no others.
     /// </summary>
     public SmartCasts With(StableValue value, ImmutableArray<ProvedType> types)
-        => new(types.Length > 1 ? _types.SetItem(value, types) : _types.Remove(value), UnknownNames);
+        => new(types.Length > 1 ? _types.SetItem(value, types) : _types.Remove(value), UnknownNames, UnusedTests);
 
     /// <summary>
     /// Returns these smart casts without what is proved for <paramref name="value"/>.
@@ -51,7 +59,19 @@ internal sealed class SmartCasts
     /// Returns these smart casts with <paramref name="names"/> among the <see cref="UnknownNames"/>.
     /// </summary>
     public SmartCasts WithUnknown(IEnumerable<string> names)
-        => UnknownNames.Union(names) is var all && all == UnknownNames ? this : new(_types, all);
+        => UnknownNames.Union(names) is var all && all == UnknownNames ? this : new(_types, all, UnusedTests);
+
+    /// <summary>
+    /// Returns these smart casts with <paramref name="test"/> of <paramref name="value"/>, which is declared with <paramref name="declared"/>.
+    /// </summary>
+    public SmartCasts With(ChangeableValue value, TypeSymbol declared, UnusedTest test)
+        => WithUnusedTests(UnusedTests.SetItem(value, (UnusedTests.GetValueOrDefault(value) ?? new(declared, [])).With(test)));
+
+    /// <summary>
+    /// Returns these smart casts with <paramref name="tests"/> as the <see cref="UnusedTests"/>.
+    /// </summary>
+    public SmartCasts WithUnusedTests(ImmutableDictionary<ChangeableValue, UnusedTests> tests)
+        => tests == UnusedTests ? this : new(_types, UnknownNames, tests);
 }
 
 /// <summary>

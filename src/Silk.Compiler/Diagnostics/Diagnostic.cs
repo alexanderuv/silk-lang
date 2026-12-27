@@ -24,6 +24,11 @@ public sealed class Diagnostic
     }
 
     /// <summary>
+    /// Creates this diagnostic with <paramref name="note"/> after its other notes.
+    /// </summary>
+    internal Diagnostic With(DiagnosticNote note) => new(Descriptor, Span, Notes.Add(note), _messageArgs);
+
+    /// <summary>
     /// Gets the descriptor for this diagnostic.
     /// </summary>
     public DiagnosticDescriptor Descriptor { get; }

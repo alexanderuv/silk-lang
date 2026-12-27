@@ -831,7 +831,7 @@ internal sealed partial class Binder
             WhileStatement whileStatement => BindWhileStatement(whileStatement, context),
             DoWhileStatement doWhileStatement => BindDoWhileStatement(doWhileStatement, context),
             ForStatement forStatement => BindForStatement(forStatement, context),
-            DeclarationStatement declaration => BindDeclarationStatement(declaration),
+            DeclarationStatement declaration => BindDeclarationStatement(declaration, context),
             _ => throw new UnreachableException($"Unbound statement kind '{syntax.GetType().Name}'."),
         };
         _nestingDepth--;
@@ -841,7 +841,7 @@ internal sealed partial class Binder
     /// <summary>
     /// Reports a function or type declared in a block, which is not yet supported.
     /// </summary>
-    private BoundExpressionStatement BindDeclarationStatement(DeclarationStatement syntax)
+    private BoundExpressionStatement BindDeclarationStatement(DeclarationStatement syntax, BindingContext context)
     {
         ReportUnsupported(syntax.Span, syntax.Declaration switch
         {
@@ -849,6 +849,7 @@ internal sealed partial class Binder
             StructDeclaration => "A struct declared in a function",
             _ => $"A local {syntax.Declaration.Description}",
         });
+        RecordEnd(syntax, new(WithoutTestsOfChangedIn(syntax, context.SmartCasts), PathEndKind.Continues), context);
         return new BoundExpressionStatement(syntax, new BoundErrorExpression(syntax));
     }
 
@@ -1083,6 +1084,8 @@ internal sealed partial class Binder
             _ => new SettledValue(BindSettledExpression(syntax, context, use)),
         };
         RecordEnd(syntax, value.Type, context);
+        if (value is SettledValue { Expression: var read })
+            RecordRead(syntax, read, context);
         _nestingDepth--;
         return value;
     }
@@ -1247,7 +1250,10 @@ internal sealed partial class Binder
                 left = ComparedWithNull(kind, syntax.Span, left);
         }
 
-        return BindBinaryOperator(syntax, kind, syntax.Operator.Span, BinaryOperatorTable.ByKind[kind].Spelling, left, right);
+        var binary = BindBinaryOperator(syntax, kind, syntax.Operator.Span, BinaryOperatorTable.ByKind[kind].Spelling, left, right);
+        if (binary.Type == TypeSymbol.Error && IsEquality(kind))
+            ForgetUnusedTest(syntax, context);
+        return binary;
     }
 
     /// <summary>

@@ -440,10 +440,12 @@ internal sealed partial class Binder
 
     private BoundWhileStatement BindWhileStatement(WhileStatement syntax, BindingContext context)
     {
+        var start = context;
+        context = InEachRunOf(syntax, context);
         var target = DeclareLoop(syntax.Label, context);
         var condition = BindCondition(syntax.Condition, context);
         var body = BindLoopBody(syntax.Body, After(syntax.Condition, true, context).InLoop(target));
-        RecordLoop(syntax, target, EndWhereFalse(syntax.Condition, condition, context), context);
+        RecordLoop(syntax, target, EndWhereFalse(syntax.Condition, condition, context), start);
         return new BoundWhileStatement(syntax, target, condition, body);
     }
 
@@ -585,7 +587,7 @@ internal sealed partial class Binder
 
         // The bounds are evaluated once, before the loop. The body may never run.
         var start = context;
-        context = After(iterable, context);
+        context = InEachRunOf(syntax, After(iterable, context));
 
         // The loop variable is scoped to the loop, outside the body's own scope, so
         // the body may shadow it.
@@ -594,14 +596,15 @@ internal sealed partial class Binder
         var loopContext = context.WithBlockScope().InLoop(target);
         TryDeclareLocal(syntax.Variable, variable, loopContext);
         var body = BindLoopBody(syntax.Body, loopContext);
-        RecordEnd(syntax, EndOf(iterable, start), start);
+        RecordEnd(syntax, new(context.SmartCasts, EndOf(iterable, start).Kind), start);
 
         return new BoundForRangeStatement(syntax, target, variable, lower, upper, range is { IsInclusive: true }, body);
 
         // Nothing in the loop is bound.
         BoundExpressionStatement Reject()
         {
-            RecordEnd(syntax, new(context.SmartCasts.WithUnknown(NamesTestedIn(syntax.Iterable, onlyAssertions: true)), PathEndKind.Continues), context);
+            var smartCasts = context.SmartCasts.WithUnknown(NamesTestedIn(syntax.Iterable, onlyAssertions: true));
+            RecordEnd(syntax, new(WithoutTestsOfChangedIn(syntax, smartCasts), PathEndKind.Continues), context);
             return new BoundExpressionStatement(syntax, new BoundErrorExpression(syntax));
         }
 
@@ -710,6 +713,9 @@ internal sealed partial class Binder
 
     private BoundDoWhileStatement BindDoWhileStatement(DoWhileStatement syntax, BindingContext context)
     {
+        var start = context;
+        context = InEachRunOf(syntax, context);
+
         // The body's scope closes before the condition, as for every other block.
         var target = DeclareLoop(syntax.Label, context);
         var body = BindLoopBody(syntax.Body, context.InLoop(target));
@@ -717,7 +723,7 @@ internal sealed partial class Binder
         var afterBody = After(bodyEnd, context);
         var condition = BindCondition(syntax.Condition, afterBody);
         var end = EndWhereFalse(syntax.Condition, condition, afterBody);
-        RecordLoop(syntax, target, end with { Kind = Last(bodyEnd.Kind, end.Kind) }, context);
+        RecordLoop(syntax, target, end with { Kind = Last(bodyEnd.Kind, end.Kind) }, start);
         return new BoundDoWhileStatement(syntax, target, body, condition);
     }
 }

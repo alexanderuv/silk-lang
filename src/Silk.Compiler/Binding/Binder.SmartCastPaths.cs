@@ -128,7 +128,8 @@ internal sealed partial class Binder
             : EndOfParts(syntax, context);
         if (type == TypeSymbol.Error)
         {
-            end = end with { SmartCasts = end.SmartCasts.WithUnknown(NamesTestedIn(syntax, onlyAssertions: syntax is not TryExpression)) };
+            var smartCasts = end.SmartCasts.WithUnknown(NamesTestedIn(syntax, onlyAssertions: syntax is not TryExpression));
+            end = end with { SmartCasts = WithoutTestsOfChangedIn(syntax, smartCasts) };
 
             // It may call a function that never returns. The code in a 'try' is not bound yet. In a trial, a member of the expected
             // type is an error only because that type is not known.
@@ -210,7 +211,7 @@ internal sealed partial class Binder
 
         // Without a jump or a proof on the right, nothing is shared that did not hold before.
         var mayProve = other.Kind != PathEndKind.Continues || other.SmartCasts != afterLeft.SmartCasts;
-        if (mayProve && left is SettledValue { Expression: { Type: NullableTypeSymbol } value } && FindTested(syntax.Left, value, afterLeft) is { } tested)
+        if (mayProve && left is SettledValue { Expression: { Type: NullableTypeSymbol } value } && FindTested(syntax, syntax.Left, value, afterLeft) is { } tested)
             present = present with { SmartCasts = Proved(tested, value.Type.NonNullable, isTested: false) };
         RecordEnd(syntax, mayProve ? Join(present, other) : other, context);
     }
@@ -246,13 +247,14 @@ internal sealed partial class Binder
 
     /// <summary>
     /// Gets how the code begins that runs after <paramref name="end"/> and after each of <paramref name="jumps"/>, which belong to
-    /// <paramref name="loop"/>. If nothing leads there, code with an error in the loop may have been meant to.
+    /// <paramref name="loop"/>. If nothing leads there, code with an error in the loop may have been meant to, and
+    /// no <see cref="UnusedTest"/> holds.
     /// </summary>
     private PathEnd WithJumps(PathEnd end, Dictionary<SyntaxNode, SmartCasts> jumps, LoopTarget loop)
     {
         end = jumps.Values.Aggregate(end, (joined, proved) => Join(joined, new(proved, PathEndKind.Continues)));
         return end.Kind == PathEndKind.Leaves
-            ? _loopJumps[loop].Unknown.Values.Aggregate(end, (joined, proved) => Join(joined, new(proved, PathEndKind.Unknown)))
+            ? _loopJumps[loop].Unknown.Values.Aggregate(end, (joined, proved) => Join(joined, new(proved.WithUnusedTests(SmartCasts.None.UnusedTests), PathEndKind.Unknown)))
             : end;
     }
 
@@ -280,7 +282,8 @@ internal sealed partial class Binder
     private static SmartCasts Uncertain(SmartCasts proved, SmartCasts shared)
         => proved.Values
             .Where(value => proved.TypesOf(value).Any(known => !Contains(shared.TypesOf(value), known.Type)))
-            .Aggregate(proved, static (casts, value) => casts.With(value, casts.TypesOf(value).Add(new(TypeSymbol.Error, ProvedType.Declared))));
+            .Aggregate(proved, static (casts, value) => casts.With(value, casts.TypesOf(value).Add(new(TypeSymbol.Error, ProvedType.Declared))))
+            .WithUnusedTests(shared.UnusedTests);
 
     /// <summary>
     /// Gets the names in <paramref name="error"/>, code that the parser skipped, if it may test one, as in

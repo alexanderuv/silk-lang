@@ -159,6 +159,22 @@ internal sealed partial class Binder
     }
 
     /// <summary>
+    /// Finds what <see cref="ResolveMemberOfType"/> does for the member of <paramref name="receiver"/>, which may only have it as
+    /// <paramref name="used"/>, of type <paramref name="type"/>, or reports that there is none or that the receiver may be null.
+    /// </summary>
+    private Meaning? ResolveMemberOfValue(MemberAccessExpression syntax, NamedType type, BoundExpression receiver, BoundExpression used, BindingContext context)
+    {
+        var count = _diagnostics.Count;
+        var member = CheckCanUseMember(receiver, syntax.Name, syntax.MemberName.Span) ? ResolveMemberOfType(syntax, type, used, context) : null;
+        if (member is null)
+        {
+            NoteUnusedTest(count, receiver, value => CanUseMemberOfCopy(syntax, value, _use, context));
+        }
+
+        return member;
+    }
+
+    /// <summary>
     /// Finds what <see cref="ResolveMemberOfType"/> does, or reports why nothing known fits.
     /// </summary>
     private Meaning? FindMemberOfType(MemberExpression syntax, NamedType type, BoundExpression? receiver, BindingContext context)
@@ -249,7 +265,10 @@ internal sealed partial class Binder
     /// </summary>
     private BoundExpression BindCallOfMember(CallExpression syntax, MemberAccessExpression callee, BindingContext context)
     {
+        var around = _use;
+        _use = (callee, IsAssignment: false);
         var target = callee.IsSafeNavigation ? ResolveSafeTarget(callee.Target, callee.OperatorToken, context, callee.Name, isCall: true) : ResolveTarget(callee, context);
+        _use = around;
         RecordEnd(callee, target is null ? TypeSymbol.Error : TypeSymbol.Unit, context);
         context = After(callee.Target, context);
         if (target is ValueOrTypeMeaning both)
@@ -296,12 +315,30 @@ internal sealed partial class Binder
             case null when callee.Target is IdentifierExpression identifier
                 && (LookUpValue(identifier, context) is VariableSymbol { Type: ErrorTypeSymbol } || LookUpType(identifier.Name, context.Scope) is { IsErroneous: true }):
                 return BindCallOfFailed(syntax, context);
-            case ValueMeaning { Value: var receiver } value when CheckCanUseMember(receiver, callee.Name, callee.MemberName.Span):
+            case ValueMeaning { Value: var receiver } value:
                 value = value with { Value = WithMember(receiver, callee.Name, context.Scope, isCall: true) };
-                return BindMethodCall(syntax, callee, TypeOfMembers(value), value.Value, context);
+                return BindMethodCallOnValue(syntax, callee, TypeOfMembers(value), receiver, value.Value, context);
         }
 
         return new BoundErrorExpression(syntax);
+    }
+
+    /// <summary>
+    /// Binds a call of the method that <paramref name="callee"/> names, of <paramref name="receiver"/>, which may only have it as
+    /// <paramref name="used"/>, of type <paramref name="type"/>, or reports that the receiver may be null.
+    /// </summary>
+    private BoundExpression BindMethodCallOnValue(
+        CallExpression syntax, MemberAccessExpression callee, NamedType type, BoundExpression receiver, BoundExpression used, BindingContext context)
+    {
+        var count = _diagnostics.Count;
+        var call = CheckCanUseMember(receiver, callee.Name, callee.MemberName.Span) ? BindMethodCall(syntax, callee, type, used, context) : new BoundErrorExpression(syntax);
+        if (call.Type == TypeSymbol.Error)
+        {
+            // Whether the arguments fit is another question.
+            NoteUnusedTest(count, receiver, value => CanUseMemberOfCopy(callee, value, (callee, IsAssignment: false), context));
+        }
+
+        return call;
     }
 
     /// <summary>
