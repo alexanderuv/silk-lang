@@ -285,62 +285,86 @@ internal sealed partial class Binder
             && (IsSubtypeOfNullable(TypeOf(first), TypeOf(second)) || IsSubtypeOfNullable(TypeOf(second), TypeOf(first)));
 
     /// <summary>
-    /// Reports a method that <paramref name="type"/> declares or inherits if .NET would take it for the implementation of an
-    /// interface method with a body, although a parameter of only one of the two is nullable, so that in Silk the body stays
-    /// (rule 4.9.1). Keeping it is not yet supported.
+    /// Finds the method that .NET runs for a call with the signature of <paramref name="inherited"/> on an object of
+    /// <paramref name="type"/>, which has that from its .NET base class. What this one says about null decides whether
+    /// <paramref name="inherited"/> can implement a member of an interface: the closest method of Silk with the .NET parameters, or
+    /// the closest one that overrides <paramref name="inherited"/> or hides it with the same signature.
     /// </summary>
-    private void CheckMethodsLikeDefaults(DeclaredTypeSymbol type)
+    /// <param name="type">The class.</param>
+    /// <param name="inherited">The method or accessor.</param>
+    /// <param name="member">The method or accessor of an interface, which has the .NET parameters of <paramref name="inherited"/>.</param>
+    private FunctionSymbol FindRunningFor(DeclaredTypeSymbol type, MetadataMethod inherited, FunctionSymbol member)
     {
-        if (FindMethodLikeDefault(type) is not var (method, body))
-            return;
+        if (type is not ClassSymbol { DotNetBaseClass: { } baseClass })
+            return inherited;
 
-        // It has been reported for the base class.
-        for (var @base = BaseOf(type); @base is not null; @base = BaseOf(@base))
+        for (var current = type; current is not null; current = BaseClassOf(current))
         {
-            if (FindMethodLikeDefault(@base)?.Default == body)
-                return;
+            if (FunctionsNamed(current, member.Name).FirstOrDefault(IsLike) is { } own)
+                return own;
         }
 
-        var isOwn = type.Methods.Contains(method);
-        ReportUnsupported(isOwn ? DeclarationOf((MethodSymbol)method).Name.Span : type.Declaration.Name.Span, "A method that differs from an interface method with a body only in what is nullable");
+        return baseClass.LookupLevels.Types.SelectMany(static level => level)
+            .SelectMany(static declaring => declaring.Methods)
+            .FirstOrDefault(own => own == inherited
+                || own is { IsStatic: false, IsLeftOut: false } && own.Name == member.Name && IsLike(own)
+                    && (own.DeclaringType.Assembly.IsSilk || own.ReturnType.DotNetType == inherited.ReturnType.DotNetType || baseClass.RunTheSame(inherited, own)))
+            ?? inherited;
 
-        static DeclaredTypeSymbol? BaseOf(DeclaredTypeSymbol type) => (type as ClassSymbol)?.BaseType as ClassSymbol;
+        bool IsLike(FunctionSymbol own)
+            => own.Visibility == Visibility.Public && IsAccessor(own) == IsAccessor(member) && HaveSameDotNetParameters(own, member, baseClass);
     }
 
     /// <summary>
-    /// Finds the method that <see cref="CheckMethodsLikeDefaults"/> reports for <paramref name="type"/>, and the interface
-    /// method whose body it would replace.
+    /// Finds the defaults that <paramref name="type"/> has beside a method of a class that .NET would take for an implementation of
+    /// them, although a reference type is nullable in only one of the two (rule 4.9.1). A bridge keeps the default.
     /// </summary>
-    private (FunctionSymbol Method, FunctionSymbol Default)? FindMethodLikeDefault(DeclaredTypeSymbol type)
+    private IEnumerable<(FunctionSymbol Member, FunctionSymbol Implementation)> BridgesPastMethodsLikeDefaults(
+        DeclaredTypeSymbol type, Dictionary<FunctionSymbol, MethodSymbol> forwarders)
+        => DefaultsLikeMethods(type).Where(static found => found.Body is not null).Select(found => (found.Slot, CalledIn((ClassSymbol)type, found.Body!, forwarders)));
+
+    /// <summary>
+    /// Reports the defaults that <see cref="BridgesPastMethodsLikeDefaults"/> would keep in <paramref name="type"/>, if no bridge
+    /// can call their bodies.
+    /// </summary>
+    private void CheckMethodsLikeDefaults(DeclaredTypeSymbol type)
     {
-        var implemented = type.Methods.Concat(type.ExplicitMethods).SelectMany(static method => method.Implemented).ToHashSet();
-        foreach (var body in type.ReimplementedInterfaces.SelectMany(MethodsIn))
+        foreach (var (slot, method, body) in DefaultsLikeMethods(type))
         {
-            if (body.IsAbstract && !(body is MetadataMethod && FindSettlingInterface(type, body) is not null) || implemented.Contains(body))
+            if (body is not null)
                 continue;
 
-            // The closest one counts, and an override of nothing has been reported.
-            var closest = type.Methods.Where(method => method.Name == body.Name && !(method is { IsOverride: true, Overridden: null, Implemented: [] }))
-                .Concat(InheritedMethodsOf(type, body.Name))
-                .FirstOrDefault(method => method is { IsVirtual: true, Visibility: Visibility.Public }
-                    && HaveSameDotNetParameters(method, body, (type as ClassSymbol)?.DotNetBaseClass)
-                    && !(IsTypeKnown(method) && IsTypeKnown(body) && TypeOf(method).DotNetType != TypeOf(body).DotNetType));
+            var names = new TypeNames([type, slot.ContainingType!, method.ContainingType!]);
+            var name = $"{names.Of(slot.ContainingType!)}.{slot.Name}";
+            var advice = AdviceToImplementExplicitly(type, slot, "it") is { } way ? $"; {way}" : "";
+            ReportUndeclarableMember(
+                type,
+                slot.ContainingType!,
+                slot.Name,
+                $".NET would then run '{names.Of(method.ContainingType!)}.{method.Name}' for '{name}', which differs in what is nullable{advice}",
+                SpanOfListed(type, slot.ContainingType!));
+        }
+    }
 
-            // One that takes null can run for a .NET method that says that it does not.
-            if (closest is not null
-                && (body is MetadataMethod ? closest is not MetadataMethod && TakesMoreNulls(body, closest) : !HaveSameParameters(closest, body, (type as ClassSymbol)?.DotNetBaseClass)))
-            {
-                return (closest, body);
-            }
+    /// <summary>
+    /// Finds the methods of interfaces that <paramref name="type"/> inherits with a default and that .NET would match with a method
+    /// of a class, the closest one, only because it does not see that a reference type is nullable in one of the two. A base class
+    /// that has the interface has been looked at itself. A struct inherits no such method, and an own one is an error.
+    /// </summary>
+    /// <returns>Each with the method of the class, and what a bridge calls, or <see langword="null"/> if none can.</returns>
+    private IEnumerable<(FunctionSymbol Slot, FunctionSymbol Method, FunctionSymbol? Body)> DefaultsLikeMethods(DeclaredTypeSymbol type)
+    {
+        if (type is not ClassSymbol @class)
+            yield break;
+
+        HashSet<NamedTypeSymbol> matched = [.. type.ReimplementedInterfaces];
+        foreach (var (slot, @default) in DefaultsWhere(@class, slot => matched.Contains(slot.ContainingType!)))
+        {
+            if (FindMethodLike(slot) is { } method)
+                yield return (slot, method, @default.Body);
         }
 
-        return null;
-
-        static IEnumerable<FunctionSymbol> MethodsIn(NamedTypeSymbol type) => type switch
-        {
-            InterfaceSymbol declared => declared.Methods,
-            MetadataTypeSymbol dotNet => dotNet.Methods.Where(static method => method is { IsStatic: false, Obstacle: null }),
-            _ => [],
-        };
+        FunctionSymbol? FindMethodLike(FunctionSymbol slot)
+            => !IsAccessor(slot) && FunctionsLike(type, slot).FirstOrDefault(static own => own.IsVirtual) is { } own && !IsAccessor(own) && DifferOnlyInNull(own, slot, type) ? own : null;
     }
 }

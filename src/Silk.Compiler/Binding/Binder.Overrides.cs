@@ -119,19 +119,14 @@ internal sealed partial class Binder
         var overridden = InheritedMethodsOf(type, method.Name).FirstOrDefault(inherited => HasParametersOf(inherited, method, type));
 
         // A .NET method can say something else about null than the one that it overrides. The closest one counts.
-        var inDotNet = FindInheritedInDotNet(method, type);
-        if (inDotNet is MetadataFunction && inDotNet.Parameters.Zip(method.Parameters).Any(static pair
-            => pair.First.Type is NullableTypeSymbol != pair.Second.Type is NullableTypeSymbol))
+        if (FindInheritedInDotNet(method, type) is { } inDotNet && DifferOnlyInNull(inDotNet, method, type))
             overridden = null;
 
         // One that inherits another visibility from its base class implements nothing (rule 4.9.2).
         ImmutableArray<ValueSymbol> toImplement = overridden is null or { Visibility: Visibility.Public } ? FindMembersToImplement(method, type, overridden) : [];
-        // .NET would take the method for an override of the inherited one, or keep both, where only their nullability differs.
-        if (overridden is null && method.IsOverride && inDotNet is not null)
-        {
-            toImplement = toImplement.RemoveAll(member => HasSignatureOfAny(method)
-                || member is MetadataMethod dotNet && dotNet.Parameters.Any(static parameter => parameter.Type is NullableTypeSymbol { IsValueType: false }));
-        }
+        // An 'Equals(Any)' is no implementation, because every class has an 'Equals(Any?)'.
+        if (overridden is null && method.IsOverride && HasSignatureOfAny(method))
+            toImplement = [];
 
         Implement(method, type, toImplement.Where(static other => DeclarationObstacleOf(other) is null), overridden);
         var isValid = !ReportUndeclarableDefault(method, InterfaceMembersLike(method, type).Concat(toImplement), DeclarationOf(method).Name.Span, type)
@@ -292,7 +287,7 @@ internal sealed partial class Binder
     /// <summary>
     /// Gets whether <paramref name="first"/> and <paramref name="second"/>, two methods of the same name, have the same
     /// parameter types, as <see cref="HasParametersOf"/> compares them. Null fits both or neither, except between
-    /// two .NET methods.
+    /// two .NET methods, for which their own language only warns (rule 4.10.3).
     /// </summary>
     /// <param name="first">A method.</param>
     /// <param name="second">Another one.</param>
@@ -301,7 +296,16 @@ internal sealed partial class Binder
     /// </param>
     private bool HaveSameParameters(FunctionSymbol first, FunctionSymbol second, MetadataTypeSymbol? extended = null)
         => HaveSameDotNetParameters(first, second, extended)
-            && (first is MetadataFunction && second is MetadataFunction || !TakesMoreNulls(first, second) && !TakesMoreNulls(second, first));
+            && TakesSameNulls(first, second);
+
+    /// <summary>
+    /// Gets whether each parameter of <paramref name="first"/> and <paramref name="second"/>, two methods with as many, takes null in both
+    /// or in neither. Between two methods of another language that does not count.
+    /// </summary>
+    private static bool TakesSameNulls(FunctionSymbol first, FunctionSymbol second)
+        => IsOfOtherLanguage(first) && IsOfOtherLanguage(second) || !TakesMoreNulls(first, second) && !TakesMoreNulls(second, first);
+
+    private static bool IsOfOtherLanguage(FunctionSymbol method) => method is MetadataFunction { DeclaringType.Assembly.IsSilk: false };
 
     /// <summary>
     /// Gets whether <paramref name="method"/> takes null for a parameter for which <paramref name="other"/>, a method with as many, does not.

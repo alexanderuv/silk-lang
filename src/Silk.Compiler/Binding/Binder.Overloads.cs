@@ -52,14 +52,18 @@ internal sealed partial class Binder
     private void ReportDuplicateOverload(FunctionSymbol overload, FunctionSymbol previous)
     {
         _duplicates.UnionWith([overload, previous]);
-        _diagnostics.Report(
-            DiagnosticDescriptors.Binder.DuplicateOverload,
-            DeclarationSpan(overload),
-            notes: [new DiagnosticNote(
-                DeclarationSpan(previous),
-                $"{(previous is ConstructorSymbol ? "Constructor" : "Previous declaration of")} '{SignatureWithNames(previous, new TypeNames(TypesIn(previous)))}'")],
-            SignatureWithTypes(overload));
+        ImmutableArray<DiagnosticNote> notes = [NoteAtPrevious(previous, DeclarationSpan(previous))];
+        if (HaveSameSignature(overload, previous))
+            _diagnostics.Report(DiagnosticDescriptors.Binder.DuplicateOverload, DeclarationSpan(overload), notes, SignatureWithTypes(overload));
+        else
+            _diagnostics.Report(DiagnosticDescriptors.Binder.OverloadsDifferOnlyInNull, DeclarationSpan(overload), notes, NameOf(previous, new TypeNames(TypesIn(previous))));
     }
+
+    /// <summary>
+    /// Gets a note at <paramref name="declaredAt"/> about <paramref name="previous"/>, which keeps another function from being declared.
+    /// </summary>
+    private static DiagnosticNote NoteAtPrevious(FunctionSymbol previous, TextSpan declaredAt)
+        => new(declaredAt, $"{(previous is ConstructorSymbol ? "Constructor" : "Previous declaration of")} '{SignatureWithNames(previous, new TypeNames(TypesIn(previous)))}'");
 
     /// <summary>
     /// Gets whether the declaration of <paramref name="function"/> has been reported for its parameters or because it has the
@@ -923,6 +927,11 @@ internal sealed partial class Binder
     /// <param name="candidates">The candidates of the call.</param>
     private bool IsMoreSpecific(Fit first, Fit second, IReadOnlyList<BoundExpression> arguments, Func<int, bool> hasNoTypeOfItsOwn, Candidates candidates)
     {
+        // Between two methods that .NET cannot tell apart, only what they say about null can choose. Between two of another language it
+        // does not.
+        var comparesNulls = HaveSameDotNetSignature(first.Function, second.Function)
+            && !HaveSameSignature(first.Function, second.Function)
+            && !(IsDeclaredInOtherLanguage(first.Function) && IsDeclaredInOtherLanguage(second.Function));
         var better = false;
         for (var i = 0; i < arguments.Count; i++)
         {
@@ -977,6 +986,7 @@ internal sealed partial class Binder
         {
             var type = WithoutElementNullability(fit.ParameterTypeFor(argument));
             if (type.NonNullable is not { HasValue: true, IsValueType: false } withoutNull
+                || comparesNulls
                 || !IsOfDotNet(fit.Function) && !InterfaceMethodsFor(fit.Function, candidates).Exists(IsOfDotNet))
             {
                 return type;
@@ -984,6 +994,9 @@ internal sealed partial class Binder
 
             return argumentType?.NonNullable == withoutNull ? argumentType : new NullableTypeSymbol(withoutNull);
         }
+
+        bool IsDeclaredInOtherLanguage(FunctionSymbol function)
+            => InterfaceMethodsFor(function, candidates) is { Count: > 0 } declarations ? declarations.TrueForAll(IsOfOtherLanguage) : IsOfOtherLanguage(function);
 
         // An override has the parameter types of what it overrides, and so have the declarations that several interfaces have.
         static bool IsOfDotNet(FunctionSymbol function)

@@ -2174,6 +2174,16 @@ internal static class DiagnosticDescriptors
             title: "Comparison with null always has the same result",
             messageFormat: "This comparison is always '{0}' because a value of type '{1}' is never null",
             severity: DiagnosticSeverity.Warning);
+
+        /// <summary>
+        /// A function whose parameter types differ from those of another one of the type or a supertype only in the <c>?</c> of
+        /// reference types, so that both have the same .NET signature (rule 4.17.1). Argument: the name of the other one.
+        /// </summary>
+        public static readonly DiagnosticDescriptor OverloadsDifferOnlyInNull = new(
+            id: "SILK2363",
+            title: "Overloads differ only in what is nullable",
+            messageFormat: "Function '{0}' is already declared; overloads cannot differ only in whether a reference type is nullable",
+            severity: DiagnosticSeverity.Error);
     }
 
     /// <summary>

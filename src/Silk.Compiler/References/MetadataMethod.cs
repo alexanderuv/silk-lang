@@ -275,6 +275,7 @@ internal sealed class MetadataMethod : MetadataFunction
     /// of what the two say about null for a variable (rule 4.10.3). An <c>out</c> one that this method may set to null has to be
     /// one that may be null, and a <c>ref</c> one has the same type in both. A setter of a property that is never null does not
     /// implement one that takes null, which would come back from the property. A member that no program can call gives it no null.
+    /// If one of the two is from Silk, any other parameter of a reference type is nullable in both or in neither (rule 4.9.1).
     /// </summary>
     /// <param name="member">The method or accessor of the interface.</param>
     /// <param name="typeArguments">What the type arguments of the declaring type say about null, or none if they are not known.</param>
@@ -289,7 +290,15 @@ internal sealed class MetadataMethod : MetadataFunction
             var kind = member.Parameters[i].ReferenceKind;
             var isAssigned = isSetter && i == member.Parameters.Count - 1;
             if (kind is not (ReferenceKind.Ref or ReferenceKind.Out) && !isAssigned)
+            {
+                if ((DeclaringType.Assembly.IsSilk || member.DeclaringType.Assembly.IsSilk)
+                    && Parameters[i].Type is NullableTypeSymbol != member.Parameters[i].Type is NullableTypeSymbol)
+                {
+                    return true;
+                }
+
                 continue;
+            }
 
             var actual = AnnotatedParameters[i].WithNullsOf(typeArguments);
             // No property of Silk can say [AllowNull], so what only that attribute allows in the interface does not count for one.

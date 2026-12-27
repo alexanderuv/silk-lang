@@ -864,7 +864,7 @@ internal sealed partial class Binder
             alike = type.Methods.Where(own => includesOwn && own.Name == method.Name)
                 .Concat(GeneratedMethodsOf(type, method.Name))
                 .Concat(InheritedMethodsOf(type, method.Name))
-                .Where(inherited => !IsLeftOut(inherited) && HasParametersOf(inherited, method, type));
+                .Where(inherited => CanBeLike(inherited, method, type));
         }
         else
         {
@@ -873,6 +873,15 @@ internal sealed partial class Binder
 
         return IsKeptFromLibrary(type, member) ? alike.Where(static own => own is MetadataMethod or MetadataProperty) : alike;
     }
+
+    /// <summary>
+    /// Gets whether <paramref name="inherited"/>, a method that <paramref name="type"/> has, is like <paramref name="method"/>, one
+    /// of an interface: it has the same parameters, and so has the one that runs for them (see <see cref="FindRunningFor"/>).
+    /// </summary>
+    private bool CanBeLike(FunctionSymbol inherited, FunctionSymbol method, DeclaredTypeSymbol type)
+        => !IsLeftOut(inherited)
+            && HasParametersOf(inherited, method, type)
+            && (inherited is not MetadataMethod dotNet || TakesSameNulls(FindRunningFor(type, dotNet, method), method));
 
     /// <summary>
     /// Gets the properties <paramref name="name"/> of the base classes of <paramref name="type"/> that an interface member can
@@ -1162,7 +1171,8 @@ internal sealed partial class Binder
     /// once the type of every member is known: .NET finds only a virtual method with exactly the same signature, in the
     /// closest class that has one, and none in a base class for an interface that the .NET base class has too (runtime
     /// semantics 10.13). In an interface, it has a method apart for everything that is overridden. Others keep .NET from
-    /// matching a member that implements nothing (see <see cref="BridgesToDefaultsOfDotNetBase"/>).
+    /// matching a member that implements nothing (see <see cref="BridgesToDefaultsOfDotNetBase"/> and
+    /// <see cref="BridgesPastMethodsLikeDefaults"/>).
     /// </summary>
     private void DefineBridges()
     {
@@ -1206,6 +1216,8 @@ internal sealed partial class Binder
                         : BridgesToKept(type, member)),
                 .. BridgesToDefaultsOfDotNetBase(type),
             ];
+            // An explicit implementation in an interface has its bridge already.
+            bridges = [.. bridges, .. BridgesPastMethodsLikeDefaults(type, forwarders).ExceptBy(bridges.Select(static bridge => bridge.Member), static bridge => bridge.Member)];
             // No other assembly can call a method of an interface that it cannot use, but .NET lets it implement one.
             type.Bridges = [.. bridges.Where(bridge => CanUse(type, bridge.Implementation.ContainingType))];
             if (!hasErrors && bridges.Except(type.Bridges).Select(static bridge => bridge.Member).FirstOrDefault(member => CanUse(type, member.ContainingType)) is { } needed)
