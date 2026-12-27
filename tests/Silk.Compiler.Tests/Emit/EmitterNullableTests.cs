@@ -112,6 +112,16 @@ public sealed class EmitterNullableTests
             ILReader.Instructions("func F(value: String?) { Print(value!!) }\nfunc Main() { }", "F"));
 
     /// <summary>
+    /// No check follows <c>ToString()</c> where no override can return null.
+    /// </summary>
+    [Theory]
+    [InlineData("Int", "call Int32::ToString")]
+    [InlineData("DayOfWeek", "constrained. DayOfWeek", "callvirt Enum::ToString")]
+    [InlineData("Point", "call ToString")]
+    public void ToStringThatNeverReturnsNull_IsNotChecked(string type, params string[] calls)
+        => Assert.Equal(["ldarga.s 0", .. calls, "ret"], ILReader.Instructions($"struct Point(let X: Int)\nfunc F(value: {type}): String = value.ToString()\nfunc Main() {{ }}", "F"));
+
+    /// <summary>
     /// The receiver is tested once, and a struct is used in a local, without a box.
     /// </summary>
     [Theory]
@@ -119,7 +129,8 @@ public sealed class EmitterNullableTests
         "ldarg.0", "stloc.0", "ldloc.0", "brfalse label", "ldloc.0", "ldstr \"a\"", "callvirt String::CompareTo", "newobj Nullable<Int32>::.ctor", "br label",
         "ldloca.s 1", "initobj TypeSpecification", "ldloc.1", "ret")]
     [InlineData("Any?", "String?", "value?.ToString()",
-        "ldarg.0", "stloc.0", "ldloc.0", "brfalse label", "ldloc.0", "callvirt Object::ToString", "br label", "ldnull", "ret")]
+        "ldarg.0", "stloc.0", "ldloc.0", "brfalse label", "ldloc.0", "callvirt Object::ToString", "dup", "brtrue label", "pop", "ldstr \"A value expected to be non-null was null.\"", "newobj NullReferenceException::.ctor", "throw",
+        "br label", "ldnull", "ret")]
     [InlineData("Guid?", "String?", "value?.ToString(\"N\")",
         "ldarg.0", "stloc.0", "ldloca.s 0", "call Nullable<Guid>::get_HasValue", "brfalse label", "ldloca.s 0", "call Nullable<Guid>::GetValueOrDefault", "stloc.1",
         "ldloca.s 1", "ldstr \"N\"", "call Guid::ToString", "br label", "ldnull", "ret")]

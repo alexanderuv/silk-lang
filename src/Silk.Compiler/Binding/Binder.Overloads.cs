@@ -466,7 +466,7 @@ internal sealed partial class Binder
 
             var parameter = fit.ParameterFor(argument);
             return parameter.TakesVariable
-                ? IsExactType(boundArguments[argument].Type, parameter.Type)
+                ? FindMismatch(boundArguments[argument], parameter) is null
                 : argumentConvertsTo(argument, ArgumentType(fit.Function, parameter));
         }
 

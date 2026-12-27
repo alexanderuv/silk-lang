@@ -436,7 +436,7 @@ internal sealed class MetadataMethod : MetadataFunction
             // As in C#, a variable cannot be left out, even where the parameter is marked as optional.
             var takesVariable = referenceKind is ReferenceKind.Ref or ReferenceKind.Out;
             last = TypeOf(type, attributes, takesVariable);
-            annotatedParameters.Add(takesVariable || isAccessor ? NullableAnnotations.ToCompare(reader, last, attributes, takesVariable) : last);
+            annotatedParameters.Add(takesVariable ? NullableAnnotations.ToCompare(reader, last, attributes) : last);
             parameters.Add(CreateParameter(
                 reader.GetString(row.Name),
                 isVararg ? last.Parts[0] : last,

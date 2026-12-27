@@ -80,13 +80,13 @@ internal sealed partial class Binder
     private BoundExpression BindIncrementExpression(UnaryExpression syntax, BindingContext context, ExpressionUse use)
     {
         var target = BindAssignmentTarget(syntax.Operand, SpanOf(syntax.OperatorTokens), context, isRead: true);
-        if (target is null || target.Type == TypeSymbol.Error)
+        if (target is null || target.ReadType == TypeSymbol.Error)
             return new BoundErrorExpression(syntax);
 
-        var op = OperatorTable.LookupUnary(syntax.Kind, target.Type);
+        var op = OperatorTable.LookupUnary(syntax.Kind, target.ReadType);
         if (op is null)
         {
-            ReportUnaryOperator(syntax.Kind, SpanOf(syntax.OperatorTokens), target.Type, [NoteOnNull(syntax.Operand, target.Type.Name)]);
+            ReportUnaryOperator(syntax.Kind, SpanOf(syntax.OperatorTokens), target.ReadType, [NoteOnNull(syntax.Operand, target.ReadType.Name)]);
             return new BoundErrorExpression(syntax);
         }
 
@@ -114,7 +114,7 @@ internal sealed partial class Binder
 
         // The value is the one read for the postfix forms, and the one assigned for the prefix ones.
         var isPrefix = syntax.Kind is UnaryOperatorKind.PrefixIncrement or UnaryOperatorKind.PrefixDecrement;
-        var value = new VariableSymbol("<value>", target.Type);
+        var value = new VariableSymbol("<value>", target.ReadType);
         statements.Add(new BoundVariableDeclaration(syntax, value, isPrefix ? new BoundUnaryExpression(syntax, op, read) : read));
         BoundExpression assigned = new BoundVariableExpression(syntax, value);
         statements.Add(Assign(syntax, target, isPrefix ? assigned : new BoundUnaryExpression(syntax, op, assigned)));
@@ -187,7 +187,7 @@ internal sealed partial class Binder
                     ForgetErrorsOfUnknownMember(syntax, owner, count, context);
                 return assignable;
             case ValueMemberMeaning { Member: MetadataValueMember assigned, Receiver: var receiver }:
-                return CheckCanAssign(syntax, assigned, receiver, isRead, context) ? new MemberTarget(assigned, receiver) : null;
+                return CheckCanAssign(syntax, assigned, receiver, isRead, context) ? TargetOf(assigned, receiver, context) : null;
             case NamedType or NamespaceMeaning:
                 ReportNotAValue(meaning, syntax, context);
                 return null;
@@ -197,6 +197,30 @@ internal sealed partial class Binder
                 _diagnostics.Report(DiagnosticDescriptors.Binder.InvalidAssignmentTarget, syntax.Span);
                 return null;
         }
+    }
+
+    /// <summary>
+    /// Creates the target <paramref name="member"/> of <paramref name="receiver"/>. A property that several interfaces of the
+    /// receiver declare takes null only if each of them does (rule 10.1.1), whichever is used. On <c>super</c>, only the one
+    /// that runs counts.
+    /// </summary>
+    private MemberTarget TargetOf(ValueMemberSymbol member, BoundExpression? receiver, BindingContext context)
+    {
+        var target = new MemberTarget(member, receiver);
+        if (receiver is null or { Syntax: SuperExpression }
+            || member.ContainingType is not { IsInterface: true }
+            || member.AssignedType is not NullableTypeSymbol { IsValueType: false, UnderlyingType: var withoutNull })
+        {
+            return target;
+        }
+
+        var type = NamedTypeOf(receiver.Type);
+        IEnumerable<ValueSymbol> declarations = InheritingTypeOf(type) is { } inheriting ? EffectiveMembersOf(inheriting, member.Name, isSuper: false, UseSite.Of(receiver, context.Scope))
+            : type.Definition is { IsInterface: true } dotNet ? FindPropertiesInInterfaces(dotNet, member.Name)
+            : [];
+        return declarations.Any(static declaration => declaration is ValueMemberSymbol { HasSetter: true, AssignedType: not NullableTypeSymbol })
+            ? target with { Type = withoutNull }
+            : target;
     }
 
     /// <summary>
@@ -285,7 +309,7 @@ internal sealed partial class Binder
 
         return !MustChange(receiver, property.Setter)
             || CheckCanChange(DiagnosticDescriptors.Binder.CannotChangeMember, name, property.Name, syntax, receiver, context)
-            ? new MemberTarget(StorageOf(property, context), receiver)
+            ? TargetOf(StorageOf(property, context), receiver, context)
             : null;
     }
 
@@ -331,7 +355,7 @@ internal sealed partial class Binder
             case MetadataValueMember member:
                 return ResolveInheritedMember(member, identifier, context) is { Receiver: var owner }
                     && CheckCanAssign(identifier.Identifier.Span, identifier, member, owner, isRead, context)
-                    ? new MemberTarget(member, owner)
+                    ? TargetOf(member, owner, context)
                     : null;
             case BackingFieldSymbol { IsReadOnly: true, Property.Name: var name }:
                 _diagnostics.Report(DiagnosticDescriptors.Binder.CannotAssignToFieldOfLet, identifier.Span, name);
@@ -804,8 +828,12 @@ internal sealed partial class Binder
     /// <summary>
     /// What an assignment stores a value in.
     /// </summary>
-    /// <param name="Type">The type of the values it holds.</param>
-    private abstract record AssignmentTarget(TypeSymbol Type);
+    /// <param name="Type">The type of the values that can be assigned to it.</param>
+    private abstract record AssignmentTarget(TypeSymbol Type)
+    {
+        /// <summary>Gets the type of the values that are read from it, which differs for some .NET members (rule 10.1.1).</summary>
+        public virtual TypeSymbol ReadType => Type;
+    }
 
     /// <summary>A local.</summary>
     /// <param name="Variable">The local.</param>
@@ -815,7 +843,11 @@ internal sealed partial class Binder
     /// <param name="Target">What is assigned, which belongs to <paramref name="Present"/>.</param>
     /// <param name="Receiver">The value before the <c>?.</c> or <c>?[</c>.</param>
     /// <param name="Present">The local that holds the value of <paramref name="Receiver"/> once it is known not to be null.</param>
-    private sealed record SafeTarget(AssignmentTarget Target, BoundExpression Receiver, VariableSymbol Present) : AssignmentTarget(Target.Type);
+    private sealed record SafeTarget(AssignmentTarget Target, BoundExpression Receiver, VariableSymbol Present) : AssignmentTarget(Target.Type)
+    {
+        /// <inheritdoc/>
+        public override TypeSymbol ReadType => Target.ReadType;
+    }
 
     /// <summary>The struct that a <c>mutating</c> member is called on.</summary>
     /// <param name="Struct">Its type.</param>
@@ -824,7 +856,11 @@ internal sealed partial class Binder
     /// <summary>A property or field that can be assigned.</summary>
     /// <param name="Member">The member.</param>
     /// <param name="Receiver">The value whose member it is, or <see langword="null"/> for a static one.</param>
-    private sealed record MemberTarget(ValueMemberSymbol Member, BoundExpression? Receiver) : AssignmentTarget(Member.Type);
+    private sealed record MemberTarget(ValueMemberSymbol Member, BoundExpression? Receiver) : AssignmentTarget(Member.AssignedType)
+    {
+        /// <inheritdoc/>
+        public override TypeSymbol ReadType => Member.Type;
+    }
 
     /// <summary>An element of an array.</summary>
     /// <param name="ElementType">The type of the elements.</param>
@@ -837,8 +873,11 @@ internal sealed partial class Binder
     /// <param name="Receiver">The value that is indexed.</param>
     /// <param name="Arguments">The arguments, one for each parameter, in order.</param>
     private sealed record IndexerTarget(MetadataIndexer Indexer, BoundExpression Receiver, ImmutableArray<BoundExpression> Arguments)
-        : AssignmentTarget(Indexer.Property.Type)
+        : AssignmentTarget(Indexer.Property.AssignedType)
     {
+        /// <inheritdoc/>
+        public override TypeSymbol ReadType => Property.Type;
+
         /// <summary>Gets the property that the indexer is in metadata.</summary>
         public MetadataProperty Property => Indexer.Property;
     }

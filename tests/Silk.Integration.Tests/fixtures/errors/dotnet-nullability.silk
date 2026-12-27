@@ -12,7 +12,7 @@ func Main() {
     error.Source += "!"
 
     // Neither is null given to a .NET member that does not take it.
-    Console.Out.NewLine = null
+    Environment.CurrentDirectory = null
     Version(line)
     Uri.EscapeDataString(null)
     "a".Split(" ")[0] = line

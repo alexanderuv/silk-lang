@@ -213,8 +213,8 @@ public sealed class BinderNullableTypeTests
     /// What a .NET member says about null decides what it is given (V8-74), and which overloads are applicable.
     /// </summary>
     [Theory]
-    [InlineData("Console.Out.NewLine = S()", "SILK2009 8:37: Cannot convert type 'String?' to 'String'\n8:37: 'String?' may be null; use '??', '!!' or check for null first")]
-    [InlineData("Console.Out.NewLine = C() ? \"a\" : null", "SILK2353 8:49: 'null' cannot be converted to 'String'; only a nullable type can hold it")]
+    [InlineData("Environment.CurrentDirectory = S()", "SILK2009 8:46: Cannot convert type 'String?' to 'String'\n8:46: 'String?' may be null; use '??', '!!' or check for null first")]
+    [InlineData("Environment.CurrentDirectory = C() ? \"a\" : null", "SILK2353 8:58: 'null' cannot be converted to 'String'; only a nullable type can hold it")]
     [InlineData("Version(S())", "SILK2007 8:23: Argument for parameter 'version' of 'Version': cannot convert type 'String?' to 'String'\n8:23: 'String?' may be null; use '??', '!!' or check for null first")]
     public void NullForADotNetMemberThatDoesNotTakeIt_IsOneError(string statement, string error) => AssertErrorsIn(statement, error);
 

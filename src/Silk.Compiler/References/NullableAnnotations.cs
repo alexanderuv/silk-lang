@@ -30,11 +30,21 @@ internal static class NullableAnnotations
     /// <param name="context">Finds the annotation of a type that has none of its own.</param>
     public static AnnotatedType OfValueRead(
         MetadataReader reader, SignatureType type, CustomAttributeHandleCollection? attributes, Lazy<byte?> context)
-        => Annotate(reader, type, attributes, context, maybeNull: ["MaybeNullAttribute"], notNull: "NotNullAttribute");
+        => Refine(reader, Annotate(reader, type, attributes, context), attributes, maybeNull: ["MaybeNullAttribute"], notNull: "NotNullAttribute");
 
     /// <summary>
-    /// Annotates the type of a parameter: that of the values that it takes, or, for a <c>ref</c> or <c>out</c> one, that of its
-    /// variable, which <c>[MaybeNull]</c> and <c>[MaybeNullWhen]</c> say may be null after a call (rule 10.1.1).
+    /// Annotates the type of the value that is assigned to a field. <c>[AllowNull]</c> and <c>[DisallowNull]</c> come before what
+    /// the type says (rule 10.1.1).
+    /// </summary>
+    /// <inheritdoc cref="OfValueRead" path="/param"/>
+    public static AnnotatedType OfValueAssigned(
+        MetadataReader reader, SignatureType type, CustomAttributeHandleCollection? attributes, Lazy<byte?> context)
+        => Refine(reader, Annotate(reader, type, attributes, context), attributes, maybeNull: ["AllowNullAttribute"], notNull: "DisallowNullAttribute");
+
+    /// <summary>
+    /// Annotates the type of a parameter: that of the values that it takes, as <see cref="OfValueAssigned"/> does, or, for a
+    /// <c>ref</c> or <c>out</c> one, that of its variable, which <c>[MaybeNull]</c> and <c>[MaybeNullWhen]</c> say may be null
+    /// after a call (rule 10.1.1).
     /// </summary>
     /// <param name="reader">The metadata that has the type.</param>
     /// <param name="type">The type.</param>
@@ -43,25 +53,26 @@ internal static class NullableAnnotations
     /// <param name="takesVariable">Whether it is a <c>ref</c> or <c>out</c> parameter.</param>
     public static AnnotatedType OfParameter(
         MetadataReader reader, SignatureType type, CustomAttributeHandleCollection? attributes, Lazy<byte?> context, bool takesVariable)
-        => Annotate(reader, type, attributes, context, maybeNull: takesVariable ? ["MaybeNullAttribute", "MaybeNullWhenAttribute"] : ["AllowNullAttribute"]);
+        => takesVariable
+            ? Refine(reader, Annotate(reader, type, attributes, context), attributes, maybeNull: ["MaybeNullAttribute", "MaybeNullWhenAttribute"])
+            : OfValueAssigned(reader, type, attributes, context);
 
     /// <summary>
-    /// Adds what the attributes of a parameter say beyond the type of an argument (rule 10.1.1), to compare two methods. After a
-    /// call, a variable with <c>[NotNull]</c> is not null, and one with <c>[AllowNull]</c> may be null before it. A setter with
-    /// <c>[DisallowNull]</c> does not take null.
+    /// Adds what the attributes of a <c>ref</c> or <c>out</c> parameter say beyond the type of an argument (rule 10.1.1), to
+    /// compare two methods. After a call, a variable with <c>[NotNull]</c> is not null, and one with <c>[AllowNull]</c> may be
+    /// null before it.
     /// </summary>
     /// <param name="reader">The metadata that has the parameter.</param>
     /// <param name="annotated">What <see cref="OfParameter"/> says about the parameter.</param>
     /// <param name="attributes">The attributes of the parameter.</param>
-    /// <param name="takesVariable">Whether it is a <c>ref</c> or <c>out</c> parameter, and not that of a setter.</param>
-    public static AnnotatedType ToCompare(MetadataReader reader, AnnotatedType annotated, CustomAttributeHandleCollection attributes, bool takesVariable)
+    public static AnnotatedType ToCompare(MetadataReader reader, AnnotatedType annotated, CustomAttributeHandleCollection attributes)
     {
         if (annotated.Signature.IsValueType)
             return annotated;
 
-        if (takesVariable && MetadataAttributes.Has(reader, attributes, CodeAnalysis, "AllowNullAttribute"))
+        if (MetadataAttributes.Has(reader, attributes, CodeAnalysis, "AllowNullAttribute"))
             annotated = annotated with { TakesNull = true };
-        return !annotated.IsRefined && MetadataAttributes.Has(reader, attributes, CodeAnalysis, takesVariable ? "NotNullAttribute" : "DisallowNullAttribute")
+        return !annotated.IsRefined && MetadataAttributes.Has(reader, attributes, CodeAnalysis, "NotNullAttribute")
             ? annotated with { Nullability = ValueNullability.NotNull, IsRefined = true }
             : annotated;
     }
@@ -83,16 +94,21 @@ internal static class NullableAnnotations
                 context).Parts
             : [];
 
-    private static AnnotatedType Annotate(
+    private static AnnotatedType Annotate(MetadataReader reader, SignatureType type, CustomAttributeHandleCollection? attributes, Lazy<byte?> context)
+        => Annotate(type, attributes is { } own ? MetadataAttributes.ReadNullable(reader, own) : [], context);
+
+    /// <summary>
+    /// Changes <paramref name="annotated"/> to a type that may be null if <paramref name="attributes"/> has one of
+    /// <paramref name="maybeNull"/>, and otherwise to one that is not if it has <paramref name="notNull"/>.
+    /// </summary>
+    private static AnnotatedType Refine(
         MetadataReader reader,
-        SignatureType type,
+        AnnotatedType annotated,
         CustomAttributeHandleCollection? attributes,
-        Lazy<byte?> context,
         ReadOnlySpan<string> maybeNull,
         string? notNull = null)
     {
-        var annotated = Annotate(type, attributes is { } own ? MetadataAttributes.ReadNullable(reader, own) : [], context);
-        if (type.IsValueType || attributes is not { } flow)
+        if (annotated.Signature.IsValueType || attributes is not { } flow)
             return annotated;
 
         foreach (var name in maybeNull)

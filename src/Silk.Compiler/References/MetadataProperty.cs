@@ -23,13 +23,14 @@ internal sealed class MetadataProperty : MetadataValueMember
         PropertyDefinitionHandle handle,
         string name,
         TypeSymbol type,
+        TypeSymbol assignedType,
         bool isIndexer,
         bool isStatic,
         MetadataProperty? overridden,
         MetadataAccessor? getter,
         MetadataAccessor? setter,
         MemberObstacle? ownObstacle)
-        : base(declaringType, name, type, isStatic, MemberObstacle.Worst(ownObstacle, declaringType.Arity > 0 ? MemberObstacle.GenericTypes : null))
+        : base(declaringType, name, type, assignedType, isStatic, MemberObstacle.Worst(ownObstacle, declaringType.Arity > 0 ? MemberObstacle.GenericTypes : null))
     {
         OwnObstacle = ownObstacle;
         _handle = handle;
@@ -41,7 +42,7 @@ internal sealed class MetadataProperty : MetadataValueMember
 
     private MetadataProperty(
         MetadataTypeSymbol declaringType, string name, TypeSymbol type, MetadataMethod? getter, MetadataMethod? setter, ImmutableArray<ValueMemberSymbol> implemented, ExplicitName? explicitName)
-        : base(declaringType, explicitName?.Name ?? name, type, isStatic: false, MemberObstacle.Worst(getter?.Obstacle, setter?.Obstacle))
+        : base(declaringType, explicitName?.Name ?? name, type, assignedType: type, isStatic: false, MemberObstacle.Worst(getter?.Obstacle, setter?.Obstacle))
     {
         OwnObstacle = Obstacle;
         Getter = getter is null ? null : new MetadataAccessor(MetadataMember.PublicVisibility, getter);
@@ -200,8 +201,13 @@ internal sealed class MetadataProperty : MetadataValueMember
         getter ??= Inherit(static property => property.Getter);
         setter ??= Inherit(static property => property.Setter);
 
-        // The annotations of the elements of an array are those of the property, and what is read is what the getter returns.
+        // The annotations of the elements of an array are those of the property. What is read is what the getter returns, and what
+        // is assigned has the type of the property, unless an attribute of the setter says otherwise.
         var annotated = NullableAnnotations.OfValueRead(reader, type, definition.GetCustomAttributes(), declaringType.NullableContext);
+        var assigned = annotated with
+        {
+            Nullability = setter?.Method is { AnnotatedParameters: [.., { IsRefined: true } taken] } ? taken.Nullability : annotated.Declared,
+        };
         if (getter?.Method is { } read)
             annotated = annotated with { Nullability = read.ReturnNullability };
 
@@ -219,6 +225,7 @@ internal sealed class MetadataProperty : MetadataValueMember
             handle,
             name,
             annotated.Type,
+            assigned.Type,
             isIndexer,
             attributes.HasFlag(MethodAttributes.Static),
             overridden,
