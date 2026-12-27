@@ -69,6 +69,13 @@ public class OutProbe
     public virtual string Probe(out string x) => x = "OutProbe";
 }
 
+/// <summary>Overrides the method. A test changes a copy of this one.</summary>
+public class OverridingOutProbe : OutProbe
+{
+    /// <inheritdoc/>
+    public override string Probe(out string x) => x = "OverridingOutProbe";
+}
+
 /// <summary>Has a method with an <c>in</c> parameter.</summary>
 public class InProbe
 {

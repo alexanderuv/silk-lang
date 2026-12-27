@@ -806,7 +806,7 @@ internal sealed class MetadataTypeSymbol : NamedTypeSymbol
             return null;
 
         if (!Supertypes.Types.Contains(method.DeclaringType))
-            return FindTakenFor(method) is { } taken && FindDerivedOverride(taken) is var run && PublicDiffers(run) ? run : null;
+            return FindTakenFor(method) is var (taken, _) && FindDerivedOverride(taken) is var run && PublicDiffers(run) ? run : null;
 
         // As in 'Implements', a public method runs for an interface that this class has only if the class that lists the
         // interface is, or extends, the declaring one. One of Silk that lists it again keeps what a base class which is not from
@@ -1254,7 +1254,7 @@ internal sealed class MetadataTypeSymbol : NamedTypeSymbol
             var matching = declaring.Methods.Where(own => !own.IsLeftOut && own.HasSignatureOf(method, typeArguments)).ToList();
             // The runtime does not tell 'ref' from 'out', but C# does.
             if (matching.Find(static own => own.IsVirtual) is { } match)
-                return FindTakenFor(method) is { } taken && taken.IsSpecialName == method.IsSpecialName && taken.HasReferenceKindsOf(method) ? match : null;
+                return FindTakenFor(method) is var (taken, first) && taken.IsSpecialName == method.IsSpecialName && first.HasReferenceKindsOf(method) ? match : null;
             if (matching.Exists(own => own.IsSpecialName == method.IsSpecialName && own.HasReferenceKindsOf(method)) || property is not null && declaring.HidesOthersLike(property, typeArguments))
                 return null;
         }
@@ -1268,25 +1268,30 @@ internal sealed class MetadataTypeSymbol : NamedTypeSymbol
     /// several methods alike, such as a <c>F(T)</c> and a <c>F(string)</c>. Then it is the one whose place among the virtual
     /// methods is the last, and an override has the place of what it overrides unless it <see cref="MetadataMethod.IsNewSlot"/>.
     /// </summary>
-    private MetadataMethod? FindTakenFor(MetadataMethod method)
+    /// <returns>
+    /// The method, with the first one that had its place, or <see langword="null"/> if there is none. The first one says how the
+    /// parameters pass a variable, because an override in F# can leave out that one of them is <c>out</c>.
+    /// </returns>
+    private (MetadataMethod Taken, MetadataMethod First)? FindTakenFor(MetadataMethod method)
     {
-        List<MetadataMethod> places = [];
+        List<(MetadataMethod Taken, MetadataMethod First)> places = [];
         foreach (var declaring in LookupLevels.Types.SelectMany(static level => level).Reverse())
         {
             foreach (var own in declaring.Methods.Where(own => own is { IsVirtual: true, IsLeftOut: false } && own.Name == method.Name))
             {
                 // A class overrides a method of its base class that has the same signature before anything replaces its type parameters.
                 var place = own is { IsOverride: true, IsNewSlot: false }
-                    ? places.FindLastIndex(other => other.HasSignatureOf(own, declaring.LookupLevels.TypeArgumentsOf(other.DeclaringType)))
+                    ? places.FindLastIndex(other => other.Taken.HasSignatureOf(own, declaring.LookupLevels.TypeArgumentsOf(other.Taken.DeclaringType)))
                     : -1;
                 if (place < 0)
-                    places.Add(own);
+                    places.Add((own, own));
                 else
-                    places[place] = own;
+                    places[place] = (own, places[place].First);
             }
         }
 
-        return places.FindLast(own => own.HasSignatureOf(method, LookupLevels.TypeArgumentsOf(own.DeclaringType)));
+        var last = places.FindLastIndex(own => own.Taken.HasSignatureOf(method, LookupLevels.TypeArgumentsOf(own.Taken.DeclaringType)));
+        return last < 0 ? null : places[last];
     }
 
     /// <summary>
@@ -1343,11 +1348,12 @@ internal sealed class MetadataTypeSymbol : NamedTypeSymbol
                 yield return current = overridden;
         }
 
-        // The class that declares the override says which one it is. Its type arguments can make others alike here.
+        // The class that declares the override says which one it is. Its type arguments can make others alike here. The kinds of
+        // reference only tell them apart where .NET does not find it by its signature: F# can leave out that a parameter is 'out'.
         bool HasParametersOfCurrent(MetadataMethod other)
             => other.Name == current.Name
                 && other.Arity == current.Arity
-                && other.HasReferenceKindsOf(current)
+                && (!current.IsNewSlot || other.HasReferenceKindsOf(current))
                 && other.IdentifyParameters(current.DeclaringType.LookupLevels.TypeArgumentsOf(other.DeclaringType)).SequenceEqual(current.IdentifyParameters([]));
 
         // A public member can override one of a base class, but not the abstract one that a class between has for an interface.

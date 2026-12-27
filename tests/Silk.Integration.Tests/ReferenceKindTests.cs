@@ -1,3 +1,10 @@
+using System.Buffers.Binary;
+using System.Reflection;
+using System.Reflection.Metadata;
+using System.Reflection.Metadata.Ecma335;
+using System.Reflection.PortableExecutable;
+using Silk.Compiler;
+using Silk.Testing;
 using static Silk.Testing.ProgramRunner;
 using static Silk.Testing.TestReferences;
 
@@ -107,4 +114,44 @@ public sealed class ReferenceKindTests
         ListedOutProbe ListedOutProbe
 
         """, WithLibrary);
+
+    /// <summary>
+    /// An override in F# does not have to say that its parameter is <c>out</c>. It still overrides a method with an <c>out</c> one.
+    /// </summary>
+    [Fact]
+    public async Task OverrideThatDoesNotSayOut_ImplementsTheMemberLikeTheMethodItOverrides()
+    {
+        using var directory = new TemporaryDirectory();
+        // The tests have the library already, so the changed copy has another name.
+        var library = File.ReadAllBytes(typeof(OverridingOutProbe).Assembly.Location);
+        "\0Moss"u8.CopyTo(library.AsSpan(library.AsSpan().IndexOf("\0Silk.TestLibrary\0"u8)));
+        ClearOut(library, nameof(OverridingOutProbe));
+        var path = directory.Combine("Moss.TestLibrary.dll");
+        File.WriteAllBytes(path, library);
+        var options = CompilationOptions.Default with { ReferencePaths = [path] };
+
+        await AssertRunsAsync(
+            "import System\nclass C : OverridingOutProbe(), IOutProbe\nfunc Main() { Print(Probes.Run(C() as IOutProbe)) }", "OverridingOutProbe\n", options);
+        AssertDiagnostics(
+            options,
+            "import System\nclass C : OverridingOutProbe(), IRefProbe\nfunc Main() { }",
+            "SILK2226 2:33: 'C' cannot implement 'IRefProbe.Probe' because Silk cannot declare 'ref' parameters yet");
+    }
+
+    /// <summary>
+    /// Removes the flag for <c>out</c> from the parameters of the methods of class <paramref name="name"/> in <paramref name="library"/>.
+    /// </summary>
+    private static void ClearOut(byte[] library, string name)
+    {
+        using var assembly = new PEReader(new MemoryStream(library, writable: false));
+        var reader = assembly.GetMetadataReader();
+        var table = assembly.PEHeaders.MetadataStartOffset + reader.GetTableMetadataOffset(TableIndex.Param);
+        var type = reader.TypeDefinitions.Select(reader.GetTypeDefinition).Single(type => reader.StringComparer.Equals(type.Name, name));
+        foreach (var parameter in type.GetMethods().SelectMany(method => reader.GetMethodDefinition(method).GetParameters()))
+        {
+            // The flags are the first column.
+            var row = library.AsSpan(table + (reader.GetTableRowSize(TableIndex.Param) * (MetadataTokens.GetRowNumber(parameter) - 1)));
+            BinaryPrimitives.WriteUInt16LittleEndian(row, (ushort)(reader.GetParameter(parameter).Attributes & ~ParameterAttributes.Out));
+        }
+    }
 }
