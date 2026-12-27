@@ -648,6 +648,33 @@ public sealed class ReferenceSetTests : IDisposable
         => Assert.Equal(expected, FindType(LoadLibrary(), "System", typeName).FindValueMember(name)?.Nullability.ToString());
 
     [Theory]
+    [InlineData("Flow", "Allowed", "String", "String?")]
+    [InlineData("Flow", "Disallowed", "String?", "String")]
+    [InlineData("Flow", "Maybe", "String?", "String")]
+    [InlineData("Flow", "Never", "String", "String?")]
+    [InlineData("Flow", "Items", "Array<String>", "Array<String>?")]
+    [InlineData("Flow", "Count", "Int", "Int")]
+    [InlineData("Flow", "Limit", "Int?", "Int?")]
+    [InlineData("Flow", "AllowedField", "String", "String?")]
+    [InlineData("Flow", "DisallowedField", "String?", "String")]
+    [InlineData("Flow", "MaybeField", "String?", "String")]
+    [InlineData("Flow", "NeverField", "String", "String?")]
+    [InlineData("UnmarkedFlow", "Never", "String", "String?")]
+    [InlineData("UnmarkedFlow", "Disallowed", "String?", "String")]
+    [InlineData("UnmarkedFlow", "DisallowedField", "String?", "String")]
+    [InlineData("FlowGetters", "Allowed", "String", "String?")] // The inherited setter has the attribute
+    [InlineData("FlowGetters", "Open", "String", "String")]
+    [InlineData("FlowSetter", "Closed", "String", "String?")]
+    [InlineData("IStrictTextSink", "Slot", "String?", "String")] // It has no getter
+    [InlineData("Legacy", "Next", "Legacy?", "Legacy?")]
+    public void PropertyOrField_SaysWhatIsReadAndAssigned(string typeName, string name, string read, string assigned)
+    {
+        var member = FindType(LoadLibrary(), "System", typeName).FindValueMember(name);
+
+        Assert.Equal((read, assigned), (member?.Type.Name, member?.AssignedType.Name));
+    }
+
+    [Theory]
     [InlineData("", true)]
     [InlineData("M=2", true)]
     [InlineData("Inner=2", true)]

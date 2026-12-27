@@ -80,13 +80,13 @@ internal sealed partial class Binder
     private BoundExpression BindIncrementExpression(UnaryExpression syntax, BindingContext context, ExpressionUse use)
     {
         var target = BindAssignmentTarget(syntax.Operand, SpanOf(syntax.OperatorTokens), context, isRead: true);
-        if (target is null || target.Type == TypeSymbol.Error)
+        if (target is null || target.ReadType == TypeSymbol.Error)
             return new BoundErrorExpression(syntax);
 
-        var op = OperatorTable.LookupUnary(syntax.Kind, target.Type);
+        var op = OperatorTable.LookupUnary(syntax.Kind, target.ReadType);
         if (op is null)
         {
-            ReportUnaryOperator(syntax.Kind, SpanOf(syntax.OperatorTokens), target.Type, syntax.Operand);
+            ReportUnaryOperator(syntax.Kind, SpanOf(syntax.OperatorTokens), target.ReadType, syntax.Operand);
             return new BoundErrorExpression(syntax);
         }
 
@@ -114,7 +114,7 @@ internal sealed partial class Binder
 
         // The value is the one read for the postfix forms, and the one assigned for the prefix ones.
         var isPrefix = syntax.Kind is UnaryOperatorKind.PrefixIncrement or UnaryOperatorKind.PrefixDecrement;
-        var value = new VariableSymbol("<value>", target.Type);
+        var value = new VariableSymbol("<value>", target.ReadType);
         statements.Add(new BoundVariableDeclaration(syntax, value, isPrefix ? new BoundUnaryExpression(syntax, op, read) : read));
         BoundExpression assigned = new BoundVariableExpression(syntax, value);
         statements.Add(Assign(syntax, target, isPrefix ? assigned : new BoundUnaryExpression(syntax, op, assigned)));
@@ -803,8 +803,12 @@ internal sealed partial class Binder
     /// <summary>
     /// What an assignment stores a value in.
     /// </summary>
-    /// <param name="Type">The type of the values it holds.</param>
-    private abstract record AssignmentTarget(TypeSymbol Type);
+    /// <param name="Type">The type of the values that can be assigned to it.</param>
+    private abstract record AssignmentTarget(TypeSymbol Type)
+    {
+        /// <summary>Gets the type of the values that are read from it, which differs for some .NET members (rule 10.1.1).</summary>
+        public virtual TypeSymbol ReadType => Type;
+    }
 
     /// <summary>A local.</summary>
     /// <param name="Variable">The local.</param>
@@ -814,7 +818,11 @@ internal sealed partial class Binder
     /// <param name="Target">What is assigned, which belongs to <paramref name="Present"/>.</param>
     /// <param name="Receiver">The value before the <c>?.</c> or <c>?[</c>.</param>
     /// <param name="Present">The local that holds the value of <paramref name="Receiver"/> once it is known not to be null.</param>
-    private sealed record SafeTarget(AssignmentTarget Target, BoundExpression Receiver, VariableSymbol Present) : AssignmentTarget(Target.Type);
+    private sealed record SafeTarget(AssignmentTarget Target, BoundExpression Receiver, VariableSymbol Present) : AssignmentTarget(Target.Type)
+    {
+        /// <inheritdoc/>
+        public override TypeSymbol ReadType => Target.ReadType;
+    }
 
     /// <summary>The struct that a <c>mutating</c> member is called on.</summary>
     /// <param name="Struct">Its type.</param>
@@ -823,7 +831,11 @@ internal sealed partial class Binder
     /// <summary>A property or field that can be assigned.</summary>
     /// <param name="Member">The member.</param>
     /// <param name="Receiver">The value whose member it is, or <see langword="null"/> for a static one.</param>
-    private sealed record MemberTarget(ValueMemberSymbol Member, BoundExpression? Receiver) : AssignmentTarget(Member.Type);
+    private sealed record MemberTarget(ValueMemberSymbol Member, BoundExpression? Receiver) : AssignmentTarget(Member.AssignedType)
+    {
+        /// <inheritdoc/>
+        public override TypeSymbol ReadType => Member.Type;
+    }
 
     /// <summary>An element of an array.</summary>
     /// <param name="ElementType">The type of the elements.</param>
@@ -836,8 +848,11 @@ internal sealed partial class Binder
     /// <param name="Receiver">The value that is indexed.</param>
     /// <param name="Arguments">The arguments, one for each parameter, in order.</param>
     private sealed record IndexerTarget(MetadataIndexer Indexer, BoundExpression Receiver, ImmutableArray<BoundExpression> Arguments)
-        : AssignmentTarget(Indexer.Property.Type)
+        : AssignmentTarget(Indexer.Property.AssignedType)
     {
+        /// <inheritdoc/>
+        public override TypeSymbol ReadType => Property.Type;
+
         /// <summary>Gets the property that the indexer is in metadata.</summary>
         public MetadataProperty Property => Indexer.Property;
     }

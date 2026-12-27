@@ -12,6 +12,12 @@ internal abstract class ValueMemberSymbol : ValueSymbol
     /// <summary>Gets the type of the member's value.</summary>
     public abstract TypeSymbol Type { get; }
 
+    /// <summary>
+    /// Gets the type of the values that can be assigned to the member. It is <see cref="Type"/>, except that an attribute of a
+    /// .NET member can say that only one of the two may be null (rule 10.1.1).
+    /// </summary>
+    public virtual TypeSymbol AssignedType => Type;
+
     /// <summary>Gets whether the member is used without an instance.</summary>
     public abstract bool IsStatic { get; }
 

@@ -380,6 +380,7 @@ let value = person.GetValue()  // String?
 > - `[AllowNull]` and `[DisallowNull]` make a by-value parameter, the setter of a property, or a field that is assigned, take `T?` or `T`.
 > - `[MaybeNull]` and `[NotNull]` make a return value, the getter of a property, or a field that is read, `T?` or `T`.
 > - An `out` parameter marked `[MaybeNull]` or `[MaybeNullWhen(b)]` has type `T?`.
+> - So a property or field can give a `T` and take a `T?`, or the reverse. In `a.P += b`, the value that is read has the first type, and the result must convert to the second. A property of Silk has one type, that of the getter, also when it overrides or implements such a .NET property. The null that the .NET property takes can still get into it.
 >
 > A call also narrows an argument to which smart casts apply (rule 7.12), including a `let` local passed for an `out` parameter:
 >
@@ -390,6 +391,10 @@ let value = person.GetValue()  // String?
 > `[DoesNotReturn]` is covered by rule 10.8.1. Other flow attributes have no effect.
 
 ```silk
+// TextWriter: [AllowNull] public virtual string NewLine { get; set; }
+Console.Out.NewLine = null          // OK: the default of the platform
+Print(Console.Out.NewLine.Length)   // OK: it is never null
+
 let v: Version?
 if Version.TryParse("1.2", &v) {
     Print(v.Major)  // v is Version here
@@ -437,7 +442,7 @@ See [.NET Runtime Semantics §10.4](../dotnet-runtime-semantics.md#104-nullabili
 
 ### Nullability of By-Reference Arguments
 
-> **Rule 10.1.3:** The type of an `out` or `ref` argument matches the parameter's type, including nullability. So a `String?` variable is passed for an `out string` without annotations.
+> **Rule 10.1.3:** The type of an `out` or `ref` argument matches the parameter's type, including nullability. So a `String?` variable is passed for an `out string` without annotations. For a .NET field that gives one type and takes another (rule 10.1.1), one of the two matches the parameter's type, and no null gets into a field that takes a `T`, nor from one that gives a `T?` into a `ref` parameter of type `T`.
 
 ## 10.7 Async/Await
 

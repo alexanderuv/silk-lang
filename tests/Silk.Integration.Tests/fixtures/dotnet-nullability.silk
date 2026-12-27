@@ -30,4 +30,8 @@ func Main() {
     // 'ToString()' returns a 'String' on every type.
     let version: Any = Version("1.2")
     Print(version.ToString().Length)
+
+    // This property takes null, for the default of the platform, but never gives it.
+    Console.Out.NewLine = null
+    Print(Console.Out.NewLine == Environment.NewLine)
 }

@@ -17,12 +17,13 @@ internal sealed class MetadataField : MetadataValueMember, IFieldSymbol
         FieldDefinitionHandle handle,
         string name,
         TypeSymbol type,
+        TypeSymbol assignedType,
         FieldAttributes attributes,
         bool isVolatile,
         AnnotatedType annotated,
         ConstantValue? constant,
         MemberObstacle? obstacle)
-        : base(declaringType, name, type, attributes.HasFlag(FieldAttributes.Static), obstacle)
+        : base(declaringType, name, type, assignedType, attributes.HasFlag(FieldAttributes.Static), obstacle)
     {
         Handle = handle;
         IsConstant = attributes.HasFlag(FieldAttributes.Literal);
@@ -116,6 +117,7 @@ internal sealed class MetadataField : MetadataValueMember, IFieldSymbol
             handle,
             reader.GetString(definition.Name),
             annotated.Type,
+            NullableAnnotations.OfValueAssigned(reader, type, customAttributes, declaringType.NullableContext).Type,
             definition.Attributes,
             type.IsVolatile,
             annotated,

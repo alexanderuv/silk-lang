@@ -150,6 +150,9 @@ internal sealed class PropertySymbol : ValueMemberSymbol
     /// <remarks>The first read of a type that is not written infers it (see <see cref="InferredType"/>).</remarks>
     public override TypeSymbol Type => _typeSource?.Type ?? _inferredType?.Type ?? _type ?? throw new UnreachableException($"Property '{Name}' has no type.");
 
+    /// <inheritdoc/>
+    public override TypeSymbol AssignedType => IsLeftOut && _typeSource is not null ? _typeSource.AssignedType : Type;
+
     /// <summary>Gets whether the type is inferred from the initializer, because the program does not write it.</summary>
     public bool IsTypeInferred => _typeSource is null && _inferredType is not null;
 

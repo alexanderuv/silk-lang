@@ -652,8 +652,19 @@ internal sealed class Lowerer : BoundTreeRewriter
         if (call.Function.Parameters.Any(static parameter => parameter.IsIn))
             call = StoreReferencedValues(call);
 
-        return declarations.Count == 0 ? call : new BoundBlockExpression(node.Syntax, declarations, call);
+        BoundExpression value = declarations.Count == 0 ? call : new BoundBlockExpression(node.Syntax, declarations, call);
+        return MayReturnNullText(call) ? new BoundNotNullExpression(node.Syntax, value) : value;
     }
+
+    /// <summary>
+    /// Gets whether <paramref name="call"/> calls <c>ToString()</c>, which never gives null (section 3.1), on a value with an
+    /// override that may return null. Those of the primitive types, of enums and of structs without one of their own do not.
+    /// </summary>
+    private static bool MayReturnNullText(BoundCallExpression call)
+        => call is { Receiver.Type: var receiver, Function: { Name: "ToString", Parameters: [], ReturnType: var type } function }
+            && type == TypeSymbol.String
+            && function is not MethodSymbol { IsGenerated: true }
+            && (receiver is not (PrimitiveTypeSymbol or MetadataTypeSymbol { Kind: MetadataTypeKind.Enum }) || receiver == TypeSymbol.Any);
 
     /// <summary>
     /// Returns a block that calls the function of <paramref name="node"/>, not lowered yet, with

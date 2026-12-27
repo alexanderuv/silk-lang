@@ -374,7 +374,7 @@ public sealed class EmitterClassTests
     /// </summary>
     [Theory]
     [InlineData("Call", "ldarg.0", "call Base", "ret")]
-    [InlineData("Text", "ldarg.0", "call Object::ToString", "ret")]
+    [InlineData("Text", "ldarg.0", "call Object::ToString", "dup", "brtrue label", "pop", "ldstr \"A value expected to be non-null was null.\"", "newobj NullReferenceException::.ctor", "throw", "ret")]
     [InlineData("Read", "ldarg.0", "call get_A", "ret")]
     [InlineData("Add", "ldarg.0", "ldarg.0", "call get_A", "ldc.i4.1", "add", "call set_A", "ret")]
     [InlineData("Late", "ldarg.0", "ldloca.s 0", "ldc.i4.1", "call F$default", "ldarg.0", "ldloc.0", "call F", "ret")]
@@ -486,7 +486,7 @@ public sealed class EmitterClassTests
     [InlineData("Equal", "call EqualityComparer<C>::get_Default", "ldarg.0", "ldarg.1", "callvirt EqualityComparer<C>::Equals", "ret")]
     [InlineData("EqualAny", "call EqualityComparer<Object>::get_Default", "ldarg.0", "ldarg.1", "callvirt EqualityComparer<Object>::Equals", "ret")]
     [InlineData("Held", "ldarg.0", "ret")]
-    [InlineData("Text", "ldarg.0", "callvirt Object::ToString", "ret")]
+    [InlineData("Text", "ldarg.0", "callvirt Object::ToString", "dup", "brtrue label", "pop", "ldstr \"A value expected to be non-null was null.\"", "newobj NullReferenceException::.ctor", "throw", "ret")]
     [InlineData("Hash", "ldarg.0", "callvirt Object::GetHashCode", "ret")]
     [InlineData("IsEqual", "ldarg.0", "ldarg.1", "callvirt Object::Equals", "ret")]
     [InlineData("Kind", "ldarg.0", "callvirt Object::GetType", "ret")]
