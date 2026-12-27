@@ -318,7 +318,7 @@ public sealed class BinderBrokenImplementationTests
     /// </summary>
     [Theory]
     [InlineData("open class A { func F(a: Int, b: Int = 1): Int = 1 }\nclass J : A() { func F(x: Unknown): String = \"\" }", "let n: Int = j.F(1)", "SILK2014 2:27: The type 'Unknown' could not be found")]
-    [InlineData("open class A { open func F(a: Long, b: Int = 1): Int = 1; open func F(c: Int): String = \"\" }\nclass J : A() { override func F(x: Long): Int = 1 }", "let n: String = j.F(1)", "SILK2125 2:31: 'F(Long)' overrides nothing; 'A' declares 'F(Long, Int)'\n1:26: 'A.F' is declared here")]
+    [InlineData("open class A { open func F(a: Long, b: Int = 1): Int = 1; open func F(c: Int): String = \"\" }\nclass J : A() { override func F(x: Long): Int = 1 }", "let n: String = j.F(1)", "SILK2125 2:31: 'F(Long)' overrides nothing; 'A' declares 'F(Int)'\n1:69: 'A.F' is declared here")]
     [InlineData("open class A { open func F(x: Unknown): Int = 1 }\nclass J : A() { func F(s: Any): String = \"\" }", "let n: Int = j.F(1)", "SILK2014 1:31: The type 'Unknown' could not be found")]
     [InlineData("func F(x: Unknown, y: Int): String = \"\"\nfunc F(a: Any, b: Any): Int = 1\nclass J", "let n: Int = F(\"\", 1)", "SILK2014 1:11: The type 'Unknown' could not be found")]
     [InlineData("class C { init(x: Unknown) { }; init(a: Int, b: Int) { } }\nclass J", "C(); C(1)", "SILK2014 1:19: The type 'Unknown' could not be found")]
