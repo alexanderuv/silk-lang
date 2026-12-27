@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Reflection;
 using Silk.Compiler.Diagnostics;
 using static Silk.Testing.ProgramRunner;
@@ -423,6 +424,49 @@ public sealed class DefaultArgumentTests
         Assert.Equal("The default value of 'width' can refer only to parameters declared before it, not to 'height'", diagnostic.Message);
         Assert.Equal((1, 23), source.GetLineAndColumn(diagnostic.Span.Start));
     }
+
+    /// <summary>
+    /// A parameter whose default is <c>null</c>, or a literal for a nullable primitive type, is optional for .NET callers in every
+    /// function, with the constant that C# writes (rule 10.5.1). One with any other default is not.
+    /// </summary>
+    [Fact]
+    public void NullAndLiteralsForNullablePrimitives_AreOptionalInMetadata() => WithLoadedProgram(
+        """
+        public struct Place(let X: Int? = null)
+        public interface Shows { func Show(a: String? = null, at: Place? = null): String }
+        public open class Base(let Name: String? = null, let Size: Long? = 3) {
+            open func F(a: Int? = null, b: Double? = 1.5f, c: Any? = null) = 1
+        }
+        public class Derived(n: Int?, text: String? = n?.ToString()) : Base(text), Shows {
+            override func F(a: Int?, b: Double?, c: Any?) = 2
+            override func Show(a: String?, at: Place?) = "shown"
+        }
+        public func F(a: String? = null, b: String? = "b", c: Int? = null, d: Int? = -5, e: UInt8? = 200, f: Char? = 'x', g: Bool? = true, h: Place? = null, i: DayOfWeek? = null) { }
+        public func G(a: String?, b: Int = a?.Length ?? 0, c: String? = a, d: Any? = 5, e: Int? = 1 + 1, f: String? = null as String?, g: Int? = 5 as Int?) { }
+        func Main() { }
+        """,
+        static program =>
+        {
+            Assert.Equal("a = null, b = b, c = null, d = -5, e = 200, f = x, g = True, h = null, i = null", Describe(Method(program, "F")));
+            Assert.Equal("a, b, c, d, e, f, g", Describe(Method(program, "G")));
+            Assert.IsType<byte>(Method(program, "F").GetParameters()[4].DefaultValue);
+
+            Assert.Equal("a = null, at = null", Describe(Type("Shows").GetMethod("Show")!));
+            Assert.Equal("a = null, at = null", Describe(Type("Derived").GetMethod("Show")!));
+            Assert.Equal("a = null, b = 1.5, c = null", Describe(Type("Base").GetMethod("F")!));
+            Assert.Equal("a = null, b = 1.5, c = null", Describe(Type("Derived").GetMethod("F")!));
+            Assert.Equal("n, text", Describe(Assert.Single(Type("Derived").GetConstructors())));
+            Assert.Equal(["Name = null, Size = 3", ""], Type("Base").GetConstructors().Select(Describe));
+            Assert.Equal(3L, Type("Base").GetProperty("Size")!.GetValue(Activator.CreateInstance(Type("Base"))));
+
+            Type Type(string name) => program.Assembly.GetType(name, throwOnError: true)!;
+
+            static string Describe(MethodBase method) => string.Join(", ", method.GetParameters().Select(static parameter =>
+            {
+                Assert.Equal(parameter.IsOptional, parameter.HasDefaultValue);
+                return parameter.IsOptional ? string.Create(CultureInfo.InvariantCulture, $"{parameter.Name} = {parameter.DefaultValue ?? "null"}") : parameter.Name;
+            }));
+        });
 
     private static MethodInfo Method(Type program, string name)
         => program.GetMethod(name, BindingFlags.Public | BindingFlags.Static)

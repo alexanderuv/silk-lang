@@ -43,11 +43,11 @@ internal sealed class BoundConversionExpression(BoundExpression operand, TypeSym
     /// <inheritdoc/>
     /// <remarks>
     /// An implicit conversion to a numeric type widens, so converting the operand's
-    /// constant gives exactly the value the conversion computes at run time. The value of any
-    /// other conversion is not known here.
+    /// constant gives exactly the value the conversion computes at run time. One to a nullable type
+    /// converts to the type without the <c>?</c>. The value of any other conversion is not known here.
     /// </remarks>
     public override ConstantValue? ConstantValue
-        => Type is PrimitiveTypeSymbol { IsNumeric: true } numeric && Operand.ConstantValue is { } constant && Conversions.IsImplicit(Operand.Type, Type)
-            ? constant.ConvertTo(numeric.SpecialType)
+        => Type.NonNullable is PrimitiveTypeSymbol target && Operand.ConstantValue is { } constant && Conversions.IsImplicit(Operand.Type, target)
+            ? constant.ConvertTo(target.SpecialType)
             : null;
 }

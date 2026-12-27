@@ -117,11 +117,13 @@ internal sealed partial class Binder
             return new BoundCastExpression(syntax, value, type, kind);
 
         // A value has the type, or converts to it by boxing or by becoming nullable, and so does one that may be null.
-        if (value.Type != type)
-            return new BoundConversionExpression(value, type, syntax);
+        var result = value.Type == type ? value : new BoundConversionExpression(value, type, syntax);
+        if (value.Type != type && result.ConstantValue is null)
+            return result;
 
-        // The result is a copy, and no literal that adapts to its context. The value of a block is that already.
-        return value as BoundBlockExpression ?? new BoundBlockExpression(syntax, [], value);
+        // The result is a copy, and no literal, which would adapt to its context and be a constant as a default value. The value
+        // of a block is that already.
+        return result as BoundBlockExpression ?? new BoundBlockExpression(syntax, [], result);
     }
 
     /// <summary>

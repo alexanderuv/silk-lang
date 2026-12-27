@@ -311,6 +311,29 @@ public sealed class CompilationTests
 
             """
         },
+        // The number after each text is the sum of what ran since the last one.
+        {
+            "skipped-code.silk",
+            """
+            16 16
+            11 10
+            null 0
+            null 101
+            1
+            11
+            21
+            31
+            loop 64
+            while 2
+            assignments 0
+            b null 1
+            x 3 ab 3
+            true 0
+            4321 4321 4006
+            111 222 5
+
+            """
+        },
         // A tested variable has the proved type in the branches and in the rest of the condition.
         {
             "smart-casts.silk",
@@ -512,6 +535,37 @@ public sealed class CompilationTests
             ab Tile(Side=5) 5
             2 3 7 235
             6 5 8
+
+            """
+        },
+        // Each kind of function has default values that are null or test the parameters before them.
+        {
+            "null-defaults.silk",
+            """
+            null 0, abc 3, null 0, null 4
+            null 0, abc 3, null 4
+            true false, false true, true true
+            none A 2 none t
+            42 4, 1 null
+            trace null
+            trace 2
+            null 2 2
+            1 1 1
+            trace null
+            null null 7
+            2 30
+            5 97 true null null null
+            null null null x Friday Place(X=1, Name=null, Text=1)
+            Place(X=null, Name=null, Text=nowhere) Place(X=1, Name=null, Text=1) Place(X=null, Name=n, Text=n)
+            null 0 0, Anna 4 8
+            12 48, null 0
+            null 4 null, Anna 4 null, null -1 null, Anna 4 Place(X=2, Name=null, Text=2)
+            3 null
+            8 8
+            3 null
+            [null -1 -1], [xy 2 2], [null -1 2], null 5, Place(X=3, Name=null, Text=3) 3
+            title 5 null, null 0 null, q 1 Place(X=1, Name=null, Text=1), null title 5 null, 3 v4
+            card null 0 null, card abc 3 null, null card null 0 null, null b
 
             """
         },
@@ -2090,6 +2144,25 @@ public sealed class CompilationTests
             ]
         },
         {
+            "errors/null-defaults.silk",
+            [
+                $"{Binder.NullToNonNullable.Id} 2:28: 'null' cannot be converted to 'String'; only a nullable type can hold it",
+                $"{Binder.MemberOfNullable.Id} 3:43: Cannot use 'Length' on a value of type 'String?' because it may be null; use '?.', '!!' or check for null first",
+                $"{Binder.DefaultValueTypeMismatch.Id} 4:43: Default value of parameter 'n' of 'SafeCall': cannot convert type 'Int?' to 'Int'",
+                $"{Binder.DefaultValueTypeMismatch.Id} 5:37: Default value of parameter 'n' of 'Value': cannot convert type 'Int?' to 'Int'",
+                $"{Binder.DefaultRefersToLaterParameter.Id} 6:21: The default value of 'a' can refer only to parameters declared before it, not to 'b'",
+                $"{Binder.DefaultRefersToLaterParameter.Id} 7:26: The default value of 'a' can refer only to parameters declared before it, not to 'a'",
+                $"{Binder.MemberOfNullable.Id} 8:60: Cannot use 'Length' on a value of type 'String?' because it may be null; use '?.', '!!' or check for null first",
+                $"{Binder.DefaultValueTypeMismatch.Id} 9:26: Default value of parameter 'a' of 'WrongType': cannot convert type 'String' to 'Int?'",
+                $"{Binder.NullWithoutType.Id} 10:24: 'null' has no type here; use it where a nullable type is expected",
+                $"{Binder.ReturnInDefaultValue.Id} 11:34: 'return' is not allowed in a default value",
+                $"{Binder.MemberOfNullable.Id} 12:74: Cannot use 'Length' on a value of type 'String?' because it may be null; use '?.', '!!' or check for null first",
+                $"{Binder.MemberOfNullable.Id} 12:86: Cannot use 'Length' on a value of type 'String?' because it may be null; use '?.', '!!' or check for null first",
+                $"{Binder.UndefinedIdentifier.Id} 13:27: The name 'missing' does not exist in the current context",
+                $"{Binder.DefaultValueChangesCopy.Id} 38:13: The default value of 'n' may change a copy of 'Counter', because 'Counter.Step' is 'mutating'; pass an argument for it",
+            ]
+        },
+        {
             "errors/null-coalescing.silk",
             [
                 $"{Binder.NullWithoutType.Id} 8:11: 'null' has no type here; use it where a nullable type is expected",
@@ -2585,6 +2658,33 @@ public sealed class CompilationTests
                 $"{Binder.UndefinedBinaryOperator.Id} 35:9: Operator '===' cannot be applied to operands of type 'Dog' and 'Priced'",
                 $"{Binder.UndefinedBinaryOperator.Id} 36:12: Operator '!==' cannot be applied to operands of type 'Priced' and 'Dog'",
                 $"{Binder.UndefinedBinaryOperator.Id} 37:9: Operator '===' cannot be applied to operands of type 'Any' and 'Dog'",
+            ]
+        },
+        {
+            "errors/skipped-code.silk",
+            [
+                $"{Binder.UnassignedVariable.Id} 10:69: Variable 'n' must be assigned before it is used",
+                $"{Binder.UnassignedVariable.Id} 11:69: Variable 'm' must be assigned before it is used",
+                $"{Binder.UnassignedVariable.Id} 12:89: Variable 'k' must be assigned before it is used",
+                $"{Binder.UnassignedVariable.Id} 13:72: Variable 'q' must be assigned before it is used",
+                $"{Binder.UnassignedVariable.Id} 18:73: Variable 'n' must be assigned before it is used",
+                $"{Binder.UnassignedVariable.Id} 19:78: Variable 'm' must be assigned before it is used",
+                $"{Binder.UnassignedVariable.Id} 20:65: Variable 'k' must be assigned before it is used",
+                $"{Binder.UnassignedVariable.Id} 21:61: Variable 'q' must be assigned before it is used",
+                $"{Binder.UnassignedVariable.Id} 21:79: Variable 'q' must be assigned before it is used",
+                $"{Binder.UnassignedVariable.Id} 22:85: Variable 'r' must be assigned before it is used",
+                $"{Binder.UnassignedVariable.Id} 27:73: Variable 'n' must be assigned before it is used",
+                $"{Binder.UnassignedVariable.Id} 28:66: Variable 'm' must be assigned before it is used",
+                $"{Binder.UnassignedVariable.Id} 29:64: Variable 'k' must be assigned before it is used",
+                $"{Binder.UnassignedVariable.Id} 30:82: Variable 'q' must be assigned before it is used",
+                $"{Binder.ConstructorLeavesPropertyUnassigned.Id} 37:5: This constructor must assign property 'B' on every path",
+                $"{Binder.PropertyNotInitialized.Id} 41:9: Property 'A' must be assigned by an initializer or an 'init' block",
+                $"{Binder.UnassignedVariable.Id} 43:86: Variable 'n' must be assigned before it is used",
+                $"{Binder.UnassignedVariable.Id} 47:89: Variable 'n' must be assigned before it is used",
+                $"{Binder.UnassignedVariable.Id} 48:91: Variable 'm' must be assigned before it is used",
+                $"{Binder.UnassignedVariable.Id} 51:111: Variable 'n' must be assigned before it is used",
+                $"{Binder.LetAlreadyAssigned.Id} 54:72: Cannot assign to 'n' because it is declared with 'let' and may already have been assigned",
+                $"{Binder.UnassignedVariable.Id} 57:119: Variable 'q' must be assigned before it is used",
             ]
         },
         {

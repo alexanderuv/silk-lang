@@ -132,6 +132,7 @@ public sealed class DotNetOverrideTests
                 override func Count(what: String): Int = 0
                 override func Record(time: Int, name: String, day: DayOfWeek, side: Char, speed: Double): String = "$time $name $day $side $speed"
                 override func Pay(price: Decimal, day: DateTime): String = "$price ${day.Year}"
+                override func Note(text: String?, count: Int?, day: DayOfWeek?, size: Long?): String = "$text $count $day $size"
                 func Own(): String = Record(name: "own")
             }
             class Disc : Tape() {
@@ -142,11 +143,13 @@ public sealed class DotNetOverrideTests
                 let tape = Tape()
                 Print("${tape.Record()} | ${tape.Record(5)} | ${tape.Record(name: "n", side: 'B')} | ${tape.Pay()} | ${tape.Own()}")
                 Print("${Disc().Record(e: 2.0)} | ${(Disc() as Tape).Record(speed: 3.0)}")
+                Print("${tape.Note()} | ${Disc().Note(day: .Monday)} | ${(tape as Recorder).Note("a", size: null)}")
             }
             """,
             """
             30 take Friday A 1.5 | 5 take Friday A 1.5 | 30 n Friday B 1.5 | 2.5 1 | 30 own Friday A 1.5
             disc 30 take Friday A 1.5 | disc 30 take Friday A 1.5
+            null null null 5 | null null Monday 5 | a null null null
 
             """,
             WithLibrary);

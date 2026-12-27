@@ -1,0 +1,87 @@
+// Default values may be null, and may use '??', '?.', '!!' and smart casts of the parameters before them (rule 4.16.4). A
+// default runs only when a call leaves the argument out.
+struct Place(let X: Int? = null, let Name: String? = null, let Text: String = Name ?? X?.ToString() ?? "nowhere")
+
+func Trace(n: Int?): Int? { Print("trace $n"); return n }
+
+func Lengths(a: String? = null, n: Int = a?.Length ?? 0) = "$a $n"
+func Tested(a: String? = null, n: Int = a != null ? a.Length : 0) = "$a $n"
+func Both(a: String?, isLong: Bool = a != null && a.Length > 2, isShort: Bool = a == null || a.Length < 2) = "$isLong $isShort"
+func Kind(v: Any? = null, text: String = if v is String { v.ToUpper() } else if v is Int { "${v + 1}" } else { "none" }) = text
+func Asserted(n: Int?, next: Int = n!! + 1, digit: Char? = n?.ToString()?[0]) = "$next $digit"
+func Chosen(a: Int? = Trace(null), b: Int? = a ?? Trace(2), c: Int = b ?? Trace(3) ?? 4) = "$a $b $c"
+func Local(a: String? = null, n: Int = if a == null { let z = a ?? "zz"; z.Length } else { let n: Int; n = a.Length; n * 10 }) = n
+func Constants(a: Int? = 5, b: Long? = 'a', c: Bool? = true, d: Any? = null, e: DayOfWeek? = null, f: Place? = null) = "$a $b $c $d $e $f"
+
+class Person(let Name: String? = null, let Length: Int = Name?.Length ?? 0, seed: Int? = null, let Seed: Int = seed != null ? seed * 2 : 0) {
+    var Nick: String? = null
+
+    init(n: Int?, text: String = n?.ToString() ?? "null", twice: Int = n == null ? 0 : n * 2) : self(text, seed: twice) { }
+
+    func Call(name: String? = Name, length: Int = (name ?? Nick)?.Length ?? -1, at: Place? = null) = "$name $length $at"
+}
+
+struct Counter(var Count: Int?) {
+    func Get(other: Int = Count ?? 3) = other
+    mutating func Set(n: Int? = null, count: Int? = n ?? Count) { Count = count }
+}
+
+interface Shows {
+    let Title: String?
+    func Show(a: String? = Title, n: Int = a?.Length ?? 0, at: Place? = null): String
+    func Twice(a: Int? = null, b: String = a != null ? "v${a + 1}" : Show()) = "$a $b"
+}
+
+open class Base {
+    open func F(a: String? = null, n: Int = a != null && a.Length > 1 ? a.Length : -1) = "$a $n"
+    open func G(at: Place? = null, x: Int = at?.X ?? 5) = "$at $x"
+}
+
+class Derived(override let Title: String?) : Base(), Shows {
+    override func F(a: String?, n: Int) = "[${super.F(a)} $n]"
+    override func Show(a: String?, n: Int, at: Place?) = "$a $n $at"
+}
+
+struct Card(override let Title: String?) : Shows {
+    override func Show(a: String?, n: Int, at: Place?) = "card $a $n $at"
+}
+
+func Main() {
+    Print("${Lengths()}, ${Lengths("abc")}, ${Lengths(null)}, ${Lengths(n: 4)}")
+    Print("${Tested()}, ${Tested("abc")}, ${Tested(n: 4)}")
+    Print("${Both("abc")}, ${Both(null)}, ${Both(isLong: true, a: "a")}")
+    Print("${Kind()} ${Kind("a")} ${Kind(1)} ${Kind(1.5)} ${Kind(text: "t")}")
+    Print("${Asserted(41)}, ${Asserted(null, 1)}")
+    Print(Chosen())
+    Print(Chosen(1))
+    Print(Chosen(c: 7, b: null))
+    Print("${Local()} ${Local("abc")}")
+    Print(Constants())
+    Print(Constants(null, null, null, 'x', .Friday, Place(1)))
+    Print("${Place()} ${Place(1)} ${Place(Name: "n")}")
+
+    let none = Person()
+    let ann = Person("Anna", seed: 4)
+    Print("${none.Name} ${none.Length} ${none.Seed}, ${ann.Name} ${ann.Length} ${ann.Seed}")
+    Print("${Person(n: 12).Name} ${Person(n: 12).Seed}, ${Person(n: null).Name} ${Person(n: null).Seed}")
+    none.Nick = "Nick"
+    Print("${none.Call()}, ${ann.Call()}, ${ann.Call(null)}, ${ann.Call(at: Place(2))}")
+
+    var counter = Counter(null)
+    counter.Set()
+    Print("${counter.Get()} ${counter.Count}")
+    counter.Set(8)
+    counter.Set()
+    Print("${counter.Get()} ${counter.Count}")
+    counter.Set(count: null)
+    Print("${counter.Get()} ${counter.Count}")
+
+    let derived = Derived("title")
+    let base: Base = derived
+    Print("${base.F()}, ${derived.F("xy")}, ${base.F(n: 2)}, ${base.G()}, ${base.G(Place(3))}")
+    let shows: Shows = derived
+    Print("${shows.Show()}, ${derived.Show(null)}, ${shows.Show(at: Place(1), a: "q")}, ${shows.Twice()}, ${shows.Twice(3)}")
+    let card = Card(null)
+    let maybe: Shows? = card
+    Print("${card.Show()}, ${card.Show("abc")}, ${card.Twice()}, ${maybe?.Twice(b: "b")}")
+}
