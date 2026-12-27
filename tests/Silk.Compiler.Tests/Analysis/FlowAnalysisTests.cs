@@ -1074,7 +1074,7 @@ public sealed class FlowAnalysisTests
     public void JumpInACondition_EndsOnlyItsPaths(string statement) => AssertMarkedErrors(statement);
 
     /// <summary>
-    /// So it decides which code can be reached.
+    /// A jump in a condition also decides which code can be reached.
     /// </summary>
     [Theory]
     [InlineData("if c || Same(return 5) { return 1 }")]
@@ -1138,6 +1138,15 @@ public sealed class FlowAnalysisTests
     [InlineData("if null == b?.F(^missing + (Try(&n) ? 1 : 2)) { return 0 }; Print(n)")]
     [InlineData("if b?.W(^missing + (Try(&n) ? 1 : 2)) == \"a\" { return n }")]
     [InlineData("if b?.Q(^missing + (Try(&n) ? 1 : 2)) ?? false { return n }")]
+    [InlineData("if ^missing && b?.Q(Try(&n) ? 1 : 2) == false { return n }")]
+    [InlineData("if ^missing || b?.Q(Try(&n) ? 1 : 2) != (false) { return 0 }; Print(n)")]
+    [InlineData("if false == b?.Q(^missing + (Try(&n) ? 1 : 2)) { return n }")]
+    [InlineData("if ^missing && b?.I(Try(&n) ? 1 : 2) == -1 { return n }")]
+    [InlineData("if ^missing && b?.Q(Try(&n) ? 1 : 2) == c { return n }")]
+    [InlineData("if ^missing && b?.F(Try(&n) ? 1 : 2) !== null { return n }")]
+    [InlineData("if (c && Int.TryParse(^missing, &n)) != false { return n }")]
+    [InlineData("if (c && Int.TryParse(^missing, &n)) == false { return ^n }")]
+    [InlineData("if ^missing && b?.Q(return 0) == true { }; Print(^n)")]
     [InlineData("if b?.Q(1) ?? Int.TryParse(^missing, &n) { return ^n }")]
     [InlineData("if b?.F(^missing + (Try(&n) ? 1 : 2)) is Box { return n }")]
     [InlineData("if b?.I(^missing + (Try(&n) ? 1 : 2)) == null { n = 0 }; Print(n)")]

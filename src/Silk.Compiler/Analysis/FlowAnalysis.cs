@@ -841,13 +841,23 @@ internal sealed class FlowAnalysis : LoweredTreeVisitor
                 _state = kind == BinaryOperatorKind.And ? left.WhenTrue : left.WhenFalse;
                 return ShortCircuit(kind == BinaryOperatorKind.And, left, VisitRejectedCondition(binary.Right, conditionals));
 
-            case BinaryExpression { Operator.Kind: BinaryOperatorKind.Equals or BinaryOperatorKind.NotEquals } equality
-                when (equality.Right as LiteralExpression ?? equality.Left as LiteralExpression) is { } literal:
-                var operand = literal == equality.Right ? equality.Left : equality.Right;
-                var equals = literal.Value is bool expected ? NegateUnless(expected, VisitRejectedCondition(operand, conditionals))
-                    : literal.Kind == LiteralKind.Null ? Negate(WhetherPresent(VisitRejectedNullable(operand, conditionals)))
-                    : WhetherPresent(VisitRejectedNullable(operand, conditionals), mayBeFalseIfPresent: true);
-                return NegateUnless(equality.Operator.Kind == BinaryOperatorKind.Equals, equals);
+            case BinaryExpression
+            {
+                Operator.Kind: (BinaryOperatorKind.Equals or BinaryOperatorKind.NotEquals or BinaryOperatorKind.ReferenceEquals or BinaryOperatorKind.ReferenceNotEquals) and var kind,
+            } equality:
+                var isEqual = kind is BinaryOperatorKind.Equals or BinaryOperatorKind.ReferenceEquals;
+                var (operand, other) = WithoutParentheses(equality.Left) is LiteralExpression
+                    ? (equality.Right, equality.Left) : (equality.Left, equality.Right);
+                switch (WithoutParentheses(other))
+                {
+                    case LiteralExpression { Kind: LiteralKind.Null }:
+                        return NegateUnless(!isEqual, WhetherPresent(VisitRejectedNullable(operand, conditionals)));
+                    case LiteralExpression { Value: bool expected }:
+                        return NegateUnless(expected == isEqual, VisitRejectedCondition(operand, conditionals));
+                    default:
+                        _state = VisitRejectedPresent(operand, conditionals);
+                        return Undecided(VisitRejectedPresent(other, conditionals));
+                }
 
             case BinaryExpression { Operator.Kind: BinaryOperatorKind.NullCoalescing } coalesce:
                 var (isNull, isPresent) = Split(VisitRejectedNullable(coalesce.Left, conditionals));
@@ -856,13 +866,27 @@ internal sealed class FlowAnalysis : LoweredTreeVisitor
                 return (State.Join(isPresent, otherwise.WhenTrue), State.Join(isPresent, otherwise.WhenFalse));
 
             case IsExpression test:
-                return NegateUnless(
-                    test.BangToken is null, WhetherPresent(VisitRejectedNullable(test.Expression, conditionals), mayBeFalseIfPresent: true));
+                return Undecided(VisitRejectedPresent(test.Expression, conditionals));
 
             // It may be meant to be a test of a value that may be null.
             default:
-                return WhetherPresent(VisitRejectedNullable(syntax, conditionals), mayBeFalseIfPresent: true);
+                return Undecided(VisitRejectedPresent(syntax, conditionals));
         }
+
+        static (State WhenTrue, State WhenFalse) Undecided(State state) => (state, state.Clone());
+        static Expression WithoutParentheses(Expression expression)
+            => expression is ParenthesizedExpression { Expression: var inner } ? WithoutParentheses(inner) : expression;
+    }
+
+    /// <summary>
+    /// Follows <paramref name="syntax"/>, an operand of a condition that did not bind, and returns the state where its value is not
+    /// null. What the condition gives for null is not known, so that path is left out rather than cause an error that the
+    /// corrected code may not have. If only null gets past the operand, the outcome is unknown.
+    /// </summary>
+    private State VisitRejectedPresent(SyntaxNode syntax, IReadOnlyDictionary<SyntaxNode, BoundExpression> conditionals)
+    {
+        var (isNull, isPresent) = Split(VisitRejectedNullable(syntax, conditionals));
+        return isNull.IsReachable && !isPresent.IsReachable ? State.Unknown() : isPresent;
     }
 
     /// <summary>
