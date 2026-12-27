@@ -327,6 +327,46 @@ public sealed class NullableOverrideTests
         """, WithLibrary);
 
     /// <summary>
+    /// What a C# class runs for its interface comes before an explicit default, so an override of that needs the type of the
+    /// interface member if it has a setter, unless a class of Silk between them implements the member explicitly.
+    /// </summary>
+    [Fact]
+    public async Task PropertyWithASetter_IsNotApartFromWhatACSharpClassImplements()
+    {
+        const string Loud = """
+            interface Loud : IQuietRadio {
+                override var IQuietRadio.Track: String?
+                    get() = "loud"
+            }
+            """;
+        foreach (var header in (string[])["OpenQuietSound(), Loud", "OpenQuietSound(), IQuietRadio", "Between(), Loud"])
+        {
+            AssertDiagnostics(
+                WithLibrary,
+                $$"""
+                import System
+                class C : {{header}} { override var Track: String = "c" }
+                {{Loud}}
+                open class Between : OpenQuietSound() { override var Track: String = "between" }
+                func Main() { }
+                """,
+                $"SILK2210 2:{header.Length + 34}: Property 'Track' must have type 'String?' like 'IQuietRadio.Track', because it has a setter");
+        }
+
+        await AssertRunsAsync($$"""
+            import System
+            {{Loud}}
+            class A : OpenQuietSound(), Loud
+            open class Between : OpenQuietSound(), IQuietRadio { override let IQuietRadio.Track: String? = "between" }
+            class C : Between(), Loud { override var Track: String = "c" }
+            func Main() {
+                Print((A() as IQuietRadio).Track ?? "null")
+                Print("${(C() as IQuietRadio).Track} ${C().Track}")
+            }
+            """, "OpenQuietSound.Track\nbetween c\n", WithLibrary);
+    }
+
+    /// <summary>
     /// Without <c>override</c>, a member that would implement the interface member again is an error, as for types without null.
     /// </summary>
     [Theory]

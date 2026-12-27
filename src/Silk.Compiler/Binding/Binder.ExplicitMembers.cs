@@ -870,13 +870,25 @@ internal sealed partial class Binder
     private bool Fits(ValueSymbol member, ValueSymbol implemented)
     {
         // One with a setter has the same type, also as far as null is concerned (rule 4.9.1).
-        var (type, expected) = HasSetter(member) ? (TypeOf(member), TypeOf(implemented)) : TypesToFit(member, implemented);
+        var (type, expected) = member is PropertySymbol { HasSetter: true, DeclaringType: { } declaring } && !IsRunOutsideSilk(declaring, implemented)
+            ? (TypeOf(member), TypeOf(implemented))
+            : TypesToFit(member, implemented);
         return (HasSetter(member) || !HasSetter(implemented))
             && (type == expected
                 || type == TypeSymbol.Error
                 || expected == TypeSymbol.Error
                 || !HasSetter(member) && !HasSetter(implemented) && IsSubtypeForOverride(type, expected));
     }
+
+    /// <summary>
+    /// Gets whether a base class of <paramref name="type"/> that is not from Silk implements <paramref name="member"/>, one of an
+    /// interface, and no class of Silk does so explicitly. That comes before an explicit default (rule 4.10.3), so a member of the
+    /// type which differs from <paramref name="member"/> only in null is not apart from it: it is an error.
+    /// </summary>
+    private bool IsRunOutsideSilk(TypeSymbol type, ValueSymbol member)
+        => type is ClassSymbol { DotNetBaseClass.ClosestOutsideSilk: { } dotNet }
+            && SlotsOf(member).Any(slot => slot is MetadataMethod method && dotNet.Implements(method))
+            && FindExplicitImplementation((ClassSymbol)type, member) is not { ContainingType.IsInterface: false };
 
     /// <summary>
     /// Reports the use at <paramref name="span"/> of a member <paramref name="name"/> on a <paramref name="type"/> that has it
