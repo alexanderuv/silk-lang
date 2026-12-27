@@ -829,7 +829,7 @@ internal sealed partial class Binder
         // A member of .NET would implement this one, but a member of Silk overrides one of the two.
         DiagnosticNote? NoteOnNull(ValueSymbol member)
         {
-            foreach (var slot in SlotsOf(member).OfType<MetadataMethod>())
+            foreach (var slot in member.ContainingType is { IsInterface: true } ? SlotsOf(member).OfType<MetadataMethod>() : [])
             {
                 if ((type as ClassSymbol)?.DotNetBaseClass?.FindMatchFor(slot) is not { } match
                     || (FindOverrideUnlike(type, match, slot) ?? (IsUnlike(match, slot) ? match : null)) is not { } unlike
