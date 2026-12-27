@@ -1,0 +1,137 @@
+using System.Diagnostics.CodeAnalysis;
+
+namespace System;
+
+/// <summary>Implements the interface explicitly with members that may be null.</summary>
+public class SecretSilence : IUnmarkedPlayer
+{
+    string? IUnmarkedPlayer.Track => null;
+
+    string? IUnmarkedPlayer.Play() => null;
+}
+
+/// <summary>Has members of its own that are never null beside the explicit ones, one of which only an attribute says may be null.</summary>
+public class CoveredSilence : IUnmarkedPlayer
+{
+    /// <inheritdoc cref="IUnmarkedPlayer.Track"/>
+    public virtual string Track => "CoveredSilence.Track";
+
+    string? IUnmarkedPlayer.Track => null;
+
+    /// <inheritdoc cref="IUnmarkedPlayer.Play"/>
+    public virtual string Play() => "CoveredSilence.Play";
+
+    [return: MaybeNull]
+    string IUnmarkedPlayer.Play() => null;
+}
+
+/// <summary>Implements the interface with public members that may be null.</summary>
+public class OpenSilence : IUnmarkedPlayer
+{
+    /// <inheritdoc/>
+    public virtual string? Track => null;
+
+    /// <inheritdoc/>
+    public virtual string? Play() => null;
+}
+
+/// <summary>Hides the members that implement the interface with others that are never null.</summary>
+public class DubbedSilence : OpenSilence
+{
+    /// <inheritdoc cref="IUnmarkedPlayer.Track"/>
+    public new virtual string Track => "DubbedSilence.Track";
+
+    /// <inheritdoc cref="IUnmarkedPlayer.Play"/>
+    public new virtual string Play() => "DubbedSilence.Play";
+}
+
+/// <summary>Implements the interface explicitly with members that are never null, beside others that may be.</summary>
+public class SecretSound : IUnmarkedPlayer
+{
+    /// <inheritdoc cref="IUnmarkedPlayer.Track"/>
+    public virtual string? Track => null;
+
+    string IUnmarkedPlayer.Track => "SecretSound.Track";
+
+    /// <inheritdoc cref="IUnmarkedPlayer.Play"/>
+    public virtual string? Play() => null;
+
+    string IUnmarkedPlayer.Play() => "SecretSound.Play";
+}
+
+/// <summary>An interface whose members may be null.</summary>
+public interface IQuietRadio
+{
+    /// <summary>Gets what is played.</summary>
+    string? Track { get; }
+
+    /// <summary>Plays.</summary>
+    string? Play();
+}
+
+/// <summary>Is never null where the interface may be.</summary>
+public class SecretQuietSound : IQuietRadio
+{
+    string IQuietRadio.Track => "SecretQuietSound.Track";
+
+    string IQuietRadio.Play() => "SecretQuietSound.Play";
+}
+
+#nullable disable
+/// <summary>Says nothing about null in explicit implementations.</summary>
+public class UnmarkedSecret : IUnmarkedPlayer, IQuietRadio
+{
+    string IUnmarkedPlayer.Track => "UnmarkedSecret.Track";
+
+    string IUnmarkedPlayer.Play() => "UnmarkedSecret.Play";
+
+    string IQuietRadio.Track => null;
+
+    string IQuietRadio.Play() => null;
+}
+#nullable restore
+
+/// <summary>Implements the method with one that only calls another, which is never null.</summary>
+public class RelayedSound : IUnmarkedPlayer
+{
+    string? IUnmarkedPlayer.Play() => PlayPart();
+
+    /// <summary>Plays a part.</summary>
+    protected virtual string? PlayPart() => "RelayedSound.PlayPart";
+}
+
+/// <summary>Never returns null from what the implementation calls.</summary>
+public class RelayedPart : RelayedSound
+{
+    /// <inheritdoc/>
+    protected override string PlayPart() => "RelayedPart.PlayPart";
+}
+
+/// <summary>Leaves the property to the default of the interface.</summary>
+public class TracklessPlayer : IUnmarkedPlayer
+{
+    /// <inheritdoc/>
+    public virtual string Play() => "TracklessPlayer.Play";
+}
+
+/// <summary>Has a property that may be null, which does not implement that of the interface.</summary>
+public class LostTrackPlayer : TracklessPlayer
+{
+    /// <summary>Gets nothing.</summary>
+    public virtual string? Track => null;
+}
+
+#nullable disable
+/// <summary>An interface that says nothing about null, with a member like one of <see cref="Exception"/>.</summary>
+public interface IUnmarkedFailure
+{
+    /// <summary>Gets what caused the failure.</summary>
+    Exception InnerException { get; }
+}
+#nullable restore
+
+/// <summary>
+/// Implements the interface with a property of another assembly that may be null and is not virtual. The C# compiler adds a method
+/// that calls it.
+/// </summary>
+public class Failure : Exception, IUnmarkedFailure;

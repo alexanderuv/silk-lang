@@ -784,22 +784,29 @@ internal sealed class MetadataTypeSymbol : NamedTypeSymbol
                 && other.ReturnType.DotNetType != method.ReturnType.DotNetType);
 
     /// <summary>
-    /// Gets whether <paramref name="method"/>, one of an interface, says that it never returns null, but the public method that
-    /// the runtime runs for it says that it may, so that this class does not implement it (see <see cref="MayReturnNullFor"/>).
+    /// Gets whether <paramref name="method"/>, one of an interface, says that it never returns null, but the method that the
+    /// runtime runs for it says that it may, so that this class does not implement it (see <see cref="MayReturnNullFor"/>).
     /// </summary>
     public bool MayReturnNullDespite(MetadataMethod method) => method.IsNeverNull && MayReturnNullFor(method, method.DeclaringType);
 
     /// <summary>
-    /// Gets whether the runtime runs a public method that says that it may return null for <paramref name="method"/>, one of an
-    /// interface, on an object of this class. It then does not implement a member of <paramref name="promising"/>, the interface
-    /// itself or one that overrides the method, that is never null (rule 4.10.3). A class that is not from Silk and has
-    /// <paramref name="promising"/> itself implements the member all the same.
+    /// Gets whether <see cref="FindNullableFor"/> finds a method.
     /// </summary>
-    public bool MayReturnNullFor(MetadataMethod method, NamedTypeSymbol promising)
+    public bool MayReturnNullFor(MetadataMethod method, NamedTypeSymbol promising) => FindNullableFor(method, promising) is not null;
+
+    /// <summary>
+    /// Finds the method that says that it may return null among those that the runtime runs for <paramref name="method"/>, one of
+    /// an interface, on an object of this class: a public method, an explicit implementation, or the method that this only calls.
+    /// The class then does not implement a member of <paramref name="promising"/>, the interface itself or one that overrides the
+    /// method, that is never null (rule 4.10.3). A class that is not from Silk and has <paramref name="promising"/> itself
+    /// implements the member all the same.
+    /// </summary>
+    /// <returns>The method, which a subclass may override with one that is never null, or <see langword="null"/> if there is none.</returns>
+    public MetadataMethod? FindNullableFor(MetadataMethod method, NamedTypeSymbol promising)
     {
         ImmutableArray<MetadataTypeSymbol> classes = [.. LookupLevels.Types.SelectMany(static level => level)];
         if (promising is MetadataTypeSymbol dotNet && classes.Any(declaring => !declaring.Assembly.IsSilk && IsImplementedIn(declaring, dotNet)))
-            return false;
+            return null;
 
         // As in 'Implements', a public method runs for an interface that this class has only if the class that lists the
         // interface is, or extends, the declaring one. One of Silk that lists it again keeps what a base class which is not from
@@ -809,16 +816,35 @@ internal sealed class MetadataTypeSymbol : NamedTypeSymbol
         {
             var lists = declaring.HasInterfaceOf(method);
             if (declaring.ExplicitImplementations.Any(own => own.Overridden == method))
-                return false;
+                return declaring.FindBodyOf(method) is { } body ? FindNullable(body) : null;
             if ((isListed || lists) && declaring.Methods.FirstOrDefault(own => own is { IsVirtual: true, IsLeftOut: false } && own.HasSignatureOf(method, LookupLevels.TypeArgumentsOf(declaring))) is { } match)
-                return classes.SelectMany(static type => type.Methods).First(own => own == match || Overrides(own, match)).MayReturnNullFor(method);
+                return FindClosest(match) is var closest && closest.MayReturnNullFor(method) ? closest : null;
 
             isListed |= lists && !(declaring.Assembly.IsSilk && classes.Skip(i + 1).Any(type => !type.Assembly.IsSilk && type.Implements(method)));
         }
 
-        return false;
+        return null;
 
-        // The runtime runs the closest override of the method.
+        // An explicit implementation that says nothing about null may return it if the interface says so. If it only calls another
+        // method, that one says more than an implementation which may return null, or which the compiler has added.
+        MetadataMethod? FindNullable(MetadataMethod body)
+        {
+            var mayReturnNull = body.MayReturnNullFor(method) || !body.IsNeverNull && method.MayReturnNull;
+            if (FindOnlyCalled(body) is not var (called, isVirtual) || !mayReturnNull && !IsAdded(body, called))
+                return mayReturnNull ? body : null;
+
+            var run = isVirtual ? FindClosest(called) : called;
+            return run.MayReturnNullFor(method) ? run : null;
+        }
+
+        // C# adds a method that calls one of a base class in another assembly, and that says about null what the interface says.
+        static bool IsAdded(MetadataMethod body, MetadataMethod called)
+            => body.DeclaringType.Assembly.IsSilk || called.DeclaringType != body.DeclaringType && called.Name == body.Name[(body.Name.LastIndexOf('.') + 1)..];
+
+        // The runtime runs the closest override of a method.
+        MetadataMethod FindClosest(MetadataMethod match)
+            => classes.SelectMany(static type => type.Methods.Concat(type.ProtectedMethods)).FirstOrDefault(own => own == match || Overrides(own, match)) ?? match;
+
         bool Overrides(MetadataMethod own, MetadataMethod match) => own.IsOverride && HaveSameParameters(own, match) && RunTheSame(own, match);
 
         // An abstract class that only inherits it from one of Silk may leave the member to its subclasses. Unlike for

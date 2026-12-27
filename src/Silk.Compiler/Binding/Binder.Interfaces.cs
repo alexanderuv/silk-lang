@@ -388,11 +388,30 @@ internal sealed partial class Binder
 
         bool IsRunByDotNet(MetadataMethod called, FunctionSymbol method)
             => IsImplementedByDotNet(type, called)
-                && !(IsNeverNull(method) && baseClass.MayReturnNullFor(called, member.ContainingType!))
+                && !(IsNeverNull(method) && MayDotNetReturnNullFor(type, called, member.ContainingType!))
                 && !(FindImplementationOf(method) is { } implementation && HidesMatch(type, called, implementation));
 
         FunctionSymbol? FindImplementationOf(FunctionSymbol method)
             => FindFittingMember(type, member) is { } found ? MethodsToMatch(member, found).FirstOrDefault(pair => pair.Member == method).Implementation : null;
+    }
+
+    /// <summary>
+    /// Gets whether what .NET runs for <paramref name="called"/>, one of an interface that the .NET base class of
+    /// <paramref name="type"/> implements, may be null where a member of <paramref name="promising"/> is not (see
+    /// <see cref="MetadataTypeSymbol.FindNullableFor"/>), and no class of the program overrides it with a method that never is.
+    /// </summary>
+    private static bool MayDotNetReturnNullFor(DeclaredTypeSymbol type, MetadataMethod called, NamedTypeSymbol promising)
+    {
+        if (type is not ClassSymbol { DotNetBaseClass: { } baseClass } derived || baseClass.FindNullableFor(called, promising) is not { } nullable)
+            return false;
+
+        for (var current = derived; current is not null; current = BaseClassOf(current))
+        {
+            if (current.Methods.Concat(current.Properties.SelectMany(MethodsOf)).FirstOrDefault(own => Overrides(derived, own, nullable)) is { } overriding)
+                return overriding.ReturnType is NullableTypeSymbol;
+        }
+
+        return true;
     }
 
     /// <summary>
@@ -958,13 +977,14 @@ internal sealed partial class Binder
 
     /// <summary>
     /// Gets whether <paramref name="member"/>, one of an interface, says that its value is not null, so that one that may be null
-    /// does not implement it. A property without a getter gives no value.
+    /// does not implement it. A property without a getter gives no value, and a type with an error, which has been reported, says
+    /// nothing.
     /// </summary>
     private static bool IsNeverNull(ValueSymbol member) => member switch
     {
         MetadataMethod method => method.IsNeverNull,
         MetadataProperty property => property.GetMethod is MetadataMethod { IsNeverNull: true },
-        _ => TypeOf(member) is not NullableTypeSymbol,
+        _ => TypeOf(member) is not NullableTypeSymbol && TypeOf(member) != TypeSymbol.Error,
     };
 
     private static bool IsDotNet(ValueSymbol member) => member is MetadataFunction or MetadataValueMember;
