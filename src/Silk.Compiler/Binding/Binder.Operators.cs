@@ -20,9 +20,10 @@ internal sealed partial class Binder
     /// <summary>
     /// Reports that unary operator <paramref name="kind"/> cannot be applied to a value of
     /// <paramref name="type"/>, which the operator table has none for, with <paramref name="notesOnNull"/> if it has one for the
-    /// type without its <c>?</c>. A struct that declares operators may have it, and they have been reported.
+    /// type without its <c>?</c>, and with <paramref name="otherNotes"/> if not. A struct that declares operators may have it, and they have been reported.
     /// </summary>
-    private void ReportUnaryOperator(UnaryOperatorKind kind, TextSpan operatorSpan, TypeSymbol type, ImmutableArray<DiagnosticNote> notesOnNull)
+    private void ReportUnaryOperator(UnaryOperatorKind kind, TextSpan operatorSpan, TypeSymbol type, ImmutableArray<DiagnosticNote> notesOnNull,
+        ImmutableArray<DiagnosticNote> otherNotes = default)
     {
         if (MayHaveOperators(type))
             return;
@@ -42,7 +43,7 @@ internal sealed partial class Binder
         }
         else
         {
-            ImmutableArray<DiagnosticNote> notes = OperatorTable.LookupUnary(kind, type.NonNullable) is null ? [] : notesOnNull;
+            var notes = OperatorTable.LookupUnary(kind, type.NonNullable) is not null ? notesOnNull : otherNotes.IsDefault ? [] : otherNotes;
             _diagnostics.Report(DiagnosticDescriptors.Binder.UndefinedUnaryOperator, operatorSpan, notes, UnaryOperatorTable.ByKind[kind].Spelling, type.Name);
         }
     }

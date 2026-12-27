@@ -84,6 +84,27 @@ internal sealed partial class Binder
         => new(value.Span, $"'{type}' may be null; use '??', '!!' or check for null first");
 
     /// <summary>
+    /// Gets a note at <paramref name="value"/>, which is used as a <c>Bool</c>, that says how to test it for null, or that it is not
+    /// null unless it <paramref name="isTestForNull"/>, if it <see cref="IsMeantAsNullTest"/>.
+    /// </summary>
+    private ImmutableArray<DiagnosticNote> NotesOnNullTest(BoundExpression value, bool isTestForNull = false)
+    {
+        if (!IsMeantAsNullTest(value))
+            return [];
+
+        var tested = WithoutParentheses((Expression)value.Syntax!);
+        var text = tested is TernaryExpression or IfExpression or WhenExpression ? $"({TextOf(tested)})" : TextOf(tested);
+        return [new(tested.Span, $"compare it with 'null', as in '{text} {(isTestForNull ? "==" : "!=")} null'")];
+    }
+
+    /// <summary>
+    /// Gets whether <paramref name="value"/>, which is used as a <c>Bool</c>, may be null and is none otherwise, as far as is known or
+    /// as an <see cref="UnusedTest"/> says: it is meant as a test for null.
+    /// </summary>
+    private bool IsMeantAsNullTest(BoundExpression value)
+        => value.Type is NullableTypeSymbol && value.Type != TypeSymbol.Null && AsEachType(AsIfSmartCast(value)).All(static typed => typed.Type.NonNullable != TypeSymbol.Bool);
+
+    /// <summary>
     /// Gets a note that names the .NET member that <paramref name="value"/> comes from, directly or through a <c>let</c>, if it may
     /// be null only because the member says nothing about that (rule 7.16). A test for a nullable type leaves that as it is.
     /// </summary>

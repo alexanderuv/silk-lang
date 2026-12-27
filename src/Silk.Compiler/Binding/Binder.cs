@@ -1238,7 +1238,8 @@ internal sealed partial class Binder
             return unary;
 
         var count = _diagnostics.Count;
-        ReportUnaryOperator(syntax.Kind, syntax.OperatorTokens[0].Span, operand.Type, NotesOnNull((operand, operand.Type.Name)));
+        ReportUnaryOperator(syntax.Kind, syntax.OperatorTokens[0].Span, operand.Type, NotesOnNull((operand, operand.Type.Name)),
+            syntax.Kind == UnaryOperatorKind.Not ? NotesOnNullTest(operand, isTestForNull: true) : []);
         NoteUnusedTest(count, operand, value => OperatorTable.ApplyUnary(syntax, syntax.Kind, value) is not null);
         return new BoundErrorExpression(syntax);
     }
@@ -1361,7 +1362,10 @@ internal sealed partial class Binder
         else
         {
             var (leftName, rightName) = TypeNames.Of(left.Type, right.Type);
-            var notes = IsDefinedWithoutNull(syntax, kind, left, right) ? NotesOnNull((left, leftName), (right, rightName)) : [];
+            ImmutableArray<DiagnosticNote> notes = IsDefinedWithoutNull(syntax, kind, left, right) ? NotesOnNull((left, leftName), (right, rightName))
+                : syntax is BinaryExpression { Operator.Kind: BinaryOperatorKind.And or BinaryOperatorKind.Or } logical
+                    ? [.. NotesOnNullTest(left, isTestForNull: IsMeantAsNull(logical, left)), .. NotesOnNullTest(right)]
+                : [];
             _diagnostics.Report(DiagnosticDescriptors.Binder.UndefinedBinaryOperator, operatorSpan, notes, spelling, leftName, rightName);
         }
 
