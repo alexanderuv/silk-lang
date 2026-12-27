@@ -203,7 +203,7 @@ public sealed class NullableOverloadTests
     [InlineData("func F(n: Int?) { }; func F(d: Double) { }; func F(x: Any) { }", "F(1)", 2)]
     // The third is more specific than the second and that than the first, but not the third than the first. The last is not tied.
     [InlineData("func F(x: Any, b: BigPet) { }; func F(n: Int?, a: Animal?) { }; func F(n: Int, p: Pet) { }; func F(x: Any?, y: Any?) { }", "F(1, Puppy())", 2)]
-    // Each is more specific than the next, and the last than the first.
+    // Each of the first three is more specific than the next, and the third than the first. The last is not tied.
     [InlineData("func F(a: Animal, b: BigPet?, p: Pet) { }; func F(b: BigPet?, p: Pet, a: Animal) { }; func F(p: Pet, a: Animal, b: BigPet?) { }; func F(x: Any?, y: Any?, z: Any?) { }", "F(Puppy(), Puppy(), Puppy())", 3)]
     public void OverloadsOfWhichNoneIsTheClosest_AreAmbiguous(string functions, string call, int count) => AssertDiagnostics(
         $"func Main() {{ {call} }}\n{functions.Replace("; ", "\n", StringComparison.Ordinal)}\n{Pets}",
