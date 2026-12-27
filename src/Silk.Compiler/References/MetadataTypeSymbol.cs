@@ -1230,7 +1230,8 @@ internal sealed class MetadataTypeSymbol : NamedTypeSymbol
     /// not have, on an object of a class that extends this one and has it, and that the runtime finds itself: a public virtual
     /// one of exactly the same signature. The runtime also takes one that a closer class hides, with a public member that is
     /// not virtual or with a property that lacks the accessor, but that one does not implement it (rule 4.10.3). Neither does
-    /// a method that it takes for an accessor, or the reverse (rule 4.10.7).
+    /// one with a <c>ref</c> parameter for an <c>out</c> one, or a method that it takes for an accessor (rule 4.10.7), or the
+    /// reverse of either.
     /// </summary>
     /// <returns>The method, or <see langword="null"/> if there is none.</returns>
     public MetadataMethod? FindMatchFor(MetadataMethod method)
@@ -1240,9 +1241,9 @@ internal sealed class MetadataTypeSymbol : NamedTypeSymbol
         {
             var typeArguments = LookupLevels.TypeArgumentsOf(declaring);
             var matching = declaring.Methods.Where(own => !own.IsLeftOut && own.HasSignatureOf(method, typeArguments)).ToList();
-            if (matching.Find(static own => own.IsVirtual) is { } match)
-                return match.IsSpecialName == method.IsSpecialName ? match : null;
-            // The runtime does not tell 'ref' from 'out', but C# does.
+            // The runtime does not tell 'ref' from 'out', but C# does. It runs the last of those that type arguments make alike.
+            if (matching.FindAll(static own => own.IsVirtual) is [var match, ..] alike)
+                return match.IsSpecialName == method.IsSpecialName && alike[^1].HasReferenceKindsOf(method) ? match : null;
             if (matching.Exists(own => own.IsSpecialName == method.IsSpecialName && own.HasReferenceKindsOf(method)) || property is not null && declaring.HidesOthersLike(property, typeArguments))
                 return null;
         }
@@ -1253,10 +1254,10 @@ internal sealed class MetadataTypeSymbol : NamedTypeSymbol
     /// <summary>
     /// Gets whether the runtime would run the wrong method for <paramref name="method"/>, one of an interface, on an object of
     /// a class that extends this one and lists the interface, although this class has a public one of the same signature: one
-    /// that another hides or that is an accessor where <paramref name="method"/> is none, or the reverse (see
-    /// <see cref="FindMatchFor"/>), or the default of the interface, because the one of this class is not virtual or because
-    /// this class has the interface and leaves the method to it. So is one that says something else about null (see
-    /// <see cref="DiffersInNull(MetadataMethod)"/>).
+    /// that another hides, that has a <c>ref</c> parameter where <paramref name="method"/> has an <c>out</c> one, or that is an
+    /// accessor where it is none, or the reverse (see <see cref="FindMatchFor"/>), or the default of the interface, because
+    /// the one of this class is not virtual or because this class has the interface and leaves the method to it. So is one
+    /// that says something else about null (see <see cref="DiffersInNull(MetadataMethod)"/>).
     /// </summary>
     public bool HasUnmatchedMethodFor(MetadataMethod method)
     {
