@@ -49,9 +49,9 @@ internal sealed class BoundWhenExpression(
     public BoundExpression? Else { get; } = @else;
 
     /// <summary>
-    /// Gets whether the entries cover every value of a <c>Bool</c> subject without an
+    /// Gets whether the entries cover every value of a <c>Bool</c> or <c>Bool?</c> subject without an
     /// <c>else</c>. Then the last entry matches whenever it is reached, so it acts as
-    /// the <c>else</c> and its conditions are not tested.
+    /// the <c>else</c>.
     /// </summary>
     public bool IsExhaustive { get; } = isExhaustive;
 

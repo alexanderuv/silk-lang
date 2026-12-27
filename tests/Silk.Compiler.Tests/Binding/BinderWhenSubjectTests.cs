@@ -244,22 +244,6 @@ public sealed class BinderWhenSubjectTests
             """, DiagnosticDescriptors.Binder.UnsupportedConstruct, 5, 12);
     }
 
-    [Theory]
-    [InlineData("is Int?", 4, 12)]
-    [InlineData("!is Int?", 4, 13)]
-    public void NullableTypeConditions_AreNotYetSupported(string condition, int line, int column)
-    {
-        var d = AssertSingleError($$"""
-            func Main() {
-                let n: Any = 2
-                when n {
-                    {{condition}} -> Print(2)
-                }
-            }
-            """, DiagnosticDescriptors.Binder.UnsupportedConstruct, line, column);
-        Assert.Equal("A nullable type is not yet supported by the compiler", d.Message);
-    }
-
     [Fact]
     public void NonExhaustiveExpressionWithoutElse_IsAnError()
     {
