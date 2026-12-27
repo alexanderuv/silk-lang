@@ -39,13 +39,13 @@ internal sealed partial class Binder
         // `x op= e` means `x = x op e`, so only a plain assignment converts e to x's type.
         if (assignment.Compound is not { } compound)
         {
-            var assigned = BindConversion(BindExpression(syntax.Value, valueContext, ExpressionUse.Expecting(target.Type)), target.Type);
+            var assigned = BindConversion(BindExpression(syntax.Value, valueContext, ExpressionUse.Expecting(target.ConvertedType)), target.ConvertedType);
             if (ChangesCopy(target))
             {
                 // Nothing between a variable and the assignment changes it.
                 target = EvaluateOnce(syntax, target, statements);
                 if (assigned is not (BoundVariableExpression or BoundParameterExpression))
-                    assigned = Places.StoreArgument(syntax, assigned, target.Type, statements);
+                    assigned = Places.StoreArgument(syntax, assigned, target.ConvertedType, statements);
                 target = ReadCopies(syntax, target, statements, stores);
             }
 
@@ -833,6 +833,9 @@ internal sealed partial class Binder
     {
         /// <summary>Gets the type of the values that are read from it, which differs for some .NET members (rule 10.1.1).</summary>
         public virtual TypeSymbol ReadType => Type;
+
+        /// <summary>Gets the type that an assigned value converts to: <see cref="Type"/>, but a .NET member takes more arrays (rule 10.1.4).</summary>
+        public virtual TypeSymbol ConvertedType => Type;
     }
 
     /// <summary>A local.</summary>
@@ -860,6 +863,9 @@ internal sealed partial class Binder
     {
         /// <inheritdoc/>
         public override TypeSymbol ReadType => Member.Type;
+
+        /// <inheritdoc/>
+        public override TypeSymbol ConvertedType => Member is MetadataValueMember { DeclaringType: var declaring } ? TypeTakenBy(declaring, Type) : Type;
     }
 
     /// <summary>An element of an array.</summary>
@@ -877,6 +883,9 @@ internal sealed partial class Binder
     {
         /// <inheritdoc/>
         public override TypeSymbol ReadType => Property.Type;
+
+        /// <inheritdoc/>
+        public override TypeSymbol ConvertedType => TypeTakenBy(Property.DeclaringType, Type);
 
         /// <summary>Gets the property that the indexer is in metadata.</summary>
         public MetadataProperty Property => Indexer.Property;

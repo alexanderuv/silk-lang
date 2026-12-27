@@ -220,16 +220,12 @@ public sealed class NullabilityTests
         let person = Person()
         var parts = person.Parts()
         parts = words
-        person.Nicknames = words
-        person.Aliases = words
         person.Rows()[0] = words
         let either = true ? words : parts
         """,
         "SILK2009 5:9: Cannot convert type 'Array<String>' to 'Array<String?>'",
         "SILK2009 6:20: Cannot convert type 'Array<String>' to 'Array<String?>'",
-        "SILK2009 7:18: Cannot convert type 'Array<String>' to 'Array<String?>'",
-        "SILK2009 8:20: Cannot convert type 'Array<String>' to 'Array<String?>'",
-        "SILK2034 9:19: The branches of '? :' have incompatible types 'Array<String>' and 'Array<String?>'");
+        "SILK2034 7:19: The branches of '? :' have incompatible types 'Array<String>' and 'Array<String?>'");
 
     [Fact]
     public void ArraysWithoutACommonType_AreNamedInTheError() => AssertErrors(

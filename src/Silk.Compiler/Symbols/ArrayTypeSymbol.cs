@@ -25,8 +25,8 @@ internal sealed class ArrayTypeSymbol(TypeSymbol elementType, ElementNullability
     public ElementNullability ElementNullability { get; } = elementNullability;
 
     /// <summary>
-    /// Gets the type that an argument for a .NET parameter of this type converts to: one that takes
-    /// an array without nulls too where this one allows null (rule 10.1.4).
+    /// Gets the type that an argument for a .NET parameter of this type converts to, or a value assigned to a .NET member of
+    /// this type: one that takes an array without nulls too where this one allows null (rule 10.1.4).
     /// </summary>
     public ArrayTypeSymbol ForArgument => new(
         ElementType is ArrayTypeSymbol element ? element.ForArgument : ElementType,
@@ -52,7 +52,7 @@ internal sealed class ArrayTypeSymbol(TypeSymbol elementType, ElementNullability
 
     /// <summary>
     /// Gets whether <paramref name="other"/> converts to this type: they are the same, or this
-    /// is the type for an argument (rule 10.1.4).
+    /// is the type for an argument or an assigned value (rule 10.1.4).
     /// </summary>
     public bool Accepts(ArrayTypeSymbol other)
         => (ElementNullability == other.ElementNullability || ElementNullability == ElementNullability.NullableForArgument)
