@@ -489,6 +489,15 @@ public sealed class CompilationTests
             no text
             Aa6-?
             HI 2 8
+            5
+            2 8
+            2
+            3
+            3 3
+            3
+            2 4
+            3 4
+            2
 
             """
         },
@@ -2864,7 +2873,7 @@ public sealed class CompilationTests
                 $"{Binder.MemberOfNullable.Id} 14:62: Cannot use 'ToString' on a value of type 'Any?' because it may be null; use '?.', '!!' or check for null first",
                 $"{Binder.MemberOfNullable.Id} 15:23: Cannot use 'Length' on a value of type 'String?' because it may be null; use '?.', '!!' or check for null first",
                 $"{Binder.MemberOfNullable.Id} 15:41: Cannot use 'Length' on a value of type 'String?' because it may be null; use '?.', '!!' or check for null first",
-                $"{Binder.MemberOfNullable.Id} 16:13: Cannot use 'Length' on a value of type 'String?' because it may be null; use '?.', '!!' or check for null first",
+                $"{Binder.MemberOfNullable.Id} 16:55: Cannot use 'Length' on a value of type 'String?' because it may be null; use '?.', '!!' or check for null first",
                 $"{Binder.MemberOfNullable.Id} 18:60: Cannot use 'Length' on a value of type 'String?' because it may be null; use '?.', '!!' or check for null first",
             ]
         },
