@@ -190,6 +190,16 @@ public class RenamedFiler : CarefulFiler, IFiler
     public virtual string FileAny(string? name, int number) => $"any {name ?? "null"}";
 }
 
+/// <summary>Has nothing but explicit implementations.</summary>
+public class HiddenFiler : IFiler
+{
+    string? IFiler.Name { get; set; }
+
+    string IFiler.File(string? name, int number) => $"hidden {name ?? "null"}";
+
+    string IFiler.Give() => "";
+}
+
 #nullable disable
 /// <summary>Says nothing about null.</summary>
 public interface ILooseFiler

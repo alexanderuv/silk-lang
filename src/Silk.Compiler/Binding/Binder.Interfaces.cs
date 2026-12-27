@@ -1768,14 +1768,32 @@ internal sealed partial class Binder
                 && IsAbstractIn(type, member)
                 && (!HasMemberLike(checkedClass, member) || IsOnlyInInterface(checkedClass, member));
 
-        // The checked class can implement a member with a method of .NET that the type overrides with one that takes no null. The type
-        // can still implement the member explicitly, or list the interface again and have the default.
+        // A base class can implement a member with a method of .NET that the type, or an abstract class between them, overrides with one
+        // that takes no null. The type can still implement the member explicitly, or list the interface again and have the default.
         bool LosesImplementation(ValueSymbol member)
-            => checkedClass is not null
-                && SlotsOf(member).OfType<MetadataMethod>().Any(slot => !IsImplementedByDotNet(type, slot)
-                    && (checkedBase is not null ? IsImplementedByDotNet(checkedBase, slot) : dotNetBase!.Implements(slot))
+            => dotNetBase is not null
+                && SlotsOf(member).OfType<MetadataMethod>().Any(slot => dotNetBase.FindMatchFor(slot) is { } match
+                    && FindOverrideUnlike(type, match, slot) is not null
+                    && !IsImplementedByDotNet(type, slot)
+                    && IsImplementedInBase(slot)
                     && !DefaultsLikeMethods(type).Any(found => found.Slot == slot))
                 && FindExplicitImplementation(type, member) is null;
+
+        bool IsImplementedInBase(MetadataMethod slot)
+        {
+            for (var current = BaseClassOf(type); current is not null; current = BaseClassOf(current))
+            {
+                if (current.AllInterfaces.Contains(slot.DeclaringType) && IsImplementedByDotNet(current, slot))
+                    return true;
+                if (current == checkedBase || DefaultsLikeMethods(current).Any(found => found.Slot == slot))
+                    return false;
+            }
+
+            // A bridge or an explicit implementation of a class of Silk runs whatever its base classes have.
+            return dotNetBase!.LookupLevels.Types.SelectMany(static level => level)
+                .TakeWhile(declaring => !declaring.Assembly.IsSilk || declaring.FindBodyOf(slot) is null)
+                .Any(declaring => declaring.Implements(slot));
+        }
 
         bool HasMatchOfOtherKind(ValueSymbol member) => FindSharedMembers(member, type).Any(shared => FindMatchOfOtherKind(type, shared) is not null);
 

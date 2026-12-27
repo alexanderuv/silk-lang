@@ -373,17 +373,16 @@ internal sealed partial class Binder
             return;
 
         HashSet<ValueSymbol> reported = [];
-        foreach (var own in type.Methods.Concat<ValueSymbol>(type.Properties).Where(static own => OverriddenBy(own) is not null).SelectMany(WithTypeInferred))
+        foreach (var own in type.Methods.Concat<ValueSymbol>(type.Properties).Where(static own => own is MethodSymbol { IsVirtual: true } or PropertySymbol { Overridden: not null }).SelectMany(WithTypeInferred))
         {
-            if (own.Overridden is not MetadataMethod overridden)
-                continue;
-
+            var overridden = own.Overridden;
+            while (overridden is not (null or MetadataMethod))
+                overridden = overridden.Overridden;
             foreach (var slot in settling.Supertypes.Types.Where(static supertype => supertype.IsInterface).SelectMany(SlotsOf))
             {
                 if (slot.Parameters.Count == own.Parameters.Count
                     && IsUnlike(own, slot)
-                    && baseClass.Runs(overridden, slot)
-                    && !IsOverriddenInSilk(type, slot)
+                    && (IsRunFor(overridden, slot) ? own.Overridden == overridden && !IsOverriddenInSilk(type, slot) : IsMatchedAgain(own, slot))
                     && FindNamedMember(slot.DeclaringType, slot) is { } member
                     && !MayMeanFailedMember(type, member.Name)
                     && !IsImplementedExplicitly(slot)
@@ -391,12 +390,21 @@ internal sealed partial class Binder
                 {
                     var names = new TypeNames([type, settling, slot.DeclaringType, .. TypesIn(own), .. TypesIn(slot)]);
                     var advice = DeclarationObstacleOf(member) is null && AdviceToImplementExplicitly(type, member, "the member", ParametersOrTypeOf(member)) is { } way ? $"; {way}" : "";
-                    var implementing = $"'{names.Of(settling)}' implements '{names.Of(slot.DeclaringType)}' with '{member.Name}'";
+                    var implementing = IsRunFor(overridden, slot) ? $"'{names.Of(settling)}' implements '{names.Of(slot.DeclaringType)}' with '{member.Name}', but " : "";
                     var span = DeclaredAtOf(own is AccessorSymbol { Property: var property } ? property : own)!.Value;
-                    ReportNotImplemented(type, [member], span, [new DiagnosticNote(span, $"{implementing}, but {DescribeUnlike(own, slot, names)}{advice}")], toList: null, implementing: []);
+                    ReportNotImplemented(type, [member], span, [new DiagnosticNote(span, $"{implementing}{DescribeUnlike(own, slot, names)}{advice}")], toList: null, implementing: []);
                 }
             }
         }
+
+        bool IsRunFor(FunctionSymbol? overridden, MetadataMethod slot) => overridden is MetadataMethod dotNet && baseClass.Runs(dotNet, slot);
+
+        // .NET takes the method of a class that lists the interface again, also if a base class implements the member explicitly.
+        bool IsMatchedAgain(FunctionSymbol own, MetadataMethod slot)
+            => settling.Implements(slot)
+                && type.ReimplementedInterfaces.Contains(slot.DeclaringType)
+                && own.Name == slot.Name
+                && HasRuntimeSignatureOf(own, slot);
 
         static IEnumerable<FunctionSymbol> WithTypeInferred(ValueSymbol own)
         {
@@ -412,7 +420,7 @@ internal sealed partial class Binder
                     return true;
             }
 
-            return false;
+            return baseClass.LookupLevels.Types.SelectMany(static level => level).Any(declaring => declaring.Assembly.IsSilk && declaring.FindBodyOf(slot) is not null);
         }
     }
 

@@ -566,6 +566,32 @@ public sealed class NullableOverloadTests
     }
 
     /// <summary>
+    /// .NET matches the methods of a class that lists the interface again before an explicit implementation of the C# class. The null
+    /// would then come to a method that takes none. A class below an abstract one gets no default that only that one could have.
+    /// </summary>
+    [Theory]
+    [InlineData("", "class A : CarefulFiler(), IFiler { override func File(name: String, number: Int): String = name }", "IFiler.File(String?, Int): String", "'A.File(name: String, number: Int)' takes no null for 'name'; implement the member explicitly, as 'override func IFiler.File(name: String?, number: Int)'")]
+    [InlineData("public open class Own : CarefulFiler() { override func File(name: String, number: Int): String = name }", "class A : Own(), IFiler { override func File(name: String, number: Int): String = name }", "IFiler.File(String?, Int): String", "'A.File(name: String, number: Int)' takes no null for 'name'; implement the member explicitly, as 'override func IFiler.File(name: String?, number: Int)'")]
+    [InlineData("public interface Files : IFiler { override func File(name: String?, number: Int): String = \"\" }", "class A : CarefulFiler(), Files { override func File(name: String, number: Int): String = name }", "IFiler.File(String?, Int): String", "'A.File(name: String, number: Int)' takes no null for 'name'; implement the member explicitly, as 'override func IFiler.File(name: String?, number: Int)'")]
+    [InlineData("", "open class A : HiddenFiler(), IFiler { open func File(name: String, number: Int): String = name }", "IFiler.File(String?, Int): String", "'A.File(name: String, number: Int)' takes no null for 'name'; implement the member explicitly, as 'override func IFiler.File(name: String?, number: Int)'")]
+    [InlineData("public abstract class Lists : LabelMaker(), ILabeler", "class A : Lists() { override func Label(text: String): String = text }", "ILabeler.Label(String?): String", "'A.Label(text: String)' takes no null for 'text'; list 'ILabeler' and implement the member explicitly, as 'override func ILabeler.Label(text: String?)'")]
+    [InlineData("public abstract class Lists : LabelMaker(), ILabeler\npublic abstract class Own : Lists() { override func Label(text: String): String = text }", "class A : Own()", "ILabeler.Label(String?): String", "'Own.Label(text: String)' takes no null for 'text'; list 'ILabeler' and implement the member explicitly, as 'override func ILabeler.Label(text: String?)'")]
+    public void MethodThatDotNetWouldRunForTheInterface_IsReported(string declarations, string program, string member, string note)
+    {
+        const string Main = "\nfunc Main() { }";
+        AssertError(CompileWithErrors($"{program}\n{declarations}{Main}", WithLibrary).Diagnostics);
+        using var library = new SilkLibrary("Lib", declarations + Main, WithLibrary);
+        AssertError(CompileWithErrors(program + Main, library.Options).Diagnostics);
+
+        void AssertError(IEnumerable<Diagnostic> diagnostics)
+        {
+            var diagnostic = Assert.Single(diagnostics);
+            Assert.Equal($"'A' does not implement '{member}'", diagnostic.Message);
+            Assert.Equal(note, Assert.Single(diagnostic.Notes).Message);
+        }
+    }
+
+    /// <summary>
     /// An interface without annotations takes null (rule 10.1), and C# does not warn about a class that does not. No program can
     /// implement a member of an interface that it cannot use.
     /// </summary>
@@ -678,6 +704,30 @@ public sealed class NullableOverloadTests
             Assert.Equal($"'A' does not implement '{member}'", diagnostic.Message);
             Assert.Equal(note, Assert.Single(diagnostic.Notes).Message);
         }
+    }
+
+    /// <summary>
+    /// A class that lists the interface again has the default, which its subclasses keep, also below an abstract class.
+    /// </summary>
+    [Fact]
+    public async Task DefaultOfAClassThatListsTheInterfaceAgain_StaysBelowIt()
+    {
+        const string Library = """
+            public abstract class Lists : LabelMaker(), ILabeler
+            public abstract class Again : Lists(), ILabeler { override func Label(text: String): String = "Again ${text.Length}" }
+            """;
+        const string Program = """
+            class A : Again()
+            class B : Again() { override func Label(text: String): String = "B ${text.Length}" }
+            func Show(all: ILabeler, some: LabelMaker) { Print("${all.Label(null)}, ${some.Label("a")}") }
+            func Main() {
+                Show(A(), A())
+                Show(B(), B())
+            }
+            """;
+        const string Output = "labeled null, Again 1\nlabeled null, B 1\n";
+        await AssertRunsAsync($"{Library}\n{Program}", Output, WithLibrary);
+        await AssertRunsWithLibraryAsync(Library, Program, Output, WithLibrary);
     }
 
     /// <summary>
