@@ -164,6 +164,27 @@ public sealed class BinderStructInterfaceTests
         => $"SILK2285 {position}: Calling the default '{type}.{member}' would change a copy of 'S', because its '{mutating}' is 'mutating'{(hasAdvice ? $"; call it on '(... as {typeInCode ?? type})'" : "")}\n{note}: 'S.{mutating}' is declared here";
 
     /// <summary>
+    /// A cast to an interface without <c>?</c> would throw for a receiver that is null.
+    /// </summary>
+    [Fact]
+    public void AdviceForASafeCall_KeepsNull()
+        => AssertErrors(
+            """
+            interface Steps { func Step(); func Twice() { Step(); Step() }; var Size: Int get() = 1 }
+            struct S(var N: Int) : Steps {
+            override mutating func Step() { N += 1 } }
+            func F(s: S?, t: S?) {
+            s?.Twice()
+            s?.Size
+            (t as Steps?)?.Twice()
+            t!!.Twice() }
+            func Main() { }
+            """,
+            Lost("5:4", "Twice", typeInCode: "Steps?"),
+            Lost("6:4", "Size", typeInCode: "Steps?"),
+            Lost("8:5", "Twice"));
+
+    /// <summary>
     /// A default runs on a copy of the struct, and the <c>mutating</c> member that it may call changes only that (rule
     /// 4.4.1.2). Whether the default does call it does not matter.
     /// </summary>

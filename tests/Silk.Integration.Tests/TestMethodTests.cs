@@ -363,8 +363,9 @@ public sealed class TestMethodTests
     [InlineData("ArgumentNulException.ThrowIfNull(s); Print(s.Length)", "SILK2001 2:1: The name 'ArgumentNulException' does not exist in the current context")]
     [InlineData("if Check.IsPresent(p.Friend) && Check.Has(p.Friend.Name) { Print(p.Friend.Name.Length) }", "SILK2065 2:39: The type 'Check' has no member named 'Has'")]
     [InlineData("let v: Version?; if Version.TryPrse(\"1\", &v) { Print(v.Major) }", "SILK2065 2:29: The type 'Version' has no member named 'TryPrse'")]
-    // A function of the program proves nothing, so the second error is one too.
-    [InlineData("if Has(s) { Print(s.Length) }", "SILK2002 2:4: The function 'Has' does not exist", "SILK2351 2:21: Cannot use 'Length' on a value of type 'String?' because it may be null; use '?.', '!!' or check for null first")]
+    // A function of the program proves nothing, but as a condition, one that does not exist is meant to.
+    [InlineData("if Has(s) { Print(s.Length) }", "SILK2002 2:4: The function 'Has' does not exist")]
+    [InlineData("Has(s); Print(s.Length)", "SILK2002 2:1: The function 'Has' does not exist", "SILK2351 2:17: Cannot use 'Length' on a value of type 'String?' because it may be null; use '?.', '!!' or check for null first")]
     [InlineData("let v: Version? = null; if v != null && Version.TryParse(\"1\", &v) { Print(v.Major) }", "SILK2031 2:64: Cannot assign to 'v' because it is declared with 'let' and may already have been assigned")]
     // The same goes for constructors and inherited methods, and for calls in code that is not bound.
     [InlineData("Check(s, 1); Print(s.Length)", "SILK2006 2:10: Too many arguments for 'Check': it takes 1")]

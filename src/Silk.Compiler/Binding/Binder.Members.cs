@@ -169,7 +169,7 @@ internal sealed partial class Binder
         if (member is null)
         {
             if (IsHasValue(syntax, receiver, context.Scope))
-                RecordHasValue(count, syntax, receiver, context);
+                RecordMistakenTest(count, syntax, syntax.Target, receiver, isTestForNull: false, context);
             NoteUnusedTest(count, receiver, value => CanUseMemberOfCopy(syntax, value, _use, context));
         }
 
@@ -333,14 +333,45 @@ internal sealed partial class Binder
         CallExpression syntax, MemberAccessExpression callee, NamedType type, BoundExpression receiver, BoundExpression used, BindingContext context)
     {
         var count = _diagnostics.Count;
-        var call = CheckCanUseMember(receiver, callee.Name, callee.MemberName.Span) ? BindMethodCall(syntax, callee, type, used, context) : new BoundErrorExpression(syntax);
+        var call = !ReportMissingMethod(syntax, callee, type, used, context) && CheckCanUseMember(receiver, callee.Name, callee.MemberName.Span)
+            ? BindMethodCall(syntax, callee, type, used, context) : new BoundErrorExpression(syntax);
         if (call.Type == TypeSymbol.Error)
         {
+            if (receiver.Type is NullableTypeSymbol && receiver.Type != TypeSymbol.Null && callee.Name == "Equals" && syntax.Arguments is [{ Expression: var other }] && IsNullLiteral(other))
+            {
+                RecordMistakenTest(count, syntax, callee.Target, receiver, isTestForNull: true, context);
+                _mistakenNullTests.Add(syntax);
+            }
+
             // Whether the arguments fit is another question.
             NoteUnusedTest(count, receiver, value => CanUseMemberOfCopy(callee, value, (callee, IsAssignment: false), context));
         }
 
         return call;
+    }
+
+    /// <summary>
+    /// Reports that <paramref name="receiver"/>, of type <paramref name="type"/>, may be null but has no member that
+    /// <paramref name="callee"/> can name in <paramref name="syntax"/>, or only a static one, so that no check for null helps.
+    /// </summary>
+    /// <returns>Whether that is so; otherwise nothing is reported.</returns>
+    private bool ReportMissingMethod(CallExpression syntax, MemberAccessExpression callee, NamedType type, BoundExpression receiver, BindingContext context)
+    {
+        if (receiver.Type is not NullableTypeSymbol { UnderlyingType: var underlying } || receiver.Type == TypeSymbol.Null
+            || AsEachType(receiver).Any(typed => HasMemberOfObject(NamedTypeOf(typed.Type.NonNullable), callee.Name, context.Scope)))
+        {
+            return false;
+        }
+
+        var count = _diagnostics.Count;
+        _ = BindMethodCall(syntax, callee, NamedTypeOf(underlying) with { HiddenByValue = type.HiddenByValue }, receiver, context);
+        if (IsReportedAsMissing(syntax, count))
+            return true;
+
+        // It may have one that the code cannot use, or that is not known.
+        _diagnostics.RemoveIn(syntax.Span, count);
+        _knownCalls.Remove(syntax);
+        return false;
     }
 
     /// <summary>
@@ -705,8 +736,8 @@ internal sealed partial class Binder
         if (type.Definition is { LookupLevels.Missing: { } missing } definition)
             ReportObstacle(name, definition, memberName, missing);
         // An interface of another assembly may have it only through one that it extends.
-        else if ((isStatic || type.Definition is not { } dotNet || !ReportExplicitInLibrary(dotNet, memberName, type.IsSuper, isCall, name, site.Scope))
-            && (isStatic || InheritingTypeOf(type) is not { } inheriting || !ReportExplicitMember(inheriting, memberName, type.IsSuper, isCall, name, site))
+        else if ((isStatic || type.Definition is not { } dotNet || !ReportExplicitInLibrary(dotNet, memberName, type.IsSuper, isCall, type.IsOfSafeCall, name, site.Scope))
+            && (isStatic || InheritingTypeOf(type) is not { } inheriting || !ReportExplicitMember(inheriting, memberName, type.IsSuper, isCall, type.IsOfSafeCall, name, site))
             && (type.PlainSuperOf is not { } around || !ReportHiddenMember(around, memberName, name, site)))
         {
             ReportUnknownMember(type, memberName, name);

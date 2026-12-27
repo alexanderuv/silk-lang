@@ -648,7 +648,7 @@ internal sealed partial class Binder
             return;
 
         if (context.EnclosingType is { } type
-            && (ReportExplicitMember(type, name, isSuper: false, isCall: undefined == DiagnosticDescriptors.Binder.UndefinedFunction, span, new UseSite(context.Scope, type))
+            && (ReportExplicitMember(type, name, isSuper: false, isCall: undefined == DiagnosticDescriptors.Binder.UndefinedFunction, isOfSafeCall: false, span, new UseSite(context.Scope, type))
                 || ReportHiddenMember(type, name, span, new UseSite(context.Scope, type))
                 || ReportHiddenInheritedType(name, span, context.Scope)
                 || TypesWithNestedAround(context.Scope).Prepend(type).Any(around => ReportUnusableInheritedMember(around, name, span, context.Scope))
@@ -1238,6 +1238,11 @@ internal sealed partial class Binder
         /// <see langword="null"/> if it hides nothing with the member.
         /// </summary>
         public HiddenMeaning? HiddenByValue { get; init; }
+
+        /// <summary>
+        /// Gets whether the members are used after a <c>?.</c> on a value that may be null, if the type is that of a value.
+        /// </summary>
+        public bool IsOfSafeCall { get; init; }
 
         /// <summary>Gets the lookup levels of the members of the type, innermost first.</summary>
         public ImmutableArray<ImmutableArray<MetadataTypeSymbol>> Levels => Definition?.LookupLevels.Types ?? [];

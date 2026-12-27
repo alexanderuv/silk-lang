@@ -1,4 +1,6 @@
+using System.Collections.Frozen;
 using System.Collections.Immutable;
+using Silk.Compiler.Diagnostics;
 using Silk.Compiler.Symbols;
 using Silk.Compiler.Syntax;
 using Silk.Compiler.Syntax.Nodes.Expressions;
@@ -25,7 +27,21 @@ internal sealed partial class Binder
     // The reads bound so far of values whose types are not known, each with the declared type.
     private readonly List<BoundExpression> _unknownReads = [];
 
-    // The operand of the closest '!' that is being bound.
+    // The calls bound so far that have an error and may be meant to test a value for null: those of a function or member that does not
+    // exist, or that is static but called on a value, and 'x.Equals(null)' where 'x' may be null.
+    private readonly HashSet<CallExpression> _mistakenNullTests = [];
+
+    // The errors about a call of something that does not exist, or that is static but called on a value.
+    private static readonly FrozenSet<DiagnosticDescriptor> ErrorsOfMissing =
+    [
+        DiagnosticDescriptors.Binder.UndefinedFunction,
+        DiagnosticDescriptors.Binder.UnknownMember,
+        DiagnosticDescriptors.Binder.UnknownMemberOfHidingValue,
+        DiagnosticDescriptors.Binder.MemberIsStatic,
+        DiagnosticDescriptors.Binder.StaticMemberOfHidingValue,
+    ];
+
+    // The operand of the closest '!' that is being bound, if an odd number of '!' in a row negates it.
     private Expression? _negated;
 
     // The '||' whose right operand runs where another one, which is its left operand or a part of that, is false.
@@ -260,6 +276,16 @@ internal sealed partial class Binder
     private void RecordRejectedCondition(Expression syntax, BoundExpression value, BindingContext context, bool isTestForNull = false)
     {
         syntax = WithoutParentheses(syntax);
+        if (value.Type == TypeSymbol.Error && FindMistakenlyTested(syntax, context) is { Count: > 0 } values)
+        {
+            _conditionOutcomes[syntax] = new(WithUnknownTypes(outcome: true), WithUnknownTypes(outcome: false));
+            return;
+
+            SmartCasts WithUnknownTypes(bool outcome)
+                => values.Aggregate(new PathEnd(After(syntax, outcome, context).SmartCasts, PathEndKind.Continues),
+                    (end, tested) => WithUnknownType(syntax, tested.Syntax, tested.Value, end, context)).SmartCasts;
+        }
+
         var ends = EndsOf(syntax, context);
         var present = ends.WhenPresent.SmartCasts;
         var tested = present;
@@ -273,16 +299,82 @@ internal sealed partial class Binder
     }
 
     /// <summary>
-    /// Records that <paramref name="syntax"/>, an <c>x.HasValue</c> of <paramref name="receiver"/> in <paramref name="context"/>, whose error
-    /// is the first after <paramref name="count"/> diagnostics, proves what <c>x != null</c> does, which it is meant as and a note there says.
+    /// Finds the values that may be null and are passed to one of the <see cref="_mistakenNullTests"/>, or that it is called on, if that is
+    /// <paramref name="condition"/>, bound in <paramref name="context"/>, or an operand of a <c>??</c> or an equality in it. What the test
+    /// is meant to prove is not known, unless it is recorded.
     /// </summary>
-    private void RecordHasValue(int count, MemberAccessExpression syntax, BoundExpression receiver, BindingContext context)
+    private List<(Expression Syntax, BoundExpression Value)> FindMistakenlyTested(Expression condition, BindingContext context)
     {
-        foreach (var note in NotesOnNullTest(syntax.Target, isTestForNull: syntax == _negated))
+        List<(Expression, BoundExpression)> values = [];
+        Stack<Expression> rest = new([condition]);
+        while (rest.TryPop(out var part))
+        {
+            switch (WithoutParentheses(part))
+            {
+                case CallExpression call when _mistakenNullTests.Contains(call) && !(call == condition && _conditionOutcomes.ContainsKey(call)):
+                    foreach (var argument in call.Arguments)
+                        Add(argument.Expression);
+                    if (call.Callee is MemberAccessExpression { Target: var target })
+                        Add(target);
+                    break;
+                case BinaryExpression { Operator.Kind: var kind } binary when kind == BinaryOperatorKind.NullCoalescing || IsEquality(kind):
+                    rest.Push(binary.Left);
+                    rest.Push(binary.Right);
+                    break;
+            }
+        }
+
+        return values;
+
+        // The arguments of a call of something that does not exist are not bound, and nothing is reported about them.
+        void Add(Expression syntax)
+        {
+            if (WithoutParentheses(syntax) is not (IdentifierExpression or MemberAccessExpression))
+                return;
+
+            var (diagnostics, reads) = (_diagnostics, _unknownReads.Count);
+            (_diagnostics, _trialDepth) = (new DiagnosticBag(), _trialDepth + 1);
+            var value = BindExpression(syntax, context);
+            (_diagnostics, _trialDepth) = (diagnostics, _trialDepth - 1);
+
+            // The call has an error of its own, so it is not silent because of what it reads.
+            _unknownReads.RemoveRange(reads, _unknownReads.Count - reads);
+            if (value.Type is NullableTypeSymbol)
+                values.Add((syntax, value));
+        }
+    }
+
+    /// <summary>
+    /// Gets whether an error after the first <paramref name="count"/> diagnostics says that what <paramref name="call"/> names does not
+    /// exist, or that it is static but called on a value.
+    /// </summary>
+    private bool IsReportedAsMissing(CallExpression call, int count)
+    {
+        var name = call.Callee switch
+        {
+            IdentifierExpression identifier => identifier.Identifier.Span,
+            MemberExpression member => member.MemberName.Span,
+            _ => default,
+        };
+        return _diagnostics.Skip(count).Any(diagnostic => diagnostic.Span == name && ErrorsOfMissing.Contains(diagnostic.Descriptor));
+    }
+
+    /// <summary>
+    /// Records that <paramref name="syntax"/>, an <c>x.HasValue</c> or <c>x.Equals(null)</c> of <paramref name="receiver"/>, to which
+    /// <paramref name="tested"/> is bound in <paramref name="context"/>, proves what <c>x != null</c> does, or <c>x == null</c> if it
+    /// <paramref name="isTestForNull"/>. It is meant as that, and a note at its error, the first after <paramref name="count"/> diagnostics, says so.
+    /// </summary>
+    private void RecordMistakenTest(int count, Expression syntax, Expression tested, BoundExpression receiver, bool isTestForNull, BindingContext context)
+    {
+        foreach (var note in NotesOnNullTest(tested, isTestForNull != (syntax == _negated)))
             _diagnostics.AddNoteToErrorAfter(count, note);
 
-        var ends = EndsOf(syntax.Target, context);
-        RecordTest(syntax, syntax.Target, receiver, whenTrue: receiver.Type.NonNullable, whenFalse: null, ends.WhenPresent, ends.WhenNull, context);
+        var ends = EndsOf(tested, context);
+        var present = receiver.Type.NonNullable;
+        if (isTestForNull)
+            RecordTest(syntax, tested, receiver, whenTrue: null, whenFalse: present, ends.WhenNull, ends.WhenPresent, context);
+        else
+            RecordTest(syntax, tested, receiver, whenTrue: present, whenFalse: null, ends.WhenPresent, ends.WhenNull, context);
         ForgetUnusedTest(syntax, context);
     }
 
@@ -328,8 +420,6 @@ internal sealed partial class Binder
     /// </summary>
     private PathEnd EndOfCall(SyntaxNode syntax, PathEnd end, BindingContext context)
     {
-        // A trial may have found another function.
-        _conditionOutcomes.Remove(syntax);
         if (!_testedArguments.Remove(syntax, out var arguments) || !ProvesArguments(syntax, context))
             return end;
 

@@ -467,7 +467,7 @@ internal sealed partial class Binder
             member.Name,
             names.Of(type),
             mutating.Name,
-            isSameThroughInterface ? $"; call it on '(... as {TokenSpelling.InCode(NameIn(named, scope))})'" : "");
+            isSameThroughInterface ? $"; call it on '(... as {InterfaceToCastTo(named, isOfSafeCall: FindCopy(receiver) is not null, scope)})'" : "");
         return false;
     }
 
