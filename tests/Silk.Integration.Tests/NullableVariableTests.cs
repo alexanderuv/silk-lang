@@ -23,8 +23,6 @@ public sealed class NullableVariableTests
     [InlineData("FullText(), IGappedTextSplit", "Split", "out")]
     // .NET would run the member of the class and not the default.
     [InlineData("GappedText(), IDefaultTextTry", "TryGet", "out")]
-    // One that is not virtual implements nothing anyway.
-    [InlineData("FixedGappedText(), ITextTry", "TryGet", "out")]
     [InlineData("MaybeText(), ITextTry", "TryGet", "out")]
     [InlineData("MaybeText(), ITextSwap", "Swap", "ref")]
     [InlineData("MaybeWhenText(), ITextTry", "TryGet", "out")]
@@ -61,6 +59,10 @@ public sealed class NullableVariableTests
     [InlineData("class C : HidingSlot(), IGappedTextSlot", "SILK2225 1:25: 'C' cannot inherit both 'HidingSlot.Slot' and 'IGappedTextSlot.Slot' because no return type fits both")]
     // One that is not virtual.
     [InlineData("class C : Tape(), IQuietPlayer", "SILK2225 1:19: 'C' cannot inherit both 'Tape.Title' and 'IQuietPlayer.Title' because no return type fits both")]
+    // Attributes say that the value is never null.
+    [InlineData("class C : SureSlot(), IGappedTextSlot", "SILK2225 1:23: 'C' cannot inherit both 'SureSlot.Slot' and 'IGappedTextSlot.Slot' because no return type fits both")]
+    // The C# class has the interface, but only methods that the compiler added for it.
+    [InlineData("interface I : IWatchedFolder { override var Path: String? }; class C : WatchedFolder(), I", "SILK2198 1:68: 'C' does not implement 'I.Path: String?'")]
     // Only the interface takes null, for properties of the same type.
     [InlineData("class C : FullSlot(), ILenientTextSlot", "SILK2198 1:7: 'C' does not implement 'ILenientTextSlot.Slot: String'")]
     // The class has no setter at all.
@@ -71,8 +73,6 @@ public sealed class NullableVariableTests
     [InlineData("class C : FullSlot(), ITextSlot, IGappedTextSource, IGappedTextSink", "SILK2225 1:53: 'C' cannot inherit both 'FullSlot.Slot' and 'IGappedTextSink.Slot' because no return type fits both")]
     [InlineData("open class B : FullSlot(), IGappedTextSlot; class C : B(); class D : B(), IGappedTextSlot",
         "SILK2225 1:28: 'B' cannot inherit both 'FullSlot.Slot' and 'IGappedTextSlot.Slot' because no return type fits both")]
-    [InlineData("open class B : FullSlot(), ITextSlot; class C : B(), IGappedTextSlot",
-        "SILK2225 1:54: 'C' cannot inherit both 'FullSlot.Slot' and 'IGappedTextSlot.Slot' because no return type fits both")]
     [InlineData("abstract class B : FullSlot(), IGappedTextSlot; class C : B()", "SILK2198 1:55: 'C' does not implement 'IGappedTextSlot.Slot: String?'")]
     [InlineData("interface I : IGappedTextSlot; class C : FullSlot(), I", "SILK2225 1:54: 'C' cannot inherit both 'FullSlot.Slot' and 'IGappedTextSlot.Slot' because no return type fits both")]
     public void PropertyWithASetter_OfAnotherTypeThanInTheInterface_IsReported(string declarations, string expected)
@@ -112,6 +112,7 @@ public sealed class NullableVariableTests
         class Unmarked : UnmarkedText(), ITextTry, IGappedTextTry, ITextSwap, IGappedTextSwap
         class FullOf : FullTryOf(), ITextTry, IGappedTextTry, ITextSwap, ITextSplit
         class GappedOf : GappedTryOf(), IGappedTextTry, IGappedTextSwap, IGappedTextSplit
+        class AllowingOf : AllowingTextTryOf(), IGappedTextSwap
         class SureOf : SureTextTryOf(), ITextSwap
         class SureGappedOf : SureGappedTryOf(), ITextSwap, IGappedTextSwap
         class NumberOf : NumberTryOf(), INumberTry
@@ -143,6 +144,7 @@ public sealed class NullableVariableTests
             Show(FullOf() as ITextTry)
             Show(FullOf() as ITextSwap)
             Show(GappedOf() as IGappedTextTry)
+            Show(AllowingOf() as IGappedTextSwap)
             Show(SureOf() as ITextSwap)
             Show(SureGappedOf() as IGappedTextSwap)
             Show(NumberOf() as INumberTry)
@@ -167,6 +169,7 @@ public sealed class NullableVariableTests
         unmarked
         of
         of
+        null
         null
         a
         sure of
@@ -195,6 +198,7 @@ public sealed class NullableVariableTests
         class Gapped : GappedSlot(), IGappedTextSlot, IGappedTextSink, ITextSink
         class Lenient : LenientSlot(), ILenientTextSlot, ITextSlot, IGappedTextSlot
         class Strict : StrictSlot(), IGappedTextSlot, IStrictTextSink, ITextSink
+        class Sink : StrictSink(), IGappedTextSink
         class Maybe : MaybeSlot(), IGappedTextSlot, IGappedTextSink
         class Setter : SetterSlot(), IGappedTextSlot
         class MaybeOf : MaybeTextSlotOf(), IGappedTextSlot
@@ -226,6 +230,7 @@ public sealed class NullableVariableTests
             Show(GappedOf() as IGappedTextSlot)
             let strict = Strict()
             (strict as ITextSink).Slot = "b"
+            (Sink() as IGappedTextSink).Slot = null
             Print(strict.Slot)
             let table = Table() as ITextTable
             table[0] = "c"

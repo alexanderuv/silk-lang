@@ -279,7 +279,7 @@ internal sealed class MetadataMethod : MetadataFunction
 
             var actual = AnnotatedParameters[i].WithNullsOf(typeArguments);
             if (actual.DiffersInElements(expected)
-                || (isAssigned ? actual.TakesFewerNulls(expected) && !MayGiveNull() : actual.DiffersAsVariable(expected, isRef: kind == ReferenceKind.Ref)))
+                || (isAssigned ? actual.TakesFewerNulls(expected) && IsNeverNull(actual) : actual.DiffersAsVariable(expected, isRef: kind == ReferenceKind.Ref)))
             {
                 return true;
             }
@@ -287,10 +287,11 @@ internal sealed class MetadataMethod : MetadataFunction
 
         return false;
 
-        // The property can say so with '[MaybeNull]', or have the getter of one that it overrides.
-        bool MayGiveNull()
-            => DeclaringType.FindPropertyWith(this)?.Getter?.Method is { } getter
-                && getter.AnnotatedValueType.WithNullsOf(getter.DeclaringType == DeclaringType ? typeArguments : []).Nullability == ValueNullability.Nullable;
+        // The getter decides, which can have an attribute or belong to a property that this one overrides. Without one, the type does.
+        bool IsNeverNull(AnnotatedType assigned)
+            => (DeclaringType.FindPropertyWith(this)?.Getter?.Method is { } getter
+                ? getter.AnnotatedValueType.WithNullsOf(getter.DeclaringType == DeclaringType ? typeArguments : []).Nullability
+                : assigned.Declared) == ValueNullability.NotNull;
     }
 
     /// <summary>

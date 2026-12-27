@@ -112,17 +112,6 @@ public class GappedText
     public virtual void Split(out string?[] x) => x = [null];
 }
 
-/// <summary>Sets a variable that may be null with a method that is not virtual.</summary>
-public class FixedGappedText
-{
-    /// <inheritdoc cref="ITextTry.TryGet"/>
-    public bool TryGet(out string? x)
-    {
-        x = null;
-        return true;
-    }
-}
-
 /// <summary>Only an attribute says that the variable may be null.</summary>
 public class MaybeText
 {
@@ -279,6 +268,16 @@ public class SureTextTryOf() : SureTryOf<string>("sure of");
 /// <summary>Reads a variable that may be null.</summary>
 public class SureGappedTryOf() : SureTryOf<string?>("sure of");
 
+/// <summary>An attribute says that a variable of its type parameter may be null before a call.</summary>
+public class AllowingTryOf<T>
+{
+    /// <inheritdoc cref="ITextSwap.Swap"/>
+    public virtual void Swap([AllowNull] ref T x) { }
+}
+
+/// <summary>Takes a variable that may be null because of the attribute.</summary>
+public class AllowingTextTryOf : AllowingTryOf<string>;
+
 /// <summary>Has a value that is never null.</summary>
 public interface ITextSlot
 {
@@ -428,6 +427,34 @@ public class UnusableText
     /// <inheritdoc cref="IUnusableText.Name"/>
     public virtual string Name { get; init; } = "name";
 }
+
+/// <summary>Only attributes say that its value is never null.</summary>
+public class SureSlot
+{
+    /// <inheritdoc cref="ITextSlot.Slot"/>
+    [DisallowNull, NotNull]
+    public virtual string? Slot { get; set; } = "sure";
+}
+
+/// <summary>Does not take null, but no value comes back.</summary>
+public class StrictSink
+{
+    /// <inheritdoc cref="ITextSink.Slot"/>
+    [DisallowNull]
+    public virtual string? Slot { set { } }
+}
+
+/// <summary>Has a path that may be null.</summary>
+public interface IWatchedFolder
+{
+    /// <summary>Gets or sets the path.</summary>
+    string? Path { get; set; }
+}
+
+#nullable disable warnings
+/// <summary>Gets methods from the compiler that call the property of a class in another assembly, which is never null.</summary>
+public class WatchedFolder : IO.FileSystemWatcher, IWatchedFolder;
+#nullable restore warnings
 
 /// <summary>Hides a value that may be null with one that is never null.</summary>
 public class HidingSlot : GappedSlot

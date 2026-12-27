@@ -84,7 +84,7 @@ internal sealed record AnnotatedType(TypeSymbol Unannotated, ValueNullability Nu
     /// which takes <paramref name="expected"/>, does.
     /// </summary>
     public bool TakesFewerNulls(AnnotatedType expected)
-        => OnlyFirstMayBeNull(expected.Nullability, Nullability) && Declared == ValueNullability.NotNull;
+        => OnlyFirstMayBeNull(expected.Nullability, Nullability);
 
     private static bool OnlyFirstMayBeNull(ValueNullability first, ValueNullability second)
         => first == ValueNullability.Nullable && second == ValueNullability.NotNull;
