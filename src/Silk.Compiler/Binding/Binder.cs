@@ -426,6 +426,9 @@ internal sealed partial class Binder
             case NullableTypeSyntax nullable:
                 return BindNullableType(nullable, scope);
 
+            case ParenthesizedTypeSyntax:
+                return BindType(WithoutParentheses(typeSyntax), scope);
+
             default:
                 ReportUnsupported(typeSyntax.Span, Capitalize(typeSyntax.DescriptionWithArticle));
                 return TypeSymbol.Error;
@@ -1332,7 +1335,7 @@ internal sealed partial class Binder
 
                 case InterpolatedStringInterpolation interpolation:
                     var value = BindExpression(interpolation.Expression, context);
-                    hasErrors |= value.Type == TypeSymbol.Error || !CheckHasText(value);
+                    hasErrors |= value.Type == TypeSymbol.Error || !CheckHasValue(value);
                     parts.Add(value);
                     break;
             }
@@ -1728,7 +1731,7 @@ internal sealed partial class Binder
             else if (function.Intrinsic == Intrinsic.Print)
             {
                 // The argument is not converted to Any, so that a number is not boxed for its text.
-                argumentsOk &= CheckHasText(boundArguments[i]);
+                argumentsOk &= CheckHasValue(boundArguments[i]);
                 continue;
             }
             else if (resolution.NullForAnother == i)

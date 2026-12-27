@@ -96,7 +96,6 @@ public sealed class BinderNullableValueTests
     [InlineData("if N() { }", "SILK2029 7:18: A condition must be of type 'Bool', not 'Int?'")]
     [InlineData("for i in 0...B() { }", "SILK2037 7:28: The bounds of a range must be integers, not 'Bool?'")]
     [InlineData("N().Value", "SILK2351 7:19: Cannot use 'Value' on a value of type 'Int?' because it may be null; use '?.', '!!' or check for null first")]
-    [InlineData("Print(N())", "SILK2015 7:21: The text of a value that may be null is not yet supported by the compiler")]
     [InlineData("N() == 1", "SILK2015 7:19: '==' on a value that may be null is not yet supported by the compiler")]
     [InlineData("N() is Int", "SILK2015 7:19: A type test or cast of a value that may be null is not yet supported by the compiler")]
     [InlineData("5 as Int?", "SILK2015 7:20: A nullable type is not yet supported by the compiler")]

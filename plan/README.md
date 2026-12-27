@@ -132,8 +132,10 @@ The parser and `grammar/silk.ebnf` disagreed in five places. Each is assigned to
   - `String?`, `Any?` and every other nullable reference type can be written for a local, parameter, return value, property and interface member, and holds a value or `null`. A `T` converts to `T?`, a `Square?` to `Shape?`, and everything to `Any?`, but a `T?` never to a type without `?`. A value that may be null has no members and no subscripts.
   - `Int?`, `DayOfWeek?`, `Point?` and every other nullable value type work in the same places, and are a `System.Nullable` in .NET, so .NET members with one can be used, overridden and implemented. A number widens through the `?`, and null stays null: an `Int` and an `Int?` convert to `Long?`. An error that only null causes says so in a note.
   - `null` takes the nullable type that its place expects. Where nothing gives it one, as in `let x = null` and `null.ToString()`, it is an error, and so are `Unit?` and `Nothing?`.
+  - A null value prints as `null` in `Print`, templates and `String +`, and any other as it does without the `?`. The generated members of a struct work with nullable properties: null equals only null, and `p.Copy(Nick: null)` sets a property to null.
+  - Parentheses around a type mean nothing, and `(Int?)?` is `Int?`.
   - Overloads that differ only in the `?` of a reference type are an error.
-  - Not yet supported: `?.`, `?[`, `??`, `!!`, comparisons with a value that may be null and its text, `is` and `as` with one, smart casts, conditionals such as `c ? "a" : null` without an expected type, overriding a member of type `T?` with one of type `T`, and giving a .NET member a value that may be null.
+  - Not yet supported: `?.`, `?[`, `??`, `!!`, comparisons with a value that may be null, `is` and `as` with one, smart casts, conditionals such as `c ? "a" : null` without an expected type, overriding a member of type `T?` with one of type `T`, and giving a .NET member a value that may be null.
 - **Diagnostics:** report real `line:col` positions. Anything else is rejected with a "not yet supported" error instead of producing a broken assembly.
 - **Next:** the rest of V8 (null safety). Bitwise operators were deferred out of V1; ranges become values with the standard library (V14).
 

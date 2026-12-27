@@ -64,6 +64,46 @@ public sealed class StructEqualityTests
         }
         """, "true true true true\nfalse false false false\n", WithLibrary);
 
+    /// <summary>
+    /// Null equals null and nothing else, and values are compared as without the <c>?</c>, so that a <c>NaN</c> equals a <c>NaN</c>.
+    /// </summary>
+    [Theory]
+    [InlineData("String?", "\"a\" + 'b'", "\"\"")]
+    [InlineData("Int?", "1", "0")]
+    [InlineData("Int?", "0", "1")]
+    [InlineData("UInt8?", "255", "0")]
+    [InlineData("Bool?", "true", "false")]
+    [InlineData("Char?", "'a'", "'b'")]
+    [InlineData("NInt?", "NInt(1)", "NInt(0)")]
+    [InlineData("Double?", "Double.NaN", "0.0")]
+    [InlineData("Float?", "Float.NaN", "0.0f")]
+    [InlineData("DayOfWeek?", "DayOfWeek.Monday", "DayOfWeek.Sunday")]
+    [InlineData("Guid?", "Guid.Empty", "Guid.NewGuid()")]
+    [InlineData("Marker?", "Marker(1)", "Marker(0)")] // A struct without an Equals of its own
+    [InlineData("Point?", "Point(1, 2)", "Point(0, 0)")]
+    [InlineData("Version?", "Version(1, 2)", "Version(1, 3)")]
+    [InlineData("IComparable?", "5", "6")]
+    [InlineData("Any?", "5", "5L")]
+    [InlineData("Any?", "Point(1, 2)", "Point(1, 3)")]
+    [InlineData("Shape?", "Origin", "Tile()")]
+    public Task NullableProperty_EqualsTheSameValueOrNull(string type, string value, string other) => AssertRunsAsync($$"""
+        {{Point}}
+        interface Shape
+        class Tile : Shape
+        let Origin = Tile()
+        struct S(let Before: Int?, let V: {{type}}, var After: String?)
+        func Main() {
+            let s = S(null, {{value}}, null)
+            let same = S(null, {{value}}, null)
+            let none = S(null, null, null)
+            Print("${s == same} ${s.GetHashCode() == same.GetHashCode()} ${s == S(null, {{other}}, null)}")
+            Print("${none == S(null, null, null)} ${none.GetHashCode() == S(null, null, null).GetHashCode()} ${none != S(null, null, null)}")
+            Print("${none == s} ${s == none} ${none == S(null, {{other}}, null)} ${s == S(1, {{value}}, null)} ${s == S(null, {{value}}, "")}")
+            let any: Any = none
+            Print("${any == none} ${any.Equals(s)} ${none.Copy(V: {{value}}) == s} ${s.Copy(V: null) == none}")
+        }
+        """, "true true false\ntrue true false\nfalse false false false false\ntrue false true true\n", WithLibrary);
+
     [Theory]
     [InlineData("Double", "0.0", "-0.0")]
     [InlineData("Float", "0.0f", "-0.0f")]

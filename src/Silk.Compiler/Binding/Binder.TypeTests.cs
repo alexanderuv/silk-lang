@@ -118,6 +118,7 @@ internal sealed partial class Binder
     /// </summary>
     private TypeSymbol BindTestedType(TypeSyntax syntax, string @operator, Scope scope)
     {
+        syntax = WithoutParentheses(syntax);
         if (syntax is NullableTypeSyntax nullable)
         {
             if (BindElementType(nullable, scope) != TypeSymbol.Error)

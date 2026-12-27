@@ -294,6 +294,29 @@ public sealed class CompilationTests
 
             """
         },
+        {
+            "nullable-text.silk",
+            """
+            Al
+            30
+            Place(City=Lima, Zip=null) Rex
+            thing 2.5, open true
+            null
+            null
+            null null
+            thing null, open null
+            null
+            $null null
+            4 null
+            Person(Name=Ann, Nick=A, Age=30, Home=Place(City=Lima, Zip=15001))
+            Person(Name=Ann, Nick=null, Age=null, Home=null)
+            Person(Name=Ann, Nick=A, Age=30, Home=Place(City=Lima, Zip=15001))
+            Person(Name=Ann, Nick=null, Age=30, Home=Place(City=Lima, Zip=15001))
+            true
+            true true false false
+
+            """
+        },
         // Null is no number, and a struct in a '?' is boxed as itself.
         {
             "nullable-values.silk",
