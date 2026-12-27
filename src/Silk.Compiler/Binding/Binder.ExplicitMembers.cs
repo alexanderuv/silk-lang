@@ -631,11 +631,12 @@ internal sealed partial class Binder
         if (type is not ClassSymbol { DotNetBaseClass.ClosestOutsideSilk: { } dotNet })
             return false;
 
-        // What runs always fits an override that has the type of the member itself.
+        // What runs always fits an override that has the type of the member itself. What an explicit implementation says about
+        // null is not known, so it counts as one that may be null.
         ImmutableArray<MetadataMethod> slots =
         [
             .. MethodsOf(member)
-                .SelectMany(static method => method.CalledThrough.Where(slot => slot.ReturnType.DotNetType != method.ReturnType.DotNetType))
+                .SelectMany(static method => method.CalledThrough.Where(slot => slot.ReturnType != method.ReturnType))
                 .OfType<MetadataMethod>()
                 .Where(slot => dotNet.Supertypes.Types.Contains(slot.DeclaringType) && dotNet.Implements(slot)),
         ];

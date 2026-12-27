@@ -598,8 +598,9 @@ internal sealed partial class Binder
             return false;
 
         return !CanHaveOneImplementation(first, second)
-            || one != other && (HasSetter(first) || HasSetter(second))
-            || one != other && !IsSubtypeWithNull(one, other) && !IsSubtypeWithNull(other, one) && !MayDeriveFrom(one, other) && !MayDeriveFrom(other, one);
+            || one != other
+                && (HasSetter(first) || HasSetter(second)
+                    || !IsSubtypeWithNull(one, other) && !IsSubtypeWithNull(other, one) && !MayDeriveFrom(one, other) && !MayDeriveFrom(other, one));
     }
 
     /// <summary>
@@ -1202,8 +1203,9 @@ internal sealed partial class Binder
         if (implementation is not MetadataMethod { Obstacle: not null } method || type is not ClassSymbol { DotNetBaseClass: { } baseClass })
             return implementation;
 
+        // Whether the member may be null has been compared already.
         return baseClass.FindUsableMethod(method) is { } usable
-            && (usable.ReturnType == member.ReturnType || IsSubtypeForOverride(usable.ReturnType, member.ReturnType))
+            && (usable.ReturnType.DotNetType == member.ReturnType.DotNetType || IsSubtypeForOverride(usable.ReturnType.DotNetType, member.ReturnType.DotNetType))
                 ? usable
                 : null;
     }

@@ -83,7 +83,7 @@ public interface IMuteGreeter : ILoudGreeter
     abstract string IGreeter.Greet(int times);
 }
 
-/// <summary>An interface that takes the body of a member away that Silk cannot declare.</summary>
+/// <summary>An interface that takes the body of a member away that may be null.</summary>
 public interface INamelessGreeter : IGreeter
 {
     abstract string? IGreeter.Nick { get; }
@@ -101,7 +101,7 @@ public interface INicknamedGreeter : IGreeter
     string? IGreeter.Nick => "nicknamed";
 }
 
-/// <summary>A class that explicitly implements a member that Silk cannot declare.</summary>
+/// <summary>A class that explicitly implements a member that may be null.</summary>
 public class Nicknamed : IGreeter
 {
     /// <inheritdoc/>

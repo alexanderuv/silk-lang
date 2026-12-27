@@ -252,14 +252,14 @@ internal sealed partial class Binder
     /// <summary>
     /// Gets the types of <paramref name="member"/> and of <paramref name="implemented"/>, one of an interface that it may
     /// implement, to compare them by. What a .NET member says about null is left out: <see cref="CanImplement(ValueSymbol, ValueSymbol)"/>
-    /// checks whether it may give null where none is allowed. So is the <c>?</c> of a .NET interface member that a member which is never
-    /// null implements. With a setter, one that says less could be assigned null.
+    /// checks whether it may give null where none is allowed. So is what a member of Silk and a .NET interface member say, unless
+    /// only the first may be null. With a setter, one that says less could be assigned null.
     /// </summary>
     private static (TypeSymbol Actual, TypeSymbol Expected) TypesToFit(ValueSymbol member, ValueSymbol implemented)
     {
         var (actual, expected) = (TypeOf(member), TypeOf(implemented));
         var leavesOutNull = IsDotNet(member) ? IsDotNet(implemented) || !HasSetter(implemented)
-            : IsDotNet(implemented) && !HasSetter(implemented) && actual is not NullableTypeSymbol;
+            : IsDotNet(implemented) && !HasSetter(implemented) && (actual is not NullableTypeSymbol || expected is NullableTypeSymbol);
         return leavesOutNull ? (actual.DotNetType, expected.DotNetType) : (actual, expected);
     }
 

@@ -465,6 +465,51 @@ public sealed class NullabilityTests
         "interface I { let Nick: String }; class C : Intricate(), I; func Main() { }",
         "SILK2198 1:41: 'C' does not implement 'I.Nick: String'");
 
+    /// <summary>A member that may be null implements a .NET one of a less specific type that may be null (rule 4.9.1).</summary>
+    [Fact]
+    public Task MemberThatMayBeNull_ImplementsOneOfALessSpecificType() => AssertRunsAsync("""
+        class Riddle : IPuzzle, IAnswer {
+            override let Clue: String? = "clue"
+            override func Solve() = Environment.GetEnvironmentVariable("SILK_IS_NOT_SET")
+        }
+        struct Short : IAnswer { override func Solve(): String? = "short" }
+        interface INamed : IAnswer { override func Solve(): String? }
+        class Named : INamed { override func Solve(): String? = "named" }
+        open class Answering { open func Solve(): String? = "inherited" }
+        class Inheriting : Answering(), IAnswer
+        class OfGeneric : SolvedByOne(), IAnswer
+        func Main() {
+            let riddle = Riddle()
+            Print("${(riddle as IPuzzle).Clue} ${(riddle as IPuzzle).Solve()} ${(riddle as IAnswer).Solve()}")
+            Print("${(Short() as IAnswer).Solve()} ${(Named() as IAnswer).Solve()} ${(Inheriting() as IAnswer).Solve()}")
+            Print((OfGeneric() as IAnswer).Solve())
+        }
+        """, """
+        clue null null
+        short named inherited
+        solved by one
+
+        """, WithLibrary);
+
+    /// <summary>
+    /// What a .NET class runs for its interface may be null, although it has a member that is not. A Silk interface that
+    /// promises more is not implemented then (rule 4.10.3).
+    /// </summary>
+    [Fact]
+    public async Task MemberThatIsNeverNull_IsNotImplementedByOneThatRunsForItAndMayBe()
+    {
+        const string Sure = "interface ISure : IPuzzle { override func Solve(): String }\n";
+        AssertDiagnostics(
+            WithLibrary,
+            Sure + "class C : Unsolved(), ISure; func Main() { }",
+            "SILK2198 2:7: 'C' does not implement 'ISure.Solve(): String'");
+        await AssertRunsAsync(Sure + """
+            class A : Unsolved(), ISure { override func Solve(): String = "own" }
+            class B : Solved(), ISure
+            func Main() { Print("${(A() as ISure).Solve()} ${(A() as IPuzzle).Solve()} ${(B() as ISure).Solve().Length}") }
+            """, "own own 6\n", WithLibrary);
+    }
+
     [Fact]
     public async Task ValueOfAMemberWithoutAnnotations_IsUsedAsNotNull_WithoutAWarning()
     {
