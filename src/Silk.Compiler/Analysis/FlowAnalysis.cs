@@ -277,11 +277,15 @@ internal sealed class FlowAnalysis : LoweredTreeVisitor
                 Store(stored.Variable, operand);
             else
                 Visit(statement);
+
+            // A safe call on a receiver whose type is not nullable always runs (rule 6.7.1).
+            if (statement is BoundVariableDeclaration { Variable: { IsCopyOfNullable: true } receiver, Initializer: { } value } && !MayBeNull(value))
+                _storedOutcomes[receiver] = (State.Impossible(_state), _state.Clone());
             previous = statement.Syntax?.Span ?? previous;
         }
 
-        if (block?.Value is { } value)
-            ReportIfUnreachable(value.Syntax, previous, mayReport);
+        if (block?.Value is { } result)
+            ReportIfUnreachable(result.Syntax, previous, mayReport);
     }
 
     /// <summary>
@@ -812,13 +816,12 @@ internal sealed class FlowAnalysis : LoweredTreeVisitor
     }
 
     /// <summary>
-    /// Gets the parts of <paramref name="syntax"/> as <see cref="Binder.PartsOfSafeCall"/> does, also if it is a safe call without
-    /// arguments. Any other assignment to a member or element counts too, because it may have been rejected for lacking the <c>?</c>.
+    /// Gets the parts of <paramref name="syntax"/> as <see cref="Binder.PartsOfSafeCall"/> does. Any other assignment to a member or
+    /// element counts too, because it may have been rejected for lacking the <c>?</c>.
     /// </summary>
     private static (Expression Target, IEnumerable<SyntaxNode> Skippable)? PartsOfSafeCall(SyntaxNode syntax)
         => Binder.PartsOfSafeCall(syntax) ?? syntax switch
         {
-            MemberAccessExpression { IsSafeNavigation: true, Target: var target } => (target, []),
             AssignmentStatement { Target: (MemberAccessExpression or IndexExpression) and var target, Value: var value } => (target, [value]),
             _ => null,
         };
@@ -919,6 +922,8 @@ internal sealed class FlowAnalysis : LoweredTreeVisitor
         {
             var outcomes = VisitRejectedNullable(receiver, conditionals);
             var (skipped, isPresent) = Split(outcomes);
+            if (conditionals.TryGetValue(receiver, out var bound) && bound.Type is not NullableTypeSymbol && bound.Type != TypeSymbol.Error)
+                skipped = State.Impossible(isPresent);
             _state = isPresent;
             foreach (var part in skippable)
                 VisitRejected(part, conditionals);
@@ -1038,6 +1043,11 @@ internal sealed class FlowAnalysis : LoweredTreeVisitor
             case BoundConversionExpression conversion:
                 return VisitNullable(conversion.Operand);
 
+            // A cast gives null for null, and 'as?' also for a value of another type.
+            case BoundCastExpression cast:
+                return VisitNullable(cast.Operand) is not var (isNull, isPresent) ? null
+                    : (cast.Kind == CastKind.Safe ? State.Join(isNull, isPresent) : isNull, isPresent);
+
             case BoundVariableExpression { Variable: var variable } when _storedOutcomes.TryGetValue(variable, out var stored):
                 return (_state.Where(variable, stored.WhenNull, stored.WhenPresent), _state.Where(variable, stored.WhenPresent, stored.WhenNull));
 
@@ -1072,8 +1082,16 @@ internal sealed class FlowAnalysis : LoweredTreeVisitor
 
         // .NET code may leave a null where the type has no '?', but not in a value type.
         (State WhenNull, State WhenPresent)? VisitBranch(BoundExpression branch)
-            => VisitNullable(branch)
-                ?? (branch is BoundConversionExpression { Operand.Type: { IsValueType: true } and not NullableTypeSymbol } ? (State.Impossible(_state), _state) : null);
+        {
+            var outcomes = VisitNullable(branch);
+            return IsCertainlyPresent(branch) ? (State.Impossible(_state), outcomes?.WhenPresent ?? _state) : outcomes;
+        }
+
+        // The local of a '??' holds the left operand once that is known not to be null.
+        static bool IsCertainlyPresent(BoundExpression branch)
+            => branch is BoundConversionExpression { Operand: var operand }
+                    ? operand.Type is { IsValueType: true } and not NullableTypeSymbol || IsCertainlyPresent(operand)
+                    : branch is BoundVariableExpression { Variable.IsCopyOfNullable: true };
     }
 
     /// <summary>

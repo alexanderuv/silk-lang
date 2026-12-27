@@ -67,13 +67,45 @@ internal sealed partial class Binder
     /// </summary>
     private void RecordComparison(BinaryExpression syntax, BoundExpression left, BoundExpression right, BindingContext context)
     {
+        // What a trial binding found may not hold in this one.
+        _conditionOutcomes.Remove(syntax);
+        var isEqual = syntax.Operator.Kind is BinaryOperatorKind.Equals or BinaryOperatorKind.ReferenceEquals;
+        var (first, second) = (EndsOf(syntax.Left, context), EndsOf(syntax.Right, After(syntax.Left, context)));
         if (left.Type != TypeSymbol.Null && right.Type != TypeSymbol.Null)
+        {
+            // Only values that are not null are equal to one that never is.
+            var whenEqual = Then(ExcludesNull(right) ? first.WhenPresent : first.End, ExcludesNull(left) ? second.WhenPresent : second.End, context);
+            var otherwise = EndOfParts(syntax, context);
+            RecordOutcomes(syntax, isEqual ? whenEqual : otherwise, isEqual ? otherwise : whenEqual);
             return;
+        }
 
         var value = left.Type == TypeSymbol.Null ? right : left;
-        var isEqual = syntax.Operator.Kind is BinaryOperatorKind.Equals or BinaryOperatorKind.ReferenceEquals;
         var present = value.Type.NonNullable;
-        RecordTest(syntax, value == left ? syntax.Left : syntax.Right, value, isEqual ? null : present, isEqual ? present : null, context);
+        var (isNull, isPresent) = value == left
+            ? (Then(first.WhenNull, second.End, context), Then(first.WhenPresent, second.End, context))
+            : (Then(first.End, second.WhenNull, context), Then(first.End, second.WhenPresent, context));
+        RecordTest(
+            syntax, value == left ? syntax.Left : syntax.Right, value, isEqual ? null : present, isEqual ? present : null,
+            isEqual ? isNull : isPresent, isEqual ? isPresent : isNull, context);
+    }
+
+    /// <summary>
+    /// Gets whether a value that equals <paramref name="value"/> is known not to be null (rule 6.7.1): that is a literal or of a value type
+    /// without <c>?</c>. One with an error may have been meant to be either.
+    /// </summary>
+    private static bool ExcludesNull(BoundExpression value)
+        => value is BoundLiteralExpression || value.Type == TypeSymbol.Error || value.Type is { IsValueType: true } and not NullableTypeSymbol;
+
+    /// <summary>
+    /// Records what holds after the condition <paramref name="syntax"/>, unless that does not depend on its result.
+    /// </summary>
+    private void RecordOutcomes(SyntaxNode syntax, PathEnd whenTrue, PathEnd whenFalse)
+    {
+        if (whenTrue.SmartCasts != whenFalse.SmartCasts)
+            _conditionOutcomes[syntax] = new(whenTrue.SmartCasts, whenFalse.SmartCasts);
+        else
+            _conditionOutcomes.Remove(syntax);
     }
 
     /// <summary>
@@ -85,27 +117,40 @@ internal sealed partial class Binder
     private void RecordTypeTest(SyntaxNode syntax, BoundExpression value, bool isNegated, TypeSyntax typeSyntax, TypeSymbol type, BindingContext context)
     {
         // Null is of every nullable type, so a value that is not of one is not null.
-        var otherwise = WithoutParentheses(typeSyntax) is NullableTypeSyntax ? value.Type.NonNullable : null;
-        RecordTest(syntax, (syntax as IsExpression)?.Expression, value, isNegated ? otherwise : type, isNegated ? type : otherwise, context, named: type);
+        var takesNull = WithoutParentheses(typeSyntax) is NullableTypeSyntax;
+        var otherwise = takesNull ? value.Type.NonNullable : null;
+        var tested = (syntax as IsExpression)?.Expression;
+        var ends = EndsOfTested(syntax, tested, value, context);
+        var (hasType, hasNot) = takesNull ? (ends.End, ends.WhenPresent) : (ends.WhenPresent, ends.End);
+        RecordTest(
+            syntax, tested, value, isNegated ? otherwise : type, isNegated ? type : otherwise,
+            isNegated ? hasNot : hasType, isNegated ? hasType : hasNot, context, named: type);
     }
 
     /// <summary>
     /// Records that <paramref name="syntax"/>, a test of <paramref name="value"/>, which <paramref name="tested"/> is bound to
     /// unless it is the subject of a <c>when</c>, proves one type for the value if it is true and another if it is false, or
     /// nothing where the type is <see langword="null"/>. Only a value that cannot change keeps what is proved for it (rules 7.12
-    /// to 7.15). For any other, the test is kept as an <see cref="UnusedTest"/>. The type that the test is for is
+    /// to 7.15). For any other, the test is kept as an <see cref="UnusedTest"/>. The operands have run, and what they prove
+    /// holds as well: that of <paramref name="endIfTrue"/> or <paramref name="endIfFalse"/>. The type that the test is for is
     /// <paramref name="named"/>, if it is one with <c>is</c>.
     /// </summary>
     private void RecordTest(
-        SyntaxNode syntax, Expression? tested, BoundExpression value, TypeSymbol? whenTrue, TypeSymbol? whenFalse, BindingContext context, TypeSymbol? named = null)
+        SyntaxNode syntax, Expression? tested, BoundExpression value, TypeSymbol? whenTrue, TypeSymbol? whenFalse,
+        PathEnd endIfTrue, PathEnd endIfFalse, BindingContext context, TypeSymbol? named = null)
     {
-        // The operands have run, and what they prove holds as well.
-        if (FindTested(syntax, tested, value, After(EndOfParts(syntax, context), context)) is not { } found)
+        if (Find(endIfTrue) is not { } ifTrue || Find(endIfFalse) is not { } ifFalse)
+        {
+            RecordOutcomes(syntax, endIfTrue, endIfFalse);
             return;
+        }
 
-        if (named == TypeSymbol.Error)
-            found = found with { Unused = null };
-        _conditionOutcomes[syntax] = new(Proved(found, whenTrue, isTested: whenTrue == named), Proved(found, whenFalse, isTested: whenFalse == named));
+        _conditionOutcomes[syntax] = new(Proved(ifTrue, whenTrue, isTested: whenTrue == named), Proved(ifFalse, whenFalse, isTested: whenFalse == named));
+
+        TestedValue? Find(PathEnd end)
+            => FindTested(syntax, tested, value, After(end, context)) is not { } found ? null
+                : named == TypeSymbol.Error ? found with { Unused = null }
+                : found;
     }
 
     /// <summary>
@@ -113,17 +158,20 @@ internal sealed partial class Binder
     /// <paramref name="value"/>, which <paramref name="asserted"/> is bound to, once it completes (rule 7.12.1).
     /// </summary>
     private void RecordAssertion(Expression syntax, Expression asserted, BoundExpression value, TypeSymbol type, BindingContext context)
-        => RecordTest(syntax, asserted, value, type, type, context);
+    {
+        var end = EndOfParts(syntax, context);
+        RecordTest(syntax, asserted, value, type, type, end, end, context);
+    }
 
     /// <summary>
-    /// Gets how <paramref name="syntax"/>, a call bound in <paramref name="context"/>, ends after its parts, which end in
-    /// <paramref name="end"/>, and records what it proves for its arguments if it is a condition (rule 10.1.1).
+    /// Gets how <paramref name="syntax"/>, a call bound in <paramref name="context"/>, ends where it has run, after its parts, which end
+    /// in <paramref name="end"/>, and records what it proves for its arguments if it is a condition (rule 10.1.1).
     /// </summary>
     private PathEnd EndOfCall(SyntaxNode syntax, PathEnd end, BindingContext context)
     {
-        // A trial may have found another function. A safe call may not run.
+        // A trial may have found another function.
         _conditionOutcomes.Remove(syntax);
-        if (!_testedArguments.Remove(syntax, out var arguments) || PartsOfSafeCall(syntax) is not null)
+        if (!_testedArguments.Remove(syntax, out var arguments))
             return end;
 
         // While an overload is chosen, it is not known which type has the '.Create' of an argument '.Create(s)', nor what that proves.
@@ -132,7 +180,10 @@ internal sealed partial class Binder
             return end;
 
         var always = AfterResults(end.SmartCasts, CallResults.Any);
-        _conditionOutcomes[syntax] = new(AfterResults(always, CallResults.True), AfterResults(always, CallResults.False));
+
+        // The result of a safe call is no condition, because it may be null.
+        if (PartsOfSafeCall(syntax) is null)
+            _conditionOutcomes[syntax] = new(AfterResults(always, CallResults.True), AfterResults(always, CallResults.False));
         return end with { SmartCasts = always };
 
         SmartCasts AfterResults(SmartCasts before, CallResults results)

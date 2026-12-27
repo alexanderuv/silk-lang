@@ -29,6 +29,7 @@ In a few cases a value of a non-nullable type can still be `null` at run time:
 - a value that a .NET method says is not null after a call ([rule 10.1.1](10-interoperability.md#reading-net-nullability-annotations)), where an override in Silk runs that does not keep that promise
 - an argument from a .NET caller that ignores the annotations ([rule 10.1.2](10-interoperability.md#emitting-nullability))
 - a smart-cast property of a struct that is replaced while one of its members runs, or inside its box (rule 7.12)
+- a value that only the arguments of a safe call test, where the call does not run because its receiver is `null` in one of these cases (rule 7.12.1)
 
 > **Rule 7.2:** `T` is a subtype of `T?` (non-nullable is assignable to nullable).
 
@@ -252,7 +253,7 @@ class Example {
 >
 > A test proves the type that it names, and that is all that counts where several paths meet: no common base type is looked for. With `x: Any?`, `x is Shape || x is Square` narrows `x` to `Shape`, but `x is Square || x is Circle` only to `Any`, because both tests prove that `x` is not null.
 >
-> `x!!`, `x as T`, and `x ?? e` with `e` of type `Nothing` narrow `x` in everything that runs after them, also later in the same expression. A property that is reached through `x!!` or `x as T` is that of `x`: `x!!.Nick != null` narrows `x.Nick`. A call that proves its argument whatever it returns narrows it in the same way ([rule 10.1.1](10-interoperability.md#reading-net-nullability-annotations)). Nothing else narrows: `a?.B != null` does not narrow `a`, and neither does a test whose result is stored in a variable or compared, as in `(x != null) == true`.
+> `x!!`, `x as T`, and `x ?? e` with `e` of type `Nothing` narrow `x` in everything that runs after them, also later in the same expression. A property that is reached through `x!!` or `x as T` is that of `x`: `x!!.Nick != null` narrows `x.Nick`. A call that proves its argument whatever it returns narrows it in the same way ([rule 10.1.1](10-interoperability.md#reading-net-nullability-annotations)). The arguments of a safe call may not run. What they prove holds where [rule 6.7.1](06-statements.md#var-declarations-mutable-binding) counts what they assign: in the rest of the chain, after `a?.F(x!!) ?? return`, where `a?.F(x!!) != null` is true, and after a call on a receiver that is never null, but not after `a?.F(x!!)` alone. Such a condition is combined with others as a test is. Nothing else narrows: `a?.B != null` does not narrow `a`, and neither does a test whose result is stored in a variable or compared, as in `(x != null) == true`.
 >
 > While an object is created, what is proved holds inside one property initializer or one `init` block, and from the call in the header of an `init(...)` into its body, but not from one initializer or `init` block, or from the header of the class, into another: with `class P(name: String?)`, each initializer that needs it writes `name!!`.
 

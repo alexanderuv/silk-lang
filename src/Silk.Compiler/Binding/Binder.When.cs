@@ -59,7 +59,7 @@ internal sealed partial class Binder
         }
 
         List<FlexibleWhenEntry> tests = [];
-        List<PathEnd> ends = [];
+        List<ValueEnds> ends = [];
         FlexibleValue? elseBody = null;
         var covered = new WhenCoverage();
 
@@ -68,7 +68,7 @@ internal sealed partial class Binder
             var bodyContext = context;
             var conditions = entry.IsElse ? null : BindWhenConditions(entry, subject, covered, ref context, out bodyContext);
             var body = BindBranch(entry.Body, bodyContext, use);
-            ends.Add(EndOfBranch(entry.Body, body, bodyContext));
+            ends.Add(EndsOfBranch(entry.Body, body, bodyContext));
             if (conditions is null)
                 elseBody = body;
             else
@@ -91,11 +91,11 @@ internal sealed partial class Binder
                 || subject?.Type.NonNullable is DeclaredTypeSymbol { Declaration.Modifiers: var modifiers } && modifiers.Any(static modifier => modifier.Kind == ModifierKind.Sealed));
 
         if (elseBody is null && !isExhaustive)
-            ends.Add(EndOfMissing(context, isNeeded: use.IsValueUsed || mayBeExhaustive));
+            ends.Add(EndsOfMissing(context, isNeeded: use.IsValueUsed || mayBeExhaustive));
 
         // Nothing reads the local of the subject after the 'when'.
         var local = subjectVariable is null ? null : new StableValue(subjectVariable);
-        RecordConditional(syntax, start, subjectEnd, local is null ? ends : ends.Select(end => end with { SmartCasts = end.SmartCasts.Without(local) }));
+        RecordConditional(syntax, start, subjectEnd, local is null ? ends : ends.Select(branch => branch.Select(end => end with { SmartCasts = end.SmartCasts.Without(local) })));
 
         TypeSymbol type = TypeSymbol.Unit;
         if (use.IsValueUsed)
@@ -190,6 +190,7 @@ internal sealed partial class Binder
         {
             case ExpressionWhenCondition e:
                 var value = BindExpression(e.Expression, context, ExpressionUse.ComparedWith(subject.Type));
+                _conditionOutcomes.Remove(e);
                 if (value.Type == TypeSymbol.Null)
                     return BindNullCondition(e, subject, value, wasNullable: subjectRead.Type is NullableTypeSymbol, context);
 
@@ -199,6 +200,8 @@ internal sealed partial class Binder
                     _diagnostics.Report(DiagnosticDescriptors.Binder.DuplicateWhenValue, e.Span, literal.Value.ToString());
                 }
 
+                if (ExcludesNull(value))
+                    RecordOutcomes(e, whenTrue: EndsOfTested(e, tested: null, subject, context).WhenPresent, whenFalse: EndOfParts(e, context));
                 var comparison = BindBinaryOperator(e, BinaryOperatorKind.Equals, e.Span, "==", subject, value);
                 if (comparison is BoundErrorExpression)
                     covered.UnknownValues++;
@@ -225,7 +228,8 @@ internal sealed partial class Binder
     /// </summary>
     private BoundExpression BindNullCondition(ExpressionWhenCondition condition, BoundExpression subject, BoundExpression @null, bool wasNullable, BindingContext context)
     {
-        RecordTest(condition, tested: null, subject, whenTrue: null, whenFalse: subject.Type.NonNullable, context);
+        var ends = EndsOfTested(condition, tested: null, subject, context);
+        RecordTest(condition, tested: null, subject, whenTrue: null, whenFalse: subject.Type.NonNullable, ends.WhenNull, ends.WhenPresent, context);
         if (wasNullable && subject.Type.HasValue && subject.Type is not NullableTypeSymbol)
         {
             _diagnostics.Report(DiagnosticDescriptors.Binder.DuplicateWhenValue, condition.Span, "null");
@@ -271,7 +275,8 @@ internal sealed partial class Binder
                 {
                     // Once an earlier entry handles null, the subject is not null here and in the entries after this one.
                     notes = [new(subject.Syntax!.Span, $"'{subjectName}' may be null; handle 'null' in an earlier entry")];
-                    RecordTest(condition, tested: null, subject, whenTrue: TypeSymbol.Error, whenFalse: TypeSymbol.Error, context);
+                    var end = EndOfParts(condition, context);
+                    RecordTest(condition, tested: null, subject, whenTrue: TypeSymbol.Error, whenFalse: TypeSymbol.Error, end, end, context);
                 }
 
                 var count = _diagnostics.Count;
