@@ -33,7 +33,7 @@ internal sealed partial class Binder
     // the same wherever it is bound from, so nested calls do not repeat their trials for
     // every trial of the calls around them.
     private readonly Dictionary<(Argument Argument, ExpressionUse Use), ArgumentTrial> _argumentTrials = [];
-    // The conditionals bound so far (see BoundProgram.Conditionals). What a trial bound is replaced by the binding after it.
+    // The conditionals and the receivers of safe calls bound so far (see BoundProgram.Conditionals). What a trial bound is replaced by the binding after it.
     private readonly Dictionary<SyntaxNode, BoundExpression> _conditionals = [];
     private readonly GlobalScope _globalScope;
     private readonly TopLevelScope _topLevelScope;

@@ -555,6 +555,13 @@ public sealed class FlowAnalysisTests
             "func F(s: String?) {\nlet x = s?.PadLeft(true, if true { return } else { return })\nPrint(1) }\nfunc Main() { }",
             "SILK2007 2:20: Argument for parameter 'totalWidth' of 'String.PadLeft': cannot convert type 'Bool' to 'Int'");
 
+    // The arguments always run after a '.', which is right after a type.
+    [Fact]
+    public void ArgumentAfterATypeAndAQuestionDot_CountsAsEvaluated()
+        => AssertErrors(
+            "func Main() { let n: Int\nlet x = Int?.TryParse(\"1\", &n)\nPrint(n) }",
+            "SILK2357 2:12: '?.' needs a value on its left, but 'Int' is a type");
+
     [Fact]
     public void AssignmentInAnArgumentOfASafeCall_MayNotHappen()
         => AssertErrors(

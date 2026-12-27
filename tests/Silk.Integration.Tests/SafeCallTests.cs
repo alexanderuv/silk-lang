@@ -115,9 +115,11 @@ public sealed class SafeCallTests
         func F(person: Person?) {
             let name = person?.Nickname
             let found = person?.Find("a")
+            person?.Find("a")
         }
         func Main() { }
         """,
         "SILK2089 2:24: 'Person.Nickname' may return null, and nullable values are not yet supported by the compiler",
-        "SILK2089 3:25: 'Person.Find' may return null, and nullable values are not yet supported by the compiler");
+        "SILK2089 3:25: 'Person.Find' may return null, and nullable values are not yet supported by the compiler",
+        "SILK2015 4:5: A safe call as a statement is not yet supported by the compiler");
 }

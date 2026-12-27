@@ -762,10 +762,10 @@ internal sealed class FlowAnalysis : LoweredTreeVisitor
             return;
         }
 
-        // The arguments of a safe call are not evaluated for null.
-        if (syntax is CallExpression { Callee: MemberAccessExpression { IsSafeNavigation: true } callee } call)
+        // The arguments of a safe call whose receiver may be null may not be evaluated.
+        if (syntax is CallExpression { Callee: MemberAccessExpression { IsSafeNavigation: true } callee } call && conditionals.ContainsKey(callee))
         {
-            VisitRejected(callee, conditionals);
+            VisitRejected(callee.Target, conditionals);
             var skipped = _state.Clone();
             foreach (var argument in call.Arguments)
                 VisitRejected(argument, conditionals);

@@ -414,8 +414,8 @@ public sealed class MemberTests
     [InlineData("self = 1", "SILK2101 2:1: 'self' can be used only in a member of a type")]
     [InlineData("Print(\"abc\"?[0])", "SILK2005 2:7: An index access is not yet supported by the compiler")]
     [InlineData("Traced()?[0] = 1", "SILK2005 2:1: An index access is not yet supported by the compiler")]
-    [InlineData("Print(\"abc\"?.Length)", "SILK2005 2:7: A member access is not yet supported by the compiler")]
-    [InlineData("Traced()?.Value = 1", "SILK2005 2:1: A member access is not yet supported by the compiler")]
+    [InlineData("Print(\"abc\"?.Length)", "SILK2015 2:12: '?.' on a value whose type is not nullable is not yet supported by the compiler")]
+    [InlineData("Traced()?.Value = 1", "SILK2015 2:9: '?.' on a value whose type is not nullable is not yet supported by the compiler")]
     [InlineData("Print(String.self)", "SILK2015 2:7: 'Type.self' is not yet supported by the compiler")]
     // Not a value, or none that a member can be used through.
     [InlineData("Traced.Level = 1", "SILK2064 2:1: 'Traced.Level' is a type and cannot be used as a value")]
