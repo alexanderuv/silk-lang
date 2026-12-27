@@ -997,6 +997,13 @@ internal sealed partial class Binder
         _ => TypeOf(member) is not NullableTypeSymbol && TypeOf(member) != TypeSymbol.Error,
     };
 
+    /// <summary>
+    /// Gets whether <paramref name="found"/>, one of .NET, says that its value may be null, and <paramref name="member"/>, one of an
+    /// interface, that its own is not.
+    /// </summary>
+    private static bool MayBeNullUnlike(ValueSymbol found, ValueSymbol member)
+        => found is MetadataMethod { MayReturnNull: true } or MetadataProperty { MayBeNull: true } && IsNeverNull(member);
+
     private static bool IsDotNet(ValueSymbol member) => member is MetadataFunction or MetadataValueMember;
 
     private static bool IsPublicInstanceMember(ValueSymbol member)
@@ -1030,7 +1037,7 @@ internal sealed partial class Binder
         {
             _ when DeclarationObstacleOf(member) is not null => false,
             _ when !CanImplement(found) => false,
-            (MetadataMethod { MayReturnNull: true } or MetadataProperty { MayBeNull: true }, _) when IsNeverNull(member) => false,
+            _ when MayBeNullUnlike(found, member) => false,
             (MetadataProperty, MetadataProperty) when DifferInSetter(found, member) => false,
             (MetadataProperty { GetMethod: null or { Visibility: not Visibility.Public } }, ValueMemberSymbol { GetMethod: not null }) => false,
             (PropertySymbol own, ValueMemberSymbol { HasSetter: true }) => own is { HasSetter: true, SetterVisibility: Visibility.Public },

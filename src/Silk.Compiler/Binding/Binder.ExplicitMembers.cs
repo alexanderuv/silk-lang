@@ -573,7 +573,7 @@ internal sealed partial class Binder
             && FindClassImplementations(type, FindSharedMembers(member, type), includesInherited: true) switch
             {
                 [] => false,
-                [var only] => IsExplicit(only) && only.ContainingType != type && !Fits(only, member),
+                [var only] => IsExplicit(only) && only.ContainingType != type && (!Fits(only, member) || MayBeNullUnlike(only, member)),
                 _ => true,
             }
             || IsImplementedApartByDotNet(type, member)

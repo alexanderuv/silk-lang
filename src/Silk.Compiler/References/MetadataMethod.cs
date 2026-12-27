@@ -24,7 +24,7 @@ internal sealed class MetadataMethod : MetadataFunction
     public const string ConstructorName = ".ctor";
 
     private bool _isDeclarationObstacleKnown;
-    private bool? _isLeftOut;
+    private bool? _isGeneratedBySilk;
 
     // What IdentifyParameters returns when the declaring type has no type arguments.
     private ImmutableArray<string> _parameterIdentities;
@@ -182,8 +182,12 @@ internal sealed class MetadataMethod : MetadataFunction
     /// Gets whether this is a method or accessor that the compiler adds to an abstract class of a Silk assembly, for a member
     /// of an interface that the class leaves to its subclasses (runtime semantics 10.13).
     /// </summary>
-    public bool IsLeftOut => _isLeftOut ??= IsAbstract
-        && DeclaringType is { Kind: MetadataTypeKind.AbstractClass, Assembly.IsSilk: true }
+    public bool IsLeftOut => IsAbstract && DeclaringType is { Kind: MetadataTypeKind.AbstractClass } && IsGeneratedBySilk;
+
+    /// <summary>
+    /// Gets whether this is a method of a Silk assembly that the compiler adds and the source does not declare.
+    /// </summary>
+    public bool IsGeneratedBySilk => _isGeneratedBySilk ??= DeclaringType.Assembly.IsSilk
         && DeclaringType.Assembly.Read(reader => MetadataAttributes.HasCompilerGenerated(reader, reader.GetMethodDefinition(Handle).GetCustomAttributes()));
 
     /// <summary>
@@ -224,6 +228,9 @@ internal sealed class MetadataMethod : MetadataFunction
     /// </summary>
     public ValueNullability ReturnNullability { get; }
 
+    /// <inheritdoc/>
+    public override bool HasPlatformType => ReturnNullability == ValueNullability.Unannotated;
+
     /// <summary>
     /// Gets the type that the signature of the method returns, or that a setter assigns, with what the method says about null.
     /// </summary>
@@ -239,8 +246,8 @@ internal sealed class MetadataMethod : MetadataFunction
     public bool MayReturnNull => ReturnType.HasValue && ReturnNullability == ValueNullability.Nullable;
 
     /// <summary>
-    /// Gets whether what the method returns is never null, as far as it says. A C# method can also say nothing about null, but
-    /// an assembly of Silk has no annotations yet.
+    /// Gets whether what the method returns is never null, as far as it says. A C# method can also say nothing about null. In an
+    /// assembly of Silk, that is one with a platform type, which has no <c>?</c> and so counts as it does in the program.
     /// </summary>
     public bool IsNeverNull => ReturnNullability == ValueNullability.NotNull || ReturnNullability == ValueNullability.Unannotated && DeclaringType.Assembly.IsSilk;
 
@@ -278,8 +285,10 @@ internal sealed class MetadataMethod : MetadataFunction
                 continue;
 
             var actual = AnnotatedParameters[i].WithNullsOf(typeArguments);
+            // No property of Silk can say [AllowNull], so what only that attribute allows in the interface does not count for one.
+            var isCompared = !DeclaringType.Assembly.IsSilk || expected.Declared == ValueNullability.Nullable;
             if (actual.DiffersInElements(expected)
-                || (isAssigned ? actual.TakesFewerNulls(expected) && IsNeverNull(actual) : actual.DiffersAsVariable(expected, isRef: kind == ReferenceKind.Ref)))
+                || (isAssigned ? isCompared && actual.TakesFewerNulls(expected) && IsNeverNull(actual) : actual.DiffersAsVariable(expected, isRef: kind == ReferenceKind.Ref)))
             {
                 return true;
             }

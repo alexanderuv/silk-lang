@@ -1,3 +1,4 @@
+using System.Collections.Immutable;
 using System.Reflection;
 using Silk.Compiler.Symbols;
 
@@ -13,7 +14,8 @@ namespace Silk.Compiler.Emit;
 /// <param name="name">The field's name.</param>
 /// <param name="type">The field's type.</param>
 /// <param name="attributes">The field's attributes.</param>
-internal sealed class EmittedField(string name, TypeSymbol type, FieldAttributes attributes)
+/// <param name="isPlatform">Whether the field's type is a platform type (rule 7.16).</param>
+internal sealed class EmittedField(string name, TypeSymbol type, FieldAttributes attributes, bool isPlatform = false)
 {
     /// <summary>The field's name.</summary>
     public string Name { get; } = name;
@@ -23,4 +25,7 @@ internal sealed class EmittedField(string name, TypeSymbol type, FieldAttributes
 
     /// <summary>The field's attributes.</summary>
     public FieldAttributes Attributes { get; } = attributes;
+
+    /// <summary>What the field says about null (see <see cref="NullabilityAnnotation"/>).</summary>
+    public ImmutableArray<byte> Annotation { get; } = NullabilityAnnotation.Of(type, isPlatform);
 }

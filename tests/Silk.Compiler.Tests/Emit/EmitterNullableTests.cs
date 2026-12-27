@@ -24,6 +24,49 @@ public sealed class EmitterNullableTests
             Assert.Equal([0x00, 2, .. ofInt, 0x0E, .. ofInt], reader.GetBlobBytes(method.Signature));
         });
 
+    /// <summary>
+    /// The value that most members have is on the type, and one that most of a signature has on the method, so that only the
+    /// others need an attribute of their own (runtime semantics 10.4).
+    /// </summary>
+    [Fact]
+    public void NullabilityAttributes_AreOnlyWhereAValueDiffers()
+        => MetadataTestHelper.Inspect(
+            """
+            class C(let A: String, let B: String?, let N: Int) {
+                func Same(a: String, n: Int): String = a
+                func Other(a: String?): String? = a
+                func Mixed(a: String, b: String): String? = a
+                func Number(n: Int?): Int = 1
+            }
+            interface Numbers { func Add(n: Int, m: Int?): Int?; let Sum: Int }
+            func Main() { }
+            """,
+            static reader =>
+            {
+                var type = MetadataTestHelper.FindType(reader, "C");
+                Assert.Equal("NullableContextAttribute 1", ValuesOf(type.GetCustomAttributes()));
+                var numbers = MetadataTestHelper.FindType(reader, "Numbers");
+                Assert.Equal("", ValuesOf(numbers.GetCustomAttributes()));
+                Assert.All(numbers.GetMethods().Select(reader.GetMethodDefinition), method => Assert.Equal("", ValuesOf(method.GetCustomAttributes())));
+                Assert.Equal(["A: ", "B: NullableAttribute 2", "N: "], type.GetProperties().Select(reader.GetPropertyDefinition)
+                    .Select(property => $"{reader.GetString(property.Name)}: {ValuesOf(property.GetCustomAttributes())}"));
+                Assert.Equal(
+                    [
+                        ".ctor: ", "A: ", "B: NullableAttribute 2", "N: ", "get_A: ", "get_B: NullableContextAttribute 2", "get_N: ",
+                        "Same: ", "a: ", "n: ", "Other: NullableContextAttribute 2", "a: ", "Mixed: ", ": NullableAttribute 2", "a: ", "b: ", "Number: ", "n: ",
+                    ],
+                    type.GetMethods().Select(reader.GetMethodDefinition).SelectMany(method => method.GetParameters().Select(reader.GetParameter)
+                        .Select(parameter => $"{reader.GetString(parameter.Name)}: {ValuesOf(parameter.GetCustomAttributes())}")
+                        .Prepend($"{reader.GetString(method.Name)}: {ValuesOf(method.GetCustomAttributes())}")));
+
+                string ValuesOf(CustomAttributeHandleCollection attributes) => string.Join(' ', attributes.Select(reader.GetCustomAttribute)
+                    .Select(attribute => (
+                        Name: reader.GetString(reader.GetTypeReference((TypeReferenceHandle)reader.GetMemberReference((MemberReferenceHandle)attribute.Constructor).Parent).Name),
+                        Value: reader.GetBlobBytes(attribute.Value)))
+                    .Where(static attribute => attribute.Name.StartsWith("Nullable", StringComparison.Ordinal))
+                    .Select(static attribute => $"{attribute.Name} {attribute.Value[2]}"));
+            });
+
     [Theory]
     // No function checks its parameters for null.
     [InlineData("String?", "String?", "ldarg.0", "ret")]

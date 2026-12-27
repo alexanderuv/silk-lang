@@ -206,14 +206,14 @@ internal sealed class MethodSymbol(
     /// <paramref name="overridden"/>, which calls <paramref name="overriding"/> and has its return type: .NET allows no other one.
     /// </summary>
     public static MethodSymbol CreateSlotBridge(ClassSymbol declaringType, FunctionSymbol overridden, FunctionSymbol overriding)
-        => new(declaringType, $"{overridden.ContainingType?.FullName}.{overridden.Name}", overridden, isAbstract: false, isMutating: false, overriding.ReturnType);
+        => new(declaringType, $"{overridden.ContainingType?.FullName}.{overridden.Name}", overridden, isAbstract: false, isMutating: false, typeSource: overriding);
 
     /// <summary>
     /// Creates the abstract method of <paramref name="declaringType"/> for <paramref name="member"/>, one of an interface that
     /// the class leaves to its subclasses (see <see cref="ClassSymbol.LeftOutMembers"/>).
     /// </summary>
     public static MethodSymbol CreateLeftOut(ClassSymbol declaringType, FunctionSymbol member)
-        => new(declaringType, member.Name, CopyParameters(member), member.ReturnType, isAbstract: true) { IsOverride = true };
+        => new(declaringType, member.Name, CopyParameters(member), member.ReturnType, isAbstract: true) { IsOverride = true, ReturnTypeSource = member };
 
     /// <summary>
     /// Creates one of the <see cref="DeclaredTypeSymbol.Forwarders"/>, which calls <paramref name="implementation"/>, an
@@ -227,21 +227,25 @@ internal sealed class MethodSymbol(
             implementation.ReturnType)
         {
             IsForwarder = true,
+            ReturnTypeSource = implementation,
         };
 
-    private MethodSymbol(DeclaredTypeSymbol declaringType, string name, FunctionSymbol member, bool isAbstract, bool isMutating, TypeSymbol? returnType = null)
+    private MethodSymbol(DeclaredTypeSymbol declaringType, string name, FunctionSymbol member, bool isAbstract, bool isMutating, FunctionSymbol? typeSource = null)
         : this(
             declaringType,
             name,
             CopyParameters(member),
-            returnType ?? member.ReturnType,
+            (typeSource ?? member).ReturnType,
             visibility: Visibility.Private,
             isAbstract: isAbstract,
             isMutating: isMutating)
-        => _implementedByBridge = member;
+    {
+        _implementedByBridge = member;
+        ReturnTypeSource = typeSource ?? member;
+    }
 
     private static ParameterSymbol[] CopyParameters(FunctionSymbol function)
-        => [.. function.Parameters.Select(static (parameter, i) => new ParameterSymbol(parameter.Name, parameter.Type, i))];
+        => [.. function.Parameters.Select(static (parameter, i) => new ParameterSymbol(parameter.Name, parameter.Type, i) { Nullability = parameter.Nullability })];
 
     /// <summary>
     /// Gets whether the compiler generates the method and the program does not declare it.

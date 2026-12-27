@@ -31,7 +31,7 @@ public sealed class EmitterClassTests
         var baseType = reader.GetTypeReference((TypeReferenceHandle)type.BaseType);
         Assert.Equal(("System", "Object"), (reader.GetString(baseType.Namespace), reader.GetString(baseType.Name)));
         Assert.Empty(type.GetInterfaceImplementations());
-        Assert.Empty(type.GetCustomAttributes());
+        Assert.Equal("", AttributesOf(reader, type.GetCustomAttributes()));
     });
 
     [Fact]

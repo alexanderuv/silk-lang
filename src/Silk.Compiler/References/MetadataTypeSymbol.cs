@@ -824,10 +824,11 @@ internal sealed class MetadataTypeSymbol : NamedTypeSymbol
 
         // If an implementation only calls another method, what that method says decides, but only where the implementation itself may
         // return null or was added by the compiler. That of a generic type which is no base class decides nothing, because the type
-        // arguments, which can say that it returns null, are not known.
+        // arguments, which can say that it returns null, are not known. One that a Silk program declares says itself what it returns.
         MetadataMethod? FindDiffering(MetadataMethod body)
         {
-            if (FindOnlyCalled(body) is not var (called, isVirtual) || called.DeclaringType.Arity > 0 && !classes.Contains(called.DeclaringType))
+            var isDeclaredInSilk = body.DeclaringType.Assembly.IsSilk && !body.IsGeneratedBySilk;
+            if (isDeclaredInSilk || FindOnlyCalled(body) is not var (called, isVirtual) || (called.DeclaringType.Arity > 0 && !classes.Contains(called.DeclaringType)))
                 return Differs(body, MayReturnNull(body)) ? body : null;
 
             var run = isVirtual ? FindClosest(called) : called;
@@ -852,10 +853,9 @@ internal sealed class MetadataTypeSymbol : NamedTypeSymbol
         AnnotatedType ValueTypeOf(MetadataMethod own) => own.AnnotatedValueType.WithNullsOf(AnnotatedTypeArgumentsOf(own.DeclaringType));
 
         // C# adds a method that calls one of a base class where .NET would not match that: in another assembly, and not virtual. It
-        // says about null what the interface says, and unlike a written accessor, it has no special name. An assembly of Silk says
-        // nothing about null, so there what is called always decides.
+        // says about null what the interface says, and unlike a written accessor, it has no special name. So does a bridge of Silk.
         bool IsAdded(MetadataMethod body, MetadataMethod called)
-            => body.DeclaringType.Assembly.IsSilk
+            => body.IsGeneratedBySilk
                 || called.DeclaringType.Assembly != body.DeclaringType.Assembly
                     && !called.IsVirtual
                     && !body.IsSpecialName
