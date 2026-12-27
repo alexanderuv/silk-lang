@@ -51,7 +51,6 @@ internal sealed partial class Binder
     /// </summary>
     private PathEnd EndOfParts(SyntaxNode syntax, BindingContext context)
     {
-        var start = new PathEnd(context.SmartCasts, PathEndKind.Continues);
         switch (syntax)
         {
             // The right operand runs for one result of the left one, also if it is a jump, which is an error.
@@ -70,7 +69,7 @@ internal sealed partial class Binder
                 var skipped = EndOf(receiver, context);
                 return Join(skipped, EndOfAll(skippable, skipped, context));
             default:
-                return EndOfAll(syntax.Children, start, context);
+                return EndOfAll(syntax.Children, new(context.SmartCasts, PathEndKind.Continues), context);
         }
     }
 
@@ -151,9 +150,10 @@ internal sealed partial class Binder
         while (value is FlexibleBlock { Value: { } inner })
             value = inner;
 
-        // A conditional in it has recorded how its own branches end.
+        // A conditional in it has recorded how its own branches end. A 'when' entry without braces may be a block without a value.
         var end = EndOf(syntax, context);
-        var isUnknown = value is SettledValue && value.Type == TypeSymbol.Error && ImplicitMemberOf(value) is null;
+        var isUnknown = value is SettledValue && value.Type == TypeSymbol.Error && ImplicitMemberOf(value) is null
+            || syntax is Expression && value is FlexibleBlock { Statements: [BoundExpressionStatement { Expression: BoundErrorExpression }] };
         return isUnknown ? MayLeave(syntax, end, context) : end;
     }
 

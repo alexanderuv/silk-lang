@@ -367,7 +367,7 @@ public sealed class BinderSmartCastTests
     [InlineData("n!! = 5; n + 1", "SILK2024 7:1: Only a variable, field, property, subscript or array element can be assigned, incremented or decremented")]
     [InlineData("let l = n as Long; n + 1", "SILK2277 7:11: 'as' does not convert numbers; use '?.ToLong()' to convert 'Int' to 'Long'")]
     [InlineData("let x = c ? s!! : retrun; s.Length", "SILK2001 7:19: The name 'retrun' does not exist in the current context")]
-    [InlineData("let x = if s == null { retrun } else { s }; s.Length", "SILK2001 7:24: The name 'retrun' does not exist in the current context")]
+    [InlineData("when { c -> s!!; else -> retrun }; s.Length", "SILK2001 7:26: The name 'retrun' does not exist in the current context")]
     [InlineData("s as Int; s.X", "SILK2275 7:3: A value of type 'String' can never be a 'Int'")]
     [InlineData("v as Wrong; v.X(1)", "SILK2014 7:6: The type 'Wrong' could not be found")]
     [InlineData("let x = s ?? wrong; s.Length", "SILK2001 7:14: The name 'wrong' does not exist in the current context")]
