@@ -8,7 +8,7 @@ namespace Silk.Compiler.Tests.Binding;
 public sealed class BinderNullableChangeTests
 {
     private const string Declarations = """
-        struct Inner(var M: Int) { mutating func Up() { M += 1 } }
+        struct Inner(var M: Int) { mutating func Up() { M += 1 }; func Show(): Int = M }
         struct Counter(var Count: Int, var In: Inner, var Maybe: Inner?, var Box: W?, let Fixed: Int) {
             mutating func Up() { Count += 1 }; func Show(): Int = Count
             mutating func Mix() { }; func Mix(n: Int) { }
@@ -103,6 +103,11 @@ public sealed class BinderNullableChangeTests
     [InlineData("w.Pos.In.M = 3", 1, "w.Pos", true)]
     [InlineData("w.Pos.In.Up()", 1, "w.Pos", true)]
     [InlineData("w.Pos.Maybe.M = 3", 1, "w.Pos", true)]
+    [InlineData("w.Pos.Maybe?.M = 3", 1, "w.Pos", true)]
+    [InlineData("w.Pos.Maybe!!.M = 3", 1, "w.Pos", true)]
+    [InlineData("(w.Pos.Maybe!!).M++", 2, "w.Pos", true)]
+    [InlineData("w.Pos.Maybe!!.Up()", 1, "w.Pos", true)]
+    [InlineData("var c: Counter? = p; if c != null { c.Maybe!!.M = 3 }", 37, "c", true)]
     [InlineData("v?.Pos.Count = 3", 1, "v?.Pos", true)]
     [InlineData("p.Count = 3", 1, "p", false)]
     [InlineData("w.Get().Up()", 1, "w.Get()", false)]
@@ -122,6 +127,7 @@ public sealed class BinderNullableChangeTests
     [InlineData("w.Pos.Show()", 7, "Show")]
     [InlineData("w.Pos.Mix(1)", 7, "Mix")]
     [InlineData("w.Pos.Box!!.N = 3", 7, "Box")]
+    [InlineData("w.Pos.Maybe!!.Show()", 7, "Maybe")]
     [InlineData("w.Pos.Box.Pos.Count = 3", 7, "Box")]
     [InlineData("w.Pos.Shared = 3", 7, "Shared")]
     [InlineData("w.Pos.Fixed = 3", 7, "Fixed")]

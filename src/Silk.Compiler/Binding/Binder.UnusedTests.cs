@@ -476,11 +476,11 @@ internal sealed partial class Binder
     {
         // An assignment to an element changes a struct too.
         var assignedElement = use is { IsAssignment: true, Syntax: var assigned } ? WithoutParentheses(assigned) as IndexExpression : null;
-        var target = assignedElement is null ? use?.Syntax : WithoutParentheses(assignedElement.Target);
+        var target = assignedElement is null ? use?.Syntax : ValueBefore(assignedElement.Target);
         Stack<MemberAccessExpression> members = [];
-        for (var part = target; part is MemberAccessExpression member && part != syntax; part = WithoutParentheses(member.Target))
+        for (var part = target; part is MemberAccessExpression member && part != syntax; part = ValueBefore(member.Target))
             members.Push(member);
-        if ((members.TryPeek(out var next) ? WithoutParentheses(next.Target) : target) != syntax)
+        if ((members.TryPeek(out var next) ? ValueBefore(next.Target) : target) != syntax)
             (members, use, target) = ([], null, null);
 
         members.Push(syntax);
@@ -518,5 +518,14 @@ internal sealed partial class Binder
         }
 
         return value.Type != TypeSymbol.Error;
+
+        // An '!!' on the way leaves the struct where it is.
+        Expression ValueBefore(Expression written)
+        {
+            var part = WithoutParentheses(written);
+            while (!isCopy && part is UnaryExpression { Kind: UnaryOperatorKind.NotNull, Operand: var asserted })
+                part = WithoutParentheses(asserted);
+            return part;
+        }
     }
 }
