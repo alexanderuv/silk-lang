@@ -38,6 +38,7 @@ internal static class DefaultStub
             method.ReturnType)
         {
             IsReadOnly = method.IsReadOnly,
+            ReturnsPlatformType = method.ReturnsPlatformType,
         };
 
     /// <summary>
@@ -67,7 +68,7 @@ internal static class DefaultStub
             [
                 .. self,
                 .. function.Parameters.Select(static parameter => new EmittedParameter(
-                    parameter.Name, parameter.Type, ReferenceKind: parameter.HasDefault ? ReferenceKind.Ref : ReferenceKind.None)),
+                    parameter.Name, parameter.Type, ReferenceKind: parameter.HasDefault ? ReferenceKind.Ref : ReferenceKind.None, IsPlatform: parameter.HasPlatformType)),
                 .. DefineMasks(function.Parameters.Count),
             ],
             TypeSymbol.Unit);

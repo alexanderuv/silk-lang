@@ -59,7 +59,7 @@ internal sealed class MetadataLayout
             {
                 _methodHandles.Add(method, MetadataTokens.MethodDefinitionHandle(nextMethod++));
                 _firstParameters.Add(method, MetadataTokens.ParameterHandle(nextParameter));
-                nextParameter += method.Parameters.Length;
+                nextParameter += method.Parameters.Length + (method.HasReturnRow ? 1 : 0);
             }
         }
     }
@@ -80,8 +80,8 @@ internal sealed class MetadataLayout
     public MethodDefinitionHandle GetHandle(EmittedMethod method) => _methodHandles[method];
 
     /// <summary>
-    /// The Param handle of the first parameter of <paramref name="method"/>; for a method
-    /// without parameters, the row the next parameter takes.
+    /// The first Param handle of <paramref name="method"/>, which is that of what it returns if it
+    /// <see cref="EmittedMethod.HasReturnRow"/>; for a method without any, the row the next one takes.
     /// </summary>
     public ParameterHandle GetFirstParameter(EmittedMethod method) => _firstParameters[method];
 
@@ -151,8 +151,13 @@ internal sealed class MetadataLayout
                 methodList);
             Debug.Assert(handle == GetHandle(type), "Types are added in layout order.");
 
+            // Its own [Nullable] would be for the type arguments of a base type, which none can have yet.
+            var context = type.NullableContext;
+            if (context is { } value)
+                references.MarkNullableContext(handle, value);
+
             foreach (var field in type.Fields)
-                WriteField(metadata, references, field);
+                WriteField(metadata, references, field, context);
 
             // The table is sorted by the type. ECMA-335 II.22.23 also asks for the rows of a type to be sorted by the interface,
             // but no reader needs that, and the order of the source would be lost.
@@ -163,14 +168,18 @@ internal sealed class MetadataLayout
                     references.Mark(row, references.GetCompilerGeneratedConstructor());
             }
 
-            WriteProperties(metadata, references, type);
+            WriteProperties(metadata, references, type, context);
         }
 
-        foreach (var method in _types.SelectMany(static type => type.Methods))
-            WriteMethod(metadata, references, method, bodyOffset(method));
+        foreach (var type in _types)
+        {
+            var context = type.NullableContext;
+            foreach (var method in type.Methods)
+                WriteMethod(metadata, references, method, bodyOffset(method), context);
+        }
     }
 
-    private void WriteField(MetadataBuilder metadata, MetadataReferences references, EmittedField field)
+    private void WriteField(MetadataBuilder metadata, MetadataReferences references, EmittedField field, byte? context)
     {
         var signature = new BlobBuilder();
         references.Encode(new BlobEncoder(signature).Field().Type(), field.Type);
@@ -180,13 +189,14 @@ internal sealed class MetadataLayout
             metadata.GetOrAddString(field.Name),
             metadata.GetOrAddBlob(signature));
         Debug.Assert(handle == GetHandle(field), "Fields are added in layout order.");
+        references.MarkNullable(handle, field.Annotation, context);
     }
 
     /// <summary>
     /// Adds the Property rows of <paramref name="type"/>, with the row that says they are its own
     /// and those that name their accessors.
     /// </summary>
-    private void WriteProperties(MetadataBuilder metadata, MetadataReferences references, EmittedType type)
+    private void WriteProperties(MetadataBuilder metadata, MetadataReferences references, EmittedType type, byte? context)
     {
         for (var i = 0; i < type.Properties.Length; i++)
         {
@@ -200,6 +210,7 @@ internal sealed class MetadataLayout
             if (i == 0)
                 metadata.AddPropertyMap(GetHandle(type), handle);
 
+            references.MarkNullable(handle, property.Annotation, context);
             metadata.AddMethodSemantics(handle, MethodSemanticsAttributes.Getter, GetHandle(property.Getter));
             if (property.Setter is { } setter)
                 metadata.AddMethodSemantics(handle, MethodSemanticsAttributes.Setter, GetHandle(setter));
@@ -208,12 +219,21 @@ internal sealed class MetadataLayout
 
     /// <summary>
     /// Adds the Param rows of <paramref name="method"/>, so parameter names and constant
-    /// defaults are visible to other .NET languages, and then its MethodDef row.
+    /// defaults are visible to other .NET languages, and then its MethodDef row. The <c>[NullableContext]</c>
+    /// of its type has the value <paramref name="typeContext"/>.
     /// </summary>
-    private void WriteMethod(MetadataBuilder metadata, MetadataReferences references, EmittedMethod method, int bodyOffset)
+    private void WriteMethod(MetadataBuilder metadata, MetadataReferences references, EmittedMethod method, int bodyOffset, byte? typeContext)
     {
         var parameters = method.Parameters;
+        var context = method.NullableContext;
         var firstParameter = GetFirstParameter(method);
+        if (method.HasReturnRow)
+        {
+            var returned = metadata.AddParameter(ParameterAttributes.None, name: default, sequenceNumber: 0);
+            Debug.Assert(returned == firstParameter, "What a method returns comes before its parameters.");
+            references.MarkNullable(returned, method.ReturnAnnotation, context);
+        }
+
         for (var i = 0; i < parameters.Length; i++)
         {
             var constant = parameters[i].Constant;
@@ -225,10 +245,11 @@ internal sealed class MetadataLayout
                 name: metadata.GetOrAddString(parameters[i].Name),
                 sequenceNumber: i + 1);
             Debug.Assert(
-                MetadataTokens.GetRowNumber(parameter) == MetadataTokens.GetRowNumber(firstParameter) + i,
+                MetadataTokens.GetRowNumber(parameter) == MetadataTokens.GetRowNumber(firstParameter) + i + (method.HasReturnRow ? 1 : 0),
                 "Parameters are added in layout order.");
             if (constant is not null)
                 metadata.AddConstant(parameter, constant.BoxedValue);
+            references.MarkNullable(parameter, parameters[i].Annotation, context);
         }
 
         var signature = new BlobBuilder();
@@ -256,5 +277,7 @@ internal sealed class MetadataLayout
             bodyOffset,
             parameterList: firstParameter);
         Debug.Assert(handle == GetHandle(method), "Methods are added in layout order.");
+        if (context is { } value && value != typeContext)
+            references.MarkNullableContext(handle, value);
     }
 }

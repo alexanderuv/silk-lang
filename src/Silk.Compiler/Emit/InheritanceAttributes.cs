@@ -25,7 +25,10 @@ internal static class InheritanceAttributes
             function.Name + OverrideInInterfaceSuffix,
             (function.IsAbstract ? MethodAttributes.Private : MethodAttributes.Public) | MethodAttributes.HideBySig,
             EmittedParameter.Of(function),
-            function.ReturnType);
+            function.ReturnType)
+        {
+            ReturnsPlatformType = function.HasPlatformType,
+        };
 
     /// <summary>
     /// Gets the attributes of <paramref name="method"/>. No subclass overrides one that only implements interface members

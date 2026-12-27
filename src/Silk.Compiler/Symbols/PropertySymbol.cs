@@ -1,6 +1,7 @@
 using System.Collections.Immutable;
 using System.Diagnostics;
 using Silk.Compiler.Lexer;
+using Silk.Compiler.References;
 using Silk.Compiler.Syntax.Nodes.Declarations;
 using Silk.Compiler.Syntax.Nodes.Other;
 using Silk.Compiler.Syntax.Nodes.Types;
@@ -18,7 +19,8 @@ internal sealed class PropertySymbol : ValueMemberSymbol
 {
     private readonly TypeSymbol? _type;
     private readonly InferredType? _inferredType;
-    // The interface property that has the type, if this one implements it explicitly and does not say another.
+    private bool _isPlatformTypeInferred;
+    // The interface property that has the type, if this one implements it explicitly and does not say another, or is generated for it.
     private ValueMemberSymbol? _typeSource;
     private readonly BackingFieldSymbol? _backingField;
     // What the modifiers of the property and of its setter say, or null for a setter without any.
@@ -109,7 +111,7 @@ internal sealed class PropertySymbol : ValueMemberSymbol
         HasSetter = member.HasSetter;
         Modifiers = [];
         IsLeftOut = true;
-        _type = member.Type;
+        _typeSource = member;
     }
 
     /// <summary>Gets the type that declares the property, or <see langword="null"/> for one at the top level.</summary>
@@ -148,6 +150,14 @@ internal sealed class PropertySymbol : ValueMemberSymbol
     /// <inheritdoc/>
     /// <remarks>The first read of a type that is not written infers it (see <see cref="InferredType"/>).</remarks>
     public override TypeSymbol Type => _typeSource?.Type ?? _inferredType?.Type ?? _type ?? throw new UnreachableException($"Property '{Name}' has no type.");
+
+    /// <inheritdoc/>
+    public override bool HasPlatformType => _typeSource?.HasPlatformType ?? _isPlatformTypeInferred;
+
+    /// <summary>
+    /// Records that the inferred type is a platform type, once when it is inferred.
+    /// </summary>
+    public void InferPlatformType() => _isPlatformTypeInferred = true;
 
     /// <summary>Gets whether the type is inferred from the initializer, because the program does not write it.</summary>
     public bool IsTypeInferred => _typeSource is null && _inferredType is not null;
@@ -352,7 +362,10 @@ internal sealed class PropertySymbol : ValueMemberSymbol
     private AccessorSymbol CreateSetter()
     {
         var syntax = Declaration?.Accessors?.Setter;
-        var parameter = new ParameterSymbol(syntax?.Parameter?.Name.Value as string ?? AccessorSymbol.ValueParameterName, KnownType);
+        var parameter = new ParameterSymbol(syntax?.Parameter?.Name.Value as string ?? AccessorSymbol.ValueParameterName, KnownType)
+        {
+            Nullability = HasPlatformType && syntax?.Parameter?.Type is null ? ValueNullability.Unannotated : ValueNullability.NotNull,
+        };
         return new AccessorSymbol(this, "set_", [parameter], TypeSymbol.Unit, syntax);
     }
 }
@@ -382,6 +395,9 @@ internal sealed class BackingFieldSymbol(PropertySymbol property) : ValueMemberS
 
     /// <inheritdoc cref="ValueMemberSymbol.Type"/>
     public override TypeSymbol Type => Property.Type;
+
+    /// <inheritdoc/>
+    public override bool HasPlatformType => Property.HasPlatformType;
 
     /// <inheritdoc cref="ValueMemberSymbol.IsStatic"/>
     public override bool IsStatic => Property.IsStatic;
@@ -418,6 +434,9 @@ internal sealed class AccessorSymbol(
 
     /// <summary>Gets the property that the method reads or assigns.</summary>
     public PropertySymbol Property { get; } = property;
+
+    /// <inheritdoc/>
+    public override bool HasPlatformType => Property.HasPlatformType;
 
     /// <inheritdoc/>
     public override string MetadataName { get; } = property.MetadataNameOf(prefix);

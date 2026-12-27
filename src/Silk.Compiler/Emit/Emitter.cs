@@ -255,5 +255,6 @@ internal sealed class Emitter(LoweredProgram program, string moduleName, CoreTyp
             function.Symbol.MetadataReturnType)
         {
             IsReadOnly = function.Symbol is MethodSymbol { DeclaringType: StructSymbol, IsMutating: false },
+            ReturnsPlatformType = function.Symbol.HasPlatformType,
         };
 }
