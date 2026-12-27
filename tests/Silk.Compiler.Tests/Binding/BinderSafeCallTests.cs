@@ -135,10 +135,4 @@ public sealed class BinderSafeCallTests
 
         Assert.Equal("Unit", program.Functions.Single(static function => function.Symbol.Name == "G").Symbol.ReturnType.Name);
     }
-
-    [Theory]
-    [InlineData("let x = sure.Text?[0]", 18, "'?[' on a value whose type is not nullable")]
-    [InlineData("let x = sure?.Text", 13, "'?.' on a value whose type is not nullable")]
-    public void RestOfV8_IsNotYetSupported(string statement, int column, string what)
-        => AssertErrorsIn(statement, $"SILK2015 4:{column}: {what} is not yet supported by the compiler");
 }

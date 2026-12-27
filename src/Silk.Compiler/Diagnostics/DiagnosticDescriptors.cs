@@ -2156,6 +2156,24 @@ internal static class DiagnosticDescriptors
             title: "Change of a struct in a nullable value",
             messageFormat: "Cannot change '{0}' in place because its type '{1}' is nullable; copy it to a 'var', change the copy and assign it back",
             severity: DiagnosticSeverity.Error);
+
+        /// <summary>
+        /// A <c>?.</c>, <c>?[</c>, <c>??</c> or <c>!!</c> on a value that is never null (rule 7.11.1). Arguments: the operator, and the type of the value.
+        /// </summary>
+        public static readonly DiagnosticDescriptor UnneededNullOperator = new(
+            id: "SILK2361",
+            title: "Operator for null on a value that is never null",
+            messageFormat: "'{0}' is not needed because a value of type '{1}' is never null",
+            severity: DiagnosticSeverity.Warning);
+
+        /// <summary>
+        /// A comparison of <c>null</c> with a value that is never null (rule 7.11.1). Arguments: its result, and the type of the value.
+        /// </summary>
+        public static readonly DiagnosticDescriptor NullComparisonAlwaysSame = new(
+            id: "SILK2362",
+            title: "Comparison with null always has the same result",
+            messageFormat: "This comparison is always '{0}' because a value of type '{1}' is never null",
+            severity: DiagnosticSeverity.Warning);
     }
 
     /// <summary>

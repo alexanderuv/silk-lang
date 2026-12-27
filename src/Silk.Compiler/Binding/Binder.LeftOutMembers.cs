@@ -507,6 +507,7 @@ internal sealed partial class Binder
             // Another member stands for one that a base class implements only for its interface.
             ImmutableHashSet<FunctionSymbol> slots = [.. alike.SelectMany(SlotsOf)];
             var known = members.Find(member => member.IsOpen && IsLike(member.Member, main) && member.Slots.Overlaps(slots));
+            ValueSymbol? overridden = null;
             if (known is not null && SaysTheSame(known.Member, main))
             {
                 var leading = BridgesToLeftOut(known.Member);
@@ -514,7 +515,7 @@ internal sealed partial class Binder
                 continue;
             }
 
-            if (!CanDeclareLeftOut(type, main, alike, out var overridden))
+            if (!CanDeclareLeftOut(type, main, alike, out overridden))
                 continue;
 
             var added = CreateLeftOut(type, main, alike);
@@ -551,8 +552,14 @@ internal sealed partial class Binder
             bool IsReached(FunctionSymbol method, FunctionSymbol implementation)
                 => known?.Matched.Contains(method) is true
                     || HasRuntimeSignatureOf(implementation, method)
+                        && !IsKeptApart(method)
                         && !members.Exists(other => other != known && (other.Matched.Contains(method) || MethodsOf(other.Member).Any(slot => slot.Name == method.Name && HasRuntimeSignatureOf(slot, method))))
                     || known?.Methods.Any(slot => slot.Name == method.Name && HasRuntimeSignatureOf(slot, method)) is true;
+
+            // A class that only inherits the abstract member would keep the implementation of the .NET base class, unless the
+            // abstract member overrides that.
+            bool IsKeptApart(FunctionSymbol method)
+                => overridden is null && method is MetadataMethod slot && type.DotNetBaseClass?.HasBodyFor(slot) is true;
         }
 
         // The class can leave out a member because a base class implements what that overrides with a member of .NET which does not
@@ -656,7 +663,7 @@ internal sealed partial class Binder
 
         // .NET runs an abstract member of a class before a body that only an interface of C# has, which no method can call. It
         // also takes the abstract member for another one that has such a body, in the class or in a subclass.
-        return !IsRunForUnnamed(type, main) && !_typesInOrder.OfType<ClassSymbol>().Any(other => other.IsOrExtends(type)
+        return !IsRunForUnnamed(type, main, alike) && !_typesInOrder.OfType<ClassSymbol>().Any(other => other.IsOrExtends(type)
             && (alike.Any(member => member.ContainingType is MetadataTypeSymbol && HasOnlyUnnamedBody(other, member)) || IsTakenForSettled(other, main)));
 
         bool CanOverride(ValueSymbol inherited)

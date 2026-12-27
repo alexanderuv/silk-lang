@@ -789,6 +789,19 @@ public sealed class NullabilityTests
         await AssertRunsAsync(Source, "9\ntrue\ntrue\ntrue\n", WithLibrary);
     }
 
+    /// <summary>
+    /// Such a value may be null, so there is no warning that it never is (rule 7.11.1).
+    /// </summary>
+    [Theory]
+    [InlineData("Legacy.Nothing()?.Length", 17, "'?.' on")]
+    [InlineData("Legacy.Nothing()?[0]", 17, "'?[' on")]
+    [InlineData("Legacy.Nothing()!!", 17, "'!!' on")]
+    [InlineData("Legacy.Nothing() ?? \"a\"", 18, "'??' on")]
+    [InlineData("(1 > 2 ? \"a\" : Legacy.Nothing()) ?? \"a\"", 34, "'??' on")]
+    [InlineData("Legacy.Nothing() == null", 18, "Comparing 'null' with")]
+    public void OperatorForNullOnAMemberWithoutAnnotations_IsNotYetSupported(string statement, int column, string what)
+        => AssertDiagnostics(WithLibrary, $"func Main() {{\n{statement} }}", $"SILK2015 2:{column}: {what} a value from .NET without nullability annotations is not yet supported by the compiler");
+
     [Fact]
     public async Task NullFromAMemberWithoutAnnotations_IsPrinted()
     {

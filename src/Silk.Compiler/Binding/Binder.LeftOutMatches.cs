@@ -142,14 +142,18 @@ internal sealed partial class Binder
     /// <summary>
     /// Gets whether .NET would run an abstract member of <paramref name="type"/> with the signature of <paramref name="main"/>
     /// where no bridge can call what should run: the body of an interface member, in the class or a subclass of the program, or
-    /// an implementation in the .NET base class.
+    /// an implementation in the .NET base class. One that says something else about null does not run for <paramref name="alike"/>,
+    /// the members that the abstract one stands for.
     /// </summary>
-    private bool IsRunForUnnamed(ClassSymbol type, ValueSymbol main)
+    private bool IsRunForUnnamed(ClassSymbol type, ValueSymbol main, ImmutableArray<ValueSymbol> alike)
         => _typesInOrder.OfType<ClassSymbol>().Any(other => other.IsOrExtends(type)
                 && DefaultsWhere(other, slot => MethodsOf(main).Any(own => IsMatched(other, own, slot))).Any(static found => found.Default.Body is null))
             || type.ReimplementedInterfaces.OfType<MetadataTypeSymbol>()
                 .SelectMany(SlotsOf)
-                .Any(slot => MethodsOf(main).Any(own => IsMatched(type, own, slot)) && IsImplementedByDotNet(type, slot));
+                .Any(slot => MethodsOf(main).Any(own => IsMatched(type, own, slot))
+                    && IsImplementedByDotNet(type, slot)
+                    && !alike.Any(member => MethodsOf(member)
+                        .Any(method => method.CalledThrough.Contains(slot) && DiffersInNull(type, slot, member.ContainingType!, IsNeverNull(method)))));
 
     /// <summary>
     /// Finds the methods and accessors of interfaces that <paramref name="isIncluded"/> is true for and that run a default in the

@@ -338,7 +338,7 @@ internal sealed class FlowAnalysis : LoweredTreeVisitor
     /// <inheritdoc/>
     protected internal override void VisitFieldAssignmentStatement(BoundFieldAssignmentStatement node)
     {
-        if (node is { Field: BackingFieldSymbol { Property: var property }, Receiver: BoundSelfExpression })
+        if (node is { Field: BackingFieldSymbol { Property: var property }, Receiver: var receiver } && IsSelf(receiver))
         {
             Visit(node.Value);
             Assign(property, node.Syntax is AssignmentStatement assignment ? NameOf(assignment).Span : node.Syntax.Span);
@@ -347,7 +347,7 @@ internal sealed class FlowAnalysis : LoweredTreeVisitor
 
         // The field of an unassigned struct does not assign the struct, so its variable is read. The other
         // fields of 'self' are inherited ones, which the base constructor has left assigned.
-        if (node.Receiver is not BoundSelfExpression)
+        if (!IsSelf(node.Receiver))
             VisitOptional(node.Receiver);
         Visit(node.Value);
     }
@@ -504,12 +504,18 @@ internal sealed class FlowAnalysis : LoweredTreeVisitor
             UseObject(node.Syntax);
     }
 
+    /// <summary>
+    /// Gets whether <paramref name="receiver"/> is <c>self</c>, smart-cast or not.
+    /// </summary>
+    private static bool IsSelf(BoundExpression? receiver)
+        => receiver is BoundSelfExpression or BoundCastExpression { Kind: CastKind.Known, Operand: BoundSelfExpression };
+
     /// <inheritdoc/>
     protected internal override void VisitFieldExpression(BoundFieldExpression node)
     {
-        if (node is { Field: BackingFieldSymbol { Property: var property }, Receiver: BoundSelfExpression })
+        if (node is { Field: BackingFieldSymbol { Property: var property }, Receiver: var receiver } && IsSelf(receiver))
             Read(property, NameOf(node.Syntax).Span);
-        else if (node.Receiver is not BoundSelfExpression)
+        else if (!IsSelf(node.Receiver))
             VisitOptional(node.Receiver);
     }
 
@@ -527,8 +533,9 @@ internal sealed class FlowAnalysis : LoweredTreeVisitor
     protected internal override void VisitCallExpression(BoundCallExpression node)
     {
         // What a member of 'self' needs is checked when the call runs, after the arguments.
-        if (node.Receiver is not BoundSelfExpression)
-            VisitOptional(node.Receiver);
+        var receiver = node.Receiver is BoundCastExpression { Kind: CastKind.Known, Operand: BoundSelfExpression smartCast } ? smartCast : node.Receiver;
+        if (receiver is not BoundSelfExpression)
+            VisitOptional(receiver);
 
         // Of a local passed to a `ref` or `out` parameter, an argument takes only the address. The
         // call itself, which runs after every argument, reads the first kind and overwrites the
@@ -549,7 +556,7 @@ internal sealed class FlowAnalysis : LoweredTreeVisitor
 
         if (node.IsDelegation)
             AssignEveryProperty();
-        else if (node.Receiver is BoundSelfExpression self && !node.InitializesReceiver)
+        else if (receiver is BoundSelfExpression self && !node.InitializesReceiver)
         {
             var isFirstAssignment = !ReadsInheritedProperty(node, self.Type) && CallMemberOfObject(node);
             if (!isFirstAssignment)
@@ -801,19 +808,12 @@ internal sealed class FlowAnalysis : LoweredTreeVisitor
     }
 
     /// <summary>
-    /// Gets the receiver of <paramref name="syntax"/>, if it is a safe call that has arguments or an assignment to a safe call,
-    /// and what is evaluated only if that is not null: the arguments, and then the value to assign. Any other assignment to a
+    /// Gets the parts of <paramref name="syntax"/> as <see cref="Binder.PartsOfSafeCall"/> does. Any other assignment to a
     /// member or element counts too, because it may have been rejected for lacking the <c>?</c>.
     /// </summary>
-    private static (Expression Target, IEnumerable<SyntaxNode> Skippable)? PartsOfSafeCall(SyntaxNode syntax) => syntax switch
-    {
-        CallExpression { Callee: MemberAccessExpression { IsSafeNavigation: true, Target: var target }, Arguments: var arguments } => (target, arguments),
-        IndexExpression { IsSafeNavigation: true, Target: var target, Arguments: var arguments } => (target, arguments),
-        AssignmentStatement { Target: MemberAccessExpression { IsSafeNavigation: true, Target: var target }, Value: var value } => (target, [value]),
-        AssignmentStatement { Target: IndexExpression { IsSafeNavigation: true, Target: var target, Arguments: var arguments }, Value: var value } => (target, [.. arguments, value]),
-        AssignmentStatement { Target: (MemberAccessExpression or IndexExpression) and var target, Value: var value } => (target, [value]),
-        _ => null,
-    };
+    private static (Expression Target, IEnumerable<SyntaxNode> Skippable)? PartsOfSafeCall(SyntaxNode syntax)
+        => Binder.PartsOfSafeCall(syntax)
+            ?? (syntax is AssignmentStatement { Target: (MemberAccessExpression or IndexExpression) and var target, Value: var value } ? (target, [value]) : null);
 
     private static bool IsSelf(Expression expression)
         => expression is SelfExpression || expression is ParenthesizedExpression parenthesized && IsSelf(parenthesized.Expression);
