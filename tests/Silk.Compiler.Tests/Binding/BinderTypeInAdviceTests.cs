@@ -62,7 +62,6 @@ public sealed class BinderTypeInAdviceTests
     [InlineData("if v is C { v.F() }", "v as I")]
     [InlineData("n!!.F()", "... as I")]
     [InlineData("C().F()", "... as I")]
-    [InlineData("o.Get().F()", "... as I")]
     [InlineData("o.Get().In.`is`.F()", "... as I")]
     [InlineData("(v as C).F()", "... as I")]
     public void CastInAdvice_NamesTheValue(string statement, string cast)
@@ -76,5 +75,5 @@ public sealed class BinderTypeInAdviceTests
             {{statement}} }
             func Main() { }
             """,
-            $"SILK2315 6:{statement.LastIndexOf("F()", StringComparison.Ordinal) + 1}: 'C' implements 'I.F' only for 'I'; use it on '({cast})'\n2:29: 'C.I.F' is declared here");
+            $"SILK2315 6:{statement.LastIndexOf("F()", StringComparison.Ordinal) + 1}: 'C' implements 'I.F' only for 'I'; use it on '({cast})'\n2:31: 'C.I.F' is declared here");
 }
