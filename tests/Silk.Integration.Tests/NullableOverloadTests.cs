@@ -555,6 +555,10 @@ public sealed class NullableOverloadTests
         "'Filer' implements 'IFiler' with 'File', but 'A.File(name: String, number: Int)' takes no null for 'name'; list 'IFiler' and implement the member explicitly, as 'override func IFiler.File(name: String?, number: Int)'")]
     [InlineData("abstract class A : Filer() { override var Name: String = \"\" }\nclass B : A()", "1:43", "Name: String?",
         "'Filer' implements 'IFiler' with 'Name', but 'A.Name' takes no null; list 'IFiler' and implement the member explicitly, as 'override var IFiler.Name: String?'")]
+    [InlineData("open class A : Filer() { override func File(name: String, number: Int): String = name }\nclass B : A(), IFiler { override func File(name: String, number: Int): String = \"\" }", "1:40", "File(String?, Int): String",
+        "'Filer' implements 'IFiler' with 'File', but 'A.File(name: String, number: Int)' takes no null for 'name'; list 'IFiler' and implement the member explicitly, as 'override func IFiler.File(name: String?, number: Int)'")]
+    [InlineData("open class A : Filer() { override func Give(): String? = null }\nclass B : A(), IFiler", "1:40", "Give(): String",
+        "'Filer' implements 'IFiler' with 'Give', but 'A.Give()' may return null; list 'IFiler' and implement the member explicitly, as 'override func IFiler.Give()'")]
     [InlineData("class A : RelayingFiler() { override func File(name: String, number: Int): String = name }", "1:43", "File(String?, Int): String",
         "'RelayingFiler' implements 'IFiler' with 'File', but 'A.File(name: String, number: Int)' takes no null for 'name'; list 'IFiler' and implement the member explicitly, as 'override func IFiler.File(name: String?, number: Int)'")]
     [InlineData("open class A : CarefulFiler(), IFiler { override func File(name: String, number: Int): String = name }\nclass B : A(), IFiler { override func File(name: String, number: Int): String = \"\" }", "1:55", "File(String?, Int): String",
@@ -681,6 +685,8 @@ public sealed class NullableOverloadTests
             class D : Tagger(), MustTag { override func MustTag.Tag(text: String?): String = "D ${text ?? "null"}" }
             class E : SevereTagger(), Tags
             class F : SevereTagger(), Tags { override func Tag(text: String): String = "F ${text.Length}" }
+            class H : RenewedFiler(), Files
+            class I : CarefulFiler(), Files
             class G : Filer(), Explicit { override func File(name: String, number: Int): String = "G ${name.Length}" }
             func Tag(all: ITagger, some: Tagger) { Print("${all.Tag(null)}, ${some.Tag("a")}") }
             func File(all: IFiler, some: Filer) { Print("${all.File(null, 1)}, ${some.File("a", 1)}") }
@@ -693,6 +699,8 @@ public sealed class NullableOverloadTests
                 Tag(E(), E())
                 Tag(F(), F())
                 File(G(), G())
+                File(H(), H())
+                Print("${(I() as Files).File(null, 1)}, ${I().File("a", 1)}")
             }
             """;
         const string Output = """
@@ -704,6 +712,8 @@ public sealed class NullableOverloadTests
             Tags null, severe a
             Tags null, F 1
             Explicit null, G 1
+            Files null, filed a
+            careful none, careful a
 
             """;
         await AssertRunsAsync($"{OverridingInterfaces}\n{Program}", Output, WithLibrary);
@@ -717,6 +727,7 @@ public sealed class NullableOverloadTests
     [InlineData("class A : Tagger(), MustTag", "MustTag.Tag(String?): String", "'Tagger.Tag(text: String)' takes no null for 'text'; implement the member explicitly, as 'override func MustTag.Tag(text: String?)'")]
     [InlineData("class A : Tagger(), MustTag { override func Tag(text: String): String = text }", "MustTag.Tag(String?): String", "'A.Tag(text: String)' takes no null for 'text'; implement the member explicitly, as 'override func MustTag.Tag(text: String?)'")]
     [InlineData("class A : SevereTagger(), MustTag { override func Tag(text: String): String = text }", "MustTag.Tag(String?): String", "'A.Tag(text: String)' takes no null for 'text'; implement the member explicitly, as 'override func MustTag.Tag(text: String?)'")]
+    [InlineData("class A : RenewedFiler(), MustFile", "MustFile.File(String?, Int): String", "'RenewedFiler.File(name: String, number: Int)' takes no null for 'name'; implement the member explicitly, as 'override func MustFile.File(name: String?, number: Int)'")]
     [InlineData("class A : Filer(), MustFile", "MustFile.File(String?, Int): String", "'Filer.File(name: String, number: Int)' takes no null for 'name'; implement the member explicitly, as 'override func MustFile.File(name: String?, number: Int)'")]
     [InlineData("class A : Filer(), MustFile { override func File(name: String, number: Int): String = name }", "MustFile.File(String?, Int): String", "'A.File(name: String, number: Int)' takes no null for 'name'; implement the member explicitly, as 'override func MustFile.File(name: String?, number: Int)'")]
     public void OverrideInAnInterface_IsNotImplementedByAMethodThatTakesNoNull(string program, string member, string note)

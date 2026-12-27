@@ -362,9 +362,9 @@ internal sealed partial class Binder
         if (hasInterface ? !baseClass.Implements(method) : match is null || baseClass.DiffersInNull(method))
             return false;
 
-        // An explicit implementation is not overridden.
+        // Nothing overrides an explicit implementation, but an interface of Silk can replace what a public method implements.
         if (match is null || hasInterface && !baseClass.Runs(match, method))
-            return true;
+            return !IsOverriddenInSilk(type, method) || baseClass.FindPublicRunFor(method) is not { } run || !RefusesNull(run, method);
 
         // An override of what a class of another language has for its own interface is reported itself (see 'CheckOverridesUnlikeInterfaces').
         return FindUnlikeFor(type, match, method) is not { } unlike
@@ -1715,6 +1715,7 @@ internal sealed partial class Binder
                         || FindImplementation(type, member) is not null)
                 || IsInConflict(type, member)
                 || HasMatchOfOtherKind(member)
+                || IsReportedForNullInBaseClass(type, member)
                 // Once the base class implements what the member overrides, that may be all that is left to do.
                 || ImplementedBy(member).Any(overridden => IsReportedInBaseClass(type, overridden))
                 || reported.Exists(other => other.Name == member.Name && AreSameMember(other, member)))

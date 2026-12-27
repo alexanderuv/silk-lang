@@ -14,6 +14,9 @@ namespace Silk.Compiler.Binding;
 /// </summary>
 internal sealed partial class Binder
 {
+    // What 'CheckOverridesUnlikeInterfaces' reports at each class that it has looked at.
+    private readonly Dictionary<ClassSymbol, List<(ValueSymbol Member, TextSpan Reported, string Note)>> _overridesUnlikeInterfaces = [];
+
     /// <summary>
     /// Binds <c>T?</c>, which is <c>T</c> if that is nullable already (rule 3.7.2).
     /// </summary>
@@ -364,13 +367,34 @@ internal sealed partial class Binder
     /// <summary>
     /// Reports each member of <paramref name="type"/> that is the first of Silk to override one with which a class of another
     /// language implements a member of its own interface, and that takes no null where that member does, or may return null where it
-    /// never does: null would come through the interface (rule 4.10.3). An explicit implementation prevents that. So does an override of the member in an interface of Silk
-    /// that the type has, which is either its default or missing.
+    /// never does: null would come through the interface (rule 4.10.3). An explicit implementation prevents that. So does an override
+    /// of the member in an interface of Silk that the type has, which is either its default or missing.
     /// </summary>
     private void CheckOverridesUnlikeInterfaces(DeclaredTypeSymbol type)
     {
-        if (type is not ClassSymbol { DotNetBaseClass: { ClosestOutsideSilk: { } settling } baseClass } @class)
-            return;
+        foreach (var (member, reported, note) in type is ClassSymbol @class ? OverridesUnlikeInterfacesOf(@class) : [])
+            ReportNotImplemented(type, [member], reported, [new DiagnosticNote(reported, note)], toList: null, implementing: []);
+    }
+
+    /// <summary>
+    /// Gets whether <see cref="CheckOverridesUnlikeInterfaces"/> reports <paramref name="member"/>, one of an interface, at a base class
+    /// of <paramref name="type"/>, so that the type is not reported for it again.
+    /// </summary>
+    private bool IsReportedForNullInBaseClass(DeclaredTypeSymbol type, ValueSymbol member)
+        => BaseClassOf(type) is { } baseClass
+            && (OverridesUnlikeInterfacesOf(baseClass).Exists(found => found.Member == member) || IsReportedForNullInBaseClass(baseClass, member));
+
+    private List<(ValueSymbol Member, TextSpan Reported, string Note)> OverridesUnlikeInterfacesOf(ClassSymbol type)
+    {
+        if (!_overridesUnlikeInterfaces.TryGetValue(type, out var found))
+            _overridesUnlikeInterfaces.Add(type, found = [.. FindOverridesUnlikeInterfaces(type)]);
+        return found;
+    }
+
+    private IEnumerable<(ValueSymbol Member, TextSpan Reported, string Note)> FindOverridesUnlikeInterfaces(ClassSymbol type)
+    {
+        if (type is not { DotNetBaseClass: { ClosestOutsideSilk: { } settling } baseClass })
+            yield break;
 
         HashSet<ValueSymbol> reported = [];
         foreach (var own in type.Methods.Concat<ValueSymbol>(type.Properties).Where(static own => own is MethodSymbol { IsVirtual: true } or PropertySymbol { Overridden: not null }).SelectMany(WithTypeInferred))
@@ -381,36 +405,30 @@ internal sealed partial class Binder
                 var implements = own.Overridden is MetadataMethod overridden && IsOfOtherLanguage(overridden) && settling.Runs(overridden, slot);
                 if (slot.Parameters.Count == own.Parameters.Count
                     && (RefusesNull(own, slot) || MayReturnNullUnlike(own, slot))
-                    && (implements ? !IsOverriddenInSilk(type, slot) : IsMatchedAgain(@class, slot) && BaseClassOf(@class) is var extended && !IsMatchedAgain(extended, slot))
+                    && (implements || IsMatchedAgain(own, slot))
+                    // The default of an interface of Silk comes before a public method of the C# class, but not before an explicit one.
+                    && !(settling.FindPublicRunFor(slot) is not null && IsOverriddenInSilk(type, slot))
                     && FindNamedMember(slot.DeclaringType, slot) is { } member
                     && !MayMeanFailedMember(type, member.Name)
                     && !IsImplementedExplicitly(slot)
+                    && !IsReportedForNullInBaseClass(type, member)
                     && AdviceToImplementExplicitly(type, member, "the member", ParametersOrTypeOf(member)) is { } advice
                     && reported.Add(member))
                 {
                     var names = new TypeNames([type, settling, slot.DeclaringType, .. TypesIn(own), .. TypesIn(slot)]);
                     var implementing = implements ? $"'{names.Of(settling)}' implements '{names.Of(slot.DeclaringType)}' with '{member.Name}', but " : "";
                     var span = DeclaredAtOf(own is AccessorSymbol { Property: var property } ? property : own)!.Value;
-                    ReportNotImplemented(type, [member], span, [new DiagnosticNote(span, $"{implementing}{DescribeUnlike(own, slot, names)}; {advice}")], toList: null, implementing: []);
+                    yield return (member, span, $"{implementing}{DescribeUnlike(own, slot, names)}; {advice}");
                 }
             }
         }
 
         // .NET takes the method of a class that lists the interface again, also if a base class implements the member explicitly.
-        bool IsMatchedAgain(ClassSymbol? current, MetadataMethod slot)
-        {
-            for (; current is not null; current = BaseClassOf(current))
-            {
-                if (settling.Implements(slot)
-                    && current.ReimplementedInterfaces.Contains(slot.DeclaringType)
-                    && FunctionsNamed(current, slot.Name).Any(own => own.IsVirtual && HasRuntimeSignatureOf(own, slot)))
-                {
-                    return true;
-                }
-            }
-
-            return false;
-        }
+        bool IsMatchedAgain(FunctionSymbol own, MetadataMethod slot)
+            => settling.Implements(slot)
+                && type.ReimplementedInterfaces.Contains(slot.DeclaringType)
+                && own.Name == slot.Name
+                && HasRuntimeSignatureOf(own, slot);
 
         static IEnumerable<FunctionSymbol> WithTypeInferred(ValueSymbol own)
         {
@@ -420,7 +438,7 @@ internal sealed partial class Binder
 
         bool IsImplementedExplicitly(MetadataMethod slot)
         {
-            for (var current = @class; current is not null; current = BaseClassOf(current))
+            for (var current = type; current is not null; current = BaseClassOf(current))
             {
                 if (current.ExplicitMembers.SelectMany(MethodsOf).Any(own => own.ExplicitlyImplemented.Contains(slot)))
                     return true;
