@@ -43,4 +43,5 @@ internal sealed record UnusedTests(TypeSymbol Declared, ImmutableArray<UnusedTes
 /// <param name="Syntax">The test.</param>
 /// <param name="Value">The value as the program writes it.</param>
 /// <param name="Reason">Why smart casts do not apply to the value, as a message says it.</param>
-internal sealed record UnusedTest(ProvedType Proved, SyntaxNode Syntax, Expression Value, string Reason);
+/// <param name="CanCopy">Whether the value can be copied into a local before the test.</param>
+internal sealed record UnusedTest(ProvedType Proved, SyntaxNode Syntax, Expression Value, string Reason, bool CanCopy);

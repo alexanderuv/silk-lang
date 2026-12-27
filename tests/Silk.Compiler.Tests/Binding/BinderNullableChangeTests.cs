@@ -139,12 +139,42 @@ public sealed class BinderNullableChangeTests
     [InlineData("w.Pos.Box.Pos.Count = 3", 7, "Box")]
     [InlineData("w.Pos.Shared = 3", 7, "Shared")]
     [InlineData("w.Pos.Fixed = 3", 7, "Fixed")]
-    [InlineData("w.Pos.Missing = 3", 7, "Missing")]
     [InlineData("w.Self(w.Pos.Count).N = 3", 14, "Count")]
     [InlineData("w.Next.N = 3", 8, "N", "W?")]
     [InlineData("w.Next.Pos.Count = 3", 8, "Pos", "W?")]
     public void MemberOfANullable_ThatChangesNoStruct_IsUsedSafely(string statement, int column, string member, string type = "Counter?")
         => AssertErrorsIn(statement, $"SILK2351 {Line}:{column}: Cannot use '{member}' on a value of type '{type}' because it may be null; use '?.', '!!' or check for null first");
+
+    /// <summary>
+    /// A member that does not exist is not one that is changed. The note of <c>x.Value</c> is left out where <c>x!!</c> would be a change.
+    /// </summary>
+    [Theory]
+    [InlineData("w.Pos.Missing = 3", 7, "Missing")]
+    [InlineData("w.Pos.Missing++", 7, "Missing")]
+    [InlineData("w.Pos.Missing()", 7, "Missing")]
+    [InlineData("w.Pos.Value.Count = 3", 7, "Value")]
+    [InlineData("w.Pos.Value.Maybe!!.M = 3", 7, "Value")]
+    [InlineData("w.Pos.Value.Maybe!!.Up()", 7, "Value")]
+    [InlineData("w.Pos.Value.Box!!.N = 3", 7, "Value", "w.Pos")]
+    [InlineData("w.Pos.Value.Show()", 7, "Value", "w.Pos")]
+    public void MissingMember_IsReportedAsMissing(string statement, int column, string member, string? value = null)
+        => AssertErrorsIn(statement, $"SILK2065 {Line}:{column}: The type 'Counter' has no member named '{member}'"
+            + (value is null ? "" : $"\n{Line}:1: use '!!' to get the value, as in '{value}!!'"));
+
+    /// <summary>
+    /// Where only an expression can be written, there is no place for a copy.
+    /// </summary>
+    [Fact]
+    public void StructInANullable_WhereNoLocalCanBeDeclared_HasNoAdvice()
+        => AssertErrors("""
+            struct S(var N: Int) { mutating func Up(): Int { N += 1; return N } }
+            open class A(let P: S?) { let X: Int = P!!.Up(); let Y: Int = P.Up() }
+            class B(q: S?) : A(S(q!!.Up()))
+            func Main() { }
+            """,
+            "SILK2360 2:40: Cannot change 'P' in place because its type 'S?' is nullable",
+            "SILK2360 2:63: Cannot change 'P' in place because its type 'S?' is nullable",
+            "SILK2360 3:22: Cannot change 'q' in place because its type 'S?' is nullable");
 
     [Theory]
     [InlineData("w.Total += 1", "Int?", "w.Total = w.Total!! + 1")]

@@ -48,7 +48,10 @@ public sealed class BinderBrokenNullTestTests
 
     private static string NoFunction(int column, string name) => $"SILK2002 @{column}: The function '{name}' does not exist";
 
-    private static string NoHasValue(int column, string example, int noteColumn, string type = "Int?") => NoMember(column, "HasValue", type) + Note(example, noteColumn);
+    private static string NoHasValue(int column, string example, int noteColumn, string type = "Int?") => Missing(column, "HasValue", type.TrimEnd('?')) + Note(example, noteColumn);
+
+    private static string NoValue(int column, string value, int noteColumn, string type = "Int")
+        => $"{Missing(column, "Value", type)}\n@{noteColumn}: use '!!' to get the value, as in '{value}!!'";
 
     private static string NoPlus(int column) => NoOperator(column, "+", "Int?", "Int", MayBeNull(column - 2, "Int?"));
 
@@ -259,7 +262,7 @@ public sealed class BinderBrokenNullTestTests
         AssertMarkedErrors("if y.HasValue { y.Value + 1 }", NoHasValue(6, "y != null", 4), Missing(19, "Value"));
         AssertMarkedErrors("if y.HasValue && y.Value > 1 { y.GetValueOrDefault() }", NoHasValue(6, "y != null", 4), Missing(20, "Value"), Missing(34, "GetValueOrDefault"));
         AssertMarkedErrors("let n = y.HasValue ? y.Value : 0", NoHasValue(11, "y != null", 9), Missing(24, "Value"));
-        AssertMarkedErrors("if y.HasValue { } else { y.Value }", NoHasValue(6, "y != null", 4), NoMember(28, "Value"));
+        AssertMarkedErrors("if y.HasValue { } else { y.Value }", NoHasValue(6, "y != null", 4), NoValue(28, "y", 26));
         AssertMarkedErrors("if y.HasValue { if !y.HasValue { } }", NoHasValue(6, "y != null", 4), Missing(23, "HasValue"));
         AssertMarkedErrors("if y.HasValue { S(y) }", NoHasValue(6, "y != null", 4), "SILK2007 @19: Argument for parameter 's' of 'S': cannot convert type 'Int' to 'String'");
     }
@@ -285,14 +288,15 @@ public sealed class BinderBrokenNullTestTests
     }
 
     /// <summary>
-    /// A <c>HasValue</c> that is no test of a value type for null has the errors that it had.
+    /// A <c>HasValue</c> that is no test of a value type for null has no note.
     /// </summary>
     [Fact]
     public void OtherHasValue_HasNoNote()
     {
-        AssertMarkedErrors("if x.HasValue { x.^Length }", NoMember(6, "HasValue", "String?"));
+        AssertMarkedErrors("if x.HasValue { x.Length }", Missing(6, "HasValue", "String"));
         AssertMarkedErrors("if y.HasValue() { y + 1 }", Missing(6, "HasValue"));
-        AssertMarkedErrors("y.HasValue = true", NoMember(3, "HasValue"));
+        AssertMarkedErrors("y.HasValue = true", Missing(3, "HasValue"));
+        AssertMarkedErrors("Bool.TryParse(\"\", &y.HasValue)", Missing(22, "HasValue"));
         AssertMarkedErrors("if y?.HasValue { }", "SILK2065 @7: The type 'Int' has no member named 'HasValue'");
         AssertErrors("struct V(let HasValue: Bool, let N: Int)\nfunc F(v: V?) { if v.HasValue { v.N } }\nfunc Main() { }",
             NoMember(22, "HasValue", "V?").Replace("@", "2:", StringComparison.Ordinal), NoMember(35, "N", "V?").Replace("@", "2:", StringComparison.Ordinal));
@@ -326,6 +330,75 @@ public sealed class BinderBrokenNullTestTests
 
         // Where the value hides the type that it is named like, the error says that as well.
         AssertMarkedErrors("let Math = y; Math.Max(1, 2)", "SILK2251 @20: 'Int.Max' is static, and 'Math' is a value here, not a type");
+    }
+
+    [Fact]
+    public void PropertyThatDoesNotExist_IsTheOnlyError()
+    {
+        AssertMarkedErrors("if x.IsEmpty { x.Length }", Missing(6, "IsEmpty", "String"));
+        AssertMarkedErrors("if !x.IsEmpty { x.Length }", Missing(7, "IsEmpty", "String"));
+        AssertMarkedErrors("if x.IsEmpty || x.Length > 0 { return 1 }; x.Length", Missing(6, "IsEmpty", "String"));
+        AssertMarkedErrors("if (x?.IsEmpty) == false { x.Length }", Missing(8, "IsEmpty", "String"));
+        AssertMarkedErrors("if x?.IsEmpty ?? true { return 1 }; x.Length", Missing(7, "IsEmpty", "String"));
+        AssertMarkedErrors("while p.Id.IsEmpty { }; p.Id.Length", Missing(12, "IsEmpty", "String"));
+        AssertMarkedErrors("if x.Empty { x.Length }", Static(6, "Empty"));
+        AssertMarkedErrors("if y.HasValue == true { y + 1 }", NoHasValue(6, "y != null", 4));
+
+        // One that is no condition, or that the value has, is no mistaken test, and another value may still be null.
+        AssertMarkedErrors("x.IsEmpty; x.^Length", Missing(3, "IsEmpty", "String"));
+        AssertMarkedErrors("if x.Length { x.^Length }", NoMember(6, "Length", "String?"));
+        AssertMarkedErrors("if x.IsEmpty { z.^Length }", Missing(6, "IsEmpty", "String"));
+        AssertMarkedErrors("if x != null && x.IsEmpty { return 1 }; x.^Length", Missing(19, "IsEmpty", "String"));
+    }
+
+    /// <summary>
+    /// A check for null helps only if the value has the member.
+    /// </summary>
+    [Fact]
+    public void PropertyThatDoesNotExistOrIsStatic_IsWhatTheErrorSays()
+    {
+        AssertMarkedErrors("Print(x.Foo)", Missing(9, "Foo", "String"));
+        AssertMarkedErrors("Print(x.Empty)", Static(9, "Empty"));
+        AssertMarkedErrors("Print(q.Foo.Bar)", Missing(9, "Foo", "P"));
+        AssertMarkedErrors("q.Foo = 1", Missing(3, "Foo", "P"));
+        AssertMarkedErrors("p.Name.Foo", Missing(8, "Foo", "String"));
+        AssertMarkedErrors("x.Value", Missing(3, "Value", "String"));
+        AssertMarkedErrors("x.Trim", NoMember(3, "Trim", "String?"));
+        AssertMarkedErrors("let Math = y; Math.PI", "SILK2250 @20: The type 'Int' has no member named 'PI'; 'Math' is a value here, not a type");
+        AssertErrors("class A { private let T: Int = 1 }\nfunc F(a: A?) { a.T }\nfunc Main() { }",
+            NoMember(19, "T", "A?").Replace("@", "2:", StringComparison.Ordinal));
+        AssertErrors("class A : Missing { }\nfunc F(a: A?) { a.T }\nfunc Main() { }",
+            "SILK2014 1:11: The type 'Missing' could not be found", NoMember(19, "T", "A?").Replace("@", "2:", StringComparison.Ordinal));
+    }
+
+    /// <summary>
+    /// People who know C# get the value of a value type with <c>Value</c>, which <c>y!!</c> does, but it cannot be changed there.
+    /// </summary>
+    [Fact]
+    public void ValueOfAValueType_HasANoteWhereAnAssertionCanTakeItsPlace()
+    {
+        AssertMarkedErrors("let n: Int = y.Value", NoValue(16, "y", 14));
+        AssertMarkedErrors("Print(-(y ?? null).Value)", NoValue(20, "(y ?? null)", 8));
+        AssertMarkedErrors("Print(q?.Id?.Length.Value)", NoValue(21, "q?.Id?.Length", 7));
+        AssertMarkedErrors("Print(y.Value.ToString())", NoValue(9, "y", 7));
+        AssertMarkedErrors("Print((y\n).Value)", Missing(4, "Value").Replace("@4", "5:3", StringComparison.Ordinal));
+        AssertMarkedErrors("y.Value = 3", Missing(3, "Value"));
+        AssertMarkedErrors("y.Value += 3", Missing(3, "Value"));
+        AssertMarkedErrors("y.Value++", Missing(3, "Value"));
+        AssertMarkedErrors("Math.DivRem(7, 2, &y.Value)", Missing(22, "Value"));
+        AssertMarkedErrors("Print(y?.Value)", Missing(10, "Value"));
+
+        AssertInStruct("s.Value.N", NoValue(3, "s", 1, "S"));
+        AssertInStruct("s.Value.Get()", NoValue(3, "s", 1, "S"));
+        AssertInStruct("s.Value.B.N = 1", NoValue(3, "s", 1, "S"));
+        AssertInStruct("s.Value.N = 1", Missing(3, "Value", "S"));
+        AssertInStruct("s.Value.N += 1", Missing(3, "Value", "S"));
+        AssertInStruct("s.Value.Add()", Missing(3, "Value", "S"));
+
+        static void AssertInStruct(string statement, string error)
+            => AssertErrors(
+                $"class B(var N: Int)\nstruct S(var N: Int, let B: B) {{ func Get(): Int = N; mutating func Add() {{ N = N + 1 }} }}\nfunc F(s: S?) {{\n{statement} }}\nfunc Main() {{ }}",
+                error.Replace("@", "4:", StringComparison.Ordinal));
     }
 
     /// <summary>

@@ -31,8 +31,21 @@ internal sealed partial class Binder
     // The changes of variables and members in the outermost loop that needed them last.
     private (TextSpan Loop, Dictionary<string, List<int>> Positions) _changesInLoop = (default, []);
 
-    // The target of the assignment, or the callee of the call, of which a part is being bound.
-    private MemberUse? _use;
+    // The target of the assignment, the operand of the '&' or the callee of the call, of which a part is being bound.
+    private (Expression Syntax, UseKind Kind)? _use;
+
+    /// <summary>How a member or element is used, if it is not read.</summary>
+    private enum UseKind
+    {
+        /// <summary>It is called.</summary>
+        Call,
+
+        /// <summary>It is assigned.</summary>
+        Assignment,
+
+        /// <summary>It is passed with <c>&amp;</c>, so it is a variable, which a property is not, and can be assigned.</summary>
+        Reference,
+    }
 
     /// <summary>
     /// Records that <paramref name="syntax"/> was bound to <paramref name="read"/> in <paramref name="context"/>, for an error about it.
@@ -371,7 +384,7 @@ internal sealed partial class Binder
     /// <summary>
     /// Adds a note to the first error after <paramref name="count"/> diagnostics, one about <paramref name="used"/>, if a test of that
     /// value would have prevented it: the value <paramref name="fits"/> with the type that the test proves, and not without.
-    /// The note is at the closest such test, and says why the value is not smart-cast.
+    /// The note is at the closest such test, and says why the value is not smart-cast, and what to do if a local can be declared there.
     /// </summary>
     private void NoteUnusedTest(int count, BoundExpression used, Func<BoundExpression, bool> fits)
     {
@@ -384,18 +397,23 @@ internal sealed partial class Binder
 
         var test = unused.Tests.LastOrDefault(test => FitsQuietly(AsProvedBy(test))) ?? unused.Tests[^1];
         _diagnostics.AddNoteToErrorAfter(count, new(test.Syntax.Span,
-            $"'{TextOf(test.Value)}' is not smart-cast because {test.Reason}; copy it into a 'let' local and check the copy"));
+            $"'{TextOf(test.Value)}' is not smart-cast because {test.Reason}{(test.CanCopy ? "; copy it into a 'let' local and check the copy" : "")}"));
 
         BoundExpression AsProvedBy(params IEnumerable<UnusedTest> tests) => AsIfProved(used, unused.Declared, unused.TypesAfter(tests));
 
-        bool FitsQuietly(BoundExpression value)
-        {
-            var diagnostics = _diagnostics;
-            (_diagnostics, _trialDepth) = (new DiagnosticBag(), _trialDepth + 1);
-            var result = fits(value);
-            (_diagnostics, _trialDepth) = (diagnostics, _trialDepth - 1);
-            return result;
-        }
+        bool FitsQuietly(BoundExpression value) => Fits(fits, value);
+    }
+
+    /// <summary>
+    /// Gets whether <paramref name="value"/> <paramref name="fits"/>, without reporting why it does not.
+    /// </summary>
+    private bool Fits(Func<BoundExpression, bool> fits, BoundExpression value)
+    {
+        var diagnostics = _diagnostics;
+        (_diagnostics, _trialDepth) = (new DiagnosticBag(), _trialDepth + 1);
+        var result = fits(value);
+        (_diagnostics, _trialDepth) = (diagnostics, _trialDepth - 1);
+        return result;
     }
 
     /// <summary>
@@ -407,15 +425,39 @@ internal sealed partial class Binder
         List<BoundExpression> tried = [.. bound.Select(AsIfSmartCast)];
         for (var i = 0; i < bound.Count; i++)
         {
-            NoteUnusedTest(count, bound[i], value =>
-            {
-                List<BoundExpression> given = [.. tried[..i], value, .. tried[(i + 1)..]];
-                return ResolveOnEachType(candidates, onType => ResolveOverload(
-                    onType, arguments, given, [.. given.Select(static argument => (IReadOnlyList<TypeSymbol>)[argument.Type])],
-                    (argument, type) => CanConvert(given[argument], type), static _ => false)).Function is not null;
-            });
+            NoteUnusedTest(count, bound[i], value => AcceptsOne(candidates, arguments, [.. tried[..i], value, .. tried[(i + 1)..]]));
         }
     }
+
+    /// <summary>
+    /// Adds to the first error after <paramref name="count"/> diagnostics, that none of <paramref name="candidates"/> accepts
+    /// <paramref name="bound"/>, the values of <paramref name="arguments"/>, a note at each argument that would only have to be not null
+    /// for one to be chosen, or, if that is so for no single one, at each of several that would.
+    /// </summary>
+    private void NoteNullArguments(int count, SeparatedList<Argument> arguments, List<BoundExpression> bound, Candidates candidates)
+    {
+        if (_trialDepth > 0 || bound.Exists(static argument => argument.Type == TypeSymbol.Error))
+            return;
+
+        // The variable after a '&' can only be used as it is.
+        List<int> nullable = [.. Enumerable.Range(0, bound.Count).Where(i => arguments[i].Ampersand is null && bound[i].Type is NullableTypeSymbol && bound[i].Type != TypeSymbol.Null)];
+        var noted = nullable.FindAll(i => AcceptsWithoutNull([i]));
+        if (noted.Count == 0 && AcceptsWithoutNull(nullable))
+            noted = nullable.FindAll(i => !AcceptsWithoutNull(nullable.FindAll(other => other != i)));
+        foreach (var note in noted.SelectMany(i => NotesOnNull((bound[i], bound[i].Type.Name))))
+            _diagnostics.AddNoteToErrorAfter(count, note);
+
+        bool AcceptsWithoutNull(List<int> checkedOnes)
+            => AcceptsOne(candidates, arguments, [.. bound.Select((value, i) => checkedOnes.Contains(i) ? new BoundNotNullExpression(value.Syntax!, value) : value)]);
+    }
+
+    /// <summary>
+    /// Gets whether a call with <paramref name="given"/> as the values of <paramref name="arguments"/> means one of <paramref name="candidates"/>.
+    /// </summary>
+    private bool AcceptsOne(Candidates candidates, SeparatedList<Argument> arguments, List<BoundExpression> given)
+        => ResolveOnEachType(candidates, onType => ResolveOverload(
+            onType, arguments, given, [.. given.Select(static argument => (IReadOnlyList<TypeSymbol>)[argument.Type])],
+            (argument, type) => CanConvert(given[argument], type), static _ => false)).Function is not null;
 
     /// <summary>
     /// Finds the tests that would have proved something about <paramref name="used"/>, or what it asserts with <c>!!</c>, where it is
@@ -449,15 +491,20 @@ internal sealed partial class Binder
         return AsOneOf(read.Type is NullableTypeSymbol ? all : [.. all.Select(static type => type.NonNullable)], value.Syntax!, read);
     }
 
-    /// <summary>Gets whether <paramref name="syntax"/> is the target of the assignment in progress.</summary>
-    private bool IsAssigned(Expression syntax)
-        => _use is { IsAssignment: true, IsReference: false, Syntax: var target } && WithoutParentheses(target) == syntax;
+    /// <summary>Gets how the member or element <paramref name="syntax"/> is used, or <see langword="null"/> if it is read.</summary>
+    private UseKind? UseOf(Expression syntax) => _use is var (used, kind) && WithoutParentheses(used) == syntax ? kind : null;
 
-    /// <summary>The target of an assignment, a variable that <c>&amp;</c> passes, or the callee of a call.</summary>
-    /// <param name="Syntax">The expression.</param>
-    /// <param name="IsAssignment">Whether it is assigned, also by the function that it is passed to.</param>
-    /// <param name="IsReference">Whether it follows a <c>&amp;</c>.</param>
-    private readonly record struct MemberUse(Expression Syntax, bool IsAssignment, bool IsReference = false);
+    /// <summary>
+    /// Gets the value whose member or element is used after <paramref name="written"/>, without the parentheses and the <c>!!</c>, which
+    /// leave a struct in it where it is.
+    /// </summary>
+    private static Expression ValueBefore(Expression written)
+    {
+        var part = WithoutParentheses(written);
+        while (part is UnaryExpression { Kind: UnaryOperatorKind.NotNull, Operand: var asserted })
+            part = WithoutParentheses(asserted);
+        return part;
+    }
 
     /// <summary>
     /// Returns a <c>let</c> copy of <paramref name="original"/>, which <paramref name="syntax"/> is bound to, with all of its types, or
@@ -471,23 +518,22 @@ internal sealed partial class Binder
 
     /// <summary>
     /// Gets whether <paramref name="syntax"/> would find its member in a <c>let</c> copy of <paramref name="original"/>, and if it is
-    /// a part of <paramref name="use"/>, the target of an assignment or the callee of a call, whether that could then be assigned
-    /// or called. What is changed in a copy of a struct is lost, so it cannot be.
+    /// a part of <paramref name="use"/>, the target of an assignment, the operand of an <c>&amp;</c> or the callee of a call, whether that
+    /// could then be used so. What is changed in a copy of a struct is lost, so it cannot be.
     /// </summary>
-    private bool CanUseMemberOfCopy(MemberAccessExpression syntax, BoundExpression original, MemberUse? use, BindingContext context)
+    private bool CanUseMemberOfCopy(MemberAccessExpression syntax, BoundExpression original, (Expression Syntax, UseKind Kind)? use, BindingContext context)
         => CanUseMember(syntax, CopyOf(original, syntax.Target), use, isCopy: true, context);
 
     /// <summary>
     /// Gets whether <paramref name="syntax"/> would find its member in <paramref name="value"/>, as <see cref="CanUseMemberOfCopy"/> does
-    /// if that <paramref name="isCopy"/>. Otherwise a member on the way that may be null is used as if it were not, and
-    /// a call changes a struct only if all methods of the name do.
+    /// if that <paramref name="isCopy"/>. Otherwise a member on the way that may be null is used as if it were not, also without
+    /// an <c>!!</c>, and a call changes a struct only if all methods of the name do.
     /// </summary>
     private bool CanUseMember(
-        MemberAccessExpression syntax, BoundExpression value, MemberUse? use, bool isCopy, BindingContext context)
+        MemberAccessExpression syntax, BoundExpression value, (Expression Syntax, UseKind Kind)? use, bool isCopy, BindingContext context)
     {
-        var isReference = use is { IsReference: true };
         // An assignment to an element changes a struct too.
-        var assignedElement = use is { IsAssignment: true, Syntax: var assigned } ? WithoutParentheses(assigned) as IndexExpression : null;
+        var assignedElement = use is { Kind: not UseKind.Call, Syntax: var assigned } ? WithoutParentheses(assigned) as IndexExpression : null;
         var target = assignedElement is null ? use?.Syntax : ValueBefore(assignedElement.Target);
         Stack<MemberAccessExpression> members = [];
         for (var part = target; part is MemberAccessExpression member && part != syntax; part = ValueBefore(member.Target))
@@ -495,17 +541,19 @@ internal sealed partial class Binder
         if ((members.TryPeek(out var next) ? ValueBefore(next.Target) : target) != syntax)
             (members, use, target) = ([], null, null);
 
+        // Neither a safe call nor what is in parentheses is a variable.
+        if (use is { Kind: UseKind.Reference, Syntax: not (MemberAccessExpression { IsSafeNavigation: false } or IndexExpression { IsSafeNavigation: false }) })
+            return false;
+
         members.Push(syntax);
         foreach (var member in members)
         {
-            if (!isCopy && value.Type is NullableTypeSymbol)
-                value = PresentOf(value, member.Target);
-
+            value = PresentIn(value, member.Target);
             // Another error on the way is another question.
             if (value.Type is NullableTypeSymbol || value.Type == TypeSymbol.Error)
                 return member != syntax;
 
-            var isCalled = use is { IsAssignment: false } && member == use.Value.Syntax;
+            var isCalled = use is { Kind: UseKind.Call } && member == use.Value.Syntax;
             value = WithMember(value, member.Name, context.Scope, isCalled);
             if (isCalled)
             {
@@ -521,29 +569,24 @@ internal sealed partial class Binder
 
             if (ResolveMemberOfType(member, NamedTypeOf(value.Type), value, context) is not { } meaning)
                 return member != syntax;
-            // Only a field is a variable that can be passed.
-            if (member == target && assignedElement is null && (!isReference || meaning is ValueMemberMeaning { Member: MetadataField }))
-                return BindMemberTarget(member, meaning, isRead: false, context) is not null;
+            if (member == target && assignedElement is null)
+            {
+                return (use is not { Kind: UseKind.Reference } || meaning is ValueMemberMeaning { Member: MetadataField })
+                    && BindMemberTarget(member, meaning, isRead: false, context) is not null;
+            }
 
             value = ReadMemberAfterDot(member, meaning, context);
-            if (member == target && assignedElement is not null)
+            if (member == target)
             {
-                if (!isCopy && value.Type is NullableTypeSymbol)
-                    value = PresentOf(value, assignedElement.Target);
-                if (HasIndexer(value, assignedElement, isAssigned: false, context))
-                    return HasIndexer(value, assignedElement, isAssigned: !isReference, context);
+                value = PresentIn(value, assignedElement!.Target);
+                if (HasIndexer(value, assignedElement, use: null, context))
+                    return HasIndexer(value, assignedElement, use!.Value.Kind, context);
             }
         }
 
         return value.Type != TypeSymbol.Error;
 
-        // An '!!' on the way leaves the struct where it is.
-        Expression ValueBefore(Expression written)
-        {
-            var part = WithoutParentheses(written);
-            while (!isCopy && part is UnaryExpression { Kind: UnaryOperatorKind.NotNull, Operand: var asserted })
-                part = WithoutParentheses(asserted);
-            return part;
-        }
+        BoundExpression PresentIn(BoundExpression part, Expression written)
+            => part.Type is NullableTypeSymbol && (!isCopy || WithoutParentheses(written) is UnaryExpression { Kind: UnaryOperatorKind.NotNull }) ? PresentOf(part, written) : part;
     }
 }

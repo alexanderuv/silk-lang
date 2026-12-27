@@ -23,8 +23,7 @@ internal sealed partial class Binder
     private BoundExpression BindReferenceOperand(Expression operand, BindingContext context)
     {
         var around = _use;
-        if (operand is MemberAccessExpression { IsSafeNavigation: false } or IndexExpression { IsSafeNavigation: false })
-            _use = new MemberUse(operand, IsAssignment: true, IsReference: true);
+        _use = (operand, UseKind.Reference);
         var bound = BindReferenceOperandCore(operand, context);
         _use = around;
         RecordEnd(operand, bound.Type, context);

@@ -156,9 +156,38 @@ internal sealed partial class Binder
     /// </summary>
     private bool IsHasValue(MemberAccessExpression syntax, BoundExpression receiver, Scope scope)
         => syntax.Name == "HasValue"
-            && receiver.Type is NullableTypeSymbol { IsValueType: true, UnderlyingType: var type }
-            && !HasMemberOfObject(NamedTypeOf(type), syntax.Name, scope)
-            && !IsAssigned(syntax);
+            && IsMissingInValueType(syntax, receiver, scope)
+            && UseOf(syntax) is null or UseKind.Call;
+
+    /// <summary>
+    /// Gets whether <paramref name="receiver"/> may be null and is of a value type that has no member that <paramref name="syntax"/> can
+    /// name in <paramref name="scope"/>, so that one of .NET's <c>Nullable&lt;T&gt;</c> may be meant.
+    /// </summary>
+    private bool IsMissingInValueType(MemberAccessExpression syntax, BoundExpression receiver, Scope scope)
+        => receiver.Type is NullableTypeSymbol { IsValueType: true, UnderlyingType: var type } && !HasMemberOfObject(NamedTypeOf(type), syntax.Name, scope);
+
+    /// <summary>
+    /// Adds a note to the first error after <paramref name="count"/> diagnostics if <paramref name="syntax"/>, a member of
+    /// <paramref name="receiver"/>, is an <c>x.Value</c>, which gets the value of a <c>T?</c> of a value type in C#: that <c>x!!</c> does.
+    /// There is no note where that cannot take its place, because the program changes <c>x.Value</c> or a part of it.
+    /// </summary>
+    private void NoteValueOfNullable(int count, MemberAccessExpression syntax, BoundExpression receiver, BindingContext context)
+    {
+        if (syntax.Name != "Value" || !IsMissingInValueType(syntax, receiver, context.Scope) || IsOnSeveralLines(syntax.Target))
+            return;
+
+        // The closest part of what is assigned, passed with '&' or called that is a member or an element of the value.
+        Expression? around = null;
+        var part = _use is var (used, _) ? WithoutParentheses(used) : null;
+        while (part != syntax && part is MemberAccessExpression or IndexExpression)
+        {
+            around = part;
+            part = ValueBefore(part is MemberAccessExpression { Target: var target } ? target : ((IndexExpression)part).Target);
+        }
+
+        if (part != syntax || around is MemberAccessExpression member && Fits(value => CanUseMemberOfCopy(member, value, _use, context), new BoundNotNullExpression(syntax.Target, receiver)))
+            _diagnostics.AddNoteToErrorAfter(count, new(syntax.Target.Span, $"use '!!' to get the value, as in '{TextOf(syntax.Target)}!!'"));
+    }
 
     /// <summary>
     /// Gets whether <paramref name="value"/>, which is used as a <c>Bool</c>, is meant as a test for null: it may be null, and is no
@@ -206,7 +235,7 @@ internal sealed partial class Binder
 
     /// <summary>
     /// Gives <paramref name="null"/>, which has the type <c>Nothing?</c>, the type <paramref name="targetType"/>, or reports
-    /// that only a nullable type can hold it (rule 5.5).
+    /// that only a nullable type can hold it (rule 5.5), unless the type has no nullable one (rule 3.7.1).
     /// </summary>
     private BoundExpression BindNullConversion(BoundExpression @null, TypeSymbol targetType)
     {
@@ -215,7 +244,8 @@ internal sealed partial class Binder
                 ? new BoundTypedConstantExpression(literal.Syntax, value: null, targetType)
                 : new BoundConversionExpression(@null, targetType);
 
-        _diagnostics.Report(DiagnosticDescriptors.Binder.NullToNonNullable, @null.Syntax!.Span, targetType.Name);
+        _diagnostics.Report(DiagnosticDescriptors.Binder.NullToNonNullable, @null.Syntax!.Span, targetType.Name,
+            targetType.HasValue ? "; only a nullable type can hold it" : "");
         return new BoundErrorExpression(@null.Syntax);
     }
 

@@ -27,11 +27,11 @@ internal sealed partial class Binder
     // The reads bound so far of values whose types are not known, each with the declared type.
     private readonly List<BoundExpression> _unknownReads = [];
 
-    // The calls bound so far that have an error and may be meant to test a value for null: those of a function or member that does not
-    // exist, or that is static but called on a value, and 'x.Equals(null)' where 'x' may be null.
-    private readonly HashSet<CallExpression> _mistakenNullTests = [];
+    // The calls and members bound so far that have an error and may be meant to test a value for null: those of a function or member that
+    // does not exist, or that is static but used on a value, and 'x.Equals(null)' where 'x' may be null.
+    private readonly HashSet<Expression> _mistakenNullTests = [];
 
-    // The errors about a call of something that does not exist, or that is static but called on a value.
+    // The errors about a use of something that does not exist, or that is static but used on a value.
     private static readonly FrozenSet<DiagnosticDescriptor> ErrorsOfMissing =
     [
         DiagnosticDescriptors.Binder.UndefinedFunction,
@@ -299,7 +299,7 @@ internal sealed partial class Binder
     }
 
     /// <summary>
-    /// Finds the values that may be null and are passed to one of the <see cref="_mistakenNullTests"/>, or that it is called on, if that is
+    /// Finds the values that may be null and are passed to one of the <see cref="_mistakenNullTests"/>, or that it is used on, if that is
     /// <paramref name="condition"/>, bound in <paramref name="context"/>, or an operand of a <c>??</c> or an equality in it. What the test
     /// is meant to prove is not known, unless it is recorded.
     /// </summary>
@@ -309,12 +309,14 @@ internal sealed partial class Binder
         Stack<Expression> rest = new([condition]);
         while (rest.TryPop(out var part))
         {
-            switch (WithoutParentheses(part))
+            part = WithoutParentheses(part);
+            switch (part)
             {
-                case CallExpression call when _mistakenNullTests.Contains(call) && !(call == condition && _conditionOutcomes.ContainsKey(call)):
-                    foreach (var argument in call.Arguments)
+                case CallExpression or MemberAccessExpression when _mistakenNullTests.Contains(part) && !(part == condition && _conditionOutcomes.ContainsKey(part)):
+                    var call = part as CallExpression;
+                    foreach (var argument in call?.Arguments ?? [])
                         Add(argument.Expression);
-                    if (call.Callee is MemberAccessExpression { Target: var target })
+                    if ((call?.Callee ?? part) is MemberAccessExpression { Target: var target })
                         Add(target);
                     break;
                 case BinaryExpression { Operator.Kind: var kind } binary when kind == BinaryOperatorKind.NullCoalescing || IsEquality(kind):
@@ -345,12 +347,12 @@ internal sealed partial class Binder
     }
 
     /// <summary>
-    /// Gets whether an error after the first <paramref name="count"/> diagnostics says that what <paramref name="call"/> names does not
-    /// exist, or that it is static but called on a value.
+    /// Gets whether an error after the first <paramref name="count"/> diagnostics says that what <paramref name="use"/>, a call or a
+    /// member, names does not exist, or that it is static but used on a value.
     /// </summary>
-    private bool IsReportedAsMissing(CallExpression call, int count)
+    private bool IsReportedAsMissing(Expression use, int count)
     {
-        var name = call.Callee switch
+        var name = (use is CallExpression { Callee: var callee } ? callee : use) switch
         {
             IdentifierExpression identifier => identifier.Identifier.Span,
             MemberExpression member => member.MemberName.Span,
@@ -494,7 +496,7 @@ internal sealed partial class Binder
         var declared = FindConvertedAccess(value) is { } access ? MadeNullable(WithoutSmartCast(access).Type) : WithoutSmartCast(value).Type;
         var unused = !IsNotNullAssertion(tested) && value.Type != TypeSymbol.Error
             && FindChangeableValue(value, context) is var (changeable, reason) && reason is not null
-                ? (changeable, new UnusedTest(default, syntax, WithoutParentheses(tested ?? (Expression)value.Syntax!), reason))
+                ? (changeable, new UnusedTest(default, syntax, WithoutParentheses(tested ?? (Expression)value.Syntax!), reason, context.CanDeclareLocal))
                 : ((ChangeableValue, UnusedTest)?)null;
         if (stable is null && unused is null)
             return null;

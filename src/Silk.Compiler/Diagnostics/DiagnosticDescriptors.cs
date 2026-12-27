@@ -2091,11 +2091,13 @@ internal static class DiagnosticDescriptors
             messageFormat: "Cannot index a value of type '{0}' because it may be null; use '?[', '!!' or check for null first",
             severity: DiagnosticSeverity.Error);
 
-        /// <summary><c>null</c> where a type that is not nullable is expected (rule 5.5). Argument: the type.</summary>
+        /// <summary>
+        /// <c>null</c> where a type that is not nullable is expected (rule 5.5). Arguments: the type, and what to use instead, if it can be nullable.
+        /// </summary>
         public static readonly DiagnosticDescriptor NullToNonNullable = new(
             id: "SILK2353",
             title: "Null for a type that is not nullable",
-            messageFormat: "'null' cannot be converted to '{0}'; only a nullable type can hold it",
+            messageFormat: "'null' cannot be converted to '{0}'{1}",
             severity: DiagnosticSeverity.Error);
 
         /// <summary>
@@ -2149,12 +2151,12 @@ internal static class DiagnosticDescriptors
             severity: DiagnosticSeverity.Error);
 
         /// <summary>
-        /// A change of a struct in a nullable value (rule 4.4). Arguments: the value, its type, and what to do with the copy.
+        /// A change of a struct in a nullable value (rule 4.4). Arguments: the value, its type, and what to do instead, if anything.
         /// </summary>
         public static readonly DiagnosticDescriptor CannotChangeNullable = new(
             id: "SILK2360",
             title: "Change of a struct in a nullable value",
-            messageFormat: "Cannot change '{0}' in place because its type '{1}' is nullable; copy its value to a 'var' with '!!'{2}",
+            messageFormat: "Cannot change '{0}' in place because its type '{1}' is nullable{2}",
             severity: DiagnosticSeverity.Error);
 
         /// <summary>

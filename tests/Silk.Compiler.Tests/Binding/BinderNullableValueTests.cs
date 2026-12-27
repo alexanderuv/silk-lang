@@ -97,9 +97,16 @@ public sealed class BinderNullableValueTests
     [InlineData("N() + true", "SILK2020 7:19: Operator '+' cannot be applied to operands of type 'Int?' and 'Bool'")]
     [InlineData("if N() { }", "SILK2029 7:18: A condition must be of type 'Bool', not 'Int?'\n7:18: compare it with 'null', as in 'N() != null'")]
     [InlineData("for i in 0...B() { }", "SILK2037 7:28: The bounds of a range must be integers, not 'Bool?'")]
-    [InlineData("N().Value", "SILK2351 7:19: Cannot use 'Value' on a value of type 'Int?' because it may be null; use '?.', '!!' or check for null first")]
+    [InlineData("N().Value", "SILK2065 7:19: The type 'Int' has no member named 'Value'\n7:15: use '!!' to get the value, as in 'N()!!'")]
     [InlineData("var n: Int? = 1; Int.TryParse(\"1\", &n)", "SILK2094 7:51: Parameter 'result' of 'Int.TryParse' needs a variable of type 'Int', not 'Int?'")]
     public void OtherUse_IsOneError(string statement, string error) => AssertErrorsIn(statement, error);
+
+    /// <summary>
+    /// There is no <c>Unit?</c> to use instead.
+    /// </summary>
+    [Fact]
+    public void NullWhereThereIsNoNullableType_HasNoAdvice()
+        => AssertErrors("func Find(id: Int) { if id == 0 { return null } }\nfunc Main() { }", "SILK2353 1:42: 'null' cannot be converted to 'Unit'");
 
     /// <summary>
     /// The operands of an equality are compared by their types without the '?', and only a reference has an identity.
