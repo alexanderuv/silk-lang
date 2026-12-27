@@ -306,7 +306,7 @@ person?.Apply {
 
 C# records in metadata which references may be null, and Silk reads that: see [10.6](10-interoperability.md#106-nullability-interop). Code compiled without nullable reference types has no such annotations, so its `string` says nothing about null.
 
-> **Rule 7.16:** A value of a .NET reference type without a nullability annotation may be null. A C# `string` without annotations is a `String?` as a return value, property, field, parameter and variable passed by reference. The same goes for the types inside a type: a `string[]` is an `Array<String?>?`, and a `List<string>` a `List<String?>?`. The value of a constant says whether it is null, so a `const string` with a text is a `String`. There is no other kind of type for such values: every rule for `T?` applies, and a type inferred from one is `T?`.
+> **Rule 7.16:** A value of a .NET reference type without a nullability annotation may be null. A C# `string` without annotations is a `String?` as a return value, property, field, parameter and variable passed by reference. The same goes for the types inside a type: a `string[]` is an `Array<String?>?`, and a `List<string>` a `MutableList<String?>?`. The value of a constant says whether it is null, so a `const string` with a text is a `String`. There is no other kind of type for such values: every rule for `T?` applies, and a type inferred from one is `T?`.
 
 ```silk
 // C# without annotations: static string Find(string key)
