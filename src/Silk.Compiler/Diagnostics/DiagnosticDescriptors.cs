@@ -2136,6 +2136,15 @@ internal static class DiagnosticDescriptors
             title: "Type that cannot be made nullable",
             messageFormat: "'{0}' cannot be made nullable",
             severity: DiagnosticSeverity.Error);
+
+        /// <summary>
+        /// A <c>?.</c> after the name of a type or namespace (rule 5.5.8). Arguments: the operator, the name, and what it is the name of.
+        /// </summary>
+        public static readonly DiagnosticDescriptor SafeCallNeedsValue = new(
+            id: "SILK2357",
+            title: "Safe call without a value",
+            messageFormat: "'{0}' needs a value on its left, but '{1}' is a {2}",
+            severity: DiagnosticSeverity.Error);
     }
 
     /// <summary>

@@ -128,6 +128,10 @@ internal sealed partial class Binder
         {
             case IdentifierExpression identifier:
                 return BindNameTarget(identifier, context, isRead);
+            case MemberAccessExpression { IsSafeNavigation: true } safe:
+                if (ResolveSafeTarget(safe, context) is not null)
+                    ReportUnsupported(safe.Span, "Assigning to a safe call");
+                return null;
             case MemberAccessExpression member:
                 switch (ResolveMember(member, memberName: null, context))
                 {
@@ -408,6 +412,12 @@ internal sealed partial class Binder
     private bool CheckCanChange(
         DiagnosticDescriptor error, TextSpan span, string name, Expression syntax, BoundExpression value, BindingContext context)
     {
+        if (value is BoundVariableExpression { Variable.IsCopyOfNullable: true })
+        {
+            ReportUnsupported(span, "Changing a struct that may be null");
+            return false;
+        }
+
         if (FindReasonNotToChange(value, context) is { } reason)
         {
             if (MayBeInUnknownMember(value, context))

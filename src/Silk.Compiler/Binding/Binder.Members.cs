@@ -280,9 +280,9 @@ internal sealed partial class Binder
     /// Binds a call whose callee is the member <paramref name="callee"/> of a value, type or
     /// namespace: a method, or the constructors of the type of that name.
     /// </summary>
-    private BoundExpression BindCallOfMember(CallExpression syntax, MemberAccessExpression callee, BindingContext context)
+    private BoundExpression BindCallOfMember(CallExpression syntax, MemberAccessExpression callee, BindingContext context, ExpressionUse use)
     {
-        var target = ResolveTarget(callee, context);
+        var target = callee.IsSafeNavigation ? ResolveSafeTarget(callee, context) : ResolveTarget(callee, context);
         if (target is ValueOrTypeMeaning both)
         {
             // Of an interface, a method comes before the constructor of a nested type.
@@ -321,10 +321,8 @@ internal sealed partial class Binder
                 break;
             case NamedType type:
                 return BindMethodCall(syntax, callee, type, receiver: null, context, mayMeanUnknown: mayMeanUnknown);
-            // The type of a value that `?.` is applied to is not looked into, because it says nothing yet about null.
-            case ValueMeaning when callee.IsSafeNavigation:
-                ReportUnsupported(callee.Span, "Calling a member");
-                break;
+            case ValueMeaning { Value: var nullable } when callee.IsSafeNavigation:
+                return BindSafeMethodCall(syntax, callee, nullable, context, use);
             // The name of a type that has been reported, or of a variable whose type is not known because of an error.
             case null when callee.Target is IdentifierExpression identifier
                 && (LookUpValue(identifier, context) is VariableSymbol { Type: ErrorTypeSymbol } || LookUpType(identifier.Name, context.Scope) is { IsErroneous: true }):

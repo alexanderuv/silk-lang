@@ -333,29 +333,29 @@ internal sealed partial class Binder
     };
 
     /// <summary>
-    /// Finds what is before the dot of <paramref name="syntax"/>. A name can be that of a value, a
-    /// type or a namespace (rule 6.26.3), but <c>?.</c> needs a value (rule 5.5.8).
+    /// Finds what is before the dot of <paramref name="syntax"/>, which is not a <c>?.</c> (see <see cref="ResolveSafeTarget"/>).
+    /// A name can be that of a value, a type or a namespace (rule 6.26.3).
     /// </summary>
     /// <returns>What it refers to, or <see langword="null"/> after reporting that it refers to nothing.</returns>
     private Meaning? ResolveTarget(MemberAccessExpression syntax, BindingContext context)
     {
         switch (syntax.Target)
         {
-            case IdentifierExpression identifier when !syntax.IsSafeNavigation:
+            case IdentifierExpression identifier:
                 var count = _diagnostics.Count;
                 var named = ResolveIdentifier(identifier, syntax.Name, context);
                 if (named is null)
                     ForgetErrorsOfUnknownMember(identifier, receiver: null, count, context);
                 return named;
 
-            case MemberAccessExpression member when !syntax.IsSafeNavigation:
+            case MemberAccessExpression { IsSafeNavigation: false } member:
                 _nestingDepth++;
                 var meaning = ResolveMember(member, syntax.Name, context);
                 _nestingDepth--;
                 return meaning is null or NamedType or NamespaceMeaning ? meaning
                     : AsMeaning(ReadMemberAfterDot(member, meaning, context, ExpressionUse.Value));
 
-            case SuperExpression super when !syntax.IsSafeNavigation:
+            case SuperExpression super:
                 return AsMeaning(BindSuperExpression(super, context, isMemberUsed: true));
 
             default:
@@ -564,10 +564,6 @@ internal sealed partial class Binder
                     : UseType(nested, syntax.MemberName.Span);
             case NamedType type:
                 return ResolveMemberOfType(syntax, type, receiver: null, context);
-            // The type of a value that `?.` is applied to is not looked into, because it says nothing yet about null.
-            case ValueMeaning when syntax.IsSafeNavigation:
-                BindUnsupportedExpression(syntax);
-                return null;
             case ValueMeaning { Value: var value } meaning:
                 return CheckCanUseMember(value, syntax.Name, syntax.MemberName.Span) ? ResolveMemberOfType(syntax, TypeOfMembers(meaning), value, context) : null;
             default:

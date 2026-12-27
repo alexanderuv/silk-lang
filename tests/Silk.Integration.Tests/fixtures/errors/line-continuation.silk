@@ -1,8 +1,8 @@
 func Main() {
     let s = "abc"
-    let length = s
+    let length: Bool = s
         // The error is at the start of the whole expression.
-        ?.Length
+        .Length
     let one = 1
     ...5
     Print(one)

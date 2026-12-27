@@ -109,6 +109,9 @@ internal abstract class BoundTreeVisitor<TResult>
     /// <summary>Visits the choice of another string than null, which the lowerer makes.</summary>
     protected internal abstract TResult VisitCoalesceExpression(BoundCoalesceExpression node);
 
+    /// <summary>Visits a safe call.</summary>
+    protected internal abstract TResult VisitSafeCallExpression(BoundSafeCallExpression node);
+
     /// <summary>Visits an <c>if</c>.</summary>
     protected internal abstract TResult VisitIfExpression(BoundIfExpression node);
 

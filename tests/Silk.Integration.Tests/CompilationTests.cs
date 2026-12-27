@@ -413,6 +413,88 @@ public sealed class CompilationTests
 
             """
         },
+        // The receiver runs once, and what comes after '?.' only if there is one.
+        {
+            "safe-calls.silk",
+            """
+            Name: Shown(Value=Rex)
+            Age: Shown(Value=3)
+            Tag: Shown(Value=3)
+            no Tag: Shown(Value=null)
+            Owner: Shown(Value=Ann)
+            no Owner: Shown(Value=null)
+            Kind: Shown(Value=dog)
+            Sound: Shown(Value=Woof)
+            Mother: Shown(Value=null)
+            SuperSound: Shown(Value=... Woof)
+            class: Shown(Value=good)
+            null: Shown(Value=null)
+            null: Shown(Value=null)
+            null: Shown(Value=null)
+            null: Shown(Value=null)
+            override: Shown(Value=Woof)
+            same: Shown(Value=dog)
+            find
+            next 1
+            Older: Shown(Value=4)
+            find
+            next 2
+            Older: Shown(Value=5)
+            find
+            next 3
+            next 4
+            Older: Shown(Value=15)
+            find
+            null: Shown(Value=null)
+            find
+            null: Shown(Value=null)
+            find
+            null: Shown(Value=null)
+            Pick: Shown(Value=Int 1)
+            Pick: Shown(Value=Long 1)
+            Pick: Shown(Value=String a)
+            Wide: Shown(Value=1 end)
+            Wide: Shown(Value=2 z)
+            named: Shown(Value=Rex)
+            named: Shown(Value=Rex greets you)
+            boxed: Shown(Value=counter 4)
+            null: Shown(Value=null)
+            Count: Shown(Value=1)
+            Step: Shown(Value=5)
+            Name: Shown(Value=counter 1)
+            next 5
+            Plus: Shown(Value=Counter(Count=6, Step=5))
+            Plus: Shown(Value=11)
+            null: Shown(Value=null)
+            null: Shown(Value=null)
+            Item: Shown(Value=Counter(Count=8, Step=null))
+            Item: Shown(Value=counter 8)
+            null: Shown(Value=null)
+            ToLong: Shown(Value=41)
+            ToString: Shown(Value=41)
+            CompareTo: Shown(Value=-1)
+            GetHashCode: Shown(Value=41)
+            Equals: Shown(Value=true)
+            null: Shown(Value=null)
+            null: Shown(Value=null)
+            Length: Shown(Value=3)
+            null: Shown(Value=null)
+            Substring: Shown(Value=b)
+            null: Shown(Value=null)
+            widened: Shown(Value=3)
+            Any: Shown(Value=abc)
+            enum: Shown(Value=Monday)
+            enum: Shown(Value=1)
+            field: Shown(Value=3)
+            Length: Shown(Value=5)
+            Hours: Shown(Value=1)
+            Add: Shown(Value=01:31:00)
+            1 Shown(Value=3) Shown(Value=Int 1)
+            2 Shown(Value=null) Shown(Value=null)
+            calls 5
+
+            """
+        },
         { "numeric-conversions.silk", "1666666666.6666667\n2\n200\n33\n255\n46\n705032704 4294967295 0.1\n" },
         // The defaults are those of the first declaration.
         {
@@ -1443,7 +1525,7 @@ public sealed class CompilationTests
         {
             "errors/line-continuation.silk",
             [
-                $"{Binder.UnsupportedExpression.Id} 3:18: A member access is not yet supported by the compiler",
+                $"{Binder.TypeMismatch.Id} 3:24: Cannot convert type 'Int' to 'Bool'",
                 $"{Parser.UnexpectedToken.Id} 7:5: Unexpected '.'",
                 $"{Parser.UnexpectedToken.Id} 11:5: Unexpected '='",
                 $"{Parser.UnexpectedToken.Id} 13:6: Unexpected '='",
@@ -1684,6 +1766,42 @@ public sealed class CompilationTests
                 $"{Binder.TypeMismatch.Id} 25:21: Cannot convert type 'Long?' to 'Int'",
                 $"{Binder.TypeMismatch.Id} 26:25: Cannot convert type 'Int?' to 'String?'",
                 $"{Binder.MemberOfNullable.Id} 28:13: Cannot use 'HasValue' on a value of type 'Int?' because it may be null; use '?.', '!!' or check for null first",
+            ]
+        },
+        {
+            "errors/safe-calls.silk",
+            [
+                $"{Binder.MemberOfNullable.Id} 18:7: Cannot use 'HasValue' on a value of type 'Int?' because it may be null; use '?.', '!!' or check for null first",
+                $"{Binder.MemberOfNullable.Id} 19:7: Cannot use 'Value' on a value of type 'Int?' because it may be null; use '?.', '!!' or check for null first",
+                $"{Binder.MemberOfNullable.Id} 20:7: Cannot use 'GetValueOrDefault' on a value of type 'Int?' because it may be null; use '?.', '!!' or check for null first",
+                $"{Binder.MemberOfNullable.Id} 21:7: Cannot use 'ToString' on a value of type 'Int?' because it may be null; use '?.', '!!' or check for null first",
+                $"{Binder.MemberOfNullable.Id} 22:7: Cannot use 'Equals' on a value of type 'Int?' because it may be null; use '?.', '!!' or check for null first",
+                $"{Binder.MemberOfNullable.Id} 23:7: Cannot use 'GetHashCode' on a value of type 'Int?' because it may be null; use '?.', '!!' or check for null first",
+                $"{Binder.UnknownMember.Id} 24:17: The type 'Int' has no member named 'HasValue'",
+                $"{Binder.UnknownMember.Id} 25:17: The type 'Int' has no member named 'GetValueOrDefault'",
+                $"{Binder.MemberIsStatic.Id} 26:17: 'Int.MaxValue' is static; use it through the type 'Int'",
+                $"{Binder.InaccessibleMember.Id} 27:17: 'Hidden' is private and cannot be used here",
+                $"{Binder.FunctionUsedAsValue.Id} 28:17: 'Logger.Add' is a method and must be called",
+                $"{Binder.ArgumentTypeMismatch.Id} 29:21: Argument for parameter 'n' of 'Logger.Add': cannot convert type 'String' to 'Int'",
+                $"{Binder.TypeMismatch.Id} 30:19: Cannot convert type 'Int?' to 'Int'",
+                $"{Binder.MemberOfNullable.Id} 31:23: Cannot use 'Level' on a value of type 'Logger?' because it may be null; use '?.', '!!' or check for null first",
+                $"{Binder.UndefinedIdentifier.Id} 32:14: The name 'missing' does not exist in the current context",
+                $"{Binder.NullWithoutType.Id} 33:15: 'null' has no type here; use it where a nullable type is expected",
+                $"{Binder.SafeCallNeedsValue.Id} 36:18: '?.' needs a value on its left, but 'Math' is a type",
+                $"{Binder.SafeCallNeedsValue.Id} 37:25: '?.' needs a value on its left, but 'System.Math' is a type",
+                $"{Binder.SafeCallNeedsValue.Id} 38:20: '?.' needs a value on its left, but 'System' is a namespace",
+                $"{Binder.SafeCallNeedsValue.Id} 39:21: '?.' needs a value on its left, but 'Counter' is a type",
+                $"{Binder.SafeCallNeedsValue.Id} 40:9: '?.' needs a value on its left, but 'Math' is a type",
+                $"{Binder.UnsupportedConstruct.Id} 43:22: A chain of safe calls is not yet supported by the compiler",
+                $"{Binder.UnsupportedConstruct.Id} 44:14: A safe call of a member without a value is not yet supported by the compiler",
+                $"{Binder.UnsupportedConstruct.Id} 45:5: A safe call as a statement is not yet supported by the compiler",
+                $"{Binder.UnsupportedConstruct.Id} 46:5: A safe call as a statement is not yet supported by the compiler",
+                $"{Binder.UnsupportedConstruct.Id} 47:5: Assigning to a safe call is not yet supported by the compiler",
+                $"{Binder.UnsupportedConstruct.Id} 48:5: Assigning to a safe call is not yet supported by the compiler",
+                $"{Binder.UnsupportedConstruct.Id} 49:5: Assigning to a safe call is not yet supported by the compiler",
+                $"{Binder.UnsupportedConstruct.Id} 50:17: Changing a struct that may be null is not yet supported by the compiler",
+                $"{Binder.UnsupportedConstruct.Id} 51:17: '?.' on a value whose type is not nullable is not yet supported by the compiler",
+                $"{Binder.ReferenceNeedsVariable.Id} 52:24: '&' needs a variable, and a safe call is not one",
             ]
         },
         {
