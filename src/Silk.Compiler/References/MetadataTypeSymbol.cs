@@ -784,23 +784,25 @@ internal sealed class MetadataTypeSymbol : NamedTypeSymbol
                 && other.ReturnType.DotNetType != method.ReturnType.DotNetType);
 
     /// <summary>
-    /// Gets whether the public method that the runtime runs for <paramref name="method"/>, one of an interface, says something
-    /// else about null, so that this class does not implement it (see <see cref="DiffersInNull(MetadataMethod, NamedTypeSymbol, bool)"/>).
+    /// Gets whether the method that the runtime runs for <paramref name="method"/>, one of an interface, says something else about
+    /// null, so that this class does not implement it (see <see cref="FindDifferingInNull"/>).
     /// </summary>
-    public bool DiffersInNull(MetadataMethod method) => DiffersInNull(method, method.DeclaringType, method.IsNeverNull);
+    public bool DiffersInNull(MetadataMethod method) => FindDifferingInNull(method, method.DeclaringType, method.IsNeverNull) is not null;
 
     /// <summary>
-    /// Gets whether the runtime runs a public method for <paramref name="method"/>, one of an interface, on an object of this
-    /// class that does not implement the member of <paramref name="promising"/>, the interface itself or one that overrides the
-    /// method, because of what it says about null: that it may return null although the member <paramref name="isNeverNull"/>, or
-    /// something else about the elements of an array (rules 4.10.3 and 10.1.4). A class that is not from Silk and has
-    /// <paramref name="promising"/> itself implements the member all the same.
+    /// Finds the method because of which this class does not implement a member of <paramref name="promising"/>, which is the
+    /// interface of <paramref name="method"/> itself or one that overrides that method. The runtime runs it for
+    /// <paramref name="method"/> on an object of this class: a public method, an explicit implementation, or the method that this
+    /// only calls. It says that it may return null although the member <paramref name="isNeverNull"/>, or something else about the
+    /// elements of an array (rules 4.10.3 and 10.1.4). A class that is not from Silk and has <paramref name="promising"/> itself
+    /// implements the member all the same.
     /// </summary>
-    public bool DiffersInNull(MetadataMethod method, NamedTypeSymbol promising, bool isNeverNull)
+    /// <returns>The method, which a subclass may override with one that is never null, or <see langword="null"/> if there is none.</returns>
+    public MetadataMethod? FindDifferingInNull(MetadataMethod method, NamedTypeSymbol promising, bool isNeverNull)
     {
         ImmutableArray<MetadataTypeSymbol> classes = [.. LookupLevels.Types.SelectMany(static level => level)];
         if (promising is MetadataTypeSymbol dotNet && classes.Any(declaring => !declaring.Assembly.IsSilk && IsImplementedIn(declaring, dotNet)))
-            return false;
+            return null;
 
         // As in 'Implements', a public method runs for an interface that this class has only if the class that lists the
         // interface is, or extends, the declaring one. One of Silk that lists it again keeps what a base class which is not from
@@ -810,20 +812,56 @@ internal sealed class MetadataTypeSymbol : NamedTypeSymbol
         {
             var lists = declaring.HasInterfaceOf(method);
             if (declaring.ExplicitImplementations.Any(own => own.Overridden == method))
-                return false;
+                return declaring.FindBodyOf(method) is { } body ? FindDiffering(body) : null;
             if ((isListed || lists) && declaring.Methods.FirstOrDefault(own => own is { IsVirtual: true, IsLeftOut: false } && own.HasSignatureOf(method, LookupLevels.TypeArgumentsOf(declaring))) is { } match)
-            {
-                var running = classes.SelectMany(static type => type.Methods).First(own => own == match || Overrides(own, match));
-                var valueType = running.AnnotatedValueType.WithNullsOf(AnnotatedTypeArgumentsOf(running.DeclaringType));
-                return isNeverNull && running.MayReturnNullFor(method, valueType) || valueType.DiffersInElements(method.AnnotatedValueType);
-            }
+                return FindClosest(match) is var closest && Differs(closest, SaysNull(closest)) ? closest : null;
 
             isListed |= lists && !(declaring.Assembly.IsSilk && classes.Skip(i + 1).Any(type => !type.Assembly.IsSilk && type.Implements(method)));
         }
 
-        return false;
+        return null;
 
-        // The runtime runs the closest override of the method.
+        // If an implementation only calls another method, what that method says decides, but only where the implementation itself may
+        // return null or was added by the compiler. That of a generic type which is no base class decides nothing, because the type
+        // arguments, which can say that it returns null, are not known.
+        MetadataMethod? FindDiffering(MetadataMethod body)
+        {
+            if (FindOnlyCalled(body) is not var (called, isVirtual) || called.DeclaringType.Arity > 0 && !classes.Contains(called.DeclaringType))
+                return Differs(body, MayReturnNull(body)) ? body : null;
+
+            var run = isVirtual ? FindClosest(called) : called;
+            var differs = IsAdded(body, called)
+                ? Differs(run, SaysNull(run))
+                : Differs(body, MayReturnNull(body)) && Differs(run, MayReturnNull(run));
+            return differs ? run : null;
+        }
+
+        bool Differs(MetadataMethod own, bool mayReturnNull) => isNeverNull && mayReturnNull || ValueTypeOf(own).DiffersInElements(method.AnnotatedValueType);
+
+        // A method that says nothing about null may return it if the interface says so. One of Silk never does.
+        bool MayReturnNull(MetadataMethod own)
+            => SaysNull(own) || method.MayReturnNull && !own.DeclaringType.Assembly.IsSilk && ValueTypeOf(own).Nullability == ValueNullability.Unannotated;
+
+        bool SaysNull(MetadataMethod own) => own.MayReturnNullFor(method, ValueTypeOf(own));
+
+        AnnotatedType ValueTypeOf(MetadataMethod own) => own.AnnotatedValueType.WithNullsOf(AnnotatedTypeArgumentsOf(own.DeclaringType));
+
+        // C# adds a method that calls one of a base class where .NET would not match that: in another assembly, and not virtual. It
+        // says about null what the interface says, and unlike a written accessor, it has no special name. An assembly of Silk says
+        // nothing about null, so there what is called always decides.
+        bool IsAdded(MetadataMethod body, MetadataMethod called)
+            => body.DeclaringType.Assembly.IsSilk
+                || called.DeclaringType.Assembly != body.DeclaringType.Assembly
+                    && !called.IsVirtual
+                    && !body.IsSpecialName
+                    && body.ReturnNullability == method.ReturnNullability
+                    && called.Name == body.Name[(body.Name.LastIndexOf('.') + 1)..];
+
+        // The runtime runs the closest override of a method.
+        MetadataMethod FindClosest(MetadataMethod match)
+            => classes.SelectMany(static type => type.Methods.Concat(type.ProtectedMethods).Concat(type.InaccessibleMethods))
+                .FirstOrDefault(own => own == match || Overrides(own, match)) ?? match;
+
         bool Overrides(MetadataMethod own, MetadataMethod match) => own.IsOverride && HaveSameParameters(own, match) && RunTheSame(own, match);
 
         // An abstract class that only inherits it from one of Silk may leave the member to its subclasses. Unlike for
@@ -1257,7 +1295,7 @@ internal sealed class MetadataTypeSymbol : NamedTypeSymbol
             if (!current.IsOverride)
                 yield break;
 
-            if (declaring.Methods.Concat(declaring.ProtectedMethods).FirstOrDefault(other => other.IsVirtual && other.IsSpecialName == method.IsSpecialName && HaveSameParameters(other, method) && !IsBeside(other)) is { } overridden)
+            if (declaring.Methods.Concat(declaring.ProtectedMethods).Concat(declaring.InaccessibleMethods).FirstOrDefault(other => other.IsVirtual && other.IsSpecialName == method.IsSpecialName && HaveSameParameters(other, method) && !IsBeside(other)) is { } overridden)
                 yield return current = overridden;
         }
 

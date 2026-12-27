@@ -388,11 +388,39 @@ internal sealed partial class Binder
 
         bool IsRunByDotNet(MetadataMethod called, FunctionSymbol method)
             => IsImplementedByDotNet(type, called)
-                && !baseClass.DiffersInNull(called, member.ContainingType!, IsNeverNull(method))
+                && !(method.ReturnType != TypeSymbol.Error && DiffersInNull(type, called, member.ContainingType!, IsNeverNull(method)))
                 && !(FindImplementationOf(method) is { } implementation && HidesMatch(type, called, implementation));
 
         FunctionSymbol? FindImplementationOf(FunctionSymbol method)
             => FindFittingMember(type, member) is { } found ? MethodsToMatch(member, found).FirstOrDefault(pair => pair.Member == method).Implementation : null;
+    }
+
+    /// <summary>
+    /// Gets whether what .NET runs for <paramref name="called"/>, one of an interface that the .NET base class of
+    /// <paramref name="type"/> implements, does not implement a member of <paramref name="promising"/> because of what it says
+    /// about null (see <see cref="MetadataTypeSymbol.FindDifferingInNull"/>), and no class of the program overrides it with a method
+    /// that is never null. What an override with an error would say is not known.
+    /// </summary>
+    private bool DiffersInNull(DeclaredTypeSymbol type, MetadataMethod called, NamedTypeSymbol promising, bool isNeverNull)
+    {
+        if (type is not ClassSymbol { DotNetBaseClass: { } baseClass } derived
+            || baseClass.FindDifferingInNull(called, promising, isNeverNull) is not { } differing
+            || MayMeanFailedMember(type, differing.DeclaringType.FindPropertyWith(differing)?.Name ?? differing.Name))
+        {
+            return false;
+        }
+
+        // An override has the same elements in an array.
+        if (differing.AnnotatedValueType.DiffersInElements(called.AnnotatedValueType))
+            return true;
+
+        for (var current = derived; current is not null; current = BaseClassOf(current))
+        {
+            if (current.Methods.Concat(current.Properties.SelectMany(MethodsOf)).FirstOrDefault(own => Overrides(derived, own, differing)) is { } overriding)
+                return overriding.ReturnType is NullableTypeSymbol;
+        }
+
+        return true;
     }
 
     /// <summary>
@@ -959,13 +987,14 @@ internal sealed partial class Binder
 
     /// <summary>
     /// Gets whether <paramref name="member"/>, one of an interface, says that its value is not null, so that one that may be null
-    /// does not implement it. A property without a getter gives no value.
+    /// does not implement it. A property without a getter gives no value, and a type with an error, which has been reported, says
+    /// nothing.
     /// </summary>
     private static bool IsNeverNull(ValueSymbol member) => member switch
     {
         MetadataMethod method => method.IsNeverNull,
         MetadataProperty property => property.GetMethod is MetadataMethod { IsNeverNull: true },
-        _ => TypeOf(member) is not NullableTypeSymbol,
+        _ => TypeOf(member) is not NullableTypeSymbol && TypeOf(member) != TypeSymbol.Error,
     };
 
     private static bool IsDotNet(ValueSymbol member) => member is MetadataFunction or MetadataValueMember;
