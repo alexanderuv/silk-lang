@@ -61,6 +61,13 @@ public sealed class EmitterNullableTests
     public void TextOfTheLiteralNull_IsAConstant()
         => ILReader.AssertContainsRun(ILReader.MainBody("Print(null)"), "ldstr \"null\"", "call Console::WriteLine");
 
+    [Fact]
+    public void TextOfANotNullString_IsNotTestedAgain()
+        => Assert.Equal(
+            ["ldarg.0", "dup", "brtrue label", "pop", "ldstr \"A value expected to be non-null was null.\"", "newobj NullReferenceException::.ctor", "throw",
+                "call Console::WriteLine", "ret"],
+            ILReader.Instructions("func F(value: String?) { Print(value!!) }\nfunc Main() { }", "F"));
+
     /// <summary>
     /// The receiver is tested once, and a struct is used in a local, without a box.
     /// </summary>
