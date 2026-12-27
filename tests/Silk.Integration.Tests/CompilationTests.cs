@@ -311,6 +311,60 @@ public sealed class CompilationTests
 
             """
         },
+        // A tested variable has the proved type in the branches and in the rest of the condition.
+        {
+            "smart-casts.silk",
+            """
+            BOB <none>
+            ab 2 a String ab! true
+            AB
+            true false 2
+            2
+            x 1 x String x! false
+            X
+            false false 1
+            -2
+            no text: null
+            null
+            false true -1
+            -2
+            6 5 5 6 -5 Int 2.5 true true
+            last 4
+            some
+            5 5 true 5
+            2 1 1 2 -1 Int 0.5 false false
+            last 0
+            one
+            1 1 true 1
+            no number
+            say 2
+            say 3
+            Int 6 Int, String 3 String, other a, yes, Tile Tile(Side=3) Tile(Side=4) 13 9 Shape
+            day true Friday, Dog 3 woof 1, Animal ..., Double? 2.5, Double? 0.5
+            2 4 4 true Tile(Side=9)
+            Tile(Side=3) 3
+            9 true Shape
+            dog 4 dog 4 dog 4 2 5 12
+            7 1
+            shape 4
+            Any?
+            true
+            dog 7 dog 7 dog 7 2 8 15
+            node 1
+            node 2
+            node 3
+            3 4
+            4
+            4
+            LATE
+            -1
+            NONE
+            true true false false false
+            true true false false
+            true false true false
+
+            """
+        },
         // A test for a type is false for null, and one for a nullable type is true. A cast says in its type whether it gives null.
         {
             "nullable-type-tests.silk",
@@ -2533,7 +2587,24 @@ public sealed class CompilationTests
                 $"{Binder.UndefinedBinaryOperator.Id} 37:9: Operator '===' cannot be applied to operands of type 'Any' and 'Dog'",
             ]
         },
-        // What is wrong with a property is reported at its declaration, and its uses report only what they do wrong themselves.
+        {
+            "errors/smart-casts.silk",
+            [
+                $"{Binder.UnassignedVariable.Id} 11:8: Variable 's' must be assigned before it is used",
+                $"{Binder.MemberOfNullable.Id} 11:28: Cannot use 'Length' on a value of type 'String?' because it may be null; use '?.', '!!' or check for null first",
+                $"{Binder.MemberOfNullable.Id} 20:42: Cannot use 'Length' on a value of type 'String?' because it may be null; use '?.', '!!' or check for null first",
+                $"{Binder.MemberOfNullable.Id} 21:43: Cannot use 'Length' on a value of type 'String?' because it may be null; use '?.', '!!' or check for null first",
+                $"{Binder.MemberOfNullable.Id} 22:43: Cannot use 'Length' on a value of type 'String?' because it may be null; use '?.', '!!' or check for null first",
+                $"{Binder.MemberOfNullable.Id} 23:51: Cannot use 'Length' on a value of type 'String?' because it may be null; use '?.', '!!' or check for null first",
+                $"{Binder.MemberOfNullable.Id} 25:26: Cannot use 'Length' on a value of type 'String?' because it may be null; use '?.', '!!' or check for null first",
+                $"{Binder.CannotCallMutatingMethod.Id} 28:34: Cannot call 'mutating' method 'Counter.Up' because 'counter' is declared with 'let'; copy it into a 'var' first",
+                $"{Binder.CannotChangeMember.Id} 28:48: Cannot change 'N' because 'counter' is declared with 'let'; copy it into a 'var' first",
+                $"{Binder.UnknownMember.Id} 31:45: The type 'Any' has no member named 'Id'",
+                $"{Binder.UnknownMember.Id} 32:58: The type 'Shape' has no member named 'Tag'",
+                $"{Binder.TypeMismatch.Id} 35:33: Cannot convert type 'String' to 'Int'",
+                $"{Binder.UnknownMember.Id} 36:25: The type 'Dog' has no member named 'Bark'",
+            ]
+        },
         {
             "errors/type-tests.silk",
             [
@@ -2564,6 +2635,7 @@ public sealed class CompilationTests
                 $"{Binder.TestedTypeHasNoNestedType.Id} 39:39: 'Dog' has no nested type 'Name'; test for 'Dog' and use '(... as Dog).Name' to read the member",
             ]
         },
+        // What is wrong with a property is reported at its declaration, and its uses report only what they do wrong themselves.
         {
             "errors/top-level-properties.silk",
             [

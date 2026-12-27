@@ -14,10 +14,10 @@ internal sealed partial class Binder
 {
     /// <summary>
     /// Binds <paramref name="target"/>, the value before <paramref name="operator"/>, a <c>?.</c> or <c>?[</c>, or reports that
-    /// there is none, or that the safe call is not yet supported.
+    /// there is none, or that the safe call is not yet supported. The member after a <c>?.</c> is <paramref name="memberName"/>.
     /// </summary>
     /// <returns>The value, whose type is nullable, or <see langword="null"/> after an error.</returns>
-    private ValueMeaning? ResolveSafeTarget(Expression target, Token @operator, BindingContext context)
+    private ValueMeaning? ResolveSafeTarget(Expression target, Token @operator, BindingContext context, string? memberName = null)
     {
         var count = _diagnostics.Count;
         var value = BindExpression(target, context);
@@ -30,6 +30,7 @@ internal sealed partial class Binder
         if (!CheckHasOwnType(value))
             return null;
 
+        value = ForNullOperator(value, memberName, context.Scope);
         if (value.Type is NullableTypeSymbol)
             return new ValueMeaning(value);
 
@@ -65,7 +66,7 @@ internal sealed partial class Binder
     /// </summary>
     private BoundExpression BindSafeRead(MemberAccessExpression syntax, BindingContext context)
     {
-        if (ResolveSafeTarget(syntax.Target, syntax.OperatorToken, context) is not { Value: var receiver })
+        if (ResolveSafeTarget(syntax.Target, syntax.OperatorToken, context, syntax.Name) is not { Value: var receiver })
             return new BoundErrorExpression(syntax);
 
         var present = PresentValueOf(receiver, syntax.Target);
@@ -106,11 +107,12 @@ internal sealed partial class Binder
     /// <param name="target">The value before the <c>?</c>.</param>
     /// <param name="operator">The <c>?.</c> or <c>?[</c>.</param>
     /// <param name="context">The context of the assignment.</param>
+    /// <param name="memberName">The member after a <c>?.</c>, or <see langword="null"/> for an element.</param>
     /// <param name="bindAccess">Binds the member or element of the value that is not null, or reports why it cannot be assigned.</param>
     private SafeTarget? BindSafeTarget(
-        Expression target, Token @operator, BindingContext context, Func<BoundVariableExpression, AssignmentTarget?> bindAccess)
+        Expression target, Token @operator, BindingContext context, string? memberName, Func<BoundVariableExpression, AssignmentTarget?> bindAccess)
     {
-        if (ResolveSafeTarget(target, @operator, context) is not { Value: var receiver })
+        if (ResolveSafeTarget(target, @operator, context, memberName) is not { Value: var receiver })
             return null;
 
         _conditionals[target] = receiver;

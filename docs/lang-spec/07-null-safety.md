@@ -249,6 +249,8 @@ class Example {
 >
 > `x` is narrowed wherever every path that reaches the code has passed a test that proves the narrower type: in the right operand of `&&` and `||`, in the branches of `if`, ternaries and `when`, in later `when` entries, in loop bodies, and after a branch or loop that the other paths leave with `return`, `break`, `continue` or `throw`.
 >
+> A test proves the type that it names, and that is all that counts where several paths meet: no common base type is looked for. With `x: Any?`, `x is Shape || x is Square` narrows `x` to `Shape`, but `x is Square || x is Circle` only to `Any`, because both tests prove that `x` is not null.
+>
 > `x!!`, `x as T`, and `x ?? e` with `e` of type `Nothing` narrow `x` in everything that runs after them. Nothing else narrows: `a?.B != null` does not narrow `a`, and neither does a test whose result is stored in a variable.
 
 > **Rule 7.12.2:** Several tests add up: the value converts to every type proved for it and has the members of all of them. Where two of the types offer the same member, the type tested last is used. The inferred type of the value, as in `let y = x`, is the proved type that derives from all the others, or the type tested last when there is none.

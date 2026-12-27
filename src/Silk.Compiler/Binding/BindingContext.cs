@@ -16,6 +16,11 @@ namespace Silk.Compiler.Binding;
 internal sealed record BindingContext(Scope Scope, FunctionSymbol Function, ImmutableStack<LoopTarget> Loops)
 {
     /// <summary>
+    /// Gets what tests that run before this position prove about variables (rule 7.12.1).
+    /// </summary>
+    public SmartCasts SmartCasts { get; init; } = SmartCasts.None;
+
+    /// <summary>
     /// Gets the type whose members have a meaning by their names alone at this position, or
     /// <see langword="null"/> outside a type.
     /// </summary>
