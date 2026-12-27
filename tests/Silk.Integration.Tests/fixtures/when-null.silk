@@ -105,6 +105,22 @@ func ParsedFirst(s: String?): Int {
     return when s == null ? null : Int.TryParse(s, &n) { true -> n; null -> -1; false -> n - 2 }
 }
 
+// The condition has assigned 'P' again where the subject is null, so the assignment after it runs the setter (rule 4.22.4).
+open class Base {
+    open var P: Int
+    init(s: String?) {
+        when s?.CompareTo(if s == "q" { P = 1; "a" } else { P = 1; "b" }) {
+            (if s == "z" { P = 2; 50 } else { P = 2; 60 }) -> Print("x")
+            null -> P = 3
+            else -> { }
+        }
+    }
+}
+class Setter(s: String?) : Base(s) {
+    override var P: Int = 0
+        set(v) { Print("set $v"); field = v }
+}
+
 // The conditions of the last entry run too, although one of them has to fit.
 func Say(b: Bool): Bool { Print("say"); return b }
 func Last(b: Bool?): Int = when b { null -> 0; true -> 1; Say(true), false -> 2 }
@@ -135,6 +151,7 @@ func Main() {
     Print("${NoSubject(null, null)} ${NoSubject("a", null)} ${NoSubject("ab", 3)}")
     Print("${Parsed(null)} ${Parsed("12")} ${Parsed("b")}")
     Print("${ParsedFirst(null)} ${ParsedFirst("12")} ${ParsedFirst("b")}")
+    Setter(null)
     Print("${Last(null)} ${Last(true)}"); Print(Last(false))
     Print("${Holder(null).Length()} ${Holder("").Length()} ${Holder("abc").Length()}")
     Print(Holder(null).Describe(Holder("abcd"))); Print(Holder(null).Describe(Holder(null))); Print(Holder(null).Describe(null))

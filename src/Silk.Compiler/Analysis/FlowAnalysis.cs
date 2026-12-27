@@ -1039,7 +1039,7 @@ internal sealed class FlowAnalysis : LoweredTreeVisitor
                 return VisitNullable(conversion.Operand);
 
             case BoundVariableExpression { Variable: var variable } when _storedOutcomes.TryGetValue(variable, out var stored):
-                return (_state.Where(stored.WhenNull, stored.WhenPresent), _state.Where(stored.WhenPresent, stored.WhenNull));
+                return (_state.Where(variable, stored.WhenNull, stored.WhenPresent), _state.Where(variable, stored.WhenPresent, stored.WhenNull));
 
             case BoundBlockExpression { Value: { } value } block:
                 VisitSequence(block.Statements, block);
@@ -1084,7 +1084,7 @@ internal sealed class FlowAnalysis : LoweredTreeVisitor
     {
         if (VisitNullable(operand) is var (whenNull, whenPresent))
         {
-            _state = State.Join(whenNull, whenPresent);
+            _state = State.JoinOutcomes(variable, whenNull, whenPresent);
             _storedOutcomes[variable] = (whenNull, whenPresent);
         }
         else
@@ -1264,8 +1264,15 @@ internal sealed class FlowAnalysis : LoweredTreeVisitor
         private readonly HashSet<ValueSymbol> _maybeUnassigned;
         private readonly HashSet<ValueSymbol> _maybeAssigned;
 
-        private State(bool isReachable, HashSet<ValueSymbol> maybeUnassigned, HashSet<ValueSymbol> maybeAssigned, bool isUnknown = false)
+        // The values that may be assigned only where a local that the lowerer has stored an operand in is null, or only where it
+        // is not, each with that local. Once a value is assigned after the local, that says nothing about it any longer.
+        private ImmutableHashSet<(VariableSymbol Stored, ValueSymbol Value)> _assignedInOneOutcome;
+
+        private State(
+            bool isReachable, HashSet<ValueSymbol> maybeUnassigned, HashSet<ValueSymbol> maybeAssigned, bool isUnknown = false,
+            ImmutableHashSet<(VariableSymbol Stored, ValueSymbol Value)>? assignedInOneOutcome = null)
         {
+            _assignedInOneOutcome = assignedInOneOutcome ?? [];
             IsReachable = isReachable;
             IsUnknown = isUnknown;
             _maybeUnassigned = maybeUnassigned;
@@ -1301,9 +1308,9 @@ internal sealed class FlowAnalysis : LoweredTreeVisitor
         /// there, so everything is assigned on each, and nothing on any. The code there still counts as reachable: only
         /// loops tell constant conditions apart (rule 6.28).
         /// </summary>
-        public static State Impossible(State state) => new(state.IsReachable, [], [], state.IsUnknown);
+        public static State Impossible(State state) => new(state.IsReachable, [], [], state.IsUnknown, state._assignedInOneOutcome);
 
-        public State Clone() => new(IsReachable, new(_maybeUnassigned), new(_maybeAssigned), IsUnknown);
+        public State Clone() => new(IsReachable, new(_maybeUnassigned), new(_maybeAssigned), IsUnknown, _assignedInOneOutcome);
 
         /// <summary>
         /// The state where the paths of <paramref name="a"/> and <paramref name="b"/> meet.
@@ -1321,6 +1328,23 @@ internal sealed class FlowAnalysis : LoweredTreeVisitor
             var joined = a.Clone();
             joined._maybeUnassigned.UnionWith(b._maybeUnassigned);
             joined._maybeAssigned.UnionWith(b._maybeAssigned);
+            joined._assignedInOneOutcome = a._assignedInOneOutcome.Intersect(b._assignedInOneOutcome);
+            return joined;
+        }
+
+        /// <summary>
+        /// The state after an operand is stored in <paramref name="stored"/>, where the paths on which it is null and those on
+        /// which it is not meet. <see cref="Where"/> tells them apart again.
+        /// </summary>
+        public static State JoinOutcomes(VariableSymbol stored, State whenNull, State whenPresent)
+        {
+            var joined = Join(whenNull, whenPresent);
+            if (whenNull.IsReachable && whenPresent.IsReachable)
+            {
+                joined._assignedInOneOutcome = joined._assignedInOneOutcome.Union(
+                    joined._maybeAssigned.Where(value => !whenNull.MayBeAssigned(value) || !whenPresent.MayBeAssigned(value)).Select(value => (stored, value)));
+            }
+
             return joined;
         }
 
@@ -1352,8 +1376,11 @@ internal sealed class FlowAnalysis : LoweredTreeVisitor
             AssumeAssigned(value);
 
             // It makes no difference for a local that may be assigned again.
-            if (value is not VariableSymbol { IsMutable: true })
-                _maybeAssigned.Add(value);
+            if (value is VariableSymbol { IsMutable: true })
+                return;
+
+            _maybeAssigned.Add(value);
+            _assignedInOneOutcome = _assignedInOneOutcome.Except(_assignedInOneOutcome.Where(pair => pair.Value == value));
         }
 
         /// <summary>
@@ -1367,22 +1394,24 @@ internal sealed class FlowAnalysis : LoweredTreeVisitor
         public void AssumeAssigned(Predicate<ValueSymbol> matches) => _maybeUnassigned.RemoveWhere(matches);
 
         /// <summary>
-        /// Gets the state here for only the paths that came through <paramref name="outcome"/>, where every path came through
-        /// that or through <paramref name="other"/>: what differs between the two is as in the first.
+        /// Gets the state here for only the paths that came through <paramref name="outcome"/>, one of the two that
+        /// <paramref name="stored"/> had when it was stored, and not through <paramref name="other"/>: what differs between them
+        /// is as in the first, unless it was assigned since.
         /// </summary>
-        public State Where(State outcome, State other)
+        public State Where(VariableSymbol stored, State outcome, State other)
         {
             if (!IsReachable || !outcome.IsReachable)
                 return (IsReachable ? outcome : this).Clone();
 
             var state = Clone();
             state._maybeUnassigned.RemoveWhere(value => other._maybeUnassigned.Contains(value) && !outcome._maybeUnassigned.Contains(value));
-            state._maybeAssigned.RemoveWhere(value => other._maybeAssigned.Contains(value) && !outcome._maybeAssigned.Contains(value));
+            state._maybeAssigned.RemoveWhere(value => _assignedInOneOutcome.Contains((stored, value)) && !outcome.MayBeAssigned(value));
             return state;
         }
 
         public bool IsSameAs(State other)
             => IsReachable == other.IsReachable && IsUnknown == other.IsUnknown
-                && _maybeUnassigned.SetEquals(other._maybeUnassigned) && _maybeAssigned.SetEquals(other._maybeAssigned);
+                && _maybeUnassigned.SetEquals(other._maybeUnassigned) && _maybeAssigned.SetEquals(other._maybeAssigned)
+                && _assignedInOneOutcome.SetEquals(other._assignedInOneOutcome);
     }
 }

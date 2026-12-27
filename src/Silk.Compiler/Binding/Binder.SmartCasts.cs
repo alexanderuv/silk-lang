@@ -153,7 +153,7 @@ internal sealed partial class Binder
     /// <summary>
     /// Gets what is proved where the code that proved <paramref name="left"/> or the code that proved <paramref name="right"/>
     /// ran: the types that a test on one path names, or that the value has if it is not null, as far as both prove them (rule 7.12.1).
-    /// A type that is not known on one of the paths is not known after them.
+    /// If the type is not known on one of the paths, it is not known after them, unless nothing is proved for the value on the other.
     /// </summary>
     private SmartCasts Join(SmartCasts left, SmartCasts right)
     {

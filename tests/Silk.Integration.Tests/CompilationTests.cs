@@ -421,6 +421,7 @@ public sealed class CompilationTests
             0 1 5
             -1 12 -2
             -1 12 -2
+            set 3
             0 1
             say
             2
