@@ -97,10 +97,10 @@ public sealed class EmitterTypeTestTests
     [Fact]
     public void CastOfAValueThatMayBeNull_ChecksIt()
     {
-        string[] fail = ["brtrue label", "ldstr \"A value expected to be non-null was null.\"", "newobj NullReferenceException::.ctor", "throw"];
-        Assert.Equal(["ldarg.0", "castclass Dog", "dup", .. fail, "ret"], Body("func F(a: Any?): Dog = a as Dog"));
+        string[] fail = ["ldstr \"A value expected to be non-null was null.\"", "newobj NullReferenceException::.ctor", "throw"];
+        Assert.Equal(["ldarg.0", "castclass Dog", "dup", "brtrue label", "pop", .. fail, "ret"], Body("func F(a: Any?): Dog = a as Dog"));
         Assert.Equal(
-            ["ldarg.0", "stloc.0", "ldloca.s 0", "call Nullable<Int32>::get_HasValue", .. fail, "ldloca.s 0", "call Nullable<Int32>::GetValueOrDefault", "ret"],
+            ["ldarg.0", "stloc.0", "ldloca.s 0", "call Nullable<Int32>::get_HasValue", "brtrue label", .. fail, "ldloca.s 0", "call Nullable<Int32>::GetValueOrDefault", "ret"],
             Body("func F(a: Int?): Int = a as Int"));
     }
 }

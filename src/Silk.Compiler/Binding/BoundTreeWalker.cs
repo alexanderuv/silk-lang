@@ -177,7 +177,7 @@ internal abstract class BoundTreeWalker : BoundTreeVisitor<object?>
         => Visit(node.Operand);
 
     /// <inheritdoc/>
-    protected internal override object? VisitNullAssertionExpression(BoundNullAssertionExpression node)
+    protected internal override object? VisitNotNullExpression(BoundNotNullExpression node)
         => Visit(node.Operand);
 
     /// <inheritdoc/>

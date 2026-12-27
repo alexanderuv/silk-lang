@@ -61,6 +61,12 @@ internal sealed class MetadataReferences(MetadataBuilder metadata, CoreTypes cor
     public CallTarget GetObjectGetType() => GetMethodReference(_core.Object.GetRequiredMethod("GetType", isStatic: false));
 
     /// <summary>
+    /// The constructor of <c>System.NullReferenceException</c> that takes a message.
+    /// </summary>
+    public CallTarget GetNullReferenceConstructor()
+        => GetMethodReference(_core.NullReferenceException.GetRequiredMethod(MetadataMethod.ConstructorName, isStatic: false, TypeSymbol.String));
+
+    /// <summary>
     /// <c>System.ValueType</c>, the base class of every struct.
     /// </summary>
     public TypeSymbol ValueType => _core.ValueType;
@@ -228,12 +234,6 @@ internal sealed class MetadataReferences(MetadataBuilder metadata, CoreTypes cor
     /// The method <c>HashCode.ToHashCode()</c>.
     /// </summary>
     public CallTarget GetHashCodeResult() => GetMethodReference(_core.HashCode.GetRequiredMethod("ToHashCode", isStatic: false));
-
-    /// <summary>
-    /// The constructor of <c>System.NullReferenceException</c> that takes a message.
-    /// </summary>
-    public CallTarget GetNullReferenceExceptionConstructor()
-        => GetMethodReference(_core.NullReferenceException.GetRequiredMethod(MetadataMethod.ConstructorName, isStatic: false, TypeSymbol.String));
 
     /// <summary>
     /// The constructor of <paramref name="type"/>, a nullable value type <c>T?</c>, which takes the <c>T</c>.

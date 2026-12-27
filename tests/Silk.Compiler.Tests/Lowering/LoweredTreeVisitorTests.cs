@@ -124,7 +124,7 @@ public sealed class LoweredTreeVisitorTests
 
         protected internal override void VisitCastExpression(BoundCastExpression node) { }
 
-        protected internal override void VisitNullAssertionExpression(BoundNullAssertionExpression node) { }
+        protected internal override void VisitNotNullExpression(BoundNotNullExpression node) { }
 
         protected internal override void VisitCoalesceExpression(BoundCoalesceExpression node) { }
 

@@ -275,10 +275,10 @@ internal abstract class BoundTreeRewriter : BoundTreeVisitor<BoundNode>
     }
 
     /// <inheritdoc/>
-    protected internal override BoundNode VisitNullAssertionExpression(BoundNullAssertionExpression node)
+    protected internal override BoundNode VisitNotNullExpression(BoundNotNullExpression node)
     {
         var operand = RewriteExpression(node.Operand);
-        return operand == node.Operand ? node : new BoundNullAssertionExpression(node.Syntax, operand);
+        return operand == node.Operand ? node : new BoundNotNullExpression(node.Syntax, operand);
     }
 
     /// <inheritdoc/>

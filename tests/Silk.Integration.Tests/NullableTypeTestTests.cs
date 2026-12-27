@@ -58,15 +58,6 @@ public sealed class NullableTypeTestTests
         static bool IsOpen(string type) => IsInterface(type) || type is "Animal" or "Exception";
     }
 
-    /// <summary>Null from .NET code that says nothing about it is null for these tests and casts too.</summary>
-    [Fact]
-    public Task NullOfADotNetValue_IsFound() => AssertRunsAsync("""
-        func Main() {
-            Print("${Upcasts.MissingPawn() is Pawn?} ${Upcasts.Missing() !is Queen?} ${Upcasts.Missing() is Int?}")
-            Print("${Upcasts.MissingPawn() as Piece?} ${Upcasts.Missing() as? String} ${Upcasts.Missing() as Int?} ${Upcasts.MissingPawn() as? Pawn == null}")
-        }
-        """, "true false true\nnull null null true\n", WithLibrary);
-
     private static string Written(string type, bool isNullable) => isNullable ? $"{type}?" : type;
 
     [Fact]
@@ -161,4 +152,13 @@ public sealed class NullableTypeTestTests
             return string.Create(CultureInfo.InvariantCulture, $"{line}:{column} {diagnostic.Descriptor.Id} {diagnostic.Message}");
         }));
     }
+
+    /// <summary>Null from .NET code that says nothing about it is null for these tests and casts too.</summary>
+    [Fact]
+    public Task NullOfADotNetValue_IsFound() => AssertRunsAsync("""
+        func Main() {
+            Print("${Upcasts.MissingPawn() is Pawn?} ${Upcasts.Missing() !is Queen?} ${Upcasts.Missing() is Int?}")
+            Print("${Upcasts.MissingPawn() as Piece?} ${Upcasts.Missing() as? String} ${Upcasts.Missing() as Int?} ${Upcasts.MissingPawn() as? Pawn == null}")
+        }
+        """, "true false true\nnull null null true\n", WithLibrary);
 }

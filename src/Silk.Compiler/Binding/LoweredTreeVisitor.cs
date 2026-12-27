@@ -105,7 +105,7 @@ internal abstract class LoweredTreeVisitor
     protected internal abstract void VisitCastExpression(BoundCastExpression node);
 
     /// <summary>Visits a check that a value is not null.</summary>
-    protected internal abstract void VisitNullAssertionExpression(BoundNullAssertionExpression node);
+    protected internal abstract void VisitNotNullExpression(BoundNotNullExpression node);
 
     /// <summary>Visits the choice of another string than null.</summary>
     protected internal abstract void VisitCoalesceExpression(BoundCoalesceExpression node);

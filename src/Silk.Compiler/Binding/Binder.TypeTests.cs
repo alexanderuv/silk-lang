@@ -77,7 +77,11 @@ internal sealed partial class Binder
         if (!hasValue || value.Type == TypeSymbol.Error || type == TypeSymbol.Error)
             return new BoundErrorExpression(syntax);
         if (value.Type == TypeSymbol.Null)
-            return BindNullConversion(value, type) is { Type: NullableTypeSymbol } @null ? new BoundBlockExpression(syntax, [], @null) : new BoundErrorExpression(syntax);
+        {
+            // The block gives the result the syntax of the cast, for an error about it. One about the 'null' has been reported.
+            var @null = BindNullConversion(value, type);
+            return @null.Type == TypeSymbol.Error ? @null : new BoundBlockExpression(syntax, [], @null);
+        }
 
         var (from, to) = (value.Type.NonNullable, type.NonNullable);
         if (from.IsNumeric && to.IsNumeric && from != to)
@@ -95,7 +99,7 @@ internal sealed partial class Binder
 
         // A cast to 'T?' lets null through, which then throws for 'T'.
         return value.Type is NullableTypeSymbol && type is not NullableTypeSymbol
-            ? new BoundNullAssertionExpression(syntax, Cast(syntax, value, MadeNullable(type), CastKind.Checked))
+            ? new BoundNotNullExpression(syntax, Cast(syntax, value, MadeNullable(type), CastKind.Checked))
             : Cast(syntax, value, type, CastKind.Checked);
     }
 

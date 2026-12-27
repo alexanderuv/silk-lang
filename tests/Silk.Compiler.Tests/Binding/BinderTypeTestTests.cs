@@ -309,6 +309,15 @@ public sealed class BinderTypeTestTests
     public void Cast_HasATypeThatSaysWhetherItMayBeNull(string cast, string type)
         => Assert.Equal([$"Error SILK2009 3:{cast.Length + 25}: Cannot convert type '{type}' to 'Loud'"], Diagnose($"let a = {cast}; let b: Loud = a"));
 
+    /// <summary>An error about the result covers the whole cast.</summary>
+    [Fact]
+    public void CastOfNull_HasTheSyntaxOfTheCast()
+    {
+        const string Cast = "null as String?";
+        var (_, diagnostics, text) = Analyze(InF($"let a: String = {Cast}"));
+        Assert.Equal(Cast, text.Text.Substring(Assert.Single(diagnostics).Span.Start, Assert.Single(diagnostics).Span.Length));
+    }
+
     /// <summary>Only <c>as T?</c> gives <c>null</c> a type (rule 5.5).</summary>
     [Theory]
     [InlineData("null as String", "Error SILK2353 3:1: 'null' cannot be converted to 'String'; only a nullable type can hold it")]

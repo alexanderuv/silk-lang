@@ -904,13 +904,14 @@ internal sealed partial class Binder
             if (testOperator is not null && types is [.., var target] && !IsWithoutValues(target) && HasMemberOfObject(target, parts[next], scope))
             {
                 var type = string.Join('.', parts[..next]);
+                var (cast, access) = testOperator == "as?" ? ("as?", "?.") : ("as", ".");
                 _diagnostics.Report(
                     DiagnosticDescriptors.Binder.TestedTypeHasNoNestedType,
                     names[next].Span,
                     type,
                     parts[next],
                     testOperator is "as" or "as?" ? "" : $"test for '{type}' and ",
-                    $"(... {(testOperator == "as?" ? "as?" : "as")} {TokenSpelling.InCode(type)}){(testOperator == "as?" ? "?." : ".")}{TokenSpelling.InCode(parts[next])}");
+                    $"(... {cast} {TokenSpelling.InCode(type)}){access}{TokenSpelling.InCode(parts[next])}");
                 return [];
             }
 

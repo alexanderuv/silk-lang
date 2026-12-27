@@ -21,7 +21,7 @@ internal sealed class BoundTypeTestExpression : BoundExpression, ILoweredNode
     /// <exception cref="ArgumentException"><paramref name="operand"/> is of another value type.</exception>
     public BoundTypeTestExpression(SyntaxNode syntax, BoundExpression operand, TypeSymbol testedType)
     {
-        if (operand.Type.IsValueType && !(operand.Type is NullableTypeSymbol { UnderlyingType: var underlying } && underlying == testedType))
+        if (operand.Type.IsValueType && operand.Type != new NullableTypeSymbol(testedType))
             throw new ArgumentException($"A value of type '{operand.Type.Name}' is not an object.", nameof(operand));
 
         Syntax = syntax;

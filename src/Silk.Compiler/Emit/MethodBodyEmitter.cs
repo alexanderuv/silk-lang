@@ -644,40 +644,6 @@ internal sealed partial class MethodBodyEmitter : LoweredTreeVisitor
     }
 
     /// <summary>
-    /// Pushes the value of an operand that is not null. The operand is a reference, or a variable of a nullable value type.
-    /// </summary>
-    protected internal override void VisitNullAssertionExpression(BoundNullAssertionExpression node)
-    {
-        var isPresent = _il.DefineLabel();
-        if (node.Operand.Type is NullableTypeSymbol { IsValueType: true } nullable)
-        {
-            EmitAddress(node.Operand);
-            _il.Call(_context.References.GetNullableHasValue(nullable));
-            EmitThrowUnless(isPresent);
-            EmitAddress(node.Operand);
-            _il.Call(_context.References.GetNullableValue(nullable));
-            return;
-        }
-
-        Visit(node.Operand);
-        _il.OpCode(ILOpCode.Dup);
-        EmitThrowUnless(isPresent);
-    }
-
-    /// <summary>
-    /// Pops the top of the stack, and goes on at <paramref name="isPresent"/> if it is neither null nor zero. Otherwise throws
-    /// the <c>NullReferenceException</c> of rule 7.9.
-    /// </summary>
-    private void EmitThrowUnless(LabelHandle isPresent)
-    {
-        _il.Branch(ILOpCode.Brtrue, isPresent);
-        _il.LoadString(_context.Metadata.GetOrAddUserString("A value expected to be non-null was null."));
-        _il.NewObject(_context.References.GetNullReferenceExceptionConstructor());
-        _il.OpCode(ILOpCode.Throw);
-        _il.MarkLabel(isPresent);
-    }
-
-    /// <summary>
     /// Throws <c>InvalidCastException</c> if the object on top of the stack, which stays there, is not a boxed value of
     /// exactly <paramref name="type"/>. Null passes.
     /// </summary>
@@ -703,6 +669,40 @@ internal sealed partial class MethodBodyEmitter : LoweredTreeVisitor
         _il.OpCode(ILOpCode.Dup);
         _il.CallVirtual(_context.References.GetObjectGetType());
         _il.OpCode(ILOpCode.Pop);
+    }
+
+    /// <summary>
+    /// Emits a value that throws for null. That of a nullable value type is read from its address, without the getter of
+    /// its <c>Value</c>, which throws another exception.
+    /// </summary>
+    protected internal override void VisitNotNullExpression(BoundNotNullExpression node)
+    {
+        var present = _il.DefineLabel();
+        if (node.Operand.Type is NullableTypeSymbol { IsValueType: true } nullable)
+        {
+            EmitAddress(node.Operand);
+            _il.Call(_context.References.GetNullableHasValue(nullable));
+            _il.Branch(ILOpCode.Brtrue, present);
+            EmitThrowForNull();
+            _il.MarkLabel(present);
+            EmitAddress(node.Operand);
+            _il.Call(_context.References.GetNullableValue(nullable));
+            return;
+        }
+
+        Visit(node.Operand);
+        _il.OpCode(ILOpCode.Dup);
+        _il.Branch(ILOpCode.Brtrue, present);
+        _il.OpCode(ILOpCode.Pop);
+        EmitThrowForNull();
+        _il.MarkLabel(present);
+
+        void EmitThrowForNull()
+        {
+            _il.LoadString(_context.Metadata.GetOrAddUserString(BoundNotNullExpression.Message));
+            _il.NewObject(_context.References.GetNullReferenceConstructor());
+            _il.OpCode(ILOpCode.Throw);
+        }
     }
 
     /// <inheritdoc/>
