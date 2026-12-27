@@ -147,6 +147,7 @@ c2.Increment()  // OK: 'var' binding allows mutating calls
 > - a writable field of a class object, or of a .NET struct that may change
 > - in the body of a struct, a `var` property that is used through its backing field (Rule 4.4.2.2), of a value that may change
 > - a copy that is stored back (Rule 4.4.2)
+> - the object that a smart-cast value holds, for the members that the value had before the test ([Rule 7.12.2](07-null-safety.md#smart-cast-rules))
 >
 > Parentheses around one of these places do not make a copy, but `(c) = d` is not an assignment (grammar). Inside a `mutating` member, an initializer block or a constructor, `self` may change too.
 >
@@ -183,14 +184,14 @@ s.Twice()             // changes that object twice more
 c.Twice()             // ERROR: Twice may call Step on a copy of c (Rule 4.4.1.2)
 ```
 
-> **Rule 4.4.1.2:** A default interface member that is called on a struct runs on a copy of it. The call is an error when the default may call a `mutating` member of the struct, because the change would be lost. That is the case when the struct implements a member of one of these interfaces with a `mutating` member, explicitly (Rule 4.10.6) or not:
+> **Rule 4.4.1.2:** A default interface member that is called on a struct runs on a copy of it. On a value that a test has narrowed from a reference type to a struct, it runs on the object that the value holds instead ([Rule 7.12.2](07-null-safety.md#smart-cast-rules)), and is no error. Otherwise, the call is an error when the default may call a `mutating` member of the struct, because the change would be lost. That is the case when the struct implements a member of one of these interfaces with a `mutating` member, explicitly (Rule 4.10.6) or not:
 >
 > - the interface of the default, and those that it extends
 > - an interface of the struct with a default that overrides a member of the interfaces in this list and runs for the struct, and those that this interface extends
 >
 > Convert the struct to the interface first and use that value: `let s: Steps = c`.
 >
-> The default values of an interface method (Rule 4.9.3) are also computed on a copy. A call on a struct that omits an argument is an error when the default value does either of these. Pass the argument instead:
+> The default values of an interface method (Rule 4.9.3) are also computed on a copy, or on the object if the method runs on it. A call on a struct that omits an argument is an error when the default value does either of these. Pass the argument instead:
 >
 > - It uses a member on `self`, written or implied, that is or may reach a `mutating` implementation: the member is one, or it is a default whose call would be an error above.
 > - It uses `self` in any other way than as the receiver of a member (as a value, in a cast, as an argument, in an `if` or in a local), and the struct has a `mutating` implementation of a member of any of its interfaces.
@@ -238,7 +239,7 @@ pair.B.Count = 5        // ERROR: 'B' is a 'let' property
 >
 > If the right side, an argument or the method throws, the setter does not run, and the property keeps its old value.
 
-> **Rule 4.4.2.2:** Code in the body of a struct uses a stored property of that struct through its backing field, on `self` and on any other value of the struct, unless the property has a custom accessor. A struct in such a property is therefore read and changed in place, without a copy. Code outside the body, which includes extensions, and any use of a property with a custom accessor follow Rules 4.4.2, 4.4.2.1 and 4.4.3. A backing field is not a variable that `&` accepts, so `&` before a property is an error in the body too (Rule 4.19.1).
+> **Rule 4.4.2.2:** Code in the body of a struct uses a stored property of that struct through its backing field, on `self` and on any other value of the struct, unless the property has a custom accessor. A struct in such a property is therefore read and changed in place, without a copy. A property that runs on the object of a smart-cast value ([Rule 7.12.2](07-null-safety.md#smart-cast-rules)) is used through its accessors in the body too, as without the test. Code outside the body, which includes extensions, and any use of a property with a custom accessor follow Rules 4.4.2, 4.4.2.1 and 4.4.3. A backing field is not a variable that `&` accepts, so `&` before a property is an error in the body too (Rule 4.19.1).
 
 ```silk
 struct Pair(var A: Counter) {
@@ -252,7 +253,7 @@ pair.Add()                    // pair.A.Count is 6
 
 ### Methods That May Change a Struct
 
-> **Rule 4.4.3:** Silk cannot tell whether a .NET struct method or getter changes the struct when neither it nor the struct is marked `readonly`. It can always be called. It runs on the struct itself when the struct may change (Rule 4.4) and is not a copy, or part of a copy, that would need to be stored back. Anywhere else, such as on a `let` local, a call result, or a property used from outside its struct (Rule 4.4.2.2), it runs on a temporary copy, as in C#. That copy is not stored back, so any change is lost. To keep the change, copy the struct into a `var`, call the method, and assign the `var` back.
+> **Rule 4.4.3:** Silk cannot tell whether a .NET struct method or getter changes the struct when neither it nor the struct is marked `readonly`. It can always be called. It runs on the struct itself when the struct may change (Rule 4.4) and is not a copy, or part of a copy, that would need to be stored back. On a value that a test has narrowed to a struct, it runs on the struct in the object if the value had the method or getter before the test ([Rule 7.12.2](07-null-safety.md#smart-cast-rules)). Anywhere else, such as on a `let` local, a call result, or a property used from outside its struct (Rule 4.4.2.2), it runs on a temporary copy, as in C#. That copy is not stored back, so any change is lost. To keep the change, copy the struct into a `var`, call the method, and assign the `var` back.
 >
 > The same applies to a method called on a value whose type is a type parameter, since it may be a struct. A default interface member runs on a copy when the type argument is a struct that does not override it.
 

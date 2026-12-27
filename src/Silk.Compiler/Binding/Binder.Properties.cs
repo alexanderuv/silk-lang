@@ -583,5 +583,5 @@ internal sealed partial class Binder
     /// assigned before (rule 4.6.3).
     /// </summary>
     private BoundExpression BindPropertyRead(Expression syntax, PropertySymbol property, BoundExpression? receiver, BindingContext context)
-        => property.Type == TypeSymbol.Error ? new BoundErrorExpression(syntax) : SmartCast(syntax, ReadMember(syntax, StorageOf(property, context), receiver), context);
+        => property.Type == TypeSymbol.Error ? new BoundErrorExpression(syntax) : SmartCast(syntax, ReadMember(syntax, StorageOf(property, receiver, context), receiver), context);
 }

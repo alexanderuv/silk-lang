@@ -577,6 +577,7 @@ internal sealed partial class Binder
 
                 return methods.Count > 0
                     && (!(isCopy ? methods.Exists(static method => method.IsMutating) : methods.TrueForAll(static method => method.IsMutating))
+                        || methods.Exists(method => OnObject(method, value) != value)
                         || CheckCanChange(DiagnosticDescriptors.Binder.CannotCallMutatingMethod, member.MemberName.Span, member.Name, member, value, context));
             }
 

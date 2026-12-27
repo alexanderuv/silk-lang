@@ -166,7 +166,7 @@ The parser and `grammar/silk.ebnf` disagreed in five places. Each is assigned to
   → Binder     (src/Silk.Compiler/Binding)     name resolution, type checking → bound tree
   → Lowerer    (src/Silk.Compiler/Lowering)    rewrites when, for over ranges, range tests, string templates and String + value chains (into one flat concatenation with explicit text conversions), calls of the intrinsics (Print and the numeric conversion members), out-of-order named arguments, receivers and read-only references that need a temporary, and function ends into the lowered node set
   → Flow       (src/Silk.Compiler/Analysis)    reachability, definite assignment and single assignment of let, on the lowered tree
-  → Emitter    (src/Silk.Compiler/Emit)        first keeps the object of a smart-cast value where it is converted (SmartCastObjects, in Lowering), then evaluates values that branch before it pushes an address (BranchHoister, in Lowering), then IL via System.Reflection.Metadata → in-memory PE image
+  → Emitter    (src/Silk.Compiler/Emit)        first keeps the object of a smart-cast value where it is converted or a member runs on it (SmartCastObjects, in Lowering), then evaluates values that branch before it pushes an address (BranchHoister, in Lowering), then IL via System.Reflection.Metadata → in-memory PE image
   → Output     (src/Silk.Compiler)             IAssemblyOutput: DiskAssemblyOutput writes .dll + runtimeconfig (CLI), InMemoryAssemblyOutput keeps the image (tests)
 ```
 

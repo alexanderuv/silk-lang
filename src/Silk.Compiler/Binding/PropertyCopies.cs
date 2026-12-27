@@ -89,7 +89,7 @@ internal sealed class PropertyCopies
 
             if (Places.AreSame(first.Receiver, other.Receiver))
                 number = Places.Copy(_owners[i]);
-            else if (first.Receiver is { } owner && other.Receiver is { } otherOwner && Compare(owner, otherOwner) is { } areSame)
+            else if (first.Receiver is { } owner && other.Receiver is { } otherOwner && Compare(ObjectOf(owner), ObjectOf(otherOwner)) is { } areSame)
                 number = new BoundIfExpression(_syntax, areSame, Places.Copy(_owners[i]), number, TypeSymbol.Int);
         }
 
@@ -226,6 +226,11 @@ internal sealed class PropertyCopies
         _ => null,
     };
 
+    /// <summary>
+    /// Gets the object that <paramref name="owner"/> is the struct in, or the owner itself if it is none.
+    /// </summary>
+    private static BoundExpression ObjectOf(BoundExpression owner) => owner is BoundCastExpression { Kind: CastKind.InPlace, Operand: var @object } ? @object : owner;
+
     private static BoundExpression CopyToCompare(BoundExpression reference) => reference is BoundSelfExpression { Type: DeclaredTypeSymbol type } self
         ? new BoundSelfExpression(self.Syntax, type, self.IsMutablePlace) { IsOnlyCompared = true }
         : Places.Copy(reference);
@@ -291,8 +296,19 @@ internal sealed class PropertyCopies
 
         return !(left.IsSuperCall && IsOverridden(left))
             && !(right.IsSuperCall && IsOverridden(right))
-            && (HaveSameOrigin(left, right) || Implements(left, right) is true || Implements(right, left) is true);
+            && (HaveSameOrigin(left, right) || IsInObject(left, right) || IsInObject(right, left) || Implements(left, right) is true || Implements(right, left) is true);
     }
+
+    /// <summary>
+    /// Gets whether <paramref name="read"/> reads the property of a struct in an object (see <see cref="CastKind.InPlace"/>) that this has
+    /// for the interface property that <paramref name="ofInterface"/> reads. For a .NET struct, the name and type tell.
+    /// </summary>
+    private static bool IsInObject(BoundCallExpression read, BoundCallExpression ofInterface)
+        => read.Receiver is BoundCastExpression { Kind: CastKind.InPlace }
+            && IsOfInterface(ofInterface)
+            && (PropertyOf(read) is PropertySymbol { Implemented: var implemented }
+                ? implemented.SelectMany(OriginsOf).Intersect(OriginsOf(PropertyOf(ofInterface))).Any()
+                : HaveSameNameAndType(read, ofInterface));
 
     private static bool HaveSameOrigin(BoundCallExpression left, BoundCallExpression right) => OriginsOf(PropertyOf(left)).Intersect(OriginsOf(PropertyOf(right))).Any();
 
