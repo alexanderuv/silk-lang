@@ -120,9 +120,16 @@ public sealed class BinderNullableValueTests
     [Theory]
     [InlineData("func F(n: Int) = 1; func F(n: Int?) = \"\"", "Int")]
     [InlineData("func F(n: Long?) = 1; func F(n: Double?) = \"\"", "Int")]
+    [InlineData("func F(n: Long) = 1; func F(n: Double?) = \"\"", "Int")]
     [InlineData("func F(n: Int?) = 1; func F(n: Any?) = \"\"", "Int")]
     public void Overload_WithANullableType_IsChosen(string functions, string type)
         => AssertNoDiagnostics($"{functions.Replace("; ", "\n", StringComparison.Ordinal)}\nfunc Main() {{ let result: {type} = F(5) }}");
+
+    [Fact]
+    public void IntegerOverloadWithANullableType_DoesNotBeatANumberWithoutOne()
+        => AssertErrors(
+            "func F(n: Int?) { }\nfunc F(n: Double) { }\nfunc Main() { F(5) }",
+            "SILK2056 3:15: The call to 'F' is ambiguous between 2 overloads\n1:6: Candidate: F(n: Int?)\n2:6: Candidate: F(n: Double)");
 
     [Fact]
     public void Override_HasExactlyTheOverriddenValueType()

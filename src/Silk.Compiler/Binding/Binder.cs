@@ -1731,8 +1731,9 @@ internal sealed partial class Binder
                 argumentsOk &= CheckHasText(boundArguments[i]);
                 continue;
             }
-            else if (ReportNullForOtherOverload(boundArguments[i], argument, i, function, candidates))
+            else if (resolution.NullForAnother == i)
             {
+                ReportNullForDotNet(argument.Expression);
                 argumentsOk = false;
                 continue;
             }

@@ -441,6 +441,25 @@ internal sealed partial class Binder
             ? hiders.FirstOrDefault(hider => FitsOf(hider, names, candidates).Exists(hiding => AcceptsAllByMarker(fit with { Mapping = hiding.Mapping })))
             : null;
 
+        // Gets the 'null' that keeps a .NET method from being applicable that the call could mean instead of the chosen one.
+        int? FindNullForAnother(FunctionSymbol? chosen, Fit applicable)
+        {
+            var level = fittingByLevel.FindIndex(fits => fits.Exists(fit => fit.Function == applicable.Function));
+            foreach (var other in fittingByLevel.Take(level + 1).SelectMany(static fits => fits).Where(fit => fit.Function != chosen && fit.Function is MetadataFunction))
+            {
+                var refused = indices.Where(argument => !Accepts(other, argument)).ToList();
+                if (refused.Count > 0
+                    && refused.TrueForAll(argument => FitsByMarker(other, argument)
+                        && boundArguments[argument].Type == TypeSymbol.Null
+                        && MayTakeAsNullable(other.ParameterTypeFor(argument), TypeSymbol.Null)))
+                {
+                    return refused[0];
+                }
+            }
+
+            return null;
+        }
+
         // The applicable candidates of the innermost level that has any.
         List<Fit>? InnermostApplicable(Predicate<Fit> accepts)
         {
@@ -469,6 +488,7 @@ internal sealed partial class Binder
             {
                 DependsOnUnknownTypes = fittingByLevel.Sum(static fits => fits.Count) > 1
                     && DependsOnUnknownTypes(applicable, chosen, valueTypes),
+                NullForAnother = FindNullForAnother(chosen.Function, applicable[0]),
             };
         }
 
@@ -853,6 +873,7 @@ internal sealed partial class Binder
                 continue;
 
             var (firstType, secondType) = (WithoutNullability(first.ParameterTypeFor(i)), WithoutNullability(second.ParameterTypeFor(i)));
+            (firstType, secondType) = (WithNull(first, firstType, secondType), WithNull(second, secondType, firstType));
             if (FitsBetter(type, secondType, firstType))
                 return false;
 
@@ -863,6 +884,13 @@ internal sealed partial class Binder
 
         // What .NET says about the elements of an array does not choose the overload (rule 10.1.4).
         static TypeSymbol WithoutNullability(TypeSymbol type) => type is ArrayTypeSymbol array ? array.WithoutNullability : type;
+
+        // A reference type of .NET does not say yet whether it takes null, which makes no difference to C# here: 'int?' is
+        // more specific than 'object' and 'object?'.
+        static TypeSymbol WithNull(Fit fit, TypeSymbol type, TypeSymbol other)
+            => fit.Function is MetadataFunction && type is { IsValueType: false } and not NullableTypeSymbol && other is NullableTypeSymbol { IsValueType: true }
+                ? new NullableTypeSymbol(type)
+                : type;
     }
 
     /// <summary>
@@ -885,7 +913,7 @@ internal sealed partial class Binder
     /// matches it exactly, or else <paramref name="first"/> converts implicitly to
     /// <paramref name="second"/> and not the reverse, or else neither does, the argument and
     /// <paramref name="first"/> are integers and <paramref name="second"/> is a floating-point
-    /// type, each with or without a <c>?</c>.
+    /// type. Each may have a <c>?</c>, but <paramref name="first"/> only if <paramref name="second"/> has one too, as in C#.
     /// </summary>
     /// <param name="argument">
     /// The type of the argument, or <see langword="null"/> for one without a type of its
@@ -903,7 +931,8 @@ internal sealed partial class Binder
         return (IsImplicitConversion(first, second), IsImplicitConversion(second, first)) switch
         {
             (true, false) => true,
-            (false, false) => argument?.NonNullable is { IsInteger: true }
+            (false, false) => (first is not NullableTypeSymbol || second is NullableTypeSymbol)
+                && argument?.NonNullable is { IsInteger: true }
                 && first.NonNullable.IsInteger
                 && second.NonNullable.NumericKind == NumericKind.FloatingPoint,
             _ => false,
@@ -1129,6 +1158,10 @@ internal sealed partial class Binder
     /// It is another one where several interfaces declare the method (rule 4.17.6).
     /// </param>
     /// <param name="Defaults"><inheritdoc cref="Fit" path="/param[@name='Defaults']"/></param>
+    /// <param name="NullForAnother">
+    /// The index of an argument <c>null</c> that another .NET method may take too, or <see langword="null"/> if there is none.
+    /// What the annotations of .NET say about null is not read yet, so the call may mean that method.
+    /// </param>
     private readonly record struct OverloadResolution(
         FunctionSymbol? Function,
         ImmutableArray<FunctionSymbol> Best,
@@ -1138,7 +1171,8 @@ internal sealed partial class Binder
         bool IsApplicable = true,
         bool DependsOnUnknownTypes = false,
         FunctionSymbol? NamedBy = null,
-        FunctionSymbol? Defaults = null)
+        FunctionSymbol? Defaults = null,
+        int? NullForAnother = null)
     {
         /// <summary>Gets the choice of <paramref name="fit"/>.</summary>
         public static OverloadResolution Of(Fit fit) => new(fit.Function, [fit.Function], NamedBy: fit.NamedBy, Defaults: fit.Defaults);

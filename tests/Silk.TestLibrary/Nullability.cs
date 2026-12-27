@@ -67,6 +67,18 @@ public class Person
     /// <summary>Takes a text that may be null.</summary>
     public static string Rate(string? text) => $"{text}";
 
+    /// <summary>Takes any object.</summary>
+    public static string Grade(object value) => $"object {value}";
+
+    /// <summary>Takes a number that may be null, which is more specific.</summary>
+    public static string Grade(long? value) => $"long? {value}";
+
+    /// <summary>Has parameters that the next one has in the other order.</summary>
+    public static string Pair(int? count, string text) => $"{count} {text}";
+
+    /// <summary>Can take null, but no text for the number.</summary>
+    public static string Pair(string text, int? count) => $"{text} {count}";
+
     /// <summary>Takes a reference to a value that may be null.</summary>
     public static string Weigh(in long? weight) => $"{weight?.ToString() ?? "none"}";
 

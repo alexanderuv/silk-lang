@@ -173,25 +173,6 @@ internal sealed partial class Binder
     }
 
     /// <summary>
-    /// Does the same for <paramref name="value"/>, a <c>null</c> that <paramref name="argument"/> at <paramref name="index"/> passes to
-    /// <paramref name="chosen"/>, if another .NET method among <paramref name="candidates"/> may take it, so that the call may be ambiguous.
-    /// </summary>
-    private bool ReportNullForOtherOverload(BoundExpression value, Argument argument, int index, FunctionSymbol chosen, Candidates candidates)
-    {
-        if (value.Type != TypeSymbol.Null
-            || !candidates.Levels.Any(level => level.OfType<MetadataFunction>().Any(other => other != chosen && ParameterOf(other) is { } parameter && MayTakeAsNullable(parameter.Type, value.Type))))
-        {
-            return false;
-        }
-
-        ReportNullForDotNet(value.Syntax!);
-        return true;
-
-        ParameterSymbol? ParameterOf(MetadataFunction function)
-            => argument.Name is null ? function.Parameters.ElementAtOrDefault(index) : function.Parameters.FirstOrDefault(parameter => parameter.Name == argument.Name?.Value as string);
-    }
-
-    /// <summary>
     /// Gets whether a value of type <paramref name="type"/>, which may be null, would convert to <paramref name="target"/>, a type without
     /// <c>?</c>, if that had one.
     /// </summary>

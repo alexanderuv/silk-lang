@@ -312,7 +312,8 @@ public sealed class NullabilityTests
             Print(Box(found))
             Print("${Person.Weigh(n)} ${Person.Weigh(3)} ${Person.Weigh(null)}")
 
-            Print("${Person.Rate(n)}, ${Person.Rate("good")}")
+            Print("${Person.Rate(n)}, ${Person.Rate("good")}, ${Person.Pair(null, "b")}")
+            Print("${Person.Grade(1)}, ${Person.Grade(n)}, ${Person.Grade("a")}, ${Person.Grade(0.5)}")
             Print(Person.Measure())
             Print(Person.Measure(size: 7, count: n, price: null, line: 3))
             let dial: Dial = Knob()
@@ -331,8 +332,9 @@ public sealed class NullabilityTests
         Box(Value=1)
         Box(Value=null)
         7 3 none
-        7 points, good
-        none 5 Friday 1.5 29
+        7 points, good,  b
+        long? 1, long? 7, object a, object 0.5
+        none 5 Friday 1.5 30
         7 7 Friday  3
         Knob, Dial.Turn 2; Knob, Dial.Turn 0
         Box(Value=4)
