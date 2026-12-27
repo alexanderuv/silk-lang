@@ -359,6 +359,23 @@ public sealed class NullableOverloadTests
     }
 
     /// <summary>
+    /// An override has the nulls of the closest method, also if that overrides a C# one that overrides another with the same nulls.
+    /// </summary>
+    [Theory]
+    [InlineData("SevereTagger", "String", "String?")]
+    [InlineData("LenientTagger", "String?", "String")]
+    public void Override_KeepsTheNullsOfTheClosestMethod(string baseClass, string closest, string own)
+    {
+        const string Main = "\nfunc Main() { }";
+        var declared = $"public open class Own : {baseClass}() {{ override func Tag(text: {closest}): String = \"\" }}";
+        var program = $"class A : Own() {{ override func Tag(text: {own}): String = \"\" }}";
+        var expected = $"SILK2125 1:33: 'Tag({own})' overrides nothing; 'Own' declares 'Tag({closest})'";
+        AssertDiagnostics(WithLibrary, $"{program}\n{declared}{Main}", expected);
+        using var library = new SilkLibrary("Lib", declared + Main, WithLibrary);
+        AssertDiagnostics(library.Options, program + Main, expected);
+    }
+
+    /// <summary>
     /// The error is the same beside a method of a library, where a note shows the signature of that.
     /// </summary>
     [Fact]
