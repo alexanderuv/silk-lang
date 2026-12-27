@@ -58,7 +58,7 @@ internal sealed class FlowAnalysis : LoweredTreeVisitor
     // Whether the point the lowerer marked unreachable can be reached.
     private bool _reachesUnreachable;
 
-    // The locals declared in the code walked so far, and the properties below: all that is tracked.
+    // The locals declared without a value in the code walked so far, and the properties below: all that is tracked.
     private readonly HashSet<ValueSymbol> _tracked;
 
     // The locals that start with a value, and so are assigned wherever they can be used. They are not in the state, which each
@@ -851,8 +851,8 @@ internal sealed class FlowAnalysis : LoweredTreeVisitor
     /// </summary>
     private void Read(ValueSymbol value, TextSpan span)
     {
-        // A variable declared outside the code walked, such as an abandoned top-level declaration,
-        // is not tracked, and neither is a property of an object that exists.
+        // A variable that starts with a value, or is declared outside the code walked, such as an abandoned
+        // top-level declaration, is not tracked, and neither is a property of an object that exists.
         if (!_state.IsReachable || !_tracked.Contains(value) || _state.Assigned.Contains(value))
             return;
 

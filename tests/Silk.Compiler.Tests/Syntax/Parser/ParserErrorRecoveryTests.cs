@@ -202,7 +202,7 @@ public sealed class ParserErrorRecoveryTests
         Assert.Equal(new TextSpan(0, source.Length - 1), Assert.IsType<ErrorNode>(Assert.Single(unit.Declarations)).Span);
     }
 
-    // Only '.', '?.', '??' and a lone '?' continue an expression that is complete (rule 6.27).
+    // It is not among the lines that continue an expression (rule 6.27).
     [Fact]
     public void LineStartingWithASafeSubscript_ContinuesNothing()
         => ParseWithOneError("func F() {\n    a\n    ?[0]\n}\n", "SILK1002", "Unexpected '?['", "?[");

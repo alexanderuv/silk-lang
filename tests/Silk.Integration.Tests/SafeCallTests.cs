@@ -138,7 +138,7 @@ public sealed class SafeCallTests
             Print(none?[Next(4)])
             Print(none?[Next(5), "x"])
 
-            // The value in the '?' is copied, so an indexer that changes its struct changes the copy.
+            // Of a struct, and one that returns a struct.
             let cells: Cells? = Cells()
             Print(cells?[1] == cells?[1])
             let spots: SpotIndexer? = SpotIndexer()
