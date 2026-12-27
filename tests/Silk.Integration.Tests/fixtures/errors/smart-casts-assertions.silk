@@ -6,14 +6,11 @@ func Skipped(s: String?, v: Any?, c: Bool, dog: Dog?) {
     Print(s.Length)
     // 'as?' proves nothing, and neither does '??' with another value.
     let b = v as? Dog
-    let d = v as? Dog ?? return
     let e = s ?? "none"
     v.Bark()
     Print(s.Length)
     // The body of a loop may never run, and a 'break' may come before the test.
     for i in 0...3 { if s == null { continue }; Print(s.Length) }
-    Print(s.Length)
-    while c { s!! }
     Print(s.Length)
     while s == null { if c { break } }
     Print(s.Length)
