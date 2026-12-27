@@ -203,6 +203,15 @@ public class RelayingFiler : CarefulFiler, IFiler
     string IFiler.File(string? name, int number) => File(name!, number);
 }
 
+/// <summary>Implements the interface explicitly with a method that no class can override.</summary>
+public class RelayingTagger : ITagger
+{
+    /// <summary>Tags a text.</summary>
+    public string Tag(string text) => $"{text.Length}";
+
+    string ITagger.Tag(string? text) => Tag(text!);
+}
+
 /// <summary>Hides a member that implements the interface.</summary>
 public class RenewedFiler : Filer
 {
