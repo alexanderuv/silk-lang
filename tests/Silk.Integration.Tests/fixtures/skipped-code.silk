@@ -1,0 +1,79 @@
+// Code that may be skipped runs only when it is needed: the right side of '??', '&&' and '||', and what a safe call or a safe
+// assignment evaluates after its receiver. What stands before it always runs, and what that assigns counts (rule 6.7.1).
+var total: Int = 0
+
+func Add(n: Int): Int { total += n; return n }
+func Show(text: String?) { Print("$text $total"); total = 0 }
+
+class Box(var Count: Int, var Next: Box? = null) {
+    init(text: String?) : self(text?.PadLeft(Add(3))?.Length ?? Add(5), text == null ? null : Box(Add(7))) {
+        Count += Next?.Count ?? Add(11)
+    }
+
+    func After(a: Int, b: Int = Add(100)): Box? = Next
+
+    var Last: Int? get() = Next?.After(Add(1))?.After(Add(2))?.Count
+}
+
+// What stands before a '?.', '?[', '??', '&&' or '||' assigns, and so does skipped code for what is skipped with it.
+class Always(c: Box?) {
+    let A: Int
+    let B: Int
+    let C: Int
+
+    init {
+        (if c == null { A = 1; c } else { A = 2; c })?.After(1);
+        (if c == null { B = 1; c } else { B = 2; c }) ?? c;
+        (if c == null { C = 1; c } else { C = 2; c })?.Count = 5
+    }
+}
+
+func Sum(b: Box?): Int {
+    let n: Int
+    let m: Int
+    let k: Int
+    let q: Int
+    let five: Int
+    (Int.TryParse("1", &n) ? b : null)?.After(n)?.After(n)
+    let x = (Int.TryParse("20", &m) ? b : null) ?? b
+    let y = Int.TryParse("300", &k) && k > 1
+    (Int.TryParse("4000", &q) ? b : null)?.Count = q
+    b?.After(Int.TryParse("5", &five) ? five : 0, five)
+    b?.Count += if true { let r: Int; r = 6; r } else { 7 }
+    return n + m + k + q
+}
+
+func Main() {
+    let empty = Box(null as String?)
+    Show("${empty.Count}")
+    let full = Box("abcd")
+    Show("${full.Count}")
+    Show("${empty.Last}")
+    Show("${full.Last}")
+
+    for i in 0...3 {
+        let box: Box? = i % 2 == 0 ? empty : null
+        Print(1 + (box?.After(b: Add(i), a: Add(1))?.Count ?? Add(10 * i)))
+    }
+    Show("loop")
+
+    var cursor: Box? = full
+    while cursor != null && Add(1) == 1 { cursor = cursor?.Next }
+    Show("while")
+    cursor?.Next = Box(Add(4))
+    cursor?.Count += Add(3)
+    Show("assignments")
+
+    let text: String? = "ab"
+    let missing: String? = null
+    Show("${text?[Add(1)]} ${missing?[Add(2)]}")
+    Show("${missing ?? "x"} ${Add(1) + (missing?.Length ?? Add(2))} ${text ?? Add(4).ToString()}")
+    let isShort = missing == null || missing.PadLeft(Add(9)).Length < 2
+    Show("$isShort")
+
+    let box: Box? = Box(1)
+    Print("${Sum(null)} ${Sum(box)} ${box?.Count}")
+    let without = Always(null)
+    let with = Always(box)
+    Print("${without.A}${without.B}${without.C} ${with.A}${with.B}${with.C} ${box?.Count}")
+}

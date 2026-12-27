@@ -53,7 +53,7 @@ internal abstract class BoundCallable
 
     /// <summary>
     /// Gets, for each parameter, the compile-time constant of its default as the source
-    /// wrote it (a literal, possibly converted to the parameter type), or
+    /// wrote it (a literal or <c>null</c>, possibly converted to the parameter type), or
     /// <see langword="null"/> when it has no default or the default is not a constant.
     /// Only these defaults are visible to C#.
     /// </summary>

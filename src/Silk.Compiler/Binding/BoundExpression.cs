@@ -14,8 +14,8 @@ internal abstract class BoundExpression : BoundNode
 
     /// <summary>
     /// Gets the value of this expression when it is known at compile time, of the type
-    /// <see cref="Type"/>; otherwise <see langword="null"/>. Only literals, and literals
-    /// converted implicitly to a numeric type, have one.
+    /// <see cref="Type"/>, or of that type without its <c>?</c>; otherwise <see langword="null"/>. Only literals,
+    /// <c>null</c> among them, and literals converted implicitly to a numeric type or a nullable one, have one.
     /// </summary>
     public virtual ConstantValue? ConstantValue => null;
 

@@ -510,18 +510,10 @@ internal sealed partial class MethodBodyEmitter : LoweredTreeVisitor
     /// </summary>
     protected internal override void VisitFieldExpression(BoundFieldExpression node)
     {
-        if (node.Field is MetadataField { IsConstant: true } field)
+        if (node.Field is MetadataField { Constant: { } constant })
         {
-            if (field.Constant is { } constant)
-            {
-                EmitConstant(constant);
-                EmitConversionToNativeInteger(node.Type);
-            }
-            else
-            {
-                _il.OpCode(ILOpCode.Ldnull);
-            }
-
+            EmitConstant(constant);
+            EmitConversionToNativeInteger(node.Type);
             return;
         }
 
@@ -1119,6 +1111,9 @@ internal sealed partial class MethodBodyEmitter : LoweredTreeVisitor
                 break;
             case SpecialType.String:
                 _il.LoadString(_context.Metadata.GetOrAddUserString(value.StringValue));
+                break;
+            case SpecialType.Nothing:
+                _il.OpCode(ILOpCode.Ldnull);
                 break;
             default:
                 throw new UnreachableException($"Cannot emit a constant of type '{value.Type}'.");

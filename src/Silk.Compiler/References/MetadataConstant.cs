@@ -11,9 +11,8 @@ internal static class MetadataConstant
     /// <summary>
     /// Reads the constant <paramref name="handle"/>, whatever its type is.
     /// </summary>
-    /// <returns>The value, or <see langword="null"/> if it is <c>null</c>.</returns>
     /// <exception cref="BadImageFormatException">Metadata has no constants of the constant's type.</exception>
-    public static ConstantValue? Read(MetadataReader reader, ConstantHandle handle)
+    public static ConstantValue Read(MetadataReader reader, ConstantHandle handle)
     {
         var constant = reader.GetConstant(handle);
 
@@ -21,6 +20,6 @@ internal static class MetadataConstant
         if (constant.TypeCode == ConstantTypeCode.Invalid || !Enum.IsDefined(constant.TypeCode))
             throw new BadImageFormatException("A constant is of a primitive type, a string or null.");
 
-        return reader.GetBlobReader(constant.Value).ReadConstant(constant.TypeCode) is { } value ? ConstantValue.CreateFromBoxed(value) : null;
+        return ConstantValue.CreateFromBoxed(reader.GetBlobReader(constant.Value).ReadConstant(constant.TypeCode));
     }
 }
