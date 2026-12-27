@@ -436,8 +436,6 @@ internal sealed partial class Binder
 
         var value = BindToInfer(property, () => BindInitializer(property));
         _boundInitializers.Add(property, value);
-        if (IsPlatformValue(value))
-            property.InferPlatformType();
         if (_inInferenceCycles.Contains(property))
             return TypeSymbol.Error;
         if (value.Type is ArrayTypeSymbol && property is { DeclaringType: StructSymbol, HasBackingField: true, MayLackBackingField: false })

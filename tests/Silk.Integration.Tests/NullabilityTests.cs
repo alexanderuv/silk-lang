@@ -82,7 +82,15 @@ public sealed class NullabilityTests
     // Only this member of its class says something.
     [InlineData("Legacy.Marked()", "String?")]
     [InlineData("Legacy.Inner.Maybe()", "String?")]
-    [InlineData("Legacy.Nothing()", "String")]
+    // The others may be null, except a constant that is not (rule 7.16).
+    [InlineData("Legacy.Something()", "String?")]
+    [InlineData("Legacy().Field", "String?")]
+    [InlineData("Legacy().Next", "Legacy?")]
+    [InlineData("Legacy()[0]", "String?")]
+    [InlineData("Legacy.Items()", "Array<String?>?")]
+    [InlineData("Legacy.Items()!![0]", "String?")]
+    [InlineData("Legacy.Greeting", "String")]
+    [InlineData("Legacy.Blank", "String?")]
     // An indexer, and an element.
     [InlineData("person[0]", "String?")]
     [InlineData("person[true]", "String?")]
@@ -95,8 +103,7 @@ public sealed class NullabilityTests
     [InlineData("person.Rows()[0][0]", "String?")]
     [InlineData("person.Pages()[0]", "Array<String>?")]
     [InlineData("Parts()[0]", "String?")]
-    [InlineData("(true ? Legacy.Items() : person.Parts())[0]", "String?")]
-    [InlineData("(true ? person.Parts() : Legacy.Items())[0]", "String?")]
+    [InlineData("(true ? Legacy.Items()!! : person.Parts())[0]", "String?")]
     public void Member_HasTheTypeThatItsAnnotationsSay(string value, string type)
         => AssertDiagnostics(
             WithLibrary,
@@ -225,7 +232,7 @@ public sealed class NullabilityTests
 
     [Fact]
     public void ArraysWithoutACommonType_AreNamedInTheError() => AssertErrors(
-        "let x = when { true -> Person().Parts(); false -> (true ? Legacy.Items() : \"a b\".Split(' ')); else -> \"a\" }",
+        "let x = when { true -> Person().Parts(); false -> \"a b\".Split(' '); else -> \"a\" }",
         "SILK2034 2:9: The branches of 'when' have incompatible types 'Array<String?>' and 'Array<String>'");
 
     [Fact]
@@ -254,29 +261,22 @@ public sealed class NullabilityTests
         "SILK2009 5:38: Cannot convert type 'Int' to 'Array<String?>'",
         "SILK2009 6:43: Cannot convert type 'Array<Array<String>?>' to 'Array<Array<String?>>'");
 
-    // Rule 7.16.1.
+    /// <summary>
+    /// The elements of an array without annotations may be null. As an argument, it takes an array without nulls, too (rule 10.1.4).
+    /// </summary>
     [Fact]
-    public Task ArrayThatSaysNothingAboutNull_ConvertsBothWays() => AssertBodyRunsAsync("""
+    public Task ArrayThatSaysNothingAboutNull_MayHoldNulls() => AssertBodyRunsAsync("""
         let person = Person()
-        let words = "a b c".Split(' ')
         let legacy = Legacy()
         legacy.Names = person.Parts()
         legacy.Titles = person.Parts()
         legacy["key"] = person.Parts()
-        Legacy.Rows()[0] = person.Parts()
-        Print("${legacy.Names.Length} ${legacy.Titles.Length} ${Legacy.Count(person.Parts())}")
-        legacy.Names = words
-        legacy.Titles = words
-        legacy["key"] = words
-        Legacy.Rows()[0] = words
-        Print("${legacy.Names.Length} ${legacy.Titles.Length} ${Legacy.Count(words)}")
-        person.Names = legacy.Names
-        person.Nicknames = legacy.Names
-        Print(Person.CountAll(legacy["key"]))
-        Print(Legacy.Items()[0])
-        Print(Legacy.IsNull(Legacy.Items()[1]))
-        Print(Legacy.IsNull(Legacy()[0]))
-        """, "2 2 2\n3 3 3\n3\na\ntrue\ntrue\n");
+        Legacy.Rows()!![0] = person.Parts()
+        person.Nicknames = legacy.Names!!
+        Print("${legacy.Names?.Length} ${legacy.Titles!!.Length} ${Legacy.Count(person.Parts())} ${Legacy.Count("a b c".Split(' '))}")
+        legacy["key"] = null
+        Print("${legacy.Names?.Length} ${Legacy.Items()?[0]} ${Legacy.Items()?[1]}")
+        """, "2 2 2 3\nnull a null\n");
 
     [Fact]
     public void NullableValue_IsNotReturnedOrADefaultWhereNullIsNotAllowed() => AssertDiagnostics(WithLibrary, """
@@ -470,15 +470,13 @@ public sealed class NullabilityTests
     [InlineData("person[person.Alias]", "SILK2055 2:7: No overload of 'Person.subscript' accepts these arguments")]
     [InlineData("\"a\".Contains(person.Alias)", "SILK2055 2:5: No overload of 'String.Contains' accepts these arguments")]
     [InlineData("\"a\".Contains(person.Alias ?? (true ? \"b\" : null))", "SILK2055 2:5: No overload of 'String.Contains' accepts these arguments")]
-    [InlineData("let n: Int? = 1; Legacy.Kind(true ? n : \"a\")", "SILK2015 2:30: Giving a .NET member a value that may be null is not yet supported by the compiler")]
     // As in C#, 'null' fits both, and neither is more specific.
     [InlineData("Person.Rate(null)", "SILK2056 2:8: The call to 'Person.Rate' is ambiguous between 2 overloads")]
     [InlineData("Console.WriteLine(null)", "SILK2056 2:9: The call to 'Console.WriteLine' is ambiguous between 2 overloads")]
     [InlineData("let n: Int? = 1; Person.Blend(n, 1)", "SILK2056 2:25: The call to 'Person.Blend' is ambiguous between 2 overloads")]
     [InlineData("Person.Mix(1, 1)", "SILK2056 2:8: The call to 'Person.Mix' is ambiguous between 2 overloads")]
-    // The parameters say nothing about null.
-    [InlineData("Legacy.IsNull(null)", "SILK2015 2:15: Giving a .NET member a value that may be null is not yet supported by the compiler")]
-    [InlineData("Legacy()[\"a\"] = null", "SILK2015 2:17: Giving a .NET member a value that may be null is not yet supported by the compiler")]
+    // The parameters of both say nothing about null.
+    [InlineData("Legacy.Pair(null)", "SILK2056 2:8: The call to 'Legacy.Pair' is ambiguous between 2 overloads")]
     public void Argument_ThatDoesNotFitWhatTheParameterSaysAboutNull_IsAnError(string statement, string expected)
         => AssertDiagnostics(WithLibrary, $"func F(person: Person) {{\n{statement}\n}}\nfunc Main() {{ }}", expected);
 
@@ -526,6 +524,7 @@ public sealed class NullabilityTests
         class Inheriting : Intricate(), Nicked, Demanding.INullable
         class Repeating : Annotating() { override func Repeat(text: String?): String = "$text " + super.Repeat(text) }
         class Echoing : Unsaying() { override func Repeat(text: String?): String = "echo $text" }
+        class Labeler : HalfLabeling() { override func Label(text: String?, suffix: String?): String = "<" + super.Label(text, suffix) + ">" }
         struct Money(let Amount: Int) : IFormattable {
             override func ToString(format: String?, provider: IFormatProvider?): String = "$Amount coins ($format)"
         }
@@ -545,7 +544,8 @@ public sealed class NullabilityTests
             Print("${items[0]} ${items[1]} ${items[2]}")
             Print((Quoter() as Demanding.INullable).Quote(null))
             Print((Repeating() as Annotating).Repeat(null))
-            Print((Echoing() as Annotating).Repeat(null))
+            Print("${(Echoing() as Annotating).Repeat(null)} ${Echoing().Repeat(null)}")
+            Print("${(Labeler() as Labeling).Label(null, "a")} ${Labeler().Label(null, null)}")
             Print("${(Inheriting() as Nicked).Nick} ${(Inheriting() as Nicked).Quote(null)} ${(Inheriting() as Demanding.INullable).Quote("a")}")
             Print("${Money(3)} ${String.Format("{0:x}", Money(4))}")
         }
@@ -556,7 +556,8 @@ public sealed class NullabilityTests
         z null a
         default null
         null nothing
-        echo null
+        echo null echo null
+        <a> <none>
         null <> <a>
         3 coins (null) 4 coins (x)
 
@@ -572,6 +573,12 @@ public sealed class NullabilityTests
         "SILK2129 2:30: 'Quote' would hide the inherited method 'Intricate.Quote'")]
     [InlineData("class C : Annotating() { override func Repeat(text: String): String = text }",
         "SILK2125 2:40: 'Repeat(String)' overrides nothing; 'Annotating' declares 'Repeat(String?)'")]
+    [InlineData("class C : Unsaying() { override func Repeat(text: String): String = text }",
+        "SILK2125 2:38: 'Repeat(String)' overrides nothing; 'Unsaying' declares 'Repeat(String?)'")]
+    [InlineData("class C : HalfLabeling() { override func Label(text: String?, suffix: String): String = suffix }",
+        "SILK2125 2:42: 'Label(String?, String)' overrides nothing; 'HalfLabeling' declares 'Label(String?, String?)'")]
+    [InlineData("interface I { func Repeat(text: String): String? }; class C : Unsaying(), I",
+        "SILK2198 2:59: 'C' does not implement 'I.Repeat(String): String?'")]
     [InlineData("class C : Rejecting() { override func Repeat(text: String?): String = \"$text\" }",
         "SILK2125 2:39: 'Repeat(String?)' overrides nothing; 'Rejecting' declares 'Repeat(String)'")]
     [InlineData("class C : Demanding.INullable { override func Quote(text: String): String = text }",
@@ -647,6 +654,13 @@ public sealed class NullabilityTests
         "SILK2225 2:27: 'C' cannot inherit both 'FullManifest.Labels' and 'IGappedManifest.Labels' because no return type fits both")]
     [InlineData("class C : FilledItemList(), IGappedManifest", "SILK2198 2:7: 'C' does not implement 'IGappedManifest.Items(): Array<String?>'")]
     [InlineData("abstract class B : GappedManifest(), IItemList; class C : B()", "SILK2198 2:55: 'C' does not implement 'IItemList.Items(): Array<String>'")]
+    // Without annotations, the array and its elements may be null.
+    [InlineData("class C : UnmarkedManifest(), IManifest",
+        "SILK2198 2:7: 'C' does not implement 'IManifest.Items(): Array<String>', 'IManifest.Rows(): Array<Array<String>>' and 'IManifest.Tags: Array<String>'",
+        "SILK2225 2:31: 'C' cannot inherit both 'UnmarkedManifest.Labels' and 'IManifest.Labels' because no return type fits both")]
+    [InlineData("class C : FullManifest(), IUnmarkedManifest",
+        "SILK2198 2:7: 'C' does not implement 'IUnmarkedManifest.Items(): Array<String?>?', 'IUnmarkedManifest.Rows(): Array<Array<String?>?>?' and 'IUnmarkedManifest.Tags: Array<String?>?'",
+        "SILK2225 2:27: 'C' cannot inherit both 'FullManifest.Labels' and 'IUnmarkedManifest.Labels' because no return type fits both")]
     // The C# class has the interface, but not the one that promises the same.
     [InlineData("interface I : IItemList { override func Items() = \"a\".Split(' ') }; class C : ItemList(), I",
         "SILK2198 2:75: 'C' does not implement 'I.Items(): Array<String>'")]
@@ -673,17 +687,13 @@ public sealed class NullabilityTests
     }
 
     /// <summary>
-    /// The same arrays implement each other, and so do those that say nothing about null. A C# class also implements the
-    /// interfaces that it lists itself.
+    /// The same arrays implement each other. A C# class also implements the interfaces that it lists itself.
     /// </summary>
     [Fact]
     public Task ArrayOfAMember_WithTheNullsOfTheInterface_ImplementsIt() => AssertRunsAsync("""
         class Full : FullManifest(), IManifest
         class Gapped : GappedManifest(), IGappedManifest
-        class Unmarked : UnmarkedManifest(), IManifest
-        class UnmarkedGapped : UnmarkedManifest(), IGappedManifest
-        class FullUnmarked : FullManifest(), IUnmarkedManifest
-        class GappedUnmarked : GappedManifest(), IUnmarkedManifest
+        class Unmarked : UnmarkedManifest(), IUnmarkedManifest
         class Listed : ItemList(), IItemList
         class Filled : FilledItemList(), IItemList
         class Numbers : NumberItems(), INumberList
@@ -694,14 +704,11 @@ public sealed class NullabilityTests
             Print("${m.Items()[0]} ${m.Rows()[0][0]} ${m.Tags[0]} ${m.Labels[1]}")
         }
         func ShowGapped(m: IGappedManifest) = Print("${m.Items()[0]} ${m.Rows()[0][0]} ${m.Tags[0]} ${m.Labels[0]}")
-        func ShowUnmarked(m: IUnmarkedManifest) = Print("${m.Items().Length} ${m.Tags.Length}")
+        func ShowUnmarked(m: IUnmarkedManifest) = Print("${m.Items()?[0]} ${m.Tags?.Length}")
         func Main() {
             Show(Full())
-            Show(Unmarked())
             ShowGapped(Gapped())
-            ShowGapped(UnmarkedGapped())
-            ShowUnmarked(FullUnmarked())
-            ShowUnmarked(GappedUnmarked())
+            ShowUnmarked(Unmarked())
             Print("${(Listed() as IItemList).Items().Length} ${(Filled() as IItemList).Items()[0]}")
             let labelled = Labelled()
             (labelled as ILabelled).Labels = "c d".Split(' ')
@@ -710,11 +717,8 @@ public sealed class NullabilityTests
         }
         """, """
         full full row full tag b
-        unmarked unmarked row unmarked tag b
         null null null null
-        unmarked unmarked row unmarked tag unmarked label
-        1 1
-        1 1
+        unmarked 1
         1 filled
         d
         0 own
@@ -771,36 +775,36 @@ public sealed class NullabilityTests
             "SILK2126 2:45: 'Items' returns 'Array<String?>', but 'IManifest.Items' returns 'Array<String>'; an override returns the same type or a reference type that is a subtype of it");
     }
 
+    /// <summary>
+    /// What .NET says nothing about may be null, and everything that works on such a value works without a warning (rule 7.16).
+    /// </summary>
     [Fact]
-    public async Task ValueOfAMemberWithoutAnnotations_IsUsedAsNotNull_WithoutAWarning()
+    public async Task MemberWithoutAnnotations_GivesAndTakesNull()
     {
         const string Source = """
+            class Echo : Legacy() { override func Repeat(text: String?): String = text ?? "nothing" }
+            func Find() = Legacy.Nothing()
             func Main() {
-                let text: String = Legacy.Something()
-                Print(text.Length)
-                let missing = Legacy.Nothing()
-                Print(Legacy.IsNull(missing))
-                Print(Legacy.IsNull(Legacy().Field))
-                Print(Legacy.IsNull(Legacy.Inner.Nothing()))
+                Print("${Legacy.Nothing()?.Length} ${Legacy.Nothing()?[0]} ${Legacy.Nothing() ?? "a"} ${Legacy.Nothing() == null}")
+                Print((1 > 2 ? "a" : Legacy.Nothing()) ?? "b")
+                let text = Legacy.Something()
+                if text != null { Print(text.Length) }
+                Print(Legacy.Something()!!.Length)
+                let legacy = Legacy()
+                legacy.Field = null
+                legacy.Next = null
+                Print("${Legacy.IsNull(null)} ${Legacy.IsNull(legacy.Field)} ${Legacy.IsNull(Find())} ${Legacy.IsNull("a")}")
+                let number: Int? = 1
+                Print("${Legacy.Kind(true ? number : "a")} ${legacy.Repeat(null)} ${Echo().Repeat(null)}")
+                var forgotten: String? = "text"
+                ByReference.Forget(&forgotten)
+                Print(forgotten)
+                if Legacy.TryFind("a", &forgotten) { Print(forgotten) }
             }
             """;
-        Assert.Empty(new Compilation(SourceText.From(Source), "program", WithLibrary)
-            .Compile(new InMemoryAssemblyOutput()));
-        await AssertRunsAsync(Source, "9\ntrue\ntrue\ntrue\n", WithLibrary);
+        Assert.Empty(new Compilation(SourceText.From(Source), "program", WithLibrary).Compile(new InMemoryAssemblyOutput()));
+        await AssertRunsAsync(Source, "null null a true\nb\n9\n9\ntrue true true false\nobject 1 null nothing\nnull\na\n", WithLibrary);
     }
-
-    /// <summary>
-    /// Such a value may be null, so there is no warning that it never is (rule 7.11.1).
-    /// </summary>
-    [Theory]
-    [InlineData("Legacy.Nothing()?.Length", 17, "'?.' on")]
-    [InlineData("Legacy.Nothing()?[0]", 17, "'?[' on")]
-    [InlineData("Legacy.Nothing()!!", 17, "'!!' on")]
-    [InlineData("Legacy.Nothing() ?? \"a\"", 18, "'??' on")]
-    [InlineData("(1 > 2 ? \"a\" : Legacy.Nothing()) ?? \"a\"", 34, "'??' on")]
-    [InlineData("Legacy.Nothing() == null", 18, "Comparing 'null' with")]
-    public void OperatorForNullOnAMemberWithoutAnnotations_IsNotYetSupported(string statement, int column, string what)
-        => AssertDiagnostics(WithLibrary, $"func Main() {{\n{statement} }}", $"SILK2015 2:{column}: {what} a value from .NET without nullability annotations is not yet supported by the compiler");
 
     [Fact]
     public async Task NullFromAMemberWithoutAnnotations_IsPrinted()

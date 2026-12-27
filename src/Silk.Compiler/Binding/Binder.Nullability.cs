@@ -103,9 +103,10 @@ internal sealed partial class Binder
     private BoundExpression BindNotNull(UnaryExpression syntax, BindingContext context)
     {
         var operand = BindExpression(syntax.Operand, context);
-        if (operand.Type == TypeSymbol.Error || !CheckHasOwnType(operand) || !CheckNullOperator(operand.Type, IsPlatformValue(operand), "!!", SpanOf(syntax.OperatorTokens)))
+        if (operand.Type == TypeSymbol.Error || !CheckHasOwnType(operand))
             return new BoundErrorExpression(syntax);
 
+        CheckNullOperator(operand.Type, "!!", SpanOf(syntax.OperatorTokens));
         RecordAssertion(syntax, syntax.Operand, operand, operand.Type.NonNullable, context);
         return operand is BoundCastExpression { Kind: CastKind.Known, Type: not NullableTypeSymbol, Operand: var read } ? new BoundCastExpression(syntax, read, operand.Type)
             : IsCertainlyNotNull(operand) ? operand
@@ -114,22 +115,12 @@ internal sealed partial class Binder
 
     /// <summary>
     /// Warns at <paramref name="span"/> that <paramref name="operator"/>, one of those for null, is not needed for a value of
-    /// <paramref name="type"/> if that is never null (rule 7.11.1), or reports that it is not supported yet for a platform value.
+    /// <paramref name="type"/> if that is never null (rule 7.11.1).
     /// </summary>
-    /// <returns>Whether the operator can be applied.</returns>
-    private bool CheckNullOperator(TypeSymbol type, bool isPlatformValue, string @operator, TextSpan span)
+    private void CheckNullOperator(TypeSymbol type, string @operator, TextSpan span)
     {
-        if (type is NullableTypeSymbol)
-            return true;
-
-        if (isPlatformValue && !type.IsValueType)
-        {
-            ReportUnsupported(span, $"'{@operator}' on a value from .NET without nullability annotations");
-            return false;
-        }
-
-        _diagnostics.Report(DiagnosticDescriptors.Binder.UnneededNullOperator, span, @operator, type.Name);
-        return true;
+        if (type is not NullableTypeSymbol)
+            _diagnostics.Report(DiagnosticDescriptors.Binder.UnneededNullOperator, span, @operator, type.Name);
     }
 
     /// <summary>
@@ -153,7 +144,7 @@ internal sealed partial class Binder
     /// </summary>
     private BoundExpression ComparedWithNull(BinaryOperatorKind kind, TextSpan comparison, BoundExpression value)
     {
-        if (!value.Type.HasValue || value.Type is NullableTypeSymbol || !value.Type.IsValueType && IsPlatformValue(value)
+        if (!value.Type.HasValue || value.Type is NullableTypeSymbol
             || OperatorTable.IsReferenceEquality(kind) && !OperatorTable.HasReferenceEquality(value.Type))
         {
             return value;
@@ -206,44 +197,6 @@ internal sealed partial class Binder
     }
 
     /// <summary>
-    /// Reports <paramref name="value"/> as not yet supported if it may be null and something of type
-    /// <paramref name="target"/> that a .NET member without annotations declares may take it: there are no platform types yet.
-    /// </summary>
-    private bool ReportNullForDotNet(BoundExpression value, TypeSymbol target)
-    {
-        if (!MayTakeAsNullable(target, value.Type))
-            return false;
-
-        ReportNullForDotNet(value.Syntax!);
-        return true;
-    }
-
-    /// <summary>
-    /// Does the same for the first of <paramref name="arguments"/> that a parameter without annotations of one of
-    /// <paramref name="candidates"/> may take.
-    /// </summary>
-    private bool ReportNullForDotNet(List<BoundExpression> arguments, Candidates candidates)
-    {
-        var parameters = candidates.Levels.SelectMany(static level => level).SelectMany(static function => function.Parameters).Where(static parameter => parameter.Nullability == ValueNullability.Unannotated);
-        if (arguments.Find(argument => parameters.Any(parameter => MayTakeAsNullable(parameter.Type, argument.Type))) is not { } value)
-            return false;
-
-        ReportNullForDotNet(value.Syntax!);
-        return true;
-    }
-
-    /// <summary>
-    /// Gets whether a value of type <paramref name="type"/>, which may be null, would convert to <paramref name="target"/>, a type without
-    /// <c>?</c>, if that had one.
-    /// </summary>
-    private bool MayTakeAsNullable(TypeSymbol target, TypeSymbol type)
-        => type is NullableTypeSymbol { UnderlyingType: var underlying }
-            && target is { IsValueType: false } and not NullableTypeSymbol
-            && IsImplicitConversion(underlying, target);
-
-    private void ReportNullForDotNet(SyntaxNode value) => ReportUnsupported(value.Span, "Giving a .NET member a value that may be null");
-
-    /// <summary>
     /// Checks that a binary operator may be applied to its operands as far as null is concerned, or reports that it is not
     /// supported yet for a value that may be null, or that nothing gives <c>null</c> a type. Most operators take no nullable
     /// operand (rule 5.5.3.2), which is left to the operator table.
@@ -254,30 +207,9 @@ internal sealed partial class Binder
             return true;
 
         if (IsEquality(kind))
-            return CheckComparedWithNull(kind, operatorSpan, left, right);
+            return left.Type != TypeSymbol.Null || right.Type != TypeSymbol.Null || CheckHasOwnType(left);
 
         return kind == BinaryOperatorKind.Add && left.Type == TypeSymbol.String ? CheckHasValue(right) : CheckHasOwnType(left) && CheckHasOwnType(right);
-    }
-
-    /// <summary>
-    /// Checks that an equality with the literal <c>null</c> has a value that may be null as its other operand, or reports that
-    /// it is not supported yet for a platform value, or that <c>null</c> has no type next to another <c>null</c>. A type
-    /// that <c>===</c> is not defined for is left to the operator table.
-    /// </summary>
-    private bool CheckComparedWithNull(BinaryOperatorKind kind, TextSpan operatorSpan, BoundExpression left, BoundExpression right)
-    {
-        if (left.Type != TypeSymbol.Null && right.Type != TypeSymbol.Null)
-            return true;
-
-        var other = left.Type == TypeSymbol.Null ? right.Type : left.Type;
-        if (other == TypeSymbol.Null)
-            return CheckHasOwnType(left);
-
-        if (other is NullableTypeSymbol || (OperatorTable.IsReferenceEquality(kind) && !OperatorTable.HasReferenceEquality(other)))
-            return true;
-
-        ReportUnsupported(operatorSpan, "Comparing 'null' with a value from .NET without nullability annotations");
-        return false;
     }
 
     /// <summary>
@@ -359,7 +291,7 @@ internal sealed partial class Binder
                     && HaveSameDotNetParameters(method, body, (type as ClassSymbol)?.DotNetBaseClass)
                     && !(IsTypeKnown(method) && IsTypeKnown(body) && TypeOf(method).DotNetType != TypeOf(body).DotNetType));
 
-            // One that takes null can run for a .NET method that says that it does not, or says nothing.
+            // One that takes null can run for a .NET method that says that it does not.
             if (closest is not null
                 && (body is MetadataMethod ? closest is not MetadataMethod && TakesMoreNulls(body, closest) : !HaveSameParameters(closest, body, (type as ClassSymbol)?.DotNetBaseClass)))
             {

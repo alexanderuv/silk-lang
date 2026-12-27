@@ -9,8 +9,7 @@ internal sealed class VariableSymbol(
     bool isMutable = false,
     bool hasInitializer = true,
     bool isLoopVariable = false,
-    bool isReference = false,
-    bool hasPlatformType = false) : ValueSymbol
+    bool isReference = false) : ValueSymbol
 {
     /// <inheritdoc/>
     public override string Name { get; } = name;
@@ -19,9 +18,6 @@ internal sealed class VariableSymbol(
     /// Gets the type of this variable.
     /// </summary>
     public TypeSymbol Type { get; } = type;
-
-    /// <inheritdoc/>
-    public override bool HasPlatformType { get; } = hasPlatformType;
 
     /// <summary>
     /// Gets whether this variable is mutable (var vs let).

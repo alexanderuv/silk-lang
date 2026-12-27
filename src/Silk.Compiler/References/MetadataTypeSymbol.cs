@@ -832,26 +832,21 @@ internal sealed class MetadataTypeSymbol : NamedTypeSymbol
         {
             var isDeclaredInSilk = body.DeclaringType.Assembly.IsSilk && !body.IsGeneratedBySilk;
             if (isDeclaredInSilk || FindOnlyCalled(body) is not var (called, isVirtual) || (called.DeclaringType.Arity > 0 && !classes.Contains(called.DeclaringType)))
-                return Differs(body, MayReturnNull(body)) ? body : null;
+                return Differs(body) ? body : null;
 
             var run = isVirtual ? FindClosest(called) : called;
             var differs = IsAdded(body, called)
                 ? PublicDiffers(run)
-                : Differs(body, MayReturnNull(body)) && Differs(run, MayReturnNull(run));
+                : Differs(body) && Differs(run);
             return differs ? run : null;
         }
 
-        bool Differs(MetadataMethod own, bool mayReturnNull) => isNeverNull && mayReturnNull || ValueTypeOf(own).DiffersInElements(method.AnnotatedValueType);
+        bool Differs(MetadataMethod own)
+            => isNeverNull && own.MayReturnNullFor(method, ValueTypeOf(own)) || ValueTypeOf(own).DiffersInElements(method.AnnotatedValueType);
 
         // No null that an explicit implementation takes comes back from a member of the class.
         bool PublicDiffers(MetadataMethod own)
-            => Differs(own, SaysNull(own)) || own.DiffersInVariables(method, AnnotatedTypeArgumentsOf(own.DeclaringType));
-
-        // A method that says nothing about null may return it if the interface says so. One of Silk never does.
-        bool MayReturnNull(MetadataMethod own)
-            => SaysNull(own) || method.MayReturnNull && !own.DeclaringType.Assembly.IsSilk && ValueTypeOf(own).Nullability == ValueNullability.Unannotated;
-
-        bool SaysNull(MetadataMethod own) => own.MayReturnNullFor(method, ValueTypeOf(own));
+            => Differs(own) || own.DiffersInVariables(method, AnnotatedTypeArgumentsOf(own.DeclaringType));
 
         AnnotatedType ValueTypeOf(MetadataMethod own) => own.AnnotatedValueType.WithNullsOf(AnnotatedTypeArgumentsOf(own.DeclaringType));
 

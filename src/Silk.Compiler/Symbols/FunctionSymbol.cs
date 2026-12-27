@@ -130,7 +130,6 @@ internal class FunctionSymbol(
 
     // The return type if it is inferred, instead of the one that the constructor was given.
     private InferredType? _inferredReturnType;
-    private bool _isPlatformTypeInferred;
 
     /// <summary>
     /// Gets the function whose return type this one has: the interface method that it implements explicitly, if it does not say
@@ -144,14 +143,6 @@ internal class FunctionSymbol(
     /// the body (see <see cref="InferredType"/>).
     /// </summary>
     public TypeSymbol ReturnType => ReturnTypeSource?.ReturnType ?? _inferredReturnType?.Type ?? returnType;
-
-    /// <inheritdoc/>
-    public override bool HasPlatformType => ReturnTypeSource?.HasPlatformType ?? _isPlatformTypeInferred;
-
-    /// <summary>
-    /// Records that the inferred return type is a platform type, once when it is inferred.
-    /// </summary>
-    public void InferPlatformType() => _isPlatformTypeInferred = true;
 
     /// <summary>
     /// Gets whether the return type is inferred from an expression body because the

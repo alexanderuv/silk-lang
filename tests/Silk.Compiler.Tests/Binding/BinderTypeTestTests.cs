@@ -40,7 +40,7 @@ public sealed class BinderTypeTestTests
     private static IEnumerable<string> DiagnoseWithLibrary(string statement)
     {
         var (program, text) = Bind($$"""
-            func Find() = Upcasts.MissingPawn(); func FindAgain() = Find(); func Declared(): Pawn = Upcasts.MissingPawn(); let Found = Find(); class Holder { let Held = Upcasts.MissingPawn() }
+            func Find() = Upcasts.MissingPawn(); func FindAgain() = Find(); func Declared(): Pawn = Upcasts.MissingPawn()!!; let Found = Find(); class Holder { let Held = Upcasts.MissingPawn() }
             func Main() { }; func F(flag: Bool, pawn: Pawn, piece: Piece, legacy: Legacy) {
             {{statement}}
             }
@@ -135,15 +135,15 @@ public sealed class BinderTypeTestTests
     [InlineData("legacy.Next is Legacy")]
     [InlineData("legacy[0] is String")]
     [InlineData("Legacy.Blank is String")]
-    [InlineData("Legacy.Items()[0] is String")]
-    [InlineData("Legacy.Rows()[1] is Any")]
+    [InlineData("Legacy.Items()!![0] is String")]
+    [InlineData("Legacy.Rows()!![1] is Any")]
     // A conditional is null if one of its branches is
     [InlineData("(flag ? pawn : Upcasts.MissingPawn()) is Pawn")]
     [InlineData("(flag ? Upcasts.MissingPawn() : piece) is Piece")]
     [InlineData("(if flag { pawn } else { Print(1); Upcasts.MissingPawn() }) is Pawn")]
     [InlineData("(when flag { true -> Upcasts.MissingPawn(); else -> pawn }) is Pawn")]
     [InlineData("(when flag { true -> pawn; else -> Upcasts.MissingPawn() }) is Pawn")]
-    // The inferred type is the platform type (rule 7.16)
+    // The inferred type has the '?' too (rule 7.16)
     [InlineData("let p = Upcasts.MissingPawn(); p is Piece")]
     [InlineData("var p = Upcasts.MissingPawn(); let q = p; q !is Pawn")]
     [InlineData("Find() is Piece")]
@@ -154,7 +154,7 @@ public sealed class BinderTypeTestTests
     [InlineData("when Upcasts.MissingPawn() { is Pawn -> 1; else -> 2 }")]
     [InlineData("when Upcasts.MissingPawn() { is Piece -> 1; !is Piece -> 2 }")]
     [InlineData("when Upcasts.MissingPawn() { is Pawn -> 1; is Piece -> 2; is INamed -> 3 }")]
-    [InlineData("let p = Upcasts.MissingPawn(); when p { !is Pawn -> 1; is Pawn -> 2 }")]
+    [InlineData("let p = Upcasts.MissingPawn(); when p { !is Pawn -> 1; else -> 2 }")]
     public void Test_OfANetValueThatMayBeNull_IsNotAlwaysTheSame(string statement)
         => Assert.Empty(DiagnoseWithLibrary(statement));
 
@@ -167,8 +167,8 @@ public sealed class BinderTypeTestTests
     [InlineData("legacy.ToString() is String", "3:19", "true")]
     [InlineData("Legacy.IsNull(\"a\") is Bool", "3:20", "true")]
     [InlineData("Legacy.Count(Legacy.Items()) !is Int", "3:30", "false")]
-    // The value was converted to a type that is not null (rule 7.17)
-    [InlineData("let p: Pawn = Upcasts.MissingPawn(); p is Pawn", "3:40", "true")]
+    // The value was converted to a type that is not null
+    [InlineData("let p = Upcasts.MissingPawn()!!; p is Pawn", "3:36", "true")]
     [InlineData("Declared() is Pawn", "3:12", "true")]
     [InlineData("Upcasts.MissingPawn() as Pawn is Piece", "3:31", "true")]
     [InlineData("(flag ? pawn : Pawn()) is Pawn", "3:24", "true")]
@@ -180,14 +180,13 @@ public sealed class BinderTypeTestTests
     [Theory]
     [InlineData("get() { Print(field is Pawn); return field }")]
     [InlineData("set(v) { Print(v is Pawn); let w = v; when w { is Piece -> field = v } }")]
-    [InlineData("set(v: Pawn) { Print(v is Pawn); field = v }", "Warning SILK2276 3:24: The result of this test is always 'true'")]
-    public void Test_InAnAccessorOfAPlatformProperty_LooksAtTheType(string accessor, params string[] expected)
+    public void Test_InAnAccessorOfAPropertyWithAnInferredType_LooksAtTheType(string accessor)
     {
         var (inType, typeText) = Bind($"class Holder {{\nvar Held = Upcasts.MissingPawn()\n{accessor}\n}}\nfunc Main() {{ }}", LibraryCore);
         var (atTopLevel, topLevelText) = Bind($"\nvar Held = Upcasts.MissingPawn()\n{accessor}\nfunc Main() {{ }}", LibraryCore);
 
-        Assert.Equal(expected, Format(inType.Diagnostics, typeText));
-        Assert.Equal(expected, Format(atTopLevel.Diagnostics, topLevelText));
+        Assert.Empty(Format(inType.Diagnostics, typeText));
+        Assert.Empty(Format(atTopLevel.Diagnostics, topLevelText));
     }
 
     /// <summary>
@@ -214,7 +213,6 @@ public sealed class BinderTypeTestTests
     [Theory]
     [InlineData("let p: Pawn? = Pawn(); Print((p ?? Upcasts.MissingPawn()) is Pawn)")]
     [InlineData("let p: Pawn? = Pawn(); Print((p ?? Pawn()) is Pawn)", "Warning SILK2276 3:44: The result of this test is always 'true'")]
-    [InlineData("let c = true; let x = c ? Person().Names : null; let y = c ? Legacy.Items() : x; Print((y ?? Person().Names)[1] is String)")]
     public void Test_OfACoalesce_LooksAtTheRightOperand(string statements, params string[] expected)
         => Assert.Equal(expected, DiagnoseWithLibrary(statements));
 

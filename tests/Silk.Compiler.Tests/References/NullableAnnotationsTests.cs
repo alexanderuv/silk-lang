@@ -74,7 +74,7 @@ public sealed class NullableAnnotationsTests
 
     /// <summary>
     /// Two arrays of arrays differ in their elements if only one says that some may be null, at any depth. What they say about
-    /// themselves does not count, nor does what one of them does not say.
+    /// themselves does not count. One that says nothing may have nulls (rule 7.16).
     /// </summary>
     [Theory]
     [InlineData(new byte[] { 1, 1, 1 }, new byte[] { 1, 1, 1 }, false)]
@@ -83,7 +83,7 @@ public sealed class NullableAnnotationsTests
     [InlineData(new byte[] { 1, 1, 1 }, new byte[] { 1, 1, 2 }, true)]
     [InlineData(new byte[] { 1, 0, 1 }, new byte[] { 1, 2, 2 }, true)]
     [InlineData(new byte[] { 0 }, new byte[] { 1, 2, 2 }, false)]
-    [InlineData(new byte[] { 0 }, new byte[] { 1, 1, 1 }, false)]
+    [InlineData(new byte[] { 0 }, new byte[] { 1, 1, 1 }, true)]
     public void Arrays_DifferInWhatTheirElementsSayAboutNull(byte[] annotations, byte[] others, bool expected)
     {
         var text = new SignatureType(TypeSymbol.String);
@@ -97,8 +97,8 @@ public sealed class NullableAnnotationsTests
     }
 
     /// <summary>
-    /// A type parameter may be null if it or its type argument says so. If neither does, nothing is known unless both say that it
-    /// is not. The same goes for one inside another type.
+    /// A type parameter may be null unless both it and its type argument say that it is not. The same goes for one inside another
+    /// type. Nothing is said about it only if neither has a <c>?</c>.
     /// </summary>
     [Theory]
     [InlineData(1, 1, "1", "1[1]")]
@@ -106,6 +106,7 @@ public sealed class NullableAnnotationsTests
     [InlineData(1, 0, "0", "1[0]")]
     [InlineData(2, 1, "?", "?[?]")]
     [InlineData(2, 0, "?", "?[?]")]
+    [InlineData(0, 0, "0", "0[0]")]
     [InlineData(0, 1, "0", "0[0]")]
     [InlineData(0, 2, "?", "0[?]")]
     public void TypeParameter_HasTheNullsOfItsTypeArgument(byte annotation, byte argument, string expected, string expectedArray)
@@ -120,7 +121,7 @@ public sealed class NullableAnnotationsTests
         ];
 
         var value = NullableAnnotations.Annotate(parameter, [annotation], context).WithNullsOf(arguments);
-        Assert.Equal(TypeSymbol.String, value.Unannotated);
+        Assert.Equal(TypeSymbol.String, value.WithoutNull);
         Assert.Equal(expected, Describe(value));
         Assert.Equal(expectedArray, Describe(NullableAnnotations.Annotate(array, [annotation], context).WithNullsOf(arguments)));
     }
@@ -140,7 +141,7 @@ public sealed class NullableAnnotationsTests
     [InlineData(new byte[] { 1, 2 }, "Array<String?>")]
     [InlineData(new byte[] { 2, 1 }, "Array<String>?")]
     [InlineData(new byte[] { 2 }, "Array<String?>?")]
-    [InlineData(new byte[] { 0 }, "Array<String!>")]
+    [InlineData(new byte[] { 0 }, "Array<String?>?")]
     public void AnnotatedArray_HasTheTypeOfSilk(byte[] annotations, string expected)
     {
         var type = new SignatureType(new ArrayTypeSymbol(TypeSymbol.String), ElementType: new SignatureType(TypeSymbol.String));
@@ -150,12 +151,7 @@ public sealed class NullableAnnotationsTests
 
     private static string Describe(AnnotatedType type)
     {
-        var own = type.Nullability switch
-        {
-            ValueNullability.Nullable => "?",
-            ValueNullability.Unannotated => "0",
-            _ => "1",
-        };
+        var own = type.IsUnannotated ? "0" : type.Nullability == ValueNullability.Nullable ? "?" : "1";
         return type.Parts is [] ? own : $"{own}[{string.Join(", ", type.Parts.Select(Describe))}]";
     }
 }

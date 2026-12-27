@@ -408,6 +408,25 @@ public class Unsaying : Annotating
 }
 #nullable restore
 
+/// <summary>Has a method with one parameter that may be null, and one that may not.</summary>
+public class Labeling
+{
+    /// <summary>Joins the two.</summary>
+    public virtual string Label(string? text, string suffix) => text + suffix;
+}
+
+/// <summary>Overrides it and says something about null for only one of the parameters.</summary>
+public class HalfLabeling : Labeling
+{
+    /// <inheritdoc/>
+    public override string Label(
+        string? text,
+#nullable disable
+        string suffix
+#nullable restore
+        ) => $"{text}{suffix ?? "none"}";
+}
+
 /// <summary>Has members with arrays that hold no nulls.</summary>
 public interface IManifest
 {

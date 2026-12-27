@@ -15,13 +15,12 @@ internal static class NullabilityAnnotation
     /// all are the same, or none if there is no reference type.
     /// </summary>
     /// <param name="type">The type.</param>
-    /// <param name="isPlatform">Whether it is a platform type, about which .NET says nothing (rule 7.16).</param>
-    public static ImmutableArray<byte> Of(TypeSymbol type, bool isPlatform)
+    public static ImmutableArray<byte> Of(TypeSymbol type)
     {
         if (type.IsValueType || !type.HasValue)
             return [];
 
-        ImmutableArray<byte> annotation = [isPlatform ? NullableAnnotations.Unannotated : type is NullableTypeSymbol ? NullableAnnotations.Nullable : NullableAnnotations.NotNull];
+        ImmutableArray<byte> annotation = [type is NullableTypeSymbol ? NullableAnnotations.Nullable : NullableAnnotations.NotNull];
         if (type.DotNetType is ArrayTypeSymbol array)
             annotation = [.. annotation, .. OfArrayElement(array)];
         return annotation.All(value => value == annotation[0]) ? [annotation[0]] : annotation;
@@ -33,12 +32,7 @@ internal static class NullabilityAnnotation
         if (array.ElementType.IsValueType)
             return [];
 
-        var element = array.ElementNullability switch
-        {
-            ElementNullability.NotNull => NullableAnnotations.NotNull,
-            ElementNullability.Unannotated => NullableAnnotations.Unannotated,
-            _ => NullableAnnotations.Nullable,
-        };
+        var element = array.ElementNullability == ElementNullability.NotNull ? NullableAnnotations.NotNull : NullableAnnotations.Nullable;
         return array.ElementType is ArrayTypeSymbol inner ? [element, .. OfArrayElement(inner)] : [element];
     }
 

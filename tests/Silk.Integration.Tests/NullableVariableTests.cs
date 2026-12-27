@@ -24,6 +24,8 @@ public sealed class NullableVariableTests
     // .NET would run the member of the class and not the default.
     [InlineData("GappedText(), IDefaultTextTry", "TryGet", "out")]
     [InlineData("MaybeText(), ITextTry", "TryGet", "out")]
+    [InlineData("UnmarkedText(), ITextTry", "TryGet", "out")]
+    [InlineData("UnmarkedText(), ITextSwap", "Swap", "ref")]
     [InlineData("MaybeText(), ITextSwap", "Swap", "ref")]
     [InlineData("MaybeWhenText(), ITextTry", "TryGet", "out")]
     // The closest member counts, also if it hides one that fits.
@@ -57,6 +59,7 @@ public sealed class NullableVariableTests
     [InlineData("class C : FullSlot(), IGappedTextSink", "SILK2225 1:23: 'C' cannot inherit both 'FullSlot.Slot' and 'IGappedTextSink.Slot' because no return type fits both")]
     [InlineData("class C : FullSlot(), IDefaultGappedTextSlot", "SILK2225 1:23: 'C' cannot inherit both 'FullSlot.Slot' and 'IDefaultGappedTextSlot.Slot' because no return type fits both")]
     [InlineData("class C : HidingSlot(), IGappedTextSlot", "SILK2225 1:25: 'C' cannot inherit both 'HidingSlot.Slot' and 'IGappedTextSlot.Slot' because no return type fits both")]
+    [InlineData("class C : UnmarkedSlot(), ITextSlot", "SILK2225 1:27: 'C' cannot inherit both 'UnmarkedSlot.Slot' and 'ITextSlot.Slot' because no return type fits both")]
     // One that is not virtual.
     [InlineData("class C : Tape(), IQuietPlayer", "SILK2225 1:19: 'C' cannot inherit both 'Tape.Title' and 'IQuietPlayer.Title' because no return type fits both")]
     // Attributes say that the value is never null.
@@ -95,7 +98,7 @@ public sealed class NullableVariableTests
     }
 
     /// <summary>
-    /// A variable that is never null can stand for one that may be, and one that says nothing about null for every other. An
+    /// A variable that is never null can stand for one that may be, which one without annotations is too. An
     /// attribute, an override, a type argument and an interface of the C# class itself come before the type. Parameters that no
     /// null comes back from are not compared.
     /// </summary>
@@ -109,7 +112,7 @@ public sealed class NullableVariableTests
         class Filled : FilledText(), ITextTry
         class Hiding : HidingFullText(), ITextTry
         class Listed : ListedText(), ITextTry
-        class Unmarked : UnmarkedText(), ITextTry, IGappedTextTry, ITextSwap, IGappedTextSwap
+        class Unmarked : UnmarkedText(), IGappedTextTry, IGappedTextSwap
         class FullOf : FullTryOf(), ITextTry, IGappedTextTry, ITextSwap, ITextSplit
         class GappedOf : GappedTryOf(), IGappedTextTry, IGappedTextSwap, IGappedTextSplit
         class AllowingOf : AllowingTextTryOf(), IGappedTextSwap
@@ -139,7 +142,7 @@ public sealed class NullableVariableTests
             Show(Allowing() as IGappedTextSwap)
             Show(Filled() as ITextTry)
             Show(Hiding() as ITextTry)
-            Show(Unmarked() as ITextTry)
+            Show(Unmarked() as IGappedTextTry)
             Show(Unmarked() as IGappedTextSwap)
             Show(FullOf() as ITextTry)
             Show(FullOf() as ITextSwap)
@@ -189,7 +192,7 @@ public sealed class NullableVariableTests
         """, "name\n", WithLibrary);
 
     /// <summary>
-    /// Properties and indexers of the same type implement each other, and so do those that say nothing about null. One that may be
+    /// Properties and indexers of the same type implement each other, and one without annotations may be null. One that may be
     /// null also implements one that only takes a value, and an attribute can make a setter take null.
     /// </summary>
     [Fact]
@@ -202,7 +205,7 @@ public sealed class NullableVariableTests
         class Maybe : MaybeSlot(), IGappedTextSlot, IGappedTextSink
         class Setter : SetterSlot(), IGappedTextSlot
         class MaybeOf : MaybeTextSlotOf(), IGappedTextSlot
-        class Unmarked : UnmarkedSlot(), ITextSlot, IGappedTextSlot
+        class Unmarked : UnmarkedSlot(), IGappedTextSlot
         class FullOf : FullSlotOf(), ITextSlot
         class GappedOf : GappedSlotOf(), IGappedTextSlot
         class Table : FullTable(), ITextTable, ITextTableSink

@@ -101,6 +101,10 @@ internal sealed class MetadataField : MetadataValueMember, IFieldSymbol
             constant = MetadataConstant.Read(reader, definition.GetDefaultValue());
             if (constant.IsNull ? type.Type.IsValueType : !CanBeConstantOf(constant, type.Type))
                 throw new BadImageFormatException("A constant has a value of its own type.");
+
+            // Without an annotation, the value says whether it is null.
+            if (annotated.IsUnannotated && !constant.IsNull)
+                annotated = annotated with { Nullability = ValueNullability.NotNull };
         }
 
         return new MetadataField(
