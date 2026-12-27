@@ -1107,7 +1107,10 @@ internal sealed partial class Binder
     /// Renders <c>F(a: Int, vararg b: String)</c>, with the types named by <paramref name="typeNames"/>.
     /// </summary>
     private static string SignatureWithNames(FunctionSymbol function, TypeNames typeNames)
-        => $"{NameOf(function, typeNames)}({string.Join(", ", function.Parameters.Select(p => $"{VarargPrefix(p)}{p.Name}: {ReferencePrefix(p)}{typeNames.Of(p.Type)}"))})";
+        => $"{NameOf(function, typeNames)}{ParametersWithNames(function, typeNames)}";
+
+    private static string ParametersWithNames(FunctionSymbol function, TypeNames typeNames)
+        => $"({string.Join(", ", function.Parameters.Select(p => $"{VarargPrefix(p)}{p.Name}: {ReferencePrefix(p)}{typeNames.Of(p.Type)}"))})";
 
     /// <summary>
     /// Gets the name of <paramref name="function"/> with that of the type that declares it, as

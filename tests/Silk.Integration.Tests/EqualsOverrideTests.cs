@@ -185,6 +185,7 @@ public sealed class EqualsOverrideTests
     [InlineData("class B(n: Int) : Weighed(n), IComparable { override func CompareTo(other: Any): Int = 2 }", 1, 59, "Any", "Weighed", "Any?")]
     [InlineData("open class A : IComparable { final override func CompareTo(other: Any?): Int = 1 }\nclass B : A(), IComparable { override func CompareTo(other: Any): Int = 2 }", 2, 44, "Any", "A", "Any?")]
     [InlineData("open class A(n: Int) : Weighed(n) { final override func CompareTo(other: Any?): Int = 1 }\nclass B(n: Int) : A(n) { override func CompareTo(other: Any): Int = 2 }", 2, 40, "Any", "A", "Any?")]
+    [InlineData("class B : Ranking(), IComparable { override func CompareTo(other: Any?): Int = 2 }", 1, 50, "Any?", "Ranking", "Any")]
     [InlineData("open class A { open func CompareTo(other: Any): Int = 1 }\nclass B : A() { override func CompareTo(other: Any?): Int = 2 }", 2, 31, "Any?", "A", "Any")]
     public void CompareTo_ThatDiffersFromAnInheritedOneInNull_IsReported(
         string classes, int line, int column, string parameter, string declaring, string declared)
@@ -196,14 +197,14 @@ public sealed class EqualsOverrideTests
     /// <summary>
     /// One that implements the interface does not override nothing, but for .NET it is the inherited one (rule 4.17.1).
     /// </summary>
-    [Theory]
-    [InlineData("open class A { func CompareTo(other: Any): Int = 1 }\nclass B : A(), IComparable { override func CompareTo(other: Any?): Int = 2 }", 2, 44, "A")]
-    [InlineData("class B : Ranking(), IComparable { override func CompareTo(other: Any?): Int = 2 }", 1, 50, "Ranking")]
-    public void CompareTo_BesideAnInheritedOneThatDiffersInNull_IsReported(string classes, int line, int column, string declaring)
-        => AssertDiagnostics(
-            WithLibrary,
-            $"{classes}\nfunc Main() {{ }}",
-            $"SILK2363 {line}:{column}: Function '{declaring}.CompareTo' is already declared; overloads cannot differ only in whether a reference type is nullable");
+    [Fact]
+    public void CompareTo_BesideAnInheritedOneThatDiffersInNull_IsReported() => AssertDiagnostics(
+        """
+        open class A { func CompareTo(other: Any): Int = 1 }
+        class B : A(), IComparable { override func CompareTo(other: Any?): Int = 2 }
+        func Main() { }
+        """,
+        "SILK2363 2:44: Function 'A.CompareTo' is already declared; overloads cannot differ only in whether a reference type is nullable");
 
     /// <summary>
     /// No type can have an <c>Equals(Any)</c> beside that of <c>Any</c>, also not for an interface that asks for another type.

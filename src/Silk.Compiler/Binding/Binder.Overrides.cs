@@ -116,16 +116,20 @@ internal sealed partial class Binder
     /// <returns>Whether nothing is reported about that. An inferred type is checked when it is inferred.</returns>
     private bool BindOverride(MethodSymbol method, ClassSymbol type)
     {
-        var overridden = InheritedMethodsOf(type, method.Name).FirstOrDefault(inherited => HasParametersOf(inherited, method, type));
+        var overridden = InheritedMethodsOf(type, method.Name).FirstOrDefault(other => HasParametersOf(other, method, type));
 
         // A .NET method can say something else about null than the one that it overrides. The closest one counts.
-        if (FindInheritedInDotNet(method, type) is { } inDotNet && DifferOnlyInNull(inDotNet, method, type))
+        var inherited = FindInheritedInDotNet(method, type);
+        if (inherited is not null && DifferOnlyInNull(inherited, method, type))
             overridden = null;
 
         // One that inherits another visibility from its base class implements nothing (rule 4.9.2).
         ImmutableArray<ValueSymbol> toImplement = overridden is null or { Visibility: Visibility.Public } ? FindMembersToImplement(method, type, overridden) : [];
         // An 'Equals(Any)' is no implementation, because every class has an 'Equals(Any?)'.
         if (overridden is null && method.IsOverride && HasSignatureOfAny(method))
+            toImplement = [];
+        // For another language, the inherited method implements the member of the interface, so the override is one of that.
+        if (overridden is null && inherited is not null && IsOfOtherLanguage(inherited) && toImplement.All(IsOfOtherLanguage))
             toImplement = [];
 
         Implement(method, type, toImplement.Where(static other => DeclarationObstacleOf(other) is null), overridden);
@@ -305,7 +309,11 @@ internal sealed partial class Binder
     private static bool TakesSameNulls(FunctionSymbol first, FunctionSymbol second)
         => IsOfOtherLanguage(first) && IsOfOtherLanguage(second) || !TakesMoreNulls(first, second) && !TakesMoreNulls(second, first);
 
-    private static bool IsOfOtherLanguage(FunctionSymbol method) => method is MetadataFunction { DeclaringType.Assembly.IsSilk: false };
+    /// <summary>
+    /// Gets whether <paramref name="member"/> is one of .NET that no Silk compiler emitted, so that its nulls only mean what its own language checks.
+    /// </summary>
+    private static bool IsOfOtherLanguage(ValueSymbol member)
+        => member is MetadataFunction { DeclaringType.Assembly.IsSilk: false } or MetadataValueMember { DeclaringType.Assembly.IsSilk: false };
 
     /// <summary>
     /// Gets whether <paramref name="method"/> takes null for a parameter for which <paramref name="other"/>, a method with as many, does not.
@@ -788,6 +796,13 @@ internal sealed partial class Binder
     /// interface. That these override nothing is not reported apart then.
     /// </summary>
     private void ReportNotImplemented(DeclaredTypeSymbol type, ValueSymbol[] missing, string? toList, ValueSymbol[] implementing)
+        => ReportNotImplemented(type, missing, type.Declaration.Name.Span, notes: null, toList, implementing);
+
+    /// <summary>
+    /// Reports at <paramref name="reported"/> what the other overload does, with <paramref name="notes"/> if there are any, and otherwise
+    /// with those that say why null keeps a member of .NET from implementing one of <paramref name="missing"/>.
+    /// </summary>
+    private void ReportNotImplemented(DeclaredTypeSymbol type, ValueSymbol[] missing, TextSpan reported, ImmutableArray<DiagnosticNote>? notes, string? toList, ValueSymbol[] implementing)
     {
         _undecidedMembers.UnionWith(missing.Select(member => (type, member.Name)));
         if (type is ClassSymbol @class)
@@ -803,12 +818,31 @@ internal sealed partial class Binder
 
         _diagnostics.Report(
             DiagnosticDescriptors.Binder.MembersNotImplemented,
-            type.Declaration.Name.Span,
+            reported,
+            notes ?? [.. missing.Select(NoteOnNull).OfType<DiagnosticNote>()],
             type.Name,
             Enumerate(missing.Select(member => $"{SignatureOf(member)}{(TypeOf(member) == TypeSymbol.Unit ? "" : $": {names.Of(TypeOf(member))}")}")),
             advice);
         foreach (var member in implementing)
             _overridesOfNothing.Remove(member);
+
+        // A member of .NET would implement this one, but a member of Silk overrides one of the two.
+        DiagnosticNote? NoteOnNull(ValueSymbol member)
+        {
+            foreach (var slot in member.ContainingType is { IsInterface: true } ? SlotsOf(member).OfType<MetadataMethod>() : [])
+            {
+                if ((type as ClassSymbol)?.DotNetBaseClass?.FindMatchFor(slot) is not { } match
+                    || FindRunningFor(type, match, slot) is var running && !RefusesNull(running, slot) && !MayReturnNullUnlike(running, slot)
+                    || AdviceToImplementExplicitly(type, member, "the member", ParametersOrTypeOf(member)) is not { } advice)
+                {
+                    continue;
+                }
+
+                return new DiagnosticNote(running.DeclaredAt ?? type.Declaration.Name.Span, $"{DescribeUnlike(running, slot, new TypeNames([.. TypesIn(running), .. TypesIn(slot)]))}; {advice}");
+            }
+
+            return null;
+        }
 
         string SignatureOf(ValueSymbol member)
             => $"{names.Of(OwnerOf(member))}.{member.Name}{(member is FunctionSymbol method ? ParameterTypes(method, names) : "")}";

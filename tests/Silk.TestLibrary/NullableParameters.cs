@@ -37,6 +37,36 @@ public interface ILoudLabeler : ILabeler
     string ILabeler.Label(string? text) => $"LABELED {text ?? "null"}";
 }
 
+/// <summary>Has a method like the default, but says that it takes no null.</summary>
+public class LabelMaker
+{
+    /// <summary>Labels a text.</summary>
+    public virtual string Label(string text) => $"made {text ?? "null"}";
+}
+
+#nullable disable
+/// <summary>Says nothing about null.</summary>
+public interface ITexter
+{
+    /// <summary>Gives a text.</summary>
+    string Text(string text);
+}
+
+/// <summary>Has the method of the interface, and says nothing about null either.</summary>
+public class LooseText
+{
+    /// <summary>Gives a text.</summary>
+    public virtual string Text(string text) => $"loose {text ?? "null"}";
+}
+#nullable restore
+
+/// <summary>Has a method like that of the interface, and says only with an attribute that it takes no null.</summary>
+public class StrictTagger
+{
+    /// <summary>Tags a text.</summary>
+    public virtual string Tag([System.Diagnostics.CodeAnalysis.DisallowNull] string? text) => $"strict {text ?? "null"}";
+}
+
 /// <summary>Overloads that differ in what may be null.</summary>
 public static class NullPicker
 {
@@ -87,3 +117,142 @@ public class RetaggedTagger : LenientTagger
     /// <summary>Tags a text.</summary>
     public new virtual string Tag(string text) => $"new {text ?? "null"}";
 }
+
+/// <summary>Files under a name, and has a name that can be changed.</summary>
+public interface IFiler
+{
+    /// <summary>Gets or sets the name.</summary>
+    string? Name { get; set; }
+
+    /// <summary>Files under a name or none.</summary>
+    string File(string? name, int number);
+
+    /// <summary>Gives a name.</summary>
+    string Give();
+}
+
+/// <summary>Implements the interface with members that say something else about null, which C# only warns about.</summary>
+#pragma warning disable CS8766, CS8767 // The nulls differ.
+public class Filer : IFiler
+{
+    /// <inheritdoc/>
+    public virtual string Name { get; set; } = "filer";
+
+    /// <inheritdoc/>
+    public virtual string File(string name, int number) => $"filed {name ?? "null"}";
+
+    /// <inheritdoc/>
+    public virtual string? Give() => null;
+}
+
+/// <summary>Implements it for every type argument.</summary>
+public class FilerOf<T> : IFiler
+{
+    /// <inheritdoc/>
+    public string? Name { get; set; }
+
+    /// <inheritdoc/>
+    public virtual string File(string name, int number) => $"filed {name ?? "null"} of {typeof(T).Name}";
+
+    /// <inheritdoc/>
+    public string Give() => "";
+}
+#pragma warning restore CS8766, CS8767
+
+/// <summary>Extends a constructed class.</summary>
+public class TextFiler : FilerOf<string>;
+
+/// <summary>Implements the interface explicitly, and keeps null from the members of its own.</summary>
+public class CarefulFiler : IFiler
+{
+    /// <inheritdoc cref="IFiler.Name"/>
+    public virtual string Name { get; set; } = "careful";
+
+    string? IFiler.Name { get => Name; set => Name = value ?? "none"; }
+
+    /// <inheritdoc cref="IFiler.File"/>
+    public virtual string File(string name, int number) => $"careful {name}";
+
+    string IFiler.File(string? name, int number) => File(name ?? "none", number);
+
+    /// <inheritdoc cref="IFiler.Give"/>
+    public virtual string? Give() => null;
+
+    string IFiler.Give() => Give() ?? "none";
+}
+
+/// <summary>Implements the interface with another method than its own.</summary>
+public class RenamedFiler : CarefulFiler, IFiler
+{
+    string IFiler.File(string? name, int number) => FileAny(name, number);
+
+    /// <summary>Files under a name or none.</summary>
+    public virtual string FileAny(string? name, int number) => $"any {name ?? "null"}";
+}
+
+/// <summary>Overrides a member beside the explicit implementation.</summary>
+public class StricterFiler : CarefulFiler
+{
+    /// <inheritdoc/>
+    public override string File(string name, int number) => $"stricter {name ?? "null"}";
+}
+
+/// <summary>Implements the interface with a method that only calls another one, and passes it the null.</summary>
+public class RelayingFiler : CarefulFiler, IFiler
+{
+    string IFiler.File(string? name, int number) => File(name!, number);
+}
+
+/// <summary>Hides a member that implements the interface.</summary>
+public class RenewedFiler : Filer
+{
+    /// <summary>Files under a name.</summary>
+    public new virtual string File(string name, int number) => $"renewed {name ?? "null"}";
+}
+
+/// <summary>Has a default for a member like that of the class.</summary>
+public interface IDefaultFiler
+{
+    /// <summary>Files under a name or none.</summary>
+    string File(string? name, int number) => $"default {name ?? "null"}";
+}
+
+/// <summary>Has nothing but explicit implementations.</summary>
+public class HiddenFiler : IFiler
+{
+    string? IFiler.Name { get; set; }
+
+    string IFiler.File(string? name, int number) => $"hidden {name ?? "null"}";
+
+    string IFiler.Give() => "";
+}
+
+#nullable disable
+/// <summary>Says nothing about null.</summary>
+public interface ILooseFiler
+{
+    /// <summary>Stores a text.</summary>
+    string Store(string text);
+}
+#nullable restore
+
+/// <summary>Says that it takes no null, about which C# does not warn.</summary>
+public class LooseFiler : ILooseFiler
+{
+    /// <inheritdoc/>
+    public virtual string Store(string text) => $"stored {text ?? "null"}";
+}
+
+internal interface IHiddenTagger
+{
+    string Tag(string? text);
+}
+
+/// <summary>Implements an interface that no other assembly can use.</summary>
+#pragma warning disable CS8767 // The nulls differ.
+public class HiddenTagger : IHiddenTagger
+{
+    /// <summary>Tags a text.</summary>
+    public virtual string Tag(string text) => text;
+}
+#pragma warning restore CS8767

@@ -236,10 +236,11 @@ internal sealed partial class Binder
 
     /// <summary>
     /// Gets what a message advises to do about <paramref name="member"/>, one of an interface that <paramref name="type"/> has
-    /// and that the message calls <paramref name="name"/>: implement it explicitly.
+    /// and that the message calls <paramref name="name"/>: implement it explicitly. The parameters are shown if
+    /// <paramref name="parameters"/> has them.
     /// </summary>
     /// <returns>The advice, or <see langword="null"/> if the type cannot use the interface.</returns>
-    private string? AdviceToImplementExplicitly(DeclaredTypeSymbol type, ValueSymbol member, string name)
+    private string? AdviceToImplementExplicitly(DeclaredTypeSymbol type, ValueSymbol member, string name, string parameters = "")
     {
         if (FindNameIn(member.ContainingType!, _bodyScopes[type]) is not { } @interface)
             return null;
@@ -255,7 +256,7 @@ internal sealed partial class Binder
 
         // One that implements the property for several members has a setter if any of them has.
         var keyword = member is FunctionSymbol ? "func" : FindSharedMembersWithBase(member, type).Any(HasSetter) ? "var" : "let";
-        return $"{list}implement {name} explicitly, as 'override {keyword} {TokenSpelling.InCode($"{@interface}.{member.Name}")}'";
+        return $"{list}implement {name} explicitly, as 'override {keyword} {TokenSpelling.InCode($"{@interface}.{member.Name}")}{parameters}'";
     }
 
     /// <summary>

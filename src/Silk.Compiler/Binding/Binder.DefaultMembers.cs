@@ -975,7 +975,7 @@ internal sealed partial class Binder
     /// Gets whether the .NET base class of <paramref name="type"/> has the interface of <paramref name="member"/> and implements
     /// it. That comes before every body in an interface, whatever members the classes of Silk below it have (rule 4.11).
     /// </summary>
-    private static bool IsKeptByDotNet(DeclaredTypeSymbol type, ValueSymbol member)
+    private bool IsKeptByDotNet(DeclaredTypeSymbol type, ValueSymbol member)
         => HasDotNetInterface(type, member.ContainingType)
             && SlotsOf(member).All(slot => slot is MetadataMethod method && IsImplementedByDotNet(type, method));
 

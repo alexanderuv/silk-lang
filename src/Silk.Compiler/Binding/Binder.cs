@@ -160,6 +160,7 @@ internal sealed partial class Binder
             CheckDefaultsLikeLeftOut(type);
             CheckAbstractMembers(type);
             CheckMethodsLikeDefaults(type);
+            CheckOverridesUnlikeInterfaces(type);
         }
 
         ForgetErrorsOfClassesMeantToBeAbstract();

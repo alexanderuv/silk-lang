@@ -678,6 +678,15 @@ internal sealed class MetadataTypeSymbol : NamedTypeSymbol
     }
 
     /// <summary>
+    /// Finds the public method or accessor that <see cref="FindRunFor"/> ends with for <paramref name="method"/>.
+    /// </summary>
+    /// <returns>The closest override of it, or <see langword="null"/> if an explicit implementation does not only call one.</returns>
+    public MetadataMethod? FindPublicRunFor(MetadataMethod method)
+        => FindRunFor(method) is [.., var run]
+            ? LookupLevels.Types.SelectMany(static level => level).SelectMany(static type => type.Methods).FirstOrDefault(own => RunTheSame(own, run))
+            : null;
+
+    /// <summary>
     /// Finds the method that <paramref name="body"/>, a method of this class or of one that it extends, only calls with its own
     /// parameters, and whether that call runs what overrides it. The C# compiler emits such a method where .NET would not match
     /// the inherited method that implements one of an interface. A method of a reference assembly has no code to tell.
