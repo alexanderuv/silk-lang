@@ -49,6 +49,14 @@ public sealed class SmartCastReplacementTests
         "if r is Setter { let name = r.Name; if name != null { q.Size = 2; Print(name.Length); Print(r.Name) } }", "2\nnull\n")]
     [InlineData("System.Collections.IEnumerator", "Steps(\"ab\")", "if r is Steps && r.Name != null { q.MoveNext(); Print(r.Name.Length) }", 62,
         "if r is Steps { let name = r.Name; if name != null { q.MoveNext(); Print(name.Length); Print(r.Name) } }", "2\nnull\n")]
+    [InlineData("Resettable", "Boxed()", "if r is Box && r.Name != null { r.Reset(); Print(r.Name.Length) }", 57,
+        "if r is Box { let name = r.Name; if name != null { r.Reset(); Print(name.Length); Print(r.Name) } }", "3\nnull\n")]
+    [InlineData("Again", "Boxed()", "if r is Box && r.Name != null { r.Twice(); Print(r.Name.Length) }", 57,
+        "if r is Box { let name = r.Name; if name != null { r.Twice(); Print(name.Length); Print(r.Name) } }", "3\nnull\n")]
+    [InlineData("Sized", "Setter(\"ab\")", "if r is Setter && r.Name != null { r.Size = 2; Print(r.Name.Length) }", 61,
+        "if r is Setter { let name = r.Name; if name != null { r.Size = 2; Print(name.Length); Print(r.Name) } }", "2\nnull\n")]
+    [InlineData("Sized", "Setter(\"ab\")", "if r is Setter && r.Name != null { r.Size += 2; Print(r.Name.Length) }", 62,
+        "if r is Setter { let name = r.Name; if name != null { r.Size += 2; Print(name.Length); Print(r.Name) } }", "2\nnull\n")]
     public async Task PropertyOfAReplacedStruct_HasToBeCopied(string type, string value, string statement, int column, string copied, string output)
     {
         AssertDiagnostics(InUse(type, value, statement),
@@ -64,6 +72,7 @@ public sealed class SmartCastReplacementTests
     [InlineData("Any", "Boxed()", "let b = r as Box; if b.What is String && b.Inner.Text != null { (q as Again).Twice(); Print(b.What.Length + b.Inner.Text.Length) }", "8\n")]
     [InlineData("Resettable", "Kept(\"abc\")", "if r is Kept && r.Name != null { q.Reset(); Print(r.Name.Length) }", "kept\n3\n")]
     [InlineData("Sized", "Stored(\"abc\")", "if r is Stored && r.Name != null { q.Size = 5; Print(r.Name.Length + r.Size) }", "8\n")]
+    [InlineData("Sized", "Stored(\"abc\")", "if r is Stored && r.Name != null { r.Size += 5; Print(r.Name.Length + q.Size) }", "9\n")]
     [InlineData("Any?", "Leaf(\"abc\")", "if r is Leaf && r.Text != null { Print(r.Text.Length) }", "3\n")]
     [InlineData("Box?", "Boxed()", "if r != null && r.Name != null { Print(r.Name.Length) }", "3\n")]
     [InlineData("Resettable", "Boxed()", "if r is Box { q.Reset(); let b: Box = r; Print(b.What) }", "1\n")]
