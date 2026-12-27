@@ -358,7 +358,8 @@ internal sealed partial class Binder
 
     /// <summary>
     /// Binds an argument in a trial, used as <paramref name="use"/> says, once per argument
-    /// and use: an argument binds the same wherever it is bound from.
+    /// and use: an argument binds the same wherever it is bound from, because those before it prove the same in a trial, where
+    /// one may have no type yet, as in the binding that is kept.
     /// </summary>
     private ArgumentTrial BindInTrial(Argument argument, ExpressionUse use, BindingContext context)
     {

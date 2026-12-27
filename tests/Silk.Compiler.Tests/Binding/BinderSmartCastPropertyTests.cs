@@ -19,9 +19,9 @@ public sealed class BinderSmartCastPropertyTests
         class Guest(let Host: Person, let Room: Int?, let Title: String) : Person(null, null, Address(null, null), null, 1, Address(null, null)), Named {
             override let Open: String? = null; override let Label: String? = null
         }
-        let Config: String? = "a"; var Setting: String? = "a"
+        let Config: String? = "a"; var Setting: String? = "a"; struct Tile(var Side: Int, let Note: String?)
         func Find(): Person = Person(null, null, Address(null, null), null, 1, Address(null, null))
-        func F(p: Person, q: Person, maybe: Person?, any: Any, guest: Guest, named: Named, home: Address, c: Bool, list: System.Collections.ArrayList) {
+        func F(p: Person, q: Person, maybe: Person?, any: Any, guest: Guest, named: Named, home: Address, c: Bool, list: System.Collections.ArrayList, tile: Tile) {
         """;
 
     /// <summary>
@@ -94,6 +94,9 @@ public sealed class BinderSmartCastPropertyTests
     [InlineData("maybe!!.Nick!!.Length; maybe.Nick.Length")]
     [InlineData("let x = maybe!!.Home.City ?? return; maybe.Home.City.Length")]
     [InlineData("p.Nick as String; p.Nick.Length")]
+    [InlineData("if tile.Note == null { return }; (tile as Tile).Note.Length; (tile as Tile?)!!.Note.Length")]
+    [InlineData("if (tile as Tile).Note == null { return }; tile.Note.Length")]
+    [InlineData("any as Tile; if any.Note == null { return }; (any as Tile).Note.Length")]
     public void PropertyOfAnAssertedValue_IsSmartCast(string statements) => AssertErrorsIn(statements);
 
     /// <summary>

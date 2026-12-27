@@ -42,6 +42,7 @@ internal sealed partial class Binder
         BoundExpression? subjectValue = null;
         VariableSymbol? subjectVariable = null;
         BoundVariableExpression? subject = null;
+        var start = context;
         var subjectEnd = PathEndKind.Continues;
         if (syntax.Subject is not null)
         {
@@ -64,7 +65,7 @@ internal sealed partial class Binder
             var bodyContext = context;
             var conditions = entry.IsElse ? null : BindWhenConditions(entry, subject, covered, ref context, out bodyContext);
             var body = BindBranch(entry.Body, bodyContext, use);
-            ends.Add(EndOf(entry.Body, bodyContext));
+            ends.Add(EndOfBranch(entry.Body, body, bodyContext));
             if (conditions is null)
                 elseBody = body;
             else
@@ -91,7 +92,7 @@ internal sealed partial class Binder
 
         // Nothing reads the local of the subject after the 'when'.
         var local = subjectVariable is null ? null : new StableValue(subjectVariable);
-        RecordConditional(syntax, subjectEnd, local is null ? ends : ends.Select(end => end with { SmartCasts = end.SmartCasts.Without(local) }));
+        RecordConditional(syntax, start, subjectEnd, local is null ? ends : ends.Select(end => end with { SmartCasts = end.SmartCasts.Without(local) }));
 
         TypeSymbol type = TypeSymbol.Unit;
         if (use.IsValueUsed)

@@ -152,7 +152,7 @@ public sealed class SafeAssignmentTests
 
     [Fact]
     public void DotNetMemberThatCannotBeAssigned_GivesTheErrorOfADot() => AssertDiagnostics(WithLibrary, """
-        func F(settings: Settings?, spot: Spot?, limits: Restricted?, cells: Cells?) {
+        func F(settings: Settings?, spot: Spot?, other: Spot?, limits: Restricted?, cells: Cells?) {
             settings?.Size = 1
             spot?.Start = 1
             spot?.X = 1
@@ -161,7 +161,7 @@ public sealed class SafeAssignmentTests
             cells?[0] = 1
             cells?[0]++
             limits?[1]++
-            Int.TryParse("1", &spot!!.X)
+            Int.TryParse("1", &other!!.X)
         }
         func G(person: Person?) {
             person?.Alias += "a"
@@ -178,7 +178,7 @@ public sealed class SafeAssignmentTests
         "SILK2360 7:5: Cannot change 'cells' in place because its type 'Cells?' is nullable; copy it to a 'var', change the copy and assign it back",
         "SILK2360 8:5: Cannot change 'cells' in place because its type 'Cells?' is nullable; copy it to a 'var', change the copy and assign it back",
         "SILK2086 9:11: Cannot read 'Restricted.subscript' because it has no getter",
-        "SILK2360 10:24: Cannot change 'spot' in place because its type 'Spot?' is nullable; copy it to a 'var', change the copy and assign it back",
+        "SILK2360 10:24: Cannot change 'other' in place because its type 'Spot?' is nullable; copy it to a 'var', change the copy and assign it back",
         "SILK2020 13:19: Operator '+=' cannot be applied to operands of type 'String?' and 'String'",
         "SILK2353 14:21: 'null' cannot be converted to 'String'; only a nullable type can hold it",
         "SILK2009 15:21: Cannot convert type 'String?' to 'String'");

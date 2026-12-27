@@ -154,6 +154,9 @@ internal sealed partial class Binder
     {
         BoundNotNullExpression { Operand: var operand } => WithoutAssertion(operand),
         BoundCastExpression { Kind: CastKind.Known or CastKind.Checked, Operand: var operand } => WithoutAssertion(operand),
+        // These are the copy that an 'as' makes of a struct, and a value that is made nullable for an '!!'.
+        BoundBlockExpression { Syntax: AsExpression, Statements: [], Value: { } copy } => WithoutAssertion(copy),
+        BoundConversionExpression { Operand: var operand, Type: var type } when operand.Type.NonNullable == type.NonNullable => WithoutAssertion(operand),
         _ => value,
     };
 

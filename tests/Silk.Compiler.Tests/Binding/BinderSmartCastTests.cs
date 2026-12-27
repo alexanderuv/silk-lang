@@ -269,6 +269,35 @@ public sealed class BinderSmartCastTests
     [InlineData("var t = Tile(1); t.Side = n!! + n; t.Side += n; let size: Int; size = n")]
     public void Assertion_HoldsInWhatRunsAfterIt(string statements) => AssertErrorsIn(statements);
 
+    private const string Overloads = """
+        func Over(a: DayOfWeek, b: Int): String = "day"; func Over(a: Version, b: Int): String = "Int"; func Over(a: Version, b: Int?): String = "Int?"
+        func In(a: Version): Int = 1; func In(a: DayOfWeek): Int = 2; func Obj(a: Int, b: Any?): String = "a"; func Obj(a: Int, b: Int?): String = "Int?"
+        func V(): Version = Version(1, 0)
+        """;
+
+    /// <summary>
+    /// While an overload is tried, a member of the expected type has none yet. That says nothing about the arguments after it.
+    /// </summary>
+    [Theory]
+    [InlineData("Over(n == null ? .Parse(\"1.0\") : V(), n)", "b: Int?")]
+    [InlineData("Over(if n == null { .Parse(\"1.0\") } else { V() }, n)", "b: Int?")]
+    [InlineData("Over(n != null ? V() : .Parse(\"1.0\"), n)", "b: Int?")]
+    [InlineData("Over(n == null ? .Parse(\"1.0\") : V(), n ?? 3)", "b: Int")]
+    [InlineData("Over(n == null ? .Parse(\"1.0\") : V(), Obj(1, n).Length)", "b: Int")]
+    [InlineData("Over(s == null ? .Parse(\"1.0\") : V(), (s ?? \"x\").Length)", "b: Int")]
+    [InlineData("Over(n == null ? .Parse(\"1.0\") : V(), if c { n } else { n })", "b: Int?")]
+    [InlineData("Obj(n == null ? In(.Parse(\"1.0\")) : 1, n)", "b: Int?")]
+    [InlineData("Over(w ?? .Parse(\"4.1\"), w?.Major)", "b: Int?")]
+    [InlineData("Over(w ?? .Parse(n!!.ToString()), n)", "b: Int?")]
+    [InlineData("Over(.Parse(n!!.ToString()), n)", "b: Int")]
+    public void OverloadWithAMemberOfTheExpectedType_IsChosenByTheTypesOfTheOthers(string call, string parameter)
+    {
+        var program = AssertNoDiagnostics($"import System.Version\n{Overloads}\nfunc F(s: String?, n: Int?, c: Bool, w: Version?) {{ {call} }}\nfunc Main() {{ }}");
+        var statement = Assert.IsType<BoundExpressionStatement>(Assert.Single(program.Functions.Single(static function => function.Symbol.Name == "F").Block.Statements));
+        var chosen = Assert.IsType<BoundCallExpression>(statement.Expression).Function.Parameters[1];
+        Assert.Equal(parameter, $"{chosen.Name}: {chosen.Type.Name}");
+    }
+
     /// <summary>
     /// An argument can have an error only while an overload is tried. That leaves nothing behind, neither about the arguments after it nor
     /// about the loop around it.
@@ -282,8 +311,7 @@ public sealed class BinderSmartCastTests
     {
         var program = AssertNoDiagnostics($$"""
             import System.Version
-            func Over(a: DayOfWeek, b: Int): Int = 1
-            func Over(a: Version, b: Int): Int = 2
+            {{Overloads}}
             func F(s: String?, n: Int?, c: Bool) { {{statements}} }
             func Main() { }
             """);
@@ -350,6 +378,10 @@ public sealed class BinderSmartCastTests
     /// An assertion, or a jump out of a loop, that is part of an error may have been meant to prove something.
     /// </summary>
     [Theory]
+    [InlineData("n!! = 5; n + 1", "SILK2024 7:1: Only a variable, field, property, subscript or array element can be assigned, incremented or decremented")]
+    [InlineData("let l = n as Long; n + 1", "SILK2277 7:11: 'as' does not convert numbers; use '?.ToLong()' to convert 'Int' to 'Long'")]
+    [InlineData("let x = c ? s!! : retrun; s.Length", "SILK2001 7:19: The name 'retrun' does not exist in the current context")]
+    [InlineData("let x = if s == null { retrun } else { s }; s.Length", "SILK2001 7:24: The name 'retrun' does not exist in the current context")]
     [InlineData("s as Int; s.X", "SILK2275 7:3: A value of type 'String' can never be a 'Int'")]
     [InlineData("v as Wrong; v.X(1)", "SILK2014 7:6: The type 'Wrong' could not be found")]
     [InlineData("let x = s ?? wrong; s.Length", "SILK2001 7:14: The name 'wrong' does not exist in the current context")]
