@@ -84,12 +84,12 @@ internal sealed partial class Binder
         => new(value.Span, $"'{type}' may be null; use '??', '!!' or check for null first");
 
     /// <summary>
-    /// Gets a note at <paramref name="value"/>, which is used as a <c>Bool</c>, that says how to test it for null, or that it is not
-    /// null unless it <paramref name="isTestForNull"/>, if it <see cref="IsMeantAsNullTest"/>.
+    /// Gets a note at <paramref name="value"/>, which is used as a <c>Bool</c>, if it <see cref="IsUsedAsNullTest"/>: how to test that
+    /// there is a value, or that there is none if it <paramref name="isTestForNull"/>.
     /// </summary>
     private ImmutableArray<DiagnosticNote> NotesOnNullTest(BoundExpression value, bool isTestForNull = false)
     {
-        if (!IsMeantAsNullTest(value))
+        if (!IsUsedAsNullTest(value))
             return [];
 
         var tested = WithoutParentheses((Expression)value.Syntax!);
@@ -98,10 +98,10 @@ internal sealed partial class Binder
     }
 
     /// <summary>
-    /// Gets whether <paramref name="value"/>, which is used as a <c>Bool</c>, may be null and is none otherwise, as far as is known or
-    /// as an <see cref="UnusedTest"/> says: it is meant as a test for null.
+    /// Gets whether <paramref name="value"/>, which is used as a <c>Bool</c>, is meant as a test for null: it may be null, and is no
+    /// <c>Bool</c> if it is not, also not by an <see cref="UnusedTest"/>.
     /// </summary>
-    private bool IsMeantAsNullTest(BoundExpression value)
+    private bool IsUsedAsNullTest(BoundExpression value)
         => value.Type is NullableTypeSymbol && value.Type != TypeSymbol.Null && AsEachType(AsIfSmartCast(value)).All(static typed => typed.Type.NonNullable != TypeSymbol.Bool);
 
     /// <summary>

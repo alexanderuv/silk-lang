@@ -1364,7 +1364,7 @@ internal sealed partial class Binder
             var (leftName, rightName) = TypeNames.Of(left.Type, right.Type);
             ImmutableArray<DiagnosticNote> notes = IsDefinedWithoutNull(syntax, kind, left, right) ? NotesOnNull((left, leftName), (right, rightName))
                 : syntax is BinaryExpression { Operator.Kind: BinaryOperatorKind.And or BinaryOperatorKind.Or } logical
-                    ? [.. NotesOnNullTest(left, isTestForNull: IsMeantAsNull(logical, left)), .. NotesOnNullTest(right)]
+                    ? [.. NotesOnNullTest(left, isTestForNull: IsTestForNull(logical, left)), .. NotesOnNullTest(right)]
                 : [];
             _diagnostics.Report(DiagnosticDescriptors.Binder.UndefinedBinaryOperator, operatorSpan, notes, spelling, leftName, rightName);
         }

@@ -93,7 +93,7 @@ internal sealed partial class Binder
         var op = OperatorTable.LookupUnary(syntax.Kind, target.ReadType);
         if (op is null)
         {
-            ReportUnaryOperator(syntax.Kind, SpanOf(syntax.OperatorTokens), target.ReadType, [NoteOnNull(syntax.Operand, target.ReadType.Name)]);
+            ReportUnaryOperator(syntax.Kind, SpanOf(syntax.OperatorTokens), target.ReadType, [NoteOnNull(syntax.Operand, target.ReadType.Name)], otherNotes: []);
             return new BoundErrorExpression(syntax);
         }
 

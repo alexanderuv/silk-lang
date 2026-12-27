@@ -55,7 +55,7 @@ internal sealed partial class Binder
     {
         var isAnd = syntax.Operator.Kind == BinaryOperatorKind.And;
         var left = BindExpression(syntax.Left, context);
-        RecordRejectedCondition(syntax.Left, left, context, isTestForNull: IsMeantAsNull(syntax, left));
+        RecordRejectedCondition(syntax.Left, left, context, isTestForNull: IsTestForNull(syntax, left));
         var afterLeft = After(syntax.Left, isAnd, context);
         var readsBefore = _unknownReads.Count;
         var right = BindExpression(syntax.Right, afterLeft);
@@ -75,8 +75,8 @@ internal sealed partial class Binder
     /// Gets whether <paramref name="left"/>, the left operand of <paramref name="syntax"/> and a value that may be null, is meant to be
     /// tested for null: the right operand of the <c>||</c>, which runs where the test is false, uses the value.
     /// </summary>
-    private bool IsMeantAsNull(BinaryExpression syntax, BoundExpression left)
-        => syntax.Operator.Kind == BinaryOperatorKind.Or && IsMeantAsNullTest(left) && Contains(syntax.Right, WithoutParentheses(syntax.Left));
+    private bool IsTestForNull(BinaryExpression syntax, BoundExpression left)
+        => syntax.Operator.Kind == BinaryOperatorKind.Or && IsUsedAsNullTest(left) && Contains(syntax.Right, WithoutParentheses(syntax.Left));
 
     /// <summary>
     /// Gets whether <paramref name="code"/> has an expression that is written like <paramref name="expression"/>.

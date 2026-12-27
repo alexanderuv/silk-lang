@@ -2918,8 +2918,8 @@ public sealed class CompilationTests
             [
                 $"{Binder.ConditionMustBeBool.Id} 2:30: A condition must be of type 'Bool', not 'String?'",
                 $"{Binder.UndefinedUnaryOperator.Id} 3:29: Operator '!' cannot be applied to an operand of type 'String?'",
-                $"{Binder.UndefinedVariable.Id} 4:35: The name 'nil' does not exist in the current context",
-                $"{Binder.UndefinedVariable.Id} 5:32: The name 'nil' does not exist in the current context",
+                $"{Binder.UndefinedIdentifier.Id} 4:35: The name 'nil' does not exist in the current context",
+                $"{Binder.UndefinedIdentifier.Id} 5:32: The name 'nil' does not exist in the current context",
                 $"{Binder.UndefinedBinaryOperator.Id} 6:30: Operator '&&' cannot be applied to operands of type 'String?' and 'Bool'",
                 $"{Binder.UndefinedBinaryOperator.Id} 7:32: Operator '||' cannot be applied to operands of type 'String?' and 'Bool'",
                 $"{Binder.ConditionMustBeBool.Id} 10:28: A condition must be of type 'Bool', not 'String?'",

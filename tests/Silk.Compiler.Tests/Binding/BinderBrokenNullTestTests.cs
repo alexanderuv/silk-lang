@@ -136,9 +136,24 @@ public sealed class BinderBrokenNullTestTests
         AssertMarkedErrors("if x != nil { } else { x.^Length }", Unknown(9));
         AssertMarkedErrors("if y { x.^Length }", NotABool(4, "Int?", "y != null"));
         AssertMarkedErrors("if wrong { x.^Length }", Unknown(4, "wrong"));
+    }
+
+    /// <summary>
+    /// A test of a value to which smart casts do not apply would have proved nothing either, and it is not the reason for the other error.
+    /// </summary>
+    [Fact]
+    public void ValueThatIsNeverSmartCast_MayStillBeNull()
+    {
         AssertMarkedErrors("if p.Name { p.Name.^Length }", NotABool(4, "String?", "p.Name != null"));
-        AssertMarkedErrors("var v = x; if v { v.^Length }; if v != nil { v.^Length }", NotABool(15, "String?", "v != null"), Unknown(39));
-        AssertMarkedErrors("if q?.Id { q?.Id?.Length; S(q?.Id ?? \"\") }", NotABool(4, "String?", "q?.Id != null"));
+        AssertMarkedErrors("if p.Name != nil { p.Name.^Length }", Unknown(14));
+        AssertMarkedErrors("var v = x; if v { v.^Length }", NotABool(15, "String?", "v != null"));
+        AssertMarkedErrors("var v = x; if v && v.^Length > 0 { v.^Length }");
+        AssertMarkedErrors("if p?.Name { S(p?.Name) }", NotABool(4, "String?", "p?.Name != null"), NotAString(16));
+        AssertMarkedErrors("if !q?.Id { return 1 }; S(q?.Id)", NoNot(4, "String?", "q?.Id == null"), NotAString(27));
+        AssertMarkedErrors("if q?.Id != nil { S(q?.Id) }", Unknown(13), NotAString(21));
+
+        static string NotAString(int column)
+            => $"SILK2007 @{column}: Argument for parameter 's' of 'S': cannot convert type 'String?' to 'String'{MayBeNull(column, "String?")}";
     }
 
     [Fact]
