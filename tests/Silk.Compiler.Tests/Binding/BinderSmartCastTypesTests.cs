@@ -14,7 +14,7 @@ public sealed class BinderSmartCastTypesTests
         open class Shape { let Name: Bool = true; var Side: Int = 1; func Area(): Int = 1 }
         class Circle : Shape(); class Square : Shape(), Named { override let Named.Name: String = ""; override func Named.Tag(): Int = 1; override func Named.Size(): Int = 1; func Tag(n: Int): Int = n }
         open class Animal; class Dog : Animal(), Named { override let Name: String = ""; override func Tag(): Int = 1; override func Size(): Int = 1 }; class Cat : Animal(); struct Tile(var Side: Int, override let Name: String) : Named { override func Named.Tag(): Int = 1; override func Size(): Int = 1; mutating func Grow() { Side += 1 } }
-        func OfShape(shape: Shape): Int = 1; func OfNamed(named: Named): Int = 1; func Pick(a: Shape): String = ""; func Pick(a: Named): Int = 1; func Pick(a: Loud): Bool = true
+        func OfShape(shape: Shape): Int = 1; func OfNamed(named: Named): Int = 1; func Pick(a: Shape): String = ""; func Pick(a: Named): Int = 1; func Pick(a: Loud): Bool = true; func One(a: Any): String = ""; func One(a: Named): Int = 1; func Two(a: Shape, b: Any): Int = 1; func Two(a: Any, b: Named): Int = 2
         func F(c: Bool, v: Any?, shape: Shape, animal: Animal, cat: Cat, circle: Circle, square: Square, named: Named, tile: Tile?) {
         """;
 
@@ -55,6 +55,7 @@ public sealed class BinderSmartCastTypesTests
     [InlineData("if v is Loud && v is Named { let b: String = v.Name; let x: Int = Pick(v) }; if v is Named && v is Shape { let d: Bool = v.Name; let y: String = Pick(v) }")]
     [InlineData("if v is Named? && v is Shape? { let e: String = Pick(v ?? circle); let d: String = Pick(v!!) }")]
     [InlineData("shape as Named; let d: Bool = shape.Name; let y: String = Pick(shape); shape.Tag(); let n: Named = shape; let s = shape; s.Area()")]
+    [InlineData("let a: String = One(shape); shape as Named; let b: Int = One(shape); Two(circle, circle)")]
     [InlineData("v as Named; v as Shape; let b: String = v.Name; let x: Int = Pick(v); v.Area()")]
     [InlineData("if shape is Named { if c { v as Shape } else { v as Named }; let x: Int = Pick(shape) }")]
     [InlineData("if v is Tile? { when v { null -> 0; else -> v.Side } }; if v is Shape? && v is Named? { when v!! { circle -> 1; named -> 2; else -> v.Area() + v.Size() } }")]
@@ -75,6 +76,7 @@ public sealed class BinderSmartCastTypesTests
     [InlineData("v as Animal; v as Dog; let b = c ? v : Cat()", "Animal")]
     [InlineData("v as Dog; let b = c ? v : Cat()", "Any")]
     [InlineData("v as Shape; v as Named; let b = c ? v : circle", "Shape")]
+    [InlineData("if named !is Loud || v !is Loud || v !is Named { return }; let b = c ? named : v", "Loud")]
     public void Conditional_HasAnotherTypeOfASmartCastBranch(string statements, string type)
         => AssertErrorsIn($"{statements}; let z: Cat = b", $"SILK2009 8:{statements.Length + 16}: Cannot convert type '{type}' to 'Cat'");
 
@@ -83,6 +85,7 @@ public sealed class BinderSmartCastTypesTests
     [InlineData("let b = animal is Dog ? animal : 5", "SILK2034 8:23: The branches of '? :' have incompatible types 'Dog' and 'Int'")]
     [InlineData("v as Shape; v as Named; let b = c ? v : c ? shape : cat", "SILK2034 8:43: The branches of '? :' have incompatible types 'Shape' and 'Cat'")]
     [InlineData("if named is Square { named.Tag(\"\") }", "SILK2007 8:32: Argument for parameter 'n' of 'Square.Tag': cannot convert type 'String' to 'Int'")]
+    [InlineData("Two(circle, shape); shape as Named; Two(circle, shape)", "SILK2056 8:37: The call to 'Two' is ambiguous between 2 overloads")]
     [InlineData("if tile is Named { tile.Grow() }", "SILK2105 8:25: Cannot call 'mutating' method 'Tile.Grow' because 'tile' is a parameter; copy it into a 'var' first")]
     [InlineData("if v is Tile? { v?.Grow() }", "SILK2360 8:17: Cannot change 'v' in place because its type 'Tile?' is nullable; copy it to a 'var', change the copy and assign it back")]
     public void UseThatNoTypeAllows_IsReportedForTheTypeOfTheValue(string statements, string error) => AssertErrorsIn(statements, error);

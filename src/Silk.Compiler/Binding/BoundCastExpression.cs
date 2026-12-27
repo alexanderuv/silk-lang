@@ -53,7 +53,8 @@ internal sealed class BoundCastExpression : BoundExpression, ILoweredNode
 
     /// <summary>
     /// Gets the other types that a value has which tests have proved to be of <see cref="Type"/> (rule 7.12.2), without their
-    /// <c>?</c>: first the one that was tested last, and at the end the declared one.
+    /// <c>?</c>, in the order in which they count: those that a test names, the last one first, then the declared one, and then
+    /// those that only an <c>as</c> proves.
     /// </summary>
     public ImmutableArray<TypeSymbol> OtherTypes { get; init; } = [];
 

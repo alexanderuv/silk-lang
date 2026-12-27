@@ -959,7 +959,7 @@ internal sealed partial class Binder
 
             better |= FitsBetter(type, firstType, secondType);
 
-            // Of two types that a smart-cast value has, neither of which converts to the other, the one tested last counts.
+            // Of two types that a smart-cast value has, neither of which converts to the other, the first in their order counts.
             var (firstRank, secondRank) = (RankOf(arguments[i], firstType), RankOf(arguments[i], secondType));
             if (firstRank != secondRank && !IsImplicitConversion(firstType, secondType) && !IsImplicitConversion(secondType, firstType))
             {

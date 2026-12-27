@@ -97,7 +97,7 @@ public sealed class BinderSmartCastTests
     public void SeveralTests_ProveWhatTheyShare(string condition, string type) => Assert.Equal(type, TypesAfter(condition, "v").WhenTrue);
 
     /// <summary>
-    /// The inferred type is the one that derives from all others, or the one tested last (rule 7.12.2).
+    /// The inferred type is the one tested last of those that no other one derives from (rule 7.12.2).
     /// </summary>
     [Theory]
     [InlineData("solid is Named", "solid", "Named")]
