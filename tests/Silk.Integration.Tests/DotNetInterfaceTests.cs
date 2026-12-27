@@ -586,11 +586,11 @@ public sealed class DotNetInterfaceTests
             class O : Keeper(), IUnguarded
             func Main() { }
             """,
-            "SILK2226 5:16: 'D' cannot implement 'IGreeter.Nick' because its signature has a nullable type, which is not yet supported",
+            "SILK2198 5:7: 'D' does not implement 'IGreeter.Nick: String?'",
             "SILK2226 6:16: 'E' cannot implement 'ISignals.Rang' because Silk cannot declare events yet",
             "SILK2226 7:16: 'F' cannot implement 'ISignals.Zero' because Silk cannot declare static abstract members yet",
             "SILK2187 8:16: Cannot extend 'IUnguarded' because its abstract member 'Guard' is not accessible",
-            "SILK2226 9:21: 'H' cannot implement 'IGreeter.Nick' because its signature has a nullable type, which is not yet supported",
+            "SILK2198 9:7: 'H' does not implement 'IGreeter.Nick: String?'",
             "SILK2226 10:12: 'I' cannot implement 'ISignals.Rang' because Silk cannot declare events yet",
             "SILK2226 11:15: 'J' cannot implement 'ISignals.Rang' because Silk cannot declare events yet",
             "SILK2226 12:20: 'K' cannot implement 'ISignals.Rang' because Silk cannot declare events yet");
@@ -645,16 +645,13 @@ public sealed class DotNetInterfaceTests
             class F : System.Demanding.Eventful(), System.Demanding.IEvent
             class G : System.Demanding.IHidden
             class H : System.INumberOrigin { override let Value: Int = 1 }
-            class I : System.IGreeter { override let Target: String = ""; override let Nick: String = ""; func Quote(text: String): String = "" }
             func Main() { }
             """,
             "SILK2226 1:11: 'C' cannot implement 'INotifyPropertyChanged.PropertyChanged' because Silk cannot declare events yet",
             "SILK2226 2:11: 'D' cannot implement 'IComparer.Compare' because its signature has a nullable type, which is not yet supported",
             "SILK2226 3:11: 'E' cannot implement 'Base.Changed' because Silk cannot declare events yet",
             "SILK2187 5:11: Cannot extend 'IHidden' because its abstract member 'Hide' is not accessible",
-            "SILK2226 6:11: 'H' cannot implement 'IOrigin.Value' because its type and the type of 'INumberOrigin.Value' differ by boxing, which is not yet supported",
-            "SILK2226 7:76: 'I' cannot implement 'IGreeter.Nick' because its signature has a nullable type, which is not yet supported",
-            "SILK2226 7:100: 'I' cannot implement 'IGreeter.Quote' because its signature has a nullable type, which is not yet supported");
+            "SILK2226 6:11: 'H' cannot implement 'IOrigin.Value' because its type and the type of 'INumberOrigin.Value' differ by boxing, which is not yet supported");
 
     /// <summary>
     /// An interface of the program extends .NET ones, and its types are used through either (rule 4.10.3).
@@ -959,47 +956,40 @@ public sealed class DotNetInterfaceTests
             WithLibrary);
 
     /// <summary>
-    /// No member of the program can choose for a .NET member that Silk cannot declare (rule 10.5.4), so an inherited one with its
-    /// name that .NET does not take for it changes nothing. Nor does a property of which .NET takes only one accessor, or an
-    /// <c>override</c> of one that is not public.
+    /// Several bodies for a member that may be null, or that Silk cannot declare (rule 10.5.4), beside an inherited one with its
+    /// name that .NET does not take for it.
     /// </summary>
     [Fact]
-    public void SeveralBodiesOfAnUndeclarableMemberBesideAnInheritedOne_AreReported()
+    public void SeveralBodiesBesideAnInheritedMemberThatDoesNotFit_AreReported()
         => AssertDiagnostics(
             WithLibrary,
             """
             import System
             open class Numbered { let Nick: Int = 1; open func Peek(value: Int): Int = value }
             open class Guarded { protected open let Nick: String = "g" }
-            open class Fixed { let Nick: String = "f" }
             class A : Numbered(), INamelessGreeter, INicknamedGreeter { override let Target: String = "a" }
-            abstract class B : Guarded(), IRenamedGreeter, INicknamedGreeter
-            class C : Fixed(), IRenamedGreeter, INicknamedGreeter { override let Target: String = "c" }
             class D : Numbered(), IFirstIn, ISecondIn
-            open class E : Shy() { open let Nick: String = "e" }
-            class F : E(), INamelessGreeter, INicknamedGreeter
             class G : Guarded(), INamelessGreeter, INicknamedGreeter { override let Target: String = "g"; override let Nick: String = "g" }
             open class Read { open let Text: String = "r" }
             class H : Read(), IRedNote, IBlueNote
             open class Kept { open var Text: String get() = "k" protected set(value) { } }
             class I : Kept(), IRedNote, IBlueNote
+            open class F : Nicknamed() { let Nick: Int = 1 }
+            class K : F(), INamelessGreeter, INicknamedGreeter
             func Main() { }
             """,
-            "SILK2226 5:41: 'A' cannot implement 'IGreeter.Nick' because its signature has a nullable type, which is not yet supported",
-            "SILK2226 6:48: 'B' cannot implement 'IGreeter.Nick' because its signature has a nullable type, which is not yet supported",
-            "SILK2226 7:37: 'C' cannot implement 'IGreeter.Nick' because its signature has a nullable type, which is not yet supported",
-            "SILK2226 8:33: 'D' cannot implement 'IDefaultIn.Peek' because Silk cannot declare 'in' parameters yet",
-            "SILK2226 10:34: 'F' cannot implement 'IGreeter.Nick' because its signature has a nullable type, which is not yet supported",
-            "SILK2226 11:40: 'G' cannot implement 'IGreeter.Nick' because its signature has a nullable type, which is not yet supported",
-            "SILK2226 13:29: 'H' cannot implement 'INote.Text' because its signature has a nullable type, which is not yet supported",
-            "SILK2226 15:29: 'I' cannot implement 'INote.Text' because its signature has a nullable type, which is not yet supported");
+            "SILK2225 4:23: 'A' cannot inherit both 'Numbered.Nick' and 'IGreeter.Nick' because no return type fits both",
+            "SILK2226 5:33: 'D' cannot implement 'IDefaultIn.Peek' because Silk cannot declare 'in' parameters yet",
+            "SILK2340 6:108: 'G.Nick' cannot implement 'IGreeter.Nick' because it is protected; implement it explicitly, as 'override let IGreeter.Nick'",
+            "SILK2226 8:29: 'H' cannot implement 'INote.Text' because its signature has a nullable type, which is not yet supported",
+            "SILK2226 10:29: 'I' cannot implement 'INote.Text' because its signature has a nullable type, which is not yet supported",
+            "SILK2225 12:16: 'K' cannot inherit both 'F.Nick' and 'IGreeter.Nick' because no return type fits both");
 
     /// <summary>
-    /// An inherited member that .NET takes for the undeclarable one comes before all the bodies. So does one that a C# base
-    /// class implements itself.
+    /// An inherited member that implements the one that may be null comes before all the bodies. It need not be virtual or be null itself.
     /// </summary>
     [Fact]
-    public Task SeveralBodiesOfAnUndeclarableMember_CanBeSettledByAnInheritedOne()
+    public Task SeveralBodiesOfAMemberThatMayBeNull_CanBeSettledByAnInheritedOne()
         => AssertRunsAsync(
             """
             import System
@@ -1009,20 +999,20 @@ public sealed class DotNetInterfaceTests
             class C : B(), INicknamedGreeter
             open class D : Nameless() { open let Nick: String = "again" }
             class E : D(), INamelessGreeter, INicknamedGreeter
-            open class F : Nicknamed() { let Nick: Int = 1 }
-            class G : F(), INamelessGreeter, INicknamedGreeter
-            open class H { open var Text: String = "h" }
+            open class Fixed { let Nick: String? = "fixed" }
+            class F : Fixed(), IRenamedGreeter, INicknamedGreeter { override let Target: String = "f" }
+            open class H { open var Text: String? = "h" }
             class I : H(), IRedNote, IBlueNote
             func Main() {
                 Print(Clients.Rewrite(I(), "new"))
                 Print("${Clients.NickOf(A())} ${Clients.NickOf(C())}")
-                Print("${Clients.NickOf(E())} ${Clients.NickOf(G())}")
+                Print("${Clients.NickOf(E())} ${Clients.NickOf(F())}")
             }
             """,
             """
             new
             named named
-            again own
+            again fixed
 
             """,
             WithLibrary);
@@ -1184,6 +1174,7 @@ public sealed class DotNetInterfaceTests
 
     /// <summary>
     /// The type must also override a member that Silk cannot declare, so it cannot have both interfaces (rules 4.11 and 10.5.4).
+    /// One that may be null can be overridden.
     /// The types that inherit from it are not reported again.
     /// </summary>
     [Fact]
@@ -1207,7 +1198,7 @@ public sealed class DotNetInterfaceTests
             struct M : L
             func Main() { }
             """,
-            "SILK2226 2:21: 'A' cannot implement 'IGreeter.Nick' because its signature has a nullable type, which is not yet supported",
+            "SILK2267 2:21: 'A' inherits 'Nick' from both 'IGreeter' and 'INicknamed'; override it to choose one",
             "SILK2226 3:33: 'B' cannot implement 'IDefaultIn.Peek' because Silk cannot declare 'in' parameters yet",
             "SILK2226 4:30: 'C' cannot implement 'IGuarded.Guard' because it is not accessible",
             "SILK2226 6:21: 'E' cannot implement 'IGuarded.Guard' because it is not accessible",

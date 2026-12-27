@@ -31,7 +31,7 @@ internal sealed class BoundElementExpression(SyntaxNode syntax, BoundExpression 
     public BoundExpression Index { get; } = index;
 
     /// <inheritdoc/>
-    public override TypeSymbol Type { get; } = array.Type is ArrayTypeSymbol { ElementType: var elementType }
+    public override TypeSymbol Type { get; } = array.Type is ArrayTypeSymbol { ElementValueType: var elementType }
         ? elementType
         : throw new UnreachableException($"A value of type '{array.Type.Name}' has no elements.");
 

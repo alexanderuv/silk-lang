@@ -311,6 +311,7 @@ public sealed class DotNetInterfaceBodyTests
             class Inferred : IFullRecord { override let Id = 8; override let IFullRecord.Name: String = "i" }
             interface Named : IFullRecord { override var Name: String get() = "n" }
             class OfNamed : Named { override let Id: Int = 9 }
+            class Own : IFullRecord { override let Id: Int = 1; override let Name = "e" }
             class Sized : ISizedSizer { override func Size(): Int = 3 }
             class Sizer : ISizerOfSized { override let Size: Int = 4 }
             class Text : IFixedCell { override let Value: String = "own" }
@@ -319,13 +320,14 @@ public sealed class DotNetInterfaceBodyTests
             open class Unlisted : Numbered() { open let Value: Any = "own" }
             func Main() {
                 Print("${(Written() as IFullRecord).Id} ${Inferred().Id} ${OfNamed().Name}")
+                Print("${(Own() as IFullRecord).Name} ${(Own() as IOptionalRecord).Name}")
                 Print("${Sized().Size()} ${(Sized() as ISized).Size} ${(Sized() as ISizer).Size()}")
                 Print("${Sizer().Size} ${(Sizer() as ISized).Size} ${(Sizer() as ISizer).Size()}")
                 Print("${(Text() as ICell).Value} ${Text().Value}, ${(Plain() as ICell).Value} ${Plain().Value}")
                 Print("${(Unlisted() as ICell).Value} ${Unlisted().Value}")
             }
             """,
-            "7 8 n\n3 1 3\n4 4 2\nbody own, body own\nbody own\n",
+            "7 8 n\ne e\n3 1 3\n4 4 2\nbody own, body own\nbody own\n",
             WithLibrary);
 
     /// <summary>
@@ -460,14 +462,12 @@ public sealed class DotNetInterfaceBodyTests
             abstract class Base : IFixedCell
             class C : Base() { override let Value = "own" as Any }
             open class D : INumberedCell { open let Value: Any = "own" }
-            class E : IFullRecord { override let Id: Int = 1; override let Name = "e" }
             func Main() { }
             """,
             "SILK2211 2:37: Property 'Value' must have a setter because 'ICell.Value' has one",
             "SILK2211 3:38: Property 'Value' must have a setter because 'ICell.Value' has one",
             "SILK2211 5:33: Property 'Value' must have a setter because 'ICell.Value' has one",
-            "SILK2211 6:41: Property 'Value' must have a setter because 'ICell.Value' has one",
-            "SILK2226 7:64: 'E' cannot implement 'IOptionalRecord.Name' because its signature has a nullable type, which is not yet supported");
+            "SILK2211 6:41: Property 'Value' must have a setter because 'ICell.Value' has one");
 
     /// <summary>
     /// A member that a base class has, because its body is beside no other, stays one of the subclasses. They cannot hide it.

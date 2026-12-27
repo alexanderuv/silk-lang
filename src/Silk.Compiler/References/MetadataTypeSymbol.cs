@@ -781,7 +781,7 @@ internal sealed class MetadataTypeSymbol : NamedTypeSymbol
             .SelectMany(static member => member is MetadataProperty property ? new[] { property.Getter?.Method, property.Setter?.Method } : [(MetadataMethod)member])
             .OfType<MetadataMethod>()
             .Any(other => other.CalledThrough.Contains(method)
-                && other.ReturnType != method.ReturnType);
+                && other.ReturnType.DotNetType != method.ReturnType.DotNetType);
 
     /// <summary>
     /// Gets whether <paramref name="method"/>, one of an interface, says that it never returns null, but the public method that

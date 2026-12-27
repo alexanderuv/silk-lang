@@ -138,7 +138,7 @@ public sealed class CompilationTests
         { "dotnet-flow.silk", "5\n12 -1\n4 -1\nbi\n7 0\n3 1\n" },
         { "dotnet-indexers.silk", "b\n2 JEllo\n3 words, the longest is 'three'\n1 one!-one!-two\n1 1\n" },
         { "dotnet-names.silk", "5\nbuilt\n3\n2\na full name\ntrue\n3\ntrue\n10\n" },
-        { "dotnet-nullability.silk", "broken\ntrue\nfalse\n42\nfalse\n3\n" },
+        { "dotnet-nullability.silk", "true null\nnull\nbroken engine 6\nhttps://example.com\ntrue\nfalse\n42\nfalse\n3\n" },
         { "dotnet-objects.silk", "a1true!\n0042\naaa\n2024\n2 1\n1 1\n00000000-0000-0000-0000-000000000000\nTrue\nhello, world\n" },
         { "dotnet-overloads.silk", "7 7 2 4\n02:00:00\n200\n5\n7\ntext1\n7\n8\n" },
         { "dotnet-references.silk", "5\n0\n3 remainder 1\n7 7\n12\n8\n1 41\n" },
@@ -1495,8 +1495,8 @@ public sealed class CompilationTests
                 $"{Binder.TypeMismatch.Id} 15:21: Cannot convert type 'Array<String>' to 'Int'",
                 $"{Binder.CannotAssignToMember.Id} 16:14: Cannot assign to 'String.Length' because it has no setter",
                 $"{Binder.UnsupportedConstruct.Id} 17:16: '?[' on a value whose type is not nullable is not yet supported by the compiler",
-                $"{Binder.MemberMayBeNull.Id} 21:17: 'ArrayList.subscript' may return null, and nullable values are not yet supported by the compiler",
-                $"{Binder.MemberMayBeNull.Id} 22:27: 'Array<Any?>.subscript' may return null, and nullable values are not yet supported by the compiler",
+                $"{Binder.MemberOfNullable.Id} 21:21: Cannot use 'ToString' on a value of type 'Any?' because it may be null; use '?.', '!!' or check for null first",
+                $"{Binder.MemberOfNullable.Id} 22:31: Cannot use 'ToString' on a value of type 'Any?' because it may be null; use '?.', '!!' or check for null first",
             ]
         },
         // Each statement has one error, which names the reason, at the name it is about.
@@ -1519,15 +1519,14 @@ public sealed class CompilationTests
         {
             "errors/dotnet-nullability.silk",
             [
-                $"{Binder.MemberMayBeNull.Id} 2:31: 'Console.ReadLine' may return null, and nullable values are not yet supported by the compiler",
-                $"{Binder.MemberMayBeNull.Id} 5:24: 'Console.ReadLine' may return null, and nullable values are not yet supported by the compiler",
-                $"{Binder.MemberMayBeNull.Id} 6:19: 'Console.ReadLine' may return null, and nullable values are not yet supported by the compiler",
-                $"{Binder.MemberMayBeNull.Id} 7:23: 'Environment.GetEnvironmentVariable' may return null, and nullable values are not yet supported by the compiler",
-                $"{Binder.MemberMayBeNull.Id} 10:28: 'Exception.InnerException' may return null, and nullable values are not yet supported by the compiler",
-                $"{Binder.MemberMayBeNull.Id} 11:11: 'Exception.InnerException' may return null, and nullable values are not yet supported by the compiler",
-                $"{Binder.MemberMayBeNull.Id} 12:11: 'Exception.Source' may return null, and nullable values are not yet supported by the compiler",
-                $"{Binder.MemberMayBeNull.Id} 13:14: 'Exception.HelpLink' may return null, and nullable values are not yet supported by the compiler",
-                $"{Binder.UnsupportedConstruct.Id} 16:20: Giving a .NET member a value that may be null is not yet supported by the compiler",
+                $"{Binder.TypeMismatch.Id} 2:23: Cannot convert type 'String?' to 'String'",
+                $"{Binder.MemberOfNullable.Id} 6:16: Cannot use 'Length' on a value of type 'String?' because it may be null; use '?.', '!!' or check for null first",
+                $"{Binder.MemberOfNullable.Id} 7:54: Cannot use 'Length' on a value of type 'String?' because it may be null; use '?.', '!!' or check for null first",
+                $"{Binder.TypeMismatch.Id} 10:22: Cannot convert type 'Exception?' to 'Any'",
+                $"{Binder.MemberOfNullable.Id} 11:26: Cannot use 'Source' on a value of type 'Exception?' because it may be null; use '?.', '!!' or check for null first",
+                $"{Binder.UndefinedBinaryOperator.Id} 12:18: Operator '+=' cannot be applied to operands of type 'String?' and 'String'",
+                $"{Binder.NullToNonNullable.Id} 15:27: 'null' cannot be converted to 'String'; only a nullable type can hold it",
+                $"{Binder.TypeMismatch.Id} 16:25: Cannot convert type 'String?' to 'String'",
             ]
         },
         {

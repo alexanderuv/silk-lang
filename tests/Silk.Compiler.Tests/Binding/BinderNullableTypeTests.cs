@@ -157,10 +157,8 @@ public sealed class BinderNullableTypeTests
     [InlineData("\"a\".Contains(C() ? null : \"b\")", "Giving a .NET member a value that may be null", 28)]
     [InlineData("Console.WriteLine(C() ? null : null)", "Giving a .NET member a value that may be null", 33)]
     [InlineData("String.IsNullOrEmpty(C() ? \"a\" : S())", "Giving a .NET member a value that may be null", 48)]
-    [InlineData("Console.Out.NewLine = C() ? \"a\" : null", "Giving a .NET member a value that may be null", 49)]
     [InlineData("String.IsNullOrEmpty(S())", "Giving a .NET member a value that may be null", 36)]
     [InlineData("Console.WriteLine(null)", "Giving a .NET member a value that may be null", 33)]
-    [InlineData("Console.Out.NewLine = S()", "Giving a .NET member a value that may be null", 37)]
     [InlineData("let v: Version?; Version.TryParse(\"1\", &v)", "Giving a .NET member a value that may be null", 55)]
     public void LaterPartOfNullSafety_IsNotYetSupported(string statement, string what, int column)
         => AssertErrorsIn(statement, Unsupported(what, Line, column));
@@ -222,6 +220,11 @@ public sealed class BinderNullableTypeTests
             "interface I { func F(): String? }\ninterface J { func F(): String }\ninterface K : I, J\nfunc G(k: K) { k.F() }\nopen class A { func F(): String = \"\" }\nclass B : A(), I\nfunc Main() { }",
             Unsupported("A use of an inherited member that has different types, at least one of them nullable, in two interfaces", 4, 18),
             "SILK2226 6:16: 'B' cannot implement 'I.F' because its type differs from the type of 'A.F', and at least one of them is nullable, which is not yet supported\n5:21: 'A.F' is declared here\n1:20: 'I.F' is declared here");
+
+    [Theory]
+    [InlineData("Console.Out.NewLine = S()", "SILK2009 8:37: Cannot convert type 'String?' to 'String'\n8:37: 'String?' may be null; use '??', '!!' or check for null first")]
+    [InlineData("Console.Out.NewLine = C() ? \"a\" : null", "SILK2353 8:49: 'null' cannot be converted to 'String'; only a nullable type can hold it")]
+    public void NullForADotNetPropertyThatIsNotNullable_IsOneError(string statement, string error) => AssertErrorsIn(statement, error);
 
     [Fact]
     public void DotNetMethodThatTakesNull_CannotBeOverriddenYet()

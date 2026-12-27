@@ -377,7 +377,7 @@ internal sealed partial class Binder
 
         var isInterfaceOfBase = HasDotNetInterface(type, member.ContainingType);
         return MethodsOf(member).All(method => method.CalledThrough is { IsEmpty: false } overridden
-            ? overridden.All(other => other is MetadataMethod dotNet && (isInterfaceOfBase || method.ReturnType == TypeSymbol.Error || other.ReturnType == method.ReturnType) && IsRunByDotNet(dotNet, method))
+            ? overridden.All(other => other is MetadataMethod dotNet && (isInterfaceOfBase || method.ReturnType == TypeSymbol.Error || other.ReturnType.DotNetType == method.ReturnType.DotNetType) && IsRunByDotNet(dotNet, method))
             : method is MetadataMethod dotNet && IsRunByDotNet(dotNet, method));
 
         // One of a class of a library does not if the library has the interface, and so settled what implements it.
@@ -598,7 +598,8 @@ internal sealed partial class Binder
             return false;
 
         return !CanHaveOneImplementation(first, second)
-            || one != other && !_core.IsSubtype(one, other) && !_core.IsSubtype(other, one) && !MayDeriveFrom(one, other) && !MayDeriveFrom(other, one);
+            || one != other && (HasSetter(first) || HasSetter(second))
+            || one != other && !IsSubtypeWithNull(one, other) && !IsSubtypeWithNull(other, one) && !MayDeriveFrom(one, other) && !MayDeriveFrom(other, one);
     }
 
     /// <summary>
@@ -658,7 +659,7 @@ internal sealed partial class Binder
     /// </summary>
     private bool HasMoreSpecificType(ValueSymbol member, ValueSymbol other)
         => IsTypeKnown(member) && IsTypeKnown(other) && TypeOf(member) != TypeOf(other)
-            && (_core.IsSubtype(TypeOf(member), TypeOf(other)) || DifferByBoxing(member, other));
+            && (IsSubtypeWithNull(TypeOf(member), TypeOf(other)) || DifferByBoxing(member, other));
 
     /// <summary>
     /// Gets whether only <paramref name="member"/> can have the more specific type of it and <paramref name="other"/>, because
@@ -951,7 +952,7 @@ internal sealed partial class Binder
     /// </summary>
     private bool HasTypeOf(ValueSymbol own, ValueSymbol member, MetadataTypeSymbol baseClass)
         => OwnObstacleOf(own) is null
-            ? TypeOf(own) == TypeOf(member)
+            ? TypeOf(own).DotNetType == TypeOf(member).DotNetType
             : baseClass.IdentifyTypeOf(own) == (member.ContainingType is MetadataTypeSymbol dotNet ? dotNet.IdentifyTypeOf(member) : IdentityOf(TypeOf(member)));
 
     /// <summary>
@@ -962,8 +963,10 @@ internal sealed partial class Binder
     {
         MetadataMethod method => method.IsNeverNull,
         MetadataProperty property => property.GetMethod is MetadataMethod { IsNeverNull: true },
-        _ => true,
+        _ => TypeOf(member) is not NullableTypeSymbol,
     };
+
+    private static bool IsDotNet(ValueSymbol member) => member is MetadataFunction or MetadataValueMember;
 
     private static bool IsPublicInstanceMember(ValueSymbol member)
         => member is FunctionSymbol { Visibility: Visibility.Public } and not MetadataMethod { IsStatic: true } or ValueMemberSymbol { Visibility: Visibility.Public, IsStatic: false };
@@ -1006,7 +1009,7 @@ internal sealed partial class Binder
             return false;
 
         // An error in either type has been reported, or will be once every body is bound.
-        var (actual, expected) = (TypeOf(found), TypeOf(member));
+        var (actual, expected) = TypesToFit(found, member);
         return actual == expected
             || actual == TypeSymbol.Error
             || expected == TypeSymbol.Error
@@ -1181,7 +1184,7 @@ internal sealed partial class Binder
     private bool NeedsBridge(DeclaredTypeSymbol type, FunctionSymbol member, FunctionSymbol implementation)
         => member.CalledThrough.IsEmpty
             && (!implementation.IsVirtual
-                || implementation.ReturnType != member.ReturnType
+                || implementation.ReturnType.DotNetType != member.ReturnType.DotNetType
                 // Not every language names the accessors of a property like Silk and C# do.
                 || implementation.Name != member.Name
                 || implementation.ContainingType != type && HasDotNetInterface(type, member.ContainingType)
@@ -1464,7 +1467,12 @@ internal sealed partial class Binder
         if (type == other || type == TypeSymbol.Error || other == TypeSymbol.Error)
             return true;
 
-        return !HasSetter(first)
+        // A 'T' fits a 'T?' too, which is not yet supported between two members of the program.
+        if (IsDotNet(first) || IsDotNet(second))
+            (type, other) = (type.DotNetType, other.DotNetType);
+
+        return type == other
+            || !HasSetter(first)
             && !HasSetter(second)
             && (MayBeOneObject(type, other)
                 || type is { HasValue: true, IsValueType: false }

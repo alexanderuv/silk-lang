@@ -190,7 +190,7 @@ public sealed class ReferenceSetTests : IDisposable
         Assert.True(toString.IsStatic);
         Assert.Same(convert, toString.DeclaringType);
         Assert.Same(references.FindType("System", "IFormatProvider"), toString.ParameterTypes[1]);
-        Assert.Equal(TypeSymbol.String, toString.ReturnType);
+        Assert.Equal(new NullableTypeSymbol(TypeSymbol.String), toString.ReturnType);
 
         var fromBase64 = Assert.Single(convert.Methods, method => method.Name == "FromBase64String");
         Assert.Equal(new ArrayTypeSymbol(TypeSymbol.UInt8), fromBase64.ReturnType);
@@ -602,7 +602,7 @@ public sealed class ReferenceSetTests : IDisposable
 
     [Theory]
     [InlineData("Person", "Parts", "Array<String?>")]
-    [InlineData("Person", "Lines", "Array<String>")]
+    [InlineData("Person", "Lines", "Array<String>?")]
     [InlineData("Person", "Rows", "Array<Array<String?>>")]
     [InlineData("Person", "Pages", "Array<Array<String>?>")]
     [InlineData("Legacy", "Items", "Array<String!>")] // It says nothing

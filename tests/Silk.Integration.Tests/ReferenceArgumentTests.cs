@@ -301,8 +301,8 @@ public sealed class ReferenceArgumentTests
     [InlineData("ByReference.Clear(&ByReference().Text)", "SILK2095 2:19: 'ByReference.Text' may become null because of parameter 'text' of 'ByReference.Clear', and nullable values are not yet supported by the compiler")]
     [InlineData("ByReference.Clear(&\"a\".Split(\" \")[0])", "SILK2095 2:19: 'Array<String>.subscript' may become null because of parameter 'text' of 'ByReference.Clear', and nullable values are not yet supported by the compiler")]
     [InlineData("var u: Uri; Uri.TryCreate(\"a\", UriKind.Absolute, &u)", "SILK2095 2:50: 'u' may become null because of parameter 'result' of 'Uri.TryCreate', and nullable values are not yet supported by the compiler")]
-    [InlineData("ByReference.Forget(&ByReference().Alias)", "SILK2089 2:35: 'ByReference.Alias' may return null, and nullable values are not yet supported by the compiler")]
-    [InlineData("ByReference.Forget(&Person().Parts()[0])", "SILK2089 2:37: 'Array<String?>.subscript' may return null, and nullable values are not yet supported by the compiler")]
+    [InlineData("ByReference.Forget(&ByReference().Alias)", "SILK2015 2:21: Giving a .NET member a value that may be null is not yet supported by the compiler")]
+    [InlineData("ByReference.Forget(&Person().Parts()[0])", "SILK2015 2:21: Giving a .NET member a value that may be null is not yet supported by the compiler")]
     public void ArgumentThatCannotBePassed_IsOneError(string statement, string expected) => AssertErrors(statement, expected);
 
     [Theory]

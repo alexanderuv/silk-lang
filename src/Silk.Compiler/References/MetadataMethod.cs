@@ -381,7 +381,7 @@ internal sealed class MetadataMethod : MetadataFunction
             declaringType.IsReadOnly || MetadataAttributes.HasReadOnly(reader, definition.GetCustomAttributes()),
             parameters.MoveToImmutable(),
             [.. types.Select(static type => type.Type)],
-            isConstructor ? declaringType.SilkType : returned.Unannotated,
+            isConstructor ? declaringType.SilkType : returned.Type,
             returned.Nullability,
             signature.ReturnType.IsExternalInit,
             obstacle);

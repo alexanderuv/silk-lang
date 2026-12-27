@@ -887,15 +887,7 @@ internal static class DiagnosticDescriptors
             messageFormat: "The value {0} does not fit in '{1}'",
             severity: DiagnosticSeverity.Error);
 
-        /// <summary>
-        /// A use of the value of a .NET member that says it may be null (rule 10.1). Arguments:
-        /// its type and its name.
-        /// </summary>
-        public static readonly DiagnosticDescriptor MemberMayBeNull = new(
-            id: "SILK2089",
-            title: "Unsupported nullable value",
-            messageFormat: "'{0}.{1}' may return null, and nullable values are not yet supported by the compiler",
-            severity: DiagnosticSeverity.Error);
+        // SILK2089 is retired and must not be reused.
 
         /// <summary>Indexed access to a value that is not an array and whose type has no indexer. Argument: its type.</summary>
         public static readonly DiagnosticDescriptor CannotIndex = new(

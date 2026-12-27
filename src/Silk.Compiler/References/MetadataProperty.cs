@@ -218,7 +218,7 @@ internal sealed class MetadataProperty : MetadataValueMember
             declaringType,
             handle,
             name,
-            annotated.Unannotated,
+            annotated.Type,
             isIndexer,
             attributes.HasFlag(MethodAttributes.Static),
             overridden,

@@ -107,7 +107,7 @@ internal sealed class MetadataField : MetadataValueMember, IFieldSymbol
             declaringType,
             handle,
             reader.GetString(definition.Name),
-            annotated.Unannotated,
+            annotated.Type,
             definition.Attributes,
             type.IsVolatile,
             annotated.Nullability,

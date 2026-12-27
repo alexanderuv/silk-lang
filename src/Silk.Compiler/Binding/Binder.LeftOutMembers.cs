@@ -410,7 +410,7 @@ internal sealed partial class Binder
             => implementation.EnclosingType == type
                 && implementation.OverriddenLeftOut is null
                 && (implementation.Overridden is not { } overridden || OverridesInDotNet(method, overridden) || leftOut.Replaced.Any(replaced => replaced.Method == overridden && replaced.Abstract == method))
-                && (implementation.ReturnType != method.ReturnType ? !leftOut.HasBridge : implementation.Name == method.Name && IsClosestLike(type, implementation, method));
+                && (implementation.ReturnType.DotNetType != method.ReturnType.DotNetType ? !leftOut.HasBridge : implementation.Name == method.Name && IsClosestLike(type, implementation, method));
     }
 
     /// <summary>

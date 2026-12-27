@@ -1070,15 +1070,15 @@ internal sealed partial class Binder
     {
         LiteralExpression literal => BindLiteralExpression(literal),
         InterpolatedStringExpression template => BindStringTemplate(template, context),
-        IdentifierExpression identifier => BindName(identifier, context, use),
+        IdentifierExpression identifier => BindName(identifier, context),
         SelfExpression self => BindSelfExpression(self, context),
-        ImplicitMemberExpression member => CheckNotNull(BindImplicitMember(member, call: null, context, use), use),
-        CallExpression { Callee: ImplicitMemberExpression member } call => CheckNotNull(BindImplicitMember(member, call, context, use), use),
-        CallExpression call => CheckNotNull(BindCallExpression(call, context, use), use),
-        MemberAccessExpression { IsSafeNavigation: true } member => BindSafeRead(member, context, use),
-        MemberAccessExpression member => BindMemberAccessExpression(member, context, use),
-        IndexExpression { IsSafeNavigation: true } index => BindSafeSubscript(index, context, use),
-        IndexExpression index => CheckNotNull(BindIndexExpression(index, context), use),
+        ImplicitMemberExpression member => BindImplicitMember(member, call: null, context, use),
+        CallExpression { Callee: ImplicitMemberExpression member } call => BindImplicitMember(member, call, context, use),
+        CallExpression call => BindCallExpression(call, context),
+        MemberAccessExpression { IsSafeNavigation: true } member => BindSafeRead(member, context),
+        MemberAccessExpression member => BindMemberAccessExpression(member, context),
+        IndexExpression { IsSafeNavigation: true } index => BindSafeSubscript(index, context),
+        IndexExpression index => BindIndexExpression(index, context),
         UnaryExpression unary => BindUnaryExpression(unary, context, use),
         BinaryExpression binary => BindBinaryExpression(binary, context),
         ReturnExpression returnExpression => BindReturnExpression(returnExpression, context),
@@ -1350,12 +1350,11 @@ internal sealed partial class Binder
     /// </summary>
     /// <param name="syntax">The name.</param>
     /// <param name="context">The context of the expression.</param>
-    /// <param name="use">How the value is used.</param>
     /// <param name="memberName">The name after the dot that follows, or <see langword="null"/> if there is none.</param>
-    private BoundExpression BindName(IdentifierExpression syntax, BindingContext context, ExpressionUse use, string? memberName = null)
+    private BoundExpression BindName(IdentifierExpression syntax, BindingContext context, string? memberName = null)
     {
         var count = _diagnostics.Count;
-        var value = CheckNotNull(BindIdentifierExpression(syntax, context, memberName), use);
+        var value = BindIdentifierExpression(syntax, context, memberName);
         if (value.Type == TypeSymbol.Error)
             ForgetErrorsOfUnknownMember(syntax, receiver: null, count, context);
         return value;
@@ -1412,7 +1411,7 @@ internal sealed partial class Binder
         }
     }
 
-    private BoundExpression BindCallExpression(CallExpression syntax, BindingContext context, ExpressionUse use)
+    private BoundExpression BindCallExpression(CallExpression syntax, BindingContext context)
     {
         // Only the header of a constructor can call another one for the same object (rules 4.6 and 4.7.2).
         var otherName = FindOtherNameInCall(syntax, context);
@@ -1432,7 +1431,7 @@ internal sealed partial class Binder
         }
 
         if (syntax.Callee is MemberAccessExpression member)
-            return BindCallOfMember(syntax, member, context, use);
+            return BindCallOfMember(syntax, member, context);
 
         if (syntax.Callee is not IdentifierExpression identifier)
             return BindCallOfValue(syntax, context);
