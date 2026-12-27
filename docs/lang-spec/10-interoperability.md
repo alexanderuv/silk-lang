@@ -251,7 +251,7 @@ Program.Greet("World", "Hi", "today");              // "Hi, World! (today)"
 
 C# writes the default into each of its calls, so a C# caller sees a changed literal default only when it is recompiled. Silk callers always evaluate the default at the time of the call (rule 4.16.3).
 
-> **Rule 10.5.1:** A parameter with a literal default is optional to .NET callers, with the literal's value, converted to the parameter's type, as its default value. Any other parameter is required.
+> **Rule 10.5.1:** A parameter with a literal default is optional to .NET callers, with the literal's value, converted to the parameter's type, as its default value. Any other parameter is required. So is one of type `Any` or `Any?`, or of an interface type, with a literal default other than `null`: C# allows no other default value for these types.
 
 ### Vararg Parameters
 
@@ -389,9 +389,11 @@ let value = person.GetValue()  // String?
 > - `[MaybeNullWhen(b)]` on an `out` parameter narrows it the same way where the call returned the opposite of `b`, unless the type of the parameter may be null without the attribute: after a `[MaybeNullWhen(false)] out string?`, or a `string` without annotations, it may be null for either result.
 > - `[NotNull]` narrows it the same way after the call.
 >
+> Where the call says so about the value of a safe call, the arguments of that safe call have run ([rule 6.7.1](06-statements.md#var-declarations-mutable-binding)). A call that is itself a safe call, as in `m?.TryGet(...) ?? false`, says only what holds for any result.
+>
 > The attributes of the member that is called count, also where an override runs. A member declared in Silk has none.
 >
-> A call written `.Name(...)`, without its type ([rule 5.5.13](05-expressions.md#members-of-the-expected-type)), narrows nothing while it is part of an argument of a call or a subscript, also inside a block or a comparison there. After `One(.Create(s), 1)`, `s` is not narrowed. After `One(Check.Create(s), 1)` or `let c: Check = .Create(s)`, it is.
+> A call written `.Name(...)`, without its type ([rule 5.5.13](05-expressions.md#members-of-the-expected-type)), says nothing about its arguments while it is part of an argument of a call or a subscript, also inside a block or a comparison there. After `One(.Create(s), 1)`, `s` is not narrowed. After `One(Check.Create(s), 1)` or `let c: Check = .Create(s)`, it is.
 >
 > `[DoesNotReturn]` is covered by rule 10.8.1. Other flow attributes have no effect.
 

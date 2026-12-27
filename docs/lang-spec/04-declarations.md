@@ -1178,7 +1178,7 @@ func Use(stream: Stream) {
 }
 ```
 
-> **Rule 4.17.7:** Inside a type, its members form a level between the locals and parameters of the function and the top-level functions. In a type nested in another, the nested types of each type around it come next, and then the top level. `self.Name` names the member when a local or parameter has the same name. Rules 4.17.1 to 4.17.5 apply to methods and constructors as they do to top-level functions. Two methods that differ only in `mutating` have the same parameter types, which is an error.
+> **Rule 4.17.7:** Inside a type, its members form a level between the locals and parameters of the function and the top-level functions. In a type nested in another, the nested types of each type around it come next, and then the top level. `self.Name` names the member when a local or parameter has the same name. A name alone is looked up in the declared type of `self`, also where `self` is smart-cast ([rule 7.12](07-null-safety.md#smart-cast-rules)): where `self is Dog` is true, `self.Bark()` calls the method of `Dog`, and `Bark()` does not find it. Rules 4.17.1 to 4.17.5 apply to methods and constructors as they do to top-level functions. Two methods that differ only in `mutating` have the same parameter types, which is an error.
 
 #### Generic Overloads
 

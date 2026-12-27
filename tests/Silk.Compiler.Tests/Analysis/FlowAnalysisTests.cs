@@ -1136,6 +1136,36 @@ public sealed class FlowAnalysisTests
     public void SafeCall_AssignsWhereItsValueIsNotNull(string statement) => AssertMarkedErrors(statement);
 
     /// <summary>
+    /// A .NET method can say that its argument is not null, and so that the arguments of a safe call in it have run (rule 10.1.1).
+    /// </summary>
+    [Theory]
+    [InlineData("if !String.IsNullOrEmpty(b?.W(Try(&n) ? 1 : 2)) { return n }")]
+    [InlineData("if String.IsNullOrEmpty(b?.W(Try(&n) ? 1 : 2)) { return ^n }")]
+    [InlineData("if String.IsNullOrEmpty(b?.W(Try(&n) ? 1 : 2)) { ~n = 1 }; Print(n)")]
+    [InlineData("if c || String.IsNullOrEmpty(b?.W(Try(&n) ? 1 : 2)) { return 0 }; Print(n)")]
+    [InlineData("if !String.IsNullOrEmpty(b?.W(Try(&n) ? 1 : 2)) && n > 1 { Print(n) }")]
+    [InlineData("if String.IsNullOrEmpty(b?.W(Try(&n) ? 1 : 2)) == false { return n }")]
+    [InlineData("if c ? !String.IsNullOrEmpty(b?.W(Try(&n) ? 1 : 2)) : false { return n }")]
+    [InlineData("while String.IsNullOrEmpty(b?.W(Try(&v) ? 1 : 2)) { Print(^v) }; Print(v)")]
+    [InlineData("while true { if !String.IsNullOrEmpty(b?.W(Try(&v) ? 1 : 2)) { break } }; Print(v)")]
+    [InlineData("when { String.IsNullOrEmpty(b?.W(Try(&n) ? 1 : 2)) -> { return 0 }; else -> { Print(n) } }; Print(n)")]
+    [InlineData("if !String.IsNullOrEmpty(b?.F(1)?.W(Try(&n) ? 1 : 2)) { return n }")]
+    [InlineData("if !String.IsNullOrEmpty(b?.W(String.IsNullOrEmpty(b?.W(Try(&n) ? 1 : 2)) ? 1 : 2)) { return ^n }")]
+    [InlineData("if String.IsNullOrEmpty(b?.W(return 1)) { Print(^n) }")]
+    [InlineData("System.ArgumentNullException.ThrowIfNull(b?.F(Try(&n) ? 1 : 2)); Print(n)")]
+    [InlineData("System.ArgumentNullException.ThrowIfNull(b?.F(Try(&n) ? 1 : 2) as Any?); Print(n)")]
+    [InlineData("System.ArgumentNullException.ThrowIfNull(s?[Try(&n) ? 1 : 2]); Print(n)")]
+    [InlineData("System.ArgumentNullException.ThrowIfNull(b?.F(Try(&v) ? 1 : 2) ?? there.F(Try(&v) ? 1 : 2)); Print(v)")]
+    [InlineData("System.ArgumentNullException.ThrowIfNull(b?.F(Try(&n) ? 1 : 2) ?? b); Print(^n)")]
+    [InlineData("System.ArgumentNullException.ThrowIfNull(c ? b?.F(Try(&n) ? 1 : 2) : null); Print(n)")]
+    [InlineData("System.ArgumentNullException.ThrowIfNull(null); Print(^n)")]
+    [InlineData("System.ArgumentNullException.ThrowIfNull(null as Any?); Print(^n)")]
+    [InlineData("let r = String.IsNullOrEmpty(b?.W(Try(&n) ? 1 : 2)); if !r { return ^n }")]
+    [InlineData("if Same(!String.IsNullOrEmpty(b?.W(Try(&n) ? 1 : 2))) { return ^n }")]
+    [InlineData("if (b?.I(Try(&n) ? 1 : 2) ?? 0) == 1 { return ^n }")]
+    public void SafeCall_AssignsWhereATestMethodSaysThatItIsNotNull(string statement) => AssertMarkedErrors(statement);
+
+    /// <summary>
     /// A safe call on a receiver that is never null always runs, whether by its type or by a smart cast.
     /// </summary>
     [Theory]
@@ -1190,6 +1220,8 @@ public sealed class FlowAnalysisTests
     [InlineData("if (b?.F(^missing + (Try(&n) ? 1 : 2)) ?? null) != null { return n }")]
     [InlineData("if b?.I(^missing + (Try(&n) ? 1 : 2)) > n { return n }")]
     [InlineData("if c || Int.TryParse(^missing, &n) { return ^n }")]
+    [InlineData("if ^missing && !String.IsNullOrEmpty(b?.W(Try(&n) ? 1 : 2)) { return n }")]
+    [InlineData("if !String.IsNullOrEmpty(b?.W(^missing + (Try(&n) ? 1 : 2))) { return n }")]
     [InlineData("if b?.F(^missing + (Try(&n) ? 1 : 2)) == null { return ^n }")]
     public void ConditionWithAnError_StillAssignsForItsBranches(string statement) => AssertMarkedErrors(statement);
 

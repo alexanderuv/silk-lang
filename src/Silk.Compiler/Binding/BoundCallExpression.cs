@@ -89,6 +89,11 @@ internal sealed class BoundCallExpression(
     public MethodSymbol? HiddenOverride { get; init; }
 
     /// <summary>
+    /// Gets whether what <see cref="Function"/> says about its arguments, as .NET test methods do, holds after the call (rule 10.1.1).
+    /// </summary>
+    public bool ProvesArguments { get; init; }
+
+    /// <summary>
     /// Gets how <see cref="Receiver"/> is passed.
     /// </summary>
     public ReceiverPassing ReceiverPassing { get; } = PassingOf(receiver, function);
@@ -130,12 +135,35 @@ internal sealed class BoundCallExpression(
             Property = Property,
             InheritedDefaults = InheritedDefaults,
             HiddenOverride = HiddenOverride,
+            ProvesArguments = ProvesArguments,
         };
 
     /// <summary>
     /// Gets the parameter that the argument at <paramref name="index"/> fills.
     /// </summary>
     public ParameterSymbol ParameterOf(int index) => Function.Parameters[ParameterForArgument?[index] ?? index];
+
+    /// <summary>
+    /// Gets the results of the call after which the argument at <paramref name="index"/> is known not to be null.
+    /// </summary>
+    public CallResults NotNullAfter(int index) => ProvesArguments ? NotNullAfter(ParameterOf(index), Arguments[index]) : CallResults.None;
+
+    /// <summary>
+    /// Gets the results of a call after which <paramref name="argument"/>, which fills <paramref name="parameter"/>, is known not to be null.
+    /// If it is <c>null</c> itself, there are none, although the function may say so: the code after the call is not left out.
+    /// </summary>
+    public static CallResults NotNullAfter(ParameterSymbol parameter, BoundExpression argument)
+    {
+        return parameter.NotNullAfter == CallResults.None || IsNull(argument) ? CallResults.None : parameter.NotNullAfter;
+
+        static bool IsNull(BoundExpression value) => value switch
+        {
+            BoundConversionExpression { Operand: var operand } => IsNull(operand),
+            // A cast of 'null' is a block.
+            BoundBlockExpression { Statements: [], Value: { } operand } => IsNull(operand),
+            _ => value.ConstantValue is { IsNull: true },
+        };
+    }
 
     /// <summary>
     /// Gets whether each argument fills a later parameter than the argument before it,

@@ -316,24 +316,48 @@ internal sealed partial class Binder
         if (!_testedArguments.Remove(syntax, out var arguments))
             return end;
 
-        // While an overload is chosen, it is not known which type has the '.Create' of an argument '.Create(s)', nor what that proves.
-        // If it proved something afterwards, an error that only the choice found would not be reported (#791).
-        if (syntax is CallExpression { Callee: ImplicitMemberExpression } && context.IsInArgument)
+        if (!ProvesArguments(syntax, context))
             return end;
 
-        var always = AfterResults(end.SmartCasts, CallResults.Any);
+        var always = AfterResults(end, CallResults.Any);
 
         // The result of a safe call is no condition, because it may be null.
         if (PartsOfSafeCall(syntax) is null)
-            _conditionOutcomes[syntax] = new(AfterResults(always, CallResults.True), AfterResults(always, CallResults.False));
-        return end with { SmartCasts = always };
+            _conditionOutcomes[syntax] = new(AfterResults(always, CallResults.True).SmartCasts, AfterResults(always, CallResults.False).SmartCasts);
+        return always;
 
-        SmartCasts AfterResults(SmartCasts before, CallResults results)
+        PathEnd AfterResults(PathEnd before, CallResults results)
             => arguments.Where(argument => argument.NotNullAfter == results).Aggregate(before, (known, argument) =>
-                FindTested(syntax, argument.Syntax, argument.Value, context with { SmartCasts = known }) is { } tested
-                    ? Proved(tested, argument.Value.Type.NonNullable, isTested: false)
-                    : known);
+            {
+                known = AfterPresent(syntax, argument.Syntax, known, context);
+                return FindTested(syntax, argument.Syntax, argument.Value, context with { SmartCasts = known.SmartCasts }) is { } tested
+                    ? known with { SmartCasts = Proved(tested, argument.Value.Type.NonNullable, isTested: false) }
+                    : known;
+            });
     }
+
+    /// <summary>
+    /// Gets how <paramref name="call"/>, bound in <paramref name="context"/>, ends where <paramref name="argument"/> was not null, so that
+    /// the arguments of a safe call in it have run (rule 6.7.1). For any argument, it ends in <paramref name="end"/>.
+    /// </summary>
+    private PathEnd AfterPresent(SyntaxNode call, Expression argument, PathEnd end, BindingContext context)
+    {
+        var ends = EndsOf(argument, context);
+        if (!ends.Differ)
+            return end;
+
+        // The arguments after it may have changed what it tests.
+        var present = WithoutTestsOfChangedIn(call, ends.WhenPresent.SmartCasts, onlyUnbound: false);
+        return new(Both(end.SmartCasts, present, ends.End.SmartCasts), Last(end.Kind, ends.WhenPresent.Kind));
+    }
+
+    /// <summary>
+    /// Gets whether <paramref name="call"/> in <paramref name="context"/> proves what its function says about the arguments. While an
+    /// overload is chosen, it is not known which type has the <c>.Create</c> of an argument <c>.Create(s)</c>, nor what that proves.
+    /// If it proved something afterwards, an error that only the choice found would not be reported (#791).
+    /// </summary>
+    private static bool ProvesArguments(SyntaxNode call, BindingContext context)
+        => !(call is CallExpression { Callee: ImplicitMemberExpression } && context.IsInArgument);
 
     /// <summary>
     /// Finds what is known at <paramref name="context"/> about <paramref name="value"/>, which <paramref name="tested"/> is bound

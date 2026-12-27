@@ -1718,6 +1718,7 @@ internal sealed partial class Binder
         {
             InheritedDefaults = call.InheritedDefaults,
             HiddenOverride = hiddenOverride as MethodSymbol,
+            ProvesArguments = ProvesArguments(syntax, context),
         };
         if (!CheckChangedProperties(bound))
             return new BoundErrorExpression(syntax);
@@ -1835,8 +1836,8 @@ internal sealed partial class Binder
         {
             var parameter = function.Parameters[mapping.ParameterForArgument[i]];
             var argument = list.Arguments[i];
-            if (parameter.NotNullAfter != CallResults.None)
-                testedArguments.Add(new(argument.Expression, boundArguments[i], parameter.NotNullAfter));
+            if (BoundCallExpression.NotNullAfter(parameter, boundArguments[i]) is var results && results != CallResults.None)
+                testedArguments.Add(new(argument.Expression, boundArguments[i], results));
             if (argument.Ampersand is { } ampersand)
             {
                 boundArguments[i] = BindReferenceArgument(argument, ampersand, boundArguments[i], parameter, function, namedBy, context);

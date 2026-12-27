@@ -140,7 +140,7 @@ internal sealed partial class Binder
             // A constructor of .NET may be meant that proves something for the arguments.
             context = After(header, context);
             if (call is null && !_knownCalls.Contains(header))
-                context = context with { SmartCasts = context.SmartCasts.WithUnknown(NamesPassedIn(header.Arguments, context)) };
+                context = context with { SmartCasts = WithUnknownProofs(header.Arguments, context.SmartCasts.WithUnknown(NamesPassedIn(header.Arguments, context)), context) };
         }
 
         DeclareTypesOf(syntax.Body, context);
@@ -272,7 +272,7 @@ internal sealed partial class Binder
             RecordEnd(list.Syntax, EndOfCall(list.Syntax, EndOfParts(list.Syntax, context), context), context);
 
         var self = new BoundSelfExpression(list.Syntax, type, isMutable: type is StructSymbol);
-        var call = new BoundCallExpression(list.Syntax, constructor, arguments, parameters, self);
+        var call = new BoundCallExpression(list.Syntax, constructor, arguments, parameters, self) { ProvesArguments = ProvesArguments(list.Syntax, context) };
         if (!CheckChangedProperties(call))
             return null;
 

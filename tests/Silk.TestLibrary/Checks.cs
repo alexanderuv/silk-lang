@@ -75,6 +75,13 @@ public class Check
     /// <summary>Replaces null.</summary>
     public static void Fill([NotNull] ref string? text) => text ??= "filled";
 
+    /// <summary>Is true only for a text, whose length it adds to the total.</summary>
+    public static bool Add(ref int total, [NotNullWhen(true)] string? text)
+    {
+        total += text?.Length ?? 0;
+        return text is not null;
+    }
+
     /// <summary>Is true only for a text. A class can override it.</summary>
     public virtual bool Accepts([NotNullWhen(true)] string? text) => text is not null;
 
