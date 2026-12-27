@@ -100,4 +100,73 @@ public sealed class NullAdviceTests
 
         static string Program(string value) => $"func F(a: Announcer?) {{ Print({value}) }}\nfunc Main() {{ F(Announcer()) }}";
     }
+
+    private const string Counters = """
+        interface Counted { func Inc(): Int; var N: Int; func Twice() { Inc(); Inc() } }
+        struct Counter(override var N: Int) : Counted { override mutating func Inc(): Int { N += 1; return N } }
+        class Holder(var C: Counted?)
+        func F(h: Holder, k: Counter?) {
+        var c = h.C; var a: Any = h.C!!; var v = k
+
+        """;
+
+    /// <summary>
+    /// The object that a <c>let</c> copy holds is the same one, so a use that changes it does what it was meant to (rule 7.15.2).
+    /// </summary>
+    [Theory]
+    [InlineData("c", "copy.Inc()", "2\n")]
+    [InlineData("c", "copy.N = 5", "5\n")]
+    [InlineData("c", "copy.N++", "2\n")]
+    [InlineData("c", "copy.Twice()", "3\n")]
+    [InlineData("h.C", "copy.Inc()", "2\n")]
+    [InlineData("a", "copy.Twice()", "3\n")]
+    public async Task CopyInALet_ChangesTheObject(string value, string use, string output)
+    {
+        var (diagnostics, _) = CompileWithErrors(Program($"if {value} is Counter {{ {use.Replace("copy", value)} }}"));
+        Assert.EndsWith("; copy it into a 'let' local and check the copy", Assert.Single(Assert.Single(diagnostics).Notes).Message);
+        await AssertRunsAsync(Program($"let copy = {value}; if copy is Counter {{ {use} }}"), output);
+
+        static string Program(string statement) => $"{Counters}{statement}\nPrint(h.C?.N) }}\nfunc Main() {{ F(Holder(Counter(1)), null) }}";
+    }
+
+    /// <summary>
+    /// A default that would change a copy can be called on an object that holds the struct (rule 4.4.1.2).
+    /// </summary>
+    [Theory]
+    [InlineData("k.Twice()", "6:3", "k")]
+    [InlineData("if v != null { v.Twice() }", "6:18", "v")]
+    public async Task DefaultOnAStructThatMayBeNull_IsCalledThroughTheInterface(string statement, string position, string name)
+    {
+        AssertDiagnostics(Program(statement),
+            $"SILK2285 {position}: Calling the default 'Counted.Twice' would change a copy of 'Counter', because its 'N' is 'mutating'; call it on '({name} as Counted?)'");
+        await AssertRunsAsync(Program($"let counted = ({name} as Counted?); counted?.Twice(); Print(counted?.N)"), "3\n");
+
+        static string Program(string statement) => $"{Counters}{statement} }}\nfunc Main() {{ F(Holder(Counter(1)), Counter(1)) }}";
+    }
+
+    /// <summary>
+    /// The members of .NET structs are like those of the program: a method, a setter and an indexer of the interface have the note, and
+    /// a setter that only the struct has does not.
+    /// </summary>
+    [Theory]
+    [InlineData("l.Use()", "copy.Use(); Print(l?.Uses)", "1\n")]
+    [InlineData("l.Start = 4", "copy.Start = 4; Print(l?.Uses)", "4\n")]
+    [InlineData("l[2] = \"a\"", "copy[2] = \"a\"; Print(l?[2])", "a2\n")]
+    [InlineData("l[2] += \"b\"", "copy[2] += \"b\"; Print(l?[3])", "2b3\n")]
+    [InlineData("l.Uses = 1", null, null)]
+    public async Task MemberOfADotNetStruct_HasTheNoteIfItChangesTheObject(string use, string? corrected, string? output)
+    {
+        var (diagnostics, _) = CompileWithErrors(Program($"if l is Ledger {{ {use} }}"), WithLibrary);
+        var notes = Assert.Single(diagnostics).Notes;
+        if (corrected is null)
+        {
+            Assert.Empty(notes);
+            return;
+        }
+
+        Assert.Equal("'l' is not smart-cast because 'l' is declared with 'var'; copy it into a 'let' local and check the copy", Assert.Single(notes).Message);
+        await AssertRunsAsync(Program($"let copy = l; if copy is Ledger {{ {corrected} }}"), output!, WithLibrary);
+
+        static string Program(string statement) => $"func Main() {{ var l: ILedger? = Ledger(); {statement} }}";
+    }
 }

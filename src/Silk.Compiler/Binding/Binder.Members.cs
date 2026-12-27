@@ -271,7 +271,7 @@ internal sealed partial class Binder
     private BoundExpression BindCallOfMember(CallExpression syntax, MemberAccessExpression callee, BindingContext context)
     {
         var around = _use;
-        _use = (callee, UseKind.Call);
+        _use = (syntax, UseKind.Call);
         var target = callee.IsSafeNavigation ? ResolveSafeTarget(callee.Target, callee.OperatorToken, context, callee.Name, isCall: true) : ResolveTarget(callee, context);
         _use = around;
         RecordEnd(callee, target is null ? TypeSymbol.Error : TypeSymbol.Unit, context);
@@ -347,7 +347,7 @@ internal sealed partial class Binder
             }
 
             // Whether the arguments fit is another question.
-            NoteUnusedTest(count, receiver, value => CanUseMemberOfCopy(callee, value, (callee, UseKind.Call), context));
+            NoteUnusedTest(count, receiver, value => CanUseMemberOfCopy(callee, value, (syntax, UseKind.Call), context));
         }
 
         return call;
@@ -361,7 +361,7 @@ internal sealed partial class Binder
     private void CheckCanCall(CallExpression syntax, MemberAccessExpression callee, BoundExpression present, HiddenMeaning? hidden, BindingContext context)
     {
         var count = _diagnostics.Count;
-        if (CanUseMember(callee, present, (callee, UseKind.Call), isCopy: false, context) || _diagnostics.HasErrorsAfter(count))
+        if (CanUseMember(callee, present, (syntax, UseKind.Call), isCopy: false, context) || _diagnostics.HasErrorsAfter(count))
             return;
 
         // Without a method to choose, the arguments are bound only if the call may mean one that is not known.

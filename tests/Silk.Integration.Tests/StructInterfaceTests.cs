@@ -645,6 +645,15 @@ public sealed class StructInterfaceTests
             "SILK2196 2:15: Cannot override 'Any.Equals' because it is not virtual in .NET",
             "SILK2196 3:15: Cannot override 'Any.ReferenceEquals' because it is not virtual in .NET",
             "SILK2196 4:15: Cannot override 'Any.MemberwiseClone' because it is not virtual in .NET");
+        Assert.Equal(
+            ["Equals", "ReferenceEquals", "MemberwiseClone"],
+            CompileWithErrors(Program(""), TestReferences.WithLibrary).Diagnostics.Select(static diagnostic =>
+            {
+                var note = Assert.Single(diagnostic.Notes).Message;
+                var name = note.Split("'")[1].Replace("IIdentity.", "", StringComparison.Ordinal);
+                Assert.Equal($"to implement 'IIdentity.{name}', write 'override func IIdentity.{name}(...)'", note);
+                return name;
+            }));
         return AssertRunsAsync(Program("IIdentity."), "true false 7\n", TestReferences.WithLibrary);
 
         string Program(string qualifier) => $$"""

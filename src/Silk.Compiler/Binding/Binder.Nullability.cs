@@ -178,7 +178,7 @@ internal sealed partial class Binder
 
         // The closest part of what is assigned, passed with '&' or called that is a member or an element of the value.
         Expression? around = null;
-        var part = _use is var (used, _) ? WithoutParentheses(used) : null;
+        var part = PartUsed(_use);
         while (part != syntax && part is MemberAccessExpression or IndexExpression)
         {
             around = part;

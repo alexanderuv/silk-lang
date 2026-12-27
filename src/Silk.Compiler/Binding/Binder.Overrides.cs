@@ -231,7 +231,8 @@ internal sealed partial class Binder
 
         if (FindReasonNotToOverride(overridden) is { } reason)
         {
-            _diagnostics.Report(DiagnosticDescriptors.Binder.CannotOverride, span, NotesAt(overridden, type), OwnerNameOf(overridden, type), method.Name, reason);
+            ImmutableArray<DiagnosticNote> notes = [.. NotesAt(overridden, type), .. NotesOnMemberLikeOfAny(method, overridden, span)];
+            _diagnostics.Report(DiagnosticDescriptors.Binder.CannotOverride, span, notes, OwnerNameOf(overridden, type), method.Name, reason);
             return false;
         }
 
@@ -409,6 +410,27 @@ internal sealed partial class Binder
     };
 
     /// <summary>
+    /// Gets a note for the error that <paramref name="method"/>, an <c>override</c> named at <paramref name="span"/>, cannot override
+    /// <paramref name="overridden"/>, if that is a method of <c>Any</c> and a listed interface has a member like it, which is meant then. Only
+    /// an explicit implementation can be one of that (rule 4.10.6).
+    /// </summary>
+    private ImmutableArray<DiagnosticNote> NotesOnMemberLikeOfAny(MethodSymbol method, FunctionSymbol overridden, TextSpan span)
+    {
+        var type = method.DeclaringType;
+        if (OwnerOf(overridden) != TypeSymbol.Any
+            || InterfaceMembersLike(method, type).FirstOrDefault(CanImplement) is not { } member
+            || FindNameIn(member.ContainingType!, BodyScopeOf(type)) is not { } @interface)
+        {
+            return [];
+        }
+
+        return [new(span, $"to implement '{OwnerNameOf(member, type)}.{member.Name}', write 'override func {TokenSpelling.InCode($"{@interface}.{member.Name}")}(...)'")];
+
+        bool CanImplement(ValueSymbol other)
+            => type.Interfaces.Any(listed => _core.IsSubtype(listed, OwnerOf(other))) && !type.ExplicitMembers.Any(own => ImplementedBy(own).Contains(other));
+    }
+
+    /// <summary>
     /// Gets whether <c>Any</c> has a public method with the name and parameters of <paramref name="method"/>.
     /// </summary>
     private bool HasSignatureOfAny(FunctionSymbol method)
@@ -440,7 +462,8 @@ internal sealed partial class Binder
         var meant = FindInheritedInDotNet(method, type);
         if (meant is MetadataFunction && TakesMoreNulls(meant, method) && FindReasonNotToOverride(meant) is { } reason)
         {
-            HeldErrorsOf(method).Report(DiagnosticDescriptors.Binder.CannotOverride, span, OwnerNameOf(meant, type), method.Name, reason);
+            HeldErrorsOf(method).Report(
+                DiagnosticDescriptors.Binder.CannotOverride, span, NotesOnMemberLikeOfAny(method, meant, span), OwnerNameOf(meant, type), method.Name, reason);
             return;
         }
 
