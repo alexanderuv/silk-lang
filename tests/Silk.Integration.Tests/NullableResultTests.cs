@@ -68,7 +68,7 @@ public sealed class NullableResultTests
     });
 
     /// <summary>
-    /// A method that also takes no null does not implement the member already because of its parameter, so an explicit default runs.
+    /// The parameter of a method that also takes no null already keeps it from implementing the member, so an explicit default runs.
     /// </summary>
     [Fact]
     public Task MethodThatTakesNoNullAndMayReturnNull_IsLeftToAnExplicitDefault() => AssertRunsWithLibraryAsync(
@@ -86,6 +86,17 @@ public sealed class NullableResultTests
 
         """,
         WithLibrary);
+
+    /// <summary>
+    /// With the implicit form, the class must implement the member itself.
+    /// </summary>
+    [Fact]
+    public void MethodThatTakesNoNullAndMayReturnNull_IsNotLeftToAnImplicitDefault() => AssertBoth(
+        "public interface Tags : ITagger { override func Tag(text: String?): String = \"Tags\" }",
+        "class A : LooseTagger(), Tags",
+        diagnostics => Assert.Equal(
+            ["SILK2198 'A' does not implement 'Tags.Tag(String?): String'"],
+            diagnostics.Select(static diagnostic => $"{diagnostic.Descriptor.Id} {diagnostic.Message}")));
 
     /// <summary>
     /// What the notes say compiles, and no null is left.
