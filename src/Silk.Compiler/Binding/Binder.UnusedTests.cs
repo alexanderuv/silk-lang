@@ -548,8 +548,8 @@ internal sealed partial class Binder
             }
 
             value = ReadMemberAfterDot(member, meaning, context);
-            if (member == target && HasIndexer(value, assignedElement!, isAssigned: false, context))
-                return HasIndexer(value, assignedElement!, isAssigned: true, context);
+            if (member == target && HasIndexer(value, assignedElement!, use: null, context))
+                return HasIndexer(value, assignedElement!, use!.Value.Kind, context);
         }
 
         return value.Type != TypeSymbol.Error;

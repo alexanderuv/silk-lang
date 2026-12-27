@@ -82,23 +82,23 @@ internal sealed partial class Binder
 
     /// <summary>
     /// Adds the note of <see cref="NoteUnusedTest"/> to an error about <paramref name="syntax"/>, a subscript of <paramref name="receiver"/>,
-    /// if a test would have given that a type with an indexer, one that can be assigned if <paramref name="syntax"/> is the target of
-    /// an assignment. Whether the arguments fit is another question.
+    /// if a test would have given that a type with an indexer that can be used as <paramref name="syntax"/> is. Whether the arguments fit is
+    /// another question.
     /// </summary>
     private void NoteUnusedTestOfIndexed(int count, BoundExpression receiver, IndexExpression syntax, BindingContext context)
     {
-        var isAssigned = _use is { Kind: not UseKind.Call, Syntax: var target } && WithoutParentheses(target) == syntax;
-        NoteUnusedTest(count, receiver, value => HasIndexer(CopyOf(value, syntax.Target), syntax, isAssigned, context));
+        UseKind? use = _use is var (target, kind) && WithoutParentheses(target) == syntax ? kind : null;
+        NoteUnusedTest(count, receiver, value => HasIndexer(CopyOf(value, syntax.Target), syntax, use, context));
     }
 
     /// <summary>
     /// Gets whether <paramref name="value"/> is an array or has an indexer for <paramref name="syntax"/>, whatever the arguments, one that
-    /// can be assigned if it <paramref name="isAssigned"/>. If not, that may be reported.
+    /// can be used as <paramref name="use"/> says: only an element of an array is a variable. If not, that may be reported.
     /// </summary>
-    private bool HasIndexer(BoundExpression value, IndexExpression syntax, bool isAssigned, BindingContext context)
+    private bool HasIndexer(BoundExpression value, IndexExpression syntax, UseKind? use, BindingContext context)
         => value.Type is ArrayTypeSymbol
-            || value.Type is not NullableTypeSymbol && value.Type != TypeSymbol.Error
-                && AsEachType(value).Any(typed => IndexersOf(typed, context.Scope).Candidates.Levels.Any(level => level.Any(indexer => !isAssigned
+            || use != UseKind.Reference && value.Type is not NullableTypeSymbol && value.Type != TypeSymbol.Error
+                && AsEachType(value).Any(typed => IndexersOf(typed, context.Scope).Candidates.Levels.Any(level => level.Any(indexer => use != UseKind.Assignment
                     || indexer is MetadataIndexer { Property: var property } && CheckCanAssign(syntax.OpenBracket.Span, syntax, property, typed, isRead: false, context))));
 
     private AssignmentTarget? ResolveSubscriptOfCore(BoundExpression receiver, IndexExpression syntax, BindingContext context)
