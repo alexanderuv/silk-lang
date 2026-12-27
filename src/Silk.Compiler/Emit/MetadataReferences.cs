@@ -1,3 +1,4 @@
+using System.Collections.Immutable;
 using System.Diagnostics;
 using System.Reflection.Metadata;
 using System.Reflection.Metadata.Ecma335;
@@ -118,6 +119,42 @@ internal sealed class MetadataReferences(MetadataBuilder metadata, CoreTypes cor
     /// </summary>
     public void Mark(EntityHandle target, EntityHandle attribute)
         => _metadata.AddCustomAttribute(target, attribute, _metadata.GetOrAddBlob(AttributeValueWithoutArguments));
+
+    /// <summary>
+    /// Gives <paramref name="target"/> a <c>[Nullable]</c> with <paramref name="annotation"/>, unless
+    /// <paramref name="context"/>, the value of the closest <c>[NullableContext]</c>, says the same.
+    /// </summary>
+    public void MarkNullable(EntityHandle target, ImmutableArray<byte> annotation, byte? context)
+    {
+        if (!NullabilityAnnotation.IsNeeded(annotation, context))
+            return;
+
+        // The constructor takes one value, or an array.
+        if (annotation is [var value])
+        {
+            MarkWithByte(target, _core.NullableAttribute, value);
+            return;
+        }
+
+        var blob = new BlobBuilder();
+        blob.WriteUInt16(1);
+        blob.WriteInt32(annotation.Length);
+        blob.WriteBytes(annotation);
+        blob.WriteUInt16(0);
+        var constructor = _core.NullableAttribute.GetRequiredMethod(MetadataMethod.ConstructorName, isStatic: false, new ArrayTypeSymbol(TypeSymbol.UInt8));
+        _metadata.AddCustomAttribute(target, GetMethodReference(constructor).Method, _metadata.GetOrAddBlob(blob));
+    }
+
+    /// <summary>
+    /// Gives <paramref name="target"/>, a type or method, a <c>[NullableContext]</c> with <paramref name="value"/>.
+    /// </summary>
+    public void MarkNullableContext(EntityHandle target, byte value) => MarkWithByte(target, _core.NullableContextAttribute, value);
+
+    private void MarkWithByte(EntityHandle target, MetadataTypeSymbol attribute, byte value)
+        => _metadata.AddCustomAttribute(
+            target,
+            GetMethodReference(attribute.GetRequiredMethod(MetadataMethod.ConstructorName, isStatic: false, TypeSymbol.UInt8)).Method,
+            _metadata.GetOrAddBlob((byte[])[0x01, 0x00, value, 0x00, 0x00]));
 
     /// <summary>
     /// The constructor of <c>System.Runtime.CompilerServices.CompilerGeneratedAttribute</c>.

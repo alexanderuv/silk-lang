@@ -57,12 +57,12 @@ internal static class ProgramRunner
     /// <paramref name="inspect"/>, the way another .NET language sees it. The context is
     /// unloaded afterwards.
     /// </summary>
-    public static void WithLoadedProgram(string source, Action<Type> inspect)
+    public static void WithLoadedProgram(string source, Action<Type> inspect, CompilationOptions? options = null)
     {
-        var context = new ProgramLoadContext(referencePaths: []);
+        var context = new ProgramLoadContext(options?.ReferencePaths ?? []);
         try
         {
-            var assembly = context.LoadImage(CompileToBytes(source));
+            var assembly = context.LoadImage(CompileToBytes(source, options: options));
             inspect(assembly.GetType("Program", throwOnError: true)!);
         }
         finally

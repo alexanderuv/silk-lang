@@ -132,6 +132,18 @@ public sealed class DeterminismTests
         }
         """;
 
+    private const string Nullables = """
+        public interface Finder { func Find(name: String?, or: Any): String?; let Last: String? }
+        public open class Names(let First: String, var Second: String? = null) : Finder {
+            override func Find(name: String?, or: Any): String? = name ?? Second
+            override let Last: String? = null
+            open func Split(text: String?) = (text ?? First).Split(' ')
+        }
+        public struct Pair(let Left: Names?, let Right: Names, let N: Int? = 5)
+        public func Pick(a: String, b: String?, c: Any?): String? = b
+        func Main() { Print(Pair(null, Names("a")).Right.Find(null, 1) ?? "none") }
+        """;
+
     private static Guid ReadMvid(byte[] assembly)
     {
         using var pe = new PEReader(new MemoryStream(assembly));
@@ -147,6 +159,7 @@ public sealed class DeterminismTests
     [InlineData(Inheritance)]
     [InlineData(Interfaces)]
     [InlineData(Properties)]
+    [InlineData(Nullables)]
     public void SameSource_ProducesByteIdenticalAssemblies(string source)
     {
         var first = CompileToBytes(source);

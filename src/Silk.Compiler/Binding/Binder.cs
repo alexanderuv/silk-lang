@@ -490,8 +490,8 @@ internal sealed partial class Binder
 
         var (function, bodyType) = BindToInfer(symbol, () => (BindFunction(symbol, out var type), type));
         _boundFunctions[symbol] = function;
-        if (ReturnedValueOf(function) is { } value)
-            RecordPlatformValue(symbol, value);
+        if (ReturnedValueOf(function) is { } value && IsPlatformValue(value))
+            symbol.InferPlatformType();
         if (_inInferenceCycles.Contains(symbol) || bodyType is null)
             return TypeSymbol.Error;
 
@@ -971,9 +971,12 @@ internal sealed partial class Binder
         // The accessors would give the variable its value, so its uses are not of an unassigned one.
         if (syntax.Accessors is not null)
             boundInitializer ??= new BoundErrorExpression(syntax);
-        var variable = new VariableSymbol(name, type, isMutable, hasInitializer: boundInitializer is not null);
-        if (declaredType is null && boundInitializer is not null)
-            RecordPlatformValue(variable, boundInitializer);
+        var variable = new VariableSymbol(
+            name,
+            type,
+            isMutable,
+            hasInitializer: boundInitializer is not null,
+            hasPlatformType: declaredType is null && boundInitializer is not null && IsPlatformValue(boundInitializer));
 
         if (!TryDeclareLocal(syntax.Name, variable, context))
         {

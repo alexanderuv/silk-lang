@@ -191,8 +191,7 @@ public sealed class BinderTypeTestTests
     }
 
     /// <summary>
-    /// A Silk assembly has no annotations yet, so its values count as not null, also one whose type was inferred from a
-    /// platform value.
+    /// The values of a Silk assembly are never null if they are declared with a type without <c>?</c>.
     /// </summary>
     [Fact]
     public void Test_OfAValueFromASilkAssembly_IsAWarning()
