@@ -339,6 +339,47 @@ public sealed class CompilationTests
 
             """
         },
+        {
+            "nullable-text-and-equality.silk",
+            """
+            Al == Al: true true true
+            Al == null: false false false
+            null == null: true true true
+            30 == 30: true true true
+            0 == null: false false false
+            null == null: true true true
+            NaN == NaN: false true true
+            0.5 == 0.5: true true true
+            NaN == null: false false false
+            null == null: true true true
+            Place(City=Lima, Zip=null) == Place(City=Lima, Zip=null): true true true
+            Place(City=Lima, Zip=null) == Place(City=Lima, Zip=1): false false false
+            null == Place(City=null, Zip=null): false false false
+            Rex == Rex: true true true
+            Rex == null: false false false
+            2.5 == 2.5: true true true
+            2.5 == null: false false false
+            null: true, 30: false
+            Al
+            30
+            Place(City=Lima, Zip=null) Rex
+            thing 2.5, open true
+            null
+            null
+            null null
+            thing null, open null
+            null
+            $null null
+            4 null
+            Person(Name=Ann, Nick=A, Age=30, Home=Place(City=Lima, Zip=15001))
+            Person(Name=Ann, Nick=null, Age=null, Home=null)
+            Person(Name=Ann, Nick=A, Age=30, Home=Place(City=Lima, Zip=15001))
+            Person(Name=Ann, Nick=null, Age=30, Home=Place(City=Lima, Zip=15001))
+            true
+            true true false false
+
+            """
+        },
         // Null is no number, and a struct in a '?' is boxed as itself.
         {
             "nullable-values.silk",

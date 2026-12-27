@@ -46,6 +46,21 @@ public sealed class EmitterNullableTests
             "newobj Nullable<Double>::.ctor", "ldloca.s 1", "initobj TypeSpecification", "ldloc.1", "ret");
     }
 
+    [Fact]
+    public void Text_IsThatOfTheValue_WithoutBoxing()
+    {
+        var il = ILReader.Instructions("func F(value: Double?) { Print(value) }\nfunc Main() { }", "F");
+
+        ILReader.AssertInOrder(
+            il, "ldarg.0", "call Nullable<Double>::get_HasValue", "call Nullable<Double>::GetValueOrDefault", "call CultureInfo::get_InvariantCulture",
+            "call Convert::ToString", "ldstr \"null\"", "call Console::WriteLine");
+        Assert.DoesNotContain(il, static instruction => instruction.StartsWith("box", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void TextOfTheLiteralNull_IsAConstant()
+        => ILReader.AssertContainsRun(ILReader.MainBody("Print(null)"), "ldstr \"null\"", "call Console::WriteLine");
+
     /// <summary>
     /// The receiver is tested once, and a struct is used in a local, without a box.
     /// </summary>

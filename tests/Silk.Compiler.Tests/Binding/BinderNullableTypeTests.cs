@@ -66,6 +66,37 @@ public sealed class BinderNullableTypeTests
     public void Value_ConvertsToANullableType(string statements) => AssertErrorsIn(statements);
 
     [Theory]
+    [InlineData("Print(S()); Print(null); Print(C() ? null : null)")]
+    [InlineData("let a = \"${S()} ${null}\"; let b: Shape? = null; let c = \"$b\"")]
+    [InlineData("let a = \"a\" + S() + null; var b = \"b\"; b += S(); b += null")]
+    public void NullableValue_HasAText(string statements) => AssertErrorsIn(statements);
+
+    /// <summary>
+    /// Parentheses mean nothing in a type, and a second <c>?</c> changes nothing (rule 3.7.2).
+    /// </summary>
+    [Theory]
+    [InlineData("(Int)", "Int")]
+    [InlineData("((String))", "String")]
+    [InlineData("(Int)?", "Int?")]
+    [InlineData("(Int?)", "Int?")]
+    [InlineData("((Int)?)", "Int?")]
+    [InlineData("(Int?)?", "Int?")]
+    [InlineData("((String?)?)?", "String?")]
+    [InlineData("(System.IO.Stream?)?", "Stream?")]
+    public void TypeInParentheses_IsTheTypeItself(string type, string expected)
+    {
+        var program = AssertNoDiagnostics($"func F(a: {type}): {type} {{ let b: {type} = a; return b }}\nfunc Main() {{ }}");
+
+        var function = program.Functions.Single(static function => function.Symbol.Name == "F").Symbol;
+        Assert.Equal(expected, function.Parameters[0].Type.Name);
+        Assert.Equal(function.Parameters[0].Type, function.ReturnType);
+    }
+
+    [Fact]
+    public void TypeInParentheses_IsTestedAndCastTo()
+        => AssertErrorsIn("let a: Any = 5; a is (Int); a !is ((String)); let b: Int = a as (Int); a is (Int?)", Unsupported("A nullable type", Line, 92));
+
+    [Theory]
     [InlineData("let a: Shape? = S()", "SILK2009 8:31: Cannot convert type 'String?' to 'Shape?'")]
     [InlineData("let a: Any? = 5; let b: Int = a", "SILK2009 8:45: Cannot convert type 'Any?' to 'Int'")]
     [InlineData("let a: Int = null", "SILK2353 8:28: 'null' cannot be converted to 'Int'; only a nullable type can hold it")]
@@ -83,6 +114,14 @@ public sealed class BinderNullableTypeTests
     [InlineData("func F(): Nothing? = null", "SILK2356 8:11: 'Nothing' cannot be made nullable")]
     [InlineData("func F() { 5 is Unit? }", "SILK2356 8:17: 'Unit' cannot be made nullable")]
     [InlineData("func F() { null as Nothing? }", "SILK2356 8:20: 'Nothing' cannot be made nullable")]
+    [InlineData("func F(u: (Unit)?) { }", "SILK2356 8:11: 'Unit' cannot be made nullable")]
+    [InlineData("func F(u: (Unit?)?) { }", "SILK2356 8:12: 'Unit' cannot be made nullable")]
+    [InlineData("func F(u: (Missing?)?) { }", "SILK2014 8:12: The type 'Missing' could not be found")]
+    [InlineData("func F(f: ((Int) -> Int)?) { }", "SILK2015 8:12: A function type is not yet supported by the compiler")]
+    [InlineData("func F(n: Int?) { }\nfunc F(n: (Int?)?) { }", "SILK2054 9:6: Function 'F(Int?)' is already declared; overloads must differ in parameter types\n8:6: Previous declaration of 'F(n: Int?)'")]
+    [InlineData("class K { override func Equals(other: (Any?)): Bool = true }", "SILK2015 8:25: Overriding 'Equals' is not yet supported by the compiler")]
+    [InlineData("struct V(let A: (V?)?)", "SILK2108 8:14: Struct 'V' contains itself: V -> V; use a class for a recursive structure")]
+    [InlineData("class K : (Square) { }", "SILK2015 8:11: A parenthesized type is not yet supported by the compiler")]
     [InlineData("func F(u: Missing?) { }", "SILK2014 8:11: The type 'Missing' could not be found")]
     [InlineData("struct V(let A: V?)", "SILK2108 8:14: Struct 'V' contains itself: V -> V; use a class for a recursive structure")]
     [InlineData("class K : Shape? { }", "SILK2015 8:11: A nullable type is not yet supported by the compiler")]
@@ -113,10 +152,7 @@ public sealed class BinderNullableTypeTests
     public void NullableValue_HasNoMembersOrOperators(string statement, string error) => AssertErrorsIn(statement, error);
 
     [Theory]
-    [InlineData("Print(S())", "The text of a value that may be null", 21)]
-    [InlineData("Print(null)", "The text of a value that may be null", 21)]
-    [InlineData("Print(\"${S()}\")", "The text of a value that may be null", 24)]
-    [InlineData("\"a\" + S()", "The text of a value that may be null", 21)]
+    [InlineData("Print(C() ? 5 : null)", "A conditional with branches of different types, one of which may be null,", 25)]
     [InlineData("null == null", "Comparing 'null' with 'null'", 20)]
     [InlineData("\"a\" == null", "Comparing 'null' with a value that is never null", 19)]
     [InlineData("null !== Square(null)", "Comparing 'null' with a value that is never null", 20)]

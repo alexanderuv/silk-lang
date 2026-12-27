@@ -234,6 +234,11 @@ public sealed class ParserRoundTripTests
     [InlineData("x !is String")]
     [InlineData("x as Int")]
     [InlineData("x as? Int")]
+    [InlineData("x as Int?")]
+    [InlineData("x as (Int)?")]
+    [InlineData("x as (Int?)?")]
+    [InlineData("x as ((Int)?)")]
+    [InlineData("x as ((A) -> B)?")]
     public void RoundTrip_TypeCheck(string source)
     {
         AssertRoundTrip(source);

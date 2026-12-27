@@ -35,6 +35,9 @@ internal sealed class TextConversion(CoreTypes core)
             case { Type.HasValue: false }:
                 return value;
 
+            case BoundTypedConstantExpression { Value: null, Type: NullableTypeSymbol }:
+                return Literal("null", syntax);
+
             // The text does not depend on the type that the value has been converted to, so it is
             // found without the conversion, which would box a number.
             case BoundConversionExpression { Type.IsValueType: false } conversion:
@@ -46,9 +49,12 @@ internal sealed class TextConversion(CoreTypes core)
                 return new BoundBlockExpression(syntax, block.Statements, ToText(last, syntax));
         }
 
-        // The box of a nullable value holds the value alone, and is null for null.
-        if (value.Type is NullableTypeSymbol { IsValueType: true })
-            return TextOfObject(new BoundConversionExpression(value, TypeSymbol.Any, syntax), syntax);
+        // Every value of 'Nothing?' is null.
+        if (value.Type == TypeSymbol.Null)
+            return new BoundBlockExpression(syntax, [new BoundExpressionStatement(syntax, value)], Literal("null", syntax));
+
+        if (value.Type is NullableTypeSymbol { IsValueType: true, UnderlyingType: var underlying })
+            return TextOfNullable(value, underlying, syntax);
 
         if (value.Type is StructSymbol type && !_core.IsSubtype(type, _core.Formattable))
             return TextOfDeclaredStruct(value, type, syntax);
@@ -78,8 +84,8 @@ internal sealed class TextConversion(CoreTypes core)
     };
 
     /// <summary>
-    /// Gets whether <paramref name="text"/>, a <c>String</c>, may be null. No text form is, but .NET
-    /// members can return a null string without saying so.
+    /// Gets whether <paramref name="text"/>, a <c>String</c> or <c>String?</c>, may be null. No text form is,
+    /// but a <c>String?</c> can be, and .NET members can return a null string without saying so.
     /// </summary>
     private bool MayBeNull(BoundExpression text) => text switch
     {
@@ -170,6 +176,26 @@ internal sealed class TextConversion(CoreTypes core)
         return new BoundBlockExpression(syntax,
             [new BoundVariableDeclaration(syntax, variable, value)],
             OwnText(new BoundVariableExpression(syntax, variable), isFormattable, syntax));
+    }
+
+    /// <summary>
+    /// Returns the text of <paramref name="value"/>, of the nullable value type <c>T?</c>, where <c>T</c> is
+    /// <paramref name="underlying"/>: <c>{ let v = value; if v is T { text(v as T) } else { "null" } }</c>.
+    /// </summary>
+    private BoundBlockExpression TextOfNullable(BoundExpression value, TypeSymbol underlying, SyntaxNode syntax)
+    {
+        var variable = new VariableSymbol("<value>", value.Type);
+        return new BoundBlockExpression(
+            syntax,
+            [new BoundVariableDeclaration(syntax, variable, value)],
+            new BoundIfExpression(
+                syntax,
+                new BoundTypeTestExpression(syntax, Read(), underlying),
+                ToText(new BoundCastExpression(syntax, Read(), underlying), syntax),
+                Literal("null", syntax),
+                TypeSymbol.String));
+
+        BoundVariableExpression Read() => new(syntax, variable);
     }
 
     /// <summary>

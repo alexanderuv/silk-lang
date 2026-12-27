@@ -52,6 +52,33 @@ public sealed class StructCopyTests
         """, "C\nA\nS(A=2, B=2, C=1)\nS(A=1.5, B=255, C=c)\n");
 
     [Fact]
+    public Task Copy_SetsAPropertyToNull_OnlyWhenNullIsGiven() => AssertRunsAsync("""
+        struct Person(let Name: String, let Nick: String?, var Age: Int?, var Home: Place?)
+        struct Place(let City: String?)
+        func Unknown(): Int? = null
+        func Main() {
+            let p = Person("Ann", "A", 30, Place("Lima"))
+            Print(p.Copy())
+            Print(p.Copy(Nick: null))
+            Print(p.Copy(Age: Unknown(), Home: null))
+            Print(p.Copy("Bob", null, null, Place(null)))
+            let empty = p.Copy(Nick: null, Age: null, Home: null)
+            Print("${empty.Copy()} ${empty.Copy() == empty}")
+            Print(empty.Copy(Nick: "B", Age: 5))
+            Print(p)
+        }
+        """, """
+        Person(Name=Ann, Nick=A, Age=30, Home=Place(City=Lima))
+        Person(Name=Ann, Nick=null, Age=30, Home=Place(City=Lima))
+        Person(Name=Ann, Nick=A, Age=null, Home=null)
+        Person(Name=Bob, Nick=null, Age=null, Home=Place(City=null))
+        Person(Name=Ann, Nick=null, Age=null, Home=null) true
+        Person(Name=Ann, Nick=B, Age=5, Home=null)
+        Person(Name=Ann, Nick=A, Age=30, Home=Place(City=Lima))
+
+        """);
+
+    [Fact]
     public Task Copy_DoesNotRunTheDefaultsOfTheConstructor() => AssertRunsAsync("""
         func Trace(): Int { Print("traced"); return 1 }
         struct T(x: Int = Trace(), let Y: Int = 1)

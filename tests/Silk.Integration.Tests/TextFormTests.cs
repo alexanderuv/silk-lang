@@ -92,6 +92,94 @@ public sealed class TextFormTests
         }
         """, "null\nnull\nnull\n<null>\n<nullnull\nnull\n", WithLibrary);
 
+    /// <summary>
+    /// A value in a nullable type has the text that it has without the <c>?</c>, and null is <c>null</c>, however the value is held.
+    /// </summary>
+    [Theory]
+    [InlineData("String?", "\"text\"", "text")]
+    [InlineData("Int?", "-5", "-5")]
+    [InlineData("Long?", "5", "5")]
+    [InlineData("UInt8?", "200", "200")]
+    [InlineData("NInt?", "NInt(5)", "5")]
+    [InlineData("Bool?", "true", "true")]
+    [InlineData("Bool?", "false", "false")]
+    [InlineData("Char?", "'c'", "c")]
+    [InlineData("Double?", "1.5", "1.5")]
+    [InlineData("Float?", "1.5f", "1.5")]
+    [InlineData("Any?", "1.5", "1.5")]
+    [InlineData("Any?", "true", "true")]
+    [InlineData("IFormattable?", "1.5", "1.5")]
+    [InlineData("DayOfWeek?", "DayOfWeek.Monday", "Monday")]
+    [InlineData("Decimal?", "Decimal(2.5)", "2.5")]
+    [InlineData("DateTime?", "DateTime(2024, 1, 15)", "01/15/2024 00:00:00")]
+    [InlineData("System.Drawing.Point?", "System.Drawing.Point(1, 2)", "{X=1,Y=2}")]
+    [InlineData("FormattedTally?", "FormattedTally()", "formatted 1")]
+    [InlineData("Tally?", "Tally()", "1")]
+    [InlineData("SilentValue?", "SilentValue()", "")]
+    [InlineData("Silent?", "Silent()", "")]
+    [InlineData("Version?", "Version(1, 2)", "1.2")]
+    [InlineData("Plain?", "Plain(1.5, null)", "Plain(X=1.5, Next=null)")]
+    [InlineData("Named?", "Named()", "own")]
+    [InlineData("Shown?", "Shown(1)", "formatted none ''")]
+    [InlineData("Shape?", "Circle(null)", "Circle")]
+    [InlineData("Circle?", "Circle(\"c\")", "Circle")]
+    [InlineData("(Int?)?", "7", "7")]
+    public async Task NullableValue_HasTheTextOfItsValue_OrNull(string type, string value, string expected)
+    {
+        var result = await RunAsync($$"""
+            struct Plain(let X: Double, let Next: String?)
+            struct Named { override func ToString(): String = "own" }
+            struct Shown(let X: Int) : IFormatsItself
+            interface Shape { let Name: String? }
+            class Circle(override let Name: String?) : Shape { override func ToString(): String = "Circle" }
+            struct Box(let Item: {{type}})
+
+            func Make(has: Bool): {{type}} { return has ? {{value}} : null }
+            func Show(has: Bool) {
+                let x = Make(has)
+                Print(x)
+                Print("$x")
+                Print("" + x)
+                var s = "<"
+                s += x
+                Print(s + x + ">")
+                Print(Box(x))
+                let any: Any? = x
+                Print("$any")
+                Print(has ? x : null)
+                Print(when { has -> { let held = x; held }; else -> Make(has) })
+                let branch: Any? = if has { x } else { null }
+                Print(branch)
+            }
+            func Main() {
+                Show(true)
+                Show(false)
+            }
+            """, CultureInfo.GetCultureInfo("de-DE"), options: WithLibrary);
+
+        Assert.Null(result.Exception);
+        Assert.Equal(TextOf(expected) + TextOf("null"), result.Output);
+
+        static string TextOf(string text)
+            => $"{text}\n{text}\n{text}\n<{text}{text}>\nBox(Item={text})\n{text}\n{text}\n{text}\n{text}\n";
+    }
+
+    [Fact]
+    public Task Null_IsPrinted_AfterWhatGivesItRuns() => AssertRunsAsync("""
+        func Say(name: String): String? { Print(name); return null }
+        func Count(): Int? { Print("count"); return null }
+        func Main() {
+            Print(null)
+            Print("${null}")
+            Print("a" + null + 'b')
+            var s = "<"
+            s += null
+            Print("$s ${null}")
+            Print(if s.Length > 1 { Print("branch"); null } else { null })
+            Print("${Say("first")} ${Count()} " + Say("last"))
+        }
+        """, "null\nnull\nanullb\n<null null\nbranch\nnull\nfirst\ncount\nlast\nnull null null\n");
+
     [Fact]
     public Task Array_HasTheNameOfItsType() => AssertRunsAsync("""
         func Main() {
