@@ -200,6 +200,22 @@ public sealed class ParserTypeTests
     }
 
     [Theory]
+    // Only a name goes on with '.' and another name. A type in parentheses is complete, and only a cast can have a member after it.
+    [InlineData("func F(x: (Int).B) { }", "SILK1001", "Expected ')', got '.'")]
+    [InlineData("func F(x: Any) = x is (Int).B", "SILK1002", "Unexpected '.'")]
+    [InlineData("class K : (A).B { }", "SILK1002", "Unexpected '.'")]
+    public void Parse_DotAfterATypeInParentheses_IsNoPartOfIt(string source, string id, string message)
+    {
+        var parser = new Silk.Compiler.Syntax.Parser(new Silk.Compiler.Lexer.Lexer(SourceText.From(source)));
+        parser.Parse();
+
+        var only = Assert.Single(parser.Diagnostics);
+        Assert.Equal(id, only.Descriptor.Id);
+        Assert.Equal(message, only.Message);
+        Assert.Equal(source.IndexOf('.'), only.Span.Start);
+    }
+
+    [Theory]
     // A receiver's '?.' must touch its type too; separated, it is not a nullable receiver.
     [InlineData("func W(f: String ?.() -> Int) { }", 17)]
     [InlineData("func W(f: String/*c*/?.() -> Int) { }", 21)]

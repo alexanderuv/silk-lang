@@ -32,3 +32,11 @@ func Main() {
     let unassigned: String?
     let read: String? = unassigned
 }
+
+// Some types cannot have a '?', and some places cannot have a type with one.
+func Nothing(value: Unit?) { }
+func Show(text: String) { }
+func Show(text: String?) { }
+interface Shape { }
+class Square : Shape? { }
+func IsNone(holder: Holder) = null == holder

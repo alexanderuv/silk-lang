@@ -466,7 +466,8 @@ multiplicativeOperator = "*" | "/" | "%" ;
 ### Type Cast Level (Precedence 13)
 
 ```ebnf
-asExpression = prefixUnaryExpression { asOperator type } ;
+(* A postfix operator after the type applies to the result of the cast (rule 5.9.7). *)
+asExpression = prefixUnaryExpression { asOperator type { postfixUnarySuffix } } ;
 
 asOperator = "as" | "as?" ;
 ```

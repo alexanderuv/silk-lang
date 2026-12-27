@@ -654,6 +654,8 @@ public sealed class CompilationTests
 
             """
         },
+        // The done-when program of V8.
+        { "null-safety.silk", "0\nBOB\n<none>\n" },
         // A null reference is stored, passed and returned like a value.
         {
             "nullable-references.silk",
@@ -1423,7 +1425,7 @@ public sealed class CompilationTests
                 $"{Binder.MembersNotImplemented.Id} 21:7: 'ImplementsInterface' does not implement 'IDisposable.Dispose()'",
                 $"{Binder.UnsupportedConstruct.Id} 22:24: A generic type is not yet supported by the compiler",
                 $"{Binder.MembersNotImplemented.Id} 23:7: 'ExtendsAbstract' does not implement 'Stream.CanRead: Bool', 'Stream.CanSeek: Bool', 'Stream.CanWrite: Bool', 'Stream.Length: Long', 'Stream.Position: Long', 'Stream.Flush()', 'Stream.Read(Array<UInt8>, Int, Int): Int', 'Stream.Seek(Long, SeekOrigin): Long', 'Stream.SetLength(Long)' and 'Stream.Write(Array<UInt8>, Int, Int)'",
-                $"{Binder.UnsupportedConstruct.Id} 24:30: A parenthesized type is not yet supported by the compiler",
+                $"{Binder.CannotExtendType.Id} 24:30: Cannot extend '(Exception)' because the type is in parentheses",
                 $"{Binder.CannotExtendType.Id} 25:35: Cannot extend 'Internal' because it is less visible than 'ExtendsLessVisible'",
                 $"{Binder.BaseTypeCycle.Id} 27:11: The base types of 'A' lead back to 'A'",
                 $"{Binder.BaseTypeCycle.Id} 28:11: The base types of 'B' lead back to 'B'",
@@ -2517,6 +2519,10 @@ public sealed class CompilationTests
                 $"{Binder.MemberOfNullable.Id} 29:13: Cannot use 'Trim' on a value of type 'String?' because it may be null; use '?.', '!!' or check for null first",
                 $"{Binder.SubscriptOfNullable.Id} 30:5: Cannot index a value of type 'String?' because it may be null; use '?[', '!!' or check for null first",
                 $"{Binder.UnassignedVariable.Id} 33:25: Variable 'unassigned' must be assigned before it is used",
+                $"{Binder.TypeCannotBeNullable.Id} 37:21: 'Unit' cannot be made nullable",
+                $"{Binder.OverloadsDifferOnlyInNull.Id} 39:6: Function 'Show' is already declared; overloads cannot differ only in whether a reference type is nullable",
+                $"{Binder.CannotExtendType.Id} 41:16: Cannot extend 'Shape?' because no type can extend or implement a nullable type",
+                $"{Binder.NullComparisonAlwaysSame.Id} 42:31: This comparison is always 'false' because a value of type 'Holder' is never null",
             ]
         },
         // The line break cuts off three strings, one inside the other; only the innermost is reported.

@@ -26,18 +26,21 @@ internal sealed partial class Parser
         var start = _position;
         var type = ParsePrimaryTypeSyntax();
 
-        // Handle qualified types (A.B.C)
-        while (IsAtDotAndIdentifier())
+        // Handle qualified types (A.B.C). A '.' after parentheses is no part of the type: 'x as (A).B' is '(x as (A)).B'.
+        if (type is SimpleTypeSyntax)
         {
-            NestParsed("type", start);
-            var dot = Advance();
-            var rightName = Advance();
-            var typeArgs = Check(TokenKind.LessThan) ? ParseTypeArgumentList() : null;
-            var right = new SimpleTypeSyntax(rightName, typeArgs);
-            type = new QualifiedTypeSyntax(type, dot, right);
-        }
+            while (IsAtDotAndIdentifier())
+            {
+                NestParsed("type", start);
+                var dot = Advance();
+                var rightName = Advance();
+                var typeArgs = Check(TokenKind.LessThan) ? ParseTypeArgumentList() : null;
+                var right = new SimpleTypeSyntax(rightName, typeArgs);
+                type = new QualifiedTypeSyntax(type, dot, right);
+            }
 
-        RejectDotAtEndOfLine();
+            RejectDotAtEndOfLine();
+        }
 
         // Handle nullable types (T?): the '?' is written against the type.
         if (Check(TokenKind.Question) && IsAttachedToPrevious())

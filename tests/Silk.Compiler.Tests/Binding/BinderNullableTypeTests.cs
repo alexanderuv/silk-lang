@@ -119,12 +119,32 @@ public sealed class BinderNullableTypeTests
     [InlineData("func F(n: Int?) { }\nfunc F(n: (Int?)?) { }", "SILK2054 9:6: Function 'F(Int?)' is already declared; overloads must differ in parameter types\n8:6: Previous declaration of 'F(n: Int?)'")]
     [InlineData("class K { override func Equals(other: (Any?)): Bool = true }", "SILK2358 8:25: 'K' overrides 'Equals' but not 'GetHashCode'; equal values must have equal hash codes")]
     [InlineData("struct V(let A: (V?)?)", "SILK2108 8:14: Struct 'V' contains itself: V -> V; use a class for a recursive structure")]
-    [InlineData("class K : (Square) { }", "SILK2015 8:11: A parenthesized type is not yet supported by the compiler")]
+    [InlineData("class K : (Square) { }", "SILK2187 8:11: Cannot extend '(Square)' because the type is in parentheses")]
     [InlineData("func F(u: Missing?) { }", "SILK2014 8:11: The type 'Missing' could not be found")]
     [InlineData("struct V(let A: V?)", "SILK2108 8:14: Struct 'V' contains itself: V -> V; use a class for a recursive structure")]
-    [InlineData("class K : Shape? { }", "SILK2015 8:11: A nullable type is not yet supported by the compiler")]
+    [InlineData("class K : Shape? { }", "SILK2187 8:11: Cannot extend 'Shape?' because no type can extend or implement a nullable type")]
+    [InlineData("struct V : Square? { func F(): Square = self }", "SILK2187 8:12: Cannot extend 'Square?' because no type can extend or implement a nullable type")]
+    [InlineData("class K : ((Square))(null) { func F(): Square = self }", "SILK2187 8:11: Cannot extend '(Square)' because the type is in parentheses")]
+    [InlineData("class K : (String) { }", "SILK2187 8:12: Cannot extend 'String' because it is a sealed .NET class")]
+    [InlineData("class K : (Nothing) { }", "SILK2187 8:12: Cannot extend 'Nothing' because .NET does not allow subclasses of it")]
+    [InlineData("struct V : (Square) { func F(): Square = self }", "SILK2221 8:13: 'V' can list only interfaces, and 'Square' is not an interface")]
+    [InlineData("struct V : (Shape?) { }", "SILK2187 8:13: Cannot extend 'Shape?' because no type can extend or implement a nullable type")]
+    [InlineData("interface I : (Shape)? { }", "SILK2187 8:15: Cannot extend 'Shape?' because no type can extend or implement a nullable type")]
+    [InlineData("class K : Any? { }", "SILK2187 8:11: Cannot extend 'Any?' because no type can extend or implement a nullable type")]
+    [InlineData("class K : Square?(null) { func F() = Tag }", "SILK2187 8:11: Cannot extend 'Square?' because no type can extend or implement a nullable type")]
+    [InlineData("class K : Missing? { }", "SILK2014 8:11: The type 'Missing' could not be found")]
     public void WrongDeclaration_IsOneError(string declaration, string error)
         => AssertErrors($"{Declarations}{declaration}\nfunc Main() {{ }}", error);
+
+    /// <summary>
+    /// A type has no static members of an interface, so one that is missing is an error of its own.
+    /// </summary>
+    [Fact]
+    public void StaticMemberOfAStructThatListsANullableInterface_IsNotFound()
+        => AssertErrors(
+            $"{Declarations}struct V : Shape? {{ }}\nfunc Main() {{ V.G() }}",
+            "SILK2187 8:12: Cannot extend 'Shape?' because no type can extend or implement a nullable type",
+            "SILK2065 9:17: The type 'V' has no member named 'G'");
 
     [Theory]
     [InlineData("null.Length", 15)]
