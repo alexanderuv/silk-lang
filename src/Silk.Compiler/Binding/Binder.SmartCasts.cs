@@ -582,7 +582,7 @@ internal sealed partial class Binder
     /// <see langword="null"/>: nothing replaces a struct in a variable or property that cannot change.
     /// </summary>
     private static StructSymbol? FindReplaceableStruct(ValueSymbol property, BoundExpression owner)
-        => property is PropertySymbol { DeclaringType: StructSymbol { CanBeReplacedInObject: true } type } && !WithoutAssertion(owner).Type.IsValueType ? type : null;
+        => property is PropertySymbol { DeclaringType: StructSymbol type } && !WithoutAssertion(owner).Type.IsValueType && type.CanBeReplacedInObject ? type : null;
 
     /// <summary>
     /// Gets the read that <paramref name="value"/> is, or that it is a smart cast, an <c>!!</c> or an <c>as</c> of: these give the same object.

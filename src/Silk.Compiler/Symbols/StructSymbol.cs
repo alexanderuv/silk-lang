@@ -132,14 +132,19 @@ internal sealed class StructSymbol : DeclaredTypeSymbol
     public bool IsReadOnly => AllProperties.All(static property => !property.HasMutatingSetter) && Methods.Concat(ExplicitMethods).All(static method => !method.IsMutating);
 
     /// <summary>
-    /// Gets whether a member can replace the struct inside an object that holds it, with its <c>let</c> properties (rule 7.12): a
-    /// <c>mutating</c> method, or a <c>mutating</c> setter that the program writes, that implements a member of an interface. No other
-    /// one runs on the struct in the object, and the setter generated for a <c>var</c> property changes only that property.
+    /// Gets the <c>mutating</c> implementations of members of its interfaces: methods, and properties with a <c>mutating</c> setter
+    /// that an interface has too. Only these can change the struct inside an object that holds it.
+    /// </summary>
+    public IEnumerable<ValueSymbol> ChangingImplementations
+        => Methods.Concat(ExplicitMethods).Where(static method => method.IsMutating && !method.Implemented.IsEmpty)
+            .Concat<ValueSymbol>(AllProperties.Where(static property => property.HasMutatingSetter && property.Implemented.Any(static implemented => implemented.HasSetter)));
+
+    /// <summary>
+    /// Gets whether one of the <see cref="ChangingImplementations"/> can replace the struct inside an object, with its <c>let</c>
+    /// properties (rule 7.12). The setter generated for a <c>var</c> property changes only that property.
     /// </summary>
     public bool CanBeReplacedInObject
-        => Methods.Concat(ExplicitMethods).Any(static method => method.IsMutating && !method.Implemented.IsEmpty)
-            || AllProperties.Any(static property => property is { HasMutatingSetter: true, Declaration.Accessors.Setter.Body: not null }
-                && property.Implemented.Any(static implemented => implemented.HasSetter));
+        => ChangingImplementations.Any(static member => member is not PropertySymbol property || property.Declaration?.Accessors?.Setter?.Body is not null);
 
     /// <inheritdoc/>
     public override bool IsMethodOfAny(FunctionSymbol method)
