@@ -1212,10 +1212,11 @@ internal sealed partial class Binder
                 .. type.ReimplementedInterfaces
                     .Union(InterfacesMatchedAgain(type))
                     .SelectMany(PublicMembersOf)
-                    // An abstract class leaves out what another of its interfaces overrides with a type that is too specific.
+                    // An abstract class leaves out what another of its interfaces overrides with a type that is too specific. One that
+                    // may be null keeps its bridge for the subclasses in C#, unless the abstract member can override it.
                     .Where(member => type is not ClassSymbol { IsAbstract: true }
                         || (FindExplicitImplementation(type, member) ?? FindImplementation(type, member)) is not { } running
-                        || FindSharedMembers(member, type).All(shared => Fits(running, shared) && !MayBeNullUnlike(running, shared) || CanImplement(running, shared)))
+                        || FindSharedMembers(member, type).All(shared => Fits(running, shared) && !(MayBeNullUnlike(running, shared) && IsOverridable(running)) || CanImplement(running, shared)))
                     .SelectMany(member => FindExplicitImplementation(type, member) is { } known
                         // An abstract class can leave a member to its subclasses because the implementation does not fit.
                         ? Fits(known, member) ? BridgesToExplicit(type, member, known, forwarders) : []
@@ -1233,6 +1234,9 @@ internal sealed partial class Binder
 
         DefineLeftOutMembers(forwarders);
         DefineHiddenBridges(forwarders);
+
+        bool IsOverridable(ValueSymbol running)
+            => running is FunctionSymbol method ? FindReasonNotToOverride(method) is null : CanBeOverridden((ValueMemberSymbol)running);
     }
 
     private void ReportNeedForHidden(DeclaredTypeSymbol type, FunctionSymbol needed)
