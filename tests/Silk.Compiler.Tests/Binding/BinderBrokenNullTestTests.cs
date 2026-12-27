@@ -318,6 +318,8 @@ public sealed class BinderBrokenNullTestTests
         AssertMarkedErrors("while p.Id.IsNull() { }; p.Id.Length", Missing(12, "IsNull", "String"));
         AssertMarkedErrors("let l = (x.IsNull()) ? 0 : x.Length", Missing(12, "IsNull", "String"));
         AssertMarkedErrors("when { x.IsNull() -> 0; else -> x.Length }", Missing(10, "IsNull", "String"));
+        AssertMarkedErrors("if x.IsNull() { return 1 }; if Foo(x) && b { }", Missing(6, "IsNull", "String"), NoFunction(32, "Foo"));
+        AssertMarkedErrors("if x.IsNull() { return 1 }; if b && Foo(x) { }", Missing(6, "IsNull", "String"), NoFunction(37, "Foo"));
         AssertMarkedErrors("if p.IsNull(x) { return 1 }; x.Length", Missing(6, "IsNull", "P"));
         AssertMarkedErrors("if P.IsNull(x) { return 1 }; x.Length", Missing(6, "IsNull", "P"));
         AssertMarkedErrors("if q.IsNull() { return 1 }; q.T(\"\")", Missing(6, "IsNull", "P"));

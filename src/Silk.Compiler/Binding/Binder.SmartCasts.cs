@@ -332,10 +332,13 @@ internal sealed partial class Binder
             if (WithoutParentheses(syntax) is not (IdentifierExpression or MemberAccessExpression))
                 return;
 
-            var diagnostics = _diagnostics;
+            var (diagnostics, reads) = (_diagnostics, _unknownReads.Count);
             (_diagnostics, _trialDepth) = (new DiagnosticBag(), _trialDepth + 1);
             var value = BindExpression(syntax, context);
             (_diagnostics, _trialDepth) = (diagnostics, _trialDepth - 1);
+
+            // The call has an error of its own, so it is not silent because of what it reads.
+            _unknownReads.RemoveRange(reads, _unknownReads.Count - reads);
             if (value.Type is NullableTypeSymbol)
                 values.Add((syntax, value));
         }
