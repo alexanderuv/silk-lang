@@ -18,20 +18,17 @@ namespace Silk.Compiler.Binding;
 /// The type the position converts the value to, such as a local's declared type, or
 /// <see langword="null"/> when the value takes its own type.
 /// </param>
-/// <param name="IsDiscardedInTheEnd">
-/// Whether the expression is, or gives its value to, an expression statement, so that nothing
-/// sees the value even where <paramref name="IsValueUsed"/> says that there must be one.
-/// </param>
 /// <param name="AllowsMixedBranches">
 /// Whether the branches of a conditional, or the operands of a <c>??</c>, need no common type. Without one, the conditional or
 /// <c>??</c> has type <c>Any</c>, or <c>Any?</c> if what it gives may be null, and each branch or operand keeps its own type
 /// until it is converted to that.
 /// </param>
-/// <param name="IsForDotNet">
-/// Whether a .NET member takes the value, so that its <paramref name="ExpectedType"/> does not say yet whether it takes null.
+/// <param name="IsForUnannotated">
+/// Whether a .NET member without annotations takes the value, so that its <paramref name="ExpectedType"/> does not say whether it
+/// takes null.
 /// </param>
 internal readonly record struct ExpressionUse(
-    bool IsValueUsed, TypeSymbol? ExpectedType, bool IsDiscardedInTheEnd = false, bool AllowsMixedBranches = false, bool IsForDotNet = false)
+    bool IsValueUsed, TypeSymbol? ExpectedType, bool AllowsMixedBranches = false, bool IsForUnannotated = false)
 {
     /// <summary>
     /// Gets the type that a member with a leading dot, <c>.Monday</c>, is one of (rule 5.5.13), or
@@ -43,7 +40,7 @@ internal readonly record struct ExpressionUse(
     /// <summary>
     /// Gets the use of an expression statement, whose value is discarded.
     /// </summary>
-    public static ExpressionUse Discarded => new(IsValueUsed: false, ExpectedType: null, IsDiscardedInTheEnd: true);
+    public static ExpressionUse Discarded => new(IsValueUsed: false, ExpectedType: null);
 
     /// <summary>
     /// Gets the use of a value that takes its own type, such as an operand.

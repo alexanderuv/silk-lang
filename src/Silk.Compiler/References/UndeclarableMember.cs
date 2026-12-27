@@ -39,14 +39,7 @@ internal static class UndeclarableMember
             return $"Silk cannot declare '{keyword}' parameters yet";
         if (method.DeclaringType.Arity > 0)
             return $"'{method.DeclaringType.Name}' is generic, which is not yet supported";
-        if (Describe(method.Obstacle) is { } reason)
-            return reason;
-
-        return method.MayReturnNull
-            || HasNullableElements(method.ReturnType)
-            || method.Parameters.Any(parameter => HasNullableElements(parameter.Type) || parameter.Type is not NullableTypeSymbol && method.AcceptsNull(parameter))
-                ? SignatureHas("a nullable type")
-                : null;
+        return Describe(method.Obstacle);
 
         static string? KeywordOf(ParameterSymbol parameter) => parameter switch
         {
@@ -78,7 +71,4 @@ internal static class UndeclarableMember
     }
 
     private static string SignatureHas(string type) => $"its signature has {type}, which is not yet supported";
-
-    private static bool HasNullableElements(TypeSymbol type)
-        => type is ArrayTypeSymbol array && (array.ElementNullability == ElementNullability.Nullable || HasNullableElements(array.ElementType));
 }

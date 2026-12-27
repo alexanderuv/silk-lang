@@ -111,18 +111,18 @@ public sealed class SafeCallTests
 
         """, WithLibrary);
 
-    // What .NET says about null is not read yet, so such a member has no value here either.
+    /// <summary>
+    /// A member that may be null itself has the type <c>T?</c>, not <c>T??</c> (rule 7.11).
+    /// </summary>
     [Fact]
-    public void SafeCallOfADotNetMemberThatMayBeNull_IsNotYetSupported() => AssertDiagnostics(WithLibrary, """
-        func F(person: Person?) {
-            let name = person?.Nickname
-            let found = person?.Find("a")
+    public Task SafeCallOfADotNetMemberThatMayBeNull_IsNullIfEitherIs() => AssertRunsAsync("""
+        func Show(person: Person?) {
+            let name: String? = person?.Nickname
+            Print("$name ${person?.Nickname?.Length} ${person?.Find("a") == null}")
             person?.Find("a")
         }
-        func Main() { }
-        """,
-        "SILK2089 2:24: 'Person.Nickname' may return null, and nullable values are not yet supported by the compiler",
-        "SILK2089 3:25: 'Person.Find' may return null, and nullable values are not yet supported by the compiler");
+        func Main() { Show(Person()); Show(null) }
+        """, "find a\nnull null true\nfind a\nnull null true\n", WithLibrary);
 
     [Fact]
     public Task SafeSubscript_OnADotNetType_UsesItsIndexer() => AssertRunsAsync("""

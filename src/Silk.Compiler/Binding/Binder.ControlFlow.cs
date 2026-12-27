@@ -189,7 +189,7 @@ internal sealed partial class Binder
 
         if (use.ExpectedType is { HasValue: true } expectedType)
         {
-            if (!use.IsForDotNet || values.Find(v => MayTakeAsNullable(expectedType, v.Type)) is not { } nullable)
+            if (!use.IsForUnannotated || values.Find(v => MayTakeAsNullable(expectedType, v.Type)) is not { } nullable)
                 return expectedType;
 
             ReportNullForDotNet(nullable is FlexibleBlock { Value: { } value } ? value.Syntax : nullable.Syntax);

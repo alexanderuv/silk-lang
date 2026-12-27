@@ -353,7 +353,7 @@ internal sealed partial class Binder
                 var meaning = ResolveMember(member, syntax.Name, context);
                 _nestingDepth--;
                 return meaning is null or NamedType or NamespaceMeaning ? meaning
-                    : AsMeaning(ReadMemberAfterDot(member, meaning, context, ExpressionUse.Value));
+                    : AsMeaning(ReadMemberAfterDot(member, meaning, context));
 
             case SuperExpression super:
                 return AsMeaning(BindSuperExpression(super, context, isMemberUsed: true));
@@ -457,7 +457,7 @@ internal sealed partial class Binder
     /// <param name="memberName">The name after the dot, for what to report if there may be no value.</param>
     /// <returns>The value, or <see langword="null"/> after reporting that there is none.</returns>
     private ValueMeaning? ReadValue(IdentifierExpression syntax, BindingContext context, string? memberName = null)
-        => AsMeaning(BindName(syntax, context, ExpressionUse.Value, memberName));
+        => AsMeaning(BindName(syntax, context, memberName));
 
     /// <summary>
     /// Decides between the value and the type that <paramref name="meaning"/> stands for by the member

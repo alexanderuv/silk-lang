@@ -160,7 +160,7 @@ internal sealed partial class Binder
 
     /// <summary>
     /// Reports <paramref name="value"/> as not yet supported if it may be null and something of type
-    /// <paramref name="target"/> that .NET declares may take it: what the .NET annotations say about null is not read yet.
+    /// <paramref name="target"/> that a .NET member without annotations declares may take it: there are no platform types yet.
     /// </summary>
     private bool ReportNullForDotNet(BoundExpression value, TypeSymbol target)
     {
@@ -172,11 +172,12 @@ internal sealed partial class Binder
     }
 
     /// <summary>
-    /// Does the same for the first of <paramref name="arguments"/> that a .NET method among <paramref name="candidates"/> may take.
+    /// Does the same for the first of <paramref name="arguments"/> that a parameter without annotations of one of
+    /// <paramref name="candidates"/> may take.
     /// </summary>
     private bool ReportNullForDotNet(List<BoundExpression> arguments, Candidates candidates)
     {
-        var parameters = candidates.Levels.SelectMany(static level => level).OfType<MetadataFunction>().SelectMany(static function => function.Parameters);
+        var parameters = candidates.Levels.SelectMany(static level => level).SelectMany(static function => function.Parameters).Where(static parameter => parameter.Nullability == ValueNullability.Unannotated);
         if (arguments.Find(argument => parameters.Any(parameter => MayTakeAsNullable(parameter.Type, argument.Type))) is not { } value)
             return false;
 
@@ -246,6 +247,28 @@ internal sealed partial class Binder
         => expected is NullableTypeSymbol && actual != expected && actual is { HasValue: true, IsValueType: false } && IsImplicitConversion(actual, expected);
 
     /// <summary>
+    /// Gets whether <paramref name="type"/> is a subtype of <paramref name="supertype"/>, where <c>T</c> is one of <c>T?</c> if
+    /// it is a reference type (rule 4.9.1).
+    /// </summary>
+    private bool IsSubtypeWithNull(TypeSymbol type, TypeSymbol supertype)
+        => (type is not NullableTypeSymbol || supertype is NullableTypeSymbol)
+            && (type.DotNetType == supertype.DotNetType || _core.IsSubtype(type.DotNetType, supertype.DotNetType));
+
+    /// <summary>
+    /// Gets the types of <paramref name="member"/> and of <paramref name="implemented"/>, one of an interface that it may
+    /// implement, to compare them by. What a .NET member says about null is left out: <see cref="CanImplement(ValueSymbol, ValueSymbol)"/>
+    /// checks whether it may give null where none is allowed. So is what a member of Silk and a .NET interface member say, unless
+    /// only the first may be null. With a setter, one that says less could be assigned null.
+    /// </summary>
+    private static (TypeSymbol Actual, TypeSymbol Expected) TypesToFit(ValueSymbol member, ValueSymbol implemented)
+    {
+        var (actual, expected) = (TypeOf(member), TypeOf(implemented));
+        var leavesOutNull = IsDotNet(member) ? IsDotNet(implemented) || !HasSetter(implemented)
+            : IsDotNet(implemented) && !HasSetter(implemented) && (actual is not NullableTypeSymbol || expected is NullableTypeSymbol);
+        return leavesOutNull ? (actual.DotNetType, expected.DotNetType) : (actual, expected);
+    }
+
+    /// <summary>
     /// Gets whether one of two inherited members has a type that only <see cref="IsSubtypeOfNullable">differs from the
     /// nullable one</see> of the other, so that one member could be both.
     /// </summary>
@@ -280,12 +303,12 @@ internal sealed partial class Binder
     /// Finds the method that <see cref="CheckMethodsLikeDefaults"/> reports for <paramref name="type"/>, and the interface
     /// method whose body it would replace.
     /// </summary>
-    private (FunctionSymbol Method, MethodSymbol Default)? FindMethodLikeDefault(DeclaredTypeSymbol type)
+    private (FunctionSymbol Method, FunctionSymbol Default)? FindMethodLikeDefault(DeclaredTypeSymbol type)
     {
         var implemented = type.Methods.Concat(type.ExplicitMethods).SelectMany(static method => method.Implemented).ToHashSet();
-        foreach (var body in type.ReimplementedInterfaces.OfType<InterfaceSymbol>().SelectMany(static declaring => declaring.Methods))
+        foreach (var body in type.ReimplementedInterfaces.SelectMany(MethodsIn))
         {
-            if (body.IsAbstract || implemented.Contains(body))
+            if (body.IsAbstract && !(body is MetadataMethod && FindSettlingInterface(type, body) is not null) || implemented.Contains(body))
                 continue;
 
             // The closest one counts, and an override of nothing has been reported.
@@ -294,10 +317,22 @@ internal sealed partial class Binder
                 .FirstOrDefault(method => method is { IsVirtual: true, Visibility: Visibility.Public }
                     && HaveSameDotNetParameters(method, body, (type as ClassSymbol)?.DotNetBaseClass)
                     && !(IsTypeKnown(method) && IsTypeKnown(body) && TypeOf(method).DotNetType != TypeOf(body).DotNetType));
-            if (closest is not null && !HaveSameParameters(closest, body, (type as ClassSymbol)?.DotNetBaseClass))
+
+            // One that takes null can run for a .NET method that says that it does not, or says nothing.
+            if (closest is not null
+                && (body is MetadataMethod ? closest is not MetadataMethod && TakesMoreNulls(body, closest) : !HaveSameParameters(closest, body, (type as ClassSymbol)?.DotNetBaseClass)))
+            {
                 return (closest, body);
+            }
         }
 
         return null;
+
+        static IEnumerable<FunctionSymbol> MethodsIn(NamedTypeSymbol type) => type switch
+        {
+            InterfaceSymbol declared => declared.Methods,
+            MetadataTypeSymbol dotNet => dotNet.Methods.Where(static method => method is { IsStatic: false, Obstacle: null }),
+            _ => [],
+        };
     }
 }

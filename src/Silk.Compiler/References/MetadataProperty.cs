@@ -200,6 +200,11 @@ internal sealed class MetadataProperty : MetadataValueMember
         getter ??= Inherit(static property => property.Getter);
         setter ??= Inherit(static property => property.Setter);
 
+        // The annotations of the elements of an array are those of the property, and what is read is what the getter returns.
+        var annotated = NullableAnnotations.OfValueRead(reader, type, definition.GetCustomAttributes(), declaringType.NullableContext);
+        if (getter?.Method is { } read)
+            annotated = annotated with { Nullability = read.ReturnNullability };
+
         MemberObstacle?[] obstacles =
         [
             declaringType.UnknownFeatureObstacle,
@@ -213,8 +218,7 @@ internal sealed class MetadataProperty : MetadataValueMember
             declaringType,
             handle,
             name,
-            NullableAnnotations.AnnotateElements(
-                reader, type.Type, definition.GetCustomAttributes(), () => NullableAnnotations.FindContext(reader, definition.GetDeclaringType())),
+            annotated.Type,
             isIndexer,
             attributes.HasFlag(MethodAttributes.Static),
             overridden,

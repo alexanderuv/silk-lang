@@ -1,0 +1,96 @@
+using System.Collections.Immutable;
+using System.Reflection.Metadata;
+using Silk.Compiler.References;
+using Silk.Compiler.Symbols;
+using Silk.Testing;
+
+namespace Silk.Compiler.Tests.References;
+
+/// <summary>
+/// How the annotations in the metadata are matched with the types in a signature (runtime semantics 10.4).
+/// </summary>
+public sealed class NullableAnnotationsTests
+{
+    /// <summary>
+    /// What the C# compiler writes for a type is read back: <c>?</c> stands for a type that may be null, <c>1</c> for one that is
+    /// not or a value type, and <c>0</c> for one of which nothing is said, followed by those of the types in it.
+    /// </summary>
+    [Theory]
+    [InlineData("Counts", "?[1, 1[1]]")]
+    [InlineData("Pair", "1[1, ?]")]
+    [InlineData("MaybePair", "1[1[?, 1]]")]
+    [InlineData("Nested", "1[1, ?[1[1, ?]]]")]
+    [InlineData("Lists", "?[1[1[?]]]")]
+    [InlineData("Grid", "?[?]")]
+    [InlineData("AllMayBeNull", "?[?]")]
+    [InlineData("NoneMayBeNull", "1[1[1]]")]
+    [InlineData("Any", "?")]
+    public void AnnotationsOfTheCSharpCompiler_AreThoseOfEachType(string method, string expected)
+    {
+        var references = TestReferences.LoadCore(TestReferences.WithLibrary).References;
+        var type = references.FindType("System", "Annotated")!;
+        var handle = type.Methods.Single(candidate => candidate.Name == method).Handle;
+
+        var returned = type.Assembly.Read(reader =>
+        {
+            var definition = reader.GetMethodDefinition(handle);
+            var signature = definition.DecodeSignature(new SignatureTypeProvider(references, type.Assembly), genericContext: null);
+            CustomAttributeHandleCollection? attributes = null;
+            foreach (var parameter in definition.GetParameters())
+            {
+                if (reader.GetParameter(parameter) is { SequenceNumber: 0 } row)
+                    attributes = row.GetCustomAttributes();
+            }
+
+            return NullableAnnotations.OfValueRead(reader, signature.ReturnType, attributes, NullableAnnotations.ContextOf(reader, definition, type));
+        });
+
+        Assert.Equal(expected, Describe(returned));
+    }
+
+    /// <summary>
+    /// One annotation is that of every type, and without any, the context has it. Metadata can also have too few.
+    /// </summary>
+    [Theory]
+    [InlineData(new byte[] { 2 }, 1, "?[?, 1, 1[?], ?[?]]")]
+    [InlineData(new byte[] { 1 }, 2, "1[1, 1, 1[1], 1[1]]")]
+    [InlineData(new byte[] { }, 2, "?[?, 1, 1[?], ?[?]]")]
+    [InlineData(new byte[] { }, null, "0[0, 1, 1[0], 0[0]]")]
+    [InlineData(new byte[] { 2, 1, 0, 2, 1, 2 }, 0, "?[1, 1, 1[?], 1[?]]")]
+    [InlineData(new byte[] { 2, 1 }, 2, "?[1, 1, 1[0], 0[0]]")]
+    public void Annotations_AreMatchedFromTheOutsideInAndFromLeftToRight(byte[] annotations, int? context, string expected)
+    {
+        var text = new SignatureType(TypeSymbol.String);
+        var number = new SignatureType(TypeSymbol.Int, IsValueType: true, HasAnnotation: false);
+        var pair = new SignatureType(SignatureType.Unrepresentable, TypeArguments: [text], IsValueType: true);
+        var array = new SignatureType(new ArrayTypeSymbol(TypeSymbol.String), ElementType: text);
+        var type = new SignatureType(SignatureType.Unrepresentable, TypeArguments: [text, number, pair, array]);
+
+        var annotated = NullableAnnotations.Annotate(type, [.. annotations], new Lazy<byte?>((byte?)context));
+
+        Assert.Equal(expected, Describe(annotated));
+    }
+
+    [Theory]
+    [InlineData(new byte[] { 1, 2 }, "Array<String?>")]
+    [InlineData(new byte[] { 2, 1 }, "Array<String>?")]
+    [InlineData(new byte[] { 2 }, "Array<String?>?")]
+    [InlineData(new byte[] { 0 }, "Array<String!>")]
+    public void AnnotatedArray_HasTheTypeOfSilk(byte[] annotations, string expected)
+    {
+        var type = new SignatureType(new ArrayTypeSymbol(TypeSymbol.String), ElementType: new SignatureType(TypeSymbol.String));
+
+        Assert.Equal(expected, NullableAnnotations.Annotate(type, [.. annotations], new Lazy<byte?>((byte?)null)).Type.Name);
+    }
+
+    private static string Describe(AnnotatedType type)
+    {
+        var own = type.Nullability switch
+        {
+            ValueNullability.Nullable => "?",
+            ValueNullability.Unannotated => "0",
+            _ => "1",
+        };
+        return type.Parts is [] ? own : $"{own}[{string.Join(", ", type.Parts.Select(Describe))}]";
+    }
+}

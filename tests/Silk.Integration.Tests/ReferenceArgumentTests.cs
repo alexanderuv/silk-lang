@@ -295,14 +295,14 @@ public sealed class ReferenceArgumentTests
     [InlineData("let s = Spot(1); ByReference.Marshalled(&s.X)", "SILK2087 2:44: Cannot change 'X' because 's' is declared with 'let'; declare it with 'var' to allow changes")]
     [InlineData("ByReference.Marshalled(&Fields.Origin.X)", "SILK2087 2:39: Cannot change 'X' because 'Origin' is a read-only field")]
     // A variable that may become null, or be null already.
-    [InlineData("var t = \"\"; ByReference.Find(\"a\", &t); Print(t)", "SILK2095 2:35: 't' may become null because of parameter 'found' of 'ByReference.Find', and nullable values are not yet supported by the compiler")]
-    [InlineData("var t: String; ByReference.FindMaybe(found: &t); Print(t)", "SILK2095 2:45: 't' may become null because of parameter 'found' of 'ByReference.FindMaybe', and nullable values are not yet supported by the compiler")]
-    [InlineData("var t: String; ByReference.FindWhen(&t)", "SILK2095 2:37: 't' may become null because of parameter 'found' of 'ByReference.FindWhen', and nullable values are not yet supported by the compiler")]
-    [InlineData("ByReference.Clear(&ByReference().Text)", "SILK2095 2:19: 'ByReference.Text' may become null because of parameter 'text' of 'ByReference.Clear', and nullable values are not yet supported by the compiler")]
-    [InlineData("ByReference.Clear(&\"a\".Split(\" \")[0])", "SILK2095 2:19: 'Array<String>.subscript' may become null because of parameter 'text' of 'ByReference.Clear', and nullable values are not yet supported by the compiler")]
-    [InlineData("var u: Uri; Uri.TryCreate(\"a\", UriKind.Absolute, &u)", "SILK2095 2:50: 'u' may become null because of parameter 'result' of 'Uri.TryCreate', and nullable values are not yet supported by the compiler")]
-    [InlineData("ByReference.Forget(&ByReference().Alias)", "SILK2089 2:35: 'ByReference.Alias' may return null, and nullable values are not yet supported by the compiler")]
-    [InlineData("ByReference.Forget(&Person().Parts()[0])", "SILK2089 2:37: 'Array<String?>.subscript' may return null, and nullable values are not yet supported by the compiler")]
+    [InlineData("var t = \"\"; ByReference.Find(\"a\", &t); Print(t)", "SILK2094 2:36: Parameter 'found' of 'ByReference.Find' needs a variable of type 'String?', not 'String'")]
+    [InlineData("var t: String; ByReference.FindMaybe(found: &t); Print(t)", "SILK2094 2:46: Parameter 'found' of 'ByReference.FindMaybe' needs a variable of type 'String?', not 'String'")]
+    [InlineData("var t: String; ByReference.FindWhen(&t)", "SILK2094 2:38: Parameter 'found' of 'ByReference.FindWhen' needs a variable of type 'String?', not 'String'")]
+    [InlineData("ByReference.Clear(&ByReference().Text)", "SILK2094 2:20: Parameter 'text' of 'ByReference.Clear' needs a variable of type 'String?', not 'String'")]
+    [InlineData("ByReference.Clear(&\"a\".Split(\" \")[0])", "SILK2094 2:20: Parameter 'text' of 'ByReference.Clear' needs a variable of type 'String?', not 'String'")]
+    [InlineData("var u: Uri; Uri.TryCreate(\"a\", UriKind.Absolute, &u)", "SILK2055 2:17: No overload of 'Uri.TryCreate' accepts these arguments")]
+    [InlineData("ByReference.Forget(&ByReference().Alias)", "SILK2015 2:21: Giving a .NET member a value that may be null is not yet supported by the compiler")]
+    [InlineData("ByReference.Forget(&Person().Parts()[0])", "SILK2015 2:21: Giving a .NET member a value that may be null is not yet supported by the compiler")]
     public void ArgumentThatCannotBePassed_IsOneError(string statement, string expected) => AssertErrors(statement, expected);
 
     [Theory]

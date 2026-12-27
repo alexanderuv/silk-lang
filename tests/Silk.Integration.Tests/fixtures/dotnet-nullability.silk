@@ -1,6 +1,11 @@
 // .NET members that may be null, and values passed where null is accepted too.
 func Main() {
-    // A value that may be null can be ignored.
+    // A value that may be null has the type 'T?'.
+    let variable: String? = Environment.GetEnvironmentVariable("SILK_IS_NOT_SET")
+    Print("${variable == null} ${variable?.Length}")
+    Print(variable)
+
+    // It can be ignored.
     Environment.GetEnvironmentVariable("HOME")
     if Environment.ProcessorCount > 0 { Environment.ProcessPath }
 
@@ -8,13 +13,19 @@ func Main() {
     let error = Exception("broken")
     error.Source = "engine"
     error.HelpLink = "https://example.com"
-    Print(error.Message)
+    Print("${error.Message} ${error.Source} ${error.Source?.Length}")
+    error.Source = null
+    Print(error.HelpLink)
 
     // A parameter that accepts null accepts any other value.
     Print(String.Equals("a", "a"))
     Print("abc".Equals("abd"))
     Print(Convert.ToInt32("42"))
     Print(String.IsNullOrEmpty("a"))
+
+    // It accepts null as well.
+    Print("${String.IsNullOrEmpty(null)} ${String.IsNullOrEmpty(variable)} ${String.Equals("a", variable)}")
+    Print(String.Concat("a", variable, "b"))
 
     // 'ToString()' returns a 'String' on every type.
     let version: Any = Version("1.2")

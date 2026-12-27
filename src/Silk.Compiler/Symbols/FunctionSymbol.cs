@@ -115,9 +115,9 @@ internal class FunctionSymbol(
     public FunctionSymbol? OverriddenInDotNet => OverriddenLeftOut ?? (IsReachedByBridge ? null : Overridden);
 
     /// <summary>
-    /// Gets whether this overrides a function that returns another type, of which its own is a subtype (rule 4.9.1).
+    /// Gets whether this overrides a function that returns another type in .NET, of which its own is a subtype (rule 4.9.1).
     /// </summary>
-    public bool HasMoreSpecificReturnType => Overridden is { } overridden && overridden.ReturnType != ReturnType;
+    public bool HasMoreSpecificReturnType => Overridden is { } overridden && overridden.ReturnType.DotNetType != ReturnType.DotNetType;
 
     // The return type if it is inferred, instead of the one that the constructor was given.
     private InferredType? _inferredReturnType;

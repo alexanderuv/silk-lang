@@ -457,7 +457,7 @@ public sealed class BinderPropertyOverrideTests
     /// </summary>
     [Theory]
     [InlineData("override let Encoding: Int = 1", "SILK2126 2:24: 'Encoding' returns 'Int', but 'StringWriter.Encoding' returns 'Encoding'; an override returns the same type or a reference type that is a subtype of it")]
-    [InlineData("override var NewLine: String = \"\"", "SILK2196 2:14: Cannot override 'TextWriter.NewLine' because its signature has a nullable type, which is not yet supported")]
+    [InlineData("override var NewLine: String? = \"\"", "SILK2210 2:23: Property 'NewLine' must have type 'String' like 'TextWriter.NewLine', because it has a setter")]
     [InlineData("let Encoding: Int = 1", "SILK2122 2:5: 'Encoding' must be marked 'override' because it overrides 'StringWriter.Encoding'")]
     [InlineData("override let CoreNewLine: Int = 1", "SILK2129 2:14: 'CoreNewLine' would hide the inherited field 'TextWriter.CoreNewLine'")]
     [InlineData("override let Flush: Int = 1", "SILK2129 2:14: 'Flush' would hide the inherited method 'TextWriter.Flush'")]

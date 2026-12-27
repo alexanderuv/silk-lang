@@ -23,7 +23,6 @@ internal sealed class MetadataMethod : MetadataFunction
     /// </summary>
     public const string ConstructorName = ".ctor";
 
-    private ValueNullability? _returnNullability;
     private bool _isDeclarationObstacleKnown;
     private bool? _isLeftOut;
 
@@ -41,6 +40,7 @@ internal sealed class MetadataMethod : MetadataFunction
         ImmutableArray<ParameterSymbol> parameters,
         ImmutableArray<TypeSymbol> parameterTypes,
         TypeSymbol returnType,
+        ValueNullability returnNullability,
         bool isInitOnly,
         MemberObstacle? ownObstacle)
         : base(name, parameters, returnType, declaringType, MemberObstacle.Worst(ownObstacle, declaringType.Arity > 0 ? MemberObstacle.GenericTypes : null))
@@ -58,6 +58,7 @@ internal sealed class MetadataMethod : MetadataFunction
         IsReadOnly = isReadOnly;
         IsInitOnly = isInitOnly;
         ParameterTypes = parameterTypes;
+        ReturnNullability = returnNullability;
     }
 
     private MetadataMethod(MetadataMethod method, MetadataMethod declaration)
@@ -76,6 +77,7 @@ internal sealed class MetadataMethod : MetadataFunction
         IsReadOnly = method.IsReadOnly;
         IsInitOnly = method.IsInitOnly;
         ParameterTypes = method.ParameterTypes;
+        ReturnNullability = method.ReturnNullability;
         NamedBy = declaration;
         Body = method.Body;
         ExplicitName = method.ExplicitName;
@@ -96,6 +98,7 @@ internal sealed class MetadataMethod : MetadataFunction
         IsReadOnly = body.IsReadOnly;
         IsSpecialName = isAccessor;
         ParameterTypes = body.ParameterTypes;
+        ReturnNullability = body.ReturnNullability;
         Body = body;
         ExplicitName = explicitName;
         Implemented = implemented;
@@ -211,13 +214,10 @@ internal sealed class MetadataMethod : MetadataFunction
     /// <c>GetType()</c> say does not count: on every type, they have the signatures of those of
     /// <c>Any</c> (section 3.1).
     /// </summary>
-    public ValueNullability ReturnNullability => _returnNullability ??=
-        ReturnType is { HasValue: true, IsValueType: false } && !IsConstructor && !HasSignatureOfAMemberOfAny
-            ? DeclaringType.Assembly.Read(reader => NullableAnnotations.OfReturnValue(reader, Handle))
-            : ValueNullability.NotNull;
+    public ValueNullability ReturnNullability { get; }
 
     /// <summary>Gets whether the method returns a reference and says that it may be null.</summary>
-    public bool MayReturnNull => ReturnNullability == ValueNullability.Nullable;
+    public bool MayReturnNull => ReturnType.HasValue && ReturnNullability == ValueNullability.Nullable;
 
     /// <summary>
     /// Gets whether what the method returns is never null, as far as it says. A C# method can also say nothing about null, but
@@ -233,15 +233,7 @@ internal sealed class MetadataMethod : MetadataFunction
         => MayReturnNull
             || ReturnType == TypeSymbol.Error
                 && member.ReturnType is { HasValue: true, IsValueType: false }
-                && DeclaringType.Assembly.Read(reader => NullableAnnotations.OfReturnValue(reader, Handle)) == ValueNullability.Nullable;
-
-    /// <summary>
-    /// Gets whether the method says that it may store null in the variable passed for
-    /// <paramref name="parameter"/>, a <c>ref</c> or <c>out</c> one (rules 10.1.1 and 10.1.3).
-    /// </summary>
-    public bool MayAssignNull(ParameterSymbol parameter)
-        => !parameter.Type.IsValueType
-            && DeclaringType.Assembly.Read(reader => NullableAnnotations.MayAssignNull(reader, Handle, parameter.Ordinal));
+                && ReturnNullability == ValueNullability.Nullable;
 
     /// <summary>
     /// Gets why no method of Silk can override or implement this one, or <see langword="null"/> if one can (see
@@ -256,12 +248,6 @@ internal sealed class MetadataMethod : MetadataFunction
             return field;
         }
     }
-
-    /// <summary>
-    /// Gets whether the signature says that null may be passed for <paramref name="parameter"/>.
-    /// </summary>
-    public bool AcceptsNull(ParameterSymbol parameter)
-        => !parameter.Type.IsValueType && DeclaringType.Assembly.Read(reader => NullableAnnotations.AcceptsNull(reader, Handle, parameter.Ordinal));
 
     /// <summary>Gets what a program that uses the method is told.</summary>
     public ImmutableArray<UsageNotice> UsageNotices
@@ -302,17 +288,6 @@ internal sealed class MetadataMethod : MetadataFunction
     public override string NameWith(string typeName) => IsConstructor ? typeName : base.NameWith(typeName);
 
     /// <summary>
-    /// Gets whether this is a <c>ToString()</c> or <c>GetType()</c> as <c>Any</c> has it, the
-    /// members of <c>Any</c> that return references.
-    /// </summary>
-    private bool HasSignatureOfAMemberOfAny => !IsStatic && Parameters is [] && (Name, ReturnType) switch
-    {
-        ("ToString", var type) => type == TypeSymbol.String,
-        ("GetType", MetadataTypeSymbol type) => type is { Namespace: "System", MetadataName: "Type", DeclaringType: null },
-        _ => false,
-    };
-
-    /// <summary>
     /// Reads the method <paramref name="handle"/> of <paramref name="declaringType"/>.
     /// </summary>
     /// <param name="reader">The metadata of the assembly of <paramref name="declaringType"/>.</param>
@@ -324,6 +299,7 @@ internal sealed class MetadataMethod : MetadataFunction
         var definition = reader.GetMethodDefinition(handle);
         var signature = definition.DecodeSignature(provider, genericContext: null);
         var types = signature.ParameterTypes;
+        var context = NullableAnnotations.ContextOf(reader, definition, declaringType);
 
         var obstacle = MemberObstacle.Worst(declaringType.UnknownFeatureObstacle, FindObstacle(reader, definition, signature.Header));
         obstacle = MemberObstacle.Worst(obstacle, signature.ReturnType.Obstacle);
@@ -359,8 +335,7 @@ internal sealed class MetadataMethod : MetadataFunction
             obstacle = MemberObstacle.Worst(obstacle, type.Obstacle);
             if (rows[i] is not { } row)
             {
-                parameters.Add(new ParameterSymbol(
-                    "", TypeOf(type.Type, attributes: null), i, referenceKind: type.IsByReference ? ReferenceKind.Ref : ReferenceKind.None));
+                parameters.Add(CreateParameter("", TypeOf(type, attributes: null, takesVariable: type.IsByReference), i, type.IsByReference ? ReferenceKind.Ref : ReferenceKind.None));
                 continue;
             }
 
@@ -375,20 +350,26 @@ internal sealed class MetadataMethod : MetadataFunction
                 : ReferenceKind.Ref;
 
             // Only an array or a ReadOnlySpan makes a vararg parameter, and an indexer has none (rule 10.4.1).
-            var varargType = i == types.Length - 1 && !isAccessor && MetadataAttributes.HasParams(reader, attributes) ? type.ElementType : null;
-            if (varargType is not null)
+            var isVararg = i == types.Length - 1 && !isAccessor && type.ElementType is not null && MetadataAttributes.HasParams(reader, attributes);
+            if (isVararg)
                 obstacle = MemberObstacle.Worst(obstacle, MemberObstacle.SeparateParamsArguments);
 
             // As in C#, a variable cannot be left out, even where the parameter is marked as optional.
             var takesVariable = referenceKind is ReferenceKind.Ref or ReferenceKind.Out;
-            parameters.Add(new ParameterSymbol(
+            var annotated = TypeOf(type, attributes, takesVariable);
+            parameters.Add(CreateParameter(
                 reader.GetString(row.Name),
-                varargType ?? TypeOf(type.Type, attributes),
+                isVararg ? annotated.Parts[0] : annotated,
                 i,
-                hasDefault: varargType is null && !takesVariable && row.Attributes.HasFlag(ParameterAttributes.Optional),
-                isVararg: varargType is not null,
-                referenceKind));
+                referenceKind,
+                hasDefault: !isVararg && !takesVariable && row.Attributes.HasFlag(ParameterAttributes.Optional),
+                isVararg));
         }
+
+        // On every type, 'ToString()' and 'GetType()' have the signatures of those of 'Any' (section 3.1), whatever the annotations say.
+        var returned = NullableAnnotations.OfValueRead(reader, signature.ReturnType, returnAttributes, context);
+        if (isConstructor || !definition.Attributes.HasFlag(MethodAttributes.Static) && types is [] && IsMemberOfAny(name, signature.ReturnType.Type))
+            returned = returned with { Nullability = ValueNullability.NotNull };
 
         return new MetadataMethod(
             declaringType,
@@ -400,31 +381,39 @@ internal sealed class MetadataMethod : MetadataFunction
             declaringType.IsReadOnly || MetadataAttributes.HasReadOnly(reader, definition.GetCustomAttributes()),
             parameters.MoveToImmutable(),
             [.. types.Select(static type => type.Type)],
-            isConstructor ? declaringType.SilkType : Annotate(signature.ReturnType.Type, returnAttributes),
+            isConstructor ? declaringType.SilkType : returned.Type,
+            returned.Nullability,
             signature.ReturnType.IsExternalInit,
             obstacle);
 
-        TypeSymbol TypeOf(TypeSymbol type, CustomAttributeHandleCollection? attributes)
-            => type == TypeSymbol.Any && TakesAnyOther(declaringType, name, definition, signature) ? new NullableTypeSymbol(type) : Annotate(type, attributes);
+        // The parameter of 'Equals(other: Any?): Bool', which every type has from 'Any', accepts null too.
+        AnnotatedType TypeOf(SignatureType type, CustomAttributeHandleCollection? attributes, bool takesVariable)
+        {
+            var annotated = NullableAnnotations.OfParameter(reader, type, attributes, context, takesVariable);
+            return IsEqualsOfAny() ? annotated with { Nullability = ValueNullability.Nullable } : annotated;
+        }
 
-        TypeSymbol Annotate(TypeSymbol type, CustomAttributeHandleCollection? attributes)
-            => NullableAnnotations.AnnotateElements(reader, type, attributes, () => NullableAnnotations.FindContext(reader, definition));
+        bool IsEqualsOfAny()
+            => name == "Equals"
+                && types is [{ IsByReference: false, Type: var other }] && other == TypeSymbol.Any
+                && signature.GenericParameterCount == 0
+                && !definition.Attributes.HasFlag(MethodAttributes.Static)
+                && signature.ReturnType.Type == TypeSymbol.Bool;
+
+        static ParameterSymbol CreateParameter(string name, AnnotatedType type, int ordinal, ReferenceKind referenceKind, bool hasDefault = false, bool isVararg = false)
+            => new(name, type.Type, ordinal, hasDefault, isVararg, referenceKind) { Nullability = type.Nullability };
     }
 
     /// <summary>
-    /// Gets whether the only parameter of a method is an <c>Any?</c>, whatever its annotations say: that of
-    /// <c>Equals(other: Any?): Bool</c>, which every type has from <c>Any</c> (section 3.1), and that of <c>System.IComparable</c>,
-    /// which programs can implement although the annotations of other parameters are not read yet.
+    /// Gets whether <c>Any</c> has a method <paramref name="name"/> without parameters that returns <paramref name="type"/>, a
+    /// reference type.
     /// </summary>
-    private static bool TakesAnyOther(MetadataTypeSymbol declaringType, string name, MethodDefinition definition, MethodSignature<SignatureType> signature)
-        => signature is { ParameterTypes: [{ IsByReference: false }], GenericParameterCount: 0 }
-            && !definition.Attributes.HasFlag(MethodAttributes.Static)
-            && (name, signature.ReturnType.Type) switch
-            {
-                ("Equals", var type) => type == TypeSymbol.Bool,
-                ("CompareTo", _) => declaringType is { Namespace: "System", MetadataName: "IComparable", DeclaringType: null },
-                _ => false,
-            };
+    private static bool IsMemberOfAny(string name, TypeSymbol type) => (name, type) switch
+    {
+        ("ToString", _) => type == TypeSymbol.String,
+        ("GetType", MetadataTypeSymbol dotNet) => dotNet is { Namespace: "System", MetadataName: "Type", DeclaringType: null },
+        _ => false,
+    };
 
     /// <inheritdoc/>
     public override ImmutableArray<string> IdentifyParameters(ImmutableArray<string> typeArguments)
@@ -502,7 +491,10 @@ internal sealed class MetadataMethod : MetadataFunction
     {
         FunctionSymbol[] declarations = [.. implemented.SelectMany(static method => method.DefaultsDeclarations)];
         return [.. body.Parameters.Select((parameter, i) => new ParameterSymbol(
-            parameter.Name, parameter.Type, i, declarations.Any(declaration => declaration.Parameters[i].HasDefault), referenceKind: parameter.ReferenceKind))];
+            parameter.Name, parameter.Type, i, declarations.Any(declaration => declaration.Parameters[i].HasDefault), referenceKind: parameter.ReferenceKind)
+        {
+            Nullability = parameter.Nullability,
+        })];
     }
 
     /// <inheritdoc/>

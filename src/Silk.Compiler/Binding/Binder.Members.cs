@@ -19,7 +19,7 @@ internal sealed partial class Binder
     /// <summary>
     /// Binds a member used as a value: a property, field or constant. A type or a namespace is no value.
     /// </summary>
-    private BoundExpression BindMemberAccessExpression(MemberAccessExpression syntax, BindingContext context, ExpressionUse use)
+    private BoundExpression BindMemberAccessExpression(MemberAccessExpression syntax, BindingContext context)
     {
         switch (ResolveMember(syntax, memberName: null, context))
         {
@@ -29,17 +29,17 @@ internal sealed partial class Binder
                 ReportNotAValue(meaning, syntax, context);
                 return new BoundErrorExpression(syntax);
             case var member:
-                return ReadMemberAfterDot(syntax, member, context, use);
+                return ReadMemberAfterDot(syntax, member, context);
         }
     }
 
     /// <summary>
     /// Reads <paramref name="member"/>, which <paramref name="syntax"/> was found to mean, or reports why it has no value.
     /// </summary>
-    private BoundExpression ReadMemberAfterDot(MemberAccessExpression syntax, Meaning member, BindingContext context, ExpressionUse use)
+    private BoundExpression ReadMemberAfterDot(MemberAccessExpression syntax, Meaning member, BindingContext context)
     {
         var count = _diagnostics.Count;
-        var value = CheckNotNull(BindMemberRead(syntax, syntax.MemberName.Span, member, context), use);
+        var value = BindMemberRead(syntax, syntax.MemberName.Span, member, context);
         if (value.Type != TypeSymbol.Error)
             return value;
 
@@ -117,39 +117,6 @@ internal sealed partial class Binder
         var getter = isRead ? property?.Getter?.Method : null;
         var setter = isAssigned ? property?.Setter?.Method : null;
         ReportUsageNotices(member.UsageNotices.Union(getter?.UsageNotices ?? []).Union(setter?.UsageNotices ?? []), name, member.MemberName);
-    }
-
-    /// <summary>
-    /// Checks that <paramref name="value"/>, bound from a call, a member or a subscript, is not one
-    /// that .NET says may be null, unless it is discarded. Until there are nullable types,
-    /// such a value has none.
-    /// </summary>
-    /// <returns><paramref name="value"/>, or an erroneous expression after reporting it.</returns>
-    private BoundExpression CheckNotNull(BoundExpression value, ExpressionUse use)
-    {
-        if (use.IsDiscardedInTheEnd)
-            return value;
-
-        (string Type, string Name)? nullable = value switch
-        {
-            BoundFieldExpression { Field: MetadataField { MayBeNull: true } field } => (field.DeclaringType.SilkName, field.Name),
-            BoundCallExpression { Property: { MayBeNull: true } property } => (property.DeclaringType.SilkName, property.MemberName),
-            BoundCallExpression { Function: MetadataMethod { MayReturnNull: true } method } => (method.DeclaringType.SilkName, method.Name),
-            BoundElementExpression { Array.Type: ArrayTypeSymbol { ElementNullability: ElementNullability.Nullable } array } => (array.Name, MetadataIndexer.SilkName),
-            _ => null,
-        };
-        if (nullable is not var (type, name))
-            return value;
-
-        var position = (value.Syntax is CallExpression call ? call.Callee : value.Syntax) switch
-        {
-            MemberExpression member => member.MemberName.Span,
-            IdentifierExpression inherited => inherited.Identifier.Span,
-            IndexExpression subscript => subscript.OpenBracket.Span,
-            _ => throw new UnreachableException("A .NET member is used by its name, or has no name between brackets."),
-        };
-        _diagnostics.Report(DiagnosticDescriptors.Binder.MemberMayBeNull, position, type, name);
-        return new BoundErrorExpression(value.Syntax);
     }
 
     /// <summary>
@@ -280,7 +247,7 @@ internal sealed partial class Binder
     /// Binds a call whose callee is the member <paramref name="callee"/> of a value, type or
     /// namespace: a method, or the constructors of the type of that name.
     /// </summary>
-    private BoundExpression BindCallOfMember(CallExpression syntax, MemberAccessExpression callee, BindingContext context, ExpressionUse use)
+    private BoundExpression BindCallOfMember(CallExpression syntax, MemberAccessExpression callee, BindingContext context)
     {
         var target = callee.IsSafeNavigation ? ResolveSafeTarget(callee.Target, callee.OperatorToken, context, callee.Name) : ResolveTarget(callee, context);
         if (target is ValueOrTypeMeaning both)
@@ -322,7 +289,7 @@ internal sealed partial class Binder
             case NamedType type:
                 return BindMethodCall(syntax, callee, type, receiver: null, context, mayMeanUnknown: mayMeanUnknown);
             case ValueMeaning { Value: var nullable } when callee.IsSafeNavigation:
-                return BindSafeMethodCall(syntax, callee, nullable, context, use);
+                return BindSafeMethodCall(syntax, callee, nullable, context);
             // The name of a type that has been reported, or of a variable whose type is not known because of an error.
             case null when callee.Target is IdentifierExpression identifier
                 && (LookUpValue(identifier, context) is VariableSymbol { Type: ErrorTypeSymbol } || LookUpType(identifier.Name, context.Scope) is { IsErroneous: true }):

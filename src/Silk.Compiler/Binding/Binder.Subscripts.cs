@@ -80,7 +80,7 @@ internal sealed partial class Binder
         if (receiver.Type is ArrayTypeSymbol array)
         {
             return BindArguments(list, SplitCandidates([[new ArraySubscript(array)]]), context) is { Arguments: [var index] }
-                ? new ElementTarget(array.ElementType, receiver, index)
+                ? new ElementTarget(array.ElementValueType, receiver, index)
                 : null;
         }
 

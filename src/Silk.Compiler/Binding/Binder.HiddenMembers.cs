@@ -170,7 +170,11 @@ internal sealed partial class Binder
         var ofInterface = InheritedFromInterfaces(type, name).FirstOrDefault(inherited => IsHiddenInInterface(inherited, member) && !IsHiddenInDotNet(type, inherited));
         return ofInterface is null ? null : (OwnerOf(ofInterface), ofInterface, ofInterface is FunctionSymbol ? Method : "property", DeclaredAtOf(ofInterface));
 
-        bool Hides(FunctionSymbol inherited) => member is not FunctionSymbol method || HasParametersOf(inherited, method, type);
+        // .NET takes one that is given null for the same method as one that is not (rule 4.9.4).
+        bool Hides(FunctionSymbol inherited)
+            => member is not FunctionSymbol method
+                || HasParametersOf(inherited, method, type)
+                || inherited is MetadataFunction && HaveSameDotNetParameters(inherited, method, (type as ClassSymbol)?.DotNetBaseClass) && TakesMoreNulls(inherited, method);
     }
 
     /// <summary>
