@@ -678,13 +678,14 @@ internal sealed class MetadataTypeSymbol : NamedTypeSymbol
     }
 
     /// <summary>
-    /// Finds the public method or accessor that <see cref="FindRunFor"/> ends with for <paramref name="method"/>.
+    /// Finds the public method or accessor that <see cref="FindRunFor"/> ends with for <paramref name="method"/>, or that this only
+    /// calls without <c>callvirt</c>: one that is not virtual, or the one of a base class.
     /// </summary>
     /// <returns>The closest override of it, or <see langword="null"/> if an explicit implementation does not only call one.</returns>
     public MetadataMethod? FindPublicRunFor(MetadataMethod method)
-        => FindRunFor(method) is [.., var run]
-            ? LookupLevels.Types.SelectMany(static level => level).SelectMany(static type => type.Methods).FirstOrDefault(own => RunTheSame(own, run))
-            : null;
+        => FindRunFor(method) is not [.., var run] ? null
+            : LookupLevels.Types.SelectMany(static level => level).SelectMany(static type => type.Methods).FirstOrDefault(own => RunTheSame(own, run))
+                ?? (FindOnlyCalled(run) is ({ Visibility: Visibility.Public, IsStatic: false, DeclaringType.IsInterface: false } called, _) ? called : null);
 
     /// <summary>
     /// Finds the method that <paramref name="body"/>, a method of this class or of one that it extends, only calls with its own
@@ -859,8 +860,6 @@ internal sealed class MetadataTypeSymbol : NamedTypeSymbol
         bool PublicDiffers(MetadataMethod own)
             => Differs(own) || own.DiffersInVariables(method, AnnotatedTypeArgumentsOf(own.DeclaringType));
 
-        AnnotatedType ValueTypeOf(MetadataMethod own) => own.AnnotatedValueType.WithNullsOf(AnnotatedTypeArgumentsOf(own.DeclaringType));
-
         // C# adds a method that calls one of a base class where .NET would not match that: in another assembly, and not virtual. It
         // says about null what the interface says, and unlike a written accessor, it has no special name. So does a bridge of Silk.
         bool IsAdded(MetadataMethod body, MetadataMethod called)
@@ -888,6 +887,14 @@ internal sealed class MetadataTypeSymbol : NamedTypeSymbol
         static bool IsImplementedIn(MetadataTypeSymbol declaring, MetadataTypeSymbol @interface)
             => declaring.Lists(@interface) || declaring.Kind != MetadataTypeKind.AbstractClass && declaring.Supertypes.Types.Contains(@interface);
     }
+
+    /// <summary>
+    /// Gets whether <paramref name="own"/>, a method of this class or of one that it extends, may return null where
+    /// <paramref name="method"/>, one of an interface with the same signature, never does.
+    /// </summary>
+    public bool MayReturnNullUnlike(MetadataMethod own, MetadataMethod method) => method.IsNeverNull && own.MayReturnNullFor(method, ValueTypeOf(own));
+
+    private AnnotatedType ValueTypeOf(MetadataMethod own) => own.AnnotatedValueType.WithNullsOf(AnnotatedTypeArgumentsOf(own.DeclaringType));
 
     /// <summary>
     /// Gets the type arguments that <paramref name="baseClass"/>, a class that this one extends, has here, with what the classes

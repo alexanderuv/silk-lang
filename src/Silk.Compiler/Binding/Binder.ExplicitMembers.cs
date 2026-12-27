@@ -643,7 +643,8 @@ internal sealed partial class Binder
                 .Select(static slot => (slot.Slot, slot.DiffersInNull)),
         ];
         var isApart = FindKeptImplementations(type, member).Length > 1;
-        if (slots.IsEmpty && !isApart)
+        var isNull = MayBeNullBesideExplicitOverride(type, dotNet, member);
+        if (slots.IsEmpty && !isApart && !isNull)
             return false;
 
         // One with an error is reported itself, and what implements it is not known.
@@ -654,7 +655,7 @@ internal sealed partial class Binder
             return false;
         }
 
-        if (isApart)
+        if (isApart || isNull)
             return true;
 
         ImmutableArray<ValueSymbol> fitting =

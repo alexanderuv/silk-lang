@@ -817,6 +817,8 @@ public sealed class NullableOverloadTests
             class H : RenewedFiler(), Files
             class I : CarefulFiler(), Files
             class J : RelayingFiler(), Files
+            class K : RelayingTagger(), Tags
+            class L : BaseTagger(), Tags
             class G : Filer(), Explicit { override func File(name: String, number: Int): String = "G ${name.Length}" }
             func Tag(all: ITagger, some: Tagger) { Print("${all.Tag(null)}, ${some.Tag("a")}") }
             func File(all: IFiler, some: Filer) { Print("${all.File(null, 1)}, ${some.File("a", 1)}") }
@@ -832,6 +834,8 @@ public sealed class NullableOverloadTests
                 File(H(), H())
                 Print("${(I() as Files).File(null, 1)}, ${I().File("a", 1)}")
                 Print("${(J() as Files).File(null, 1)}, ${J().File("a", 1)}")
+                Print("${(K() as ITagger).Tag(null)}, ${K().Tag("a")}")
+                Tag(L(), L())
             }
             """;
         const string Output = """
@@ -846,6 +850,8 @@ public sealed class NullableOverloadTests
             Files null, filed a
             careful none, careful a
             Files null, careful a
+            Tags null, 1
+            Tags null, base a
 
             """;
         await AssertRunsAsync($"{OverridingInterfaces}\n{Program}", Output, WithLibrary);

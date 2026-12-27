@@ -448,11 +448,32 @@ internal sealed partial class Binder
         => IsOverriddenInSilk(type, slot) && dotNet.FindPublicRunFor(slot) is { } run && RefusesNull(run, slot);
 
     /// <summary>
+    /// Gets whether <paramref name="dotNet"/>, a class of another language that <paramref name="type"/> extends, implements
+    /// <paramref name="member"/>, one of its own interface, with one that may be null although <paramref name="member"/> never is, and an
+    /// interface of Silk overrides that, so that the type must implement it (rule 4.10.3). A method that takes no null is left to the
+    /// default instead, and an override of Silk that may be null is reported itself.
+    /// </summary>
+    private bool MayBeNullBesideExplicitOverride(DeclaredTypeSymbol type, MetadataTypeSymbol dotNet, ValueSymbol member)
+        => IsOfOtherLanguage(member)
+            && SlotsOf(member).OfType<MetadataMethod>().Any(slot => dotNet.Implements(slot)
+                && FindOverridingInSilk(type, slot) is { } overriding
+                && DiffersInNull(type, slot, overriding, slot.IsNeverNull)
+                && !IsReplacedInSilk(type, dotNet, slot))
+            && MembersLike(type, member).FirstOrDefault()?.ContainingType != type
+            && !IsReportedForNullInBaseClass(type, member);
+
+    /// <summary>
     /// Gets whether an interface of Silk that <paramref name="type"/> has overrides <paramref name="slot"/>, a method or accessor of a
     /// .NET one. What implements that is a member of Silk then.
     /// </summary>
-    private static bool IsOverriddenInSilk(DeclaredTypeSymbol type, MetadataMethod slot)
-        => type.AllInterfaces.Any(@interface => @interface is InterfaceSymbol declared
+    private static bool IsOverriddenInSilk(DeclaredTypeSymbol type, MetadataMethod slot) => FindOverridingInSilk(type, slot) is not null;
+
+    /// <summary>
+    /// Finds the first interface of Silk among those of <paramref name="type"/> that overrides <paramref name="slot"/>, a method or
+    /// accessor of a .NET one, or returns <see langword="null"/> if there is none.
+    /// </summary>
+    private static NamedTypeSymbol? FindOverridingInSilk(NamedTypeSymbol type, MetadataMethod slot)
+        => type.AllInterfaces.FirstOrDefault(@interface => @interface is InterfaceSymbol declared
             ? declared.Methods.Concat<ValueSymbol>(declared.Properties).Concat(declared.ExplicitMembers).SelectMany(MethodsOf).Any(own => own.CalledThrough.Contains(slot) || own.ExplicitlyImplemented.Contains(slot))
             : @interface is MetadataTypeSymbol { Assembly.IsSilk: true } dotNet && dotNet.ExplicitImplementations.Any(own => own.Overridden == slot));
 
@@ -506,7 +527,13 @@ internal sealed partial class Binder
         }
 
         FunctionSymbol? FindMethodLike(FunctionSymbol slot)
-            => !IsAccessor(slot) && FunctionsLike(type, slot).FirstOrDefault(static own => own.IsVirtual) is { } own && !IsAccessor(own)
+        {
+            // What the class of C# runs for its own interface can also be hidden, or not virtual.
+            if (slot is MetadataMethod { IsSpecialName: false } ofDotNet && @class.DotNetBaseClass is { } dotNet && IsReplacedInSilk(type, dotNet, ofDotNet))
+                return dotNet.FindPublicRunFor(ofDotNet);
+
+            return !IsAccessor(slot) && FunctionsLike(type, slot).FirstOrDefault(static own => own.IsVirtual) is { } own && !IsAccessor(own)
                 && (DifferOnlyInNull(own, slot, type) || own is MetadataMethod inherited && FindUnlikeFor(type, inherited, slot) is not null) ? own : null;
+        }
     }
 }

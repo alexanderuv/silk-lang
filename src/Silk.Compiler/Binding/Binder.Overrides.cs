@@ -847,6 +847,22 @@ internal sealed partial class Binder
                 return new DiagnosticNote(running.DeclaredAt ?? type.Declaration.Name.Span, $"{DescribeUnlike(running, slot, new TypeNames([.. TypesIn(running), .. TypesIn(slot)]))}; {advice}");
             }
 
+            // An explicit implementation of C#, or a member that another one hides.
+            if (ClosestOutsideSilk(type) is { } dotNet
+                && SlotsOf(member).OfType<MetadataMethod>().FirstOrDefault(slot => slot.IsNeverNull
+                    && dotNet.Implements(slot)
+                    && FindOverridingInSilk(type, slot) is { } overriding
+                    && dotNet.FindDifferingInNull(slot, overriding, isNeverNull: true) is { } differing
+                    && dotNet.MayReturnNullUnlike(differing, slot)) is { } implemented
+                && AdviceToImplementExplicitly(type, member, "the member", ParametersOrTypeOf(member)) is { } way)
+            {
+                var classNames = new TypeNames([dotNet, implemented.DeclaringType]);
+                var (kind, verb) = member is FunctionSymbol ? ("method", "return") : ("property", "be");
+                return new DiagnosticNote(
+                    type.Declaration.Name.Span,
+                    $"'{classNames.Of(dotNet)}' implements '{classNames.Of(implemented.DeclaringType)}.{member.Name}' with a {kind} that may {verb} null; {way}");
+            }
+
             return null;
         }
 
