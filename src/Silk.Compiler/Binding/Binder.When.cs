@@ -242,7 +242,8 @@ internal sealed partial class Binder
     {
         var use = ExpressionUse.ComparedWith(subject.Type);
         var lower = BindFlexible(range.Start, context, use);
-        var upper = BindFlexible(range.End, context, use);
+        var upper = BindFlexible(range.End, After(range.Start, context), use);
+        RecordRange(condition.Range, range, context);
         if (subject.Type == TypeSymbol.Error)
             return Reject();
 

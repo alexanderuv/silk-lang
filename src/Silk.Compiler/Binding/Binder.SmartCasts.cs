@@ -91,14 +91,28 @@ internal sealed partial class Binder
     private void RecordTest(
         SyntaxNode syntax, Expression? tested, BoundExpression value, TypeSymbol? whenTrue, TypeSymbol? whenFalse, BindingContext context)
     {
+        // The operands have run, and what they prove holds as well.
+        if (FindTested(tested, value, After(EndOfParts(syntax, context), context)) is { } found)
+            _conditionOutcomes[syntax] = new(found.With(whenTrue), found.With(whenFalse));
+    }
+
+    /// <summary>
+    /// Records that <paramref name="syntax"/>, an <c>x!!</c> or <c>x as T</c>, proves <paramref name="type"/> for
+    /// <paramref name="value"/>, which <paramref name="asserted"/> is bound to, once it completes (rule 7.12.1).
+    /// </summary>
+    private void RecordAssertion(Expression syntax, Expression asserted, BoundExpression value, TypeSymbol type, BindingContext context)
+        => RecordTest(syntax, asserted, value, type, type, context);
+
+    /// <summary>
+    /// Finds what is known at <paramref name="context"/> about <paramref name="value"/>, which <paramref name="tested"/> is bound
+    /// to, or returns <see langword="null"/> if it may change.
+    /// </summary>
+    private TestedValue? FindTested(Expression? tested, BoundExpression value, BindingContext context)
+    {
         if (FindTestedValue(tested, value, context) is not { } stable)
-            return;
+            return null;
 
-        var smartCasts = context.SmartCasts;
-        ImmutableArray<TypeSymbol> known = smartCasts.TypesOf(stable) is { IsEmpty: false } proved ? proved : [WithoutSmartCast(value).Type];
-        _conditionOutcomes[syntax] = new(With(whenTrue), With(whenFalse));
-
-        SmartCasts With(TypeSymbol? type) => type is null || Proves(known, type) ? smartCasts : smartCasts.With(stable, known.Add(type));
+        return new(this, context.SmartCasts, stable, context.SmartCasts.TypesOf(stable) is { IsEmpty: false } proved ? proved : [WithoutSmartCast(value).Type]);
     }
 
     /// <summary>
@@ -130,8 +144,18 @@ internal sealed partial class Binder
     private StableValue? FindStableProperty(PropertySymbol property, BoundExpression? owner, BindingContext context)
         => property is not { IsMutable: false, HasBackingField: true, HasCustomAccessor: false, IsOverride: false, CanBeOverridden: false, DeclaringType: not InterfaceSymbol } ? null
             : owner is null ? new(property)
-            : FindStableValue(WithoutSmartCast(owner), context) is { } stable ? new(property, stable)
+            : FindStableValue(WithoutAssertion(owner), context) is { } stable ? new(property, stable)
             : null;
+
+    /// <summary>
+    /// Gets the read that <paramref name="value"/> is, or that it is a smart cast, an <c>!!</c> or an <c>as</c> of: these give the same object.
+    /// </summary>
+    private static BoundExpression WithoutAssertion(BoundExpression value) => value switch
+    {
+        BoundNotNullExpression { Operand: var operand } => WithoutAssertion(operand),
+        BoundCastExpression { Kind: CastKind.Known or CastKind.Checked, Operand: var operand } => WithoutAssertion(operand),
+        _ => value,
+    };
 
     /// <summary>
     /// Gets whether a value that has all of <paramref name="types"/> has <paramref name="type"/> too. One of a type that is not
@@ -255,6 +279,21 @@ internal sealed partial class Binder
         return AsDeclared(value) is { } declared && !HasMember(value) && HasMember(declared) ? declared : value;
 
         bool HasMember(BoundExpression receiver) => HasMemberOfObject(NamedTypeOf(receiver.Type.NonNullable), name, scope);
+    }
+
+    /// <summary>
+    /// A value that cannot change, where it is tested.
+    /// </summary>
+    /// <param name="Binder">The binder.</param>
+    /// <param name="Before">What is proved before the test.</param>
+    /// <param name="Value">The value.</param>
+    /// <param name="Types">Its declared type, and those that are proved for it.</param>
+    private readonly record struct TestedValue(Binder Binder, SmartCasts Before, StableValue Value, ImmutableArray<TypeSymbol> Types)
+    {
+        /// <summary>
+        /// Gets what is proved after a test that proves <paramref name="type"/>, or nothing if it is <see langword="null"/>.
+        /// </summary>
+        public SmartCasts With(TypeSymbol? type) => type is null || Binder.Proves(Types, type) ? Before : Before.With(Value, Types.Add(type));
     }
 
     /// <summary>

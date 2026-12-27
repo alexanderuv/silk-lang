@@ -207,6 +207,121 @@ public sealed class BinderSmartCastTests
     public void ExitInAnExpression_Counts(string statements, string type) => Assert.Equal(type, TypeAfter(statements, "s"));
 
     /// <summary>
+    /// <c>x!!</c>, <c>x as T</c> and <c>x ?? return</c> prove a type once they complete (rule 7.12.1).
+    /// </summary>
+    [Theory]
+    [InlineData("s!!", "s", "String")]
+    [InlineData("Print((s)!!.Length)", "s", "String")]
+    [InlineData("let x = n!! + 1", "n", "Int")]
+    [InlineData("animal as Dog", "animal", "Dog")]
+    [InlineData("let x = v as Int", "v", "Int")]
+    [InlineData("v as Int?", "v", "Int?")]
+    [InlineData("v as Any", "v", "Any")]
+    [InlineData("animal as Any", "animal", "Animal")]
+    [InlineData("v!! as Any", "v", "Any")]
+    [InlineData("(v as Animal?)!!", "v", "Animal?")]
+    [InlineData("v as? Dog", "v", "Any?")]
+    [InlineData("let x = s ?? return", "s", "String")]
+    [InlineData("let x = 1 + (n ?? (if c { return } else { return }))", "n", "Int")]
+    [InlineData("let x = s ?? \"\"", "s", "String?")]
+    [InlineData("let x = s ?? (c ? return : \"\")", "s", "String?")]
+    [InlineData("let x = v as? Dog ?? return", "v", "Any?")]
+    [InlineData("if c { s!! } else { if s == null { return } }", "s", "String")]
+    [InlineData("if c { s!! }", "s", "String?")]
+    [InlineData("let x = c && s!!.Length > 1", "s", "String?")]
+    [InlineData("let x = s!!.Length > 1 && c", "s", "String")]
+    [InlineData("let x = s != null || s!!.Length > 1", "s", "String")]
+    [InlineData("tile?.Copy(Side: n!!)", "n", "Int?")]
+    [InlineData("tile!!.Copy(Side: n!!)", "n", "Int")]
+    [InlineData("var x = 1; x += n!!", "n", "Int")]
+    [InlineData("let x = \"${s!!}\"", "s", "String")]
+    [InlineData("for i in 0...n!! { }", "n", "Int")]
+    [InlineData("for i in 0...1 { n!! }", "n", "Int?")]
+    [InlineData("when s!! { \"\" -> { }; else -> { } }", "s", "String")]
+    [InlineData("when { s!!.Length > 1 -> { }; c -> { } }", "s", "String")]
+    [InlineData("when { c -> { }; s!!.Length > 1 -> { } }", "s", "String?")]
+    [InlineData("when { c -> return; s!!.Length > 1 -> { }; else -> { } }", "s", "String")]
+    [InlineData("when 1 { n!! -> { }; in 0...3 -> { } }", "n", "Int")]
+    [InlineData("when 1 { in 0...n!! -> { } }", "n", "Int")]
+    public void Assertion_ProvesATypeAfterIt(string statements, string variable, string type)
+        => Assert.Equal(type, TypeAfter(statements, variable));
+
+    /// <summary>
+    /// What an operand proves holds in those that are evaluated after it, also while an overload is chosen.
+    /// </summary>
+    [Theory]
+    [InlineData("let a = s!!.Length + s.Length")]
+    [InlineData("let a = s!! == s.ToUpper()")]
+    [InlineData("let a: Bool = s!!.Length > 1 && s.Length > 1")]
+    [InlineData("let a = \"${s!!} ${s.Length}\"")]
+    [InlineData("let a = s!![s.Length - 1]")]
+    [InlineData("s!!.Substring(s.Length).Substring(s.Length)")]
+    [InlineData("Math.Max(n!!, n + 1)")]
+    [InlineData("Math.Max(c ? n!! : return, n + 1); String.Concat(s!!, s.Length > 1 ? s : s.ToUpper())")]
+    [InlineData("String.Equals(\"\", s ?? return, .Ordinal); String.Compare(s, s, .Ordinal)")]
+    [InlineData("Math.Max(c ? 1 : 2, Math.Max(n!!, n > 1 ? n : 2) + n)")]
+    [InlineData("let a: Int = n ?? (s!!.Length + s.Length)")]
+    [InlineData("for i in n!!..<n + 3 { n + i }")]
+    [InlineData("when { s!!.Length > 1, s.Length > 2 -> s.Length; s.Length > 3 -> { }; else -> s.Length }")]
+    [InlineData("if s!!.Length > 1 { s.Length } else { s.Length }")]
+    [InlineData("when s!! { \"\" -> s.Length; else -> s.Length }")]
+    [InlineData("let list = String.Concat(\"a\", \"b\").Split(s!![0], s.Length)")]
+    [InlineData("var t = Tile(1); t.Side = n!! + n; t.Side += n; let size: Int; size = n")]
+    public void Assertion_HoldsInWhatRunsAfterIt(string statements) => AssertErrorsIn(statements);
+
+    /// <summary>
+    /// An argument can have an error only while an overload is tried. That leaves nothing behind, neither about the arguments after it nor
+    /// about the loop around it.
+    /// </summary>
+    [Theory]
+    [InlineData("Over(.Parse(s!!), s.Length); s.Length")]
+    [InlineData("if s == null { while true { Over(.Parse(\"1\"), 1) } }; s.Length")]
+    [InlineData("if s == null { while true { Over(.Parse(\"1\"), if c { Over(.Parse(\"2\"), 2); 1 } else { 2 }) } }; s.Length")]
+    [InlineData("if s == null { while true { Over(.Parse(n!!.ToString()), if c { n + 1; 1 } else { 2 }) } }; s.Length")]
+    public void ErrorInATrial_LeavesNothingBehind(string statements)
+    {
+        var program = AssertNoDiagnostics($$"""
+            import System.Version
+            func Over(a: DayOfWeek, b: Int): Int = 1
+            func Over(a: Version, b: Int): Int = 2
+            func F(s: String?, n: Int?, c: Bool) { {{statements}} }
+            func Main() { }
+            """);
+        var last = Assert.IsType<BoundExpressionStatement>(program.Functions.Single(static function => function.Symbol.Name == "F").Block.Statements[^1]);
+        Assert.Equal("Int", last.Expression.Type.Name);
+    }
+
+    /// <summary>
+    /// A loop keeps what was proved before it. After it holds what each way out proves (rule 7.12.1).
+    /// </summary>
+    [Theory]
+    [InlineData("while true { if s != null { break } }", "String")]
+    [InlineData("while true { if s == null { continue }; break }", "String")]
+    [InlineData("while true { if s != null { break }; if c { break } }", "String?")]
+    [InlineData("while s == null { }", "String")]
+    [InlineData("while s == null { if c { break } }", "String?")]
+    [InlineData("while s == null { if c { return } }", "String")]
+    [InlineData("while s == null || c { s?.Length }", "String")]
+    [InlineData("while s != null { s.Length }", "String?")]
+    [InlineData("while s!!.Length > 1 { s.Length }", "String")]
+    [InlineData("while c { s!! }", "String?")]
+    [InlineData("while true { while true { if s != null { break } }; s.Length; if c { break } }", "String")]
+    [InlineData("a@ while true { while true { if s != null { break@a }; if c { break } } }", "String")]
+    [InlineData("a@ while true { while c { if s == null { break@a } }; if s != null { break } }", "String?")]
+    [InlineData("for i in 0...3 { if s == null { continue }; s.Length }", "String?")]
+    [InlineData("for i in 0...3 { if s != null { break } }", "String?")]
+    [InlineData("do { s!! } while c", "String")]
+    [InlineData("do { if s == null { return } } while s.Length > 1", "String")]
+    [InlineData("do { if c { continue }; s!! } while c", "String?")]
+    [InlineData("do { if s == null { continue }; return } while c", "String?")]
+    [InlineData("do { if s != null { continue }; return } while s.Length > 1", "String")]
+    [InlineData("do { if s != null { break } } while true", "String")]
+    [InlineData("do { } while s == null", "String")]
+    [InlineData("do { if c { break } } while s == null", "String?")]
+    [InlineData("s!!; for i in 0...3 { while c { s.Length }; do { s.Length } while s.Length > 1 }", "String")]
+    public void Loop_ProvesWhatEveryWayOutDoes(string statements, string type) => Assert.Equal(type, TypeAfter(statements, "s"));
+
+    /// <summary>
     /// Code after a jump never runs, and tests in it count as they would without the jump.
     /// </summary>
     [Fact]
@@ -230,6 +345,31 @@ public sealed class BinderSmartCastTests
     [InlineData("s != null || return; s.Length", "SILK2016 7:14: An expression of type 'Nothing' does not produce a value")]
     [InlineData("s == null && return; s.Length", "SILK2016 7:14: An expression of type 'Nothing' does not produce a value")]
     public void ErrorInAnExit_IsReportedOnce(string statements, string error) => AssertErrorsIn(statements, error);
+
+    /// <summary>
+    /// An assertion, or a jump out of a loop, that is part of an error may have been meant to prove something.
+    /// </summary>
+    [Theory]
+    [InlineData("s as Int; s.X", "SILK2275 7:3: A value of type 'String' can never be a 'Int'")]
+    [InlineData("v as Wrong; v.X(1)", "SILK2014 7:6: The type 'Wrong' could not be found")]
+    [InlineData("let x = s ?? wrong; s.Length", "SILK2001 7:14: The name 'wrong' does not exist in the current context")]
+    [InlineData("Wrong(s!!); s.Length", "SILK2002 7:1: The function 'Wrong' does not exist")]
+    [InlineData("solid.Wrong(s!!, n as Int); s.Length + n", "SILK2065 7:7: The type 'Shape' has no member named 'Wrong'")]
+    [InlineData("wrong + s!!.Length; s.Length", "SILK2001 7:1: The name 'wrong' does not exist in the current context")]
+    [InlineData("let x = try { s!! } finally { }; s.Length", "SILK2005 7:9: A 'try' expression is not yet supported by the compiler")]
+    [InlineData("for i in s!! { }; s.Length", "SILK2015 7:10: A 'for' loop over anything but a range is not yet supported by the compiler")]
+    [InlineData("do { if s != null { contine }; return } while s.Length > 1", "SILK2001 7:21: The name 'contine' does not exist in the current context")]
+    public void ErrorInAnAssertion_IsReportedOnce(string statements, string error) => AssertErrorsIn(statements, error);
+
+    /// <summary>
+    /// The code after a loop without a way out never runs, which is a warning. That the way out has an error causes no other error there.
+    /// </summary>
+    [Theory]
+    [InlineData("while true { if s != null { brek } }; s.Length")]
+    [InlineData("while true { if s != null { break@a } }; s.Length")]
+    [InlineData("while true { while true { if s != null { break@a } } }; s.Length")]
+    public void ErrorInTheOnlyWayOutOfALoop_IsTheOnlyOne(string statements)
+        => Assert.Single(Analyze($"{Declarations}\n{statements} }}\nfunc Main() {{ }}").Diagnostics, static diagnostic => diagnostic.Severity == DiagnosticSeverity.Error);
 
     /// <summary>
     /// The end of each operand is found once. Twice for each level would never finish.
@@ -268,7 +408,8 @@ public sealed class BinderSmartCastTests
     {
         AssertErrorsIn("if (s ?? null) != null { s.Length }", MayBeNull(28, "Length", "String?"));
         AssertErrorsIn("if s?.Length != null { s.Length }", MayBeNull(26, "Length", "String?"));
-        AssertErrorsIn("if v!! is Dog { v.Bark() }", MayBeNull(19, "Bark", "Any?"));
+        AssertErrorsIn("if v!! is Dog { v.Bark() }", "SILK2065 7:19: The type 'Any' has no member named 'Bark'");
+        AssertErrorsIn("let a = (s ?? null)!!; let b = v as? Dog; s.Length; v.Bark()", MayBeNull(45, "Length", "String?"), MayBeNull(55, "Bark", "Any?"));
         AssertErrorsIn("if named is Hidden? { named.Side; named.Tag }", MayBeNull(29, "Side", "Hidden?"), MayBeNull(41, "Tag", "Hidden?"));
         AssertErrorsIn("if (n as Any?) is Int { n + 1 }",
             "SILK2020 7:27: Operator '+' cannot be applied to operands of type 'Int?' and 'Int'\n7:25: 'Int?' may be null; use '??', '!!' or check for null first");

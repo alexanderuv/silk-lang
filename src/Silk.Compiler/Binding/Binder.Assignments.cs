@@ -24,10 +24,11 @@ internal sealed partial class Binder
     {
         var assignment = AssignmentOperatorTable.ByKind[syntax.Kind];
         var target = BindAssignmentTarget(syntax.Target, SpanOf(syntax.OperatorTokens), context, isRead: assignment.Compound is not null);
+        var valueContext = AfterTarget(syntax.Target, context);
         if (target is null)
         {
             // The value is bound only for its own errors, those that it has whatever the type of the target is.
-            BindExpression(syntax.Value, context, ExpressionUse.Expecting(TypeSymbol.Error));
+            BindExpression(syntax.Value, valueContext, ExpressionUse.Expecting(TypeSymbol.Error));
             return new BoundExpressionStatement(syntax, new BoundErrorExpression(syntax));
         }
 
@@ -41,7 +42,7 @@ internal sealed partial class Binder
             var isForUnannotated = target is MemberTarget { Member: MetadataValueMember { Nullability: ValueNullability.Unannotated } }
                 or IndexerTarget { Property.Nullability: ValueNullability.Unannotated }
                 or ElementTarget { Array.Type: ArrayTypeSymbol { ElementNullability: ElementNullability.Unannotated } };
-            var value = BindExpression(syntax.Value, context, ExpressionUse.Expecting(target.Type) with { IsForUnannotated = isForUnannotated });
+            var value = BindExpression(syntax.Value, valueContext, ExpressionUse.Expecting(target.Type) with { IsForUnannotated = isForUnannotated });
             var assigned = isForUnannotated && ReportNullForDotNet(value, target.Type)
                 ? new BoundErrorExpression(syntax.Value)
                 : BindConversion(value, target.Type);
@@ -62,7 +63,7 @@ internal sealed partial class Binder
             target = ReadCopies(syntax, EvaluateOnce(syntax, target, statements), statements, stores);
             var value = BindConversion(
                 BindBinaryOperator(syntax, compound, SpanOf(syntax.OperatorTokens), assignment.Spelling,
-                    Read(syntax.Target, target, changesCopy), BindExpression(syntax.Value, context)),
+                    Read(syntax.Target, target, changesCopy), BindExpression(syntax.Value, valueContext)),
                 target.Type);
 
             // The tree has the target already, so the error stands only for the value.
@@ -140,6 +141,13 @@ internal sealed partial class Binder
     /// </param>
     /// <returns>The target, or <see langword="null"/> when an error says why it cannot be assigned.</returns>
     private AssignmentTarget? BindAssignmentTarget(Expression target, TextSpan @operator, BindingContext context, bool isRead)
+    {
+        var bound = BindAssignmentTargetCore(target, @operator, context, isRead);
+        RecordEnd(target, bound?.Type ?? TypeSymbol.Error, context);
+        return bound;
+    }
+
+    private AssignmentTarget? BindAssignmentTargetCore(Expression target, TextSpan @operator, BindingContext context, bool isRead)
     {
         switch (target)
         {

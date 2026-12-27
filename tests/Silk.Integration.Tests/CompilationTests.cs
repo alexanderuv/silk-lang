@@ -459,6 +459,39 @@ public sealed class CompilationTests
 
             """
         },
+        // After 'x!!', 'x as T' and 'x ?? return', and after a loop, what they prove holds.
+        {
+            "smart-casts-assertions.silk",
+            """
+            3
+            3
+            4 12 true true 3
+            2
+            2
+            77 -1
+            z45abcABCx7 q12aaq2
+            2 8
+            3 -1 1 2 4000
+            0 3
+            1 3
+            2 3
+            3 3
+            29 ABC
+            0 1
+            1 1
+            2 1
+            3 1
+            tile 4 3
+            0 1
+            1 1
+            2 1
+            3 1
+            no text
+            Aa6-?
+            HI 2 8
+
+            """
+        },
         // A stored 'let' property is smart-cast like a variable, and so is 'self'.
         {
             "smart-casts-properties.silk",
@@ -2846,6 +2879,19 @@ public sealed class CompilationTests
                 $"{Binder.MemberOfNullable.Id} 14:13: Cannot use 'Length' on a value of type 'String?' because it may be null; use '?.', '!!' or check for null first",
                 $"{Binder.MemberOfNullable.Id} 20:20: Cannot use 'Length' on a value of type 'String?' because it may be null; use '?.', '!!' or check for null first",
                 $"{Binder.UnsupportedExpression.Id} 24:20: A 'throw' expression is not yet supported by the compiler",
+            ]
+        },
+        {
+            "errors/smart-casts-assertions.silk",
+            [
+                $"{Binder.MemberOfNullable.Id} 6:13: Cannot use 'Length' on a value of type 'String?' because it may be null; use '?.', '!!' or check for null first",
+                $"{Binder.MemberOfNullable.Id} 11:7: Cannot use 'Bark' on a value of type 'Any?' because it may be null; use '?.', '!!' or check for null first",
+                $"{Binder.MemberOfNullable.Id} 12:13: Cannot use 'Length' on a value of type 'String?' because it may be null; use '?.', '!!' or check for null first",
+                $"{Binder.MemberOfNullable.Id} 15:13: Cannot use 'Length' on a value of type 'String?' because it may be null; use '?.', '!!' or check for null first",
+                $"{Binder.MemberOfNullable.Id} 17:13: Cannot use 'Length' on a value of type 'String?' because it may be null; use '?.', '!!' or check for null first",
+                $"{Binder.MemberOfNullable.Id} 19:13: Cannot use 'Length' on a value of type 'String?' because it may be null; use '?.', '!!' or check for null first",
+                $"{Binder.MemberOfNullable.Id} 21:13: Cannot use 'Length' on a value of type 'String?' because it may be null; use '?.', '!!' or check for null first",
+                $"{Binder.MemberOfNullable.Id} 27:20: Cannot use 'Length' on a value of type 'String?' because it may be null; use '?.', '!!' or check for null first",
             ]
         },
         {

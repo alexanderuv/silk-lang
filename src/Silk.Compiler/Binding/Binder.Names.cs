@@ -352,8 +352,9 @@ internal sealed partial class Binder
                 _nestingDepth++;
                 var meaning = ResolveMember(member, syntax.Name, context);
                 _nestingDepth--;
-                return meaning is null or NamedType or NamespaceMeaning ? meaning
-                    : AsMeaning(ReadMemberAfterDot(member, meaning, context));
+                var value = meaning is null or NamedType or NamespaceMeaning ? null : ReadMemberAfterDot(member, meaning, context);
+                RecordEnd(member, meaning is null ? TypeSymbol.Error : value?.Type ?? TypeSymbol.Unit, context);
+                return value is null ? meaning : AsMeaning(value);
 
             case SuperExpression super:
                 return AsMeaning(BindSuperExpression(super, context, isMemberUsed: true));

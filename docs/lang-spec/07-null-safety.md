@@ -251,7 +251,9 @@ class Example {
 >
 > A test proves the type that it names, and that is all that counts where several paths meet: no common base type is looked for. With `x: Any?`, `x is Shape || x is Square` narrows `x` to `Shape`, but `x is Square || x is Circle` only to `Any`, because both tests prove that `x` is not null.
 >
-> `x!!`, `x as T`, and `x ?? e` with `e` of type `Nothing` narrow `x` in everything that runs after them. Nothing else narrows: `a?.B != null` does not narrow `a`, and neither does a test whose result is stored in a variable.
+> `x!!`, `x as T`, and `x ?? e` with `e` of type `Nothing` narrow `x` in everything that runs after them, also later in the same expression. A property that is reached through `x!!` or `x as T` is that of `x`: `x!!.Nick != null` narrows `x.Nick`. Nothing else narrows: `a?.B != null` does not narrow `a`, and neither does a test whose result is stored in a variable.
+>
+> While an object is created, what is proved holds inside one property initializer or one `init` block, and from the call in the header of an `init(...)` into its body, but not from one initializer or `init` block, or from the header of the class, into another: with `class P(name: String?)`, each initializer that needs it writes `name!!`.
 
 > **Rule 7.12.2:** Several tests add up: the value converts to every type proved for it and has the members of all of them. Where two of the types offer the same member, the type tested last is used. The inferred type of the value, as in `let y = x`, is the proved type that derives from all the others, or the type tested last when there is none.
 

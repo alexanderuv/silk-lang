@@ -23,13 +23,14 @@ func Over(n: Int): String = "Int"
 func Over(n: Int?): String = "Int?"
 
 func Main() {
-    let name: String? = "Bob"
-    let n: Int? = 5
-    let flag: Bool? = true
-    let tile: Tile? = Tile(4)
-    let shape: Shape? = tile
-    let any: Any? = n
-    let day: DayOfWeek? = .Friday
+    // They are not smart-cast, so each '!!' has something to check.
+    var name: String? = "Bob"
+    var n: Int? = 5
+    var flag: Bool? = true
+    var tile: Tile? = Tile(4)
+    var shape: Shape? = tile
+    var any: Any? = n
+    var day: DayOfWeek? = .Friday
 
     // As a receiver, argument, operand, condition and statement.
     Print("${name!!.Length} ${name!!.ToUpper()} ${n!! + 1} ${-n!!} ${!flag!!} ${name!![0]} ${n!!.ToLong()}")
@@ -57,7 +58,7 @@ func Main() {
     FindRoom()!!.Uses += 1
     Print(calls)
 
-    let room: Room? = Room(tile, "a")
+    var room: Room? = Room(tile, "a")
     room!!.Name = room!!.Name!! + "b"
     room!!.Item = Tile(room!!.Item!!.Side + 1)
     Print("${room?.Name!!} ${room!!.Item!!} ${room?.Item?.Side!!}")

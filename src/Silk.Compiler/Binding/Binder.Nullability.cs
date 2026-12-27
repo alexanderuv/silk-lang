@@ -106,6 +106,7 @@ internal sealed partial class Binder
         if (operand.Type == TypeSymbol.Error || !CheckHasOwnType(operand) || !CheckNullOperator(operand.Type, IsPlatformValue(operand), "!!", SpanOf(syntax.OperatorTokens)))
             return new BoundErrorExpression(syntax);
 
+        RecordAssertion(syntax, syntax.Operand, operand, operand.Type.NonNullable, context);
         return operand is BoundCastExpression { Kind: CastKind.Known, Type: not NullableTypeSymbol, Operand: var read } ? new BoundCastExpression(syntax, read, operand.Type)
             : IsCertainlyNotNull(operand) ? operand
             : new BoundNotNullExpression(syntax, AsNullable(operand));

@@ -991,6 +991,7 @@ internal sealed partial class Binder
         // The parser reported the statement it abandoned; the binder declares the name it reached.
         if (syntax.Expression is ErrorExpression error)
         {
+            RecordUnknownEnd(syntax, error, context);
             var abandoned = new BoundErrorExpression(error, BoundErrorKind.AbandonedStatement);
             return DeclareAbandoned(context.Scope, error.Declaration, context.Function) is { } variable
                 ? new BoundVariableDeclaration(syntax, variable, abandoned)
@@ -1000,6 +1001,7 @@ internal sealed partial class Binder
         var expression = BindExpression(syntax.Expression, context, ExpressionUse.Discarded);
 
         // 'retrun' or 'retrun -1' may be a misspelled 'return'.
+        ForgetUnknownEnd(syntax, context);
         if (expression.Type == TypeSymbol.Error)
             RecordUnknownEnd(syntax, syntax.Expression, context);
         return new BoundExpressionStatement(syntax, expression);
@@ -1080,10 +1082,7 @@ internal sealed partial class Binder
             BinaryExpression { Operator.Kind: BinaryOperatorKind.NullCoalescing } coalesce => BindCoalesce(coalesce, context, use),
             _ => new SettledValue(BindSettledExpression(syntax, context, use)),
         };
-        if (syntax is ReturnExpression or BreakExpression or ContinueExpression or ThrowExpression)
-            RecordJump(syntax, context);
-        else if (syntax is CallExpression or TryExpression && value.Type == TypeSymbol.Error)
-            RecordUnknownEnd(syntax, syntax, context);
+        RecordEnd(syntax, value.Type, context);
         _nestingDepth--;
         return value;
     }
@@ -1237,7 +1236,7 @@ internal sealed partial class Binder
         {
             BinaryOperatorKind.Equals or BinaryOperatorKind.NotEquals => BindComparedOperands(syntax, context),
             BinaryOperatorKind.And or BinaryOperatorKind.Or => BindLogicalOperands(syntax, context),
-            _ => (BindExpression(syntax.Left, context), BindExpression(syntax.Right, context)),
+            _ => (BindExpression(syntax.Left, context), BindExpression(syntax.Right, After(syntax.Left, context))),
         };
         if (IsEquality(kind))
         {
@@ -1373,6 +1372,7 @@ internal sealed partial class Binder
 
                 case InterpolatedStringInterpolation interpolation:
                     var value = BindExpression(interpolation.Expression, context);
+                    context = After(interpolation.Expression, context);
                     hasErrors |= value.Type == TypeSymbol.Error || !CheckHasValue(value);
                     parts.Add(value);
                     break;
@@ -1573,8 +1573,7 @@ internal sealed partial class Binder
 
     private void BindArgumentsOfFailed(SeparatedList<Argument> arguments, BindingContext context)
     {
-        foreach (var argument in arguments)
-            BindArgument(argument, ExpressionUse.Misplaced with { AllowsMixedBranches = true }, context);
+        _ = BindInOrder(arguments, context, (argument, _, afterOthers) => BindArgument(argument, ExpressionUse.Misplaced with { AllowsMixedBranches = true }, afterOthers));
     }
 
     /// <summary>
