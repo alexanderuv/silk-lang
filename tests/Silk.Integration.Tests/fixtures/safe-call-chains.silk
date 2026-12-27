@@ -1,0 +1,99 @@
+// The first null in a chain skips all that follows, 'a?[i]' reads an element, and a safe call is also a statement.
+interface Named { let Name: String }
+
+class Logger(override let Name: String, let Inner: Logger?, let Spot: Point?) : Named {
+    func Log(text: String) { Print("$Name: $text") }
+    func Add(n: Int, by: Int = Next()): Int { Print("add $n $by"); return n + by }
+    func Child(): Logger? { Print("child of $Name"); return Inner }
+    func Me(): Logger = self
+    func Tell() { Inner?.Log("from $Name") }
+}
+
+struct Point(let X: Int, let Owner: Logger?) {
+    func Same(): Point? = X > 0 ? self : null
+    func Show() { Print("point $X") }
+}
+
+var calls: Int = 0
+
+func Next(): Int { calls += 1; Print("next $calls"); return calls }
+func Say(text: String): String { Print("say $text"); return text }
+func LogTo(a: Logger?) = a?.Log("body")
+func LogUnit(a: Logger?): Unit = a?.Inner?.Log("inner body")
+
+func Main() {
+    let b = Logger("b", null, null)
+    let a: Logger? = Logger("a", b, Point(7, b))
+    let none: Logger? = null
+
+    // Members and calls, through classes, structs, an interface, numbers and texts.
+    Print(a?.Inner?.Name)
+    Print(a?.Inner?.Inner?.Name)
+    Print(a?.Spot?.Owner?.Name?.Length?.ToLong())
+    Print(a?.Spot?.Same()?.Same()?.X)
+    let named: Named? = a?.Me()
+    Print(named?.Name?.ToUpper()?.CompareTo("B")?.ToString())
+    Print((a?.Inner)?.Name)
+    Print("${a?.Inner?.Name} ${a?.Inner?.Spot?.X} ${none?.Spot?.Owner == null}")
+
+    // Each receiver runs once, and after the first null no argument, default or index does.
+    Print(a?.Child()?.Add(Next()))
+    Print(a?.Child()?.Child()?.Add(Next()))
+    Print(a?.Child()?.Child()?.Child()?.Me()?.Name?[Next()])
+    Print(a?.Me()?.Add(a?.Child()?.Child() == null ? 10 : Next(), 5))
+
+    // Elements of a text and an array, and with an indexer of .NET.
+    let text: String? = "silk"
+    let noText: String? = null
+    Print(text?[Next()])
+    Print(noText?[Next()])
+    Print(text?.ToCharArray()?[3])
+    Print(text?.Split("l")?[0]?.PadLeft(4, text?[0] == 's' ? '*' : ' ')?[1])
+    let builder: System.Text.StringBuilder? = System.Text.StringBuilder("ab")
+    Print(builder?.Append('c')?.Append(4)?[3]?.ToString()?.Length)
+    let first: Char? = text?[0]
+    Print(first?.CompareTo('r'))
+
+    // As a statement, with and without a value, and as a branch.
+    a?.Log("x")
+    none?.Log(Say("never"))
+    a?.Add(1, 2)
+    none?.Add(Next())
+    a?.Inner?.Log(Say("chain"))
+    a?.Inner?.Inner?.Log(Say("never"))
+    a?.Spot?.Show()
+    a?.Tell()
+    builder?.Append('d')
+    Print(builder)
+    if calls > 0 { a?.Log("if") } else { a?.Log("else") }
+    calls == 0 ? a?.Log("true") : none?.Log("false")
+    when calls { 0 -> a?.Log("zero"); else -> a?.Log("when") }
+    var i = 0
+    while i < 2 { a?.Log("loop $i"); i++ }
+    LogTo(a)
+    LogTo(none)
+    LogUnit(a)
+
+    // Over several lines, also in the bodies of 'if' and 'when'.
+    let long = a
+        ?.Inner
+        // A comment changes nothing.
+        ?.Name
+        ?.PadLeft(3, '.')
+    Print(long)
+    a
+        ?.Me()
+        ?.Log("lines")
+    if long
+        ?.Length == 3 {
+        a
+            ?.Inner
+            ?.Log("if lines")
+    }
+    when i {
+        2 -> a
+            ?.Inner
+            ?.Log("when lines")
+        else -> Print("else")
+    }
+}

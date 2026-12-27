@@ -4,13 +4,14 @@ using Silk.Compiler.Syntax;
 namespace Silk.Compiler.Binding;
 
 /// <summary>
-/// A safe call <c>a?.b</c>: <see cref="Access"/>, which reads or calls a member of <see cref="Present"/>, if
-/// <see cref="Receiver"/> has a value, and otherwise null (rules 7.4 and 7.5). The lowerer replaces it with a test for null.
+/// A safe call <c>a?.b</c> or <c>a?[i]</c>: <see cref="Access"/>, which uses a member or element of <see cref="Present"/>, if
+/// <see cref="Receiver"/> has a value, and otherwise null, or nothing where
+/// <see cref="Access"/> has no value (rules 7.4 and 7.5). The lowerer replaces it with a test for null.
 /// </summary>
 /// <param name="syntax">The syntax of the safe call.</param>
-/// <param name="receiver">The value before the <c>?.</c>, which may be null.</param>
+/// <param name="receiver">The value before the <c>?</c>, which may be null.</param>
 /// <param name="present">The local that holds the value of <paramref name="receiver"/> once it is known not to be null.</param>
-/// <param name="access">The use of the member, which has a value.</param>
+/// <param name="access">The use of the member or element.</param>
 internal sealed class BoundSafeCallExpression(SyntaxNode syntax, BoundExpression receiver, VariableSymbol present, BoundExpression access) : BoundExpression
 {
     /// <inheritdoc/>
@@ -20,7 +21,7 @@ internal sealed class BoundSafeCallExpression(SyntaxNode syntax, BoundExpression
     public override TResult Accept<TResult>(BoundTreeVisitor<TResult> visitor) => visitor.VisitSafeCallExpression(this);
 
     /// <summary>
-    /// Gets the value before the <c>?.</c>, which is evaluated once.
+    /// Gets the value before the <c>?</c>, which is evaluated once.
     /// </summary>
     public BoundExpression Receiver { get; } = receiver;
 
@@ -30,10 +31,10 @@ internal sealed class BoundSafeCallExpression(SyntaxNode syntax, BoundExpression
     public VariableSymbol Present { get; } = present;
 
     /// <summary>
-    /// Gets the use of the member, which is evaluated, with its arguments, only if <see cref="Receiver"/> is not null.
+    /// Gets the use of the member or element, which is evaluated, with its arguments, only if <see cref="Receiver"/> is not null.
     /// </summary>
     public BoundExpression Access { get; } = access;
 
     /// <inheritdoc/>
-    public override TypeSymbol Type { get; } = access.Type as NullableTypeSymbol ?? new NullableTypeSymbol(access.Type);
+    public override TypeSymbol Type { get; } = access.Type.HasValue ? access.Type as NullableTypeSymbol ?? new NullableTypeSymbol(access.Type) : TypeSymbol.Unit;
 }

@@ -358,6 +358,58 @@ public sealed class CompilationTests
             """
         },
         {
+            "safe-call-chains.silk",
+            """
+            b
+            null
+            1
+            7
+            -1
+            b
+            b null true
+            child of a
+            next 1
+            next 2
+            add 1 2
+            3
+            child of a
+            child of b
+            null
+            child of a
+            child of b
+            null
+            child of a
+            child of b
+            add 10 5
+            15
+            next 3
+            k
+            null
+            k
+            *
+            1
+            1
+            a: x
+            add 1 2
+            say chain
+            b: chain
+            point 7
+            b: from a
+            abc4d
+            a: if
+            a: when
+            a: loop 0
+            a: loop 1
+            a: body
+            b: inner body
+            ..b
+            a: lines
+            b: if lines
+            b: when lines
+
+            """
+        },
+        {
             "nullable-text-and-equality.silk",
             """
             Al == Al: true true true
@@ -1278,7 +1330,7 @@ public sealed class CompilationTests
                 $"{Binder.TypeMismatch.Id} 14:16: Cannot convert type 'Int' to 'String'",
                 $"{Binder.TypeMismatch.Id} 15:21: Cannot convert type 'Array<String>' to 'Int'",
                 $"{Binder.CannotAssignToMember.Id} 16:14: Cannot assign to 'String.Length' because it has no setter",
-                $"{Binder.UnsupportedExpression.Id} 17:11: An index access is not yet supported by the compiler",
+                $"{Binder.UnsupportedConstruct.Id} 17:16: '?[' on a value whose type is not nullable is not yet supported by the compiler",
                 $"{Binder.MemberMayBeNull.Id} 21:17: 'ArrayList.subscript' may return null, and nullable values are not yet supported by the compiler",
                 $"{Binder.MemberMayBeNull.Id} 22:27: 'Array<Any?>.subscript' may return null, and nullable values are not yet supported by the compiler",
             ]
@@ -1809,16 +1861,22 @@ public sealed class CompilationTests
                 $"{Binder.SafeCallNeedsValue.Id} 38:20: '?.' needs a value on its left, but 'System' is a namespace",
                 $"{Binder.SafeCallNeedsValue.Id} 39:21: '?.' needs a value on its left, but 'Counter' is a type",
                 $"{Binder.SafeCallNeedsValue.Id} 40:9: '?.' needs a value on its left, but 'Math' is a type",
-                $"{Binder.UnsupportedConstruct.Id} 43:22: A chain of safe calls is not yet supported by the compiler",
-                $"{Binder.UnsupportedConstruct.Id} 44:14: A safe call of a member without a value is not yet supported by the compiler",
-                $"{Binder.UnsupportedConstruct.Id} 45:5: A safe call as a statement is not yet supported by the compiler",
-                $"{Binder.UnsupportedConstruct.Id} 46:5: A safe call as a statement is not yet supported by the compiler",
+                $"{Binder.UnsupportedConstruct.Id} 43:5: Assigning to a safe call is not yet supported by the compiler",
+                $"{Binder.UnsupportedConstruct.Id} 44:5: Assigning to a safe call is not yet supported by the compiler",
+                $"{Binder.UnsupportedConstruct.Id} 45:5: Assigning to a safe call is not yet supported by the compiler",
+                $"{Binder.UnsupportedConstruct.Id} 46:17: '?[' on a value whose type is not nullable is not yet supported by the compiler",
                 $"{Binder.UnsupportedConstruct.Id} 47:5: Assigning to a safe call is not yet supported by the compiler",
                 $"{Binder.UnsupportedConstruct.Id} 48:5: Assigning to a safe call is not yet supported by the compiler",
                 $"{Binder.UnsupportedConstruct.Id} 49:5: Assigning to a safe call is not yet supported by the compiler",
                 $"{Binder.UnsupportedConstruct.Id} 50:17: Changing a struct that may be null is not yet supported by the compiler",
                 $"{Binder.UnsupportedConstruct.Id} 51:17: '?.' on a value whose type is not nullable is not yet supported by the compiler",
                 $"{Binder.ReferenceNeedsVariable.Id} 52:24: '&' needs a variable, and a safe call is not one",
+                $"{Binder.MemberOfNullable.Id} 55:21: Cannot use 'Inner' on a value of type 'Logger?' because it may be null; use '?.', '!!' or check for null first",
+                $"{Binder.SubscriptOfNullable.Id} 56:5: Cannot index a value of type 'String?' because it may be null; use '?[', '!!' or check for null first",
+                $"{Binder.CannotIndex.Id} 57:13: A value of type 'Logger' cannot be indexed",
+                $"{Binder.ExpressionHasNoValue.Id} 58:14: An expression of type 'Unit' does not produce a value",
+                $"{Binder.ExpressionHasNoValue.Id} 59:14: An expression of type 'Unit' does not produce a value",
+                $"{Binder.SafeCallNeedsValue.Id} 60:9: '?[' needs a value on its left, but 'Math' is a type",
             ]
         },
         {

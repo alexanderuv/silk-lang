@@ -73,6 +73,12 @@ public sealed class EmitterNullableTests
     [InlineData("Guid?", "String?", "value?.ToString(\"N\")",
         "ldarg.0", "stloc.0", "ldloca.s 0", "call Nullable<Guid>::get_HasValue", "brfalse label", "ldloca.s 0", "call Nullable<Guid>::GetValueOrDefault", "stloc.1",
         "ldloca.s 1", "ldstr \"N\"", "call Guid::ToString", "br label", "ldnull", "ret")]
+    [InlineData("String?", "Char?", "value?[2]",
+        "ldarg.0", "stloc.0", "ldloc.0", "brfalse label", "ldloc.0", "ldc.i4.2", "callvirt String::get_Chars", "newobj Nullable<Char>::.ctor", "br label",
+        "ldloca.s 1", "initobj TypeSpecification", "ldloc.1", "ret")]
+    // One without a value has nothing to do for null.
+    [InlineData("System.IO.TextWriter?", "Unit", "value?.Flush()",
+        "ldarg.0", "stloc.0", "ldloc.0", "brfalse label", "ldloc.0", "callvirt TextWriter::Flush", "ret")]
     public void SafeCall_TestsTheReceiverOnce(string receiver, string type, string call, params string[] expected)
         => Assert.Equal(expected, ILReader.Instructions($"func F(value: {receiver}): {type} = {call}\nfunc Main() {{ }}", "F"));
 

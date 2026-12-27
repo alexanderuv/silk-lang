@@ -2,6 +2,7 @@ using System.Collections.Immutable;
 using System.Diagnostics;
 using System.Diagnostics.CodeAnalysis;
 using Silk.Compiler.Diagnostics;
+using Silk.Compiler.Lexer;
 using Silk.Compiler.References;
 using Silk.Compiler.Symbols;
 using Silk.Compiler.Syntax;
@@ -129,9 +130,9 @@ internal sealed partial class Binder
             case IdentifierExpression identifier:
                 return BindNameTarget(identifier, context, isRead);
             case MemberAccessExpression { IsSafeNavigation: true } safe:
-                if (ResolveSafeTarget(safe, context) is not null)
-                    ReportUnsupported(safe.Span, "Assigning to a safe call");
-                return null;
+                return ResolveAssignedSafeCall(safe.Target, safe.OperatorToken);
+            case IndexExpression { IsSafeNavigation: true } safe:
+                return ResolveAssignedSafeCall(safe.Target, safe.OpenBracket);
             case MemberAccessExpression member:
                 switch (ResolveMember(member, memberName: null, context))
                 {
@@ -178,6 +179,13 @@ internal sealed partial class Binder
 
         _diagnostics.Report(DiagnosticDescriptors.Binder.InvalidAssignmentTarget, target.Span);
         return null;
+
+        AssignmentTarget? ResolveAssignedSafeCall(Expression receiver, Token safeOperator)
+        {
+            if (ResolveSafeTarget(receiver, safeOperator, context) is not null)
+                ReportUnsupported(target.Span, "Assigning to a safe call");
+            return null;
+        }
     }
 
     /// <summary>

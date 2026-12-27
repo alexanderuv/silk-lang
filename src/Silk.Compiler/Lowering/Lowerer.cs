@@ -482,13 +482,16 @@ internal sealed class Lowerer : BoundTreeRewriter
     }
 
     /// <summary>
-    /// Lowers <c>a?.b</c> to <c>a</c> tested for null, with <c>b</c> or null as its value (see <see cref="IfPresent"/>).
+    /// Lowers <c>a?.b</c> to <c>a</c> tested for null, with <c>b</c> or null as its value, if it has one (see <see cref="IfPresent"/>).
     /// </summary>
     protected internal override BoundNode VisitSafeCallExpression(BoundSafeCallExpression node)
     {
         var (syntax, type) = (node.Syntax, node.Type);
         var receiver = RewriteExpression(node.Receiver);
         var access = RewriteExpression(node.Access);
+        if (!type.HasValue)
+            return IfPresent(syntax, receiver, node.Present, access, otherwise: null);
+
         return IfPresent(
             syntax,
             receiver,
@@ -506,9 +509,9 @@ internal sealed class Lowerer : BoundTreeRewriter
     /// <param name="receiver">The value of a nullable type.</param>
     /// <param name="present">The local that <paramref name="then"/> uses for the value, of the type without the <c>?</c>.</param>
     /// <param name="then">What is evaluated if there is a value.</param>
-    /// <param name="otherwise">What is evaluated for null, of the same type.</param>
+    /// <param name="otherwise">What is evaluated for null, of the same type, or <see langword="null"/> if there is no value.</param>
     private static BoundBlockExpression IfPresent(
-        SyntaxNode syntax, BoundExpression receiver, VariableSymbol present, BoundExpression then, BoundExpression otherwise)
+        SyntaxNode syntax, BoundExpression receiver, VariableSymbol present, BoundExpression then, BoundExpression? otherwise)
     {
         if (!present.Type.IsValueType)
             return Choose(present, new BoundConversionExpression(receiver, present.Type, syntax), then);
@@ -521,7 +524,7 @@ internal sealed class Lowerer : BoundTreeRewriter
             => new(
                 syntax,
                 [new BoundVariableDeclaration(syntax, tested, initializer)],
-                new BoundIfExpression(syntax, IsNotNull(syntax, new BoundVariableExpression(syntax, tested)), whenPresent, otherwise, otherwise.Type));
+                new BoundIfExpression(syntax, IsNotNull(syntax, new BoundVariableExpression(syntax, tested)), whenPresent, otherwise, otherwise?.Type ?? TypeSymbol.Unit));
     }
 
     /// <summary>

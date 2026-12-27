@@ -4,7 +4,7 @@ using static Silk.Testing.TestReferences;
 namespace Silk.Integration.Tests;
 
 /// <summary>
-/// Safe calls <c>a?.b</c> (rules 7.4 and 7.5) in the places that have IL of their own, and on .NET types.
+/// Safe calls <c>a?.b</c> and <c>a?[i]</c> (rules 7.4 and 7.5) in the places that have IL of their own, and on .NET types.
 /// </summary>
 public sealed class SafeCallTests
 {
@@ -122,6 +122,81 @@ public sealed class SafeCallTests
         func Main() { }
         """,
         "SILK2089 2:24: 'Person.Nickname' may return null, and nullable values are not yet supported by the compiler",
-        "SILK2089 3:25: 'Person.Find' may return null, and nullable values are not yet supported by the compiler",
-        "SILK2015 4:5: A safe call as a statement is not yet supported by the compiler");
+        "SILK2089 3:25: 'Person.Find' may return null, and nullable values are not yet supported by the compiler");
+
+    [Fact]
+    public Task SafeSubscript_OnADotNetType_UsesItsIndexer() => AssertRunsAsync("""
+        func Next(n: Int): Int { Print("index $n"); return n }
+        func Same(text: String?): String? = text
+
+        func Main() {
+            let one: OptionalIndexer? = OptionalIndexer()
+            let none: OptionalIndexer? = null
+            Print(one?[Next(1)])
+            Print(one?[Next(2), "x"])
+            Print(one?[true]?.ToLong())
+            Print(none?[Next(4)])
+            Print(none?[Next(5), "x"])
+
+            // Of a struct, and one that returns a struct.
+            let cells: Cells? = Cells()
+            Print(cells?[1] == cells?[1])
+            let spots: SpotIndexer? = SpotIndexer()
+            Print(spots?["abc"]?.ToString() == null)
+            let words = Same("a b")?.Split(" ")
+            Print(words?[words?[0]?.Length == 1 ? 1 : 0])
+        }
+        """,
+        """
+        index 1
+        1 none
+        index 2
+        2 x
+        108
+        null
+        null
+        true
+        false
+        b
+
+        """, WithLibrary);
+
+    [Fact]
+    public Task DiscardedResultOfADotNetMember_MayBeNull() => AssertRunsAsync("""
+        func Main() {
+            let person: Person? = Person()
+            person?.Find("a")
+            person?.Nickname
+            Print("done")
+        }
+        """, "find a\ndone\n", WithLibrary);
+
+    [Fact]
+    public Task ArgumentsThatJumpInAChain_LeaveOnlyWhereTheyRun() => AssertRunsAsync("""
+        class Box(let Text: String?) { func This(): Box = self }
+        func Last(box: Box?, text: String?): Int {
+            let n: Int
+            let letter = box?.This()?.Text?.PadLeft(if text == null { return -1 } else { n = 2; n })?[if text == "x" { return -2 } else { 0 }]
+            return letter == null ? 0 : 1
+        }
+
+        func Main() {
+            let box: Box? = Box("t")
+            Print("${Last(box, null)} ${Last(box, "x")} ${Last(box, "y")} ${Last(Box(null), null)} ${Last(null, null)}")
+        }
+        """, "-1 -2 1 0 0\n");
+
+    [Fact]
+    public Task ChainOfAThousandLinks_Runs()
+    {
+        var links = string.Concat(Enumerable.Repeat("?.Next()", 1_000));
+        return AssertRunsAsync($$"""
+            class Node(let Left: Int) { func Next(): Node? = Left == 0 ? null : Node(Left - 1) }
+            func Main() {
+                let node: Node? = Node(1_000)
+                Print(node{{links}}?.Left)
+                Print(node{{links}}?.Next()?.Left)
+            }
+            """, "0\nnull\n");
+    }
 }

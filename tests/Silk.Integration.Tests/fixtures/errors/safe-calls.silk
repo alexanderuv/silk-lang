@@ -3,7 +3,7 @@ struct Counter(var Count: Int) {
     mutating func Increment(): Int { Count += 1; return Count }
 }
 
-class Logger(var Level: Int, let Inner: Logger?) {
+class Logger(var Level: Int, let Inner: Logger?, let Name: String?) {
     func Log(text: String) { }
     func Add(n: Int): Int = n
     private let Hidden: Int = 1
@@ -40,14 +40,22 @@ func Main() {
     Math?.PI = 3.0
 
     // Not yet supported.
-    let u1 = a?.Inner?.Level
-    let u2 = a?.Log("x")
-    a?.Log("x")
-    a?.Add(1)
+    a?.Inner?.Level = 1
+    a?.Inner?.Name?[0] = 'x'
+    a?.Inner?.Name?[0]++
+    let u2 = "a"?[0]
     a?.Level = 1
     a?.Level += 1
     a?.Level++
     let u3 = c?.Increment()
     let u4 = "a"?.Length
     Int.TryParse("1", &a?.Level)
+
+    // A chain stops being one at a '.' or '[', and a call without a value gives none.
+    a?.Inner?.Inner.Inner?.Level
+    a?.Name[0]
+    a?.Inner?[0]
+    let v1 = a?.Inner?.Log("x")
+    Print("${a?.Log("x")}")
+    Math?[0]
 }
