@@ -39,7 +39,7 @@ public sealed class NullAdviceTests
     [InlineData(
         "var a = s?.ToCharArray(); if a != null { Char.TryParse(\"x\", &a[0]) }; Print(a?[0])",
         "SILK2352 4:62: Cannot index a value of type 'Array<Char>?' because it may be null; use '?[', '!!' or check for null first",
-        "var a = s?.ToCharArray(); let b = a; if b != null { Char.TryParse(\"x\", &b[0]) }; Print(a?[0])", "x\n")]
+        "var a = s?.ToCharArray(); let copy = a; if copy != null { Char.TryParse(\"x\", &copy[0]) }; Print(a?[0])", "x\n")]
     public async Task AdviceThatIsFollowed_GivesAProgramThatRuns(string statement, string error, string corrected, string output)
     {
         AssertDiagnostics(InShow(statement), error);
