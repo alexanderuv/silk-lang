@@ -15,7 +15,8 @@ namespace Silk.Compiler.Binding;
 /// <summary>
 /// Assignments, compound assignments, and <c>++</c> and <c>--</c>: what can be assigned, and the
 /// order in which a member and the value for it are evaluated (rule 6.9.5). A struct that a
-/// property holds is changed in a copy, which is then stored back (rule 4.4.2).
+/// property holds is changed in a copy, which is then stored back (rule 4.4.2). An assignment to a safe
+/// call happens only if there is a receiver (rule 6.9.3.1).
 /// </summary>
 internal sealed partial class Binder
 {
@@ -30,6 +31,8 @@ internal sealed partial class Binder
             return new BoundExpressionStatement(syntax, new BoundErrorExpression(syntax));
         }
 
+        var safe = target as SafeTarget;
+        target = safe?.Target ?? target;
         List<BoundStatement> statements = [];
         List<BoundStatement> stores = [];
         // `x op= e` means `x = x op e`, so only a plain assignment converts e to x's type.
@@ -67,6 +70,9 @@ internal sealed partial class Binder
         }
 
         statements.AddRange(stores);
+        if (safe is not null)
+            return new BoundExpressionStatement(syntax, new BoundSafeCallExpression(syntax, safe.Receiver, safe.Present, new BoundBlockExpression(syntax, statements, value: null)));
+
         return statements is [var only] ? only : new BoundBlockStatement(syntax, statements);
     }
 
@@ -84,6 +90,14 @@ internal sealed partial class Binder
         if (op is null)
         {
             ReportUnaryOperator(syntax.Kind, SpanOf(syntax.OperatorTokens), target.Type, syntax.Operand);
+            return new BoundErrorExpression(syntax);
+        }
+
+        if (target is SafeTarget)
+        {
+            var (@operator, compound) = syntax.Kind is UnaryOperatorKind.PrefixIncrement or UnaryOperatorKind.PostfixIncrement ? ("++", "+=") : ("--", "-=");
+            _diagnostics.Report(
+                DiagnosticDescriptors.Binder.IncrementOfSafeCall, SpanOf(syntax.OperatorTokens), @operator, $"{TextOf(syntax.Operand)} {compound} 1");
             return new BoundErrorExpression(syntax);
         }
 
@@ -113,7 +127,7 @@ internal sealed partial class Binder
     /// <summary>
     /// Binds the target of an assignment, or of <c>++</c> or <c>--</c>: a <c>var</c> local, a
     /// <c>let</c> declared without an initializer, a property of a type of the program, a property, field or
-    /// indexer of a .NET type, an element of an array, or <c>self</c>.
+    /// indexer of a .NET type, an element of an array, <c>self</c>, or one of these members and elements in a safe call.
     /// </summary>
     /// <param name="target">The target.</param>
     /// <param name="operator">Where the operator is.</param>
@@ -130,43 +144,16 @@ internal sealed partial class Binder
             case IdentifierExpression identifier:
                 return BindNameTarget(identifier, context, isRead);
             case MemberAccessExpression { IsSafeNavigation: true } safe:
-                return ResolveAssignedSafeCall(safe.Target, safe.OperatorToken);
+                return BindSafeTarget(safe.Target, safe.OperatorToken, context, present => ResolveMemberOfType(safe, NamedTypeOf(present.Type), present, context) is { } resolved
+                    ? BindMemberTarget(safe, resolved, isRead, context)
+                    : null);
             case IndexExpression { IsSafeNavigation: true } safe:
-                return ResolveAssignedSafeCall(safe.Target, safe.OpenBracket);
+                return BindSafeTarget(safe.Target, safe.OpenBracket, context, present
+                    => BindSubscriptTarget(safe, ResolveSubscriptOf(present, safe, context), isRead, context));
             case MemberAccessExpression member:
-                switch (ResolveMember(member, memberName: null, context))
-                {
-                    case null:
-                        return null;
-                    case ValueMemberMeaning { Member: PropertySymbol property, Receiver: { } owner }:
-                        var count = _diagnostics.Count;
-                        var assignable = BindPropertyTarget(member.MemberName.Span, member, property, owner, isRead, context);
-                        if (assignable is null)
-                            ForgetErrorsOfUnknownMember(member, owner, count, context);
-                        return assignable;
-                    case ValueMemberMeaning { Member: MetadataValueMember assigned, Receiver: var receiver }:
-                        return CheckCanAssign(member, assigned, receiver, isRead, context) ? new MemberTarget(assigned, receiver) : null;
-                    case (NamedType or NamespaceMeaning) and var meaning:
-                        ReportNotAValue(meaning, target, context);
-                        return null;
-                    case MethodMeaning { Receiver: var called } when MayUseUnknownMember(member, called, context):
-                        return null;
-                }
-
-                break;
+                return ResolveMember(member, memberName: null, context) is { } meaning ? BindMemberTarget(member, meaning, isRead, context) : null;
             case IndexExpression index:
-                var bracket = index.OpenBracket.Span;
-                switch (ResolveSubscript(index, context))
-                {
-                    case IndexerTarget { Property: var property, Receiver: var indexed } indexer:
-                        return CheckCanAssign(bracket, index, property, indexed, isRead, context) ? indexer : null;
-                    case ElementTarget { Array.Type: ArrayTypeSymbol { ElementNullability: ElementNullability.Nullable } array } when isRead:
-                        _diagnostics.Report(DiagnosticDescriptors.Binder.MemberMayBeNull, bracket, array.Name, MetadataIndexer.SilkName);
-                        return null;
-                    case var element:
-                        return element;
-                }
-
+                return BindSubscriptTarget(index, ResolveSubscript(index, context), isRead, context);
             case SelfExpression self:
                 return BindSelfTarget(self, @operator, context, isRead);
             case SuperExpression super:
@@ -179,12 +166,51 @@ internal sealed partial class Binder
 
         _diagnostics.Report(DiagnosticDescriptors.Binder.InvalidAssignmentTarget, target.Span);
         return null;
+    }
 
-        AssignmentTarget? ResolveAssignedSafeCall(Expression receiver, Token safeOperator)
+    /// <summary>
+    /// Binds the target that <paramref name="syntax"/>, which was found to mean <paramref name="meaning"/>, is, or reports why
+    /// it cannot be assigned.
+    /// </summary>
+    private MemberTarget? BindMemberTarget(MemberAccessExpression syntax, Meaning meaning, bool isRead, BindingContext context)
+    {
+        switch (meaning)
         {
-            if (ResolveSafeTarget(receiver, safeOperator, context) is not null)
-                ReportUnsupported(target.Span, "Assigning to a safe call");
-            return null;
+            case ValueMemberMeaning { Member: PropertySymbol property, Receiver: { } owner }:
+                var count = _diagnostics.Count;
+                var assignable = BindPropertyTarget(syntax.MemberName.Span, syntax, property, owner, isRead, context);
+                if (assignable is null)
+                    ForgetErrorsOfUnknownMember(syntax, owner, count, context);
+                return assignable;
+            case ValueMemberMeaning { Member: MetadataValueMember assigned, Receiver: var receiver }:
+                return CheckCanAssign(syntax, assigned, receiver, isRead, context) ? new MemberTarget(assigned, receiver) : null;
+            case NamedType or NamespaceMeaning:
+                ReportNotAValue(meaning, syntax, context);
+                return null;
+            case MethodMeaning { Receiver: var called } when MayUseUnknownMember(syntax, called, context):
+                return null;
+            default:
+                _diagnostics.Report(DiagnosticDescriptors.Binder.InvalidAssignmentTarget, syntax.Span);
+                return null;
+        }
+    }
+
+    /// <summary>
+    /// Checks that <paramref name="target"/>, the element or indexer that <paramref name="syntax"/> was found to refer to, if
+    /// any, can be assigned, or reports why not.
+    /// </summary>
+    private AssignmentTarget? BindSubscriptTarget(IndexExpression syntax, AssignmentTarget? target, bool isRead, BindingContext context)
+    {
+        var bracket = syntax.OpenBracket.Span;
+        switch (target)
+        {
+            case IndexerTarget { Property: var property, Receiver: var indexed } indexer:
+                return CheckCanAssign(bracket, syntax, property, indexed, isRead, context) ? indexer : null;
+            case ElementTarget { Array.Type: ArrayTypeSymbol { ElementNullability: ElementNullability.Nullable } array } when isRead:
+                _diagnostics.Report(DiagnosticDescriptors.Binder.MemberMayBeNull, bracket, array.Name, MetadataIndexer.SilkName);
+                return null;
+            default:
+                return target;
         }
     }
 
@@ -420,13 +446,6 @@ internal sealed partial class Binder
     private bool CheckCanChange(
         DiagnosticDescriptor error, TextSpan span, string name, Expression syntax, BoundExpression value, BindingContext context)
     {
-        // A cast 'x as T' makes the same node as '!!', but gives a temporary copy, as one of a value that is never null does.
-        if (value is BoundVariableExpression { Variable.IsCopyOfNullable: true } or BoundNotNullExpression { Syntax: UnaryExpression })
-        {
-            ReportUnsupported(span, "Changing a struct that may be null");
-            return false;
-        }
-
         if (FindReasonNotToChange(value, context) is { } reason)
         {
             if (MayBeInUnknownMember(value, context))
@@ -439,6 +458,9 @@ internal sealed partial class Binder
                     break;
                 case { Accessor: { } accessor }:
                     _settersMissingMutating.Add(accessor);
+                    break;
+                case { Nullable: var (nullable, type) }:
+                    _diagnostics.Report(DiagnosticDescriptors.Binder.CannotChangeNullable, nullable.Span, TextOf(nullable), type.Name);
                     break;
                 case { Text: { } text }:
                     _diagnostics.Report(error, span, name, text);
@@ -538,6 +560,9 @@ internal sealed partial class Binder
     /// </summary>
     private static Unchangeable? FindReasonNotToChange(BoundExpression value, BindingContext context) => value switch
     {
+        BoundVariableExpression { Variable: { IsCopyOfNullable: true, Type: var type }, Syntax: Expression held } => new Unchangeable(held, MadeNullable(type)),
+        // A cast 'x as T' makes the same node, but gives a temporary copy, as one of a value that is never null does.
+        BoundNotNullExpression { Syntax: UnaryExpression { Operand: var held }, Operand.Type: var type } => new Unchangeable(held, type),
         BoundVariableExpression { Variable: { IsLoopVariable: true, Name: var name } } => $"'{name}' is a loop variable; copy it into a 'var' first",
         BoundVariableExpression { Variable: { IsMutable: false, Name: var name } } => DeclaredWithLet(name),
         BoundVariableExpression => null,
@@ -746,8 +771,8 @@ internal sealed partial class Binder
         => TextSpan.FromBounds(tokens[0].Span.Start, tokens[^1].Span.End);
 
     /// <summary>
-    /// Why a struct or <c>self</c> cannot change: what a message says after "because", or an accessor
-    /// that is not <c>mutating</c>, which has errors of its own (rule 4.22.2).
+    /// Why a struct or <c>self</c> cannot change: what a message says after "because", an accessor
+    /// that is not <c>mutating</c>, which has errors of its own (rule 4.22.2), or a nullable value that the struct is in.
     /// </summary>
     private sealed record Unchangeable
     {
@@ -757,10 +782,16 @@ internal sealed partial class Binder
         /// <summary>Creates the reason that <paramref name="accessor"/>, which the code is in, does not change its struct.</summary>
         public Unchangeable(AccessorSymbol accessor) => Accessor = accessor;
 
-        /// <summary>Gets the accessor, or <see langword="null"/> if <see cref="Text"/> says why.</summary>
+        /// <summary>Creates the reason that <paramref name="value"/>, of the nullable type <paramref name="type"/>, holds the struct.</summary>
+        public Unchangeable(Expression value, TypeSymbol type) => Nullable = (WithoutParentheses(value), type);
+
+        /// <summary>Gets the accessor, or <see langword="null"/> if it is not why.</summary>
         public AccessorSymbol? Accessor { get; }
 
-        /// <summary>Gets the text, or <see langword="null"/> if <see cref="Accessor"/> is why.</summary>
+        /// <summary>Gets the nullable value, or <see langword="null"/> if it is not why.</summary>
+        public (Expression Value, TypeSymbol Type)? Nullable { get; }
+
+        /// <summary>Gets the text, or <see langword="null"/> if something else is why.</summary>
         public string? Text { get; }
 
         [return: NotNullIfNotNull(nameof(text))]
@@ -776,6 +807,12 @@ internal sealed partial class Binder
     /// <summary>A local.</summary>
     /// <param name="Variable">The local.</param>
     private sealed record VariableTarget(VariableSymbol Variable) : AssignmentTarget(Variable.Type);
+
+    /// <summary>A property, field or element of <paramref name="Receiver"/> that is assigned only if that is not null.</summary>
+    /// <param name="Target">What is assigned, which belongs to <paramref name="Present"/>.</param>
+    /// <param name="Receiver">The value before the <c>?.</c> or <c>?[</c>.</param>
+    /// <param name="Present">The local that holds the value of <paramref name="Receiver"/> once it is known not to be null.</param>
+    private sealed record SafeTarget(AssignmentTarget Target, BoundExpression Receiver, VariableSymbol Present) : AssignmentTarget(Target.Type);
 
     /// <summary>The struct that a <c>mutating</c> member is called on.</summary>
     /// <param name="Struct">Its type.</param>

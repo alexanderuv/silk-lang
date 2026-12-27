@@ -90,6 +90,21 @@ public sealed class EmitterNullableTests
         => Assert.Equal(expected, ILReader.Instructions($"func F(value: {receiver}): {type} = {call}\nfunc Main() {{ }}", "F"));
 
     /// <summary>
+    /// The receiver is tested once, and what is assigned only runs after that.
+    /// </summary>
+    [Theory]
+    [InlineData("a?.Count = 5",
+        "ldarg.0", "stloc.0", "ldloc.0", "brfalse label", "ldloc.0", "ldc.i4.5", "callvirt set_Count", "ret")]
+    [InlineData("a?.Count += 5",
+        "ldarg.0", "stloc.0", "ldloc.0", "brfalse label", "ldloc.0", "ldloc.0", "callvirt get_Count", "ldc.i4.5", "add",
+        "callvirt set_Count", "ret")]
+    [InlineData("a?.Next?.Count = 5",
+        "ldarg.0", "stloc.1", "ldloc.1", "brfalse label", "ldloc.1", "callvirt get_Next", "br label", "ldnull", "stloc.0",
+        "ldloc.0", "brfalse label", "ldloc.0", "ldc.i4.5", "callvirt set_Count", "ret")]
+    public void SafeAssignment_TestsTheReceiverOnce(string statement, params string[] expected)
+        => Assert.Equal(expected, ILReader.Instructions($"class A(var Count: Int, var Next: A?)\nfunc F(a: A?) {{ {statement} }}\nfunc Main() {{ }}", "F"));
+
+    /// <summary>
     /// The left operand of <c>??</c>, or the one of <c>!!</c>, is tested once, and its value is only converted where there is one.
     /// </summary>
     [Theory]

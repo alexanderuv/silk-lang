@@ -137,13 +137,6 @@ public sealed class BinderSafeCallTests
     }
 
     [Theory]
-    [InlineData("p?.X = 1", 1, "Assigning to a safe call")]
-    [InlineData("p?.X++", 1, "Assigning to a safe call")]
-    [InlineData("a?.Item?.X = 1", 1, "Assigning to a safe call")]
-    [InlineData("s?[0] = 'a'", 1, "Assigning to a safe call")]
-    [InlineData("s?[0]++", 1, "Assigning to a safe call")]
-    [InlineData("let x = p?.Set()", 12, "Changing a struct that may be null")]
-    [InlineData("a?.Item?.Set()", 10, "Changing a struct that may be null")]
     [InlineData("let x = sure.Text?[0]", 18, "'?[' on a value whose type is not nullable")]
     [InlineData("let x = sure?.Text", 13, "'?.' on a value whose type is not nullable")]
     public void RestOfV8_IsNotYetSupported(string statement, int column, string what)

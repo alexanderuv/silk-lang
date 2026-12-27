@@ -560,6 +560,35 @@ public sealed class FlowAnalysisTests
             $"func F(s: String?) {{\nlet x = {call}\nPrint(1) }}\nfunc Main() {{ }}",
             error);
 
+    // The index and the value of a safe assignment run only if there is a receiver (rule 6.9.3.1), also in rejected code.
+    [Theory]
+    [InlineData("b?.Count = if true { return } else { return }")]
+    [InlineData("b?.Count += n ?? return")]
+    [InlineData("b?.Next?.Count = return")]
+    [InlineData("b?.Count = n ?? return")]
+    [InlineData("s?[return] = 'a'")]
+    [InlineData("s?[n ?? return] = return")]
+    [InlineData("b?.Missing = if true { return } else { return }", "SILK2065 3:4: The type 'Box' has no member named 'Missing'")]
+    [InlineData("s?[true, if true { return } else { return }] = 'a'", "SILK2006 3:10: Too many arguments for 'StringBuilder.subscript': it takes 1")]
+    [InlineData("s?[true] = if true { return } else { return }", "SILK2007 3:4: Argument for parameter 'index' of 'StringBuilder.subscript': cannot convert type 'Bool' to 'Int'")]
+    [InlineData("missing?.Count = if true { return } else { return }", "SILK2001 3:1: The name 'missing' does not exist in the current context")]
+    [InlineData("missing?.F(if true { return } else { return })", "SILK2001 3:1: The name 'missing' does not exist in the current context")]
+    public void JumpInASafeAssignment_LeavesTheCodeAfterItReachable(string statement, params string[] errors)
+        => AssertErrors(
+            $"class Box(var Count: Int, var Next: Box?)\nfunc F(b: Box?, s: System.Text.StringBuilder?, n: Int?) {{\n{statement}\nPrint(1) }}\nfunc Main() {{ }}",
+            errors);
+
+    [Theory]
+    [InlineData("b?.Count = if true { n = 1; 1 } else { n = 2; 2 }")]
+    [InlineData("b?.Count += if true { n = 1; 1 } else { n = 2; 2 }")]
+    [InlineData("b?.Next = Int.TryParse(\"1\", &n) ? b : null")]
+    [InlineData("s?[if true { n = 1; 1 } else { n = 2; 2 }] = 'a'")]
+    [InlineData("b?.Missing = if true { n = 1; 1 } else { n = 2; 2 }", "SILK2065 4:4: The type 'Box' has no member named 'Missing'")]
+    public void AssignmentInASafeAssignment_MayNotHappen(string statement, params string[] errors)
+        => AssertErrors(
+            $"class Box(var Count: Int, var Next: Box?)\nfunc F(b: Box?, s: System.Text.StringBuilder?) {{\nlet n: Int\n{statement}\nPrint(n) }}\nfunc Main() {{ }}",
+            [.. errors, "SILK2030 5:7: Variable 'n' must be assigned before it is used"]);
+
     // The right operand of '??' runs only for null (rule 7.7), also in rejected code.
     [Theory]
     [InlineData("let x = s ?? (if true { n = 1; \"a\" } else { n = 2; \"b\" })")]

@@ -395,6 +395,14 @@ public sealed class ParserExpressionTests
         Assert.Equal(AssignmentOperatorKind.Assign, assignment.Kind);
     }
 
+    [Theory]
+    [InlineData("a?.b = c")]
+    [InlineData("a?.b?.c += d")]
+    [InlineData("a?[0] = c")]
+    [InlineData("a\n    ?.b\n    ?.c = d")]
+    public void Parse_AssignmentToASafeCall_HasItAsTheTarget(string source)
+        => Assert.True(ParseAssignmentInBlock(source).Target is MemberAccessExpression { IsSafeNavigation: true } or IndexExpression { IsSafeNavigation: true });
+
     [Fact]
     public void Parse_AddAssignment()
     {

@@ -1,11 +1,13 @@
 using System.Collections.Immutable;
 using System.Diagnostics;
+using System.Text;
 using Silk.Compiler.Diagnostics;
 using Silk.Compiler.Lexer;
 using Silk.Compiler.Symbols;
 using Silk.Compiler.Syntax;
 using Silk.Compiler.Syntax.Nodes.Expressions;
 using Silk.Compiler.Syntax.Nodes.Statements;
+using Silk.Compiler.Text;
 
 namespace Silk.Compiler.Binding;
 
@@ -453,6 +455,32 @@ internal sealed partial class Binder
         while (expression is ParenthesizedExpression parenthesized)
             expression = parenthesized.Expression;
         return expression;
+    }
+
+    /// <summary>
+    /// Gets how the program writes <paramref name="expression"/>, for a message: on one line, and without comments.
+    /// </summary>
+    private string TextOf(Expression expression)
+    {
+        var text = _source.GetText(expression.Span);
+        if (!text.Contains('\n', StringComparison.Ordinal))
+            return text;
+
+        var line = new StringBuilder();
+        Token? last = null;
+        foreach (var token in new Lexer.Lexer(SourceText.From(text)).Tokenize())
+        {
+            if (token.Kind == TokenKind.EndOfFile)
+                break;
+
+            // A member after a line break belongs to what is before it.
+            if (last?.IsJoinedTo(token) == false && token.Kind is not (TokenKind.Dot or TokenKind.QuestionDot))
+                line.Append(' ');
+            line.Append(text.AsSpan(token.Span.Start, token.Span.Length));
+            last = token;
+        }
+
+        return line.ToString();
     }
 
     private BoundExpression BindBreakExpression(BreakExpression syntax, BindingContext context)

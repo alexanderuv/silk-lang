@@ -776,14 +776,16 @@ internal sealed class FlowAnalysis : LoweredTreeVisitor
             return;
         }
 
-        // The arguments of a safe call whose receiver may be null may not be evaluated.
-        if (PartsOfSafeCall(syntax) is var (called, arguments) && conditionals.TryGetValue(called, out var receiver))
+        // What a safe call evaluates only if its receiver is not null may not be evaluated. Where an error leaves open whether
+        // that may be null, only a jump out of it does not count.
+        if (PartsOfSafeCall(syntax) is var (receiver, skippable))
         {
-            Visit(receiver);
+            VisitRejected(receiver, conditionals);
             var skipped = _state.Clone();
-            foreach (var argument in arguments)
-                VisitRejected(argument, conditionals);
-            _state = State.Join(skipped, _state);
+            foreach (var part in skippable)
+                VisitRejected(part, conditionals);
+            if (conditionals.ContainsKey(receiver) || !_state.IsReachable)
+                _state = State.Join(skipped, _state);
             return;
         }
 
@@ -797,12 +799,15 @@ internal sealed class FlowAnalysis : LoweredTreeVisitor
     }
 
     /// <summary>
-    /// Gets the receiver and the arguments of <paramref name="syntax"/> if it is a safe call that has arguments.
+    /// Gets the receiver of <paramref name="syntax"/>, if it is a safe call that has arguments or an assignment to a safe call,
+    /// and what is evaluated only if that is not null: the arguments, and then the value to assign.
     /// </summary>
-    private static (Expression Target, SeparatedList<Argument> Arguments)? PartsOfSafeCall(SyntaxNode syntax) => syntax switch
+    private static (Expression Target, IEnumerable<SyntaxNode> Skippable)? PartsOfSafeCall(SyntaxNode syntax) => syntax switch
     {
         CallExpression { Callee: MemberAccessExpression { IsSafeNavigation: true, Target: var target }, Arguments: var arguments } => (target, arguments),
         IndexExpression { IsSafeNavigation: true, Target: var target, Arguments: var arguments } => (target, arguments),
+        AssignmentStatement { Target: MemberAccessExpression { IsSafeNavigation: true, Target: var target }, Value: var value } => (target, [value]),
+        AssignmentStatement { Target: IndexExpression { IsSafeNavigation: true, Target: var target, Arguments: var arguments }, Value: var value } => (target, [.. arguments, value]),
         _ => null,
     };
 
