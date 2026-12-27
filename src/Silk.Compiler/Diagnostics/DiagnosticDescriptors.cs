@@ -1414,9 +1414,9 @@ internal static class DiagnosticDescriptors
             severity: DiagnosticSeverity.Error);
 
         /// <summary>
-        /// A use in the initializer of a top-level property of a function that reads that one or a later one, which does not have its
-        /// value yet (rule 4.22.7). Arguments: the function, the property that it reads, and the advice, which is empty
-        /// where moving that property would not help.
+        /// A use in the initializer of a top-level property of a function that reads that property or a later
+        /// one, which does not have its value yet (rule 4.22.7). Arguments: the function, the property that it reads, and
+        /// the advice, which is empty where moving that property would not help.
         /// </summary>
         public static readonly DiagnosticDescriptor TopLevelPropertyReadBeforeInitialized = new(
             id: "SILK2364",

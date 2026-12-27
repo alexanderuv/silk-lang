@@ -22,8 +22,8 @@ namespace Silk.Compiler.Analysis;
 /// <item>reading a property of an object that is being created, or using the object in any other way,
 /// before the property, or every one, is assigned, and constructors that leave one unassigned (rule 4.6.3);</item>
 /// <item>using a member of such an object that a subclass can override, as a warning (rule 4.7.4);</item>
-/// <item>using a function in an initializer at the top level that reads its own or a later property there, as a warning
-/// (rule 4.22.7, see <see cref="EarlyReads"/>);</item>
+/// <item>using a function in an initializer at the top level that reads the property being
+/// initialized or a later one, as a warning (rule 4.22.7, see <see cref="EarlyReads"/>);</item>
 /// <item>unreachable statements, as a warning (rule 6.28);</item>
 /// <item>a function that returns a value whose end is reachable.</item>
 /// </list>

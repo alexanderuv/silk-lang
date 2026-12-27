@@ -5,7 +5,8 @@ using static Silk.Compiler.Tests.Binding.BinderTestHelper;
 namespace Silk.Compiler.Tests.Analysis;
 
 /// <summary>
-/// The warning about an initializer at the top level that uses a function which reads its own or a later property (rule 4.22.7).
+/// The warning about an initializer at the top level that uses a function which reads the property being
+/// initialized or a later one (rule 4.22.7).
 /// </summary>
 public sealed class EarlyReadTests
 {

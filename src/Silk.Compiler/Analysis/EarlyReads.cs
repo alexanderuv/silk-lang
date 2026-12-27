@@ -10,9 +10,9 @@ using Silk.Compiler.Text;
 namespace Silk.Compiler.Analysis;
 
 /// <summary>
-/// Finds the initializers at the top level that use a function which reads their own property or one declared after it, so that it
-/// still is zero or null (rule 4.22.7). <see cref="FlowAnalysis"/> records what each piece of code uses while it follows
-/// it, so no code is walked again here.
+/// Finds the initializers at the top level that use a function which reads the property being initialized or a later one,
+/// which still is zero or null (rule 4.22.7). <see cref="FlowAnalysis"/> records what each piece of code uses while it
+/// follows it, so no code is walked again here.
 /// </summary>
 /// <remarks>
 /// A use counts for the member that it names, as that is declared: an override that may run instead is not followed, nor is an
@@ -50,8 +50,8 @@ internal sealed class EarlyReads
     }
 
     /// <summary>
-    /// Reports each use in an initializer of a function that reads its own or a later property, once for each such property. All of the
-    /// program has been recorded.
+    /// Reports each use in an initializer of a function that reads the property being initialized or a later one, once for
+    /// each such property. All of the program has been recorded.
     /// </summary>
     public void Report(DiagnosticBag diagnostics)
     {
