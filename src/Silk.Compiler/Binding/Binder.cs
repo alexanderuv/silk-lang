@@ -1277,8 +1277,7 @@ internal sealed partial class Binder
     }
 
     private static bool IsEquality(BinaryOperatorKind kind)
-        => kind is BinaryOperatorKind.Equals or BinaryOperatorKind.NotEquals
-            or BinaryOperatorKind.ReferenceEquals or BinaryOperatorKind.ReferenceNotEquals;
+        => kind is BinaryOperatorKind.Equals or BinaryOperatorKind.NotEquals || OperatorTable.IsReferenceEquality(kind);
 
     /// <summary>
     /// Reports why the compiler does not know how to compare values of two types that

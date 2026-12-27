@@ -273,6 +273,7 @@ public sealed class CompilationTests
             Long?, Int !=!
             Long?, Int? =!!=!
             Bool? =!!=!
+            Bool?, true !=!
             Char? =!!=!
             Double? =!!=!!
             String? =!!=!

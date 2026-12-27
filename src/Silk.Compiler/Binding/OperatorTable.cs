@@ -85,8 +85,9 @@ internal static class OperatorTable
             return IsReferenceEquality(kind) && !HasReferenceEquality(type) ? default : new(ApplyNullable(left, valueOperator: null, right), null);
         }
 
-        var (binary, whyNoCommonType) = ApplyBinary(syntax, kind, WithoutNull(left), WithoutNull(right));
-        binary ??= ApplyEquality(syntax, kind, WithoutNull(left), WithoutNull(right), core);
+        var (leftValue, rightValue) = (WithoutNull(left), WithoutNull(right));
+        var (binary, whyNoCommonType) = ApplyBinary(syntax, kind, leftValue, rightValue);
+        binary ??= ApplyEquality(syntax, kind, leftValue, rightValue, core);
         if (binary is null || left.Type is not NullableTypeSymbol && right.Type is not NullableTypeSymbol)
             return new(binary, whyNoCommonType);
 
@@ -116,7 +117,7 @@ internal static class OperatorTable
     /// Gets <paramref name="operand"/> with its type without the <c>?</c>, to find out what applies to the values of that type.
     /// </summary>
     public static BoundExpression WithoutNull(BoundExpression operand)
-        => operand is { Type: NullableTypeSymbol { UnderlyingType: var underlying }, Syntax: { } syntax } ? new BoundCastExpression(syntax, operand, underlying) : operand;
+        => operand.Type is NullableTypeSymbol { UnderlyingType: var underlying } ? new BoundCastExpression(operand.Syntax!, operand, underlying) : operand;
 
     /// <summary>
     /// Applies <c>==</c>, <c>!=</c>, <c>===</c> or <c>!==</c> to two bound operands whose types
@@ -164,7 +165,10 @@ internal static class OperatorTable
             isSame ? EqualInstruction : NotEqualInstruction), right);
     }
 
-    private static bool IsReferenceEquality(BinaryOperatorKind kind)
+    /// <summary>
+    /// Gets whether <paramref name="kind"/> is <c>===</c> or <c>!==</c>.
+    /// </summary>
+    public static bool IsReferenceEquality(BinaryOperatorKind kind)
         => kind is BinaryOperatorKind.ReferenceEquals or BinaryOperatorKind.ReferenceNotEquals;
 
     /// <summary>

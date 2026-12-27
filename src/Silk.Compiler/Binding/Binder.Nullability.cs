@@ -216,7 +216,7 @@ internal sealed partial class Binder
             return false;
         }
 
-        if (other is NullableTypeSymbol || kind is BinaryOperatorKind.ReferenceEquals or BinaryOperatorKind.ReferenceNotEquals && !OperatorTable.HasReferenceEquality(other))
+        if (other is NullableTypeSymbol || (OperatorTable.IsReferenceEquality(kind) && !OperatorTable.HasReferenceEquality(other)))
             return true;
 
         ReportUnsupported(operatorSpan, "Comparing 'null' with a value that is never null");
