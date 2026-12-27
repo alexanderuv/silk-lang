@@ -554,6 +554,7 @@ internal sealed partial class Binder
             _diagnostics.Report(
                 DiagnosticDescriptors.Binder.CannotOverride,
                 span,
+                NotesOnMemberLikeOfAny(method, inherited, span),
                 TypeSymbol.Any.Name,
                 method.Name,
                 FindReasonNotToOverride(inherited) ?? throw new UnreachableException($"A struct can override '{method.Name}'."));

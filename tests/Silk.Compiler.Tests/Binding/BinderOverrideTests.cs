@@ -485,6 +485,52 @@ public sealed class BinderOverrideTests
             """,
             error);
 
+    /// <summary>
+    /// A method like one of <c>Any</c> that nobody can override is meant for the interface that has one too, which only an explicit
+    /// implementation can be for (rule 4.10.6). The type has the name that it has in the program.
+    /// </summary>
+    [Theory]
+    [InlineData("import System.Collections", "class", "IEqualityComparer", "IEqualityComparer")]
+    [InlineData("import System.Collections", "struct", "IEqualityComparer", "IEqualityComparer")]
+    [InlineData("import System.Collections", "class", "Comparer", "IEqualityComparer")]
+    [InlineData("", "class", "System.Collections.IEqualityComparer", "System.Collections.IEqualityComparer")]
+    public void OverrideOfAMethodOfAny_ThatAnInterfaceHasToo_SaysHowToImplementThat(string import, string kind, string listed, string written)
+    {
+        AssertErrors(Program(""), $"SILK2196 4:15: Cannot override 'Any.Equals' because it is not virtual in .NET\n4:15: to implement 'IEqualityComparer.Equals', write 'override func {written}.Equals(...)'");
+        AssertNoDiagnostics(Program($"{written}."));
+
+        string Program(string qualifier) => $$"""
+            {{import}}
+            interface Comparer : System.Collections.IEqualityComparer { }
+            {{kind}} C(let N: Int) : {{listed}} {
+            override func {{qualifier}}Equals(a: Any?, b: Any?): Bool = true
+            override func GetHashCode(a: Any): Int = 1 }
+            func Main() { }
+            """;
+    }
+
+    /// <summary>
+    /// Nothing is suggested that would be another error: the interface has an explicit implementation, or the type does not list it.
+    /// </summary>
+    [Fact]
+    public void OverrideOfAMethodOfAny_ThatIsNotMeantForAnInterface_HasNoNote()
+        => AssertErrors(
+            """
+            import System.Collections
+            open class B : IEqualityComparer {
+            override func IEqualityComparer.Equals(a: Any?, b: Any?): Bool = true
+            override func Equals(a: Any?, b: Any?): Bool = true
+            override func GetHashCode(a: Any): Int = 1 }
+            open class D : IEqualityComparer {
+            override func IEqualityComparer.Equals(a: Any?, b: Any?): Bool = true
+            override func GetHashCode(a: Any): Int = 1 }
+            class E : D() {
+            override func Equals(a: Any?, b: Any?): Bool = true }
+            func Main() { }
+            """,
+            "SILK2196 4:15: Cannot override 'Any.Equals' because it is not virtual in .NET",
+            "SILK2196 10:15: Cannot override 'Any.Equals' because it is not virtual in .NET");
+
     [Theory]
     [InlineData("override func Equals(a: Any, b: Any): Bool = true", "SILK2196 2:15: Cannot override 'Any.Equals' because it is not virtual in .NET")]
     [InlineData("override func GetType(): Int = 1", "SILK2196 2:15: Cannot override 'Any.GetType' because it is not virtual in .NET")]

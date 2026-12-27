@@ -347,7 +347,7 @@ internal sealed partial class Binder
             }
 
             // Whether the arguments fit is another question.
-            NoteUnusedTest(count, receiver, value => CanUseMemberOfCopy(callee, value, (callee, UseKind.Call), context));
+            NoteUnusedTest(count, receiver, value => CanUseMemberOfCopy(callee, value, (callee, UseKind.Call), context, syntax.Arguments));
         }
 
         return call;
@@ -361,7 +361,7 @@ internal sealed partial class Binder
     private void CheckCanCall(CallExpression syntax, MemberAccessExpression callee, BoundExpression present, HiddenMeaning? hidden, BindingContext context)
     {
         var count = _diagnostics.Count;
-        if (CanUseMember(callee, present, (callee, UseKind.Call), isCopy: false, context) || _diagnostics.HasErrorsAfter(count))
+        if (CanUseMember(callee, present, (callee, UseKind.Call), isCopy: false, context, arguments: syntax.Arguments) || _diagnostics.HasErrorsAfter(count))
             return;
 
         // Without a method to choose, the arguments are bound only if the call may mean one that is not known.
