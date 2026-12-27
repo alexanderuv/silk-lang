@@ -57,4 +57,7 @@ internal enum ValueKind
 
     /// <summary>An element of an array.</summary>
     Element,
+
+    /// <summary>A safe call of its owner, a member that is never null itself.</summary>
+    Nullable,
 }

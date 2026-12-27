@@ -24,7 +24,7 @@ internal sealed partial class Binder
     // The names of the parts of these values, so that an assignment to any other name is known to change none of them.
     private readonly HashSet<string> _namesOfChangeable = [];
 
-    // What is stored in the local for the subject of each 'when'.
+    // What is stored in the local for the subject of each 'when', and in that for the receiver of each safe call that was looked at.
     private readonly Dictionary<VariableSymbol, BoundExpression> _subjects = [];
 
     // The changes of variables and members in the outermost loop that needed them last.
@@ -56,8 +56,8 @@ internal sealed partial class Binder
     /// <summary>
     /// Finds the value that <paramref name="read"/> reads, and why smart casts do not apply to it, or
     /// <see langword="null"/> if they do. The reason is that of the first part from the left that prevents it, and that of a
-    /// <c>self</c> that is not written comes last. There is no value if a message cannot say why, or if two reads
-    /// that are written alike may be of different things.
+    /// <c>self</c> that is not written comes last. A safe call is never smart-cast, whatever its parts are (rule 7.12.1). There
+    /// is no value if a message cannot say why, or if two reads that are written alike may be of different things.
     /// </summary>
     private (ChangeableValue Value, string? Reason)? FindChangeableValue(BoundExpression read, BindingContext context)
     {
@@ -65,6 +65,8 @@ internal sealed partial class Binder
             return known;
 
         var found = FindChangeableValueCore(read, context);
+        if (found is var (called, _) && read.Syntax is { } syntax && PartsOfSafeCall(syntax) is not null)
+            found = (called, "it is a safe call");
         _changeableValues.Add(read, found);
         if (found is var (value, _))
             _namesOfChangeable.UnionWith(value.Names);
@@ -77,9 +79,15 @@ internal sealed partial class Binder
         {
             case BoundCastExpression { Kind: CastKind.Known, Operand: var operand }:
                 return FindChangeableValue(operand, context);
+            case BoundSafeCallExpression { Receiver: var receiver, Present: var present, Access: var access }:
+                _subjects[present] = WithoutAssertion(receiver);
+                return NullableOf(access);
+            case BoundConversionExpression when FindConvertedAccess(read) is { } access:
+                return NullableOf(access);
+            case BoundVariableExpression { Variable: var variable } when _subjects.TryGetValue(variable, out var subject):
+                return FindChangeableValue(subject, context);
             case BoundVariableExpression { Variable: { IsCopyOfNullable: false } variable }:
-                return _subjects.TryGetValue(variable, out var subject) ? FindChangeableValue(subject, context)
-                    : (new(variable), variable.IsMutable ? $"'{variable.Name}' is declared with 'var'" : null);
+                return (new(variable), variable.IsMutable ? $"'{variable.Name}' is declared with 'var'" : null);
             case BoundParameterExpression { Parameter: var parameter }:
                 return (new(parameter), null);
             case BoundSelfExpression self:
@@ -102,13 +110,23 @@ internal sealed partial class Binder
                 return null;
         }
 
+        // What has a member is not null, so it is the same value after a safe call as after any other.
+        (ChangeableValue Value, string? Reason)? FindOwner(BoundExpression owner)
+            => FindChangeableValue(WithoutAssertion(owner), context) is not var (value, reason) ? null
+                : (value.Meaning is ValueKind.Nullable ? value.Owner! : value, reason);
+
+        // A member that is never null itself is another value than the safe call of it.
+        (ChangeableValue, string?)? NullableOf(BoundExpression access)
+            => FindChangeableValue(access, context) is not var (value, reason) ? null
+                : (WithoutSmartCast(access).Type is NullableTypeSymbol ? value : new(ValueKind.Nullable, value), reason);
+
         (ChangeableValue, string?)? MemberOf(BoundExpression? owner, ValueSymbol member, string? reason, bool isKnown = false)
         {
             if (reason is null && !isKnown)
                 return null;
             if (owner is null)
                 return (new(member), reason);
-            if (FindChangeableValue(WithoutAssertion(owner), context) is not var (value, ofOwner))
+            if (FindOwner(owner) is not var (value, ofOwner))
                 return null;
 
             var isWritten = WithoutSmartCast(owner) is not BoundSelfExpression { Syntax: not (SelfExpression or SuperExpression) };
@@ -127,7 +145,7 @@ internal sealed partial class Binder
 
             if (owner is null)
                 return (new(member, Owner: null, list), reason);
-            if (FindChangeableValue(WithoutAssertion(owner), context) is not var (called, ofOwner))
+            if (FindOwner(owner) is not var (called, ofOwner))
                 return null;
 
             // What a method of 'self' returns is no part of it that stays the same.
