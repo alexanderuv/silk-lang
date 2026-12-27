@@ -100,7 +100,7 @@ func `func`() { }
 
 The text between the backticks follows the rules for identifiers and keywords: spaces, punctuation and a leading digit are errors, and so is leaving it empty. The closing backtick must be on the same line. An escaped name never acts as a keyword, and `` `count` `` and `count` are the same name.
 
-In a string, `$name` takes neither backticks nor a hard keyword, so an escaped keyword needs [braces](#string-interpolation): ``"${`class`}"``.
+In a string, `$name` takes neither backticks nor a hard keyword other than `self`, so an escaped keyword needs [braces](#string-interpolation): ``"${`class`}"``.
 
 A member name after `.` or `?.` on the same line needs no backticks, because only a name can appear there ([rule 5.5.8](05-expressions.md#member-access-precedence-16)):
 
@@ -286,7 +286,7 @@ stringLiteral = '"' { stringCharacter | escapeSequence | interpolation } '"' ;
 stringCharacter = (* any character except ", \ and a line break *) ;
 ```
 
-A `$` followed by a name or `{` begins an [interpolation](#string-interpolation); any other `$` is an ordinary character. Write a literal `$` before one as `\$`.
+A `$` followed by a name, `self` or `{` begins an [interpolation](#string-interpolation); any other `$` is an ordinary character. Write a literal `$` before one as `\$`.
 
 A regular string stays on one line: no line break may appear in it, not even inside an interpolation `${ … }`, including in a comment there. The only exception is a raw string nested in an interpolation, which may span lines as raw strings do. A string still open at the end of its line is reported unterminated and ends there, along with any interpolation or comment still open in it. When strings nested in one another end at the same place this way, only the innermost is reported. Use a raw string for text, or an interpolated expression, that spans lines.
 
@@ -323,7 +323,7 @@ let json = """
 """.TrimIndent()
 ```
 
-Raw strings process no escape sequences: a backslash is an ordinary character. They support string templates like regular strings do. A `$` that is not followed by a name or `{` is literal; to write a literal `$` before one, interpolate it as a string: `${"$"}`.
+Raw strings process no escape sequences: a backslash is an ordinary character. They support string templates like regular strings do. A `$` that is not followed by a name, `self` or `{` is literal; to write a literal `$` before one, interpolate it as a string: `${"$"}`.
 
 ```silk
 let name = "Silk"
@@ -336,7 +336,7 @@ let name = "Silk"
 String templates embed expressions within strings:
 
 ```ebnf
-interpolation = "$" nameText (* that is not a hard keyword *) | "$" "{" expression "}" ;
+interpolation = "$" nameText (* that is not a hard keyword *) | "$" "self" | "$" "{" expression "}" ;
 ```
 
 **Examples:**
@@ -345,13 +345,14 @@ let name = "World"
 "Hello, $name!"              // Simple variable
 "Sum: ${1 + 2}"              // Expression
 "Length: ${name.Length}"     // Member access
+"Object: $self"              // The same as ${self}
 "Escaped: \$notVariable"     // Literal $
 "Nested: ${"inner $name"}"   // Templates can nest
 "Escaped name: ${`class`}"   // $class and $`class` are plain text
 ```
 
 **Rules:**
-1. `$name` inserts the value of the name, which has no backticks and is not a hard keyword
+1. `$name` inserts the value of the name, which has no backticks and is not a hard keyword. `$self` inserts the object, as `${self}` does
 2. `${expression}` evaluates the expression and inserts its string representation
 3. `\$` produces a literal dollar sign
 

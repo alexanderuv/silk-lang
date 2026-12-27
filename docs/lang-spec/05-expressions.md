@@ -55,7 +55,7 @@ let name = "Alice"
 "Length: ${name.Length}"     // Expression interpolation
 ```
 
-> **Rule 5.3:** `$identifier` evaluates the identifier and converts to string.
+> **Rule 5.3:** `$identifier` evaluates the identifier and converts to string. `$self` means `${self}`, as `$this` does in Kotlin, and is an error where there is no `self`. A `$` before any other hard keyword is text, as in `"$class"`. What follows the name is text too: `"$self.Name"` inserts the object and then `.Name`.
 
 > **Rule 5.4:** `${expression}` evaluates the expression and converts to string.
 

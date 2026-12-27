@@ -1038,10 +1038,13 @@ unicodeEscape
 
 interpolation
     = "$" nameText                         (* that is not a hard keyword *)
+    | "$" "self"                           (* the same as "${self}" *)
     | "$" "{" expression "}"
     ;
-(* "$" takes no backticks, so an escaped identifier needs the braces. "$" before a
-   hard keyword is an ordinary character: "$class" is that text. *)
+(* "$" takes no backticks, so an escaped identifier needs the braces. "$" before any
+   other hard keyword is an ordinary character: "$class" is that text. The name or
+   "self" ends at the first character that cannot be part of a name: "$selfish" inserts
+   the variable selfish, and "$self.Name" inserts self before the text ".Name". *)
 
 letter
     = "a"..."z" | "A"..."Z" | unicodeLetter

@@ -72,9 +72,10 @@ public sealed class LexerEscapedIdentifierTests
     }
 
     [Theory]
-    [InlineData("\"$class $self\"", "$class $self")]
-    [InlineData("\"\"\"$class $self\"\"\"", "$class $self")]
-    public void DollarBeforeAHardKeyword_IsText(string text, string content)
+    [InlineData("\"$class $null $super\"", "$class $null $super")]
+    [InlineData("\"\"\"$class $null $super\"\"\"", "$class $null $super")]
+    [InlineData("\"\\$self\"", "$self")]
+    public void DollarBeforeAHardKeywordOrAfterABackslash_IsText(string text, string content)
     {
         var (tokens, diagnostics) = Tokenize(text);
 
@@ -87,7 +88,11 @@ public sealed class LexerEscapedIdentifierTests
     [InlineData("\"$it\"", "it")]
     [InlineData("\"$classes\"", "classes")]
     [InlineData("\"\"\"$class $it\"\"\"", "it")]
-    public void DollarBeforeAnyOtherName_IsAnInterpolation(string text, string name)
+    [InlineData("\"$selfish\"", "selfish")]
+    [InlineData("\"$self\"", "self")]
+    [InlineData("\"\"\"$self\"\"\"", "self")]
+    [InlineData("\"\"\"\\$self\"\"\"", "self")]
+    public void DollarBeforeAnyOtherNameOrSelf_IsAnInterpolation(string text, string name)
     {
         var (tokens, diagnostics) = Tokenize(text);
 
