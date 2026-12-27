@@ -282,7 +282,13 @@ internal sealed partial class Binder
     /// </summary>
     private static TypeSymbol ArgumentType(FunctionSymbol function, ParameterSymbol parameter)
         => function.Intrinsic == Intrinsic.Print ? new NullableTypeSymbol(parameter.Type)
-            : function is MetadataFunction && parameter.Type is ArrayTypeSymbol array ? array.ForArgument : parameter.Type;
+            : function is not MetadataFunction ? parameter.Type
+            : parameter.Type switch
+            {
+                ArrayTypeSymbol array => array.ForArgument,
+                NullableTypeSymbol { UnderlyingType: ArrayTypeSymbol array } => new NullableTypeSymbol(array.ForArgument),
+                var type => type,
+            };
 
     /// <summary>
     /// Gets how each argument is used: converted to the type of the parameter of
@@ -299,7 +305,7 @@ internal sealed partial class Binder
 
         ExpressionUse UseFor(ParameterSymbol parameter) => function.Intrinsic == Intrinsic.Print
             ? ExpressionUse.Printed
-            : ExpressionUse.Expecting(ArgumentType(function, parameter)) with { IsForDotNet = function is MetadataFunction };
+            : ExpressionUse.Expecting(ArgumentType(function, parameter)) with { IsForUnannotated = parameter.Nullability == ValueNullability.Unannotated };
     }
 
     /// <summary>
@@ -449,11 +455,12 @@ internal sealed partial class Binder
         int? FindNullForAnother(FunctionSymbol? chosen, Fit applicable)
         {
             var level = fittingByLevel.FindIndex(fits => fits.Exists(fit => fit.Function == applicable.Function));
-            foreach (var other in fittingByLevel.Take(level + 1).SelectMany(static fits => fits).Where(fit => fit.Function != chosen && fit.Function is MetadataFunction))
+            foreach (var other in fittingByLevel.Take(level + 1).SelectMany(static fits => fits).Where(fit => fit.Function != chosen))
             {
                 var refused = indices.Where(argument => !Accepts(other, argument)).ToList();
                 if (refused.Count > 0
                     && refused.TrueForAll(argument => FitsByMarker(other, argument)
+                        && other.ParameterFor(argument).Nullability == ValueNullability.Unannotated
                         && boundArguments[argument].Type.DotNetType is { IsValueType: false }
                         && MayTakeAsNullable(other.ParameterTypeFor(argument), boundArguments[argument].Type)))
                 {
@@ -529,11 +536,11 @@ internal sealed partial class Binder
                 fitting, boundArguments, Accepts, i => hasNoTypeOfItsOwn(i) && !EndsInImplicitMember(arguments[i].Expression)),
                 NullForAnother: FindNullWithoutType());
 
-        // Gets the first argument that a .NET method would only take if its parameter took null, where some argument is a
-        // conditional or '??' without a type of its own, which would be reported although the method takes it.
+        // Gets the first argument that a .NET method would only take if its parameter, which has no annotations, took null, where
+        // some argument is a conditional or '??' without a type of its own, which would be reported although the method takes it.
         int? FindNullWithoutType()
         {
-            foreach (var fit in fitting.Where(static fit => fit.Function is MetadataFunction))
+            foreach (var fit in fitting)
             {
                 var refused = indices.Where(argument => !Accepts(fit, argument)).ToList();
                 if (refused.Count > 0 && indices.Any(hasNoTypeOfItsOwn) && refused.TrueForAll(argument => WouldFitWithNull(fit, argument)))
@@ -547,6 +554,7 @@ internal sealed partial class Binder
         {
             var type = fit.ParameterTypeFor(argument);
             return FitsByMarker(fit, argument)
+                && fit.ParameterFor(argument).Nullability == ValueNullability.Unannotated
                 && (hasNoTypeOfItsOwn(argument)
                     ? !type.IsValueType && argumentConvertsTo(argument, MadeNullable(type))
                     : MayTakeAsNullable(type, boundArguments[argument].Type));
@@ -896,14 +904,13 @@ internal sealed partial class Binder
         var better = false;
         for (var i = 0; i < arguments.Count; i++)
         {
-            var type = hasNoTypeOfItsOwn(i) ? null : WithoutNullability(arguments[i].Type);
+            var type = hasNoTypeOfItsOwn(i) ? null : WithoutElementNullability(arguments[i].Type);
 
             // An erroneous argument fits all parameters alike.
             if (type == TypeSymbol.Error)
                 continue;
 
-            var (firstType, secondType) = (WithoutNullability(first.ParameterTypeFor(i)), WithoutNullability(second.ParameterTypeFor(i)));
-            (firstType, secondType) = (WithNull(first, firstType, secondType), WithNull(second, secondType, firstType));
+            var (firstType, secondType) = (TypeToCompare(first, i, type), TypeToCompare(second, i, type));
             if (FitsBetter(type, secondType, firstType))
                 return false;
 
@@ -913,14 +920,26 @@ internal sealed partial class Binder
         return better;
 
         // What .NET says about the elements of an array does not choose the overload (rule 10.1.4).
-        static TypeSymbol WithoutNullability(TypeSymbol type) => type is ArrayTypeSymbol array ? array.WithoutNullability : type;
+        static TypeSymbol WithoutElementNullability(TypeSymbol type) => type switch
+        {
+            ArrayTypeSymbol array => array.WithoutNullability,
+            NullableTypeSymbol { UnderlyingType: ArrayTypeSymbol array } => new NullableTypeSymbol(array.WithoutNullability),
+            _ => type,
+        };
 
-        // A reference type of .NET does not say yet whether it takes null, which makes no difference to C# here: 'int?' is
-        // more specific than 'object' and 'object?' (rule 4.17.2).
-        TypeSymbol WithNull(Fit fit, TypeSymbol type, TypeSymbol other)
-            => type is { IsValueType: false } and not NullableTypeSymbol && other is NullableTypeSymbol { IsValueType: true } && (IsOfDotNet(fit.Function) || InterfaceMethodsFor(fit.Function, candidates).Exists(IsOfDotNet))
-                ? new NullableTypeSymbol(type)
-                : type;
+        // Neither does what it says about a reference type, as in C#: each takes null here, and matches its type exactly with
+        // or without '?', so that 'int?' is more specific than 'object' (rule 4.17.2).
+        TypeSymbol TypeToCompare(Fit fit, int argument, TypeSymbol? argumentType)
+        {
+            var type = WithoutElementNullability(fit.ParameterTypeFor(argument));
+            if (type.NonNullable is not { HasValue: true, IsValueType: false } withoutNull
+                || !IsOfDotNet(fit.Function) && !InterfaceMethodsFor(fit.Function, candidates).Exists(IsOfDotNet))
+            {
+                return type;
+            }
+
+            return argumentType?.NonNullable == withoutNull ? argumentType : new NullableTypeSymbol(withoutNull);
+        }
 
         // An override has the parameter types of what it overrides, and so have the declarations that several interfaces have.
         static bool IsOfDotNet(FunctionSymbol function)
@@ -1193,10 +1212,9 @@ internal sealed partial class Binder
     /// </param>
     /// <param name="Defaults"><inheritdoc cref="Fit" path="/param[@name='Defaults']"/></param>
     /// <param name="NullForAnother">
-    /// The index of an argument <c>null</c>, or of a nullable reference type, that another .NET method may take too, or
-    /// <see langword="null"/> if there is none. Where no overload accepts the arguments, it is one that a .NET method would
-    /// take if its parameter took null. What the annotations of .NET say about null is not read yet, so the call may
-    /// mean that method.
+    /// The index of an argument <c>null</c>, or of a nullable reference type, that another .NET method may take too because
+    /// its parameter has no annotations, or <see langword="null"/> if there is none. The call may mean that method. Where no
+    /// overload accepts the arguments, it is one that such a method would take if its parameter took null.
     /// </param>
     private readonly record struct OverloadResolution(
         FunctionSymbol? Function,

@@ -22,8 +22,8 @@ internal sealed class ParameterSymbol(
     public TypeSymbol Type { get; } = type;
 
     /// <summary>
-    /// Gets what a .NET method says about null for this parameter, which its <see cref="Type"/> does not show yet. For a
-    /// <c>ref</c> or <c>out</c> one, that is whether the variable may be null after a call.
+    /// Gets what a .NET method says about null for this parameter. One that says nothing has a platform type (rule 7.16), of
+    /// which <see cref="Type"/> is the type without <c>!</c>.
     /// </summary>
     public ValueNullability Nullability { get; init; }
 

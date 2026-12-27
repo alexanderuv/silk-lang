@@ -933,15 +933,7 @@ internal static class DiagnosticDescriptors
             messageFormat: "Parameter '{0}' of '{1}' needs a variable of type '{2}', not '{3}'",
             severity: DiagnosticSeverity.Error);
 
-        /// <summary>
-        /// A variable passed to a .NET method that says it may store null in it (rule 10.1.3).
-        /// Arguments: the variable, the parameter and the function.
-        /// </summary>
-        public static readonly DiagnosticDescriptor VariableMayBecomeNull = new(
-            id: "SILK2095",
-            title: "Unsupported null in a variable",
-            messageFormat: "'{0}' may become null because of parameter '{1}' of '{2}', and nullable values are not yet supported by the compiler",
-            severity: DiagnosticSeverity.Error);
+        // SILK2095 is retired and must not be reused.
 
         /// <summary>
         /// Type arguments after the name of a value. Arguments: the name, and what kind of value it

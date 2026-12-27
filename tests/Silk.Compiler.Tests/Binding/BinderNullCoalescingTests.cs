@@ -129,6 +129,14 @@ public sealed class BinderNullCoalescingTests
     [InlineData("Console.WriteLine(c ? n ?? 0 : \"a\")")]
     [InlineData("\"a\".IndexOf(c ? n : \"a\")", "SILK2034 9:15: The branches of '? :' have incompatible types 'Int?' and 'String'")]
     [InlineData("let a: String = Console.ReadLine() ?? \"a\"")]
+    [InlineData("Console.WriteLine(s ?? s)")]
+    [InlineData("String.IsNullOrEmpty(s ?? s)")]
+    // Any? takes each of the branches, which have no type in common.
+    [InlineData("Console.WriteLine(c ? n : \"a\")")]
+    [InlineData("Console.WriteLine(n ?? (c ? null : \"a\"))")]
+    [InlineData("Console.WriteLine(\"{0} {1}\", 1, c ? n : \"a\")")]
+    [InlineData("Console.WriteLine(\"{0} {1}\", n ?? \"a\", s)")]
+    [InlineData("String.Concat(s, c ? n : \"a\")")]
     public void OperandsForDotNet_AreCheckedByWhatTheParameterTakes(string statement, params string[] errors) => AssertErrorsIn(statement, errors);
 
     /// <summary>
@@ -170,15 +178,6 @@ public sealed class BinderNullCoalescingTests
     [InlineData("let x = 5 as Int?? 0", "'??' on a value whose type is not nullable", 17)]
     [InlineData("let x: Int = (c ? 1 : 2) ?? 3", "'??' on a value whose type is not nullable", 26)]
     [InlineData("let x = (n ?? 1) ?? 2", "'??' on a value whose type is not nullable", 18)]
-    [InlineData("Console.WriteLine(s ?? s)", "Giving a .NET member a value that may be null", 19)]
-    [InlineData("String.IsNullOrEmpty(s ?? s)", "Giving a .NET member a value that may be null", 27)]
-    // Any would take each of the branches, which have no type in common.
-    [InlineData("Console.WriteLine(c ? n : \"a\")", "Giving a .NET member a value that may be null", 19)]
-    [InlineData("Console.WriteLine(n ?? (c ? null : \"a\"))", "Giving a .NET member a value that may be null", 19)]
-    [InlineData("Console.WriteLine(\"{0} {1}\", 1, c ? n : \"a\")", "Giving a .NET member a value that may be null", 33)]
-    [InlineData("Console.WriteLine(\"{0} {1}\", n ?? \"a\", s)", "Giving a .NET member a value that may be null", 40)]
-    [InlineData("String.Concat(s, c ? n : \"a\")", "Giving a .NET member a value that may be null", 15)]
-    [InlineData("\"a\".Contains(s ?? (c ? \"b\" : null))", "Giving a .NET member a value that may be null", 14)]
     public void LaterPartOfNullSafety_IsNotYetSupported(string statement, string what, int column)
         => AssertErrorsIn(statement, $"SILK2015 {Line}:{column}: {what} is not yet supported by the compiler");
 }

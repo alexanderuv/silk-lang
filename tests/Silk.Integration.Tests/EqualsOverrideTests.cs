@@ -220,12 +220,15 @@ public sealed class EqualsOverrideTests
         }
         """, "false true false false false\n");
 
-    [Theory]
-    [InlineData("Coin(1).Equals(null)", 20)]
-    [InlineData("let coin: Coin? = Coin(1); Coin(1).Equals(coin)", 47)]
-    [InlineData("let text: String? = \"a\"; \"a\".Equals(text)", 41)]
-    public void NullForAnotherEquals_IsNotYetSupported(string statement, int column) => AssertDiagnostics(
-        WithLibrary,
-        $"func Main() {{\n    {statement}\n}}",
-        $"SILK2015 2:{column}: Giving a .NET member a value that may be null is not yet supported by the compiler");
+    /// <summary>
+    /// <c>IEquatable&lt;T&gt;.Equals</c> of a .NET class takes null, too.
+    /// </summary>
+    [Fact]
+    public Task Equals_OfItsOwnType_TakesNull() => AssertRunsAsync("""
+        func Main() {
+            let coin: Coin? = Coin(1)
+            let text: String? = "a"
+            Print("${Coin(1).Equals(null)} ${Coin(1).Equals(coin)} ${"a".Equals(text)} ${"a".Equals(null)}")
+        }
+        """, "Equals(Coin)\nEquals(Coin)\nfalse true true false\n", WithLibrary);
 }

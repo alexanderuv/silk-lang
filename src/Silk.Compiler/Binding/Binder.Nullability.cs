@@ -156,7 +156,7 @@ internal sealed partial class Binder
 
     /// <summary>
     /// Reports <paramref name="value"/> as not yet supported if it may be null and something of type
-    /// <paramref name="target"/> that .NET declares may take it: what the .NET annotations say about null is not read yet.
+    /// <paramref name="target"/> that a .NET member without annotations declares may take it: there are no platform types yet.
     /// </summary>
     private bool ReportNullForDotNet(BoundExpression value, TypeSymbol target)
     {
@@ -168,11 +168,12 @@ internal sealed partial class Binder
     }
 
     /// <summary>
-    /// Does the same for the first of <paramref name="arguments"/> that a .NET method among <paramref name="candidates"/> may take.
+    /// Does the same for the first of <paramref name="arguments"/> that a parameter without annotations of one of
+    /// <paramref name="candidates"/> may take.
     /// </summary>
     private bool ReportNullForDotNet(List<BoundExpression> arguments, Candidates candidates)
     {
-        var parameters = candidates.Levels.SelectMany(static level => level).OfType<MetadataFunction>().SelectMany(static function => function.Parameters);
+        var parameters = candidates.Levels.SelectMany(static level => level).SelectMany(static function => function.Parameters).Where(static parameter => parameter.Nullability == ValueNullability.Unannotated);
         if (arguments.Find(argument => parameters.Any(parameter => MayTakeAsNullable(parameter.Type, argument.Type))) is not { } value)
             return false;
 
@@ -298,12 +299,12 @@ internal sealed partial class Binder
     /// Finds the method that <see cref="CheckMethodsLikeDefaults"/> reports for <paramref name="type"/>, and the interface
     /// method whose body it would replace.
     /// </summary>
-    private (FunctionSymbol Method, MethodSymbol Default)? FindMethodLikeDefault(DeclaredTypeSymbol type)
+    private (FunctionSymbol Method, FunctionSymbol Default)? FindMethodLikeDefault(DeclaredTypeSymbol type)
     {
         var implemented = type.Methods.Concat(type.ExplicitMethods).SelectMany(static method => method.Implemented).ToHashSet();
-        foreach (var body in type.ReimplementedInterfaces.OfType<InterfaceSymbol>().SelectMany(static declaring => declaring.Methods))
+        foreach (var body in type.ReimplementedInterfaces.SelectMany(MethodsIn))
         {
-            if (body.IsAbstract || implemented.Contains(body))
+            if (body.IsAbstract && !(body is MetadataMethod && FindSettlingInterface(type, body) is not null) || implemented.Contains(body))
                 continue;
 
             // The closest one counts, and an override of nothing has been reported.
@@ -312,10 +313,22 @@ internal sealed partial class Binder
                 .FirstOrDefault(method => method is { IsVirtual: true, Visibility: Visibility.Public }
                     && HaveSameDotNetParameters(method, body, (type as ClassSymbol)?.DotNetBaseClass)
                     && !(IsTypeKnown(method) && IsTypeKnown(body) && TypeOf(method).DotNetType != TypeOf(body).DotNetType));
-            if (closest is not null && !HaveSameParameters(closest, body, (type as ClassSymbol)?.DotNetBaseClass))
+
+            // One that takes null can run for a .NET method that says that it does not, or says nothing.
+            if (closest is not null
+                && (body is MetadataMethod ? closest is not MetadataMethod && TakesMoreNulls(body, closest) : !HaveSameParameters(closest, body, (type as ClassSymbol)?.DotNetBaseClass)))
+            {
                 return (closest, body);
+            }
         }
 
         return null;
+
+        static IEnumerable<FunctionSymbol> MethodsIn(NamedTypeSymbol type) => type switch
+        {
+            InterfaceSymbol declared => declared.Methods,
+            MetadataTypeSymbol dotNet => dotNet.Methods.Where(static method => method is { IsStatic: false, Obstacle: null }),
+            _ => [],
+        };
     }
 }

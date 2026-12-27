@@ -84,11 +84,11 @@ public sealed class BinderSuperTests
     [Theory]
     [InlineData("class C : Nope() { func F() { super.F(); super<Nope>.F(); super.X += 1; super<Int>.F() } }", "SILK2014 1:11: The type 'Nope' could not be found")]
     [InlineData(
-        "class C : B(), System.Collections.IComparer { func F() { super.F(); super.X = 1; super.G(1); super<System.Collections.IComparer>.F() } }; open class B { func G() { } }",
-        "SILK2226 1:16: 'C' cannot implement 'IComparer.Compare' because its signature has a nullable type, which is not yet supported")]
+        "class C : B(), System.ComponentModel.INotifyPropertyChanged { func F() { super.F(); super.X = 1; super.G(1); super<System.ComponentModel.INotifyPropertyChanged>.F() } }; open class B { func G() { } }",
+        "SILK2226 1:16: 'C' cannot implement 'INotifyPropertyChanged.PropertyChanged' because Silk cannot declare events yet")]
     [InlineData(
-        "struct S : System.Collections.IComparer { func F() { super.F() } }",
-        "SILK2226 1:12: 'S' cannot implement 'IComparer.Compare' because its signature has a nullable type, which is not yet supported")]
+        "struct S : System.ComponentModel.INotifyPropertyChanged { func F() { super.F() } }",
+        "SILK2226 1:12: 'S' cannot implement 'INotifyPropertyChanged.PropertyChanged' because Silk cannot declare events yet")]
     [InlineData("struct S : Nope { func F() { super.F(); super<IDisposable>.F(); super.X += 1; super.ToString() } }", "SILK2014 1:12: The type 'Nope' could not be found")]
     [InlineData("interface I : Nope { func F() { super.F(); super<IDisposable>.F(); super.X += 1; super.ToString() } }", "SILK2014 1:15: The type 'Nope' could not be found")]
     public void MemberOfAnUnknownType_IsNotReportedAgain(string declaration, string error)
