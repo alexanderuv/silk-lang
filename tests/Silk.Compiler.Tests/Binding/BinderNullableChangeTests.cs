@@ -17,7 +17,7 @@ public sealed class BinderNullableChangeTests
         class W(var Pos: Counter?, let Set: Counter?, var Next: W?, var Total: Int?, var Text: String?, var Small: UInt8?, var N: Int) {
             var Closed: Counter? = null
                 private set
-            func Get(): Counter? = Pos; func Self(n: Int): W = self
+            var Vector: System.Numerics.Vector3? = null; func Get(): Counter? = Pos; func Self(n: Int): W = self
         }
         class Narrow(var A: Int8, var B: Int16, var C: UInt8, var D: UInt16, var E: Int, var F: UInt32, var G: Long, var H: Float, var I: Double)
         func I(): Int = 0
@@ -160,6 +160,29 @@ public sealed class BinderNullableChangeTests
     public void MissingMember_IsReportedAsMissing(string statement, int column, string member, string? value = null)
         => AssertErrorsIn(statement, $"SILK2065 {Line}:{column}: The type 'Counter' has no member named '{member}'"
             + (value is null ? "" : $"\n{Line}:1: use '!!' to get the value, as in '{value}!!'"));
+
+    /// <summary>
+    /// The note about a <c>let</c> copy is given only where the copy could be used so. A struct in a nullable value further right cannot
+    /// be changed there either, whether <c>!!</c> is written or not, and nothing in parentheses can be passed with <c>&amp;</c>.
+    /// </summary>
+    [Theory]
+    [InlineData("w.Next.Pos.Count = 3", false)]
+    [InlineData("w.Next.Pos!!.Count = 3", false)]
+    [InlineData("w.Next.Pos.Up()", false)]
+    [InlineData("w.Next.Vector[0] = 1.0f", false)]
+    [InlineData("Single.TryParse(\"1\", &w.Next.Vector.X)", false)]
+    [InlineData("w.Next.Pos.Show()", true)]
+    [InlineData("w.Next.Pos!!.Show()", true)]
+    [InlineData("w.Next.Next.N = 3", true)]
+    public void MemberOfATestedValue_IsNotedIfACopyHelps(string use, bool isNoted)
+    {
+        string[] notes = isNoted ? [$"{Line}:4: 'w.Next' is not smart-cast because 'Next' is declared with 'var'; copy it into a 'let' local and check the copy"] : [];
+        Assert.Equal([notes], NotesIn($"if w.Next != null {{ {use} }}"));
+    }
+
+    [Fact]
+    public void FieldInParentheses_IsNoVariableOfACopy()
+        => Assert.Equal([[]], NotesIn("if w.Vector != null { Single.TryParse(\"1\", &(w.Vector.X)) }"));
 
     /// <summary>
     /// Where only an expression can be written, there is no place for a copy.

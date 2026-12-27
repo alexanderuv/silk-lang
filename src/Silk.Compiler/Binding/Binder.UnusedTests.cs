@@ -526,15 +526,17 @@ internal sealed partial class Binder
 
     /// <summary>
     /// Gets whether <paramref name="syntax"/> would find its member in <paramref name="value"/>, as <see cref="CanUseMemberOfCopy"/> does
-    /// if that <paramref name="isCopy"/>. Otherwise a member on the way that may be null is used as if it were not, also without
-    /// an <c>!!</c>, and a call changes a struct only if all methods of the name do.
+    /// if that <paramref name="isCopy"/>. A member on the way that may be null is used as if it were not, also without an
+    /// <c>!!</c>. A call of a member that is no copy changes a struct only if all methods of the name do.
     /// </summary>
     private bool CanUseMember(
         MemberAccessExpression syntax, BoundExpression value, (Expression Syntax, UseKind Kind)? use, bool isCopy, BindingContext context)
     {
         // An assignment to an element changes a struct too.
         var assignedElement = use is { Kind: not UseKind.Call, Syntax: var assigned } ? WithoutParentheses(assigned) as IndexExpression : null;
-        var target = assignedElement is null ? use?.Syntax : ValueBefore(assignedElement.Target);
+        var target = assignedElement is not null ? ValueBefore(assignedElement.Target)
+            : use is var (written, _) ? WithoutParentheses(written)
+            : null;
         Stack<MemberAccessExpression> members = [];
         for (var part = target; part is MemberAccessExpression member && part != syntax; part = ValueBefore(member.Target))
             members.Push(member);
@@ -586,7 +588,8 @@ internal sealed partial class Binder
 
         return value.Type != TypeSymbol.Error;
 
+        // Whether a copy itself may be null is what a test of it says.
         BoundExpression PresentIn(BoundExpression part, Expression written)
-            => part.Type is NullableTypeSymbol && (!isCopy || WithoutParentheses(written) is UnaryExpression { Kind: UnaryOperatorKind.NotNull }) ? PresentOf(part, written) : part;
+            => part.Type is NullableTypeSymbol && !(isCopy && written == syntax.Target) ? PresentOf(part, written) : part;
     }
 }
