@@ -684,15 +684,15 @@ internal sealed partial class Binder
         bool comparesUnderlyingTypes = false)
     {
         // The candidates no other is more specific than. Only one of these can be the one the call refers to.
-        var closest = applicable.FindAll(fit => !applicable.Exists(other => IsCloser(other, fit)));
+        var unbeaten = applicable.FindAll(fit => !applicable.Exists(other => IsCloser(other, fit)));
 
         // The candidates the call is ambiguous between, unless there is only one. Between unrelated types, one can be more specific
         // than a second and that than a third, but not the first than the third, or even the third than the first.
-        var best = closest switch
+        var best = unbeaten switch
         {
             [] => WithoutLeastSpecific(applicable),
             [var only] => applicable.FindAll(fit => !IsCloser(only, fit)),
-            _ => closest,
+            _ => unbeaten,
         };
 
         if (best.Count == 1)
@@ -704,11 +704,11 @@ internal sealed partial class Binder
             return new(null, [.. best.Select(static fit => fit.Function)], FollowsFromErrors: true);
 
         // On a tie, the candidates that fill no parameter from a default win.
-        if (closest.Exists(static fit => !fit.FillsFromADefault))
+        if (unbeaten.Exists(static fit => !fit.FillsFromADefault))
             best = best.FindAll(static fit => !fit.FillsFromADefault);
 
         // Of those left, one that takes a value wins over one that takes a reference to a variable (rule 10.4.2).
-        best = best.FindAll(fit => !best.Exists(other => closest.Contains(other) && TakesMoreByValue(other, fit, boundArguments.Count)));
+        best = best.FindAll(fit => !best.Exists(other => unbeaten.Contains(other) && TakesMoreByValue(other, fit, boundArguments.Count)));
 
         if (best.Count == 1)
             return OverloadResolution.Of(best[0]);

@@ -488,7 +488,7 @@ public sealed class BinderOverloadTests
     /// second and that than the third, but the first is not more specific than the third.
     /// </summary>
     [Fact]
-    public void Call_WhoseClosestOverloadIsNotMoreSpecificThanEveryOther_IsAmbiguousBetweenThese()
+    public void Call_WhoseOnlyUnbeatenOverloadDoesNotBeatEveryOther_IsAmbiguousBetweenThese()
         => AssertErrors(
             $$"""
             func F(x: Animal, y: BigPet) { }
@@ -519,24 +519,23 @@ public sealed class BinderOverloadTests
                 + "2:6: Candidate: F(x: BigPet, y: Pet, z: Named, n: Int)\n3:6: Candidate: F(x: Pet, y: Named, z: BigPet, n: Int)");
 
     /// <summary>
-    /// Defaults decide between the first overload, which no other is more specific than, and the third. They never choose the
-    /// third, because the second is more specific than it.
+    /// The only overload that none is more specific than is <c>F(Animal, BigPet)</c>, which ties with <c>F(Pet, Named)</c>. Defaults
+    /// can choose the first of these. They never choose the second, because <c>F(BigPet, Pet)</c> is more specific than it.
     /// </summary>
     [Theory]
-    [InlineData("F(x: Animal, y: BigPet)", "F(x: BigPet, y: Pet)", "F(x: Pet, y: Named, z: Int = 0)", null)]
-    [InlineData("F(x: Animal, y: BigPet)", "F(x: BigPet, y: Pet, z: Int = 0)", "F(x: Pet, y: Named, z: Int = 0)", null)]
-    [InlineData("F(x: Animal, y: BigPet, z: Int = 0)", "F(x: BigPet, y: Pet)", "F(x: Pet, y: Named)", "13")]
-    [InlineData("F(x: Animal, y: BigPet, z: Int = 0)", "F(x: BigPet, y: Pet, z: Int = 0)", "F(x: Pet, y: Named)", "13")]
-    [InlineData("F(x: Animal, y: BigPet)", "F(x: Pet, y: Named)", "F(x: BigPet, y: Pet, z: Int = 0)", "12")]
-    [InlineData("F(x: Pet, y: Named)", "F(x: Animal, y: BigPet)", "F(x: Animal, y: Pet, z: Int = 0)", "12")]
-    public void Call_WithoutAClosestOverload_IsDecidedByDefaultsOnlyForOneThatNoneIsMoreSpecificThan(string first, string second, string third, string? tied)
+    [InlineData("F(x: Animal, y: BigPet); F(x: BigPet, y: Pet); F(x: Pet, y: Named, z: Int = 0)", null)]
+    [InlineData("F(x: Animal, y: BigPet); F(x: BigPet, y: Pet, z: Int = 0); F(x: Pet, y: Named, z: Int = 0)", null)]
+    [InlineData("F(x: Animal, y: BigPet, z: Int = 0); F(x: BigPet, y: Pet); F(x: Pet, y: Named)", "13")]
+    [InlineData("F(x: Animal, y: BigPet, z: Int = 0); F(x: BigPet, y: Pet, z: Int = 0); F(x: Pet, y: Named)", "13")]
+    [InlineData("F(x: Animal, y: BigPet); F(x: Pet, y: Named); F(x: BigPet, y: Pet, z: Int = 0)", "12")]
+    // The last one is out because it fills a default.
+    [InlineData("F(x: Animal, y: BigPet); F(x: BigPet, y: Pet); F(x: Pet, y: Named); F(x: Pet, y: Named, z: Int = 0)", "13")]
+    public void Call_WithoutAClosestOverload_IsDecidedByDefaultsOnlyForAnUnbeatenOne(string overloads, string? tied)
     {
-        string[] overloads = [first, second, third];
+        var functions = overloads.Split("; ");
         var program = $$"""
-            func {{first}}: Int = 1
-            func {{second}}: String = "2"
-            func {{third}}: String = "3"
             func Main() { let n: Int = F(Puppy(), Puppy()) }
+            {{string.Join('\n', functions.Select(static (function, i) => $"func {function}: {(i == 0 ? "Int = 1" : "String = \"\"")}"))}}
             {{Pets}}
             """;
 
@@ -545,7 +544,10 @@ public sealed class BinderOverloadTests
         else
         {
             AssertErrors(program, string.Join('\n',
-                ["SILK2056 4:28: The call to 'F' is ambiguous between 2 overloads", .. tied.Select(number => $"{number}:6: Candidate: {overloads[number - '1'].Replace(" = 0", "", StringComparison.Ordinal)}")]));
+            [
+                "SILK2056 1:28: The call to 'F' is ambiguous between 2 overloads",
+                .. tied.Select(digit => digit - '0').Select(number => $"{number + 1}:6: Candidate: {functions[number - 1].Replace(" = 0", "", StringComparison.Ordinal)}"),
+            ]));
         }
     }
 

@@ -270,7 +270,7 @@ public sealed class OverloadTests
         """;
 
     [Fact]
-    public void CallWithoutAnOverloadMoreSpecificThanEveryOther_IsReported() => AssertDiagnostics(
+    public void CallWithoutAClosestOverload_IsReported() => AssertDiagnostics(
         $$"""
         {{WithoutAClosest}}
             func Fill(p: Puppy): String = Put(p, p)
@@ -294,7 +294,7 @@ public sealed class OverloadTests
     /// specific than the third only because <c>Dog?</c> is closer than <c>Animal</c> (rule 4.17.2).
     /// </summary>
     [Fact]
-    public Task CallWithAnOverloadMoreSpecificThanEveryOther_Runs() => AssertRunsAsync($$"""
+    public Task CallWithAClosestOverload_Runs() => AssertRunsAsync($$"""
         {{WithoutAClosest}}
         }
         func Main() {
