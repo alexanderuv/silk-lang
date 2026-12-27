@@ -5,7 +5,7 @@ using Silk.Compiler.Syntax.Nodes.Expressions;
 namespace Silk.Compiler.Binding;
 
 /// <summary>
-/// A value whose type may not be settled yet. A conditional's branches are bound before
+/// A value whose type may not be settled yet. The branches of a conditional, or operands of a <c>??</c>, are bound before
 /// the type they unify to is known, so the integer literals they end in stay flexible
 /// until unification, or the expected type, settles that type (rule 5.9.2). Settling
 /// builds the bound expression once, with each literal bound as the settled type; a
@@ -25,7 +25,7 @@ internal abstract class FlexibleValue
 }
 
 /// <summary>
-/// A value whose type is settled: any bound expression but a conditional or block
+/// A value whose type is settled: any bound expression but a conditional, <c>??</c> or block
 /// whose branches are still flexible.
 /// </summary>
 internal sealed class SettledValue(BoundExpression expression) : FlexibleValue
@@ -138,6 +138,45 @@ internal sealed class FlexibleWhen(
 
     /// <inheritdoc/>
     public override TypeSymbol Type { get; } = type;
+}
+
+/// <summary>
+/// A <c>??</c>. Its <see cref="Type"/> is the unification of its operands, the left one without its <c>?</c> (rule 7.6).
+/// </summary>
+internal sealed class FlexibleCoalesce(BinaryExpression syntax, PresentValue left, FlexibleValue right, TypeSymbol type) : FlexibleValue
+{
+    /// <inheritdoc/>
+    public override BinaryExpression Syntax { get; } = syntax;
+
+    /// <summary>
+    /// Gets the left operand, as the value that it is when it is not null.
+    /// </summary>
+    public PresentValue Left { get; } = left;
+
+    /// <summary>
+    /// Gets the right operand.
+    /// </summary>
+    public FlexibleValue Right { get; } = right;
+
+    /// <inheritdoc/>
+    public override TypeSymbol Type { get; } = type;
+}
+
+/// <summary>
+/// The value of <see cref="Nullable"/>, the left operand of a <c>??</c>, where it is known not to be null.
+/// </summary>
+internal sealed class PresentValue(FlexibleValue nullable) : FlexibleValue
+{
+    /// <summary>
+    /// Gets the operand, which may be null.
+    /// </summary>
+    public FlexibleValue Nullable { get; } = nullable;
+
+    /// <inheritdoc/>
+    public override SyntaxNode Syntax => Nullable.Syntax;
+
+    /// <inheritdoc/>
+    public override TypeSymbol Type => Nullable.Type.NonNullable;
 }
 
 /// <summary>

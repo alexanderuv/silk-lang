@@ -201,6 +201,7 @@ internal sealed partial class Binder
             && !HasImplicitMember(type, member, isCalled: settled.Expression.Syntax is CallExpression, scope),
         FlexibleBlock block => block.Value is { } blockValue && LacksImplicitMember(blockValue, type, scope),
         FlexibleIf { Else: null } => false,
+        PresentValue present => LacksImplicitMember(present.Nullable, type, scope),
         _ => Branches(value).Any(branch => LacksImplicitMember(branch, type, scope)),
     };
 }

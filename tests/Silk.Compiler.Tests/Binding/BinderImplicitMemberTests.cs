@@ -218,10 +218,10 @@ public sealed class BinderImplicitMemberTests
     }
 
     [Theory]
-    [InlineData("let x: DayOfWeek = d ?? .Monday", "SILK2020 8:22: Operator '??' cannot be applied to operands of type 'DayOfWeek' and 'DayOfWeek'")]
-    [InlineData("One(d ?? .Monday, 1)", "SILK2020 8:7: Operator '??' cannot be applied to operands of type 'DayOfWeek' and 'DayOfWeek'")]
-    [InlineData("Two(d ?? .Monday)", "SILK2020 8:7: Operator '??' cannot be applied to operands of type 'DayOfWeek' and 'DayOfWeek'")]
-    [InlineData("Print(d == (d ?? .Monday))", "SILK2020 8:15: Operator '??' cannot be applied to operands of type 'DayOfWeek' and 'DayOfWeek'")]
+    [InlineData("let x: DayOfWeek = d ?? .Monday", "SILK2015 8:22: '??' on a value whose type is not nullable is not yet supported by the compiler")]
+    [InlineData("One(d ?? .Monday, 1)", "SILK2015 8:7: '??' on a value whose type is not nullable is not yet supported by the compiler")]
+    [InlineData("Two(d ?? .Monday)", "SILK2015 8:7: '??' on a value whose type is not nullable is not yet supported by the compiler")]
+    [InlineData("Print(d == (d ?? .Monday))", "SILK2015 8:15: '??' on a value whose type is not nullable is not yet supported by the compiler")]
     [InlineData("missing = .Foo(gone)", "SILK2001 8:1: The name 'missing' does not exist in the current context", "SILK2001 8:16: The name 'gone' does not exist in the current context")]
     [InlineData("missing = .Monday", "SILK2001 8:1: The name 'missing' does not exist in the current context")]
     [InlineData("let x: Missing = .Monday", "SILK2014 8:8: The type 'Missing' could not be found")]

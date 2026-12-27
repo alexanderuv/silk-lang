@@ -112,6 +112,9 @@ internal abstract class BoundTreeVisitor<TResult>
     /// <summary>Visits a safe call.</summary>
     protected internal abstract TResult VisitSafeCallExpression(BoundSafeCallExpression node);
 
+    /// <summary>Visits a <c>??</c>.</summary>
+    protected internal abstract TResult VisitNullCoalescingExpression(BoundNullCoalescingExpression node);
+
     /// <summary>Visits an <c>if</c>.</summary>
     protected internal abstract TResult VisitIfExpression(BoundIfExpression node);
 
