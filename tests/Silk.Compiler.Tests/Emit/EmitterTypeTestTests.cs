@@ -65,4 +65,42 @@ public sealed class EmitterTypeTestTests
         Assert.Equal(["ldarg.0", "ret"], Body("func F(a: Int): Int = a as Int"));
         Assert.Equal(["ldarg.0", "box Int32", "ret"], Body("func F(a: Int): Any = a as Any"));
     }
+
+    [Fact]
+    public void TestForANullableType_TestsForNullFirst()
+        => Assert.Equal(
+            ["ldarg.0", "stloc.0", "ldloc.0", "brfalse label", "ldloc.0", "isinst Dog", "ldnull", "cgt.un", "br label", "ldc.i4.1", "ret"],
+            Body("func F(a: Any?): Bool = a is Dog?"));
+
+    /// <summary><c>castclass</c> and <c>unbox.any</c> of a <c>System.Nullable</c> let null through.</summary>
+    [Fact]
+    public void CastToANullableType_LetsNullThrough()
+    {
+        Assert.Equal(["ldarg.0", "castclass Dog", "ret"], Body("func F(a: Any?): Dog? = a as Dog?"));
+        Assert.Equal(["ldarg.0", "ret"], Body("func F(a: Animal?): Any? = a as Any?"));
+        Assert.Equal(["ldarg.0", "unbox.any TypeSpecification", "ret"], Body("func F(a: Any?): Double? = a as Double?"));
+        Assert.Equal(
+            ["ldarg.0", "dup", "isinst Int32", "brtrue label", "castclass Int32", "unbox.any TypeSpecification", "ret"],
+            Body("func F(a: Any?): Int? = a as Int?"));
+    }
+
+    [Fact]
+    public void SafeCast_IsIsinst()
+    {
+        Assert.Equal(["ldarg.0", "isinst Dog", "ret"], Body("func F(a: Animal?): Dog? = a as? Dog"));
+        Assert.Equal(["ldarg.0", "ret"], Body("func F(a: Animal): Any? = a as? Any"));
+        Assert.Equal(["ldarg.0", "isinst Int32", "unbox.any TypeSpecification", "ret"], Body("func F(a: Any?): Int? = a as? Int"));
+        Assert.Equal(["ldarg.0", "ret"], Body("func F(a: Int?): Int? = a as? Int"));
+    }
+
+    /// <summary>The value is cast first and then checked, so null throws whatever the type is.</summary>
+    [Fact]
+    public void CastOfAValueThatMayBeNull_ChecksIt()
+    {
+        string[] fail = ["ldstr \"A value expected to be non-null was null.\"", "newobj NullReferenceException::.ctor", "throw"];
+        Assert.Equal(["ldarg.0", "castclass Dog", "dup", "brtrue label", "pop", .. fail, "ret"], Body("func F(a: Any?): Dog = a as Dog"));
+        Assert.Equal(
+            ["ldarg.0", "stloc.0", "ldloca.s 0", "call Nullable<Int32>::get_HasValue", "brtrue label", .. fail, "ldloca.s 0", "call Nullable<Int32>::GetValueOrDefault", "ret"],
+            Body("func F(a: Int?): Int = a as Int"));
+    }
 }

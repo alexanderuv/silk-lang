@@ -61,6 +61,12 @@ internal sealed class MetadataReferences(MetadataBuilder metadata, CoreTypes cor
     public CallTarget GetObjectGetType() => GetMethodReference(_core.Object.GetRequiredMethod("GetType", isStatic: false));
 
     /// <summary>
+    /// The constructor of <c>System.NullReferenceException</c> that takes a message.
+    /// </summary>
+    public CallTarget GetNullReferenceConstructor()
+        => GetMethodReference(_core.NullReferenceException.GetRequiredMethod(MetadataMethod.ConstructorName, isStatic: false, TypeSymbol.String));
+
+    /// <summary>
     /// <c>System.ValueType</c>, the base class of every struct.
     /// </summary>
     public TypeSymbol ValueType => _core.ValueType;

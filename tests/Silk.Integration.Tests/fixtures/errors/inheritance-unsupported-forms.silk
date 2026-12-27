@@ -17,7 +17,7 @@ func Main() {
     x as () -> Int
     x is System.Collections.Generic.List<Int>
     x as System.Collections.Generic.List<Int>
-    x !is Int?
+    x !is (() -> Int)?
     when x {
         is Int? -> Print("nullable")
         is System.Collections.Generic.List<Int> -> Print("generic")

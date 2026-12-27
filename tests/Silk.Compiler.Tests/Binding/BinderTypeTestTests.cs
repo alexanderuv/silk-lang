@@ -9,7 +9,8 @@ using static Silk.Compiler.Tests.Binding.BinderTestHelper;
 namespace Silk.Compiler.Tests.Binding;
 
 /// <summary>
-/// Type tests with <c>is</c> and <c>!is</c>, also in <c>when</c>, and casts with <c>as</c> (rules 3.15 to 3.15.3).
+/// Type tests with <c>is</c> and <c>!is</c>, also in <c>when</c>, and casts with <c>as</c> and <c>as?</c> (rules 3.15 to
+/// 3.15.3).
 /// </summary>
 public sealed class BinderTypeTestTests
 {
@@ -260,6 +261,8 @@ public sealed class BinderTypeTestTests
     [InlineData("x is Nothing", "3:6", "Nothing", "is")]
     [InlineData("x is System.Math", "3:6", "Math", "is")]
     [InlineData("when x { !is Unit -> 1 }", "3:14", "Unit", "!is")]
+    [InlineData("x as? Nothing", "3:7", "Nothing", "as?")]
+    [InlineData("x is System.Math?", "3:6", "Math", "is")]
     public void TypeWithoutValues_IsAnError(string test, string position, string type, string @operator)
         => Assert.Equal([$"Error SILK2278 {position}: '{type}' cannot follow '{@operator}' because it has no values to test for"], Diagnose(test));
 
@@ -288,6 +291,42 @@ public sealed class BinderTypeTestTests
     public void Cast_HasTheTypeAfterAs(string statement)
         => Assert.Empty(Diagnose(statement));
 
+    /// <summary>Only <c>as</c> with a type without <c>?</c> gives one (rules 3.15.1 and 7.10).</summary>
+    [Theory]
+    [InlineData("x as? Dog", "Dog?")]
+    [InlineData("x as? Dog?", "Dog?")]
+    [InlineData("x as Dog?", "Dog?")]
+    [InlineData("x as Int?", "Int?")]
+    [InlineData("5 as? Int", "Int?")]
+    [InlineData("5 as? Any", "Any?")]
+    [InlineData("dog as? Dog", "Dog?")]
+    [InlineData("null as Int?", "Int?")]
+    [InlineData("null as String?", "String?")]
+    [InlineData("(x as? Dog) as Dog", "Dog")]
+    [InlineData("(x as? Int) as Int", "Int")]
+    [InlineData("(x as? Int) as Any", "Any")]
+    [InlineData("(x as? Int) as Any?", "Any?")]
+    public void Cast_HasATypeThatSaysWhetherItMayBeNull(string cast, string type)
+        => Assert.Equal([$"Error SILK2009 3:{cast.Length + 25}: Cannot convert type '{type}' to 'Loud'"], Diagnose($"let a = {cast}; let b: Loud = a"));
+
+    /// <summary>An error about the result covers the whole cast.</summary>
+    [Fact]
+    public void CastOfNull_HasTheSyntaxOfTheCast()
+    {
+        const string Cast = "null as String?";
+        var (_, diagnostics, text) = Analyze(InF($"let a: String = {Cast}"));
+        Assert.Equal(Cast, text.Text.Substring(Assert.Single(diagnostics).Span.Start, Assert.Single(diagnostics).Span.Length));
+    }
+
+    /// <summary>Only <c>as T?</c> gives <c>null</c> a type (rule 5.5).</summary>
+    [Theory]
+    [InlineData("null as String", "Error SILK2353 3:1: 'null' cannot be converted to 'String'; only a nullable type can hold it")]
+    [InlineData("null as Int", "Error SILK2353 3:1: 'null' cannot be converted to 'Int'; only a nullable type can hold it")]
+    [InlineData("null as? String", "Error SILK2355 3:1: 'null' has no type here; use it where a nullable type is expected")]
+    [InlineData("null is String?", "Error SILK2355 3:1: 'null' has no type here; use it where a nullable type is expected")]
+    public void Null_HasNoTypeInATestOrAnotherCast(string expression, string expected)
+        => Assert.Equal([expected], Diagnose(expression));
+
     /// <summary>The value is of the type after <c>as</c>, and no literal that could adapt to another one.</summary>
     [Fact]
     public void CastOfALiteral_IsNoLiteral()
@@ -315,10 +354,18 @@ public sealed class BinderTypeTestTests
     [InlineData("x as Point.X", "3:12", "Point", "X")]
     // One overload is static, another is not.
     [InlineData("x as String.Equals", "3:13", "String", "Equals")]
+    [InlineData("x as Dog.Name?", "3:10", "Dog", "Name")]
     public void MemberAfterTheTypeOfACast_SuggestsParentheses(string cast, string position, string type, string member)
         => Assert.Equal(
             [$"Error SILK2279 {position}: '{type}' has no nested type '{member}'; use '(... as {type}).{member}' to read the member"],
             Diagnose(cast));
+
+    /// <summary>The result of <c>as?</c> may be null.</summary>
+    [Fact]
+    public void MemberAfterTheTypeOfASafeCast_SuggestsASafeCall()
+        => Assert.Equal(
+            ["Error SILK2279 3:11: 'Dog' has no nested type 'Name'; use '(... as? Dog)?.Name' to read the member"],
+            Diagnose("x as? Dog.Name"));
 
     /// <summary>The value may not be of the type, so the test for it comes first.</summary>
     [Theory]
@@ -384,9 +431,15 @@ public sealed class BinderTypeTestTests
     [InlineData("x as Nope", "Error SILK2014 3:6: The type 'Nope' could not be found")]
     [InlineData("nope is Dog", "Error SILK2001 3:1: The name 'nope' does not exist in the current context")]
     [InlineData("Main() is Dog", "Error SILK2016 3:1: An expression of type 'Unit' does not produce a value")]
-    [InlineData("x as? Dog", "Error SILK2005 3:1: An 'as?' cast is not yet supported by the compiler")]
-    [InlineData("x as Dog?", "Error SILK2015 3:6: A nullable type is not yet supported by the compiler")]
-    [InlineData("x is Dog?", "Error SILK2015 3:6: A nullable type is not yet supported by the compiler")]
+    [InlineData("x as? Nope", "Error SILK2014 3:7: The type 'Nope' could not be found")]
+    [InlineData("x is Nope?", "Error SILK2014 3:6: The type 'Nope' could not be found")]
+    [InlineData("nope as? Dog", "Error SILK2001 3:1: The name 'nope' does not exist in the current context")]
+    [InlineData("nope as Dog?", "Error SILK2001 3:1: The name 'nope' does not exist in the current context")]
+    [InlineData("Main() as? Dog", "Error SILK2016 3:1: An expression of type 'Unit' does not produce a value")]
+    [InlineData("x as Unit?", "Error SILK2356 3:6: 'Unit' cannot be made nullable")]
+    [InlineData("x as? (Nothing?)", "Error SILK2356 3:8: 'Nothing' cannot be made nullable")]
+    [InlineData("x is System.Collections.Generic.List<Int>?", "Error SILK2015 3:6: A generic type is not yet supported by the compiler")]
+    [InlineData("x as? ((Int) -> Int)?", "Error SILK2015 3:8: A function type is not yet supported by the compiler")]
     [InlineData("x is System.Collections.Generic.List<Int>", "Error SILK2015 3:6: A generic type is not yet supported by the compiler")]
     [InlineData("x is (Int) -> Int", "Error SILK2015 3:6: A function type is not yet supported by the compiler")]
     public void OtherErrorInATestOrCast_IsReportedOnce(string test, string expected)

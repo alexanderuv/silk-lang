@@ -4,7 +4,7 @@ open class Dog : Animal("dog") { func Bark() { } }
 class Cat : Animal("cat")
 struct Point(let X: Int) { }
 
-func Tests(x: Any, a: Animal, dog: Dog, cat: Cat, shape: Shape, point: Point) {
+func Tests(x: Any, a: Animal, dog: Dog, cat: Cat, shape: Shape, point: Point, n: Int?) {
     "a" is Int
     dog is Cat
     dog as Cat
@@ -22,9 +22,9 @@ func Tests(x: Any, a: Animal, dog: Dog, cat: Cat, shape: Shape, point: Point) {
     x as Nothing
     a as Dog.Name
     a as Dog.Bark()
-    x as? Int
-    x is Int?
-    x as Int?
+    5L as? Int
+    dog as? Cat
+    n is String?
     when a {
         is Dog -> 1
         is Dog -> 2

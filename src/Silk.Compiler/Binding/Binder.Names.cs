@@ -851,7 +851,7 @@ internal sealed partial class Binder
     /// <param name="names">The names, outermost first.</param>
     /// <param name="scope">The scope that the type is written in.</param>
     /// <param name="testOperator">
-    /// The <c>is</c>, <c>!is</c> or <c>as</c> before the type, after which a name may be meant as a member of the value, or
+    /// The <c>is</c>, <c>!is</c>, <c>as</c> or <c>as?</c> before the type, after which a name may be meant as a member of the value, or
     /// <see langword="null"/> if there is none.
     /// </param>
     /// <returns>The types, outermost first, or none after an error is reported, here or earlier.</returns>
@@ -904,14 +904,14 @@ internal sealed partial class Binder
             if (testOperator is not null && types is [.., var target] && !IsWithoutValues(target) && HasMemberOfObject(target, parts[next], scope))
             {
                 var type = string.Join('.', parts[..next]);
+                var (cast, access) = testOperator == "as?" ? ("as?", "?.") : ("as", ".");
                 _diagnostics.Report(
                     DiagnosticDescriptors.Binder.TestedTypeHasNoNestedType,
                     names[next].Span,
                     type,
                     parts[next],
-                    testOperator == "as" ? "" : $"test for '{type}' and ",
-                    TokenSpelling.InCode(type),
-                    TokenSpelling.InCode(parts[next]));
+                    testOperator is "as" or "as?" ? "" : $"test for '{type}' and ",
+                    $"(... {cast} {TokenSpelling.InCode(type)}){access}{TokenSpelling.InCode(parts[next])}");
                 return [];
             }
 

@@ -1891,13 +1891,13 @@ internal static class DiagnosticDescriptors
             severity: DiagnosticSeverity.Warning);
 
         /// <summary>
-        /// An <c>as</c> between two numeric types (rule 3.15). Arguments: the function that converts the number, the type
-        /// of the value and the type after <c>as</c>.
+        /// An <c>as</c> or <c>as?</c> between two numeric types (rule 3.15). Arguments: the operator, the function that converts
+        /// the number, the type of the value and the type after the operator, both without their <c>?</c>.
         /// </summary>
         public static readonly DiagnosticDescriptor CastBetweenNumbers = new(
             id: "SILK2277",
             title: "Cast between numeric types",
-            messageFormat: "'as' does not convert numbers; use '{0}()' to convert '{1}' to '{2}'",
+            messageFormat: "'{0}' does not convert numbers; use '{1}()' to convert '{2}' to '{3}'",
             severity: DiagnosticSeverity.Error);
 
         /// <summary>A type test or cast to a type without values (rule 3.15.2). Arguments: the type and the operator.</summary>
@@ -1910,12 +1910,12 @@ internal static class DiagnosticDescriptors
         /// <summary>
         /// The name of a member after the type of a test or cast, where only a nested type can be (rule 3.15.3). Arguments: the
         /// type, as the program qualifies it, the name, what to do before the cast, which is empty when there is one already,
-        /// and both names in code.
+        /// and the code that reads the member.
         /// </summary>
         public static readonly DiagnosticDescriptor TestedTypeHasNoNestedType = new(
             id: "SILK2279",
             title: "Member after the type of a test or cast",
-            messageFormat: "'{0}' has no nested type '{1}'; {2}use '(... as {3}).{4}' to read the member",
+            messageFormat: "'{0}' has no nested type '{1}'; {2}use '{3}' to read the member",
             severity: DiagnosticSeverity.Error);
 
         /// <summary>

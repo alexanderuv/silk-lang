@@ -10,7 +10,7 @@ using Silk.Compiler.Text;
 namespace Silk.Compiler.Binding;
 
 /// <summary>
-/// Type tests with <c>is</c> and <c>!is</c>, also in a <c>when</c>, and casts with <c>as</c> (section 3.7).
+/// Type tests with <c>is</c> and <c>!is</c>, also in a <c>when</c>, and casts with <c>as</c> and <c>as?</c> (section 3.7).
 /// </summary>
 internal sealed partial class Binder
 {
@@ -38,12 +38,20 @@ internal sealed partial class Binder
         var operatorSpan = TextSpan.FromBounds((bang ?? isKeyword).Span.Start, isKeyword.Span.End);
         var hasValue = CheckHasOwnType(value);
         var type = BindTestedType(typeSyntax, isNegated ? "!is" : "is", context.Scope);
-        if (!hasValue || value.Type == TypeSymbol.Error || type == TypeSymbol.Error || ReportNullableOperand(value, operatorSpan) || !CheckMayBe(value.Type, type, operatorSpan))
+        if (!hasValue || value.Type == TypeSymbol.Error || type == TypeSymbol.Error
+            || syntax is WhenCondition && ReportNullInWhen(value, type, typeSyntax, operatorSpan)
+            || !CheckMayBe(value.Type, type, operatorSpan))
+        {
             return new BoundErrorExpression(syntax);
+        }
+
+        // Null passes the test for a nullable type and no other one, so it decides that of a value that may be null.
+        var isAlwaysSame = _core.IsSubtype(value.Type.NonNullable, type.NonNullable)
+            && (type is NullableTypeSymbol || value.Type is not NullableTypeSymbol && !IsPlatformValue(value));
 
         if (!isNegated && coveredTypes?.Exists(covered => _core.IsSubtype(type, covered)) is true)
             _diagnostics.Report(DiagnosticDescriptors.Binder.DuplicateWhenValue, syntax.Span, $"is {type.Name}");
-        else if (_core.IsSubtype(value.Type, type) && !IsPlatformValue(value))
+        else if (isAlwaysSame)
             _diagnostics.Report(DiagnosticDescriptors.Binder.TypeTestAlwaysSame, operatorSpan, isNegated ? "false" : "true");
         if (!isNegated)
             coveredTypes?.Add(type);
@@ -55,37 +63,55 @@ internal sealed partial class Binder
     }
 
     /// <summary>
-    /// Binds <c>x as T</c>. An <c>as?</c> is not yet supported.
+    /// Binds <c>x as T</c>, or <c>x as? T</c>, whose type is <c>T?</c> (rule 7.10).
     /// </summary>
     private BoundExpression BindAsExpression(AsExpression syntax, BindingContext context)
     {
-        if (syntax.IsSafe)
-            return BindUnsupportedExpression(syntax);
-
+        var @operator = syntax.IsSafe ? "as?" : "as";
         var value = BindExpression(syntax.Expression, context);
-        var hasValue = CheckHasValue(value);
-        var type = BindTestedType(syntax.Type, "as", context.Scope);
+
+        // Only 'as T?' gives null a type (rule 5.5).
+        var hasValue = syntax.IsSafe ? CheckHasOwnType(value) : CheckHasValue(value);
+        var type = BindTestedType(syntax.Type, @operator, context.Scope);
         var operatorSpan = syntax.AsKeyword.Span;
         if (!hasValue || value.Type == TypeSymbol.Error || type == TypeSymbol.Error)
             return new BoundErrorExpression(syntax);
         if (value.Type == TypeSymbol.Null)
-            return BindNullConversion(value, type);
-        if (ReportNullableOperand(value, operatorSpan))
-            return new BoundErrorExpression(syntax);
-
-        if (value.Type.IsNumeric && type.IsNumeric && value.Type != type)
         {
-            _diagnostics.Report(DiagnosticDescriptors.Binder.CastBetweenNumbers, operatorSpan, NumericConversion.NameFor(type), value.Type.Name, type.Name);
+            // The block gives the result the syntax of the cast, for an error about it. One about the 'null' has been reported.
+            var @null = BindNullConversion(value, type);
+            return @null.Type == TypeSymbol.Error ? @null : new BoundBlockExpression(syntax, [], @null);
+        }
+
+        var (from, to) = (value.Type.NonNullable, type.NonNullable);
+        if (from.IsNumeric && to.IsNumeric && from != to)
+        {
+            var conversion = $"{(value.Type is NullableTypeSymbol ? "?." : "")}{NumericConversion.NameFor(to)}";
+            _diagnostics.Report(DiagnosticDescriptors.Binder.CastBetweenNumbers, operatorSpan, @operator, conversion, from.Name, to.Name);
             return new BoundErrorExpression(syntax);
         }
 
-        if (!CheckMayBe(value.Type, type, operatorSpan))
+        if (!CheckMayBe(from, to, operatorSpan))
             return new BoundErrorExpression(syntax);
 
-        if (!value.Type.IsValueType)
-            return new BoundCastExpression(syntax, value, type, isChecked: true);
+        if (syntax.IsSafe)
+            return Cast(syntax, value, MadeNullable(type), CastKind.Safe);
 
-        // A value cannot be null, and it has the type or converts to it by boxing.
+        // A cast to 'T?' lets null through, which then throws for 'T'.
+        return value.Type is NullableTypeSymbol && type is not NullableTypeSymbol
+            ? new BoundNotNullExpression(syntax, Cast(syntax, value, MadeNullable(type), CastKind.Checked))
+            : Cast(syntax, value, type, CastKind.Checked);
+    }
+
+    /// <summary>
+    /// Casts <paramref name="value"/>, which may be of <paramref name="type"/>, to it. If the value may be null, the type is nullable.
+    /// </summary>
+    private static BoundExpression Cast(AsExpression syntax, BoundExpression value, TypeSymbol type, CastKind kind)
+    {
+        if (!value.Type.IsValueType)
+            return new BoundCastExpression(syntax, value, type, kind);
+
+        // A value has the type, or converts to it by boxing or by becoming nullable, and so does one that may be null.
         if (value.Type != type)
             return new BoundConversionExpression(value, type, syntax);
 
@@ -94,15 +120,17 @@ internal sealed partial class Binder
     }
 
     /// <summary>
-    /// Reports that testing or casting <paramref name="value"/> at <paramref name="operatorSpan"/> is not yet supported if it
-    /// may be null.
+    /// Reports a condition of a <c>when</c> that tests a value that may be null, or tests for a nullable type, as not yet supported.
     /// </summary>
-    private bool ReportNullableOperand(BoundExpression value, TextSpan operatorSpan)
+    private bool ReportNullInWhen(BoundExpression subject, TypeSymbol type, TypeSyntax typeSyntax, TextSpan operatorSpan)
     {
-        if (value.Type is not NullableTypeSymbol)
+        if (type is NullableTypeSymbol)
+            ReportUnsupported(WithoutParentheses(typeSyntax).Span, "A nullable type");
+        else if (subject.Type is NullableTypeSymbol)
+            ReportUnsupported(operatorSpan, "A 'when' condition with a value that may be null");
+        else
             return false;
 
-        ReportUnsupported(operatorSpan, "A type test or cast of a value that may be null");
         return true;
     }
 
@@ -113,18 +141,18 @@ internal sealed partial class Binder
         => value.Type.IsValueType ? new BoundConversionExpression(value, TypeSymbol.Any) : value;
 
     /// <summary>
-    /// Binds the type after <paramref name="operator"/>, which is <c>is</c>, <c>!is</c> or <c>as</c>. It must be one that
-    /// has values (rule 3.15.2).
+    /// Binds the type after <paramref name="operator"/>, which is <c>is</c>, <c>!is</c>, <c>as</c> or <c>as?</c>. It must be
+    /// one that has values (rule 3.15.2).
     /// </summary>
-    private TypeSymbol BindTestedType(TypeSyntax syntax, string @operator, Scope scope)
+    /// <param name="syntax">The type.</param>
+    /// <param name="operator">The operator.</param>
+    /// <param name="scope">The scope that the type is written in.</param>
+    /// <param name="nullable">The <c>T?</c> whose <c>T</c> is <paramref name="syntax"/>, or <see langword="null"/>.</param>
+    private TypeSymbol BindTestedType(TypeSyntax syntax, string @operator, Scope scope, NullableTypeSyntax? nullable = null)
     {
         syntax = WithoutParentheses(syntax);
-        if (syntax is NullableTypeSyntax nullable)
-        {
-            if (BindElementType(nullable, scope) != TypeSymbol.Error)
-                ReportUnsupported(syntax.Span, "A nullable type");
-            return TypeSymbol.Error;
-        }
+        if (syntax is NullableTypeSyntax inner)
+            return MadeNullable(BindTestedType(inner.ElementType, @operator, scope, inner));
 
         if (NamesOf(syntax) is not { } names)
             return BindType(syntax, scope);
@@ -132,7 +160,11 @@ internal sealed partial class Binder
         var types = FindNamedTypes(syntax, names, scope, @operator);
         if (types is [.., var type] && IsWithoutValues(type))
         {
-            _diagnostics.Report(DiagnosticDescriptors.Binder.TestedTypeHasNoValues, syntax.Span, type.Name, @operator);
+            // 'Unit' and 'Nothing' cannot be nullable anywhere (rule 3.7.1).
+            if (nullable is not null && (type.Type == TypeSymbol.Unit || type.Type == TypeSymbol.Nothing))
+                _diagnostics.Report(DiagnosticDescriptors.Binder.TypeCannotBeNullable, nullable.Span, type.Type.Name);
+            else
+                _diagnostics.Report(DiagnosticDescriptors.Binder.TestedTypeHasNoValues, syntax.Span, type.Name, @operator);
             return TypeSymbol.Error;
         }
 
@@ -146,12 +178,13 @@ internal sealed partial class Binder
         => type.Type == TypeSymbol.Unit || type.Type == TypeSymbol.Nothing || type.Definition is { Kind: MetadataTypeKind.StaticClass };
 
     /// <summary>
-    /// Checks that a value of type <paramref name="from"/> can be one of <paramref name="to"/>, or reports at
-    /// <paramref name="operatorSpan"/> that it never is, or that this depends on a type that is not referenced
+    /// Checks that a value of type <paramref name="from"/> can be one of <paramref name="to"/>, both without their <c>?</c>,
+    /// or reports at <paramref name="operatorSpan"/> that it never is, or that this depends on a type that is not referenced
     /// (rule 3.15.2).
     /// </summary>
     private bool CheckMayBe(TypeSymbol from, TypeSymbol to, TextSpan operatorSpan)
     {
+        (from, to) = (from.NonNullable, to.NonNullable);
         if (OperatorTable.CanBeOneObject(from, to, _core))
             return true;
 

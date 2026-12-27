@@ -106,6 +106,9 @@ internal abstract class BoundTreeVisitor<TResult>
     /// <summary>Visits a cast of an object, checked or to a type it is known to have.</summary>
     protected internal abstract TResult VisitCastExpression(BoundCastExpression node);
 
+    /// <summary>Visits a <c>!!</c>.</summary>
+    protected internal abstract TResult VisitNotNullExpression(BoundNotNullExpression node);
+
     /// <summary>Visits the choice of another string than null, which the lowerer makes.</summary>
     protected internal abstract TResult VisitCoalesceExpression(BoundCoalesceExpression node);
 

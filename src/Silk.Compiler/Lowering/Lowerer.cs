@@ -30,8 +30,10 @@ namespace Silk.Compiler.Lowering;
 /// <item>a call that changes a struct read from a property, because the method is <c>mutating</c>
 /// or takes a field of it by reference, into one that uses a copy, which is then stored back;</item>
 /// <item>an argument of an <c>in</c> parameter that has no address to pass into a local;</item>
+/// <item>a test for a nullable type into one for null and one for the type without the <c>?</c>;</item>
 /// <item>a conversion to a nullable value type that also converts the value into one of the value alone, which null skips;</item>
 /// <item>a safe call, and <c>??</c>, into a test of its receiver or left operand, stored in a local, for null;</item>
+/// <item>the operand of <c>!!</c> of a nullable value type, unless it is a local or parameter, into a local;</item>
 /// <item><c>==</c> with a nullable value type or with <c>null</c> into tests for null and a comparison of the values;</item>
 /// <item>the end of each function body into an explicit <c>return</c>, or, for a
 /// function that returns a value, an unreachable end.</item>
@@ -482,6 +484,24 @@ internal sealed class Lowerer : BoundTreeRewriter
     }
 
     /// <summary>
+    /// Lowers <c>x is T?</c> to <c>{ let v = x; v !is Any || v is T }</c>, because null is a value of that type (rule 3.15.1).
+    /// </summary>
+    protected internal override BoundNode VisitTypeTestExpression(BoundTypeTestExpression node)
+    {
+        if (node.TestedType is not NullableTypeSymbol { UnderlyingType: var underlying })
+            return base.VisitTypeTestExpression(node);
+
+        var syntax = node.Syntax;
+        var variable = new VariableSymbol("<value>", node.Operand.Type);
+        return new BoundBlockExpression(
+            syntax,
+            [new BoundVariableDeclaration(syntax, variable, RewriteExpression(node.Operand))],
+            Binary(syntax, BinaryOperatorKind.Or, Not(syntax, IsNotNull(syntax, Read())), new BoundTypeTestExpression(syntax, Read(), underlying)));
+
+        BoundVariableExpression Read() => new(syntax, variable);
+    }
+
+    /// <summary>
     /// Lowers <c>a?.b</c> to <c>a</c> tested for null, with <c>b</c> or null as its value, if it has one (see <see cref="IfPresent"/>).
     /// </summary>
     protected internal override BoundNode VisitSafeCallExpression(BoundSafeCallExpression node)
@@ -505,6 +525,23 @@ internal sealed class Lowerer : BoundTreeRewriter
     /// </summary>
     protected internal override BoundNode VisitNullCoalescingExpression(BoundNullCoalescingExpression node)
         => IfPresent(node.Syntax, RewriteExpression(node.Left), node.Present, RewriteExpression(node.Value), RewriteExpression(node.Right));
+
+    /// <summary>
+    /// Stores the operand of <c>a!!</c> in a local if it is of a nullable value type, whose address is needed, and is not in a
+    /// variable that only this code uses: <c>{ let value = a; value!! }</c>.
+    /// </summary>
+    protected internal override BoundNode VisitNotNullExpression(BoundNotNullExpression node)
+    {
+        var check = (BoundNotNullExpression)base.VisitNotNullExpression(node);
+        if (!check.Operand.Type.IsValueType || check.Operand is BoundVariableExpression or BoundParameterExpression)
+            return check;
+
+        var value = new VariableSymbol("<value>", check.Operand.Type);
+        return new BoundBlockExpression(
+            node.Syntax,
+            [new BoundVariableDeclaration(node.Syntax, value, check.Operand)],
+            new BoundNotNullExpression(node.Syntax, new BoundVariableExpression(node.Syntax, value)));
+    }
 
     /// <summary>
     /// Makes a choice by whether <paramref name="receiver"/>, which is evaluated once, is null. Of a reference type, it is

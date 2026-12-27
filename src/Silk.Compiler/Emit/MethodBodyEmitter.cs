@@ -619,18 +619,27 @@ internal sealed partial class MethodBodyEmitter : LoweredTreeVisitor
             return;
         }
 
+        var type = node.Type.NonNullable;
         Visit(node.Operand);
         if (node.NeedsTypeTest)
-            EmitTypeCheck(node.Type);
-        else if (node is { IsChecked: true, Type.IsValueType: false })
+            EmitTypeCheck(type);
+        else if (node is { Kind: CastKind.Checked, Type: { IsValueType: false } and not NullableTypeSymbol })
             EmitNullCheck();
 
         // Every object is an 'Any'.
-        if (node.Type == TypeSymbol.Any)
+        if (type == TypeSymbol.Any)
             return;
 
-        // 'unbox.any' throws NullReferenceException for null itself.
-        _il.OpCode(node.Type.IsValueType ? ILOpCode.Unbox_any : ILOpCode.Castclass);
+        if (node.Kind == CastKind.Safe)
+        {
+            _il.OpCode(ILOpCode.Isinst);
+            _il.Token(_context.References.GetType(type));
+            if (!type.IsValueType)
+                return;
+        }
+
+        // 'unbox.any' throws NullReferenceException for null itself, and makes it the null of a nullable type.
+        _il.OpCode(type.IsValueType ? ILOpCode.Unbox_any : ILOpCode.Castclass);
         _il.Token(_context.References.GetType(node.Type));
     }
 
@@ -660,6 +669,40 @@ internal sealed partial class MethodBodyEmitter : LoweredTreeVisitor
         _il.OpCode(ILOpCode.Dup);
         _il.CallVirtual(_context.References.GetObjectGetType());
         _il.OpCode(ILOpCode.Pop);
+    }
+
+    /// <summary>
+    /// Emits a value that throws for null. That of a nullable value type is read from its address, without the getter of
+    /// its <c>Value</c>, which throws another exception.
+    /// </summary>
+    protected internal override void VisitNotNullExpression(BoundNotNullExpression node)
+    {
+        var present = _il.DefineLabel();
+        if (node.Operand.Type is NullableTypeSymbol { IsValueType: true } nullable)
+        {
+            EmitAddress(node.Operand);
+            _il.Call(_context.References.GetNullableHasValue(nullable));
+            _il.Branch(ILOpCode.Brtrue, present);
+            EmitThrowForNull();
+            _il.MarkLabel(present);
+            EmitAddress(node.Operand);
+            _il.Call(_context.References.GetNullableValue(nullable));
+            return;
+        }
+
+        Visit(node.Operand);
+        _il.OpCode(ILOpCode.Dup);
+        _il.Branch(ILOpCode.Brtrue, present);
+        _il.OpCode(ILOpCode.Pop);
+        EmitThrowForNull();
+        _il.MarkLabel(present);
+
+        void EmitThrowForNull()
+        {
+            _il.LoadString(_context.Metadata.GetOrAddUserString(BoundNotNullExpression.Message));
+            _il.NewObject(_context.References.GetNullReferenceConstructor());
+            _il.OpCode(ILOpCode.Throw);
+        }
     }
 
     /// <inheritdoc/>
