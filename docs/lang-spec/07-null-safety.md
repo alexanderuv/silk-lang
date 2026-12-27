@@ -306,7 +306,7 @@ person?.Apply {
 
 C# records in metadata which references may be null, and Silk reads that: see [10.6](10-interoperability.md#106-nullability-interop). Code compiled without nullable reference types has no such annotations, so its `string` says nothing about null.
 
-> **Rule 7.16:** A .NET value whose type has no nullability annotation may be null. A C# `string` without annotations is a `String?` as a return value, property, field, parameter and variable passed by reference, and a `string[]` is an `Array<String?>?`. The value of a constant says whether it is null, so a `const string` with a text is a `String`. There is no other kind of type for such values: every rule for `T?` applies, and a type inferred from one is `T?`.
+> **Rule 7.16:** A value of a .NET reference type without a nullability annotation may be null. A C# `string` without annotations is a `String?` as a return value, property, field, parameter and variable passed by reference. The same goes for the types inside a type: a `string[]` is an `Array<String?>?`, and a `List<string>` a `List<String?>?`. The value of a constant says whether it is null, so a `const string` with a text is a `String`. There is no other kind of type for such values: every rule for `T?` applies, and a type inferred from one is `T?`.
 
 ```silk
 // C# without annotations: static string Find(string key)
@@ -315,7 +315,7 @@ let title = Legacy.Find("title")        // String?
 Legacy.Find(null)                       // OK: the parameter is a String?
 ```
 
-An error about such a value names the .NET member that says nothing about null, because the C# declaration shows no `?`.
+The C# declaration shows no `?`, so an error that such a value may be null also names the .NET member that says nothing about it. It does so for a value that comes straight from the member, or from a `let` without a written type that holds it.
 
 Kotlin instead takes such a value from Java as either type and does not check it, so a null shows up later, far from where it came from. In Silk, the program says where it is ruled out:
 
