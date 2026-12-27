@@ -1,0 +1,151 @@
+// The value on the right of '??' where the one on the left is null (rules 7.6 and 7.7), and conditionals with a branch that
+// may be null (rule 5.9.2). The type of a result is seen in the text of its class.
+interface Shape { func Area(): Double }
+class Circle(let Radius: Double) : Shape { override func Area(): Double = Radius * Radius * 3.0 }
+class Square(let Side: Double) : Shape { override func Area(): Double = Side * Side }
+open class Animal(let Name: String) { override func ToString(): String = Name }
+class Dog(name: String) : Animal(name) { let Friend: Dog? = null }
+class Cat(name: String) : Animal(name)
+struct Point(let X: Int, let Y: Int)
+
+var calls: Int = 0
+
+func Text(value: String?): String? {
+    calls += 1
+    Print("text ${value}")
+    return value
+}
+func Number(value: Int?): Int? {
+    calls += 1
+    Print("number ${value}")
+    return value
+}
+func Other(): Int {
+    Print("other")
+    return 9
+}
+func Kind(value: Any): String = "${value} ${value.GetType()}"
+func AreaOf(shape: Shape): Double = shape.Area()
+func Over(n: Int): String = "Int"
+func Over(n: Int?): String = "Int?"
+func Default(n: Int?, m: Int = n ?? 7): Int = m
+func Pick(n: Int): Int? = n > 0 ? n : null
+func Late(n: Int?, assign: Bool): Int {
+    var x: Int = 1
+    let r = n ?? (if assign { x = 5; 2 } else { 3 })
+    return x * 10 + r
+}
+
+func Values() {
+    // Each side runs at most once, and the right one only for null.
+    Print(Text("a") ?? Text("b"))
+    Print(Text(null) ?? Text("b"))
+    Print(Number(1) ?? Other())
+    Print(Number(null) ?? Other())
+    Print(Number(null) ?? Number(null) ?? Other())
+    Print(Number(null) ?? Number(2) ?? Other())
+    Print((Number(null) ?? Number(null)) ?? 4)
+    Print(calls)
+
+    let name: String? = "Al"
+    let none: String? = null
+    Print("${name?.Length ?? 0} ${none?.Length ?? 0} ${(none ?? "abc").Length}")
+    let point: Point? = null
+    let any: Any? = null
+    Print("${point ?? Point(1, 2)} ${(point ?? Point(3, 4)).Y} ${any ?? 5}")
+    let flag: Bool? = null
+    if flag ?? true { Print("flag") }
+    while flag ?? false { }
+}
+
+func Types() {
+    let n: Int? = null
+    let five: Int? = 5
+    let long: Long? = 6L
+    let any: Any? = null
+    let byte: UInt8? = 200
+    let empty: UInt8? = null
+    let int = n ?? 0
+    let widened = five ?? 5L
+    let longer = n ?? 5L
+    let adapted = long ?? 0
+    let first = byte ?? 0
+    let second = empty ?? 1
+    let real = five ?? 2.5
+    Print("${Kind(int)}, ${Kind(widened)}, ${Kind(longer)}, ${Kind(adapted)}")
+    Print("${Kind(first)}, ${Kind(second)}, ${Kind(real)}")
+    // The parameter takes Any, so each side keeps its own type.
+    Print("${Kind(five ?? 5L)}, ${Kind(empty ?? 1)}")
+    let same = five ?? n
+    Print("${same == null} ${(n ?? n) == null} ${(n ?? null) == null}")
+    let wide = n ?? long
+    let literal = (n == null ? 1 : null) ?? 2L
+    Print("${wide?.GetType()} ${Kind(literal)}")
+    let small: UInt8 = n?.ToUInt8() ?? 250
+    let double: Double = n ?? 3
+    Print("${Kind(small)} ${Kind(double)}")
+    let boxed: Any = five ?? "text"
+    let text: Any = n ?? "text"
+    let nested = n == null ? (five ?? 1) : 2L
+    // A value that becomes an object has the type of the '??' first.
+    let held = n != null ? any : five ?? 2.5
+    Print("${boxed} ${text} ${Kind(nested)} ${held?.GetType()}")
+
+    let circle: Circle? = null
+    let shape: Shape = circle ?? Square(1.0)
+    let full: Shape? = Circle(1.0)
+    Print("${shape.Area()} ${AreaOf(circle ?? Square(2.0))} ${(full ?? Square(5.0)).Area()} ${(circle ?? full ?? Square(5.0)).Area()}")
+    let dog: Dog? = Dog("Rex")
+    let cat: Cat? = null
+    let animal: Animal = cat ?? dog ?? Animal("none")
+    Print("${animal} ${dog?.Friend ?? animal}")
+    Print("${Over(n ?? 0)} ${Over(n ?? five)} ${Over(five ?? null)}")
+    let day: DayOfWeek? = null
+    let monday: DayOfWeek = day ?? .Monday
+    Print("${monday} ${monday == (day ?? .Friday)}")
+}
+
+func Precedence(count: Int?, a: Bool?) {
+    Print("${count ?? 0 > 5} ${count ?? 7 > 5} ${a ?? true == true} ${false && a ?? true || a ?? true}")
+    let lines = count
+        // The line goes on after a comment.
+        ?? 1 + 2
+    Print(lines)
+    Print("${1 + (count ?? 2) * 3} ${Pick(0) ?? Pick(3) ?? 4} ${Math.Max(count ?? 5, count ?? 6)}")
+    var sum = 1
+    sum += count ?? 4
+    Print("${sum} ${Default(null)} ${Default(8)} ${Late(1, true)} ${Late(null, true)} ${Late(null, false)}")
+}
+
+func Conditionals(c: Bool) {
+    let a = c ? 1 : null
+    let n: Int? = 5
+    let b = c ? n : 7L
+    let small: UInt8? = 3
+    let d = if c { small } else { 4 }
+    Print("${a} ${a == null} ${b} ${b?.GetType()} ${d?.GetType()}")
+    let nested = c ? small : (c ? 1 : null)
+    let reversed = c ? (c ? 1 : null) : small
+    Print("${nested?.GetType()} ${reversed?.GetType()}")
+    let square = c ? Square(2.0) : null
+    let e = when { c -> "yes"; else -> null }
+    let point = c ? null : Point(1, 2)
+    let dog: Dog? = Dog("Rex")
+    let animal = c ? dog : Animal("Al")
+    Print("${square?.Area()} ${e ?? "no"} ${point} ${animal}")
+    let any: Any? = c ? 2.5 : null
+    let long: Long? = c ? n : null
+    let shape: Shape? = c ? Circle(1.0) : c ? Square(1.0) : null
+    Print("${any} ${long?.GetType()} ${shape?.Area()} ${c ? null : 'x'}")
+    Print(c ? 5 : null)
+    Print(c ? n : "none")
+    Print(c ? 1 : c ? "a" : null)
+}
+
+func Main() {
+    Values()
+    Types()
+    Precedence(null, null)
+    Conditionals(true)
+    Conditionals(false)
+}

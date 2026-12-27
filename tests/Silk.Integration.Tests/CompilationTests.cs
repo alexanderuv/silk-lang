@@ -357,6 +357,66 @@ public sealed class CompilationTests
 
             """
         },
+        // Each side of a '??' runs at most once, and what it gives has the type that both sides unify to.
+        {
+            "null-coalescing.silk",
+            """
+            text a
+            a
+            text null
+            text b
+            b
+            number 1
+            1
+            number null
+            other
+            9
+            number null
+            number null
+            other
+            9
+            number null
+            number 2
+            2
+            number null
+            number null
+            4
+            11
+            2 0 3
+            Point(X=1, Y=2) 4 5
+            flag
+            0 System.Int32, 5 System.Int64, 5 System.Int64, 6 System.Int64
+            200 System.Byte, 1 System.Byte, 5 System.Double
+            5 System.Int32, 1 System.Int32
+            false true true
+            System.Int64 1 System.Int64
+            250 System.Byte 3 System.Double
+            5 text 5 System.Int64 System.Double
+            1 4 3 3
+            Rex Rex
+            Int Int? Int?
+            Monday false
+            false true true true
+            3
+            7 3 6
+            5 7 8 11 52 13
+            1 false 5 System.Int64 System.Byte
+            System.Byte System.Byte
+            4 yes null Rex
+            2.5 System.Int64 3 null
+            5
+            5
+            1
+            null true 7 System.Int64 System.Byte
+            null System.Byte
+            null no Point(X=1, Y=2) Al
+            null null null x
+            null
+            none
+            null
+
+            """
+        },
         {
             "safe-call-chains.silk",
             """
@@ -1835,6 +1895,23 @@ public sealed class CompilationTests
                 $"{Binder.TypeMismatch.Id} 25:21: Cannot convert type 'Long?' to 'Int'",
                 $"{Binder.TypeMismatch.Id} 26:25: Cannot convert type 'Int?' to 'String?'",
                 $"{Binder.MemberOfNullable.Id} 28:13: Cannot use 'HasValue' on a value of type 'Int?' because it may be null; use '?.', '!!' or check for null first",
+            ]
+        },
+        {
+            "errors/null-coalescing.silk",
+            [
+                $"{Binder.NullWithoutType.Id} 8:11: 'null' has no type here; use it where a nullable type is expected",
+                $"{Binder.NullWithoutType.Id} 9:11: 'null' has no type here; use it where a nullable type is expected",
+                $"{Binder.TypeInferredFromNull.Id} 10:13: The type of 'a' cannot be inferred from 'null'; add a type annotation",
+                $"{Binder.IncompatibleBranchTypes.Id} 13:15: The branches of '??' have incompatible types 'Int' and 'String'",
+                $"{Binder.IncompatibleBranchTypes.Id} 14:23: The branches of '? :' have incompatible types 'Int?' and 'String'",
+                $"{Binder.TypeMismatch.Id} 15:23: Cannot convert type 'Int?' to 'Int'",
+                $"{Binder.ExpressionHasNoValue.Id} 16:13: An expression of type 'Unit' does not produce a value",
+                $"{Binder.UndefinedBinaryOperator.Id} 19:15: Operator '+' cannot be applied to operands of type 'Int' and 'Int?'",
+                $"{Binder.UndefinedIdentifier.Id} 20:13: The name 'missing' does not exist in the current context",
+                $"{Binder.UnsupportedConstruct.Id} 23:17: '??' on a value whose type is not nullable is not yet supported by the compiler",
+                $"{Binder.UnsupportedConstruct.Id} 24:21: '??' on a value whose type is not nullable is not yet supported by the compiler",
+                $"{Binder.UnsupportedConstruct.Id} 25:18: A jump on the right of '??' is not yet supported by the compiler",
             ]
         },
         {

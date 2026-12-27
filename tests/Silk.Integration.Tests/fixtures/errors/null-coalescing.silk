@@ -1,0 +1,26 @@
+class Logger { func Log(text: String) { } }
+
+func Main() {
+    let logger: Logger? = Logger()
+    let n: Int? = 5
+
+    // Nothing gives 'null' a type.
+    Print(null ?? 1)
+    Print(null == null)
+    let a = n == null ? null : null
+
+    // The operands or branches have no common type, or one has no value.
+    let b = n ?? "x"
+    let c = n == null ? n : "x"
+    let d: Int = n ?? n
+    let e = logger?.Log("x") ?? 1
+
+    // '??' binds looser than '+', and an operand that has an error has no other.
+    let f = 1 + n ?? 2
+    let g = missing ?? 1
+
+    // Not yet supported.
+    let h = "a" ?? "b"
+    let i = 5 as Int?? 0
+    let j = n ?? return
+}

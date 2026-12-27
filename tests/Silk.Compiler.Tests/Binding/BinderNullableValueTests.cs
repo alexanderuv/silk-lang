@@ -108,7 +108,6 @@ public sealed class BinderNullableValueTests
     [InlineData("when N() { 1 -> { }; else -> { } }", "SILK2015 7:26: A 'when' condition with a value that may be null is not yet supported by the compiler")]
     [InlineData("when 5 { N() -> { }; else -> { } }", "SILK2015 7:24: A 'when' condition with a value that may be null is not yet supported by the compiler")]
     [InlineData("when S() { null -> { }; else -> { } }", "SILK2015 7:26: A 'when' condition with a value that may be null is not yet supported by the compiler")]
-    [InlineData("let a = true ? N() : 1L", "SILK2015 7:28: A conditional with branches of different types, one of which may be null, is not yet supported by the compiler")]
     [InlineData("Console.WriteLine(N())", "SILK2015 7:33: Giving a .NET member a value that may be null is not yet supported by the compiler")]
     [InlineData("var n: Int? = 1; Int.TryParse(\"1\", &n)", "SILK2094 7:51: Parameter 'result' of 'Int.TryParse' needs a variable of type 'Int', not 'Int?'")]
     public void OtherUse_IsOneError(string statement, string error) => AssertErrorsIn(statement, error);

@@ -31,7 +31,7 @@ namespace Silk.Compiler.Lowering;
 /// or takes a field of it by reference, into one that uses a copy, which is then stored back;</item>
 /// <item>an argument of an <c>in</c> parameter that has no address to pass into a local;</item>
 /// <item>a conversion to a nullable value type that also converts the value into one of the value alone, which null skips;</item>
-/// <item>a safe call into a test of its receiver, stored in a local, for null;</item>
+/// <item>a safe call, and <c>??</c>, into a test of its receiver or left operand, stored in a local, for null;</item>
 /// <item><c>==</c> with a nullable value type or with <c>null</c> into tests for null and a comparison of the values;</item>
 /// <item>the end of each function body into an explicit <c>return</c>, or, for a
 /// function that returns a value, an unreachable end.</item>
@@ -499,6 +499,12 @@ internal sealed class Lowerer : BoundTreeRewriter
             access.Type == type ? access : new BoundConversionExpression(access, type, syntax),
             new BoundTypedConstantExpression(syntax, value: null, type));
     }
+
+    /// <summary>
+    /// Lowers <c>a ?? b</c> to <c>a</c> tested for null, with its value or <c>b</c> as the value (see <see cref="IfPresent"/>).
+    /// </summary>
+    protected internal override BoundNode VisitNullCoalescingExpression(BoundNullCoalescingExpression node)
+        => IfPresent(node.Syntax, RewriteExpression(node.Left), node.Present, RewriteExpression(node.Value), RewriteExpression(node.Right));
 
     /// <summary>
     /// Makes a choice by whether <paramref name="receiver"/>, which is evaluated once, is null. Of a reference type, it is

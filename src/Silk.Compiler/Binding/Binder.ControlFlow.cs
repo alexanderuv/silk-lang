@@ -147,7 +147,7 @@ internal sealed partial class Binder
     /// Otherwise the type is the branches' common type (see <see cref="CommonType"/>), so
     /// only implicit conversions apply: <c>Int</c> and <c>Long</c> give <c>Long</c>, a class and
     /// its base class give the base class, but <c>Int</c> and <c>String</c> are an error, or give
-    /// <c>Any</c> where the use allows mixed branches. There, a nested conditional without a
+    /// <c>Any</c>, or <c>Any?</c> if one may be null, where the use allows mixed branches. There, a nested conditional without a
     /// common type gives <c>Any</c> as well, whatever the other branches are. Branches without a
     /// value give <c>Unit</c>, and mixing them with values is an error. So is a struct of the
     /// program, which has no text yet, where the use allows mixed branches, unless the type is
@@ -195,23 +195,18 @@ internal sealed partial class Binder
             return TypeSymbol.Error;
         }
 
-        // A nested conditional without a common type has type Any, and leaves this one without a
+        // Nothing gives a type to a 'null' that every branch is.
+        if (values.TrueForAll(static v => v.Type == TypeSymbol.Null))
+            return TypeSymbol.Null;
+
+        // A nested conditional without a common type has type Any or Any?, and leaves this one without a
         // common type too, even when each of its branches converts to the type of another branch.
-        var mayBeNull = values.Any(static v => v.Type is NullableTypeSymbol);
-        var type = use.AllowsMixedBranches && !mayBeNull && values.Any(static v => v.Type == TypeSymbol.Any) ? TypeSymbol.Any : CommonType(values);
-        if (type is not null)
+        var isMixed = use.AllowsMixedBranches && values.Exists(static v => v.Type.NonNullable == TypeSymbol.Any);
+        if (!isMixed && CommonType(values) is { } type)
             return type;
 
-        // An argument of a call that has been reported may be meant for a parameter that takes every branch.
-        if (mayBeNull)
-        {
-            if (use is not { AllowsMixedBranches: true, MemberType: ErrorTypeSymbol })
-                ReportUnsupported(keywordSpan, "A conditional with branches of different types, one of which may be null,");
-            return TypeSymbol.Error;
-        }
-
         if (use.AllowsMixedBranches)
-            return TypeSymbol.Any;
+            return MayBeNull(values) ? MadeNullable(TypeSymbol.Any) : TypeSymbol.Any;
 
         var (first, other) = IncompatibleTypes(values);
         var (firstName, otherName) = TypeNames.Of(first, other);
@@ -223,46 +218,61 @@ internal sealed partial class Binder
     /// Finds the type of one of <paramref name="values"/> that every other settles on,
     /// preferring a value that does not end in unsuffixed literals (rule 5.9.2), so a
     /// literal adapts to the other values when it fits, and otherwise keeps its own type,
-    /// which the other values convert to. Arrays of a platform type convert to those of <c>T</c> and
+    /// which the other values convert to. When one may be null, the types are compared without their <c>?</c>, and the common
+    /// type has one. Arrays of a platform type convert to those of <c>T</c> and
     /// of <c>T?</c> and back, so of these the type that allows null is preferred, and then the
     /// platform type (rule 7.16).
-    /// The branches of a conditional and the bounds of a range unify this way.
+    /// The branches of a conditional, the operands of a <c>??</c> and the bounds of a range unify this way.
     /// </summary>
     /// <returns>The common type, or <see langword="null"/> when there is none.</returns>
     private TypeSymbol? CommonType(IReadOnlyList<FlexibleValue> values)
-        => values
+    {
+        var mayBeNull = MayBeNull(values);
+        return values
+            .Where(static v => v.Type != TypeSymbol.Null)
             .OrderBy(static v => EndsInLiterals(v) ? 1 : 0)
-            .ThenBy(static v => v.Type is ArrayTypeSymbol array ? PreferenceOf(array) : 0)
-            .Select(static v => v.Type)
+            .ThenBy(static v => v.Type.NonNullable is ArrayTypeSymbol array ? PreferenceOf(array) : 0)
+            .Select(v => mayBeNull ? MadeNullable(v.Type) : v.Type)
             .Distinct()
             .FirstOrDefault(t => values.All(v => CanSettle(v, t)));
+    }
+
+    private static bool MayBeNull(IReadOnlyList<FlexibleValue> values) => values.Any(static v => v.Type is NullableTypeSymbol);
+
+    /// <summary>
+    /// Gets <c>T?</c> for the type <c>T</c>, or <paramref name="type"/> itself if it is nullable or has no values.
+    /// </summary>
+    private static TypeSymbol MadeNullable(TypeSymbol type)
+        => type is NullableTypeSymbol || !type.HasValue ? type : new NullableTypeSymbol(type);
 
     /// <summary>
     /// Finds two types to name in the error about <paramref name="values"/> that have no common
     /// type (see <see cref="CommonType"/>), in source order. Neither converts to the other: of a
     /// <c>Char</c>, an <c>Int</c> and a <c>Double</c>, these are <c>Char</c> and <c>Double</c>, also
     /// where the first two are the branches of a nested conditional, whose own type is <c>Int</c>.
+    /// Whether they may be null makes no difference, and <c>null</c> itself is never one of them.
     /// </summary>
     private (TypeSymbol First, TypeSymbol Other) IncompatibleTypes(IReadOnlyList<FlexibleValue> values)
     {
         // A value that converts to the type of another, whose type does not convert back, is not
         // the one to compare with: the other is closer to what the common type would be.
-        var widest = values.First(v => !values.Any(other => CanSettle(v, other.Type) && !IsImplicitConversion(other.Type, v.Type)));
-        var misfit = values.First(v => !CanSettle(v, widest.Type));
+        values = [.. values.Where(static v => v.Type != TypeSymbol.Null)];
+        var widest = values.First(v => !values.Any(other => CanSettle(v, MadeNullable(other.Type)) && !IsImplicitConversion(other.Type, MadeNullable(v.Type))));
+        var misfit = values.First(v => !CanSettle(v, MadeNullable(widest.Type)));
         var widestType = TypeThatCannotSettle(widest, misfit.Type);
         var misfitType = TypeThatCannotSettle(misfit, widest.Type);
         return values.First(v => v == widest || v == misfit) == widest ? (widestType, misfitType) : (misfitType, widestType);
     }
 
     /// <summary>
-    /// Gets the type that keeps <paramref name="value"/> from settling on <paramref name="type"/>:
+    /// Gets the type that keeps <paramref name="value"/> from settling on <paramref name="type"/>, nullable or not:
     /// its own type if a branch of that type does not convert, and otherwise the type of the first
     /// nested branch that does not. When everything converts, as between arrays that convert to
     /// each other, it is the value's own type.
     /// </summary>
     private TypeSymbol TypeThatCannotSettle(FlexibleValue value, TypeSymbol type)
     {
-        List<TypeSymbol> misfits = [.. TypesThatCannotSettle(value, type)];
+        List<TypeSymbol> misfits = [.. TypesThatCannotSettle(value, MadeNullable(type))];
         return misfits.Count == 0 || misfits.Contains(value.Type) ? value.Type : misfits[0];
     }
 
@@ -274,6 +284,7 @@ internal sealed partial class Binder
     {
         SettledValue settled => CanConvert(settled.Expression, type) ? [] : [settled.Type],
         FlexibleBlock { Value: { } blockValue } => TypesThatCannotSettle(blockValue, type),
+        PresentValue present => TypesThatCannotSettle(present.Nullable, MadeNullable(type)).Select(static misfit => misfit.NonNullable),
         _ => Branches(value).SelectMany(branch => TypesThatCannotSettle(branch, type)),
     };
 
@@ -293,14 +304,15 @@ internal sealed partial class Binder
 
     /// <summary>
     /// Gets whether every value <paramref name="value"/> can produce is an unsuffixed
-    /// integer literal, whose type adapts to its context.
+    /// integer literal, whose type adapts to its context, or <c>null</c>, which has no type to prefer.
     /// </summary>
     private static bool EndsInLiterals(FlexibleValue value) => value switch
     {
         _ when IsAdaptableLiteral(value) => true,
         FlexibleBlock { Value: { } blockValue } => EndsInLiterals(blockValue),
-        FlexibleIf or FlexibleWhen when value.Type.HasValue
-            => Branches(value).All(branch => !branch.Type.HasValue || EndsInLiterals(branch)),
+        PresentValue present => EndsInLiterals(present.Nullable),
+        FlexibleIf or FlexibleWhen or FlexibleCoalesce when value.Type.HasValue
+            => Branches(value).All(static branch => !branch.Type.HasValue || branch.Type == TypeSymbol.Null || EndsInLiterals(branch)),
         _ => false,
     };
 
@@ -321,18 +333,20 @@ internal sealed partial class Binder
         SettledValue settled => CanConvert(settled.Expression, type),
         _ when !value.Type.HasValue => value.Type == type || value.Type == TypeSymbol.Nothing,
         FlexibleBlock { Value: { } blockValue } => CanSettle(blockValue, type),
+        PresentValue present => CanSettle(present.Nullable, MadeNullable(type)),
         _ => Branches(value).All(branch => CanSettle(branch, type)),
     };
 
     /// <summary>
-    /// Gets the branches of a conditional: those of an <c>if</c> or ternary, or the
-    /// bodies of a <c>when</c>.
+    /// Gets the branches of a conditional: those of an <c>if</c> or ternary, the
+    /// bodies of a <c>when</c>, or the operands of a <c>??</c>.
     /// </summary>
     private static IEnumerable<FlexibleValue> Branches(FlexibleValue conditional) => conditional switch
     {
         FlexibleIf { Else: { } @else } ifValue => [ifValue.Then, @else],
         FlexibleWhen { Else: { } @else } whenValue => [.. whenValue.Entries.Select(entry => entry.Body), @else],
         FlexibleWhen whenValue => whenValue.Entries.Select(entry => entry.Body),
+        FlexibleCoalesce coalesce => [coalesce.Left, coalesce.Right],
         _ => throw new UnreachableException($"'{conditional.GetType().Name}' is not a conditional."),
     };
 
@@ -355,7 +369,7 @@ internal sealed partial class Binder
         if (!value.Type.HasValue)
             type = value.Type;
 
-        if (value is FlexibleIf or FlexibleWhen && value.Type.IsValueType && !type.IsValueType)
+        if (value is FlexibleIf or FlexibleWhen or FlexibleCoalesce && value.Type.IsValueType && !type.IsValueType)
             return BindConversion(Settle(value), type);
 
         BoundExpression bound;
@@ -378,6 +392,8 @@ internal sealed partial class Binder
                 bound = new BoundWhenExpression(whenValue.Syntax, whenValue.Subject, whenValue.SubjectVariable, entries, @else,
                     whenValue.IsExhaustive, TypeOfConditional([.. entries.Select(static entry => entry.Body), @else]));
                 break;
+            case FlexibleCoalesce coalesce:
+                return SettleCoalesce(coalesce, type);
             default:
                 throw new UnreachableException($"Unexpected flexible value '{value.GetType().Name}'.");
         }

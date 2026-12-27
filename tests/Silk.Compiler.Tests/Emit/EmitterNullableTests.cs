@@ -83,6 +83,18 @@ public sealed class EmitterNullableTests
         => Assert.Equal(expected, ILReader.Instructions($"func F(value: {receiver}): {type} = {call}\nfunc Main() {{ }}", "F"));
 
     /// <summary>
+    /// The left operand is tested once, and its value is only converted where there is one.
+    /// </summary>
+    [Theory]
+    [InlineData("a: String?", "a ?? \"b\"",
+        "ldarg.0", "stloc.0", "ldloc.0", "brfalse label", "ldloc.0", "br label", "ldstr \"b\"", "ret")]
+    [InlineData("a: Int?", "a ?? 5L",
+        "ldarg.0", "stloc.0", "ldloca.s 0", "call Nullable<Int32>::get_HasValue", "brfalse label", "ldloca.s 0", "call Nullable<Int32>::GetValueOrDefault", "stloc.1",
+        "ldloc.1", "conv.i8", "br label", "ldc.i8 5", "ret")]
+    public void Coalesce_TestsTheLeftOperandOnce(string parameter, string expression, params string[] expected)
+        => Assert.Equal(expected, ILReader.Instructions($"func F({parameter}) = {expression}\nfunc Main() {{ }}", "F"));
+
+    /// <summary>
     /// A comparison with null calls no <c>Equals</c>, and two values are only compared where both are present.
     /// </summary>
     [Theory]

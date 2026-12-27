@@ -185,9 +185,9 @@ internal sealed partial class Binder
         if (left.Type is not NullableTypeSymbol && right.Type is not NullableTypeSymbol)
             return true;
 
-        if (syntax is WhenCondition || kind == BinaryOperatorKind.NullCoalescing)
+        if (syntax is WhenCondition)
         {
-            ReportUnsupported(operatorSpan, syntax is WhenCondition ? "A 'when' condition with a value that may be null" : "'??' on a value that may be null");
+            ReportUnsupported(operatorSpan, "A 'when' condition with a value that may be null");
             return false;
         }
 
@@ -199,7 +199,8 @@ internal sealed partial class Binder
 
     /// <summary>
     /// Checks that an equality with the literal <c>null</c> has a value that may be null as its other operand, or reports that
-    /// it is not supported yet for another one. A type that <c>===</c> is not defined for is left to the operator table.
+    /// it is not supported yet for one that is never null, or that <c>null</c> has no type next to another <c>null</c>. A type
+    /// that <c>===</c> is not defined for is left to the operator table.
     /// </summary>
     private bool CheckComparedWithNull(BinaryOperatorKind kind, TextSpan operatorSpan, BoundExpression left, BoundExpression right)
     {
@@ -208,10 +209,7 @@ internal sealed partial class Binder
 
         var other = left.Type == TypeSymbol.Null ? right.Type : left.Type;
         if (other == TypeSymbol.Null)
-        {
-            ReportUnsupported(operatorSpan, "Comparing 'null' with 'null'");
-            return false;
-        }
+            return CheckHasOwnType(left);
 
         if (other is NullableTypeSymbol || (OperatorTable.IsReferenceEquality(kind) && !OperatorTable.HasReferenceEquality(other)))
             return true;

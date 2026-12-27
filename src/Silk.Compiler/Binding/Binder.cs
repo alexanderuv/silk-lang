@@ -1035,7 +1035,7 @@ internal sealed partial class Binder
         => BindExpression(syntax, context, ExpressionUse.Value);
 
     /// <summary>
-    /// Binds an expression used as <paramref name="use"/> says. A conditional with a
+    /// Binds an expression used as <paramref name="use"/> says. A conditional or <c>??</c> with a
     /// value takes the expected type when it can (see <c>UnifyBranches</c>); anything else
     /// keeps its own type, for the caller to convert.
     /// </summary>
@@ -1056,6 +1056,7 @@ internal sealed partial class Binder
             IfExpression ifExpression => BindIf(ifExpression, context, use),
             TernaryExpression ternary => BindTernary(ternary, context, use),
             WhenExpression whenExpression => BindWhen(whenExpression, context, use),
+            BinaryExpression { Operator.Kind: BinaryOperatorKind.NullCoalescing } coalesce => BindCoalesce(coalesce, context, use),
             _ => new SettledValue(BindSettledExpression(syntax, context, use)),
         };
         _nestingDepth--;
@@ -1063,7 +1064,7 @@ internal sealed partial class Binder
     }
 
     /// <summary>
-    /// Binds an expression that is not a conditional, whose type is settled as it is bound.
+    /// Binds an expression that is no conditional or <c>??</c>, whose type is settled as it is bound.
     /// </summary>
     private BoundExpression BindSettledExpression(Expression syntax, BindingContext context, ExpressionUse use) => syntax switch
     {
@@ -1079,7 +1080,7 @@ internal sealed partial class Binder
         IndexExpression { IsSafeNavigation: true } index => BindSafeSubscript(index, context, use),
         IndexExpression index => CheckNotNull(BindIndexExpression(index, context), use),
         UnaryExpression unary => BindUnaryExpression(unary, context, use),
-        BinaryExpression binary => BindBinaryExpression(binary, context, use),
+        BinaryExpression binary => BindBinaryExpression(binary, context),
         ReturnExpression returnExpression => BindReturnExpression(returnExpression, context),
         BreakExpression breakExpression => BindBreakExpression(breakExpression, context),
         ContinueExpression continueExpression => BindContinueExpression(continueExpression, context),
@@ -1199,20 +1200,13 @@ internal sealed partial class Binder
         return new BoundErrorExpression(syntax);
     }
 
-    private BoundExpression BindBinaryExpression(BinaryExpression syntax, BindingContext context, ExpressionUse use)
+    private BoundExpression BindBinaryExpression(BinaryExpression syntax, BindingContext context)
     {
         var kind = syntax.Operator.Kind;
-        var (left, right) = kind switch
-        {
-            BinaryOperatorKind.Equals or BinaryOperatorKind.NotEquals => BindComparedOperands(syntax, context),
-            // The expected type applies to both operands (rule 7.6).
-            BinaryOperatorKind.NullCoalescing => BindOperands(ExpressionUse.Value with { MemberType = use.MemberType }),
-            _ => BindOperands(ExpressionUse.Value),
-        };
+        var (left, right) = kind is BinaryOperatorKind.Equals or BinaryOperatorKind.NotEquals
+            ? BindComparedOperands(syntax, context)
+            : (BindExpression(syntax.Left, context), BindExpression(syntax.Right, context));
         return BindBinaryOperator(syntax, kind, syntax.Operator.Span, BinaryOperatorTable.ByKind[kind].Spelling, left, right);
-
-        (BoundExpression Left, BoundExpression Right) BindOperands(ExpressionUse operandUse)
-            => (BindExpression(syntax.Left, context, operandUse), BindExpression(syntax.Right, context, operandUse));
     }
 
     /// <summary>
@@ -1703,6 +1697,8 @@ internal sealed partial class Binder
                     OwnerOf(hider).Name,
                     hider.Name);
             }
+            else if (resolution is { Best.IsEmpty: true, NullForAnother: { } refused })
+                ReportNullForDotNet(list.Arguments[refused].Expression);
             else if (!resolution.FollowsFromErrors && !(resolution.Best.IsEmpty && ReportNullForDotNet(boundArguments, candidates)))
                 ReportOverloadResolutionFailure(name, candidates, resolution.Best);
 

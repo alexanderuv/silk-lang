@@ -41,6 +41,8 @@ internal sealed partial class Binder
         BoundWhenExpression { Else: var @else } conditional
             => conditional.Entries.Any(entry => IsPlatformValue(entry.Body)) || @else is not null && IsPlatformValue(@else),
         BoundBlockExpression { Value: { } last } => IsPlatformValue(last),
+        // The value on the left has been found not to be null.
+        BoundNullCoalescingExpression { Right: var right } => IsPlatformValue(right),
         // Of a branch, to the type that the branches have in common.
         BoundConversionExpression conversion => IsPlatformValue(conversion.Operand),
         _ => false,

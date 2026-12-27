@@ -164,7 +164,7 @@ internal sealed partial class Binder
     /// <summary>
     /// Binds the arguments of a call, in source order, and chooses the overload it refers
     /// to. Without a flexible argument, each argument has one type whatever the
-    /// overload, so the arguments are bound first. A flexible one is a conditional or a member of
+    /// overload, so the arguments are bound first. A flexible one is a conditional, a <c>??</c> or a member of
     /// the expected type, <c>.Monday</c>. It is bound against the type of the parameter it fills,
     /// so the branches of a conditional unify to it and its literals adapt to it, except that of
     /// <c>Print</c>, which takes its own type (see <see cref="ArgumentUses"/>). With a single
@@ -208,7 +208,8 @@ internal sealed partial class Binder
         var mayTakeAnyType = candidates.UnresolvedType is { } type && RefersToAType(resolution, type)
             || MayReferToUnknownFunction(resolution, candidates);
         // A member that is no candidate, but is why the call fails, still says what the arguments are for, if it accepts them.
-        var uses = mayTakeAnyType || resolution is { Unusable: not null, IsApplicable: false }
+        // So does a .NET method that would take them if a parameter took null.
+        var uses = mayTakeAnyType || resolution is { Unusable: not null, IsApplicable: false } or { Best.IsEmpty: true, NullForAnother: not null }
             ? [.. arguments.Select(static _ => ExpressionUse.Expecting(TypeSymbol.Error))]
             : (resolution.Function ?? resolution.Best.FirstOrDefault() ?? resolution.Hider ?? resolution.Unusable) is { } function ? ArgumentUses(function, resolution.NamedBy ?? function, arguments) : null;
         var isAmbiguous = resolution is { Function: null, FollowsFromErrors: false };
@@ -253,13 +254,13 @@ internal sealed partial class Binder
 
     /// <summary>
     /// Gets whether an argument, bound with its own type, has none only because it is a member of
-    /// the expected type, or a conditional whose branches do not unify or end in such members: every
+    /// the expected type, or a conditional or <c>??</c> whose branches do not unify or end in such members: every
     /// branch has a value, none of them erroneous, and binding the conditional against a type they
     /// all convert to would report nothing. A conditional that failed for another reason is erroneous instead.
     /// </summary>
     private static bool HasNoTypeOfItsOwn(FlexibleValue argument)
         => ImplicitMemberOf(argument) is not null
-            || argument is FlexibleIf or FlexibleWhen && argument.Type == TypeSymbol.Error && HasOnlyValuedBranches(argument);
+            || argument is FlexibleIf or FlexibleWhen or FlexibleCoalesce && argument.Type == TypeSymbol.Error && HasOnlyValuedBranches(argument);
 
     /// <summary>
     /// Gets whether every expression <paramref name="value"/> ends in has a value or never
@@ -270,6 +271,7 @@ internal sealed partial class Binder
         SettledValue settled => ImplicitMemberOf(settled) is not null || settled.Type.HasValue || settled.Type == TypeSymbol.Nothing,
         FlexibleBlock block => block.Value is { } blockValue && HasOnlyValuedBranches(blockValue),
         FlexibleIf { Else: null } => false,
+        PresentValue present => HasOnlyValuedBranches(present.Nullable),
         _ => value.Type != TypeSymbol.Unit && Branches(value).All(HasOnlyValuedBranches),
     };
 
@@ -319,12 +321,13 @@ internal sealed partial class Binder
             : new SettledValue(BindReferenceOperand(argument.Expression, context));
 
     /// <summary>
-    /// Gets whether an argument is a conditional or a member of the expected type, also as an operand of
-    /// <c>??</c>, whose type depends on the parameter it fills. One marked with <c>&amp;</c> is an error whatever its type is.
+    /// Gets whether an argument is a conditional, a <c>??</c> or a member of the expected type, whose type depends on the
+    /// parameter it fills. One marked with <c>&amp;</c> is an error whatever its type is.
     /// </summary>
     private static bool IsFlexible(Argument argument)
         => argument.Ampersand is null
-            && (WithoutParentheses(argument.Expression) is IfExpression or WhenExpression or TernaryExpression || EndsInImplicitMember(argument.Expression));
+            && (WithoutParentheses(argument.Expression) is IfExpression or WhenExpression or TernaryExpression or BinaryExpression { Operator.Kind: BinaryOperatorKind.NullCoalescing }
+                || EndsInImplicitMember(argument.Expression));
 
     /// <summary>
     /// Binds an argument in a trial, used as <paramref name="use"/> says, once per argument
@@ -523,7 +526,31 @@ internal sealed partial class Binder
         return fitting.Count == 1
             ? OverloadResolution.Of(fitting[0]) with { IsApplicable = false }
             : new(null, [], AreArgumentsReportedOnTheirOwnAllThatFail(
-                fitting, boundArguments, Accepts, i => hasNoTypeOfItsOwn(i) && !EndsInImplicitMember(arguments[i].Expression)));
+                fitting, boundArguments, Accepts, i => hasNoTypeOfItsOwn(i) && !EndsInImplicitMember(arguments[i].Expression)),
+                NullForAnother: FindNullWithoutType());
+
+        // Gets the first argument that a .NET method would only take if its parameter took null, where some argument is a
+        // conditional or '??' without a type of its own, which would be reported although the method takes it.
+        int? FindNullWithoutType()
+        {
+            foreach (var fit in fitting.Where(static fit => fit.Function is MetadataFunction))
+            {
+                var refused = indices.Where(argument => !Accepts(fit, argument)).ToList();
+                if (refused.Count > 0 && indices.Any(hasNoTypeOfItsOwn) && refused.TrueForAll(argument => WouldFitWithNull(fit, argument)))
+                    return refused[0];
+            }
+
+            return null;
+        }
+
+        bool WouldFitWithNull(Fit fit, int argument)
+        {
+            var type = fit.ParameterTypeFor(argument);
+            return FitsByMarker(fit, argument)
+                && (hasNoTypeOfItsOwn(argument)
+                    ? !type.IsValueType && argumentConvertsTo(argument, MadeNullable(type))
+                    : MayTakeAsNullable(type, boundArguments[argument].Type));
+        }
     }
 
     /// <summary>
@@ -671,13 +698,14 @@ internal sealed partial class Binder
     }
 
     /// <summary>
-    /// Gets the types of the values that <paramref name="value"/> can give: those of the branches of a conditional,
-    /// or otherwise its own.
+    /// Gets the types of the values that <paramref name="value"/> can give: those of the branches of a conditional
+    /// or <c>??</c>, or otherwise its own.
     /// </summary>
     private static IEnumerable<TypeSymbol> ValueTypes(FlexibleValue value) => value switch
     {
         FlexibleBlock { Value: { } blockValue } => ValueTypes(blockValue),
-        FlexibleIf { Else: not null } or FlexibleWhen => Branches(value).SelectMany(ValueTypes),
+        FlexibleIf { Else: not null } or FlexibleWhen or FlexibleCoalesce => Branches(value).SelectMany(ValueTypes),
+        PresentValue present => ValueTypes(present.Nullable).Where(static type => type != TypeSymbol.Null).Select(static type => type.NonNullable),
         _ => [value.Type],
     };
 
@@ -1166,7 +1194,8 @@ internal sealed partial class Binder
     /// <param name="Defaults"><inheritdoc cref="Fit" path="/param[@name='Defaults']"/></param>
     /// <param name="NullForAnother">
     /// The index of an argument <c>null</c>, or of a nullable reference type, that another .NET method may take too, or
-    /// <see langword="null"/> if there is none. What the annotations of .NET say about null is not read yet, so the call may
+    /// <see langword="null"/> if there is none. Where no overload accepts the arguments, it is one that a .NET method would
+    /// take if its parameter took null. What the annotations of .NET say about null is not read yet, so the call may
     /// mean that method.
     /// </param>
     private readonly record struct OverloadResolution(
