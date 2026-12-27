@@ -42,7 +42,11 @@ public sealed class BinderBrokenNullTestTests
     private static string NoMember(int column, string member, string type = "Int?")
         => $"SILK2351 @{column}: Cannot use '{member}' on a value of type '{type}' because it may be null; use '?.', '!!' or check for null first";
 
-    private static string Missing(int column, string member) => $"SILK2065 @{column}: The type 'Int' has no member named '{member}'";
+    private static string Missing(int column, string member, string type = "Int") => $"SILK2065 @{column}: The type '{type}' has no member named '{member}'";
+
+    private static string Static(int column, string member) => $"SILK2072 @{column}: 'String.{member}' is static; use it through the type 'String'";
+
+    private static string NoFunction(int column, string name) => $"SILK2002 @{column}: The function '{name}' does not exist";
 
     private static string NoHasValue(int column, string example, int noteColumn, string type = "Int?") => NoMember(column, "HasValue", type) + Note(example, noteColumn);
 
@@ -74,6 +78,10 @@ public sealed class BinderBrokenNullTestTests
         AssertMarkedErrors("if !x { } else { x.Length }", NoNot(4, "String?", "x == null"));
         AssertMarkedErrors("if !x || x.Length > 0 { return 1 }; x.Length", NoNot(4, "String?", "x == null"));
         AssertMarkedErrors("while !p.Id { }; p.Id.Length", NoNot(7, "String?", "p.Id == null"));
+        AssertMarkedErrors("if !!x { x.Length }", NoNot(5, "String?", "x != null"));
+        AssertMarkedErrors("if !(!x) { x.Length }", NoNot(6, "String?", "x != null"));
+        AssertMarkedErrors("if !!!x { } else { x.Length }", NoNot(6, "String?", "x == null"));
+        AssertMarkedErrors("if !(c && !x) { }", NoNot(11, "String?", "x == null"));
         AssertMarkedErrors("if !b { return 1 }; let l: Bool = b", $"SILK2021 @4: Operator '!' cannot be applied to an operand of type 'Bool?'{MayBeNull(5, "Bool?")}");
     }
 
@@ -212,6 +220,7 @@ public sealed class BinderBrokenNullTestTests
         AssertMarkedErrors("if y.HasValue { let n: Int = y }", NoHasValue(6, "y != null", 4));
         AssertMarkedErrors("if !y.HasValue { return 1 }; y + 1", NoHasValue(7, "y == null", 5));
         AssertMarkedErrors("if !(y.HasValue) { } else { y + 1 }", NoHasValue(8, "y == null", 6));
+        AssertMarkedErrors("if !!y.HasValue { y + 1 }", NoHasValue(8, "y != null", 6));
         AssertMarkedErrors("if y.HasValue && y > 3 && c { y + 1 }", NoHasValue(6, "y != null", 4));
         AssertMarkedErrors("if !y.HasValue || y > 3 { return 1 }; y + 1", NoHasValue(7, "y == null", 5));
         AssertMarkedErrors("if !(y.HasValue && c) { return 1 }; y + 1", NoHasValue(8, "y != null", 6));
@@ -282,13 +291,86 @@ public sealed class BinderBrokenNullTestTests
     public void OtherHasValue_HasNoNote()
     {
         AssertMarkedErrors("if x.HasValue { x.^Length }", NoMember(6, "HasValue", "String?"));
-        AssertMarkedErrors("if y.HasValue() { y + 1 }", NoMember(6, "HasValue"), NoPlus(21));
+        AssertMarkedErrors("if y.HasValue() { y + 1 }", Missing(6, "HasValue"));
         AssertMarkedErrors("y.HasValue = true", NoMember(3, "HasValue"));
         AssertMarkedErrors("if y?.HasValue { }", "SILK2065 @7: The type 'Int' has no member named 'HasValue'");
         AssertErrors("struct V(let HasValue: Bool, let N: Int)\nfunc F(v: V?) { if v.HasValue { v.N } }\nfunc Main() { }",
             NoMember(22, "HasValue", "V?").Replace("@", "2:", StringComparison.Ordinal), NoMember(35, "N", "V?").Replace("@", "2:", StringComparison.Ordinal));
         AssertErrors("struct V(let Value: Int)\nfunc F(v: V?) { if v.HasValue { v.Value } }\nfunc Main() { }",
             NoHasValue(22, "v != null", 20, "V?").Replace("@", "2:", StringComparison.Ordinal));
+    }
+
+    /// <summary>
+    /// People who know Kotlin test a value with a function that does not exist, or that is static. It is not known what result it is meant
+    /// to have for null, so nothing is reported for either.
+    /// </summary>
+    [Fact]
+    public void CallThatDoesNotExist_IsTheOnlyError()
+    {
+        AssertMarkedErrors("if x.IsNullOrEmpty() { return 1 }; x.Length", Static(6, "IsNullOrEmpty"));
+        AssertMarkedErrors("if !x.IsNullOrEmpty() { x.Length }", Static(7, "IsNullOrEmpty"));
+        AssertMarkedErrors("if x?.IsNullOrEmpty() ?? true { return 1 }; x.Length", Static(7, "IsNullOrEmpty"));
+        AssertMarkedErrors("if (x?.IsNullOrEmpty()) == false { x.Length }", Static(8, "IsNullOrEmpty"));
+        AssertMarkedErrors("if x?.IsNullOrEmpty() { return 1 }; x.Length", Static(7, "IsNullOrEmpty"));
+        AssertMarkedErrors("if IsNullOrEmpty(x) { return 1 }; x.Length", NoFunction(4, "IsNullOrEmpty"));
+        AssertMarkedErrors("if x.IsNull() || x.Length > 0 { return 1 }; x.Length", Missing(6, "IsNull", "String"));
+        AssertMarkedErrors("if c && x.IsPresent() { x.Length }", Missing(11, "IsPresent", "String"));
+        AssertMarkedErrors("while p.Id.IsNull() { }; p.Id.Length", Missing(12, "IsNull", "String"));
+        AssertMarkedErrors("let l = (x.IsNull()) ? 0 : x.Length", Missing(12, "IsNull", "String"));
+        AssertMarkedErrors("when { x.IsNull() -> 0; else -> x.Length }", Missing(10, "IsNull", "String"));
+        AssertMarkedErrors("if p.IsNull(x) { return 1 }; x.Length", Missing(6, "IsNull", "P"));
+        AssertMarkedErrors("if P.IsNull(x) { return 1 }; x.Length", Missing(6, "IsNull", "P"));
+        AssertMarkedErrors("if q.IsNull() { return 1 }; q.T(\"\")", Missing(6, "IsNull", "P"));
+
+        // Where the value hides the type that it is named like, the error says that as well.
+        AssertMarkedErrors("let Math = y; Math.Max(1, 2)", "SILK2251 @20: 'Int.Max' is static, and 'Math' is a value here, not a type");
+    }
+
+    /// <summary>
+    /// <c>x.Equals(null)</c> is meant as <c>x == null</c>, so where that would have proved nothing, the value may still be null.
+    /// </summary>
+    [Fact]
+    public void EqualsNull_IsTheOnlyError()
+    {
+        AssertMarkedErrors("if x.Equals(null) { return 1 }; x.Length", NoEquals(6, "x == null", 4));
+        AssertMarkedErrors("if !x.Equals((null)) { x.Length }", NoEquals(7, "x != null", 5));
+        AssertMarkedErrors("if x.Equals(null) || x.Length > 0 { return 1 }; x.Length", NoEquals(6, "x == null", 4));
+        AssertMarkedErrors("if x.Equals(null) == false { x.Length }", NoEquals(6, "x == null", 4));
+        AssertMarkedErrors("if y.Equals(null) { return 1 }; y + 1", NoEquals(6, "y == null", 4, "Int?"));
+        AssertMarkedErrors("let none = p.Id.Equals(null)", NoEquals(17, "p.Id == null", 12));
+        AssertMarkedErrors("if x.Equals(null) { x.^Length }", NoEquals(6, "x == null", 4));
+        AssertMarkedErrors("if x.Equals(null) { }; x.^Length", NoEquals(6, "x == null", 4));
+        AssertMarkedErrors("var v = x; if v.Equals(null) { return 1 }; v.^Length", NoEquals(17, "v == null", 15));
+
+        static string NoEquals(int column, string example, int noteColumn, string type = "String?") => NoMember(column, "Equals", type) + Note(example, noteColumn);
+    }
+
+    /// <summary>
+    /// A call of a member that the value has if it is not null, or one that is no condition, is no mistaken test for null.
+    /// </summary>
+    [Fact]
+    public void OtherCallWithAnError_IsNoTestForNull()
+    {
+        AssertMarkedErrors("if x.StartsWith(\"a\") { x.^Length }", NoMember(6, "StartsWith", "String?"));
+        AssertMarkedErrors("if x.Equals(z) { x.^Length }", NoMember(6, "Equals", "String?"));
+        AssertMarkedErrors("if x.Length() { x.^Length }", NoMember(6, "Length", "String?"));
+        AssertMarkedErrors("if S(x) { x.^Length }", $"SILK2007 @6: Argument for parameter 's' of 'S': cannot convert type 'String?' to 'String'{MayBeNull(6, "String?")}");
+        AssertMarkedErrors("x.Reset(); x.^Length", Missing(3, "Reset", "String"));
+        AssertMarkedErrors("if x.IsNull() { z.^Length }", Missing(6, "IsNull", "String"));
+        AssertMarkedErrors("var v = x; if v.IsNull() { return 1 }; v.^Length", Missing(17, "IsNull", "String"));
+        AssertMarkedErrors("if q?.Id.IsNull() { return 1 }; q?.Id.^Length", Missing(10, "IsNull", "String"));
+    }
+
+    /// <summary>
+    /// A member that the code cannot use exists, and one of a type that is not known may.
+    /// </summary>
+    [Fact]
+    public void CallOfAMemberThatCannotBeUsed_SaysThatTheValueMayBeNull()
+    {
+        AssertErrors("class A { private func T(): Bool = true }\nfunc F(a: A?) { a.T() }\nfunc Main() { }",
+            NoMember(19, "T", "A?").Replace("@", "2:", StringComparison.Ordinal));
+        AssertErrors("class A : Missing { }\nfunc F(a: A?) { a.T() }\nfunc Main() { }",
+            "SILK2014 1:11: The type 'Missing' could not be found", NoMember(19, "T", "A?").Replace("@", "2:", StringComparison.Ordinal));
     }
 
     [Fact]

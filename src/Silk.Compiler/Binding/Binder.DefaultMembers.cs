@@ -459,6 +459,9 @@ internal sealed partial class Binder
         // For a default that 'super' reaches, a call through the interface may run a member of the struct or of another interface.
         var isSameThroughInterface = running == ofInterface && !HasMemberLike(type, member);
         var names = new TypeNames([named, type]);
+
+        // The receiver of a safe call may be null, and so may what it is cast to.
+        var nullable = FindCopy(receiver) is not null ? "?" : "";
         _diagnostics.Report(
             DiagnosticDescriptors.Binder.DefaultChangesCopy,
             name,
@@ -467,7 +470,7 @@ internal sealed partial class Binder
             member.Name,
             names.Of(type),
             mutating.Name,
-            isSameThroughInterface ? $"; call it on '(... as {TokenSpelling.InCode(NameIn(named, scope))})'" : "");
+            isSameThroughInterface ? $"; call it on '(... as {TokenSpelling.InCode(NameIn(named, scope))}{nullable})'" : "");
         return false;
     }
 

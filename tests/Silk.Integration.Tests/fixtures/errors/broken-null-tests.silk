@@ -14,4 +14,11 @@ func Has(x: Int?): Int { if x.HasValue && x > 3 { return x + 1 }; return 0 }
 func HasNot(x: Int?): Int { if !x.HasValue { return 0 }; return x + 1 }
 func HasValue(x: Int?): Int = x.HasValue ? x.Value : 0
 
+// So does a call of a function that does not exist, or that is static, in a condition, and 'x.Equals(null)'.
+func Static(x: String?) { if x.IsNullOrEmpty() { return }; Print(x.Length) }
+func SafeStatic(x: String?) { if x?.IsNullOrEmpty() ?? true { return }; Print(x.Length) }
+func NoFunction(x: String?) { if IsNullOrEmpty(x) { return }; Print(x.Length) }
+func NoMember(x: String?) { if x.IsNull() { return }; Print(x.Length) }
+func EqualsNull(x: String?) { if x.Equals(null) { return }; Print(x.Length) }
+
 func Main() { }

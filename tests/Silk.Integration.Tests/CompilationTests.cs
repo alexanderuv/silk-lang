@@ -2424,7 +2424,7 @@ public sealed class CompilationTests
             [
                 $"{Binder.MemberOfNullable.Id} 18:7: Cannot use 'HasValue' on a value of type 'Int?' because it may be null; use '?.', '!!' or check for null first",
                 $"{Binder.MemberOfNullable.Id} 19:7: Cannot use 'Value' on a value of type 'Int?' because it may be null; use '?.', '!!' or check for null first",
-                $"{Binder.MemberOfNullable.Id} 20:7: Cannot use 'GetValueOrDefault' on a value of type 'Int?' because it may be null; use '?.', '!!' or check for null first",
+                $"{Binder.UnknownMember.Id} 20:7: The type 'Int' has no member named 'GetValueOrDefault'",
                 $"{Binder.MemberOfNullable.Id} 21:7: Cannot use 'ToString' on a value of type 'Int?' because it may be null; use '?.', '!!' or check for null first",
                 $"{Binder.MemberOfNullable.Id} 22:7: Cannot use 'Equals' on a value of type 'Int?' because it may be null; use '?.', '!!' or check for null first",
                 $"{Binder.MemberOfNullable.Id} 23:7: Cannot use 'GetHashCode' on a value of type 'Int?' because it may be null; use '?.', '!!' or check for null first",
@@ -2939,6 +2939,11 @@ public sealed class CompilationTests
                 $"{Binder.MemberOfNullable.Id} 14:35: Cannot use 'HasValue' on a value of type 'Int?' because it may be null; use '?.', '!!' or check for null first",
                 $"{Binder.MemberOfNullable.Id} 15:33: Cannot use 'HasValue' on a value of type 'Int?' because it may be null; use '?.', '!!' or check for null first",
                 $"{Binder.UnknownMember.Id} 15:46: The type 'Int' has no member named 'Value'",
+                $"{Binder.MemberIsStatic.Id} 18:32: 'String.IsNullOrEmpty' is static; use it through the type 'String'",
+                $"{Binder.MemberIsStatic.Id} 19:37: 'String.IsNullOrEmpty' is static; use it through the type 'String'",
+                $"{Binder.UndefinedFunction.Id} 20:34: The function 'IsNullOrEmpty' does not exist",
+                $"{Binder.UnknownMember.Id} 21:34: The type 'String' has no member named 'IsNull'",
+                $"{Binder.MemberOfNullable.Id} 22:36: Cannot use 'Equals' on a value of type 'String?' because it may be null; use '?.', '!!' or check for null first",
             ]
         },
         {
@@ -2977,7 +2982,7 @@ public sealed class CompilationTests
             "errors/smart-casts-assertions.silk",
             [
                 $"{Binder.MemberOfNullable.Id} 6:13: Cannot use 'Length' on a value of type 'String?' because it may be null; use '?.', '!!' or check for null first",
-                $"{Binder.MemberOfNullable.Id} 10:7: Cannot use 'Bark' on a value of type 'Any?' because it may be null; use '?.', '!!' or check for null first",
+                $"{Binder.UnknownMember.Id} 10:7: The type 'Any' has no member named 'Bark'",
                 $"{Binder.MemberOfNullable.Id} 11:13: Cannot use 'Length' on a value of type 'String?' because it may be null; use '?.', '!!' or check for null first",
                 $"{Binder.MemberOfNullable.Id} 14:13: Cannot use 'Length' on a value of type 'String?' because it may be null; use '?.', '!!' or check for null first",
                 $"{Binder.MemberOfNullable.Id} 16:13: Cannot use 'Length' on a value of type 'String?' because it may be null; use '?.', '!!' or check for null first",

@@ -1076,8 +1076,15 @@ internal sealed partial class Binder
         _nestingDepth++;
 
         // In a trial, the call may have been one of another type.
-        if (syntax is CallExpression)
-            _knownCalls.Remove(syntax);
+        var call = syntax as CallExpression;
+        if (call is not null)
+        {
+            _knownCalls.Remove(call);
+            _mistakenNullTests.Remove(call);
+            _conditionOutcomes.Remove(call);
+        }
+
+        var count = _diagnostics.Count;
         var value = syntax switch
         {
             // What parentheses hold is a value, even in an expression statement.
@@ -1088,6 +1095,8 @@ internal sealed partial class Binder
             BinaryExpression { Operator.Kind: BinaryOperatorKind.NullCoalescing } coalesce => BindCoalesce(coalesce, context, use),
             _ => new SettledValue(BindSettledExpression(syntax, context, use)),
         };
+        if (call is not null && value.Type == TypeSymbol.Error && IsReportedAsMissing(call, count))
+            _mistakenNullTests.Add(call);
         RecordEnd(syntax, value.Type, context);
         if (value is SettledValue { Expression: var read })
             RecordRead(syntax, read, context);
@@ -1208,7 +1217,8 @@ internal sealed partial class Binder
         }
 
         var around = _negated;
-        _negated = syntax.Kind == UnaryOperatorKind.Not ? WithoutParentheses(syntax.Operand) : null;
+        // The operand of a second '!' is not negated.
+        _negated = syntax.Kind == UnaryOperatorKind.Not && syntax != around ? WithoutParentheses(syntax.Operand) : null;
         var operand = BindExpression(syntax.Operand, context);
         _negated = around;
         if (syntax.Kind == UnaryOperatorKind.Not)
@@ -1242,7 +1252,7 @@ internal sealed partial class Binder
 
         var count = _diagnostics.Count;
         ReportUnaryOperator(syntax.Kind, syntax.OperatorTokens[0].Span, operand.Type, NotesOnNull((operand, operand.Type.Name)),
-            syntax.Kind == UnaryOperatorKind.Not ? NotesOnNullTest(operand, isTestForNull: true) : []);
+            syntax.Kind == UnaryOperatorKind.Not ? NotesOnNullTest(operand, isTestForNull: syntax != around) : []);
         NoteUnusedTest(count, operand, value => OperatorTable.ApplyUnary(syntax, syntax.Kind, value) is not null);
         return new BoundErrorExpression(syntax);
     }
