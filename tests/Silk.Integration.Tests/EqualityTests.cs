@@ -99,6 +99,58 @@ public sealed class EqualityTests
         Print(held == rare)
         """, "Equals(Coin)\ntrue\nEquals(Coin)\ntrue\nEquals(object)\ntrue\nEquals(object)\ntrue\n");
 
+    /// <summary>
+    /// Null never calls <c>Equals</c>, whether it is a literal or a value.
+    /// </summary>
+    [Fact]
+    public Task NullableObject_IsComparedWithEquals_IfBothArePresent() => AssertBodyRunsAsync("""
+        let none: Coin? = null
+        let coin: Coin? = Coin(1)
+        let held: Any? = coin
+        let same = coin
+        Print("${coin == null} ${null != coin} ${none == null} ${coin === null}")
+        Print("${none == coin} ${coin == none} ${none == none} ${none != Coin(1)} ${held == none}")
+        Print(coin == Coin(1))
+        Print(RareCoin(2) != coin)
+        Print(held == coin)
+        Print("${coin === same} ${coin === Coin(1)}")
+        """, "false true true false\nfalse false true true false\nEquals(Coin)\ntrue\nEquals(Coin)\ntrue\nEquals(object)\ntrue\ntrue false\n");
+
+    [Fact]
+    public Task NullableStruct_IsComparedOnACopy_WithoutBoxing() => AssertBodyRunsAsync("""
+        let a: Ticket? = Ticket(1)
+        let b = Ticket(1)
+        let none: Ticket? = null
+        Print("${a == b} ${b != a} ${a == a} ${a == Ticket(2)} ${a == none} ${none == none} ${a == null}")
+        Print(b.Uses)
+        """, "true false true false false true false\n0\n");
+
+    /// <summary>
+    /// The operand that is null may be more than the literal, and either may jump.
+    /// </summary>
+    [Fact]
+    public Task Operands_OfAComparisonWithNull_RunOnceFromLeftToRight() => AssertRunsAsync("""
+        func Next(name: String, value: Int?): Int? {
+            Print(name)
+            return value
+        }
+        func Text(name: String): String? { Print(name); return name }
+        func Is(name: String): Bool { Print(name); return true }
+        func Early(c: Bool): Int {
+            for i in 1...2 {
+                if Next("in", null) == (c ? null : return 7) { continue }
+                break
+            }
+            return 9
+        }
+        func Main() {
+            Print(Next("a", 1) == (Is("b") ? null : null))
+            Print((Is("c") ? null : null) != Text("d"))
+            Print("${Next("e", 1) == 1} ${Next("f", 2) != Next("g", null)}")
+            Print("${Early(false)}")
+        }
+        """, "a\nb\nfalse\nc\nd\ntrue\ne\nf\ng\ntrue true\nin\n7\n");
+
     [Fact]
     public Task Equals_IsThatOfTheLeftOperand() => AssertBodyRunsAsync("""
         let strict = Strict()

@@ -1,0 +1,42 @@
+// '==' compares types without their '?', '===' only references, and no other operator takes a value that may be null.
+interface Shape
+class Tile : Shape
+class Dot : Shape
+struct Point(let X: Int)
+
+func Number(): Int? = 1
+func Text(): String? = "a"
+func Flag(): Bool? = true
+func Item(): Any? = 1
+func Place(): Point? = null
+func Square(): Tile? = null
+func Round(): Dot? = null
+
+func Main() {
+    Number() == Text()
+    Number() != "a"
+    Place() == 1
+    Square() == Round()
+    let unsigned: UInt32? = 1
+    unsigned == Number()
+
+    Text() === Text()
+    Text() === null
+    null !== Number()
+    Place() === Place()
+    Item() !== null
+    Item() === Square()
+    Square() !== Round()
+
+    1 < Number()
+    Number() > 1
+    Number() <= Number()
+    Number() >= 1
+    Flag() && true
+    false || Flag()
+    var count = Number()
+    --count
+    count -= 1
+    var text = Text()
+    text += "b"
+}
