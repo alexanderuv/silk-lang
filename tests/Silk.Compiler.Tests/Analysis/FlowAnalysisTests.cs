@@ -1140,6 +1140,7 @@ public sealed class FlowAnalysisTests
     [InlineData("if b?.Q(^missing + (Try(&n) ? 1 : 2)) ?? false { return n }")]
     [InlineData("if b?.Q(1) ?? Int.TryParse(^missing, &n) { return ^n }")]
     [InlineData("if b?.F(^missing + (Try(&n) ? 1 : 2)) is Box { return n }")]
+    [InlineData("if b?.I(^missing + (Try(&n) ? 1 : 2)) == null { n = 0 }; Print(n)")]
     [InlineData("if b?.F(^missing + (Try(&n) ? 1 : 2))?.X != null { return n }")]
     [InlineData("b?.F(^missing + (Try(&n) ? 1 : 2))?.F(n)")]
     [InlineData("let j = b?.F(^missing + (Try(&n) ? 1 : 2))!!; Print(n)")]

@@ -894,8 +894,10 @@ internal sealed class FlowAnalysis : LoweredTreeVisitor
             _state = isPresent;
             foreach (var part in skippable)
                 VisitRejected(part, conditionals);
+
+            // Whether the value of the access may be null too is not known, so no assignment in the arguments counts where it is.
             if (conditionals.ContainsKey(receiver) || outcomes is not null && PartsOfSafeCall(receiver) is not null)
-                return (State.Join(skipped, _state), _state);
+                return (skipped, _state);
             if (skipped.IsReachable && !_state.IsReachable)
                 _state = State.Unknown();
             return null;
