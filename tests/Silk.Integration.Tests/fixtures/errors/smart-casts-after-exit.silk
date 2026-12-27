@@ -1,0 +1,26 @@
+// A branch that can fall through, or a path without the test, leaves a variable with its type (rule 7.12.1).
+func Unknown(s: String?, c: Bool) {
+    if s == null { Print("none") }
+    Print(s.Length)
+    if s == null { if c { return } }
+    Print(s.Length)
+    if s == null { while true { if c { break } } }
+    Print(s.Length)
+    if c { if s == null { return } }
+    Print(s.Length)
+    when { c -> { if s == null { return } }; else -> Print("else") }
+    Print(s.Length)
+    while c { if s == null { return } }
+    Print(s.Length)
+}
+
+func Main() {
+    var changing: String? = "a"
+    if changing == null { return }
+    Print(changing.Length)
+
+    // The error in the exit is the only one.
+    let s: String? = "a"
+    if s == null { throw Missing() }
+    Print(s.Length)
+}

@@ -3,6 +3,7 @@ using Silk.Compiler.Lexer;
 using Silk.Compiler.Symbols;
 using Silk.Compiler.Syntax;
 using Silk.Compiler.Syntax.Nodes.Expressions;
+using Silk.Compiler.Syntax.Nodes.Statements;
 
 namespace Silk.Compiler.Binding;
 
@@ -126,6 +127,19 @@ internal sealed partial class Binder
     /// </summary>
     private static BoundVariableExpression PresentValueOf(BoundExpression receiver, Expression target)
         => new(target, new VariableSymbol("<receiver>", receiver.Type.NonNullable, isMutable: true) { IsCopyOfNullable = true });
+
+    /// <summary>
+    /// Gets the receiver of <paramref name="syntax"/>, if it is a safe call that has arguments or an assignment to a safe call,
+    /// and what is evaluated only if that is not null: the arguments, and then the value to assign.
+    /// </summary>
+    internal static (Expression Target, IEnumerable<SyntaxNode> Skippable)? PartsOfSafeCall(SyntaxNode syntax) => syntax switch
+    {
+        CallExpression { Callee: MemberAccessExpression { IsSafeNavigation: true, Target: var target }, Arguments: var arguments } => (target, arguments),
+        IndexExpression { IsSafeNavigation: true, Target: var target, Arguments: var arguments } => (target, arguments),
+        AssignmentStatement { Target: MemberAccessExpression { IsSafeNavigation: true, Target: var target }, Value: var value } => (target, [value]),
+        AssignmentStatement { Target: IndexExpression { IsSafeNavigation: true, Target: var target, Arguments: var arguments }, Value: var value } => (target, [.. arguments, value]),
+        _ => null,
+    };
 
     /// <summary>
     /// Makes <paramref name="access"/>, which uses a member or element of <paramref name="present"/>, a safe call on

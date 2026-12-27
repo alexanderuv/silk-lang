@@ -388,6 +388,31 @@ public sealed class CompilationTests
 
             """
         },
+        // After a test whose other outcome leaves, the variable has the proved type in the rest of the block.
+        {
+            "smart-casts-after-exit.silk",
+            """
+            AB <none>
+            null, Int 5, other x, Shape 9, Tile 2 true
+            at 0: a
+            at 1: b
+            at 2: c
+            empty
+            131 6
+            -1 -4 -3
+            side 2
+            area 4, no square, area 9, no shape
+            4
+            area 16, no tile, three, area 25, nothing
+            4 4
+            13 -1 -2
+            5 0
+            text of 3
+            fallback z
+            a z
+
+            """
+        },
         // A test for a type is false for null, and one for a nullable type is true. A cast says in its type whether it gives null.
         {
             "nullable-type-tests.silk",
@@ -2703,6 +2728,19 @@ public sealed class CompilationTests
                 $"{Binder.UnknownMember.Id} 32:58: The type 'Shape' has no member named 'Tag'",
                 $"{Binder.TypeMismatch.Id} 35:33: Cannot convert type 'String' to 'Int'",
                 $"{Binder.UnknownMember.Id} 36:25: The type 'Dog' has no member named 'Bark'",
+            ]
+        },
+        {
+            "errors/smart-casts-after-exit.silk",
+            [
+                $"{Binder.MemberOfNullable.Id} 4:13: Cannot use 'Length' on a value of type 'String?' because it may be null; use '?.', '!!' or check for null first",
+                $"{Binder.MemberOfNullable.Id} 6:13: Cannot use 'Length' on a value of type 'String?' because it may be null; use '?.', '!!' or check for null first",
+                $"{Binder.MemberOfNullable.Id} 8:13: Cannot use 'Length' on a value of type 'String?' because it may be null; use '?.', '!!' or check for null first",
+                $"{Binder.MemberOfNullable.Id} 10:13: Cannot use 'Length' on a value of type 'String?' because it may be null; use '?.', '!!' or check for null first",
+                $"{Binder.MemberOfNullable.Id} 12:13: Cannot use 'Length' on a value of type 'String?' because it may be null; use '?.', '!!' or check for null first",
+                $"{Binder.MemberOfNullable.Id} 14:13: Cannot use 'Length' on a value of type 'String?' because it may be null; use '?.', '!!' or check for null first",
+                $"{Binder.MemberOfNullable.Id} 20:20: Cannot use 'Length' on a value of type 'String?' because it may be null; use '?.', '!!' or check for null first",
+                $"{Binder.UnsupportedExpression.Id} 24:20: A 'throw' expression is not yet supported by the compiler",
             ]
         },
         {

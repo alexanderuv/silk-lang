@@ -778,7 +778,7 @@ internal sealed partial class Binder
             // The body's top-level block shares the function scope with the parameters,
             // so a local cannot shadow a parameter.
             DeclareTypesOf(block, context);
-            body = new BoundBlockStatement(block, BindStatements(block.Statements, context));
+            body = new BoundBlockStatement(block, BindStatements(block.Statements, context).Statements);
         }
         else
         {
@@ -793,8 +793,21 @@ internal sealed partial class Binder
     /// <summary>
     /// Binds <paramref name="statements"/> in the scope of <paramref name="context"/>.
     /// </summary>
-    private List<BoundStatement> BindStatements(IEnumerable<Statement> statements, BindingContext context)
-        => statements.Select(statement => BindStatement(statement, context)).ToList();
+    /// <returns>The bound statements, the context of the code after them, and whether that runs.</returns>
+    private (List<BoundStatement> Statements, BindingContext After, PathEndKind End) BindStatements(IEnumerable<Statement> statements, BindingContext context)
+    {
+        List<BoundStatement> bound = [];
+        var kind = PathEndKind.Continues;
+        foreach (var statement in statements)
+        {
+            bound.Add(BindStatement(statement, context));
+            var end = EndOf(statement, context);
+            kind = Last(kind, end.Kind);
+            context = After(end, context);
+        }
+
+        return (bound, context, kind);
+    }
 
     /// <summary>
     /// Declares the types that the statements of <paramref name="block"/> declare in the scope of
@@ -981,7 +994,12 @@ internal sealed partial class Binder
                 : new BoundExpressionStatement(syntax, abandoned);
         }
 
-        return new BoundExpressionStatement(syntax, BindExpression(syntax.Expression, context, ExpressionUse.Discarded));
+        var expression = BindExpression(syntax.Expression, context, ExpressionUse.Discarded);
+
+        // 'retrun' or 'retrun -1' may be a misspelled 'return'.
+        if (expression.Type == TypeSymbol.Error)
+            RecordUnknownEnd(syntax, syntax.Expression, context);
+        return new BoundExpressionStatement(syntax, expression);
     }
 
     /// <summary>
@@ -1059,6 +1077,10 @@ internal sealed partial class Binder
             BinaryExpression { Operator.Kind: BinaryOperatorKind.NullCoalescing } coalesce => BindCoalesce(coalesce, context, use),
             _ => new SettledValue(BindSettledExpression(syntax, context, use)),
         };
+        if (syntax is ReturnExpression or BreakExpression or ContinueExpression or ThrowExpression)
+            RecordJump(syntax, context);
+        else if (syntax is CallExpression or TryExpression && value.Type == TypeSymbol.Error)
+            RecordUnknownEnd(syntax, syntax, context);
         _nestingDepth--;
         return value;
     }

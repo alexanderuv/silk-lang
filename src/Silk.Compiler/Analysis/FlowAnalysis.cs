@@ -801,19 +801,12 @@ internal sealed class FlowAnalysis : LoweredTreeVisitor
     }
 
     /// <summary>
-    /// Gets the receiver of <paramref name="syntax"/>, if it is a safe call that has arguments or an assignment to a safe call,
-    /// and what is evaluated only if that is not null: the arguments, and then the value to assign. Any other assignment to a
+    /// Gets the parts of <paramref name="syntax"/> as <see cref="Binder.PartsOfSafeCall"/> does. Any other assignment to a
     /// member or element counts too, because it may have been rejected for lacking the <c>?</c>.
     /// </summary>
-    private static (Expression Target, IEnumerable<SyntaxNode> Skippable)? PartsOfSafeCall(SyntaxNode syntax) => syntax switch
-    {
-        CallExpression { Callee: MemberAccessExpression { IsSafeNavigation: true, Target: var target }, Arguments: var arguments } => (target, arguments),
-        IndexExpression { IsSafeNavigation: true, Target: var target, Arguments: var arguments } => (target, arguments),
-        AssignmentStatement { Target: MemberAccessExpression { IsSafeNavigation: true, Target: var target }, Value: var value } => (target, [value]),
-        AssignmentStatement { Target: IndexExpression { IsSafeNavigation: true, Target: var target, Arguments: var arguments }, Value: var value } => (target, [.. arguments, value]),
-        AssignmentStatement { Target: (MemberAccessExpression or IndexExpression) and var target, Value: var value } => (target, [value]),
-        _ => null,
-    };
+    private static (Expression Target, IEnumerable<SyntaxNode> Skippable)? PartsOfSafeCall(SyntaxNode syntax)
+        => Binder.PartsOfSafeCall(syntax)
+            ?? (syntax is AssignmentStatement { Target: (MemberAccessExpression or IndexExpression) and var target, Value: var value } ? (target, [value]) : null);
 
     private static bool IsSelf(Expression expression)
         => expression is SelfExpression || expression is ParenthesizedExpression parenthesized && IsSelf(parenthesized.Expression);

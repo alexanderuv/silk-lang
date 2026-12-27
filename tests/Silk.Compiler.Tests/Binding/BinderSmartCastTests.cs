@@ -116,6 +116,151 @@ public sealed class BinderSmartCastTests
     public void NarrowedValue_IsUsedAsItsType(string statements) => AssertErrorsIn(statements);
 
     /// <summary>
+    /// Gets the type of <paramref name="variable"/> after <paramref name="statements"/>, which are followed by a loop if
+    /// <paramref name="isInLoop"/> says that they are in one.
+    /// </summary>
+    private static string TypeAfter(string statements, string variable, bool isInLoop = false)
+    {
+        var body = $"{statements}\nlet after = {variable}";
+        var (program, diagnostics, _) = Analyze($"{Declarations}\n{(isInLoop ? $"outer@ while c {{ while c {{\n{body} }} }}" : body)} }}\nfunc Main() {{ }}");
+        Assert.DoesNotContain(diagnostics, static diagnostic => diagnostic.Severity == DiagnosticSeverity.Error);
+        IEnumerable<BoundStatement> bound = program.Functions.Single(static function => function.Symbol.Name == "F").Block.Statements;
+        while (bound.Last() is BoundWhileStatement { Body: BoundBlockStatement { Statements: var inner } })
+            bound = inner;
+        return Assert.IsType<BoundVariableDeclaration>(bound.Last()).Variable.Type.Name;
+    }
+
+    /// <summary>
+    /// A test holds after a branch if the paths on which it fails leave (rule 7.12.1).
+    /// </summary>
+    [Theory]
+    [InlineData("if s == null { return }", "s", "String")]
+    [InlineData("if s != null { } else { return }", "s", "String")]
+    [InlineData("if s != null { return }", "s", "String?")]
+    [InlineData("if v !is Dog { return }", "v", "Dog")]
+    [InlineData("if v is Int? { return }", "v", "Any")]
+    [InlineData("if s == null || s.Length == 0 { return }", "s", "String")]
+    [InlineData("if s == null && c { return }", "s", "String?")]
+    [InlineData("if s == null { Print(1); return; Print(2) }", "s", "String")]
+    [InlineData("if s == null { if c { return } else { return } }", "s", "String")]
+    [InlineData("if s == null { if c { return } }", "s", "String?")]
+    [InlineData("if s == null { if c { return } else if any == s { return } else { } }", "s", "String?")]
+    [InlineData("if s == null { when { c -> return; else -> { return } } }", "s", "String")]
+    [InlineData("if s == null { when c { true -> return; false -> return } }", "s", "String")]
+    [InlineData("if s == null { when { c -> return } }", "s", "String?")]
+    [InlineData("if s == null { when { c -> return; else -> Print(1) } }", "s", "String?")]
+    [InlineData("if s == null { c ? return : return }", "s", "String")]
+    [InlineData("if s == null { while true { } }", "s", "String")]
+    [InlineData("if s == null { while true { return; break } }", "s", "String")]
+    [InlineData("if s == null { while true { while c { break }; if c { continue } } }", "s", "String")]
+    [InlineData("if s == null { while true { if c { break } } }", "s", "String?")]
+    [InlineData("if s == null { loop@ while true { while c { break@loop } } }", "s", "String?")]
+    [InlineData("if s == null { while c { return } }", "s", "String?")]
+    [InlineData("if s == null { for i in 0...3 { return } }", "s", "String?")]
+    [InlineData("if s == null { do { return } while c }", "s", "String")]
+    [InlineData("if s == null { do { } while true }", "s", "String")]
+    [InlineData("if s == null { do { if c { continue }; return } while c }", "s", "String?")]
+    [InlineData("if s == null { do { if c { break }; return } while c }", "s", "String?")]
+    [InlineData("if s == null { let x: Int = n ?? return }", "s", "String?")]
+    [InlineData("if s == null { let x: Int = c ? return : return }", "s", "String")]
+    public void EarlyExit_ProvesTheOppositeAfterIt(string statements, string variable, string type)
+        => Assert.Equal(type, TypeAfter(statements, variable));
+
+    [Theory]
+    [InlineData("if s == null { break }", "String")]
+    [InlineData("if s == null { continue }", "String")]
+    [InlineData("if s == null { break@outer }", "String")]
+    [InlineData("if s == null { if c { continue@outer } else { return } }", "String")]
+    [InlineData("while c { if s == null { break } }", "String?")]
+    public void JumpInALoop_IsAnExit(string statements, string type) => Assert.Equal(type, TypeAfter(statements, "s", isInLoop: true));
+
+    /// <summary>
+    /// Where paths meet, only what all of them prove holds.
+    /// </summary>
+    [Theory]
+    [InlineData("if c { if s == null { return } } else if s == null { return }", "s", "String")]
+    [InlineData("if c { if s == null { return } } else { }", "s", "String?")]
+    [InlineData("if c { if s == null { return } }", "s", "String?")]
+    [InlineData("if c { if v !is Square { return } } else { if v !is Shape { return } }", "v", "Shape")]
+    [InlineData("if c { if v !is Square { return } } else { if v !is Dog { return } }", "v", "Any")]
+    [InlineData("if s == null { return }; if c { Print(1) } else { Print(2) }; while c { }; for i in 0...3 { }", "s", "String")]
+    [InlineData("when { c -> { if s == null { return } }; any == n -> return; else -> { if s == null { return } } }", "s", "String")]
+    [InlineData("when { c -> { if s == null { return } }; else -> { } }", "s", "String?")]
+    [InlineData("when { c -> { if s == null { return } } }", "s", "String?")]
+    [InlineData("when c { true -> { if s == null { return } }; false -> { if s == null { return } } }", "s", "String")]
+    public void BranchPoint_KeepsWhatEveryPathProves(string statements, string variable, string type)
+        => Assert.Equal(type, TypeAfter(statements, variable));
+
+    /// <summary>
+    /// An exit may be part of an expression, some of which may not run.
+    /// </summary>
+    [Theory]
+    [InlineData("let x = s == null ? return : s.Length", "String")]
+    [InlineData("Print(1 + (if s == null { return } else { 2 }))", "String")]
+    [InlineData("let x = if c { if s == null { return }; 1 } else { return }", "String")]
+    [InlineData("if (s == null ? return : c) { Print(s.Length) }", "String")]
+    [InlineData("when (s == null ? return : 1) { 1 -> Print(s.Length); else -> { } }", "String")]
+    [InlineData("let x = c && (s == null ? return : true)", "String?")]
+    [InlineData("let x = n ?? (s == null ? return : 1)", "String?")]
+    [InlineData("tile?.Copy(Side: s == null ? return : 1)", "String?")]
+    [InlineData("(s == null ? return : tile)?.Side", "String")]
+    public void ExitInAnExpression_Counts(string statements, string type) => Assert.Equal(type, TypeAfter(statements, "s"));
+
+    /// <summary>
+    /// Code after a jump never runs, and tests in it count as they would without the jump.
+    /// </summary>
+    [Fact]
+    public void UnreachableCode_KeepsItsSmartCasts()
+        => Assert.Equal("String", TypeAfter("return\nif s == null { return }", "s"));
+
+    /// <summary>
+    /// It is not known what a branch with an error in its exit does, so a variable that it may prove something about causes no
+    /// more errors.
+    /// </summary>
+    [Theory]
+    [InlineData("if s == null { throw c }; s.Length", "SILK2005 7:16: A 'throw' expression is not yet supported by the compiler")]
+    [InlineData("if s == null { break }; s.Length", "SILK2039 7:16: 'break' can only be used inside a loop")]
+    [InlineData("if v !is Wrong { return }; v.X(1); v()", "SILK2014 7:10: The type 'Wrong' could not be found")]
+    [InlineData("if s == null { wrong }; s.Length", "SILK2001 7:16: The name 'wrong' does not exist in the current context")]
+    [InlineData("if s == null { retrun -1 }; s.Length", "SILK2001 7:16: The name 'retrun' does not exist in the current context")]
+    [InlineData("if s == null { Fail() }; s.Length", "SILK2002 7:16: The function 'Fail' does not exist")]
+    [InlineData("let x = if s == null { Fail(1) } else { 1 }; s.Length", "SILK2002 7:24: The function 'Fail' does not exist")]
+    [InlineData("if s == null { try { return } finally { } }; s.Length", "SILK2005 7:16: A 'try' expression is not yet supported by the compiler")]
+    [InlineData("try { if (s) == null || v !is Int { return } } finally { }; s.Length; v + 1", "SILK2005 7:1: A 'try' expression is not yet supported by the compiler")]
+    [InlineData("s != null || return; s.Length", "SILK2016 7:14: An expression of type 'Nothing' does not produce a value")]
+    [InlineData("s == null && return; s.Length", "SILK2016 7:14: An expression of type 'Nothing' does not produce a value")]
+    public void ErrorInAnExit_IsReportedOnce(string statements, string error) => AssertErrorsIn(statements, error);
+
+    /// <summary>
+    /// The end of each operand is found once. Twice for each level would never finish.
+    /// </summary>
+    [Theory]
+    [InlineData("c || (", "c")]
+    [InlineData("c && (", "return")]
+    [InlineData("s == null && (", "c")]
+    public void NestedOperands_AreFollowedOnce(string operand, string last)
+    {
+        const int Depth = 60;
+        var condition = string.Concat(Enumerable.Repeat(operand, Depth)) + last + new string(')', Depth);
+        var (_, diagnostics, _) = Analyze($"func F(s: String?, c: Bool) {{ let x = {condition}; Print(1) }}\nfunc Main() {{ }}");
+        Assert.Equal(last == "return", diagnostics.Count > 0);
+    }
+
+    [Fact]
+    public void FunctionWithAFailedReturnType_MayNeverReturn()
+        => AssertErrors(
+            "func Fail(): Nothing { while true { } }\nfunc F(s: String?): Int { if s == null { Fail() }; return s.Length }\nfunc Main() { }",
+            "SILK2015 1:14: The 'Nothing' type in a type annotation is not yet supported by the compiler");
+
+    [Theory]
+    [InlineData("if s == null return\n    s.Length")]
+    [InlineData("if s == null or c { return }\n    s.Length; s?.Length")]
+    [InlineData("if s == null { let = 1 }\n    s.Length; s?.Length")]
+    [InlineData("if c { if s == null { return } } else { let = 1 }\n    s.Length")]
+    public void AbandonedStatement_MayBeAnExit(string statements)
+        => AssertOnlySyntaxErrors($"func F(s: String?, c: Bool) {{\n    {statements}\n}}\nfunc Main() {{ }}");
+
+    /// <summary>
     /// Only a variable that cannot change is smart-cast, and only by a test in the condition itself.
     /// </summary>
     [Fact]
