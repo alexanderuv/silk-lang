@@ -1,0 +1,91 @@
+// Null equals null and nothing else, and values are equal as they are without the '?'.
+interface Shape
+class Tile(let Side: Int) : Shape
+class Dot : Shape
+struct Point(let X: Int, let Y: Double)
+
+let one: Shape = Tile(1)
+let two: Shape = Dot()
+
+// '=' for equal operands and '!' for others, also when they are swapped and with '!='.
+func Mark(equal: Bool, swapped: Bool, different: Bool): String = when {
+    equal && swapped && !different -> "="
+    !equal && !swapped && different -> "!"
+    else -> "inconsistent"
+}
+
+func Ints(a: Int?, b: Int?) = Mark(a == b, b == a, a != b)
+func Wide(a: Long?, b: Int) = Mark(a == b, b == a, a != b)
+func Mixed(a: Long?, b: Int?) = Mark(a == b, b == a, a != b)
+func Flags(a: Bool?, b: Bool?) = Mark(a == b, b == a, a != b)
+func Letters(a: Char?, b: Char?) = Mark(a == b, b == a, a != b)
+func Ratios(a: Double?, b: Double?) = Mark(a == b, b == a, a != b)
+func Texts(a: String?, b: String?) = Mark(a == b, b == a, a != b)
+func Points(a: Point?, b: Point?) = Mark(a == b, b == a, a != b)
+func Days(a: DayOfWeek?, b: DayOfWeek?) = Mark(a == b, b == a, a != b)
+func Ids(a: Guid?, b: Guid?) = Mark(a == b, b == a, a != b)
+func Versions(a: Version?, b: Version?) = Mark(a == b, b == a, a != b)
+func Shapes(a: Shape?, b: Shape?) = Mark(a == b, b == a, a != b)
+func Objects(a: Any?, b: Any?) = Mark(a == b, b == a, a != b)
+func Boxed(a: Any?, b: Int?) = Mark(a == b, b == a, a != b)
+func Same(a: Shape?, b: Tile?) = Mark(a === b, b === a, a !== b)
+
+func Number(name: String, value: Int?): Int? { Print(name); return value }
+func Text(name: String, value: String?): String? { Print(name); return value }
+
+class Holder(var Number: Int?, var Text: String?) {
+    func IsEmpty() = Number == null && null == Text
+}
+
+func Main() {
+    // null with null, null with a value, a value with null, two equal values, two different ones
+    Print("Int? ${Ints(null, null)}${Ints(null, 1)}${Ints(1, null)}${Ints(1, 1)}${Ints(1, 2)}${Ints(null, 0)}")
+    Print("Long?, Int ${Wide(null, 1)}${Wide(1, 1)}${Wide(4294967297, 1)}")
+    Print("Long?, Int? ${Mixed(null, null)}${Mixed(null, 0)}${Mixed(1, null)}${Mixed(-1, -1)}${Mixed(1, 2)}")
+    Print("Bool? ${Flags(null, null)}${Flags(null, false)}${Flags(true, null)}${Flags(true, true)}${Flags(true, false)}")
+    Print("Char? ${Letters(null, null)}${Letters(null, 'a')}${Letters('a', null)}${Letters('a', 'a')}${Letters('a', 'b')}")
+    Print("Double? ${Ratios(null, null)}${Ratios(null, 0.0)}${Ratios(1.5, null)}${Ratios(1.5, 1.5)}${Ratios(1.5, 2.5)}${Ratios(Double.NaN, Double.NaN)}")
+    Print("String? ${Texts(null, null)}${Texts(null, "")}${Texts("ab", null)}${Texts("ab", "a" + 'b')}${Texts("ab", "AB")}")
+    Print("Point? ${Points(null, null)}${Points(null, Point(0, 0.0))}${Points(Point(1, 2.0), null)}${Points(Point(1, 2.0), Point(1, 2.0))}${Points(Point(1, 2.0), Point(1, 3.0))}")
+    Print("DayOfWeek? ${Days(null, null)}${Days(null, .Sunday)}${Days(.Monday, null)}${Days(.Monday, .Monday)}${Days(.Monday, .Friday)}")
+    Print("Guid? ${Ids(null, null)}${Ids(null, Guid())}${Ids(Guid(), null)}${Ids(Guid(), Guid.Empty)}${Ids(Guid(), Guid.NewGuid())}")
+    Print("Version? ${Versions(null, null)}${Versions(null, Version(1, 0))}${Versions(Version(1, 0), null)}${Versions(Version(1, 0), Version(1, 0))}${Versions(Version(1, 0), Version(2, 0))}")
+    Print("Shape? ${Shapes(null, null)}${Shapes(null, one)}${Shapes(one, null)}${Shapes(one, one)}${Shapes(one, two)}")
+    Print("Any? ${Objects(null, null)}${Objects(null, 1)}${Objects("a", null)}${Objects("a", "a")}${Objects(1, 1L)}")
+    Print("Any?, Int? ${Boxed(null, null)}${Boxed(null, 1)}${Boxed("a", null)}${Boxed(1, 1)}${Boxed(1L, 1)}")
+    let tile = Tile(1)
+    Print("=== ${Same(null, null)}${Same(null, tile)}${Same(tile, null)}${Same(tile, tile)}${Same(one, tile)}")
+
+    // Literals and members with a leading dot take the type without the '?'.
+    let small: UInt8? = 200
+    let half: Float? = 0.5f
+    let flag: Bool? = true
+    let day: DayOfWeek? = .Monday
+    Print("${small == 200} ${small == 1000} ${half == 0.5} ${flag == true} ${false == flag} ${day == .Monday} ${.Friday == day}")
+
+    // The literal 'null' has no value to compare.
+    let missing: Tile? = null
+    let present: Shape? = tile
+    Print("${small == null} ${null != small} ${missing == null} ${null != missing} ${missing === null} ${null !== present}")
+    Print("${Holder(null, null).IsEmpty()} ${Holder(0, null).IsEmpty()} ${Holder(null, "").IsEmpty()}")
+
+    // Each operand runs once, the left one first, whatever the other one is.
+    Print(Number("left", null) == Number("right", 1))
+    Print(Number("left", 1) != Number("right", 1))
+    Print(1 == Number("only", 1))
+    Print(Text("left", null) == Text("right", null))
+    Print(null != Text("only", "a"))
+    Print(Number("only", null) == null)
+
+    // As conditions, and as operands of other operators.
+    var next: Int? = 0
+    var steps = 0
+    while next != null {
+        steps += 1
+        next = steps == 3 ? null : steps
+    }
+    Print(steps)
+    if next == null || Number("skipped", 1) == 1 { Print("null") } else { Print("value") }
+    if !(day == .Monday) && missing == null { Print("other") } else { Print("Monday") }
+    Print(next == 1 == false ? 10 + (flag == true ? 1 : 0) : 20)
+}

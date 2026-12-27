@@ -265,6 +265,50 @@ public sealed class CompilationTests
 
             """
         },
+        // '=' for equal and '!' for different: null with null, null with a value, a value with null, and two values.
+        {
+            "nullable-equality.silk",
+            """
+            Int? =!!=!!
+            Long?, Int !=!
+            Long?, Int? =!!=!
+            Bool? =!!=!
+            Char? =!!=!
+            Double? =!!=!!
+            String? =!!=!
+            Point? =!!=!
+            DayOfWeek? =!!=!
+            Guid? =!!=!
+            Version? =!!=!
+            Shape? =!!=!
+            Any? =!!=!
+            Any?, Int? =!!=!
+            === =!!=!
+            true false true true false true false
+            false true true false true true
+            true false false
+            left
+            right
+            false
+            left
+            right
+            false
+            only
+            true
+            left
+            right
+            true
+            only
+            true
+            only
+            true
+            3
+            null
+            Monday
+            11
+
+            """
+        },
         // A null reference is stored, passed and returned like a value.
         {
             "nullable-references.silk",
@@ -1598,6 +1642,32 @@ public sealed class CompilationTests
                 $"{Binder.TypeMismatch.Id} 25:21: Cannot convert type 'Long?' to 'Int'",
                 $"{Binder.TypeMismatch.Id} 26:25: Cannot convert type 'Int?' to 'String?'",
                 $"{Binder.MemberOfNullable.Id} 28:13: Cannot use 'HasValue' on a value of type 'Int?' because it may be null; use '?.', '!!' or check for null first",
+            ]
+        },
+        {
+            "errors/nullable-equality.silk",
+            [
+                $"{Binder.UndefinedBinaryOperator.Id} 16:14: Operator '==' cannot be applied to operands of type 'Int?' and 'String?'",
+                $"{Binder.UndefinedBinaryOperator.Id} 17:14: Operator '!=' cannot be applied to operands of type 'Int?' and 'String'",
+                $"{Binder.UndefinedBinaryOperator.Id} 18:13: Operator '==' cannot be applied to operands of type 'Point?' and 'Int'",
+                $"{Binder.UndefinedBinaryOperator.Id} 19:14: Operator '==' cannot be applied to operands of type 'Tile?' and 'Dot?'",
+                $"{Binder.OperandsRequireExplicitConversion.Id} 21:14: Operator '==' cannot be applied to operands of type 'UInt32?' and 'Int?' because signed and unsigned integers do not mix; convert one operand explicitly",
+                $"{Binder.UndefinedBinaryOperator.Id} 23:12: Operator '===' cannot be applied to operands of type 'String?' and 'String?'",
+                $"{Binder.UndefinedBinaryOperator.Id} 24:12: Operator '===' cannot be applied to operands of type 'String?' and 'Nothing?'",
+                $"{Binder.UndefinedBinaryOperator.Id} 25:10: Operator '!==' cannot be applied to operands of type 'Nothing?' and 'Int?'",
+                $"{Binder.UndefinedBinaryOperator.Id} 26:13: Operator '===' cannot be applied to operands of type 'Point?' and 'Point?'",
+                $"{Binder.UndefinedBinaryOperator.Id} 27:12: Operator '!==' cannot be applied to operands of type 'Any?' and 'Nothing?'",
+                $"{Binder.UndefinedBinaryOperator.Id} 28:12: Operator '===' cannot be applied to operands of type 'Any?' and 'Tile?'",
+                $"{Binder.UndefinedBinaryOperator.Id} 29:14: Operator '!==' cannot be applied to operands of type 'Tile?' and 'Dot?'",
+                $"{Binder.UndefinedBinaryOperator.Id} 31:7: Operator '<' cannot be applied to operands of type 'Int' and 'Int?'",
+                $"{Binder.UndefinedBinaryOperator.Id} 32:14: Operator '>' cannot be applied to operands of type 'Int?' and 'Int'",
+                $"{Binder.UndefinedBinaryOperator.Id} 33:14: Operator '<=' cannot be applied to operands of type 'Int?' and 'Int?'",
+                $"{Binder.UndefinedBinaryOperator.Id} 34:14: Operator '>=' cannot be applied to operands of type 'Int?' and 'Int'",
+                $"{Binder.UndefinedBinaryOperator.Id} 35:12: Operator '&&' cannot be applied to operands of type 'Bool?' and 'Bool'",
+                $"{Binder.UndefinedBinaryOperator.Id} 36:11: Operator '||' cannot be applied to operands of type 'Bool' and 'Bool?'",
+                $"{Binder.UndefinedUnaryOperator.Id} 38:5: Operator '--' cannot be applied to an operand of type 'Int?'",
+                $"{Binder.UndefinedBinaryOperator.Id} 39:11: Operator '-=' cannot be applied to operands of type 'Int?' and 'Int'",
+                $"{Binder.UndefinedBinaryOperator.Id} 41:10: Operator '+=' cannot be applied to operands of type 'String?' and 'String'",
             ]
         },
         // Each is one error, and nothing follows from it.
