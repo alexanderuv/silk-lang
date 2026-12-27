@@ -1,0 +1,47 @@
+struct Counter(var Count: Int) { mutating func Increment() { Count += 1 } }
+class Box(var Item: Counter?)
+
+func Inferred(x: Int?) = x ?? return
+func NoValue(x: Int?): Int {
+    let v = x ?? return
+    return v
+}
+func FallsThrough(x: Int?): Int {
+    x ?? return 1
+}
+func Outside(x: Int?) {
+    let v = x ?? break
+}
+func Condition(x: Int?) {
+    x != null || return
+}
+
+func Main() {
+    var c: Counter? = Counter(1)
+    let box: Box? = null
+    let n: Int? = 5
+    let s: String? = "a"
+
+    // Nothing gives 'null' a type, and what stands before the '!!' needs a value.
+    null!!
+    Outside(1)!!
+    missing!!.Length
+
+    // The result has its own type, and is no variable.
+    let a: String = n!!
+    s!!.Missing
+    c!! = Counter(2)
+    n!!++
+
+    // Outside 'Print', the operands of '??' need a common type.
+    Print("${n ?? "x"}")
+    Print("" + (n ?? "x"))
+
+    // Not yet supported.
+    c!!.Increment()
+    c!!.Count = 5
+    c!!.Count += 5
+    box!!.Item!!.Increment()
+    "a"!!
+    let b = n!!!!
+}

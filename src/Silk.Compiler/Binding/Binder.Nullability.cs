@@ -98,6 +98,22 @@ internal sealed partial class Binder
     }
 
     /// <summary>
+    /// Binds <c>a!!</c>, which has the type of <c>a</c> without its <c>?</c> (rule 7.8), or reports that <c>a</c> has no value or
+    /// type, or that one that is never null is not supported yet.
+    /// </summary>
+    private BoundExpression BindNotNull(UnaryExpression syntax, BindingContext context)
+    {
+        var operand = BindExpression(syntax.Operand, context);
+        if (operand.Type == TypeSymbol.Error || !CheckHasOwnType(operand))
+            return new BoundErrorExpression(syntax);
+        if (operand.Type is NullableTypeSymbol)
+            return new BoundNotNullExpression(syntax, operand);
+
+        ReportUnsupported(SpanOf(syntax.OperatorTokens), "'!!' on a value whose type is not nullable");
+        return new BoundErrorExpression(syntax);
+    }
+
+    /// <summary>
     /// Checks that <paramref name="value"/> has a value and a type of its own, or reports that it has none. Nothing gives
     /// <c>null</c> a type where this is asked (rule 5.5).
     /// </summary>

@@ -21,6 +21,7 @@ internal sealed class CoreTypes
         ("System", "IEquatable`1"),
         ("System", "IFormatProvider"),
         ("System", "IFormattable"),
+        ("System", "NullReferenceException"),
         ("System", "Nullable`1"),
         ("System", "ValueType"),
         ("System.Collections.Generic", "EqualityComparer`1"),
@@ -73,6 +74,9 @@ internal sealed class CoreTypes
 
     /// <summary>Gets the definition of <c>System.Nullable&lt;T&gt;</c>.</summary>
     public MetadataTypeSymbol Nullable => _types[("System", "Nullable`1")];
+
+    /// <summary>Gets <c>System.NullReferenceException</c>.</summary>
+    public MetadataTypeSymbol NullReferenceException => _types[("System", "NullReferenceException")];
 
     /// <summary>Gets <c>System.ValueType</c>.</summary>
     public MetadataTypeSymbol ValueType => _types[("System", "ValueType")];

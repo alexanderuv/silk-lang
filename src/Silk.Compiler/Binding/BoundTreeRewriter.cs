@@ -275,6 +275,13 @@ internal abstract class BoundTreeRewriter : BoundTreeVisitor<BoundNode>
     }
 
     /// <inheritdoc/>
+    protected internal override BoundNode VisitNotNullExpression(BoundNotNullExpression node)
+    {
+        var operand = RewriteExpression(node.Operand);
+        return operand == node.Operand ? node : new BoundNotNullExpression(node.Syntax, operand);
+    }
+
+    /// <inheritdoc/>
     protected internal override BoundNode VisitCoalesceExpression(BoundCoalesceExpression node)
     {
         var left = RewriteExpression(node.Left);

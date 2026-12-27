@@ -89,7 +89,7 @@ internal sealed class TextConversion(CoreTypes core)
     /// </summary>
     private bool MayBeNull(BoundExpression text) => text switch
     {
-        BoundLiteralExpression or BoundConcatenationExpression or BoundCoalesceExpression => false,
+        BoundLiteralExpression or BoundConcatenationExpression or BoundCoalesceExpression or BoundNotNullExpression => false,
         BoundCallExpression { Function: MetadataMethod method } => !IsConvertToString(method),
         // The generated ToString.
         BoundCallExpression { Function: MethodSymbol { IsGenerated: true } } => false,

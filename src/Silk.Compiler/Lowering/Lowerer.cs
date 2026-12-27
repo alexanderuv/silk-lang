@@ -32,6 +32,7 @@ namespace Silk.Compiler.Lowering;
 /// <item>an argument of an <c>in</c> parameter that has no address to pass into a local;</item>
 /// <item>a conversion to a nullable value type that also converts the value into one of the value alone, which null skips;</item>
 /// <item>a safe call, and <c>??</c>, into a test of its receiver or left operand, stored in a local, for null;</item>
+/// <item>the operand of <c>!!</c> of a nullable value type, unless it is a local or parameter, into a local;</item>
 /// <item><c>==</c> with a nullable value type or with <c>null</c> into tests for null and a comparison of the values;</item>
 /// <item>the end of each function body into an explicit <c>return</c>, or, for a
 /// function that returns a value, an unreachable end.</item>
@@ -507,6 +508,23 @@ internal sealed class Lowerer : BoundTreeRewriter
         => IfPresent(node.Syntax, RewriteExpression(node.Left), node.Present, RewriteExpression(node.Value), RewriteExpression(node.Right));
 
     /// <summary>
+    /// Stores the operand of <c>a!!</c> in a local if it is of a nullable value type, whose address is needed, and is not in a
+    /// variable that only this code uses: <c>{ let value = a; value!! }</c>.
+    /// </summary>
+    protected internal override BoundNode VisitNotNullExpression(BoundNotNullExpression node)
+    {
+        var check = (BoundNotNullExpression)base.VisitNotNullExpression(node);
+        if (!check.Operand.Type.IsValueType || check.Operand is BoundVariableExpression or BoundParameterExpression)
+            return check;
+
+        var value = new VariableSymbol("<value>", check.Operand.Type);
+        return new BoundBlockExpression(
+            node.Syntax,
+            [new BoundVariableDeclaration(node.Syntax, value, check.Operand)],
+            new BoundNotNullExpression(node.Syntax, new BoundVariableExpression(node.Syntax, value)));
+    }
+
+    /// <summary>
     /// Makes a choice by whether <paramref name="receiver"/>, which is evaluated once, is null. Of a reference type, it is
     /// <c>{ let present = receiver; if present is Any { then } else { otherwise } }</c>, and of a value type
     /// <c>{ let value = receiver; if value is T { let present = value as T; then } else { otherwise } }</c>.
@@ -515,7 +533,7 @@ internal sealed class Lowerer : BoundTreeRewriter
     /// <param name="receiver">The value of a nullable type.</param>
     /// <param name="present">The local that <paramref name="then"/> uses for the value, of the type without the <c>?</c>.</param>
     /// <param name="then">What is evaluated if there is a value.</param>
-    /// <param name="otherwise">What is evaluated for null, of the same type, or <see langword="null"/> if there is no value.</param>
+    /// <param name="otherwise">What is evaluated for null, of the same type or a jump, or <see langword="null"/> if there is no value.</param>
     private static BoundBlockExpression IfPresent(
         SyntaxNode syntax, BoundExpression receiver, VariableSymbol present, BoundExpression then, BoundExpression? otherwise)
     {
@@ -530,7 +548,7 @@ internal sealed class Lowerer : BoundTreeRewriter
             => new(
                 syntax,
                 [new BoundVariableDeclaration(syntax, tested, initializer)],
-                new BoundIfExpression(syntax, IsNotNull(syntax, new BoundVariableExpression(syntax, tested)), whenPresent, otherwise, otherwise?.Type ?? TypeSymbol.Unit));
+                new BoundIfExpression(syntax, IsNotNull(syntax, new BoundVariableExpression(syntax, tested)), whenPresent, otherwise, otherwise is null ? TypeSymbol.Unit : then.Type));
     }
 
     /// <summary>

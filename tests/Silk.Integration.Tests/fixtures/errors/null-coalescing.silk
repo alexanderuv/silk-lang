@@ -22,5 +22,4 @@ func Main() {
     // Not yet supported.
     let h = "a" ?? "b"
     let i = 5 as Int?? 0
-    let j = n ?? return
 }

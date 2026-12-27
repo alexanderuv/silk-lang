@@ -57,7 +57,7 @@ public sealed class BoundTreeVisitorTests
             v.X = v.Y + 1f
             Print("abc".Length)
             let text: String? = "abc"
-            let padded = text?.PadLeft(5) ?? "none"
+            let padded = text?.PadLeft(5) ?? text!!
             Print(String.Empty)
             let parts = "a b".Split(' ')
             parts[x - x] = parts[0]

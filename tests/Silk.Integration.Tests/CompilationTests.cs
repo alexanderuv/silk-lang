@@ -357,6 +357,65 @@ public sealed class CompilationTests
 
             """
         },
+        // A jump on the right of a '??' leaves the function or loop for null, and 'Print' takes operands of any two types.
+        {
+            "leave-on-null.silk",
+            """
+            8 -1
+            ABC
+            note 1
+            after
+            7
+            note 1
+            -1
+            1 -3
+            guarded
+            B none A
+            9 -7 -8 6
+            9 5 100
+            5 0
+            1 1 2
+            2 1 1
+            next 3
+            last 2
+            next 5
+            1
+            null
+            read ab
+            2 -5 4
+            5
+            unknown
+            0.5
+            a
+            2.5
+            1.5
+            null
+            0.5
+            Tile(Side=1)
+
+            """
+        },
+        // A '!!' runs its operand once and gives a value without the '?'.
+        {
+            "not-null.silk",
+            """
+            3 BOB 6 -5 false B 5
+            5 Int? Int fg Bob5
+            16 16 4 5 6 true
+            yes
+            five
+            1
+            2
+            5 5 5 5
+            5 4
+            3
+            6
+            ab Tile(Side=5) 5
+            2 3 7 235
+            6 5 8
+
+            """
+        },
         // Each side of a '??' runs at most once, and what it gives has the type that both sides unify to.
         {
             "null-coalescing.silk",
@@ -1911,7 +1970,31 @@ public sealed class CompilationTests
                 $"{Binder.UndefinedIdentifier.Id} 20:13: The name 'missing' does not exist in the current context",
                 $"{Binder.UnsupportedConstruct.Id} 23:17: '??' on a value whose type is not nullable is not yet supported by the compiler",
                 $"{Binder.UnsupportedConstruct.Id} 24:21: '??' on a value whose type is not nullable is not yet supported by the compiler",
-                $"{Binder.UnsupportedConstruct.Id} 25:18: A jump on the right of '??' is not yet supported by the compiler",
+            ]
+        },
+        {
+            "errors/not-null.silk",
+            [
+                $"{Binder.ReturnTypeCannotBeInferred.Id} 4:31: The return type of 'Inferred' cannot be inferred because its body depends on it; add a return type annotation",
+                $"{Binder.MissingReturnValue.Id} 6:18: Function 'NoValue' must return a value of type 'Int'",
+                $"{Binder.MissingReturnValue.Id} 9:6: Function 'FallsThrough' must return a value of type 'Int'",
+                $"{Binder.JumpOutsideLoop.Id} 13:18: 'break' can only be used inside a loop",
+                $"{Binder.ExpressionHasNoValue.Id} 16:18: An expression of type 'Nothing' does not produce a value",
+                $"{Binder.NullWithoutType.Id} 26:5: 'null' has no type here; use it where a nullable type is expected",
+                $"{Binder.ExpressionHasNoValue.Id} 27:5: An expression of type 'Unit' does not produce a value",
+                $"{Binder.UndefinedIdentifier.Id} 28:5: The name 'missing' does not exist in the current context",
+                $"{Binder.TypeMismatch.Id} 31:21: Cannot convert type 'Int' to 'String'",
+                $"{Binder.UnknownMember.Id} 32:9: The type 'String' has no member named 'Missing'",
+                $"{Binder.InvalidAssignmentTarget.Id} 33:5: Only a variable, field, property, subscript or array element can be assigned, incremented or decremented",
+                $"{Binder.InvalidAssignmentTarget.Id} 34:5: Only a variable, field, property, subscript or array element can be assigned, incremented or decremented",
+                $"{Binder.IncompatibleBranchTypes.Id} 37:16: The branches of '??' have incompatible types 'Int' and 'String'",
+                $"{Binder.IncompatibleBranchTypes.Id} 38:19: The branches of '??' have incompatible types 'Int' and 'String'",
+                $"{Binder.UnsupportedConstruct.Id} 41:9: Changing a struct that may be null is not yet supported by the compiler",
+                $"{Binder.UnsupportedConstruct.Id} 42:9: Changing a struct that may be null is not yet supported by the compiler",
+                $"{Binder.UnsupportedConstruct.Id} 43:9: Changing a struct that may be null is not yet supported by the compiler",
+                $"{Binder.UnsupportedConstruct.Id} 44:18: Changing a struct that may be null is not yet supported by the compiler",
+                $"{Binder.UnsupportedConstruct.Id} 45:8: '!!' on a value whose type is not nullable is not yet supported by the compiler",
+                $"{Binder.UnsupportedConstruct.Id} 46:16: '!!' on a value whose type is not nullable is not yet supported by the compiler",
             ]
         },
         {

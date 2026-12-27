@@ -662,6 +662,40 @@ internal sealed partial class MethodBodyEmitter : LoweredTreeVisitor
         _il.OpCode(ILOpCode.Pop);
     }
 
+    /// <summary>
+    /// Emits a value that throws for null. That of a nullable value type is read from its address, without the getter of
+    /// its <c>Value</c>, which throws another exception.
+    /// </summary>
+    protected internal override void VisitNotNullExpression(BoundNotNullExpression node)
+    {
+        var present = _il.DefineLabel();
+        if (node.Operand.Type is NullableTypeSymbol { IsValueType: true } nullable)
+        {
+            EmitAddress(node.Operand);
+            _il.Call(_context.References.GetNullableHasValue(nullable));
+            _il.Branch(ILOpCode.Brtrue, present);
+            EmitThrowForNull();
+            _il.MarkLabel(present);
+            EmitAddress(node.Operand);
+            _il.Call(_context.References.GetNullableValue(nullable));
+            return;
+        }
+
+        Visit(node.Operand);
+        _il.OpCode(ILOpCode.Dup);
+        _il.Branch(ILOpCode.Brtrue, present);
+        _il.OpCode(ILOpCode.Pop);
+        EmitThrowForNull();
+        _il.MarkLabel(present);
+
+        void EmitThrowForNull()
+        {
+            _il.LoadString(_context.Metadata.GetOrAddUserString(BoundNotNullExpression.Message));
+            _il.NewObject(_context.References.GetNullReferenceConstructor());
+            _il.OpCode(ILOpCode.Throw);
+        }
+    }
+
     /// <inheritdoc/>
     protected internal override void VisitCoalesceExpression(BoundCoalesceExpression node)
     {

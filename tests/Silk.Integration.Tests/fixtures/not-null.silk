@@ -1,0 +1,66 @@
+// 'a!!' is the value of 'a' without its '?', and 'a' runs once (rule 7.8).
+interface Shape { func Area(): Int }
+struct Tile(var Side: Int) : Shape {
+    override func Area(): Int = Side * Side
+    mutating func Grow() { Side += 1 }
+}
+open class Room(var Item: Tile?, var Name: String?) {
+    var Uses: Int = 0
+}
+class Derived(let Source: Int?) : Room(Tile(Source!!), null) {
+    let Next: Int = Source!! + 1
+    init(n: Int? = 4, m: Int = n!!, name: String) : self(n!! + m) { Name = name }
+}
+
+var calls: Int = 0
+let top: Int = Find(2)!!
+
+func Find(n: Int): Int? { calls += 1; return n }
+func FindRoom(): Room? { calls += 1; return Room(null, "r") }
+func Default(n: Int? = 3, m: Int = n!!): Int = m
+func Three(a: Int, b: Int, c: Int): String = "${a}${b}${c}"
+func Over(n: Int): String = "Int"
+func Over(n: Int?): String = "Int?"
+
+func Main() {
+    let name: String? = "Bob"
+    let n: Int? = 5
+    let flag: Bool? = true
+    let tile: Tile? = Tile(4)
+    let shape: Shape? = tile
+    let any: Any? = n
+    let day: DayOfWeek? = .Friday
+
+    // As a receiver, argument, operand, condition and statement.
+    Print("${name!!.Length} ${name!!.ToUpper()} ${n!! + 1} ${-n!!} ${!flag!!} ${name!![0]} ${n!!.ToLong()}")
+    Print("${Math.Max(n!!, 3)} ${Over(n)} ${Over(n!!)} ${"abcdefg".Substring(n!!)} ${name!! + n!!}")
+    Print("${shape!!.Area()} ${tile!!.Area()} ${tile!!.Side} ${any!!} ${(any!! as Int) + 1} ${day!! == .Friday}")
+    if flag!! && n!! > 4 || !(n!! == 0) { Print("yes") }
+    Print(when n!! { 5 -> "five"; else -> "other" })
+    for i in 1...(n!! - 3) { Print(i) }
+    let long: Long = n!!
+    let maybe: Int? = n!!
+    let boxed: Any = n!!
+    Print("${long} ${maybe} ${boxed} ${flag!! ? n!! : 0}")
+
+    // It gives a copy of a struct.
+    var copy = tile!!
+    copy.Grow()
+    Print("${copy.Side} ${tile!!.Side}")
+
+    // Each operand runs once.
+    calls = 0
+    Print(Find(1)!! + Find(2)!!)
+    Find(3)!!
+    FindRoom()!!.Name!!.ToUpper()
+    FindRoom()!!.Name = "x"
+    FindRoom()!!.Uses += 1
+    Print(calls)
+
+    let room: Room? = Room(tile, "a")
+    room!!.Name = room!!.Name!! + "b"
+    room!!.Item = Tile(room!!.Item!!.Side + 1)
+    Print("${room?.Name!!} ${room!!.Item!!} ${room?.Item?.Side!!}")
+    Print("${top} ${Default()} ${Default(7)} ${Three(c: n!!, a: top, b: Find(3)!!)}")
+    Print("${Derived(5).Next} ${Derived(5).Item!!.Side} ${Derived(name: "d").Item!!.Side}")
+}
