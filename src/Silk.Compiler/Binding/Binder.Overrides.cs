@@ -286,7 +286,7 @@ internal sealed partial class Binder
     /// has no type for some of them, such as one of a generic base class or a <c>Nullable</c>.
     /// </summary>
     private bool HasParametersOf(FunctionSymbol inherited, FunctionSymbol method, NamedTypeSymbol type)
-        => HaveSameParameters(inherited, method, DotNetClassOf(type));
+        => HaveSameParameters(inherited, method, type as MetadataTypeSymbol ?? (type as ClassSymbol)?.DotNetBaseClass);
 
     /// <summary>
     /// Gets whether <paramref name="first"/> and <paramref name="second"/>, two methods of the same name, have the same
@@ -835,17 +835,6 @@ internal sealed partial class Binder
         // A member of .NET would implement this one, but a member of Silk overrides one of the two.
         DiagnosticNote? NoteOnNull(ValueSymbol member)
         {
-            if (MustReplaceDotNet(type, member) && AdviceToImplementExplicitly(type, member, "the member", ParametersOrTypeOf(member)) is { } way)
-            {
-                var implementing = ClosestOutsideSilk(type)!;
-                var implemented = SlotsOf(member).First().ContainingType!;
-                var classNames = new TypeNames([implementing, implemented]);
-                var problem = !IsNeverNull(member) ? "takes no null" : member is FunctionSymbol ? "may return null" : "may be null";
-                return new DiagnosticNote(
-                    type.Declaration.Name.Span,
-                    $"'{classNames.Of(implementing)}' implements '{classNames.Of(implemented)}.{member.Name}' explicitly, but {problem}; {way}");
-            }
-
             foreach (var slot in member.ContainingType is { IsInterface: true } ? SlotsOf(member).OfType<MetadataMethod>() : [])
             {
                 if ((type as ClassSymbol)?.DotNetBaseClass?.FindMatchFor(slot) is not { } match
@@ -856,6 +845,21 @@ internal sealed partial class Binder
                 }
 
                 return new DiagnosticNote(running.DeclaredAt ?? type.Declaration.Name.Span, $"{DescribeUnlike(running, slot, new TypeNames([.. TypesIn(running), .. TypesIn(slot)]))}; {advice}");
+            }
+
+            // An explicit implementation of C#, or a member that another one hides.
+            if (ClosestOutsideSilk(type) is { } dotNet
+                && SlotsOf(member).OfType<MetadataMethod>().FirstOrDefault(slot => slot.IsNeverNull
+                    && dotNet.Implements(slot)
+                    && FindOverridingInSilk(type, slot) is { } overriding
+                    && dotNet.FindDifferingInNull(slot, overriding, isNeverNull: true) is { MayReturnNull: true }) is { } implemented
+                && AdviceToImplementExplicitly(type, member, "the member", ParametersOrTypeOf(member)) is { } way)
+            {
+                var classNames = new TypeNames([dotNet, implemented.DeclaringType]);
+                var (kind, verb) = member is FunctionSymbol ? ("method", "return") : ("property", "be");
+                return new DiagnosticNote(
+                    type.Declaration.Name.Span,
+                    $"'{classNames.Of(dotNet)}' implements '{classNames.Of(implemented.DeclaringType)}.{member.Name}' with a {kind} that may {verb} null; {way}");
             }
 
             return null;

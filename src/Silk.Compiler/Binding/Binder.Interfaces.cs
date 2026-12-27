@@ -524,12 +524,7 @@ internal sealed partial class Binder
     /// there is none.
     /// </summary>
     private static MetadataTypeSymbol? ClosestOutsideSilk(NamedTypeSymbol type)
-        => DotNetClassOf(type)?.ClosestOutsideSilk;
-
-    /// <summary>
-    /// Gets <paramref name="type"/> if it is from another assembly, and otherwise the .NET class that it extends, if there is one.
-    /// </summary>
-    private static MetadataTypeSymbol? DotNetClassOf(NamedTypeSymbol type) => type as MetadataTypeSymbol ?? (type as ClassSymbol)?.DotNetBaseClass;
+        => (type as MetadataTypeSymbol ?? (type as ClassSymbol)?.DotNetBaseClass)?.ClosestOutsideSilk;
 
     /// <summary>
     /// Gets whether <paramref name="implementation"/>, a method or accessor that <paramref name="type"/> inherits, hides the one
@@ -1658,7 +1653,7 @@ internal sealed partial class Binder
         var members = type.AllInterfaces
             .SelectMany(static inherited => PublicMembersOf(inherited).OrderBy(static member => DeclaredAtOf(member)?.Start))
             .Where(member => (unfitting.ContainsKey(member)
-                    || (!checkedInterfaces.Contains(member.ContainingType) || LosesBody(member) || LosesImplementation(member) || IsNullOnlyHere(member)) && !overridden.Contains(member) && !ImplementedBy(member).Any(unfitting.ContainsKey))
+                    || (!checkedInterfaces.Contains(member.ContainingType) || LosesBody(member) || LosesImplementation(member) || IsOverriddenOnlyHere(member)) && !overridden.Contains(member) && !ImplementedBy(member).Any(unfitting.ContainsKey))
                 && DeclarationObstacleOf(member) is null
                 && (checkedBase is null || !IsLeftOutByDotNet(checkedBase, member))
                 && (IsKnownTo(type, member) || !IsOfDotNetClass(member))
@@ -1757,8 +1752,12 @@ internal sealed partial class Binder
                 && IsAbstractIn(type, member)
                 && (!HasMemberLike(checkedClass, member) || IsOnlyInInterface(checkedClass, member));
 
-        // An explicit implementation of C# may not fit only because of an interface of Silk that the checked class does not have.
-        bool IsNullOnlyHere(ValueSymbol member) => MustReplaceDotNet(type, member) && !(checkedClass is not null && MustReplaceDotNet(checkedClass, member));
+        // What a class of C# implements a member with may be null, which only an interface of Silk that the checked class lacks rules out.
+        bool IsOverriddenOnlyHere(ValueSymbol member)
+            => checkedClass is not null
+                && dotNetBase?.ClosestOutsideSilk is { } dotNet
+                && MayBeNullBesideExplicitOverride(type, dotNet, member)
+                && SlotsOf(member).OfType<MetadataMethod>().Any(slot => FindOverridingInSilk(checkedClass, slot) is null);
 
         // A base class can implement a member with a method of .NET that the type, or an abstract class between them, overrides with one
         // that takes no null. The type can still implement the member explicitly, or list the interface again and have the default.

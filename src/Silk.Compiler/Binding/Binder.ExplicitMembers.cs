@@ -403,13 +403,9 @@ internal sealed partial class Binder
     private bool ComesBeforeDefault(
         NamedTypeSymbol type, NamedTypeSymbol first, ValueSymbol member, ImmutableArray<ValueSymbol> shared, NamedTypeSymbol overriding, IEnumerable<FunctionSymbol> methods)
     {
-        // An explicit implementation of C# comes first also if it may be null (rule 4.10.3).
-        if (MustReplaceDotNet(type, member))
-            return true;
-
         // Where a library class has the interface already, only an 'override' implements the member again, so no unrelated one of
         // a class between does (rule 4.10.6). Nor does one below a class of C# that has it (rule 4.10.3).
-        var libraryClass = DotNetClassOf(type);
+        var libraryClass = type as MetadataTypeSymbol ?? (type as ClassSymbol)?.DotNetBaseClass;
         if (first is DeclaredTypeSymbol declaring
             && !HasDotNetInterface(declaring, overriding)
             && !shared.Any(other => libraryClass?.AllInterfaces.Contains(other.ContainingType) is true))
@@ -447,7 +443,7 @@ internal sealed partial class Binder
         // exactly the type that may be null or lacks an accessor, which is an error (rule 4.10.3). One that can implement the most
         // specific of the members, but has a setter and so does not fit the others, is unrelated.
         var mostSpecific = shared.Aggregate(member, (most, other) => HasMoreSpecificType(other, most) ? other : most);
-        return DotNetClassOf(first) is { } dotNetBase
+        return (first as MetadataTypeSymbol ?? (first as ClassSymbol)?.DotNetBaseClass) is { } dotNetBase
             && (shared.Any(IsRunByDotNet)
                 || FindMemberLike(first, member) is { ContainingType: MetadataTypeSymbol { Assembly.IsSilk: false } } inherited
                     && HasTypeOf(inherited, mostSpecific, dotNetBase)
@@ -476,7 +472,7 @@ internal sealed partial class Binder
                 return true;
         }
 
-        if (DotNetClassOf(type)?.InheritedExplicitMembers.Any(IsNamed) is true)
+        if ((type as MetadataTypeSymbol ?? (type as ClassSymbol)?.DotNetBaseClass)?.InheritedExplicitMembers.Any(IsNamed) is true)
             return true;
 
         return type.AllInterfaces.Any(inherited => (inherited is MetadataTypeSymbol dotNet ? dotNet.ExplicitMembers : ((DeclaredTypeSymbol)inherited).ExplicitMembers).Any(IsNamed));
@@ -636,14 +632,6 @@ internal sealed partial class Binder
         if (type is not ClassSymbol { DotNetBaseClass.ClosestOutsideSilk: { } dotNet })
             return false;
 
-        // One that the type declares itself is reported itself if it does not fit.
-        if (MustReplaceDotNet(type, member)
-            && FindClassImplementations(type, [member], includesInherited: true).IsEmpty
-            && MembersLike(type, member).FirstOrDefault()?.ContainingType != type)
-        {
-            return true;
-        }
-
         // What runs always fits an override that has the type of the member itself, unless the two differ in null.
         ImmutableArray<(MetadataMethod Method, bool DiffersInNull)> slots =
         [
@@ -655,7 +643,8 @@ internal sealed partial class Binder
                 .Select(static slot => (slot.Slot, slot.DiffersInNull)),
         ];
         var isApart = FindKeptImplementations(type, member).Length > 1;
-        if (slots.IsEmpty && !isApart)
+        var isNull = MayBeNullBesideExplicitOverride(type, dotNet, member);
+        if (slots.IsEmpty && !isApart && !isNull)
             return false;
 
         // One with an error is reported itself, and what implements it is not known.
@@ -666,7 +655,7 @@ internal sealed partial class Binder
             return false;
         }
 
-        if (isApart)
+        if (isApart || isNull)
             return true;
 
         ImmutableArray<ValueSymbol> fitting =
@@ -688,7 +677,7 @@ internal sealed partial class Binder
     /// </summary>
     private static bool IsBelowDotNet(NamedTypeSymbol type, ValueSymbol member)
         => member.ContainingType is not MetadataTypeSymbol declaring
-            || DotNetClassOf(type)?.SilkClasses.Contains(declaring) is true;
+            || (type as MetadataTypeSymbol ?? (type as ClassSymbol)?.DotNetBaseClass)?.SilkClasses.Contains(declaring) is true;
 
     /// <summary>
     /// Gets the overrides of <paramref name="member"/>, one of an interface, that the others of <paramref name="interfaces"/>,
