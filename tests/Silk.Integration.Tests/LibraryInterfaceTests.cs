@@ -1658,9 +1658,9 @@ public sealed class LibraryInterfaceTests
         }
         """,
         """
-        UnmarkedRadio.Play UnmarkedRadio.Track
-        UnmarkedRadio.Play UnmarkedRadio.Track
-        UnmarkedRadio.Play UnmarkedRadio.Track
+        SureRadio.Play SureRadio.Track
+        SureRadio.Play SureRadio.Track
+        SureRadio.Play SureRadio.Track
 
         """,
         TestReferences.WithLibrary);

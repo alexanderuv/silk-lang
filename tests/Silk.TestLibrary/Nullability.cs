@@ -304,6 +304,19 @@ public class Legacy
     /// <summary>Takes an address.</summary>
     public static string Kind(Uri address) => $"address {address}";
 
+    /// <summary>Takes a text.</summary>
+    public static string Pair(string text) => text;
+
+    /// <summary>Takes an address, which is no text.</summary>
+    public static string Pair(Uri address) => address.Host;
+
+    /// <summary>Finds a text.</summary>
+    public static bool TryFind(string key, out string found)
+    {
+        found = key;
+        return key is not null;
+    }
+
     /// <summary>Repeats a text.</summary>
     public virtual string Repeat(string text) => text;
 

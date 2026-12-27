@@ -273,7 +273,7 @@ public sealed class EqualityTests
     [InlineData("a == b", "SILK2015 4:9: Comparing arrays with '==' is not yet supported by the compiler")]
     [InlineData("a != b", "SILK2015 4:9: Comparing arrays with '!=' is not yet supported by the compiler")]
     [InlineData("when a { b -> 1; else -> 2 }", "SILK2015 4:16: Comparing arrays with '==' is not yet supported by the compiler")]
-    [InlineData("Nulls.Texts() == \"a\".Split(' ')", "SILK2015 4:21: Comparing arrays with '==' is not yet supported by the compiler")] // One says nothing about null
+    [InlineData("Nulls.Texts() == \"a\".Split(' ')", "SILK2015 4:21: Comparing arrays with '==' is not yet supported by the compiler")]
     public void EqualityOfArrays_IsNotYetSupported(string expression, string expected) => AssertDiagnostics(WithLibrary, $$"""
         func Main() {
             let a = "ab".ToCharArray()

@@ -649,13 +649,23 @@ public class SilentRadio : UnmarkedRadio
     public override string? Play() => null;
 }
 
-/// <summary>Hides the members that implement the interface with others that may be null.</summary>
-public class HiddenRadio : UnmarkedRadio
+/// <summary>Implements the interface, and is never null.</summary>
+public class SureRadio : IUnmarkedPlayer
 {
-    /// <inheritdoc cref="UnmarkedRadio.Track"/>
+    /// <inheritdoc/>
+    public virtual string Track => "SureRadio.Track";
+
+    /// <inheritdoc/>
+    public virtual string Play() => "SureRadio.Play";
+}
+
+/// <summary>Hides the members that implement the interface with others that may be null.</summary>
+public class HiddenRadio : SureRadio
+{
+    /// <inheritdoc cref="SureRadio.Track"/>
     public new virtual string? Track => null;
 
-    /// <inheritdoc cref="UnmarkedRadio.Play"/>
+    /// <inheritdoc cref="SureRadio.Play"/>
     public new virtual string? Play() => null;
 }
 

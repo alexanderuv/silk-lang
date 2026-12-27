@@ -71,10 +71,8 @@ public class Box
     /// <summary>Joins the arguments to the text.</summary>
     public string Join(int first, int second) => $"{_text}: {first} {second}";
 
-    /// <summary>Returns no object, without saying so.</summary>
-#nullable disable
-    public static Box Missing() => null;
-#nullable restore
+    /// <summary>Returns no object, although it says that it does.</summary>
+    public static Box Missing() => null!;
 
     /// <summary>Is static.</summary>
     public static string Shared() => nameof(Shared);

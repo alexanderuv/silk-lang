@@ -25,7 +25,7 @@ In a few cases a value of a non-nullable type can still be `null` at run time:
 
 - a property of a struct that .NET creates with every field zero ([rule 4.4.12](04-declarations.md#recursion-zero-values-and-readonly))
 - a property that is read before its initializer has run ([rule 4.7.4](04-declarations.md#calling-the-base-constructor) and [rule 4.22.7](04-declarations.md#top-level-properties))
-- an element of a .NET collection without nullability annotations (rule 7.16.1)
+- a value of a .NET member that returns null although its annotations say that it does not
 - an argument from a .NET caller that ignores the annotations ([rule 10.1.2](10-interoperability.md#emitting-nullability))
 - a smart-cast property of a struct that is replaced while one of its members runs, or inside its box (rule 7.12)
 
@@ -124,7 +124,7 @@ let str: String? = if value is String { value } else { null }
 
 ### Null Operators on Non-Null Values
 
-> **Rule 7.11.1:** Using `?.`, `?[`, `??` or `!!` on a value whose type is not nullable, or comparing it with `null`, is a warning. The type is the one after smart casts. The operator keeps its usual meaning. Platform types never cause this warning.
+> **Rule 7.11.1:** Using `?.`, `?[`, `??` or `!!` on a value whose type is not nullable, or comparing it with `null`, is a warning. The type is the one after smart casts. The operator keeps its usual meaning.
 
 ```silk
 let name: String = "Ann"
@@ -302,40 +302,33 @@ person?.Apply {
 }
 ```
 
-## 7.5 Platform Types
+## 7.5 .NET Values Without Annotations
 
-When calling .NET code that lacks nullability annotations, Silk uses *platform types*.
+C# records in metadata which references may be null, and Silk reads that: see [10.6](10-interoperability.md#106-nullability-interop). Code compiled without nullable reference types has no such annotations, so its `string` says nothing about null.
 
-### Platform Type Notation
-
-Platform types are written as `T!` in error messages (not valid syntax):
+> **Rule 7.16:** A .NET value whose type has no nullability annotation may be null. A C# `string` without annotations is a `String?` as a return value, property, field, parameter and variable passed by reference, and a `string[]` is an `Array<String?>?`. The value of a constant says whether it is null, so a `const string` with a text is a `String`. There is no other kind of type for such values: every rule for `T?` applies, and a type inferred from one is `T?`.
 
 ```silk
-// .NET method: string GetName()  -- no nullability annotation
-let name = obj.GetName()  // Type is String! (platform type)
+// C# without annotations: static string Find(string key)
+let title = Legacy.Find("title")        // String?
+// title.Length                         // Error: 'title' may be null
+Legacy.Find(null)                       // OK: the parameter is a String?
 ```
 
-### Platform Type Behavior
+An error about such a value names the .NET member that says nothing about null, because the C# declaration shows no `?`.
 
-Platform types are flexible: they can be used as either nullable or non-nullable:
+Kotlin instead takes such a value from Java as either type and does not check it, so a null shows up later, far from where it came from. In Silk, the program says where it is ruled out:
+
+- `??` gives another value: `Legacy.Find("title") ?? "Untitled"`.
+- A check with an early exit, `if title == null { return }`, makes a `let` a `String` after it.
+- `!!` says that the member never returns null, and throws there if it does.
+- A function around the member declares the types once for the whole program:
 
 ```silk
-let netResult = dotNetObject.GetValue()  // Platform type
-
-// Both are allowed:
-let nonNull: String = netResult   // OK, throws here if the value is null
-let nullable: String? = netResult // OK, safe
+func FindTitle(key: String): String = Legacy.Find(key) ?? "Untitled"
 ```
 
-> **Rule 7.16:** A platform type `T!` converts to `T` and to `T?`, and `T`, `T?` and `null` convert to it. Its members can be used with `.`, and `?.`, `??`, `!!` and comparisons with `null` apply to it. A type inferred from it is `T!` as well. In a conditional, `T!` with a branch of type `T?` or `null` gives `T?`, and otherwise `T!`. `a ?? b` with `a: T!` uses `T` as the non-nullable type of `a`. Only reference types can be platform types.
-
-> **Rule 7.16.1:** A type argument can be a platform type. `MutableList<String!>` converts to `MutableList<String>` and to `MutableList<String?>`, and they convert to it. Elements read through the platform type are platform values (rule 7.17). After a conversion to `MutableList<String>`, elements are not checked.
-
-> **Rule 7.17:** Converting a platform value to a type that is not nullable, `T` or a supertype of it such as `Any`, checks it, and throws as `!!` does (rule 7.9) if it is null. Values that .NET annotates as non-null are not checked.
-
-### Reading .NET Nullability Annotations
-
-Silk reads nullable annotations and flow attributes from .NET metadata: see [10.6](10-interoperability.md#106-nullability-interop). A member without annotations has a platform type.
+Nearly all members of .NET's own libraries have annotations. One that people meet without any is `System.Collections.IEnumerator.Current`, which is an `Any?`.
 
 ## 7.6 Nullability in Collections
 
