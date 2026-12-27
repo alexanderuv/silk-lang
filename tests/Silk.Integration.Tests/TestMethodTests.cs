@@ -165,12 +165,16 @@ public sealed class TestMethodTests
     public Task CallWithoutItsType_AndOneOfADefaultMember_NarrowTheirArguments() => AssertRunsAsync("""
         class Tester : ICheck { }
         func Of(s: String?): Int { let c: Check = .Create(s); return s.Length }
+        func One(c: Check, n: Int): Int = n
+        func Two(c: Check, n: Int): Int = n
+        func Two(c: Check, s: String): Int = -1
+        func AfterOthers(s: String?, t: String?): Int = Two(.Create(s), t!!.Length) + s.Length + t.Length
         func Main() {
             let s: String? = "abcd"
             if Tester().Tests(s) { Print(s.Length) }
-            Print(Of("ab"))
+            Print("${Of("ab")} ${One(.Create(s), s.Length)} ${AfterOthers("a", "bc")}")
         }
-        """, "4\n2\n", WithLibrary);
+        """, "4\n2 4 5\n", WithLibrary);
 
     [Fact]
     public Task UnannotatedParameter_NarrowsItsArgument() => AssertBodyRunsAsync("""
@@ -209,6 +213,21 @@ public sealed class TestMethodTests
         => AssertDiagnostics(
             WithLibrary,
             $"func F(s: String?, check: Check?) {{\n{statements}\n}}\nclass Own() : Check(\"\") {{ override func Accepts(text: String?): Bool = true }}\nfunc Main() {{ }}",
+            MayBeNull("Length", column));
+
+    /// <summary>
+    /// The type that has a <c>.Create</c> is not known while an overload is chosen, and so not what it proves for the arguments after it.
+    /// </summary>
+    [Theory]
+    [InlineData("Two(.Create(s), s.Length)", 19)]
+    [InlineData("Two(c: true ? .Create(s) : .Create(s), n: s.Length)", 45)]
+    [InlineData("Two(.Create(s), true ? s.Length : 1)", 26)]
+    [InlineData("Two(.Create(s), \"${s.Length}\")", 22)]
+    [InlineData("Late(c: .Create(s), n: s.Length)", 26)]
+    public void CallWithoutItsType_NarrowsNothingInTheOtherArgumentsOfAnOverloadedCall(string statement, int column)
+        => AssertDiagnostics(
+            WithLibrary,
+            $"func F(s: String?) {{\n{statement}; Print(s.Length)\n}}\nfunc Two(c: Check, n: Int) {{ }}; func Two(c: Check, n: String) {{ }}\nfunc Late(n: Int, c: Check) {{ }}; func Late(n: String, c: Check) {{ }}\nfunc Main() {{ }}",
             MayBeNull("Length", column));
 
     [Theory]

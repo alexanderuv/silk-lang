@@ -198,11 +198,12 @@ internal sealed partial class Binder
         // A name with a single candidate refers to it whatever the arguments, unless it is also
         // the name of a type whose constructors are not known, or may be that of another function,
         // or the arguments can have the parameter names of another declaration of the candidate.
+        List<BindingContext> trialContexts = [];
         var resolution = candidates is { Levels: [[var only]], Unusable.IsEmpty: true, UnresolvedType: null, MayMissInherited: false, MayMissConstructors: false, OnOtherTypes.Count: 0 }
             && only is not MetadataFunction { Hiders.IsEmpty: false }
             && (ArgumentNames(arguments).All(static name => name is null) || SameMethodDeclarations(only, candidates).Count == 1)
             ? OverloadResolution.Of(ClosestNaming(only, ArgumentNames(arguments), candidates))
-            : ResolveOnEachType(candidates, onType => ResolveOverloadByTrials(arguments, onType, context));
+            : ResolveByTrials();
 
         // What a type that is not known creates may take a flexible argument of any type, and so may another function.
         var mayTakeAnyType = candidates.UnresolvedType is { } type && RefersToAType(resolution, type)
@@ -212,8 +213,23 @@ internal sealed partial class Binder
             ? [.. arguments.Select(static _ => ExpressionUse.Expecting(TypeSymbol.Error))]
             : (resolution.Function ?? resolution.Best.FirstOrDefault() ?? resolution.Hider ?? resolution.Unusable) is { } function ? ArgumentUses(function, resolution.NamedBy ?? function, arguments) : null;
         var isAmbiguous = resolution is { Function: null, FollowsFromErrors: false };
-        List<BoundExpression> bound = BindInOrder(arguments, context, (argument, i, afterOthers) => BindArgument(argument, UseOf(argument, i), afterOthers));
+        List<BoundExpression> bound = BindInOrder(arguments, context, (argument, i, afterOthers) => BindArgument(argument, UseOf(argument, i), ContextOf(i, afterOthers)));
         return (bound, resolution);
+
+        OverloadResolution ResolveByTrials()
+        {
+            var ownTypeTrials = BindInOrder(arguments, context, (argument, _, afterOthers) =>
+            {
+                trialContexts.Add(afterOthers);
+                return BindInTrial(argument, ExpressionUse.Value, afterOthers);
+            });
+            return ResolveOnEachType(candidates, onType => ResolveOverloadByTrials(arguments, onType, ownTypeTrials, trialContexts));
+        }
+
+        // The overload is chosen before the type is known that has the '.Create' of '.Create(s)', and so what the call proves for
+        // 's'. The arguments after it are bound as they were for the choice, or an error there would not be reported.
+        BindingContext ContextOf(int i, BindingContext afterOthers)
+            => i < trialContexts.Count && arguments.Take(i).Any(static argument => EndsInImplicitMember(argument.Expression)) ? trialContexts[i] : afterOthers;
 
         ExpressionUse UseOf(Argument argument, int i)
             => uses is null || (isAmbiguous && EndsInImplicitMember(argument.Expression)) ? ExpressionUse.Misplaced : uses[i];
@@ -261,17 +277,16 @@ internal sealed partial class Binder
     /// argument's own type, and, for a flexible argument, whether it, or each of its branches, converts
     /// to each candidate's parameter type when bound against it.
     /// </summary>
+    /// <param name="arguments">The arguments.</param>
+    /// <param name="candidates">The candidates.</param>
+    /// <param name="ownTypeTrials">The trial of each argument with its own type.</param>
+    /// <param name="contexts">The context of each argument in these trials.</param>
     private OverloadResolution ResolveOverloadByTrials(
         SeparatedList<Argument> arguments,
         Candidates candidates,
-        BindingContext context)
+        List<ArgumentTrial> ownTypeTrials,
+        List<BindingContext> contexts)
     {
-        List<BindingContext> contexts = [];
-        var ownTypeTrials = BindInOrder(arguments, context, (argument, _, afterOthers) =>
-        {
-            contexts.Add(afterOthers);
-            return BindInTrial(argument, ExpressionUse.Value, afterOthers);
-        });
         List<BoundExpression> boundWithOwnTypes = [.. ownTypeTrials.Select(static trial => trial.Bound)];
 
         bool ArgumentConvertsTo(int argument, TypeSymbol type)
@@ -284,7 +299,7 @@ internal sealed partial class Binder
             // to bind for another reason fits every candidate, as an erroneous argument does. One that
             // is, or ends in, a member of the expected type fits only a type that has the member.
             var trial = BindInTrial(arguments[argument], ExpressionUse.Expecting(type), contexts[argument]).Value;
-            return !LacksImplicitMember(trial, type, context.Scope) && (trial.Type == TypeSymbol.Error || CanSettle(trial, type));
+            return !LacksImplicitMember(trial, type, contexts[argument].Scope) && (trial.Type == TypeSymbol.Error || CanSettle(trial, type));
         }
 
         return ResolveOverload(
@@ -385,8 +400,8 @@ internal sealed partial class Binder
 
     /// <summary>
     /// Binds an argument in a trial, used as <paramref name="use"/> says, once per argument
-    /// and use: an argument binds the same wherever it is bound from, because those before it prove the same in a trial, where
-    /// one may have no type yet, as in the binding that is kept.
+    /// and use: an argument binds the same wherever it is bound from, because the binding that is kept assumes only what those
+    /// before it prove in a trial, where one may have no type yet.
     /// </summary>
     private ArgumentTrial BindInTrial(Argument argument, ExpressionUse use, BindingContext context)
     {
