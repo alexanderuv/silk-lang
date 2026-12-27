@@ -69,6 +69,9 @@ public sealed class BinderSmartCastPropertyTests
     [InlineData("changing.Nick", "'changing' is declared with 'var'")]
     [InlineData("changing.Home.City", "'changing' is declared with 'var'")]
     [InlineData("changing.Name", "'changing' is declared with 'var'")]
+    [InlineData("maybe?.Nick", "it is a safe call")]
+    [InlineData("maybe?.Friend!!.Name", "it is a safe call")]
+    [InlineData("maybe?.Friend?.Computed", "it is a safe call")]
     [InlineData("(p as? Guest)!!.Nick", null)]
     public void OtherValue_KeepsItsType(string value, string? reason)
     {
