@@ -736,8 +736,8 @@ internal sealed partial class Binder
         if (type.Definition is { LookupLevels.Missing: { } missing } definition)
             ReportObstacle(name, definition, memberName, missing);
         // An interface of another assembly may have it only through one that it extends.
-        else if ((isStatic || type.Definition is not { } dotNet || !ReportExplicitInLibrary(dotNet, memberName, type.IsSuper, isCall, name, site.Scope))
-            && (isStatic || InheritingTypeOf(type) is not { } inheriting || !ReportExplicitMember(inheriting, memberName, type.IsSuper, isCall, name, site))
+        else if ((isStatic || type.Definition is not { } dotNet || !ReportExplicitInLibrary(dotNet, memberName, type.IsSuper, isCall, type.IsOfSafeCall, name, site.Scope))
+            && (isStatic || InheritingTypeOf(type) is not { } inheriting || !ReportExplicitMember(inheriting, memberName, type.IsSuper, isCall, type.IsOfSafeCall, name, site))
             && (type.PlainSuperOf is not { } around || !ReportHiddenMember(around, memberName, name, site)))
         {
             ReportUnknownMember(type, memberName, name);

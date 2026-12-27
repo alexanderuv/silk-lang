@@ -561,6 +561,67 @@ public sealed class DotNetInterfaceBodyTests
             "SILK2015 14:75: Using a member on 'super' that a .NET type implements explicitly is not yet supported by the compiler");
 
     /// <summary>
+    /// The receiver of a safe call may be null, so the advice is a cast that keeps null.
+    /// </summary>
+    [Fact]
+    public void SafeCallOfAMemberOnlyInAnInterface_SuggestsANullableCast()
+        => AssertDiagnostics(
+            WithLibrary,
+            """
+            import System
+            struct Mine : IUserRecord { override let IUserRecord.Id: Int = 1 }
+            struct Mixed : IMixedSource
+            struct Steps(var N: Int) : INumberStepper { override mutating func Next(by: Int): Int { N += by; return N } }
+            func OfMine(value: Mine?) { value?.Id }
+            func OfMixed(value: Mixed?) { value?.Read() }
+            func OfSteps(value: Steps?) { value?.ShowNext() }
+            func OfMethod(value: IMixedSource?) { value?.Read() }
+            func OfProperty(value: INumberedCell?) { value?.Value; value?.Value = 1 }
+            func OfIndexer(value: ICabinet?) { value?[0]; value?[0] = "" }
+            func OfPresent(value: ICabinet?) { if value != null { value[0] }; value!![0] }
+            func Main() { }
+            """,
+            "SILK2315 5:36: 'Mine' implements 'IUserRecord.Id' only for 'IUserRecord'; use it on '(... as IUserRecord?)'",
+            "SILK2315 6:38: 'IMixedSource' implements 'INumberSource.Read' only for 'INumberSource'; use it on '(... as INumberSource?)'",
+            "SILK2285 7:38: Calling the default 'IStepper.ShowNext' would change a copy of 'Steps', because its 'Next' is 'mutating'; call it on '(... as IStepper?)'",
+            "SILK2315 8:46: 'IMixedSource' implements 'INumberSource.Read' only for 'INumberSource'; use it on '(... as INumberSource?)'",
+            "SILK2315 9:49: 'INumberedCell' implements 'ICell.Value' only for 'ICell'; use it on '(... as ICell?)'",
+            "SILK2315 9:63: 'INumberedCell' implements 'ICell.Value' only for 'ICell'; use it on '(... as ICell?)'",
+            "SILK2315 10:41: 'ICabinet' implements 'IBin.subscript' only for 'IBin'; use it on '(... as IBin?)'",
+            "SILK2315 10:52: 'ICabinet' implements 'IBin.subscript' only for 'IBin'; use it on '(... as IBin?)'",
+            "SILK2315 11:60: 'ICabinet' implements 'IBin.subscript' only for 'IBin'; use it on '(... as IBin)'",
+            "SILK2315 11:74: 'ICabinet' implements 'IBin.subscript' only for 'IBin'; use it on '(... as IBin)'");
+
+    /// <summary>
+    /// What <see cref="SafeCallOfAMemberOnlyInAnInterface_SuggestsANullableCast"/> suggests gives null for null.
+    /// </summary>
+    [Fact]
+    public Task NullableCastToTheInterface_KeepsNull()
+        => AssertRunsAsync(
+            """
+            import System
+            interface Has { let Id: Int; func Name(): String }
+            struct Mine : Has { override let Has.Id: Int = 1; override func Has.Name(): String = "mine" }
+            interface Steps { func Step(); func Twice(): String { Step(); Step(); return "twice" }; var Size: Int get() = 2 }
+            struct Counter(var N: Int) : Steps { override mutating func Step() { N += 1 } }
+            func OfMine(value: Mine?): String = "${(value as Has?)?.Id} ${(value as Has?)?.Name()}"
+            func OfCounter(value: Counter?): String = "${(value as Steps?)?.Size} ${(value as Steps?)?.Twice()}"
+            func OfLibrary(source: IMixedSource?, cell: INumberedCell?, cabinet: ICabinet?): String
+                = "${(source as INumberSource?)?.Read()} ${(cell as ICell?)?.Value} ${(cabinet as IBin?)?[0]}"
+            class Cell : INumberedCell
+            func Main() {
+                Print("${OfMine(null)}, ${OfCounter(null)}, ${OfLibrary(null, null, null)}")
+                Print("${OfMine(Mine())}, ${OfCounter(Counter(0))}, ${OfLibrary(MixedSource(), Cell(), Cabinet())}")
+            }
+            """,
+            """
+            null null, null null, null null null
+            1 mine, 2 twice, 1 body bin 0
+
+            """,
+            WithLibrary);
+
+    /// <summary>
     /// An interface of a Silk assembly that extends the C# interface is as one of the program. It can override the members or
     /// implement them again.
     /// </summary>

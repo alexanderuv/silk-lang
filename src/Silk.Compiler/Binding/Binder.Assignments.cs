@@ -158,7 +158,7 @@ internal sealed partial class Binder
             case IdentifierExpression identifier:
                 return BindNameTarget(identifier, context, isRead);
             case MemberAccessExpression { IsSafeNavigation: true } safe:
-                return BindSafeTarget(safe.Target, safe.OperatorToken, context, safe.Name, present => ResolveMemberOfValue(safe, NamedTypeOf(present.Type), present, present, context) is { } resolved
+                return BindSafeTarget(safe.Target, safe.OperatorToken, context, safe.Name, present => ResolveMemberOfValue(safe, TypeOfMembers(new ValueMeaning(present)), present, present, context) is { } resolved
                     ? BindMemberTarget(safe, resolved, isRead, context)
                     : null);
             case IndexExpression { IsSafeNavigation: true } safe:

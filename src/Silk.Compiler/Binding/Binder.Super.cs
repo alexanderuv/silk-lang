@@ -109,7 +109,7 @@ internal sealed partial class Binder
     private NamedType TypeOfMembers(ValueMeaning receiver)
         => receiver.Value is BoundSelfExpression { SuperType: { } baseType }
             ? NamedTypeOf(baseType) with { IsSuper = true, PlainSuperOf = receiver.Value.Syntax is SuperExpression { BaseType: null } ? receiver.Value.Type as DeclaredTypeSymbol : null }
-            : NamedTypeOf(receiver.Value.Type) with { HiddenByValue = receiver.Hidden };
+            : NamedTypeOf(receiver.Value.Type) with { HiddenByValue = receiver.Hidden, IsOfSafeCall = FindCopy(receiver.Value) is not null };
 
     /// <summary>
     /// Gets the type whose interfaces the members of <paramref name="type"/> come from: the type itself, if it is one of the
