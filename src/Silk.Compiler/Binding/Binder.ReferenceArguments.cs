@@ -113,15 +113,16 @@ internal sealed partial class Binder
             return error;
         }
 
-        if (!IsExactType(variable.Type, parameter.Type))
+        if (FindMismatch(variable, parameter) is { } mismatch)
         {
-            var typeNames = new TypeNames([variable.Type, .. TypesIn(namedBy)]);
+            var typeNames = new TypeNames([mismatch, .. TypesIn(namedBy)]);
             ImmutableArray<DiagnosticNote> notes = WithoutNulls(variable.Type) != WithoutNulls(parameter.Type) ? []
                 : parameter.IsUnannotated ? [NoteOnUnannotated(operand, function.DisplayName)]
-                : NotesOnUnannotated(variable);
+                : mismatch == variable.Type ? NotesOnUnannotated(variable)
+                : [];
             _diagnostics.Report(DiagnosticDescriptors.Binder.ReferenceTypeMismatch, operand.Span,
                 notes,
-                name, NameOf(namedBy, typeNames), typeNames.Of(parameter.Type), typeNames.Of(variable.Type));
+                name, NameOf(namedBy, typeNames), typeNames.Of(parameter.Type), typeNames.Of(mismatch));
             return error;
         }
 
@@ -168,6 +169,26 @@ internal sealed partial class Binder
 
     private void ReportNotAVariable(Expression operand, string description)
         => _diagnostics.Report(DiagnosticDescriptors.Binder.ReferenceNeedsVariable, operand.Span, description);
+
+    /// <summary>
+    /// Finds the type of <paramref name="variable"/> that keeps it from being passed for <paramref name="parameter"/>, a
+    /// <c>ref</c> or <c>out</c> one, or returns <see langword="null"/> if it can be. It is the only type that the variable has,
+    /// unless it is a .NET field of which only what is read or only what is assigned may be null. One of the two then has to be
+    /// that of the parameter, and no null may get where the other has none (rule 10.1.3).
+    /// </summary>
+    private static TypeSymbol? FindMismatch(BoundExpression variable, ParameterSymbol parameter)
+    {
+        if (variable is not BoundFieldExpression { Field: MetadataField { AssignedType: var assigned } }
+            || assigned == variable.Type
+            || parameter.Type != assigned && parameter.Type != variable.Type)
+        {
+            return IsExactType(variable.Type, parameter.Type) ? null : variable.Type;
+        }
+
+        return parameter.Type is NullableTypeSymbol && assigned is not NullableTypeSymbol ? assigned
+            : parameter.IsRef && variable.Type is NullableTypeSymbol && parameter.Type is not NullableTypeSymbol ? variable.Type
+            : null;
+    }
 
     /// <summary>
     /// Gets whether a variable of type <paramref name="variable"/> can be passed for a <c>ref</c> or

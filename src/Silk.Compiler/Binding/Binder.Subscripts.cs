@@ -98,9 +98,16 @@ internal sealed partial class Binder
             .ToList();
         if (usable is [var first, .. var others])
         {
-            return BindArguments(list, first.Candidates with { OnOtherTypes = others }, context) is { Function: MetadataIndexer indexer, Arguments: var arguments } chosen
-                ? new IndexerTarget(indexer, chosen.Receiver ?? first.Receiver, [.. arguments])
-                : null;
+            if (BindArguments(list, first.Candidates with { OnOtherTypes = others }, context) is not { Function: MetadataIndexer indexer, Arguments: var arguments } chosen)
+                return null;
+
+            // One that several interfaces declare takes null only if each of them does, as a property does.
+            var target = new IndexerTarget(indexer, chosen.Receiver ?? first.Receiver, [.. arguments]);
+            return target.Type is NullableTypeSymbol { IsValueType: false, UnderlyingType: var withoutNull }
+                && usable.Find(indexers => indexers.Receiver == target.Receiver).Candidates.InterfaceMembers
+                    .Any(other => other is MetadataIndexer { Property: { HasSetter: true, AssignedType: not NullableTypeSymbol } } && AreOneMethod(other, indexer))
+                    ? target with { Type = withoutNull }
+                    : target;
         }
 
         // The indexer may be one of a base type that the references do not have.

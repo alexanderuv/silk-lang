@@ -1,3 +1,5 @@
+using System.Diagnostics.CodeAnalysis;
+
 namespace System;
 
 /// <summary>Members that hold an array whose elements may be null, and can be assigned.</summary>
@@ -11,6 +13,10 @@ public class Playlist
 
     /// <summary>A property that may be null too.</summary>
     public string?[]? Guests { get; set; }
+
+    /// <summary>A property that gives no null, but can be assigned one.</summary>
+    [AllowNull]
+    public string?[] Bonus { get => field ?? [null]; set; }
 
     /// <summary>An array of arrays.</summary>
     public string?[][] Sides { get; set; } = [[null]];

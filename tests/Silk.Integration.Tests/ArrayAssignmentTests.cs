@@ -1,3 +1,4 @@
+using Silk.Testing;
 using static Silk.Testing.ProgramRunner;
 using static Silk.Testing.TestReferences;
 
@@ -35,6 +36,18 @@ public sealed class ArrayAssignmentTests
         Print("${Playlist.Genres[1]} ${Playlist.Labels[1]} ${Mixtape.Notes?.Length}")
         """, "b b 2\n");
 
+    /// <summary>The setter also takes null, although the getter gives none (rule 10.1.1).</summary>
+    [Fact]
+    public Task PropertyThatAllowsNull() => AssertBodyRunsAsync("""
+        let list = Playlist()
+        list.Bonus = words
+        Print(list.Bonus[1])
+        list.Bonus = null
+        Print(list.Bonus.Length)
+        list.Bonus = Person().Lines()
+        Print(list.Bonus.Length)
+        """, "b\n1\n1\n");
+
     [Fact]
     public Task MemberWithoutAnnotations() => AssertBodyRunsAsync("""
         let tape = Mixtape()
@@ -43,12 +56,12 @@ public sealed class ArrayAssignmentTests
         tape.Lines = null
         Print(tape.Lines?.Length ?? 0)
         tape.Sides = Arrays.Nested()
-        Print((tape.Sides?.Length ?? 0) > 0)
+        Print(tape.Sides?[0]?[1])
         let legacy = Legacy()
         legacy.Titles = words
         legacy["key"] = words
         Print("${legacy.Titles?.Length} ${legacy["key"]?.Length}")
-        """, "3\n0\ntrue\n2 2\n");
+        """, "3\n0\nb\n2 2\n");
 
     [Fact]
     public Task Indexer_WhoseValueIsAnArray() => AssertBodyRunsAsync("""
@@ -77,11 +90,12 @@ public sealed class ArrayAssignmentTests
         let list = Playlist()
         list.Sides = Arrays.Nested()
         list.Discs = Arrays.Nested()
-        Print(list.Sides.Length == Arrays.Nested().Length && list.Discs?.Length == list.Sides.Length)
+        Print("${list.Sides[1][0]} ${list.Discs?[0]?[1]}")
         list.Discs = list.Sides
+        Print(list.Discs?[1]?[0])
         list.Discs = Person().Pages()
-        Print(list.Discs?.Length)
-        """, "true\n2\n");
+        Print(list.Discs?[0]?[0])
+        """, "c b\nc\na\n");
 
     /// <summary>The value may be null where the member may be, and each branch of a conditional converts.</summary>
     [Fact]
@@ -173,6 +187,48 @@ public sealed class ArrayAssignmentTests
         """,
         "SILK2009 7:20: Cannot convert type 'Array<String>' to 'Array<String?>'",
         "SILK2009 8:18: Cannot convert type 'Array<String>' to 'Array<String?>'");
+
+    /// <summary>A property that a library declares in Silk takes only its own type too, but one that it inherits from C# does not.</summary>
+    [Fact]
+    public async Task MemberOfASilkLibrary_IsOneOfSilk()
+    {
+        using var library = new SilkLibrary("Records", """
+            public open class Record() : Playlist() {
+                override var Notes = Person().Parts()
+                public var Own = Person().Parts()
+            }
+            func Main() { }
+            """, WithLibrary);
+
+        AssertDiagnostics(library.Options, """
+            class Single() : Record() {
+                func Fill() {
+                    Notes = "a b".Split(' ')
+                    super.Notes = "a b".Split(' ')
+                }
+            }
+            func Main() {
+                let record = Record()
+                record.Notes = "a b".Split(' ')
+                record.Own = "a b".Split(' ')
+                (record as Record?)?.Own = "a b".Split(' ')
+            }
+            """,
+            "SILK2009 3:17: Cannot convert type 'Array<String>' to 'Array<String?>'",
+            "SILK2009 4:23: Cannot convert type 'Array<String>' to 'Array<String?>'",
+            "SILK2009 9:20: Cannot convert type 'Array<String>' to 'Array<String?>'",
+            "SILK2009 10:18: Cannot convert type 'Array<String>' to 'Array<String?>'",
+            "SILK2009 11:32: Cannot convert type 'Array<String>' to 'Array<String?>'");
+        await AssertRunsAsync("""
+            func Main() {
+                let record = Record()
+                record.Own = Person().Parts()
+                record.Guests = "a b".Split(' ')
+                record[0] = "c d".Split(' ')
+                Print("${record.Own[0]} ${record.Guests?[1]} ${record[0][1]}")
+            }
+            """, "a b d\n", library.Options);
+    }
 
     [Fact]
     public void ArrayThatMayHoldNulls_IsNotAssignedToOneWithoutThem() => AssertErrors("""

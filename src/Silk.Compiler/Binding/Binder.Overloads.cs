@@ -323,15 +323,16 @@ internal sealed partial class Binder
     /// </summary>
     private static TypeSymbol ArgumentType(FunctionSymbol function, ParameterSymbol parameter)
         => function.Intrinsic == Intrinsic.Print ? new NullableTypeSymbol(parameter.Type)
-            : function is MetadataFunction ? TypeForDotNet(parameter.Type)
+            : function is MetadataFunction { DeclaringType: var declaring } ? TypeTakenBy(declaring, parameter.Type)
             : parameter.Type;
 
     /// <summary>
-    /// Gets the type that a value converts to when a .NET member of type <paramref name="type"/> takes it, as an argument or
-    /// in an assignment (rule 10.1.4).
+    /// Gets the type that a value converts to when a member of <paramref name="declaring"/> takes it as one of type
+    /// <paramref name="type"/>, in an argument or an assignment. In a Silk library, that is <paramref name="type"/> itself (rule 10.1.4).
     /// </summary>
-    private static TypeSymbol TypeForDotNet(TypeSymbol type) => type switch
+    private static TypeSymbol TypeTakenBy(MetadataTypeSymbol declaring, TypeSymbol type) => type switch
     {
+        _ when declaring.Assembly.IsSilk => type,
         ArrayTypeSymbol array => array.ForArgument,
         NullableTypeSymbol { UnderlyingType: ArrayTypeSymbol array } => new NullableTypeSymbol(array.ForArgument),
         _ => type,
@@ -472,7 +473,7 @@ internal sealed partial class Binder
 
             var parameter = fit.ParameterFor(argument);
             return parameter.TakesVariable
-                ? IsExactType(boundArguments[argument].Type, parameter.Type)
+                ? FindMismatch(boundArguments[argument], parameter) is null
                 : argumentConvertsTo(argument, ArgumentType(fit.Function, parameter));
         }
 

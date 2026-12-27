@@ -10,7 +10,8 @@ namespace Silk.Compiler.References;
 /// A member that a program cannot use has an <see cref="Obstacle"/>. Its type is then that of
 /// <see cref="SignatureType.Type"/>.
 /// </remarks>
-internal abstract class MetadataValueMember(MetadataTypeSymbol declaringType, string name, TypeSymbol type, bool isStatic, MemberObstacle? obstacle)
+internal abstract class MetadataValueMember(
+    MetadataTypeSymbol declaringType, string name, TypeSymbol type, TypeSymbol assignedType, bool isStatic, MemberObstacle? obstacle)
     : ValueMemberSymbol
 {
     /// <summary>Gets the type that declares the member.</summary>
@@ -27,6 +28,9 @@ internal abstract class MetadataValueMember(MetadataTypeSymbol declaringType, st
 
     /// <inheritdoc/>
     public override TypeSymbol Type { get; } = type;
+
+    /// <inheritdoc/>
+    public override TypeSymbol AssignedType { get; } = assignedType;
 
     /// <inheritdoc/>
     public override bool IsStatic { get; } = isStatic;

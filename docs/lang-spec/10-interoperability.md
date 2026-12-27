@@ -380,6 +380,8 @@ let value = person.GetValue()  // String?
 > - `[AllowNull]` and `[DisallowNull]` make a by-value parameter, the setter of a property, or a field that is assigned, take `T?` or `T`.
 > - `[MaybeNull]` and `[NotNull]` make a return value, the getter of a property, or a field that is read, `T?` or `T`.
 > - An `out` parameter marked `[MaybeNull]` or `[MaybeNullWhen(b)]` has type `T?`.
+> - So a property or field can give a `T` and take a `T?`, or the reverse. In `a.P += b`, the value that is read has the first type, and the result must convert to the second. A property that several interfaces of a type declare takes null only if each of them does. On `super`, only the one that runs counts.
+> - A property that a Silk type declares has one type, also when it overrides or implements such a .NET property: that of the getter. The null that the .NET property takes can still get into it.
 >
 > A call also narrows an argument to which smart casts apply (rule 7.12), including a `let` local passed for an `out` parameter:
 >
@@ -390,6 +392,10 @@ let value = person.GetValue()  // String?
 > `[DoesNotReturn]` is covered by rule 10.8.1. Other flow attributes have no effect.
 
 ```silk
+// TextWriter: [AllowNull] public virtual string NewLine { get; set; }
+Console.Out.NewLine = null          // OK: the default of the platform
+Print(Console.Out.NewLine.Length)   // OK: it is never null
+
 let v: Version?
 if Version.TryParse("1.2", &v) {
     Print(v.Major)  // v is Version here
@@ -398,7 +404,7 @@ if Version.TryParse("1.2", &v) {
 
 ### Nullability of Array Elements
 
-> **Rule 10.1.4:** Rule 10.1 also applies to the elements of an array: a C# `string?[]` is an `Array<String?>`, and a `string[]` without annotations an `Array<String?>?`. As an argument of a .NET method, constructor or indexer, an `Array<T>` also converts to `Array<T?>`, and so do the arrays in an array of arrays. A value that is assigned to a .NET property, field or indexer converts in the same way, because a setter is a .NET method that takes the value. In the choice of an overload, arrays that differ only in this way count as one type, as in C#, so an `Array<T>` also matches `Array<T?>` exactly (Rule 4.17.2). An `Array<T?>` does not convert to `Array<T>`. Everywhere else, such as in an assignment to a variable, an array element or a member declared in Silk, or in a call of a Silk function, the element types match exactly, as [rule 8.5](08-generics.md#85-variance) says.
+> **Rule 10.1.4:** Rule 10.1 also applies to the elements of an array: a C# `string?[]` is an `Array<String?>`, and a `string[]` without annotations an `Array<String?>?`. As an argument of a .NET method, constructor or indexer, an `Array<T>` also converts to `Array<T?>`, and so do the arrays in an array of arrays. A value that is assigned to a .NET property, field or indexer converts in the same way, because a setter is a .NET method that takes the value. In the choice of an overload, arrays that differ only in this way count as one type, as in C#, so an `Array<T>` also matches `Array<T?>` exactly (Rule 4.17.2). An `Array<T?>` does not convert to `Array<T>`. Everywhere else, such as in an assignment to a variable, an array element or a member declared in Silk (also in a library), or in a call of a Silk function, the element types match exactly, as [rule 8.5](08-generics.md#85-variance) says.
 
 The conversion exists because .NET methods that only read an array usually take one that may hold nulls. .NET code that stores a null in the array breaks the promise of `Array<T>`, and Silk does not check for this.
 
@@ -442,7 +448,7 @@ See [.NET Runtime Semantics §10.4](../dotnet-runtime-semantics.md#104-nullabili
 
 ### Nullability of By-Reference Arguments
 
-> **Rule 10.1.3:** The type of an `out` or `ref` argument matches the parameter's type, including nullability. So a `String?` variable is passed for an `out string` without annotations.
+> **Rule 10.1.3:** The type of an `out` or `ref` argument matches the parameter's type, including nullability. So a `String?` variable is passed for an `out string` without annotations. For a .NET field that gives one type and takes another (rule 10.1.1), one of the two matches the parameter's type, and no null gets into a field that takes a `T`, nor from one that gives a `T?` into a `ref` parameter of type `T`.
 
 ## 10.7 Async/Await
 
