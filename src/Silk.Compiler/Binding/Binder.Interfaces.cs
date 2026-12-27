@@ -349,13 +349,13 @@ internal sealed partial class Binder
     /// of an interface, whatever types its signature has: as a member of an interface of its own, which can be with a method
     /// that no program can name, or for any other interface with a public virtual method of exactly the same signature that no
     /// closer class hides (see <see cref="MetadataTypeSymbol.FindMatchFor"/>). That one does not implement the method if it says
-    /// that it may return null and the interface says that the value is not null (rule 4.10.3).
+    /// something else about null than the interface (see <see cref="MetadataTypeSymbol.DiffersInNull(MetadataMethod)"/>).
     /// </summary>
     private static bool IsImplementedByDotNet(DeclaredTypeSymbol type, MetadataMethod method)
         => type is ClassSymbol { DotNetBaseClass: { } baseClass }
             && (baseClass.Supertypes.Types.Contains(method.DeclaringType)
                 ? baseClass.Implements(method)
-                : baseClass.FindMatchFor(method) is not null && !baseClass.MayReturnNullDespite(method));
+                : baseClass.FindMatchFor(method) is not null && !baseClass.DiffersInNull(method));
 
     /// <summary>
     /// Gets whether the .NET base class of <paramref name="type"/> implements <paramref name="method"/>, which belongs to
@@ -388,7 +388,7 @@ internal sealed partial class Binder
 
         bool IsRunByDotNet(MetadataMethod called, FunctionSymbol method)
             => IsImplementedByDotNet(type, called)
-                && !(IsNeverNull(method) && baseClass.MayReturnNullFor(called, member.ContainingType!))
+                && !baseClass.DiffersInNull(called, member.ContainingType!, IsNeverNull(method))
                 && !(FindImplementationOf(method) is { } implementation && HidesMatch(type, called, implementation));
 
         FunctionSymbol? FindImplementationOf(FunctionSymbol method)
@@ -487,7 +487,8 @@ internal sealed partial class Binder
     /// <summary>
     /// Gets whether <paramref name="implementation"/>, a method or accessor that <paramref name="type"/> inherits, hides the one
     /// that .NET would run for <paramref name="called"/>, a method or accessor of an interface. That one has exactly the type
-    /// of the interface member, so the other implements it only where an interface overrides it with a more specific type.
+    /// of the interface member for .NET, so the other implements it only where an interface overrides it with a more specific
+    /// type, or where the two return arrays that differ in null (see <see cref="IsHiddenByOtherArray"/>).
     /// </summary>
     private static bool HidesMatch(DeclaredTypeSymbol type, MetadataMethod called, FunctionSymbol implementation)
         => implementation is MetadataMethod own
@@ -1190,7 +1191,31 @@ internal sealed partial class Binder
                 || implementation.Name != member.Name
                 || implementation.ContainingType != type && HasDotNetInterface(type, member.ContainingType)
                 || HasVirtualMethodLike(type, implementation, implementation.EnclosingType)
+                || IsHiddenByOtherArray(type, member, implementation)
                 || FindRunningOfOtherKind(type, member) is not null);
+
+    /// <summary>
+    /// Gets whether .NET would run a method or accessor for <paramref name="member"/>, one of an interface, that hides
+    /// <paramref name="implementation"/> in a .NET base class of <paramref name="type"/>, although it says something else about
+    /// null in the elements of its array. For .NET, the arrays have the same type (rule 10.1.4).
+    /// </summary>
+    private bool IsHiddenByOtherArray(DeclaredTypeSymbol type, FunctionSymbol member, FunctionSymbol implementation)
+    {
+        return TypeOfValue(member) is ArrayTypeSymbol expected
+            && implementation is MetadataMethod hidden
+            && type is ClassSymbol { DotNetBaseClass: { } baseClass }
+            && baseClass.LookupLevels.Types
+                .SelectMany(static level => level)
+                .TakeWhile(declaring => declaring != hidden.DeclaringType)
+                .SelectMany(static declaring => declaring.Methods)
+                .FirstOrDefault(own => own is { IsVirtual: true, IsLeftOut: false } && own.Name == member.Name && HasRuntimeSignatureOf(own, member, baseClass)) is { } hiding
+            && TypeOfValue(hiding) is ArrayTypeSymbol actual
+            && !expected.Accepts(actual);
+
+        // That of a setter is its parameter.
+        static TypeSymbol TypeOfValue(FunctionSymbol method)
+            => (method.ReturnType == TypeSymbol.Unit && method.Parameters is [.., var value] ? value.Type : method.ReturnType).DotNetType;
+    }
 
     /// <summary>
     /// Finds the method that a bridge of <paramref name="type"/> calls to run <paramref name="implementation"/> for
@@ -1808,7 +1833,7 @@ internal sealed partial class Binder
             && MethodsOf(member)
                 .SelectMany(static method => method.CalledThrough.DefaultIfEmpty(method))
                 .OfType<MetadataMethod>()
-                .Any(method => IsAbstractIn(type, method) ? !IsImplementedByDotNet(type, method) : ((ClassSymbol)type).DotNetBaseClass!.MayReturnNullDespite(method));
+                .Any(method => IsAbstractIn(type, method) ? !IsImplementedByDotNet(type, method) : ((ClassSymbol)type).DotNetBaseClass!.DiffersInNull(method));
 
     /// <summary>
     /// Reports that <paramref name="member"/>, one of <paramref name="type"/>, is not marked <c>override</c> though it

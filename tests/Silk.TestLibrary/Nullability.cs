@@ -391,3 +391,157 @@ public class Unsaying : Annotating
     public override string Repeat(string text) => text;
 }
 #nullable restore
+
+/// <summary>Has members with arrays that hold no nulls.</summary>
+public interface IManifest
+{
+    /// <summary>Gets an array.</summary>
+    string[] Items();
+
+    /// <summary>Gets an array of arrays.</summary>
+    string[][] Rows();
+
+    /// <summary>Gets another array.</summary>
+    string[] Tags { get; }
+
+    /// <summary>Gets or sets an array.</summary>
+    string[] Labels { get; set; }
+}
+
+/// <summary>Has the same with arrays that may hold nulls.</summary>
+public interface IGappedManifest
+{
+    /// <inheritdoc cref="IManifest.Items"/>
+    string?[] Items();
+
+    /// <inheritdoc cref="IManifest.Rows"/>
+    string?[][] Rows();
+
+    /// <inheritdoc cref="IManifest.Tags"/>
+    string?[] Tags { get; }
+
+    /// <inheritdoc cref="IManifest.Labels"/>
+    string?[] Labels { get; set; }
+}
+
+/// <summary>Its arrays hold no nulls.</summary>
+public class FullManifest
+{
+    /// <inheritdoc cref="IManifest.Items"/>
+    public virtual string[] Items() => ["full"];
+
+    /// <inheritdoc cref="IManifest.Rows"/>
+    public virtual string[][] Rows() => [["full row"]];
+
+    /// <inheritdoc cref="IManifest.Tags"/>
+    public virtual string[] Tags => ["full tag"];
+
+    /// <inheritdoc cref="IManifest.Labels"/>
+    public virtual string[] Labels { get; set; } = ["full label"];
+}
+
+/// <summary>Its arrays may hold nulls.</summary>
+public class GappedManifest
+{
+    /// <inheritdoc cref="IManifest.Items"/>
+    public virtual string?[] Items() => [null];
+
+    /// <inheritdoc cref="IManifest.Rows"/>
+    public virtual string?[][] Rows() => [[null]];
+
+    /// <inheritdoc cref="IManifest.Tags"/>
+    public virtual string?[] Tags => [null];
+
+    /// <inheritdoc cref="IManifest.Labels"/>
+    public virtual string?[] Labels { get; set; } = [null];
+}
+
+/// <summary>Hides arrays without nulls with some that may hold them.</summary>
+public class HidingManifest : FullManifest
+{
+    /// <inheritdoc cref="IManifest.Items"/>
+    public new virtual string?[] Items() => [null];
+
+    /// <inheritdoc cref="IManifest.Rows"/>
+    public new virtual string?[][] Rows() => [[null]];
+
+    /// <inheritdoc cref="IManifest.Tags"/>
+    public new virtual string?[] Tags => [null];
+
+    /// <inheritdoc cref="IManifest.Labels"/>
+    public new virtual string?[] Labels { get; set; } = [null];
+}
+
+#nullable disable
+/// <summary>Says nothing about null in its arrays.</summary>
+public interface IUnmarkedManifest
+{
+    /// <inheritdoc cref="IManifest.Items"/>
+    string[] Items();
+
+    /// <inheritdoc cref="IManifest.Rows"/>
+    string[][] Rows();
+
+    /// <inheritdoc cref="IManifest.Tags"/>
+    string[] Tags { get; }
+
+    /// <inheritdoc cref="IManifest.Labels"/>
+    string[] Labels { get; set; }
+}
+
+/// <summary>Says nothing about null in its arrays either.</summary>
+public class UnmarkedManifest
+{
+    /// <inheritdoc cref="IManifest.Items"/>
+    public virtual string[] Items() => ["unmarked"];
+
+    /// <inheritdoc cref="IManifest.Rows"/>
+    public virtual string[][] Rows() => [["unmarked row"]];
+
+    /// <inheritdoc cref="IManifest.Tags"/>
+    public virtual string[] Tags => ["unmarked tag"];
+
+    /// <inheritdoc cref="IManifest.Labels"/>
+    public virtual string[] Labels { get; set; } = ["unmarked label"];
+}
+
+#nullable restore
+
+/// <summary>Has an array without nulls.</summary>
+public interface IItemList
+{
+    /// <summary>Gets the array.</summary>
+    string[] Items();
+}
+
+#nullable disable warnings
+/// <summary>C# only warns that the array of this class may hold nulls.</summary>
+public class ItemList : GappedManifest, IItemList;
+#nullable restore warnings
+
+/// <summary>Says that an array holds no nulls, although the one that it overrides may.</summary>
+public class FilledItemList : GappedManifest
+{
+    /// <inheritdoc/>
+    public override string[] Items() => ["filled"];
+}
+
+/// <summary>Has an array of numbers.</summary>
+public interface INumberList
+{
+    /// <summary>Gets the array.</summary>
+    int[] Items();
+}
+
+/// <summary>Has an array of a type parameter that may be null, which a number is not.</summary>
+public class ItemsOf<T>
+{
+    /// <summary>Gets the array.</summary>
+    public virtual T?[] Items() => [default];
+}
+
+/// <summary>Has an array that may hold nulls.</summary>
+public class TextItems : ItemsOf<string>;
+
+/// <summary>Has an array of numbers.</summary>
+public class NumberItems : ItemsOf<int>;

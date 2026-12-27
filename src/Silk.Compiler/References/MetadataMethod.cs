@@ -40,7 +40,7 @@ internal sealed class MetadataMethod : MetadataFunction
         ImmutableArray<ParameterSymbol> parameters,
         ImmutableArray<TypeSymbol> parameterTypes,
         TypeSymbol returnType,
-        ValueNullability returnNullability,
+        AnnotatedType annotatedReturnType,
         bool isInitOnly,
         MemberObstacle? ownObstacle)
         : base(name, parameters, returnType, declaringType, MemberObstacle.Worst(ownObstacle, declaringType.Arity > 0 ? MemberObstacle.GenericTypes : null))
@@ -58,7 +58,7 @@ internal sealed class MetadataMethod : MetadataFunction
         IsReadOnly = isReadOnly;
         IsInitOnly = isInitOnly;
         ParameterTypes = parameterTypes;
-        ReturnNullability = returnNullability;
+        AnnotatedReturnType = annotatedReturnType;
     }
 
     private MetadataMethod(MetadataMethod method, MetadataMethod declaration)
@@ -77,7 +77,7 @@ internal sealed class MetadataMethod : MetadataFunction
         IsReadOnly = method.IsReadOnly;
         IsInitOnly = method.IsInitOnly;
         ParameterTypes = method.ParameterTypes;
-        ReturnNullability = method.ReturnNullability;
+        AnnotatedReturnType = method.AnnotatedReturnType;
         NamedBy = declaration;
         Body = method.Body;
         ExplicitName = method.ExplicitName;
@@ -98,7 +98,7 @@ internal sealed class MetadataMethod : MetadataFunction
         IsReadOnly = body.IsReadOnly;
         IsSpecialName = isAccessor;
         ParameterTypes = body.ParameterTypes;
-        ReturnNullability = body.ReturnNullability;
+        AnnotatedReturnType = body.AnnotatedReturnType;
         Body = body;
         ExplicitName = explicitName;
         Implemented = implemented;
@@ -210,11 +210,16 @@ internal sealed class MetadataMethod : MetadataFunction
     public override string MemberName => IsConstructor ? "init" : Name;
 
     /// <summary>
+    /// Gets the type that the signature of the method returns, <c>void</c> for a constructor, with what the method says about null.
+    /// </summary>
+    public AnnotatedType AnnotatedReturnType { get; }
+
+    /// <summary>
     /// Gets what the method says about null for the value it returns. What <c>ToString()</c> and
     /// <c>GetType()</c> say does not count: on every type, they have the signatures of those of
     /// <c>Any</c> (section 3.1).
     /// </summary>
-    public ValueNullability ReturnNullability { get; }
+    public ValueNullability ReturnNullability => AnnotatedReturnType.Nullability;
 
     /// <summary>Gets whether the method returns a reference and says that it may be null.</summary>
     public bool MayReturnNull => ReturnType.HasValue && ReturnNullability == ValueNullability.Nullable;
@@ -382,7 +387,7 @@ internal sealed class MetadataMethod : MetadataFunction
             parameters.MoveToImmutable(),
             [.. types.Select(static type => type.Type)],
             isConstructor ? declaringType.SilkType : returned.Type,
-            returned.Nullability,
+            returned,
             signature.ReturnType.IsExternalInit,
             obstacle);
 

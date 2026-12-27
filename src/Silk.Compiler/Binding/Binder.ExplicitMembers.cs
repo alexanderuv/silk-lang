@@ -416,7 +416,7 @@ internal sealed partial class Binder
             return InheritsImplementation(type, libraryClass, member, shared);
 
         return methods.SelectMany(static method => method.CalledThrough.DefaultIfEmpty(method))
-            .Any(called => called is MetadataMethod dotNet && (libraryClass.Implements(dotNet) || libraryClass.MayReturnNullDespite(dotNet)));
+            .Any(called => called is MetadataMethod dotNet && (libraryClass.Implements(dotNet) || libraryClass.DiffersInNull(dotNet)));
     }
 
     /// <summary>
