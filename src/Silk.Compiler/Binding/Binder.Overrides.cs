@@ -626,7 +626,7 @@ internal sealed partial class Binder
         if (actual == expected
             || actual == TypeSymbol.Error
             || expected == TypeSymbol.Error
-            || !hasSetter && (IsSubtypeForOverride(actual, expected) || IsDotNet(overridden) && IsSubtypeOfNullable(actual, expected)))
+            || !hasSetter && IsSubtypeForOverride(actual, expected))
         {
             return true;
         }
@@ -648,12 +648,6 @@ internal sealed partial class Binder
         var syntax = member is FunctionSymbol function ? function.Declaration?.ReturnType : property?.TypeSyntax;
         if ((syntax?.Span ?? DeclaredAtOf(member)) is not { } span)
             throw new UnreachableException($"'{member.Name}' overrides nothing.");
-
-        if (!hasSetter && IsSubtypeOfNullable(actual, expected))
-        {
-            diagnostics.Report(DiagnosticDescriptors.Binder.UnsupportedConstruct, span, "An override whose type differs from an overridden nullable type");
-            return false;
-        }
 
         var owner = NamedOwnerOf(overridden);
         var names = new TypeNames([actual, expected, owner]);
@@ -679,11 +673,11 @@ internal sealed partial class Binder
 
     /// <summary>
     /// Gets whether a member of type <paramref name="actual"/> can override one of the supertype <paramref name="expected"/>
-    /// (rule 4.9.1): a value of it is already one of the other, without boxing. A struct that <see cref="ListsClass"/> may be
-    /// meant to be a class.
+    /// (rule 4.9.1): a value of it is already one of the other, without boxing or a <c>Nullable</c>. A struct that
+    /// <see cref="ListsClass"/> may be meant to be a class.
     /// </summary>
     private bool IsSubtypeForOverride(TypeSymbol actual, TypeSymbol expected)
-        => actual.HasValue && (!actual.IsValueType || ListsClass(actual)) && (_core.IsSubtype(actual, expected) || MayDeriveFrom(actual, expected));
+        => actual.HasValue && (!actual.IsValueType || ListsClass(actual.NonNullable)) && (IsSubtypeWithNull(actual, expected) || MayDeriveFrom(actual, expected));
 
     /// <summary>
     /// Infers the types of the overridden and implemented members before those that override or implement them, and compares

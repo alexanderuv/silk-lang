@@ -781,8 +781,9 @@ internal sealed class MetadataTypeSymbol : NamedTypeSymbol
     /// <summary>
     /// Gets whether a public member of <paramref name="declaring"/>, this class or one that it extends, does not implement
     /// <paramref name="method"/>, one of an interface, in this class although it has the signature: a Silk interface overrides the
-    /// method with a more specific type, and one member implements both (rule 4.10.3). One of a class that is not from Silk
-    /// implements both all the same if another compiler has checked that (see <see cref="IsCheckedOutsideSilk"/>).
+    /// method with a more specific type, such as one that is never null, and one member implements both (rule 4.10.3). One of a
+    /// class that is not from Silk implements both all the same if another compiler has checked that (see
+    /// <see cref="IsCheckedOutsideSilk"/>).
     /// </summary>
     private bool IsTooGeneral(MetadataMethod method, MetadataTypeSymbol declaring)
         => Supertypes.Types.Where(type => type.IsSilkInterface && (declaring.Assembly.IsSilk || !IsCheckedOutsideSilk(type)))
@@ -790,7 +791,8 @@ internal sealed class MetadataTypeSymbol : NamedTypeSymbol
             .SelectMany(static member => member is MetadataProperty property ? new[] { property.Getter?.Method, property.Setter?.Method } : [(MetadataMethod)member])
             .OfType<MetadataMethod>()
             .Any(other => other.CalledThrough.Contains(method)
-                && other.ReturnType.DotNetType != method.ReturnType.DotNetType);
+                && (other.ReturnType.DotNetType != method.ReturnType.DotNetType
+                    || other.IsNeverNull && FindDifferingInNull(method, other.DeclaringType, isNeverNull: true) is not null));
 
     /// <summary>
     /// Gets whether the method that the runtime runs for <paramref name="method"/>, one of an interface, says something else about

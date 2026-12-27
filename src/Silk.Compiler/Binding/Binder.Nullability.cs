@@ -251,13 +251,6 @@ internal sealed partial class Binder
     }
 
     /// <summary>
-    /// Gets whether rule 4.9.1 allows a member of type <paramref name="actual"/> to override one of the nullable type
-    /// <paramref name="expected"/>, although their types differ. That is not yet supported.
-    /// </summary>
-    private bool IsSubtypeOfNullable(TypeSymbol actual, TypeSymbol expected)
-        => expected is NullableTypeSymbol && actual != expected && actual is { HasValue: true, IsValueType: false } && IsImplicitConversion(actual, expected);
-
-    /// <summary>
     /// Gets whether <paramref name="type"/> is a subtype of <paramref name="supertype"/>, where <c>T</c> is one of <c>T?</c> if
     /// it is a reference type (rule 4.9.1).
     /// </summary>
@@ -278,14 +271,6 @@ internal sealed partial class Binder
             : IsDotNet(implemented) && !HasSetter(implemented) && (actual is not NullableTypeSymbol || expected is NullableTypeSymbol);
         return leavesOutNull ? (actual.DotNetType, expected.DotNetType) : (actual, expected);
     }
-
-    /// <summary>
-    /// Gets whether one of two inherited members has a type that only <see cref="IsSubtypeOfNullable">differs from the
-    /// nullable one</see> of the other, so that one member could be both.
-    /// </summary>
-    private bool DifferByNull(ValueSymbol first, ValueSymbol second)
-        => !HasSetter(first) && !HasSetter(second)
-            && (IsSubtypeOfNullable(TypeOf(first), TypeOf(second)) || IsSubtypeOfNullable(TypeOf(second), TypeOf(first)));
 
     /// <summary>
     /// Finds the method that .NET runs for a call with the signature of <paramref name="inherited"/> on an object of

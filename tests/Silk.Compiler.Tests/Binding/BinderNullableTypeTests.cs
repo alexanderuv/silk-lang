@@ -29,8 +29,6 @@ public sealed class BinderNullableTypeTests
     private static void AssertErrorsIn(string statements, params string[] expected)
         => AssertErrors($"{Declarations}func Main() {{ {statements} }}", expected);
 
-    private static string Unsupported(string what, int line, int column) => $"SILK2015 {line}:{column}: {what} is not yet supported by the compiler";
-
     [Theory]
     [InlineData("String?")]
     [InlineData("Any?")]
@@ -175,12 +173,56 @@ public sealed class BinderNullableTypeTests
     public void MethodsThatDotNetCannotTellApart_AreAnError(string declarations, string error)
         => AssertErrors($"{Declarations}{declarations}\nfunc Main() {{ }}", error);
 
+    /// <summary>
+    /// The parameters keep their nullability. The type can lose the <c>?</c> of a reference type, but not that of a value type, and
+    /// never gets one (rule 4.9.1).
+    /// </summary>
     [Theory]
-    [InlineData("func F(s: String?): String? = null", "SILK2125 2:31: 'F(String?)' overrides nothing; 'A' declares 'F(String)'\n1:26: 'A.F' is declared here")]
-    [InlineData("func F(s: String): String = \"\"", "SILK2015 2:45: An override whose type differs from an overridden nullable type is not yet supported by the compiler")]
-    [InlineData("func F(s: String) = \"\"", "SILK2015 2:31: An override whose type differs from an overridden nullable type is not yet supported by the compiler")]
-    public void Override_HasTheNullabilityOfTheOverriddenMethod(string method, string error)
-        => AssertErrors($"open class A {{ open func F(s: String): String? = null }}\nclass B : A() {{ override {method} }}\nfunc Main() {{ }}", error);
+    [InlineData("func F(s: String): String? = null", "override func F(s: String?): String? = null", "SILK2125 2:31: 'F(String?)' overrides nothing; 'A' declares 'F(String)'")]
+    [InlineData("func F(s: String?): Any? = null", "override func F(s: String): Any? = null", "SILK2125 2:31: 'F(String)' overrides nothing; 'A' declares 'F(String?)'")]
+    [InlineData("func F(n: Int?) { }", "override func F(n: Int) { }", "SILK2125 2:31: 'F(Int)' overrides nothing; 'A' declares 'F(Int?)'")]
+    [InlineData("func F(): String = \"\"", "override func F(): String? = null", "SILK2126 2:36: 'F' returns 'String?', but 'A.F' returns 'String'")]
+    [InlineData("func F(): Any = \"\"", "override func F(): String? = null", "SILK2126 2:36: 'F' returns 'String?', but 'A.F' returns 'Any'")]
+    [InlineData("func F(): Any = \"\"", "override func F() = true ? \"\" : null", "SILK2126 2:31: 'F' returns 'String?', but 'A.F' returns 'Any'")]
+    [InlineData("func F(): String? = \"\"", "override func F(): Any? = null", "SILK2126 2:36: 'F' returns 'Any?', but 'A.F' returns 'String?'")]
+    [InlineData("func F(): String? = \"\"", "override func F(): Any = 1", "SILK2126 2:36: 'F' returns 'Any', but 'A.F' returns 'String?'")]
+    [InlineData("func F(): Int? = 1", "override func F(): Int = 1", "SILK2126 2:36: 'F' returns 'Int', but 'A.F' returns 'Int?'")]
+    [InlineData("func F(): Int = 1", "override func F(): Int? = 1", "SILK2126 2:36: 'F' returns 'Int?', but 'A.F' returns 'Int'")]
+    [InlineData("func F(): Any? = 1", "override func F(): Int = 1", "SILK2126 2:36: 'F' returns 'Int', but 'A.F' returns 'Any?'")]
+    [InlineData("func F(): Any? = 1", "override func F(): Int? = 1", "SILK2126 2:36: 'F' returns 'Int?', but 'A.F' returns 'Any?'")]
+    [InlineData("let F: String = \"\"", "override let F: String? = null", "SILK2126 2:33: 'F' returns 'String?', but 'A.F' returns 'String'")]
+    [InlineData("var F: String? = null", "override var F: String = \"\"", "SILK2210 2:33: Property 'F' must have type 'String?' like 'A.F', because it has a setter")]
+    [InlineData("var F: String = \"\"", "override var F: String? = null", "SILK2210 2:33: Property 'F' must have type 'String' like 'A.F', because it has a setter")]
+    [InlineData("let F: String? = null", "override var F: String = \"\"", "SILK2210 2:33: Property 'F' must have type 'String?' like 'A.F', because it has a setter")]
+    public void Override_ThatPromisesLess_IsAnError(string member, string @override, string error)
+    {
+        // The rest of the message, and the note, are those of any other type.
+        var (_, diagnostics, text) = Analyze($"open class A {{ open {member} }}\nclass B : A() {{ {@override} }}\nfunc Main() {{ }}");
+        var diagnostic = Assert.Single(diagnostics);
+        var (line, column) = text.GetLineAndColumn(diagnostic.Span.Start);
+        Assert.StartsWith(error, $"{diagnostic.Descriptor.Id} {line}:{column}: {diagnostic.Message}", StringComparison.Ordinal);
+        Assert.Equal("'A.F' is declared here", Assert.Single(diagnostic.Notes).Message);
+    }
+
+    /// <summary>
+    /// It is the same for an implementation, an explicit one and a default.
+    /// </summary>
+    [Theory]
+    [InlineData("class C : I { override func F(): String? = null; override let P: Any = 1 }", "3:34: 'F' returns 'String?', but 'I.F' returns 'String'")]
+    [InlineData("struct C : I { override func F(): String = \"\"; override let P: Any? = 1 }", "3:64: 'P' returns 'Any?', but 'I.P' returns 'Any'")]
+    [InlineData("class C : I { override func I.F(): String? = null; override let P: Any = 1 }", "3:36: 'F' returns 'String?', but 'I.F' returns 'String'")]
+    [InlineData("class C : I { override func F(): String = \"\"; override let I.P: String? = \"\" }", "3:65: 'P' returns 'String?', but 'I.P' returns 'Any'")]
+    [InlineData("interface J : I { override func F(): String? = null }", "3:38: 'F' returns 'String?', but 'I.F' returns 'String'")]
+    [InlineData("interface J : I { override func I.F(): String? = null }", "3:40: 'F' returns 'String?', but 'I.F' returns 'String'")]
+    [InlineData("interface J : I { override func F(): String? }", "3:38: 'F' returns 'String?', but 'I.F' returns 'String'")]
+    public void Implementation_ThatPromisesLess_IsAnError(string declaration, string error)
+    {
+        const string Before = "interface I { func F(): String; let P: Any }\n\n";
+        var (_, diagnostics, text) = Analyze(Before + declaration + "\nfunc Main() { }");
+        var diagnostic = Assert.Single(diagnostics);
+        var (line, column) = text.GetLineAndColumn(diagnostic.Span.Start);
+        Assert.Equal($"SILK2126 {error}; an override returns the same type or a reference type that is a subtype of it", $"{diagnostic.Descriptor.Id} {line}:{column}: {diagnostic.Message}");
+    }
 
     /// <summary>
     /// A method that differs from an inherited one only in null is no overload of it (rule 4.17.1). A default of an interface is
@@ -239,14 +281,38 @@ public sealed class BinderNullableTypeTests
         => AssertNoDiagnostics($"{declarations}\nfunc Main() {{ }}");
 
     /// <summary>
-    /// Rule 4.9.1 allows one member for both, so the message says that it is not supported yet.
+    /// Two inherited members of which no type fits both cannot be in one class, and a use of them in an interface can mean each.
     /// </summary>
     [Fact]
-    public void InheritedMembersThatDifferInNull_AreNotYetSupported()
+    public void InheritedMembersThatNoTypeFits_AreAnError()
         => AssertErrors(
-            "interface I { func F(): String? }\ninterface J { func F(): String }\ninterface K : I, J\nfunc G(k: K) { k.F() }\nopen class A { func F(): String = \"\" }\nclass B : A(), I\nfunc Main() { }",
-            Unsupported("A use of an inherited member that has different types, at least one of them nullable, in two interfaces", 4, 18),
-            "SILK2226 6:16: 'B' cannot implement 'I.F' because its type differs from the type of 'A.F', and at least one of them is nullable, which is not yet supported\n5:21: 'A.F' is declared here\n1:20: 'I.F' is declared here");
+            """
+            interface I { func F(): String?; var P: String? }
+            interface J { func F(): Version; var P: String }
+            interface K : I, J
+            func G(k: K) { k.F(); k.P }
+            class C : I, J
+            open class A { func F(): String? = null; var P: String = "" }
+            class B : A(), I { override func I.F(): String? = null }
+            func Main() { }
+            """,
+            "SILK2227 4:18: 'F' is ambiguous between 'I.F' and 'J.F'; convert the value to one of these interfaces first\n1:20: 'I.F' is declared here\n2:20: 'J.F' is declared here",
+            "SILK2227 4:25: 'P' is ambiguous between 'J.P' and 'I.P'; convert the value to one of these interfaces first\n2:38: 'J.P' is declared here\n1:38: 'I.P' is declared here",
+            "SILK2225 5:14: 'C' cannot inherit both 'I.F' and 'J.F' because no return type fits both\n1:20: 'I.F' is declared here\n2:20: 'J.F' is declared here",
+            "SILK2225 5:14: 'C' cannot inherit both 'I.P' and 'J.P' because no return type fits both\n1:38: 'I.P' is declared here\n2:38: 'J.P' is declared here",
+            "SILK2225 7:16: 'B' cannot inherit both 'A.P' and 'I.P' because no return type fits both\n6:46: 'A.P' is declared here\n1:38: 'I.P' is declared here");
+
+    /// <summary>
+    /// Two bodies whose types differ in null are a choice like any other two (rule 4.11).
+    /// </summary>
+    [Theory]
+    [InlineData("interface C : I, J", 18)]
+    [InlineData("class C : I, J", 14)]
+    [InlineData("struct C : I, J", 15)]
+    public void InheritedBodiesThatDifferInNull_MustBeOverridden(string declaration, int column)
+        => AssertErrors(
+            $"interface I {{ func F(): Any? }}\ninterface J {{ func F(): String? = null }}\n{declaration}\nfunc Main() {{ }}",
+            $"SILK2267 3:{column}: 'C' inherits 'F' from both 'I' and 'J'; override it to choose one\n1:20: 'I.F' is declared here\n2:20: 'J.F' is declared here");
 
     /// <summary>
     /// What a .NET member says about null decides what it is given (V8-74), and which overloads are applicable.

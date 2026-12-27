@@ -680,13 +680,6 @@ internal sealed partial class Binder
     /// </summary>
     private void ReportAmbiguousMember(ValueSymbol first, ValueSymbol second, TextSpan span)
     {
-        // Rule 4.9.1 says which one is meant.
-        if (DifferByNull(first, second))
-        {
-            ReportUnsupported(span, "A use of an inherited member that has different types, at least one of them nullable, in two interfaces");
-            return;
-        }
-
         var names = new TypeNames([OwnerOf(first), OwnerOf(second)]);
         var (one, other) = (names.Of(OwnerOf(first)), names.Of(OwnerOf(second)));
         _diagnostics.Report(
@@ -1219,10 +1212,11 @@ internal sealed partial class Binder
                 .. type.ReimplementedInterfaces
                     .Union(InterfacesMatchedAgain(type))
                     .SelectMany(PublicMembersOf)
-                    // An abstract class leaves out what another of its interfaces overrides with a type that is too specific.
+                    // An abstract class leaves out what another of its interfaces overrides with a type that is too specific. One that
+                    // may be null keeps its bridge for the subclasses in C#, unless the abstract member can override it.
                     .Where(member => type is not ClassSymbol { IsAbstract: true }
                         || (FindExplicitImplementation(type, member) ?? FindImplementation(type, member)) is not { } running
-                        || FindSharedMembers(member, type).All(shared => Fits(running, shared) || CanImplement(running, shared)))
+                        || FindSharedMembers(member, type).All(shared => Fits(running, shared) && !(MayBeNullUnlike(running, shared) && IsOverridable(running)) || CanImplement(running, shared)))
                     .SelectMany(member => FindExplicitImplementation(type, member) is { } known
                         // An abstract class can leave a member to its subclasses because the implementation does not fit.
                         ? Fits(known, member) ? BridgesToExplicit(type, member, known, forwarders) : []
@@ -1240,6 +1234,9 @@ internal sealed partial class Binder
 
         DefineLeftOutMembers(forwarders);
         DefineHiddenBridges(forwarders);
+
+        bool IsOverridable(ValueSymbol running)
+            => running is FunctionSymbol method ? FindReasonNotToOverride(method) is null : CanBeOverridden((ValueMemberSymbol)running);
     }
 
     private void ReportNeedForHidden(DeclaredTypeSymbol type, FunctionSymbol needed)
@@ -1555,16 +1552,6 @@ internal sealed partial class Binder
                 QualifiedName(general),
                 $"its type and the type of '{QualifiedName(specific)}' differ by boxing, which is not yet supported");
         }
-        else if (DifferByNull(first, second))
-        {
-            _diagnostics.Report(
-                DiagnosticDescriptors.Binder.CannotImplement,
-                span,
-                notes,
-                names.Of(type),
-                QualifiedName(second),
-                $"its type differs from the type of '{QualifiedName(first)}', and at least one of them is nullable, which is not yet supported");
-        }
         else
         {
             _diagnostics.Report(DiagnosticDescriptors.Binder.NoCommonReturnType, span, notes, names.Of(type), QualifiedName(first), QualifiedName(second));
@@ -1595,13 +1582,13 @@ internal sealed partial class Binder
         if (type == other || type == TypeSymbol.Error || other == TypeSymbol.Error)
             return true;
 
-        // A 'T' fits a 'T?' too, which is not yet supported between two members of the program.
-        if (IsDotNet(first) || IsDotNet(second))
+        var haveSetter = HasSetter(first) || HasSetter(second);
+        // A 'T' fits a 'T?' too. For a property of another language, what its setter takes is compared apart.
+        if (!haveSetter || IsOfOtherLanguage(first) || IsOfOtherLanguage(second))
             (type, other) = (type.DotNetType, other.DotNetType);
 
         return type == other
-            || !HasSetter(first)
-            && !HasSetter(second)
+            || !haveSetter
             && (MayBeOneObject(type, other)
                 || type is { HasValue: true, IsValueType: false }
                     && other is { HasValue: true, IsValueType: false }
