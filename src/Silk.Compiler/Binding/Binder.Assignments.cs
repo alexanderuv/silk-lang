@@ -498,7 +498,7 @@ internal sealed partial class Binder
     {
         while (value is { Syntax: Expression use } && FindReasonNotToChange(value, context) is not null)
         {
-            var receiver = value switch
+            var receiver = WithoutSmartCast(value) switch
             {
                 BoundFieldExpression field => field.Receiver,
                 BoundCallExpression call when call.Function is AccessorSymbol || call.Property is not null => call.Receiver,
@@ -525,7 +525,7 @@ internal sealed partial class Binder
         var site = UseSite.Of(receiver, context.Scope);
         var subject = !isNamed ? "it" : member is MetadataProperty { IsIndexer: false } ? $"property '{member.Name}'" : $"'{member.MemberName}'";
         // As in C#, one that comes from an interface is not a property of the object that is created (rule 4.7.3).
-        var isCreated = receiver is BoundSelfExpression && context.CanSetInitProperties && !member.DeclaringType.IsInterface;
+        var isCreated = receiver is not null && WithoutSmartCast(receiver) is BoundSelfExpression && context.CanSetInitProperties && !member.DeclaringType.IsInterface;
         return member switch
         {
             MetadataProperty { Setter: null } => $"{subject} has no setter",
@@ -551,7 +551,9 @@ internal sealed partial class Binder
         BoundVariableExpression { Variable: { IsLoopVariable: true, Name: var name } } => $"'{name}' is a loop variable; copy it into a 'var' first",
         BoundVariableExpression { Variable: { IsMutable: false, Name: var name } } => DeclaredWithLet(name),
         BoundVariableExpression => null,
-        BoundCastExpression { Kind: CastKind.Known, Operand: BoundVariableExpression { Variable.Name: var name } } => $"'{name}' is declared with 'let'; copy it into a 'var' first",
+        BoundCastExpression { Kind: CastKind.Known, Operand: BoundVariableExpression { Variable.Name: var name } } => SmartCastFromLet(name),
+        BoundCastExpression { Kind: CastKind.Known, Operand: BoundCallExpression { Function: AccessorSymbol { Property.Name: var name } } } => SmartCastFromLet(name),
+        BoundCastExpression { Kind: CastKind.Known, Operand: BoundFieldExpression { Field: BackingFieldSymbol { Property.Name: var name } } } => SmartCastFromLet(name),
         BoundCastExpression { Kind: CastKind.Known, Operand: BoundParameterExpression parameter } => FindReasonNotToChange(parameter, context),
         BoundElementExpression => null,
         BoundParameterExpression { Parameter.IsRef: true } => null,
@@ -601,6 +603,9 @@ internal sealed partial class Binder
         => property.DeclaringType is { } type ? $"{type.Name}.{property.Name}" : property.Name;
 
     private static string DeclaredWithLet(string name) => $"'{name}' is declared with 'let'; declare it with 'var' to allow changes";
+
+    // A 'var' would not be smart-cast.
+    private static string SmartCastFromLet(string name) => $"'{name}' is declared with 'let'; copy it into a 'var' first";
 
     /// <summary>
     /// Gets why the code at <paramref name="context"/> cannot change <c>self</c>, or

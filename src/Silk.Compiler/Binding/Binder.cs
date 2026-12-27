@@ -1093,7 +1093,7 @@ internal sealed partial class Binder
         LiteralExpression literal => BindLiteralExpression(literal),
         InterpolatedStringExpression template => BindStringTemplate(template, context),
         IdentifierExpression identifier => BindName(identifier, context),
-        SelfExpression self => BindSelfExpression(self, context),
+        SelfExpression self => SmartCast(self, BindSelfExpression(self, context), context),
         ImplicitMemberExpression member => BindImplicitMember(member, call: null, context, use),
         CallExpression { Callee: ImplicitMemberExpression member } call => BindImplicitMember(member, call, context, use),
         CallExpression call => BindCallExpression(call, context),
@@ -1403,7 +1403,7 @@ internal sealed partial class Binder
         switch (LookUpValue(syntax, context))
         {
             case VariableSymbol variable:
-                return SmartCast(syntax, new BoundVariableExpression(syntax, variable), variable, context);
+                return SmartCast(syntax, new BoundVariableExpression(syntax, variable), context);
             // A default is computed in parameter order, so only earlier parameters hold their values.
             case ParameterSymbol parameter when context.DefaultOf is { } owner && parameter.Ordinal >= owner.Ordinal:
                 // One whose type is not known may be named like that type, which the default can use.
@@ -1411,7 +1411,7 @@ internal sealed partial class Binder
                     _diagnostics.Report(DiagnosticDescriptors.Binder.DefaultRefersToLaterParameter, nameSpan, owner.Name, parameter.Name);
                 return new BoundErrorExpression(syntax);
             case ParameterSymbol parameter:
-                return SmartCast(syntax, new BoundParameterExpression(syntax, parameter), parameter, context);
+                return SmartCast(syntax, new BoundParameterExpression(syntax, parameter), context);
             case PropertySymbol property:
                 _ = TypeOf(property, nameSpan);
                 return TryBindOwner(property, syntax, context, out var self)
@@ -1529,16 +1529,16 @@ internal sealed partial class Binder
         // be called; one whose type failed to bind has already been reported.
         switch (value)
         {
-            case VariableSymbol variable when SmartCastType(variable, variable.Type, context) is var type && type != TypeSymbol.Error:
+            case VariableSymbol variable when SmartCastType(new(variable), variable.Type, context) is var type && type != TypeSymbol.Error:
                 _diagnostics.Report(DiagnosticDescriptors.Binder.NotCallable, nameSpan, name, "variable", type.Name);
                 break;
             case VariableSymbol:
                 return BindCallOfFailed(syntax, context);
-            case ParameterSymbol parameter when SmartCastType(parameter, parameter.Type, context) is var type && type != TypeSymbol.Error:
+            case ParameterSymbol parameter when SmartCastType(new(parameter), parameter.Type, context) is var type && type != TypeSymbol.Error:
                 _diagnostics.Report(DiagnosticDescriptors.Binder.NotCallable, nameSpan, name, "parameter", type.Name);
                 break;
-            case PropertySymbol property when TypeOf(property, nameSpan) != TypeSymbol.Error:
-                _diagnostics.Report(DiagnosticDescriptors.Binder.NotCallable, nameSpan, name, property.KindName, property.Type.Name);
+            case PropertySymbol property when TypeOf(property, nameSpan) is var declared && SmartCastType(new(property, property.IsStatic ? null : StableValue.Self), declared, context) is var type && type != TypeSymbol.Error:
+                _diagnostics.Report(DiagnosticDescriptors.Binder.NotCallable, nameSpan, name, property.KindName, type.Name);
                 break;
             case MetadataValueMember inherited when ResolveInheritedMember(inherited, identifier, context) is not null:
                 _diagnostics.Report(DiagnosticDescriptors.Binder.NotCallable, nameSpan, name, inherited.KindName, inherited.Type.Name);

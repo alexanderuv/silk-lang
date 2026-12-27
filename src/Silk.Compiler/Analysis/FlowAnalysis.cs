@@ -527,8 +527,9 @@ internal sealed class FlowAnalysis : LoweredTreeVisitor
     protected internal override void VisitCallExpression(BoundCallExpression node)
     {
         // What a member of 'self' needs is checked when the call runs, after the arguments.
-        if (node.Receiver is not BoundSelfExpression)
-            VisitOptional(node.Receiver);
+        var receiver = node.Receiver is BoundCastExpression { Kind: CastKind.Known, Operand: BoundSelfExpression smartCast } ? smartCast : node.Receiver;
+        if (receiver is not BoundSelfExpression)
+            VisitOptional(receiver);
 
         // Of a local passed to a `ref` or `out` parameter, an argument takes only the address. The
         // call itself, which runs after every argument, reads the first kind and overwrites the
@@ -549,7 +550,7 @@ internal sealed class FlowAnalysis : LoweredTreeVisitor
 
         if (node.IsDelegation)
             AssignEveryProperty();
-        else if (node.Receiver is BoundSelfExpression self && !node.InitializesReceiver)
+        else if (receiver is BoundSelfExpression self && !node.InitializesReceiver)
         {
             var isFirstAssignment = !ReadsInheritedProperty(node, self.Type) && CallMemberOfObject(node);
             if (!isFirstAssignment)

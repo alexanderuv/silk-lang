@@ -1,0 +1,107 @@
+// A stored 'let' property that is reached through a value that cannot change is smart-cast like a variable (rule 7.12).
+import System.Collections.ArrayList
+interface Shape { func Area(): Int }
+interface Named { func Tag(): String }
+struct Tile(var Side: Int, let Note: String?) : Shape {
+    override func Area(): Int = Side * Side
+    mutating func Grow() { Side += 1 }
+    // The struct cannot change in a member that is not 'mutating'.
+    func Text(): String {
+        if self.Note == null { return "tile $Side" }
+        return "${Note.ToUpper()} ${self.Note.Length}"
+    }
+    var Initial: Char get() = Note != null && Note.Length > 0 ? self.Note[0] : '-'
+}
+struct Address(let City: String?, let Zip: Int?, let Tile: Tile?)
+class Pet(let Name: String, var Age: Int, var Tile: Tile) : Named {
+    override func Named.Tag(): String = "pet $Name"
+    func Rename(name: String): Pet = Pet(name, Age, Tile)
+}
+open class Person(let Nick: String?, let Age: Int?, let Home: Address, let Friend: Person?, let Other: Any?) {
+    let Joined: DayOfWeek? = Age != null && Age > 30 ? DayOfWeek.Monday : null
+    let Label: String
+    init {
+        // It is assigned before the block runs, and never again.
+        if Nick != null { Label = Nick.ToUpper() } else { Label = "?" }
+    }
+    func Greet(): String {
+        if Nick == null { return "nobody" }
+        return "$Nick ${self.Nick.Length} ${Label.Length == Nick.Length}"
+    }
+    func Older(by: Int): Int { return self.Age == null ? by : Age + self.Age + by }
+    func Kind(): String {
+        if self is Boss { return "boss of ${self.Count} ${self.Greet()} ${Use(self)}" }
+        return self is Shape ? "shape ${self.Greet()}" : "person"
+    }
+}
+class Boss(nick: String?, let Count: Int) : Person(nick, 50, Address(null, null, null), null, null)
+class Worker(nick: String?) : Person(nick, null, Address(null, null, null), null, null), Shape { override func Area(): Int = 1 }
+class Holder(let Named: Named, let List: ArrayList?)
+
+let Config: String? = "config"
+let Limit: Int? = 3
+var Count = 0
+
+func Use(boss: Boss): Int = boss.Count
+func Next(person: Person): Person { Count += 1; return person }
+
+func OfHome(person: Person) {
+    if person.Home.City == null || person.Home.Zip == null { Print("no home"); return }
+    let zip: Long = person.Home.Zip
+    Print("${person.Home.City.ToUpper()} ${person.Home.Zip + 1} $zip ${person.Home.Zip.ToDouble() / 2}")
+    if person.Home.Tile != null {
+        var copy = person.Home.Tile
+        copy.Grow()
+        let shape: Shape = person.Home.Tile
+        Print("${person.Home.Tile.Side} ${person.Home.Tile.Area()} ${copy.Area()} ${shape.Area()} ${person.Home.Tile.Text()} ${person.Home.Tile.Initial}")
+        Print(person.Home.Tile)
+        if person.Home.Tile.Note != null { Print(person.Home.Tile.Note.Length) }
+    }
+}
+
+func OfFriends(person: Person?): String {
+    if person == null { return "none" }
+    if person.Friend == null { return "alone" }
+    if person.Friend.Friend != null && person.Friend.Friend.Nick != null { return person.Friend.Friend.Nick.ToUpper() }
+    if person.Friend.Age is Int && person.Friend.Joined != null { return "${person.Friend.Age - 1} ${person.Friend.Joined} ${person.Friend.Joined == .Monday}" }
+    return person.Friend.Nick != null ? person.Friend.Nick : "friend"
+}
+
+func OfOther(person: Person): String {
+    if person.Other is Pet {
+        // The object can change, but not which one it is.
+        person.Other.Age += 1
+        person.Other.Age++
+        person.Other.Tile.Side = person.Other.Age * 2
+        person.Other.Tile.Grow()
+        return "${person.Other.Age} ${person.Other.Tile.Side} ${person.Other.Rename(name: "Rex").Name} ${person.Other === person.Other}"
+    }
+    if person.Other is Int { return "${person.Other + 1} ${-person.Other} ${person.Other > 3}" }
+    if person.Other is Tile { return "${person.Other.Side} ${person.Other.Copy(Side: 9).Side} ${person.Other}" }
+    if person.Other is String { return "${person.Other.Length} ${person.Other + "!"} ${person.Other[0]}" }
+    return "other ${person.Other}"
+}
+
+func Main() {
+    let home = Address("Lima", 15, Tile(3, "red"))
+    let ann = Person("Ann", 40, home, null, Pet("Tom", 5, Tile(1, null)))
+    let bob = Person("bob", null, Address("Rome", 7, Tile(2, null)), ann, 41)
+    let cat = Person(null, 20, Address("Rome", null, null), bob, "text")
+    Print("${ann.Greet()}, ${cat.Greet()}, ${ann.Older(1)}, ${bob.Older(1)}")
+    OfHome(ann)
+    OfHome(bob)
+    OfHome(cat)
+    Print("${OfFriends(null)}, ${OfFriends(ann)}, ${OfFriends(bob)}, ${OfFriends(cat)}, ${OfFriends(Person(null, 1, home, Boss("Eve", 2), null))}")
+    Print("${OfOther(ann)}, ${OfOther(bob)}, ${OfOther(cat)}, ${OfOther(Person(null, 1, home, null, Tile(4, null)))}, ${OfOther(Boss(null, 1))}")
+    Print("${Boss("Eve", 3).Kind()}, ${Worker("Joe").Kind()}, ${ann.Kind()}")
+    Print("${Tile(1, "").Initial} ${Tile(1, "blue").Text()} ${Tile(5, null).Text()}")
+
+    if Config != null && Limit != null { Print("${Config.Length + Limit} ${Limit * 2}") }
+    let holder = Holder(Pet("Tim", 1, Tile(1, null)), ArrayList())
+    if holder.Named is Pet { Print("${holder.Named.Tag()} ${holder.Named.Age}") }
+    if holder.List != null { holder.List.Add("first"); holder.List[0] = "${holder.List[0]}!"; Print("${holder.List[0]} ${holder.List.Count}") }
+
+    // Only the value before the dot is evaluated for each use, and once.
+    let person = Next(ann)
+    if person.Nick != null { Print("${person.Nick.Length + person.Nick.Length} $Count") }
+}

@@ -583,6 +583,6 @@ internal sealed partial class Binder
     /// <see langword="null"/> for one at the top level. Flow analysis checks that one of an object is
     /// assigned before (rule 4.6.3).
     /// </summary>
-    private static BoundExpression BindPropertyRead(Expression syntax, PropertySymbol property, BoundExpression? receiver, BindingContext context)
-        => property.Type == TypeSymbol.Error ? new BoundErrorExpression(syntax) : ReadMember(syntax, StorageOf(property, context), receiver);
+    private BoundExpression BindPropertyRead(Expression syntax, PropertySymbol property, BoundExpression? receiver, BindingContext context)
+        => property.Type == TypeSymbol.Error ? new BoundErrorExpression(syntax) : SmartCast(syntax, ReadMember(syntax, StorageOf(property, context), receiver), context);
 }
