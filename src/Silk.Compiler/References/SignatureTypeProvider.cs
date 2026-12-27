@@ -21,36 +21,36 @@ internal sealed class SignatureTypeProvider(ReferenceSet references, ReferenceAs
     /// <inheritdoc/>
     public SignatureType GetPrimitiveType(PrimitiveTypeCode typeCode) => typeCode switch
     {
-        PrimitiveTypeCode.Void => new(TypeSymbol.Unit),
-        PrimitiveTypeCode.Boolean => new(TypeSymbol.Bool),
-        PrimitiveTypeCode.Char => new(TypeSymbol.Char),
-        PrimitiveTypeCode.SByte => new(TypeSymbol.Int8),
-        PrimitiveTypeCode.Byte => new(TypeSymbol.UInt8),
-        PrimitiveTypeCode.Int16 => new(TypeSymbol.Int16),
-        PrimitiveTypeCode.UInt16 => new(TypeSymbol.UInt16),
-        PrimitiveTypeCode.Int32 => new(TypeSymbol.Int),
-        PrimitiveTypeCode.UInt32 => new(TypeSymbol.UInt32),
-        PrimitiveTypeCode.Int64 => new(TypeSymbol.Long),
-        PrimitiveTypeCode.UInt64 => new(TypeSymbol.UInt64),
-        PrimitiveTypeCode.Single => new(TypeSymbol.Float),
-        PrimitiveTypeCode.Double => new(TypeSymbol.Double),
+        PrimitiveTypeCode.Void => OfValue(TypeSymbol.Unit),
+        PrimitiveTypeCode.Boolean => OfValue(TypeSymbol.Bool),
+        PrimitiveTypeCode.Char => OfValue(TypeSymbol.Char),
+        PrimitiveTypeCode.SByte => OfValue(TypeSymbol.Int8),
+        PrimitiveTypeCode.Byte => OfValue(TypeSymbol.UInt8),
+        PrimitiveTypeCode.Int16 => OfValue(TypeSymbol.Int16),
+        PrimitiveTypeCode.UInt16 => OfValue(TypeSymbol.UInt16),
+        PrimitiveTypeCode.Int32 => OfValue(TypeSymbol.Int),
+        PrimitiveTypeCode.UInt32 => OfValue(TypeSymbol.UInt32),
+        PrimitiveTypeCode.Int64 => OfValue(TypeSymbol.Long),
+        PrimitiveTypeCode.UInt64 => OfValue(TypeSymbol.UInt64),
+        PrimitiveTypeCode.Single => OfValue(TypeSymbol.Float),
+        PrimitiveTypeCode.Double => OfValue(TypeSymbol.Double),
         PrimitiveTypeCode.String => new(TypeSymbol.String),
         PrimitiveTypeCode.Object => new(TypeSymbol.Any),
-        PrimitiveTypeCode.IntPtr => new(TypeSymbol.NInt),
-        PrimitiveTypeCode.UIntPtr => new(TypeSymbol.NUInt),
-        PrimitiveTypeCode.TypedReference => SignatureType.Without(MemberObstacle.RefStructs),
+        PrimitiveTypeCode.IntPtr => OfValue(TypeSymbol.NInt),
+        PrimitiveTypeCode.UIntPtr => OfValue(TypeSymbol.NUInt),
+        PrimitiveTypeCode.TypedReference => SignatureType.Without(MemberObstacle.RefStructs) with { IsValueType = true, HasAnnotation = false },
         _ => SignatureType.Without(MemberObstacle.UnknownFeature),
     };
 
     /// <inheritdoc/>
     public SignatureType GetTypeFromDefinition(MetadataReader reader, TypeDefinitionHandle handle, byte rawTypeKind)
-        => FromSymbol(_references.GetSymbol(_assembly, handle));
+        => OfKind(rawTypeKind, FromSymbol(_references.GetSymbol(_assembly, handle)));
 
     /// <inheritdoc/>
     public SignatureType GetTypeFromReference(MetadataReader reader, TypeReferenceHandle handle, byte rawTypeKind)
-        => _references.ResolveType(_assembly, reader, handle) is { } type
+        => OfKind(rawTypeKind, _references.ResolveType(_assembly, reader, handle) is { } type
             ? FromSymbol(type)
-            : SignatureType.Without(_references.DescribeMissing(reader, handle));
+            : SignatureType.Without(_references.DescribeMissing(reader, handle)));
 
     /// <inheritdoc/>
     public SignatureType GetSZArrayType(SignatureType elementType)
@@ -59,19 +59,20 @@ internal sealed class SignatureTypeProvider(ReferenceSet references, ReferenceAs
             throw new BadImageFormatException("An array has elements of a type that values can have.");
 
         return elementType.Obstacle is { } obstacle
-            ? SignatureType.Without(obstacle) with { ElementType = elementType.Type }
-            : new(new ArrayTypeSymbol(elementType.Type), ElementType: elementType.Type);
+            ? SignatureType.Without(obstacle) with { ElementType = elementType }
+            : new(new ArrayTypeSymbol(elementType.Type), ElementType: elementType);
     }
 
     /// <inheritdoc/>
     public SignatureType GetArrayType(SignatureType elementType, ArrayShape shape)
-        => SignatureType.Without(MemberObstacle.Worst(elementType.Obstacle, MemberObstacle.MultidimensionalArray) ?? MemberObstacle.MultidimensionalArray);
+        => SignatureType.Without(MemberObstacle.Worst(elementType.Obstacle, MemberObstacle.MultidimensionalArray) ?? MemberObstacle.MultidimensionalArray)
+            with { TypeArguments = [elementType] };
 
     /// <inheritdoc/>
     public SignatureType GetByReferenceType(SignatureType elementType) => elementType with { IsByReference = true };
 
     /// <inheritdoc/>
-    public SignatureType GetPointerType(SignatureType elementType) => SignatureType.Without(MemberObstacle.Pointer);
+    public SignatureType GetPointerType(SignatureType elementType) => SignatureType.Without(MemberObstacle.Pointer) with { IsValueType = true, HasAnnotation = false };
 
     /// <inheritdoc/>
     public SignatureType GetFunctionPointerType(MethodSignature<SignatureType> signature) => SignatureType.Without(MemberObstacle.FunctionPointer);
@@ -104,7 +105,10 @@ internal sealed class SignatureTypeProvider(ReferenceSet references, ReferenceAs
                 : typeArguments[0].Type is var value && (value == TypeSymbol.Error || value == SignatureType.Unrepresentable) ? value
                 : new NullableTypeSymbol(value),
             obstacle,
-            definition is { Namespace: "System", MetadataName: "ReadOnlySpan`1" } ? typeArguments[0].Type : null);
+            definition is { Namespace: "System", MetadataName: "ReadOnlySpan`1" } ? typeArguments[0] : null,
+            typeArguments,
+            genericType.IsValueType,
+            HasAnnotation: !isNullable);
     }
 
     /// <inheritdoc/>
@@ -122,6 +126,14 @@ internal sealed class SignatureTypeProvider(ReferenceSet references, ReferenceAs
     public SignatureType GetPinnedType(SignatureType elementType) => throw new BadImageFormatException("Only a local is pinned.");
 
     private static SignatureType FromSymbol(MetadataTypeSymbol type) => new(type, type.Obstacle);
+
+    private static SignatureType OfValue(TypeSymbol type) => new(type, IsValueType: true, HasAnnotation: false);
+
+    /// <summary>
+    /// Gets <paramref name="type"/>, or the definition of a generic one, with what <paramref name="rawTypeKind"/> says it is.
+    /// </summary>
+    private static SignatureType OfKind(byte rawTypeKind, SignatureType type)
+        => rawTypeKind == (byte)SignatureTypeKind.ValueType ? type with { IsValueType = true, HasAnnotation = false } : type;
 
     /// <summary>
     /// Whether <paramref name="modifier"/> is a required modifier that changes nothing for a

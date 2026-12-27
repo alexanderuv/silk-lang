@@ -5,7 +5,7 @@ using Silk.Compiler.Symbols;
 namespace Silk.Compiler.References;
 
 /// <summary>
-/// Reads what .NET members of reference types say about null (rules 10.1 and 10.1.1).
+/// Reads what .NET members say about null for the types in their signatures (rules 10.1 and 10.1.1).
 /// </summary>
 internal static class NullableAnnotations
 {
@@ -16,127 +16,92 @@ internal static class NullableAnnotations
     private const byte Nullable = 2;
 
     /// <summary>
-    /// Gets what <paramref name="method"/>, which returns a reference type, says about null for the
-    /// value it returns. A C# compiler repeats what a property says on the return value of its getter.
-    /// </summary>
-    public static ValueNullability OfReturnValue(MetadataReader reader, MethodDefinitionHandle method)
-    {
-        var definition = reader.GetMethodDefinition(method);
-        byte? annotation = null;
-        if (FindParameter(reader, definition, sequenceNumber: 0) is { } returnValue)
-            annotation = OfValueRead(reader, returnValue.GetCustomAttributes());
-
-        return ToNullability(annotation ?? FindContext(reader, definition));
-    }
-
-    /// <summary>
-    /// Gets whether the parameter <paramref name="ordinal"/> of <paramref name="method"/>, a
-    /// <c>ref</c> or <c>out</c> one of a reference type, says that its variable may be null after a call.
-    /// </summary>
-    public static bool MayAssignNull(MetadataReader reader, MethodDefinitionHandle method, int ordinal)
-    {
-        var definition = reader.GetMethodDefinition(method);
-        byte? annotation = null;
-        if (FindParameter(reader, definition, ordinal + 1) is { } parameter)
-        {
-            var attributes = parameter.GetCustomAttributes();
-            if (MetadataAttributes.Has(reader, attributes, CodeAnalysis, "MaybeNullAttribute")
-                || MetadataAttributes.Has(reader, attributes, CodeAnalysis, "MaybeNullWhenAttribute"))
-            {
-                return true;
-            }
-
-            annotation = OfOutermost(MetadataAttributes.ReadNullable(reader, attributes));
-        }
-
-        return (annotation ?? FindContext(reader, definition)) == Nullable;
-    }
-
-    /// <summary>
-    /// Gets whether the parameter <paramref name="ordinal"/> of <paramref name="method"/>, one of a reference type, says that
-    /// null may be passed for it.
-    /// </summary>
-    public static bool AcceptsNull(MetadataReader reader, MethodDefinitionHandle method, int ordinal)
-    {
-        var definition = reader.GetMethodDefinition(method);
-        byte? annotation = null;
-        if (FindParameter(reader, definition, ordinal + 1) is { } parameter)
-        {
-            var attributes = parameter.GetCustomAttributes();
-            if (MetadataAttributes.Has(reader, attributes, CodeAnalysis, "AllowNullAttribute"))
-                return true;
-            annotation = OfOutermost(MetadataAttributes.ReadNullable(reader, attributes));
-        }
-
-        return (annotation ?? FindContext(reader, definition)) == Nullable;
-    }
-
-    /// <summary>
-    /// Gets what <paramref name="field"/>, which is of a reference type, says about null.
-    /// </summary>
-    public static ValueNullability OfField(MetadataReader reader, FieldDefinition field)
-        => ToNullability(OfValueRead(reader, field.GetCustomAttributes()) ?? FindContext(reader, field.GetDeclaringType()));
-
-    /// <summary>
-    /// Adds to <paramref name="type"/>, if it is an array, what it says about null for its
-    /// elements, and if they are arrays, for theirs.
+    /// Annotates the type of the value that a field, a property or a return value gives. <c>[MaybeNull]</c> and <c>[NotNull]</c>
+    /// come before what the type says (rule 10.1.1).
     /// </summary>
     /// <param name="reader">The metadata that has the type.</param>
-    /// <param name="type">The type of a field or property, or of what a method returns or takes.</param>
-    /// <param name="attributes">The attributes of the field, property, return value or parameter, if any.</param>
+    /// <param name="type">The type.</param>
+    /// <param name="attributes">The attributes of the field, property or return value, if any.</param>
     /// <param name="context">Finds the annotation of a type that has none of its own.</param>
-    public static TypeSymbol AnnotateElements(
-        MetadataReader reader, TypeSymbol type, CustomAttributeHandleCollection? attributes, Func<byte?> context)
+    public static AnnotatedType OfValueRead(
+        MetadataReader reader, SignatureType type, CustomAttributeHandleCollection? attributes, Lazy<byte?> context)
+        => Annotate(reader, type, attributes, context, maybeNull: ["MaybeNullAttribute"], notNull: "NotNullAttribute");
+
+    /// <summary>
+    /// Annotates the type of a parameter: that of the values that it takes, or, for a <c>ref</c> or <c>out</c> one, that of its
+    /// variable, which <c>[MaybeNull]</c> and <c>[MaybeNullWhen]</c> say may be null after a call (rule 10.1.1).
+    /// </summary>
+    /// <param name="reader">The metadata that has the type.</param>
+    /// <param name="type">The type.</param>
+    /// <param name="attributes">The attributes of the parameter, if any.</param>
+    /// <param name="context">Finds the annotation of a type that has none of its own.</param>
+    /// <param name="takesVariable">Whether it is a <c>ref</c> or <c>out</c> parameter.</param>
+    public static AnnotatedType OfParameter(
+        MetadataReader reader, SignatureType type, CustomAttributeHandleCollection? attributes, Lazy<byte?> context, bool takesVariable)
+        => Annotate(reader, type, attributes, context, maybeNull: takesVariable ? ["MaybeNullAttribute", "MaybeNullWhenAttribute"] : ["AllowNullAttribute"]);
+
+    private static AnnotatedType Annotate(
+        MetadataReader reader,
+        SignatureType type,
+        CustomAttributeHandleCollection? attributes,
+        Lazy<byte?> context,
+        ReadOnlySpan<string> maybeNull,
+        string? notNull = null)
     {
-        if (type is not ArrayTypeSymbol array)
-            return type;
+        var annotated = Annotate(type, attributes is { } own ? MetadataAttributes.ReadNullable(reader, own) : [], context);
+        if (type.IsValueType || attributes is not { } flow)
+            return annotated;
 
-        ImmutableArray<byte> annotations = attributes is { } own ? MetadataAttributes.ReadNullable(reader, own) : [];
-        return Annotate(array, depth: 1);
-
-        // Every type around an element is an array, which has an annotation too.
-        ArrayTypeSymbol Annotate(ArrayTypeSymbol array, int depth)
+        foreach (var name in maybeNull)
         {
-            if (array.ElementType.IsValueType)
-                return array;
-
-            var annotation = annotations switch
-            {
-                [] => context(),
-                [var forAll] => forAll,
-                _ => depth < annotations.Length ? annotations[depth] : (byte?)null,
-            };
-            return new ArrayTypeSymbol(
-                array.ElementType is ArrayTypeSymbol element ? Annotate(element, depth + 1) : array.ElementType,
-                annotation switch
-                {
-                    NotNull => ElementNullability.NotNull,
-                    Nullable => ElementNullability.Nullable,
-                    _ => ElementNullability.Unannotated,
-                });
+            if (MetadataAttributes.Has(reader, flow, CodeAnalysis, name))
+                return annotated with { Nullability = ValueNullability.Nullable };
         }
+
+        return notNull is not null && MetadataAttributes.Has(reader, flow, CodeAnalysis, notNull)
+            ? annotated with { Nullability = ValueNullability.NotNull }
+            : annotated;
     }
 
     /// <summary>
-    /// Finds the annotation of what <paramref name="method"/> returns and takes that has none of its own.
+    /// Annotates <paramref name="type"/> with <paramref name="annotations"/>: none, for those of <paramref name="context"/>, one
+    /// for every type in it, or one for each, from the outside in and from left to right (runtime semantics 10.4).
     /// </summary>
-    public static byte? FindContext(MetadataReader reader, MethodDefinition method)
-        => MetadataAttributes.ReadNullableContext(reader, method.GetCustomAttributes()) ?? FindContext(reader, method.GetDeclaringType());
-
-    /// <summary>
-    /// Finds the annotation of the value that a field or a return value with
-    /// <paramref name="attributes"/> gives, where <c>[MaybeNull]</c> and <c>[NotNull]</c> come
-    /// before what its type says (rule 10.1.1).
-    /// </summary>
-    private static byte? OfValueRead(MetadataReader reader, CustomAttributeHandleCollection attributes)
+    internal static AnnotatedType Annotate(SignatureType type, ImmutableArray<byte> annotations, Lazy<byte?> context)
     {
-        if (MetadataAttributes.Has(reader, attributes, CodeAnalysis, "MaybeNullAttribute"))
-            return Nullable;
-        if (MetadataAttributes.Has(reader, attributes, CodeAnalysis, "NotNullAttribute"))
-            return NotNull;
+        var next = 0;
+        return Visit(type);
 
-        return OfOutermost(MetadataAttributes.ReadNullable(reader, attributes));
+        AnnotatedType Visit(SignatureType type)
+        {
+            // A constructed value type has an annotation too, which says nothing.
+            var annotation = type.HasAnnotation ? ReadNext() : null;
+            ImmutableArray<AnnotatedType> parts = type switch
+            {
+                { TypeArguments: { IsDefault: false } arguments } => [.. arguments.Select(Visit)],
+                { ElementType: { } element } => [Visit(element)],
+                _ => [],
+            };
+            return new AnnotatedType(
+                type.Type is ArrayTypeSymbol ? ArrayOf(parts[0]) : type.Type,
+                type.IsValueType ? ValueNullability.NotNull : ToNullability(annotation),
+                parts);
+        }
+
+        byte? ReadNext() => annotations switch
+        {
+            [] => context.Value,
+            [var forAll] => forAll,
+            _ => next < annotations.Length ? annotations[next++] : null,
+        };
     }
+
+    private static ArrayTypeSymbol ArrayOf(AnnotatedType element) => new(element.Unannotated, element.Nullability switch
+    {
+        ValueNullability.NotNull => ElementNullability.NotNull,
+        ValueNullability.Nullable => ElementNullability.Nullable,
+        _ => ElementNullability.Unannotated,
+    });
 
     private static ValueNullability ToNullability(byte? annotation) => annotation switch
     {
@@ -145,23 +110,12 @@ internal static class NullableAnnotations
         _ => ValueNullability.Unannotated,
     };
 
-    private static byte? OfOutermost(ImmutableArray<byte> annotations) => annotations is [var annotation, ..] ? annotation : null;
-
     /// <summary>
-    /// Finds the row that has the attributes of a parameter, counted from 1, or, for 0, of the
-    /// return value. A return value without attributes has none, and neither may a parameter.
+    /// Finds the annotation of what <paramref name="method"/>, one of <paramref name="declaringType"/>, returns and takes that
+    /// has none of its own.
     /// </summary>
-    private static Parameter? FindParameter(MetadataReader reader, MethodDefinition method, int sequenceNumber)
-    {
-        foreach (var handle in method.GetParameters())
-        {
-            var parameter = reader.GetParameter(handle);
-            if (parameter.SequenceNumber == sequenceNumber)
-                return parameter;
-        }
-
-        return null;
-    }
+    public static Lazy<byte?> ContextOf(MetadataReader reader, MethodDefinition method, MetadataTypeSymbol declaringType)
+        => new(() => MetadataAttributes.ReadNullableContext(reader, method.GetCustomAttributes()) ?? declaringType.NullableContext.Value);
 
     /// <summary>
     /// Finds the annotation of the members of <paramref name="type"/> that have none of their

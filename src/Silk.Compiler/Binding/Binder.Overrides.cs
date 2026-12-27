@@ -301,7 +301,7 @@ internal sealed partial class Binder
         static bool TakesMoreNulls(FunctionSymbol method, FunctionSymbol other)
             => method.Parameters.Zip(other.Parameters).Any(pair => pair.First.Type is NullableTypeSymbol
                 && pair.Second.Type is not NullableTypeSymbol
-                && !(other is MetadataMethod dotNet && dotNet.AcceptsNull(pair.Second)));
+                && !(other is MetadataMethod && pair.Second.Nullability == ValueNullability.Nullable));
     }
 
     /// <summary>

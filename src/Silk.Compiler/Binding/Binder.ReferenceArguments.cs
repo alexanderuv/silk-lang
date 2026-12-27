@@ -122,7 +122,7 @@ internal sealed partial class Binder
         if (!CheckCanReference(operand, variable, parameter, context))
             return error;
 
-        if (function is MetadataMethod method && method.MayAssignNull(parameter))
+        if (parameter.Nullability == ValueNullability.Nullable)
         {
             _diagnostics.Report(DiagnosticDescriptors.Binder.VariableMayBecomeNull, TextSpan.FromBounds(ampersand.Span.Start, operand.Span.End),
                 NameOfVariable(variable), name, namedBy.DisplayName);
