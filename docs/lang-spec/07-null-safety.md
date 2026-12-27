@@ -27,6 +27,7 @@ In a few cases a value of a non-nullable type can still be `null` at run time:
 - a property that is read before its initializer has run ([rule 4.7.4](04-declarations.md#calling-the-base-constructor) and [rule 4.22.7](04-declarations.md#top-level-properties))
 - a value of a .NET member that returns null although its annotations say that it does not
 - a value that a .NET method says is not null after a call ([rule 10.1.1](10-interoperability.md#reading-net-nullability-annotations)), where an override in Silk runs that does not keep that promise
+- an element of an array that was passed to a .NET member as an `Array<T?>`, or assigned to one ([rule 10.1.4](10-interoperability.md#nullability-of-array-elements)). It is the same array, so .NET code can write a null into it, as `System.Array.Clear(words)` does.
 - an argument from a .NET caller that ignores the annotations ([rule 10.1.2](10-interoperability.md#emitting-nullability))
 - a smart-cast property of a struct that is replaced while one of its members runs, or inside its box (rule 7.12)
 
@@ -175,7 +176,7 @@ if x != null && x.Length > 5 {
     // x is String in the condition after &&
 }
 
-if x == null || x.IsEmpty() {
+if x == null || x.Length == 0 {
     // x is String? here (might be null)
 } else {
     // x is String here (not null and not empty)
@@ -204,9 +205,9 @@ func ProcessSealed(result: Result<String>) = when result {
 | Condition | Smart Cast |
 |-----------|------------|
 | `x != null` | `x` is non-nullable in then-branch |
-| `x == null` | `x` is non-nullable after (if returns/throws) |
+| `x == null` | `x` is non-nullable in else-branch, and after (if returns/throws) |
 | `x is T` | `x` is `T` in then-branch |
-| `x !is T` | `x` is `T` after (if returns/throws) |
+| `x !is T` | `x` is `T` in else-branch, and after (if returns/throws) |
 | `x != null && expr` | `x` is non-nullable during `expr` evaluation |
 | `x ?? return` | `x` is non-nullable after |
 | `x!!` | `x` is non-nullable after |

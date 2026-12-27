@@ -1,0 +1,13 @@
+func Describe(name: String?): String {
+    if name != null {
+        return name.ToUpper()          // smart cast
+    }
+    return "<none>"
+}
+
+func Main() {
+    let n: String? = null
+    Print(n?.Length ?? 0)
+    Print(Describe("bob"))
+    Print(Describe(null))
+}

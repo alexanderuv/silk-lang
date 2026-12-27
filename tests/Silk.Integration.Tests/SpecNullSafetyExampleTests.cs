@@ -1,0 +1,127 @@
+using static Silk.Testing.ProgramRunner;
+using static Silk.Testing.TestReferences;
+
+namespace Silk.Integration.Tests;
+
+/// <summary>
+/// The examples of chapter 7 and section 10.6 of the language specification, with calls that show what their comments say. The
+/// lines that their comments call errors are in tests of their own. The examples that are missing need features that come later,
+/// such as <c>throw</c>, generic types and lambdas.
+/// </summary>
+public sealed class SpecNullSafetyExampleTests
+{
+    // "Safe Call Operator"
+    private const string People = """
+        class City(let Name: String)
+        class Address(let City: City?)
+        class Person(let Name: String, var Age: Int, let Address: Address?)
+
+        """;
+
+    [Fact]
+    public Task NullSafetyOperators() => AssertRunsAsync($$"""
+        {{People}}
+        func Show(person: Person?) {
+            let name: String? = person?.Name
+            let same: String? = if person != null { person.Name } else { null }
+            let city: String? = person?.Address?.City?.Name
+            person?.Age = 30
+            let length: Int = name?.Length ?? 0
+            Print("$name $same $city ${person?.Name ?? "Unknown"} $length ${person?.Age}")
+        }
+        func Process(input: String?) {
+            let value = input ?? return
+            // value is a String, and input is smart-cast to String here
+            Print(value.Length + input.Length)
+        }
+        func Cast(value: Any?) {
+            let str: String? = value as? String
+            let same: String? = if value is String { value } else { null }
+            Print("$str $same")
+        }
+        func Main() {
+            Show(Person("Ann", 20, Address(City("Oslo"))))
+            Show(Person("Bob", 20, null))
+            Show(null)
+            Process("abc")
+            Process(null)
+            Cast("a")
+            Cast(1)
+        }
+        """, "Ann Ann Oslo Ann 3 30\nBob Bob null Bob 3 30\nnull null null Unknown 0 null\n6\na a\nnull null\n");
+
+    [Fact]
+    public Task SmartCasts() => AssertRunsAsync("""
+        func Compare(x: String?): String {
+            if x != null && x.Length > 5 { return "long" }
+            if x == null || x.Length == 0 { return "nothing" } else { return x }
+        }
+        func Process(value: Any?) = when {
+            value == null -> "null"
+            value is String -> "String: ${value.ToUpper()}"  // Smart cast
+            value is Int -> "Int: ${value + 1}"              // Smart cast
+            else -> "Unknown"
+        }
+        class Example {
+            var Name: String? = null
+
+            func Test() {
+                if Name != null {
+                    Print(Name?.Length)  // Must use safe call
+                }
+
+                let localName = Name
+                if localName != null {
+                    Print(localName.Length)  // Smart cast works
+                }
+            }
+        }
+        func Main() {
+            Print("${Compare("abcdef")} ${Compare("abc")} ${Compare("")} ${Compare(null)}")
+            Print("${Process(null)}, ${Process("hi")}, ${Process(5)}, ${Process(2.5)}")
+            let example = Example()
+            example.Test()
+            example.Name = "Al"
+            example.Test()
+        }
+        """, "long abc nothing nothing\nnull, String: HI, Int: 6, Unknown\n2\n2\n");
+
+    [Fact]
+    public Task DotNetValues() => AssertRunsAsync("""
+        func FindName(): String = Legacy.Nothing() ?? "Untitled"
+        func Main() {
+            Print(FindName())
+            Print(Legacy.IsNull(null))
+
+            Console.Out.NewLine = null          // OK: the default of the platform
+            Print(Console.Out.NewLine.Length > 0)
+            let v: Version?
+            if Version.TryParse("1.2", &v) {
+                Print(v.Major)  // v is Version here
+            }
+
+            let legacy = Legacy()
+            legacy.Names = "a,b".Split(',')     // OK: a .NET property of type Array<String?>?
+            Print(legacy.Names?.Length)
+
+            // The array holds a null afterwards, although its type says that it does not (rule 7.1).
+            let words = "a b".Split(' ')
+            System.Array.Clear(words)
+            Print(words[0])
+        }
+        """, "Untitled\ntrue\ntrue\n1\n2\nnull\n", WithLibrary);
+
+    [Theory]
+    [InlineData("let error: String = null", "SILK2353 5:21: 'null' cannot be converted to 'String'; only a nullable type can hold it")]
+    [InlineData("let city = person?.Address.City", "SILK2351 5:28: Cannot use 'City' on a value of type 'Address?' because it may be null; use '?.', '!!' or check for null first")]
+    [InlineData("var parts = Person().Parts(); parts = \"a b\".Split(' ')", null)]
+    public void LineThatIsAnError(string statement, string? error)
+    {
+        // The library has a 'Person' too, whose array may hold nulls.
+        var isOfLibrary = error is null;
+        AssertDiagnostics(
+            isOfLibrary ? WithLibrary : Silk.Compiler.CompilationOptions.Default,
+            $"{(isOfLibrary ? "\n\n\n" : People)}func F(person: Person?) {{\n{statement} }}\nfunc Main() {{ }}",
+            error ?? "SILK2009 5:39: Cannot convert type 'Array<String>' to 'Array<String?>'");
+    }
+}

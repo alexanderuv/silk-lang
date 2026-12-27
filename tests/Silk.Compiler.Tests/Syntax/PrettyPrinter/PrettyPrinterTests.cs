@@ -318,4 +318,24 @@ public sealed class PrettyPrinterTests
         var output = Print(ast);
         Assert.Equal(expected, output);
     }
+
+    /// <summary>
+    /// Parentheses stay where they are written, because they decide what a <c>?</c> belongs to.
+    /// </summary>
+    [Theory]
+    [InlineData("Int?")]
+    [InlineData("(Int)?")]
+    [InlineData("(Int?)?")]
+    [InlineData("(A) -> B?")]
+    [InlineData("((A) -> B)?")]
+    [InlineData("String?.() -> Int")]
+    public void Print_NullableTypes(string type)
+        => Assert.Contains($"a: {type})", Print(ParseFunction($"func F(a: {type}) {{ }}")), StringComparison.Ordinal);
+
+    [Theory]
+    [InlineData("a?.b(c)!!")]
+    [InlineData("a?[0] ?? b ?? c")]
+    [InlineData("a as? Int!!")]
+    [InlineData("a as Int? ?? b")]
+    public void Print_NullOperators(string source) => Assert.Equal(source, Print(ParseExpression(source)));
 }

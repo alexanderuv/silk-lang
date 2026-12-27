@@ -362,7 +362,7 @@ Most C# features are compiler-only, and Silk can implement its equivalents on an
 ### 10.1 Evaluation Stack and Exception Regions
 
 - At every branch merge point, the evaluation stack must have the same depth and compatible types on every incoming path. `if`, ternary and `when` expressions merge their branch values there; a ternary emits exactly like an `if` expression. When branches of different types merge into a value of an interface type, each branch stores its value in a local of that type, and the code after the merge loads it, because verification would otherwise merge the classes into `object`.
-- `ret` requires a stack that holds only the return value, and a loop's exit and continue labels expect the depth the loop started at. A `return`, `break` or `continue` nested in an expression (`100 + if c { 1 } else { return -1 }`) therefore first pops the operands that enclosing expressions have pushed. The emitter tracks that depth while it emits operands.
+- `ret` requires a stack that holds only the return value, and a loop's exit and continue labels expect the depth the loop started at. A `return`, `break` or `continue` nested in an expression (`100 + if c { 1 } else { return -1 }`, `1 + (x ?? return -1)`) therefore first pops the operands that enclosing expressions have pushed. The emitter tracks that depth while it emits operands.
 - Every branch target and every conditional fall-through must land on an instruction, even in code that never runs. A non-`Unit` method whose end is unreachable (it ends in an `if` whose branches all return, or in `do { } while true`) still ends with `ldnull; throw`, so nothing can fall off the end of the method.
 - **The stack must be empty when entering a `try` block**, and only `leave` (not `br` or `ret`) can exit a protected region. Silk's `try` is an expression, so its value must be stored in a local inside each block and loaded after the `leave` target (see [Appendix A](#try-expression)). Section [10.14](#1014-try-inside-an-expression) covers a `try` inside a larger expression.
 - A `return` inside `try` becomes: store the value in a local, `leave` to a label outside the region, then load the local and `ret`.
@@ -1329,17 +1329,35 @@ callvirt instance int32 Registry::Count()
 
 ### Null Operators
 
-`s?.Length ?? 0` with `s: String?`:
+`s?.Length` with `s: String?` is an `Int?`. The receiver is stored in a temporary and tested once. For a member of a reference type, the value of the member and `ldnull` meet at `END`.
 
 ```il
 ldarg.0
-dup
-brtrue.s PRESENT
-pop
-ldc.i4.0
-br.s END
-PRESENT:
+stloc.0
+ldloc.0
+brfalse.s NULL
+ldloc.0
 callvirt instance int32 [rt]System.String::get_Length()
+newobj instance void valuetype [rt]System.Nullable`1<int32>::.ctor(!0)
+br.s END
+NULL:
+ldloca.s empty
+initobj valuetype [rt]System.Nullable`1<int32>
+ldloc.s empty
+END:
+```
+
+`s ?? "none"`:
+
+```il
+ldarg.0
+stloc.0
+ldloc.0
+brfalse.s NULL
+ldloc.0
+br.s END
+NULL:
+ldstr "none"
 END:
 ```
 
@@ -1358,17 +1376,17 @@ PRESENT:
 
 A call of `ToString()` has the check of `s!!` after it, because an override may return null (spec section 3.1). It is left out for the primitive types, enums and structs with the generated method, which never do, and in text conversion, which replaces the null.
 
-`n!!` and `n ?? 0` with `n: Int?` need the address of the `Nullable<int32>`, so a value that is not a variable is stored in a temporary first. Both test `get_HasValue` and then read `GetValueOrDefault`. `!!` does not call `get_Value`, which throws `InvalidOperationException`.
+`n!!` and `n ?? 0` with `n: Int?` need the address of the `Nullable<int32>`, so a value that is not a variable is stored in a temporary first. Both test `get_HasValue` and then read `GetValueOrDefault`, and so does `?.` on a nullable struct, which stores the value in another temporary and calls the member on its address, without a box. `!!` does not call `get_Value`, which throws `InvalidOperationException`. This is `n ?? 0`:
 
 ```il
 ldloca.s n
 call instance bool valuetype [rt]System.Nullable`1<int32>::get_HasValue()
-brtrue.s PRESENT
-ldc.i4.0
-br.s END
-PRESENT:
+brfalse.s NULL
 ldloca.s n
 call instance !0 valuetype [rt]System.Nullable`1<int32>::GetValueOrDefault()
+br.s END
+NULL:
+ldc.i4.0
 END:
 ```
 

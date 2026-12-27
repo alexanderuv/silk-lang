@@ -701,9 +701,12 @@ multiplicativeOperator
     = "*" | "/" | "%"
     ;
 
-(* Precedence 13: Type cast *)
+(* Precedence 13: Type cast. A postfix operator after the type applies to the result
+   of the cast: v as? Int!! is (v as? Int)!!, and x as Int?.ToString() is
+   (x as Int)?.ToString() (rule 5.9.7). A "." and a name after the type are part of it
+   (rule 3.15.3), and so are type arguments. A "{" after it is not a trailing lambda. *)
 asExpression
-    = prefixUnaryExpression { asOperator type }
+    = prefixUnaryExpression { asOperator type { postfixUnarySuffix } }
     ;
 
 asOperator

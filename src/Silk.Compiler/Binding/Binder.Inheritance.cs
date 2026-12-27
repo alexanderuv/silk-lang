@@ -235,8 +235,15 @@ internal sealed partial class Binder
         if (NamesOf(syntax) is not { } names)
         {
             // A name with '?' or in parentheses is a type, but not one that another can list.
-            if (BindType(syntax, scope) != TypeSymbol.Error)
-                ReportUnsupported(syntax.Span, Capitalize(syntax.DescriptionWithArticle));
+            var written = BindType(syntax, scope);
+            if (written == TypeSymbol.Error)
+                return null;
+
+            var (shown, wrong) = written is NullableTypeSymbol
+                ? (written.Name, "no type can extend or implement a nullable type")
+                : ($"({written.Name})", "the type is in parentheses");
+            _diagnostics.Report(DiagnosticDescriptors.Binder.CannotExtendType, syntax.Span, shown, wrong);
+            AddRejectedSupertype(type, written.NonNullable);
             return null;
         }
 
@@ -510,7 +517,7 @@ internal sealed partial class Binder
     /// Gets whether <paramref name="type"/> is a struct whose header lists a type that is no interface, which has been
     /// reported. It may be meant to be a class, which has the static members and nested types of the one that it extends.
     /// </summary>
-    private bool ListsClass(TypeSymbol type) => type is StructSymbol @struct && _rejectedSupertypes.ContainsKey(@struct);
+    private bool ListsClass(TypeSymbol type) => type is StructSymbol @struct && _rejectedSupertypes.GetValueOrDefault(@struct)?.Exists(static rejected => !rejected.IsInterface) is true;
 
     /// <summary>
     /// Gets whether <paramref name="type"/> is or has an interface with a type <paramref name="name"/> in its body, where none can
