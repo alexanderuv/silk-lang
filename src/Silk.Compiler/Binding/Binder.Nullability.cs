@@ -327,8 +327,11 @@ internal sealed partial class Binder
             yield break;
 
         HashSet<NamedTypeSymbol> matched = [.. type.ReimplementedInterfaces];
-        foreach (var (slot, @default) in DefaultsWhere(@class, slot => matched.Contains(slot.ContainingType!) && FindMethodLike(slot) is not null))
-            yield return (slot, FindMethodLike(slot)!, @default.Body);
+        foreach (var (slot, @default) in DefaultsWhere(@class, slot => matched.Contains(slot.ContainingType!)))
+        {
+            if (FindMethodLike(slot) is { } method)
+                yield return (slot, method, @default.Body);
+        }
 
         FunctionSymbol? FindMethodLike(FunctionSymbol slot)
             => !IsAccessor(slot) && FunctionsLike(type, slot).FirstOrDefault(static own => own.IsVirtual) is { } own && !IsAccessor(own) && DifferOnlyInNull(own, slot, type) ? own : null;

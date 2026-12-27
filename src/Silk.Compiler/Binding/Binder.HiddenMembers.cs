@@ -97,7 +97,9 @@ internal sealed partial class Binder
                 ? NoteAtPrevious(inherited, declaredAt)
                 : new DiagnosticNote(span, $"The inherited one is '{SignatureWithNames(inherited, new TypeNames(TypesIn(inherited)))}'"),
         ];
-        var ofInterface = inherited.ContainingType is { IsInterface: true } ? inherited : method.Implemented.FirstOrDefault();
+        // The inherited method may implement one of another language itself (rule 4.10.3).
+        var ofInterface = inherited.ContainingType is { IsInterface: true } ? inherited
+            : method.Implemented.OrderBy(member => IsOfOtherLanguage(member) && IsOfOtherLanguage(inherited)).FirstOrDefault();
         // In an interface, an explicit implementation would be a default for a member that has none.
         if (ofInterface is not null
             && !(type is InterfaceSymbol && ofInterface.IsAbstract)

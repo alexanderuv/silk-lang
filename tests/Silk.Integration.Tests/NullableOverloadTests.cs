@@ -258,6 +258,42 @@ public sealed class NullableOverloadTests
     }
 
     /// <summary>
+    /// Only between two methods of C# does it not choose, because neither says more than the other there.
+    /// </summary>
+    [Fact]
+    public async Task InheritedMethodsThatDifferInNull_AreChosenWhereOneIsOfSilk()
+    {
+        const string Library = """
+            public interface Named { func Label(text: String): String }
+            public interface Both : ILabeler, Named
+            public interface Own : ILabeler, Named { override func Label(text: String): String = "Own ${text.Length}" }
+            """;
+        const string Program = """
+            class A : Both { override func Named.Label(text: String) = "A ${text.Length}" }
+            class B : Own
+            func Show(both: Both) { Print("${both.Label("ab")}, ${both.Label(null)}") }
+            func Main() { Show(A()); Print("${B().Label("ab")}, ${B().Label(null)}") }
+            """;
+        const string Output = "A 2, labeled null\nOwn 2, labeled null\n";
+        await AssertRunsAsync($"{Library}\n{Program}", Output, WithLibrary);
+        await AssertRunsWithLibraryAsync(Library, Program, Output, WithLibrary);
+    }
+
+    /// <summary>
+    /// The note names the member that the inherited method does not implement.
+    /// </summary>
+    [Fact]
+    public void MethodBesideOneOfDotNet_IsAdvisedForTheMemberThatNeedsIt()
+    {
+        var (diagnostics, _) = CompileWithErrors(
+            "interface Tags { func Tag(text: String?): String }\nclass A : Tagger(), ITagger, Tags { override func Tag(text: String?): String = text ?? \"\" }\nfunc Main() { }",
+            WithLibrary);
+        Assert.Equal(
+            "To have both, implement 'Tags.Tag(text: String?)' explicitly, as 'override func Tags.Tag'",
+            Assert.Single(diagnostics).Notes[^1].Message);
+    }
+
+    /// <summary>
     /// The error is the same beside a method of a library, where a note shows the signature of that.
     /// </summary>
     [Fact]
