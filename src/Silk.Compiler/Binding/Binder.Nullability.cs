@@ -103,11 +103,15 @@ internal sealed partial class Binder
     /// </summary>
     private BoundExpression BindNotNull(UnaryExpression syntax, BindingContext context)
     {
-        var operand = ForNullOperator(BindExpression(syntax.Operand, context));
+        var operand = BindExpression(syntax.Operand, context);
         if (operand.Type == TypeSymbol.Error || !CheckHasOwnType(operand))
             return new BoundErrorExpression(syntax);
         if (operand.Type is NullableTypeSymbol)
             return new BoundNotNullExpression(syntax, operand);
+
+        // A smart cast has proved it already. The warning about that (rule 7.11.1) is not yet given.
+        if (operand is BoundCastExpression { Kind: CastKind.Known, Operand: var read })
+            return new BoundCastExpression(syntax, read, operand.Type);
 
         ReportUnsupported(SpanOf(syntax.OperatorTokens), "'!!' on a value whose type is not nullable");
         return new BoundErrorExpression(syntax);

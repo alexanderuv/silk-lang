@@ -181,31 +181,46 @@ internal sealed partial class Binder
     private static BoundExpression WithoutSmartCast(BoundExpression value) => value is BoundCastExpression { Kind: CastKind.Known } cast ? cast.Operand : value;
 
     /// <summary>
-    /// Gets the variable that <paramref name="value"/> is a smart cast of as a value of its declared type, without the <c>?</c>,
-    /// or <see langword="null"/> if it is no smart cast to a type without one. The value has the members of both types (rule
-    /// 7.12.2), and one that its class has only for an interface (rule 4.10.6) can be used only through the declared type.
+    /// Gets the variable that <paramref name="value"/> is a smart cast of, or <c>!!</c> of one, as a value of its declared type
+    /// that is known not to be null as well, or <see langword="null"/> if there is no smart cast. The value has the members of
+    /// both types (rule 7.12.2), and one that its class has only for an interface (rule 4.10.6) can be used only through the
+    /// declared type.
     /// </summary>
-    private static BoundExpression? AsDeclared(BoundExpression value) => value is BoundCastExpression { Kind: CastKind.Known, Type: not NullableTypeSymbol, Operand: var read }
-        ? read.Type is NullableTypeSymbol { UnderlyingType: var declared } ? new BoundCastExpression(value.Syntax!, read, declared) : read
-        : null;
+    private static BoundExpression? AsDeclared(BoundExpression value) => value switch
+    {
+        BoundNotNullExpression { Operand: BoundCastExpression { Kind: CastKind.Known, Operand: var read } } check => new BoundNotNullExpression(check.Syntax, read),
+        BoundCastExpression { Kind: CastKind.Known, Type: not NullableTypeSymbol, Operand: { Type: NullableTypeSymbol { UnderlyingType: var declared } } read } cast
+            => new BoundCastExpression(cast.Syntax, read, declared),
+        BoundCastExpression { Kind: CastKind.Known, Operand: var read } => read,
+        _ => null,
+    };
 
     /// <summary>
-    /// Returns <paramref name="value"/>, or its variable <see cref="AsDeclared">as declared</see> if only that has the member
-    /// <paramref name="name"/>.
+    /// Returns <paramref name="value"/>, or its variable <see cref="AsDeclared">as declared</see> if only an object of that type
+    /// has the member <paramref name="name"/>.
     /// </summary>
-    private ValueMeaning WithMember(ValueMeaning value, string name, Scope scope)
+    private BoundExpression WithMember(BoundExpression value, string name, Scope scope)
     {
-        return AsDeclared(value.Value) is { } declared && !HasMember(value.Value) && HasMember(declared) ? value with { Value = declared } : value;
+        return AsDeclared(value) is { } declared && !HasMember(value) && HasMember(declared) ? declared : value;
 
-        bool HasMember(BoundExpression receiver) => HasVisibleMember(NamedTypeOf(receiver.Type), name, UseSite.Of(receiver, scope));
+        bool HasMember(BoundExpression receiver) => HasMemberOfObject(NamedTypeOf(receiver.Type.NonNullable), name, scope);
     }
 
     /// <summary>
     /// Converts <paramref name="value"/> to a nullable type if a smart cast has proved that it is not null. The operators for
     /// null then still take it. The warning that they are not needed (rule 7.11.1) is not yet given.
     /// </summary>
-    private static BoundExpression ForNullOperator(BoundExpression value)
-        => WithoutSmartCast(value) != value && value.Type is not NullableTypeSymbol ? new BoundConversionExpression(value, MadeNullable(value.Type)) : value;
+    /// <param name="value">The operand.</param>
+    /// <param name="memberName">The member after a <c>?.</c>, or <see langword="null"/> for another operator.</param>
+    /// <param name="scope">The scope of the operator.</param>
+    private BoundExpression ForNullOperator(BoundExpression value, string? memberName, Scope scope)
+    {
+        if (WithoutSmartCast(value) == value)
+            return value;
+
+        var used = memberName is null ? value : WithMember(value, memberName, scope);
+        return used.Type is NullableTypeSymbol ? used : new BoundConversionExpression(used, MadeNullable(used.Type));
+    }
 
     /// <summary>
     /// What is proved after a condition.

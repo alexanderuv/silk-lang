@@ -34,7 +34,7 @@ public sealed class BinderSmartCastTests
     private static (string WhenTrue, string WhenFalse) TypesAfter(string condition, string variable)
     {
         var (program, diagnostics, _) = Analyze($"{Declarations}\nif {condition} {{ let x = {variable} }} else {{ let x = {variable} }} }}\nfunc Main() {{ }}");
-        Assert.Empty(diagnostics.Where(static diagnostic => diagnostic.Severity == DiagnosticSeverity.Error));
+        Assert.DoesNotContain(diagnostics, static diagnostic => diagnostic.Severity == DiagnosticSeverity.Error);
         var statement = Assert.IsType<BoundExpressionStatement>(Assert.Single(program.Functions.Single(static function => function.Symbol.Name == "F").Block.Statements));
         var branches = Assert.IsType<BoundIfExpression>(statement.Expression);
         return (TypeIn(branches.Then), TypeIn(branches.Else));
@@ -170,15 +170,16 @@ public sealed class BinderSmartCastTests
         => AssertErrorsIn("if v is String && n != null { let a: Int = v?.Length ?? 0; let b: String = v ?? \"\"; let d: Bool = v != null && null == n; let e: Int = n ?? n!!; let f = v?[0] }");
 
     /// <summary>
-    /// A member that a type has only for an interface is found through the declared type (rule 7.12.2).
+    /// A member that an object of the proved type has only for an interface is found through the declared type (rule 7.12.2).
     /// </summary>
     [Fact]
     public void MemberOfTheDeclaredType_CanStillBeUsed()
     {
+        AssertErrorsIn("if named is Hidden { named?.Tag(); named!!.Tag() }; if named is Hidden? { named?.Tag(); named!!.Tag() }");
         AssertErrorsIn("if named is Hidden { named.Tag(); named.Side; named.X }", "SILK2065 7:53: The type 'Hidden' has no member named 'X'");
         AssertErrors("""
             import System.Collections.IList
-            func F(list: IList) { if list is System.Array { list[0] = "a"; list.Contains(list.Length) } }
+            func F(list: IList) { if list is System.Array { list[0] = "a"; list.Contains(list.Length); list.IndexOf("a"); list?.Clear() } }
             func Main() { }
             """);
     }

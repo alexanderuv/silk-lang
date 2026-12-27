@@ -1218,9 +1218,9 @@ internal sealed partial class Binder
         {
             RecordComparison(syntax, left, right, context);
             if (left.Type == TypeSymbol.Null)
-                right = ForNullOperator(right);
+                right = ForNullOperator(right, memberName: null, context.Scope);
             else if (right.Type == TypeSymbol.Null)
-                left = ForNullOperator(left);
+                left = ForNullOperator(left, memberName: null, context.Scope);
         }
 
         return BindBinaryOperator(syntax, kind, syntax.Operator.Span, BinaryOperatorTable.ByKind[kind].Spelling, left, right);

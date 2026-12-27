@@ -344,12 +344,15 @@ public sealed class CompilationTests
             2 4 4 true Tile(Side=9)
             Tile(Side=3) 3
             9 true Shape
-            dog 4 5 12
+            dog 4 dog 4 dog 4 5 12
             7 1
             shape 4
             Any?
             true
-            dog 7 8 15
+            dog 7 dog 7 dog 7 8 15
+            node 1
+            node 2
+            node 3
             3 4
             4
             4
@@ -2543,7 +2546,6 @@ public sealed class CompilationTests
                 $"{Binder.UndefinedBinaryOperator.Id} 37:9: Operator '===' cannot be applied to operands of type 'Any' and 'Dog'",
             ]
         },
-        // What is wrong with a property is reported at its declaration, and its uses report only what they do wrong themselves.
         {
             "errors/smart-casts.silk",
             [
@@ -2594,6 +2596,7 @@ public sealed class CompilationTests
                 $"{Binder.TestedTypeHasNoNestedType.Id} 39:39: 'Dog' has no nested type 'Name'; test for 'Dog' and use '(... as Dog).Name' to read the member",
             ]
         },
+        // What is wrong with a property is reported at its declaration, and its uses report only what they do wrong themselves.
         {
             "errors/top-level-properties.silk",
             [

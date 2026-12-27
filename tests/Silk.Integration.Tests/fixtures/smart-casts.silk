@@ -96,12 +96,25 @@ func OfTypes(tile: Tile?, shape: Shape?, named: Named, number: IComparable) {
     if shape is Tile { Print("$shape ${shape.Side}") } else { Print(shape == null) }
     if shape != null { Print("${shape.Area()} ${shape === shape} ${Kind(shape)}") }
     // A member that the class has only for the interface is still used through that.
-    if named is Dog { Print("${named.Tag()} ${named.Age} ${named.Peek(named)}") }
+    if named is Dog { Print("${named.Tag()} ${named?.Tag()} ${named!!.Tag()} ${named.Age} ${named.Peek(named)}") }
     if number is Int { Print("${number + 1} ${number.CompareTo(3)}") }
     // What both tests prove.
     let some: Any? = tile
     if some is Shape || some is Tile { Print("shape ${some.Area()}") }
     if some is Dog || some is Cat { Print("animal") } else if some != null { Print(Kind(some)) }
+}
+
+// A list that ends in null, walked with a 'var' and a copy in a 'let'.
+class Node(let Value: Int, var Next: Node?)
+func Walk(first: Node) {
+    var cursor: Node? = first
+    while cursor != null {
+        let node = cursor
+        if node != null {
+            Print("node ${node.Value}")
+            cursor = node.Next
+        }
+    }
 }
 
 // A name can be that of another variable further in.
@@ -136,6 +149,7 @@ func Main() {
     Print("${OfAny(DayOfWeek.Friday)}, ${OfAny(Dog(1, 2))}, ${OfAny(Cat(4))}, ${OfAny(2.5)}, ${OfAny(null)}")
     OfTypes(Tile(2), Tile(3), Dog(4, 5), 6)
     OfTypes(null, null, Dog(7, 8), "x")
+    Walk(Node(1, Node(2, Node(3, null))))
     OfShadowed("four")
     OfLater(true)
     OfLater(false)

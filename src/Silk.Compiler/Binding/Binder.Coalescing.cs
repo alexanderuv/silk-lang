@@ -25,7 +25,7 @@ internal sealed partial class Binder
             IsDiscardedInTheEnd = false,
         });
         if (left is SettledValue { Expression: var value })
-            left = new SettledValue(ForNullOperator(value));
+            left = new SettledValue(ForNullOperator(value, memberName: null, context.Scope));
         var right = BindFlexible(syntax.Right, context, use);
 
         // Where the '??' is rejected, a jump on its right may still leave a loop.
