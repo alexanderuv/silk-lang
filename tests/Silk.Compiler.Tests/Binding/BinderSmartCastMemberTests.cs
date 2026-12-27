@@ -129,27 +129,30 @@ public sealed class BinderSmartCastMemberTests
         => AssertInTest(test, use, $"SILK2285 9:{column}: Calling the default 'Counted.{member}' {ChangesCopy} '{cast}'{NIsHere}");
 
     /// <summary>
-    /// The arguments tell which of several methods is meant, by their number or by their types. That one decides whether the error is at
-    /// once that it would change a copy, and whether there is a note, also where the call is further right than the value.
+    /// The number and names of the arguments tell which of several methods is meant. That one decides whether the error is at once that it
+    /// would change a copy, and whether there is a note, also where the call is further right than the value. If only the types of the
+    /// arguments tell, the error is that the value may be null, with the note if one of the methods can be called on a copy.
     /// </summary>
     [Theory]
     [InlineData("s.Go()", "A.Go", "Up", "4:54")]
     [InlineData("s.Go(1)", "B.Go", "Down", "4:94")]
-    [InlineData("s.Pick(1)", "A.Pick", "Up", "4:54")]
-    [InlineData("s.Pick(\"\")", "B.Pick", "Down", "4:94")]
-    [InlineData("s.Mix(1)", "A.Mix", "Up", "4:54")]
+    [InlineData("s.Mix(k: 1)", "A.Mix", "Up", "4:54")]
     public void DefaultThatTheArgumentsMean_IsTheErrorAtOnce(string use, string member, string mutating, string declaredAt)
         => AssertErrorsWithOverloads(use,
             $"SILK2285 9:3: Calling the default '{member}' would change a copy of 'S', because its '{mutating}' is 'mutating'; call it on '(s as {member[0]}?)'\n{declaredAt}: 'S.{mutating}' is declared here");
 
     [Theory]
     [InlineData("s.Go(1, 2)", "9:3: Cannot use 'Go'", "S?", "s")]
+    [InlineData("s.Mix(s: \"\")", "9:3: Cannot use 'Mix'", "S?", "s")]
     [InlineData("s.Mix(\"\")", "9:3: Cannot use 'Mix'", "S?", "s")]
+    [InlineData("s.Mix(1)", "9:3: Cannot use 'Mix'", "S?", "s")]
     [InlineData("s.Mix(wrong)", "9:3: Cannot use 'Mix'", "S?", "s")]
+    [InlineData("s.Pick(1)", "9:3: Cannot use 'Pick'", "S?", null)]
+    [InlineData("s.Add(\"\")", "9:3: Cannot use 'Add'", "S?", null)]
     [InlineData("b.In.Go(1, 2)", "9:3: Cannot use 'In'", "Box?", "b")]
     [InlineData("b.In.Mix(\"\")", "9:3: Cannot use 'In'", "Box?", "b")]
     [InlineData("b.In.Go()", "9:3: Cannot use 'In'", "Box?", null)]
-    [InlineData("b.In.Mix(1)", "9:3: Cannot use 'In'", "Box?", null)]
+    [InlineData("b.In.Mix(k: 1)", "9:3: Cannot use 'In'", "Box?", null)]
     [InlineData("b.In.Two = 1", "9:3: Cannot use 'In'", "Box?", null)]
     public void MethodThatTheArgumentsMean_DecidesAboutTheNote(string use, string error, string type, string? noted)
         => AssertErrorsWithOverloads(use,
@@ -159,10 +162,10 @@ public sealed class BinderSmartCastMemberTests
     private static void AssertErrorsWithOverloads(string use, string error)
         => AssertErrors(
             $$"""
-            interface A { func Up(); func Go() { Up() }; func Pick(n: Int) { Up() }; func Mix(n: Int) { Up() }; var Two: Int get() = 1 set(v) { Up() } }
+            interface A { func Up(); func Go() { Up() }; func Pick(n: Int) { Up() }; func Mix(k: Int) { Up() }; var Two: Int get() = 1 set(v) { Up() } }
             interface B { func Down(); func Go(n: Int) { Down() }; func Pick(s: String) { Down() } }
             class Box(let In: S)
-            struct S(var N: Int) : A, B { override mutating func Up() { N += 1 }; override mutating func Down() { N -= 1 }; func Go(n: Int, m: Int) { }; func Mix(s: String) { } }
+            struct S(var N: Int) : A, B { override mutating func Up() { N += 1 }; override mutating func Down() { N -= 1 }; func Go(n: Int, m: Int) { }; func Mix(s: String) { }; func Add(s: String) { }; mutating func Add(n: Int) { } }
             func F() {
             var s: S? = S(1)
             var b: Box? = null
@@ -172,4 +175,47 @@ public sealed class BinderSmartCastMemberTests
             func Main() { }
             """,
             error);
+
+    private const string Overloads = """
+        interface A { func Up(); func Go(n: Int): String { Up(); return "" } }
+        struct S(var N: Int) : A { override mutating func Up() { N += 1 }; func Go(s: String): String = s }
+
+        """;
+
+    /// <summary>
+    /// To choose the error or its note leaves nothing behind: what the arguments would prove is not proved after the call.
+    /// </summary>
+    [Fact]
+    public void ArgumentsOfACallWithAnError_ProveNothingAfterIt()
+        => AssertErrors(
+            $$"""
+            {{Overloads}}func F(p: S?, q: Any?, r: String?) {
+            p.Go(q as String)
+            if q is Int { Print(1) }
+            p.Go(r!!)
+            var v = p; if v != null { v.Go(r!!) }
+            p.Go(1, 2, r!!)
+            var z = r
+            z = null
+            Print(r ?? "none")
+            }
+            func Main() { }
+            """,
+            $"SILK2351 4:3: {GoMayBeNull}",
+            $"SILK2351 6:3: {GoMayBeNull}",
+            $"SILK2351 7:29: {GoMayBeNull}\n7:15: 'v' is not smart-cast because 'v' is declared with 'var'{Copy}",
+            $"SILK2351 8:3: {GoMayBeNull}");
+
+    [Fact]
+    public void ErrorOfAFunctionInTheArguments_IsStillReported()
+        => AssertErrors(
+            $$"""
+            {{Overloads}}func F(p: S?) { p.Go(Bad()) }
+            func Bad() = unknown.Foo("x")
+            func Main() { }
+            """,
+            $"SILK2351 3:19: {GoMayBeNull}",
+            "SILK2001 4:14: The name 'unknown' does not exist in the current context");
+
+    private const string GoMayBeNull = "Cannot use 'Go' on a value of type 'S?' because it may be null; use '?.', '!!' or check for null first";
 }

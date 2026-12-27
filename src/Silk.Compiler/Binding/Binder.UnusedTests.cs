@@ -620,34 +620,22 @@ internal sealed partial class Binder
 
         return value.Type != TypeSymbol.Error;
 
-        // Gets whether the one of the methods that the call means can be called. The arguments are bound only if they decide that, and
-        // whether they fit is another question.
+        // Gets whether the one of the methods that the call means can be called, as far as the number and names of the arguments tell. To bind
+        // the arguments would leave traces of code that is not bound again. If only their types tell, one that can be called may be meant,
+        // but a copy must have no 'mutating' one that cannot. If none can, for different reasons, it is not known which one to report.
         bool CanCallMeant(List<FunctionSymbol> methods, CallExpression call, MemberAccessExpression called, BoundExpression owner)
         {
-            var count = _diagnostics.Count;
-            var canCallAny = false;
-            foreach (var method in methods)
-                canCallAny |= CanCall(method, called, owner);
+            if (FittingByArityAndNames([.. methods], ArgumentNames(call.Arguments)) is { Count: > 0 } fitting)
+                methods = fitting.ConvertAll(static fit => fit.Function);
 
-            ImmutableArray<Diagnostic> reasons = [.. _diagnostics.Skip(count).Where(static reason => reason.Severity == DiagnosticSeverity.Error)];
-            if (!canCallAny && reasons.DistinctBy(static reason => reason.Message).Count() <= 1)
+            var count = _diagnostics.Count;
+            var unusable = methods.FindAll(method => !CanCall(method, called, owner));
+            var canCallAny = unusable.Count < methods.Count;
+            if (!canCallAny && _diagnostics.Skip(count).DistinctBy(static reason => reason.Message).Count() <= 1)
                 return false;
 
             _diagnostics.Truncate(count);
-            if (reasons.IsEmpty)
-                return true;
-
-            var (type, isKnown) = (TypeOfMembers(new ValueMeaning(owner) { Hidden = called == syntax ? hidden : null }), _knownCalls.Contains(call));
-            BindMethodCall(call, called, type, owner, context, static method => !IsHiddenFromCalls(method));
-            if (!isKnown)
-                _knownCalls.Remove(call);
-            var reason = _diagnostics.Skip(count).FirstOrDefault(error => reasons.Any(known => known.Descriptor == error.Descriptor && known.Span == error.Span));
-            _diagnostics.Truncate(count);
-            if (reason is null)
-                return true;
-
-            _diagnostics.Add(reason);
-            return false;
+            return !isCopy || canCallAny && !unusable.Exists(static method => method.IsMutating);
         }
 
         // A method that would change a copy of a struct cannot be called, whether it is one of the struct or a default (rule 4.4.1.2).
