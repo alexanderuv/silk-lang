@@ -529,14 +529,14 @@ internal sealed partial class Binder
                 fitting, boundArguments, Accepts, i => hasNoTypeOfItsOwn(i) && !EndsInImplicitMember(arguments[i].Expression)),
                 NullForAnother: FindNullWithoutType());
 
-        // Gets the first argument that a .NET method would only take if its parameter took null, where one of them is a
-        // conditional or '??' that has no type of its own, so that its type does not say so.
+        // Gets the first argument that a .NET method would only take if its parameter took null, where some argument is a
+        // conditional or '??' without a type of its own, which would be reported although the method takes it.
         int? FindNullWithoutType()
         {
             foreach (var fit in fitting.Where(static fit => fit.Function is MetadataFunction))
             {
                 var refused = indices.Where(argument => !Accepts(fit, argument)).ToList();
-                if (refused.Exists(argument => hasNoTypeOfItsOwn(argument)) && refused.TrueForAll(argument => WouldFitWithNull(fit, argument)))
+                if (refused.Count > 0 && indices.Any(hasNoTypeOfItsOwn) && refused.TrueForAll(argument => WouldFitWithNull(fit, argument)))
                     return refused[0];
             }
 

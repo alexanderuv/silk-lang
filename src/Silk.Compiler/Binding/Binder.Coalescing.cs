@@ -15,8 +15,8 @@ internal sealed partial class Binder
     /// </summary>
     private FlexibleValue BindCoalesce(BinaryExpression syntax, BindingContext context, ExpressionUse use)
     {
-        // Only 'Print' of a conditional accepts branches without a common type (rule 3.12.3). An argument of a call that has
-        // been reported may be meant for a parameter that takes both operands.
+        // 'Print' does not accept operands without a common type yet, as it does branches (rule 3.12.3). An argument of
+        // a call that has been reported may be meant for a parameter that takes both operands.
         var isMisplaced = use is { AllowsMixedBranches: true, MemberType: ErrorTypeSymbol };
         use = use with { IsValueUsed = true, AllowsMixedBranches = isMisplaced, ExpectedType = isMisplaced ? TypeSymbol.Error : use.ExpectedType };
 

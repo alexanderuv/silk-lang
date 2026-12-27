@@ -167,6 +167,7 @@ public sealed class BinderNullCoalescingTests
     [InlineData("Console.WriteLine(c ? n : \"a\")", "Giving a .NET member a value that may be null", 19)]
     [InlineData("Console.WriteLine(n ?? (c ? null : \"a\"))", "Giving a .NET member a value that may be null", 19)]
     [InlineData("Console.WriteLine(\"{0} {1}\", 1, c ? n : \"a\")", "Giving a .NET member a value that may be null", 33)]
+    [InlineData("Console.WriteLine(\"{0} {1}\", n ?? \"a\", s)", "Giving a .NET member a value that may be null", 40)]
     [InlineData("String.Concat(s, c ? n : \"a\")", "Giving a .NET member a value that may be null", 15)]
     [InlineData("\"a\".Contains(s ?? (c ? \"b\" : null))", "Giving a .NET member a value that may be null", 14)]
     public void LaterPartOfNullSafety_IsNotYetSupported(string statement, string what, int column)
