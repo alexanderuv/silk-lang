@@ -869,13 +869,30 @@ internal sealed partial class Binder
     /// </summary>
     private bool Fits(ValueSymbol member, ValueSymbol implemented)
     {
-        var (type, expected) = TypesToFit(member, implemented);
+        // One with a setter has the same type, also as far as null is concerned (rule 4.9.1).
+        var (type, expected) = member is PropertySymbol { HasSetter: true, DeclaringType: { } declaring } && !IsRunOutsideSilk(declaring, implemented)
+            ? (TypeOf(member), TypeOf(implemented))
+            : TypesToFit(member, implemented);
         return (HasSetter(member) || !HasSetter(implemented))
             && (type == expected
                 || type == TypeSymbol.Error
                 || expected == TypeSymbol.Error
                 || !HasSetter(member) && !HasSetter(implemented) && IsSubtypeForOverride(type, expected));
     }
+
+    /// <summary>
+    /// Gets whether a base class of <paramref name="type"/> that is not from Silk implements <paramref name="member"/>, one of an
+    /// interface, and no class of Silk does so explicitly. That comes before an explicit default (rule 4.10.3), so a property of
+    /// the type that overrides the one which implements <paramref name="member"/> is not apart from it.
+    /// </summary>
+    /// <remarks>
+    /// A property beside an explicit implementation of that base class should be apart, but if it is virtual, .NET would run it for
+    /// <paramref name="member"/>. Until that is prevented, it is an error too (#799).
+    /// </remarks>
+    private bool IsRunOutsideSilk(TypeSymbol type, ValueSymbol member)
+        => type is ClassSymbol { DotNetBaseClass.ClosestOutsideSilk: { } dotNet } @class
+            && SlotsOf(member).Any(slot => slot is MetadataMethod method && dotNet.Implements(method))
+            && FindExplicitImplementation(@class, member) is not { ContainingType.IsInterface: false };
 
     /// <summary>
     /// Reports the use at <paramref name="span"/> of a member <paramref name="name"/> on a <paramref name="type"/> that has it
