@@ -822,10 +822,11 @@ internal sealed class MetadataTypeSymbol : NamedTypeSymbol
         return null;
 
         // If an implementation only calls another method, what that method says decides, but only where the implementation itself may
-        // return null or was added by the compiler.
+        // return null or was added by the compiler. That of a generic type which is no base class decides nothing, because the type
+        // arguments, which can say that it returns null, are not known.
         MetadataMethod? FindDiffering(MetadataMethod body)
         {
-            if (FindOnlyCalled(body) is not var (called, isVirtual))
+            if (FindOnlyCalled(body) is not var (called, isVirtual) || called.DeclaringType.Arity > 0 && !classes.Contains(called.DeclaringType))
                 return Differs(body, MayReturnNull(body)) ? body : null;
 
             var run = isVirtual ? FindClosest(called) : called;

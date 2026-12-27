@@ -275,3 +275,22 @@ public class DubbedFullFeedList : FullFeedList
     /// <inheritdoc cref="IItemList.Items"/>
     public new virtual string?[] Items() => [null];
 }
+
+/// <summary>A generic interface with a value.</summary>
+public interface ISourceOf<T>
+{
+    /// <summary>Gets the value.</summary>
+    T Next();
+}
+
+/// <summary>Calls the member of a generic interface, which may return null because of the type argument.</summary>
+public class SourcePlayer : IUnmarkedPlayer, IQuietRadio, ISourceOf<string?>
+{
+    string? IQuietRadio.Track => null;
+
+    string? IUnmarkedPlayer.Play() => ((ISourceOf<string?>)this).Next();
+
+    string? IQuietRadio.Play() => ((ISourceOf<string?>)this).Next();
+
+    string? ISourceOf<string?>.Next() => null;
+}

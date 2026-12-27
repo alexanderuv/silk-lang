@@ -39,6 +39,8 @@ public sealed class NullableImplementationTests
     [InlineData("class C : RelayedSound(), Strict", "'Strict.Play(): String'")]
     [InlineData("class C : UnmarkedRelay(), StrictQuietPlay", "'StrictQuietPlay.Play(): String'")]
     [InlineData("class C : InternalRelay(), Strict", "'Strict.Play(): String'")]
+    [InlineData("class C : SourcePlayer(), Strict", "'Strict.Play(): String'")]
+    [InlineData("class C : SourcePlayer(), StrictQuietPlay", "'StrictQuietPlay.Play(): String'")]
     // The C# compiler adds a method that calls the property of the base class.
     [InlineData("class C : Failure(), Caused", "'Caused.InnerException: Exception'")]
     // An abstract class leaves the member to its subclasses.
