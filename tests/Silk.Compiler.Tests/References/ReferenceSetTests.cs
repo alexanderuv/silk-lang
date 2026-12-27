@@ -247,7 +247,7 @@ public sealed class ReferenceSetTests : IDisposable
     [Theory]
     [InlineData("System", "ByReadOnlyReference", "Mixed", "in Int, Int, in Int")]
     [InlineData("System", "ByReadOnlyReference", "Variable", "in Int")] // A 'ref readonly' one
-    [InlineData("System", "Int32", "TryParse", "String, out Int")]
+    [InlineData("System", "Int32", "TryParse", "String?, out Int")]
     [InlineData("System", "ByReference", "Add", "ref Int, Int")]
     [InlineData("System", "ByReference", "Marshalled", "ref Int")] // Marked [In, Out]
     public void Parameter_SaysHowItsVariableIsUsed(string @namespace, string typeName, string method, string parameters)

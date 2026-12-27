@@ -179,6 +179,24 @@ public class Person
     [MaybeNull]
     public string this[bool flag] => null;
 
+    /// <summary>Has parameters that may be null, with default values.</summary>
+    public static string Greet(string? name = null, string? greeting = "Hello") => $"{greeting ?? "-"} {name ?? "stranger"}";
+
+    /// <summary>Can take null, but not for the object.</summary>
+    public static string Mix(int? first, object second) => $"{first} object {second}";
+
+    /// <summary>Has the parameters of the other one in the other order.</summary>
+    public static string Mix(object first, int? second) => $"object {first} {second}";
+
+    /// <summary>Can take null for both.</summary>
+    public static string Blend(int? first, object? second) => $"{first} object? {second}";
+
+    /// <summary>Has the parameters of the other one in the other order.</summary>
+    public static string Blend(object? first, int? second) => $"object? {first} {second}";
+
+    /// <summary>Counts the elements of an array that may be null, and may hold nulls.</summary>
+    public static string CountAny(string?[]? values) => $"{values?.Length.ToString(Globalization.CultureInfo.InvariantCulture) ?? "none"}";
+
     /// <summary>Takes any object, or null.</summary>
     public static string Describe(object? value) => value is null ? "null" : $"{value.GetType().Name} {value}";
 
@@ -277,6 +295,9 @@ public class Legacy
     /// <summary>An indexer that is null.</summary>
     public string this[int index] => null;
 
+    /// <summary>Repeats a text.</summary>
+    public virtual string Repeat(string text) => text;
+
     /// <summary>A nested class in which one member says something about null.</summary>
     public class Inner
     {
@@ -339,3 +360,10 @@ public class SolvedBy<T> : Solved
 
 /// <summary>A class with the answer of a generic one.</summary>
 public class SolvedByOne : SolvedBy<int>;
+
+/// <summary>Says that a method which it overrides takes null.</summary>
+public class Annotating : Legacy
+{
+    /// <inheritdoc/>
+    public override string Repeat(string? text) => text ?? "nothing";
+}

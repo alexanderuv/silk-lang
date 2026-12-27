@@ -23,11 +23,12 @@ namespace Silk.Compiler.Binding;
 /// <c>??</c> has type <c>Any</c>, or <c>Any?</c> if what it gives may be null, and each branch or operand keeps its own type
 /// until it is converted to that.
 /// </param>
-/// <param name="IsForDotNet">
-/// Whether a .NET member takes the value, so that its <paramref name="ExpectedType"/> does not say yet whether it takes null.
+/// <param name="IsForUnannotated">
+/// Whether a .NET member without annotations takes the value, so that its <paramref name="ExpectedType"/> does not say whether it
+/// takes null.
 /// </param>
 internal readonly record struct ExpressionUse(
-    bool IsValueUsed, TypeSymbol? ExpectedType, bool AllowsMixedBranches = false, bool IsForDotNet = false)
+    bool IsValueUsed, TypeSymbol? ExpectedType, bool AllowsMixedBranches = false, bool IsForUnannotated = false)
 {
     /// <summary>
     /// Gets the type that a member with a leading dot, <c>.Monday</c>, is one of (rule 5.5.13), or

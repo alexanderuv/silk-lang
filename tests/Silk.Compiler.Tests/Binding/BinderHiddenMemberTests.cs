@@ -241,7 +241,7 @@ public sealed class BinderHiddenMemberTests
     [InlineData("func Close() { }", "SILK2122 2:6: 'Close' must be marked 'override' because it overrides 'StringWriter.Close'")]
     [InlineData("func Dispose() { }", "SILK2129 2:6: 'Dispose' would hide the inherited method 'TextWriter.Dispose'")]
     [InlineData("func Synchronized(writer: System.IO.TextWriter): Int = 1", "SILK2129 2:6: 'Synchronized' would hide the inherited method 'TextWriter.Synchronized'")]
-    [InlineData("let NewLine: String = \"\"", "SILK2129 2:5: 'NewLine' would hide the inherited property 'TextWriter.NewLine'")]
+    [InlineData("let NewLine: String = \"\"", "SILK2122 2:5: 'NewLine' must be marked 'override' because it overrides 'TextWriter.NewLine'")]
     [InlineData("func NewLine() { }", "SILK2129 2:6: 'NewLine' would hide the inherited property 'TextWriter.NewLine'")]
     [InlineData("let Null: Int = 1", "SILK2129 2:5: 'Null' would hide the inherited field 'TextWriter.Null'")]
     [InlineData("let CoreNewLine: Int = 1", "SILK2129 2:5: 'CoreNewLine' would hide the inherited field 'TextWriter.CoreNewLine'")]
@@ -278,7 +278,7 @@ public sealed class BinderHiddenMemberTests
     /// </summary>
     [Theory]
     [InlineData("ReadAsync(n: Int)", "'ReadAsync(Int)' overrides nothing; 'MemoryStream' declares 'ReadAsync(Array<UInt8>, Int, Int, CancellationToken)'")]
-    [InlineData("BeginRead()", "'BeginRead()' overrides nothing; 'MemoryStream' declares 'BeginRead(Array<UInt8>, Int, Int, AsyncCallback, Any)'")]
+    [InlineData("BeginRead()", "'BeginRead()' overrides nothing; 'MemoryStream' declares 'BeginRead(Array<UInt8>, Int, Int, AsyncCallback?, Any?)'")]
     public void OverrideThatMatchesNoDotNetMethod_ShowsTheClosestOne(string method, string error)
         => AssertErrors($"class C : System.IO.MemoryStream() {{\noverride func {method} {{ }} }}{Main}", $"SILK2125 2:15: {error}");
 

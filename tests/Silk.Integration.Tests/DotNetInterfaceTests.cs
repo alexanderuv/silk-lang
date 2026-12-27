@@ -610,7 +610,6 @@ public sealed class DotNetInterfaceTests
     [InlineData("IRef", "IRef.Grow", "Silk cannot declare 'ref' parameters yet")]
     [InlineData("IIn", "IIn.Peek", "Silk cannot declare 'in' parameters yet")]
     [InlineData("IParams", "IParams.Sum", "Silk cannot declare 'params' parameters yet")]
-    [InlineData("INullable", "INullable.Quote", "its signature has a nullable type, which is not yet supported")]
     [InlineData("IGenericType", "IGenericType.Values", "its signature has a generic type, which is not yet supported")]
     [InlineData("IRefStruct", "IRefStruct.Width", "its signature has a 'ref struct' type, which is not yet supported")]
     public void InterfaceWithAMemberThatSilkCannotDeclare_CannotBeImplemented(string name, string member, string reason)
@@ -648,7 +647,7 @@ public sealed class DotNetInterfaceTests
             func Main() { }
             """,
             "SILK2226 1:11: 'C' cannot implement 'INotifyPropertyChanged.PropertyChanged' because Silk cannot declare events yet",
-            "SILK2226 2:11: 'D' cannot implement 'IComparer.Compare' because its signature has a nullable type, which is not yet supported",
+            "SILK2125 2:56: 'Compare(Any, Any)' overrides nothing; 'IComparer' declares 'Compare(Any?, Any?)'",
             "SILK2226 3:11: 'E' cannot implement 'Base.Changed' because Silk cannot declare events yet",
             "SILK2187 5:11: Cannot extend 'IHidden' because its abstract member 'Hide' is not accessible",
             "SILK2226 6:11: 'H' cannot implement 'IOrigin.Value' because its type and the type of 'INumberOrigin.Value' differ by boxing, which is not yet supported");
@@ -957,7 +956,7 @@ public sealed class DotNetInterfaceTests
 
     /// <summary>
     /// Several bodies for a member that may be null, or that Silk cannot declare (rule 10.5.4), beside an inherited one with its
-    /// name that .NET does not take for it.
+    /// name that .NET does not take for it. A property with a setter must take null as well.
     /// </summary>
     [Fact]
     public void SeveralBodiesBesideAnInheritedMemberThatDoesNotFit_AreReported()
@@ -974,6 +973,8 @@ public sealed class DotNetInterfaceTests
             class H : Read(), IRedNote, IBlueNote
             open class Kept { open var Text: String get() = "k" protected set(value) { } }
             class I : Kept(), IRedNote, IBlueNote
+            open class NeverNull { open var Text: String = "n" }
+            class J : NeverNull(), IRedNote, IBlueNote
             open class F : Nicknamed() { let Nick: Int = 1 }
             class K : F(), INamelessGreeter, INicknamedGreeter
             func Main() { }
@@ -981,9 +982,10 @@ public sealed class DotNetInterfaceTests
             "SILK2225 4:23: 'A' cannot inherit both 'Numbered.Nick' and 'IGreeter.Nick' because no return type fits both",
             "SILK2226 5:33: 'D' cannot implement 'IDefaultIn.Peek' because Silk cannot declare 'in' parameters yet",
             "SILK2340 6:108: 'G.Nick' cannot implement 'IGreeter.Nick' because it is protected; implement it explicitly, as 'override let IGreeter.Nick'",
-            "SILK2226 8:29: 'H' cannot implement 'INote.Text' because its signature has a nullable type, which is not yet supported",
-            "SILK2226 10:29: 'I' cannot implement 'INote.Text' because its signature has a nullable type, which is not yet supported",
-            "SILK2225 12:16: 'K' cannot inherit both 'F.Nick' and 'IGreeter.Nick' because no return type fits both");
+            "SILK2198 8:7: 'H' does not implement 'INote.Text: String?'",
+            "SILK2198 10:7: 'I' does not implement 'INote.Text: String?'",
+            "SILK2198 12:7: 'J' does not implement 'INote.Text: String?'",
+            "SILK2225 14:16: 'K' cannot inherit both 'F.Nick' and 'IGreeter.Nick' because no return type fits both");
 
     /// <summary>
     /// An inherited member that implements the one that may be null comes before all the bodies. It need not be virtual or be null itself.

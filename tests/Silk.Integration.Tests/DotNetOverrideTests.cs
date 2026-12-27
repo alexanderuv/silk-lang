@@ -346,7 +346,6 @@ public sealed class DotNetOverrideTests
     [InlineData("func Grow(value: Int) { }", "Grow", "Silk cannot declare 'ref' parameters yet")]
     [InlineData("func Peek(value: Int): Int = 1", "Peek", "Silk cannot declare 'in' parameters yet")]
     [InlineData("func Sum(value: Int): Int = 1", "Sum", "Silk cannot declare 'params' parameters yet")]
-    [InlineData("func Quote(text: String): String = \"\"", "Quote", "its signature has a nullable type, which is not yet supported")]
     [InlineData("func Length(values: Any): Int = 1", "Length", "its signature has a generic type, which is not yet supported")]
     [InlineData("func Width(text: String): Int = 1", "Width", "its signature has a 'ref struct' type, which is not yet supported")]
     [InlineData("func Run(action: Any) { }", "Run", "its signature has a delegate type, which is not yet supported")]

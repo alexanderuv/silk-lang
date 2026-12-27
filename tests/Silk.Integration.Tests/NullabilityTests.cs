@@ -424,46 +424,161 @@ public sealed class NullabilityTests
 
         """, WithLibrary);
 
-    [Fact]
-    public void NullForAParameter_IsNotYetSupported() => AssertErrors("""
-        Person.LengthOf(null)
-        Person.LengthOf(Person().Nickname)
-        Person.Rate(null)
-        """,
-        "SILK2015 2:17: Giving a .NET member a value that may be null is not yet supported by the compiler",
-        "SILK2015 3:17: Giving a .NET member a value that may be null is not yet supported by the compiler",
-        "SILK2015 4:13: Giving a .NET member a value that may be null is not yet supported by the compiler");
-
     /// <summary>
-    /// A member that may be null is overridden and implemented with the type it has. One that is never null fits a .NET member
-    /// that may be (rule 10.1.3).
+    /// A parameter takes null if it says so (V8-74). An overload that does not is not one of those for null.
     /// </summary>
     [Fact]
-    public Task MemberThatMayBeNull_IsOverriddenAndImplemented() => AssertRunsAsync("""
-        class Simple() : Intricate() { override let Nick: String? = null }
+    public Task Argument_MayBeNullWhereTheParameterSaysSo() => AssertBodyRunsAsync("""
+        let none: String? = null
+        let some: String? = "some"
+        let n: Int? = 2
+        let person = Person()
+        Print("${Person.LengthOf(null)} ${Person.LengthOf(none)} ${Person.LengthOf(some)} ${Person.LengthOf(text: null)}")
+        Print("${Person.Rate(n)}, ${Person.Rate(some)}, ${Person.Describe(null)}, ${Person.Describe(n)}, ${Person.Describe(some)}")
+        Print("${Person.Greet()}, ${Person.Greet(greeting: null)}, ${Person.Greet(some, "Hi")}, ${Person.Greet("Ada")}")
+        Print("${Person.Mix(n, 1)}, ${Person.Mix(1, n)}, ${Person.Mix(null, "a")}, ${Person.Blend(n, "a")}, ${Person.Blend(none, 1)}")
+        Print("${Person.CountAny(null)} ${Person.CountAny(person.Parts())} ${Person.CountAny("a b c".Split(' '))} ${Person.CountAny(person.Lines())}")
+
+        let values = System.Collections.Specialized.NameValueCollection()
+        values[null] = "x"
+        values["a"] = none
+        Print("${values[null]} ${values["a"]}")
+
+        var text: String? = "a"
+        ByReference.Clear(&text)
+        Print(text)
+        var link: Uri?
+        Print("${Uri.TryCreate("https://silk.example", UriKind.Absolute, &link)} ${link?.Host}")
+        """, """
+        -1 -1 4 -1
+        2 points, some, null, Int32 2, String some
+        Hello stranger, - stranger, Hi some, Hello Ada
+        2 object 1, object 1 2,  object a, 2 object? a, object?  1
+        none 2 3 none
+        x null
+        null
+        true silk.example
+
+        """);
+
+    [Theory]
+    [InlineData("Person.CountAll(person.Lines())", "SILK2007 2:17: Argument for parameter 'values' of 'Person.CountAll': cannot convert type 'Array<String>?' to 'Array<String>'")]
+    [InlineData("Version(person.Nickname)", "SILK2007 2:9: Argument for parameter 'version' of 'Version': cannot convert type 'String?' to 'String'")]
+    [InlineData("person.Find(null)", "SILK2353 2:13: 'null' cannot be converted to 'String'; only a nullable type can hold it")]
+    [InlineData("person.Find(name: person.Alias)", "SILK2007 2:19: Argument for parameter 'name' of 'Person.Find': cannot convert type 'String?' to 'String'")]
+    [InlineData("person[person.Alias]", "SILK2055 2:7: No overload of 'Person.subscript' accepts these arguments")]
+    [InlineData("\"a\".Contains(person.Alias)", "SILK2055 2:5: No overload of 'String.Contains' accepts these arguments")]
+    // As in C#, 'null' fits both, and neither is more specific.
+    [InlineData("Person.Rate(null)", "SILK2056 2:8: The call to 'Person.Rate' is ambiguous between 2 overloads")]
+    [InlineData("Console.WriteLine(null)", "SILK2056 2:9: The call to 'Console.WriteLine' is ambiguous between 2 overloads")]
+    [InlineData("let n: Int? = 1; Person.Blend(n, 1)", "SILK2056 2:25: The call to 'Person.Blend' is ambiguous between 2 overloads")]
+    [InlineData("Person.Mix(1, 1)", "SILK2056 2:8: The call to 'Person.Mix' is ambiguous between 2 overloads")]
+    // The parameters say nothing about null.
+    [InlineData("Legacy.IsNull(null)", "SILK2015 2:15: Giving a .NET member a value that may be null is not yet supported by the compiler")]
+    [InlineData("Legacy()[\"a\"] = null", "SILK2015 2:17: Giving a .NET member a value that may be null is not yet supported by the compiler")]
+    public void Argument_ThatDoesNotFitWhatTheParameterSaysAboutNull_IsAnError(string statement, string expected)
+        => AssertDiagnostics(WithLibrary, $"func F(person: Person) {{\n{statement}\n}}\nfunc Main() {{ }}", expected);
+
+    /// <summary>
+    /// The constructor of a .NET base class takes null like any other method.
+    /// </summary>
+    [Fact]
+    public Task BaseConstructor_TakesNull() => AssertRunsAsync("""
+        class Failure(text: String?) : Exception(text) {
+            override var Source: String? = null
+        }
+        class Wrapped : Exception {
+            init(cause: Exception?) : super(null, cause) { }
+        }
+        func Main() {
+            Print("${Failure("a").Message} ${Failure(null).InnerException == null} ${Failure("a").Source}")
+            Print("${Wrapped(null).InnerException == null} ${Wrapped(Failure("b")).InnerException?.Message}")
+        }
+        """, """
+        a true null
+        true b
+
+        """, WithLibrary);
+
+    /// <summary>
+    /// A member that takes or gives null is overridden and implemented with the types it has. One that gives none fits a .NET
+    /// member that may (rule 10.1.3).
+    /// </summary>
+    [Fact]
+    public Task MemberWithNullableTypes_IsOverriddenAndImplemented() => AssertRunsAsync("""
+        class Simple() : Intricate() {
+            override func Quote(text: String?): String = "'$text' " + super.Quote(text)
+            override let Nick: String? = null
+        }
         class Named() : Intricate() { override let Nick: String = "named" }
         class Greeter : IGreeter {
             override let Target: String = "t"
             override let Nick = "nick"
+            override func Quote(text: String?): String = "($text)"
         }
-        interface Nicked { let Nick: String? }
-        class Inheriting : Intricate(), Nicked
+        struct Reversed : System.Collections.IComparer {
+            override func Compare(x: Any?, y: Any?): Int = "$y".CompareTo("$x")
+        }
+        interface Nicked { let Nick: String?; func Quote(text: String?): String }
+        class Inheriting : Intricate(), Nicked, Demanding.INullable
+        class Repeating : Annotating() { override func Repeat(text: String?): String = "$text " + super.Repeat(text) }
+        struct Money(let Amount: Int) : IFormattable {
+            override func ToString(format: String?, provider: IFormatProvider?): String = "$Amount coins ($format)"
+        }
+        interface Quoting : Demanding.INullable { override func Quote(text: String?): String { return "default $text" } }
+        class Quoter : Quoting
         func Main() {
-            Print("${(Simple() as Intricate).Nick} ${(Named() as Intricate).Nick} ${Named().Nick.Length}")
+            let simple: Intricate = Simple()
+            Print("${simple.Quote(null)} ${simple.Quote("a")} ${simple.Nick}")
+            Print("${(Named() as Intricate).Nick} ${Named().Nick.Length}")
             let greeter: IGreeter = Greeter()
-            Print("${greeter.Nick} ${Clients.NickOf(greeter)} ${Greeter().Nick.Length} ${(Inheriting() as Nicked).Nick}")
+            Print("${greeter.Quote(null)} ${greeter.Nick} ${Clients.NickOf(greeter)} ${Greeter().Nick.Length}")
+            let items = System.Collections.ArrayList()
+            items.Add("a")
+            items.Add(null)
+            items.Add("z")
+            items.Sort(Reversed())
+            Print("${items[0]} ${items[1]} ${items[2]}")
+            Print((Quoter() as Demanding.INullable).Quote(null))
+            Print((Repeating() as Annotating).Repeat(null))
+            Print("${(Inheriting() as Nicked).Nick} ${(Inheriting() as Nicked).Quote(null)} ${(Inheriting() as Demanding.INullable).Quote("a")}")
+            Print("${Money(3)} ${String.Format("{0:x}", Money(4))}")
         }
         """, """
-        null named 5
-        nick nick 4 null
+        'null' <> 'a' <a> null
+        named 5
+        (null) nick nick 4
+        z null a
+        default null
+        null nothing
+        null <> <a>
+        3 coins (null) 4 coins (x)
 
         """, WithLibrary);
 
-    [Fact]
-    public void MemberThatMayBeNull_DoesNotImplementOneThatIsNot() => AssertDiagnostics(
-        WithLibrary,
-        "interface I { let Nick: String }; class C : Intricate(), I; func Main() { }",
-        "SILK2198 1:41: 'C' does not implement 'I.Nick: String'");
+    /// <summary>
+    /// .NET would take a method for the one that is given null, and a caller could give it null.
+    /// </summary>
+    [Theory]
+    [InlineData("class C : Intricate() { override func Quote(text: String): String = text }",
+        "SILK2125 2:39: 'Quote(String)' overrides nothing; 'Intricate' declares 'Quote(String?)'")]
+    [InlineData("class C : Intricate() { func Quote(text: String): String = text }",
+        "SILK2129 2:30: 'Quote' would hide the inherited method 'Intricate.Quote'")]
+    [InlineData("class C : Annotating() { override func Repeat(text: String): String = text }",
+        "SILK2125 2:40: 'Repeat(String)' overrides nothing; 'Annotating' declares 'Repeat(String?)'")]
+    [InlineData("class C : Demanding.INullable { override func Quote(text: String): String = text }",
+        "SILK2125 2:47: 'Quote(String)' overrides nothing; 'INullable' declares 'Quote(String?)'")]
+    [InlineData("class C : Demanding.INullable { func Quote(text: String): String = text }",
+        "SILK2198 2:7: 'C' does not implement 'INullable.Quote(String?): String'")]
+    [InlineData("open class C : IGreeter { override let Target: String = \"\"; open func Quote(text: String): String = text }",
+        "SILK2015 2:71: A method that differs from an interface method with a body only in what is nullable is not yet supported by the compiler")]
+    [InlineData("interface I { let Nick: String }; class C : Intricate(), I", "SILK2198 2:41: 'C' does not implement 'I.Nick: String'")]
+    [InlineData("interface I { func Quote(text: String): String }; class C : Intricate(), I",
+        "SILK2198 2:57: 'C' does not implement 'I.Quote(String): String'")]
+    [InlineData("class C : Intricate() { override func Quote(text: String?): String? = text }",
+        "SILK2126 2:61: 'Quote' returns 'String?', but 'Intricate.Quote' returns 'String'; an override returns the same type or a reference type that is a subtype of it")]
+    public void MemberThatDiffersInWhatIsNullable_IsReported(string declaration, string expected)
+        => AssertDiagnostics(WithLibrary, $"import System\n{declaration}\nfunc Main() {{ }}", expected);
 
     /// <summary>A member that may be null implements a .NET one of a less specific type that may be null (rule 4.9.1).</summary>
     [Fact]

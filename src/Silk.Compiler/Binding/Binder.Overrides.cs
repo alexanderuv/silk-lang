@@ -118,10 +118,15 @@ internal sealed partial class Binder
     {
         var overridden = InheritedMethodsOf(type, method.Name).FirstOrDefault(inherited => HasParametersOf(inherited, method, type));
 
+        // A .NET method can take null although the one that it overrides does not say so.
+        var inDotNet = FindInheritedInDotNet(method, type);
+        if (inDotNet is MetadataFunction && TakesMoreNulls(inDotNet, method))
+            overridden = null;
+
         // One that inherits another visibility from its base class implements nothing (rule 4.9.2).
         ImmutableArray<ValueSymbol> toImplement = overridden is null or { Visibility: Visibility.Public } ? FindMembersToImplement(method, type, overridden) : [];
         // .NET would take the method for an override of the inherited one, or keep both, where only their nullability differs.
-        if (overridden is null && method.IsOverride && FindInheritedInDotNet(method, type) is not null)
+        if (overridden is null && method.IsOverride && inDotNet is not null)
         {
             toImplement = toImplement.RemoveAll(member => HasSignatureOfAny(method)
                 || member is MetadataMethod dotNet && dotNet.Parameters.Any(static parameter => parameter.Type is NullableTypeSymbol { IsValueType: false }));
@@ -188,16 +193,16 @@ internal sealed partial class Binder
         var span = declaration.Name.Span;
         if (!method.IsOverride)
         {
+            if (HidesMethodOfAny(method))
+            {
+                _diagnostics.Report(DiagnosticDescriptors.Binder.HidesInheritedMember, span, method.Name, "method", TypeSymbol.Any.Name);
+                return false;
+            }
+
             if (overridden is null && HasSignatureOfAny(method))
             {
                 // 'Equals(Any)', which .NET takes for 'Equals(Any?)', so it is no overload.
                 ReportOverrideOfNothing(method, span);
-                return false;
-            }
-
-            if (HidesMethodOfAny(method))
-            {
-                _diagnostics.Report(DiagnosticDescriptors.Binder.HidesInheritedMember, span, method.Name, "method", TypeSymbol.Any.Name);
                 return false;
             }
 
@@ -286,7 +291,7 @@ internal sealed partial class Binder
     /// <summary>
     /// Gets whether <paramref name="first"/> and <paramref name="second"/>, two methods of the same name, have the same
     /// parameter types, as <see cref="HasParametersOf"/> compares them. Null fits both or neither, except between
-    /// two .NET methods, and where a .NET parameter has an annotation that its type does not show yet.
+    /// two .NET methods.
     /// </summary>
     /// <param name="first">A method.</param>
     /// <param name="second">Another one.</param>
@@ -294,15 +299,14 @@ internal sealed partial class Binder
     /// The .NET class whose type arguments for its base classes are those of the methods that are theirs, if there is one.
     /// </param>
     private bool HaveSameParameters(FunctionSymbol first, FunctionSymbol second, MetadataTypeSymbol? extended = null)
-    {
-        return HaveSameDotNetParameters(first, second, extended)
+        => HaveSameDotNetParameters(first, second, extended)
             && (first is MetadataFunction && second is MetadataFunction || !TakesMoreNulls(first, second) && !TakesMoreNulls(second, first));
 
-        static bool TakesMoreNulls(FunctionSymbol method, FunctionSymbol other)
-            => method.Parameters.Zip(other.Parameters).Any(pair => pair.First.Type is NullableTypeSymbol
-                && pair.Second.Type is not NullableTypeSymbol
-                && !(other is MetadataMethod && pair.Second.Nullability == ValueNullability.Nullable));
-    }
+    /// <summary>
+    /// Gets whether <paramref name="method"/> takes null for a parameter for which <paramref name="other"/>, a method with as many, does not.
+    /// </summary>
+    private static bool TakesMoreNulls(FunctionSymbol method, FunctionSymbol other)
+        => method.Parameters.Zip(other.Parameters).Any(static pair => pair.First.Type is NullableTypeSymbol && pair.Second.Type is not NullableTypeSymbol);
 
     /// <summary>
     /// Gets whether .NET takes <paramref name="first"/> and <paramref name="second"/>, two methods of the same name, for
@@ -417,8 +421,15 @@ internal sealed partial class Binder
         }
 
         // The one that differs only in null is meant, also if it cannot be overridden.
+        var meant = FindInheritedInDotNet(method, type);
+        if (meant is MetadataFunction && TakesMoreNulls(meant, method) && FindReasonNotToOverride(meant) is { } reason)
+        {
+            HeldErrorsOf(method).Report(DiagnosticDescriptors.Binder.CannotOverride, span, OwnerNameOf(meant, type), method.Name, reason);
+            return;
+        }
+
         var overridable = inherited.Where(static other => FindReasonNotToOverride(other) is null);
-        if ((FindInheritedInDotNet(method, type) ?? overridable.FirstOrDefault(HasSilkSignature) ?? overridable.FirstOrDefault() ?? inherited.FirstOrDefault()) is { } closest)
+        if ((meant ?? overridable.FirstOrDefault(HasSilkSignature) ?? overridable.FirstOrDefault() ?? inherited.FirstOrDefault()) is { } closest)
         {
             var signature = SignatureInItsType(method);
             var owner = OwnerNameOf(closest, type);

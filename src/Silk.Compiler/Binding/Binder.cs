@@ -1923,7 +1923,7 @@ internal sealed partial class Binder
             return new BoundErrorExpression(argument.Syntax);
         }
 
-        if (function is MetadataFunction && ReportNullForDotNet(argument, parameter.Type))
+        if (parameter.Nullability == ValueNullability.Unannotated && ReportNullForDotNet(argument, parameter.Type))
             return new BoundErrorExpression(argument.Syntax);
 
         return BindConversion(argument, ArgumentType(function, parameter), () =>

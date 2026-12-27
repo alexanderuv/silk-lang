@@ -154,12 +154,6 @@ public sealed class BinderNullableTypeTests
     [Theory]
     [InlineData("\"a\" == null", "Comparing 'null' with a value that is never null", 19)]
     [InlineData("null !== Square(null)", "Comparing 'null' with a value that is never null", 20)]
-    [InlineData("\"a\".Contains(C() ? null : \"b\")", "Giving a .NET member a value that may be null", 28)]
-    [InlineData("Console.WriteLine(C() ? null : null)", "Giving a .NET member a value that may be null", 33)]
-    [InlineData("String.IsNullOrEmpty(C() ? \"a\" : S())", "Giving a .NET member a value that may be null", 48)]
-    [InlineData("String.IsNullOrEmpty(S())", "Giving a .NET member a value that may be null", 36)]
-    [InlineData("Console.WriteLine(null)", "Giving a .NET member a value that may be null", 33)]
-    [InlineData("let v: Version?; Version.TryParse(\"1\", &v)", "Giving a .NET member a value that may be null", 55)]
     public void LaterPartOfNullSafety_IsNotYetSupported(string statement, string what, int column)
         => AssertErrorsIn(statement, Unsupported(what, Line, column));
 
@@ -221,16 +215,29 @@ public sealed class BinderNullableTypeTests
             Unsupported("A use of an inherited member that has different types, at least one of them nullable, in two interfaces", 4, 18),
             "SILK2226 6:16: 'B' cannot implement 'I.F' because its type differs from the type of 'A.F', and at least one of them is nullable, which is not yet supported\n5:21: 'A.F' is declared here\n1:20: 'I.F' is declared here");
 
+    /// <summary>
+    /// What a .NET member says about null decides what it is given (V8-74), and which overloads are applicable.
+    /// </summary>
     [Theory]
     [InlineData("Console.Out.NewLine = S()", "SILK2009 8:37: Cannot convert type 'String?' to 'String'\n8:37: 'String?' may be null; use '??', '!!' or check for null first")]
     [InlineData("Console.Out.NewLine = C() ? \"a\" : null", "SILK2353 8:49: 'null' cannot be converted to 'String'; only a nullable type can hold it")]
-    public void NullForADotNetPropertyThatIsNotNullable_IsOneError(string statement, string error) => AssertErrorsIn(statement, error);
+    [InlineData("Version(S())", "SILK2007 8:23: Argument for parameter 'version' of 'Version': cannot convert type 'String?' to 'String'\n8:23: 'String?' may be null; use '??', '!!' or check for null first")]
+    public void NullForADotNetMemberThatDoesNotTakeIt_IsOneError(string statement, string error) => AssertErrorsIn(statement, error);
 
-    [Fact]
-    public void DotNetMethodThatTakesNull_CannotBeOverriddenYet()
-        => AssertErrors(
-            "class W : System.IO.StringWriter() { override func Write(value: String?) { } }\nfunc Main() { }",
-            "SILK2196 1:52: Cannot override 'StringWriter.Write' because its signature has a nullable type, which is not yet supported");
+    [Theory]
+    [InlineData("String.IsNullOrEmpty(S())")]
+    [InlineData("String.IsNullOrEmpty(null)")]
+    [InlineData("String.IsNullOrEmpty(C() ? \"a\" : S())")]
+    [InlineData("var v: Version?; Version.TryParse(\"1\", &v)")]
+    [InlineData("Console.WriteLine(S())")]
+    public void NullForADotNetMemberThatTakesIt_IsAccepted(string statement)
+        => AssertNoDiagnostics($"{Declarations}func Main() {{ {statement} }}");
+
+    [Theory]
+    [InlineData("override func Write(value: String?) { }")]
+    [InlineData("override func ToString(): String = \"\"")]
+    public void DotNetMethodWithANullableType_IsOverridden(string method)
+        => AssertNoDiagnostics($"class W : System.IO.StringWriter() {{ {method} }}\nfunc Main() {{ }}");
 
     [Fact]
     public void InheritedMembersThatDifferByBoxing_AreLikeThoseOfAny()

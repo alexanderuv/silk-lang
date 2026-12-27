@@ -23,6 +23,10 @@ func Main() {
     Print(Convert.ToInt32("42"))
     Print(String.IsNullOrEmpty("a"))
 
+    // It accepts null as well.
+    Print("${String.IsNullOrEmpty(null)} ${String.IsNullOrEmpty(variable)} ${String.Equals("a", variable)}")
+    Print(String.Concat("a", variable, "b"))
+
     // 'ToString()' returns a 'String' on every type.
     let version: Any = Version("1.2")
     Print(version.ToString().Length)

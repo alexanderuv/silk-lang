@@ -386,32 +386,21 @@ internal sealed class MetadataMethod : MetadataFunction
             signature.ReturnType.IsExternalInit,
             obstacle);
 
-        // Until the types of parameters say it, only this one takes null.
+        // The parameter of 'Equals(other: Any?): Bool', which every type has from 'Any', accepts null too.
         AnnotatedType TypeOf(SignatureType type, CustomAttributeHandleCollection? attributes, bool takesVariable)
-            => NullableAnnotations.OfParameter(reader, type, attributes, context, takesVariable) is var annotated
-                && type.Type == TypeSymbol.Any
-                && TakesAnyOther(declaringType, name, definition, signature)
-                    ? annotated with { Unannotated = new NullableTypeSymbol(TypeSymbol.Any), Nullability = ValueNullability.Nullable }
-                    : annotated;
+            => NullableAnnotations.OfParameter(reader, type, attributes, context, takesVariable) is var annotated && IsEqualsOfAny() ? annotated with { Nullability = ValueNullability.Nullable }
+                : annotated;
+
+        bool IsEqualsOfAny()
+            => name == "Equals"
+                && types is [{ IsByReference: false, Type: var other }] && other == TypeSymbol.Any
+                && signature.GenericParameterCount == 0
+                && !definition.Attributes.HasFlag(MethodAttributes.Static)
+                && signature.ReturnType.Type == TypeSymbol.Bool;
 
         static ParameterSymbol CreateParameter(string name, AnnotatedType type, int ordinal, ReferenceKind referenceKind, bool hasDefault = false, bool isVararg = false)
-            => new(name, type.Unannotated, ordinal, hasDefault, isVararg, referenceKind) { Nullability = type.Nullability };
+            => new(name, type.Type, ordinal, hasDefault, isVararg, referenceKind) { Nullability = type.Nullability };
     }
-
-    /// <summary>
-    /// Gets whether the only parameter of a method is an <c>Any?</c>, whatever its annotations say: that of
-    /// <c>Equals(other: Any?): Bool</c>, which every type has from <c>Any</c> (section 3.1), and that of <c>System.IComparable</c>,
-    /// which programs can implement although the annotations of other parameters are not read yet.
-    /// </summary>
-    private static bool TakesAnyOther(MetadataTypeSymbol declaringType, string name, MethodDefinition definition, MethodSignature<SignatureType> signature)
-        => signature is { ParameterTypes: [{ IsByReference: false }], GenericParameterCount: 0 }
-            && !definition.Attributes.HasFlag(MethodAttributes.Static)
-            && (name, signature.ReturnType.Type) switch
-            {
-                ("Equals", var type) => type == TypeSymbol.Bool,
-                ("CompareTo", _) => declaringType is { Namespace: "System", MetadataName: "IComparable", DeclaringType: null },
-                _ => false,
-            };
 
     /// <summary>
     /// Gets whether <c>Any</c> has a method <paramref name="name"/> without parameters that returns <paramref name="type"/>, a
