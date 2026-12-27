@@ -102,10 +102,11 @@ internal sealed partial class Binder
 
     /// <summary>
     /// Gets whether <paramref name="value"/>, which is used as a <c>Bool</c>, is meant as a test for null: it may be null, and is no
-    /// <c>Bool</c> if it is not, also not by an <see cref="UnusedTest"/>.
+    /// <c>Bool</c> if it is not, also not by an <see cref="UnusedTest"/>. One whose type is not known has been tested before.
     /// </summary>
     private bool IsUsedAsNullTest(BoundExpression value)
-        => value.Type is NullableTypeSymbol && value.Type != TypeSymbol.Null && AsEachType(AsIfSmartCast(value)).All(static typed => typed.Type.NonNullable != TypeSymbol.Bool);
+        => value.Type is NullableTypeSymbol && value.Type != TypeSymbol.Null && !_unknownReads.Contains(value)
+            && AsEachType(AsIfSmartCast(value)).All(static typed => typed.Type.NonNullable != TypeSymbol.Bool);
 
     /// <summary>
     /// Gets a note that names the .NET member that <paramref name="value"/> comes from, directly or through a <c>let</c>, if it may

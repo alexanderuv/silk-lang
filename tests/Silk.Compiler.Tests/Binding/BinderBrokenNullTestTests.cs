@@ -104,7 +104,7 @@ public sealed class BinderBrokenNullTestTests
         AssertMarkedErrors("if q && q.Id && q.Id.Length > 0 { }", NoOperator(6, "&&", "P?", "Bool", Note("q != null", 4)));
         AssertMarkedErrors("let l = (x && S(x)) ? x.Length : 0", NoOperator(12, "&&", "String?", "Bool", Note("x != null", 10)));
         AssertMarkedErrors("if x && x.Length > wrong { x.Length }", NoOperator(6, "&&", "String?", "Bool", Note("x != null", 4)), Unknown(20, "wrong"));
-        AssertMarkedErrors("if x && x { }", NoOperator(6, "&&", "String?", "String?", Note("x != null", 4), Note("x != null", 9)));
+        AssertMarkedErrors("if x && x { }", NoOperator(6, "&&", "String?", "String?", Note("x != null", 4)));
         AssertMarkedErrors("if b && b { let l: Bool = b }", NoOperator(6, "&&", "Bool?", "Bool?", MayBeNull(4, "Bool?"), MayBeNull(9, "Bool?")));
     }
 
@@ -115,7 +115,7 @@ public sealed class BinderBrokenNullTestTests
     public void MistakeNextToASilentValue_IsReported()
     {
         AssertMarkedErrors("if x { if x && z { z.Length } }", NotABool(4, "String?", "x != null"),
-            NoOperator(13, "&&", "String?", "String?", Note("x != null", 11), Note("z != null", 16)));
+            NoOperator(13, "&&", "String?", "String?", Note("z != null", 16)));
         AssertMarkedErrors("if x { if z && S(x) { z.Length } }", NotABool(4, "String?", "x != null"),
             NoOperator(13, "&&", "String?", "Bool", Note("z != null", 11)));
         AssertMarkedErrors("if x != nil && (z && x.Length > 3) { z.Length }", Unknown(9), NoOperator(19, "&&", "String?", "Bool", Note("z != null", 17)));
