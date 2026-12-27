@@ -22,6 +22,13 @@ internal sealed partial class Binder
 {
     private BoundStatement BindAssignmentStatement(AssignmentStatement syntax, BindingContext context)
     {
+        var statement = BindAssignment(syntax, context);
+        RecordChange(syntax, syntax.Target, context);
+        return statement;
+    }
+
+    private BoundStatement BindAssignment(AssignmentStatement syntax, BindingContext context)
+    {
         var assignment = AssignmentOperatorTable.ByKind[syntax.Kind];
         var target = BindAssignmentTarget(syntax.Target, SpanOf(syntax.OperatorTokens), context, isRead: assignment.Compound is not null);
         var valueContext = AfterTarget(syntax.Target, context);
@@ -136,7 +143,10 @@ internal sealed partial class Binder
     /// <returns>The target, or <see langword="null"/> when an error says why it cannot be assigned.</returns>
     private AssignmentTarget? BindAssignmentTarget(Expression target, TextSpan @operator, BindingContext context, bool isRead)
     {
+        var around = _use;
+        _use = (target, IsAssignment: true);
         var bound = BindAssignmentTargetCore(target, @operator, context, isRead);
+        _use = around;
         RecordEnd(target, bound?.Type ?? TypeSymbol.Error, context);
         return bound;
     }
@@ -148,7 +158,7 @@ internal sealed partial class Binder
             case IdentifierExpression identifier:
                 return BindNameTarget(identifier, context, isRead);
             case MemberAccessExpression { IsSafeNavigation: true } safe:
-                return BindSafeTarget(safe.Target, safe.OperatorToken, context, safe.Name, present => ResolveMemberOfType(safe, NamedTypeOf(present.Type), present, context) is { } resolved
+                return BindSafeTarget(safe.Target, safe.OperatorToken, context, safe.Name, present => ResolveMemberOfValue(safe, NamedTypeOf(present.Type), present, present, context) is { } resolved
                     ? BindMemberTarget(safe, resolved, isRead, context)
                     : null);
             case IndexExpression { IsSafeNavigation: true } safe:

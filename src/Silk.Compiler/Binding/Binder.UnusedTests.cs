@@ -1,0 +1,396 @@
+using System.Collections.Immutable;
+using Silk.Compiler.Diagnostics;
+using Silk.Compiler.Symbols;
+using Silk.Compiler.Syntax;
+using Silk.Compiler.Syntax.Nodes.Expressions;
+using Silk.Compiler.Syntax.Nodes.Statements;
+using Silk.Compiler.Text;
+
+namespace Silk.Compiler.Binding;
+
+/// <summary>
+/// Tests of values to which smart casts do not apply, because another read may give another value (rules 7.12 to 7.15). They are
+/// followed along the paths as those that prove something are, so that the error of a use that they would have made valid
+/// can say why they do not.
+/// </summary>
+internal sealed partial class Binder
+{
+    // The values read where such tests hold, by their syntax.
+    private readonly Dictionary<SyntaxNode, (BoundExpression Read, BindingContext Context)> _testedReads = [];
+
+    // What each read that was looked at reads, so that the parts of a long one are not looked at again.
+    private readonly Dictionary<BoundExpression, (ChangeableValue Value, string? Reason)?> _changeableValues = new(ReferenceEqualityComparer.Instance);
+
+    // The names of the parts of these values, so that an assignment to any other name is known to change none of them.
+    private readonly HashSet<string> _namesOfChangeable = [];
+
+    // What is stored in the local for the subject of each 'when'.
+    private readonly Dictionary<VariableSymbol, BoundExpression> _subjects = [];
+
+    // The changes of variables and members in the outermost loop that needed them last.
+    private (TextSpan Loop, Dictionary<string, List<int>> Positions) _changesInLoop = (default, []);
+
+    // The target of the assignment, or the callee of the call, of which a part is being bound.
+    private (Expression Syntax, bool IsAssignment)? _use;
+
+    /// <summary>
+    /// Records that <paramref name="syntax"/> was bound to <paramref name="read"/> in <paramref name="context"/>, for an error about it.
+    /// </summary>
+    private void RecordRead(Expression syntax, BoundExpression read, BindingContext context)
+    {
+        if (!context.SmartCasts.UnusedTests.IsEmpty)
+            _testedReads[syntax] = (read, context);
+    }
+
+    /// <summary>
+    /// Forgets that <paramref name="syntax"/>, a comparison in <paramref name="context"/> that has an error, is a test: one of a copy
+    /// would have the same error.
+    /// </summary>
+    private void ForgetUnusedTest(SyntaxNode syntax, BindingContext context)
+    {
+        var before = context.SmartCasts.UnusedTests;
+        if (_conditionOutcomes.TryGetValue(syntax, out var outcomes))
+            _conditionOutcomes[syntax] = new(outcomes.WhenTrue.WithUnusedTests(before), outcomes.WhenFalse.WithUnusedTests(before));
+    }
+
+    /// <summary>
+    /// Finds the value that <paramref name="read"/> reads, and why smart casts do not apply to it, or
+    /// <see langword="null"/> if they do. The reason is that of the first part from the left that prevents it, and that of a
+    /// <c>self</c> that is not written comes last. There is no value if a message cannot say why, or if two reads
+    /// that are written alike may be of different things.
+    /// </summary>
+    private (ChangeableValue Value, string? Reason)? FindChangeableValue(BoundExpression read, BindingContext context)
+    {
+        if (_changeableValues.TryGetValue(read, out var known))
+            return known;
+
+        var found = FindChangeableValueCore(read, context);
+        _changeableValues.Add(read, found);
+        if (found is var (value, _))
+            _namesOfChangeable.UnionWith(value.Names);
+        return found;
+    }
+
+    private (ChangeableValue Value, string? Reason)? FindChangeableValueCore(BoundExpression read, BindingContext context)
+    {
+        switch (read)
+        {
+            case BoundCastExpression { Kind: CastKind.Known, Operand: var operand }:
+                return FindChangeableValue(operand, context);
+            case BoundVariableExpression { Variable: { IsCopyOfNullable: false } variable }:
+                return _subjects.TryGetValue(variable, out var subject) ? FindChangeableValue(subject, context)
+                    : (new(variable), variable.IsMutable ? $"'{variable.Name}' is declared with 'var'" : null);
+            case BoundParameterExpression { Parameter: var parameter }:
+                return (new(parameter), null);
+            case BoundSelfExpression self:
+                return (new(self.SuperType is { } super ? super : ChangeableValue.Self), FindStableValue(self, context) is null ? "'self' can change here" : null);
+            case BoundCallExpression { Function: AccessorSymbol { Property: var property }, Receiver: var owner }:
+                return MemberOf(owner, property, WhyNotStable(property), isKnown: IsStable(property));
+            // Only code in the accessors uses the field of a property that has some of its own.
+            case BoundFieldExpression { Field: BackingFieldSymbol { Property: var property } field, Receiver: var owner }:
+                return MemberOf(owner, property.HasCustomAccessor ? field : property, WhyNotStable(property), isKnown: IsStable(property));
+            case BoundFieldExpression { Field: ValueSymbol field, Receiver: var owner }:
+                return MemberOf(owner, field, $"'{field.Name}' is declared in another assembly");
+            case BoundCallExpression { Property: { } property, Arguments: [], Receiver: var owner }:
+                return MemberOf(owner, property, $"'{property.Name}' is declared in another assembly");
+            default:
+                return null;
+        }
+
+        (ChangeableValue, string?)? MemberOf(BoundExpression? owner, ValueSymbol member, string? reason, bool isKnown = false)
+        {
+            if (reason is null && !isKnown)
+                return null;
+            if (owner is null)
+                return (new(member), reason);
+            if (FindChangeableValue(WithoutAssertion(owner), context) is not var (value, ofOwner))
+                return null;
+
+            var isWritten = WithoutSmartCast(owner) is not BoundSelfExpression { Syntax: not (SelfExpression or SuperExpression) };
+            return (new(member, value), isWritten ? ofOwner ?? reason : reason ?? ofOwner);
+        }
+    }
+
+    /// <summary>
+    /// Gets why smart casts do not apply to <paramref name="property"/>, one of the program, as a message says it, or
+    /// <see langword="null"/> if they do, or if only its declaration, which has an error, says why.
+    /// </summary>
+    private static string? WhyNotStable(PropertySymbol property)
+    {
+        if (IsStable(property))
+            return null;
+
+        var reason = property switch
+        {
+            { Declaration.Accessors.Getter.Body: not null } => "has a custom getter",
+            { IsMutable: true } => "is declared with 'var'",
+            { IsLeftOut: true } or { DeclaringType: InterfaceSymbol } => "is declared in an interface",
+            { IsOpen: true } => "is 'open'",
+            { IsAbstract: true } => "is 'abstract'",
+            { IsOverride: true } => "is 'override'",
+            _ => null,
+        };
+        return reason is null ? null : $"'{property.Name}' {reason}";
+    }
+
+    /// <summary>
+    /// Finds the last of <paramref name="tests"/> that proves <paramref name="type"/> alone, or the last of all if only
+    /// several together do, or returns <see langword="null"/> if they do not.
+    /// </summary>
+    private UnusedTest? FindTestThatProves(UnusedTests tests, TypeSymbol type)
+        => tests.Tests.LastOrDefault(test => Proves(tests.TypesAfter(test), type)) ?? (Proves(tests.Types, type) ? tests.Tests[^1] : null);
+
+    /// <summary>
+    /// Gets the tests that hold where the code after <paramref name="left"/> or the code after <paramref name="right"/> ran: for
+    /// each type that tests on both paths prove, the closest one.
+    /// </summary>
+    private ImmutableDictionary<ChangeableValue, UnusedTests> JoinTests(
+        ImmutableDictionary<ChangeableValue, UnusedTests> left, ImmutableDictionary<ChangeableValue, UnusedTests> right)
+    {
+        if (left == right)
+            return left;
+
+        var joined = left;
+        foreach (var (value, tests) in left)
+        {
+            var others = right.GetValueOrDefault(value);
+            if (tests == others)
+                continue;
+
+            var shared = others is null ? [] : Join(tests.Types, others.Types)
+                .Where(proved => !Proves(tests.TypesAfter(), proved.Type))
+                .Select(proved => (Proved: proved, First: FindTestThatProves(tests, proved.Type)!, Second: FindTestThatProves(others, proved.Type)!))
+                .Select(static found => (found.First.Syntax.Span.Start > found.Second.Syntax.Span.Start ? found.First : found.Second) with { Proved = found.Proved })
+                .OrderBy(static test => test.Syntax.Span.Start)
+                .ToImmutableArray();
+            joined = shared.IsEmpty ? joined.Remove(value) : joined.SetItem(value, tests with { Tests = shared });
+        }
+
+        return joined;
+    }
+
+    /// <summary>
+    /// Gets the tests that hold after two parts that both ran, each after what is true of <paramref name="before"/>. An
+    /// assignment in one of them leaves none.
+    /// </summary>
+    private static ImmutableDictionary<ChangeableValue, UnusedTests> TestsAfterBoth(
+        ImmutableDictionary<ChangeableValue, UnusedTests> left,
+        ImmutableDictionary<ChangeableValue, UnusedTests> right,
+        ImmutableDictionary<ChangeableValue, UnusedTests> before)
+    {
+        if (left == before || right == before)
+            return left == before ? right : left;
+
+        var both = left;
+        foreach (var value in left.Keys.Union(right.Keys))
+        {
+            var (first, second, old) = (left.GetValueOrDefault(value), right.GetValueOrDefault(value), before.GetValueOrDefault(value));
+            var tests = second == old ? first
+                : first == old ? second
+                : first is null || second is null ? null
+                : second.Tests.Aggregate(first, static (all, test) => all.With(test));
+            both = tests is null ? both.Remove(value) : both.SetItem(value, tests);
+        }
+
+        return both;
+    }
+
+    /// <summary>
+    /// Records that <paramref name="syntax"/>, bound in <paramref name="context"/>, gives <paramref name="target"/> another
+    /// value, so that earlier tests say nothing about it.
+    /// </summary>
+    private void RecordChange(SyntaxNode syntax, Expression target, BindingContext context)
+    {
+        if (NameOfChanged(target) is not { } name)
+            return;
+
+        var end = EndOfParts(syntax, context);
+        RecordEnd(syntax, end with { SmartCasts = WithoutTestsOf(end.SmartCasts, changed => changed == name) }, context);
+    }
+
+    /// <summary>
+    /// Binds the variable after the <c>&amp;</c> of <paramref name="argument"/>, which the call can change.
+    /// </summary>
+    private BoundExpression BindChangedArgument(Argument argument, BindingContext context)
+    {
+        var variable = BindReferenceOperand(argument.Expression, context);
+        RecordChange(argument, argument.Expression, context);
+        return variable;
+    }
+
+    /// <summary>
+    /// Gets the context at the start of each run of <paramref name="loop"/>, which begins in <paramref name="context"/>: a test
+    /// before it says nothing about what the loop changes.
+    /// </summary>
+    private BindingContext InEachRunOf(Statement loop, BindingContext context)
+    {
+        if (context.SmartCasts.UnusedTests.IsEmpty)
+            return context;
+
+        // The loops in this one need no search of their own.
+        var span = loop.Span;
+        if (_changesInLoop.Loop.Start > span.Start || _changesInLoop.Loop.End < span.End)
+            _changesInLoop = (span, FindChangesIn(loop, onlyUnbound: false));
+
+        var smartCasts = WithoutTestsOf(context.SmartCasts, IsChanged);
+        return smartCasts == context.SmartCasts ? context : context with { SmartCasts = smartCasts };
+
+        bool IsChanged(string name)
+        {
+            if (!_changesInLoop.Positions.TryGetValue(name, out var positions))
+                return false;
+
+            var next = positions.BinarySearch(span.Start);
+            next = next < 0 ? ~next : next;
+            return next < positions.Count && positions[next] < span.End;
+        }
+    }
+
+    /// <summary>
+    /// Returns <paramref name="smartCasts"/> without the tests of what <paramref name="code"/> changes in parts that are not bound.
+    /// </summary>
+    private SmartCasts WithoutTestsOfChangedIn(SyntaxNode code, SmartCasts smartCasts)
+        => smartCasts.UnusedTests.IsEmpty ? smartCasts : WithoutTestsOf(smartCasts, FindChangesIn(code, onlyUnbound: true).ContainsKey);
+
+    private SmartCasts WithoutTestsOf(SmartCasts smartCasts, Func<string, bool> isChanged)
+        => smartCasts.UnusedTests.IsEmpty || !_namesOfChangeable.Any(isChanged) ? smartCasts
+            : smartCasts.WithUnusedTests(smartCasts.UnusedTests.RemoveRange(smartCasts.UnusedTests.Keys.Where(value => value.HasPart(isChanged))));
+
+    /// <summary>
+    /// Finds where <paramref name="code"/> changes variables and members, in the order of the source, by their names, or only
+    /// where it does so in parts that have not recorded how they end.
+    /// </summary>
+    private Dictionary<string, List<int>> FindChangesIn(SyntaxNode code, bool onlyUnbound)
+    {
+        Dictionary<string, List<int>> positions = [];
+        Stack<SyntaxNode> rest = new([code]);
+        while (rest.TryPop(out var part))
+        {
+            if (onlyUnbound && _ends.ContainsKey(part))
+                continue;
+
+            var changed = part switch
+            {
+                AssignmentStatement assignment => assignment.Target,
+                Argument { Ampersand: not null, Expression: var variable } => variable,
+                _ => null,
+            };
+            if (changed is not null && NameOfChanged(changed) is { } name)
+            {
+                if (!positions.TryGetValue(name, out var found))
+                    positions.Add(name, found = []);
+                found.Add(part.Span.Start);
+            }
+
+            foreach (var child in part.Children)
+                rest.Push(child);
+        }
+
+        foreach (var found in positions.Values)
+            found.Sort();
+        return positions;
+    }
+
+    /// <summary>
+    /// Gets the name of the variable or member that an assignment to <paramref name="target"/> changes, or <c>self</c>.
+    /// </summary>
+    private static string? NameOfChanged(Expression target) => WithoutParentheses(target) switch
+    {
+        IdentifierExpression { Name: var name } => name,
+        MemberAccessExpression { Name: var name } => name,
+        SelfExpression => "self",
+        _ => null,
+    };
+
+    /// <summary>
+    /// Adds a note to the first error after <paramref name="count"/> diagnostics, one about <paramref name="used"/>, if a test of that
+    /// value would have prevented it: the value <paramref name="fits"/> with the type that the test proves, and not without.
+    /// The note is at the closest such test, and says why the value is not smart-cast.
+    /// </summary>
+    private void NoteUnusedTest(int count, BoundExpression used, Func<BoundExpression, bool> fits)
+    {
+        if (_testedReads.Count == 0 || _trialDepth > 0 || !_diagnostics.HasErrorsAfter(count) || FindUnusedTests(used) is not { } unused || FitsQuietly(used))
+            return;
+
+        var test = unused.Tests.LastOrDefault(test => FitsQuietly(AsProvedBy(test)))
+            ?? (FitsQuietly(AsProvedBy(unused.Tests)) ? unused.Tests[^1] : null);
+        if (test is not null)
+        {
+            _diagnostics.AddNoteToErrorAfter(count, new(test.Syntax.Span,
+                $"'{TextOf(test.Value)}' is not smart-cast because {test.Reason}; copy it into a 'let' local and check the copy"));
+        }
+
+        // What a safe call uses is not null.
+        BoundExpression AsProvedBy(params IEnumerable<UnusedTest> tests)
+        {
+            var types = TypesInOrder(unused.Declared, unused.TypesAfter(tests));
+            return AsOneOf(used.Type is NullableTypeSymbol ? types : [.. types.Select(static type => type.NonNullable)], used.Syntax!, used);
+        }
+
+        bool FitsQuietly(BoundExpression value)
+        {
+            var diagnostics = _diagnostics;
+            (_diagnostics, _trialDepth) = (new DiagnosticBag(), _trialDepth + 1);
+            var result = fits(value);
+            (_diagnostics, _trialDepth) = (diagnostics, _trialDepth - 1);
+            return result;
+        }
+    }
+
+    /// <summary>
+    /// Finds the tests that would have proved something about <paramref name="used"/> where it is read, or returns
+    /// <see langword="null"/> if there are none.
+    /// </summary>
+    private UnusedTests? FindUnusedTests(BoundExpression used)
+        => used.Syntax is { } syntax
+            && _testedReads.TryGetValue(syntax, out var tested)
+            && FindChangeableValue(tested.Read, tested.Context) is var (value, _)
+                ? tested.Context.SmartCasts.UnusedTests.GetValueOrDefault(value)
+                : null;
+
+    /// <summary>
+    /// Gets whether <paramref name="syntax"/> would find its member in a <c>let</c> copy of <paramref name="original"/>, and if it is
+    /// a part of <paramref name="use"/>, the target of an assignment or the callee of a call, whether that could then be assigned
+    /// or called. What is changed in a copy of a struct is lost, so it cannot be.
+    /// </summary>
+    private bool CanUseMemberOfCopy(MemberAccessExpression syntax, BoundExpression original, (Expression Syntax, bool IsAssignment)? use, BindingContext context)
+    {
+        Stack<MemberAccessExpression> members = [];
+        for (var part = use?.Syntax; part is MemberAccessExpression member && part != syntax; part = WithoutParentheses(member.Target))
+            members.Push(member);
+        if (use is null || (members.TryPeek(out var next) ? WithoutParentheses(next.Target) : use.Value.Syntax) != syntax)
+            (members, use) = ([], null);
+
+        var value = WithTypesOf(original, new BoundVariableExpression(syntax.Target, new VariableSymbol("copy", original.Type)));
+        members.Push(syntax);
+        foreach (var member in members)
+        {
+            // Another error on the way is another question.
+            if (value.Type is NullableTypeSymbol || value.Type == TypeSymbol.Error)
+                return member != syntax;
+
+            var isCalled = use is { IsAssignment: false } && member == use.Value.Syntax;
+            value = WithMember(value, member.Name, context.Scope, isCalled);
+            if (isCalled)
+            {
+                // Which of several methods is meant depends on the arguments, so none of them may change the struct.
+                var methods = MethodsOf(NamedTypeOf(value.Type), member.Name, isStatic: false, context.Scope)
+                    .SelectMany(static level => level)
+                    .Where(static method => !IsStatic(method))
+                    .ToList();
+                return methods.Count > 0
+                    && (!methods.Exists(static method => method.IsMutating)
+                        || CheckCanChange(DiagnosticDescriptors.Binder.CannotCallMutatingMethod, member.MemberName.Span, member.Name, member, value, context));
+            }
+
+            if (ResolveMemberOfType(member, NamedTypeOf(value.Type), value, context) is not { } meaning)
+                return member != syntax;
+            if (member == use?.Syntax)
+                return BindMemberTarget(member, meaning, isRead: false, context) is not null;
+
+            value = ReadMemberAfterDot(member, meaning, context);
+        }
+
+        return value.Type != TypeSymbol.Error;
+    }
+}

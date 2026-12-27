@@ -52,27 +52,30 @@ public sealed class BinderSmartCastPropertyTests
     public void StoredLetProperty_IsSmartCast(string statements) => AssertErrorsIn(statements);
 
     /// <summary>
-    /// What may change, or give another value for each read, keeps its type (rules 7.13 to 7.15).
+    /// What may change, or give another value for each read, keeps its type (rules 7.13 to 7.15). A note says why, and a copy works.
     /// </summary>
     [Theory]
-    [InlineData("p.Name")]
-    [InlineData("p.Computed")]
-    [InlineData("p.Extra")]
-    [InlineData("p.Open")]
-    [InlineData("guest.Open")]
-    [InlineData("guest.Label")]
-    [InlineData("named.Label")]
-    [InlineData("Setting")]
-    [InlineData("Find().Nick")]
-    [InlineData("p.Work.City")]
-    [InlineData("p.Home.Street")]
-    [InlineData("changing.Nick")]
-    [InlineData("changing.Home.City")]
-    [InlineData("(p as? Guest)!!.Nick")]
-    public void OtherValue_KeepsItsType(string value)
+    [InlineData("p.Name", "'Name' is declared with 'var'")]
+    [InlineData("p.Computed", "'Computed' has a custom getter")]
+    [InlineData("p.Extra", "'Extra' has a custom getter")]
+    [InlineData("p.Open", "'Open' is 'open'")]
+    [InlineData("guest.Open", "'Open' is 'override'")]
+    [InlineData("guest.Label", "'Label' is 'override'")]
+    [InlineData("named.Label", "'Label' is declared in an interface")]
+    [InlineData("Setting", "'Setting' is declared with 'var'")]
+    [InlineData("Find().Nick", null)]
+    [InlineData("p.Work.City", "'Work' is declared with 'var'")]
+    [InlineData("p.Home.Street", "'Street' is declared with 'var'")]
+    [InlineData("changing.Nick", "'changing' is declared with 'var'")]
+    [InlineData("changing.Home.City", "'changing' is declared with 'var'")]
+    [InlineData("changing.Name", "'changing' is declared with 'var'")]
+    [InlineData("(p as? Guest)!!.Nick", null)]
+    public void OtherValue_KeepsItsType(string value, string? reason)
     {
         const string Start = "var changing = p; ";
-        AssertErrorsIn($"{Start}if {value} != null {{ {value}.Length }}", MayBeNull($"{Start}if {value} != null {{ {value}.".Length + 1, "Length"));
+        var note = reason is null ? "" : $"\n14:{Start.Length + 4}: '{value}' is not smart-cast because {reason}; copy it into a 'let' local and check the copy";
+        AssertErrorsIn($"{Start}if {value} != null {{ {value}.Length }}", MayBeNull($"{Start}if {value} != null {{ {value}.".Length + 1, "Length") + note);
+        AssertErrorsIn($"{Start}let copy = {value}; if copy != null {{ copy.Length }}");
     }
 
     [Fact]
@@ -82,7 +85,8 @@ public sealed class BinderSmartCastPropertyTests
         AssertErrorsIn("if p.Nick != null { if c { let p = q; p.Nick.Length }; p.Nick.Length }", MayBeNull(46, "Length"));
         AssertErrorsIn("if maybe?.Nick != null { maybe.Nick }", MayBeNull(32, "Nick", "Person?"));
         AssertErrorsIn("if p.Home.City != null { home.City.Length }", MayBeNull(36, "Length"));
-        AssertErrorsIn("if list.SyncRoot is String { list.SyncRoot.Length }", "SILK2065 14:44: The type 'Any' has no member named 'Length'");
+        AssertErrorsIn("if list.SyncRoot is String { list.SyncRoot.Length }", "SILK2065 14:44: The type 'Any' has no member named 'Length'\n"
+            + "14:4: 'list.SyncRoot' is not smart-cast because 'SyncRoot' is declared in another assembly; copy it into a 'let' local and check the copy");
     }
 
     /// <summary>
@@ -132,7 +136,11 @@ public sealed class BinderSmartCastPropertyTests
             }
             func Main() { }
             """,
-            MayBeNull(54, "Length", line: 3), MayBeNull(60, "Length", line: 4), MayBeNull(40, "Length", line: 5), MayBeNull(48, "Length", line: 7));
+            MayBeNull(54, "Length", line: 3) + SelfCanChange(34, 3), MayBeNull(60, "Length", line: 4) + SelfCanChange(35, 4),
+            MayBeNull(40, "Length", line: 5) + SelfCanChange(15, 5, "self.Name"), MayBeNull(48, "Length", line: 7) + SelfCanChange(28, 7));
+
+    private static string SelfCanChange(int column, int line, string value = "Name")
+        => $"\n{line}:{column}: '{value}' is not smart-cast because 'self' can change here; copy it into a 'let' local and check the copy";
 
     /// <summary>
     /// What an initializer proves about a constructor parameter holds only in itself, so the next one needs its own <c>!!</c>, which

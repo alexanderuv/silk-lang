@@ -72,7 +72,7 @@ internal sealed partial class Binder
             return new BoundErrorExpression(syntax);
 
         var present = PresentOf(receiver, syntax.Target);
-        return ResolveMemberOfType(syntax, NamedTypeOf(present.Type), present, context) is { } member
+        return ResolveMemberOfValue(syntax, NamedTypeOf(present.Type), present, present, context) is { } member
             ? MakeSafe(syntax, receiver, present, ReadMemberAfterDot(syntax, member, context))
             : new BoundErrorExpression(syntax);
     }
@@ -98,7 +98,7 @@ internal sealed partial class Binder
     {
         _conditionals[callee.Target] = receiver;
         var present = PresentOf(receiver, callee.Target);
-        var call = BindMethodCall(syntax, callee, NamedTypeOf(present.Type), present, context);
+        var call = BindMethodCallOnValue(syntax, callee, NamedTypeOf(present.Type), present, present, context);
         return MakeSafe(syntax, receiver, present, call);
     }
 

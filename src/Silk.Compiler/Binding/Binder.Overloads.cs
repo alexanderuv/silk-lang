@@ -372,7 +372,7 @@ internal sealed partial class Binder
     private FlexibleValue BindFlexibleArgument(Argument argument, ExpressionUse use, BindingContext context)
         => argument.Ampersand is null
             ? BindFlexible(argument.Expression, context, use)
-            : new SettledValue(BindReferenceOperand(argument.Expression, context));
+            : new SettledValue(BindChangedArgument(argument, context));
 
     /// <summary>
     /// Gets whether an argument is a conditional, a <c>??</c> or a member of the expected type, whose type depends on the
