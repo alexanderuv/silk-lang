@@ -417,7 +417,10 @@ internal sealed partial class Binder
     /// <summary>
     /// Reports that <paramref name="method"/>, an <c>override</c> named at <paramref name="span"/>, overrides nothing,
     /// because its type inherits no method with its name and parameters: only one with other parameters, only
-    /// another kind of member, only one that it cannot use, or nothing of the name at all.
+    /// another kind of member, only one that it cannot use, or nothing of the name at all. Of several with other parameters,
+    /// the error names the one that is most like the method: one that differs only in <c>?</c>, then one with as many
+    /// parameters, then any other. Among equals, one that can be overridden comes first, and then the closest base class
+    /// before the interfaces. A .NET one of which Silk cannot show the signature comes last.
     /// </summary>
     private void ReportOverrideOfNothing(MethodSymbol method, TextSpan span)
     {
@@ -441,8 +444,12 @@ internal sealed partial class Binder
             return;
         }
 
-        var overridable = inherited.Where(static other => FindReasonNotToOverride(other) is null);
-        if ((meant ?? overridable.FirstOrDefault(HasSilkSignature) ?? overridable.FirstOrDefault() ?? inherited.FirstOrDefault()) is { } closest)
+        var closest = inherited.FirstOrDefault(other => other == meant || DiffersOnlyInNull(other))
+            ?? inherited.MinBy(other => (
+                HasSilkSignature(other) ? 0 : 1,
+                other.Parameters.Count == method.Parameters.Count ? 0 : 1,
+                FindReasonNotToOverride(other) is null ? 0 : 1));
+        if (closest is not null)
         {
             var signature = SignatureInItsType(method);
             var owner = OwnerNameOf(closest, type);
@@ -455,6 +462,9 @@ internal sealed partial class Binder
         {
             ReportNothingToOverride(method, type, span);
         }
+
+        // The '?' of a value type counts as well, though .NET can tell those methods apart.
+        bool DiffersOnlyInNull(FunctionSymbol inherited) => !IsGeneric(inherited) && HaveSameSignature(inherited, method, static type => type.NonNullable);
 
         static bool HasSilkSignature(FunctionSymbol inherited) => inherited is not MetadataMethod { HasParameterWithoutSilkType: true };
     }

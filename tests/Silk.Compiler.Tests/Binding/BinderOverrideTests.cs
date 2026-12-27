@@ -63,6 +63,9 @@ public sealed class BinderOverrideTests
     [InlineData("private func F(s: String) { }\nprivate func F(n: Int) { }", "override func F(n: Int) { }", "SILK2066 4:15: 'F' is private and cannot be used here\n3:14: 'A.F' is declared here")]
     [InlineData("open func F(n: Int) { }", "override func F(s: String) { }", "SILK2125 3:15: 'F(String)' overrides nothing; 'A' declares 'F(Int)'\n2:11: 'A.F' is declared here")]
     [InlineData("func F() { }\nopen func F(n: Int) { }", "override func F(s: String) { }", "SILK2125 4:15: 'F(String)' overrides nothing; 'A' declares 'F(Int)'\n3:11: 'A.F' is declared here")]
+    [InlineData("func F(n: Int) { }\nopen func F(n: Long) { }", "override func F(s: String) { }", "SILK2125 4:15: 'F(String)' overrides nothing; 'A' declares 'F(Long)'\n3:11: 'A.F' is declared here")]
+    [InlineData("open func F() { }\nfunc F(n: Int) { }", "override func F(s: String) { }", "SILK2125 4:15: 'F(String)' overrides nothing; 'A' declares 'F(Int)'\n3:6: 'A.F' is declared here")]
+    [InlineData("open func F(n: Long) { }\nfunc F(n: Int?) { }", "override func F(n: Int) { }", "SILK2125 4:15: 'F(Int)' overrides nothing; 'A' declares 'F(Int?)'\n3:6: 'A.F' is declared here")]
     [InlineData("let F: Int = 1", "override func F(): Int = 1", "SILK2129 3:15: 'F' would hide the inherited property 'A.F'\n2:5: 'A.F' is declared here")]
     [InlineData("class F", "override func F(): Int = 1", "SILK2129 3:15: 'F' would hide the inherited type 'A.F'\n2:7: 'A.F' is declared here")]
     [InlineData("open func F(): Int = 1", "override func F(): Long = 1L", "SILK2126 3:20: 'F' returns 'Long', but 'A.F' returns 'Int'; an override returns the same type or a reference type that is a subtype of it\n2:11: 'A.F' is declared here")]
@@ -439,6 +442,43 @@ public sealed class BinderOverrideTests
         AssertErrors($"class C {{\n{method} }}\nfunc Main() {{ C().{name}() }}", $"SILK2196 2:15: Cannot override 'Any.{name}' because {reason}");
         AssertErrors($"struct S {{\n{method} }}\nfunc Main() {{ S().{name}() }}", $"SILK2196 2:15: Cannot override 'Any.{name}' because {reason}");
     }
+
+    /// <summary>
+    /// The error names the member that is most like the override: one that differs only in <c>?</c>, then one with as many
+    /// parameters, then any other. Among equals, the closest base class comes first, and then the interfaces as they are listed.
+    /// </summary>
+    [Theory]
+    // Only '?' differs.
+    [InlineData("class C : IFormattable", "override func ToString(a: String, b: IFormatProvider?)", "SILK2125 6:15: 'ToString(String, IFormatProvider?)' overrides nothing; 'IFormattable' declares 'ToString(String?, IFormatProvider?)'")]
+    [InlineData("class C : I", "override func ToString(a: String)", "SILK2125 6:15: 'ToString(String)' overrides nothing; 'I' declares 'ToString(String?)'\n1:20: 'I.ToString' is declared here")]
+    [InlineData("struct C : IFormattable", "override func ToString(a: String, b: IFormatProvider?)", "SILK2125 6:15: 'ToString(String, IFormatProvider?)' overrides nothing; 'IFormattable' declares 'ToString(String?, IFormatProvider?)'")]
+    [InlineData("struct C : I", "override func ToString(a: String)", "SILK2125 6:15: 'ToString(String)' overrides nothing; 'I' declares 'ToString(String?)'\n1:20: 'I.ToString' is declared here")]
+    [InlineData("interface C : IFormattable", "override func ToString(a: String, b: IFormatProvider?)", "SILK2125 6:15: 'ToString(String, IFormatProvider?)' overrides nothing; 'IFormattable' declares 'ToString(String?, IFormatProvider?)'")]
+    [InlineData("interface C : I", "override func ToString(a: String)", "SILK2125 6:15: 'ToString(String)' overrides nothing; 'I' declares 'ToString(String?)'\n1:20: 'I.ToString' is declared here")]
+    [InlineData("struct C : I", "override mutating func ToString(a: String)", "SILK2125 6:24: 'ToString(String)' overrides nothing; 'I' declares 'ToString(String?)'\n1:20: 'I.ToString' is declared here")]
+    [InlineData("class C : B(), I", "override func F(a: String)", "SILK2125 6:15: 'F(String)' overrides nothing; 'I' declares 'F(String?)'\n1:56: 'I.F' is declared here")]
+    [InlineData("class C : B(), K", "override func F(a: Long)", "SILK2125 6:15: 'F(Long)' overrides nothing; 'K' declares 'F(Long?)'\n2:20: 'K.F' is declared here")]
+    [InlineData("class C : System.IO.StringWriter(), K", "override func Write(a: Int, b: Int)", "SILK2125 6:15: 'Write(Int, Int)' overrides nothing; 'K' declares 'Write(Int?, Int)'\n2:80: 'K.Write' is declared here")]
+    // As many parameters.
+    [InlineData("class C : I", "override func ToString(a: Int)", "SILK2125 6:15: 'ToString(Int)' overrides nothing; 'I' declares 'ToString(String?)'\n1:20: 'I.ToString' is declared here")]
+    [InlineData("class C : B(), K", "override func F(a: Bool, b: Bool)", "SILK2125 6:15: 'F(Bool, Bool)' overrides nothing; 'K' declares 'F(Int, Int)'\n2:47: 'K.F' is declared here")]
+    [InlineData("class C : B(), I", "override func F(a: Bool)", "SILK2125 6:15: 'F(Bool)' overrides nothing; 'B' declares 'F(Double)'\n4:32: 'B.F' is declared here")]
+    [InlineData("struct C : K, I", "override func F(a: Bool)", "SILK2125 6:15: 'F(Bool)' overrides nothing; 'K' declares 'F(Long?)'\n2:20: 'K.F' is declared here")]
+    [InlineData("interface C : I, K", "override func F(a: Bool)", "SILK2125 6:15: 'F(Bool)' overrides nothing; 'I' declares 'F(String?)'\n1:56: 'I.F' is declared here")]
+    // Any other.
+    [InlineData("class C : I", "override func ToString(a: Int, b: Int)", "SILK2125 6:15: 'ToString(Int, Int)' overrides nothing; 'Any' declares 'ToString()'")]
+    [InlineData("class C : B(), I", "override func F()", "SILK2125 6:15: 'F()' overrides nothing; 'B' declares 'F(Double)'\n4:32: 'B.F' is declared here")]
+    public void OverrideOfNothing_NamesTheMemberThatIsMostLikeIt(string header, string method, string error)
+        => AssertErrors(
+            $$"""
+            interface I { func ToString(a: String?): Int = 1; func F(a: String?): Int = 1 }
+            interface K { func F(a: Long?): Int = 1; func F(a: Int, b: Int): Int = 1; func Write(a: Int?, b: Int): Int = 1 }
+            open class A { open func F(a: Int): Int = 1 }
+            open class B : A() { open func F(a: Double): Int = 1 }
+            {{header}} {
+            {{method}}: Int = 1 }{{Main}}
+            """,
+            error);
 
     [Theory]
     [InlineData("override func Equals(a: Any, b: Any): Bool = true", "SILK2196 2:15: Cannot override 'Any.Equals' because it is not virtual in .NET")]
