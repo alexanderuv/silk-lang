@@ -149,9 +149,9 @@ public sealed class BinderNullableTypeTests
     [Theory]
     [InlineData("func F(a: Shape) { }\nfunc F(a: Shape?) { }", "SILK2054 9:6: Function 'F(Shape?)' is already declared; overloads must differ in parameter types\n8:6: Previous declaration of 'F(a: Shape)'")]
     [InlineData("class K { var A: Any? = null\nfunc set_A(value: Any) { } }", "SILK2103 9:6: Method 'set_A' has the same signature as an accessor of property 'A'")]
-    [InlineData("struct V { func Equals(other: Any?): Bool = true }", "SILK2123 8:17: 'Equals(Any?)' is defined for every struct and cannot be declared")]
+    [InlineData("struct V { func Equals(other: Any?): Bool = true }", "SILK2122 8:17: 'Equals' must be marked 'override' because it overrides 'Any.Equals'")]
     [InlineData("class K { func Equals(other: Any?): Bool = true }", "SILK2122 8:16: 'Equals' must be marked 'override' because it overrides 'Any.Equals'")]
-    [InlineData("class K { override func Equals(other: Any?): Bool = true }", "SILK2015 8:25: Overriding 'Equals' is not yet supported by the compiler")]
+    [InlineData("class K { override func Equals(other: Any?): Bool = true }", "SILK2358 8:25: 'K' overrides 'Equals' but not 'GetHashCode'; equal values must have equal hash codes")]
     public void MethodsThatDotNetCannotTellApart_AreAnError(string declarations, string error)
         => AssertErrors($"{Declarations}{declarations}\nfunc Main() {{ }}", error);
 

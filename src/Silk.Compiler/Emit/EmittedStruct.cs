@@ -21,9 +21,9 @@ internal sealed class EmittedStruct : EmittedDeclaredType
     // The constructor that Copy calls, if there is a property that it can replace.
     private readonly EmittedMethod? _copyConstructor;
     private readonly EmittedMethod _equals;
-    private readonly EmittedMethod _objectEquals;
 
-    // Not generated if the program declares it.
+    // These two are not generated if the program declares them.
+    private readonly EmittedMethod? _objectEquals;
     private readonly EmittedMethod? _getHashCode;
     private readonly EmittedMethod _equalityOperator;
     private readonly EmittedMethod _inequalityOperator;
@@ -47,7 +47,8 @@ internal sealed class EmittedStruct : EmittedDeclaredType
 
         // It implements IEquatable<T>, by its name and signature.
         _equals = DefineMethod(symbol.EqualsMethod, OverrideAttributes | MethodAttributes.NewSlot | MethodAttributes.Final);
-        _objectEquals = DefineMethod(symbol.ObjectEqualsMethod, OverrideAttributes);
+        if (symbol.ObjectEqualsMethod.IsGenerated)
+            _objectEquals = DefineMethod(symbol.ObjectEqualsMethod, OverrideAttributes);
         if (symbol.GetHashCodeMethod.IsGenerated)
             _getHashCode = DefineMethod(symbol.GetHashCodeMethod, OverrideAttributes);
         ImmutableArray<EmittedParameter> operands = [new("left", symbol), new("right", symbol)];
@@ -73,7 +74,8 @@ internal sealed class EmittedStruct : EmittedDeclaredType
             yield return new(copyConstructor, layout.GetCreationTarget(_copyConstructor));
 
         yield return new(_symbol.EqualsMethod, layout.GetCallTarget(_equals));
-        yield return new(_symbol.ObjectEqualsMethod, layout.GetCallTarget(_objectEquals));
+        if (_objectEquals is not null)
+            yield return new(_symbol.ObjectEqualsMethod, layout.GetCallTarget(_objectEquals));
         if (_getHashCode is not null)
             yield return new(_symbol.GetHashCodeMethod, layout.GetCallTarget(_getHashCode));
     }
@@ -88,8 +90,11 @@ internal sealed class EmittedStruct : EmittedDeclaredType
             yield return (_copyConstructor, MethodBodyEmitter.EmitCopyConstructor(context, copyConstructor));
 
         (TypeSymbol Type, FieldDefinitionHandle Field)[] properties = [.. _symbol.StoredProperties.Select(property => (property.Type, context.BackingFields[property.BackingField]))];
-        yield return (_equals, MethodBodyEmitter.EmitEquals(context, _symbol, properties));
-        yield return (_objectEquals, MethodBodyEmitter.EmitEqualsWithObject(context, _symbol));
+        yield return (_equals, _objectEquals is null
+            ? MethodBodyEmitter.EmitEqualsByOverride(context, _symbol)
+            : MethodBodyEmitter.EmitEquals(context, _symbol, properties));
+        if (_objectEquals is not null)
+            yield return (_objectEquals, MethodBodyEmitter.EmitEqualsWithObject(context, _symbol));
         if (_getHashCode is not null)
             yield return (_getHashCode, MethodBodyEmitter.EmitGetHashCode(context, _symbol, properties));
         yield return (_equalityOperator, MethodBodyEmitter.EmitEqualityOperator(context, _symbol, isEqual: true));
@@ -114,7 +119,8 @@ internal sealed class EmittedStruct : EmittedDeclaredType
     private IEnumerable<EmittedMethod> GetComparisonMethods()
     {
         yield return _equals;
-        yield return _objectEquals;
+        if (_objectEquals is not null)
+            yield return _objectEquals;
         if (_getHashCode is not null)
             yield return _getHashCode;
         yield return _equalityOperator;

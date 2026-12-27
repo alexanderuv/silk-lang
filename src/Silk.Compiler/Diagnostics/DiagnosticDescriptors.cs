@@ -2145,6 +2145,15 @@ internal static class DiagnosticDescriptors
             title: "Safe call without a value",
             messageFormat: "'{0}' needs a value on its left, but '{1}' is a {2}",
             severity: DiagnosticSeverity.Error);
+
+        /// <summary>
+        /// A class or struct that overrides <c>Equals</c> but not <c>GetHashCode</c> (rules 4.4.6 and 4.9.6). Argument: its name.
+        /// </summary>
+        public static readonly DiagnosticDescriptor EqualsWithoutHashCode = new(
+            id: "SILK2358",
+            title: "Equals overridden without GetHashCode",
+            messageFormat: "'{0}' overrides 'Equals' but not 'GetHashCode'; equal values must have equal hash codes",
+            severity: DiagnosticSeverity.Error);
     }
 
     /// <summary>

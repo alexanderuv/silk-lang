@@ -65,6 +65,7 @@ internal sealed partial class Binder
                 CheckHidingMembers(current, failed);
                 foreach (var name in failed)
                     DeclareFailedMember(current, name);
+                CheckHashCode(current);
                 DeclareMethodsOfAny(current);
 
                 void Check(ValueSymbol member, Func<bool> check)
@@ -77,12 +78,34 @@ internal sealed partial class Binder
     }
 
     /// <summary>
+    /// Checks that <paramref name="type"/> overrides <c>GetHashCode</c> itself if it overrides <c>Equals</c> of <c>Any</c>, or
+    /// reports that it does not (rules 4.4.6 and 4.9.6). One that has been reported counts, since it is there.
+    /// </summary>
+    private void CheckHashCode(DeclaredTypeSymbol type)
+    {
+        const string HashCode = "GetHashCode";
+        if (type.Methods.FirstOrDefault(method => method is { Name: "Equals", IsOverride: true } && HasSignatureOfAny(method)) is not { } equals
+            || type.Methods.Any(method => method.Name == HashCode && HasSignatureOfAny(method))
+            || type.FindProperty(HashCode) is not null
+            || HasFailedMember(type, HashCode))
+        {
+            return;
+        }
+
+        _diagnostics.Report(DiagnosticDescriptors.Binder.EqualsWithoutHashCode, DeclarationOf(equals).Name.Span, type.Name);
+    }
+
+    /// <summary>
     /// Finds what <paramref name="method"/> overrides, and adds it to <paramref name="type"/>, its class.
     /// </summary>
     /// <returns>Whether nothing is reported about that. An inferred type is checked when it is inferred.</returns>
     private bool BindOverride(MethodSymbol method, ClassSymbol type)
     {
-        var overridden = InheritedMethodsOf(type, method.Name).FirstOrDefault(inherited => HasParametersOf(inherited, method, type));
+        var inherited = InheritedMethodsOf(type, method.Name);
+        var overridden = inherited.FirstOrDefault(other => HasParametersOf(other, method, type));
+        // .NET takes 'Equals(Any)' for that of 'Any' too, so it is an overload no more than 'Equals(Any?)' is.
+        if (!method.IsOverride && HasSignatureOfAny(method))
+            overridden ??= inherited.FirstOrDefault(other => HaveSameDotNetParameters(other, method, type.DotNetBaseClass));
 
         // One that inherits another visibility from its base class implements nothing (rule 4.9.2).
         ImmutableArray<ValueSymbol> toImplement = overridden is null or { Visibility: Visibility.Public } ? FindMembersToImplement(method, type, overridden) : [];
@@ -156,8 +179,7 @@ internal sealed partial class Binder
                 return !ReportHidingMember(type, method, span);
 
             _diagnostics.Report(DiagnosticDescriptors.Binder.MissingOverride, span, NotesAt(overridden, type), method.Name, OwnerNameOf(overridden, type));
-            if (CanOverrideNow(overridden))
-                method.Override(overridden);
+            method.Override(overridden);
             return false;
         }
 
@@ -178,13 +200,6 @@ internal sealed partial class Binder
 
         // The defaults are those of the overridden method, whatever the static type of the receiver is.
         var hasDefaults = ReportDefaultValues(declaration, overridden, type);
-
-        if (!CanOverrideNow(overridden))
-        {
-            if (!hasDefaults)
-                ReportUnsupported(span, "Overriding 'Equals'");
-            return false;
-        }
 
         method.Override(overridden);
         var hasRightVisibility = CheckOverrideVisibility(declaration.Modifiers, overridden, overridden.Visibility, type);
@@ -238,8 +253,9 @@ internal sealed partial class Binder
 
     /// <summary>
     /// Gets whether <paramref name="first"/> and <paramref name="second"/>, two methods of the same name, have the same
-    /// parameter types, as <see cref="HasParametersOf"/> compares them. Null fits both or neither, except that a .NET parameter
-    /// that takes null is still like one of the program that does not.
+    /// parameter types, as <see cref="HasParametersOf"/> compares them. Null fits both or neither, except between
+    /// two .NET methods, and that a .NET parameter whose annotation is not read yet is still like one of the program that does not
+    /// take null.
     /// </summary>
     /// <param name="first">A method.</param>
     /// <param name="second">Another one.</param>
@@ -248,7 +264,8 @@ internal sealed partial class Binder
     /// </param>
     private bool HaveSameParameters(FunctionSymbol first, FunctionSymbol second, MetadataTypeSymbol? extended = null)
     {
-        return HaveSameDotNetParameters(first, second, extended) && !TakesMoreNulls(first, second) && !TakesMoreNulls(second, first);
+        return HaveSameDotNetParameters(first, second, extended)
+            && (first is MetadataFunction && second is MetadataFunction || !TakesMoreNulls(first, second) && !TakesMoreNulls(second, first));
 
         static bool TakesMoreNulls(FunctionSymbol method, FunctionSymbol other)
             => method.Parameters.Zip(other.Parameters).Any(pair => pair.First.Type is NullableTypeSymbol
@@ -335,8 +352,6 @@ internal sealed partial class Binder
         MethodSymbol { IsFinal: true } => MarkedFinal,
         MethodSymbol => NotOpen,
         MetadataMethod { Name: "Finalize", Parameters: [], IsVirtual: true } => "Silk does not support finalizers",
-        // A null other object is not the reason that 'Equals' of 'Any' cannot be overridden yet (see 'CanOverrideNow').
-        MetadataMethod { Name: "Equals", IsVirtual: true, IsFinal: false, Parameters: [{ Type: var only }] } when only == TypeSymbol.Any => null,
         MetadataMethod { IsVirtual: true, IsFinal: false } method => method.DeclarationObstacle,
         // A Silk compiler marks only overrides as final in a class that can be extended, and .NET knows one that only implements
         // a member of an interface as no override.
@@ -344,12 +359,6 @@ internal sealed partial class Binder
         MetadataMethod { DeclaringType.Assembly.IsSilk: true } => NotOpen,
         _ => UndeclarableMember.NotVirtual,
     };
-
-    /// <summary>
-    /// Gets whether overriding <paramref name="inherited"/>, which rule 4.8 allows, is supported already: any method but
-    /// <c>Equals</c> of <c>Any</c>, also where a .NET base class overrides that.
-    /// </summary>
-    private bool CanOverrideNow(FunctionSymbol inherited) => inherited is not MetadataMethod { Name: "Equals" } || !HasSignatureOfAny(inherited);
 
     /// <summary>
     /// Gets whether <c>Any</c> has a public method with the name and parameters of <paramref name="method"/>.

@@ -514,13 +514,7 @@ internal sealed partial class Binder
         var type = method.DeclaringType;
         var span = declaration.Name.Span;
 
-        if (method.IsOverride && type is StructSymbol { ObjectEqualsMethod: var equalsOfAny } && replaced == equalsOfAny)
-        {
-            if (!ReportDefaultValues(declaration, equalsOfAny, type))
-                ReportUnsupported(span, "Overriding 'Equals'");
-        }
-        else if (IsGeneratedOperator(method)
-            || replaced is not null and not { Name: "ToString" or "GetHashCode" })
+        if (IsGeneratedOperator(method) || replaced is not null and not MethodSymbol { IsOverride: true })
         {
             _diagnostics.Report(DiagnosticDescriptors.Binder.CommonMemberDeclared, span, SignatureInItsType(method));
         }
@@ -534,6 +528,10 @@ internal sealed partial class Binder
                 return !ReportHidingMember(type, method, span);
             else
                 _diagnostics.Report(DiagnosticDescriptors.Binder.MissingOverride, span, method.Name, TypeSymbol.Any.Name);
+        }
+        else if (replaced is not null && !HaveSameSignature(replaced, method))
+        {
+            ReportOverrideOfNothing(method, span);
         }
         else if (replaced is not null)
         {
@@ -821,16 +819,6 @@ internal sealed partial class Binder
     {
         ErrorNode => null,
         FunctionDeclaration { TypeParameters: { } typeParameters } => (ModifierTarget.Method, typeParameters.Span, "A generic method"),
-        // It may be an overload of a base class or an interface, which only its types tell (see CheckOverride and
-        // CheckOverrideInStruct). With 'Any?', which cannot be a type yet, it is meant to be that of 'Any'.
-        FunctionDeclaration
-        {
-            ExplicitInterface: null,
-            Name.Value: "Equals",
-            Parameters: [{ Type: NullableTypeSyntax { ElementType: SimpleTypeSyntax { Name.Value: "Any" } } }],
-        } method
-            when method.Modifiers.Any(static modifier => modifier.Kind == ModifierKind.Override)
-            => (ModifierTarget.Method, method.Name.Span, "Overriding 'Equals'"),
         FunctionDeclaration or PropertyDeclaration or ConstructorDeclaration or InitializerBlock => null,
         SubscriptDeclaration => (ModifierTarget.Subscript, member.Span, "A subscript"),
         _ => throw new UnreachableException($"The body of a {type.KindName} has no {member.Description}."),

@@ -447,8 +447,8 @@ public sealed class BinderOverrideTests
     [InlineData("override func ToString(): Int = 1", "SILK2126 2:27: 'ToString' returns 'Int', but 'Any.ToString' returns 'String'; an override returns the same type or a reference type that is a subtype of it")]
     [InlineData("override func GetHashCode() = \"\"", "SILK2126 2:15: 'GetHashCode' returns 'String', but 'Any.GetHashCode' returns 'Int'; an override returns the same type or a reference type that is a subtype of it")]
     [InlineData("internal override func ToString(): String = \"\"", "SILK2163 2:1: 'ToString' must be 'public' like 'Any.ToString'")]
-    [InlineData("override func Equals(other: Any): Bool = true", "SILK2015 2:15: Overriding 'Equals' is not yet supported by the compiler")]
-    [InlineData("override func Equals(other: Any?): Bool = true", "SILK2015 2:15: Overriding 'Equals' is not yet supported by the compiler")]
+    [InlineData("override func Equals(other: Any): Bool = true", "SILK2125 2:15: 'Equals(Any)' overrides nothing; 'Any' declares 'Equals(Any?)'")]
+    [InlineData("override func Equals(other: Any?): Bool = true", "SILK2358 2:15: 'C' overrides 'Equals' but not 'GetHashCode'; equal values must have equal hash codes")]
     public void OverrideOfAMethodOfAny_ThatDoesNotFit_IsReportedOnce_AndNotAtItsUses(string method, string error)
         => AssertErrors(
             $"open class C {{\n{method} }}\nclass D : C()\nfunc Main() {{ let s: String = C().ToString(); let h: Int = D().GetHashCode(); let t: System.Type = D().GetType(); let e: Bool = D().Equals(1) }}",
@@ -461,9 +461,9 @@ public sealed class BinderOverrideTests
     public void OverrideOfEquals_IsKnownByItsParameterType()
     {
         AssertErrors(
-            "import System\nclass A { override func Equals(o: Object): Bool = true }\nclass B { override func Equals(o: System.Object): Bool = true }\nfunc Main() { Print(A() == A()) }",
-            "SILK2015 2:25: Overriding 'Equals' is not yet supported by the compiler",
-            "SILK2015 3:25: Overriding 'Equals' is not yet supported by the compiler");
+            "import System\nclass A { override func Equals(o: Object?): Bool = true }\nclass B { override func Equals(o: System.Object?): Bool = true }\nfunc Main() { Print(A() == A()) }",
+            "SILK2358 2:25: 'A' overrides 'Equals' but not 'GetHashCode'; equal values must have equal hash codes",
+            "SILK2358 3:25: 'B' overrides 'Equals' but not 'GetHashCode'; equal values must have equal hash codes");
         AssertNoDiagnostics("class Any(let N: Int)\nopen class A { open func Equals(o: Any): Bool = false }\nclass B : A() { override func Equals(o: Any): Bool = true }" + Main);
     }
 

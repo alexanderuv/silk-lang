@@ -331,7 +331,7 @@ public sealed class ReferenceSetTests : IDisposable
     [InlineData("IGreeter", "Target")]
     [InlineData("ISilentGreeter", "")]
     [InlineData("IGauge", "Level, Unit, Raise")]
-    [InlineData("IComparable", "CompareTo: its signature has a nullable type, which is not yet supported")]
+    [InlineData("IComparable", "CompareTo")]
     public void AbstractMembers_AreThoseThatATypeLeavesOut(string typeName, string expected)
     {
         var core = TestReferences.LoadCore(TestReferences.WithLibrary);
