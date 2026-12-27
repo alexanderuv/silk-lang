@@ -533,14 +533,30 @@ internal sealed class Lowerer : BoundTreeRewriter
     protected internal override BoundNode VisitNotNullExpression(BoundNotNullExpression node)
     {
         var check = (BoundNotNullExpression)base.VisitNotNullExpression(node);
-        if (!check.Operand.Type.IsValueType || check.Operand is BoundVariableExpression or BoundParameterExpression)
-            return check;
+        return InVariable(check, check.Operand, static (syntax, value) => new BoundNotNullExpression(syntax, value));
+    }
 
-        var value = new VariableSymbol("<value>", check.Operand.Type);
-        return new BoundBlockExpression(
-            node.Syntax,
-            [new BoundVariableDeclaration(node.Syntax, value, check.Operand)],
-            new BoundNotNullExpression(node.Syntax, new BoundVariableExpression(node.Syntax, value)));
+    /// <summary>
+    /// Reads the value of a <c>Nullable&lt;T&gt;</c> that a smart cast has proved to be there from a local, as <c>!!</c> does.
+    /// </summary>
+    protected internal override BoundNode VisitCastExpression(BoundCastExpression node)
+    {
+        var cast = (BoundCastExpression)base.VisitCastExpression(node);
+        return cast.Operand.Type is NullableTypeSymbol ? InVariable(cast, cast.Operand, (syntax, value) => new BoundCastExpression(syntax, value, node.Type, node.Kind)) : cast;
+    }
+
+    /// <summary>
+    /// Returns <paramref name="node"/>, which takes the address of <paramref name="operand"/> if that is a value, or what
+    /// <paramref name="create"/> makes with a local that holds the operand if that is in no variable.
+    /// </summary>
+    private static BoundExpression InVariable(BoundExpression node, BoundExpression operand, Func<SyntaxNode, BoundExpression, BoundExpression> create)
+    {
+        if (!operand.Type.IsValueType || operand is BoundVariableExpression or BoundParameterExpression)
+            return node;
+
+        var syntax = node.Syntax!;
+        var value = new VariableSymbol("<value>", operand.Type);
+        return new BoundBlockExpression(syntax, [new BoundVariableDeclaration(syntax, value, operand)], create(syntax, new BoundVariableExpression(syntax, value)));
     }
 
     /// <summary>

@@ -27,7 +27,7 @@ In a few cases a value of a non-nullable type can still be `null` at run time:
 - a property that is read before its initializer has run ([rule 4.7.4](04-declarations.md#calling-the-base-constructor) and [rule 4.22.7](04-declarations.md#top-level-properties))
 - an element of a .NET collection without nullability annotations (rule 7.16.1)
 - an argument from a .NET caller that ignores the annotations ([rule 10.1.2](10-interoperability.md#emitting-nullability))
-- a smart-cast property of a struct that is replaced while one of its members runs (rule 7.12)
+- a smart-cast property of a struct that is replaced while one of its members runs, or inside its box (rule 7.12)
 
 > **Rule 7.2:** `T` is a subtype of `T?` (non-nullable is assignable to nullable).
 
@@ -239,7 +239,7 @@ class Example {
 >
 > - `let` locals, parameters that are not `ref`, and loop variables
 > - `self`, except in a `mutating` member, an initializer block or a constructor of a struct. In other members of a struct, this assumes that the variable holding the struct is not replaced while the member runs. If it is, for example by an assignment to the array element the method was called on, a smart-cast property can be null or have another type.
-> - stored `let` properties. The property must have no custom getter, must not be delegated, `open`, `abstract`, `override` or declared in an interface, must be declared in the same assembly, and must be reached through a value that smart casts apply to, as in `person.Address.City`.
+> - stored `let` properties. The property must have no custom getter, must not be delegated, `open`, `abstract`, `override` or declared in an interface, must be declared in the same assembly, and must be reached through a value that smart casts apply to, as in `person.Address.City`. One at the top level belongs to no value. For a struct that is held as an interface or `Any`, this assumes that no `mutating` implementation of an interface member replaces it between the test and the use. If one does, a smart-cast property can be null or have another type.
 
 > **Rule 7.12.1:** A test of `x` is one of these, and tests can be combined with `!`, `&&`, `||` and parentheses:
 >

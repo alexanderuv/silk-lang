@@ -1,0 +1,186 @@
+using Silk.Compiler.Diagnostics;
+using static Silk.Compiler.Tests.Binding.BinderTestHelper;
+
+namespace Silk.Compiler.Tests.Binding;
+
+/// <summary>
+/// Smart casts of <c>self</c> and of stored <c>let</c> properties (rule 7.12): which of them are smart-cast, and through which values.
+/// </summary>
+public sealed class BinderSmartCastPropertyTests
+{
+    private const string Declarations = """
+        interface Named { let Label: String? }
+        struct Address(let City: String?, var Street: String?)
+        open class Person(let Nick: String?, var Name: String?, let Home: Address, let Friend: Person?, let Pet: Any, var Work: Address) {
+            let Age: Int? = 3; var Computed: String? get() = Nick; open let Open: String? = null
+            let Extra: String? = null
+                get() { return field }
+        }
+        class Guest(let Host: Person, let Room: Int?, let Title: String) : Person(null, null, Address(null, null), null, 1, Address(null, null)), Named {
+            override let Open: String? = null; override let Label: String? = null
+        }
+        let Config: String? = "a"; var Setting: String? = "a"
+        func Find(): Person = Person(null, null, Address(null, null), null, 1, Address(null, null))
+        func F(p: Person, q: Person, maybe: Person?, any: Any, guest: Guest, named: Named, home: Address, c: Bool, list: System.Collections.ArrayList) {
+        """;
+
+    /// <summary>
+    /// Asserts the errors of <paramref name="statements"/>, which start line 14.
+    /// </summary>
+    private static void AssertErrorsIn(string statements, params string[] expected)
+        => AssertErrors($"{Declarations}\n{statements} }}\nfunc Main() {{ }}", expected);
+
+    private static string MayBeNull(int column, string member, string type = "String?", int line = 14)
+        => $"SILK2351 {line}:{column}: Cannot use '{member}' on a value of type '{type}' because it may be null; use '?.', '!!' or check for null first";
+
+    [Theory]
+    [InlineData("if p.Nick != null { p.Nick.Length }")]
+    [InlineData("if p.Nick == null { return }\nlet n: String = p.Nick")]
+    [InlineData("if p.Age != null { p.Age + 1; let a: Int = p.Age }")]
+    [InlineData("if p.Pet is Person && p.Pet.Nick != null { p.Pet.Nick.Length }")]
+    [InlineData("if p.Home.City != null { p.Home.City.Length }")]
+    [InlineData("if home.City != null { home.City.Length }")]
+    [InlineData("if (p.Friend) != null && (p.Friend).Nick != null { (p.Friend.Nick).Length; p.Friend!!.Nick.Length }")]
+    [InlineData("let person = Find(); if person.Nick != null { person.Nick.Length }")]
+    [InlineData("let person: Person; person = q; if person.Nick != null { person.Nick.Length }")]
+    [InlineData("if maybe != null && maybe.Nick != null { maybe.Nick.Length }")]
+    [InlineData("if maybe != null { if maybe.Friend == null { return }; if maybe.Friend.Home.City == null { return }; maybe.Friend.Home.City.Length }")]
+    [InlineData("if any is Guest && any.Host.Nick != null { any.Host.Nick.Length }")]
+    [InlineData("if guest.Nick != null { guest.Nick.Length; let same: Person = guest }")]
+    [InlineData("if p is Guest { if p.Nick == null { return } } else { if p.Nick == null { return } }\np.Nick.Length")]
+    [InlineData("if Config != null { Config.Length }")]
+    public void StoredLetProperty_IsSmartCast(string statements) => AssertErrorsIn(statements);
+
+    /// <summary>
+    /// What may change, or give another value for each read, keeps its type (rules 7.13 to 7.15).
+    /// </summary>
+    [Theory]
+    [InlineData("p.Name")]
+    [InlineData("p.Computed")]
+    [InlineData("p.Extra")]
+    [InlineData("p.Open")]
+    [InlineData("guest.Open")]
+    [InlineData("guest.Label")]
+    [InlineData("named.Label")]
+    [InlineData("Setting")]
+    [InlineData("Find().Nick")]
+    [InlineData("p.Work.City")]
+    [InlineData("p.Home.Street")]
+    [InlineData("changing.Nick")]
+    [InlineData("changing.Home.City")]
+    [InlineData("(p as Guest).Nick")]
+    public void OtherValue_KeepsItsType(string value)
+    {
+        const string Start = "var changing = p; ";
+        AssertErrorsIn($"{Start}if {value} != null {{ {value}.Length }}", MayBeNull($"{Start}if {value} != null {{ {value}.".Length + 1, "Length"));
+    }
+
+    [Fact]
+    public void PropertyOfAnotherValue_IsAnotherOne()
+    {
+        AssertErrorsIn("if p.Nick != null { q.Nick.Length }", MayBeNull(28, "Length"));
+        AssertErrorsIn("if p.Nick != null { if c { let p = q; p.Nick.Length }; p.Nick.Length }", MayBeNull(46, "Length"));
+        AssertErrorsIn("if maybe?.Nick != null { maybe.Nick }", MayBeNull(32, "Nick", "Person?"));
+        AssertErrorsIn("if p.Home.City != null { home.City.Length }", MayBeNull(36, "Length"));
+        AssertErrorsIn("if list.SyncRoot is String { list.SyncRoot.Length }", "SILK2065 14:44: The type 'Any' has no member named 'Length'");
+    }
+
+    /// <summary>
+    /// A property of <c>self</c> is the same one with and without <c>self</c>, except in a struct that may change meanwhile.
+    /// </summary>
+    [Fact]
+    public void PropertyOfSelf_IsSmartCastWhereSelfCannotChange()
+    {
+        AssertErrors("""
+            open class C(let Name: String?) {
+                let Copy: String?
+                init { Copy = Name; if Name != null { Name.Length; self.Copy; self.Name.Length } }
+                func F(): Int { if Name == null { return 0 }; return self.Name.Length }
+                func G(): Int = self.Name != null ? Name.Length : 0
+                func H(other: C): Int = Name != null ? other.Name.Length : 0
+            }
+            class D(name: String?) : C(name) { func K(): Int = Name != null && super.Name.Length > 1 ? Name.Length : 0 }
+            func Main() { }
+            """, MayBeNull(55, "Length", line: 6));
+    }
+
+    [Fact]
+    public void PropertyOfAStruct_IsSmartCastOutsideMutatingMembers()
+        => AssertErrors("""
+            struct S(let Name: String?) {
+                var Size: Int get() = Name != null ? Name.Length : 0
+                    mutating set(value) { if Name != null { Name.Length } }
+                init(n: Int) : self("a") { if Name != null { self.Name.Length } }
+                init { if self.Name != null { Name.Length } }
+                func F(): Int = self.Name != null ? Name.Length : 0
+                mutating func G() { if Name != null { Name.Length } }
+                mutating func H(other: S) { if other.Name != null { other.Name.Length } }
+                let Start: Int = Name != null ? Name.Length : 0
+            }
+            func Main() { }
+            """,
+            MayBeNull(54, "Length", line: 3), MayBeNull(60, "Length", line: 4), MayBeNull(40, "Length", line: 5), MayBeNull(48, "Length", line: 7));
+
+    /// <summary>
+    /// The constructor of a class that an instance of a subclass runs can call what that class overrides.
+    /// </summary>
+    [Fact]
+    public void OverridableMemberOfSmartCastSelf_IsStillAWarningInConstruction()
+    {
+        var (_, diagnostics, _) = Analyze("open class A { init { if self is B { self.Go() } }; open func Go() { } }\nclass B : A()\nfunc Main() { }");
+        Assert.Equal(DiagnosticDescriptors.Binder.OverridableMemberInConstruction.Id, Assert.Single(diagnostics).Descriptor.Id);
+    }
+
+    [Fact]
+    public void Self_IsSmartCast()
+        => AssertErrors("""
+            interface Shape { func Area(): Int = self is Square ? self.Side : 0 }
+            class Square(let Side: Int) : Shape
+            open class Animal {
+                func Speak(): String { if self !is Dog { return "" }; self.Bark(); Feed(self); return self.Name }
+                func Quiet() { if self is Dog { Bark() } }
+            }
+            class Dog(let Name: String) : Animal() { func Bark() { } }
+            func Feed(dog: Dog) { }
+            func Main() { }
+            """, "SILK2002 5:37: The function 'Bark' does not exist");
+
+    /// <summary>
+    /// What assigns a property of <c>self</c>, or checks that it may be assigned, does not depend on a smart cast.
+    /// </summary>
+    [Fact]
+    public void AssignmentThroughSmartCastSelf_FollowsTheRulesOfSelf()
+    {
+        const string Subclasses = "class B : A()\nfunc Main() { }";
+        AssertNoDiagnostics($"open class A {{ var X: Int = 0; init {{ if self is B {{ self.X = 1; self.X += 1 }} }}; func F() {{ if self is B {{ self.X++ }} }} }}\n{Subclasses}");
+        AssertErrors($"open class A {{ var X: Int = 0; func F(n: Int = if self is B {{ self.X = 3; 1 }} else {{ 0 }}): Int = n }}\n{Subclasses}",
+            "SILK2087 1:68: Cannot change 'X' because a default value cannot change 'self'");
+        AssertErrors($"open class A : System.Exception(\"a\") {{ func F(n: Int = if self is B {{ self.HelpLink = \"x\"; 1 }} else {{ 0 }}): Int = n }}\n{Subclasses}",
+            "SILK2087 1:76: Cannot change 'HelpLink' because a default value cannot change 'self'");
+        AssertErrors($"open class A {{ let Name: String; init {{ if self is B {{ self.Name = \"b\" }} else {{ self.Name = \"a\" }} }} }}\n{Subclasses}",
+            "SILK2144 1:44: 'self' cannot be used until property 'Name' is assigned");
+        AssertErrors($"open class A {{ let Name: String; init {{ Name = \"a\"; if self is B {{ self.Name = \"b\" }} }} }}\n{Subclasses}",
+            "SILK2031 1:73: Cannot assign to 'Name' because it is declared with 'let' and may already have been assigned");
+        AssertErrors("""
+            interface I { func F() { if self is S { self.Side = 4; self.Grow() } }; func G(n: Int = if self is S { self.Side = 4; 1 } else { 0 }) { } }
+            struct S(var Side: Int) : I { mutating func Grow() { Side += 1 } }
+            func Main() { }
+            """,
+            "SILK2087 1:46: Cannot change 'Side' because it belongs to a copy of 'self'; copy 'self' into a 'var' first",
+            "SILK2105 1:61: Cannot call 'mutating' method 'S.Grow' because it belongs to a copy of 'self'; copy 'self' into a 'var' first",
+            "SILK2087 1:109: Cannot change 'Side' because a default value cannot change 'self'");
+    }
+
+    [Theory]
+    [InlineData("if p.Pet is Address { p.Pet.Street = \"a\" }", "SILK2087 14:29: Cannot change 'Street' because 'Pet' is declared with 'let'; copy it into a 'var' first")]
+    [InlineData("if p.Nick != null { p.Nick = \"a\" }", "SILK2022 14:23: Cannot assign to 'Nick' because it is declared with 'let'; declare it with 'var' to allow changes")]
+    [InlineData("if Config != null { Config() }", "SILK2058 14:21: 'Config' is a property of type 'String' and cannot be called")]
+    [InlineData("if p.Nick is Wrong { p.Nick.X(1) }", "SILK2014 14:14: The type 'Wrong' could not be found")]
+    public void Misuse_NamesTheProvedType(string statements, params string[] errors) => AssertErrorsIn(statements, errors);
+
+    [Theory]
+    [InlineData("if Nick == null return\n    Nick.Length")]
+    [InlineData("if self.Friend.Nick == null return\n    self.Friend.Nick.Length")]
+    public void AbandonedStatement_MayTestAProperty(string statements)
+        => AssertOnlySyntaxErrors($"class P(let Nick: String?, let Friend: P) {{ func F() {{\n    {statements}\n}} }}\nfunc Main() {{ }}");
+}

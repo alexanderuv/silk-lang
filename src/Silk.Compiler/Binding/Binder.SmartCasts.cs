@@ -6,12 +6,12 @@ using Silk.Compiler.Syntax.Nodes.Types;
 namespace Silk.Compiler.Binding;
 
 /// <summary>
-/// Smart casts (section 7.3): a variable that cannot change is read as a value of the type that tests have proved for it. What
+/// Smart casts (section 7.3): a value that cannot change is read as one of the type that tests have proved for it. What
 /// is proved at a position is in its <see cref="BindingContext.SmartCasts"/>.
 /// </summary>
 internal sealed partial class Binder
 {
-    // What holds after each condition bound so far that tests a variable. It is kept by the syntax, so that a test still counts
+    // What holds after each condition bound so far that tests such a value. It is kept by the syntax, so that a test still counts
     // where another part of the condition has an error.
     private readonly Dictionary<Expression, ConditionOutcomes> _conditionOutcomes = [];
 
@@ -80,33 +80,47 @@ internal sealed partial class Binder
 
     /// <summary>
     /// Records that <paramref name="syntax"/>, a test of <paramref name="value"/>, proves one type for the value if it is true
-    /// and another if it is false, or nothing where the type is <see langword="null"/>. Only a variable that cannot change
-    /// keeps what is proved for it (rules 7.12 and 7.13).
+    /// and another if it is false, or nothing where the type is <see langword="null"/>. Only a value that cannot change
+    /// keeps what is proved for it (rules 7.12 to 7.15).
     /// </summary>
     private void RecordTest(Expression syntax, BoundExpression value, TypeSymbol? whenTrue, TypeSymbol? whenFalse, BindingContext context)
     {
-        var read = WithoutSmartCast(value);
-        ValueSymbol? variable = read switch
-        {
-            BoundVariableExpression { Variable: var local } => local,
-            BoundParameterExpression { Parameter: var parameter } => parameter,
-            _ => null,
-        };
         // A test of 'x!!' is none of 'x' (rule 7.12.1).
-        if (variable is null || !IsStable(variable) || value.Syntax != read.Syntax)
+        var read = WithoutSmartCast(value);
+        if (value.Syntax != read.Syntax || FindStableValue(read, context) is not { } stable)
             return;
 
         var smartCasts = context.SmartCasts;
-        ImmutableArray<TypeSymbol> known = smartCasts.TypesOf(variable) is { IsEmpty: false } proved ? proved : [read.Type];
+        ImmutableArray<TypeSymbol> known = smartCasts.TypesOf(stable) is { IsEmpty: false } proved ? proved : [read.Type];
         _conditionOutcomes[syntax] = new(With(whenTrue), With(whenFalse));
 
-        SmartCasts With(TypeSymbol? type) => type is null || Proves(known, type) ? smartCasts : smartCasts.With(variable, known.Add(type));
+        SmartCasts With(TypeSymbol? type) => type is null || Proves(known, type) ? smartCasts : smartCasts.With(stable, known.Add(type));
     }
 
     /// <summary>
-    /// Gets whether <paramref name="value"/> is a variable that cannot change (rule 7.12).
+    /// Finds the value that <paramref name="read"/> reads, or returns <see langword="null"/> if another read may give another
+    /// one (rule 7.12).
     /// </summary>
-    private static bool IsStable(ValueSymbol value) => value is VariableSymbol { IsMutable: false } or ParameterSymbol { ReferenceKind: ReferenceKind.None };
+    private static StableValue? FindStableValue(BoundExpression read, BindingContext context) => read switch
+    {
+        BoundVariableExpression { Variable: { IsMutable: false } variable } => new(variable),
+        BoundParameterExpression { Parameter: { ReferenceKind: ReferenceKind.None } parameter } => new(parameter),
+        // Nothing can replace a struct before the property that an initializer is for has its value.
+        BoundSelfExpression => context is { EnclosingType: StructSymbol } and ({ Function.IsMutating: true } or { IsConstruction: true, InitializerOf: null }) ? null : StableValue.Self,
+        BoundCallExpression { Function: AccessorSymbol { Property: var property }, Receiver: var owner } => FindStableProperty(property, owner, context),
+        BoundFieldExpression { Field: BackingFieldSymbol { Property: var property }, Receiver: var owner } => FindStableProperty(property, owner, context),
+        _ => null,
+    };
+
+    /// <summary>
+    /// Finds what <see cref="FindStableValue"/> does for <paramref name="property"/> of <paramref name="owner"/>: only a stored
+    /// <c>let</c> that nothing else computes is always the same. One of another assembly is no <see cref="PropertySymbol"/>.
+    /// </summary>
+    private static StableValue? FindStableProperty(PropertySymbol property, BoundExpression? owner, BindingContext context)
+        => property is not { IsMutable: false, HasBackingField: true, HasCustomAccessor: false, IsOverride: false, CanBeOverridden: false, DeclaringType: not InterfaceSymbol } ? null
+            : owner is null ? new(property)
+            : FindStableValue(WithoutSmartCast(owner), context) is { } stable ? new(property, stable)
+            : null;
 
     /// <summary>
     /// Gets whether a value that has all of <paramref name="types"/> has <paramref name="type"/> too. One of a type that is not
@@ -127,7 +141,7 @@ internal sealed partial class Binder
 
     /// <summary>
     /// Gets what is proved where the code that proved <paramref name="left"/> or the code that proved <paramref name="right"/>
-    /// ran: the types that a test on one path names, or that the variable has if it is not null, as far as both prove them (rule 7.12.1).
+    /// ran: the types that a test on one path names, or that the value has if it is not null, as far as both prove them (rule 7.12.1).
     /// </summary>
     private SmartCasts Join(SmartCasts left, SmartCasts right)
     {
@@ -135,14 +149,14 @@ internal sealed partial class Binder
             return left;
 
         var joined = left.WithUnknown(right.UnknownNames);
-        foreach (var variable in left.Variables)
+        foreach (var value in left.Values)
         {
-            var (types, others) = (left.TypesOf(variable), right.TypesOf(variable));
+            var (types, others) = (left.TypesOf(value), right.TypesOf(value));
             if (types == others)
                 continue;
 
             ImmutableArray<TypeSymbol> common = [.. types.Insert(1, types[0].NonNullable).Concat(others).Distinct().Where(type => Proves(types, type) && Proves(others, type))];
-            joined = joined.With(variable, common);
+            joined = joined.With(value, common);
         }
 
         return joined;
@@ -155,33 +169,36 @@ internal sealed partial class Binder
     private static SmartCasts Both(SmartCasts left, SmartCasts right, SmartCasts before)
         => left == before ? right
             : right == before ? left
-            : right.Variables.Aggregate(left.WithUnknown(right.UnknownNames), (both, variable) => both.With(variable, [.. left.TypesOf(variable).Union(right.TypesOf(variable))]));
+            : right.Values.Aggregate(left.WithUnknown(right.UnknownNames), (both, value) => both.With(value, [.. left.TypesOf(value).Union(right.TypesOf(value))]));
 
     /// <summary>
-    /// Returns <paramref name="read"/>, a read of <paramref name="variable"/>, as a value of the type that is proved for it.
+    /// Returns <paramref name="read"/> as a value of the type that is proved for what it reads, if that cannot change.
     /// </summary>
-    private BoundExpression SmartCast(Expression syntax, BoundExpression read, ValueSymbol variable, BindingContext context)
+    private BoundExpression SmartCast(Expression syntax, BoundExpression read, BindingContext context)
     {
-        var type = SmartCastType(variable, read.Type, context);
+        if (context.SmartCasts == SmartCasts.None || FindStableValue(read, context) is not { } value)
+            return read;
+
+        var type = SmartCastType(value, read.Type, context);
         return type == read.Type ? read
             : type == TypeSymbol.Error ? new BoundErrorExpression(syntax)
             : new BoundCastExpression(syntax, read, type);
     }
 
     /// <summary>
-    /// Gets the type that <paramref name="variable"/>, declared with <paramref name="declared"/>, has at
+    /// Gets the type that <paramref name="value"/>, declared with <paramref name="declared"/>, has at
     /// <paramref name="context"/>: the one that derives from the others, without the <c>?</c> if one of them has none. A type
     /// that is not related to those before it does not count yet, as the value would need the members of both (rule 7.12.2). It
-    /// is the error type if code with an error may have tested the variable.
+    /// is the error type if code with an error may have tested the value.
     /// </summary>
-    private TypeSymbol SmartCastType(ValueSymbol variable, TypeSymbol declared, BindingContext context)
+    private TypeSymbol SmartCastType(StableValue value, TypeSymbol declared, BindingContext context)
     {
-        if (context.SmartCasts.UnknownNames.Contains(variable.Name) && IsStable(variable))
+        if (value.Symbol is { Name: var name } && context.SmartCasts.UnknownNames.Contains(name))
             return TypeSymbol.Error;
 
         var type = declared.NonNullable;
         var mayBeNull = declared is NullableTypeSymbol;
-        foreach (var proved in context.SmartCasts.TypesOf(variable))
+        foreach (var proved in context.SmartCasts.TypesOf(value))
         {
             if (proved == TypeSymbol.Error)
                 return proved;
@@ -196,13 +213,13 @@ internal sealed partial class Binder
     }
 
     /// <summary>
-    /// Gets the read of the variable itself, with its declared type, that <paramref name="value"/> is a smart cast of, or
+    /// Gets the read itself, with its declared type, that <paramref name="value"/> is a smart cast of, or
     /// <paramref name="value"/> if it is none.
     /// </summary>
     private static BoundExpression WithoutSmartCast(BoundExpression value) => value is BoundCastExpression { Kind: CastKind.Known } cast ? cast.Operand : value;
 
     /// <summary>
-    /// Gets the variable that <paramref name="value"/> is a smart cast of, or <c>!!</c> of one, as a value of its declared type
+    /// Gets the read that <paramref name="value"/> is a smart cast of, or <c>!!</c> of one, as a value of its declared type
     /// that is known not to be null as well, or <see langword="null"/> if there is no smart cast. The value has the members of
     /// both types (rule 7.12.2), and one that its class has only for an interface (rule 4.10.6) can be used only through the
     /// declared type.
@@ -217,7 +234,7 @@ internal sealed partial class Binder
     };
 
     /// <summary>
-    /// Returns <paramref name="value"/>, or its variable <see cref="AsDeclared">as declared</see> if only an object of that type
+    /// Returns <paramref name="value"/>, or its read <see cref="AsDeclared">as declared</see> if only an object of that type
     /// has the member <paramref name="name"/>.
     /// </summary>
     private BoundExpression WithMember(BoundExpression value, string name, Scope scope)

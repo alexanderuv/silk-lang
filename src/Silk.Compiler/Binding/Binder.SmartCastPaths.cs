@@ -139,12 +139,12 @@ internal sealed partial class Binder
 
     /// <summary>
     /// Gets what is proved on one path where another one, of which it is not known whether it leaves, may arrive too: then only
-    /// what is <paramref name="shared"/> holds. The type of a variable for which that makes a difference is not known.
+    /// what is <paramref name="shared"/> holds. The type of a value for which that makes a difference is not known.
     /// </summary>
     private static SmartCasts Uncertain(SmartCasts proved, SmartCasts shared)
-        => proved.Variables
-            .Where(variable => proved.TypesOf(variable).Except(shared.TypesOf(variable)).Any())
-            .Aggregate(proved, static (casts, variable) => casts.With(variable, casts.TypesOf(variable).Add(TypeSymbol.Error)));
+        => proved.Values
+            .Where(value => proved.TypesOf(value).Except(shared.TypesOf(value)).Any())
+            .Aggregate(proved, static (casts, value) => casts.With(value, casts.TypesOf(value).Add(TypeSymbol.Error)));
 
     /// <summary>
     /// Gets the names in <paramref name="error"/>, code that the parser skipped, if it may test one, as in
