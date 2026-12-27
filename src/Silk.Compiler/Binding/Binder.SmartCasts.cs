@@ -334,17 +334,18 @@ internal sealed partial class Binder
     }
 
     /// <summary>
-    /// Gets how <paramref name="call"/>, bound in <paramref name="context"/>, ends where <paramref name="argument"/> was not null, so that
-    /// the arguments of a safe call in it have run (rule 6.7.1). For any argument, it ends in <paramref name="end"/>.
+    /// Gets how <paramref name="syntax"/>, a call or a condition of a <c>when</c> bound in <paramref name="context"/>, ends where
+    /// <paramref name="operand"/>, an argument of the call or the value of the condition, was not null, so that the arguments of a safe
+    /// call in it have run (rule 6.7.1). Whatever the operand is, it ends in <paramref name="end"/>.
     /// </summary>
-    private PathEnd AfterPresent(SyntaxNode call, Expression argument, PathEnd end, BindingContext context)
+    private PathEnd AfterPresent(SyntaxNode syntax, Expression operand, PathEnd end, BindingContext context)
     {
-        var ends = EndsOf(argument, context);
+        var ends = EndsOf(operand, context);
         if (!ends.Differ)
             return end;
 
-        // The arguments after it may have changed what it tests.
-        var present = WithoutTestsOfChangedIn(call, ends.WhenPresent.SmartCasts, onlyUnbound: false);
+        // Later arguments of a call may have changed what it tests.
+        var present = WithoutTestsOfChangedIn(syntax, ends.WhenPresent.SmartCasts, onlyUnbound: false);
         return new(Both(end.SmartCasts, present, ends.End.SmartCasts), Last(end.Kind, ends.WhenPresent.Kind));
     }
 
