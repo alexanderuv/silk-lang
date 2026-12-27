@@ -76,4 +76,30 @@ public sealed class BinderTypeInAdviceTests
             func Main() { }
             """,
             $"SILK2315 6:{statement.LastIndexOf("F()", StringComparison.Ordinal) + 1}: 'C' implements 'I.F' only for 'I'; use it on '({cast})'\n2:31: 'C.I.F' is declared here");
+
+    /// <summary>
+    /// A member used by its name alone is one of <c>self</c>, which the advice names only where a program can cast it.
+    /// </summary>
+    [Theory]
+    [InlineData("func G() { F() }", 12, "self as I")]
+    [InlineData("func G(n: Int = F()) { }", 17, "self as I")]
+    [InlineData("var P: Int get() = F()", 20, "self as I")]
+    [InlineData("let P: Int = F()", 14, "... as I")]
+    [InlineData("init { F() }", 8, "... as I")]
+    [InlineData("init(s: String) : self(F()) { }", 24, "... as I")]
+    [InlineData("init(n: Int = F(), s: String) : self(n) { }", 15, "... as I")]
+    public void CastInAdvice_NamesSelfWhereItCanBeUsed(string member, int column, string cast)
+    {
+        AssertErrors(
+            $"interface I {{ func F(): Int }}; class C(let X: Int) : I {{ override func I.F(): Int = 1\n{member} }}\nfunc Main() {{ }}",
+            $"SILK2315 2:{column}: 'C' implements 'I.F' only for 'I'; use it on '({cast})'\n1:74: 'C.I.F' is declared here");
+
+        // The default of an interface has another error where there is no 'self'.
+        if (member.Contains(": self(", StringComparison.Ordinal))
+            return;
+
+        AssertErrors(
+            $"interface I {{ func N(); func F(): Int {{ N(); return 1 }} }}; struct C(var X: Int) : I {{ override mutating func N() {{ X = 1 }}\n{member} }}\nfunc Main() {{ }}",
+            $"SILK2285 2:{column}: Calling the default 'I.F' would change a copy of 'C', because its 'N' is 'mutating'; call it on '({cast})'\n1:110: 'C.N' is declared here");
+    }
 }

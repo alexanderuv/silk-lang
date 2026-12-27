@@ -904,7 +904,7 @@ internal sealed partial class Binder
     /// <param name="name">The name.</param>
     /// <param name="isSuper">Whether it is used on <c>super</c>.</param>
     /// <param name="isCall">Whether it is called. If two interfaces have a method and a property of the name, that tells which is meant.</param>
-    /// <param name="receiver">The value that it is used on, or <see langword="null"/> if it is used by its name alone.</param>
+    /// <param name="receiver">The value that it is used on, or <see langword="null"/> if it is used by its name alone where <c>self</c> cannot be cast.</param>
     /// <param name="span">Where the program names it.</param>
     /// <param name="site">The use.</param>
     /// <returns>Whether that is so; otherwise nothing is reported.</returns>
@@ -1021,7 +1021,7 @@ internal sealed partial class Binder
 
     /// <summary>
     /// Gets the cast to <paramref name="interface"/> that an error suggests for <paramref name="receiver"/>, a value whose member can be
-    /// used only through it, or <see langword="null"/> for a member used by its name alone. The code is in <paramref name="scope"/>.
+    /// used only through it, or <see langword="null"/> if no value can be named. The code is in <paramref name="scope"/>.
     /// After a <c>?.</c> the value may be null, and a cast without <c>?</c> would throw.
     /// </summary>
     private string SuggestedCast(NamedTypeSymbol @interface, BoundExpression? receiver, Scope scope)
@@ -1036,10 +1036,21 @@ internal sealed partial class Binder
     /// </summary>
     private string NameOf(BoundExpression? receiver) => receiver switch
     {
-        null or BoundSelfExpression { Syntax: not (SelfExpression or SuperExpression) } => "self",
+        _ when IsUsedByName(receiver) => "self",
         { Syntax: Expression syntax } when WithoutParentheses(syntax) is var written && IsNamed(written) => TextOf(written),
         _ => "...",
     };
+
+    /// <summary>
+    /// Gets whether <paramref name="receiver"/> is the <c>self</c> of a member that is used by its name alone.
+    /// </summary>
+    private static bool IsUsedByName(BoundExpression? receiver) => receiver is BoundSelfExpression { Syntax: not (SelfExpression or SuperExpression) };
+
+    /// <summary>
+    /// Gets whether the code at <paramref name="context"/> can cast <c>self</c>. In a constructor that depends on what is assigned before,
+    /// so it does not count (rule 4.6.3).
+    /// </summary>
+    private static bool CanCastSelf(BindingContext context) => !context.RunsBeforeObject && !context.IsConstruction;
 
     private static bool IsNamed(Expression syntax) => syntax switch
     {
