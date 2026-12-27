@@ -1,0 +1,58 @@
+// What smart casts do not apply to is smart-cast once it is copied into a 'let' local (rules 7.12 to 7.15).
+interface Named { let Name: String? }
+abstract class Shape { abstract let Label: String?; open let Color: String? = "red" }
+class Square(override let Label: String?) : Shape(), Named {
+    override let Name: String? = "square"
+    var Note: String? = "note"
+    var Short: String? get() = Note
+}
+struct Counter(let Name: String?, var Count: Int) {
+    var Total: Int
+        get() = Count
+        mutating set(value) { let name = Name; if name != null { Count = value + name.Length } }
+    init(count: Int) : self("ab", count) { let name = self.Name; if name != null { Count += name.Length } }
+    init { let name = Name; if name != null { Count += name.Length } }
+    mutating func Add() { let name = Name; if name != null { Count += name.Length; self = Counter(null, Count) } }
+}
+func Find(n: Int): String? = n > 0 ? "found" : null
+func Sum(): Int {
+    var number: Int? = 40
+    let copy = number
+    return copy != null ? copy + 2 : 0
+}
+
+// What the operand of '++' proves holds after it, also where a value that is not smart-cast was tested.
+func Raise(list: System.Collections.ArrayList, text: String?): Int {
+    let bytes = System.Text.Encoding.UTF8.GetBytes("abc")
+    if list[0] is Square {
+        bytes[text == null ? return 0 : 1]++
+        Print(bytes[1])
+        return text.Length
+    }
+    return 1
+}
+
+func Main() {
+    let square = Square("a")
+    let named: Named = square
+    let shape: Shape = square
+    let name = named.Name; if name != null { Print(name.Length) }
+    let label = shape.Label; if label != null { Print(label.ToUpper()) }
+    let color = shape.Color; if color == null { return }
+    Print(color.Length)
+    let own = square.Label; when own { null -> { }; else -> Print(own.Length) }
+    let note = square.Note; Print(note != null && note.Length == 4)
+    let short = square.Short; if !(short == null) { Print(short.ToUpper()) }
+    let found = Find(1); if found is String { Print(found.Length) }
+    let list = System.Collections.ArrayList(); list.Add(Square("b"))
+    let first = list[0]; if first is Square { Print(first.Label) }
+    let trace = System.Exception("a").StackTrace; Print(trace == null ? "none" : trace.ToUpper())
+    Print(Sum())
+    Print("${Raise(list, "ab")} ${Raise(list, null)}")
+
+    var counter = Counter(1)
+    counter.Total = 10
+    counter.Add()
+    counter.Add()
+    Print("${counter.Total} ${counter.Name}")
+}

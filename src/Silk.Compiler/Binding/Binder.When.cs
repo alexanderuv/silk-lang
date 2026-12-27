@@ -274,7 +274,9 @@ internal sealed partial class Binder
                     RecordTest(condition, tested: null, subject, whenTrue: TypeSymbol.Error, whenFalse: TypeSymbol.Error, context);
                 }
 
+                var count = _diagnostics.Count;
                 _diagnostics.Report(DiagnosticDescriptors.Binder.SubjectNotInRangeType, condition.Span, notes, subjectName, elementName);
+                NoteUnusedTest(count, subject, value => BoundsFit(value.Type) || Conversions.IsImplicit(value.Type, elementType));
                 return Reject();
             }
 

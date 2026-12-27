@@ -890,6 +890,24 @@ public sealed class NullabilityTests
         Assert.Equal(member is null ? [] : [$"{position}: the .NET member '{member}' says nothing about null"], notes);
     }
 
+    /// <summary>
+    /// Beside that note, a value that is not smart-cast has the one that says why (rule 7.15.2), and a copy of it can be checked.
+    /// </summary>
+    [Fact]
+    public void TestedMemberWithoutAnnotations_HasBothNotes()
+    {
+        Assert.Equal(
+            [
+                "the .NET member 'Legacy.Field' says nothing about null",
+                "'legacy.Field' is not smart-cast because 'Field' is declared in another assembly; copy it into a 'let' local and check the copy",
+            ],
+            Assert.Single(Compile("if legacy.Field != null { legacy.Field.Trim() }")).Notes.Select(static note => note.Message));
+        Assert.Empty(Compile("let field = legacy.Field; if field != null { field.Trim() }"));
+
+        static IEnumerable<Diagnostic> Compile(string statements)
+            => new Compilation(SourceText.From($"func Main() {{ let legacy = Legacy(); {statements} }}"), "program", WithLibrary).Compile(new InMemoryAssemblyOutput());
+    }
+
     [Fact]
     public async Task NullFromAMemberWithoutAnnotations_IsPrinted()
     {

@@ -137,6 +137,8 @@ internal sealed partial class Binder
                 end = MayLeave(syntax, end, context);
         }
 
+        if (syntax is UnaryExpression increment && IsIncrement(increment))
+            end = end with { SmartCasts = WithoutTestsOfChanged(increment.Operand, end.SmartCasts) };
         if (isAssertion || type == TypeSymbol.Error || end.Kind != PathEndKind.Continues || end.SmartCasts != context.SmartCasts)
             RecordEnd(syntax, end, context);
     }

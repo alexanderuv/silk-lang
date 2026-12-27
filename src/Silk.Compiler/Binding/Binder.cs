@@ -1228,7 +1228,9 @@ internal sealed partial class Binder
         if (OperatorTable.ApplyUnary(syntax, syntax.Kind, operand) is { } unary)
             return unary;
 
+        var count = _diagnostics.Count;
         ReportUnaryOperator(syntax.Kind, syntax.OperatorTokens[0].Span, operand.Type, NotesOnNull((operand, operand.Type.Name)));
+        NoteUnusedTest(count, operand, value => OperatorTable.ApplyUnary(syntax, syntax.Kind, value) is not null);
         return new BoundErrorExpression(syntax);
     }
 
@@ -1262,6 +1264,30 @@ internal sealed partial class Binder
     /// <paramref name="spelling"/> (which differs for compound assignments, e.g. <c>+=</c>).
     /// </summary>
     private BoundExpression BindBinaryOperator(
+        SyntaxNode syntax,
+        BinaryOperatorKind kind,
+        Text.TextSpan operatorSpan,
+        string spelling,
+        BoundExpression left,
+        BoundExpression right)
+    {
+        var count = _diagnostics.Count;
+        var binary = BindBinaryOperatorCore(syntax, kind, operatorSpan, spelling, left, right);
+        if (binary.Type == TypeSymbol.Error)
+        {
+            // The other operand can have the same problem, which has a note of its own.
+            var (otherLeft, otherRight) = (OperatorTable.WithoutNull(AsIfSmartCast(left)), OperatorTable.WithoutNull(AsIfSmartCast(right)));
+            NoteUnusedTest(count, left, value => BindBinaryOperatorCore(syntax, kind, operatorSpan, spelling, value, otherRight).Type != TypeSymbol.Error);
+            NoteUnusedTest(count, right, value => BindBinaryOperatorCore(syntax, kind, operatorSpan, spelling, otherLeft, value).Type != TypeSymbol.Error);
+        }
+
+        return binary;
+    }
+
+    /// <summary>
+    /// Does what <see cref="BindBinaryOperator"/> does, without the notes of <see cref="UnusedTest"/>s.
+    /// </summary>
+    private BoundExpression BindBinaryOperatorCore(
         SyntaxNode syntax,
         BinaryOperatorKind kind,
         Text.TextSpan operatorSpan,
@@ -1753,7 +1779,11 @@ internal sealed partial class Binder
                     hider.Name);
             }
             else if (!resolution.FollowsFromErrors)
+            {
+                var count = _diagnostics.Count;
                 ReportOverloadResolutionFailure(name, candidates, resolution);
+                NoteUnusedTestsOfArguments(count, list.Arguments, boundArguments, candidates);
+            }
 
             return null;
         }
