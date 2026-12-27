@@ -60,4 +60,27 @@ public sealed class EmitterNullableTests
         "ldloca.s 1", "ldstr \"N\"", "call Guid::ToString", "br label", "ldnull", "ret")]
     public void SafeCall_TestsTheReceiverOnce(string receiver, string type, string call, params string[] expected)
         => Assert.Equal(expected, ILReader.Instructions($"func F(value: {receiver}): {type} = {call}\nfunc Main() {{ }}", "F"));
+
+    /// <summary>
+    /// A comparison with null calls no <c>Equals</c>, and two values are only compared where both are present.
+    /// </summary>
+    [Theory]
+    [InlineData("a: String?", "a != null", "ldarg.0", "ldnull", "cgt.un", "ret")]
+    [InlineData("a: Version?", "null === a", "ldarg.0", "ldnull", "cgt.un", "ldc.i4.0", "ceq", "ret")]
+    [InlineData("a: Int?", "a != null", "ldarg.0", "stloc.0", "ldloca.s 0", "call Nullable<Int32>::get_HasValue", "ret")]
+    [InlineData("a: String?, b: String", "a == b", "ldarg.0", "ldarg.1", "call String::op_Equality", "ret")]
+    [InlineData("a: Version?, b: Version?", "a === b", "ldarg.0", "ldarg.1", "ceq", "ret")]
+    public void EqualityWithoutABranch(string parameters, string comparison, params string[] expected)
+        => Assert.Equal(expected, ILReader.Instructions($"func F({parameters}) = {comparison}\nfunc Main() {{ }}", "F"));
+
+    [Fact]
+    public void Equality_OfANullableNumberAndAWiderOne_ConvertsOnlyTheValue()
+    {
+        var il = ILReader.Instructions("func F(a: Int?, b: Long) = a == b\nfunc Main() { }", "F");
+
+        ILReader.AssertInOrder(
+            il, "ldarg.0", "stloc.0", "ldarg.1", "stloc.1", "ldloca.s 0", "call Nullable<Int32>::get_HasValue",
+            "ldloca.s 0", "call Nullable<Int32>::GetValueOrDefault", "conv.i8", "ldloc.1", "ceq", "ret");
+        Assert.DoesNotContain(il, static instruction => instruction.StartsWith("newobj", StringComparison.Ordinal));
+    }
 }

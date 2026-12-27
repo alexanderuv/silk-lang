@@ -70,12 +70,7 @@ internal sealed partial class Binder
     /// Gets whether binary operator <paramref name="kind"/> would be defined for its operands if neither could be null.
     /// </summary>
     private static bool IsDefinedWithoutNull(SyntaxNode syntax, BinaryOperatorKind kind, BoundExpression left, BoundExpression right)
-    {
-        return OperatorTable.ApplyBinary(syntax, kind, WithoutNull(left), WithoutNull(right)).Expression is not null;
-
-        BoundExpression WithoutNull(BoundExpression operand)
-            => operand.Type is NullableTypeSymbol { UnderlyingType: var underlying } ? new BoundCastExpression(syntax, operand, underlying) : operand;
-    }
+        => OperatorTable.ApplyBinary(syntax, kind, OperatorTable.WithoutNull(left), OperatorTable.WithoutNull(right)).Expression is not null;
 
     /// <summary>
     /// Gives <paramref name="null"/>, which has the type <c>Nothing?</c>, the type <paramref name="targetType"/>, or reports
@@ -188,18 +183,44 @@ internal sealed partial class Binder
     /// supported yet for a value that may be null, or that nothing gives <c>null</c> a type. Most operators take no nullable
     /// operand (rule 5.5.3.2), which is left to the operator table.
     /// </summary>
-    private bool CheckNullableOperands(BinaryOperatorKind kind, TextSpan operatorSpan, string spelling, BoundExpression left, BoundExpression right)
+    private bool CheckNullableOperands(SyntaxNode syntax, BinaryOperatorKind kind, TextSpan operatorSpan, BoundExpression left, BoundExpression right)
     {
         if (left.Type is not NullableTypeSymbol && right.Type is not NullableTypeSymbol)
             return true;
 
-        if (IsEquality(kind) || kind == BinaryOperatorKind.NullCoalescing)
+        if (syntax is WhenCondition || kind == BinaryOperatorKind.NullCoalescing)
         {
-            ReportUnsupported(operatorSpan, $"'{spelling}' on a value that may be null");
+            ReportUnsupported(operatorSpan, syntax is WhenCondition ? "A 'when' condition with a value that may be null" : "'??' on a value that may be null");
             return false;
         }
 
+        if (IsEquality(kind))
+            return CheckComparedWithNull(kind, operatorSpan, left, right);
+
         return kind == BinaryOperatorKind.Add && left.Type == TypeSymbol.String ? CheckHasText(right) : CheckHasOwnType(left) && CheckHasOwnType(right);
+    }
+
+    /// <summary>
+    /// Checks that an equality with the literal <c>null</c> has a value that may be null as its other operand, or reports that
+    /// it is not supported yet for another one. A type that <c>===</c> is not defined for is left to the operator table.
+    /// </summary>
+    private bool CheckComparedWithNull(BinaryOperatorKind kind, TextSpan operatorSpan, BoundExpression left, BoundExpression right)
+    {
+        if (left.Type != TypeSymbol.Null && right.Type != TypeSymbol.Null)
+            return true;
+
+        var other = left.Type == TypeSymbol.Null ? right.Type : left.Type;
+        if (other == TypeSymbol.Null)
+        {
+            ReportUnsupported(operatorSpan, "Comparing 'null' with 'null'");
+            return false;
+        }
+
+        if (other is NullableTypeSymbol || (OperatorTable.IsReferenceEquality(kind) && !OperatorTable.HasReferenceEquality(other)))
+            return true;
+
+        ReportUnsupported(operatorSpan, "Comparing 'null' with a value that is never null");
+        return false;
     }
 
     /// <summary>

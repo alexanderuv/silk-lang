@@ -151,4 +151,4 @@ func Main() {
     Print("calls $calls")
 }
 
-func LengthIn(text: String?): Int = Shown(text?.Length) == Shown(null) ? 0 : 1
+func LengthIn(text: String?): Int = text?.Length == null ? 0 : 1

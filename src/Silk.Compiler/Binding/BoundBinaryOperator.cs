@@ -45,6 +45,16 @@ internal enum BoundBinaryOperatorKind
     ReferenceNotEqual,
 
     /// <summary>
+    /// <c>==</c> with an operand of a nullable value type, and <c>==</c> or <c>===</c> with <c>null</c>: whether both operands
+    /// are null, or both are values that <see cref="BoundBinaryOperator.ValueOperator"/> finds equal. The lowerer rewrites it
+    /// into tests for null and that operator.
+    /// </summary>
+    NullableEqual,
+
+    /// <summary><c>!=</c> or <c>!==</c> with such operands: whether only one is null, or both are values that differ.</summary>
+    NullableNotEqual,
+
+    /// <summary>
     /// <c>String + value</c>: the right operand, of any type, is converted with its
     /// value-to-string conversion and appended. The lowerer rewrites it into a
     /// <see cref="BoundConcatenationExpression"/>, or, when at most one part remains,
@@ -82,12 +92,13 @@ internal sealed class BoundBinaryOperator(
     public BoundBinaryOperatorKind Kind { get; } = kind;
 
     /// <summary>
-    /// Gets the type the left operand is converted to before the operator applies.
+    /// Gets the type the left operand is converted to before the operator applies. The operand of an equality of references
+    /// may also have the nullable form of it.
     /// </summary>
     public TypeSymbol LeftType { get; } = leftType;
 
     /// <summary>
-    /// Gets the type the right operand is converted to before the operator applies.
+    /// Gets the type the right operand is converted to before the operator applies, as for <see cref="LeftType"/>.
     /// </summary>
     public TypeSymbol RightType { get; } = rightType;
 
@@ -100,4 +111,11 @@ internal sealed class BoundBinaryOperator(
     /// Gets the IL the operator emits once its operands are on the stack.
     /// </summary>
     public OperatorIL IL { get; } = il;
+
+    /// <summary>
+    /// Gets what a <see cref="BoundBinaryOperatorKind.NullableEqual"/> or <see cref="BoundBinaryOperatorKind.NullableNotEqual"/>
+    /// compares two values with that are not null, or <see langword="null"/> if one operand is the literal <c>null</c>, which
+    /// equals no value. Any other operator has none.
+    /// </summary>
+    public BoundBinaryOperator? ValueOperator { get; init; }
 }

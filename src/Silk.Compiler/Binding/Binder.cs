@@ -1227,28 +1227,29 @@ internal sealed partial class Binder
         // Error operands were already reported; Unit operands are reported here.
         if (left.Type == TypeSymbol.Error || right.Type == TypeSymbol.Error)
             return new BoundErrorExpression(syntax);
-        if (!CheckHasValue(left) | !CheckHasValue(right) || !CheckNullableOperands(kind, operatorSpan, spelling, left, right))
+        if (!CheckHasValue(left) | !CheckHasValue(right) || !CheckNullableOperands(syntax, kind, operatorSpan, left, right))
             return new BoundErrorExpression(syntax);
 
-        var (binary, whyNoCommonType) = OperatorTable.ApplyBinary(syntax, kind, left, right);
+        var (binary, whyNoCommonType) = IsEquality(kind)
+            ? OperatorTable.ApplyAnyEquality(syntax, kind, left, right, _core)
+            : OperatorTable.ApplyBinary(syntax, kind, left, right);
         if (binary is not null)
             return binary;
 
         if (IsEquality(kind))
         {
-            if (OperatorTable.ApplyEquality(syntax, kind, left, right, _core) is { } equality)
-                return equality;
+            var (leftType, rightType) = (left.Type.NonNullable, right.Type.NonNullable);
 
             // Because of a header that has been reported, one may be a supertype of the other, which '==' needs, or one object
             // may have both types, which is enough for '==='.
             if (kind is BinaryOperatorKind.Equals or BinaryOperatorKind.NotEquals
-                ? MayDeriveFrom(left.Type, right.Type) || MayDeriveFrom(right.Type, left.Type)
-                : !left.Type.IsValueType && !right.Type.IsValueType && MayBeOneObject(left.Type, right.Type))
+                ? MayDeriveFrom(leftType, rightType) || MayDeriveFrom(rightType, leftType)
+                : !leftType.IsValueType && !rightType.IsValueType && MayBeOneObject(leftType, rightType))
             {
                 return new BoundErrorExpression(syntax);
             }
 
-            if (ReportUnknownEquality(kind, operatorSpan, spelling, left.Type, right.Type))
+            if (ReportUnknownEquality(kind, operatorSpan, spelling, leftType, rightType))
                 return new BoundErrorExpression(syntax);
         }
         else if (kind is not (BinaryOperatorKind.And or BinaryOperatorKind.Or) && (MayHaveOperators(left.Type) || MayHaveOperators(right.Type))
@@ -1277,8 +1278,7 @@ internal sealed partial class Binder
     }
 
     private static bool IsEquality(BinaryOperatorKind kind)
-        => kind is BinaryOperatorKind.Equals or BinaryOperatorKind.NotEquals
-            or BinaryOperatorKind.ReferenceEquals or BinaryOperatorKind.ReferenceNotEquals;
+        => kind is BinaryOperatorKind.Equals or BinaryOperatorKind.NotEquals || OperatorTable.IsReferenceEquality(kind);
 
     /// <summary>
     /// Reports why the compiler does not know how to compare values of two types that

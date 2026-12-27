@@ -46,7 +46,8 @@ public sealed class SafeCallTests
             // The argument runs before the struct in the property is copied, changed and stored back.
             let holder = Holder(P(1, null))
             Print("${Shown(holder.Item.Set(Make(9)?.X))} ${holder.Item.X}")
-            Print(Shown(Make(Shown(Make(0)?.X) == Shown(null) ? 1 : 0)?.Plus(1)))
+            Print(Shown(Make(Make(0)?.X == null ? 1 : 0)?.Plus(1)))
+            Print("${Make(2)?.X == 2} ${Make(0)?.Label == null} ${Make(2)?.Label == "p2"} ${Make(0)?.X != Make(0)?.Plus(1)}")
         }
         """,
         """
@@ -58,6 +59,7 @@ public sealed class SafeCallTests
         2 7 2
         Shown(Value=9) 2
         Shown(Value=2)
+        true true true false
 
         """);
 
