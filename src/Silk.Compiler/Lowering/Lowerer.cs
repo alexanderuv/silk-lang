@@ -552,7 +552,7 @@ internal sealed class Lowerer : BoundTreeRewriter
     /// <param name="receiver">The value of a nullable type.</param>
     /// <param name="present">The local that <paramref name="then"/> uses for the value, of the type without the <c>?</c>.</param>
     /// <param name="then">What is evaluated if there is a value.</param>
-    /// <param name="otherwise">What is evaluated for null, of the same type, or <see langword="null"/> if there is no value.</param>
+    /// <param name="otherwise">What is evaluated for null, of the same type or a jump, or <see langword="null"/> if there is no value.</param>
     private static BoundBlockExpression IfPresent(
         SyntaxNode syntax, BoundExpression receiver, VariableSymbol present, BoundExpression then, BoundExpression? otherwise)
     {
@@ -567,7 +567,7 @@ internal sealed class Lowerer : BoundTreeRewriter
             => new(
                 syntax,
                 [new BoundVariableDeclaration(syntax, tested, initializer)],
-                new BoundIfExpression(syntax, IsNotNull(syntax, new BoundVariableExpression(syntax, tested)), whenPresent, otherwise, otherwise?.Type ?? TypeSymbol.Unit));
+                new BoundIfExpression(syntax, IsNotNull(syntax, new BoundVariableExpression(syntax, tested)), whenPresent, otherwise, otherwise is null ? TypeSymbol.Unit : then.Type));
     }
 
     /// <summary>

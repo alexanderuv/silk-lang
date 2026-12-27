@@ -61,6 +61,13 @@ public sealed class EmitterNullableTests
     public void TextOfTheLiteralNull_IsAConstant()
         => ILReader.AssertContainsRun(ILReader.MainBody("Print(null)"), "ldstr \"null\"", "call Console::WriteLine");
 
+    [Fact]
+    public void TextOfANotNullString_IsNotTestedAgain()
+        => Assert.Equal(
+            ["ldarg.0", "dup", "brtrue label", "pop", "ldstr \"A value expected to be non-null was null.\"", "newobj NullReferenceException::.ctor", "throw",
+                "call Console::WriteLine", "ret"],
+            ILReader.Instructions("func F(value: String?) { Print(value!!) }\nfunc Main() { }", "F"));
+
     /// <summary>
     /// The receiver is tested once, and a struct is used in a local, without a box.
     /// </summary>
@@ -83,15 +90,20 @@ public sealed class EmitterNullableTests
         => Assert.Equal(expected, ILReader.Instructions($"func F(value: {receiver}): {type} = {call}\nfunc Main() {{ }}", "F"));
 
     /// <summary>
-    /// The left operand is tested once, and its value is only converted where there is one.
+    /// The left operand of <c>??</c>, or the one of <c>!!</c>, is tested once, and its value is only converted where there is one.
     /// </summary>
     [Theory]
     [InlineData("a: String?", "a ?? \"b\"",
         "ldarg.0", "stloc.0", "ldloc.0", "brfalse label", "ldloc.0", "br label", "ldstr \"b\"", "ret")]
+    [InlineData("a: Version?", "a!!",
+        "ldarg.0", "dup", "brtrue label", "pop", "ldstr \"A value expected to be non-null was null.\"", "newobj NullReferenceException::.ctor", "throw", "ret")]
+    [InlineData("a: Int?", "a!!",
+        "ldarga.s 0", "call Nullable<Int32>::get_HasValue", "brtrue label", "ldstr \"A value expected to be non-null was null.\"",
+        "newobj NullReferenceException::.ctor", "throw", "ldarga.s 0", "call Nullable<Int32>::GetValueOrDefault", "ret")]
     [InlineData("a: Int?", "a ?? 5L",
         "ldarg.0", "stloc.0", "ldloca.s 0", "call Nullable<Int32>::get_HasValue", "brfalse label", "ldloca.s 0", "call Nullable<Int32>::GetValueOrDefault", "stloc.1",
         "ldloc.1", "conv.i8", "br label", "ldc.i8 5", "ret")]
-    public void Coalesce_TestsTheLeftOperandOnce(string parameter, string expression, params string[] expected)
+    public void CoalesceAndNotNull_TestTheOperandOnce(string parameter, string expression, params string[] expected)
         => Assert.Equal(expected, ILReader.Instructions($"func F({parameter}) = {expression}\nfunc Main() {{ }}", "F"));
 
     /// <summary>

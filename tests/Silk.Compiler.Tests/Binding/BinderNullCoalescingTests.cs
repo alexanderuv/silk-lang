@@ -55,6 +55,10 @@ public sealed class BinderNullCoalescingTests
     [InlineData("any ?? 5", "Any")]
     [InlineData("n ?? any", "Any?")]
     [InlineData("n ?? (if c { return } else { 5 })", "Int")]
+    [InlineData("n ?? return", "Int")]
+    [InlineData("s ?? s ?? return", "String")]
+    [InlineData("u ?? (if c { return } else { return })", "UInt8")]
+    [InlineData("(c ? 1 : null) ?? return", "Int")]
     public void Coalesce_UnifiesItsOperands(string expression, string type)
     {
         var declaration = BindDeclaration($"let x = {expression}");
@@ -91,13 +95,16 @@ public sealed class BinderNullCoalescingTests
     [InlineData("let x: DayOfWeek = d ?? .Monday")]
     [InlineData("let x: Bool = d == (d ?? .Monday)")]
     [InlineData("let x: Any = n ?? \"a\"")]
+    [InlineData("let x: Shape = circle ?? return")]
+    [InlineData("let x: Long = n ?? return")]
     [InlineData("let x: Shape? = c ? circle : c ? square : null")]
     public void ExpectedType_AppliesToBothSides(string declaration) => BindDeclaration(declaration);
 
     [Theory]
     [InlineData("let x = n ?? \"x\"", "SILK2034 9:11: The branches of '??' have incompatible types 'Int' and 'String'")]
-    [InlineData("Print(n ?? \"x\")", "SILK2034 9:9: The branches of '??' have incompatible types 'Int' and 'String'")]
-    [InlineData("Print(n ?? (c ? 1 : \"x\"))", "SILK2034 9:15: The branches of '? :' have incompatible types 'Int' and 'String'")]
+    [InlineData("Print(\"${n ?? \"x\"}\")", "SILK2034 9:12: The branches of '??' have incompatible types 'Int' and 'String'")]
+    [InlineData("Print(\"\" + (n ?? \"x\"))", "SILK2034 9:15: The branches of '??' have incompatible types 'Int' and 'String'")]
+    [InlineData("Print(\"\" + (n ?? (c ? 1 : \"x\")))", "SILK2034 9:21: The branches of '? :' have incompatible types 'Int' and 'String'")]
     [InlineData("Two(n ?? \"x\")", "SILK2034 9:7: The branches of '??' have incompatible types 'Int' and 'String'")]
     [InlineData("let x = circle ?? square", "SILK2034 9:16: The branches of '??' have incompatible types 'Circle' and 'Square'")]
     [InlineData("let x = c ? n : \"x\"", "SILK2034 9:11: The branches of '? :' have incompatible types 'Int?' and 'String'")]
@@ -135,6 +142,11 @@ public sealed class BinderNullCoalescingTests
     [InlineData("null == null", 1)]
     [InlineData("null !== null", 1)]
     [InlineData("null?.X", 1)]
+    [InlineData("null!!", 1)]
+    [InlineData("let x: Int = null!!", 14)]
+    [InlineData("let x: Int = (c ? null : null)!!", 15)]
+    [InlineData("null ?? return", 1)]
+    [InlineData("Print(null ?? \"a\")", 7)]
     public void NullOnTheLeft_HasNoType(string statement, int column)
         => AssertErrorsIn(statement, $"SILK2355 {Line}:{column}: 'null' has no type here; use it where a nullable type is expected");
 
@@ -158,9 +170,6 @@ public sealed class BinderNullCoalescingTests
     [InlineData("let x = 5 as Int?? 0", "'??' on a value whose type is not nullable", 17)]
     [InlineData("let x: Int = (c ? 1 : 2) ?? 3", "'??' on a value whose type is not nullable", 26)]
     [InlineData("let x = (n ?? 1) ?? 2", "'??' on a value whose type is not nullable", 18)]
-    [InlineData("let x = n ?? return", "A jump on the right of '??'", 14)]
-    [InlineData("while c { n ?? break }", "A jump on the right of '??'", 16)]
-    [InlineData("let x = n ?? (if c { return } else { return })", "A jump on the right of '??'", 15)]
     [InlineData("Console.WriteLine(s ?? s)", "Giving a .NET member a value that may be null", 19)]
     [InlineData("String.IsNullOrEmpty(s ?? s)", "Giving a .NET member a value that may be null", 27)]
     // Any would take each of the branches, which have no type in common.

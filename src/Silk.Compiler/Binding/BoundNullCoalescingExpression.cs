@@ -10,8 +10,8 @@ namespace Silk.Compiler.Binding;
 /// <param name="syntax">The syntax of the choice.</param>
 /// <param name="left">The value before the <c>??</c>, which may be null.</param>
 /// <param name="present">The local that holds the value of <paramref name="left"/> once it is known not to be null.</param>
-/// <param name="value">The value of <paramref name="present"/>, converted to the type of <paramref name="right"/>.</param>
-/// <param name="right">The value after the <c>??</c>.</param>
+/// <param name="value">The value of <paramref name="present"/>, converted to the type of the choice.</param>
+/// <param name="right">The value after the <c>??</c>, of the same type, or a jump.</param>
 internal sealed class BoundNullCoalescingExpression(
     SyntaxNode syntax, BoundExpression left, VariableSymbol present, BoundExpression value, BoundExpression right) : BoundExpression
 {
@@ -42,5 +42,5 @@ internal sealed class BoundNullCoalescingExpression(
     public BoundExpression Right { get; } = right;
 
     /// <inheritdoc/>
-    public override TypeSymbol Type => Right.Type;
+    public override TypeSymbol Type => Value.Type;
 }
