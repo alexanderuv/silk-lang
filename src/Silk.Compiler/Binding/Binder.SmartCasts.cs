@@ -224,7 +224,7 @@ internal sealed partial class Binder
     {
         // The subject of a 'when' is both: its local cannot change, and what the local was read from may.
         var stable = FindTestedValue(tested, value, context);
-        var declared = WithoutSmartCast(value).Type;
+        var declared = FindConvertedAccess(value) is { } access ? MadeNullable(WithoutSmartCast(access).Type) : WithoutSmartCast(value).Type;
         var unused = !IsNotNullAssertion(tested) && value.Type != TypeSymbol.Error
             && FindChangeableValue(value, context) is var (changeable, reason) && reason is not null
                 ? (changeable, new UnusedTest(default, syntax, WithoutParentheses(tested ?? (Expression)value.Syntax!), reason))

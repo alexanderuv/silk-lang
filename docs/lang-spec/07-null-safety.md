@@ -273,7 +273,7 @@ class Example {
 
 > **Rule 7.15.1:** A smart cast from before a `try` holds in all its blocks and after it. One made inside the `try` block does not hold in a `catch` or `finally` block, because the exception may have come before the check. After the `try` it holds only if it holds at the end of every `try` and `catch` block that can complete. The variable of a `catch` is smart-cast like a `let` local.
 
-> **Rule 7.15.2:** Where a test would have made a use valid if smart casts applied to the value, the error of the use says why they do not, at the test: `'person.Name' is not smart-cast because 'Name' is declared with 'var'; copy it into a 'let' local and check the copy`.
+> **Rule 7.15.2:** Where a test would have made a use valid if smart casts applied to the value, the error of the use says why they do not, at the test: `'person.Name' is not smart-cast because 'Name' is declared with 'var'; copy it into a 'let' local and check the copy`. For a value that is reached through `?.` or `?[`, as in `person?.Name` and `person?.Address!!.City`, the reason is always `it is a safe call`, because a safe call is never smart-cast.
 
 ## 7.4 Nullable Type Operations
 

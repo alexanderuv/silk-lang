@@ -14,7 +14,7 @@ public sealed class BinderUnusedTestTests
         class Dog(let Tag: String?) : Animal() { func Bark(n: Int): Int = n; var Age: Int = 3; func G(): Int = 1 }
         struct Inner(var V: Int) { mutating func Up() { V = 2 } }
         struct Point(var X: Int, var In: Inner) { mutating func Go() { X = 1 }; func Stay() { } }
-        class Holder { var P: Point? = null; let Friend: Holder? = null; var S: String? = null; let Fixed: Inner = Inner(1); var Free: Inner = Inner(1); func Get(n: Int): String? = null }
+        class Holder { var P: Point? = null; let Friend: Holder? = null; var S: String? = null; let Fixed: Inner = Inner(1); var Free: Inner = Inner(1); func Get(n: Int): String? = null; let Id: String? = null; let Pet: Animal = Animal(); let List: System.Collections.ArrayList? = null }
         func Find(n: Int, s: String? = null): String? = null
         func One(s: String): Int = 1
         interface Aging { var Years: Int }; interface Aged { let Years: Int }
@@ -25,7 +25,7 @@ public sealed class BinderUnusedTestTests
         struct Bits(var C: System.Collections.Specialized.BitVector32) { }; class Bitty(var C: System.Collections.Specialized.BitVector32, let T: String) { }
         func Two(a: String, b: String) { }; func Two(a: Int, b: Int) { }
         func F(h: Holder, c: Bool, i: Int, list: System.Collections.ArrayList, error: System.Exception): Int {
-        var x: String? = ""; var y: String? = ""; var n: Int? = 1; var a: Any? = 1; var b: Bool? = true; var o: Any = 1; var z: System.ICloneable? = null; var sum = 1
+        var x: String? = ""; var y: String? = ""; var n: Int? = 1; var a: Any? = 1; var b: Bool? = true; var o: Any = 1; var z: System.ICloneable? = null; var sum = 1; var g: Holder? = null
         """;
 
     /// <summary>
@@ -131,6 +131,49 @@ public sealed class BinderUnusedTestTests
     [InlineData("if error.StackTrace != null { error.StackTrace.Length }", "48 <- 4 error.StackTrace: 'StackTrace' is declared in another assembly")]
     [InlineData("if h /* the holder */ .S != null { h.S.Length }", "40 <- 4 h.S: 'S' is declared with 'var'")]
     public void EveryKindOfValue_IsNoted(string statements, params string[] expected) => AssertNotes(statements, expected);
+
+    /// <summary>
+    /// A value that is reached through a safe call is not smart-cast for that reason, whatever else is true of its parts.
+    /// </summary>
+    [Theory]
+    [InlineData("if g?.S != null { One(g?.S) }", "23 <- 4 g?.S: it is a safe call")]
+    [InlineData("if g?.Id != null { One(g?.Id) }", "24 <- 4 g?.Id: it is a safe call")]
+    [InlineData("if h?.Id != null { One(h?.Id) }", "24 <- 4 h?.Id: it is a safe call")]
+    [InlineData("if g?.Get(i) != null { One(g?.Get(i)) }", "28 <- 4 g?.Get(i): it is a safe call")]
+    [InlineData("if g?.List?[0] is String { One(g?.List?[0]) }", "32 <- 4 g?.List?[0]: it is a safe call")]
+    [InlineData("if g?.Friend?.Friend?.Id != null { One(g?.Friend?.Friend?.Id) }", "40 <- 4 g?.Friend?.Friend?.Id: it is a safe call")]
+    [InlineData("if g?.Friend!!.S != null { One(g?.Friend!!.S) }", "32 <- 4 g?.Friend!!.S: it is a safe call")]
+    [InlineData("if Find(1, g?.Id) != null { One(Find(1, g?.Id)) }", "33 <- 4 Find(1, g?.Id): it is the result of a call")]
+    [InlineData("if g?.Pet is Dog { g?.Pet.Bark(1); g?.Pet?.Bark(1); g?.Pet.Trim() }", "27 <- 4 g?.Pet: it is a safe call", "44 <- 4 g?.Pet: it is a safe call", "60")]
+    [InlineData("if g?.P != null { g?.P.X; g?.P.X = 1 }", "24 <- 4 g?.P: it is a safe call", "32")]
+    // The forms of tests.
+    [InlineData("if g?.S == null { return 1 }; One(g?.S)", "35 <- 4 g?.S: it is a safe call")]
+    [InlineData("g?.S!!; One(g?.S)", "13 <- 1 g?.S: it is a safe call")]
+    [InlineData("let k = g?.S ?? return 1; One(g?.S)", "31 <- 9 g?.S: it is a safe call")]
+    [InlineData("g?.Pet as Dog; g?.Pet.Bark(1)", "23 <- 1 g?.Pet: it is a safe call")]
+    [InlineData("when g?.S { null -> { }; else -> One(g?.S) }", "38 <- 13 g?.S: it is a safe call")]
+    [InlineData("if !String.IsNullOrEmpty(g?.S) { One(g?.S) }", "38 <- 5 g?.S: it is a safe call")]
+    // Where the receiver is known not to be null, the value is the same.
+    [InlineData("if g?.S != null { One(g!!.S) }", "23 <- 4 g?.S: it is a safe call")]
+    [InlineData("if h.S != null { One(h?.S) }", "22 <- 4 h.S: 'S' is declared with 'var'")]
+    [InlineData("let f = g; if f?.Pet.G() != null { }; if f?.Pet is Dog && f != null { f?.Pet.Bark(1) }", "22", "78 <- 42 f?.Pet: it is a safe call")]
+    [InlineData("let f = g; if f != null && f?.S != null && f?.Id != null { One(f?.S); One(f?.Id) }", "64 <- 28 f?.S: it is a safe call", "75 <- 44 f?.Id: it is a safe call")]
+    // A copy has the type of the safe call, which may be null where the member is not.
+    [InlineData("if g?.Pet is Dog? { g!!.Pet.Bark(1); g?.Pet.Bark(1); g?.Pet?.Bark(1) }", "29", "45", "62 <- 4 g?.Pet: it is a safe call")]
+    // What changes in between.
+    [InlineData("if g?.S != null { g = null; One(g?.S) }", "33")]
+    [InlineData("if g?.S != null { g?.S = null; One(g?.S) }", "36")]
+    [InlineData("if g?.S != null { g?.P = null; One(g?.S) }", "36 <- 4 g?.S: it is a safe call")]
+    [InlineData("if g?.Get(sum) != null { One(g?.Get(sum)); sum++; One(g?.Get(sum)) }", "30 <- 4 g?.Get(sum): it is a safe call", "55")]
+    [InlineData("if g?.Get(sum) != null && sum++ > 0 { One(g?.Get(sum)) }", "43")]
+    [InlineData("if g?.List?[0] is String { while c { One(g?.List?[0]); list[0] = 1 } }", "42")]
+    // What is no test of the value.
+    [InlineData("if g?.Friend?.S != null { One(g?.S); One(g?.Friend?.Id) }", "31", "42")]
+    [InlineData("if g?.S == null { One(g?.S) }", "23")]
+    [InlineData("if h.Id != null { One(h?.Id) }", "23")]
+    // What the arguments prove is another matter.
+    [InlineData("if g?.Get(n!!) != null { sum = n; One(g?.Get(n!!)) }", "32 <- 11 " + NIsVar, "39 <- 4 g?.Get(n!!): it is a safe call")]
+    public void SafeCall_IsNoted(string statements, params string[] expected) => AssertNotes(statements, expected);
 
     /// <summary>
     /// The note is at the closest test that proves what the use needs, on every path to it.

@@ -170,4 +170,12 @@ internal sealed partial class Binder
             : FindCopy(present) is { } variable ? new BoundSafeCallExpression(syntax, receiver, variable, access)
             : access.Type.HasValue && access.Type is not NullableTypeSymbol ? new BoundConversionExpression(access, MadeNullable(access.Type), syntax)
             : access;
+
+    /// <summary>
+    /// Finds the use of the member or element that <see cref="MakeSafe"/> only converted to a nullable type to give
+    /// <paramref name="value"/>, or returns <see langword="null"/> if it is anything else.
+    /// </summary>
+    private static BoundExpression? FindConvertedAccess(BoundExpression value)
+        => value is BoundConversionExpression { Syntax: { } syntax, Operand: var access, Type: var type }
+            && access.Syntax == syntax && access.Type.NonNullable == type.NonNullable && PartsOfSafeCall(syntax) is not null ? access : null;
 }
