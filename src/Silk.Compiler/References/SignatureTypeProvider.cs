@@ -72,10 +72,11 @@ internal sealed class SignatureTypeProvider(ReferenceSet references, ReferenceAs
     public SignatureType GetByReferenceType(SignatureType elementType) => elementType with { IsByReference = true };
 
     /// <inheritdoc/>
-    public SignatureType GetPointerType(SignatureType elementType) => SignatureType.Without(MemberObstacle.Pointer) with { IsValueType = true, HasAnnotation = false };
+    public SignatureType GetPointerType(SignatureType elementType) => SignatureType.Without(MemberObstacle.Pointer) with { IsValueType = true, TypeArguments = [elementType] };
 
     /// <inheritdoc/>
-    public SignatureType GetFunctionPointerType(MethodSignature<SignatureType> signature) => SignatureType.Without(MemberObstacle.FunctionPointer);
+    public SignatureType GetFunctionPointerType(MethodSignature<SignatureType> signature)
+        => SignatureType.Without(MemberObstacle.FunctionPointer) with { IsValueType = true, TypeArguments = [signature.ReturnType, .. signature.ParameterTypes] };
 
     /// <inheritdoc/>
     /// <remarks>

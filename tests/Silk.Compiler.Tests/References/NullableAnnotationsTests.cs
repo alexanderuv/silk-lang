@@ -24,6 +24,7 @@ public sealed class NullableAnnotationsTests
     [InlineData("Grid", "?[?]")]
     [InlineData("AllMayBeNull", "?[?]")]
     [InlineData("NoneMayBeNull", "1[1[1]]")]
+    [InlineData("Pointers", "1[1[1[1]], 1[1[1[1, 1, ?, 1]], ?]]")]
     [InlineData("Any", "?")]
     public void AnnotationsOfTheCSharpCompiler_AreThoseOfEachType(string method, string expected)
     {

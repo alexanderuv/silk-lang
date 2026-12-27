@@ -33,6 +33,8 @@ public sealed class NullableTypeArgumentTests
     [InlineData("GappedSource(), IFeed", "UnmarkedSource.First", "UnmarkedSource.Last")]
     [InlineData("GappedFeed(), IManifest", "Feed.Items", "Feed.Rows", "Feed.Tags", "Feed.Labels")]
     [InlineData("GappedBatchFeed(), IBatchFeed", "Feed.First")]
+    // The hidden member fits, but only a bridge would run it.
+    [InlineData("GappedHidingFeed(), IItemList", "HidingFeed.Items")]
     // The caller of the interface could store null in the array.
     [InlineData("FullFeed(), IGappedManifest", "Feed.Items", "Feed.Rows", "Feed.Tags", "Feed.Labels")]
     public void MemberWithOtherNullsThanTheInterface_NeedsGenericTypes(string supertypes, params string[] members)
@@ -91,6 +93,7 @@ public sealed class NullableTypeArgumentTests
             class LooseText : LooseTextFeed(), IGappedFeed, IGappedManifest
             class GappedMember : GappedMemberFeed(), IGappedFeed
             class Batch : FullBatchFeed(), IBatchFeed
+            class Hiding : FullHidingFeed(), IItemList
             class Filled : FilledFeed(), IFeed, Firsts, Lasts
             class Listed : ListedFeed(), IFeed
             class Unmarked : UnmarkedFeed(), IFeed, IManifest, IGappedFeed
@@ -115,6 +118,7 @@ public sealed class NullableTypeArgumentTests
                 Show(LooseText() as IGappedFeed)
                 Show(GappedMember() as IGappedFeed)
                 Print((Batch() as IBatchFeed).First()[0])
+                Print((Hiding() as IItemList).Items()[0])
                 Show(Filled() as IFeed)
                 Print("${(Filled() as Firsts).First()} ${(Filled() as Lasts).Last}")
                 Show(Listed() as IFeed)
@@ -137,6 +141,7 @@ public sealed class NullableTypeArgumentTests
             null null
             null null
             batch
+            hiding
             filled filled last
             filled filled last
             null null

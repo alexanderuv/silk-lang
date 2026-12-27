@@ -91,7 +91,7 @@ internal static class NullableAnnotations
 
         AnnotatedType Visit(SignatureType type)
         {
-            // A constructed value type has an annotation too, which says nothing.
+            // A constructed value type and a pointer have an annotation too, which says nothing.
             var annotation = type.HasAnnotation ? ReadNext() : null;
             ImmutableArray<AnnotatedType> parts = type switch
             {

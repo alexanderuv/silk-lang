@@ -128,6 +128,19 @@ public class FeedGroup<T>
 /// <summary>Its values may be null.</summary>
 public class GappedMemberFeed : FeedGroup<string?>.Member;
 
+/// <summary>Hides arrays without nulls with others, which may hold them because of the type argument.</summary>
+public class HidingFeed<T>(T value) : FullManifest
+{
+    /// <inheritdoc cref="IManifest.Items"/>
+    public new virtual T[] Items() => [value];
+}
+
+/// <summary>Hides them with arrays without nulls.</summary>
+public class FullHidingFeed() : HidingFeed<string>("hiding");
+
+/// <summary>Hides them with arrays that may hold nulls.</summary>
+public class GappedHidingFeed() : HidingFeed<string?>(null);
+
 /// <summary>Overrides values that may be null with others that are not.</summary>
 public class FilledFeed : GappedFeed
 {
