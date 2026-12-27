@@ -1805,8 +1805,10 @@ internal sealed partial class Binder
             _assumedDefaults.AddRange(function.Parameters.Where(parameter => mapping.ArgumentForParameter[parameter.Ordinal] < 0).Select(omitted => (list.Close.Span, function, omitted, defaults, type)));
 
         return (defaults ?? (function as MethodSymbol)?.DefaultsDeclaration ?? function) is MetadataFunction dotNet
-            ? AddOmittedArguments(list, function, dotNet, boundArguments, mapping, context) is { } complete ? complete with { Receiver = resolution.On?.Receiver } : null
-            : new ChosenCall(function, boundArguments, mapping.ParameterForArgument) { InheritedDefaults = defaults as MethodSymbol, Receiver = resolution.On?.Receiver };
+            ? OnChosenType(AddOmittedArguments(list, function, dotNet, boundArguments, mapping, context))
+            : OnChosenType(new(function, boundArguments, mapping.ParameterForArgument) { InheritedDefaults = defaults as MethodSymbol });
+
+        ChosenCall? OnChosenType(ChosenCall? chosen) => resolution.On is var (receiver, _) && chosen is not null ? chosen with { Receiver = receiver } : chosen;
 
         // One without a value fits no function, known or not.
         void CheckArgumentsHaveValues()

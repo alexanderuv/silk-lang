@@ -110,7 +110,7 @@ public sealed class BinderSmartCastTests
     [InlineData("v is Shape && v is Named && v is Plate", "v", "Plate")]
     [InlineData("v is Plate && v is Named && v is Shape", "v", "Plate")]
     [InlineData("v is Shape && v is Named && v is Any", "v", "Any")]
-    [InlineData("(v is Shape && v is Named) || (v is Named && v is Shape)", "v", "Named")]
+    [InlineData("(v is Shape && v is Named) || (v is Named && v is Shape)", "v", "Shape")]
     [InlineData("(v is Shape && v is Named) || v is Plate", "v", "Named")]
     [InlineData("(v is Shape && v is Named) || v is Shape", "v", "Shape")]
     public void SeveralTests_AddUp(string condition, string variable, string type) => Assert.Equal(type, TypesAfter(condition, variable).WhenTrue);

@@ -972,7 +972,9 @@ internal sealed partial class Binder
         return better;
 
         int RankOf(BoundExpression argument, TypeSymbol type)
-            => argument is BoundCastExpression { OtherTypes.IsEmpty: false } ? AsEachType(argument).TakeWhile(value => !IsImplicitConversion(value.Type, type)).Count() : 0;
+            => argument is BoundCastExpression { OtherTypes.IsEmpty: false }
+                ? AsEachType(argument).TakeWhile(value => !IsImplicitConversion(value.Type, type)).Count()
+                : 0;
 
         // What .NET says about the elements of an array does not choose the overload (rule 10.1.4).
         static TypeSymbol WithoutElementNullability(TypeSymbol type) => type switch

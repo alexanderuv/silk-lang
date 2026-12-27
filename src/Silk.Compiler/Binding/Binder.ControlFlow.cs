@@ -298,7 +298,8 @@ internal sealed partial class Binder
         // the one to compare with: the other is closer to what the common type would be.
         values = [.. values.Where(static v => v.Type != TypeSymbol.Null)];
         // Two that each convert to the type of the other are smart casts, which can both have several types.
-        var widest = values.FirstOrDefault(v => !values.Any(other => CanSettle(v, MadeNullable(other.Type)) && !IsImplicitConversion(other.Type, MadeNullable(v.Type)))) ?? values[0];
+        var widest = values.FirstOrDefault(v
+            => !values.Any(other => CanSettle(v, MadeNullable(other.Type)) && !IsImplicitConversion(other.Type, MadeNullable(v.Type)))) ?? values[0];
         var misfit = values.First(v => !CanSettle(v, MadeNullable(widest.Type)));
         var widestType = TypeThatCannotSettle(widest, misfit.Type);
         var misfitType = TypeThatCannotSettle(misfit, widest.Type);

@@ -28,6 +28,7 @@ public sealed class BinderSmartCastTypesTests
     [Theory]
     [InlineData("v.Area() + v.Side + v.Size() + v.Size(2) + v.Tag()")]
     [InlineData("let a: Int = v.Name; v as Named; let b: String = v.Name; v as Shape; let d: Bool = v.Name")]
+    [InlineData("if c { v as Shape }; while c { v as Named; break }; let a: Int = v.Name")]
     [InlineData("OfShape(v) + OfNamed(v); let s: Shape = v; let n: Named? = v; let x: Bool = Pick(v)")]
     [InlineData("v as Named; let x: Int = Pick(v); v as Shape; let y: String = Pick(v)")]
     [InlineData("v == shape; shape != v; v === shape; v == circle; v == named; named === v")]

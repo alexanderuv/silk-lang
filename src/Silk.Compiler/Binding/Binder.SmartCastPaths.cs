@@ -250,9 +250,9 @@ internal sealed partial class Binder
     /// </summary>
     private PathEnd WithJumps(PathEnd end, Dictionary<SyntaxNode, SmartCasts> jumps, LoopTarget loop)
     {
-        end = jumps.Values.Aggregate(end, (joined, proved) => Join(joined, new(proved, PathEndKind.Continues)));
+        end = jumps.Values.Aggregate(end, (joined, proved) => Join(new(proved, PathEndKind.Continues), joined));
         return end.Kind == PathEndKind.Leaves
-            ? _loopJumps[loop].Unknown.Values.Aggregate(end, (joined, proved) => Join(joined, new(proved, PathEndKind.Unknown)))
+            ? _loopJumps[loop].Unknown.Values.Aggregate(end, (joined, proved) => Join(new(proved, PathEndKind.Unknown), joined))
             : end;
     }
 

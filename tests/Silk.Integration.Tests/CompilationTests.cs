@@ -2882,7 +2882,7 @@ public sealed class CompilationTests
                 $"{Binder.CannotCallMutatingMethod.Id} 28:34: Cannot call 'mutating' method 'Counter.Up' because 'counter' is declared with 'let'; copy it into a 'var' first",
                 $"{Binder.CannotChangeMember.Id} 28:48: Cannot change 'N' because 'counter' is declared with 'let'; copy it into a 'var' first",
                 $"{Binder.UnknownMember.Id} 31:45: The type 'Any' has no member named 'Id'",
-                $"{Binder.UnknownMember.Id} 32:58: The type 'Shape' has no member named 'Tag'",
+                $"{Binder.UnknownMember.Id} 32:75: The type 'Named' has no member named 'Area'",
                 $"{Binder.TypeMismatch.Id} 35:33: Cannot convert type 'String' to 'Int'",
                 $"{Binder.UnknownMember.Id} 36:25: The type 'Dog' has no member named 'Bark'",
             ]

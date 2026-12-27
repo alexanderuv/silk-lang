@@ -181,6 +181,7 @@ internal sealed partial class Binder
     /// Gets what is proved where the code that proved <paramref name="left"/> or the code that proved <paramref name="right"/>
     /// ran: the types that a test on one path names, or that the value has if it is not null, as far as both prove them (rule 7.12.1).
     /// If the type is not known on one of the paths, it is not known after them, unless nothing is proved for the value on the other.
+    /// Types that both name keep their order in <paramref name="right"/>, which for an <c>if</c> without <c>else</c> is that before it.
     /// </summary>
     private SmartCasts Join(SmartCasts left, SmartCasts right)
     {
@@ -194,12 +195,22 @@ internal sealed partial class Binder
             if (types == others)
                 continue;
 
-            var present = types[0].NonNullable;
-            ImmutableArray<TypeSymbol> common = [.. (types.Contains(present) ? types : types.Insert(1, present)).Concat(others).Distinct().Where(type => type == TypeSymbol.Error || Proves(types, type) && Proves(others, type))];
-            joined = joined.With(value, common);
+            joined = joined.With(value, others.IsEmpty ? [] : [types[0], .. Shared(types[0], types.RemoveAt(0), others.RemoveAt(0))]);
         }
 
         return joined;
+
+        // A type that was tested for on one path only is not the one tested last.
+        IEnumerable<TypeSymbol> Shared(TypeSymbol declared, ImmutableArray<TypeSymbol> types, ImmutableArray<TypeSymbol> others)
+            => types.Concat(others).Prepend(declared.NonNullable)
+                .Distinct()
+                .Where(type => type == declared
+                    ? types.Contains(type) && others.Contains(type)
+                    : Proves(types.Add(declared), type) && Proves(others.Add(declared), type))
+                .OrderBy(type => PlaceOf(type, types) < 0 ? -1 : PlaceOf(type, others));
+
+        static int PlaceOf(TypeSymbol type, ImmutableArray<TypeSymbol> types) 
+            => types.Select(static other => other.NonNullable).ToImmutableArray().LastIndexOf(type.NonNullable);
     }
 
     /// <summary>
@@ -289,8 +300,8 @@ internal sealed partial class Binder
     /// Gets <paramref name="value"/> as one of the first type it has that converts to <paramref name="target"/>, or itself if there is none.
     /// </summary>
     private BoundExpression AsConvertible(BoundExpression value, TypeSymbol target)
-        => value is BoundCastExpression or BoundNotNullExpression && AsEachType(value).FirstOrDefault(typed => IsImplicitConversion(typed.Type, target)) is { } converting
-            ? converting
+        => value is BoundCastExpression or BoundNotNullExpression
+            ? AsEachType(value).FirstOrDefault(typed => IsImplicitConversion(typed.Type, target)) ?? value
             : value;
 
     /// <summary>
@@ -350,7 +361,8 @@ internal sealed partial class Binder
         /// struct that is not nullable converts to all of its types by being boxed, so nothing is proved for it.
         /// </remarks>
         public SmartCasts With(TypeSymbol? type)
-            => type is null || type == Types[^1] || Types.Contains(TypeSymbol.Error) || type != TypeSymbol.Error && Types[0] is { IsValueType: true } and not NullableTypeSymbol
+            => type is null || type == Types[^1] || Types.Contains(TypeSymbol.Error)
+                || type != TypeSymbol.Error && Types[0] is { IsValueType: true } and not NullableTypeSymbol
                 ? Before
                 : Before.With(Value, [Types[0], .. Types.Skip(1).Where(other => other != type), type]);
     }
