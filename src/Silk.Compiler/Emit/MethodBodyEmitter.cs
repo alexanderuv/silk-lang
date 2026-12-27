@@ -619,19 +619,62 @@ internal sealed partial class MethodBodyEmitter : LoweredTreeVisitor
             return;
         }
 
+        var type = node.Type.NonNullable;
         Visit(node.Operand);
         if (node.NeedsTypeTest)
-            EmitTypeCheck(node.Type);
-        else if (node is { IsChecked: true, Type.IsValueType: false })
+            EmitTypeCheck(type);
+        else if (node is { Kind: CastKind.Checked, Type: { IsValueType: false } and not NullableTypeSymbol })
             EmitNullCheck();
 
         // Every object is an 'Any'.
-        if (node.Type == TypeSymbol.Any)
+        if (type == TypeSymbol.Any)
             return;
 
-        // 'unbox.any' throws NullReferenceException for null itself.
-        _il.OpCode(node.Type.IsValueType ? ILOpCode.Unbox_any : ILOpCode.Castclass);
+        if (node.Kind == CastKind.Safe)
+        {
+            _il.OpCode(ILOpCode.Isinst);
+            _il.Token(_context.References.GetType(type));
+            if (!type.IsValueType)
+                return;
+        }
+
+        // 'unbox.any' throws NullReferenceException for null itself, and makes it the null of a nullable type.
+        _il.OpCode(type.IsValueType ? ILOpCode.Unbox_any : ILOpCode.Castclass);
         _il.Token(_context.References.GetType(node.Type));
+    }
+
+    /// <summary>
+    /// Pushes the value of an operand that is not null. The operand is a reference, or a variable of a nullable value type.
+    /// </summary>
+    protected internal override void VisitNullAssertionExpression(BoundNullAssertionExpression node)
+    {
+        var isPresent = _il.DefineLabel();
+        if (node.Operand.Type is NullableTypeSymbol { IsValueType: true } nullable)
+        {
+            EmitAddress(node.Operand);
+            _il.Call(_context.References.GetNullableHasValue(nullable));
+            EmitThrowUnless(isPresent);
+            EmitAddress(node.Operand);
+            _il.Call(_context.References.GetNullableValue(nullable));
+            return;
+        }
+
+        Visit(node.Operand);
+        _il.OpCode(ILOpCode.Dup);
+        EmitThrowUnless(isPresent);
+    }
+
+    /// <summary>
+    /// Pops the top of the stack, and goes on at <paramref name="isPresent"/> if it is neither null nor zero. Otherwise throws
+    /// the <c>NullReferenceException</c> of rule 7.9.
+    /// </summary>
+    private void EmitThrowUnless(LabelHandle isPresent)
+    {
+        _il.Branch(ILOpCode.Brtrue, isPresent);
+        _il.LoadString(_context.Metadata.GetOrAddUserString("A value expected to be non-null was null."));
+        _il.NewObject(_context.References.GetNullReferenceExceptionConstructor());
+        _il.OpCode(ILOpCode.Throw);
+        _il.MarkLabel(isPresent);
     }
 
     /// <summary>

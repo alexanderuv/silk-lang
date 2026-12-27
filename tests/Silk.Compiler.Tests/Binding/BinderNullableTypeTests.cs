@@ -94,7 +94,7 @@ public sealed class BinderNullableTypeTests
 
     [Fact]
     public void TypeInParentheses_IsTestedAndCastTo()
-        => AssertErrorsIn("let a: Any = 5; a is (Int); a !is ((String)); let b: Int = a as (Int); a is (Int?)", Unsupported("A nullable type", Line, 92));
+        => AssertErrorsIn("let a: Any = 5; a is (Int); a !is ((String)); let b: Int = a as (Int); a is (Int?); let c: Int? = a as ((Int)?)");
 
     [Theory]
     [InlineData("let a: Shape? = S()", "SILK2009 8:31: Cannot convert type 'String?' to 'Shape?'")]
@@ -154,9 +154,6 @@ public sealed class BinderNullableTypeTests
     [Theory]
     [InlineData("\"a\" == null", "Comparing 'null' with a value that is never null", 19)]
     [InlineData("null !== Square(null)", "Comparing 'null' with a value that is never null", 20)]
-    [InlineData("S() is String", "A type test or cast of a value that may be null", 19)]
-    [InlineData("S() as String", "A type test or cast of a value that may be null", 19)]
-    [InlineData("\"a\" as String?", "A nullable type", 22)]
     [InlineData("\"a\".Contains(C() ? null : \"b\")", "Giving a .NET member a value that may be null", 28)]
     [InlineData("Console.WriteLine(C() ? null : null)", "Giving a .NET member a value that may be null", 33)]
     [InlineData("String.IsNullOrEmpty(C() ? \"a\" : S())", "Giving a .NET member a value that may be null", 48)]

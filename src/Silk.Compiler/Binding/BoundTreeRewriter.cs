@@ -271,7 +271,14 @@ internal abstract class BoundTreeRewriter : BoundTreeVisitor<BoundNode>
     protected internal override BoundNode VisitCastExpression(BoundCastExpression node)
     {
         var operand = RewriteExpression(node.Operand);
-        return operand == node.Operand ? node : new BoundCastExpression(node.Syntax, operand, node.Type, node.IsChecked);
+        return operand == node.Operand ? node : new BoundCastExpression(node.Syntax, operand, node.Type, node.Kind);
+    }
+
+    /// <inheritdoc/>
+    protected internal override BoundNode VisitNullAssertionExpression(BoundNullAssertionExpression node)
+    {
+        var operand = RewriteExpression(node.Operand);
+        return operand == node.Operand ? node : new BoundNullAssertionExpression(node.Syntax, operand);
     }
 
     /// <inheritdoc/>

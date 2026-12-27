@@ -851,7 +851,7 @@ internal sealed partial class Binder
     /// <param name="names">The names, outermost first.</param>
     /// <param name="scope">The scope that the type is written in.</param>
     /// <param name="testOperator">
-    /// The <c>is</c>, <c>!is</c> or <c>as</c> before the type, after which a name may be meant as a member of the value, or
+    /// The <c>is</c>, <c>!is</c>, <c>as</c> or <c>as?</c> before the type, after which a name may be meant as a member of the value, or
     /// <see langword="null"/> if there is none.
     /// </param>
     /// <returns>The types, outermost first, or none after an error is reported, here or earlier.</returns>
@@ -909,9 +909,8 @@ internal sealed partial class Binder
                     names[next].Span,
                     type,
                     parts[next],
-                    testOperator == "as" ? "" : $"test for '{type}' and ",
-                    TokenSpelling.InCode(type),
-                    TokenSpelling.InCode(parts[next]));
+                    testOperator is "as" or "as?" ? "" : $"test for '{type}' and ",
+                    $"(... {(testOperator == "as?" ? "as?" : "as")} {TokenSpelling.InCode(type)}){(testOperator == "as?" ? "?." : ".")}{TokenSpelling.InCode(parts[next])}");
                 return [];
             }
 

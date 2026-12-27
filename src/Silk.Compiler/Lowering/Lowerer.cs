@@ -482,6 +482,39 @@ internal sealed class Lowerer : BoundTreeRewriter
     }
 
     /// <summary>
+    /// Lowers <c>x is T?</c> to <c>{ let v = x; v !is Any || v is T }</c>, because null is a value of that type (rule 3.15.1).
+    /// </summary>
+    protected internal override BoundNode VisitTypeTestExpression(BoundTypeTestExpression node)
+    {
+        if (node.TestedType is not NullableTypeSymbol { UnderlyingType: var underlying })
+            return base.VisitTypeTestExpression(node);
+
+        var syntax = node.Syntax;
+        var variable = new VariableSymbol("<value>", node.Operand.Type);
+        return new BoundBlockExpression(
+            syntax,
+            [new BoundVariableDeclaration(syntax, variable, RewriteExpression(node.Operand))],
+            Binary(syntax, BinaryOperatorKind.Or, Not(syntax, IsNotNull(syntax, Read())), new BoundTypeTestExpression(syntax, Read(), underlying)));
+
+        BoundVariableExpression Read() => new(syntax, variable);
+    }
+
+    /// <summary>
+    /// Stores the operand in a local if it is of a value type, because the emitter needs its address.
+    /// </summary>
+    protected internal override BoundNode VisitNullAssertionExpression(BoundNullAssertionExpression node)
+    {
+        if (!node.Type.IsValueType)
+            return base.VisitNullAssertionExpression(node);
+
+        var variable = new VariableSymbol("<value>", node.Operand.Type);
+        return new BoundBlockExpression(
+            node.Syntax,
+            [new BoundVariableDeclaration(node.Syntax, variable, RewriteExpression(node.Operand))],
+            new BoundNullAssertionExpression(node.Syntax, new BoundVariableExpression(node.Syntax, variable)));
+    }
+
+    /// <summary>
     /// Lowers <c>a?.b</c> to <c>a</c> tested for null, with <c>b</c> or null as its value, if it has one (see <see cref="IfPresent"/>).
     /// </summary>
     protected internal override BoundNode VisitSafeCallExpression(BoundSafeCallExpression node)

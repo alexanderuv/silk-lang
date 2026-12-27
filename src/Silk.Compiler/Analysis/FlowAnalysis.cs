@@ -682,6 +682,10 @@ internal sealed class FlowAnalysis : LoweredTreeVisitor
         => Visit(node.Operand);
 
     /// <inheritdoc/>
+    protected internal override void VisitNullAssertionExpression(BoundNullAssertionExpression node)
+        => Visit(node.Operand);
+
+    /// <inheritdoc/>
     protected internal override void VisitCoalesceExpression(BoundCoalesceExpression node)
     {
         Visit(node.Left);

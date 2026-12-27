@@ -230,6 +230,12 @@ internal sealed class MetadataReferences(MetadataBuilder metadata, CoreTypes cor
     public CallTarget GetHashCodeResult() => GetMethodReference(_core.HashCode.GetRequiredMethod("ToHashCode", isStatic: false));
 
     /// <summary>
+    /// The constructor of <c>System.NullReferenceException</c> that takes a message.
+    /// </summary>
+    public CallTarget GetNullReferenceExceptionConstructor()
+        => GetMethodReference(_core.NullReferenceException.GetRequiredMethod(MetadataMethod.ConstructorName, isStatic: false, TypeSymbol.String));
+
+    /// <summary>
     /// The constructor of <paramref name="type"/>, a nullable value type <c>T?</c>, which takes the <c>T</c>.
     /// </summary>
     public CallTarget GetNullableConstructor(NullableTypeSymbol type)

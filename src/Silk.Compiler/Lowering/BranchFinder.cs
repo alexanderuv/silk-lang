@@ -65,6 +65,9 @@ internal sealed class BranchFinder : BoundTreeWalker
     protected internal override object? VisitCastExpression(BoundCastExpression node)
         => node.NeedsTypeTest ? Find() : base.VisitCastExpression(node);
 
+    /// <inheritdoc/>
+    protected internal override object? VisitNullAssertionExpression(BoundNullAssertionExpression node) => Find();
+
     private object? Find()
     {
         _isFound = true;
