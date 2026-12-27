@@ -315,8 +315,11 @@ public sealed class SmartCastMemberTests
                     s.Start = 5
                     Print("${s.Describe()} ${s.Describe()} ${s.ToString()} ${s.ToString()} ${s.Start} ${s.Start} ${s.Uses} ${(s as ILedger).Describe()}")
                 }
+                let i: ICaption = Caption()
+                let a: Any = Caption()
+                if i is Caption && a is Caption { Print("${i.ToString()} ${i.ToString()} ${a.ToString()} ${a.ToString()}") }
             }
-            """, "use 6 use 6 text 6 text 6 6 6 5 of the interface\n", WithLibrary);
+            """, "use 6 use 6 text 6 text 6 6 6 5 of the interface\nlabel 1 label 2 label 1 label 1\n", WithLibrary);
 
     [Fact]
     public void DotNetSetterOfTheStructAlone_IsAnError()

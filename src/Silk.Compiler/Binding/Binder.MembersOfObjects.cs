@@ -57,8 +57,8 @@ internal sealed partial class Binder
         if (member.ContainingType is { IsValueType: false })
             return true;
 
-        // A method of a .NET struct that hides one of these is not virtual.
-        if (member is FunctionSymbol method and not MetadataMethod { IsVirtual: false }
+        // A method of a .NET struct can hide one of these instead. It then has a slot of its own if it implements one of an interface, and none otherwise.
+        if (member is FunctionSymbol method and not (MetadataMethod { IsVirtual: false } or MetadataMethod { IsNewSlot: true })
             && _core.MethodsOfAny.Any(ofAny => ofAny.Name == method.Name && HaveSameParameters(ofAny, method)))
         {
             return true;

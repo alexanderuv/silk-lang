@@ -434,3 +434,19 @@ public struct Ledger : ILedger
     /// <summary>Hides the one of <see cref="object"/>.</summary>
     public new string ToString() => $"text {++Uses}";
 }
+
+/// <summary>An interface with a method like one of <see cref="object"/>.</summary>
+public interface ICaption
+{
+    /// <summary>Gets the text.</summary>
+    string ToString();
+}
+
+/// <summary>A struct whose method is the one of the interface, and hides the one of <see cref="object"/>.</summary>
+public struct Caption : ICaption
+{
+    private int _count;
+
+    /// <inheritdoc/>
+    public new string ToString() => $"label {++_count}";
+}
