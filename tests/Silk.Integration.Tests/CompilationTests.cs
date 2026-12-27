@@ -2345,7 +2345,7 @@ public sealed class CompilationTests
                 $"{Binder.ExplicitConversionRequired.Id} 24:24: Cannot implicitly convert type 'Long?' to 'Int?' because the conversion could lose data; use '?.ToInt()' to convert it",
                 $"{Binder.TypeMismatch.Id} 25:21: Cannot convert type 'Long?' to 'Int'",
                 $"{Binder.TypeMismatch.Id} 26:25: Cannot convert type 'Int?' to 'String?'",
-                $"{Binder.MemberOfNullable.Id} 28:13: Cannot use 'HasValue' on a value of type 'Int?' because it may be null; use '?.', '!!' or check for null first",
+                $"{Binder.UnknownMember.Id} 28:13: The type 'Int' has no member named 'HasValue'",
             ]
         },
         {
@@ -2422,8 +2422,8 @@ public sealed class CompilationTests
         {
             "errors/safe-calls.silk",
             [
-                $"{Binder.MemberOfNullable.Id} 18:7: Cannot use 'HasValue' on a value of type 'Int?' because it may be null; use '?.', '!!' or check for null first",
-                $"{Binder.MemberOfNullable.Id} 19:7: Cannot use 'Value' on a value of type 'Int?' because it may be null; use '?.', '!!' or check for null first",
+                $"{Binder.UnknownMember.Id} 18:7: The type 'Int' has no member named 'HasValue'",
+                $"{Binder.UnknownMember.Id} 19:7: The type 'Int' has no member named 'Value'",
                 $"{Binder.UnknownMember.Id} 20:7: The type 'Int' has no member named 'GetValueOrDefault'",
                 $"{Binder.MemberOfNullable.Id} 21:7: Cannot use 'ToString' on a value of type 'Int?' because it may be null; use '?.', '!!' or check for null first",
                 $"{Binder.MemberOfNullable.Id} 22:7: Cannot use 'Equals' on a value of type 'Int?' because it may be null; use '?.', '!!' or check for null first",
@@ -2935,9 +2935,9 @@ public sealed class CompilationTests
                 $"{Binder.UndefinedBinaryOperator.Id} 7:32: Operator '||' cannot be applied to operands of type 'String?' and 'Bool'",
                 $"{Binder.ConditionMustBeBool.Id} 10:28: A condition must be of type 'Bool', not 'String?'",
                 $"{Binder.MemberOfNullable.Id} 10:49: Cannot use 'Length' on a value of type 'String?' because it may be null; use '?.', '!!' or check for null first",
-                $"{Binder.MemberOfNullable.Id} 13:31: Cannot use 'HasValue' on a value of type 'Int?' because it may be null; use '?.', '!!' or check for null first",
-                $"{Binder.MemberOfNullable.Id} 14:35: Cannot use 'HasValue' on a value of type 'Int?' because it may be null; use '?.', '!!' or check for null first",
-                $"{Binder.MemberOfNullable.Id} 15:33: Cannot use 'HasValue' on a value of type 'Int?' because it may be null; use '?.', '!!' or check for null first",
+                $"{Binder.UnknownMember.Id} 13:31: The type 'Int' has no member named 'HasValue'",
+                $"{Binder.UnknownMember.Id} 14:35: The type 'Int' has no member named 'HasValue'",
+                $"{Binder.UnknownMember.Id} 15:33: The type 'Int' has no member named 'HasValue'",
                 $"{Binder.UnknownMember.Id} 15:46: The type 'Int' has no member named 'Value'",
                 $"{Binder.MemberIsStatic.Id} 18:32: 'String.IsNullOrEmpty' is static; use it through the type 'String'",
                 $"{Binder.MemberIsStatic.Id} 19:37: 'String.IsNullOrEmpty' is static; use it through the type 'String'",

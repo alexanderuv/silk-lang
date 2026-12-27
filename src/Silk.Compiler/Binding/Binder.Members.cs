@@ -165,11 +165,13 @@ internal sealed partial class Binder
     private Meaning? ResolveMemberOfValue(MemberAccessExpression syntax, NamedType type, BoundExpression receiver, BoundExpression used, BindingContext context)
     {
         var count = _diagnostics.Count;
-        var member = CheckCanUseMember(receiver, syntax.Name, syntax.MemberName.Span) ? ResolveMemberOfType(syntax, type, used, context) : null;
+        var member = !ReportMissingMember(syntax, syntax, type, used, context, onType => ResolveMemberOfType(syntax, onType, used, context))
+            && CheckCanUseMember(receiver, syntax.Name, syntax.MemberName.Span) ? ResolveMemberOfType(syntax, type, used, context) : null;
         if (member is null)
         {
             if (IsHasValue(syntax, receiver, context.Scope))
                 RecordMistakenTest(count, syntax, syntax.Target, receiver, isTestForNull: false, context);
+            NoteValueOfNullable(count, syntax, receiver, context);
             NoteUnusedTest(count, receiver, value => CanUseMemberOfCopy(syntax, value, _use, context));
         }
 
@@ -268,7 +270,7 @@ internal sealed partial class Binder
     private BoundExpression BindCallOfMember(CallExpression syntax, MemberAccessExpression callee, BindingContext context)
     {
         var around = _use;
-        _use = (callee, IsAssignment: false);
+        _use = (callee, UseKind.Call);
         var target = callee.IsSafeNavigation ? ResolveSafeTarget(callee.Target, callee.OperatorToken, context, callee.Name, isCall: true) : ResolveTarget(callee, context);
         _use = around;
         RecordEnd(callee, target is null ? TypeSymbol.Error : TypeSymbol.Unit, context);
@@ -333,8 +335,8 @@ internal sealed partial class Binder
         CallExpression syntax, MemberAccessExpression callee, NamedType type, BoundExpression receiver, BoundExpression used, BindingContext context)
     {
         var count = _diagnostics.Count;
-        var call = !ReportMissingMethod(syntax, callee, type, used, context) && CheckCanUseMember(receiver, callee.Name, callee.MemberName.Span)
-            ? BindMethodCall(syntax, callee, type, used, context) : new BoundErrorExpression(syntax);
+        var call = !ReportMissingMember(syntax, callee, type, used, context, onType => BindMethodCall(syntax, callee, onType, used, context))
+            && CheckCanUseMember(receiver, callee.Name, callee.MemberName.Span) ? BindMethodCall(syntax, callee, type, used, context) : new BoundErrorExpression(syntax);
         if (call.Type == TypeSymbol.Error)
         {
             if (receiver.Type is NullableTypeSymbol && receiver.Type != TypeSymbol.Null && callee.Name == "Equals" && syntax.Arguments is [{ Expression: var other }] && IsNullLiteral(other))
@@ -344,7 +346,7 @@ internal sealed partial class Binder
             }
 
             // Whether the arguments fit is another question.
-            NoteUnusedTest(count, receiver, value => CanUseMemberOfCopy(callee, value, (callee, IsAssignment: false), context));
+            NoteUnusedTest(count, receiver, value => CanUseMemberOfCopy(callee, value, (callee, UseKind.Call), context));
         }
 
         return call;
@@ -352,19 +354,21 @@ internal sealed partial class Binder
 
     /// <summary>
     /// Reports that <paramref name="receiver"/>, of type <paramref name="type"/>, may be null but has no member that
-    /// <paramref name="callee"/> can name in <paramref name="syntax"/>, or only a static one, so that no check for null helps.
+    /// <paramref name="member"/> can name, or only a static one, so that no check for null helps. The member is what <paramref name="syntax"/>
+    /// calls, or that itself if it is no call, and <paramref name="bind"/> binds it as one of the type that it is given.
     /// </summary>
     /// <returns>Whether that is so; otherwise nothing is reported.</returns>
-    private bool ReportMissingMethod(CallExpression syntax, MemberAccessExpression callee, NamedType type, BoundExpression receiver, BindingContext context)
+    private bool ReportMissingMember(
+        Expression syntax, MemberAccessExpression member, NamedType type, BoundExpression receiver, BindingContext context, Action<NamedType> bind)
     {
         if (receiver.Type is not NullableTypeSymbol { UnderlyingType: var underlying } || receiver.Type == TypeSymbol.Null
-            || AsEachType(receiver).Any(typed => HasMemberOfObject(NamedTypeOf(typed.Type.NonNullable), callee.Name, context.Scope)))
+            || AsEachType(receiver).Any(typed => HasMemberOfObject(NamedTypeOf(typed.Type.NonNullable), member.Name, context.Scope)))
         {
             return false;
         }
 
         var count = _diagnostics.Count;
-        _ = BindMethodCall(syntax, callee, NamedTypeOf(underlying) with { HiddenByValue = type.HiddenByValue }, receiver, context);
+        bind(NamedTypeOf(underlying) with { HiddenByValue = type.HiddenByValue });
         if (IsReportedAsMissing(syntax, count))
             return true;
 

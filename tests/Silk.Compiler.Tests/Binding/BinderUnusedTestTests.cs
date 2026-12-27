@@ -34,7 +34,6 @@ public sealed class BinderUnusedTestTests
     private static void AssertNotes(string statements, params string[] expected)
     {
         const string Start = "' is not smart-cast because ";
-        const string Advice = "; copy it into a 'let' local and check the copy";
         var (_, diagnostics, text) = Analyze($"{Declarations}\n{statements}\nreturn 0 }}\nfunc Main() {{ }}");
         Assert.Equal(expected, diagnostics
             .Where(static diagnostic => diagnostic.Severity == DiagnosticSeverity.Error)
@@ -276,9 +275,64 @@ public sealed class BinderUnusedTestTests
             MayBeNull(5, 38) + Note(5, 16, "field", "'P' has a custom getter"),
             MayBeNull(5, 48));
 
+    /// <summary>
+    /// Where only an expression can be, no local can be declared before it. There can be one in a body, an <c>init</c> block and an accessor.
+    /// </summary>
+    [Fact]
+    public void TestWhereThereCanBeNoLocal_IsNotedWithoutTheAdvice()
+        => AssertErrors("""
+            var T: String? = null
+            let L: Int = T != null ? T.Length : 0
+            func F(n: Int = T != null ? T.Length : 0): Int = T != null ? T.Length : 0
+            open class B(let N: Int) { var W: Int = T != null ? T.Length : 0 }
+            class C : B(T != null ? T.Length : 0)
+            class D : B { init() : super(T != null ? T.Length : 0) { T != null ? T.Length : 0 } }
+            class E(let N: Int) { init() : self(T != null ? T.Length : 0) { } }
+            class G { init { T != null ? T.Length : 0 }; var N: Int
+                get() { return T != null ? T.Length : 0 } }
+            func Main() { }
+            """,
+            MayBeNull(2, 28) + NoteOnT(2, 14),
+            MayBeNull(3, 31) + NoteOnT(3, 17),
+            MayBeNull(3, 64) + NoteOnT(3, 50) + Advice,
+            MayBeNull(4, 55) + NoteOnT(4, 41),
+            MayBeNull(5, 27) + NoteOnT(5, 13),
+            MayBeNull(6, 44) + NoteOnT(6, 30),
+            MayBeNull(6, 72) + NoteOnT(6, 58) + Advice,
+            MayBeNull(7, 51) + NoteOnT(7, 37),
+            MayBeNull(8, 32) + NoteOnT(8, 18) + Advice,
+            MayBeNull(9, 34) + NoteOnT(9, 20) + Advice);
+
+    /// <summary>
+    /// A property, an indexer and a member of a <c>let</c> copy of a struct cannot be passed with <c>&amp;</c>, but an element of an array can.
+    /// </summary>
+    [Fact]
+    public void MemberAfterAmpersand_IsNotedOnlyIfThatOfACopyIsAVariable()
+        => AssertErrors("""
+            class Page(var Size: Int)
+            struct Box(var N: Int); class H(var S: System.Text.StringBuilder?)
+            var P: Page? = null; var B: Box? = null; var T = P?.ToString()?.ToCharArray()
+            func Main() {
+                if P != null { Int.TryParse("3", &P.Size) }
+                if B != null { Int.TryParse("3", &B.N) }
+                if T != null { Char.TryParse("3", &T[0]) }
+                let h = H(null); if h.S != null { Char.TryParse("3", &h.S[0]) }
+                if h.S != null { h.S[0] = 'a' }
+            }
+            """,
+            "SILK2351 5:41: Cannot use 'Size' on a value of type 'Page?' because it may be null; use '?.', '!!' or check for null first",
+            "SILK2351 6:41: Cannot use 'N' on a value of type 'Box?' because it may be null; use '?.', '!!' or check for null first",
+            $"SILK2352 7:40: Cannot index a value of type 'Array<Char>?' because it may be null; use '?[', '!!' or check for null first{NoteOnT(7, 8)}{Advice}",
+            "SILK2352 8:59: Cannot index a value of type 'StringBuilder?' because it may be null; use '?[', '!!' or check for null first",
+            $"SILK2352 9:22: Cannot index a value of type 'StringBuilder?' because it may be null; use '?[', '!!' or check for null first{Note(9, 8, "h.S", "'S' is declared with 'var'")}");
+
+    private const string Advice = "; copy it into a 'let' local and check the copy";
+
+    private static string NoteOnT(int line, int column) => $"\n{line}:{column}: 'T' is not smart-cast because 'T' is declared with 'var'";
+
     private static string MayBeNull(int line, int column)
         => $"SILK2351 {line}:{column}: Cannot use 'Length' on a value of type 'String?' because it may be null; use '?.', '!!' or check for null first";
 
     private static string Note(int line, int column, string value, string reason)
-        => $"\n{line}:{column}: '{value}' is not smart-cast because {reason}; copy it into a 'let' local and check the copy";
+        => $"\n{line}:{column}: '{value}' is not smart-cast because {reason}{Advice}";
 }
