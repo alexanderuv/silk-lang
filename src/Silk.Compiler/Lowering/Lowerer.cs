@@ -31,6 +31,7 @@ namespace Silk.Compiler.Lowering;
 /// or takes a field of it by reference, into one that uses a copy, which is then stored back;</item>
 /// <item>an argument of an <c>in</c> parameter that has no address to pass into a local;</item>
 /// <item>a conversion to a nullable value type that also converts the value into one of the value alone, which null skips;</item>
+/// <item><c>==</c> with a nullable value type or with <c>null</c> into tests for null and a comparison of the values;</item>
 /// <item>the end of each function body into an explicit <c>return</c>, or, for a
 /// function that returns a value, an unreachable end.</item>
 /// </list>
@@ -260,6 +261,8 @@ internal sealed class Lowerer : BoundTreeRewriter
     /// </summary>
     protected internal override BoundNode VisitBinaryExpression(BoundBinaryExpression node)
     {
+        if (node.Operator.Kind is BoundBinaryOperatorKind.NullableEqual or BoundBinaryOperatorKind.NullableNotEqual)
+            return node.Operator.ValueOperator is { } valueOperator ? LowerNullableEquality(node, valueOperator) : LowerNullTest(node);
         if (node.Operator.Kind != BoundBinaryOperatorKind.StringConcatenation)
             return base.VisitBinaryExpression(node);
 
@@ -276,6 +279,85 @@ internal sealed class Lowerer : BoundTreeRewriter
             parts.Add(RewriteExpression(right));
         return Concatenate(node.Syntax, parts);
     }
+
+    /// <summary>
+    /// Lowers an equality of two operands of value types, of which one or both may be null, to
+    /// <c>{ l = left; r = right; (l is T) == (r is U) &amp;&amp; (l !is T || l as T == r as U) }</c>, and <c>!=</c> to
+    /// <c>(l is T) != (r is U) || (l is T &amp;&amp; l as T != r as U)</c>. If only <c>left</c> may be null, that is
+    /// <c>l is T &amp;&amp; l as T == r</c>, and <c>l !is T || l as T != r</c>. So the values are only compared when there are two.
+    /// </summary>
+    private BoundBlockExpression LowerNullableEquality(BoundBinaryExpression node, BoundBinaryOperator valueOperator)
+    {
+        var syntax = node.Syntax;
+        var isEqual = node.Operator.Kind == BoundBinaryOperatorKind.NullableEqual;
+        var left = new VariableSymbol("<left>", node.Left.Type);
+        var right = new VariableSymbol("<right>", node.Right.Type);
+        var (hasLeft, hasRight) = (left.Type is NullableTypeSymbol, right.Type is NullableTypeSymbol);
+
+        var values = new BoundBinaryExpression(syntax, ValueOf(left, valueOperator.LeftType), valueOperator, ValueOf(right, valueOperator.RightType));
+        var tested = hasLeft ? left : right;
+        BoundExpression test = isEqual == (hasLeft && hasRight)
+            ? Binary(syntax, BinaryOperatorKind.Or, Not(syntax, IsPresent(tested)), values)
+            : Binary(syntax, BinaryOperatorKind.And, IsPresent(tested), values);
+        if (hasLeft && hasRight)
+        {
+            test = Binary(
+                syntax,
+                isEqual ? BinaryOperatorKind.And : BinaryOperatorKind.Or,
+                Binary(syntax, isEqual ? BinaryOperatorKind.Equals : BinaryOperatorKind.NotEquals, IsPresent(left), IsPresent(right)),
+                test);
+        }
+
+        return new BoundBlockExpression(
+            syntax,
+            [new BoundVariableDeclaration(syntax, left, RewriteExpression(node.Left)), new BoundVariableDeclaration(syntax, right, RewriteExpression(node.Right))],
+            test);
+
+        BoundExpression IsPresent(VariableSymbol variable) => IsNotNull(syntax, new BoundVariableExpression(syntax, variable));
+
+        BoundExpression ValueOf(VariableSymbol variable, TypeSymbol type)
+        {
+            BoundExpression value = new BoundVariableExpression(syntax, variable);
+            if (variable.Type is NullableTypeSymbol { UnderlyingType: var underlying })
+                value = new BoundCastExpression(syntax, value, underlying);
+            return value.Type == type ? value : new BoundConversionExpression(value, type, syntax);
+        }
+    }
+
+    /// <summary>
+    /// Lowers an equality with <c>null</c> to a test of the other operand, which calls nothing. That is stored in a local if it
+    /// is of a nullable value type, whose test needs one, or if the operand that is null is more than the literal.
+    /// </summary>
+    private BoundExpression LowerNullTest(BoundBinaryExpression node)
+    {
+        var syntax = node.Syntax;
+        var isLeftNull = node.Left.Type == TypeSymbol.Null;
+        var (value, @null) = isLeftNull ? (node.Right, node.Left) : (node.Left, node.Right);
+        var operand = RewriteExpression(value);
+        List<BoundStatement> statements = [];
+        if (@null is not BoundTypedConstantExpression || value.Type.IsValueType)
+        {
+            var variable = new VariableSymbol("<value>", value.Type);
+            statements.Add(new BoundVariableDeclaration(syntax, variable, operand));
+            operand = new BoundVariableExpression(syntax, variable);
+        }
+
+        if (@null is not BoundTypedConstantExpression)
+            statements.Insert(isLeftNull ? 0 : 1, new BoundExpressionStatement(syntax, RewriteExpression(@null)));
+
+        var isNotNull = IsNotNull(syntax, operand);
+        BoundExpression test = node.Operator.Kind == BoundBinaryOperatorKind.NullableEqual ? Not(syntax, isNotNull) : isNotNull;
+        return statements.Count == 0 ? test : new BoundBlockExpression(syntax, statements, test);
+    }
+
+    /// <summary>
+    /// Tests that <paramref name="value"/>, a reference or a variable of a nullable value type, is not null.
+    /// </summary>
+    private static BoundTypeTestExpression IsNotNull(SyntaxNode syntax, BoundExpression value)
+        => new(syntax, value, value.Type.IsValueType ? value.Type.NonNullable : TypeSymbol.Any);
+
+    private static BoundUnaryExpression Not(SyntaxNode syntax, BoundExpression condition)
+        => OperatorTable.ApplyUnary(syntax, UnaryOperatorKind.Not, condition) ?? throw new UnreachableException("'Bool' has '!'.");
 
     /// <summary>
     /// Joins the text of <paramref name="parts"/>, which are already lowered, left to

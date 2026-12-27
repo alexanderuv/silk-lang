@@ -134,8 +134,9 @@ The parser and `grammar/silk.ebnf` disagreed in five places. Each is assigned to
   - `null` takes the nullable type that its place expects. Where nothing gives it one, as in `let x = null` and `null.ToString()`, it is an error, and so are `Unit?` and `Nothing?`.
   - A null value prints as `null` in `Print`, templates and `String +`, and any other as it does without the `?`. The generated members of a struct work with nullable properties: null equals only null, and `p.Copy(Nick: null)` sets a property to null.
   - Parentheses around a type mean nothing, and `(Int?)?` is `Int?`.
+  - `==` and `!=` compare values that may be null by their types without the `?`, and null equals only null: `count == 5`, `flag == true`, `name == other`, `x != null`. `===` and `!==` take nullable class and interface types and `null`. No other operator takes a value that may be null, and a check for null does not change the type of the value yet.
   - Overloads that differ only in the `?` of a reference type are an error.
-  - Not yet supported: `?.`, `?[`, `??`, `!!`, comparisons with a value that may be null, `is` and `as` with one, smart casts, conditionals such as `c ? "a" : null` without an expected type, overriding a member of type `T?` with one of type `T`, and giving a .NET member a value that may be null.
+  - Not yet supported: `?.`, `?[`, `??`, `!!`, a comparison of `null` with a value that is never null, a `when` on a value that may be null, `is` and `as` with one, smart casts, conditionals such as `c ? "a" : null` without an expected type, overriding a member of type `T?` with one of type `T`, and giving a .NET member a value that may be null.
 - **Diagnostics:** report real `line:col` positions. Anything else is rejected with a "not yet supported" error instead of producing a broken assembly.
 - **Next:** the rest of V8 (null safety). Bitwise operators were deferred out of V1; ranges become values with the standard library (V14).
 

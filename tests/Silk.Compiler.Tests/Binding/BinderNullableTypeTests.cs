@@ -153,8 +153,9 @@ public sealed class BinderNullableTypeTests
 
     [Theory]
     [InlineData("Print(C() ? 5 : null)", "A conditional with branches of different types, one of which may be null,", 25)]
-    [InlineData("S() == null", "'==' on a value that may be null", 19)]
-    [InlineData("\"a\" !== S()", "'!==' on a value that may be null", 19)]
+    [InlineData("null == null", "Comparing 'null' with 'null'", 20)]
+    [InlineData("\"a\" == null", "Comparing 'null' with a value that is never null", 19)]
+    [InlineData("null !== Square(null)", "Comparing 'null' with a value that is never null", 20)]
     [InlineData("S() ?? \"a\"", "'??' on a value that may be null", 19)]
     [InlineData("S() is String", "A type test or cast of a value that may be null", 19)]
     [InlineData("S() as String", "A type test or cast of a value that may be null", 19)]

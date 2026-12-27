@@ -76,6 +76,12 @@ public sealed class BinderNullableValueTests
     [InlineData("T(N())", "SILK2007 7:17: Argument for parameter 'n' of 'T': cannot convert type 'Int?' to 'Int'", 17, "Int?")]
     [InlineData("func F(n: Int = N()) { }", "SILK2051 7:31: Default value of parameter 'n' of 'F': cannot convert type 'Int?' to 'Int'", 31, "Int?")]
     [InlineData("1 < N()", "SILK2020 7:17: Operator '<' cannot be applied to operands of type 'Int' and 'Int?'", 19, "Int?")]
+    [InlineData("N() > 1", "SILK2020 7:19: Operator '>' cannot be applied to operands of type 'Int?' and 'Int'", 15, "Int?")]
+    [InlineData("1 <= N()", "SILK2020 7:17: Operator '<=' cannot be applied to operands of type 'Int' and 'Int?'", 20, "Int?")]
+    [InlineData("N() >= 1", "SILK2020 7:19: Operator '>=' cannot be applied to operands of type 'Int?' and 'Int'", 15, "Int?")]
+    [InlineData("false || B()", "SILK2020 7:21: Operator '||' cannot be applied to operands of type 'Bool' and 'Bool?'", 24, "Bool?")]
+    [InlineData("var s: String? = \"a\"; s += \"b\"", "SILK2020 7:39: Operator '+=' cannot be applied to operands of type 'String?' and 'String'", 37, "String?")]
+    [InlineData("var n: Int? = 1; --n", "SILK2021 7:32: Operator '--' cannot be applied to an operand of type 'Int?'", 34, "Int?")]
     [InlineData("B() && true", "SILK2020 7:19: Operator '&&' cannot be applied to operands of type 'Bool?' and 'Bool'", 15, "Bool?")]
     [InlineData("var b: UInt8? = 1; b += 1", "SILK2020 7:36: Operator '+=' cannot be applied to operands of type 'UInt8?' and 'Int'", 34, "UInt8?")]
     [InlineData("!B()", "SILK2021 7:15: Operator '!' cannot be applied to an operand of type 'Bool?'", 16, "Bool?")]
@@ -96,14 +102,44 @@ public sealed class BinderNullableValueTests
     [InlineData("if N() { }", "SILK2029 7:18: A condition must be of type 'Bool', not 'Int?'")]
     [InlineData("for i in 0...B() { }", "SILK2037 7:28: The bounds of a range must be integers, not 'Bool?'")]
     [InlineData("N().Value", "SILK2351 7:19: Cannot use 'Value' on a value of type 'Int?' because it may be null; use '?.', '!!' or check for null first")]
-    [InlineData("N() == 1", "SILK2015 7:19: '==' on a value that may be null is not yet supported by the compiler")]
+    [InlineData("5 != null", "SILK2015 7:17: Comparing 'null' with a value that is never null is not yet supported by the compiler")]
     [InlineData("N() is Int", "SILK2015 7:19: A type test or cast of a value that may be null is not yet supported by the compiler")]
     [InlineData("5 as Int?", "SILK2015 7:20: A nullable type is not yet supported by the compiler")]
-    [InlineData("when N() { 1 -> { }; else -> { } }", "SILK2015 7:26: '==' on a value that may be null is not yet supported by the compiler")]
+    [InlineData("when N() { 1 -> { }; else -> { } }", "SILK2015 7:26: A 'when' condition with a value that may be null is not yet supported by the compiler")]
+    [InlineData("when 5 { N() -> { }; else -> { } }", "SILK2015 7:24: A 'when' condition with a value that may be null is not yet supported by the compiler")]
+    [InlineData("when S() { null -> { }; else -> { } }", "SILK2015 7:26: A 'when' condition with a value that may be null is not yet supported by the compiler")]
     [InlineData("let a = true ? N() : 1L", "SILK2015 7:28: A conditional with branches of different types, one of which may be null, is not yet supported by the compiler")]
     [InlineData("Console.WriteLine(N())", "SILK2015 7:33: Giving a .NET member a value that may be null is not yet supported by the compiler")]
     [InlineData("var n: Int? = 1; Int.TryParse(\"1\", &n)", "SILK2094 7:51: Parameter 'result' of 'Int.TryParse' needs a variable of type 'Int', not 'Int?'")]
     public void OtherUse_IsOneError(string statement, string error) => AssertErrorsIn(statement, error);
+
+    /// <summary>
+    /// The operands of an equality are compared by their types without the '?', and only a reference has an identity.
+    /// </summary>
+    [Theory]
+    [InlineData("N() == S()", "SILK2020 7:19: Operator '==' cannot be applied to operands of type 'Int?' and 'String?'")]
+    [InlineData("N() != \"a\"", "SILK2020 7:19: Operator '!=' cannot be applied to operands of type 'Int?' and 'String'")]
+    [InlineData("let u: UInt32? = 1; u == N()", "SILK2027 7:37: Operator '==' cannot be applied to operands of type 'UInt32?' and 'Int?' because signed and unsigned integers do not mix; convert one operand explicitly")]
+    [InlineData("N() === null", "SILK2020 7:19: Operator '===' cannot be applied to operands of type 'Int?' and 'Nothing?'")]
+    [InlineData("null !== S()", "SILK2020 7:20: Operator '!==' cannot be applied to operands of type 'Nothing?' and 'String?'")]
+    [InlineData("5 === null", "SILK2020 7:17: Operator '===' cannot be applied to operands of type 'Int' and 'Nothing?'")]
+    [InlineData("N() == Missing()", "SILK2002 7:22: The function 'Missing' does not exist")]
+    [InlineData("N() == T(1)", "SILK2016 7:22: An expression of type 'Unit' does not produce a value")]
+    [InlineData("N() == 5 && B() == true && null != L() && 1 == L() && S() == \"a\" && N() == null == true")]
+    [InlineData("let day: DayOfWeek? = .Monday; day == .Friday || .Monday != day")]
+    [InlineData("let a: Any? = N(); a == N() || a == 5 || S() == a || a == null")]
+    public void Equality_ComparesTheTypesWithoutNull(string statements, params string[] expected) => AssertErrorsIn(statements, expected);
+
+    /// <summary>
+    /// The unknown supertype may relate the classes, so nothing more is reported.
+    /// </summary>
+    [Theory]
+    [InlineData("==")]
+    [InlineData("!==")]
+    public void EqualityOfClassesWithAnUnknownSupertype_IsNoSecondError(string op)
+        => AssertErrors(
+            $"class A : Missing\nclass B\nfunc F(a: A?, b: B?) = a {op} b || b {op} a\nfunc Main() {{ }}",
+            "SILK2014 1:11: The type 'Missing' could not be found");
 
     [Fact]
     public void Main_CannotReturnANullableInt()

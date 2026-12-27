@@ -65,7 +65,8 @@ public sealed class StructEqualityTests
         """, "true true true true\nfalse false false false\n", WithLibrary);
 
     /// <summary>
-    /// Null equals null and nothing else, and values are compared as without the <c>?</c>, so that a <c>NaN</c> equals a <c>NaN</c>.
+    /// Null equals null and nothing else, and values are compared as without the <c>?</c>. The struct, <c>==</c> on the property
+    /// and the value held as <c>Any?</c> agree, except that only for <c>==</c> on the property a <c>NaN</c> differs from a <c>NaN</c>.
     /// </summary>
     [Theory]
     [InlineData("String?", "\"a\" + 'b'", "\"\"")]
@@ -101,14 +102,37 @@ public sealed class StructEqualityTests
             Print("${none == s} ${s == none} ${none == S(null, {{other}}, null)} ${s == S(1, {{value}}, null)} ${s == S(null, {{value}}, "")}")
             let any: Any = none
             Print("${any == none} ${any.Equals(s)} ${none.Copy(V: {{value}}) == s} ${s.Copy(V: null) == none}")
+            Print("${s.V == same.V} ${s.V != same.V} ${s.V == none.V} ${none.V == same.V} ${none.V == null} ${null != s.V}")
+            let held: Any? = s.V
+            let nothing: Any? = none.V
+            Print("${held == same.V} ${same.V != held} ${held == none.V} ${nothing == none.V} ${nothing == null}")
         }
-        """, "true true false\ntrue true false\nfalse false false false false\ntrue false true true\n", WithLibrary);
+        """, "true true false\ntrue true false\nfalse false false false false\ntrue false true true\n"
+             + (value.EndsWith("NaN", StringComparison.Ordinal) ? "false true" : "true false") + " false false true true\n"
+             + "true false false true true\n", WithLibrary);
+
+    /// <summary>
+    /// A nullable .NET struct is compared by <c>IEquatable</c>, on a copy and without a box, as <c>==</c> compares it.
+    /// </summary>
+    [Fact]
+    public Task NullableDotNetStruct_IsNotBoxedToCompareIt() => AssertRunsAsync("""
+        struct S(let Held: Ticket?)
+        func Main() {
+            let s = S(Ticket(1))
+            Print("${s == S(Ticket(1))} ${s == S(Ticket(2))} ${s == S(null)} ${s.GetHashCode() == S(Ticket(1)).GetHashCode()}")
+            Print("${s.Held == S(Ticket(1)).Held} ${s.Held == null}")
+        }
+        """, "true false false true\ntrue false\n", WithLibrary);
 
     [Theory]
     [InlineData("Double", "0.0", "-0.0")]
     [InlineData("Float", "0.0f", "-0.0f")]
     [InlineData("Double", "Double.NaN", "BitConverter.Int64BitsToDouble(9221120237041090561L)")]
     [InlineData("Float", "Float.NaN", "BitConverter.Int32BitsToSingle(2143289345)")]
+    [InlineData("Double?", "0.0", "-0.0")]
+    [InlineData("Float?", "0.0f", "-0.0f")]
+    [InlineData("Double?", "Double.NaN", "BitConverter.Int64BitsToDouble(9221120237041090561L)")]
+    [InlineData("Float?", "Float.NaN", "BitConverter.Int32BitsToSingle(2143289345)")]
     public Task FloatingPointProperties_ThatAreEqualByEquals_HaveEqualHashCodes(string type, string value, string other) => AssertRunsAsync($$"""
         struct S(let V: {{type}})
         struct Outer(let Inner: S)
@@ -116,8 +140,10 @@ public sealed class StructEqualityTests
             let s = Outer(S({{value}}))
             let other = Outer(S({{other}}))
             Print("${s == other} ${s != other} ${s.Equals(other)} ${s.GetHashCode() == other.GetHashCode()}")
+            let held: Any? = s
+            Print("${held == other} ${held != other}")
         }
-        """, "true false true true\n");
+        """, "true false true true\ntrue false\n");
 
     [Theory]
     [InlineData("Point(1, 2)", "true")]

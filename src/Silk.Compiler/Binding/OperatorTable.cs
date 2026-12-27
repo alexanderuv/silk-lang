@@ -29,7 +29,7 @@ internal readonly record struct BinaryOperatorApplication(BoundBinaryExpression?
 /// The binder and the lowerer build every operator through this module, and the
 /// emitter only reads the <see cref="OperatorIL"/> of the operator it resolved.
 /// Adding an operator or a type means adding entries here. Only equality is also defined for
-/// types that are not in the table, by <see cref="ApplyEquality"/>.
+/// types that are not in the table, and for values that may be null, by <see cref="ApplyAnyEquality"/>.
 /// </remarks>
 internal static class OperatorTable
 {
@@ -71,6 +71,53 @@ internal static class OperatorTable
             LookupBinary(kind, leftType, leftType) is not null && LookupBinary(kind, rightType, rightType) is not null;
         return new(null, mixesDefinedTypes ? Conversions.WhyNoCommonType(leftType, rightType) : null);
     }
+
+    /// <summary>
+    /// Applies <c>==</c>, <c>!=</c>, <c>===</c> or <c>!==</c>, whichever <paramref name="kind"/> is, to two bound operands of any
+    /// types. Those that may be null are compared by their types without the <c>?</c>, and null equals only null (rule 5.5.4).
+    /// At most one operand is the literal <c>null</c>, and the other one may then be null.
+    /// </summary>
+    public static BinaryOperatorApplication ApplyAnyEquality(SyntaxNode syntax, BinaryOperatorKind kind, BoundExpression left, BoundExpression right, CoreTypes core)
+    {
+        if (left.Type == TypeSymbol.Null || right.Type == TypeSymbol.Null)
+        {
+            var type = (left.Type == TypeSymbol.Null ? right : left).Type.NonNullable;
+            return IsReferenceEquality(kind) && !HasReferenceEquality(type) ? default : new(ApplyNullable(left, valueOperator: null, right), null);
+        }
+
+        var (leftValue, rightValue) = (WithoutNull(left), WithoutNull(right));
+        var (binary, whyNoCommonType) = ApplyBinary(syntax, kind, leftValue, rightValue);
+        binary ??= ApplyEquality(syntax, kind, leftValue, rightValue, core);
+        if (binary is null || left.Type is not NullableTypeSymbol && right.Type is not NullableTypeSymbol)
+            return new(binary, whyNoCommonType);
+
+        // Whatever compares references handles null as well.
+        var op = binary.Operator;
+        return new(
+            op.LeftType.IsValueType
+                ? ApplyNullable(left.Type is NullableTypeSymbol ? left : binary.Left, op, right.Type is NullableTypeSymbol ? right : binary.Right)
+                : new(syntax, ConvertReference(left, binary.Left), op, ConvertReference(right, binary.Right)),
+            null);
+
+        BoundBinaryExpression ApplyNullable(BoundExpression left, BoundBinaryOperator? valueOperator, BoundExpression right)
+        {
+            var nullableKind = kind is BinaryOperatorKind.Equals or BinaryOperatorKind.ReferenceEquals
+                ? BoundBinaryOperatorKind.NullableEqual
+                : BoundBinaryOperatorKind.NullableNotEqual;
+            return new(
+                syntax, left, new(kind, nullableKind, left.Type, right.Type, TypeSymbol.Bool, OperatorIL.None) { ValueOperator = valueOperator }, right);
+        }
+
+        // An operand that may be null gets the '?' type of what it was converted to without its '?'.
+        static BoundExpression ConvertReference(BoundExpression operand, BoundExpression converted)
+            => operand.Type is NullableTypeSymbol ? ConvertTo(operand, new NullableTypeSymbol(converted.Type)) : converted;
+    }
+
+    /// <summary>
+    /// Gets <paramref name="operand"/> with its type without the <c>?</c>, to find out what applies to the values of that type.
+    /// </summary>
+    public static BoundExpression WithoutNull(BoundExpression operand)
+        => operand.Type is NullableTypeSymbol { UnderlyingType: var underlying } ? new BoundCastExpression(operand.Syntax!, operand, underlying) : operand;
 
     /// <summary>
     /// Applies <c>==</c>, <c>!=</c>, <c>===</c> or <c>!==</c> to two bound operands whose types
@@ -119,6 +166,12 @@ internal static class OperatorTable
     }
 
     /// <summary>
+    /// Gets whether <paramref name="kind"/> is <c>===</c> or <c>!==</c>.
+    /// </summary>
+    public static bool IsReferenceEquality(BinaryOperatorKind kind)
+        => kind is BinaryOperatorKind.ReferenceEquals or BinaryOperatorKind.ReferenceNotEquals;
+
+    /// <summary>
     /// Gets whether <c>===</c> applies to values of <paramref name="type"/>: they are references,
     /// and the type says so, which <c>Any</c> does not. Whether two equal strings are one object
     /// is up to .NET, so it does not apply to <c>String</c> either (rule 5.5.6).
@@ -153,10 +206,10 @@ internal static class OperatorTable
     /// <summary>
     /// Gets the IL that compares two values of a property of type <paramref name="type"/> for the
     /// generated equality of its struct (rule 4.4.5): that of <c>==</c>, except that <c>Float</c>
-    /// and <c>Double</c> are compared by <c>Equals</c>, so that a <c>NaN</c> equals a <c>NaN</c>.
+    /// and <c>Double</c>, nullable or not, are compared by <c>Equals</c>, so that a <c>NaN</c> equals a <c>NaN</c>.
     /// </summary>
     public static OperatorIL PropertyEquality(TypeSymbol type)
-        => type.NumericKind != NumericKind.FloatingPoint && LookupBinary(BinaryOperatorKind.Equals, type, type) is { } equals
+        => type.NonNullable.NumericKind != NumericKind.FloatingPoint && LookupBinary(BinaryOperatorKind.Equals, type, type) is { } equals
             ? equals.IL
             : ValueEquality(BinaryOperatorKind.Equals, type).IL;
 
