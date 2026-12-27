@@ -63,7 +63,7 @@ internal sealed partial class Binder
 
         if (receiver.Type is NullableTypeSymbol)
         {
-            _diagnostics.Report(DiagnosticDescriptors.Binder.SubscriptOfNullable, syntax.Target.Span, receiver.Type.Name);
+            _diagnostics.Report(DiagnosticDescriptors.Binder.SubscriptOfNullable, syntax.Target.Span, NotesOnUnannotated(receiver), receiver.Type.Name);
             return null;
         }
 

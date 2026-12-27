@@ -1,4 +1,5 @@
 using Silk.Compiler;
+using Silk.Compiler.Diagnostics;
 using Silk.Compiler.Text;
 using Silk.Testing;
 using static Silk.Testing.ProgramRunner;
@@ -804,6 +805,38 @@ public sealed class NullabilityTests
             """;
         Assert.Empty(new Compilation(SourceText.From(Source), "program", WithLibrary).Compile(new InMemoryAssemblyOutput()));
         await AssertRunsAsync(Source, "null null a true\nb\n9\n9\ntrue true true false\nobject 1 null nothing\nnull\na\n", WithLibrary);
+    }
+
+    /// <summary>
+    /// C# shows no <c>?</c> for such a member, so an error about its value names it, also after one <c>let</c>. One that says
+    /// that it may be null has only the usual note (rule 7.16).
+    /// </summary>
+    [Theory]
+    [InlineData("let text = Legacy.Something()\ntext.Trim()", "Legacy.Something", "3:12")]
+    [InlineData("Legacy().Field.Trim()", "Legacy.Field", "3:1")]
+    [InlineData("Legacy().Next.Repeat(\"a\")", "Legacy.Next", "3:1")]
+    [InlineData("Legacy()[0].Trim()", "Legacy.subscript", "3:1")]
+    [InlineData("Legacy.Items()[0]", "Legacy.Items", "3:1")]
+    [InlineData("let text: String = Legacy.Something()", "Legacy.Something", "3:20")]
+    [InlineData("Print(Legacy.Something() + 1)", "Legacy.Something", "3:7")]
+    [InlineData("Version(Legacy.Something())", "Legacy.Something", "3:9")]
+    [InlineData("\"a\".Contains(Legacy.Something())", "Legacy.Something", "3:14")]
+    [InlineData("\"a\".Contains(Legacy().Next)", null, null)]
+    [InlineData("var text = \"a\"; ByReference.Forget(&text)", "ByReference.Forget", "3:37")]
+    [InlineData("let text = Legacy.Marked(); text.Trim()", null, null)]
+    [InlineData("var text = Legacy.Something(); text.Trim()", null, null)]
+    [InlineData("let text: String? = Legacy.Something(); text.Trim()", null, null)]
+    public void ValueOfAMemberWithoutAnnotations_NamesTheMemberInTheError(string statement, string? member, string? position)
+    {
+        var text = SourceText.From($"import System\nfunc Main() {{\n{statement}\n}}");
+        var error = Assert.Single(new Compilation(text, "program", WithLibrary).Compile(new InMemoryAssemblyOutput()), static diagnostic => diagnostic.Severity == DiagnosticSeverity.Error);
+
+        var notes = error.Notes.Where(static note => note.Message.Contains("says nothing", StringComparison.Ordinal)).Select(note =>
+        {
+            var (line, column) = text.GetLineAndColumn(note.Span.Start);
+            return $"{line}:{column}: {note.Message}";
+        });
+        Assert.Equal(member is null ? [] : [$"{position}: the .NET member '{member}' says nothing about null"], notes);
     }
 
     [Fact]

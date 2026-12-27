@@ -236,6 +236,9 @@ internal sealed class MetadataMethod : MetadataFunction
     /// </summary>
     public ValueNullability ReturnNullability { get; }
 
+    /// <summary>Gets whether what the method returns may be null only because the method says nothing about that (rule 7.16).</summary>
+    public bool IsUnannotated => AnnotatedValueType.IsUnannotated;
+
     /// <summary>
     /// Gets the type that the signature of the method returns, or that a setter assigns, with what the method says about null.
     /// </summary>
@@ -480,7 +483,7 @@ internal sealed class MetadataMethod : MetadataFunction
                 && signature.ReturnType.Type == TypeSymbol.Bool;
 
         static ParameterSymbol CreateParameter(string name, AnnotatedType type, int ordinal, ReferenceKind referenceKind, bool hasDefault = false, bool isVararg = false)
-            => new(name, type.Type, ordinal, hasDefault, isVararg, referenceKind);
+            => new(name, type.Type, ordinal, hasDefault, isVararg, referenceKind) { IsUnannotated = type.IsUnannotated };
     }
 
     /// <summary>

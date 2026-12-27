@@ -1,3 +1,5 @@
+using Silk.Compiler.Diagnostics;
+
 namespace Silk.Compiler.Symbols;
 
 /// <summary>
@@ -18,6 +20,12 @@ internal sealed class VariableSymbol(
     /// Gets the type of this variable.
     /// </summary>
     public TypeSymbol Type { get; } = type;
+
+    /// <summary>
+    /// Gets the note that says why this <c>let</c>, whose type is inferred, may be null: a .NET member that its value comes from
+    /// says nothing about that (rule 7.16). It is <see langword="null"/> for any other variable.
+    /// </summary>
+    public DiagnosticNote? NoteOnNull { get; init; }
 
     /// <summary>
     /// Gets whether this variable is mutable (var vs let).

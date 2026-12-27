@@ -67,7 +67,7 @@ internal sealed partial class Binder
         foreach (var (value, type) in values)
         {
             if (value.Type is NullableTypeSymbol)
-                notes.Add(NoteOnNull(value.Syntax!, type));
+                notes.AddRange([NoteOnNull(value.Syntax!, type), .. NotesOnUnannotated(value)]);
         }
 
         return [.. notes];
@@ -75,6 +75,26 @@ internal sealed partial class Binder
 
     private static DiagnosticNote NoteOnNull(SyntaxNode value, string type)
         => new(value.Span, $"'{type}' may be null; use '??', '!!' or check for null first");
+
+    /// <summary>
+    /// Gets a note that names the .NET member that <paramref name="value"/> comes from, directly or through a <c>let</c>, if it may
+    /// be null only because the member says nothing about that (rule 7.16).
+    /// </summary>
+    private static ImmutableArray<DiagnosticNote> NotesOnUnannotated(BoundExpression value)
+    {
+        var member = value switch
+        {
+            BoundFieldExpression { Field: MetadataField { IsUnannotated: true } field } => $"{field.DeclaringType.SilkName}.{field.Name}",
+            BoundCallExpression { Function: MetadataMethod { IsUnannotated: true } method }
+                => method.DeclaringType.FindPropertyWith(method) is { } property ? $"{property.DeclaringType.SilkName}.{property.MemberName}" : method.DisplayName,
+            _ => null,
+        };
+        return member is not null ? [NoteOnUnannotated(value.Syntax!, member)]
+            : value is BoundVariableExpression { Variable.NoteOnNull: { } note } ? [note]
+            : [];
+    }
+
+    private static DiagnosticNote NoteOnUnannotated(SyntaxNode syntax, string member) => new(syntax.Span, $"the .NET member '{member}' says nothing about null");
 
     /// <summary>
     /// Gets whether binary operator <paramref name="kind"/> would be defined for its operands if neither could be null.
@@ -192,7 +212,7 @@ internal sealed partial class Binder
         if (receiver.Type is not NullableTypeSymbol)
             return true;
 
-        _diagnostics.Report(DiagnosticDescriptors.Binder.MemberOfNullable, name, member, receiver.Type.Name);
+        _diagnostics.Report(DiagnosticDescriptors.Binder.MemberOfNullable, name, NotesOnUnannotated(receiver), member, receiver.Type.Name);
         return false;
     }
 

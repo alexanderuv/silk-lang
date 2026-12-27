@@ -20,6 +20,11 @@ internal sealed class ParameterSymbol(
     public TypeSymbol Type { get; } = type;
 
     /// <summary>
+    /// Gets whether this parameter of a .NET method may be null only because the method says nothing about that (rule 7.16).
+    /// </summary>
+    public bool IsUnannotated { get; init; }
+
+    /// <summary>
     /// Gets the zero-based position of this parameter in the parameter list.
     /// </summary>
     public int Ordinal { get; } = ordinal;

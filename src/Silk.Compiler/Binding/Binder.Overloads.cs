@@ -973,13 +973,20 @@ internal sealed partial class Binder
     /// <param name="name">Where the call names the function.</param>
     /// <param name="candidates">Every candidate, of which there is at least one.</param>
     /// <param name="best">The candidates the call is ambiguous between, or none if none accepts it.</param>
-    private void ReportOverloadResolutionFailure(TextSpan name, Candidates candidates, ImmutableArray<FunctionSymbol> best)
+    /// <param name="arguments">The arguments, of which one from a .NET member without annotations has a note if a candidate takes its type without <c>?</c>.</param>
+    private void ReportOverloadResolutionFailure(TextSpan name, Candidates candidates, ImmutableArray<FunctionSymbol> best, List<BoundExpression> arguments)
     {
         // Overloads share a name, but .NET ones that are inherited have different types.
         ImmutableArray<FunctionSymbol> all = [.. candidates.Levels.SelectMany(static level => level)];
         var displayName = all[0].DisplayName;
         if (best.IsEmpty)
-            _diagnostics.Report(DiagnosticDescriptors.Binder.NoMatchingOverload, name, CandidateNotes(all, name), displayName);
+        {
+            var notesOnUnannotated = arguments
+                .Where(argument => argument.Type is NullableTypeSymbol { UnderlyingType: var type }
+                    && all.Any(function => function.Parameters.Any(parameter => IsImplicitConversion(type, parameter.Type))))
+                .SelectMany(static argument => NotesOnUnannotated(argument));
+            _diagnostics.Report(DiagnosticDescriptors.Binder.NoMatchingOverload, name, [.. CandidateNotes(all, name), .. notesOnUnannotated], displayName);
+        }
         else if (AreOfSeveralInterfaces(best))
         {
             if (candidates.IsSuper)

@@ -116,6 +116,7 @@ internal sealed partial class Binder
         {
             var typeNames = new TypeNames([variable.Type, .. TypesIn(namedBy)]);
             _diagnostics.Report(DiagnosticDescriptors.Binder.ReferenceTypeMismatch, operand.Span,
+                parameter.IsUnannotated && variable.Type == parameter.Type.NonNullable ? [NoteOnUnannotated(operand, function.DisplayName)] : [],
                 name, NameOf(namedBy, typeNames), typeNames.Of(parameter.Type), typeNames.Of(variable.Type));
             return error;
         }

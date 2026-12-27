@@ -973,7 +973,10 @@ internal sealed partial class Binder
             name,
             type,
             isMutable,
-            hasInitializer: boundInitializer is not null);
+            hasInitializer: boundInitializer is not null)
+        {
+            NoteOnNull = !isMutable && declaredType is null && boundInitializer is not null ? NotesOnUnannotated(boundInitializer).FirstOrDefault() : null,
+        };
 
         if (!TryDeclareLocal(syntax.Name, variable, context))
         {
@@ -1735,7 +1738,7 @@ internal sealed partial class Binder
                     hider.Name);
             }
             else if (!resolution.FollowsFromErrors)
-                ReportOverloadResolutionFailure(name, candidates, resolution.Best);
+                ReportOverloadResolutionFailure(name, candidates, resolution.Best, boundArguments);
 
             return null;
         }
