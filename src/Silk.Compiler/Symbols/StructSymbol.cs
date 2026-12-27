@@ -131,6 +131,16 @@ internal sealed class StructSymbol : DeclaredTypeSymbol
     /// </summary>
     public bool IsReadOnly => AllProperties.All(static property => !property.HasMutatingSetter) && Methods.Concat(ExplicitMethods).All(static method => !method.IsMutating);
 
+    /// <summary>
+    /// Gets whether a member can replace the struct inside an object that holds it, with its <c>let</c> properties (rule 7.12): a
+    /// <c>mutating</c> method, or a <c>mutating</c> setter that the program writes, that implements a member of an interface. No other
+    /// one runs on the struct in the object, and the setter generated for a <c>var</c> property changes only that property.
+    /// </summary>
+    public bool CanBeReplacedInObject
+        => Methods.Concat(ExplicitMethods).Any(static method => method.IsMutating && !method.Implemented.IsEmpty)
+            || AllProperties.Any(static property => property is { HasMutatingSetter: true, Declaration.Accessors.Setter.Body: not null }
+                && property.Implemented.Any(static implemented => implemented.HasSetter));
+
     /// <inheritdoc/>
     public override bool IsMethodOfAny(FunctionSymbol method)
         => base.IsMethodOfAny(method) || method == ObjectEqualsMethod || method == GetHashCodeMethod || method == ToStringMethod;

@@ -143,6 +143,103 @@ public sealed class BinderSmartCastPropertyTests
             MayBeNull(54, "Length", line: 3) + SelfCanChange(34, 3), MayBeNull(60, "Length", line: 4) + SelfCanChange(35, 4),
             MayBeNull(40, "Length", line: 5) + SelfCanChange(15, 5, "self.Name"), MayBeNull(48, "Length", line: 7) + SelfCanChange(28, 7));
 
+    private const string Replaceable = """
+        interface Resettable { func Reset() }; interface Again : Resettable { func Twice() { Reset(); Reset() } }; interface Sized { var Size: Int }; interface Part { let Index: Int }
+        struct Leaf(let Text: String?)
+        struct Box(let Name: String?, let What: Any, let Inner: Leaf, let Next: Resettable?, var Note: String?) : Resettable { override mutating func Reset() { } }
+        struct Explicit(let Name: String?) : Again { override mutating func Resettable.Reset() { self = Explicit(null) } }
+        struct Setter(let Name: String?) : Sized { override var Size: Int get() = 1
+            mutating set(value) { self = Setter(null) } }
+        struct ExplicitSetter(let Name: String?) : Sized { override var Sized.Size: Int get() = 1
+            mutating set(value) { self = ExplicitSetter(null) } }
+        struct Steps(let Name: String?) : System.Collections.IEnumerator { override var Current: Any? get() = null
+            override mutating func MoveNext(): Bool { self = Steps(null); return false }; override func Reset() { } }
+        struct Kept(let Name: String?, let Inner: Box) : Resettable { override func Reset() { }; mutating func Clear() { self = Kept(null, Inner) } }
+        struct Stored(let Name: String?) : Sized { override var Size: Int = 1 }
+        struct Fixed(let Name: String?) : Sized { override var Size: Int get() = 1
+            set(value) { Print(value) } }
+        struct Hidden(let Name: String?) : Part { override var Index: Int get() = 1
+            mutating set(value) { self = Hidden(null) } }
+        class Holder(let Held: Resettable, let Direct: Box)
+        func F(r: Resettable, q: Resettable, a: Any, n: Any?, again: Again, sized: Sized, part: Part, steps: System.Collections.IEnumerator, holder: Holder, box: Box, maybe: Box?) {
+        """;
+
+    /// <summary>
+    /// A member that implements one of an interface can replace a struct in an object, with its <c>let</c> properties (rule 7.12). The
+    /// declaration of the struct decides that, not what the member does.
+    /// </summary>
+    [Theory]
+    [InlineData("r is Box", "r.Name")]
+    [InlineData("a is Box", "a.Name")]
+    [InlineData("n is Box", "n.Name")]
+    [InlineData("a is Box", "a.Inner.Text")]
+    [InlineData("r is Box", "(r as Box).Name")]
+    [InlineData("holder.Held is Box", "holder.Held.Name")]
+    [InlineData("again is Explicit", "again.Name", "Explicit")]
+    [InlineData("a is Explicit", "a.Name", "Explicit")]
+    [InlineData("sized is Setter", "sized.Name", "Setter")]
+    [InlineData("sized is ExplicitSetter", "sized.Name", "ExplicitSetter")]
+    [InlineData("steps is Steps", "steps.Name", "Steps")]
+    [InlineData("r is Box", "r.Note")]
+    public void PropertyOfAStructThatCanBeReplacedInItsObject_KeepsItsType(string test, string value, string type = "Box")
+    {
+        var start = $"if {test} && ";
+        AssertErrorsInReplaceable($"{start}{value} != null {{ {value}.Length }}",
+            MayBeNull($"{start}{value} != null {{ {value}.".Length + 1, "Length", line: 19) + CanBeReplaced(value, start.Length + 1, type));
+        AssertErrorsInReplaceable($"if {test} {{ let copy = {value}; if copy != null {{ copy.Length }} }}");
+    }
+
+    [Theory]
+    [InlineData("if r is Box { when r.Name { null -> { }; else -> r.Name.Length } }", 57, 29)]
+    [InlineData("if r is Box { while r.Name != null { r.Name.Length } }", 45, 21)]
+    [InlineData("if r is Box { if r.Name == null { return }; r.Name.Length }", 52, 18)]
+    [InlineData("if r is Box { r.Name!!; r.Name.Length }", 32, 15)]
+    [InlineData("when r { is Box -> if r.Name != null { r.Name.Length }; else -> { } }", 47, 23)]
+    public void TestOfAPropertyThatCanBeReplaced_ProvesNothingOnAnyPath(string statement, int column, int note = 27)
+        => AssertErrorsInReplaceable(statement, MayBeNull(column, "Length", line: 19) + CanBeReplaced("r.Name", note));
+
+    [Fact]
+    public void TestForATypeOfAPropertyThatCanBeReplaced_ProvesNothing()
+    {
+        AssertErrorsInReplaceable("if r is Box && r.What is String { r.What.Length }",
+            "SILK2065 19:42: The type 'Any' has no member named 'Length'" + CanBeReplaced("r.What", 16));
+        AssertErrorsInReplaceable("if r is Box && r.Next is Kept { r.Next.Inner }",
+            "SILK2065 19:40: The type 'Resettable' has no member named 'Inner'" + CanBeReplaced("r.Next", 16));
+        AssertErrors("""
+            interface Resettable { func Reset(); func Show() { if self is Box && self.Name != null { Reset(); Print(self.Name.Length) } } }
+            struct Box(let Name: String?) : Resettable { override mutating func Reset() { self = Box(null) } }
+            func Main() { }
+            """, MayBeNull(115, "Length", line: 1) + CanBeReplaced("self.Name", 70, line: 1));
+    }
+
+    /// <summary>
+    /// Nothing replaces a struct without such a member, or one that is in no object, and an object never changes its type.
+    /// </summary>
+    [Theory]
+    [InlineData("if r is Box { let b = r; if b.Name != null { b.Name.Length } }")]
+    [InlineData("let b = r as Box; if b.Inner.Text != null { b.Inner.Text.Length }")]
+    [InlineData("if r is Box { q.Reset(); let b: Box = r }")]
+    [InlineData("if r is Kept && r.Name != null { q.Reset(); r.Name.Length }")]
+    [InlineData("if a is Kept && a.Inner.Name != null { a.Inner.Name.Length }")]
+    [InlineData("if sized is Stored && sized.Name != null { sized.Name.Length }")]
+    [InlineData("if sized is Fixed && sized.Name != null { sized.Size = 2; sized.Name.Length }")]
+    [InlineData("if part is Hidden && part.Name != null { part.Name.Length }")]
+    [InlineData("if a is Leaf && a.Text != null { a.Text.Length }")]
+    [InlineData("if holder.Direct.Name != null { holder.Direct.Name.Length }")]
+    [InlineData("if a is Holder && a.Direct.Inner.Text != null { a.Direct.Inner.Text.Length }")]
+    [InlineData("if box.Name != null { box.Name.Length }")]
+    [InlineData("if maybe != null && maybe.Name != null { maybe.Name.Length }")]
+    public void PropertyOfAStructThatStays_IsSmartCast(string statement) => AssertErrorsInReplaceable(statement);
+
+    /// <summary>
+    /// Asserts the errors of <paramref name="statement"/>, which is line 19.
+    /// </summary>
+    private static void AssertErrorsInReplaceable(string statement, params string[] expected)
+        => AssertErrors($"{Replaceable}\n{statement} }}\nfunc Main() {{ }}", expected);
+
+    private static string CanBeReplaced(string value, int column, string type = "Box", int line = 19)
+        => $"\n{line}:{column}: '{value}' is not smart-cast because '{type}' has a 'mutating' member that can replace it; copy it into a 'let' local and check the copy";
+
     private static string SelfCanChange(int column, int line, string value = "Name")
         => $"\n{line}:{column}: '{value}' is not smart-cast because 'self' can change here; copy it into a 'let' local and check the copy";
 

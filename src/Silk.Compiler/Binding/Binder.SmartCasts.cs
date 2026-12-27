@@ -566,13 +566,23 @@ internal sealed partial class Binder
 
     /// <summary>
     /// Finds what <see cref="FindStableValue"/> does for <paramref name="property"/> of <paramref name="owner"/>: only a stored
-    /// <c>let</c> that nothing else computes is always the same. One of another assembly is no <see cref="PropertySymbol"/>.
+    /// <c>let</c> that nothing else computes is always the same, unless the struct that it belongs to can be replaced
+    /// (see <see cref="FindReplaceableStruct"/>). One of another assembly is no <see cref="PropertySymbol"/>.
     /// </summary>
     private StableValue? FindStableProperty(PropertySymbol property, BoundExpression? owner, BindingContext context)
         => !IsStable(property) ? null
             : owner is null ? new(property)
+            : FindReplaceableStruct(property, owner) is not null ? null
             : FindStableValue(WithoutAssertion(owner), context) is { } stable ? new(property, stable)
             : null;
+
+    /// <summary>
+    /// Finds the struct that <paramref name="property"/> belongs to if <paramref name="owner"/> is an object that holds it, a value of
+    /// a reference type that a test narrows to the struct, and a member can replace it there (rule 7.12). Otherwise, returns
+    /// <see langword="null"/>: nothing replaces a struct in a variable or property that cannot change.
+    /// </summary>
+    private static StructSymbol? FindReplaceableStruct(ValueSymbol property, BoundExpression owner)
+        => property is PropertySymbol { DeclaringType: StructSymbol { CanBeReplacedInObject: true } type } && !WithoutAssertion(owner).Type.IsValueType ? type : null;
 
     /// <summary>
     /// Gets the read that <paramref name="value"/> is, or that it is a smart cast, an <c>!!</c> or an <c>as</c> of: these give the same object.

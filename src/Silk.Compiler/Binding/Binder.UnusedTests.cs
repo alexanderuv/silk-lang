@@ -146,6 +146,9 @@ internal sealed partial class Binder
             if (FindOwner(owner) is not var (value, ofOwner))
                 return null;
 
+            if (FindReplaceableStruct(member, owner) is { } type)
+                ofOwner ??= $"'{type.Name}' has a 'mutating' member that can replace it";
+
             var isWritten = WithoutSmartCast(owner) is not BoundSelfExpression { Syntax: not (SelfExpression or SuperExpression) };
             return (new(member, value), isWritten ? ofOwner ?? reason : reason ?? ofOwner);
         }
