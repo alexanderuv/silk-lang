@@ -14,7 +14,7 @@ public sealed class BinderSmartCastTypesTests
         open class Shape { let Name: Bool = true; var Side: Int = 1; func Area(): Int = 1 }
         class Circle : Shape(); class Square : Shape(), Named { override let Named.Name: String = ""; override func Named.Tag(): Int = 1; override func Named.Size(): Int = 1; func Tag(n: Int): Int = n }
         open class Animal; class Dog : Animal(), Named { override let Name: String = ""; override func Tag(): Int = 1; override func Size(): Int = 1 }; class Cat : Animal(); struct Tile(var Side: Int, override let Name: String) : Named { override func Named.Tag(): Int = 1; override func Size(): Int = 1; mutating func Grow() { Side += 1 } }
-        func OfShape(shape: Shape): Int = 1; func OfNamed(named: Named): Int = 1; func Pick(a: Shape): String = ""; func Pick(a: Named): Int = 1; func Pick(a: Loud): Bool = true; func One(a: Any): String = ""; func One(a: Named): Int = 1; func Two(a: Shape, b: Any): Int = 1; func Two(a: Any, b: Named): Int = 2; func Near(a: Shape?): String = ""; func Near(a: Any): Int = 1; func Rank(a: Shape?): String = ""; func Rank(a: Named): Int = 1
+        func OfShape(shape: Shape): Int = 1; func OfNamed(named: Named): Int = 1; func Pick(a: Shape): String = ""; func Pick(a: Named): Int = 1; func Pick(a: Loud): Bool = true; func One(a: Any): String = ""; func One(a: Named): Int = 1; func Two(a: Shape, b: Any): Int = 1; func Two(a: Any, b: Named): Int = 2; func Near(a: Shape?): String = ""; func Near(a: Any): Int = 1; func Rank(a: Shape?): String = ""; func Rank(a: Named): Int = 1; func Pair(a: Shape?, b: Dog?): String = ""; func Pair(a: Any, b: Dog?): Int = 1; func Pair(a: Any, b: Animal): Bool = true
         func F(c: Bool, v: Any?, shape: Shape, animal: Animal, cat: Cat, circle: Circle, square: Square, named: Named, tile: Tile?) {
         """;
 
@@ -72,6 +72,7 @@ public sealed class BinderSmartCastTypesTests
     [InlineData("v as Circle; let s: String = Near(v); let t: String = Near(c ? v : circle); let u: Int = Near(c ? v : cat)")]
     [InlineData("v as Square; let s: String = Near(v)")]
     [InlineData("if v is Shape && v is Named { let n: Int = Near(v); let r: Int = Rank(v) }; if v is Named && v is Shape { let n: String = Near(v); let r: String = Rank(v) }")]
+    [InlineData("if v is Shape && v is Named { let n: Int = Pair(v, Dog()) }; if v is Named && v is Shape { let n: String = Pair(v, Dog()) }")]
     public void OverloadWithANullableType_IsComparedByTheTypesOfTheValue(string statements) => AssertErrorsIn(statements);
 
     /// <summary>

@@ -1100,7 +1100,7 @@ Walk(Dog(), 5)   // "Animal": the second argument decides, so the call is not am
 
 A name is looked up in levels. The program's top-level functions form an inner level, and the built-in functions (Appendix C) an outer one. Constructors take part under the name of their type, at the level where the type is found (Rule 6.26.2). Inside a type, its members form a level inside the top-level functions (Rule 4.17.7). A top-level function may share a built-in's name, even with the same parameter types. A local variable or parameter of the same name sits at a level of its own, inside all of these. It is a candidate there only when its value can be called and the call fits it, as a value of a function type can; otherwise it hides no function of the name.
 
-A call takes the innermost level that has a candidate the call fits, by arity, defaults, names and argument types (steps 1 and 2 above), and chooses among that level's fitting candidates only, by specificity, then `vararg`, then defaults (Rule 4.17.2). An inner level therefore shadows an outer one only for the calls it has a fitting candidate for, and the overloads within one level are weighed together. The built-in `Print` fits an argument of any type except `Unit`.
+A call takes the innermost level that has a candidate the call fits, by arity, defaults, names and argument types (steps 1 and 2 above), and chooses among that level's fitting candidates only, by steps 3 to 6 (Rule 4.17.2). An inner level therefore shadows an outer one only for the calls it has a fitting candidate for, and the overloads within one level are weighed together. The built-in `Print` fits an argument of any type except `Unit`.
 
 ```silk
 func Print(value: Int) {

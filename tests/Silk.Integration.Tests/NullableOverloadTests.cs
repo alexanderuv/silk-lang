@@ -181,8 +181,11 @@ public sealed class NullableOverloadTests
         func L(d: Dog?, n: Int = 0): String = "Dog?"
         func L(a: Animal): String = "Animal"
         func L(p: Pet): String = "Pet"
-        func Main() { Print("${F(Dog(), 1)}, ${F(Dog(), "a")}, ${G(Dog())}, ${G(Dog(), 1)}, ${H(Dog())}, ${K(Dog())}, ${L(Dog())}") }
-        """, "Animal Int, Dog? Any, Animal, Dog?, Dog?, Dog?, Dog?\n");
+        func M(d: Dog?, a: Animal, n: Int = 0): String = "with a default"
+        func M(a: Animal, d: Dog?): String = "without one"
+        func M(a: Animal, b: Animal): String = "Animals"
+        func Main() { Print("${F(Dog(), 1)}, ${F(Dog(), "a")}, ${G(Dog())}, ${G(Dog(), 1)}, ${H(Dog())}, ${K(Dog())}, ${L(Dog())}, ${M(Dog(), Dog())}") }
+        """, "Animal Int, Dog? Any, Animal, Dog?, Dog?, Dog?, Dog?, without one\n");
 
     /// <summary>What a .NET member takes counts as nullable, so its type is closer than a supertype in a member of Silk.</summary>
     [Fact]
@@ -198,10 +201,10 @@ public sealed class NullableOverloadTests
     [InlineData("func F(d: Dog?) { }; func F(b: BigPet) { }; func F(a: Animal) { }", "F(Puppy())", 2)]
     [InlineData("func F(n: Int?) { }; func F(d: Double) { }", "F(1)", 2)]
     [InlineData("func F(n: Int?) { }; func F(d: Double) { }; func F(x: Any) { }", "F(1)", 2)]
-    // The third is more specific than the second and that than the first, but not the third than the first.
-    [InlineData("func F(x: Any, b: BigPet) { }; func F(n: Int?, a: Animal?) { }; func F(n: Int, p: Pet) { }", "F(1, Puppy())", 3)]
+    // The third is more specific than the second and that than the first, but not the third than the first. The last is not tied.
+    [InlineData("func F(x: Any, b: BigPet) { }; func F(n: Int?, a: Animal?) { }; func F(n: Int, p: Pet) { }; func F(x: Any?, y: Any?) { }", "F(1, Puppy())", 2)]
     // Each is more specific than the next, and the last than the first.
-    [InlineData("func F(a: Animal, b: BigPet?, p: Pet) { }; func F(b: BigPet?, p: Pet, a: Animal) { }; func F(p: Pet, a: Animal, b: BigPet?) { }", "F(Puppy(), Puppy(), Puppy())", 3)]
+    [InlineData("func F(a: Animal, b: BigPet?, p: Pet) { }; func F(b: BigPet?, p: Pet, a: Animal) { }; func F(p: Pet, a: Animal, b: BigPet?) { }; func F(x: Any?, y: Any?, z: Any?) { }", "F(Puppy(), Puppy(), Puppy())", 3)]
     public void OverloadsOfWhichNoneIsTheClosest_AreAmbiguous(string functions, string call, int count) => AssertDiagnostics(
         $"func Main() {{ {call} }}\n{functions.Replace("; ", "\n", StringComparison.Ordinal)}\n{Pets}",
         $"SILK2056 1:15: The call to 'F' is ambiguous between {count} overloads");
