@@ -131,6 +131,55 @@ public sealed class NotNullTests
 
         """);
 
+    /// <summary>
+    /// The result of <c>as?</c> may be null, both for null and for another type (rule 7.11).
+    /// </summary>
+    [Fact]
+    public Task SafeCasts_CanBeAssertedAndLeft() => AssertRunsAsync("""
+        struct Point(let X: Int)
+        func Number(v: Any?): Int = v as? Int ?? return -1
+        func Text(v: Any?): String {
+            let text = v as? String ?? return "no text"
+            return text.ToUpper()
+        }
+        func X(v: Any?): Int { return (v as? Point ?? return -2).X }
+        func Sum(v: Any?): Int = (v as? Int)!! + 1
+        func Read(v: Any?): Int = (v as? Point)!!.X
+
+        func Main() {
+            Print("${Number(5)} ${Number("a")} ${Number(null)}")
+            Print("${Text("a")} ${Text(5)} ${Text(null)}")
+            Print("${X(Point(3))} ${X(5)} ${X(null)}")
+            Print("${Sum(5)} ${Read(Point(4))}")
+        }
+        """,
+        """
+        5 -1 -1
+        A no text no text
+        3 -2 -2
+        6 4
+
+        """);
+
+    [Theory]
+    [InlineData("(v as? Int)!!", "null")]
+    [InlineData("(v as? Int)!!", "\"a\"")]
+    [InlineData("(v as? Point)!!.X", "null")]
+    [InlineData("(v as? Point)!!.X", "5")]
+    [InlineData("(v as? String)!!", "5")]
+    public async Task FailedSafeCast_ThrowsWhenAsserted(string expression, string value)
+    {
+        var result = await RunAsync($$"""
+            struct Point(let X: Int)
+            func Main() {
+                let v: Any? = {{value}}
+                Print({{expression}})
+            }
+            """);
+
+        Assert.Equal("A value expected to be non-null was null.", Assert.IsType<NullReferenceException>(result.Exception).Message);
+    }
+
     [Fact]
     public Task DotNetValues_WorkLikeThoseOfSilk() => AssertRunsAsync("""
         func Main() {

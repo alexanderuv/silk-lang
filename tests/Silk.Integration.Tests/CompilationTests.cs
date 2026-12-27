@@ -311,6 +311,51 @@ public sealed class CompilationTests
 
             """
         },
+        // A test for a type is false for null, and one for a nullable type is true. A cast says in its type whether it gives null.
+        {
+            "nullable-type-tests.silk",
+            """
+            false false false true true true
+            true true true false false false
+            true false true true false true
+            false true false false true false
+            false true true false true true
+            true false false true false false
+            null, Int 6, String 2, Point 3, Loud WOOF, other 2.5
+            null null null null null null true true
+            -1 0 null null true
+            hey null null null null null false true
+            3 0 h null true
+            null 7 null null null null false true
+            -1 7 null null true
+            null null Rex WOOF null null false true
+            -1 0 null null false
+            null null Tom null null null false true
+            -1 0 null null true
+            null null null null Point(X=3, Y=4) null false true
+            -1 0 null 7 true
+            null null null null null Friday false true
+            -1 0 null null true
+            true false true false true false
+            true false true true 5 5 5 5
+            true true 1 2
+            false true false false false true
+            false true false true null null null null
+            false false null null
+            true true true 5 null null 6
+            7
+            11 16 6 5 6
+            c false 2
+            true true 2
+            null 4 7 5 null String? null Int 5
+            116 16
+            4 WOOF true false
+            5 Rex on off
+            true false false false
+            true true false false
+
+            """
+        },
         // The override is used wherever values are compared, and 'CompareTo' by a .NET list.
         {
             "overridden-equality.silk",
@@ -1599,7 +1644,7 @@ public sealed class CompilationTests
                 $"{Binder.UnsupportedConstruct.Id} 17:10: A function type is not yet supported by the compiler",
                 $"{Binder.UnsupportedConstruct.Id} 18:10: A generic type is not yet supported by the compiler",
                 $"{Binder.UnsupportedConstruct.Id} 19:10: A generic type is not yet supported by the compiler",
-                $"{Binder.UnsupportedConstruct.Id} 20:11: A nullable type is not yet supported by the compiler",
+                $"{Binder.UnsupportedConstruct.Id} 20:12: A function type is not yet supported by the compiler",
                 $"{Binder.UnsupportedConstruct.Id} 22:12: A nullable type is not yet supported by the compiler",
                 $"{Binder.UnsupportedConstruct.Id} 23:12: A generic type is not yet supported by the compiler",
                 $"{Binder.UnsupportedConstruct.Id} 24:13: A function type is not yet supported by the compiler",
@@ -2466,9 +2511,9 @@ public sealed class CompilationTests
                 $"{Binder.TestedTypeHasNoValues.Id} 22:10: 'Nothing' cannot follow 'as' because it has no values to test for",
                 $"{Binder.TestedTypeHasNoNestedType.Id} 23:14: 'Dog' has no nested type 'Name'; use '(... as Dog).Name' to read the member",
                 $"{Binder.TestedTypeHasNoNestedType.Id} 24:14: 'Dog' has no nested type 'Bark'; use '(... as Dog).Bark' to read the member",
-                $"{Binder.UnsupportedExpression.Id} 25:5: An 'as?' cast is not yet supported by the compiler",
-                $"{Binder.UnsupportedConstruct.Id} 26:10: A nullable type is not yet supported by the compiler",
-                $"{Binder.UnsupportedConstruct.Id} 27:10: A nullable type is not yet supported by the compiler",
+                $"{Binder.CastBetweenNumbers.Id} 25:8: 'as?' does not convert numbers; use 'ToInt()' to convert 'Long' to 'Int'",
+                $"{Binder.TypeTestNeverSucceeds.Id} 26:9: A value of type 'Dog' can never be a 'Cat'",
+                $"{Binder.TypeTestNeverSucceeds.Id} 27:7: A value of type 'Int' can never be a 'String'",
                 $"{Binder.DuplicateWhenValue.Id} 30:9: 'is Dog' is already covered by an earlier 'when' entry",
                 $"{Binder.TypeTestNeverSucceeds.Id} 31:9: A value of type 'Animal' can never be a 'Point'",
                 $"{Binder.WhenConditionNeedsSubject.Id} 33:12: An 'is' condition needs a 'when' subject to test",

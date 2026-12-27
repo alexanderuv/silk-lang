@@ -5,7 +5,8 @@ namespace Silk.Compiler.Binding;
 
 /// <summary>
 /// The value of <see cref="Operand"/>, which throws <c>System.NullReferenceException</c> if that is null: <c>a!!</c>
-/// (rules 7.8 and 7.9). The operand is evaluated once. After lowering, one of a nullable value type is a local or parameter.
+/// (rules 7.8 and 7.9), or <c>x as T</c> of a value that may be null, whose operand is the cast to <c>T?</c> (rule 3.15.1).
+/// The operand is evaluated once. After lowering, one of a nullable value type is a local or parameter.
 /// </summary>
 /// <param name="syntax">The syntax of the expression that needs the value.</param>
 /// <param name="operand">The value, of a nullable type.</param>

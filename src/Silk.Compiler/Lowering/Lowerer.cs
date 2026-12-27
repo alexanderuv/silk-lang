@@ -30,6 +30,7 @@ namespace Silk.Compiler.Lowering;
 /// <item>a call that changes a struct read from a property, because the method is <c>mutating</c>
 /// or takes a field of it by reference, into one that uses a copy, which is then stored back;</item>
 /// <item>an argument of an <c>in</c> parameter that has no address to pass into a local;</item>
+/// <item>a test for a nullable type into one for null and one for the type without the <c>?</c>;</item>
 /// <item>a conversion to a nullable value type that also converts the value into one of the value alone, which null skips;</item>
 /// <item>a safe call, and <c>??</c>, into a test of its receiver or left operand, stored in a local, for null;</item>
 /// <item>the operand of <c>!!</c> of a nullable value type, unless it is a local or parameter, into a local;</item>
@@ -480,6 +481,24 @@ internal sealed class Lowerer : BoundTreeRewriter
         BoundVariableExpression Read() => new(syntax, variable);
         BoundConversionExpression Convert(BoundExpression value)
             => new(value.Type == underlying ? value : new BoundConversionExpression(value, underlying, syntax), type, syntax);
+    }
+
+    /// <summary>
+    /// Lowers <c>x is T?</c> to <c>{ let v = x; v !is Any || v is T }</c>, because null is a value of that type (rule 3.15.1).
+    /// </summary>
+    protected internal override BoundNode VisitTypeTestExpression(BoundTypeTestExpression node)
+    {
+        if (node.TestedType is not NullableTypeSymbol { UnderlyingType: var underlying })
+            return base.VisitTypeTestExpression(node);
+
+        var syntax = node.Syntax;
+        var variable = new VariableSymbol("<value>", node.Operand.Type);
+        return new BoundBlockExpression(
+            syntax,
+            [new BoundVariableDeclaration(syntax, variable, RewriteExpression(node.Operand))],
+            Binary(syntax, BinaryOperatorKind.Or, Not(syntax, IsNotNull(syntax, Read())), new BoundTypeTestExpression(syntax, Read(), underlying)));
+
+        BoundVariableExpression Read() => new(syntax, variable);
     }
 
     /// <summary>

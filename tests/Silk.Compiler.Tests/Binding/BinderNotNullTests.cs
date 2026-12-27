@@ -56,6 +56,15 @@ public sealed class BinderNotNullTests
     public void Misuse_IsOneError(string statement, string error) => AssertErrorsIn(statement, error);
 
     /// <summary>
+    /// A cast to a type without <c>?</c> throws for null as <c>!!</c> does, but its value is a copy, as that of any cast.
+    /// </summary>
+    [Theory]
+    [InlineData("(item as C).N = 3", "SILK2087 6:13: Cannot change 'N' because it belongs to a temporary copy")]
+    [InlineData("(any as C).N += 3", "SILK2087 6:12: Cannot change 'N' because it belongs to a temporary copy")]
+    [InlineData("(item as C).Up()", "SILK2105 6:13: Cannot call 'mutating' method 'C.Up' because it belongs to a temporary copy")]
+    public void CastOfANullableStruct_IsATemporaryCopy(string statement, string error) => AssertErrorsIn(statement, error);
+
+    /// <summary>
     /// A function without a return type cannot have a <c>return</c> in its expression body (rule 3.11.2).
     /// </summary>
     [Fact]

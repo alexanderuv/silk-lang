@@ -420,7 +420,8 @@ internal sealed partial class Binder
     private bool CheckCanChange(
         DiagnosticDescriptor error, TextSpan span, string name, Expression syntax, BoundExpression value, BindingContext context)
     {
-        if (value is BoundVariableExpression { Variable.IsCopyOfNullable: true } or BoundNotNullExpression)
+        // A cast 'x as T' makes the same node as '!!', but gives a temporary copy, as one of a value that is never null does.
+        if (value is BoundVariableExpression { Variable.IsCopyOfNullable: true } or BoundNotNullExpression { Syntax: UnaryExpression })
         {
             ReportUnsupported(span, "Changing a struct that may be null");
             return false;

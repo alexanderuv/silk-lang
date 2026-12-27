@@ -1,0 +1,126 @@
+// Type tests and casts with values that may be null, and with nullable types (rules 3.15.1, 7.10 and 7.11).
+interface Loud { func Shout(): String }
+open class Animal(let Name: String) { let Friend: Animal? = null }
+class Dog(name: String, var Age: Int) : Animal(name), Loud { override func Shout(): String = "WOOF" }
+class Cat(name: String) : Animal(name)
+struct Point(var X: Int, let Y: Int) {
+    func Sum(): Int = X + Y
+    mutating func Add(n: Int): Int { X += n; return X }
+}
+
+// The usual form of 'Equals' (rule 4.9.6).
+class Release(let Major: Int, let Tag: String?) {
+    override func Equals(other: Any?): Bool = other is Release && (other as Release).Major == Major && (other as Release).Tag == Tag
+    override func GetHashCode(): Int = Major
+}
+struct Money(let Cents: Int, let Note: String) {
+    override func Equals(other: Any?): Bool = (other as? Money)?.Cents == Cents
+    override func GetHashCode(): Int = Cents
+}
+
+var calls: Int = 0
+func Next(value: Any?): Any? {
+    calls += 1
+    return value
+}
+
+func Describe(value: Any?): String {
+    if value is Int { return "Int ${(value as Int) + 1}" }
+    if value is String { return "String ${(value as String).Length}" }
+    if value is Point { return "Point ${(value as Point).Sum()}" }
+    if value is Loud { return "Loud ${(value as Loud).Shout()}" }
+    if value is Animal? && value !is Any { return "null" }
+    return "other ${value}"
+}
+
+func Tests(v: Any?) {
+    Print("${v is String} ${v is Int} ${v is Any} ${v is String?} ${v is Int?} ${v is Any?}")
+    Print("${v !is String} ${v !is Int} ${v !is Any} ${v !is String?} ${v !is Int?} ${v !is Any?}")
+}
+
+func Casts(v: Any?) {
+    let text = v as? String
+    let number = v as? Int
+    let animal = v as? Animal
+    let loud = v as? Loud
+    let point = v as? Point
+    let day = v as? DayOfWeek
+    let any = v as? Any
+    let same: Int? = v as? Int?
+    Print("${text} ${number} ${animal?.Name} ${loud?.Shout()} ${point} ${day} ${any == null} ${same == number}")
+    Print("${(v as? String)?.Length ?? -1} ${v as? Int ?? 0} ${(v as? String)?[0]} ${(v as? Point)?.Sum()} ${v as? Dog == null}")
+}
+
+func Boxes(n: Int?, d: DayOfWeek?, p: Point?) {
+    // A value that may be null is boxed without its '?'.
+    let a: Any? = n
+    let b: Any? = d
+    let c: Any? = p
+    Print("${a is Int} ${a == null} ${b is DayOfWeek} ${b is Int} ${c is Point} ${c == null}")
+    Print("${n is Int} ${n !is Int} ${n is IComparable} ${n is Any?} ${n as Int?} ${n as? Int} ${n as? Any} ${n as IComparable?}")
+    Print("${d is DayOfWeek} ${(d as? DayOfWeek) == .Friday} ${(p as Point?)?.X} ${(p as? Point)?.Y}")
+}
+
+class Counter(start: Any?, let Step: Int = start as? Int ?? 1) { var Last: Int = start as? Int ?? 7 }
+func Keep(x: Any? = 5 as Int?, s: String? = null as String?): String = "${x} ${s}"
+func Three(a: Int, b: Int, c: Int): String = "${a} ${b} ${c}"
+func Text(s: String?): String = "String? ${s}"
+func Text(n: Int): String = "Int ${n}"
+
+func Places(v: Any?, n: Int?) {
+    var point = Point(1, 2)
+    point.X = v as Int
+    point.X += n as Int
+    Print("${point.X} ${point.Add(v as Int)} ${Three(1 + (v as Int), c: n as Int, b: v as? Int ?? 0)}")
+    let parts = "a b".Split(' ')
+    let index: Any? = 1
+    parts[index as Int] = Next("c") as String
+    Print("${parts[1]} ${parts as Any? is String} ${(parts as? Array)?.Length}")
+    let found: Any? = parts
+    Print("${found is Array} ${found is System.Collections.IEnumerable?} ${(found as Array).Length}")
+    var left: Any? = 3
+    while left is Int {
+        left = (left as Int) > 1 ? (left as Int) - 1 : null
+        calls += 1
+    }
+    Print("${left} ${Counter(4).Step} ${Counter("a").Last} ${Keep()} ${Text(null as String?)} ${Text(v as Int)}")
+    // A copy, so the box keeps its value.
+    let boxed: Any? = point
+    var copy = boxed as Point
+    copy.Add(100)
+    Print("${copy.X} ${(boxed as Point).X}")
+    let animal: Animal? = Dog("Rex", 3)
+    (animal as Dog).Age += 1
+    Print("${(animal as? Dog)?.Age} ${(animal as Dog as Loud?)?.Shout()} ${animal as? Dog === animal} ${animal is Cat?}")
+    let x: Long? = v as Int?
+    let shape = v as? Dog ?? animal
+    Print("${x} ${shape?.Name} ${Flag(true)} ${Flag(null)}")
+}
+func Flag(v: Any?): String = v as? Bool ?? false ? "on" : "off"
+
+func Main() {
+    Tests(null)
+    Tests("a")
+    Tests(42)
+    Print("${Describe(null)}, ${Describe(5)}, ${Describe("hi")}, ${Describe(Point(1, 2))}, ${Describe(Dog("a", 1))}, ${Describe(2.5)}")
+    Casts(null)
+    Casts("hey")
+    Casts(7)
+    Casts(Dog("Rex", 3))
+    Casts(Cat("Tom"))
+    Casts(Point(3, 4))
+    Casts(DayOfWeek.Friday)
+    Boxes(5, .Friday, Point(1, 2))
+    Boxes(null, null, null)
+
+    // The value is evaluated once.
+    calls = 0
+    Print("${Next(null) is Int?} ${Next(5) is Int?} ${Next("a") !is Int?} ${Next(5) as Int} ${Next(null) as Int?} ${Next("a") as? Int} ${calls}")
+    Next(5) as? String
+    Print(calls)
+    Places(5, 6)
+
+    let release: Any = Release(1, "a")
+    Print("${release == Release(1, "a")} ${release == Release(2, "a")} ${release == Release(1, null)} ${release.Equals("a")}")
+    Print("${Release(1, null) == Release(1, null)} ${Money(5, "a") == Money(5, "b")} ${Money(5, "a") == Money(6, "a")} ${Money(5, "a").Equals(5)}")
+}

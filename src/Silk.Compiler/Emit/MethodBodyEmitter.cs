@@ -619,18 +619,27 @@ internal sealed partial class MethodBodyEmitter : LoweredTreeVisitor
             return;
         }
 
+        var type = node.Type.NonNullable;
         Visit(node.Operand);
         if (node.NeedsTypeTest)
-            EmitTypeCheck(node.Type);
-        else if (node is { IsChecked: true, Type.IsValueType: false })
+            EmitTypeCheck(type);
+        else if (node is { Kind: CastKind.Checked, Type: { IsValueType: false } and not NullableTypeSymbol })
             EmitNullCheck();
 
         // Every object is an 'Any'.
-        if (node.Type == TypeSymbol.Any)
+        if (type == TypeSymbol.Any)
             return;
 
-        // 'unbox.any' throws NullReferenceException for null itself.
-        _il.OpCode(node.Type.IsValueType ? ILOpCode.Unbox_any : ILOpCode.Castclass);
+        if (node.Kind == CastKind.Safe)
+        {
+            _il.OpCode(ILOpCode.Isinst);
+            _il.Token(_context.References.GetType(type));
+            if (!type.IsValueType)
+                return;
+        }
+
+        // 'unbox.any' throws NullReferenceException for null itself, and makes it the null of a nullable type.
+        _il.OpCode(type.IsValueType ? ILOpCode.Unbox_any : ILOpCode.Castclass);
         _il.Token(_context.References.GetType(node.Type));
     }
 

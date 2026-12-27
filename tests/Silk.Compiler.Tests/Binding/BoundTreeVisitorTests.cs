@@ -16,8 +16,7 @@ public sealed class BoundTreeVisitorTests
     /// A program whose bound and lowered trees together hold every concrete bound node
     /// type except <see cref="BoundErrorExpression"/>. Only its lowered tree holds
     /// <see cref="BoundUnreachableStatement"/>, <see cref="BoundConcatenationExpression"/>,
-    /// <see cref="BoundTypeTestExpression"/>, <see cref="BoundCastExpression"/>,
-    /// <see cref="BoundCoalesceExpression"/>, <see cref="BoundTypedConstantExpression"/> and
+    /// <see cref="BoundTypeTestExpression"/>, <see cref="BoundCoalesceExpression"/>, <see cref="BoundTypedConstantExpression"/> and
     /// <see cref="BoundArrayCreationExpression"/>,
     /// which only the lowerer makes here.
     /// </summary>
@@ -63,6 +62,7 @@ public sealed class BoundTreeVisitorTests
             parts[x - x] = parts[0]
             let any: Any = 5
             Print(any)
+            Print((any as Any?) as Int)
             var planes = Planes(System.Numerics.Plane(1f, 2f, 3f, 4f))
             let same = planes
             var turn = System.Numerics.Quaternion.Identity
