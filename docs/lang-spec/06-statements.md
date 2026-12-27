@@ -31,7 +31,7 @@ z = Compute()              // Must initialize before use
 
 > **Rule 6.3:** `let` bindings must be initialized before first use.
 
-> **Rule 6.3.1:** A `let` declared without an initializer may be assigned with `=` exactly once on every path: assigning it where it may already have been assigned, such as a second time, after an `if` that assigned it on one branch, or inside a loop that could run again, is an error. Compound assignment and `++`/`--` are always errors on a `let`.
+> **Rule 6.3.1:** A `let` declared without an initializer may be assigned with `=` exactly once on every path: assigning it where it may already have been assigned, such as a second time, after an `if` that assigned it on one branch, or inside a loop that could run again, is an error. An assignment in code that a literal condition skips counts as well, so `if false { n = 1 }; n = 2` is an error. Compound assignment and `++`/`--` are always errors on a `let`.
 
 > **Rule 6.4:** For classes, including .NET classes, `let` only prevents reassignment. Any method can be called, and any property with a setter assigned, through a `let` binding, because the binding holds a reference and other references can change the same object.
 
@@ -55,7 +55,7 @@ var result: Int          // Uninitialized
 >
 > - An assignment on both branches of an `if`/`else` counts. One only in a loop body that might run zero times does not, nor does one in the right operand of `&&`, `||` or `??`, or in the arguments or the assigned value of a safe call, except as the next two points say.
 > - A branch that depends on a condition, such as one of an `if` or a ternary, the body of a loop or the right operand of `&&` or `||`, is reached only on the paths where the condition has the value that leads there. So `if a && b` runs with what `b` assigns, and the code for `a || b` being false too. This also goes through `!`, parentheses, a conditional as the condition, and `==` or `!=` with `true` or `false`. The literals `true` and `false` never have the other value: after `if true { n = 1 }`, `n` is assigned.
-> - Where the value of a safe call is known not to be null, its arguments have run, and what they assign is assigned: after `a?.F(x) != null` as a condition, in the rest of the chain `a?.F(x)?.G(y)`, and after `a?.F(x) ?? return` or `a?.F(x)!!`. Storing the value in a variable and testing that does not count.
+> - Where the value of a safe call is known not to be null, its arguments have run, and what they assign is assigned. That is so in the rest of the chain `a?.F(x)?.G(y)`, after `a?.F(x) ?? return` and `a?.F(x)!!`, and where a condition is true that is false for null, such as `a?.F(x) != null`, `a?.F(x) is T`, `a?.F(x) ?? false`, or `==` with another literal than `null` or with a value of a value type without `?`. Storing the value in a variable and testing that does not count.
 > - A call assigns every local passed to an `out` parameter ([rule 4.19.2](04-declarations.md#the-ref-parameter-modifier)).
 > - Assigning a property or field of a local, or calling a method on it, needs the local to be assigned first. Assigning its properties or fields does not assign it.
 > - A path that ends in an expression of type `Nothing`, such as `return`, `break`, `continue` or `throw`, does not reach later code, so it need not assign.

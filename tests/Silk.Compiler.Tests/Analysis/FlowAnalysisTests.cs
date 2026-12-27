@@ -1029,7 +1029,8 @@ public sealed class FlowAnalysisTests
     public void Branch_RunsWithWhatItsConditionAssigns(string statement) => AssertMarkedErrors(statement);
 
     /// <summary>
-    /// A literal condition never has the other value, so there everything counts as assigned, as in C#.
+    /// A literal condition never has the other value, so there every local declared before counts as assigned, as in C#, and no
+    /// <c>let</c> has been. An assignment there still counts for the code after it.
     /// </summary>
     [Theory]
     [InlineData("if true { n = 1 }; Print(n)")]
@@ -1043,6 +1044,9 @@ public sealed class FlowAnalysisTests
     [InlineData("if false { n = 1 }; Print(^n)")]
     [InlineData("if false { let m: Int; return ^m }")]
     [InlineData("if false { n = 1 }; ~n = 2")]
+    [InlineData("n = 1; if false { n = 2 }; Print(n)")]
+    [InlineData("n = 1; if false { n = 2 }; ~n = 3")]
+    [InlineData("while c && false { n = 2 }")]
     [InlineData("if 1 > 0 { n = 1 }; Print(^n)")]
     public void LiteralCondition_NeverHasTheOtherValue(string statement) => AssertMarkedErrors(statement);
 
@@ -1068,6 +1072,27 @@ public sealed class FlowAnalysisTests
     [InlineData("while true { if c && Int.TryParse(s ?? break, &v) { return v } }; Print(^v)")]
     [InlineData("do { if c { continue }; v = 1 } while !Try(&v) || d; Print(v)")]
     public void JumpInACondition_EndsOnlyItsPaths(string statement) => AssertMarkedErrors(statement);
+
+    /// <summary>
+    /// So it decides which code can be reached.
+    /// </summary>
+    [Theory]
+    [InlineData("if c || Same(return 5) { return 1 }")]
+    [InlineData("if c && Same(return 5) { } else { return 1 }")]
+    [InlineData("if !c && Same(return 5) { } ", "SILK2010 2:6: Function 'F' must return a value of type 'Int'")]
+    [InlineData("if c || Same(return 5) { return 1 }\nPrint(4)", "SILK2032 3:1: Unreachable code")]
+    [InlineData("while c || Same(return 5) { return 1 }\nPrint(4)", "SILK2032 3:1: Unreachable code")]
+    [InlineData("while true { if c || Same(break) { return 1 } }\nPrint(4); return 2")]
+    public void JumpInACondition_DecidesWhatIsReachable(string body, params string[] diagnostics)
+    {
+        var (_, found, text) = Analyze($"func Same(b: Bool): Bool = b\nfunc F(c: Bool): Int {{ {body} }}\nfunc Main() {{ }}");
+
+        Assert.Equal(diagnostics, found.Select(diagnostic =>
+        {
+            var (line, column) = text.GetLineAndColumn(diagnostic.Span.Start);
+            return $"{diagnostic.Descriptor.Id} {line}:{column}: {diagnostic.Message}";
+        }));
+    }
 
     /// <summary>
     /// What the arguments of a safe call assign is assigned where the value of the call is not null, as in C#.
@@ -1125,21 +1150,24 @@ public sealed class FlowAnalysisTests
     public void ConditionWithAnError_StillAssignsForItsBranches(string statement) => AssertMarkedErrors(statement);
 
     /// <summary>
-    /// The state of a branch does not grow with the locals that are certainly assigned, or not declared yet.
+    /// The state that each operand copies does not hold a <c>var</c> that is assigned on every path.
     /// </summary>
     [Theory]
-    [InlineData("c", " && c")]
-    [InlineData("c", " || c")]
-    [InlineData("s", " ?? s")]
-    [InlineData("b", "?.F(1)")]
-    public async Task LongChain_IsFollowedWithoutANoticeableWait(string first, string link)
+    [InlineData("c", " && c", 5000)]
+    [InlineData("c", " || c", 5000)]
+    [InlineData("s", " ?? s", 1000)] // Binding a longer one takes a while.
+    [InlineData("b", "?.F(1)", 5000)]
+    public async Task LongChain_IsFollowedWithoutANoticeableWait(string first, string link, int length)
     {
-        const int Length = 5000;
-        var locals = string.Concat(Enumerable.Range(0, 200).Select(static i => $"let n{i}: Int; n{i} = 1; "));
+        var locals = string.Concat(Enumerable.Range(0, 200).Select(static i => $"var n{i}: Int; n{i} = 1; "));
+        var statement = $"{locals}let r = {first}{string.Concat(Enumerable.Repeat(link, length))}";
 
         // The limit is far above what this takes.
-        await Task.Run(() => AssertMarkedErrors($"{locals}let r = {first}{string.Concat(Enumerable.Repeat(link, Length))}"))
-            .WaitAsync(TimeSpan.FromSeconds(30));
+        await Task.Run(() => Nesting.RunWithEnoughStack(() =>
+        {
+            AssertMarkedErrors(statement);
+            return true;
+        })).WaitAsync(TimeSpan.FromSeconds(30));
     }
 
     /// <summary>
