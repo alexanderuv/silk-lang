@@ -442,7 +442,7 @@ public sealed class BinderSmartCastTests
         AssertErrorsIn("if s?.Length != null { s.Length }", MayBeNull(26, "Length", "String?"));
         AssertErrorsIn("if v!! is Dog { v.Bark() }", "SILK2065 7:19: The type 'Any' has no member named 'Bark'");
         AssertErrorsIn("let a = (s ?? null)!!; let b = v as? Dog; s.Length; v.Bark()", MayBeNull(45, "Length", "String?"), "SILK2065 7:55: The type 'Any' has no member named 'Bark'");
-        AssertErrorsIn("if named is Hidden? { named.Side; named.Tag }", MayBeNull(29, "Side", "Hidden?"), MayBeNull(41, "Tag", "Hidden?"));
+        AssertErrorsIn("if named is Hidden? { named.Side; named.Tag }", MayBeNull(29, "Side", "Hidden?"), "SILK2084 7:41: 'Named.Tag' is a method and must be called");
         AssertErrorsIn("if (n as Any?) is Int { n + 1 }",
             "SILK2020 7:27: Operator '+' cannot be applied to operands of type 'Int?' and 'Int'\n7:25: 'Int?' may be null; use '??', '!!' or check for null first");
     }

@@ -150,7 +150,7 @@ internal sealed partial class Binder
     private AssignmentTarget? BindAssignmentTarget(Expression target, TextSpan @operator, BindingContext context, bool isRead)
     {
         var around = _use;
-        _use = (target, UseKind.Assignment);
+        _use = (target, isRead ? UseKind.Update : UseKind.Assignment);
         var bound = BindAssignmentTargetCore(target, @operator, context, isRead);
         _use = around;
         RecordEnd(target, bound?.Type ?? TypeSymbol.Error, context);

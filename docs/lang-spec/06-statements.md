@@ -457,17 +457,19 @@ The value and the type of a `try` are defined in [5.8](05-expressions.md#58-try-
 
 ## 6.6 Blocks and Scope
 
-### Block Statements
+### Blocks
 
-A block is a sequence of statements enclosed in braces:
+A block is a sequence of statements enclosed in braces. It is the body of a function or another construct, such as an `if`:
 
 ```silk
-{
+if isReady {
     let x = 1
     let y = 2
     Print(x + y)
 }
 ```
+
+A block is no statement of its own: where a statement starts with `{`, that is a [lambda expression](05-expressions.md#lambda-expressions).
 
 > **Rule 6.24:** Variables declared in a block are scoped to that block. A parameter and the variables declared directly in the body share one scope, so `func F(n: Int) { let n = 2 }` is an error, as in C#. So is a variable declared directly in an `init { }` block with the name of a parameter of the primary constructor, unless that parameter is a property (`let` or `var`).
 

@@ -346,6 +346,31 @@ public class AreaIndexer
     }
 }
 
+/// <summary>A class whose members can only be assigned, or must not be used.</summary>
+public class Sink
+{
+    /// <summary>Has no getter.</summary>
+    public int this[int index]
+    {
+        set => Console.WriteLine($"set {index} = {value}");
+    }
+
+    /// <summary>Must not be used.</summary>
+    [Obsolete("Gone.", error: true)]
+    public int Level { get; set; }
+
+    /// <summary>Must not be used.</summary>
+    [Obsolete("Gone.", error: true)]
+    public void Drain() => Console.WriteLine("drain");
+
+    /// <summary>Must not be used without an argument.</summary>
+    [Obsolete("Gone.", error: true)]
+    public void Fill() => Console.WriteLine("fill");
+
+    /// <summary>Can be used.</summary>
+    public void Fill(int amount) => Console.WriteLine($"fill {amount}");
+}
+
 /// <summary>A class without an indexer.</summary>
 public class NotIndexed
 {

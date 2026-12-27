@@ -37,7 +37,7 @@ In a few cases a value of a non-nullable type can still be `null` at run time:
 
 > **Rule 7.3:** `T?` is NOT a subtype of `T` (nullable cannot be assigned to non-nullable without handling).
 
-> **Rule 7.3.1:** A nullable value has no members of its own, not even those of `Any`: use `?.`, `!!` or a check for `null`. The members of .NET's `Nullable<T>`, such as `HasValue` and `Value`, cannot be used. If the type without the `?` does not have the member either, or only as a static one, the error says that, because no check for `null` would help. For `n.Value` it adds that `n!!` gets the value.
+> **Rule 7.3.1:** A nullable value has no members of its own, not even those of `Any`: use `?.`, `!!` or a check for `null`. The members of .NET's `Nullable<T>`, such as `HasValue` and `Value`, cannot be used. If the member itself makes the use an error on a value that is not null too, the error says that, because no check for `null` would help: the type does not have the member, or it is static, a type, not accessible or not yet supported, or it cannot be read, assigned or called as it is there. The same goes for an element, `a[i]`. For `n.Value` it adds that `n!!` gets the value.
 
 ## 7.2 Null Safety Operators
 

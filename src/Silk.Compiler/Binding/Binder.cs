@@ -1261,12 +1261,16 @@ internal sealed partial class Binder
     {
         var kind = syntax.Operator.Kind;
         var count = _diagnostics.Count;
+        var around = _negated;
+        if (FindComparedWithBool(syntax) is var (compared, isNegated))
+            _negated = isNegated != (syntax == around) ? compared : null;
         var (left, right) = kind switch
         {
             BinaryOperatorKind.Equals or BinaryOperatorKind.NotEquals => BindComparedOperands(syntax, context),
             BinaryOperatorKind.And or BinaryOperatorKind.Or => BindLogicalOperands(syntax, context),
             _ => BindOperands(syntax, context),
         };
+        _negated = around;
         if (IsEquality(kind))
         {
             RecordComparison(syntax, left, right, count, context);
@@ -1280,6 +1284,26 @@ internal sealed partial class Binder
         if (binary.Type == TypeSymbol.Error && IsEquality(kind))
             ForgetUnusedTest(syntax, context);
         return binary;
+    }
+
+    /// <summary>
+    /// Finds the operand of <paramref name="syntax"/> that it compares with <c>true</c> or <c>false</c>, and gets whether the comparison
+    /// negates it, as <c>a == false</c> and <c>a != true</c> do, or returns <see langword="null"/> if it does not compare one with these.
+    /// </summary>
+    private static (Expression Compared, bool IsNegated)? FindComparedWithBool(BinaryExpression syntax)
+    {
+        if (syntax.Operator.Kind is not (BinaryOperatorKind.Equals or BinaryOperatorKind.NotEquals))
+            return null;
+
+        var (left, right) = (WithoutParentheses(syntax.Left), WithoutParentheses(syntax.Right));
+        return (left, right) switch
+        {
+            (_, LiteralExpression { Value: bool value }) => (left, IsNegatedBy(value)),
+            (LiteralExpression { Value: bool value }, _) => (right, IsNegatedBy(value)),
+            _ => null,
+        };
+
+        bool IsNegatedBy(bool value) => value == (syntax.Operator.Kind == BinaryOperatorKind.NotEquals);
     }
 
     /// <summary>

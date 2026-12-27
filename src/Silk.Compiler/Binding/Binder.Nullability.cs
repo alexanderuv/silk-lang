@@ -214,9 +214,17 @@ internal sealed partial class Binder
                 => property is not null ? $"{method.DeclaringType.SilkName}.{property.MemberName}" : method.DisplayName,
             _ => null,
         };
-        return member is not null ? [NoteOnUnannotated(value.Syntax!, member)]
-            : value is BoundVariableExpression { Variable.NoteOnNull: { } note } ? [note]
-            : [];
+        if (member is not null)
+            return [NoteOnUnannotated(value.Syntax!, member)];
+
+        var note = value switch
+        {
+            BoundVariableExpression { Variable: var variable } => variable.NoteOnNull,
+            BoundCallExpression { Function: AccessorSymbol { Property: var property } } => property.NoteOnNull,
+            BoundFieldExpression { Field: BackingFieldSymbol { Property: var property } } => property.NoteOnNull,
+            _ => null,
+        };
+        return note is not null ? [note] : [];
     }
 
     /// <summary>
@@ -363,28 +371,29 @@ internal sealed partial class Binder
     }
 
     /// <summary>
-    /// Reports that a struct in <paramref name="receiver"/>, which <paramref name="target"/> is bound to, cannot change in place, if it
-    /// may be null and the use of its member or element would change it, so that neither <c>?</c> nor <c>!!</c> helps.
+    /// Reports the error that <paramref name="use"/>, a member or element of <paramref name="receiver"/>, would have on a value that is not
+    /// null, if the receiver may be null and the member itself is the reason (rule 7.3.1), or a struct in the receiver that the use would
+    /// change in place (rule 4.4). Neither <c>?</c> nor <c>!!</c> nor a check for null helps then.
     /// </summary>
-    /// <param name="target">What is before the member or element.</param>
+    /// <param name="use">The member or element with what is before it, but without the arguments of a call.</param>
+    /// <param name="target">What is before the member or element, which is bound to the receiver.</param>
     /// <param name="receiver">Its value.</param>
-    /// <param name="canUse">Gets whether a value that is not null can be used in that way, or reports why not.</param>
+    /// <param name="check">Reports why a value that is not null cannot be used in that way, if it cannot.</param>
     /// <returns>Whether that is so; otherwise nothing is reported.</returns>
-    private bool ReportMemberThatChangesNullable(Expression target, BoundExpression receiver, Func<BoundExpression, bool> canUse)
+    private bool ReportUseThatNoCheckAllows(Expression use, Expression target, BoundExpression receiver, Action<BoundExpression> check)
     {
-        if (receiver.Type is not NullableTypeSymbol { IsValueType: true })
+        if (receiver.Type is not NullableTypeSymbol || receiver.Type == TypeSymbol.Null)
             return false;
 
         var diagnostics = _diagnostics;
         var trial = new DiagnosticBag();
         (_diagnostics, _trialDepth) = (trial, _trialDepth + 1);
-        var isAllowed = canUse(PresentOf(receiver, target));
+        check(PresentOf(receiver, target));
         (_diagnostics, _trialDepth) = (diagnostics, _trialDepth - 1);
 
-        // One that is further right, in an object, is another question.
-        if (isAllowed
-            || trial.FirstOrDefault(static diagnostic => diagnostic.Descriptor == DiagnosticDescriptors.Binder.CannotChangeNullable) is not { } error
-            || error.Span.End > target.Span.End)
+        // An error that is further right, such as one about a member of the member, is another question.
+        if (trial.FirstOrDefault(error => error.Severity == DiagnosticSeverity.Error
+                && error.Span.End <= (error.Descriptor == DiagnosticDescriptors.Binder.CannotChangeNullable ? target : use).Span.End) is not { } error)
         {
             return false;
         }

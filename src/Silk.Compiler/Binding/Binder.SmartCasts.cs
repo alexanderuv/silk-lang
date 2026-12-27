@@ -41,7 +41,8 @@ internal sealed partial class Binder
         DiagnosticDescriptors.Binder.StaticMemberOfHidingValue,
     ];
 
-    // The operand of the closest '!' that is being bound, if an odd number of '!' in a row negates it.
+    // The operand of the closest '!', or comparison with 'true' or 'false', that is being bound, if an odd number of them in a row,
+    // without those that leave it as it is, such as '== true', negates it.
     private Expression? _negated;
 
     // The '||' whose right operand runs where another one, which is its left operand or a part of that, is false.
