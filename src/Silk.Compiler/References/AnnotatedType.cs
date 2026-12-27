@@ -30,6 +30,11 @@ internal sealed record AnnotatedType(TypeSymbol Unannotated, ValueNullability Nu
     public bool IsRefined { get; init; }
 
     /// <summary>
+    /// Gets what the type itself says about the value, which such an attribute does not change.
+    /// </summary>
+    public ValueNullability Declared { get; init; } = Nullability;
+
+    /// <summary>
     /// Fills in what the type arguments of the declaring type say about null: a type parameter stands for its argument, which
     /// may be null if either has a <c>?</c>. Of a type that only contains type parameters, just the <see cref="Parts"/> change.
     /// </summary>
@@ -42,14 +47,13 @@ internal sealed record AnnotatedType(TypeSymbol Unannotated, ValueNullability Nu
             return this with { Parts = [.. Parts.Select(part => part.WithNullsOf(typeArguments))] };
 
         var argument = typeArguments[position];
-        return argument.Signature.IsValueType ? argument : argument with
-        {
-            IsRefined = IsRefined,
-            Nullability = IsRefined ? Nullability
-                : Nullability == ValueNullability.Nullable || argument.Nullability == ValueNullability.Nullable ? ValueNullability.Nullable
-                : Nullability == ValueNullability.Unannotated ? ValueNullability.Unannotated
-                : argument.Nullability,
-        };
+        if (argument.Signature.IsValueType)
+            return argument;
+
+        var declared = Declared == ValueNullability.Nullable || argument.Nullability == ValueNullability.Nullable ? ValueNullability.Nullable
+            : Declared == ValueNullability.Unannotated ? ValueNullability.Unannotated
+            : argument.Nullability;
+        return argument with { IsRefined = IsRefined, Declared = declared, Nullability = IsRefined ? Nullability : declared };
     }
 
     /// <summary>
@@ -61,11 +65,41 @@ internal sealed record AnnotatedType(TypeSymbol Unannotated, ValueNullability Nu
             && ElementOf(other) is { } otherElement
             && (OnlyFirstMayBeNull(element, otherElement) || OnlyFirstMayBeNull(otherElement, element) || element.DiffersInElements(otherElement));
 
+    /// <summary>
+    /// Gets whether this, the type of a <c>ref</c> or <c>out</c> parameter in a class, does not fit <paramref name="expected"/>,
+    /// the one in an interface: the variable may be null after a call where the interface says that it is not, or it is a
+    /// <c>ref</c> one of another type.
+    /// </summary>
+    public bool DiffersAsVariable(AnnotatedType expected, bool isRef)
+        => IsComparable(expected)
+            && (OnlyFirstMayBeNull(Nullability, expected.Nullability)
+                || isRef && Nullability != ValueNullability.Nullable && OnlyFirstMayBeNull(expected.Declared, Declared));
+
+    /// <summary>
+    /// Gets whether this, the type that the setter of a property takes in a class, does not fit <paramref name="expected"/>, the
+    /// one in an interface, because that takes a null which would become the value of a property that is never null. A setter
+    /// with <c>[AllowNull]</c> takes one without that.
+    /// </summary>
+    public bool DiffersAsAssigned(AnnotatedType expected)
+        => IsComparable(expected)
+            && OnlyFirstMayBeNull(expected.Nullability, Nullability)
+            && Declared == ValueNullability.NotNull;
+
+    // Both are the same type for the runtime. No program can use a member with one that Silk does not have, and a type parameter
+    // says nothing without its argument.
+    private bool IsComparable(AnnotatedType expected)
+        => Signature.TypeParameter is null
+            && expected is { Signature.IsValueType: false, Unannotated.HasValue: true }
+            && expected.Unannotated != SignatureType.Unrepresentable;
+
+    private static bool OnlyFirstMayBeNull(ValueNullability first, ValueNullability second)
+        => first == ValueNullability.Nullable && second == ValueNullability.NotNull;
+
     private static AnnotatedType? ElementOf(AnnotatedType type) => type is { Signature: { ElementType: not null, IsValueType: false }, Parts: [var element] } ? element : null;
 
     // A type parameter without '?' can stand for a type with one, and one with '?' for a value type, which has none then.
     private static bool OnlyFirstMayBeNull(AnnotatedType first, AnnotatedType second)
-        => first.Nullability == ValueNullability.Nullable
-            && second is { Nullability: ValueNullability.NotNull, Signature.IsValueType: false }
+        => OnlyFirstMayBeNull(first.Nullability, second.Nullability)
+            && !second.Signature.IsValueType
             && second.Unannotated != TypeSymbol.Error;
 }

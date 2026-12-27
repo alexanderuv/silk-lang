@@ -792,8 +792,9 @@ internal sealed class MetadataTypeSymbol : NamedTypeSymbol
     /// <summary>
     /// Gets whether the runtime runs a public method for <paramref name="method"/>, one of an interface, on an object of this
     /// class that does not implement the member of <paramref name="promising"/>, the interface itself or one that overrides the
-    /// method, because of what it says about null: that it may return null although the member <paramref name="isNeverNull"/>, or
-    /// something else about the elements of an array (rules 4.10.3 and 10.1.4). A class that is not from Silk and has
+    /// method, because of what it says about null: that it may return null although the member <paramref name="isNeverNull"/>,
+    /// something else about the elements of an array, or something else about a variable that it sets (rules 4.10.3 and 10.1.4, see
+    /// <see cref="MetadataMethod.DiffersInVariables"/>). A class that is not from Silk and has
     /// <paramref name="promising"/> itself implements the member all the same.
     /// </summary>
     public bool DiffersInNull(MetadataMethod method, NamedTypeSymbol promising, bool isNeverNull)
@@ -814,8 +815,11 @@ internal sealed class MetadataTypeSymbol : NamedTypeSymbol
             if ((isListed || lists) && declaring.Methods.FirstOrDefault(own => own is { IsVirtual: true, IsLeftOut: false } && own.HasSignatureOf(method, LookupLevels.TypeArgumentsOf(declaring))) is { } match)
             {
                 var running = classes.SelectMany(static type => type.Methods).First(own => own == match || Overrides(own, match));
-                var valueType = running.AnnotatedValueType.WithNullsOf(AnnotatedTypeArgumentsOf(running.DeclaringType));
-                return isNeverNull && running.MayReturnNullFor(method, valueType) || valueType.DiffersInElements(method.AnnotatedValueType);
+                var typeArguments = AnnotatedTypeArgumentsOf(running.DeclaringType);
+                var valueType = running.AnnotatedValueType.WithNullsOf(typeArguments);
+                return isNeverNull && running.MayReturnNullFor(method, valueType)
+                    || valueType.DiffersInElements(method.AnnotatedValueType)
+                    || running.DiffersInVariables(method, typeArguments);
             }
 
             isListed |= lists && !(declaring.Assembly.IsSilk && classes.Skip(i + 1).Any(type => !type.Assembly.IsSilk && type.Implements(method)));

@@ -41,6 +41,21 @@ internal static class NullableAnnotations
         => Annotate(reader, type, attributes, context, maybeNull: takesVariable ? ["MaybeNullAttribute", "MaybeNullWhenAttribute"] : ["AllowNullAttribute"]);
 
     /// <summary>
+    /// Adds what an attribute says about a parameter that is not null although its type may say so: a variable after a call, for
+    /// <c>[NotNull]</c>, or what a setter takes, for <c>[DisallowNull]</c>. The type of an argument does not change in the first
+    /// case (rule 10.1.1).
+    /// </summary>
+    /// <param name="reader">The metadata that has the parameter.</param>
+    /// <param name="annotated">What <see cref="OfParameter"/> says about the parameter.</param>
+    /// <param name="attributes">The attributes of the parameter.</param>
+    /// <param name="takesVariable">Whether it is a <c>ref</c> or <c>out</c> parameter, and not that of a setter.</param>
+    public static AnnotatedType WithNotNull(MetadataReader reader, AnnotatedType annotated, CustomAttributeHandleCollection attributes, bool takesVariable)
+        => annotated is { IsRefined: false, Signature.IsValueType: false }
+            && MetadataAttributes.Has(reader, attributes, CodeAnalysis, takesVariable ? "NotNullAttribute" : "DisallowNullAttribute")
+            ? annotated with { Nullability = ValueNullability.NotNull, IsRefined = true }
+            : annotated;
+
+    /// <summary>
     /// Annotates the type arguments of the base class of <paramref name="type"/>, whose own annotation is that of its base class.
     /// </summary>
     /// <param name="reader">The metadata that has the type.</param>

@@ -42,6 +42,7 @@ internal sealed class MetadataMethod : MetadataFunction
         TypeSymbol returnType,
         ValueNullability returnNullability,
         AnnotatedType annotatedValueType,
+        ImmutableArray<AnnotatedType> annotatedParameters,
         bool isInitOnly,
         MemberObstacle? ownObstacle)
         : base(name, parameters, returnType, declaringType, MemberObstacle.Worst(ownObstacle, declaringType.Arity > 0 ? MemberObstacle.GenericTypes : null))
@@ -61,6 +62,7 @@ internal sealed class MetadataMethod : MetadataFunction
         ParameterTypes = parameterTypes;
         ReturnNullability = returnNullability;
         AnnotatedValueType = annotatedValueType;
+        AnnotatedParameters = annotatedParameters;
     }
 
     private MetadataMethod(MetadataMethod method, MetadataMethod declaration)
@@ -81,6 +83,7 @@ internal sealed class MetadataMethod : MetadataFunction
         ParameterTypes = method.ParameterTypes;
         ReturnNullability = method.ReturnNullability;
         AnnotatedValueType = method.AnnotatedValueType;
+        AnnotatedParameters = method.AnnotatedParameters;
         NamedBy = declaration;
         Body = method.Body;
         ExplicitName = method.ExplicitName;
@@ -103,6 +106,7 @@ internal sealed class MetadataMethod : MetadataFunction
         ParameterTypes = body.ParameterTypes;
         ReturnNullability = body.ReturnNullability;
         AnnotatedValueType = body.AnnotatedValueType;
+        AnnotatedParameters = body.AnnotatedParameters;
         Body = body;
         ExplicitName = explicitName;
         Implemented = implemented;
@@ -225,6 +229,12 @@ internal sealed class MetadataMethod : MetadataFunction
     /// </summary>
     public AnnotatedType AnnotatedValueType { get; }
 
+    /// <summary>
+    /// Gets the types of the parameters with what the method says about null, to compare it with another. For a <c>ref</c> or
+    /// <c>out</c> one, that is what its variable may be after a call, also where <c>[NotNull]</c> says so.
+    /// </summary>
+    public ImmutableArray<AnnotatedType> AnnotatedParameters { get; }
+
     /// <summary>Gets whether the method returns a reference and says that it may be null.</summary>
     public bool MayReturnNull => ReturnType.HasValue && ReturnNullability == ValueNullability.Nullable;
 
@@ -245,6 +255,35 @@ internal sealed class MetadataMethod : MetadataFunction
             || ReturnType == TypeSymbol.Error
                 && member.ReturnType is { HasValue: true, IsValueType: false }
                 && valueType.Nullability == ValueNullability.Nullable;
+
+    /// <summary>
+    /// Gets whether the method does not implement <paramref name="member"/>, one of an interface with the same signature, because
+    /// of what the two say about null for a variable (rule 4.10.3). An <c>out</c> one that this method may set to null has to be
+    /// one that may be null, and a <c>ref</c> one has the same type in both. The property that a setter assigns may not be one that
+    /// is never null if the interface takes null for it.
+    /// </summary>
+    /// <param name="member">The method or accessor of the interface.</param>
+    /// <param name="typeArguments">What the type arguments of the declaring type say about null, or none if they are not known.</param>
+    public bool DiffersInVariables(MetadataMethod member, ImmutableArray<AnnotatedType> typeArguments)
+    {
+        var isSetter = member.IsSpecialName && member.DeclaringType.FindPropertyWith(member)?.SetMethod == member;
+        foreach (var (i, expected) in member.AnnotatedParameters.Index())
+        {
+            var kind = member.Parameters[i].ReferenceKind;
+            var isAssigned = isSetter && i == member.Parameters.Count - 1;
+            if (kind is not (ReferenceKind.Ref or ReferenceKind.Out) && !isAssigned)
+                continue;
+
+            var actual = AnnotatedParameters[i].WithNullsOf(typeArguments);
+            if (actual.DiffersInElements(expected)
+                || (isAssigned ? actual.DiffersAsAssigned(expected) : actual.DiffersAsVariable(expected, isRef: kind == ReferenceKind.Ref)))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
 
     /// <summary>
     /// Gets why no method of Silk can override or implement this one, or <see langword="null"/> if one can (see
@@ -337,6 +376,7 @@ internal sealed class MetadataMethod : MetadataFunction
         }
 
         var parameters = ImmutableArray.CreateBuilder<ParameterSymbol>(types.Length);
+        var annotatedParameters = ImmutableArray.CreateBuilder<AnnotatedType>(types.Length);
         AnnotatedType? last = null;
         for (var i = 0; i < types.Length; i++)
         {
@@ -348,6 +388,7 @@ internal sealed class MetadataMethod : MetadataFunction
             if (rows[i] is not { } row)
             {
                 last = TypeOf(type, attributes: null, takesVariable: type.IsByReference);
+                annotatedParameters.Add(last);
                 parameters.Add(CreateParameter("", last, i, type.IsByReference ? ReferenceKind.Ref : ReferenceKind.None));
                 continue;
             }
@@ -370,6 +411,7 @@ internal sealed class MetadataMethod : MetadataFunction
             // As in C#, a variable cannot be left out, even where the parameter is marked as optional.
             var takesVariable = referenceKind is ReferenceKind.Ref or ReferenceKind.Out;
             last = TypeOf(type, attributes, takesVariable);
+            annotatedParameters.Add(takesVariable || isAccessor ? NullableAnnotations.WithNotNull(reader, last, attributes, takesVariable) : last);
             parameters.Add(CreateParameter(
                 reader.GetString(row.Name),
                 isVararg ? last.Parts[0] : last,
@@ -397,6 +439,7 @@ internal sealed class MetadataMethod : MetadataFunction
             isConstructor ? declaringType.SilkType : returned.Type,
             returned.Nullability,
             isAccessor && signature.ReturnType.Type == TypeSymbol.Unit && last is not null ? last : returned,
+            annotatedParameters.MoveToImmutable(),
             signature.ReturnType.IsExternalInit,
             obstacle);
 

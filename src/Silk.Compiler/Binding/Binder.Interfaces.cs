@@ -1002,6 +1002,7 @@ internal sealed partial class Binder
             _ when DeclarationObstacleOf(member) is not null => false,
             _ when !CanImplement(found) => false,
             (MetadataMethod { MayReturnNull: true } or MetadataProperty { MayBeNull: true }, _) when IsNeverNull(member) => false,
+            (MetadataProperty, MetadataProperty) when DifferInSetter(found, member) => false,
             (MetadataProperty { GetMethod: null or { Visibility: not Visibility.Public } }, ValueMemberSymbol { GetMethod: not null }) => false,
             (PropertySymbol own, ValueMemberSymbol { HasSetter: true }) => own is { HasSetter: true, SetterVisibility: Visibility.Public },
             (MetadataProperty dotNet, ValueMemberSymbol { HasSetter: true }) => dotNet.Setter?.Method is { IsProtected: false, IsInitOnly: false } setter && CanImplement(setter),
@@ -1018,6 +1019,26 @@ internal sealed partial class Binder
             || actual == SignatureType.Unrepresentable
             || !HasSetter(member) && IsSubtypeForOverride(actual, expected) && (!HasSetter(found) || OverridesImplementation(found, member));
     }
+
+    /// <summary>
+    /// Gets whether the setter of <paramref name="found"/>, a .NET property, does not implement that of <paramref name="member"/>,
+    /// one of an interface, because of null (see <see cref="MetadataMethod.DiffersInVariables"/>).
+    /// </summary>
+    private static bool DifferInSetter(ValueSymbol found, ValueSymbol member)
+        => OwnObstacleOf(found) is null
+            && (found, member) is (MetadataProperty { Setter.Method: { } own }, MetadataProperty { Setter.Method: { } other })
+            && own.DiffersInVariables(other, []);
+
+    /// <summary>
+    /// Gets whether <paramref name="found"/>, a .NET property, does not implement <paramref name="member"/>, one of a C#
+    /// interface that also has a setter, because only one of their types is nullable, so that no property has the type of both
+    /// (rule 4.9.1).
+    /// </summary>
+    private static bool DifferByNullWithSetter(ValueSymbol found, ValueSymbol member)
+        => member is MetadataProperty { HasSetter: true, DeclaringType.Assembly.IsSilk: false }
+            && HasSetter(found)
+            && TypeOf(found) != TypeOf(member)
+            && (found is MetadataProperty { MayBeNull: true } && IsNeverNull(member) || DifferInSetter(found, member));
 
     /// <summary>
     /// Gets whether <paramref name="found"/>, a property of a class, overrides one that implements <paramref name="member"/>, one
@@ -1640,7 +1661,7 @@ internal sealed partial class Binder
             }
             else if (inherited is not null
                 && OwnObstacleOf(inherited) is null
-                && !CanHaveOneImplementation(inherited, member)
+                && (!CanHaveOneImplementation(inherited, member) || DifferByNullWithSetter(inherited, member))
                 // One that the checked class has too changes nothing, unless it is the only one.
                 && type.Interfaces.Where(listing => _core.IsSubtype(listing, OwnerOf(member))).OrderBy(checkedInterfaces.Contains).FirstOrDefault() is { } listed)
             {

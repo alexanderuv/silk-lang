@@ -298,12 +298,14 @@ public sealed class HiddenDotNetMemberTests
             "SILK2198 13:7: 'L' does not implement 'IPlayer.Title: String'",
             "SILK2068 14:27: 'Loader.Load' needs generic types, which is not yet supported by the compiler",
             "SILK2068 16:23: 'Bootleg.Load' needs generic types, which is not yet supported by the compiler",
-            "SILK2198 17:7: 'O' does not implement 'IPlayer.Play(): String' and 'IPlayer.Title: String'",
+            "SILK2198 17:7: 'O' does not implement 'IPlayer.Play(): String'",
+            "SILK2225 17:23: 'O' cannot inherit both 'WornTape.Title' and 'IPlayer.Title' because no return type fits both",
             "SILK2226 18:25: 'P' cannot implement 'ICopier.Copy' because Silk cannot declare generic methods yet",
             "SILK2226 19:25: 'Q' cannot implement 'ICounted.Count' because Silk cannot declare 'ref' returns yet",
             "SILK2068 20:28: 'Sampler.Play' needs generic types, which is not yet supported by the compiler",
             "SILK2198 21:7: 'S' does not implement 'IDefaultTitle.Title: String'",
-            "SILK2198 22:7: 'T' does not implement 'IPlayer.Play(): String' and 'IPlayer.Title: String'",
+            "SILK2198 22:7: 'T' does not implement 'IPlayer.Play(): String'",
+            "SILK2225 22:25: 'T' cannot inherit both 'SilentTape.Title' and 'IPlayer.Title' because no return type fits both",
             "SILK2226 23:25: 'U' cannot implement 'IIndexedTape.subscript' because Silk cannot declare indexers yet");
 
     /// <summary>
