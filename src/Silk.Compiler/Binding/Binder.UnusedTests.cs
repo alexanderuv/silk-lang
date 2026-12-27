@@ -1,5 +1,6 @@
 using System.Collections.Immutable;
 using Silk.Compiler.Diagnostics;
+using Silk.Compiler.References;
 using Silk.Compiler.Symbols;
 using Silk.Compiler.Syntax;
 using Silk.Compiler.Syntax.Nodes.Expressions;
@@ -31,7 +32,7 @@ internal sealed partial class Binder
     private (TextSpan Loop, Dictionary<string, List<int>> Positions) _changesInLoop = (default, []);
 
     // The target of the assignment, or the callee of the call, of which a part is being bound.
-    private (Expression Syntax, bool IsAssignment)? _use;
+    private MemberUse? _use;
 
     /// <summary>
     /// Records that <paramref name="syntax"/> was bound to <paramref name="read"/> in <paramref name="context"/>, for an error about it.
@@ -448,6 +449,16 @@ internal sealed partial class Binder
         return AsOneOf(read.Type is NullableTypeSymbol ? all : [.. all.Select(static type => type.NonNullable)], value.Syntax!, read);
     }
 
+    /// <summary>Gets whether <paramref name="syntax"/> is the target of the assignment in progress.</summary>
+    private bool IsAssigned(Expression syntax)
+        => _use is { IsAssignment: true, IsReference: false, Syntax: var target } && WithoutParentheses(target) == syntax;
+
+    /// <summary>The target of an assignment, a variable that <c>&amp;</c> passes, or the callee of a call.</summary>
+    /// <param name="Syntax">The expression.</param>
+    /// <param name="IsAssignment">Whether it is assigned, also by the function that it is passed to.</param>
+    /// <param name="IsReference">Whether it follows a <c>&amp;</c>.</param>
+    private readonly record struct MemberUse(Expression Syntax, bool IsAssignment, bool IsReference = false);
+
     /// <summary>
     /// Returns a <c>let</c> copy of <paramref name="original"/>, which <paramref name="syntax"/> is bound to, with all of its types, or
     /// only the first one if it may be null, since it has no members then.
@@ -463,7 +474,7 @@ internal sealed partial class Binder
     /// a part of <paramref name="use"/>, the target of an assignment or the callee of a call, whether that could then be assigned
     /// or called. What is changed in a copy of a struct is lost, so it cannot be.
     /// </summary>
-    private bool CanUseMemberOfCopy(MemberAccessExpression syntax, BoundExpression original, (Expression Syntax, bool IsAssignment)? use, BindingContext context)
+    private bool CanUseMemberOfCopy(MemberAccessExpression syntax, BoundExpression original, MemberUse? use, BindingContext context)
         => CanUseMember(syntax, CopyOf(original, syntax.Target), use, isCopy: true, context);
 
     /// <summary>
@@ -472,8 +483,9 @@ internal sealed partial class Binder
     /// a call changes a struct only if all methods of the name do.
     /// </summary>
     private bool CanUseMember(
-        MemberAccessExpression syntax, BoundExpression value, (Expression Syntax, bool IsAssignment)? use, bool isCopy, BindingContext context)
+        MemberAccessExpression syntax, BoundExpression value, MemberUse? use, bool isCopy, BindingContext context)
     {
+        var isReference = use is { IsReference: true };
         // An assignment to an element changes a struct too.
         var assignedElement = use is { IsAssignment: true, Syntax: var assigned } ? WithoutParentheses(assigned) as IndexExpression : null;
         var target = assignedElement is null ? use?.Syntax : ValueBefore(assignedElement.Target);
@@ -509,12 +521,13 @@ internal sealed partial class Binder
 
             if (ResolveMemberOfType(member, NamedTypeOf(value.Type), value, context) is not { } meaning)
                 return member != syntax;
-            if (member == target && assignedElement is null)
+            // Only a field is a variable that can be passed.
+            if (member == target && assignedElement is null && (!isReference || meaning is ValueMemberMeaning { Member: MetadataField }))
                 return BindMemberTarget(member, meaning, isRead: false, context) is not null;
 
             value = ReadMemberAfterDot(member, meaning, context);
-            if (member == target && HasIndexer(value, assignedElement!, isAssigned: false, context))
-                return HasIndexer(value, assignedElement!, isAssigned: true, context);
+            if (member == target && assignedElement is not null && HasIndexer(value, assignedElement, isAssigned: false, context))
+                return HasIndexer(value, assignedElement, isAssigned: !isReference, context);
         }
 
         return value.Type != TypeSymbol.Error;

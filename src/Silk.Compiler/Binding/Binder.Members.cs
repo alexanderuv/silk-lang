@@ -164,7 +164,7 @@ internal sealed partial class Binder
     /// </summary>
     private Meaning? ResolveMemberOfValue(MemberAccessExpression syntax, NamedType type, BoundExpression receiver, BoundExpression used, BindingContext context)
     {
-        if (ReportMemberThatChangesNullable(syntax, receiver, _use, context))
+        if (ReportMemberThatChangesNullable(syntax.Target, receiver, present => CanUseMember(syntax, present, _use, isCopy: false, context)))
             return null;
 
         var count = _diagnostics.Count;
@@ -271,7 +271,7 @@ internal sealed partial class Binder
     private BoundExpression BindCallOfMember(CallExpression syntax, MemberAccessExpression callee, BindingContext context)
     {
         var around = _use;
-        _use = (callee, IsAssignment: false);
+        _use = new MemberUse(callee, IsAssignment: false);
         var target = callee.IsSafeNavigation ? ResolveSafeTarget(callee.Target, callee.OperatorToken, context, callee.Name, isCall: true) : ResolveTarget(callee, context);
         _use = around;
         RecordEnd(callee, target is null ? TypeSymbol.Error : TypeSymbol.Unit, context);
@@ -335,7 +335,7 @@ internal sealed partial class Binder
     private BoundExpression BindMethodCallOnValue(
         CallExpression syntax, MemberAccessExpression callee, NamedType type, BoundExpression receiver, BoundExpression used, BindingContext context)
     {
-        if (ReportMemberThatChangesNullable(callee, receiver, (callee, IsAssignment: false), context))
+        if (ReportMemberThatChangesNullable(callee.Target, receiver, present => CanUseMember(callee, present, new MemberUse(callee, IsAssignment: false), isCopy: false, context)))
             return new BoundErrorExpression(syntax);
 
         var count = _diagnostics.Count;
@@ -350,7 +350,7 @@ internal sealed partial class Binder
             }
 
             // Whether the arguments fit is another question.
-            NoteUnusedTest(count, receiver, value => CanUseMemberOfCopy(callee, value, (callee, IsAssignment: false), context));
+            NoteUnusedTest(count, receiver, value => CanUseMemberOfCopy(callee, value, new MemberUse(callee, IsAssignment: false), context));
         }
 
         return call;

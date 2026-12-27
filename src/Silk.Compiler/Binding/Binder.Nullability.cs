@@ -158,7 +158,7 @@ internal sealed partial class Binder
         => syntax.Name == "HasValue"
             && receiver.Type is NullableTypeSymbol { IsValueType: true, UnderlyingType: var type }
             && !HasMemberOfObject(NamedTypeOf(type), syntax.Name, scope)
-            && !(_use is { IsAssignment: true, Syntax: var assigned } && WithoutParentheses(assigned) == syntax);
+            && !IsAssigned(syntax);
 
     /// <summary>
     /// Gets whether <paramref name="value"/>, which is used as a <c>Bool</c>, is meant as a test for null: it may be null, and is no
@@ -333,25 +333,28 @@ internal sealed partial class Binder
     }
 
     /// <summary>
-    /// Reports that a struct in <paramref name="receiver"/>, whose member <paramref name="syntax"/> is, cannot change in place, if
-    /// it may be null and <paramref name="use"/> would change it, so that neither <c>?.</c> nor <c>!!</c> helps.
+    /// Reports that a struct in <paramref name="receiver"/>, which <paramref name="target"/> is bound to, cannot change in place, if it
+    /// may be null and the use of its member or element would change it, so that neither <c>?</c> nor <c>!!</c> helps.
     /// </summary>
+    /// <param name="target">What is before the member or element.</param>
+    /// <param name="receiver">Its value.</param>
+    /// <param name="canUse">Gets whether a value that is not null can be used in that way, or reports why not.</param>
     /// <returns>Whether that is so; otherwise nothing is reported.</returns>
-    private bool ReportMemberThatChangesNullable(
-        MemberAccessExpression syntax, BoundExpression receiver, (Expression Syntax, bool IsAssignment)? use, BindingContext context)
+    private bool ReportMemberThatChangesNullable(Expression target, BoundExpression receiver, Func<BoundExpression, bool> canUse)
     {
-        if (receiver.Type is not NullableTypeSymbol { IsValueType: true } || use is null)
+        if (receiver.Type is not NullableTypeSymbol { IsValueType: true })
             return false;
 
         var diagnostics = _diagnostics;
         var trial = new DiagnosticBag();
         (_diagnostics, _trialDepth) = (trial, _trialDepth + 1);
-        _ = CanUseMember(syntax, PresentOf(receiver, syntax.Target), use, isCopy: false, context);
+        var isAllowed = canUse(PresentOf(receiver, target));
         (_diagnostics, _trialDepth) = (diagnostics, _trialDepth - 1);
 
         // One that is further right, in an object, is another question.
-        if (trial.FirstOrDefault(static diagnostic => diagnostic.Descriptor == DiagnosticDescriptors.Binder.CannotChangeNullable) is not { } error
-            || error.Span.End > syntax.Target.Span.End)
+        if (isAllowed
+            || trial.FirstOrDefault(static diagnostic => diagnostic.Descriptor == DiagnosticDescriptors.Binder.CannotChangeNullable) is not { } error
+            || error.Span.End > target.Span.End)
         {
             return false;
         }

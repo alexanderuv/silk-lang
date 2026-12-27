@@ -1,4 +1,5 @@
 using static Silk.Testing.ProgramRunner;
+using static Silk.Testing.TestReferences;
 
 namespace Silk.Integration.Tests;
 
@@ -83,4 +84,61 @@ public sealed class NullableChangeTests
             Print("${t.Small} ${t.Total} $count")
         }
         """, "13 sx213\nself\n2 14 2\n");
+
+    /// <summary>
+    /// An element that is assigned, and a field that <c>&amp;</c> passes, change the struct that they belong to. A <c>?[</c>, <c>?.</c> or
+    /// <c>!!</c> helps only where they belong to an object or array, or where the error is another one.
+    /// </summary>
+    [Fact]
+    public void ElementOrPassedFieldOfAStruct_IsCopied() => AssertDiagnostics(WithLibrary, """
+        struct Held(var N: Int, var Cells: Cells)
+        class W(var Cells: Cells?, var Spot: Spot?, var Held: Held?, var Next: W?)
+        func F(w: W, cells: Cells?, chars: System.Text.StringBuilder?) {
+            w.Cells[0] = 1
+            w.Cells[0] += 1
+            w.Cells[0]++
+            if w.Cells != null { w.Cells[0] = 1 }
+            cells[0] = 1
+            w.Held.Cells[0] = 1
+            Int.TryParse("1", &w.Spot.X)
+            if w.Spot != null { Int.TryParse("1", &w.Spot.X) }
+            Print(w.Cells[0])
+            chars[0] = 'x'
+            Int.TryParse("1", &w.Spot.Start)
+            Int.TryParse("1", &w.Held.N)
+            Int.TryParse("1", &w.Cells[0])
+            Int.TryParse("1", &w.Held.Cells[0])
+            Int.TryParse("1", &w.Next.Spot.X)
+        }
+        func Main() { }
+        """,
+        [.. new[] { "4:5", "5:5", "6:5", "7:26" }.Select(static at => Copied(at, "w.Cells", "Cells?")),
+        "SILK2360 8:5: Cannot change 'cells' in place because its type 'Cells?' is nullable; copy its value to a 'var' with '!!' or after a null check, and change the copy",
+        Copied("9:5", "w.Held", "Held?"),
+        Copied("10:24", "w.Spot", "Spot?"),
+        Copied("11:44", "w.Spot", "Spot?"),
+        "SILK2352 12:11: Cannot index a value of type 'Cells?' because it may be null; use '?[', '!!' or check for null first",
+        "SILK2352 13:5: Cannot index a value of type 'StringBuilder?' because it may be null; use '?[', '!!' or check for null first",
+        "SILK2351 14:31: Cannot use 'Start' on a value of type 'Spot?' because it may be null; use '?.', '!!' or check for null first",
+        "SILK2351 15:31: Cannot use 'N' on a value of type 'Held?' because it may be null; use '?.', '!!' or check for null first",
+        "SILK2352 16:24: Cannot index a value of type 'Cells?' because it may be null; use '?[', '!!' or check for null first",
+        "SILK2351 17:31: Cannot use 'Cells' on a value of type 'Held?' because it may be null; use '?.', '!!' or check for null first",
+        "SILK2351 18:31: Cannot use 'Spot' on a value of type 'W?' because it may be null; use '?.', '!!' or check for null first"]);
+
+    private static string Copied(string at, string value, string type)
+        => $"SILK2360 {at}: Cannot change '{value}' in place because its type '{type}' is nullable; copy its value to a 'var' with '!!', change the copy and assign it back";
+
+    [Fact]
+    public Task ElementOrPassedFieldOfAStruct_Corrected() => AssertRunsAsync("""
+        struct Held(var N: Int, var Cells: Cells)
+        class W(var Cells: Cells?, var Spot: Spot?, var Held: Held?)
+        func Checked(cells: Cells?): Int { if cells != null { var m = cells; m[0] = 9; return m[0] }; return 0 }
+        func Main() {
+            let w = W(Cells(), Spot(1), Held(1, Cells()))
+            var cells = w.Cells!!; cells[0] = 1; cells[0] += 4; cells[0]++; w.Cells = cells
+            var held = w.Held!!; held.Cells[1] = 7; w.Held = held
+            var spot = w.Spot!!; Int.TryParse("12", &spot.X); w.Spot = spot
+            Print("${w.Cells?[0]} ${w.Held?.Cells?[1]} ${w.Spot?.X} ${Checked(w.Cells)} ${w.Cells?[0]}")
+        }
+        """, "6 7 12 9 6\n", WithLibrary);
 }
