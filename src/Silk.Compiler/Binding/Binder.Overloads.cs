@@ -971,10 +971,18 @@ internal sealed partial class Binder
 
         return better;
 
-        int RankOf(BoundExpression argument, TypeSymbol type)
-            => argument is BoundCastExpression { OtherTypes.IsEmpty: false }
-                ? AsEachType(argument).TakeWhile(value => !IsImplicitConversion(value.Type, type)).Count()
-                : 0;
+        // Gets how many types that count more a smart-cast value has, or a branch of the argument that is one.
+        int RankOf(BoundExpression argument, TypeSymbol type) => argument switch
+        {
+            BoundIfExpression { Else: { } @else } conditional => Math.Max(RankOf(conditional.Then, type), RankOf(@else, type)),
+            BoundWhenExpression conditional => conditional.Entries.Select(static entry => entry.Body).Append(conditional.Else).OfType<BoundExpression>()
+                .Select(body => RankOf(body, type)).DefaultIfEmpty().Max(),
+            BoundBlockExpression { Value: { } value } => RankOf(value, type),
+            BoundNullCoalescingExpression coalesce => Math.Max(RankOf(coalesce.Left, type), RankOf(coalesce.Right, type)),
+            BoundConversionExpression { Operand: var operand } when operand.Type.NonNullable == argument.Type.NonNullable => RankOf(operand, type),
+            _ when AsEachType(argument).ToList() is { Count: > 1 } types => types.TakeWhile(value => !IsImplicitConversion(value.Type.NonNullable, type)).Count(),
+            _ => 0,
+        };
 
         // What .NET says about the elements of an array does not choose the overload (rule 10.1.4).
         static TypeSymbol WithoutElementNullability(TypeSymbol type) => type switch

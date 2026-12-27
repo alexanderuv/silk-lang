@@ -19,6 +19,9 @@ internal sealed partial class Binder
     // What the locals hold that the subjects of a 'when' are stored in, where that cannot change: a test of the one is a test of the other.
     private readonly Dictionary<VariableSymbol, StableValue> _subjectValues = [];
 
+    // How many types have been proved so far, which gives each its place among those of the value.
+    private int _provedTypes = ProvedType.TestedOnOnePath;
+
     /// <summary>
     /// Gets the context of code that runs only where <paramref name="condition"/>, bound in <paramref name="context"/>, was
     /// <paramref name="outcome"/>.
@@ -80,20 +83,21 @@ internal sealed partial class Binder
     {
         // Null is of every nullable type, so a value that is not of one is not null.
         var otherwise = WithoutParentheses(typeSyntax) is NullableTypeSyntax ? value.Type.NonNullable : null;
-        RecordTest(syntax, (syntax as IsExpression)?.Expression, value, isNegated ? otherwise : type, isNegated ? type : otherwise, context);
+        RecordTest(syntax, (syntax as IsExpression)?.Expression, value, isNegated ? otherwise : type, isNegated ? type : otherwise, context, named: type);
     }
 
     /// <summary>
     /// Records that <paramref name="syntax"/>, a test of <paramref name="value"/>, which <paramref name="tested"/> is bound to
     /// unless it is the subject of a <c>when</c>, proves one type for the value if it is true and another if it is false, or
     /// nothing where the type is <see langword="null"/>. Only a value that cannot change keeps what is proved for it (rules 7.12 to 7.15).
+    /// The type that the test is for is <paramref name="named"/>, if it is one with <c>is</c>.
     /// </summary>
     private void RecordTest(
-        SyntaxNode syntax, Expression? tested, BoundExpression value, TypeSymbol? whenTrue, TypeSymbol? whenFalse, BindingContext context)
+        SyntaxNode syntax, Expression? tested, BoundExpression value, TypeSymbol? whenTrue, TypeSymbol? whenFalse, BindingContext context, TypeSymbol? named = null)
     {
         // The operands have run, and what they prove holds as well.
         if (FindTested(tested, value, After(EndOfParts(syntax, context), context)) is { } found)
-            _conditionOutcomes[syntax] = new(found.With(whenTrue), found.With(whenFalse));
+            _conditionOutcomes[syntax] = new(Proved(found, whenTrue, isTested: whenTrue == named), Proved(found, whenFalse, isTested: whenFalse == named));
     }
 
     /// <summary>
@@ -112,8 +116,31 @@ internal sealed partial class Binder
         if (FindTestedValue(tested, value, context) is not { } stable)
             return null;
 
-        return new(context.SmartCasts, stable, context.SmartCasts.TypesOf(stable) is { IsEmpty: false } proved ? proved : [WithoutSmartCast(value).Type]);
+        return new(context.SmartCasts, stable, context.SmartCasts.TypesOf(stable) is { IsEmpty: false } proved ? proved : [new(WithoutSmartCast(value).Type, ProvedType.Declared)]);
     }
+
+    /// <summary>
+    /// Gets what is proved after a test that proves <paramref name="type"/> for <paramref name="value"/>, or nothing if it is
+    /// <see langword="null"/>. If the type <paramref name="isTested"/>, it is then the one tested last, also if it was proved before. An
+    /// assertion adds a type, but takes no use of the value from those that it had. A struct that is not nullable converts to all
+    /// of its types by being boxed, so nothing is proved for it.
+    /// </summary>
+    private SmartCasts Proved(TestedValue value, TypeSymbol? type, bool isTested)
+    {
+        var types = value.Types;
+        if (type is null || Contains(types, TypeSymbol.Error) || type != TypeSymbol.Error && types[0].Type is { IsValueType: true } and not NullableTypeSymbol)
+            return value.Before;
+
+        var known = types.FirstOrDefault(proved => proved.Type == type);
+        if (known.Type is null)
+            return value.Before.With(value.Value, types.Add(new(type, isTested ? ++_provedTypes : -++_provedTypes)));
+
+        return isTested && known.Order < types.Max(static proved => proved.Order)
+            ? value.Before.With(value.Value, types.Replace(known, known with { Order = ++_provedTypes }))
+            : value.Before;
+    }
+
+    private static bool Contains(ImmutableArray<ProvedType> types, TypeSymbol type) => types.Any(proved => proved.Type == type);
 
     /// <summary>
     /// Finds the value that a test of <paramref name="value"/>, which <paramref name="tested"/> is bound to, says something about, or
@@ -164,12 +191,12 @@ internal sealed partial class Binder
     /// Gets whether a value that has all of <paramref name="types"/> has <paramref name="type"/> too. One of a type that is not
     /// known may have any.
     /// </summary>
-    private bool Proves(ImmutableArray<TypeSymbol> types, TypeSymbol type)
-        => types.Contains(type)
-            || types.Contains(TypeSymbol.Error)
+    private bool Proves(ImmutableArray<ProvedType> types, TypeSymbol type)
+        => Contains(types, type)
+            || Contains(types, TypeSymbol.Error)
             || type != TypeSymbol.Error
-                && (type is NullableTypeSymbol || types.Any(static known => known is not NullableTypeSymbol))
-                && types.Any(known => DerivesFrom(known, type));
+                && (type is NullableTypeSymbol || types.Any(static known => known.Type is not NullableTypeSymbol))
+                && types.Any(known => DerivesFrom(known.Type, type));
 
     /// <summary>
     /// Gets whether every value of <paramref name="type"/> has <paramref name="supertype"/>, whether they may be null or not.
@@ -181,7 +208,7 @@ internal sealed partial class Binder
     /// Gets what is proved where the code that proved <paramref name="left"/> or the code that proved <paramref name="right"/>
     /// ran: the types that a test on one path names, or that the value has if it is not null, as far as both prove them (rule 7.12.1).
     /// If the type is not known on one of the paths, it is not known after them, unless nothing is proved for the value on the other.
-    /// Types that both name keep their order in <paramref name="right"/>, which for an <c>if</c> without <c>else</c> is that before it.
+    /// A test for a type on one of the paths does not make it the one tested last.
     /// </summary>
     private SmartCasts Join(SmartCasts left, SmartCasts right)
     {
@@ -195,22 +222,28 @@ internal sealed partial class Binder
             if (types == others)
                 continue;
 
-            joined = joined.With(value, others.IsEmpty ? [] : [types[0], .. Shared(types[0], types.RemoveAt(0), others.RemoveAt(0))]);
+            var present = types[0].Type.NonNullable;
+            joined = joined.With(value,
+            [
+                .. types.Concat(others).Select(static proved => proved.Type).Append(present)
+                    .Distinct()
+                    .Where(type => type == TypeSymbol.Error || Proves(types, type) && Proves(others, type))
+                    .Select(type => new ProvedType(type, type == present && !Contains(types, type) ? ProvedType.Declared : OrderAfter(type, types, others))),
+            ]);
         }
 
         return joined;
 
-        // A type that was tested for on one path only is not the one tested last.
-        IEnumerable<TypeSymbol> Shared(TypeSymbol declared, ImmutableArray<TypeSymbol> types, ImmutableArray<TypeSymbol> others)
-            => types.Concat(others).Prepend(declared.NonNullable)
-                .Distinct()
-                .Where(type => type == declared
-                    ? types.Contains(type) && others.Contains(type)
-                    : Proves(types.Add(declared), type) && Proves(others.Add(declared), type))
-                .OrderBy(type => PlaceOf(type, types) < 0 ? -1 : PlaceOf(type, others));
+        // The '?' makes no difference: a path that proves 'T' has tested for 'T?' as well.
+        static int OrderAfter(TypeSymbol type, ImmutableArray<ProvedType> types, ImmutableArray<ProvedType> others)
+            => (OrderIn(types, type), OrderIn(others, type)) switch
+            {
+                (int first, int second) => Math.Min(first, second),
+                var (first, second) => Math.Min((first ?? second)!.Value, ProvedType.TestedOnOnePath),
+            };
 
-        static int PlaceOf(TypeSymbol type, ImmutableArray<TypeSymbol> types) 
-            => types.Select(static other => other.NonNullable).ToImmutableArray().LastIndexOf(type.NonNullable);
+        static int? OrderIn(ImmutableArray<ProvedType> types, TypeSymbol type)
+            => types.Where(proved => proved.Type.NonNullable == type.NonNullable).Max(static proved => (int?)proved.Order);
     }
 
     /// <summary>
@@ -220,7 +253,8 @@ internal sealed partial class Binder
     private static SmartCasts Both(SmartCasts left, SmartCasts right, SmartCasts before)
         => left == before ? right
             : right == before ? left
-            : right.Values.Aggregate(left.WithUnknown(right.UnknownNames), (both, value) => both.With(value, [.. left.TypesOf(value).Union(right.TypesOf(value))]));
+            : right.Values.Aggregate(left.WithUnknown(right.UnknownNames), (both, value) => both.With(value, [.. left.TypesOf(value).Concat(right.TypesOf(value))
+                .GroupBy(static proved => proved.Type, static (_, same) => same.MaxBy(static proved => proved.Order))]));
 
     /// <summary>
     /// Returns <paramref name="read"/> as a value of the type that is proved for what it reads, if that cannot change.
@@ -242,26 +276,26 @@ internal sealed partial class Binder
     private TypeSymbol SmartCastType(StableValue value, TypeSymbol declared, BindingContext context) => SmartCastTypes(value, declared, context)[0];
 
     /// <summary>
-    /// Gets the types that <paramref name="value"/>, declared with <paramref name="declared"/>, has at <paramref name="context"/>:
-    /// first the one that derives from all others, or the one tested last if there is none, and then the others, of which
-    /// the one tested last comes first (rule 7.12.2). They have no <c>?</c> if one of them has none. The only one is the
-    /// error type if code with an error may have tested the value.
+    /// Gets the types that <paramref name="value"/>, declared with <paramref name="declared"/>, has at <paramref name="context"/>,
+    /// in their <see cref="ProvedType.Order"/>, but first the first one that no other derives from (rule 7.12.2). They have no
+    /// <c>?</c> if one of them has none. The only one is the error type if code with an error may have tested the value.
     /// </summary>
     private ImmutableArray<TypeSymbol> SmartCastTypes(StableValue value, TypeSymbol declared, BindingContext context)
     {
         var proved = context.SmartCasts.TypesOf(value);
-        if (value.Symbol is { Name: var name } && context.SmartCasts.UnknownNames.Contains(name) || proved.Contains(TypeSymbol.Error))
+        if (value.Symbol is { Name: var name } && context.SmartCasts.UnknownNames.Contains(name) || Contains(proved, TypeSymbol.Error))
             return [TypeSymbol.Error];
-        var mayBeNull = proved.All(static type => type is NullableTypeSymbol);
 
         // What may still be a null of a value type can only be tested for that.
+        var mayBeNull = proved.All(static known => known.Type is NullableTypeSymbol);
         if (proved.IsEmpty || declared.IsValueType && mayBeNull)
             return [declared];
 
-        List<TypeSymbol> types = [.. proved.Reverse().Select(static type => type.NonNullable).Distinct()];
+        // Of several tested on one path only, the last one comes first too.
+        List<TypeSymbol> types = [.. proved.Reverse().OrderByDescending(static known => known.Order).Select(static known => known.Type.NonNullable).Distinct()];
 
         // Nothing derives from a value type.
-        var main = declared.IsValueType ? declared.NonNullable : types.Find(type => types.TrueForAll(other => DerivesFrom(type, other)));
+        var main = declared.IsValueType ? declared.NonNullable : types.Find(type => !types.Exists(other => DerivesFrom(other, type) && !DerivesFrom(type, other)));
         if (main is not null)
         {
             types.Remove(main);
@@ -310,8 +344,7 @@ internal sealed partial class Binder
     private static BoundExpression CastTo(BoundCastExpression cast, TypeSymbol type)
     {
         var target = cast.Type is NullableTypeSymbol ? MadeNullable(type) : type;
-        return cast.Operand.Type == target ? cast.Operand
-            : cast.Operand.Type.IsValueType ? new BoundConversionExpression(cast, target)
+        return cast.Operand.Type.IsValueType ? new BoundConversionExpression(cast, target)
             : new BoundCastExpression(cast.Syntax, cast.Operand, target) { OtherTypes = cast.OtherTypes.Replace(type, cast.Type.NonNullable) };
     }
 
@@ -336,9 +369,12 @@ internal sealed partial class Binder
         foreach (var typed in AsEachType(value))
         {
             var type = NamedTypeOf(typed.Type.NonNullable);
-            if (HasMemberOfObject(type, name, scope) && HasMethodOfObject(type, name, scope) == isCall)
+            var hasMember = HasMemberOfObject(type, name, scope);
+
+            // One that the type may have from a supertype that is not known has been reported.
+            if (hasMember ? HasMethodOfObject(type, name, scope) == isCall : MayUseUnknownMember(type, name, isStatic: false, scope))
                 return typed;
-            if (HasMemberOfObject(type, name, scope))
+            if (hasMember)
                 withOther ??= typed;
         }
 
@@ -351,21 +387,7 @@ internal sealed partial class Binder
     /// <param name="Before">What is proved before the test.</param>
     /// <param name="Value">The value.</param>
     /// <param name="Types">Its declared type, and those that are proved for it.</param>
-    private readonly record struct TestedValue(SmartCasts Before, StableValue Value, ImmutableArray<TypeSymbol> Types)
-    {
-        /// <summary>
-        /// Gets what is proved after a test that proves <paramref name="type"/>, or nothing if it is <see langword="null"/>.
-        /// </summary>
-        /// <remarks>
-        /// The type becomes the last one that was tested, also if it was proved before. The declared type stays the first one. A
-        /// struct that is not nullable converts to all of its types by being boxed, so nothing is proved for it.
-        /// </remarks>
-        public SmartCasts With(TypeSymbol? type)
-            => type is null || type == Types[^1] || Types.Contains(TypeSymbol.Error)
-                || type != TypeSymbol.Error && Types[0] is { IsValueType: true } and not NullableTypeSymbol
-                ? Before
-                : Before.With(Value, [Types[0], .. Types.Skip(1).Where(other => other != type), type]);
-    }
+    private readonly record struct TestedValue(SmartCasts Before, StableValue Value, ImmutableArray<ProvedType> Types);
 
     /// <summary>
     /// What is proved after a condition.

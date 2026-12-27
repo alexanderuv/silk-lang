@@ -1,3 +1,4 @@
+using Silk.Compiler.Diagnostics;
 using static Silk.Compiler.Tests.Binding.BinderTestHelper;
 
 namespace Silk.Compiler.Tests.Binding;
@@ -17,7 +18,7 @@ public sealed class BinderSmartCastTypesTests
         func F(c: Bool, v: Any?, shape: Shape, animal: Animal, cat: Cat, circle: Circle, square: Square, named: Named, tile: Tile?) {
         """;
 
-    private const string All = "v as Shape; v as Named; v as Loud; ";
+    private const string All = "if v !is Shape || v !is Named || v !is Loud { return }; ";
 
     /// <summary>
     /// Asserts the errors of <paramref name="statements"/>, which start line 8.
@@ -27,19 +28,19 @@ public sealed class BinderSmartCastTypesTests
 
     [Theory]
     [InlineData("v.Area() + v.Side + v.Size() + v.Size(2) + v.Tag()")]
-    [InlineData("let a: Int = v.Name; v as Named; let b: String = v.Name; v as Shape; let d: Bool = v.Name")]
+    [InlineData("let a: Int = v.Name; v as Named; let b: Int = v.Name; let d: Bool = Pick(v)")]
     [InlineData("if c { v as Shape }; while c { v as Named; break }; let a: Int = v.Name")]
     [InlineData("OfShape(v) + OfNamed(v); let s: Shape = v; let n: Named? = v; let x: Bool = Pick(v)")]
-    [InlineData("v as Named; let x: Int = Pick(v); v as Shape; let y: String = Pick(v)")]
+    [InlineData("let x: Bool = Pick(c ? v : v); let y: Bool = Pick(when { c -> v; else -> { v } })")]
     [InlineData("v == shape; shape != v; v === shape; v == circle; v == named; named === v")]
-    [InlineData("when v { shape -> 1; named -> 2; else -> 3 }; when v { is Circle -> 1; else -> 2 }", "SILK2275 8:91: A value of type 'Loud' can never be a 'Circle'")]
+    [InlineData("when v { shape -> 1; named -> 2; else -> 3 }; when v { is Circle -> 1; else -> 2 }", "SILK2275 8:112: A value of type 'Loud' can never be a 'Circle'")]
     [InlineData("v.Side = 2; v.Side += 1")]
     [InlineData("let a: Shape = c ? v : circle; let b = c ? v : circle; b.Side; let d = c ? named : v; d.Tag()")]
-    [InlineData("v is Square", "SILK2275 8:38: A value of type 'Loud' can never be a 'Square'")]
-    [InlineData("let l = v; l.Area()", "SILK2065 8:49: The type 'Loud' has no member named 'Area'")]
-    [InlineData("v.Nope", "SILK2065 8:38: The type 'Loud' has no member named 'Nope'")]
-    [InlineData("v == 5", "SILK2020 8:38: Operator '==' cannot be applied to operands of type 'Loud' and 'Int'")]
-    [InlineData("let x: Cat = v", "SILK2009 8:49: Cannot convert type 'Loud' to 'Cat'")]
+    [InlineData("v is Square", "SILK2275 8:59: A value of type 'Loud' can never be a 'Square'")]
+    [InlineData("let l = v; l.Area()", "SILK2065 8:70: The type 'Loud' has no member named 'Area'")]
+    [InlineData("v.Nope", "SILK2065 8:59: The type 'Loud' has no member named 'Nope'")]
+    [InlineData("v == 5", "SILK2020 8:59: Operator '==' cannot be applied to operands of type 'Loud' and 'Int'")]
+    [InlineData("let x: Cat = v", "SILK2009 8:70: Cannot convert type 'Loud' to 'Cat'")]
     public void ValueWithSeveralTypes_IsUsedAsEachOfThem(string statements, params string[] errors)
         => AssertErrorsIn(All + statements, errors);
 
@@ -51,6 +52,13 @@ public sealed class BinderSmartCastTypesTests
     [InlineData("if v is Shape? && v is Named? { let s: Shape = v ?? circle; let n: Named = v ?? named; let x = v ?? circle; x.Side }")]
     [InlineData("if named is Square { named.Tag() + named.Tag(1) }; if shape is Named { shape.Side + shape.Size() }")]
     [InlineData("if tile is Named { tile.Tag() + tile.Side }")]
+    [InlineData("if v is Loud && v is Named { let b: String = v.Name; let x: Int = Pick(v) }; if v is Named && v is Shape { let d: Bool = v.Name; let y: String = Pick(v) }")]
+    [InlineData("if v is Named? && v is Shape? { let e: String = Pick(v ?? circle); let d: String = Pick(v!!) }")]
+    [InlineData("shape as Named; let d: Bool = shape.Name; let y: String = Pick(shape); shape.Tag(); let n: Named = shape; let s = shape; s.Area()")]
+    [InlineData("v as Named; v as Shape; let b: String = v.Name; let x: Int = Pick(v); v.Area()")]
+    [InlineData("if shape is Named { if c { v as Shape } else { v as Named }; let x: Int = Pick(shape) }")]
+    [InlineData("if v is Tile? { when v { null -> 0; else -> v.Side } }; if v is Shape? && v is Named? { when v!! { circle -> 1; named -> 2; else -> v.Area() + v.Size() } }")]
+    [InlineData("when named { is Shape -> named.Area() + named.Tag(); !is Loud -> named.Size(); else -> named.Size() + named.Size(1) }")]
     public void NullableValueWithSeveralTypes_IsUsedAsEachOfThem(string statements) => AssertErrorsIn(statements);
 
     /// <summary>
@@ -78,4 +86,24 @@ public sealed class BinderSmartCastTypesTests
     [InlineData("if tile is Named { tile.Grow() }", "SILK2105 8:25: Cannot call 'mutating' method 'Tile.Grow' because 'tile' is a parameter; copy it into a 'var' first")]
     [InlineData("if v is Tile? { v?.Grow() }", "SILK2360 8:17: Cannot change 'v' in place because its type 'Tile?' is nullable; copy it to a 'var', change the copy and assign it back")]
     public void UseThatNoTypeAllows_IsReportedForTheTypeOfTheValue(string statements, string error) => AssertErrorsIn(statements, error);
+
+    /// <summary>
+    /// A tested type with a supertype that is not known may have any member, so only that is reported.
+    /// </summary>
+    [Theory]
+    [InlineData("v is Named && v is Broken")]
+    [InlineData("v is Broken && v is Named")]
+    public void MemberThatATypeMayInheritFromAnUnknownOne_IsNoSecondError(string condition) => AssertErrors(
+        $"interface Broken : Nope {{ }}; interface Named {{ func Tag(): Int }}\nfunc F(v: Any) {{ if {condition} {{ v.Tag(\"s\"); v.Nope; v.Nope() }} }}\nfunc Main() {{ }}",
+        "SILK2014 1:20: The type 'Nope' could not be found");
+
+    /// <summary>
+    /// The value has its other types also where a test names the one it is declared with again, which is only a warning.
+    /// </summary>
+    [Fact]
+    public void DeclaredTypeTestedAgain_KeepsTheOthers()
+    {
+        var (_, diagnostics, _) = Analyze($"{Declarations}\nif named is Loud {{ if named is Named {{ named.Size(); named.Size(1) }} }} }}\nfunc Main() {{ }}");
+        Assert.DoesNotContain(diagnostics, static diagnostic => diagnostic.Severity == DiagnosticSeverity.Error);
+    }
 }

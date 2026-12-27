@@ -416,7 +416,7 @@ internal sealed partial class Binder
             var type = NamedTypeOf(other.Type);
             var ofObjects = MethodsOf(type, callee.Name, isStatic: false, scope)
                 .ConvertAll(level => level.Where(method => !IsStatic(method) && (callee.TypeArguments is null || IsGeneric(method))));
-            mayMeanUnknown |= MayMeanFailedMember(type, callee.Name) || ofObjects.Exists(level => level.Any(HasErrorInDeclaration));
+            mayMeanUnknown |= MayMeanFailedMember(type, callee.Name) || MayUseUnknownMember(type, callee.Name, isStatic: false, scope) || ofObjects.Exists(level => level.Any(HasErrorInDeclaration));
             var candidates = SplitCandidates(ofObjects);
             if (candidates.Levels.Any(level => level.Any(method => !methods.Exists(known => known.Contains(method)))))
                 others.Add((other, CandidatesOn(type, candidates, callee.Name, isStatic: false, UseSite.Of(type, isStatic: false, scope))));
