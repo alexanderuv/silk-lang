@@ -82,16 +82,16 @@ public sealed class BinderNullableChangeTests
     [InlineData("(w.Pos)?.Up()", 2, "w.Pos", true)]
     [InlineData("v?.Next?.Pos?.Count = 5", 1, "v?.Next?.Pos", true)]
     [InlineData("w.Self(1).Pos?.Count = 5", 1, "w.Self(1).Pos", true)]
-    [InlineData("p?.Count = 5", 1, "p", false)]
-    [InlineData("p!!.Up()", 1, "p", false)]
-    [InlineData("let c = p; c?.Count = 5", 12, "c", false)]
-    [InlineData("w.Set?.Count = 5", 1, "w.Set", false)]
+    [InlineData("p?.Count = 5", 1, "p", false, true)]
+    [InlineData("p!!.Up()", 1, "p", false, true)]
+    [InlineData("let c = p; c?.Count = 5", 12, "c", false, true)]
+    [InlineData("w.Set?.Count = 5", 1, "w.Set", false, true)]
     [InlineData("w.Closed?.Count = 5", 1, "w.Closed", false)]
     [InlineData("w.Get()?.Count = 5", 1, "w.Get()", false)]
     [InlineData("(any as? Counter)?.Count = 5", 2, "any as? Counter", false)]
     [InlineData("(any as Counter?)!!.Up()", 2, "any as Counter?", false)]
-    [InlineData("if any is Counter? { any?.Count = 5 }", 22, "any", false)]
-    [InlineData("if any is Counter? { any.Count = 5 }", 22, "any", false)]
+    [InlineData("if any is Counter? { any?.Count = 5 }", 22, "any", false, true)]
+    [InlineData("if any is Counter? { any.Count = 5 }", 22, "any", false, true)]
     [InlineData("(w.Pos ?? p)?.Up()", 2, "w.Pos ?? p", false)]
     // Without a safe call or '!!', which would not help.
     [InlineData("w.Pos.Count = 3", 1, "w.Pos", true)]
@@ -109,16 +109,16 @@ public sealed class BinderNullableChangeTests
     [InlineData("w.Pos.Maybe!!.Up()", 1, "w.Pos", true)]
     [InlineData("var c: Counter? = p; if c != null { c.Maybe!!.M = 3 }", 37, "c", true)]
     [InlineData("v?.Pos.Count = 3", 1, "v?.Pos", true)]
-    [InlineData("p.Count = 3", 1, "p", false)]
+    [InlineData("p.Count = 3", 1, "p", false, true)]
     [InlineData("w.Get().Up()", 1, "w.Get()", false)]
     // The value that is copied and assigned back is the first one that is nullable.
     [InlineData("var c: Counter? = p; c?.Maybe?.M = 3", 22, "c", true)]
     [InlineData("var c: Counter? = p; c?.In.M = 3", 22, "c", true)]
     [InlineData("w.Pos!!.Maybe!!.M = 3", 1, "w.Pos", true)]
-    [InlineData("p?.Maybe?.Up()", 1, "p", false)]
-    public void StructInANullable_IsCopied(string statement, int column, string value, bool isAssignedBack)
+    [InlineData("p?.Maybe?.Up()", 1, "p", false, true)]
+    public void StructInANullable_IsCopied(string statement, int column, string value, bool isAssignedBack, bool isChecked = false)
         => AssertErrorsIn(statement, $"SILK2360 {Line}:{column}: Cannot change '{value}' in place because its type 'Counter?' is nullable; "
-            + $"copy its value to a 'var' with '!!' or after a null check{(isAssignedBack ? ", change the copy and assign it back" : ", and change the copy")}");
+            + $"copy its value to a 'var' with '!!'{(isAssignedBack ? ", change the copy and assign it back" : isChecked ? " or after a null check, and change the copy" : ", and change the copy")}");
 
     /// <summary>
     /// A <c>?.</c> helps where no struct changes, or where the error is another one.

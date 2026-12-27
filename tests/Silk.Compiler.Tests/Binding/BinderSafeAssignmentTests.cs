@@ -101,17 +101,17 @@ public sealed class BinderSafeAssignmentTests
     public void IncrementOfASafeCall_ThatCouldNotBeAssigned_GivesThatError(string statement, string error) => AssertErrorsIn(statement, error);
 
     [Theory]
-    [InlineData("p?.X = 1", "p", "P?", false)]
-    [InlineData("p?.X += 1", "p", "P?", false)]
-    [InlineData("p?.X++", "p", "P?", false)]
-    [InlineData("p?.Set()", "p", "P?", false)]
+    [InlineData("p?.X = 1", "p", "P?", false, true)]
+    [InlineData("p?.X += 1", "p", "P?", false, true)]
+    [InlineData("p?.X++", "p", "P?", false, true)]
+    [InlineData("p?.Set()", "p", "P?", false, true)]
     [InlineData("a?.Item?.X = 1", "a?.Item", "P?", true)]
     [InlineData("a?.Item?.Set()", "a?.Item", "P?", true)]
     [InlineData("a\n  ?.Next // why\n  ?.Item?.X = 1", "a?.Next?.Item", "P?", true)]
-    [InlineData("p?.In?.Y = 1", "p", "P?", false)]
-    public void StructInANullable_CannotBeChangedInPlace(string statement, string value, string type, bool isAssignedBack)
+    [InlineData("p?.In?.Y = 1", "p", "P?", false, true)]
+    public void StructInANullable_CannotBeChangedInPlace(string statement, string value, string type, bool isAssignedBack, bool isChecked = false)
         => AssertErrorsIn(
             statement,
-            $"SILK2360 10:1: Cannot change '{value}' in place because its type '{type}' is nullable; copy its value to a 'var' with '!!' or after a null check"
-                + (isAssignedBack ? ", change the copy and assign it back" : ", and change the copy"));
+            $"SILK2360 10:1: Cannot change '{value}' in place because its type '{type}' is nullable; copy its value to a 'var' with '!!'"
+                + (isAssignedBack ? ", change the copy and assign it back" : isChecked ? " or after a null check, and change the copy" : ", and change the copy"));
 }

@@ -25,7 +25,7 @@ public sealed class NullableChangeTests
         """, "2 true 3 2\n");
 
     /// <summary>
-    /// The advice of SILK2360, with <c>!!</c> and after a null check, for values that can be assigned and others.
+    /// The advice of SILK2360, with <c>!!</c> and, for a value that is smart-cast, after a null check.
     /// </summary>
     [Fact]
     public Task StructInANullable_Corrected() => AssertRunsAsync("""
@@ -37,7 +37,7 @@ public sealed class NullableChangeTests
         }
         func Local() { var c: Counter? = Counter(1, null); var m = c!!; m.Count = 5; c = m; Print("${c?.Count}") }
         func Property(w: W) { var m = w.Pos!!; m.Count = 3; w.Pos = m }
-        func Checked(w: W) { let p = w.Pos; if p != null { var m = p; m.Up(); w.Pos = m } }
+        func Checked(p: Counter?): Int { if p != null { var m = p; m.Up(); return m.Count }; return 0 }
         func Safe(w: W?) { var m = w?.Next?.Pos!!; m.Up(); w?.Next?.Pos = m }
         func Parameter(p: Counter?): Int { var m = p!!; m.Up(); return m.Count }
         func Call(w: W): Int { var m = w.Get()!!; m.Count = 9; return m.Count }
@@ -47,11 +47,12 @@ public sealed class NullableChangeTests
             Local()
             let w = W(Counter(1, Inner(1)), null)
             let outer = W(null, w)
-            Property(w); Checked(w); Checked(outer); Safe(outer); w.Bare(); Nested(w)
+            Property(w); Safe(outer); w.Bare(); Nested(w)
             Print("${w.Pos?.Count} ${w.Pos?.In?.M} ${outer.Pos == null}")
             Print("${Parameter(w.Pos)} ${Call(w)} ${Cast(w.Pos)} ${w.Pos?.Count}")
+            Print("${Checked(w.Pos)} ${Checked(null)}")
         }
-        """, "5\n6 7 true\n7 9 7 6\n");
+        """, "5\n5 7 true\n6 9 6 5\n6 0\n");
 
     /// <summary>
     /// The advice in the notes of SILK2020 and SILK2021. The examples are those of the notes.

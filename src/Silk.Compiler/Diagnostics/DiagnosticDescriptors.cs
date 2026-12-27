@@ -2154,7 +2154,7 @@ internal static class DiagnosticDescriptors
         public static readonly DiagnosticDescriptor CannotChangeNullable = new(
             id: "SILK2360",
             title: "Change of a struct in a nullable value",
-            messageFormat: "Cannot change '{0}' in place because its type '{1}' is nullable; copy its value to a 'var' with '!!' or after a null check{2}",
+            messageFormat: "Cannot change '{0}' in place because its type '{1}' is nullable; copy its value to a 'var' with '!!'{2}",
             severity: DiagnosticSeverity.Error);
 
         /// <summary>

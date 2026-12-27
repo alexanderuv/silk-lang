@@ -533,7 +533,7 @@ internal sealed partial class Binder
 
     /// <summary>
     /// Reports that the struct in <paramref name="nullable"/> cannot change, and says to assign the changed copy back if the value
-    /// can be assigned. If it cannot because it is part of a struct in another nullable value, that one is what must be copied.
+    /// can be assigned. A check for null helps only if the value is smart-cast by it. If it cannot be assigned because it is part of a struct in another nullable value, that one is what must be copied.
     /// </summary>
     private void ReportChangeInNullable(NullableValue nullable, BindingContext context)
     {
@@ -544,8 +544,9 @@ internal sealed partial class Binder
             var reason = FindReasonNotToChange(place, context);
             if (reason?.Nullable is not { } outer)
             {
+                var check = FindStableValue(WithoutSmartCast(value), context) is null ? "" : " or after a null check";
                 _diagnostics.Report(DiagnosticDescriptors.Binder.CannotChangeNullable, nullable.Syntax.Span, TextOf(nullable.Syntax), nullable.Type.Name,
-                    reason is null ? ", change the copy and assign it back" : ", and change the copy");
+                    check + (reason is null ? ", change the copy and assign it back" : ", and change the copy"));
                 return;
             }
 
