@@ -119,7 +119,7 @@ public sealed class BinderNullableTypeTests
     [InlineData("func F(u: (Missing?)?) { }", "SILK2014 8:12: The type 'Missing' could not be found")]
     [InlineData("func F(f: ((Int) -> Int)?) { }", "SILK2015 8:12: A function type is not yet supported by the compiler")]
     [InlineData("func F(n: Int?) { }\nfunc F(n: (Int?)?) { }", "SILK2054 9:6: Function 'F(Int?)' is already declared; overloads must differ in parameter types\n8:6: Previous declaration of 'F(n: Int?)'")]
-    [InlineData("class K { override func Equals(other: (Any?)): Bool = true }", "SILK2015 8:25: Overriding 'Equals' is not yet supported by the compiler")]
+    [InlineData("class K { override func Equals(other: (Any?)): Bool = true }", "SILK2358 8:25: 'K' overrides 'Equals' but not 'GetHashCode'; equal values must have equal hash codes")]
     [InlineData("struct V(let A: (V?)?)", "SILK2108 8:14: Struct 'V' contains itself: V -> V; use a class for a recursive structure")]
     [InlineData("class K : (Square) { }", "SILK2015 8:11: A parenthesized type is not yet supported by the compiler")]
     [InlineData("func F(u: Missing?) { }", "SILK2014 8:11: The type 'Missing' could not be found")]
