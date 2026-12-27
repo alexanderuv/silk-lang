@@ -555,6 +555,14 @@ public sealed class FlowAnalysisTests
             "func F(s: String?) {\nlet x = s?.PadLeft(true, if true { return } else { return })\nPrint(1) }\nfunc Main() { }",
             "SILK2007 2:20: Argument for parameter 'totalWidth' of 'String.PadLeft': cannot convert type 'Bool' to 'Int'");
 
+    [Theory]
+    [InlineData("func F(c: Bool, s: String?) { let n: Int\nlet x = (if c { n = 1; s } else { n = 2; s })?.PadLeft(true)\nPrint(n) }", 56)]
+    [InlineData("func F(c: Bool, s: String?): Int {\nlet x = G(if c { return 1 } else { return 2 })?.PadLeft(true) }", 57)]
+    public void ReceiverOfARejectedSafeCall_IsFollowed(string function, int column)
+        => AssertErrors(
+            $"{function}\nfunc G(s: String?): String? = s\nfunc Main() {{ }}",
+            $"SILK2007 2:{column}: Argument for parameter 'totalWidth' of 'String.PadLeft': cannot convert type 'Bool' to 'Int'");
+
     // The arguments always run after a '.', which is right after a type.
     [Fact]
     public void ArgumentAfterATypeAndAQuestionDot_CountsAsEvaluated()
