@@ -524,7 +524,7 @@ internal sealed partial class Binder
             // That a 'T?' is closer than a supertype of 'T' decides only a call that is ambiguous without it.
             var chosen = ChooseMostSpecific(applicable, boundArguments, hasNoTypeOfItsOwn, candidates);
             if (chosen is { Function: null, FollowsFromErrors: false })
-                chosen = ChooseMostSpecific(applicable, boundArguments, hasNoTypeOfItsOwn, candidates, ambiguous: chosen);
+                chosen = ChooseMostSpecific(applicable, boundArguments, hasNoTypeOfItsOwn, candidates, comparesUnderlyingTypes: true);
 
             // No valid argument with these markers fits any of the candidates, so none makes the call ambiguous between them.
             if (ignoresMarkers && chosen.Function is null)
@@ -673,7 +673,7 @@ internal sealed partial class Binder
 
     /// <summary>
     /// Chooses among <paramref name="applicable"/>, the candidates of one level that accept the arguments (see
-    /// <see cref="ResolveOverload"/>). When that was <paramref name="ambiguous"/>, a <c>T?</c> also counts as more specific than
+    /// <see cref="ResolveOverload"/>). If <paramref name="comparesUnderlyingTypes"/>, a <c>T?</c> also counts as more specific than
     /// a supertype of <c>T</c> (see <see cref="IsMoreSpecific"/>).
     /// </summary>
     private OverloadResolution ChooseMostSpecific(
@@ -681,16 +681,19 @@ internal sealed partial class Binder
         IReadOnlyList<BoundExpression> boundArguments,
         Func<int, bool> hasNoTypeOfItsOwn,
         Candidates candidates,
-        OverloadResolution? ambiguous = null)
+        bool comparesUnderlyingTypes = false)
     {
-        // The candidates no other is more specific than: the one the call refers to, or
-        // those it is ambiguous between.
-        var best = applicable.FindAll(fit => !applicable.Exists(other => IsCloser(other, fit)));
+        // The candidates no other is more specific than. Only one of these can be the one the call refers to.
+        var closest = applicable.FindAll(fit => !applicable.Exists(other => IsCloser(other, fit)));
 
-        // Between unrelated types, one candidate can be more specific than a second and that than a third, but not the first than
-        // the third. None is then more specific than every other, and the call stays ambiguous as it was.
-        if (ambiguous is { } tie && (best.Count == 0 || best is [var only] && applicable.Exists(other => other != only && !IsCloser(only, other))))
-            return tie;
+        // The candidates the call is ambiguous between, unless there is only one. Between unrelated types, one can be more specific
+        // than a second and that than a third, but not the first than the third, or even the third than the first.
+        var best = closest switch
+        {
+            [] => WithoutLeastSpecific(applicable),
+            [var only] => applicable.FindAll(fit => !IsCloser(only, fit)),
+            _ => closest,
+        };
 
         if (best.Count == 1)
             return OverloadResolution.Of(best[0]);
@@ -701,11 +704,11 @@ internal sealed partial class Binder
             return new(null, [.. best.Select(static fit => fit.Function)], FollowsFromErrors: true);
 
         // On a tie, the candidates that fill no parameter from a default win.
-        if (best.Where(static fit => !fit.FillsFromADefault).ToList() is { Count: > 0 } withoutDefaults)
-            best = withoutDefaults;
+        if (closest.Exists(static fit => !fit.FillsFromADefault))
+            best = best.FindAll(static fit => !fit.FillsFromADefault);
 
         // Of those left, one that takes a value wins over one that takes a reference to a variable (rule 10.4.2).
-        best = best.FindAll(fit => !best.Exists(other => TakesMoreByValue(other, fit, boundArguments.Count)));
+        best = best.FindAll(fit => !best.Exists(other => closest.Contains(other) && TakesMoreByValue(other, fit, boundArguments.Count)));
 
         if (best.Count == 1)
             return OverloadResolution.Of(best[0]);
@@ -727,7 +730,14 @@ internal sealed partial class Binder
             functions = DeclarationsBy(static fit => fit.NamedBy);
         return new(null, functions, NamedBy: best[0].NamedBy);
 
-        bool IsCloser(Fit first, Fit second) => IsMoreSpecific(first, second, boundArguments, hasNoTypeOfItsOwn, candidates, comparesUnderlyingTypes: ambiguous is not null);
+        bool IsCloser(Fit first, Fit second) => IsMoreSpecific(first, second, boundArguments, hasNoTypeOfItsOwn, candidates, comparesUnderlyingTypes);
+
+        // Where each candidate is less specific than another, some are so in a circle. Leaves out those that are only below one.
+        List<Fit> WithoutLeastSpecific(List<Fit> fits)
+        {
+            var others = fits.FindAll(fit => fits.Exists(other => IsCloser(fit, other)));
+            return others.Count == fits.Count ? fits : WithoutLeastSpecific(others);
+        }
 
         ImmutableArray<FunctionSymbol> DeclarationsBy(Func<Fit, FunctionSymbol> declaration) => [.. best.Select(declaration).Distinct()];
     }

@@ -474,6 +474,81 @@ public sealed class BinderOverloadTests
         Assert.Equal((4, 5), LineAndColumn(source, diagnostic.Span));
     }
 
+    private const string Pets = """
+
+        interface Pet
+        interface Named
+        interface BigPet : Pet
+        open class Animal
+        class Puppy : Animal(), BigPet, Named
+        """;
+
+    /// <summary>
+    /// A call chooses an overload only if it is more specific than every other one. The first <c>F</c> is more specific than the
+    /// second and that than the third, but the first is not more specific than the third.
+    /// </summary>
+    [Fact]
+    public void Call_WhoseClosestOverloadIsNotMoreSpecificThanEveryOther_IsAmbiguousBetweenThese()
+        => AssertErrors(
+            $$"""
+            func F(x: Animal, y: BigPet) { }
+            func F(x: BigPet, y: Pet) { }
+            func F(x: Pet, y: Named) { }
+            func Main() { F(Puppy(), Puppy()) }
+            {{Pets}}
+            """,
+            "SILK2056 4:15: The call to 'F' is ambiguous between 2 overloads\n1:6: Candidate: F(x: Animal, y: BigPet)\n3:6: Candidate: F(x: Pet, y: Named)");
+
+    /// <summary>
+    /// Each of the first three is more specific than the next, and the third than the first. All are more specific than the
+    /// fourth, and one of them than the fifth, so these are not tied. Defaults do not choose one that another is more specific than.
+    /// </summary>
+    [Fact]
+    public void Call_WithEveryOverloadLessSpecificThanAnother_IsAmbiguousBetweenThoseInTheCircle()
+        => AssertErrors(
+            $$"""
+            func F(x: Animal, y: BigPet, z: Pet) { }
+            func F(x: BigPet, y: Pet, z: Named, n: Int = 0) { }
+            func F(x: Pet, y: Named, z: BigPet, n: Int = 0) { }
+            func F(x: Any, y: Any, z: Any) { }
+            func F(x: Animal, y: Pet, z: Any) { }
+            func Main() { F(Puppy(), Puppy(), Puppy()) }
+            {{Pets}}
+            """,
+            "SILK2056 6:15: The call to 'F' is ambiguous between 3 overloads\n1:6: Candidate: F(x: Animal, y: BigPet, z: Pet)\n"
+                + "2:6: Candidate: F(x: BigPet, y: Pet, z: Named, n: Int)\n3:6: Candidate: F(x: Pet, y: Named, z: BigPet, n: Int)");
+
+    /// <summary>
+    /// Defaults decide between the first overload, which no other is more specific than, and the third. They never choose the
+    /// third, because the second is more specific than it.
+    /// </summary>
+    [Theory]
+    [InlineData("F(x: Animal, y: BigPet)", "F(x: BigPet, y: Pet)", "F(x: Pet, y: Named, z: Int = 0)", null)]
+    [InlineData("F(x: Animal, y: BigPet)", "F(x: BigPet, y: Pet, z: Int = 0)", "F(x: Pet, y: Named, z: Int = 0)", null)]
+    [InlineData("F(x: Animal, y: BigPet, z: Int = 0)", "F(x: BigPet, y: Pet)", "F(x: Pet, y: Named)", "13")]
+    [InlineData("F(x: Animal, y: BigPet, z: Int = 0)", "F(x: BigPet, y: Pet, z: Int = 0)", "F(x: Pet, y: Named)", "13")]
+    [InlineData("F(x: Animal, y: BigPet)", "F(x: Pet, y: Named)", "F(x: BigPet, y: Pet, z: Int = 0)", "12")]
+    [InlineData("F(x: Pet, y: Named)", "F(x: Animal, y: BigPet)", "F(x: Animal, y: Pet, z: Int = 0)", "12")]
+    public void Call_WithoutAClosestOverload_IsDecidedByDefaultsOnlyForOneThatNoneIsMoreSpecificThan(string first, string second, string third, string? tied)
+    {
+        string[] overloads = [first, second, third];
+        var program = $$"""
+            func {{first}}: Int = 1
+            func {{second}}: String = "2"
+            func {{third}}: String = "3"
+            func Main() { let n: Int = F(Puppy(), Puppy()) }
+            {{Pets}}
+            """;
+
+        if (tied is null)
+            AssertNoDiagnostics(program);
+        else
+        {
+            AssertErrors(program, string.Join('\n',
+                ["SILK2056 4:28: The call to 'F' is ambiguous between 2 overloads", .. tied.Select(number => $"{number}:6: Candidate: {overloads[number - '1'].Replace(" = 0", "", StringComparison.Ordinal)}")]));
+        }
+    }
+
     [Fact]
     public void Call_NoOverloadFitsByType_ReportsNoMatchingOverloadWithEveryCandidate()
     {

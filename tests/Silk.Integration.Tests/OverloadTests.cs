@@ -238,6 +238,74 @@ public sealed class OverloadTests
             """, DiagnosticFormatter.Format(diagnostic, source, "prog.silk"));
     }
 
+    /// <summary>
+    /// <c>F</c>, <c>Box</c> and <c>Put</c> have an overload that is more specific than a second, which is more specific than a
+    /// third, but it is not more specific than the third itself. Each <c>G</c> is less specific than another.
+    /// </summary>
+    private const string WithoutAClosest = """
+        interface Pet
+        interface Named
+        interface BigPet : Pet
+        open class Animal
+        open class Dog : Animal(), Pet
+        class Puppy : Dog(), BigPet, Named
+        func F(x: Animal, y: BigPet): String = "1"
+        func F(x: BigPet, y: Pet): String = "2"
+        func F(x: Pet, y: Named): String = "3"
+        func G(x: Animal, y: BigPet, z: Pet): String = "1"
+        func G(x: BigPet, y: Pet, z: Named): String = "2"
+        func G(x: Pet, y: Named, z: BigPet): String = "3"
+        func H(x: Dog?, y: BigPet, z: Named): String = "1"
+        func H(x: BigPet, y: Pet, z: Dog): String = "2"
+        func H(x: Animal, y: Animal, z: Animal): String = "3"
+        open class Box {
+            let Text: String
+            init(x: Animal, y: BigPet) { Text = "1" }
+            init(x: BigPet, y: Pet) { Text = "2" }
+            init(x: Pet, y: Named) { Text = "3" }
+            func Put(x: Animal, y: BigPet): String = "1"
+            func Put(x: BigPet, y: Pet): String = "2"
+            func Put(x: Pet, y: Named): String = "3"
+
+        """;
+
+    [Fact]
+    public void CallWithoutAnOverloadMoreSpecificThanEveryOther_IsReported() => AssertDiagnostics(
+        $$"""
+        {{WithoutAClosest}}
+            func Fill(p: Puppy): String = Put(p, p)
+        }
+        class PuppyBox : Box { init(p: Puppy) : super(p, p) { } }
+        func Main() {
+            let p = Puppy()
+            Print(F(p, p))
+            Print(G(p, p, p))
+            Print(Box(p, p as Pet).Put(p, p))
+        }
+        """,
+        "SILK2056 25:35: The call to 'Box.Put' is ambiguous between 2 overloads",
+        "SILK2056 27:41: The call to 'Box' is ambiguous between 2 overloads",
+        "SILK2056 30:11: The call to 'F' is ambiguous between 2 overloads",
+        "SILK2056 31:11: The call to 'G' is ambiguous between 3 overloads",
+        "SILK2056 32:28: The call to 'Box.Put' is ambiguous between 2 overloads");
+
+    /// <summary>
+    /// Other arguments leave out one of the overloads, or make one more specific than both others. The first <c>H</c> is more
+    /// specific than the third only because <c>Dog?</c> is closer than <c>Animal</c> (rule 4.17.2).
+    /// </summary>
+    [Fact]
+    public Task CallWithAnOverloadMoreSpecificThanEveryOther_Runs() => AssertRunsAsync($$"""
+        {{WithoutAClosest}}
+        }
+        func Main() {
+            let p = Puppy()
+            let pet: Pet = p
+            let animal: Animal = p
+            Print("${F(p, pet)} ${F(animal, p)} ${F(pet, p)} ${G(p, p, pet)} ${H(p, p, p)}")
+            Print("${Box(p, pet).Text} ${Box(p, pet).Put(pet, p)}")
+        }
+        """, "2 1 3 1 1\n2 3\n");
+
     [Fact]
     public async Task Overloads_AreEmittedAsMethodsWithTheSameName()
     {
