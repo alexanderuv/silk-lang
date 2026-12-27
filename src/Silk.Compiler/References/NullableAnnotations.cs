@@ -21,16 +21,28 @@ internal static class NullableAnnotations
     public const byte Nullable = 2;
 
     /// <summary>
-    /// Annotates the type of the value that a field, a property or a return value gives. <c>[MaybeNull]</c> and <c>[NotNull]</c>
+    /// Annotates the type of the value that a property or a return value gives. <c>[MaybeNull]</c> and <c>[NotNull]</c>
     /// come before what the type says (rule 10.1.1).
     /// </summary>
     /// <param name="reader">The metadata that has the type.</param>
     /// <param name="type">The type.</param>
-    /// <param name="attributes">The attributes of the field, property or return value, if any.</param>
+    /// <param name="attributes">The attributes of the member or return value, if any.</param>
     /// <param name="context">Finds the annotation of a type that has none of its own.</param>
     public static AnnotatedType OfValueRead(
         MetadataReader reader, SignatureType type, CustomAttributeHandleCollection? attributes, Lazy<byte?> context)
         => Refine(reader, Annotate(reader, type, attributes, context), attributes, maybeNull: ["MaybeNullAttribute"], notNull: "NotNullAttribute");
+
+    /// <summary>
+    /// Annotates the type of the value that a field gives, as <see cref="OfValueRead"/> does. A null that gets into a field stays in it,
+    /// so <c>[AllowNull]</c> counts too, unless one of the other attributes says what the field gives (rule 10.1.1).
+    /// </summary>
+    /// <inheritdoc cref="OfValueRead" path="/param"/>
+    public static AnnotatedType OfFieldRead(
+        MetadataReader reader, SignatureType type, CustomAttributeHandleCollection? attributes, Lazy<byte?> context)
+    {
+        var read = OfValueRead(reader, type, attributes, context);
+        return read.IsRefined ? read : Refine(reader, read, attributes, maybeNull: ["AllowNullAttribute"]);
+    }
 
     /// <summary>
     /// Annotates the type of the value that is assigned to a field. <c>[AllowNull]</c> and <c>[DisallowNull]</c> come before what

@@ -12,7 +12,7 @@ x++                        // Increment
 CreateUser()               // Side-effecting call
 ```
 
-> **Rule 6.1:** Expression statements evaluate the expression and discard the result (unless it is `Unit`).
+> **Rule 6.1:** Expression statements evaluate the expression and discard the result (unless it is `Unit`). A `null` that is discarded is an error, because nothing gives it a type ([rule 5.5](05-expressions.md#null-literal)): one that is a statement, a branch of an `if` or `when` statement, or all that a conditional gives, as in `c ? null : null`.
 
 ## 6.2 Variable Declarations
 

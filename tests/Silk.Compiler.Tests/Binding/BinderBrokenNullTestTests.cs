@@ -39,6 +39,15 @@ public sealed class BinderBrokenNullTestTests
     private static string NoNot(int column, string type, string example)
         => $"SILK2021 @{column}: Operator '!' cannot be applied to an operand of type '{type}'{Note(example, column + 1)}";
 
+    private static string NoMember(int column, string member, string type = "Int?")
+        => $"SILK2351 @{column}: Cannot use '{member}' on a value of type '{type}' because it may be null; use '?.', '!!' or check for null first";
+
+    private static string Missing(int column, string member) => $"SILK2065 @{column}: The type 'Int' has no member named '{member}'";
+
+    private static string NoHasValue(int column, string example, int noteColumn, string type = "Int?") => NoMember(column, "HasValue", type) + Note(example, noteColumn);
+
+    private static string NoPlus(int column) => NoOperator(column, "+", "Int?", "Int", MayBeNull(column - 2, "Int?"));
+
     private static string Unknown(int column, string name = "nil") => $"SILK2001 @{column}: The name '{name}' does not exist in the current context";
 
     private static string Note(string? example, int column) => example is null ? "" : $"\n@{column}: compare it with 'null', as in '{example}'";
@@ -192,6 +201,108 @@ public sealed class BinderBrokenNullTestTests
 
         static string NotAString(int column)
             => $"SILK2007 @{column}: Argument for parameter 's' of 'S': cannot convert type 'String?' to 'String'{MayBeNull(column, "String?")}";
+    }
+
+    /// <summary>
+    /// People who know C# test a value of a value type with <c>HasValue</c>. Uses that <c>y != null</c> would make valid say nothing.
+    /// </summary>
+    [Fact]
+    public void HasValue_IsTheOnlyError()
+    {
+        AssertMarkedErrors("if y.HasValue { let n: Int = y }", NoHasValue(6, "y != null", 4));
+        AssertMarkedErrors("if !y.HasValue { return 1 }; y + 1", NoHasValue(7, "y == null", 5));
+        AssertMarkedErrors("if !(y.HasValue) { } else { y + 1 }", NoHasValue(8, "y == null", 6));
+        AssertMarkedErrors("if y.HasValue && y > 3 && c { y + 1 }", NoHasValue(6, "y != null", 4));
+        AssertMarkedErrors("if !y.HasValue || y > 3 { return 1 }; y + 1", NoHasValue(7, "y == null", 5));
+        AssertMarkedErrors("if !(y.HasValue && c) { return 1 }; y + 1", NoHasValue(8, "y != null", 6));
+        AssertMarkedErrors("while (y).HasValue { y + 1 }", NoHasValue(11, "y != null", 8));
+        AssertMarkedErrors("let n: Int = y.HasValue ? y : 0", NoHasValue(16, "y != null", 14));
+        AssertMarkedErrors("when { y.HasValue -> y + 1; else -> 0 }", NoHasValue(10, "y != null", 8));
+        AssertMarkedErrors("if b.HasValue { let l: Bool = b }", NoHasValue(6, "b != null", 4, "Bool?"));
+        AssertMarkedErrors("if !(!c ? y : null).HasValue { }", NoHasValue(21, "(!c ? y : null) == null", 6));
+        AssertMarkedErrors("let has = y.HasValue", NoHasValue(13, "y != null", 11));
+        AssertMarkedErrors("let i = q?.Id?.Length; if (i ?? y).HasValue { i }", NoHasValue(36, "i ?? y != null", 28));
+    }
+
+    /// <summary>
+    /// Where <c>y != null</c> would have proved nothing about a value, its uses are errors of their own.
+    /// </summary>
+    [Fact]
+    public void ValueThatHasValueWouldNotHaveProved_MayStillBeNull()
+    {
+        AssertMarkedErrors("if y.HasValue { } else { y + 1 }", NoHasValue(6, "y != null", 4), NoPlus(28));
+        AssertMarkedErrors("if y.HasValue || y + 1 > 3 { }", NoHasValue(6, "y != null", 4), NoPlus(20));
+        AssertMarkedErrors("if !y.HasValue { y + 1 }", NoHasValue(7, "y == null", 5), NoPlus(20));
+        AssertMarkedErrors("let has = y.HasValue; if has { y + 1 }", NoHasValue(13, "y != null", 11), NoPlus(34));
+        AssertMarkedErrors("var v = y; if v.HasValue { v + 1 }", NoHasValue(17, "v != null", 15), NoPlus(30));
+        AssertMarkedErrors("if y.HasValue { x.^Length }", NoHasValue(6, "y != null", 4));
+
+        // 'x' is asserted only where the call has run.
+        AssertMarkedErrors("if q?.T(x!!).HasValue { x.Length } else { x.^Length }", NoHasValue(14, "q?.T(x!!) != null", 4, "Bool?"));
+    }
+
+    /// <summary>
+    /// After <c>y.HasValue</c>, as after <c>y != null</c>, the value has the type <c>Int</c>, which has none of these members either.
+    /// </summary>
+    [Fact]
+    public void UseThatIsWrongAfterTheRightTest_IsStillAnError()
+    {
+        AssertMarkedErrors("if y.HasValue { y.Value + 1 }", NoHasValue(6, "y != null", 4), Missing(19, "Value"));
+        AssertMarkedErrors("if y.HasValue && y.Value > 1 { y.GetValueOrDefault() }", NoHasValue(6, "y != null", 4), Missing(20, "Value"), Missing(34, "GetValueOrDefault"));
+        AssertMarkedErrors("let n = y.HasValue ? y.Value : 0", NoHasValue(11, "y != null", 9), Missing(24, "Value"));
+        AssertMarkedErrors("if y.HasValue { } else { y.Value }", NoHasValue(6, "y != null", 4), NoMember(28, "Value"));
+        AssertMarkedErrors("if y.HasValue { if !y.HasValue { } }", NoHasValue(6, "y != null", 4), Missing(23, "HasValue"));
+        AssertMarkedErrors("if y.HasValue { S(y) }", NoHasValue(6, "y != null", 4), "SILK2007 @19: Argument for parameter 's' of 'S': cannot convert type 'Int' to 'String'");
+    }
+
+    /// <summary>
+    /// A test or cast after <c>s.HasValue</c> counts too. One for a type that is not known leaves the type of the value unknown.
+    /// </summary>
+    [Fact]
+    public void TypeTestAfterHasValue_Counts()
+    {
+        AssertInStruct("if s.HasValue && s is IHas { s.Value }", "s != null");
+        AssertInStruct("if s.HasValue { s as IHas; s.Value }", "s != null");
+        AssertInStruct("if s.HasValue { if s is IHas { s.Value } }", "s != null");
+        AssertInStruct("if s.HasValue { s.Value }", "s != null", "SILK2315 3:35: 'S' implements 'IHas.Value' only for 'IHas'; use it on '(... as IHas)'\n2:49: 'S.IHas.Value' is declared here");
+        AssertMarkedErrors("if y.HasValue && y is Missing { y.Value }", NoHasValue(6, "y != null", 4), "SILK2014 @23: The type 'Missing' could not be found");
+        AssertMarkedErrors("if y is Missing { y.Value }", "SILK2014 @9: The type 'Missing' could not be found");
+        AssertMarkedErrors("y as Missing; y.Value", "SILK2014 @6: The type 'Missing' could not be found");
+
+        static void AssertInStruct(string statement, string example, params string[] others)
+            => AssertErrorsBesideWarnings(
+                $"interface IHas {{ let Value: Int }}\nstruct S(let N: Int) : IHas {{ override let IHas.Value: Int = 1 }}\nfunc F(s: S?) {{ {statement} }}\nfunc Main() {{ }}",
+                [NoHasValue(22, example, 20, "S?").Replace("@", "3:", StringComparison.Ordinal), .. others]);
+    }
+
+    /// <summary>
+    /// A <c>HasValue</c> that is no test of a value type for null has the errors that it had.
+    /// </summary>
+    [Fact]
+    public void OtherHasValue_HasNoNote()
+    {
+        AssertMarkedErrors("if x.HasValue { x.^Length }", NoMember(6, "HasValue", "String?"));
+        AssertMarkedErrors("if y.HasValue() { y + 1 }", NoMember(6, "HasValue"), NoPlus(21));
+        AssertMarkedErrors("y.HasValue = true", NoMember(3, "HasValue"));
+        AssertMarkedErrors("if y?.HasValue { }", "SILK2065 @7: The type 'Int' has no member named 'HasValue'");
+        AssertErrors("struct V(let HasValue: Bool, let N: Int)\nfunc F(v: V?) { if v.HasValue { v.N } }\nfunc Main() { }",
+            NoMember(22, "HasValue", "V?").Replace("@", "2:", StringComparison.Ordinal), NoMember(35, "N", "V?").Replace("@", "2:", StringComparison.Ordinal));
+        AssertErrors("struct V(let Value: Int)\nfunc F(v: V?) { if v.HasValue { v.Value } }\nfunc Main() { }",
+            NoHasValue(22, "v != null", 20, "V?").Replace("@", "2:", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void HasValueOfAProperty_TestsTheProperty()
+    {
+        AssertErrors("class Room(let Size: Int?)\nfunc F(r: Room) { if r.Size.HasValue { r.Size + 1; r.Size.Value } }\nfunc Main() { }",
+            NoHasValue(29, "r.Size != null", 22).Replace("@", "2:", StringComparison.Ordinal),
+            Missing(59, "Value").Replace("@", "2:", StringComparison.Ordinal));
+        AssertErrors("class K(let N: Int?, var M: Int?) { func F() { if N.HasValue { self.N + 1 }; if self.M.HasValue { M + 1 }; if N.HasValue { N.Value } } }\nfunc Main() { }",
+            NoHasValue(53, "N != null", 51).Replace("@", "1:", StringComparison.Ordinal),
+            NoHasValue(88, "self.M != null", 81).Replace("@", "1:", StringComparison.Ordinal),
+            NoPlus(101).Replace("@", "1:", StringComparison.Ordinal),
+            NoHasValue(113, "N != null", 111).Replace("@", "1:", StringComparison.Ordinal),
+            Missing(126, "Value").Replace("@", "1:", StringComparison.Ordinal));
     }
 
     [Fact]

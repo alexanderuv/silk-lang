@@ -113,7 +113,7 @@ internal sealed partial class Binder
         Block block => BindBlock(block, context, use),
         Expression expression when use.IsValueUsed => BindFlexible(expression, context, use),
         Expression expression => new FlexibleBlock(expression,
-            [new BoundExpressionStatement(expression, BindExpression(expression, context.WithBlockScope(), ExpressionUse.Discarded))], value: null),
+            [new BoundExpressionStatement(expression, BindDiscarded(expression, context.WithBlockScope()))], value: null),
         Statement statement => new FlexibleBlock(statement, [BindStatement(statement, context.WithBlockScope())], value: null),
         _ => throw new UnreachableException($"A branch is a block, an expression or a statement, not '{syntax.GetType().Name}'."),
     };
@@ -132,6 +132,8 @@ internal sealed partial class Binder
 
         var count = valueSyntax is null ? syntaxStatements.Length : syntaxStatements.Length - 1;
         DeclareTypesOf(block, scope);
+        if (block is { OpenBrace: null, Statements: [ExpressionStatement { Expression: var reported }, ..] })
+            _statementsWithoutBraces.Add(reported);
         (var statements, scope, var end) = BindStatements(syntaxStatements.Take(count), scope);
         var value = valueSyntax switch
         {

@@ -168,6 +168,8 @@ internal sealed partial class Binder
         var member = CheckCanUseMember(receiver, syntax.Name, syntax.MemberName.Span) ? ResolveMemberOfType(syntax, type, used, context) : null;
         if (member is null)
         {
+            if (IsHasValue(syntax, receiver, context.Scope))
+                RecordHasValue(count, syntax, receiver, context);
             NoteUnusedTest(count, receiver, value => CanUseMemberOfCopy(syntax, value, _use, context));
         }
 

@@ -43,8 +43,8 @@ internal sealed partial class Binder
     }
 
     /// <summary>
-    /// Forgets that <paramref name="syntax"/>, a comparison in <paramref name="context"/> that has an error, is a test: one of a copy
-    /// would have the same error.
+    /// Forgets that <paramref name="syntax"/>, a comparison or an <c>x.HasValue</c> in <paramref name="context"/> that has an error, is a
+    /// test: one of a copy would have the same error.
     /// </summary>
     private void ForgetUnusedTest(SyntaxNode syntax, BindingContext context)
     {
