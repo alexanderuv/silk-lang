@@ -283,7 +283,8 @@ internal sealed partial class Parser
     private ThrowExpression ParseThrowExpression(in ExpressionContext ctx)
     {
         var throwKeyword = Advance(); // throw
-        if (IsAtEndOfJump(ctx) || (IsAtStartOfLine() && !CanStartExpression()))
+        var isAtLoop = IsLoopKeyword(Current.Kind) || (IsAtLabel() && IsLoopKeyword(Peek(2).Kind));
+        if (IsAtEndOfJump(ctx) || (IsAtStartOfLine() && (isAtLoop || !CanStartExpression())))
         {
             // The jump is known all the same, so the code around it is still checked.
             var message = Report(DiagnosticDescriptors.Parser.ThrowWithoutException, throwKeyword.Span);
@@ -291,11 +292,27 @@ internal sealed partial class Parser
             // A ')' or ',' that nothing around the 'throw' takes belongs to the same error.
             if (!IsAtBodyEnd && !IsAtStartOfLine())
                 _lastErrorStart = Current.Span.Start;
-            return new ThrowExpression(throwKeyword, new ErrorExpression(new TextSpan(throwKeyword.Span.End, 0), message, []));
+            return WithoutOperand(message);
         }
 
-        var expression = ParseJumpValue(ctx);
-        return new ThrowExpression(throwKeyword, expression);
+        if (!IsAtStartOfLine())
+            return new ThrowExpression(throwKeyword, ParseJumpValue(ctx));
+
+        var (start, errors, isInStatements) = (_position, _diagnostics.Count, _body.Kind == BodyKind.Statements && !IsInBracketsOfStatement);
+        var expression = ParseExpressionCore((int)Precedence.None, ctx);
+        if (NextInfixOperator(ctx)?.Assignment is null)
+            return new ThrowExpression(throwKeyword, expression, isOperandOnLaterLine: true);
+
+        // The assignment is the next statement, not the exception. It is parsed again as that, with the errors in it.
+        if (!isInStatements)
+            throw new AbandonedSyntaxException(Report(DiagnosticDescriptors.Parser.ThrowWithoutException, throwKeyword.Span));
+        _diagnostics.Truncate(errors);
+        _takenCloseBraces.RemoveWhere(position => position >= start);
+        _position = start;
+        return WithoutOperand(Report(DiagnosticDescriptors.Parser.ThrowWithoutException, throwKeyword.Span));
+
+        ThrowExpression WithoutOperand(string error)
+            => new(throwKeyword, new ErrorExpression(new TextSpan(throwKeyword.Span.End, 0), error, []));
     }
 
     /// <summary>

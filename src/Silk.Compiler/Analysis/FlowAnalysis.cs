@@ -370,6 +370,15 @@ internal sealed class FlowAnalysis : LoweredTreeVisitor
             else
                 Visit(statement);
 
+            // A subject of type 'Nothing' has been reported, so the entries are not reported as well. Nor is the code after a 'return' or
+            // 'throw' of a 'try' without its 'catch', because that code may be the 'catch'.
+            if (isReached && !_state.IsReachable
+                && ((block?.Syntax is WhenExpression && statement is BoundVariableDeclaration { Initializer: { } subject } && subject.Type == TypeSymbol.Nothing)
+                    || (statement.Syntax is Statement ended && Parser.LastOperandOf(ended) is TryExpression { HasHandler: false })))
+            {
+                LosePath();
+            }
+
             // A safe call on a receiver whose type is not nullable always runs (rule 6.7.1).
             if (statement is BoundVariableDeclaration { Variable: { IsCopyOfNullable: true } receiver, Initializer: { } value } && !MayBeNull(value))
                 _storedOutcomes[receiver] = (State.Impossible(_state), _state.Clone());
@@ -482,6 +491,15 @@ internal sealed class FlowAnalysis : LoweredTreeVisitor
     {
         _mayReportUnreachable |= _state.IsReachable;
         _state = State.Unreachable();
+    }
+
+    /// <summary>
+    /// Makes the outcome unknown at a mistake that has been reported, so that no statement after it is reported as unreachable.
+    /// </summary>
+    private void LosePath()
+    {
+        _mayReportUnreachable = false;
+        _state = State.Unknown();
     }
 
     /// <summary>
@@ -1027,6 +1045,14 @@ internal sealed class FlowAnalysis : LoweredTreeVisitor
         }
 
         _assignedInTry = around;
+
+        // The 'catch' that is missing or broken, which has been reported, may complete.
+        if (node is { Catches.Count: 0, Finally: null } && start.IsReachable && !first.IsReachable && !second.IsReachable)
+        {
+            LosePath();
+            return (State.Unknown(), State.Unknown());
+        }
+
         return (first, second);
     }
 
@@ -1042,9 +1068,17 @@ internal sealed class FlowAnalysis : LoweredTreeVisitor
     /// <inheritdoc/>
     protected internal override void VisitThrowExpression(BoundThrowExpression node)
     {
+        // Where the exception is missing, that has been reported, and the code after it is not reported as well. That is also the operand
+        // on a later line, which was meant as the next statement.
+        var lacksException = node.Type == TypeSymbol.Error && _state.IsReachable;
+        if (lacksException && node.Syntax is ThrowExpression { IsOperandOnLaterLine: true })
+            LosePath();
         Visit(node.Exception);
         _hasLostStatement |= node.Exception.Type == TypeSymbol.Nothing;
-        EndPath();
+        if (lacksException)
+            LosePath();
+        else
+            EndPath();
     }
 
     /// <inheritdoc/>

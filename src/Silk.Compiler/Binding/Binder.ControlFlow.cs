@@ -136,7 +136,7 @@ internal sealed partial class Binder
         DeclareTypesOf(block, scope);
         if (block is { OpenBrace: null, Statements: [ExpressionStatement { Expression: var reported }, ..] })
             _statementsWithoutBraces.Add(reported);
-        (var statements, scope, var end) = BindStatements(syntaxStatements.Take(count), scope);
+        (var statements, scope, var end) = BindStatements(syntaxStatements, scope, count);
         var around = _hasLostStatement;
         _hasLostStatement = false;
         var value = valueSyntax switch

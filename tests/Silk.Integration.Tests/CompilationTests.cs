@@ -3744,6 +3744,23 @@ public sealed class CompilationTests
             ]
         },
         {
+            "errors/one-mistake-in-exceptions.silk",
+            [
+                $"{Parser.MissingSeparator.Id} 9:19: Consecutive statements on a line must be separated by ';' or a newline",
+                $"{Parser.MissingSeparator.Id} 13:32: Consecutive statements on a line must be separated by ';' or a newline",
+                $"{Parser.MissingSeparator.Id} 18:20: Consecutive statements on a line must be separated by ';' or a newline",
+                $"{Parser.MissingSeparator.Id} 25:7: Consecutive statements on a line must be separated by ';' or a newline",
+                $"{Parser.MissingSeparator.Id} 31:12: Consecutive statements on a line must be separated by ';' or a newline",
+                $"{Parser.ThrowWithoutException.Id} 42:9: 'throw' needs an exception",
+                $"{Parser.ThrowWithoutException.Id} 48:9: 'throw' needs an exception",
+                $"{Binder.UndefinedFunction.Id} 56:9: The function 'Excepton' does not exist",
+                $"{Parser.UnexpectedToken.Id} 63:8: Unexpected 'catch'",
+                $"{Parser.UnexpectedToken.Id} 70:5: Unexpected 'finally'",
+                $"{Binder.ExpressionHasNoValue.Id} 76:10: An expression of type 'Nothing' does not produce a value",
+                $"{Binder.UndefinedIdentifier.Id} 80:11: The name 'missing' does not exist in the current context",
+            ]
+        },
+        {
             "errors/try-as-value.silk",
             [
                 $"{Binder.IncompatibleBranchTypes.Id} 3:17: The branches of 'try' have incompatible types 'Int' and 'String'",

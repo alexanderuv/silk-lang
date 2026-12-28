@@ -20,6 +20,11 @@ internal sealed class TryExpression(
     public ImmutableArray<CatchClause> CatchClauses { get; } = catchClauses;
     public FinallyClause? FinallyClause { get; } = finallyClause;
 
+    /// <summary>
+    /// Gets whether it has a <c>catch</c> or <c>finally</c>. One without either is an error.
+    /// </summary>
+    public bool HasHandler => CatchClauses.Length > 0 || FinallyClause is not null;
+
     public override TextSpan Span
     {
         get

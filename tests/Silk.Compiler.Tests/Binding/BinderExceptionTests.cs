@@ -1,6 +1,7 @@
 using Silk.Compiler.Binding;
 using Silk.Compiler.Diagnostics;
 using Silk.Compiler.Symbols;
+using Silk.Compiler.Text;
 using static Silk.Compiler.Tests.Binding.BinderTestHelper;
 
 namespace Silk.Compiler.Tests.Binding;
@@ -210,6 +211,112 @@ public sealed class BinderExceptionTests
         => AssertErrorsIn(statements, $"SILK1027 {position}: 'throw' needs an exception");
 
     /// <summary>
+    /// An operand on a later line that is a statement, or a value that is no exception, was meant to be the next statement.
+    /// </summary>
+    [Theory]
+    [InlineData("throw\nPrint(1)", "2:1")]
+    [InlineData("throw\nPrint(1)\nPrint(2)", "2:1")]
+    [InlineData("throw\n5", "2:1")]
+    [InlineData("throw\n\"a\"", "2:1")]
+    [InlineData("throw\nnull", "2:1")]
+    [InlineData("throw\ns", "2:1")]
+    [InlineData("var n = 1\nthrow\nn++", "3:1")]
+    [InlineData("throw\nif c {\nPrint(1)\n}", "2:1")]
+    [InlineData("throw\nif c {\n1\n} else {\n2\n}", "2:1")]
+    [InlineData("throw\nwhen {\nc -> Print(1)\nelse -> Print(2)\n}", "2:1")]
+    [InlineData("throw\ntry {\nPrint(1)\n} finally {\nPrint(2)\n}", "2:1")]
+    [InlineData("let x = s ?? throw\nPrint(1)\nreturn x.Length + s.Length", "2:14")]
+    [InlineData("if c {\nthrow\nPrint(1)\n}\nreturn 1", "3:1")]
+    [InlineData("throw\nthrow\n5", "3:1")]
+    [InlineData("Print(s ?? throw\n5)\nreturn 1", "2:12")]
+    public void StatementAfterAThrow_IsNoOperand(string statements, string position)
+        => AssertErrorsIn(statements, $"SILK1027 {position}: 'throw' needs an exception");
+
+    /// <summary>
+    /// An operand that is meant to be thrown, or that has a mistake as a statement too, keeps its message on any line.
+    /// </summary>
+    [Theory]
+    [InlineData("throw\nExcepton(\"a\")", "SILK2002 3:1: The function 'Excepton' does not exist")]
+    [InlineData("throw\nFormatException", "SILK2064 3:1: 'FormatException' is a type and cannot be used as a value")]
+    [InlineData("throw\nException(missing)", "SILK2001 3:11: The name 'missing' does not exist in the current context")]
+    [InlineData("throw\nc ? 5 : FormatException()", "SILK2009 3:5: Cannot convert type 'Int' to 'Exception'")]
+    [InlineData("let e = Exception().InnerException\nthrow\ne",
+        "SILK2367 4:1: Only an exception can be thrown; type 'Exception?' does not convert to 'Exception'\n4:1: 'Exception?' may be null; use '??', '!!' or check for null first")]
+    [InlineData("let e = Exception().InnerException\nthrow\ne ?? 5", "SILK2009 4:6: Cannot convert type 'Int' to 'Exception'")]
+    [InlineData("throw\nif c {\n5\n} else {\nFormatException()\n}", "SILK2009 4:1: Cannot convert type 'Int' to 'Exception'")]
+    [InlineData("let a: Any = 1\nthrow\na",
+        "SILK2367 4:1: Only an exception can be thrown; type 'Any' does not convert to 'Exception'\n4:1: use 'as Exception' to convert it")]
+    public void MistakeInAnOperandOnALaterLine_KeepsItsMessage(string statements, params string[] expected) => AssertErrorsIn(statements, expected);
+
+    /// <summary>
+    /// Mistakes beside the missing exception are reported too, also one in a function whose type is first inferred there. The statement
+    /// after the <c>throw</c> can't be reached, so a variable in it need not be assigned.
+    /// </summary>
+    [Fact]
+    public void MistakeBesideAThrowWithoutAnException_IsReported()
+    {
+        AssertErrors("func F() {\nthrow\nG()\n}\nfunc G() = if true {\nPrint(missing)\n}\nfunc Main() { }",
+            "SILK1027 2:1: 'throw' needs an exception", "SILK2001 6:7: The name 'missing' does not exist in the current context");
+        AssertErrorsIn("throw\nPrint(missing)", "SILK1027 2:1: 'throw' needs an exception", "SILK2001 3:7: The name 'missing' does not exist in the current context");
+        AssertErrorsIn("let n: Int\nthrow\nPrint(n)", "SILK1027 3:1: 'throw' needs an exception");
+        AssertErrorsIn("let n: Int\nif c {\nthrow\nPrint(1)\n}\nreturn n", "SILK1027 4:1: 'throw' needs an exception", "SILK2030 7:8: Variable 'n' must be assigned before it is used");
+    }
+
+    /// <summary>
+    /// No code is reported as unreachable after a <c>throw</c> without an exception, nor is a body behind a condition that has one or that
+    /// comes after it.
+    /// </summary>
+    [Theory]
+    [InlineData("throw\nif Fail() {\nPrint(1)\n}\nPrint(2)", "2:1")]
+    [InlineData("throw\nPrint(1)\nif Fail() {\nPrint(2)\n}\nPrint(3)", "2:1")]
+    [InlineData("throw\nwhen {\nFail() -> Print(1)\nelse -> Print(2)\n}", "2:1")]
+    [InlineData("throw\nif Fail() {\nreturn 1\n} else {\nreturn 2\n}", "2:1")]
+    [InlineData("if Same(throw throw Exception()) {\nPrint(1)\n}\nPrint(2)", "2:9")]
+    [InlineData("while Same(throw return 1) {\nPrint(1)\n}\nPrint(2)", "2:12")]
+    [InlineData("when Same(throw return 1) {\ntrue -> Print(1)\nfalse -> Print(2)\n}\nPrint(3)", "2:11")]
+    [InlineData("if Both(throw return 1, Fail()) {\nPrint(1)\n}\nPrint(2)", "2:9")]
+    public void ThrowWithoutAnException_CausesNoWarningAboutABody(string statements, string position) => AssertErrors($$"""
+        func F(c: Bool): Int {
+        {{statements}}
+        }
+        func Fail(): Nothing {
+            throw Exception()
+        }
+        func Same(b: Bool): Bool = b
+        func Both(a: Bool, b: Bool): Bool = a && b
+        func Main() { }
+        """, $"SILK1027 {position}: 'throw' needs an exception");
+
+    /// <summary>
+    /// A misspelled call in the operand, or in the statement after the <c>throw</c>, is a mistake of its own and the only other error.
+    /// </summary>
+    [Theory]
+    [InlineData("throw Fial(1)", "SILK2002 5:7: The function 'Fial' does not exist")]
+    [InlineData("throw\nFial(1)", "SILK2002 6:1: The function 'Fial' does not exist")]
+    [InlineData("throw FormatException(Fial(1))", "SILK2002 5:23: The function 'Fial' does not exist")]
+    [InlineData("throw\nPrint(Fial(1))", "SILK1027 5:1: 'throw' needs an exception", "SILK2002 6:7: The function 'Fial' does not exist")]
+    [InlineData("Fial(1)\nthrow\nPrint(1)", "SILK2002 5:1: The function 'Fial' does not exist", "SILK1027 6:1: 'throw' needs an exception")]
+    public void MisspelledCallAtAThrow_IsOneError(string statements, params string[] expected)
+        => AssertErrorsIn($"let x: Int\nif c {{\nx = 1 }} else {{\n{statements}\n}}\nreturn x", expected);
+
+    /// <summary>
+    /// A <c>throw</c> in the statement after another one has a mistake of its own. Where it is a branch of that statement, only it is
+    /// reported, as in <c>throw throw 5</c>.
+    /// </summary>
+    [Theory]
+    [InlineData("throw\nif c {\nthrow\nPrint(1)\n}", "2:1", "4:1")]
+    [InlineData("throw\nif c {\nthrow\n5\n}", "2:1", "4:1")]
+    [InlineData("throw\ntry {\nPrint(1)\n} catch {\nthrow\nif c {\nthrow\n5\n}\n}", "6:1", "8:1")]
+    public void ThrowInTheStatementAfterAThrow_IsReportedAtItself(string statements, params string[] positions)
+        => AssertErrorsIn(statements, [.. positions.Select(static position => $"SILK1027 {position}: 'throw' needs an exception")]);
+
+    [Theory]
+    [InlineData("throw\nException(\"a\")")]
+    [InlineData("let x = s ?? throw\nException(\"a\")\nreturn x.Length")]
+    [InlineData("throw\nif c {\nFormatException()\n} else {\nException()\n}")]
+    public void ExceptionOnALaterLine_IsTheOperand(string statements) => AssertErrorsIn(statements);
+
+    /// <summary>
     /// The operand was meant to be the next statement, which would have ended the path, so nothing is reported about the code after it.
     /// </summary>
     [Theory]
@@ -360,6 +467,79 @@ public sealed class BinderExceptionTests
     }
 
     /// <summary>
+    /// The parser reports a <c>catch</c> or <c>finally</c> that is misspelled or not right after its <c>try</c>, so nothing is reported at the
+    /// <c>try</c>, and the code after it may run.
+    /// </summary>
+    [Theory]
+    [InlineData("try { Print(1) } cacth e: Exception { Print(2) }")]
+    [InlineData("try { Print(1) } cacth Exception { Print(2) }")]
+    [InlineData("try { Print(1) } cacth { Print(2) }")]
+    [InlineData("try { Print(1) } finaly { Print(2) }")]
+    [InlineData("try { Print(1) }\ncacth e: Exception { Print(2) }")]
+    [InlineData("try { Print(1) }\ncacth { Print(2) }\nfinally { Print(3) }")]
+    [InlineData("try { return } cacth { Print(2) }\nPrint(3)")]
+    [InlineData("try { Print(1) }; catch { Print(2) }")]
+    [InlineData("try { Print(1) }\n;\ncatch e: FormatException { Print(2) }\ncatch { Print(3) }\nfinally { Print(4) }")]
+    [InlineData("try { Print(1) }\nPrint(2)\ncatch { Print(3) }")]
+    [InlineData("try { Print(1) } Print(2) catch { Print(3) }")]
+    [InlineData("try { return }\nPrint(2)\nfinally { Print(3) }")]
+    [InlineData("var x = 1\nx = try { 1 } cacth { 2 }")]
+    [InlineData("var x = 1\nx = try { 1 }; catch { 2 }")]
+    [InlineData("let x = try { 1 }\ncacth { 2 }")]
+    [InlineData("try { return } cacth { Print(1) }\nif Fail() { Print(2) }\nPrint(3)")]
+    [InlineData("try { return }; catch { Print(1) }\nwhile Fail() { Print(2) }")]
+    public void MisplacedHandler_IsReportedOnlyByTheParser(string statements)
+        => AssertSyntaxErrors(1, $"func Main() {{\n{statements}\n}}\nfunc Fail(): Nothing {{\nthrow Exception()\n}}");
+
+    /// <summary>
+    /// A misspelled call before a broken <c>catch</c> is the only other error.
+    /// </summary>
+    [Theory]
+    [InlineData("try {\nFial(1)\n} cacth e: Exception {\nPrint(1)\n}", 3)]
+    [InlineData("try {\nreturn 1\n}\nFial(1)\ncatch {\nPrint(1)\n}", 5)]
+    [InlineData("let x: Int\ntry {\nx = 1\n} cacth {\nPrint(1)\n}\nFial(1)\nreturn x", 8)]
+    [InlineData("Fial(1)\ntry {\nPrint(1)\n}\ncacth {\nPrint(2)\n}", 2)]
+    public void MisspelledCallBesideAMisplacedHandler_IsOneError(string statements, int line)
+    {
+        var source = $"func F(): Int {{\n{statements}\n}}\nfunc Main() {{ }}";
+        var diagnostic = Assert.Single(AnalyzeWithSyntaxErrors(source).Diagnostics);
+
+        Assert.Equal("The function 'Fial' does not exist", diagnostic.Message);
+        Assert.Equal((line, 1), SourceText.From(source).GetLineAndColumn(diagnostic.Span.Start));
+    }
+
+    /// <summary>
+    /// The missing <c>catch</c> of a <c>try</c> in a condition may complete, so the body behind it is not reported as unreachable.
+    /// </summary>
+    [Theory]
+    [InlineData("if (try { return }) { Print(1) }\nPrint(2)", 5)]
+    [InlineData("while (try { return }) { Print(1) }\nPrint(2)", 8)]
+    public void TryWithoutHandlerInACondition_CausesNoWarning(string statements, int column)
+        => AssertErrors($"func Main() {{\n{statements}\n}}", $"SILK2368 2:{column}: 'try' must be followed by a 'catch' or 'finally' block");
+
+    /// <summary>
+    /// A <c>try</c> without anything that may be meant as its <c>catch</c> or <c>finally</c> is reported beside a mistake in another place.
+    /// </summary>
+    [Theory]
+    [InlineData("try { try { Print(1) } } cacth { Print(2) }", 7)]
+    [InlineData("try { Print(1) }\nPrint(2)\ncacth { Print(3) }", 1)]
+    [InlineData("try { Print(1) } Print(2)", 1)]
+    [InlineData("try { Print(1) }\ntry { Print(2) } cacth { Print(3) }", 1)]
+    [InlineData("try { Print(1) }\nlet x = ;", 1)]
+    [InlineData("try { Print(1) } Print(2) try { Print(3) } catch { }", 1)]
+    [InlineData("try { Print(1) }\nval x: Int = 5", 1)]
+    [InlineData("try { Print(1) }\nval x: Int = if true { 1 } else { 2 }", 1)]
+    [InlineData("try { Print(1) }\ntry { Print(2) } catch { }; finally { Print(3) }", 1)]
+    public void TryWithoutHandler_IsReportedBesideASyntaxError(string statements, int column)
+    {
+        var source = $"func Main() {{\n{statements}\n}}";
+        var diagnostic = Assert.Single(AnalyzeWithSyntaxErrors(source).Diagnostics);
+
+        Assert.Equal("'try' must be followed by a 'catch' or 'finally' block", diagnostic.Message);
+        Assert.Equal((2, column), SourceText.From(source).GetLineAndColumn(diagnostic.Span.Start));
+    }
+
+    /// <summary>
     /// No warning is given for a <c>catch</c> of an unknown type, or where only an unknown base class decides whether an earlier one
     /// handles its exceptions.
     /// </summary>
@@ -392,6 +572,7 @@ public sealed class BinderExceptionTests
     [InlineData("try { return 1 } catch { throw }")]
     [InlineData("try { Print(1) } finally { throw }")]
     [InlineData("return throw")]
+    [InlineData("throw\nwhile (return 1) { Print(1) }")]
     [InlineData("return c ? throw : 1")]
     [InlineData("let text = \"${throw}\"; return 1")]
     public void ThrowWithoutOperand_CausesNoOtherError(string statements)
