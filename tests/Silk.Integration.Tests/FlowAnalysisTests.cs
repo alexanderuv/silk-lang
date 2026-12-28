@@ -382,6 +382,72 @@ public sealed class FlowAnalysisTests
             """, "done\n");
     }
 
+    /// <summary>
+    /// A misspelled call of a function that never returns causes only its own error, and the corrected program runs.
+    /// </summary>
+    [Fact]
+    public async Task MisspelledCallThatWouldNeverReturn_IsTheOnlyError()
+    {
+        const string Source = """
+            func Fail(m: String): Nothing {
+                throw Exception(m)
+            }
+
+            func F(c: Bool): Int {
+                if c {
+                    return 1
+                }
+                Fial("f")
+            }
+
+            func H(c: Bool): Int {
+                let x: Int
+                if c {
+                    x = 2
+                } else {
+                    Fial("h")
+                }
+                return x
+            }
+
+            func Exit(c: Bool): Int {
+                when c {
+                    true -> return 3
+                    else -> Environment.Exitt(1)
+                }
+            }
+
+            func Leave(c: Bool): Int {
+                if c {
+                    return 4
+                }
+                Enviroment.Exit(1)
+            }
+
+            func Main() {
+                Print(F(true) + H(true) + Exit(true) + Leave(true))
+                try {
+                    F(false)
+                } catch e: Exception {
+                    Print(e.Message)
+                }
+                H(false)
+            }
+            """;
+        AssertDiagnostics(
+            Source,
+            "SILK2002 9:5: The function 'Fial' does not exist",
+            "SILK2002 17:9: The function 'Fial' does not exist",
+            "SILK2065 25:29: The type 'Environment' has no member named 'Exitt'",
+            "SILK2001 33:5: The name 'Enviroment' does not exist in the current context");
+
+        var result = await RunAsync(Source
+            .Replace("Fial", "Fail", StringComparison.Ordinal)
+            .Replace("Exitt", "Exit", StringComparison.Ordinal)
+            .Replace("Enviroment", "Environment", StringComparison.Ordinal));
+        Assert.Equal(("10\nf\n", "h"), (result.Output, result.Exception?.Message));
+    }
+
     [Fact]
     public void FlowErrors_AreReportedWithBindingErrors()
     {

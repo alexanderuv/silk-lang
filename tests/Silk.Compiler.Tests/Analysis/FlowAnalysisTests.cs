@@ -641,7 +641,7 @@ public sealed class FlowAnalysisTests
     // The right operand of '??' runs only for null (rule 7.7), also in rejected code.
     [Theory]
     [InlineData("let x = s ?? (if true { n = 1; \"a\" } else { n = 2; \"b\" })")]
-    [InlineData("let x = missing(s ?? (if true { n = 1; \"a\" } else { n = 2; \"b\" }))", "SILK2002 2:9: The function 'missing' does not exist")]
+    [InlineData("F(s ?? (if true { n = 1; \"a\" } else { n = 2; \"b\" }), 1)", "SILK2006 2:54: Too many arguments for 'F': it takes 1")]
     [InlineData("let x = 5 + (s ?? (if true { n = 1; \"a\" } else { n = 2; \"b\" }))", "SILK2020 2:11: Operator '+' cannot be applied to operands of type 'Int' and 'String'")]
     public void ValueForNull_MayNotBeEvaluated(string statement, params string[] errors)
         => AssertErrors(

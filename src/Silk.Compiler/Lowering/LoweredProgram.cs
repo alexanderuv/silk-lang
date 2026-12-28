@@ -1,4 +1,6 @@
+using System.Collections.Frozen;
 using Silk.Compiler.Binding;
+using Silk.Compiler.Text;
 
 namespace Silk.Compiler.Lowering;
 
@@ -51,6 +53,12 @@ internal sealed class LoweredProgram(
     public string Namespace { get; } = @namespace;
 
     /// <summary>
+    /// Gets where the program names something that does not exist, such as a function, member, type or variable, which has been reported.
+    /// A call that has such a name in what it calls may be meant to never return. There are none in a program without errors.
+    /// </summary>
+    public IReadOnlySet<TextSpan> NonexistentNames { get; init; } = FrozenSet<TextSpan>.Empty;
+
+    /// <summary>
     /// Returns the program with every body, initializer and parameter default rewritten by <paramref name="rewriter"/>.
     /// </summary>
     public LoweredProgram RewriteWith(BoundTreeRewriter rewriter)
@@ -71,7 +79,10 @@ internal sealed class LoweredProgram(
             Properties with { Initializers = rewriter.RewriteBlock(Properties.Initializers) },
             functions,
             main,
-            Namespace);
+            Namespace)
+        {
+            NonexistentNames = NonexistentNames,
+        };
 
         IReadOnlyList<BoundExpression?> RewriteDefaults(BoundCallable callable)
             => [.. callable.Defaults.Select(value => value is null ? null : rewriter.RewriteExpression(value))];

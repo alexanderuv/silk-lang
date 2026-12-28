@@ -1,7 +1,9 @@
+using System.Collections.Frozen;
 using System.Collections.Immutable;
 using System.Diagnostics;
 using Silk.Compiler.Binding;
 using Silk.Compiler.Diagnostics;
+using Silk.Compiler.Lexer;
 using Silk.Compiler.Lowering;
 using Silk.Compiler.References;
 using Silk.Compiler.Symbols;
@@ -53,11 +55,22 @@ namespace Silk.Compiler.Analysis;
 /// value of an unknown type matches no entry, which may not exist, except that it leaves no loop.
 /// The <c>else</c> that a conditional needs and does not have goes on instead, with everything assigned.
 /// </para>
+/// <para>
+/// A path goes on after a call that names something that does not exist, as after other rejected calls, so the call does not make the
+/// code after it unreachable. But an error that is there only because of that is left out (see <see cref="Analyze(LoweredProgram)"/>).
+/// </para>
 /// </remarks>
 internal sealed class FlowAnalysis : LoweredTreeVisitor
 {
     private readonly DiagnosticBag _diagnostics;
     private State _state;
+
+    // The places of the names that end the path at a rejected call that has one in what it calls. There are none in the walk where
+    // the path goes on after such a call.
+    private readonly IReadOnlySet<TextSpan> _namesThatEndPaths;
+
+    // The calls found so far that have one of those names in what they call.
+    private readonly HashSet<SyntaxNode> _endingCalls = [];
 
     // Whether the point the lowerer marked unreachable can be reached.
     private bool _reachesUnreachable;
@@ -142,9 +155,10 @@ internal sealed class FlowAnalysis : LoweredTreeVisitor
     // Whether the code is that of a function that returns 'Nothing', where a rejected call may be meant as the one that never returns.
     private bool _neverCompletes;
 
-    private FlowAnalysis(DiagnosticBag diagnostics, ImmutableArray<PropertySymbol> properties)
+    private FlowAnalysis(DiagnosticBag diagnostics, IReadOnlySet<TextSpan> namesThatEndPaths, ImmutableArray<PropertySymbol> properties)
     {
         _diagnostics = diagnostics;
+        _namesThatEndPaths = namesThatEndPaths;
         _properties = properties;
         _state = State.Start(properties);
     }
@@ -152,8 +166,8 @@ internal sealed class FlowAnalysis : LoweredTreeVisitor
     /// <summary>
     /// Creates the analysis of code that creates the objects of <paramref name="type"/>.
     /// </summary>
-    private FlowAnalysis(DiagnosticBag diagnostics, BoundDeclaredType type)
-        : this(diagnostics, type.PropertiesToAssign)
+    private FlowAnalysis(DiagnosticBag diagnostics, IReadOnlySet<TextSpan> namesThatEndPaths, BoundDeclaredType type)
+        : this(diagnostics, namesThatEndPaths, type.PropertiesToAssign)
         => _mayRunOverrides = type.Symbol is ClassSymbol { CanBeExtended: true };
 
     /// <summary>
@@ -161,7 +175,27 @@ internal sealed class FlowAnalysis : LoweredTreeVisitor
     /// <paramref name="program"/>, and the initializers of its types and of its top-level properties.
     /// The program may have bound with errors: its flow diagnostics are reported with the binder's.
     /// </summary>
+    /// <remarks>
+    /// A call that names a function, or anything before the dot, that does not exist may be meant to never return, so an error that needs the
+    /// path to go on after one is left out. A second walk, in which no path does, finds the errors that do not need that. All else is as in
+    /// the first walk, where such a call is like any other that is rejected.
+    /// </remarks>
     public static FlowAnalysisResult Analyze(LoweredProgram program)
+    {
+        var result = Analyze(program, namesThatEndPaths: FrozenSet<TextSpan>.Empty);
+        if (program.NonexistentNames.Count == 0 || !result.Diagnostics.HasErrors)
+            return result;
+
+        var certain = Analyze(program, program.NonexistentNames).Diagnostics.Select(KeyOf).ToHashSet();
+        result.Diagnostics.Remove(result.Diagnostics.Where(error => error.Severity == DiagnosticSeverity.Error && !certain.Contains(KeyOf(error))).ToHashSet());
+        return result;
+
+        // The two walks may name another property in the same error. Only a constructor has one error for each property in the same place.
+        static (DiagnosticDescriptor Descriptor, TextSpan Span, string? Message) KeyOf(Diagnostic diagnostic)
+            => (diagnostic.Descriptor, diagnostic.Span, diagnostic.Descriptor == DiagnosticDescriptors.Binder.ConstructorLeavesPropertyUnassigned ? diagnostic.Message : null);
+    }
+
+    private static FlowAnalysisResult Analyze(LoweredProgram program, IReadOnlySet<TextSpan> namesThatEndPaths)
     {
         var diagnostics = new DiagnosticBag();
         HashSet<BoundCallExpression> firstAssignments = [];
@@ -171,15 +205,15 @@ internal sealed class FlowAnalysis : LoweredTreeVisitor
         foreach (var (parameter, value) in constructors.Concat<BoundCallable>(program.Functions).SelectMany(static callable => callable.Parameters.Zip(callable.Defaults)))
         {
             if (value is not null)
-                new FlowAnalysis(diagnostics, properties: []) { _code = earlyReads?.CodeOf(parameter) }.Visit(value);
+                new FlowAnalysis(diagnostics, namesThatEndPaths, properties: []) { _code = earlyReads?.CodeOf(parameter) }.Visit(value);
         }
 
         // An initializer that names a top-level property too early is reported by the binder (rule 4.22.7).
-        new FlowAnalysis(diagnostics, properties: []) { _initializers = earlyReads }.Visit(program.Properties.Initializers);
+        new FlowAnalysis(diagnostics, namesThatEndPaths, properties: []) { _initializers = earlyReads }.Visit(program.Properties.Initializers);
 
         foreach (var type in program.Types)
         {
-            var construction = AnalyzeConstruction(type, diagnostics, earlyReads);
+            var construction = AnalyzeConstruction(type, diagnostics, namesThatEndPaths, earlyReads);
             firstAssignments.UnionWith(construction._firstAssignments);
             unassigned.UnionWith(construction._unassigned);
         }
@@ -189,7 +223,7 @@ internal sealed class FlowAnalysis : LoweredTreeVisitor
             // A function that returns a value or 'Nothing' must not be able to fall off its end.
             var symbol = function.Symbol;
             var returnType = symbol.ReturnType;
-            if (function.Body is { } body && Analyze(body, diagnostics, earlyReads?.CodeOf(symbol), neverCompletes: returnType == TypeSymbol.Nothing) && returnType != TypeSymbol.Unit && returnType != TypeSymbol.Error)
+            if (function.Body is { } body && Analyze(body, diagnostics, namesThatEndPaths, earlyReads?.CodeOf(symbol), neverCompletes: returnType == TypeSymbol.Nothing) && returnType != TypeSymbol.Unit && returnType != TypeSymbol.Error)
             {
                 ImmutableArray<DiagnosticNote> notes = function.MissingReturn is { } value ? [new(value, "write 'return' here to return this value")] : [];
                 if (symbol is AccessorSymbol { Property.Name: var property, Syntax: { } accessor })
@@ -221,9 +255,10 @@ internal sealed class FlowAnalysis : LoweredTreeVisitor
     /// function that returns a value with. The <c>return</c> that the lowerer ends a <c>Unit</c>
     /// function with makes the end of its body unreachable.
     /// </summary>
-    private static bool Analyze(BoundBlockStatement body, DiagnosticBag diagnostics, EarlyReads.Code? code, bool neverCompletes)
+    private static bool Analyze(
+        BoundBlockStatement body, DiagnosticBag diagnostics, IReadOnlySet<TextSpan> namesThatEndPaths, EarlyReads.Code? code, bool neverCompletes)
     {
-        var analysis = new FlowAnalysis(diagnostics, properties: []) { _code = code, _neverCompletes = neverCompletes };
+        var analysis = new FlowAnalysis(diagnostics, namesThatEndPaths, properties: []) { _code = code, _neverCompletes = neverCompletes };
         analysis.Visit(body);
         return analysis._reachesUnreachable || analysis._state.IsReachable;
     }
@@ -238,9 +273,10 @@ internal sealed class FlowAnalysis : LoweredTreeVisitor
     /// The analysis, which has those of <see cref="FlowAnalysisResult.FirstAssignments"/> and
     /// <see cref="FlowAnalysisResult.UnassignedProperties"/> that the code has.
     /// </returns>
-    private static FlowAnalysis AnalyzeConstruction(BoundDeclaredType type, DiagnosticBag diagnostics, EarlyReads? earlyReads)
+    private static FlowAnalysis AnalyzeConstruction(
+        BoundDeclaredType type, DiagnosticBag diagnostics, IReadOnlySet<TextSpan> namesThatEndPaths, EarlyReads? earlyReads)
     {
-        var analysis = new FlowAnalysis(diagnostics, type);
+        var analysis = new FlowAnalysis(diagnostics, namesThatEndPaths, type);
         foreach (var property in type.Symbol.PrimaryConstructor?.Properties ?? [])
         {
             if (property is not null)
@@ -282,7 +318,7 @@ internal sealed class FlowAnalysis : LoweredTreeVisitor
                 // Every property counts as assigned from the start, so a 'self(...)' that is missing or
                 // failed, or a 'self.init(...)' in its place, causes no further errors. A 'let' counts as
                 // already assigned only once the call has run.
-                var delegating = new FlowAnalysis(diagnostics, type) { _code = earlyReads?.CodeOf(constructor.Symbol), _isAfterDelegation = true };
+                var delegating = new FlowAnalysis(diagnostics, namesThatEndPaths, type) { _code = earlyReads?.CodeOf(constructor.Symbol), _isAfterDelegation = true };
                 delegating._state.AssumeAssigned(static _ => true);
                 delegating.VisitOptional(constructor.Call);
                 delegating.Visit(constructor.Body);
@@ -1049,8 +1085,8 @@ internal sealed class FlowAnalysis : LoweredTreeVisitor
     /// the unknown outcome too. Two other paths end the same way, but cannot leave a loop: the one at
     /// an unknown condition, and the one where a <c>when</c> over a value of an unknown type matches
     /// no entry. A missing <c>else</c> may have assigned anything. Any other error leaves the path as it is, except
-    /// for what the conditionals and jumps in the rejected code do, and in a function that returns <c>Nothing</c>, where a rejected call may
-    /// be meant to never return.
+    /// for what the conditionals, the jumps and the <see cref="_namesThatEndPaths"/> in the rejected code do, and in a function that returns
+    /// <c>Nothing</c>, where a rejected call may be meant to never return.
     /// </summary>
     protected internal override void VisitErrorExpression(BoundErrorExpression node)
     {
@@ -1143,7 +1179,50 @@ internal sealed class FlowAnalysis : LoweredTreeVisitor
 
         foreach (var child in syntax.Children)
             VisitRejected(child, conditionals);
+        FollowEndingCall(syntax);
     }
+
+    /// <summary>
+    /// Ends the path after <paramref name="syntax"/>, code that did not bind, if it is one of the calls after which no path goes on.
+    /// A <c>this(...)</c>, <c>base(...)</c> or <c>.init(...)</c> is meant as the call of a constructor, which returns.
+    /// </summary>
+    private void FollowEndingCall(SyntaxNode syntax)
+    {
+        if (syntax is not CallExpression { Callee: var callee })
+            return;
+
+        while (callee is ParenthesizedExpression parenthesized)
+            callee = parenthesized.Expression;
+        if (callee is IdentifierExpression { Name: "this" or "base" } or MemberExpression { MemberName.Kind: TokenKind.InitKeyword } || !HasNameThatEndsPath(callee))
+            return;
+
+        _endingCalls.Add(syntax);
+        if (_state.IsReachable)
+            _state = State.Unknown();
+    }
+
+    /// <summary>
+    /// Gets whether <paramref name="callee"/>, what a call calls or a part that gives its value, has one of the
+    /// <see cref="_namesThatEndPaths"/>. Those in an argument, a condition or a string say nothing about what is called. A call in it has been
+    /// followed before, so a chain of calls is not searched again for each. The blocks of an <c>if</c>, <c>when</c> or <c>try</c> are not
+    /// searched.
+    /// </summary>
+    private bool HasNameThatEndsPath(Expression callee) => callee switch
+    {
+        IdentifierExpression identifier => _namesThatEndPaths.Contains(identifier.Identifier.Span),
+        MemberAccessExpression member => _namesThatEndPaths.Contains(member.MemberName.Span) || HasNameThatEndsPath(member.Target),
+        MemberExpression member => _namesThatEndPaths.Contains(member.MemberName.Span),
+        SelfExpression { Label.Span: var label } => _namesThatEndPaths.Contains(label),
+        SuperExpression { Label.Span: var label } => _namesThatEndPaths.Contains(label),
+        CallExpression call => _endingCalls.Contains(call),
+        IndexExpression subscript => HasNameThatEndsPath(subscript.Target),
+        UnaryExpression { Kind: UnaryOperatorKind.NotNull, Operand: var operand } => HasNameThatEndsPath(operand),
+        ParenthesizedExpression parenthesized => HasNameThatEndsPath(parenthesized.Expression),
+        AsExpression cast => _namesThatEndPaths.Contains(cast.Type.Span) || HasNameThatEndsPath(cast.Expression),
+        BinaryExpression { Operator.Kind: BinaryOperatorKind.NullCoalescing } coalesce => HasNameThatEndsPath(coalesce.Left) || HasNameThatEndsPath(coalesce.Right),
+        TernaryExpression ternary => HasNameThatEndsPath(ternary.WhenTrue) || HasNameThatEndsPath(ternary.WhenFalse),
+        _ => false,
+    };
 
     /// <summary>
     /// Returns the state after a conditional or jump in code that did not bind, which starts in <paramref name="before"/> and ends in
@@ -1230,12 +1309,16 @@ internal sealed class FlowAnalysis : LoweredTreeVisitor
     /// <summary>
     /// Follows <paramref name="syntax"/>, an operand of a condition that did not bind, and returns the state where its value is not
     /// null. What the condition gives for null is not known, so that path is left out rather than cause an error that the
-    /// corrected code may not have. If only null gets past the operand, the outcome is unknown.
+    /// corrected code may not have. If only null gets past the operand, the outcome is unknown. In the walk with
+    /// <see cref="_namesThatEndPaths"/>, which only confirms errors, the path goes on instead, since a call that ends the other one
+    /// does not run.
     /// </summary>
     private State VisitRejectedPresent(SyntaxNode syntax, IReadOnlyDictionary<SyntaxNode, BoundExpression> conditionals)
     {
         var (isNull, isPresent) = Split(VisitRejectedNullable(syntax, conditionals));
-        return isNull.IsReachable && !isPresent.IsReachable ? State.Unknown() : isPresent;
+        if (!isNull.IsReachable || isPresent.IsReachable)
+            return isPresent;
+        return _namesThatEndPaths.Count > 0 ? isNull : State.Unknown();
     }
 
     /// <summary>
@@ -1287,9 +1370,11 @@ internal sealed class FlowAnalysis : LoweredTreeVisitor
             _state = isPresent;
             foreach (var part in skippable)
                 VisitRejected(part, conditionals);
+            FollowEndingCall(syntax);
 
-            // Whether the value of the access may be null too is not known, so no assignment in the arguments counts where it is.
-            if (conditionals.ContainsKey(receiver) || outcomes is not null && PartsOfSafeCall(receiver) is not null)
+            // Whether the value of the access may be null too is not known, so no assignment in the arguments counts where it is. The walk with
+            // the names that end paths goes on where the receiver is null, also if that has one of them.
+            if (_namesThatEndPaths.Count > 0 || conditionals.ContainsKey(receiver) || outcomes is not null && PartsOfSafeCall(receiver) is not null)
                 return (skipped, _state);
             if (skipped.IsReachable && !_state.IsReachable)
                 _state = State.Unknown();
