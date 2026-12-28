@@ -1,3 +1,4 @@
+using System.Collections.Immutable;
 using Silk.Compiler.Diagnostics;
 using Silk.Compiler.Lexer;
 using Silk.Compiler.References;
@@ -97,8 +98,12 @@ internal sealed partial class Binder
         var (from, to) = (value.Type.NonNullable, type.NonNullable);
         if (from.IsNumeric && to.IsNumeric && from != to)
         {
-            var conversion = $"{(value.Type is NullableTypeSymbol ? "?." : "")}{NumericConversion.NameFor(to)}";
-            _diagnostics.Report(DiagnosticDescriptors.Binder.CastBetweenNumbers, operatorSpan, @operator, conversion, from.Name, to.Name);
+            // Where a cast throws for null, so does '!!'.
+            var access = value.Type is not NullableTypeSymbol ? "" : syntax.IsSafe || type is NullableTypeSymbol ? "?." : "!!.";
+            var advice = LiteralFits(value, to)
+                ? $"; use '{AppliedTo(WithoutParentheses(syntax.Expression), $"{access}{NumericConversion.NameFor(to)}()")}' to convert '{from.Name}' to '{to.Name}'"
+                : "";
+            _diagnostics.Report(DiagnosticDescriptors.Binder.CastBetweenNumbers, operatorSpan, @operator, advice);
             return new BoundErrorExpression(syntax);
         }
 
@@ -186,17 +191,17 @@ internal sealed partial class Binder
         => type.Type == TypeSymbol.Unit || type.Type == TypeSymbol.Nothing || type.Definition is { Kind: MetadataTypeKind.StaticClass };
 
     /// <summary>
-    /// Checks for each type of <paramref name="value"/> what <see cref="CheckMayBe(TypeSymbol, TypeSymbol, TextSpan)"/> does.
+    /// Checks for each type of <paramref name="value"/> what <see cref="CheckMayBe(TypeSymbol, TypeSymbol, TextSpan, ImmutableArray{DiagnosticNote})"/> does.
     /// </summary>
     private bool CheckMayBe(BoundExpression value, TypeSymbol to, TextSpan operatorSpan)
-        => AsEachType(value).All(typed => CheckMayBe(typed.Type, to, operatorSpan));
+        => AsEachType(value).All(typed => CheckMayBe(typed.Type, to, operatorSpan, NotesOnNumberTest(value, to)));
 
     /// <summary>
     /// Checks that a value of type <paramref name="from"/> can be one of <paramref name="to"/>, both without their <c>?</c>,
-    /// or reports at <paramref name="operatorSpan"/> that it never is, or that this depends on a type that is not referenced
+    /// or reports at <paramref name="operatorSpan"/> that it never is, with <paramref name="notes"/>, or that this depends on a type that is not referenced
     /// (rule 3.15.2).
     /// </summary>
-    private bool CheckMayBe(TypeSymbol from, TypeSymbol to, TextSpan operatorSpan)
+    private bool CheckMayBe(TypeSymbol from, TypeSymbol to, TextSpan operatorSpan, ImmutableArray<DiagnosticNote> notes)
     {
         (from, to) = (from.NonNullable, to.NonNullable);
         if (OperatorTable.CanBeOneObject(from, to, _core))
@@ -212,7 +217,7 @@ internal sealed partial class Binder
         else
         {
             var (fromName, toName) = TypeNames.Of(from, to);
-            _diagnostics.Report(DiagnosticDescriptors.Binder.TypeTestNeverSucceeds, operatorSpan, fromName, toName);
+            _diagnostics.Report(DiagnosticDescriptors.Binder.TypeTestNeverSucceeds, operatorSpan, notes, fromName, toName);
         }
 
         return false;

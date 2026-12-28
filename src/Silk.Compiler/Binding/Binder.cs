@@ -740,7 +740,7 @@ internal sealed partial class Binder
             var value = BindConversion(bound, parameter.Type, () =>
             {
                 var (from, to) = TypeNames.Of(bound.Type, parameter.Type);
-                _diagnostics.Report(DiagnosticDescriptors.Binder.DefaultValueTypeMismatch, syntax.Span, NotesOnNull(bound, from, parameter.Type), parameter.Name, symbol.DisplayName, from, to);
+                _diagnostics.Report(DiagnosticDescriptors.Binder.DefaultValueTypeMismatch, syntax.Span, NotesOnMismatch(bound, from, parameter.Type, to), parameter.Name, symbol.DisplayName, from, to);
             });
             defaults[i] = value;
         }
@@ -938,12 +938,14 @@ internal sealed partial class Binder
             : null;
 
         BoundExpression? boundInitializer = null;
+        BoundExpression? initialNumber = null;
         TypeSymbol type;
 
         if (syntax.Initializer is not null)
         {
             var use = declaredType is null ? ExpressionUse.Value : ExpressionUse.Expecting(declaredType);
             boundInitializer = BindExpression(syntax.Initializer, context, use);
+            initialNumber = isMutable && boundInitializer.Type.IsNumeric ? boundInitializer : null;
 
             if (declaredType is not null)
             {
@@ -982,6 +984,9 @@ internal sealed partial class Binder
         {
             NoteOnNull = !isMutable && declaredType is null && boundInitializer is not null ? NotesOnUnannotated(boundInitializer).FirstOrDefault() : null,
         };
+
+        if (initialNumber is not null)
+            _initialNumbers.Add(variable, initialNumber);
 
         if (!TryDeclareLocal(syntax.Name, variable, context))
         {
@@ -1410,7 +1415,7 @@ internal sealed partial class Binder
         else if (whyNoCommonType is not null)
         {
             _diagnostics.Report(DiagnosticDescriptors.Binder.OperandsRequireExplicitConversion, operatorSpan,
-                spelling, left.Type.Name, right.Type.Name, whyNoCommonType);
+                spelling, left.Type.Name, right.Type.Name, whyNoCommonType, AdviceOnOperands(syntax, left, right));
         }
         else
         {
@@ -1419,6 +1424,8 @@ internal sealed partial class Binder
             // The first note is the one of the left operand.
             if (syntax is AssignmentStatement assignment && left.Type is NullableTypeSymbol && !notes.IsEmpty)
                 notes = notes.SetItem(0, NoteOnNullTarget(assignment, kind, left, leftName, right));
+            if (notes.IsEmpty)
+                notes = [.. NotesOnNullAndConversion(syntax, kind, operatorSpan, (left, leftName), (right, rightName)), .. NotesOnCharOperands(syntax, kind, left, right)];
             _diagnostics.Report(DiagnosticDescriptors.Binder.UndefinedBinaryOperator, operatorSpan, notes, spelling, leftName, rightName);
         }
 
@@ -2101,9 +2108,9 @@ internal sealed partial class Binder
         return BindConversion(argument, ArgumentType(function, parameter), () =>
         {
             var typeNames = new TypeNames([argument.Type, parameter.Type, .. DeclaringTypeOf(namedBy)]);
-            var type = typeNames.Of(argument.Type);
-            _diagnostics.Report(DiagnosticDescriptors.Binder.ArgumentTypeMismatch, argument.Syntax!.Span, NotesOnNull(argument, type, parameter.Type),
-                name, NameOf(namedBy, typeNames), type, typeNames.Of(parameter.Type));
+            var (from, to) = (typeNames.Of(argument.Type), typeNames.Of(parameter.Type));
+            _diagnostics.Report(DiagnosticDescriptors.Binder.ArgumentTypeMismatch, argument.Syntax!.Span, NotesOnMismatch(argument, from, parameter.Type, to),
+                name, NameOf(namedBy, typeNames), from, to);
         });
     }
 

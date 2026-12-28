@@ -1692,7 +1692,7 @@ public sealed class FlowAnalysisTests
     [InlineData("let y: Int = if B() { x = 5; 1 } else { x = 6 }", "SILK2016 6:39: An expression of type 'Unit' does not produce a value")]
     [InlineData("F(1, if B() { x = 5; 1 } else { x = 6; 2 })", "SILK2006 6:6: Too many arguments for 'F': it takes 1")]
     [InlineData("F(if B() { x = 5; \"a\" } else { x = 6; 2 })", "SILK2009 6:19: Cannot convert type 'String' to 'Int'")]
-    [InlineData("let y: String = F(if B() { x = 5; 1 } else { x = 6; 2 })", "SILK2009 6:17: Cannot convert type 'Int' to 'String'")]
+    [InlineData("let y: String = F(if B() { x = 5; 1 } else { x = 6; 2 })", "SILK2009 6:17: Cannot convert type 'Int' to 'String'\n6:17: use a template to convert it, as in '\"${F(if B() { x = 5; 1 } else { x = 6; 2 })}\"'")]
     [InlineData("missing = if B() { x = 5 } else { x = 6 }", "SILK2001 6:1: The name 'missing' does not exist in the current context")]
     [InlineData("when missing { in 1...(if B() { x = 5; 1 } else { x = 6; 2 }) -> { }; else -> { } }", "SILK2001 6:6: The name 'missing' does not exist in the current context")]
     [InlineData("when 1 { in 1...(if B() { x = 5; \"a\" } else { x = 6; \"b\" }) -> { }; else -> { } }", "SILK2037 6:18: The bounds of a range must be integers, not 'String'")]

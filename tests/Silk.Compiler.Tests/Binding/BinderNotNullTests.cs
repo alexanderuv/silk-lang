@@ -43,7 +43,7 @@ public sealed class BinderNotNullTests
     [Theory]
     [InlineData("U()!!", "SILK2016 6:1: An expression of type 'Unit' does not produce a value")]
     [InlineData("missing!!", "SILK2001 6:1: The name 'missing' does not exist in the current context")]
-    [InlineData("let x: String = n!!", "SILK2009 6:17: Cannot convert type 'Int' to 'String'")]
+    [InlineData("let x: String = n!!", "SILK2009 6:17: Cannot convert type 'Int' to 'String'\n6:17: use a template to convert it, as in '\"${n!!}\"'")]
     [InlineData("k!!.Item.N", "SILK2351 6:10: Cannot use 'N' on a value of type 'C?' because it may be null; use '?.', '!!' or check for null first")]
     [InlineData("k!!.Fixed = null", "SILK2022 6:5: Cannot assign to 'Fixed' because it is declared with 'let'; declare it with 'var' to allow changes")]
     [InlineData("item!! = C(1, D(1))", "SILK2024 6:1: Only a variable, field, property, subscript or array element can be assigned, incremented or decremented")]

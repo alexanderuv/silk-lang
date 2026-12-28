@@ -78,7 +78,7 @@ internal sealed partial class Binder
         if (type.NonNullable.IsNumeric && target.IsNumeric && (type.IsNumeric || targetType is NullableTypeSymbol))
         {
             _diagnostics.Report(DiagnosticDescriptors.Binder.ExplicitConversionRequired, expression.Syntax!.Span,
-                type.Name, targetType.Name, Conversions.WhyNotImplicit(type.NonNullable, target), $"{(type.IsNumeric ? "" : "?.")}{NumericConversion.NameFor(target)}");
+                type.Name, targetType.Name, Conversions.WhyNotImplicit(type.NonNullable, target), AdviceOnConversion(expression, target));
         }
         else if ((type is not NullableTypeSymbol || targetType is NullableTypeSymbol) && _core.FindMissingSupertype(type.NonNullable, targetType.NonNullable) is { } missing)
         {
@@ -93,7 +93,7 @@ internal sealed partial class Binder
         else
         {
             var (from, to) = TypeNames.Of(type, targetType);
-            _diagnostics.Report(DiagnosticDescriptors.Binder.TypeMismatch, expression.Syntax!.Span, NotesOnNull(expression, from, targetType), from, to);
+            _diagnostics.Report(DiagnosticDescriptors.Binder.TypeMismatch, expression.Syntax!.Span, NotesOnMismatch(expression, from, targetType, to), from, to);
         }
 
         return new BoundErrorExpression(expression.Syntax);
@@ -106,12 +106,19 @@ internal sealed partial class Binder
     /// </summary>
     private bool CheckLiteralFits(BoundExpression number, TypeSymbol target)
     {
-        if (!target.IsInteger || LiteralValueOf(number) is not { } value || target.CanRepresent(value.IntegerPart))
+        if (LiteralFits(number, target))
             return true;
 
-        _diagnostics.Report(DiagnosticDescriptors.Binder.ValueDoesNotFit, number.Syntax!.Span, value, target.Name);
+        _diagnostics.Report(DiagnosticDescriptors.Binder.ValueDoesNotFit, number.Syntax!.Span, LiteralValueOf(number)!, target.Name);
         return false;
     }
+
+    /// <summary>
+    /// Gets whether <paramref name="number"/> is no literal whose value without its fraction does not fit <paramref name="target"/>, an
+    /// integer type.
+    /// </summary>
+    private static bool LiteralFits(BoundExpression number, TypeSymbol target)
+        => !target.IsInteger || LiteralValueOf(number) is not { } value || target.CanRepresent(value.IntegerPart);
 
     /// <summary>
     /// Gets the value of a numeric literal with any signs before it, or <see langword="null"/>

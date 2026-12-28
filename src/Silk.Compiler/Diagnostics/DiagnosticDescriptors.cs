@@ -408,18 +408,24 @@ internal static class DiagnosticDescriptors
             messageFormat: "Only a variable, field, property, subscript or array element can be assigned, incremented or decremented",
             severity: DiagnosticSeverity.Error);
 
-        /// <summary>Explicit conversion required.</summary>
+        /// <summary>
+        /// Explicit conversion required. Arguments: the types, why there is no implicit conversion, and the advice how to convert the value,
+        /// or nothing.
+        /// </summary>
         public static readonly DiagnosticDescriptor ExplicitConversionRequired = new(
             id: "SILK2026",
             title: "Explicit conversion required",
-            messageFormat: "Cannot implicitly convert type '{0}' to '{1}' because {2}; use '{3}()' to convert it",
+            messageFormat: "Cannot implicitly convert type '{0}' to '{1}' because {2}{3}",
             severity: DiagnosticSeverity.Error);
 
-        /// <summary>Operands require an explicit conversion.</summary>
+        /// <summary>
+        /// Operands require an explicit conversion. Arguments: the operator, the types of the operands, why they have no common type, and the
+        /// advice what to convert.
+        /// </summary>
         public static readonly DiagnosticDescriptor OperandsRequireExplicitConversion = new(
             id: "SILK2027",
             title: "Operands require an explicit conversion",
-            messageFormat: "Operator '{0}' cannot be applied to operands of type '{1}' and '{2}' because {3}; convert one operand explicitly",
+            messageFormat: "Operator '{0}' cannot be applied to operands of type '{1}' and '{2}' because {3}; {4}",
             severity: DiagnosticSeverity.Error);
 
         /// <summary>Return type cannot be inferred.</summary>
@@ -1886,13 +1892,13 @@ internal static class DiagnosticDescriptors
             severity: DiagnosticSeverity.Warning);
 
         /// <summary>
-        /// An <c>as</c> or <c>as?</c> between two numeric types (rule 3.15). Arguments: the operator, the function that converts
-        /// the number, the type of the value and the type after the operator, both without their <c>?</c>.
+        /// An <c>as</c> or <c>as?</c> between two numeric types (rule 3.15). Arguments: the operator, and the advice how to convert the
+        /// number, or nothing.
         /// </summary>
         public static readonly DiagnosticDescriptor CastBetweenNumbers = new(
             id: "SILK2277",
             title: "Cast between numeric types",
-            messageFormat: "'{0}' does not convert numbers; use '{1}()' to convert '{2}' to '{3}'",
+            messageFormat: "'{0}' does not convert numbers{1}",
             severity: DiagnosticSeverity.Error);
 
         /// <summary>A type test or cast to a type without values (rule 3.15.2). Arguments: the type and the operator.</summary>

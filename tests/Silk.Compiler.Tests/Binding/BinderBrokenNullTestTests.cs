@@ -188,7 +188,7 @@ public sealed class BinderBrokenNullTestTests
         AssertMarkedErrors("let l = q && q.Id.^Length");
         AssertMarkedErrors("Print(\"Id: ${q && q.Id.^Length}\")");
         AssertMarkedErrors("Print(q && q.Id.^Length)");
-        AssertMarkedErrors("let l = q && q.T(1)", "SILK2007 @18: Argument for parameter 's' of 'P.T': cannot convert type 'Int' to 'String'");
+        AssertMarkedErrors("let l = q && q.T(1)", "SILK2007 @18: Argument for parameter 's' of 'P.T': cannot convert type 'Int' to 'String'\n@18: use a template to convert it, as in '\"${1}\"'");
         AssertMarkedErrors("let l = q && \"${q.T(wrong)}\"", Unknown(21, "wrong"));
         AssertMarkedErrors("let l = q && (if q.T(wrong) == c { 1 } else { 2 })", Unknown(22, "wrong"));
         AssertMarkedErrors("let l = b && b.Foo", Missing(16, "Foo", "Bool"));
@@ -363,7 +363,7 @@ public sealed class BinderBrokenNullTestTests
         AssertMarkedErrors("let n = y.HasValue ? y.Value : 0", NoHasValue(11, "y != null", 9), Missing(24, "Value"));
         AssertMarkedErrors("if y.HasValue { } else { y.Value }", NoHasValue(6, "y != null", 4), NoValue(28, "y", 26));
         AssertMarkedErrors("if y.HasValue { if !y.HasValue { } }", NoHasValue(6, "y != null", 4), Missing(23, "HasValue"));
-        AssertMarkedErrors("if y.HasValue { S(y) }", NoHasValue(6, "y != null", 4), "SILK2007 @19: Argument for parameter 's' of 'S': cannot convert type 'Int' to 'String'");
+        AssertMarkedErrors("if y.HasValue { S(y) }", NoHasValue(6, "y != null", 4), "SILK2007 @19: Argument for parameter 's' of 'S': cannot convert type 'Int' to 'String'\n@19: use a template to convert it, as in '\"${y}\"'");
     }
 
     /// <summary>
