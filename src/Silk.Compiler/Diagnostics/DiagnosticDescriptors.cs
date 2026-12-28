@@ -1074,7 +1074,7 @@ internal static class DiagnosticDescriptors
             messageFormat: "A struct cannot contain the type '{0}'; only classes can have nested types",
             severity: DiagnosticSeverity.Error);
 
-        /// <summary>Constructor arguments or a <c>by</c> after a type that a struct lists. Argument: advice, or nothing.</summary>
+        /// <summary>Constructor arguments after a type that a struct lists. Argument: advice, or nothing.</summary>
         public static readonly DiagnosticDescriptor StructListsOnlyInterfaces = new(
             id: "SILK2111",
             title: "Struct with a base type",

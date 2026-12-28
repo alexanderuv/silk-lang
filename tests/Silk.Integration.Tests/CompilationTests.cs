@@ -2664,7 +2664,7 @@ public sealed class CompilationTests
                 $"{Binder.ModifierDoesNotApply.Id} 13:5: 'const' does not apply to a method",
                 $"{Binder.TypeMismatch.Id} 13:31: Cannot convert type 'String' to 'Int'",
                 $"{Parser.ExpectedMemberDeclaration.Id} 14:5: Expected member declaration",
-                $"{Binder.StructListsOnlyInterfaces.Id} 16:43: A struct can list only interfaces after ':'",
+                $"{Binder.UnsupportedConstruct.Id} 16:43: Delegation with 'by' is not yet supported by the compiler",
                 $"{Binder.OverridesNoMember.Id} 17:27: 'Held' overrides nothing; no base type of 'Plain' has a member named 'Held'",
                 $"{Binder.ProtectedOutsideClass.Id} 17:38: 'protected' applies only to members of a class",
                 $"{Parser.ExpectedName.Id} 19:25: Expected parameter name",

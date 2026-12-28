@@ -816,7 +816,7 @@ public sealed class BinderInterfaceTests
     [InlineData("interface C : B", "SILK2221 1:15: 'C' can list only interfaces, and 'B' is not an interface")]
     [InlineData("struct C : B", "SILK2221 1:12: 'C' can list only interfaces, and 'B' is not an interface")]
     [InlineData("struct C : B()", "SILK2111 1:13: A struct can list only interfaces after ':'")]
-    [InlineData("struct C : B by Missing", "SILK2111 1:14: A struct can list only interfaces after ':'")]
+    [InlineData("struct C : B by Missing", "SILK2015 1:14: Delegation with 'by' is not yet supported by the compiler")]
     [InlineData("class C : B", "SILK2187 1:11: Cannot extend 'B' because it is a struct")]
     public void TypeThatCannotBeListed_IsNotReportedAtConversions(string declaration, string error)
         => AssertErrors(
