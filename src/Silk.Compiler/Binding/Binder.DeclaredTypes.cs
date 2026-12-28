@@ -532,7 +532,7 @@ internal sealed partial class Binder
             else if (replaced is null)
                 return !ReportHidingMember(type, method, span);
             else
-                _diagnostics.Report(DiagnosticDescriptors.Binder.MissingOverride, span, method.Name, TypeSymbol.Any.Name);
+                ReportMissingOverride(method, replaced, type);
         }
         else if (replaced is not null)
         {
@@ -964,7 +964,7 @@ internal sealed partial class Binder
         var canCombine = true;
         foreach (var (i, modifier) in modifiers.Index())
         {
-            if (modifiers.Take(i).FirstOrDefault(earlier => ExcludeEachOther(earlier.Kind, modifier.Kind)) is { } first)
+            if (modifiers.Take(i).FirstOrDefault(earlier => ModifierAdvice.ExcludeEachOther(earlier.Kind, modifier.Kind, target == ModifierTarget.Type)) is { } first)
             {
                 _diagnostics.Report(DiagnosticDescriptors.Binder.ModifiersCannotBeCombined, modifier.Span, _source.GetText(first.Span), _source.GetText(modifier.Span));
                 canCombine = false;
@@ -983,7 +983,8 @@ internal sealed partial class Binder
 
         if (valid.Find(static modifier => modifier.Kind == ModifierKind.Open) is { } open && !type.MayBeExtended)
         {
-            AddErrorOfFinalClass(type, _diagnostics.Report(DiagnosticDescriptors.Binder.OpenMemberOfFinalClass, open.Span, member, type.Name));
+            var advice = type.IsMarkedFinal ? $"'open'{ModifierAdvice.InsteadOnClass(type, ModifierKind.Open)}" : "'open' or 'abstract'";
+            AddErrorOfFinalClass(type, _diagnostics.Report(DiagnosticDescriptors.Binder.OpenMemberOfFinalClass, open.Span, member, type.Name, advice));
             valid.Remove(open);
         }
 
@@ -991,21 +992,12 @@ internal sealed partial class Binder
         if (target != ModifierTarget.PropertyParameter && valid.Find(static modifier => modifier.Kind == ModifierKind.Abstract) is { } @abstract
             && type is { IsAbstract: false, Declaration.HasUnknownModifier: false })
         {
-            _diagnostics.Report(DiagnosticDescriptors.Binder.AbstractMemberOfConcreteClass, @abstract.Span, member, type.Name);
+            _diagnostics.Report(
+                DiagnosticDescriptors.Binder.AbstractMemberOfConcreteClass, @abstract.Span, member, type.Name, ModifierAdvice.InsteadOnClass(type, ModifierKind.Abstract));
             valid.Remove(@abstract);
         }
 
         return valid;
-
-        // A class is never 'override', and a top-level one can be 'private' and 'open'.
-        bool ExcludeEachOther(ModifierKind first, ModifierKind second)
-            => IsExtensibility(first) && IsExtensibility(second)
-                || target != ModifierTarget.Type && (Excludes(first, second) || Excludes(second, first));
-
-        static bool IsExtensibility(ModifierKind kind) => kind is ModifierKind.Open or ModifierKind.Final or ModifierKind.Abstract;
-
-        static bool Excludes(ModifierKind kind, ModifierKind other)
-            => (kind, other) is (ModifierKind.Open, ModifierKind.Override or ModifierKind.Private) or (ModifierKind.Abstract, ModifierKind.Private);
     }
 
     /// <summary>

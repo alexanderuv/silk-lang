@@ -67,7 +67,7 @@ public sealed class BinderBrokenDeclarationTests
 
     [Theory]
     [InlineData("interface M { func F(n: Int): Int }\nclass E : M { override func M.F(n: Int) }", "SILK2104 2:31: 'M.F' must have a body")]
-    [InlineData("interface M { func F(n: Int): Int }\nclass E : M { override func F(n: Int) }", "SILK2195 2:29: Method 'F' must have a body or be marked 'abstract'")]
+    [InlineData("interface M { func F(n: Int): Int }\nclass E : M { override func F(n: Int) }", "SILK2195 2:29: Method 'F' must have a body")]
     [InlineData("interface M { func F(n: Int): Int }\nstruct E : M { override func F(n: Int) }", "SILK2104 2:30: 'F' must have a body")]
     public void MemberWithoutABody_IsReportedOnce(string types, string error) => AssertErrors($"{types}{Main}", error);
 
@@ -76,7 +76,7 @@ public sealed class BinderBrokenDeclarationTests
     /// </summary>
     [Theory]
     [InlineData("func G(n: Nope) { }", "SILK2014 2:72: The type 'Nope' could not be found")]
-    [InlineData("func G()", "SILK2195 2:67: Method 'G' must have a body or be marked 'abstract'")]
+    [InlineData("func G()", "SILK2195 2:67: Method 'G' must have a body")]
     [InlineData("override func I.G(n: Nope) { }", "SILK2014 2:83: The type 'Nope' could not be found")]
     [InlineData("let G: Nope = 1", "SILK2014 2:69: The type 'Nope' could not be found")]
     public void MistakeInAMemberOfAnotherName_SilencesNothing(string broken, string error)

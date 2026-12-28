@@ -1247,7 +1247,7 @@ public sealed class HiddenDotNetMemberTests
             "SILK2126 6:61: 'Load' returns 'Any', but 'RemixTape.Load' returns 'String'; an override returns the same type or a reference type that is a subtype of it",
             "SILK2126 8:54: 'Origin' returns 'IComparable', but 'RemixTape.Origin' returns 'String'; an override returns the same type or a reference type that is a subtype of it",
             "SILK2129 9:31: 'Load' would hide the inherited method 'RemixTape.Load'",
-            "SILK2211 10:43: Property 'Origin' must have a setter because 'RelabelledTape.Origin' has one",
+            "SILK2211 10:43: Property 'Origin' must be declared with 'var' because 'RelabelledTape.Origin' has a setter",
             "SILK1003 11:47: Expected type, got '}'");
 
     /// <summary>

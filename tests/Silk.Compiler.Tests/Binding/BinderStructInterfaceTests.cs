@@ -43,8 +43,8 @@ public sealed class BinderStructInterfaceTests
     /// The setter of an interface property is part of what the struct implements.
     /// </summary>
     [Theory]
-    [InlineData("struct S(override let P: Int) : J", "SILK2211 2:23: Property 'P' must have a setter because 'J.P' has one\n1:19: 'J.P' is declared here")]
-    [InlineData("struct S : J { override var P: Int = 1\nprivate set }", "SILK2213 3:1: The setter of 'P' must be 'public' like that of 'J.P'\n1:19: 'J.P' is declared here")]
+    [InlineData("struct S(override let P: Int) : J", "SILK2211 2:23: Property 'P' must be declared with 'var' because 'J.P' has a setter\n1:19: 'J.P' is declared here")]
+    [InlineData("struct S : J { override var P: Int = 1\nprivate set }", "SILK2213 3:1: The setter of 'P' must be 'public' like that of 'J.P'; remove 'private'\n1:19: 'J.P' is declared here")]
     public void PropertyWithoutTheSetterOfTheInterface_IsAnError(string declaration, string error)
         => AssertErrors($"interface J {{ var P: Int }}\n{declaration}{Main}", error);
 

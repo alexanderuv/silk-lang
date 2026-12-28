@@ -436,7 +436,15 @@ internal sealed partial class Binder
             return true;
         }
 
-        _diagnostics.Report(DiagnosticDescriptors.Binder.SetterNotLessVisible, modifier.Span, property.Name, property.Visibility.Keyword);
+        var canBeLess = property.Visibility != Visibility.Private;
+        var advice = ModifierAdvice.RemoveFromSetter(property, visibility);
+        _diagnostics.Report(
+            DiagnosticDescriptors.Binder.SetterNotLessVisible,
+            modifier.Span,
+            property.Name,
+            canBeLess ? "must be" : "cannot be",
+            property.Visibility.Keyword,
+            canBeLess && advice.Length > 0 ? $", or have no visibility of its own{advice}" : advice);
         return false;
     }
 
