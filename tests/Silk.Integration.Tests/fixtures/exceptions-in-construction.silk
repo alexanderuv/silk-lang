@@ -1,0 +1,128 @@
+// 'try' and 'throw' in the headers of constructors (rule 4.6), and at every step of construction (rule 4.6.2).
+func Note(text: String, n: Int): Int {
+    Print("$text $n")
+    return n
+}
+
+func Parse(text: String): Int {
+    Print("parse $text")
+    return Int.Parse(text)
+}
+
+open class Base(let A: Int, let B: Int) {
+    let Sum: Int = Note("sum", A + B)
+
+    init {
+        if A == B {
+            throw ArgumentException("same")
+        }
+        Print("base $A $B")
+    }
+}
+
+class FromClassHeader(text: String) : Base(Note("first", 1), try {
+    Parse(text)
+} catch e: FormatException {
+    -1
+} finally {
+    Print("finally")
+}) {
+    let Half: Int = A == -B ? throw TimeoutException("half") : Note("half", B / 2)
+
+    var Level: Int = 1
+        set(value) {
+            try {
+                field = value < 0 ? throw TimeoutException("level") : value
+            } finally {
+                Print("level $field")
+            }
+        }
+
+    init {
+        try {
+            Level = -B
+        } catch {
+            Print("kept $Level")
+        }
+        Level = B
+    }
+}
+
+class FromConstructor : Base {
+    let Text: String = "own"
+
+    init(text: String) : super(Note("first", 1), try {
+        Parse(text)
+    } catch {
+        2
+    }) {
+        Print("super done $Text $B")
+    }
+
+    init(n: Int) : self(try {
+        n == 0 ? throw TimeoutException("n") : "$n"
+    } catch e: TimeoutException {
+        e.Message
+    }) {
+        Print("self done")
+    }
+
+    // The 'throw' ends the header, so 'Base' does not run.
+    init(fails: Bool) : super(Note("first", 1), fails ? throw TimeoutException("header") : 0) { }
+}
+
+struct Size(let Width: Int, let Height: Int) {
+    init(text: String) : self(Height: Note("height", 3), Width: try {
+        Parse(text)
+    } catch {
+        9
+    }) { }
+}
+
+class Steps {
+    let X: Int
+    var Y: Int
+
+    init(fails: Int) {
+        if fails == 0 {
+            throw FormatException("before X")
+        }
+        X = fails
+        if fails == 1 {
+            throw FormatException("before Y")
+        }
+        Y = try {
+            Int.Parse("y")
+        } catch {
+            8
+        }
+        if fails == 2 {
+            throw FormatException("after Y")
+        }
+        Y += X
+    }
+}
+
+func Create(kind: Int): Any {
+    when kind {
+        0 -> return FromClassHeader("4").Level
+        1 -> return FromClassHeader("x").Level
+        2 -> return FromClassHeader("1").Level
+        3 -> return FromConstructor("5").B
+        4 -> return FromConstructor(0).B
+        5 -> return FromConstructor(true).B
+        6 -> return Size("x")
+        else -> return Steps(kind - 7).Y
+    }
+}
+
+func Main() {
+    for kind in 0...10 {
+        Print("-- $kind")
+        try {
+            Print(Create(kind))
+        } catch e: Exception {
+            Print("${e.GetType().Name}: ${e.Message}")
+        }
+    }
+}

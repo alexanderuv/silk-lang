@@ -1,0 +1,160 @@
+// Every kind of member can throw to its caller, and can handle an exception itself.
+class Reader(let Limit: Int) {
+    var Level: Int
+        get() {
+            if Limit < 0 {
+                throw FormatException("getter")
+            }
+            return try {
+                100 / Limit
+            } catch e: DivideByZeroException {
+                Print("getter handles")
+                -1
+            }
+        }
+        set(value) {
+            if value < 0 {
+                throw FormatException("setter")
+            }
+            try {
+                Print("setter ${100 / value}")
+            } catch e: DivideByZeroException {
+                Print("setter handles")
+            }
+        }
+
+    func Read(text: String?): Int {
+        if text == null {
+            throw FormatException("class method")
+        }
+        try {
+            return Int.Parse(text)
+        } catch e: FormatException {
+            Print("class method handles")
+            return Limit
+        }
+    }
+}
+
+struct Counter(var Count: Int) {
+    func Divide(by: Int): Int {
+        if by < 0 {
+            throw FormatException("struct method")
+        }
+        try {
+            return Count / by
+        } catch e: DivideByZeroException {
+            Print("struct method handles")
+            return Count
+        }
+    }
+
+    mutating func Add(text: String) {
+        Count++
+        if text == "" {
+            throw FormatException("mutating method")
+        }
+        try {
+            Count += Int.Parse(text)
+        } catch e: FormatException {
+            Print("mutating method handles")
+            Count += 100
+        }
+    }
+}
+
+class Block(value: Int) {
+    let Result: Int
+
+    init {
+        if value < 0 {
+            throw FormatException("init block")
+        }
+        try {
+            Print("init block ${100 / value}")
+        } catch e: DivideByZeroException {
+            Print("init block handles")
+        }
+        Result = value
+    }
+}
+
+class Made {
+    let Result: Int
+
+    init(value: Int) {
+        if value < 0 {
+            throw FormatException("constructor")
+        }
+        var result = 0
+        try {
+            result = 100 / value
+        } catch e: DivideByZeroException {
+            Print("constructor handles")
+        }
+        Result = result
+    }
+}
+
+class Initialized(value: Int) {
+    let Checked: Int = value < 0 ? throw FormatException("initializer") : value
+    let Result: Int = try {
+        100 / Checked
+    } catch e: DivideByZeroException {
+        Print("initializer handles")
+        -1
+    }
+}
+
+interface Source {
+    func Get(): Int
+
+    func Take(): Int {
+        if Get() < 0 {
+            throw FormatException("default method")
+        }
+        return try {
+            100 / Get()
+        } catch e: DivideByZeroException {
+            Print("default method handles")
+            -1
+        }
+    }
+}
+
+class Fixed(let Value: Int) : Source {
+    override func Get(): Int = Value
+}
+
+func Use(place: Int, value: Int): Any {
+    when place {
+        0 -> return Reader(5).Read(value < 0 ? null : value == 0 ? "x" : "$value")
+        1 -> return Counter(7).Divide(value)
+        2 -> {
+            var counter = Counter(7)
+            counter.Add(value < 0 ? "" : value == 0 ? "x" : "$value")
+            return counter.Count
+        }
+        3 -> return Reader(value).Level
+        4 -> {
+            Reader(1).Level = value
+            return "set"
+        }
+        5 -> return Block(value).Result
+        6 -> return Made(value).Result
+        7 -> return Initialized(value).Result
+        else -> return Fixed(value).Take()
+    }
+}
+
+func Main() {
+    for place in 0...8 {
+        for value in -1...1 {
+            try {
+                Print(Use(place, value))
+            } catch e: FormatException {
+                Print("caught ${e.Message}")
+            }
+        }
+    }
+}

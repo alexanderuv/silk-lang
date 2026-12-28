@@ -1,0 +1,76 @@
+// A default value may throw, or handle an exception, and does so only when its argument is left out (rule 4.16.3).
+func Require(x: Int = throw ArgumentException("no x")): Int = x
+
+func Recover(x: Int = try {
+    Int.Parse("a")
+} catch {
+    7
+}): Int = x
+
+// A later default sees what an earlier 'try' gave.
+func Chain(a: Int, b: Int = try {
+    10 / a
+} catch {
+    -1
+} finally {
+    Print("finally of $a")
+}, c: Int = b == -1 ? throw TimeoutException("no c") : b * 2): String = "$a $b $c"
+
+class Limit(let Low: Int = throw ArgumentException("no low"), let High: Int = try {
+    Int.Parse("b")
+} catch {
+    Low + 1
+}) {
+    func Scale(by: Int = try {
+        High / 0
+    } catch {
+        High
+    }): Int = Low * by
+}
+
+interface Source {
+    func Read(text: String = try {
+        "${Int.Parse("c")}"
+    } catch {
+        "unread"
+    }): String
+}
+
+struct Fixed(let Prefix: String) : Source {
+    override func Read(text: String): String = Prefix + text
+}
+
+func Fail(message: String = throw FormatException("no message")): Nothing {
+    throw TimeoutException(message)
+}
+
+func ShowThrown(kind: Int) {
+    try {
+        when kind {
+            0 -> Print(Require())
+            1 -> Print(Chain(0))
+            2 -> Print(Limit().Low)
+            3 -> Fail()
+            else -> Fail("given")
+        }
+    } catch e: Exception {
+        Print("${e.GetType().Name}: ${e.Message}")
+    }
+}
+
+func Main() {
+    Print(Require(3))
+    Print(Recover())
+    Print(Recover(1))
+    Print(Chain(5))
+    Print(Chain(0, c: 3))
+    Print(Chain(0, 1))
+    Print(Limit(4).High)
+    Print(Limit(4).Scale())
+    Print(Fixed("a ").Read())
+    let source: Source = Fixed("b ")
+    Print(source.Read())
+    for kind in 0...4 {
+        ShowThrown(kind)
+    }
+}

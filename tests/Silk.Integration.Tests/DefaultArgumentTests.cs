@@ -188,7 +188,8 @@ public sealed class DefaultArgumentTests
         WithLoadedProgram("""
             func Two(): Int = 2
             public func F(a: Int, b: Int = 1 + 2, c: Int = Two(), d: String = "n${1}",
-                e: String = "" + "q", f: String = "" + "", g: String = "${""}s", h: String = "${"r"}"): Int = a
+                e: String = "" + "q", f: String = "" + "", g: String = "${""}s", h: String = "${"r"}",
+                i: Int = throw ArgumentException("i"), j: Int = try { 7 } catch { 7 }, k: String? = try { null } finally { }): Int = a
             func Main() { }
             """, program => Assert.All(Method(program, "F").GetParameters(), static parameter =>
             {

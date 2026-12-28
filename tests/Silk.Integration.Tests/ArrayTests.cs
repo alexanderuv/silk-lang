@@ -116,6 +116,22 @@ public sealed class ArrayTests
         """, "1 ax\n1 11 2 3\n2\n2\n3 10 3 2\nindex\nvalue\n10 4 2\n", WithLibrary);
 
     [Fact]
+    public Task StructElement_KeepsWhatWasAssignedBeforeAnException() => AssertBodyRunsAsync("""
+        let spots = Arrays.Spots()
+        try {
+            spots[1].X = 10
+            spots[1].X += spots[0].Move(5) + Int.Parse("x")
+        } catch {
+            Print("${spots[0].X} ${spots[1].X}")
+        }
+        try {
+            spots[1].MoveTwice(1, Int.Parse("x"))
+        } catch {
+            Print(spots[1].X)
+        }
+        """, "6 10\n10\n");
+
+    [Fact]
     public Task StructElement_ChangesInPlace() => AssertBodyRunsAsync("""
         let spots = Arrays.Spots()
         spots[0].X = 10
