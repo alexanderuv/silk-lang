@@ -192,8 +192,7 @@ internal sealed partial class Parser
         {
             TokenKind.SelfKeyword or TokenKind.SuperKeyword or TokenKind.TrueKeyword or TokenKind.FalseKeyword or TokenKind.NullKeyword
                 => isDeclared && Peek(1).Kind != TokenKind.At,
-            TokenKind.ReturnKeyword or TokenKind.BreakKeyword or TokenKind.ContinueKeyword
-                => isDeclared && (IsAfterStartOfValue() ? IsValueEnd() || IsOperatorAfterKeyword() : IsOperatorAfterKeyword()),
+            TokenKind.ReturnKeyword or TokenKind.BreakKeyword or TokenKind.ContinueKeyword => false, // It is always the jump.
             TokenKind.ObjectKeyword => Peek(1).Kind switch
             {
                 TokenKind.OpenBrace => isDeclared && isBodyNext,
@@ -236,22 +235,27 @@ internal sealed partial class Parser
             => AbandonedDeclaration.PastBrackets(CollectionsMarshal.AsSpan(_tokens), _position + 1) is { } end
                 && (IsAtStartOfLine(end - _position) || !(IsIdentifier(_tokens[end].Kind) || IsExpressionStart(_tokens[end].Kind))
                     || _tokens[end].Kind is TokenKind.Dot or TokenKind.Plus or TokenKind.Minus or TokenKind.Bang);
-
-        // A jump is a value there, but has none that anything could use.
-        bool IsAfterStartOfValue() => Peek(-1).Kind is TokenKind.OpenParen or TokenKind.OpenBracket or TokenKind.Comma or TokenKind.Equals
-            or TokenKind.InterpolationStart or TokenKind.IfKeyword or TokenKind.WhileKeyword or TokenKind.WhenKeyword or TokenKind.InKeyword
-            or TokenKind.Plus or TokenKind.Minus or TokenKind.Star or TokenKind.Slash or TokenKind.Percent or TokenKind.Bang
-            or TokenKind.LessThan or TokenKind.GreaterThan;
     }
 
     /// <summary>
-    /// Whether the current <c>object</c> with a <c>:</c> after it starts an object literal: its base types lead to a <c>{</c>.
+    /// Whether the current <c>object</c> with a <c>:</c> after it starts an object literal: its base types, which may have
+    /// type arguments or, by mistake, arguments, lead to a <c>{</c>.
     /// </summary>
     private bool IsAtObjectLiteral()
     {
         var offset = 2;
-        while (IsIdentifier(Peek(offset).Kind) || Peek(offset).Kind is TokenKind.Dot or TokenKind.Comma)
-            offset++;
+        while (true)
+        {
+            var next = SkipTypeArguments(offset);
+            if (Peek(next).Kind == TokenKind.OpenParen && AbandonedDeclaration.PastBrackets(CollectionsMarshal.AsSpan(_tokens), _position + next) is { } end)
+                next = end - _position;
+            else if (IsIdentifier(Peek(next).Kind) || Peek(next).Kind is TokenKind.Dot or TokenKind.Comma)
+                next++;
+            if (next == offset)
+                break;
+            offset = next;
+        }
+
         return offset > 2 && Peek(offset).Kind == TokenKind.OpenBrace;
     }
 

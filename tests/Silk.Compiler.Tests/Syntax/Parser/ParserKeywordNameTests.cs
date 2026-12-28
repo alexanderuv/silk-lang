@@ -92,8 +92,6 @@ public sealed class ParserKeywordNameTests
     [InlineData("object", "object", "object.A", "object(1)", "object + 1", "a ? object : 1", "a ? object : a", "object\n", "object != 1", "object!!", "object[0]", "object?.A")]
     [InlineData("if", "if", "if.A", "if(1)", "if(1) + 1", "if + 1", "if > 1", "if * 1", "if ? 1 : 2", "if\n", "if != 1", "if!!", "if[0]")]
     [InlineData("func", "func", "func.A", "func(1)", "func + 1", "func\n")]
-    [InlineData("break", "break", "break * 2", "break.A", "break + 1", "a == break")]
-    [InlineData("return", "return", "return * 2")]
     [InlineData("in", "when { in > 1 -> 3; in -> 4; else -> 5 }")]
     [InlineData("is", "when { is -> 4; else -> 5 }")]
     public void UseOfAReportedKeyword_IsPartOfTheSameError(string keyword, params string[] uses)
@@ -176,6 +174,25 @@ public sealed class ParserKeywordNameTests
         parser.Parse();
 
         Assert.Equal(message, Assert.Single(parser.Diagnostics).Message);
+    }
+
+    [Theory]
+    [InlineData("break")]
+    [InlineData("continue")]
+    [InlineData("return")]
+    public void JumpAfterAReportedNameOfItsKeyword_IsStillAJump(string keyword)
+        => Parse($"func A({keyword}: Int) {{ }}\nfunc F(a: Int) {{ while a {{ when a {{ 2 -> {keyword}; else -> G() }}; a ?? {keyword}; if a {{ {keyword} }} }} }}", keyword);
+
+    [Theory]
+    [InlineData("object: I<Int> { func G() { } }")]
+    [InlineData("object: A, B<Int> { }")]
+    [InlineData("object: Base(3) { func G() { } }")]
+    public void ObjectLiteralWithTypeArgumentsOrArguments_IsNoNamedArgument(string argument)
+    {
+        var parser = new Silk.Compiler.Syntax.Parser(new Silk.Compiler.Lexer.Lexer(SourceText.From($"func H() {{ F({argument}) }}")));
+        parser.Parse();
+
+        Assert.Equal("Expected '{' after 'object' header", Assert.Single(parser.Diagnostics).Message);
     }
 
     /// <summary>
