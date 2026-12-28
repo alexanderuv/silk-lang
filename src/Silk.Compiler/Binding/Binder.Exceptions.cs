@@ -121,7 +121,7 @@ internal sealed partial class Binder
 
         // A new throw would replace the stack trace, which has to stay (rule 6.23.1).
         var thrown = operand is BoundCastExpression { Kind: CastKind.Known, Operand: var smartCast } ? smartCast : operand;
-        if (thrown is BoundVariableExpression { Variable.IsCatchVariable: true })
+        if (thrown is BoundVariableExpression { Variable.IsCatchVariable: true } && thrown.Type != TypeSymbol.Error)
         {
             ReportUnsupported(syntax.Expression.Span, "Throwing the variable of a 'catch' again");
             return new BoundThrowExpression(syntax, new BoundErrorExpression(syntax.Expression));

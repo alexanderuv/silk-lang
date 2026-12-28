@@ -49,6 +49,8 @@ public sealed class BinderExceptionTests
     [InlineData("try { return 1 }", "SILK2368 2:1: 'try' must be followed by a 'catch' or 'finally' block")]
     [InlineData("try { return 1 } catch e: Any { return e.Wrong }",
         "SILK2369 2:27: The type of a 'catch' must be 'Exception' or a class derived from it, not 'Any'")]
+    [InlineData("try { return 1 } catch e: Int { throw e }", "SILK2369 2:27: The type of a 'catch' must be 'Exception' or a class derived from it, not 'Int'")]
+    [InlineData("try { return 1 } catch e: Missing { throw e }", "SILK2014 2:27: The type 'Missing' could not be found")]
     [InlineData("try { return 1 } catch e: Missing { return e.Wrong }", "SILK2014 2:27: The type 'Missing' could not be found")]
     [InlineData("try { return 1 } catch e: Exception { e = Exception(); return 2 }", "SILK2370 2:39: Cannot assign to catch variable 'e'; catch variables are immutable")]
     [InlineData("try { return 1 } catch e: Exception { }; return e.HResult", "SILK2001 2:49: The name 'e' does not exist in the current context")]

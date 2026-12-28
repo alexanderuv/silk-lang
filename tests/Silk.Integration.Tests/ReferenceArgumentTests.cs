@@ -292,6 +292,7 @@ public sealed class ReferenceArgumentTests
     [InlineData("let n: Int; ByReference.Marshalled(&n)", "SILK2022 2:37: Cannot assign to 'n' because it is declared with 'let'; declare it with 'var' to allow changes")]
     [InlineData("for i in 1...2 { ByReference.Marshalled(&i) }", "SILK2036 2:42: Cannot assign to loop variable 'i'; loop variables are immutable")]
     [InlineData("for i in 1...2 { ByReference.Get(&i) }", "SILK2036 2:35: Cannot assign to loop variable 'i'; loop variables are immutable")]
+    [InlineData("try { } catch e: Exception { ByReference.MakeException(&e) }", "SILK2370 2:57: Cannot assign to catch variable 'e'; catch variables are immutable")]
     [InlineData("ByReference.Marshalled(&ByReference().Fixed)", "SILK2085 2:39: Cannot assign to 'ByReference.Fixed' because it is a read-only field")]
     [InlineData("ByReference.Get(&ByReference.Constant)", "SILK2085 2:30: Cannot assign to 'ByReference.Constant' because it is a constant")]
     [InlineData("let s = Spot(1); ByReference.Marshalled(&s.X)", "SILK2087 2:44: Cannot change 'X' because 's' is declared with 'let'; declare it with 'var' to allow changes")]
