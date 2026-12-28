@@ -1140,7 +1140,7 @@ public sealed class ExplicitImplementationTests
         "SILK2310 20:22: 'IDisposable.Dispose' must be marked 'override' because it implements an interface member",
         "SILK2320 21:38: 'F' already implements 'IDisposable.Dispose' explicitly",
         "SILK2311 23:36: 'G' does not list 'IDisposable', so it cannot implement 'IDisposable.Dispose'",
-        "SILK2211 24:42: Property 'Letter' must have a setter because 'ILetter.Letter' has one",
+        "SILK2211 24:42: Property 'Letter' must be declared with 'var' because 'ILetter.Letter' has a setter",
         "SILK2009 25:62: Cannot convert type 'Int' to 'String'",
         "SILK2226 26:11: 'J' cannot implement 'IEvent.Changed' because Silk cannot declare events yet",
         "SILK2267 28:25: 'L' inherits 'Greeting' from both 'ILoudGreeter' and 'K'; override it to choose one",

@@ -1429,7 +1429,7 @@ internal sealed class FlowAnalysis : LoweredTreeVisitor
 
     // One that is assigned on some paths is meant to have a value.
     private string AdviceFor(PropertySymbol property)
-        => property.CanBeMarkedAbstract && !_state.MayBeAssigned(property) ? ", or be marked 'abstract'" : "";
+        => !_state.MayBeAssigned(property) && ModifierAdvice.ToMarkAbstract(property) is { } advice ? $", or {advice}" : "";
 
     private IEnumerable<PropertySymbol> UnassignedProperties()
         => _state.IsReachable ? _properties.Where(property => !_state.IsAssigned(property)) : [];

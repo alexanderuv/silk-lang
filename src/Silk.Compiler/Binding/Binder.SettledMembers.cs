@@ -161,7 +161,7 @@ internal sealed partial class Binder
 
         var other = taken.FirstOrDefault(hidden => !Fits(member, hidden)) ?? taken[0];
         if (HasSetter(other))
-            _diagnostics.Report(DiagnosticDescriptors.Binder.OverrideWithoutSetter, span, NotesAt(other, type), member.Name, OwnerNameOf(other, type));
+            ReportMissingSetter(member, other, type);
         else
             CheckOverrideType(member, TypeOf(member), other, _diagnostics);
 

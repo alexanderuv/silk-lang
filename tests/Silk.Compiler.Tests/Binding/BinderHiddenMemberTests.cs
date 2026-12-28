@@ -51,7 +51,7 @@ public sealed class BinderHiddenMemberTests
     /// </summary>
     [Theory]
     [InlineData("let W: Double", "let W: Double", "W: Double", "let")]
-    [InlineData("var W: Double", "private var W: Double", "W: Double", "var")]
+    [InlineData("var W: Double", "private var W: Double", "W: Double", "private var")]
     [InlineData("let W: Double", "let W: Double = 1.0", "W: Double", "let")]
     [InlineData("let W: Double", "let W: System.IO.Stream", "W: System.IO.Stream", "let")]
     public void PropertyOfThePrimaryConstructor_ThatHidesAnInheritedOne_SuggestsAPlainParameter(
@@ -65,21 +65,21 @@ public sealed class BinderHiddenMemberTests
     /// one that cannot hides it. The error is the only one, also where the property is used.
     /// </summary>
     [Theory]
-    [InlineData("open let F: Int = 1", "let F: Int = 2", null)]
-    [InlineData("open var F: Int = 1", "open var F: Int get() = 2", null)]
-    [InlineData("abstract let F: Int", "private let F: String = \"\"", null)]
-    [InlineData("override let F: Int = 1", "var F: Int = 2", null)]
-    [InlineData("abstract override let F: Int", "let F = 2", null)]
+    [InlineData("open let F: Int = 1", "let F: Int = 2", "")]
+    [InlineData("open var F: Int = 1", "open var F: Int get() = 2", " instead of 'open'")]
+    [InlineData("abstract let F: Int", "private let F: String = \"\"", " instead of 'private'")]
+    [InlineData("override let F: Int = 1", "var F: Int = 2", "")]
+    [InlineData("abstract override let F: Int", "let F = 2", "")]
     [InlineData("final override let F: Int = 1", "let F: Int = 2", "property")]
     [InlineData("open let F: Int = 1", "func F(): Int = 2", "property")]
     [InlineData("override let F: Int = 1", "open func F(n: Int) { }", "property")]
     [InlineData("open let F: Int = 1", "class F", "property")]
-    public void MemberWithTheNameOfAPropertyThatCanBeOverridden_IsReported(string inBase, string inSubclass, string? hidden)
+    public void MemberWithTheNameOfAPropertyThatCanBeOverridden_IsReported(string inBase, string inSubclass, string hiddenOrReplaced)
     {
         var name = inSubclass.IndexOf('F', StringComparison.Ordinal) + 1;
-        var error = hidden is null
-            ? $"SILK2122 4:{name}: 'F' must be marked 'override' because it overrides 'A.F'"
-            : $"SILK2129 4:{name}: 'F' would hide the inherited {hidden} 'A.F'";
+        var error = hiddenOrReplaced is "" or [' ', ..]
+            ? $"SILK2122 4:{name}: 'F' must be marked 'override'{hiddenOrReplaced} because it overrides 'A.F'"
+            : $"SILK2129 4:{name}: 'F' would hide the inherited {hiddenOrReplaced} 'A.F'";
         AssertErrors(
             $"abstract class R {{ {(inBase.Contains("override", StringComparison.Ordinal) ? "open let F: Int = 0" : "")} }}\nabstract class A : R() {{ {inBase} }}\nabstract class B : A() {{\n{inSubclass} }}\nclass C : B()\nfunc Use(c: C) {{ c.F }}{Main}",
             $"{error}\n2:{26 + inBase.IndexOf('F', StringComparison.Ordinal)}: 'A.F' is declared here");
@@ -90,8 +90,8 @@ public sealed class BinderHiddenMemberTests
     /// </summary>
     [Theory]
     [InlineData("open let F: Int", "let F: Int", "SILK2122 3:5: 'F' must be marked 'override' because it overrides 'A.F'\n1:23: 'A.F' is declared here")]
-    [InlineData("open var F: Int", "private var F: Int", "SILK2122 3:13: 'F' must be marked 'override' because it overrides 'A.F'\n1:23: 'A.F' is declared here")]
-    [InlineData("var F: Int", "private let F: Int", "SILK2200 3:13: Property 'F' would hide 'A.F'; write 'F: Int' without 'let' for a plain constructor parameter\n1:18: 'A.F' is declared here")]
+    [InlineData("open var F: Int", "private var F: Int", "SILK2122 3:13: 'F' must be marked 'override' instead of 'private' because it overrides 'A.F'\n1:23: 'A.F' is declared here")]
+    [InlineData("var F: Int", "private let F: Int", "SILK2200 3:13: Property 'F' would hide 'A.F'; write 'F: Int' without 'private let' for a plain constructor parameter\n1:18: 'A.F' is declared here")]
     [InlineData("let F: Int", "override let F: Int", "SILK2196 3:14: Cannot override 'A.F' because it is not 'open'\n1:18: 'A.F' is declared here")]
     public void PropertyOfThePrimaryConstructor_WithTheNameOfAnInheritedOne_IsReported(string inBase, string inSubclass, string error)
         => AssertErrors($"open class A({inBase})\nclass B(\n{inSubclass}) : A(1){Main}", error);

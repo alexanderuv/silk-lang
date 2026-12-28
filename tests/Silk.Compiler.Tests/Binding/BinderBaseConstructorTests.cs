@@ -21,6 +21,8 @@ public sealed class BinderBaseConstructorTests
         """;
 
     private const string OutsideHeader = "A base constructor is called in the header of a constructor: 'init(...) : super(...)'";
+    private const string OnlyInHeaders = "A base constructor is called only in the header of a constructor or a class";
+    private const string InClass = "A base constructor is called in the header of the class: 'class C(...) : Base(...)'";
     private const string InClassHeader = "A class with a primary constructor calls its base constructor in the class header, not with ': super(...)'";
     private const string BeforeObject = "cannot be used in the arguments of the base constructor, which run before the object exists";
 
@@ -74,16 +76,8 @@ public sealed class BinderBaseConstructorTests
     [InlineData("class C : Base { init() { super.init<Int>(1) } }", "5:33")]
     [InlineData("class C : Base { init() { super.init(1) { 2 } } }", "5:33")]
     [InlineData("class C : Base { init() : super(1) { super.init(1) } }", "5:44")]
-    [InlineData("class C : Base { init() : super(1) { }; func F() { super.init(1) } }", "5:58")]
     [InlineData("class C : Base { init() : super(1) { }; init { super.init(1) } }", "5:54")]
-    [InlineData("class C : Base { init() : super(1) { }; var A: Int get() { super.init(1); return 1 } }", "5:66")]
     [InlineData("class C : Base { init(x: Int) : super(x) { }; init() : self(1) { super.init(1) } }", "5:72")]
-    [InlineData("class C : Empty() { func F() { super.init() } }", "5:38")]
-    [InlineData("class C(x: Int) : Base(x) { init() { super.init(1) } }", "5:44")]
-    [InlineData("class C(x: Int) : Base(x) { init() : self(1) { super.init(1) } }", "5:54")]
-    [InlineData("class C { init() { super.init() } }", "5:26")]
-    [InlineData("class C { func F() { super.init() } }", "5:28")]
-    [InlineData("struct C { init() { super.init() } }", "5:27")]
     public void BaseConstructorCalledOutsideAHeader_IsReportedOnce(string declaration, params string[] positions)
         => AssertErrors(Base + declaration + Main, [.. positions.Select(static position => $"SILK2241 {position}: {OutsideHeader}")]);
 
@@ -102,17 +96,34 @@ public sealed class BinderBaseConstructorTests
     [InlineData("class C : Base { init() { super(1) { 2 } } }", "5:27")]
     [InlineData("class C : Base { init() { super(1).F() } }", "5:27")]
     [InlineData("class C : Base { init() : super(1) { super(1) } }", "5:38")]
-    [InlineData("class C : Base { init() : super(1) { }; func F(n: Int = super(1)) { } }", "5:57")]
-    [InlineData("class C : Base { init() : super(1) { }; init(x: Int) : super(super(1)) { } }", "5:62")]
     [InlineData("class C : Base { init() : super(1) { }; init { super(1) } }", "5:48")]
-    [InlineData("class C : Base { init() : super(1) { }; var A: Int get() { super(1); return 1 } }", "5:60")]
-    [InlineData("class C : Empty() { func F() { super() } }", "5:32")]
-    [InlineData("class C(x: Int) : Base(x) { init() { super(1) } }", "5:38")]
-    [InlineData("class C { init() { super() } }", "5:20")]
-    [InlineData("struct C { init() { super() } }", "5:21")]
-    [InlineData("interface C { func F() { super() } }", "5:26")]
     public void SuperCalledOutsideAHeader_IsReportedOnceAsACallOfTheBaseConstructor(string declaration, params string[] positions)
         => AssertErrors(Base + declaration + Main, [.. positions.Select(static position => $"SILK2241 {position}: {OutsideHeader}")]);
+
+    /// <summary>
+    /// Where the header of a constructor cannot have the call, the message says so, and what can be written instead.
+    /// </summary>
+    [Theory]
+    [InlineData("class C : Base { init() : super(1) { }; func F() { super.init(1) } }", $"SILK2241 5:58: {OnlyInHeaders}; write 'super.' and a member to use one of the base class")]
+    [InlineData("class C : Base { init() : super(1) { }; var A: Int get() { super.init(1); return 1 } }", $"SILK2241 5:66: {OnlyInHeaders}; write 'super.' and a member to use one of the base class")]
+    [InlineData("class C : Empty() { func F() { super.init() } }", $"SILK2241 5:38: {OnlyInHeaders}; write 'super.' and a member to use one of the base class")]
+    [InlineData("class C : Base { init() : super(1) { }; func F(n: Int = super(1)) { } }", $"SILK2241 5:57: {OnlyInHeaders}; write 'super.' and a member to use one of the base class")]
+    [InlineData("class C : Base { init() : super(1) { }; var A: Int get() { super(1); return 1 } }", $"SILK2241 5:60: {OnlyInHeaders}; write 'super.' and a member to use one of the base class")]
+    [InlineData("class C : Empty() { func F() { super() } }", $"SILK2241 5:32: {OnlyInHeaders}; write 'super.' and a member to use one of the base class")]
+    [InlineData("class C { func F() { super.init() } }", $"SILK2241 5:28: {OnlyInHeaders}")]
+    [InlineData("class C : Base { init() : super(1) { }; init(x: Int) : super(super(1)) { } }", $"SILK2241 5:62: {OnlyInHeaders}")]
+    [InlineData("interface C { func F() { super() } }", $"SILK2241 5:26: {OnlyInHeaders}")]
+    [InlineData("class C(x: Int) : Base(x) { init() { super.init(1) } }", $"SILK2241 5:44: {InClass}; write ': self(...)' in the header of this constructor")]
+    [InlineData("class C(x: Int) : Base(x) { init() { super(1) } }", $"SILK2241 5:38: {InClass}; write ': self(...)' in the header of this constructor")]
+    [InlineData("class C(x: Int) : Base(x) { init() : self(1) { super.init(1) } }", $"SILK2241 5:54: {InClass}")]
+    [InlineData("class C { init() { super.init() } }", "SILK2243 5:26: 'C' has no base class whose constructor 'super(...)' could call")]
+    [InlineData("struct C { init() { super.init() } }", "SILK2243 5:27: 'C' has no base class whose constructor 'super(...)' could call")]
+    [InlineData("class C { init() { super() } }", "SILK2243 5:20: 'C' has no base class whose constructor 'super(...)' could call")]
+    [InlineData("struct C { init() { super() } }", "SILK2243 5:21: 'C' has no base class whose constructor 'super(...)' could call")]
+    [InlineData("struct C { init { super() } }", "SILK2243 5:19: 'C' has no base class whose constructor 'super(...)' could call")]
+    [InlineData("class C : Empty() { init { super() } }", "SILK2241 5:28: A base constructor is called in the header of the class: 'class C : Empty(...)'")]
+    [InlineData("class C : Empty() { let A: Int = super() }", $"SILK2241 5:34: {OnlyInHeaders}; write 'super.' and a member to use one of the base class")]
+    public void BaseConstructorCalledWithoutAHeaderForIt_IsReportedOnce(string declaration, string error) => AssertErrors(Base + declaration + Main, error);
 
     /// <summary>
     /// Without parentheses, <c>super</c> stands for no call of a constructor.
@@ -177,7 +188,7 @@ public sealed class BinderBaseConstructorTests
         "class C : Base { init() { Print(1) }; private init(x: Int) { }; init(b: Bool) : self() { } }",
         "SILK2244 5:18: The constructor must have ': super(...)' because 'Base' has no accessible constructor without arguments",
         "SILK2244 5:47: The constructor must have ': super(...)' because 'Base' has no accessible constructor without arguments")]
-    [InlineData("class C : Hidden { init() { } }", "SILK2244 5:20: The constructor must have ': super(...)' because 'Hidden' has no accessible constructor without arguments")]
+    [InlineData("class C : Hidden { init() { } }", "SILK2244 5:20: The constructor cannot call one of the base class because 'Hidden' has no accessible constructor")]
     [InlineData("class C : Hidden { init() : super() { } }", "SILK2066 5:29: 'Hidden' is private and cannot be used here")]
     [InlineData(
         "class C : Either { init() { } }",

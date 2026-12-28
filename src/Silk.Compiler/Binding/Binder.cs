@@ -314,7 +314,12 @@ internal sealed partial class Binder
         var name = explicitName?.Name ?? declaration.Name.Value as string ?? "";
         var isAbstractMethod = declaringType is not null && declaration.Modifiers.Any(static modifier => modifier.Kind == ModifierKind.Abstract);
         if (declaration is { Body: null, HasUnknownModifier: false } && !isAbstractMethod && (declaringType is not InterfaceSymbol || explicitName is not null))
-            _diagnostics.Report(declaringType is ClassSymbol && explicitName is null ? DiagnosticDescriptors.Binder.MethodMissingBody : DiagnosticDescriptors.Binder.MissingBody, declaration.Name.Span, name);
+        {
+            if (declaringType is ClassSymbol && explicitName is null)
+                _diagnostics.Report(DiagnosticDescriptors.Binder.MethodMissingBody, declaration.Name.Span, name, ModifierAdvice.ToMarkAbstract(declaringType, declaration.Modifiers) is { } advice ? $" or {advice}" : "");
+            else
+                _diagnostics.Report(DiagnosticDescriptors.Binder.MissingBody, declaration.Name.Span, name);
+        }
 
         var scope = BodyScopeOf(declaringType);
         var parameters = BindParameters(declaration.Parameters, scope);
@@ -1591,11 +1596,7 @@ internal sealed partial class Binder
         {
             // A 'this' or 'base' may be a member that is not known.
             if (otherName is null || !MayInheritUnknownMember(otherName.Name, context))
-            {
-                _diagnostics.Report(
-                    ofBase is null ? DiagnosticDescriptors.Binder.ConstructorCalledOutsideHeader : DiagnosticDescriptors.Binder.BaseCallOutsideHeader,
-                    constructor);
-            }
+                ReportConstructorCall(constructor, around, isOfBase: ofBase is not null, context);
 
             return new BoundErrorExpression(syntax);
         }

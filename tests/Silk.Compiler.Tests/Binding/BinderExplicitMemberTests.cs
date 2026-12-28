@@ -280,7 +280,7 @@ public sealed class BinderExplicitMemberTests
     [InlineData("override func A.F(n: Int) = 1", "SILK2009 3:29: Cannot convert type 'Int' to 'Unit'")]
     [InlineData("override var A.P: Int = 1", "SILK2316 3:16: 'A.P' cannot have a setter, because the interface property has none" + PIsHere)]
     [InlineData("override var A.P: Int get() = 1 set(v) { }", "SILK2316 3:33: 'A.P' cannot have a setter, because the interface property has none" + PIsHere)]
-    [InlineData("override let A.Q: Int = 1", "SILK2211 3:16: Property 'Q' must have a setter because 'A.Q' has one" + QIsHere)]
+    [InlineData("override let A.Q: Int = 1", "SILK2211 3:16: Property 'Q' must be declared with 'var' because 'A.Q' has a setter" + QIsHere)]
     [InlineData("override var A.Q: String = \"\"", "SILK2210 3:19: Property 'Q' must have type 'Int' like 'A.Q', because it has a setter" + QIsHere)]
     public void MemberThatDoesNotFit_IsReportedOnce(string member, string error)
         => AssertErrors($"{Interface}abstract class C : A {{\n{member} }}{Main}", error);
@@ -578,7 +578,7 @@ public sealed class BinderExplicitMemberTests
         "SILK2126 4:31: 'F' returns 'Any', but 'I1.F' returns 'String'; an override returns the same type or a reference type that is a subtype of it\n2:35: 'I1.F' is declared here")]
     [InlineData(
         "class D : C(), I1 { override func F(): String = \"\"; override let P: Int = 5 }",
-        "SILK2211 4:66: Property 'P' must have a setter because 'I1.P' has one\n2:61: 'I1.P' is declared here")]
+        "SILK2211 4:66: Property 'P' must be declared with 'var' because 'I1.P' has a setter\n2:61: 'I1.P' is declared here")]
     [InlineData("class D : OfRoot(), I1", "SILK2198 4:7: 'D' does not implement 'I1.F(): String' and 'I1.P: Int'")]
     [InlineData("class D : OfRoot(), Default", "SILK2198 4:7: 'D' does not implement 'Default.F(): String' and 'Default.P: Int'")]
     [InlineData("abstract class D : OfRoot(), Default; class E : D()", "SILK2198 4:45: 'E' does not implement 'Default.F(): String' and 'Default.P: Int'")]
@@ -1043,7 +1043,7 @@ public sealed class BinderExplicitMemberTests
     [Theory]
     [InlineData(
         "open class P : J { open func F(n: Int) = \"P\" }\nclass D : P(), J { override func F(n: Int) = \"D\" + super.F() }",
-        "SILK2223 3:30: 'F' must be marked 'override' because it implements 'I.F'\n1:20: 'I.F' is declared here")]
+        "SILK2223 3:30: 'F' must be marked 'override' instead of 'open' because it implements 'I.F'\n1:20: 'I.F' is declared here")]
     [InlineData(
         "open class P : X(), I { func F(n: Int) = \"P\" }\nclass D : P(), I { override func F(n: Int) = \"D\" + super.F() }",
         "SILK2122 3:30: 'F' must be marked 'override' because it overrides 'X.F'\n5:63: 'X.F' is declared here")]
@@ -1081,7 +1081,7 @@ public sealed class BinderExplicitMemberTests
             func Make(n: Int) = "$n"
             func Main() { }
             """,
-            "SILK2223 3:60: 'F' must be marked 'override' because it implements 'I.F'\n1:20: 'I.F' is declared here");
+            "SILK2223 3:60: 'F' must be marked 'override' instead of 'open' because it implements 'I.F'\n1:20: 'I.F' is declared here");
 
     /// <summary>
     /// A broken member of an abstract class may be meant to implement the interface method, instead of the one that does not fit.

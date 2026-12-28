@@ -270,7 +270,7 @@ internal sealed partial class Binder
 
         if (context.IsConstruction)
         {
-            _diagnostics.Report(DiagnosticDescriptors.Binder.CannotAssignToSelfInConstruction, syntax.Span);
+            _diagnostics.Report(DiagnosticDescriptors.Binder.CannotAssignToSelfInConstruction, syntax.Span, AdviceForSelfInConstruction(type, context));
             return null;
         }
 
@@ -281,6 +281,23 @@ internal sealed partial class Binder
         }
 
         return CheckCanChange(DiagnosticDescriptors.Binder.CannotChangeMember, syntax.Span, "self", syntax, self, context) ? new SelfTarget(type) : null;
+    }
+
+    /// <summary>
+    /// Gets what a message advises instead of an assignment to <c>self</c> where the code at <paramref name="context"/> creates
+    /// a <paramref name="type"/>: to assign the properties, or to pass the values to the constructor that has assigned each
+    /// <c>let</c>. In an initializer block, a <c>let</c> that has its value from a parameter or its initializer rules out both.
+    /// </summary>
+    private static string AdviceForSelfInConstruction(StructSymbol type, BindingContext context)
+    {
+        const string AssignProperties = "; assign its properties instead";
+        var delegates = context.IsInConstructorBody
+            && (type.PrimaryConstructor is not null || context.Function is ConstructorSymbol { Syntax.Call: { IsDelegation: true } });
+        if (delegates)
+            return type.AllProperties.All(static property => property.IsMutable) ? AssignProperties : "; pass the values to 'self(...)' instead";
+
+        return type.AllProperties.Any(property => !property.IsMutable && (property.Declaration is null || property.Declaration.Initializer is not null && !context.IsInConstructorBody))
+            ? "" : AssignProperties;
     }
 
     /// <summary>

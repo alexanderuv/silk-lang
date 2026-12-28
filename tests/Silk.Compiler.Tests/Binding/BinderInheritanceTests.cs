@@ -21,7 +21,7 @@ public sealed class BinderInheritanceTests
     public void OtherClass_CannotBeExtended(string modifiers)
         => AssertErrors(
             $"{modifiers}class A\nclass B : A()\nfunc Main() {{ B().Missing; let a: A = B() }}",
-            "SILK2186 2:11: Class 'A' is final and cannot be extended; declare it 'open' to allow subclasses");
+            $"SILK2186 2:11: Class 'A' is final and cannot be extended; declare it 'open'{(modifiers == "final " ? " instead of 'final'" : "")} to allow subclasses");
 
     /// <summary>
     /// A class with an abstract member is meant to be <c>abstract</c>, and could then be extended, have <c>open</c> members and
@@ -105,10 +105,10 @@ public sealed class BinderInheritanceTests
             class W : V()
             func Main() { }
             """,
-            "SILK2186 5:11: Class 'R' is final and cannot be extended; declare it 'open' to allow subclasses",
+            "SILK2186 5:11: Class 'R' is final and cannot be extended; declare it 'open' instead of 'final' to allow subclasses",
             "SILK2186 6:11: Class 'S' is final and cannot be extended; declare it 'open' to allow subclasses",
             "SILK2186 9:11: Class 'V' is final and cannot be extended; declare it 'open' to allow subclasses",
-            "SILK2192 3:5: 'G' is 'open', but class 'R' cannot be extended; declare the class 'open' or 'abstract'",
+            "SILK2192 3:5: 'G' is 'open', but class 'R' cannot be extended; declare the class 'open' instead of 'final'",
             "SILK2198 2:13: 'R' does not implement 'A.F()'",
             "SILK2198 7:7: 'U' does not implement 'A.F()'");
 

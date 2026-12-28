@@ -215,7 +215,7 @@ internal sealed partial class Binder
             if (overridden is null || FindReasonNotToOverride(overridden) is not null)
                 return !ReportHidingMember(type, method, span);
 
-            _diagnostics.Report(DiagnosticDescriptors.Binder.MissingOverride, span, NotesAt(overridden, type), method.Name, OwnerNameOf(overridden, type));
+            ReportMissingOverride(method, overridden, type);
             method.Override(overridden);
             return false;
         }

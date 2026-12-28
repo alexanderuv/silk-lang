@@ -38,7 +38,7 @@ public sealed class BinderInterfaceTests
     [InlineData("struct C : Missing", "SILK2014 1:12: The type 'Missing' could not be found")]
     [InlineData("struct C : I")]
     [InlineData("struct C : I, J, I", "SILK2220 1:18: Interface 'I' is listed more than once")]
-    [InlineData("struct C : I()", "SILK2111 1:13: A struct can list only interfaces after ':'")]
+    [InlineData("struct C : I()", "SILK2111 1:13: A struct can list only interfaces after ':'; remove the parentheses")]
     [InlineData("struct C : IDisposable", "SILK2198 1:8: 'C' does not implement 'IDisposable.Dispose()'")]
     [InlineData("struct C : System.ComponentModel.INotifyPropertyChanged", "SILK2226 1:12: 'C' cannot implement 'INotifyPropertyChanged.PropertyChanged' because Silk cannot declare events yet")]
     [InlineData("interface C : B", "SILK2221 1:15: 'C' can list only interfaces, and 'B' is not an interface")]
@@ -247,9 +247,9 @@ public sealed class BinderInterfaceTests
     [InlineData("func F()", "protected override func F() { }", "SILK2163 4:1: 'F' must be 'public' like 'I.F'\n2:6: 'I.F' is declared here")]
     [InlineData("func F()", "internal override func F() { }", "SILK2163 4:1: 'F' must be 'public' like 'I.F'\n2:6: 'I.F' is declared here")]
     [InlineData("let P: Int", "internal override let P: Int = 1", "SILK2163 4:1: 'P' must be 'public' like 'I.P'\n2:5: 'I.P' is declared here")]
-    [InlineData("var P: Int", "override var P: Int = 1\nprivate set", "SILK2213 5:1: The setter of 'P' must be 'public' like that of 'I.P'\n2:5: 'I.P' is declared here")]
-    [InlineData("var P: Int", "override var P: Int = 1\ninternal set", "SILK2213 5:1: The setter of 'P' must be 'public' like that of 'I.P'\n2:5: 'I.P' is declared here")]
-    [InlineData("var P: Int", "override let P: Int = 1", "SILK2211 4:14: Property 'P' must have a setter because 'I.P' has one\n2:5: 'I.P' is declared here")]
+    [InlineData("var P: Int", "override var P: Int = 1\nprivate set", "SILK2213 5:1: The setter of 'P' must be 'public' like that of 'I.P'; remove 'private'\n2:5: 'I.P' is declared here")]
+    [InlineData("var P: Int", "override var P: Int = 1\ninternal set", "SILK2213 5:1: The setter of 'P' must be 'public' like that of 'I.P'; remove 'internal'\n2:5: 'I.P' is declared here")]
+    [InlineData("var P: Int", "override let P: Int = 1", "SILK2211 4:14: Property 'P' must be declared with 'var' because 'I.P' has a setter\n2:5: 'I.P' is declared here")]
     [InlineData("var P: Int", "override var P: Int get() = 1", "SILK2211 4:14: Property 'P' must have a setter because 'I.P' has one\n2:5: 'I.P' is declared here")]
     [InlineData("func F(): Int", "override func F(): String = \"\"", $"SILK2126 4:20: 'F' returns 'String', but 'I.F' returns 'Int'; {Returns}\n2:6: 'I.F' is declared here")]
     [InlineData("func F(): Int", "override func F() = \"\"", $"SILK2126 4:15: 'F' returns 'String', but 'I.F' returns 'Int'; {Returns}\n2:6: 'I.F' is declared here")]
@@ -281,7 +281,7 @@ public sealed class BinderInterfaceTests
     [InlineData("class C(final override var P: Int, override var Q: Any) : I")]
     [InlineData("class C(let P: Int, override var Q: Any) : I", "SILK2223 1:13: 'P' must be marked 'override' because it implements 'I.P'\n2:19: 'I.P' is declared here")]
     [InlineData("class C(override P: Int, override var Q: Any) : I", "SILK2109 1:9: 'override' does not apply to a constructor parameter without 'let' or 'var'")]
-    [InlineData("class C(override let P: Int, override let Q: Any) : I", "SILK2211 1:43: Property 'Q' must have a setter because 'I.Q' has one\n2:31: 'I.Q' is declared here")]
+    [InlineData("class C(override let P: Int, override let Q: Any) : I", "SILK2211 1:43: Property 'Q' must be declared with 'var' because 'I.Q' has a setter\n2:31: 'I.Q' is declared here")]
     public void PropertyOfThePrimaryConstructor_CanImplement(string declaration, params string[] errors)
         => AssertErrors($"{declaration}\ninterface I {{ let P: Int; var Q: Any }}{Main}", errors);
 
@@ -370,7 +370,7 @@ public sealed class BinderInterfaceTests
     [InlineData("let F: Any", "let F: String", "override let F: String = \"\"")]
     [InlineData("let F: Int", "var F: Int", "override var F: Int = 1")]
     [InlineData("func F(): Any", "func F(): String", "override func F(): Any = \"\"", $"SILK2126 4:20: 'F' returns 'Any', but 'J.F' returns 'String'; {Returns}\n2:6: 'J.F' is declared here")]
-    [InlineData("let F: Int", "var F: Int", "override let F: Int = 1", "SILK2211 4:14: Property 'F' must have a setter because 'J.F' has one\n2:5: 'J.F' is declared here")]
+    [InlineData("let F: Int", "var F: Int", "override let F: Int = 1", "SILK2211 4:14: Property 'F' must be declared with 'var' because 'J.F' has a setter\n2:5: 'J.F' is declared here")]
     public void OneMember_CanImplementThoseOfTwoInterfaces(string first, string second, string inClass, params string[] errors)
         => AssertErrors($"interface I {{ {first} }}; interface J {{\n{second} }}\nclass C : I, J {{\n{inClass} }}{Main}", errors);
 
@@ -485,9 +485,9 @@ public sealed class BinderInterfaceTests
     [InlineData("open func F(): Any = 1", "func F(): String", "override func F(): Any = 2", $"SILK2126 4:20: 'F' returns 'Any', but 'I.F' returns 'String'; {Returns}\n1:20: 'I.F' is declared here")]
     [InlineData("open func F(): Any = 1", "func F(): String", "override func F() = Random()", $"SILK2126 4:15: 'F' returns 'Random', but 'I.F' returns 'String'; {Returns}\n1:20: 'I.F' is declared here")]
     [InlineData("open let F: Any = 1", "let  F: String", "override let F: Any = 2", $"SILK2126 4:17: 'F' returns 'Any', but 'I.F' returns 'String'; {Returns}\n1:20: 'I.F' is declared here")]
-    [InlineData("open let F: Int = 1", "var  F: Int", "override let F: Int = 2", "SILK2211 4:14: Property 'F' must have a setter because 'I.F' has one\n1:20: 'I.F' is declared here")]
-    [InlineData("open var F: Int = 1", "var  F: Int", "override let F: Int = 2", "SILK2211 4:14: Property 'F' must have a setter because 'A.F' has one\n2:25: 'A.F' is declared here")]
-    [InlineData("open let F: Int = 1", "var  F: Int", "override var F: Int = 2\nprivate set", "SILK2213 5:1: The setter of 'F' must be 'public' like that of 'I.F'\n1:20: 'I.F' is declared here")]
+    [InlineData("open let F: Int = 1", "var  F: Int", "override let F: Int = 2", "SILK2211 4:14: Property 'F' must be declared with 'var' because 'I.F' has a setter\n1:20: 'I.F' is declared here")]
+    [InlineData("open var F: Int = 1", "var  F: Int", "override let F: Int = 2", "SILK2211 4:14: Property 'F' must be declared with 'var' because 'A.F' has a setter\n2:25: 'A.F' is declared here")]
+    [InlineData("open let F: Int = 1", "var  F: Int", "override var F: Int = 2\nprivate set", "SILK2213 5:1: The setter of 'F' must be 'public' like that of 'I.F'; remove 'private'\n1:20: 'I.F' is declared here")]
     [InlineData("open var F: Any = 1\nprotected set", "let  F: String", "override var F: Any = 2", "SILK2210 5:17: Property 'F' must have type 'String' like 'I.F', because it has a setter\n1:20: 'I.F' is declared here")]
     [InlineData("protected open func F() { }", "func F()", "override func F() { }", "SILK2340 4:15: 'C.F' cannot implement 'I.F' because it is protected; implement it explicitly, as 'override func I.F'")]
     [InlineData("protected open let F: Int = 1", "let  F: Int", "override let F: Int = 1", "SILK2340 4:14: 'C.F' cannot implement 'I.F' because it is protected; implement it explicitly, as 'override let I.F'")]
@@ -847,20 +847,20 @@ public sealed class BinderInterfaceTests
     [InlineData("func F(): Int", "func F(): String = \"\"", "SILK2223 2:6: 'F' must be marked 'override' because it implements 'I.F'")]
     [InlineData("func F(): Int", "func F() = \"\"", "SILK2223 2:6: 'F' must be marked 'override' because it implements 'I.F'")]
     [InlineData("func F(): Int", "abstract func F(): String", "SILK2223 2:15: 'F' must be marked 'override' because it implements 'I.F'")]
-    [InlineData("func F(): Int", "private func F(): Int = 2", "SILK2223 2:14: 'F' must be marked 'override' because it implements 'I.F'")]
+    [InlineData("func F(): Int", "private func F(): Int = 2", "SILK2223 2:14: 'F' must be marked 'override' instead of 'private' because it implements 'I.F'")]
     [InlineData("func F(): Int", "override func F(): String = \"\"", $"SILK2126 2:20: 'F' returns 'String', but 'I.F' returns 'Int'; {Returns}")]
     [InlineData("func F(): Int", "override func F() = \"\"", $"SILK2126 2:15: 'F' returns 'String', but 'I.F' returns 'Int'; {Returns}")]
     [InlineData("func F(): Int", "private override func F(): Int = 2", "SILK2163 2:1: 'F' must be 'public' like 'I.F'")]
     [InlineData("let F: Int", "let F: String = \"\"", "SILK2223 2:5: 'F' must be marked 'override' because it implements 'I.F'")]
     [InlineData("let F: Int", "let F = \"\"", "SILK2223 2:5: 'F' must be marked 'override' because it implements 'I.F'")]
     [InlineData("let F: Int", "abstract let F: String", "SILK2223 2:14: 'F' must be marked 'override' because it implements 'I.F'")]
-    [InlineData("let F: Int", "private let F: Int = 2", "SILK2223 2:13: 'F' must be marked 'override' because it implements 'I.F'")]
+    [InlineData("let F: Int", "private let F: Int = 2", "SILK2223 2:13: 'F' must be marked 'override' instead of 'private' because it implements 'I.F'")]
     [InlineData("let F: Int", "override let F: String = \"\"", $"SILK2126 2:17: 'F' returns 'String', but 'I.F' returns 'Int'; {Returns}")]
     [InlineData("let F: Int", "override let F = \"\"", $"SILK2126 2:14: 'F' returns 'String', but 'I.F' returns 'Int'; {Returns}")]
     [InlineData("let F: Int", "private override let F: Int = 2", "SILK2163 2:1: 'F' must be 'public' like 'I.F'")]
-    [InlineData("var F: Int", "override let F: Int = 2", "SILK2211 2:14: Property 'F' must have a setter because 'I.F' has one")]
+    [InlineData("var F: Int", "override let F: Int = 2", "SILK2211 2:14: Property 'F' must be declared with 'var' because 'I.F' has a setter")]
     [InlineData("var F: Int", "var F: Int = 2\ninternal set", "SILK2223 2:5: 'F' must be marked 'override' because it implements 'I.F'")]
-    [InlineData("var F: Int", "override var F: Int = 2\ninternal set", "SILK2213 3:1: The setter of 'F' must be 'public' like that of 'I.F'")]
+    [InlineData("var F: Int", "override var F: Int = 2\ninternal set", "SILK2213 3:1: The setter of 'F' must be 'public' like that of 'I.F'; remove 'internal'")]
     public void OverrideBelowAWrongImplementation_IsNotReported(string ofInterface, string inBase, string error)
     {
         var isMethod = ofInterface.StartsWith("func", StringComparison.Ordinal);
@@ -910,7 +910,7 @@ public sealed class BinderInterfaceTests
             class C : B() { private override func F(): String = "" }
             class D : B() { override func F(): Any = 1 } }
             """ + Main,
-            "SILK2223 1:64: 'F' must be marked 'override' because it implements 'I.F'\n1:20: 'I.F' is declared here");
+            "SILK2223 1:64: 'F' must be marked 'override' instead of 'private' because it implements 'I.F'\n1:20: 'I.F' is declared here");
 
     /// <summary>
     /// A member whose name is taken still implements the interface member, and is not compared with the overrides below it.
@@ -948,8 +948,8 @@ public sealed class BinderInterfaceTests
     /// overridden.
     /// </summary>
     [Theory]
-    [InlineData("open func F(): Int = 1", "func F(): String = \"\"", "func F(): Int", "SILK2122 3:27: 'F' must be marked 'override' because it overrides 'Z.F'\n2:26: 'Z.F' is declared here")]
-    [InlineData("open let F: Int = 1", "let F: String = \"\"", "let F: Int", "SILK2122 3:26: 'F' must be marked 'override' because it overrides 'Z.F'\n2:25: 'Z.F' is declared here")]
+    [InlineData("open func F(): Int = 1", "func F(): String = \"\"", "func F(): Int", "SILK2122 3:27: 'F' would hide 'Z.F'; give it another name\n2:26: 'Z.F' is declared here")]
+    [InlineData("open let F: Int = 1", "let F: String = \"\"", "let F: Int", "SILK2122 3:26: 'F' would hide 'Z.F'; give it another name\n2:25: 'Z.F' is declared here")]
     [InlineData("", "override func F(): String = \"\"", "func F(): Int", "SILK2124 3:36: 'F' overrides nothing; no base type of 'A' has a member named 'F'")]
     public void InheritedMemberWithAnError_IsNotComparedWithTheInterface(string first, string second, string ofInterface, string error)
         => AssertErrors($"interface I {{ {ofInterface} }}\nopen class Z {{ {first} }}\nopen class A : Z() {{ {second} }}\nclass B : A(), I{Main}", error);
@@ -971,7 +971,7 @@ public sealed class BinderInterfaceTests
     [Theory]
     [InlineData("func F(): Int", "private override func F(): Int = 1", "a.F()", "SILK2163 2:1: 'F' must be 'public' like 'I.F'\n1:20: 'I.F' is declared here")]
     [InlineData("let F: Int", "private override let F: Int = 1", "a.F", "SILK2163 2:1: 'F' must be 'public' like 'I.F'\n1:19: 'I.F' is declared here")]
-    [InlineData("var F: Int", "override var F: Int = 1\nprivate set", "a.F = 1", "SILK2213 3:1: The setter of 'F' must be 'public' like that of 'I.F'\n1:19: 'I.F' is declared here")]
+    [InlineData("var F: Int", "override var F: Int = 1\nprivate set", "a.F = 1", "SILK2213 3:1: The setter of 'F' must be 'public' like that of 'I.F'; remove 'private'\n1:19: 'I.F' is declared here")]
     [InlineData("let F: Int", "internal override var F: Int = 1\ninternal set", "a.F = 1", "SILK2163 2:1: 'F' must be 'public' like 'I.F'\n1:19: 'I.F' is declared here")]
     public void ImplementationWithAWrongVisibility_CanBeUsed(string ofInterface, string inClass, string use, string error)
         => AssertErrors($"interface I {{ {ofInterface} }}; class A : I {{\n{inClass} }}\nfunc H(a: A) {{ {use} }}{Main}", error);
@@ -1300,11 +1300,11 @@ public sealed class BinderInterfaceTests
     [InlineData("class D : C(), K")]
     [InlineData(
         "class D : C(), I, J",
-        "SILK2211 6:14: Property 'P' must have a setter because 'I.P' has one\n1:19: 'I.P' is declared here",
+        "SILK2211 6:14: Property 'P' must be declared with 'var' because 'I.P' has a setter\n1:19: 'I.P' is declared here",
         "SILK2126 7:17: 'Q' returns 'Int', but 'J.Q' returns 'String'; an override returns the same type or a reference type that is a subtype of it\n2:19: 'J.Q' is declared here")]
     [InlineData(
         "class D : C(), Both",
-        "SILK2211 6:14: Property 'P' must have a setter because 'I.P' has one\n1:19: 'I.P' is declared here",
+        "SILK2211 6:14: Property 'P' must be declared with 'var' because 'I.P' has a setter\n1:19: 'I.P' is declared here",
         "SILK2126 7:17: 'Q' returns 'Int', but 'J.Q' returns 'String'; an override returns the same type or a reference type that is a subtype of it\n2:19: 'J.Q' is declared here")]
     public void PropertyOfABaseClassThatDoesNotFit_IsReportedOnce(string header, params string[] errors)
         => AssertErrors(
@@ -1710,8 +1710,8 @@ public sealed class BinderInterfaceTests
     [InlineData("abstract class C : Missing, I { init() : super(1) { } }", "SILK2014 3:20: The type 'Missing' could not be found")]
     [InlineData("abstract class C : I, A { init() { super.init(1) } }", $"SILK2241 3:42: {OutsideHeader}")]
     [InlineData("abstract class C : I, A { init() { super<I>.init(1) } }", $"SILK2241 3:45: {OutsideHeader}")]
-    [InlineData("abstract class C : I, A(1) { func G() { super<I>.init(1) } }", $"SILK2241 3:50: {OutsideHeader}")]
-    [InlineData("abstract class C : I { init() { super.init() } }", $"SILK2241 3:39: {OutsideHeader}")]
+    [InlineData("abstract class C : I, A(1) { func G() { super<I>.init(1) } }", $"SILK2241 3:50: A base constructor is called only in the header of a constructor or a class; write 'super.' and a member to use one of the base class")]
+    [InlineData("abstract class C : I { init() { super.init() } }", $"SILK2243 3:39: 'C' has no base class whose constructor 'super(...)' could call")]
     [InlineData("interface C : I { init() : super() { } }", "SILK2224 3:19: An interface cannot have a constructor")]
     public void ConstructorOfAClassWithInterfaces_CallsThatOfTheBaseClass(string declaration, params string[] errors)
         => AssertErrors($"interface I {{ func F(): Int; let P: Int }}\nopen class A(n: Int)\n{declaration}{Main}", errors);

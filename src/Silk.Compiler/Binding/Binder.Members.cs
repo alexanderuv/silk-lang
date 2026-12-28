@@ -416,12 +416,12 @@ internal sealed partial class Binder
         // On a value, 'init' may be a member of that name (rule 5.5.8), also one that the class inherits from a type that is
         // not known.
         if (callee.MemberName.Kind == TokenKind.InitKeyword
-            && type.Type is DeclaredTypeSymbol
+            && type.Type is DeclaredTypeSymbol created
             && !mayMeanUnknown
             && !HasVisibleMember(type, callee.Name, site)
             && !FindHiddenMembers(type, callee.Name, site).Any())
         {
-            _diagnostics.Report(DiagnosticDescriptors.Binder.ConstructorCalledOutsideHeader, callee.MemberName.Span);
+            _diagnostics.Report(DiagnosticDescriptors.Binder.ConstructorCalledOutsideHeader, callee.MemberName.Span, AdviceToCreate(created, context));
             return new BoundErrorExpression(syntax);
         }
 

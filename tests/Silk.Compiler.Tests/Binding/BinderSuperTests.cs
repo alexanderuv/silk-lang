@@ -22,7 +22,7 @@ public sealed class BinderSuperTests
     [InlineData("super", $"SILK2230 3:12: {NoMember}")]
     [InlineData("(super).Name()", $"SILK2230 3:13: {NoMember}")]
     [InlineData("super?.Name()", $"SILK2230 3:12: {NoMember}")]
-    [InlineData("super()", "SILK2241 3:12: A base constructor is called in the header of a constructor: 'init(...) : super(...)'")]
+    [InlineData("super()", "SILK2241 3:12: A base constructor is called only in the header of a constructor or a class; write 'super.' and a member to use one of the base class")]
     [InlineData("super[0]", $"SILK2230 3:12: {NoMember}")]
     [InlineData("super = self", $"SILK2230 3:12: {NoMember}")]
     [InlineData("super++", $"SILK2230 3:12: {NoMember}")]
