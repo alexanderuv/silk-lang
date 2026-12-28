@@ -1,4 +1,5 @@
 using System.Collections.Immutable;
+using System.Globalization;
 using Silk.Compiler.Diagnostics;
 using Silk.Compiler.Lexer;
 using Silk.Compiler.References;
@@ -255,8 +256,8 @@ internal sealed partial class Binder
             list = $"list '{TokenSpelling.InCode(nameInHeader)}' and ";
         }
 
-        // One that implements the property for several members has a setter if any of them has.
-        var keyword = member is FunctionSymbol ? "func" : FindSharedMembersWithBase(member, type).Any(HasSetter) ? "var" : "let";
+        // One that implements the property for several members has a setter if any of them has. One with a body in an interface is computed.
+        var keyword = member is FunctionSymbol ? "func" : type is InterfaceSymbol || FindSharedMembersWithBase(member, type).Any(HasSetter) ? "var" : "let";
         return $"{list}implement {name} explicitly, as 'override {keyword} {TokenSpelling.InCode($"{@interface}.{member.Name}")}{parameters}'";
     }
 
@@ -898,7 +899,7 @@ internal sealed partial class Binder
 
     /// <summary>
     /// Reports the use at <paramref name="span"/> of a member <paramref name="name"/> on a <paramref name="type"/> that has it
-    /// only through an interface, because it is implemented explicitly.
+    /// only through an interface, or through several, because it is implemented explicitly.
     /// </summary>
     /// <param name="type">The type.</param>
     /// <param name="name">The name.</param>
@@ -907,141 +908,280 @@ internal sealed partial class Binder
     /// <param name="receiver">The value that it is used on, or <see langword="null"/> if there is none.</param>
     /// <param name="span">Where the program names it.</param>
     /// <param name="site">The use.</param>
+    /// <param name="context">The context of the use.</param>
     /// <returns>Whether that is so; otherwise nothing is reported.</returns>
-    private bool ReportExplicitMember(NamedTypeSymbol type, string name, bool isSuper, bool isCall, BoundExpression? receiver, TextSpan span, UseSite site)
+    private bool ReportExplicitMember(
+        NamedTypeSymbol type, string name, bool isSuper, bool isCall, BoundExpression? receiver, TextSpan span, UseSite site, BindingContext context)
     {
         var includesOwn = !(isSuper && type is DeclaredTypeSymbol declared && IsIn(declared, site.Scope));
         var members = type.AllInterfaces
             .SelectMany(PublicMembersOf)
             .Where(member => member.Name == name && IsVisible(member, site))
             .OrderByDescending(member => member is FunctionSymbol == isCall);
+        List<MemberOfInterface> found = [];
         foreach (var member in members)
         {
-            if (FindExplicitImplementation(type, member, includesOwn) is not { } found)
-            {
-                if (FindDotNetClassWithExplicit(type, member, includesOwn) is { } dotNet)
-                {
-                    ReportExplicitInDotNetClass(dotNet, member, type, receiver, span, site.Scope);
-                    return true;
-                }
-
-                if (FindSettlingInterface(type, member, includesOwn) is not { } settling)
-                    continue;
-
-                if (!IsInConflict(type, member))
-                    ReportSettledMember(settling, member, isSuper, receiver, span, site.Scope);
-                return true;
-            }
+            if (FindOnlyInInterface(type, member, includesOwn, span) is not { } use)
+                continue;
 
             // Which implementation it has may have been reported.
-            if (!IsInConflict(type, member))
-            {
-                _diagnostics.Report(
-                    DiagnosticDescriptors.Binder.ExplicitMemberUsedOnType,
-                    span,
-                    NotesAt(found, type),
-                    OwnerNameOf(found, type),
-                    found.Name,
-                    ExplicitNameOf(found)!.Interface,
-                    SuggestedCastFor(found, type.AllInterfaces, receiver, site.Scope));
-            }
-
-            return true;
+            var isReported = !use.IsInDotNetClass && IsInConflict(type, member);
+            if (found.Count == 0 && isReported)
+                return true;
+            if (!isReported)
+                found.Add(use);
         }
 
-        return false;
-    }
-
-    /// <summary>
-    /// Reports the use at <paramref name="span"/> of <paramref name="member"/>, one of an interface of <paramref name="type"/>,
-    /// which <paramref name="implementing"/>, the result of <see cref="FindDotNetClassWithExplicit"/>, implements only explicitly.
-    /// The use is in <paramref name="scope"/>, on <paramref name="receiver"/> (see <see cref="SuggestedCast"/>).
-    /// </summary>
-    private void ReportExplicitInDotNetClass(MetadataTypeSymbol implementing, ValueSymbol member, NamedTypeSymbol type, BoundExpression? receiver, TextSpan span, Scope scope)
-    {
-        // The implementation is for what the member overrides, if it does.
-        var @interface = SlotsOf(member).First().ContainingType!;
-        var names = new TypeNames([type, implementing.SilkType, @interface]);
-        _diagnostics.Report(
-            DiagnosticDescriptors.Binder.ExplicitMemberUsedOnType,
-            span,
-            names.Of(implementing.SilkType),
-            $"{names.Of(@interface)}.{member.Name}",
-            names.Of(@interface),
-            SuggestedCast(@interface, receiver, scope));
+        return ReportOnlyInInterfaces(found, type, name, isSuper, receiver, span, context);
     }
 
     /// <summary>
     /// Reports the use at <paramref name="span"/> of a member <paramref name="name"/> on a value of <paramref name="type"/> as
-    /// <see cref="ReportExplicitMember"/> does, if the type is an interface of another assembly. The use is in <paramref name="scope"/>.
-    /// The value is <paramref name="receiver"/> (see <see cref="SuggestedCast"/>).
+    /// <see cref="ReportExplicitMember"/> does, if the type is an interface of another assembly.
     /// </summary>
-    private bool ReportExplicitInLibrary(MetadataTypeSymbol type, string name, bool isSuper, bool isCall, BoundExpression? receiver, TextSpan span, Scope scope)
+    private bool ReportExplicitInLibrary(
+        MetadataTypeSymbol type, string name, bool isSuper, bool isCall, BoundExpression? receiver, TextSpan span, BindingContext context)
     {
         if (!type.IsInterface)
             return false;
 
-        var members = type.AllInterfaces
+        var found = type.AllInterfaces
             .SelectMany(PublicMembersOf)
             .Where(member => member.Name == name)
-            .OrderByDescending(member => member is FunctionSymbol == isCall);
-        foreach (var member in members)
-        {
-            if (FindExplicitInLibrary(type, member) is { } found)
-            {
-                _diagnostics.Report(
-                    DiagnosticDescriptors.Binder.ExplicitMemberUsedOnType,
-                    span,
-                    OwnerOf(found).Name,
-                    found.Name,
-                    ExplicitNameOf(found)!.Interface,
-                    SuggestedCastFor(found, type.AllInterfaces, receiver, scope));
-                return true;
-            }
+            .OrderByDescending(member => member is FunctionSymbol == isCall)
+            .Select(member => FindExplicitInLibrary(type, member) is { } implementation ? OfExplicit(implementation, member, type, OwnerOf(implementation).Name, [], span)
+                : FindBodyBesideAnother(type, member) is { } settling ? OfSettled(settling, member, type)
+                : null)
+            .OfType<MemberOfInterface>();
+        return ReportOnlyInInterfaces([.. found], type, name, isSuper, receiver, span, context);
+    }
 
-            if (FindBodyBesideAnother(type, member) is { } settling)
+    /// <summary>
+    /// A member that a type has only through an interface.
+    /// </summary>
+    /// <param name="Member">The member of the interface.</param>
+    /// <param name="Interface">The interface that it is used through.</param>
+    /// <param name="Owner">The type that implements it, in a message.</param>
+    /// <param name="Name">The member with the interface, in a message.</param>
+    /// <param name="InterfaceName">The interface, in a message.</param>
+    private sealed record MemberOfInterface(ValueSymbol Member, NamedTypeSymbol Interface, string Owner, string Name, string InterfaceName)
+    {
+        /// <summary>Gets the notes at what implements it.</summary>
+        public ImmutableArray<DiagnosticNote> Notes { get; init; } = [];
+
+        /// <summary>Gets the member that implements it explicitly, or <see langword="null"/> if that is one that no program can name.</summary>
+        public ValueSymbol? Implementation { get; init; }
+
+        /// <summary>Gets whether a class or struct that is not from Silk implements it.</summary>
+        public bool IsInDotNetClass { get; init; }
+
+        /// <summary>Gets whether a .NET interface gives it a body (see <see cref="FindSettlingInterface"/>).</summary>
+        public bool IsSettled { get; init; }
+
+        /// <summary>Gets whether the use may change the value if that is a struct.</summary>
+        public bool ChangesStruct { get; init; }
+    }
+
+    /// <summary>
+    /// Gets how <paramref name="type"/> has <paramref name="member"/>, one of its interfaces, which is used at <paramref name="span"/>,
+    /// or <see langword="null"/> if it is a member of the type itself.
+    /// </summary>
+    private MemberOfInterface? FindOnlyInInterface(NamedTypeSymbol type, ValueSymbol member, bool includesOwn, TextSpan span)
+    {
+        if (FindExplicitImplementation(type, member, includesOwn) is { } implementation)
+            return OfExplicit(implementation, member, type, OwnerNameOf(implementation, type), NotesAt(implementation, type), span);
+        if (FindDotNetClassWithExplicit(type, member, includesOwn) is { } implementing)
+        {
+            // The implementation is for what the member overrides, if it does.
+            var @interface = SlotsOf(member).First().ContainingType!;
+            var names = new TypeNames([type, implementing.SilkType, @interface]);
+            return new(member, @interface, names.Of(implementing.SilkType), $"{names.Of(@interface)}.{member.Name}", names.Of(@interface))
             {
-                ReportSettledMember(settling, member, isSuper, receiver, span, scope);
-                return true;
-            }
+                IsInDotNetClass = true,
+                ChangesStruct = implementing is { IsValueType: true, IsReadOnly: false },
+            };
+        }
+
+        return FindSettlingInterface(type, member, includesOwn) is { } settling ? OfSettled(settling, member, type) : null;
+    }
+
+    private MemberOfInterface OfExplicit(
+        ValueSymbol implementation, ValueSymbol member, NamedTypeSymbol type, string owner, ImmutableArray<DiagnosticNote> notes, TextSpan span)
+    {
+        var name = ExplicitNameOf(implementation)!;
+        var changesStruct = implementation switch
+        {
+            { ContainingType: { IsInterface: true } declaring } => FindChangeFrom(type, declaring) is not null,
+            ValueMemberSymbol { SetMethod.IsMutating: true } property => ChangesProperty(property, span),
+            _ => implementation is FunctionSymbol { IsMutating: true },
+        };
+        return new(member, type.AllInterfaces.First(@interface => @interface.FullName == name.FullInterface), owner, implementation.Name, name.Interface)
+        {
+            Notes = notes,
+            Implementation = implementation,
+            ChangesStruct = changesStruct,
+        };
+    }
+
+    private MemberOfInterface OfSettled(NamedTypeSymbol settling, ValueSymbol member, NamedTypeSymbol type)
+    {
+        var names = new TypeNames([settling, OwnerOf(member)]);
+        var @interface = names.Of(OwnerOf(member));
+        return new(
+            member, member.ContainingType!, names.Of(settling), member is MetadataIndexer indexer ? indexer.NameWith(@interface) : $"{@interface}.{member.Name}", @interface)
+        {
+            Notes = NotesAt(DeclaredAtOf(member), @interface, member.Name),
+            IsSettled = true,
+            ChangesStruct = FindChangeFrom(type, settling) is not null,
+        };
+    }
+
+    /// <summary>
+    /// Gets whether the code that names <paramref name="property"/> at <paramref name="span"/> assigns it, or may change a struct that it holds.
+    /// </summary>
+    private bool ChangesProperty(ValueMemberSymbol property, TextSpan span)
+    {
+        var isAssigned = _use is { Kind: UseKind.Assignment or UseKind.Update };
+        var part = PartUsed(_use);
+        while (part is not null)
+        {
+            if (part is IdentifierExpression && part.Span == span || part is MemberAccessExpression { MemberName.Span: var named } && named == span)
+                return isAssigned || TypeOf(property) is NamedTypeSymbol { IsValueType: true };
+
+            isAssigned = false;
+            part = part switch
+            {
+                MemberAccessExpression { Target: var target } => ValueBefore(target),
+                IndexExpression { Target: var target } => ValueBefore(target),
+                _ => null,
+            };
         }
 
         return false;
     }
 
     /// <summary>
-    /// Gets the cast of <paramref name="receiver"/> to the interface that <paramref name="implementation"/>, an explicit one, is for,
-    /// as code in <paramref name="scope"/> writes it (see <see cref="SuggestedCast"/>). The interface is one of <paramref name="interfaces"/>.
+    /// Reports the use at <paramref name="span"/> of a member <paramref name="name"/> on <paramref name="receiver"/>, a value of
+    /// <paramref name="type"/>, if there are any <paramref name="found"/>, the members of its interfaces that it can mean. The first
+    /// tells whether they are methods.
     /// </summary>
-    private string SuggestedCastFor(ValueSymbol implementation, IEnumerable<NamedTypeSymbol> interfaces, BoundExpression? receiver, Scope scope)
+    /// <returns>Whether there are any.</returns>
+    private bool ReportOnlyInInterfaces(
+        List<MemberOfInterface> found, NamedTypeSymbol type, string name, bool isSuper, BoundExpression? receiver, TextSpan span, BindingContext context)
     {
-        var name = ExplicitNameOf(implementation)!.FullInterface;
-        return SuggestedCast(interfaces.First(@interface => @interface.FullName == name), receiver, scope);
+        if (found is not [var first, ..])
+            return false;
+
+        if (isSuper && first.IsSettled)
+        {
+            ReportUnsupported(span, "Using a member on 'super' that a .NET type implements explicitly");
+            return true;
+        }
+
+        var meant = found
+            .Where(other => other.Member is FunctionSymbol == first.Member is FunctionSymbol && !(isSuper && other.IsSettled))
+            .DistinctBy(static other => other.Interface)
+            .ToList();
+        var advice = isSuper && receiver is { Type: DeclaredTypeSymbol self } && !meant.TrueForAll(other => IsRunThrough(self, other))
+            ? ", so 'super' cannot reach it"
+            : AdviceToUseThrough([.. meant.Select(static other => other.Interface)], receiver, meant.Exists(static other => other.ChangesStruct), context);
+        if (meant.Count == 1)
+        {
+            _diagnostics.Report(DiagnosticDescriptors.Binder.ExplicitMemberUsedOnType, span, first.Notes, first.Owner, first.Name, $"'{first.InterfaceName}'", advice);
+            return true;
+        }
+
+        var names = new TypeNames(meant.Select(static other => other.Interface));
+        _diagnostics.Report(
+            DiagnosticDescriptors.Binder.ExplicitMemberUsedOnType,
+            span,
+            [.. meant.SelectMany(static other => other.Notes)],
+            meant.TrueForAll(other => other.Owner == first.Owner) ? first.Owner : type.Name,
+            name,
+            ListOf([.. meant.Select(other => $"'{names.Of(other.Interface)}'")], "and"),
+            advice);
+        return true;
     }
 
     /// <summary>
-    /// Gets the cast to <paramref name="interface"/> that an error suggests for <paramref name="receiver"/>, a value whose member can be
-    /// used only through it, or <see langword="null"/> if no value can be named. The code is in <paramref name="scope"/>.
-    /// After a <c>?.</c> the value may be null, and a cast without <c>?</c> would throw.
+    /// Gets whether <paramref name="self"/>, whose code uses <paramref name="member"/> on <c>super</c>, runs the same implementation through
+    /// the interface, and not one of its own, which would call itself.
     /// </summary>
-    private string SuggestedCast(NamedTypeSymbol @interface, BoundExpression? receiver, Scope scope)
+    private bool IsRunThrough(DeclaredTypeSymbol self, MemberOfInterface member)
+        => !(self is InterfaceSymbol && PublicMembersOf(self).Any(own => ImplementedBy(own).Contains(member.Member)))
+            && (member.IsInDotNetClass ? FindDotNetClassWithExplicit(self, member.Member) is not null : FindExplicitImplementation(self, member.Member) == member.Implementation);
+
+    /// <summary>
+    /// Gets what an error advises to do about <paramref name="receiver"/>, a value whose member can be used only through one of
+    /// <paramref name="interfaces"/>: cast it, or convert it first if the use <paramref name="changesStruct"/>, because a cast would copy
+    /// the struct again. The object that a value of a reference type holds is not copied. After a <c>?.</c> the value may be null, and a
+    /// cast without <c>?</c> would throw.
+    /// </summary>
+    /// <returns>The advice with what comes before it, or an empty string if no code at <paramref name="context"/> would work.</returns>
+    private string AdviceToUseThrough(ImmutableArray<NamedTypeSymbol> interfaces, BoundExpression? receiver, bool changesStruct, BindingContext context)
     {
-        var mayBeNull = receiver is not null && FindCopy(receiver) is not null;
-        return $"({NameOf(receiver)} as {TokenSpelling.InCode(NameIn(@interface, scope))}{(mayBeNull ? "?" : "")})";
+        var value = receiver is null ? null : WithoutSmartCast(receiver);
+        var optional = receiver is not null && FindCopy(receiver) is not null ? "?" : "";
+        List<string> types = [.. interfaces.Select(@interface => FindNameIn(@interface, context.Scope)).OfType<string>().Select(name => TokenSpelling.InCode(name) + optional)];
+        if (types is [] || value is BoundSelfExpression { CanBeCast: false })
+            return "";
+
+        var listed = ListOf([.. types.Select(static type => $"'{type}'")], "or");
+        if (!changesStruct || value is { Type.IsValueType: false })
+        {
+            return FindShortText(value, isOperand: true) is { } operand
+                ? $"; use it on {ListOf([.. types.Select(type => $"'({operand} as {type})'")], "or")}"
+                : $"; convert the value to {listed} first";
+        }
+
+        if (!context.CanDeclareLocal)
+            return "";
+        var example = FindShortText(value, isOperand: false) is { } text ? $", as in 'let {UnusedNameFor(interfaces[0], context.Scope)}: {types[0]} = {text}'" : "";
+        return $"; convert it to {listed} first and use that value{example}";
     }
 
     /// <summary>
-    /// Gets how an error names <paramref name="receiver"/>, a value that the program uses a member on: as the program does if that is a
-    /// name or several separated by dots, <c>self</c> for a member used by its name alone, and otherwise <c>...</c>. That is also so for
-    /// a <c>self</c> that cannot be cast.
+    /// Gets a name for a local of <paramref name="type"/> in an example: its first letter, with a number if that is taken in
+    /// <paramref name="scope"/>.
     /// </summary>
-    private string NameOf(BoundExpression? receiver)
+    private static string UnusedNameFor(NamedTypeSymbol type, Scope scope)
     {
-        if (receiver is not null && WithoutSmartCast(receiver) is BoundSelfExpression self)
-            return !self.CanBeCast ? "..." : self.Syntax is SelfExpression written ? TextOf(written) : "self";
-
-        return receiver?.Syntax is Expression syntax && WithoutParentheses(syntax) is var value && IsNamed(value) ? TextOf(value) : "...";
+        var letter = char.IsLetter(type.Name[0]) ? char.ToLowerInvariant(type.Name[0]) : 'x';
+        var name = $"{letter}";
+        for (var number = 2; !scope.LookupValueCandidates(name).IsEmpty; number++)
+            name = string.Create(CultureInfo.InvariantCulture, $"{letter}{number}");
+        return name;
     }
+
+    /// <summary>
+    /// Gets how the program writes <paramref name="value"/> if that is short enough to repeat in an example, and <c>self</c> for a member
+    /// used by its name alone or on <c>super</c>, or <see langword="null"/>. Names separated by dots always are. The text has the
+    /// parentheses that it needs before an <c>as</c> if it <paramref name="isOperand"/> of one.
+    /// </summary>
+    private string? FindShortText(BoundExpression? value, bool isOperand)
+    {
+        const int LongestText = 30;
+        if (value is BoundSelfExpression self)
+            return self.Syntax is SelfExpression written ? TextOf(written) : "self";
+        if (value?.Syntax is not Expression expression)
+            return null;
+
+        expression = WithoutParentheses(expression);
+        var text = TextOf(expression);
+        if (IsNamed(expression))
+            return text;
+        if (text.Length > LongestText || IsOnSeveralLines(expression))
+            return null;
+        return !isOperand || expression is MemberAccessExpression or CallExpression or IndexExpression or LiteralExpression or UnaryExpression { Kind: UnaryOperatorKind.NotNull }
+            ? text
+            : $"({text})";
+    }
+
+    /// <summary>
+    /// Gets <paramref name="parts"/> as a list in a message, with <paramref name="conjunction"/> before the last one.
+    /// </summary>
+    private static string ListOf(ImmutableArray<string> parts, string conjunction)
+        => parts is [var only] ? only : $"{string.Join(", ", parts[..^1])} {conjunction} {parts[^1]}";
 
     private static bool IsNamed(Expression syntax) => syntax switch
     {

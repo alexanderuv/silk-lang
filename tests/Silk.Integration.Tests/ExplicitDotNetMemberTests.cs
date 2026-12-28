@@ -99,7 +99,7 @@ public sealed class ExplicitDotNetMemberTests
                 AssertDiagnostics(
                     options,
                     "class D : M(), J { func Use() { super.F(); F() } }; func Main() { }",
-                    "SILK2315 1:39: 'C' implements 'J.F' only for 'J'; use it on '(... as J)'",
+                    "SILK2315 1:39: 'C' implements 'J.F' only for 'J'; use it on '(self as J)'",
                     "SILK2315 1:44: 'C' implements 'J.F' only for 'J'; use it on '(self as J)'");
                 return Task.CompletedTask;
             });
@@ -184,20 +184,20 @@ public sealed class ExplicitDotNetMemberTests
             TestReferences.WithLibrary,
             "",
             $"import System; class D : {baseClass}(), {member.Split('.')[0]} {{ {members} }}",
-            $"SILK2315 {position}: '{(member == "IDisposable.Dispose" ? "Hermit" : baseClass)}' implements '{member}' only for '{member.Split('.')[0]}'; use it on '(... as {member.Split('.')[0]})'");
+            $"SILK2315 {position}: '{(member == "IDisposable.Dispose" ? "Hermit" : baseClass)}' implements '{member}' only for '{member.Split('.')[0]}', so 'super' cannot reach it");
 
     /// <summary>
-    /// If an interface overrides members that several C# classes implement, the error names the class of the same member.
+    /// If an interface overrides members that several C# classes implement, the error names the interfaces of all of them.
     /// </summary>
     [Theory]
-    [InlineData("IGreeter, IAddressed", "Hermit", "IGreeter")]
-    [InlineData("IAddressed, IGreeter", "Recluse", "IAddressed")]
-    public void UseOfAnOverrideOfSeveralMembers_IsReported(string extended, string implementing, string named)
+    [InlineData("IGreeter, IAddressed", "IGreeter", "IAddressed")]
+    [InlineData("IAddressed, IGreeter", "IAddressed", "IGreeter")]
+    public void UseOfAnOverrideOfSeveralMembers_IsReported(string extended, string first, string second)
         => LibraryDefaultTests.AssertDiagnosticsAsInOneProgram(
             TestReferences.WithLibrary,
             $"public interface K : {extended} {{ override var Target: String get() = \"K\" }}",
             "import System; class D : Recluse(), K; func Use() { D().Target }",
-            $"SILK2315 1:57: '{implementing}' implements '{named}.Target' only for '{named}'; use it on '(... as {named})'");
+            $"SILK2315 1:57: 'D' implements 'Target' only for '{first}' and '{second}'; use it on '(D() as {first})' or '(D() as {second})'");
 
     /// <summary>
     /// A member of Silk that is not <c>public</c> cannot implement the interface (rule 4.11). An abstract class leaves that to
@@ -297,19 +297,20 @@ public sealed class ExplicitDotNetMemberTests
             class D : C() { func Use() { Print(Target); super.Dispose() } }
             func Use() { C().Target; C().Dispose(); D().Target; D().Dispose(); O().Target }
             """;
-        const string Property = "'Hermit' implements 'IGreeter.Target' only for 'IGreeter'; use it on '(... as IGreeter)'";
-        const string Method = "'Hermit' implements 'IDisposable.Dispose' only for 'IDisposable'; use it on '(... as IDisposable)'";
         LibraryDefaultTests.AssertDiagnosticsAsInOneProgram(
             TestReferences.WithLibrary,
             Library,
             $"import System; {Program}",
-            $"SILK2315 1:51: {Property.Replace("...", "self", StringComparison.Ordinal)}",
-            $"SILK2315 1:66: {Method}",
-            $"SILK2315 2:18: {Property}",
-            $"SILK2315 2:30: {Method}",
-            $"SILK2315 2:45: {Property}",
-            $"SILK2315 2:57: {Method}",
-            $"SILK2315 2:72: {Property}");
+            $"SILK2315 1:51: {Property("self")}",
+            $"SILK2315 1:66: {Method("self")}",
+            $"SILK2315 2:18: {Property("C()")}",
+            $"SILK2315 2:30: {Method("C()")}",
+            $"SILK2315 2:45: {Property("D()")}",
+            $"SILK2315 2:57: {Method("D()")}",
+            $"SILK2315 2:72: {Property("O()")}");
+
+        static string Property(string receiver) => $"'Hermit' implements 'IGreeter.Target' only for 'IGreeter'; use it on '({receiver} as IGreeter)'";
+        static string Method(string receiver) => $"'Hermit' implements 'IDisposable.Dispose' only for 'IDisposable'; use it on '({receiver} as IDisposable)'";
     }
 
     /// <summary>
@@ -430,7 +431,7 @@ public sealed class ExplicitDotNetMemberTests
     /// </summary>
     [Theory]
     [InlineData("class D : Hermit(), IDisposable, J, K", "SILK2225 1:52: 'D' cannot inherit both 'J.Dispose' and 'K.Dispose' because no return type fits both")]
-    [InlineData("class D : Hermit(), IDisposable, J, J2", "SILK2267 1:52: 'D' inherits 'Dispose' from both 'J' and 'J2'; override it to choose one")]
+    [InlineData("class D : Hermit(), IDisposable, J, J2", "SILK2267 1:52: 'D' inherits 'Dispose' from both 'J' and 'J2'; implement it explicitly, as 'override func J.Dispose'")]
     [InlineData("class D : Hermit(), IDisposable, A", "SILK2198 1:22: 'D' does not implement 'A.Dispose(): Int'")]
     [InlineData("class D : C(), IDisposable, J", "SILK2225 1:44: 'D' cannot inherit both 'IDisposable.Dispose' and 'J.Dispose' because no return type fits both")]
     [InlineData(

@@ -1147,8 +1147,8 @@ public sealed class ExplicitImplementationTests
         "SILK2015 33:57: An array property in a struct body is not yet supported by the compiler",
         "SILK2313 35:79: 'IGreeter' has no member that 'IGreeter.Quote' could implement",
         "SILK2313 36:56: 'ISecret' has no member that 'ISecret.Read' could implement",
-        "SILK2315 37:19: 'C' implements 'ILabeled.Name' only for 'ILabeled'; use it on '(... as ILabeled)'",
-        "SILK2285 37:53: Calling the default 'IGreeter.Greeting' would change a copy of 'M', because its 'ICountedGreeter.Count' is 'mutating'; call it on '(... as IGreeter)'");
+        "SILK2315 37:19: 'C' implements 'ILabeled.Name' only for 'ILabeled'; use it on '(C() as ILabeled)'",
+        "SILK2285 37:53: Calling the default 'IGreeter.Greeting' would change a copy of 'M', because its 'ICountedGreeter.Count' is 'mutating'; convert it to 'IGreeter' first and use that value, as in 'let i: IGreeter = M(1)'");
 
     // The example of rule 4.10.6 in the language specification.
     private const string Example = """
@@ -1193,7 +1193,7 @@ public sealed class ExplicitImplementationTests
     [Fact]
     public void ExampleOfTheSpecification_IsAnErrorOnTheClass() => AssertDiagnostics(
         $"{Example}\nfunc Main() {{ Lines().Next() }}",
-        "SILK2315 23:23: 'Lines' implements 'Reader.Next' only for 'Reader'; use it on '(... as Reader)'");
+        "SILK2315 23:23: 'Lines' implements 'Next' only for 'Reader' and 'Counter'; use it on '(Lines() as Reader)' or '(Lines() as Counter)'");
 
     /// <summary>
     /// The branches need no common type, because each is converted to the type of the interface member.
@@ -1207,4 +1207,57 @@ public sealed class ExplicitImplementationTests
             func Main() { let a: A = C(); Print(a.H(true)); Print(a.H(false)); Print(a.P) }
             """,
             "1\na\np\n");
+
+    private const string Counts =
+        "interface I { func Inc(); func Get(): Int; var P: Int; func Twice() { Inc(); Inc() } }\n"
+        + "struct S(var N: Int) : I { override mutating func Inc() { N += 1 }; override func Get(): Int = N; override var P: Int = 1 }\n"
+        + "struct E(var N: Int) : I { override mutating func I.Inc() { N += 1 }; override func Get(): Int = N; override var I.P: Int = 1 }\n"
+        + "func Main() { var s = S(1); var e = E(1); let x: Any = e; # }";
+    private const string Self = "interface I { func Inc(); func Twice() { Inc(); Inc() } }\nstruct S(var N: Int) : I { override mutating func Inc() { N += 1 }\nmutating func Up() { # } }\nfunc Main() { var s = S(1); s.Up(); Print(s.N) }";
+    private const string Two = "interface A { func F(): Int }; interface B { func F(): String }\nclass K : A, B { override func A.F() = 1; override func B.F() = \"b\" }\nfunc Main() { let s: String = #; Print(s) }";
+    private const string Base = "interface I { func F(): Int }; open class A : I { override func I.F(): Int = 1 }\nclass B : A() { func F(): Int = # }\nfunc Main() { Print(B().F()) }";
+    private const string Defaults = "interface L { func F() = \"L\" }; interface R { func F() = \"R\" }; interface L2 : L; interface R2 : R\nclass C : L2, R2 { override func F() = # }\nfunc Main() { Print(C().F()) }";
+    private const string Joined = "interface B { func F(): String }; interface J : B { override func B.F() = \"J\" }; interface K : B { override func B.F() = \"K\" }\nopen class X { func F() = 1 }\nclass D : X(), J, K { # }\nfunc Main() { Print((D() as B).F()) }";
+    private const string Records = "import System\ninterface G : IUserRecord, IOtherRecord { # }\nfunc Main() { }\nclass C : G { override let Id: Int = 4 }";
+    private const string Text = "struct S(var N: Int) { mutating func Up() { N = 2 }; override func ToString(): String { # } }\nfunc Main() { Print(S(1)) }";
+
+    /// <summary>
+    /// What an error advises works where it is given: the program, with it in place of the <c>#</c>, then compiles, and a change of a
+    /// struct is not lost.
+    /// </summary>
+    [Theory]
+    [InlineData(Counts, "s.Twice()", "SILK2285 4:61: Calling the default 'I.Twice' would change a copy of 'S', because its 'Inc' is 'mutating'; convert it to 'I' first and use that value, as in 'let i: I = s'", "let i: I = s; i.Twice(); Print(i.Get())", "3\n")]
+    [InlineData(Self, "Twice()", "SILK2285 3:22: Calling the default 'I.Twice' would change a copy of 'S', because its 'Inc' is 'mutating'; convert it to 'I' first and use that value, as in 'let i: I = self'", "let i: I = self; i.Twice(); self = i as S", "3\n")]
+    [InlineData(Counts, "e.Inc()", "SILK2315 4:61: 'E' implements 'I.Inc' only for 'I'; convert it to 'I' first and use that value, as in 'let i: I = e'", "let i: I = e; i.Inc(); Print(i.Get())", "2\n")]
+    [InlineData(Counts, "e.P = 3", "SILK2315 4:61: 'E' implements 'I.P' only for 'I'; convert it to 'I' first and use that value, as in 'let i: I = e'", "let i: I = e; i.P = 3; Print(i.P)", "3\n")]
+    [InlineData(Counts, "e.P += 3", "SILK2315 4:61: 'E' implements 'I.P' only for 'I'; convert it to 'I' first and use that value, as in 'let i: I = e'", "let i: I = e; i.P += 3; Print(i.P)", "4\n")]
+    [InlineData(Counts, "Print(e.P)", "SILK2315 4:67: 'E' implements 'I.P' only for 'I'; use it on '(e as I)'", "Print((e as I).P)", "1\n")]
+    [InlineData(Counts, "if x is E { x.Inc() }", "SILK2315 4:73: 'E' implements 'I.Inc' only for 'I'; use it on '(x as I)'", "if x is E { (x as I).Inc(); Print((x as I).Get()) }", "2\n")]
+    [InlineData(Two, "K().F()", "SILK2315 3:35: 'K' implements 'F' only for 'A' and 'B'; use it on '(K() as A)' or '(K() as B)'", "(K() as B).F()", "b\n")]
+    [InlineData(Base, "super.F()", "SILK2315 2:39: 'A' implements 'I.F' only for 'I'; use it on '(self as I)'", "(self as I).F()", "1\n")]
+    [InlineData(Defaults, "super.F()", "SILK2269 2:46: 'super.F' could mean 'L.F' or 'R.F'; name one with 'super<L2>' or 'super<R2>'", "super<L2>.F() + super<R2>.F()", "LR\n")]
+    [InlineData(Joined, "", "SILK2267 3:19: 'D' inherits 'F' from both 'J' and 'K'; implement it explicitly, as 'override func B.F'", "override func B.F() = \"D\"", "D\n")]
+    [InlineData(Records, "", "SILK2267 2:28: 'G' inherits 'Id' from both 'IUserRecord' and 'IOtherRecord'; implement it explicitly, as 'override var IRecord.Id'", "override var IRecord.Id: Any get() = 9", "")]
+    [InlineData(Text, "N = 3; return \"\"", "SILK2087 1:89: Cannot change 'N' because 'S.ToString' must not change the struct; to change a copy, copy 'self' into a 'var' first", "var t = self; t.N = 3; return \"${t.N}\"", "3\n")]
+    [InlineData(Text, "Up(); return \"\"", "SILK2105 1:89: Cannot call 'mutating' method 'S.Up' because 'S.ToString' must not change the struct; to change a copy, copy 'self' into a 'var' first", "var t = self; t.Up(); return \"${t.N}\"", "2\n")]
+    public async Task Advice_LeadsToAProgramThatWorks(string program, string wrong, string error, string advised, string output)
+    {
+        AssertDiagnostics(WithLibrary, program.Replace("#", wrong, StringComparison.Ordinal), error);
+        await AssertRunsAsync(program.Replace("#", advised, StringComparison.Ordinal), output, WithLibrary);
+    }
+
+    /// <summary>
+    /// On <c>super</c>, the interface would run the member that the code is in again, or another one of the type.
+    /// </summary>
+    [Theory]
+    [InlineData("class B : A(), I { override func F(): Int = super.F() }")]
+    [InlineData("class B : A(), I { override func I.F(): Int = super.F() }")]
+    [InlineData("class B : A(), I { override func I.F(): Int = 2; func G(): Int = super.F() }")]
+    [InlineData("interface B : J { override func F(): Int = super.F() }")]
+    [InlineData("interface B : J { override func I.F(): Int = super<J>.F() }")]
+    [InlineData("struct B : J { override func I.F(): Int = super.F() }")]
+    public void SuperThatTheInterfaceDoesNotReach_HasNoAdvice(string type)
+        => AssertDiagnostics(
+            $"interface I {{ func F(): Int }}; open class A : I {{ override func I.F(): Int = 1 }}; interface J : I {{ override func I.F(): Int = 1 }}\n{type}\nfunc Main() {{ }}",
+            $"SILK2315 2:{type.LastIndexOf("F()", StringComparison.Ordinal) + 1}: '{(type.Contains("A()", StringComparison.Ordinal) ? "A" : "J")}' implements 'I.F' only for 'I', so 'super' cannot reach it");
 }

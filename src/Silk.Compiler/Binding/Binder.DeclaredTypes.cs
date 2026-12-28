@@ -703,7 +703,7 @@ internal sealed partial class Binder
     /// Gets the value of <paramref name="type"/> that the code at <paramref name="context"/> runs on,
     /// for <paramref name="syntax"/>, which is <c>self</c> or the name of a member.
     /// </summary>
-    private static BoundSelfExpression SelfAt(SyntaxNode syntax, DeclaredTypeSymbol type, BindingContext context)
+    private BoundSelfExpression SelfAt(SyntaxNode syntax, DeclaredTypeSymbol type, BindingContext context)
         => new(syntax, type, isMutable: type is StructSymbol && FindReasonNotToChangeSelf(context) is null) { CanBeCast = !context.RunsBeforeObject && !context.IsConstruction };
 
     /// <summary>
@@ -1046,11 +1046,11 @@ internal sealed partial class Binder
 
     /// <summary>
     /// Finds the property <paramref name="name"/> of <paramref name="type"/>, which is used at
-    /// <paramref name="span"/> and which <paramref name="owner"/> declares, or reports that there is none
-    /// that the code at <paramref name="site"/> can use. It is used through the type itself if <paramref name="isStatic"/>.
+    /// <paramref name="span"/> in <paramref name="context"/> and which <paramref name="owner"/> declares, or reports that there is
+    /// none that the code at <paramref name="site"/> can use. It is used through the type itself if <paramref name="isStatic"/>.
     /// On <c>super</c>, its own accessors run. A method may be meant if <paramref name="isCall"/>.
     /// </summary>
-    private PropertySymbol? FindProperty(NamedType type, DeclaredTypeSymbol owner, string name, TextSpan span, bool isStatic, UseSite site, bool isCall)
+    private PropertySymbol? FindProperty(NamedType type, DeclaredTypeSymbol owner, string name, TextSpan span, bool isStatic, UseSite site, bool isCall, BindingContext context)
     {
         if (owner.FindProperty(name) is { } property && IsVisible(property, site))
         {
@@ -1064,7 +1064,7 @@ internal sealed partial class Binder
 
         var declared = InheritingTypeOf(type) as DeclaredTypeSymbol ?? throw new UnreachableException($"'{type.Name}' is a type of the program.");
         if (!MayInheritUnknownMember(declared, name, isStatic)
-            && (isStatic || !ReportExplicitMember(declared, name, type.IsSuper, isCall, type.Receiver, span, site))
+            && (isStatic || !ReportExplicitMember(declared, name, type.IsSuper, isCall, type.Receiver, span, site, context))
             && !ReportHiddenMember(declared, name, span, site)
             && !ReportUnusableInheritedMember(declared, name, span, site.Scope)
             && !ReportInaccessibleMemberOfAny(name, span))

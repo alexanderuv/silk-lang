@@ -1654,9 +1654,9 @@ public sealed class BinderInterfaceTests
     /// an overload that fits (rule 5.5.9).
     /// </summary>
     [Theory]
-    [InlineData("class C : L, B", "'A.F' or 'B.F'", "1:20: 'A.F' is declared here\n2:20: 'B.F' is declared here")]
-    [InlineData("struct C : B, L", "'B.F' or 'A.F'", "2:20: 'B.F' is declared here\n1:20: 'A.F' is declared here")]
-    [InlineData("interface C : L, B", "'A.F' or 'B.F'", "1:20: 'A.F' is declared here\n2:20: 'B.F' is declared here")]
+    [InlineData("class C : L, B", "'A.F' or 'B.F'; name one with 'super<L>' or 'super<B>'", "1:20: 'A.F' is declared here\n2:20: 'B.F' is declared here")]
+    [InlineData("struct C : B, L", "'B.F' or 'A.F'; name one with 'super<B>' or 'super<L>'", "2:20: 'B.F' is declared here\n1:20: 'A.F' is declared here")]
+    [InlineData("interface C : L, B", "'A.F' or 'B.F'; name one with 'super<L>' or 'super<B>'", "1:20: 'A.F' is declared here\n2:20: 'B.F' is declared here")]
     public void SeveralDefaultsOnSuper_AreAmbiguousBesideAnExtendingInterface(string header, string defaults, string notes)
         => AssertErrors(
             $$"""
@@ -1668,7 +1668,7 @@ public sealed class BinderInterfaceTests
             }
             func Main() { }
             """,
-            $"SILK2269 5:45: 'super.F' could mean {defaults}; name one with 'super<T>'\n{notes}");
+            $"SILK2269 5:45: 'super.F' could mean {defaults}\n{notes}");
 
     /// <summary>
     /// Overloads of two interfaces are ambiguous as those of one type are.

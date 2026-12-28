@@ -255,21 +255,21 @@ public sealed class LibraryDefaultTests
     [InlineData("class X : K() { override func G() = 1 }", "SILK2124 1:31: 'G' overrides nothing; no base type of 'X' has a member named 'G'")]
     [InlineData(
         "func Use() { E().F(); E().P; S(1).F() }",
-        "SILK2315 1:18: 'E' implements 'A.F' only for 'A'; use it on '(... as A)'",
-        "SILK2315 1:27: 'E' implements 'A.P' only for 'A'; use it on '(... as A)'",
-        "SILK2315 1:35: 'S' implements 'A.F' only for 'A'; use it on '(... as A)'")]
+        "SILK2315 1:18: 'E' implements 'A.F' only for 'A'; use it on '(E() as A)'",
+        "SILK2315 1:27: 'E' implements 'A.P' only for 'A'; use it on '(E() as A)'",
+        "SILK2315 1:35: 'S' implements 'A.F' only for 'A'; use it on '(S(1) as A)'")]
     [InlineData(
         "class X : E() { func Use() { F(); super.F(); self.P } }",
         "SILK2315 1:30: 'E' implements 'A.F' only for 'A'; use it on '(self as A)'",
-        "SILK2315 1:41: 'E' implements 'A.F' only for 'A'; use it on '(... as A)'",
+        "SILK2315 1:41: 'E' implements 'A.F' only for 'A'; use it on '(self as A)'",
         "SILK2315 1:51: 'E' implements 'A.P' only for 'A'; use it on '(self as A)'")]
     [InlineData("class X : E(), A { func Use() { F() } }", "SILK2315 1:33: 'E' implements 'A.F' only for 'A'; use it on '(self as A)'")]
     [InlineData("open class X : E(), A; class Y : X() { override func F() = 1 }", "SILK2319 1:54: 'F' overrides nothing; 'E' implements 'A.F' explicitly")]
     [InlineData(
         "func Use() { let c = Changes(1); c.Twice(); c.Up(); c.W = 2 }",
-        "SILK2285 1:36: Calling the default 'Steps.Twice' would change a copy of 'Changes', because its 'Up' is 'mutating'; call it on '(c as Steps)'",
+        "SILK2285 1:36: Calling the default 'Steps.Twice' would change a copy of 'Changes', because its 'Up' is 'mutating'; convert it to 'Steps' first and use that value, as in 'let s: Steps = c'",
         "SILK2105 1:47: Cannot call 'mutating' method 'Changes.Up' because 'c' is declared with 'let'; declare it with 'var' to allow changes",
-        "SILK2285 1:55: Calling the default 'Steps.W' would change a copy of 'Changes', because its 'Up' is 'mutating'; call it on '(c as Steps)'")]
+        "SILK2285 1:55: Calling the default 'Steps.W' would change a copy of 'Changes', because its 'Up' is 'mutating'; convert it to 'Steps' first and use that value, as in 'let s: Steps = c'")]
     [InlineData("class X : K(), L", "SILK2267 1:16: 'X' inherits 'F' from both 'A' and 'L'; override it to choose one")]
     [InlineData("func Use(t: Two) { t.Same }", "SILK2227 1:22: 'Same' is ambiguous between 'One.Same' and 'Other.Same'; convert the value to one of these interfaces first")]
     public void WrongUse_IsReportedAsInOneProgram(string program, params string[] errors)
@@ -317,7 +317,7 @@ public sealed class LibraryDefaultTests
         "SILK2234 1:134: Cannot call 'I.P' with 'super' because it is abstract")]
     [InlineData(
         "struct S(var N: Int) : J { override var Q: Int get() = super.P mutating set(v) { N = v } }",
-        "SILK2285 1:62: Calling the default 'J.P' would change a copy of 'S', because its 'Q' is 'mutating'; call it on '(... as J)'")]
+        "SILK2285 1:62: Calling the default 'J.P' would change a copy of 'S', because its 'Q' is 'mutating'; convert it to 'J' first and use that value, as in 'let j: J = self'")]
     public void AbstractPropertyOnSuper_IsReportedAsInOneProgram(string program, params string[] errors)
         => AssertDiagnosticsAsInOneProgram(
             """
@@ -920,8 +920,8 @@ public sealed class LibraryDefaultTests
         "SILK2126 1:36: 'F' returns 'Any', but 'Hidden.F' returns 'String'; an override returns the same type or a reference type that is a subtype of it")]
     [InlineData(
         "func Use() { var s = S(1); s.F() }",
-        "SILK2285 1:30: Calling the default 'A.F' would change a copy of 'S', because its 'Changes' is 'mutating'; call it on '(s as A)'")]
-    [InlineData("func Use() { X().F() }", "SILK2315 1:18: 'Explicit' implements 'A.F' only for 'A'; use it on '(... as A)'")]
+        "SILK2285 1:30: Calling the default 'A.F' would change a copy of 'S', because its 'Changes' is 'mutating'; convert it to 'A' first and use that value, as in 'let a: A = s'")]
+    [InlineData("func Use() { X().F() }", "SILK2315 1:18: 'Explicit' implements 'A.F' only for 'A'; use it on '(X() as A)'")]
     [InlineData("class C : X() { override func F() = 1 }", "SILK2319 1:31: 'F' overrides nothing; 'Explicit' implements 'A.F' explicitly")]
     [InlineData("class C : K() { func G() = super.F() }", "SILK2015 1:34: " + OnSuper)]
     [InlineData("class C : K(), A { func G() = super.F() }", "SILK2015 1:37: " + OnSuper)]

@@ -270,7 +270,7 @@ public sealed class BinderDefaultMemberTests
             "SILK2085 9:73: Cannot assign to 'Top.P' because it has no setter",
             "SILK2234 9:86: Cannot call 'Top.A' with 'super' because it is abstract",
             "SILK2234 9:103: Cannot call 'Top.B' with 'super' because it is abstract",
-            "SILK2269 10:80: 'super.C' could mean 'Other.C' or 'Top.C'; name one with 'super<T>'\n3:38: 'Other.C' is declared here\n2:94: 'Top.C' is declared here");
+            "SILK2269 10:80: 'super.C' could mean 'Other.C' or 'Top.C'; name one with 'super<Other>' or 'super<Outer.Shown>'\n3:38: 'Other.C' is declared here\n2:94: 'Top.C' is declared here");
 
     /// <summary>
     /// A default on <c>super</c> does not have the default values of an interface that it does not override.
@@ -332,7 +332,7 @@ public sealed class BinderDefaultMemberTests
 
     // ---- super ----
 
-    private const string Ambiguous = $"could mean 'A.F' or 'B.F'; name one with 'super<T>'{Notes}";
+    private const string Ambiguous = $"could mean 'A.F' or 'B.F'; name one with 'super<A>' or 'super<B>'{Notes}";
 
     /// <summary>
     /// Plain <c>super</c> looks in the base classes, and then for the only default of the interfaces (rule 5.5.9).
@@ -355,7 +355,7 @@ public sealed class BinderDefaultMemberTests
     public void PlainSuper_FindsTheDefaultOfABaseClassToo()
         => AssertErrors(
             $"interface A {{ func F() = 1 }}\ninterface B {{ func F() = 2 }}\nopen class E : A; class C : E(), B {{ override func F() = super.F() }}{Main}",
-            "SILK2269 3:64: 'super.F' could mean 'B.F' or 'A.F'; name one with 'super<T>'\n2:20: 'B.F' is declared here\n1:20: 'A.F' is declared here");
+            "SILK2269 3:64: 'super.F' could mean 'B.F' or 'A.F'; name one with 'super<B>' or 'super<E>'\n2:20: 'B.F' is declared here\n1:20: 'A.F' is declared here");
 
     [Fact]
     public void PlainSuper_ListsEveryDefaultThatFits()
@@ -371,9 +371,9 @@ public sealed class BinderDefaultMemberTests
                     set(v) { super.P = super<B>.P }
             }{{Main}}
             """,
-            "SILK2269 5:37: 'super.F' could mean 'A.F', 'B.F' or 'C.F'; name one with 'super<T>'\n1:20: 'A.F' is declared here\n2:20: 'B.F' is declared here\n3:20: 'C.F' is declared here",
-            "SILK2269 7:23: 'super.P' could mean 'A.P' or 'B.P'; name one with 'super<T>'\n1:39: 'A.P' is declared here\n2:39: 'B.P' is declared here",
-            "SILK2269 8:24: 'super.P' could mean 'A.P' or 'B.P'; name one with 'super<T>'\n1:39: 'A.P' is declared here\n2:39: 'B.P' is declared here");
+            "SILK2269 5:37: 'super.F' could mean 'A.F', 'B.F' or 'C.F'; name one with 'super<A>', 'super<B>' or 'super<C>'\n1:20: 'A.F' is declared here\n2:20: 'B.F' is declared here\n3:20: 'C.F' is declared here",
+            "SILK2269 7:23: 'super.P' could mean 'A.P' or 'B.P'; name one with 'super<A>' or 'super<B>'\n1:39: 'A.P' is declared here\n2:39: 'B.P' is declared here",
+            "SILK2269 8:24: 'super.P' could mean 'A.P' or 'B.P'; name one with 'super<A>' or 'super<B>'\n1:39: 'A.P' is declared here\n2:39: 'B.P' is declared here");
 
     [Fact]
     public void SuperOfAMemberMadeAbstractAgain_IsAnError()
