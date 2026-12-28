@@ -86,14 +86,15 @@ internal static class ProgramRunner
     }
 
     /// <summary>
-    /// Asserts that the assembly <paramref name="image"/> passes <see cref="IlVerifier"/> and runs
-    /// it in this process.
+    /// Asserts that the assembly <paramref name="image"/>, compiled with <paramref name="options"/>, passes
+    /// <see cref="IlVerifier"/> and runs it in this process.
     /// </summary>
-    public static Task<RunResult> RunImageAsync(ImmutableArray<byte> image)
+    public static Task<RunResult> RunImageAsync(ImmutableArray<byte> image, CompilationOptions? options = null)
     {
         byte[] assembly = [.. image];
-        IlVerifier.AssertVerifies(assembly);
-        return RunVerifiedAsync(assembly, culture: null, referencePaths: []);
+        var referencePaths = options?.ReferencePaths ?? [];
+        IlVerifier.AssertVerifies(assembly, referencePaths);
+        return RunVerifiedAsync(assembly, culture: null, referencePaths);
     }
 
     /// <summary>
@@ -101,8 +102,14 @@ internal static class ProgramRunner
     /// returns nothing or 0, and prints exactly <paramref name="expectedOutput"/>.
     /// </summary>
     public static async Task AssertRunsAsync(string source, string expectedOutput, CompilationOptions? options = null)
+        => AssertRan(await RunAsync(source, options: options), expectedOutput);
+
+    /// <summary>
+    /// Asserts that <paramref name="result"/> is of a program that ran to the end of a <c>Main</c> that
+    /// returns nothing or 0, and printed exactly <paramref name="expectedOutput"/>.
+    /// </summary>
+    public static void AssertRan(RunResult result, string expectedOutput)
     {
-        var result = await RunAsync(source, options: options);
         Assert.Null(result.Exception);
         Assert.Equal(0, result.ExitCode);
         Assert.Equal(expectedOutput, result.Output);
