@@ -170,9 +170,40 @@ public sealed class BinderBrokenNullTestTests
     [Fact]
     public void RightOperandWhoseTypeIsFound_IsBoundOnce()
     {
-        AssertMarkedErrors("let l = x && Math.Max(x.Length, wrong)", NoOperator(11, "&&", "String?", "Bool", Note("x != null", 9)), Unknown(33, "wrong"));
+        AssertMarkedErrors("let l = x && Math.Max(x.Length, wrong)", Unknown(33, "wrong"));
         AssertMarkedErrors("let l = x && S(z!!); z.^Length; x.^Length", NoOperator(11, "&&", "String?", "Bool", Note("x != null", 9)));
         AssertMarkedErrors("let l = x && Math.Max(x.Length, y!!); y + 1; x.^Length", NoOperator(11, "&&", "String?", "Int"), NoPlus(41));
+    }
+
+    /// <summary>
+    /// Outside a condition, a mistake in the right operand is the only error, because the operator has none that is known before that is
+    /// corrected. In a condition, and beside a <c>Bool</c>, nothing changes.
+    /// </summary>
+    [Fact]
+    public void RightOperandWithAnErrorOutsideACondition_IsTheOnlyError()
+    {
+        AssertMarkedErrors("let l = x && x.Lenght", Missing(16, "Lenght", "String"));
+        AssertMarkedErrors("let l = x || x.Lenght", Missing(16, "Lenght", "String"));
+        AssertMarkedErrors("let l = q && q.Id.^Length");
+        AssertMarkedErrors("Print(\"Id: ${q && q.Id.^Length}\")");
+        AssertMarkedErrors("Print(q && q.Id.^Length)");
+        AssertMarkedErrors("let l = q && q.T(1)", "SILK2007 @18: Argument for parameter 's' of 'P.T': cannot convert type 'Int' to 'String'");
+        AssertMarkedErrors("let l = q && \"${q.T(wrong)}\"", Unknown(21, "wrong"));
+        AssertMarkedErrors("let l = q && (if q.T(wrong) == c { 1 } else { 2 })", Unknown(22, "wrong"));
+        AssertMarkedErrors("let l = b && b.Foo", Missing(16, "Foo", "Bool"));
+        AssertMarkedErrors("let l = q && (x && x.Lenght)", Missing(22, "Lenght", "String"));
+        AssertMarkedErrors("let l = q && q.Lenght && q.Id", Missing(16, "Lenght", "P"));
+        AssertMarkedErrors("let l = q && q.Id.^Length; x.^Length; q.Id", NoMember(39, "Id", "P?"));
+        AssertMarkedErrors("let l = 5 && x.^Length");
+        AssertMarkedErrors("let l = 5 && (if wrong { 1 } else { 2 })", Unknown(18, "wrong"));
+
+        // The type of the other operand is not known, so nothing else is reported.
+        AssertMarkedErrors("if x { let l = q && x.Lenght }", NotABool(4, "String?", "x != null"), NoOperator(18, "&&", "P?", "Bool", Note("q != null", 16)));
+
+        AssertMarkedErrors("let l: Bool = x && x.Lenght", NoOperator(17, "&&", "String?", "Bool", Note("x != null", 15)));
+        AssertMarkedErrors("if x && x.Lenght { }", NoOperator(6, "&&", "String?", "Bool", Note("x != null", 4)));
+        AssertMarkedErrors("let l = !(x && x.Lenght)", NoOperator(13, "&&", "String?", "Bool", Note("x != null", 11)));
+        AssertMarkedErrors("let l = c && x.^Length");
     }
 
     /// <summary>

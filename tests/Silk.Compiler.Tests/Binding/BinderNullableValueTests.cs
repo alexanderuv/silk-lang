@@ -1,3 +1,4 @@
+using Silk.Compiler.Diagnostics;
 using static Silk.Compiler.Tests.Binding.BinderTestHelper;
 
 namespace Silk.Compiler.Tests.Binding;
@@ -111,8 +112,6 @@ public sealed class BinderNullableValueTests
     [InlineData("when 1 { in 0..<n -> { }; else -> { } }", 17, "Int?", "n", "0")]
     [InlineData("1 + w.Next!!.Next!!.N", 5, "Int?")]
     [InlineData("1 + w.Next?.Next?.N", 5, "Int?")]
-    [InlineData("1 + (n ?? n)", 6, "Int?")]
-    [InlineData("1 + (true ? n : 1)", 6, "Int?")]
     [InlineData("-w.I()", 2, "Int?")]
     [InlineData("1 / n", 5, "Int?")]
     [InlineData("5 % (n)", 6, "Int?")]
@@ -125,6 +124,15 @@ public sealed class BinderNullableValueTests
     [InlineData("Takes(n)", 7, "Int?", null, null, "'??'")]
     [InlineData("let x: Int = (n)", 15, "Int?", null, null, "'??'")]
     [InlineData("var x = 1; x += n", 17, "Int?", null, null, "'??'")]
+    // At a branch or a right operand, a '??' needs no parentheses.
+    [InlineData("1 + (n ?? n)", 11, "Int?", null, null, "'??'")]
+    [InlineData("1 + (true ? n : 1)", 13, "Int?", null, null, "'??'")]
+    [InlineData("-(if true { 1 } else { n })", 24, "Int?", null, null, "'??'")]
+    [InlineData("1 + (true ? w.Next?.N : 1)", 13, "Int?", null, null, "'??'")]
+    [InlineData("1 + (s != null ? n : s == null ? 1 : 2)", 18, "Int?", null, null, "'??'")]
+    [InlineData("Takes(when { true -> 1; else -> ((n)) })", 35, "Int?", null, null, "'??'")]
+    [InlineData("let x: String = s ?? (true ? n : 1)", 30, "Int?", null, null, "'??'")]
+    [InlineData("1.5 + (true ? n : 1.5)", 15, "Int?", null, null, "'??'")]
     public void NoteOnAnOperand_ShowsTheParenthesesItNeeds(string statement, int column, string type, string? value = null, string? other = null, string coalesced = "'??' in parentheses")
     {
         const string Program = "class W(let N: Int?, let B: Bool?, let D: Double?, let Next: W?) { func I(): Int? = N }\nfunc Takes(n: Int) { }\nfunc F(n: Int?, s: String?, w: W) {\n";
@@ -134,6 +142,38 @@ public sealed class BinderNullableValueTests
 
         Assert.Equal((4, column), text.GetLineAndColumn(note.Span.Start));
         Assert.Equal($"'{type}' may be null; use {advice} or check for null first", note.Message);
+    }
+
+    /// <summary>
+    /// The notes of a conditional or a <c>??</c> are at each value that it may give and that may be null, first those about null and then
+    /// those about tests (rule 7.15.2). A literal <c>null</c> has none, because no operator helps there.
+    /// </summary>
+    [Theory]
+    [InlineData("(p.A != null ? p.A : 0) + 1", "SILK2020 5:25: Operator '+' cannot be applied to operands of type 'Int?' and 'Int'", "16 null", "2 test")]
+    [InlineData("-(when { c -> n; !c -> { n }; else -> (n ?? (p.A)) })", "SILK2021 5:1: Operator '-' cannot be applied to an operand of type 'Int?'", "15 null", "26 null", "46 null")]
+    [InlineData("-(p.A != null ? (c ? p.A : n) : p.A ?? p.A)", "SILK2021 5:1: Operator '-' cannot be applied to an operand of type 'Int?'", "22 null", "28 null", "40 null", "3 test")]
+    [InlineData("-(c ? null : n)", "SILK2021 5:1: Operator '-' cannot be applied to an operand of type 'Int?'", "14 null")]
+    [InlineData("-(c ? null : 5)", "SILK2021 5:1: Operator '-' cannot be applied to an operand of type 'Int?'")]
+    [InlineData("-(c ? p?.N : 5)", "SILK2021 5:1: Operator '-' cannot be applied to an operand of type 'Int?'", "7 null")]
+    [InlineData("(p.X is Int ? p.X : 0) + 1", "SILK2020 5:24: Operator '+' cannot be applied to operands of type 'Any?' and 'Int'", "2 test")]
+    [InlineData("(p.X is String ? p.X : \"\").Length", "SILK2065 5:28: The type 'Any' has no member named 'Length'", "2 test")]
+    [InlineData("if (p.X is Bool ? p.X : c) { }", "SILK2029 5:4: A condition must be of type 'Bool', not 'Any?'", "5 test")]
+    [InlineData("if (c ? n : 1) { }", "SILK2029 5:4: A condition must be of type 'Bool', not 'Int?'", "5 compare it with 'null', as in '(c ? n : 1) != null'")]
+    public void NotesOnAConditional_AreAtItsBranches(string statement, string error, params string[] notes)
+    {
+        var (_, diagnostics, text) = Analyze($"class P(var A: Int?, var X: Any?, let N: Int)\nfunc F(p: P, n: Int?, c: Bool) {{\n// The statement is in line 5.\n\n{statement}\n}}\nfunc Main() {{ }}");
+        var reported = Assert.Single(diagnostics, static diagnostic => diagnostic.Severity == DiagnosticSeverity.Error);
+        var (line, column) = text.GetLineAndColumn(reported.Span.Start);
+        Assert.Equal(error, $"{reported.Descriptor.Id} {line}:{column}: {reported.Message}");
+        Assert.Equal(notes, reported.Notes.Select(note => $"{text.GetLineAndColumn(note.Span.Start).Column} {Kind(note.Message)}"));
+
+        static string Kind(string message) => message switch
+        {
+            "'Int?' may be null; use '??', '!!' or check for null first" => "null",
+            "'p.A' is not smart-cast because 'A' is declared with 'var'; copy it into a 'let' local and check the copy" => "test",
+            "'p.X' is not smart-cast because 'X' is declared with 'var'; copy it into a 'let' local and check the copy" => "test",
+            _ => message,
+        };
     }
 
     [Theory]

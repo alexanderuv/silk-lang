@@ -71,16 +71,16 @@ internal sealed partial class Binder
             : [];
 
     /// <summary>
-    /// Gets a note at each of <paramref name="values"/> that may be null, for an error that only null causes. Each comes with
-    /// the name that the error has for its type.
+    /// Gets a note at each of the <see cref="ResultsOf"/> each of <paramref name="values"/> that may be null, for an error that only null
+    /// causes. Each value comes with the name that the error has for its type.
     /// </summary>
     private ImmutableArray<DiagnosticNote> NotesOnNull(params ReadOnlySpan<(BoundExpression Value, string Type)> values)
     {
         List<DiagnosticNote> notes = [];
         foreach (var (value, type) in values)
         {
-            if (value.Type is NullableTypeSymbol)
-                notes.AddRange([NoteOnNull(value, type), .. NotesOnUnannotated(value)]);
+            foreach (var result in ResultsOf(value).Where(static result => result.Type is NullableTypeSymbol))
+                notes.AddRange([NoteOnNull(result, result.Type == value.Type ? type : result.Type.Name), .. NotesOnUnannotated(result)]);
         }
 
         // Both can come from one 'let'.
@@ -274,10 +274,17 @@ internal sealed partial class Binder
             && AsEachType(AsIfSmartCast(value)).All(static typed => typed.Type.NonNullable != TypeSymbol.Bool);
 
     /// <summary>
-    /// Gets a note that names the .NET member that <paramref name="value"/> comes from, directly or through a <c>let</c>, if it may
-    /// be null only because the member says nothing about that (rule 7.16). A test for a nullable type leaves that as it is.
+    /// Gets a note for each of the <see cref="ResultsOf"/> <paramref name="value"/> that names the .NET member that the result comes from,
+    /// directly or through a <c>let</c>, if it may be null only because the member says nothing about that (rule 7.16).
     /// </summary>
-    private static ImmutableArray<DiagnosticNote> NotesOnUnannotated(BoundExpression value)
+    private ImmutableArray<DiagnosticNote> NotesOnUnannotated(BoundExpression value)
+        => [.. ResultsOf(value).Select(NoteOnUnannotated).OfType<DiagnosticNote>().Distinct()];
+
+    /// <summary>
+    /// Gets the note of <see cref="NotesOnUnannotated"/> for <paramref name="value"/>, which is no conditional. A test for a nullable type
+    /// leaves that as it is.
+    /// </summary>
+    private static DiagnosticNote? NoteOnUnannotated(BoundExpression value)
     {
         if (value.Type is NullableTypeSymbol)
             value = WithoutSmartCast(value);
@@ -291,16 +298,15 @@ internal sealed partial class Binder
             _ => null,
         };
         if (member is not null)
-            return [NoteOnUnannotated(value.Syntax!, member)];
+            return NoteOnUnannotated(value.Syntax!, member);
 
-        var note = value switch
+        return value switch
         {
             BoundVariableExpression { Variable: var variable } => variable.NoteOnNull,
             BoundCallExpression { Function: AccessorSymbol { Property: var property } } => property.NoteOnNull,
             BoundFieldExpression { Field: BackingFieldSymbol { Property: var property } } => property.NoteOnNull,
             _ => null,
         };
-        return note is not null ? [note] : [];
     }
 
     /// <summary>

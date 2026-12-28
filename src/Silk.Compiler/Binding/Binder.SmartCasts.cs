@@ -72,7 +72,9 @@ internal sealed partial class Binder
     /// <summary>
     /// Binds the operands of <c>&amp;&amp;</c> or <c>||</c>. The right one runs only if the left one does not decide the result,
     /// and what the left one proves then holds in it. An operand with an error counts as one without where the other one may be null,
-    /// if it has read values whose types are not known: they report nothing, so the error of the other one is the only one here.
+    /// if it has read values whose types are not known: they report nothing, so the error of the other one is the only one here. Outside a
+    /// condition, where the left one is no <c>Bool</c>, an error that the right one has even if the left one is not null is reported instead of
+    /// that of the operator.
     /// </summary>
     private (BoundExpression Left, BoundExpression Right) BindLogicalOperands(BinaryExpression syntax, BindingContext context, ExpressionUse use)
     {
@@ -86,8 +88,12 @@ internal sealed partial class Binder
         RecordRejectedCondition(syntax.Left, left, context, isTestForNull: IsTestForNull(syntax, left, isLeft: true));
         var afterLeft = After(syntax.Left, isAnd, context);
         var readsInLeft = _unknownReads.Count;
-        var ofPresent = left.Type is NullableTypeSymbol && left.Type != TypeSymbol.Null && _trialDepth == 0 ? BindWherePresent(syntax.Right, syntax.Left, left, operandUse, context) : null;
-        var right = BindExpression(syntax.Right, afterLeft, operandUse);
+        (BoundExpression Value, bool MayHaveErrors)? ofPresent = left.Type is NullableTypeSymbol && left.Type != TypeSymbol.Null && _trialDepth == 0
+            ? BindWherePresent(syntax.Right, syntax.Left, left, operandUse, context)
+            : null;
+        var count = _diagnostics.Count;
+        var right = BindExpression(syntax.Right, !use.IsCondition && ofPresent is { MayHaveErrors: true } ? WherePresent(syntax.Left, left, context) : afterLeft, operandUse);
+        var isRightRejected = !use.IsCondition && left.Type != TypeSymbol.Bool && left.Type != TypeSymbol.Error && _diagnostics.HasErrorsAfter(count);
         RecordRejectedCondition(syntax.Right, right, afterLeft, isTestForNull: IsTestForNull(syntax, right, isLeft: false));
 
         // One result needs both operands, and either of them is enough for the other.
@@ -95,9 +101,12 @@ internal sealed partial class Binder
         var either = Join(After(syntax.Left, !isAnd, context).SmartCasts, After(syntax.Right, !isAnd, afterLeft).SmartCasts);
         _conditionOutcomes[syntax] = isAnd ? new(both, either) : new(either, both);
 
+        if (isRightRejected)
+            return (left, new BoundErrorExpression(syntax.Right));
+
         return (right.Type is NullableTypeSymbol && left.Type == TypeSymbol.Error && readsInLeft > readsBefore ? WithoutError(syntax.Left, _unknownReads[readsInLeft - 1]) : left,
             left.Type is NullableTypeSymbol && right.Type == TypeSymbol.Error && _unknownReads.Count > readsInLeft
-                ? ofPresent is { Type: var type } && type != TypeSymbol.Error ? ofPresent : WithoutError(syntax.Right, _unknownReads[^1])
+                ? ofPresent is var (value, _) && value.Type != TypeSymbol.Error ? value : WithoutError(syntax.Right, _unknownReads[^1])
                 : right);
 
         // The type of anything but the value itself is not known either, but is meant to be a 'Bool'.
