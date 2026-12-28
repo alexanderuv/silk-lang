@@ -512,8 +512,8 @@ internal sealed partial class Binder
         if (!FitsOverridden(symbol, bodyType))
             return TypeSymbol.Error;
 
-        // A function returning Nothing needs IL that can never fall through a call. 'Main' has an error of its own.
-        if (bodyType == TypeSymbol.Nothing && symbol is not { Name: EntryPointName, EnclosingType: null })
+        // A function returning Nothing needs IL that can never fall through a call. The entry point has an error of its own.
+        if (bodyType == TypeSymbol.Nothing && symbol is not { Name: EntryPointName, EnclosingType: null, Parameters.Count: 0 })
         {
             _programDiagnostics.Report(DiagnosticDescriptors.Binder.UnsupportedConstruct, declaration.Name.Span, "A function that returns 'Nothing'");
             return TypeSymbol.Error;

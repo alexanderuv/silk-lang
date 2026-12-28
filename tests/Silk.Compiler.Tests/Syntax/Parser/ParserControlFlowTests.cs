@@ -648,6 +648,10 @@ public sealed class ParserControlFlowTests
     [InlineData("when a ?? throw E(1) { x -> b }", "throw E(1)")]
     [InlineData("if a ?? throw e.Inner { b }", "throw e.Inner")]
     [InlineData("if a ?? return F(1) { b }", "return F(1)")]
+    [InlineData("if a ?? return { b }", "return")]
+    [InlineData("while a ?? return { b }", "return")]
+    [InlineData("when a ?? return { x -> b }", "return")]
+    [InlineData("if a ?? (return { c }) { b }", "return { c }")]
     [InlineData("if a ?? (throw E(1) { c }) { b }", "throw E(1) { c }")]
     public void ValueOfAJumpInACondition_EndsAtTheBody(string statement, string jump)
     {

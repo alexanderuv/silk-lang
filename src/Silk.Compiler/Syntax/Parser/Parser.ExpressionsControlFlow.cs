@@ -229,10 +229,10 @@ internal sealed partial class Parser
 
         // The value is optional. A newline ends a bare `return`, like any other
         // statement, as do the tokens that close or separate the enclosing construct,
-        // including the ':' after a ternary's first branch (`c ? return : 1`), but not
-        // an `else` that was reported as the name of a value.
+        // including the ':' after a ternary's first branch (`c ? return : 1`) and the '{' of
+        // the body after a condition, but not an `else` that was reported as the name of a value.
         Expression? value = null;
-        if (!IsAtEndOfJump && !CurrentIsSoftTerminator(ctx) &&
+        if (!IsAtEndOfJump(ctx) && !CurrentIsSoftTerminator(ctx) &&
             (Current.Kind is not (TokenKind.ElseKeyword or TokenKind.CatchKeyword or TokenKind.FinallyKeyword) ||
                 (IsDeclaredKeyword(isType: false) && Peek(1).Kind != TokenKind.OpenBrace && IsAtKeywordOfValue())))
         {
@@ -283,7 +283,7 @@ internal sealed partial class Parser
     private ThrowExpression ParseThrowExpression(in ExpressionContext ctx)
     {
         var throwKeyword = Advance(); // throw
-        if (IsAtEndOfJump || (IsAtStartOfLine() && !CanStartExpression()))
+        if (IsAtEndOfJump(ctx) || (IsAtStartOfLine() && !CanStartExpression()))
         {
             // The jump is known all the same, so the code around it is still checked.
             var message = Report(DiagnosticDescriptors.Parser.ThrowWithoutException, throwKeyword.Span);
@@ -300,10 +300,11 @@ internal sealed partial class Parser
 
     /// <summary>
     /// Whether the current token closes or separates what is around a <c>return</c> or <c>throw</c>, and starts no operand
-    /// of it. The <c>:</c> is that of a ternary, as in <c>c ? return : 1</c>.
+    /// of it. The <c>:</c> is that of a ternary, as in <c>c ? return : 1</c>, and the <c>{</c> after a condition opens the body.
     /// </summary>
-    private bool IsAtEndOfJump => IsAtBodyEnd || Current.Kind is TokenKind.Semicolon
-        or TokenKind.CloseParen or TokenKind.CloseBracket or TokenKind.Comma or TokenKind.Colon;
+    private bool IsAtEndOfJump(in ExpressionContext ctx) => IsAtBodyEnd || Current.Kind is TokenKind.Semicolon
+        or TokenKind.CloseParen or TokenKind.CloseBracket or TokenKind.Comma or TokenKind.Colon
+        || (ctx.IsTrailingLambdaSuppressed && Check(TokenKind.OpenBrace));
 
     /// <summary>
     /// Parses the value of a <c>return</c> or <c>throw</c>. An assignment has no value (rule 6.9.1), so

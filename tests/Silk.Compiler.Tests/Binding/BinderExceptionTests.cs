@@ -306,6 +306,17 @@ public sealed class BinderExceptionTests
         => AssertErrorsIn(statements, $"SILK2016 {position}: An expression of type 'Nothing' does not produce a value");
 
     /// <summary>
+    /// A property without a type is as a local without one, wherever it is, and its uses report nothing more.
+    /// </summary>
+    [Theory]
+    [InlineData("class A { let P = throw FormatException() }\nfunc Main() { Print(A().P) }", "1:19")]
+    [InlineData("struct A { let P = throw FormatException() }\nfunc Main() { Print(\"${A().P}\") }", "1:20")]
+    [InlineData("class A { private var P = true ? throw FormatException() : throw TimeoutException() }\nfunc Main() { }", "1:27")]
+    [InlineData("let P = throw FormatException()\nfunc Main() { }", "1:9")]
+    public void Throw_GivesNoTypeToAProperty(string source, string position)
+        => AssertErrors(source, $"SILK2016 {position}: An expression of type 'Nothing' does not produce a value");
+
+    /// <summary>
     /// The operand is checked as that of a statement is, and the value beside it keeps its type.
     /// </summary>
     [Theory]
@@ -321,6 +332,8 @@ public sealed class BinderExceptionTests
     [InlineData("func F() = throw FormatException()\nfunc Main() { F() }", "1:6")]
     [InlineData("func F(c: Bool) = c ? throw FormatException() : throw TimeoutException()\nfunc Main() { let x = F(true) }", "1:6")]
     [InlineData("class A { func F() = throw FormatException() }\nfunc Main() { }", "1:16")]
+    // Not the entry point, so this 'Main' is as any function.
+    [InlineData("func Main(n: Int) = throw FormatException()\nfunc Main() { Main(1) }", "1:6")]
     public void FunctionInferredToReturnNothing_IsNotSupportedYet(string source, string position)
         => AssertErrors(source, $"SILK2015 {position}: A function that returns 'Nothing' is not yet supported by the compiler");
 
