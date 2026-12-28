@@ -1,0 +1,71 @@
+// An exception may come before or after each assignment in a 'try' block (rule 6.7.2).
+func Read(text: String): Int {
+    let first: Int
+    var second: Int
+    try {
+        first = Int.Parse(text)
+        second = first
+    } catch e: FormatException {
+        Print(first)
+        first = 0
+        second = 0
+    } catch {
+        Print("other")
+    } finally {
+        Print(second)
+    }
+    first = 1
+    return second
+}
+
+func Jump(text: String): Int {
+    let n: Int
+    while true {
+        try {
+            if Int.TryParse(text, &n) {
+                break
+            }
+        } catch {
+            break
+        } finally {
+            Print("done")
+        }
+    }
+    return n
+}
+
+class Port {
+    let Number: Int
+    let Source: String
+
+    init(text: String) {
+        try {
+            Number = Int.Parse(text)
+            if Number == 0 {
+                return
+            }
+        } catch {
+            Number = 80
+        } finally {
+            Print("done")
+        }
+        Source = text
+    }
+}
+
+class Settings {
+    let Level: Int
+
+    init {
+        try {
+            Level = Int.Parse("1")
+        } catch {
+            Print(Level)
+        } finally {
+            Level = 2
+        }
+    }
+}
+
+func Main() {
+}
