@@ -819,6 +819,8 @@ public sealed class CompilationTests
             any, false, false
             outer, true
             first
+            same line
+            next line
             3
 
             """

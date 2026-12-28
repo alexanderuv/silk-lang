@@ -206,6 +206,7 @@ public sealed class BinderExceptionTests
     [Theory]
     [InlineData("throw")]
     [InlineData("try { return 1 } catch { throw }")]
+    [InlineData("try { Print(1) } finally { throw }")]
     [InlineData("return throw")]
     [InlineData("return c ? throw : 1")]
     [InlineData("let text = \"${throw}\"; return 1")]

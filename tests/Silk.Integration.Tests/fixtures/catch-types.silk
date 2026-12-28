@@ -87,12 +87,17 @@ func Main() {
     var n = 1
     try {
         n = 2
-    } catch { }
+    } catch { } finally {
+        Print("same line")
+    }
     (n + 1).CompareTo(0)
     try {
         n += 1
     }
     catch { }
+    finally {
+        Print("next line")
+    }
     -n
     Print(n)
 }
