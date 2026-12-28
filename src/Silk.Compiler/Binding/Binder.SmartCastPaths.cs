@@ -371,7 +371,8 @@ internal sealed partial class Binder
         }
 
         var present = ofLeft.WhenPresent;
-        if (left.Type == TypeSymbol.Error && !HasOnlyErrorsAboutNull(syntax.Right, []) && TestsMissingName(syntax.Left, context))
+        var mayLeave = other.End.Kind == PathEndKind.Leaves || !HasOnlyErrorsAboutNull(syntax.Right, []);
+        if (left.Type == TypeSymbol.Error && mayLeave && TestsMissingName(syntax.Left, context))
             present = WithUnknownTest(present, new(syntax.Left, Value: null));
         if (left is SettledValue { Expression: { Type: NullableTypeSymbol } value } && FindTested(syntax, syntax.Left, value, After(present, context)) is { } tested)
             present = present with { SmartCasts = Proved(tested, value.Type.NonNullable, isTested: false) };

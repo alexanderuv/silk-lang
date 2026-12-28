@@ -433,6 +433,7 @@ public sealed class BinderBrokenNullTestTests
         AssertMarkedErrors("if x == null && wrong { return 1 }; z.^Length", Unknown(17, "wrong"));
         AssertMarkedErrors("if wrong == null { p.Name.~Length.CompareTo(1) }; x.^Length", Unknown(4, "wrong"));
         AssertMarkedErrors("let l = wrong ?? x.^Length; x.^Length", Unknown(9, "wrong"));
+        AssertMarkedErrors("let l = wrong ?? return z.^Length; x.Length", Unknown(9, "wrong"));
         AssertMarkedErrors("when wrong { null -> 1; else -> 2 }; x.^Length", Unknown(6, "wrong"));
         AssertMarkedErrors("let l = wrong ?? 5; x.^Length", Unknown(9, "wrong"));
         AssertMarkedErrors("let l = wrong == null || S(z!!); x.^Length", Unknown(9, "wrong"));
