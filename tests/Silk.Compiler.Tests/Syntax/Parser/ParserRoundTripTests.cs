@@ -360,6 +360,11 @@ public sealed class ParserRoundTripTests
     [InlineData("try { x } catch e: Exception { 0 }")]
     [InlineData("try { x } finally { cleanup() }")]
     [InlineData("try { x } catch { 0 } finally { cleanup() }")]
+    [InlineData("try { x } catch a: FormatException { 0 } catch b: System.IO.IOException { throw b } catch { 1 }")]
+    [InlineData("try { x } catch { y }.Length")]
+    [InlineData("try { x } finally { y }!!.F(1)[2]")]
+    [InlineData("try { 1 } catch { 2 } + 5")]
+    [InlineData("a - try { 1 } catch { 2 } * 5")]
     public void RoundTrip_TryExpression(string source)
     {
         AssertRoundTrip(source);
@@ -380,6 +385,7 @@ public sealed class ParserRoundTripTests
     [InlineData("break")]
     [InlineData("continue")]
     [InlineData("throw e")]
+    [InlineData("throw c ? F() : try { a } catch { b }")]
     [InlineData("a ?? throw b ?? c")]
     [InlineData("c ? throw a : F(throw b)")]
     public void RoundTrip_JumpExpressions(string source)

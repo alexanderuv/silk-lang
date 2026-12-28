@@ -375,6 +375,8 @@ outer@ for i in 1...10 {
 ### Try-Catch-Finally
 
 ```silk
+import System.IO.IOException
+
 try {
     RiskyOperation()
 } catch e: IOException {
@@ -409,7 +411,11 @@ A type parameter can also be the type of a `catch` when its bound is such a clas
 ```silk
 func F(): Int {
     var x = 1
-    try { return x } finally { x = 2 }   // returns 1
+    try {
+        return x    // returns 1
+    } finally {
+        x = 2
+    }
 }
 ```
 
@@ -434,10 +440,14 @@ throw ArgumentException("Invalid input: $value")
 A `catch` has no conditions. Test inside the block, and throw what it does not handle again:
 
 ```silk
+import System.IO.IOException
+
 try {
     Save()
 } catch e: IOException {
-    if !CanRetry(e) { throw e }   // keeps the original stack trace
+    if !CanRetry(e) {
+        throw e    // keeps the original stack trace
+    }
     Retry()
 }
 ```

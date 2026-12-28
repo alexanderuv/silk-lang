@@ -1,4 +1,7 @@
+using System.Reflection;
+using System.Reflection.Metadata;
 using System.Reflection.Metadata.Ecma335;
+using System.Reflection.PortableExecutable;
 using Silk.Compiler;
 using Silk.Testing;
 using static Silk.Testing.ProgramRunner;
@@ -489,6 +492,149 @@ public sealed class ExceptionTests
         }
         """,
         "base 3\nbase 4\nderived\nbase 15\nvalue\n");
+
+    /// <summary>
+    /// C# code that calls a Silk function gets the exception that it throws, of the class that the program declares.
+    /// </summary>
+    [Fact]
+    public void ExceptionOfASilkClass_IsCaughtByItsDotNetCaller() => WithLoadedProgram("""
+        public open class ParseError(message: String, let Line: Int) : Exception(message)
+
+        public func Fail(line: Int): Int {
+            throw ParseError("unexpected end", line)
+        }
+
+        func Main() {
+        }
+        """, program =>
+    {
+        var thrown = Assert.Throws<TargetInvocationException>(() => program.GetMethod("Fail")!.Invoke(null, [3])).InnerException!;
+
+        Assert.Equal(program.Assembly.GetType("ParseError"), thrown.GetType());
+        Assert.True(thrown.GetType().IsPublic);
+        Assert.Equal(typeof(Exception), thrown.GetType().BaseType);
+        Assert.Equal(("unexpected end", 3), (thrown.Message, thrown.GetType().GetProperty("Line")!.GetValue(thrown)));
+    });
+
+    [Fact]
+    public Task ExceptionOfACSharpClass_IsCaughtByItsType()
+        => AssertRunsAsync("""
+            func Main() {
+                try {
+                    Failures.BreakDown("overheated")
+                } catch e: InvalidOperationException {
+                    Print("another type")
+                } catch e: BreakdownException {
+                    Print("${e.Message} ${e.Code}")
+                }
+            }
+            """, "overheated 7\n", TestReferences.WithLibrary);
+
+    [Fact]
+    public void ErrorInEachBlock_IsReported()
+        => AssertDiagnostics(
+            """
+            func Main() {
+                try {
+                    let a: Int = "a"
+                } catch {
+                    let b: String = 1
+                } finally {
+                    let c: Bool = 'c'
+                }
+            }
+            """,
+            "SILK2009 3:22: Cannot convert type 'String' to 'Int'",
+            "SILK2009 5:25: Cannot convert type 'Int' to 'String'",
+            "SILK2009 7:23: Cannot convert type 'Char' to 'Bool'");
+
+    /// <summary>
+    /// A block may need more than 64 KB of IL, for which the regions have another format in the assembly.
+    /// </summary>
+    [Fact]
+    public async Task BlockOfMoreThan64Kilobytes_Runs()
+    {
+        var additions = string.Concat(Enumerable.Repeat("        n += 100000 * one - 99999\n", 6_000));
+        var result = await RunAsync(
+            $$"""
+            func Count(text: String): Int {
+                let one = 1
+                var n = 0
+                try {
+                    n = Int.Parse(text)
+            {{additions}}
+                    if n > 10000 {
+                        return n
+                    }
+                    throw TimeoutException()
+                } catch e: FormatException {
+            {{additions}}
+                } finally {
+                    Print("finally")
+                }
+                return -n
+            }
+
+            func Main() {
+                Print(Count("5000"))
+                Print(Count("x"))
+                try {
+                    Count("5")
+                } catch e: TimeoutException {
+                    Print("too few")
+                }
+            }
+            """,
+            inspectAssembly: static image =>
+            {
+                using var pe = new PEReader([.. image]);
+                var reader = pe.GetMetadataReader();
+                var count = reader.MethodDefinitions.Select(reader.GetMethodDefinition).Single(method => reader.StringComparer.Equals(method.Name, "Count"));
+                Assert.All(pe.GetMethodBody(count.RelativeVirtualAddress).ExceptionRegions, static region => Assert.True(region.TryLength > ushort.MaxValue));
+            });
+
+        AssertRan(result, "finally\n11000\nfinally\n-6000\nfinally\ntoo few\n");
+    }
+
+    [Fact]
+    public Task ManyTriesInARow_Run()
+        => AssertRunsAsync(
+            $$"""
+            func Main() {
+                var n = 0
+            {{string.Concat(Enumerable.Range(0, 100).Select(static i => $$"""
+                    try {
+                        n += Int.Parse("{{(i % 2 == 0 ? "1" : "x")}}")
+                    } catch e: FormatException {
+                        n += 100
+                    } finally {
+                        n += 10000
+                    }
+
+                """))}}
+                Print(n)
+            }
+            """, "1005050\n");
+
+    /// <summary>
+    /// The innermost block throws, each <c>catch</c> throws again, and each <c>finally</c> runs.
+    /// </summary>
+    [Fact]
+    public Task TriesNestedDeeply_Run()
+        => AssertRunsAsync(
+            $$"""
+            func Main() {
+                var caught = 0
+                var left = 0
+                try {
+            {{string.Concat(Enumerable.Repeat("try {\n", 50))}}
+                    throw FormatException("innermost")
+            {{string.Concat(Enumerable.Repeat("} catch e: FormatException {\n    caught++\n    throw e\n} finally {\n    left++\n}\n", 50))}}
+                } catch e: Exception {
+                    Print("${e.Message} $caught $left")
+                }
+            }
+            """, "innermost 50 50\n");
 
     /// <summary>
     /// .NET code can throw an object that is no exception, which .NET wraps in one (runtime semantics 10.8).

@@ -199,7 +199,7 @@ public sealed class ParserErrorRecoveryTests
         Assert.Collection(parser.Diagnostics,
             error =>
             {
-                Assert.Equal((id, message), (error.Descriptor.Id, error.Message));
+                Assert.Equal((id, DiagnosticSeverity.Error, message), (error.Descriptor.Id, error.Severity, error.Message));
                 Assert.Equal((2, column), SourceText.From(source).GetLineAndColumn(error.Span.Start));
             },
             next => Assert.Equal(source.IndexOf(";\n}\nfunc", StringComparison.Ordinal), next.Span.Start));

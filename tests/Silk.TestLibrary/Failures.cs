@@ -21,6 +21,9 @@ public static class Failures
     }
 #pragma warning restore CS8763
 
+    /// <summary>Throws an exception that this library declares.</summary>
+    public static void BreakDown(string message) => throw new BreakdownException(message, 7);
+
     /// <summary>Has a setter that never returns.</summary>
     public static int Locked
     {
@@ -28,6 +31,13 @@ public static class Failures
         [DoesNotReturn]
         set => throw new InvalidOperationException($"locked {value}");
     }
+}
+
+/// <summary>An exception that .NET does not have.</summary>
+public class BreakdownException(string message, int code) : Exception(message)
+{
+    /// <summary>Gets the code of the failure.</summary>
+    public int Code { get; } = code;
 }
 
 /// <summary>Has a method that never returns.</summary>

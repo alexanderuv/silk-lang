@@ -1,0 +1,17 @@
+func SafeDiv(a: Int, b: Int): Int = try {
+    a / b
+} catch e: DivideByZeroException {
+    -1
+}
+
+func Main() {
+    Print(SafeDiv(10, 2))
+    Print(SafeDiv(1, 0))
+    try {
+        throw InvalidOperationException("boom")
+    } catch e: Exception {
+        Print(e.Message)
+    } finally {
+        Print("done")
+    }
+}

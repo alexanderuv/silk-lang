@@ -749,6 +749,38 @@ public sealed class ParserControlFlowTests
     }
 
     [Fact]
+    public void PartsOfATry_HaveTheirSpans()
+    {
+        const string Source = "F(try { a } catch e: N.E { b } catch { c } finally { d })";
+        var attempt = Assert.Single(Descendants(ParseExpression(Source)).OfType<TryExpression>());
+
+        Assert.Equal(
+            ["try { a } catch e: N.E { b } catch { c } finally { d }", "{ a }", "catch e: N.E { b }", "N.E", "{ b }", "catch { c }", "{ c }", "finally { d }", "{ d }"],
+            new SyntaxNode?[] { attempt, attempt.Body }
+                .Concat(attempt.CatchClauses.SelectMany(static clause => new SyntaxNode?[] { clause, clause.ExceptionType, clause.Body }))
+                .Concat([attempt.FinallyClause, attempt.FinallyClause?.Body])
+                .OfType<SyntaxNode>()
+                .Select(static node => Source.Substring(node.Span.Start, node.Span.Length)));
+    }
+
+    /// <summary>
+    /// What follows the last block applies to the whole <c>try</c> (rule 5.20.1).
+    /// </summary>
+    [Theory]
+    [InlineData("try { a } catch { b }.Length", typeof(MemberAccessExpression))]
+    [InlineData("try { a } finally { b }\n    .Length", typeof(MemberAccessExpression))]
+    [InlineData("try { a } catch { b }[0]", typeof(IndexExpression))]
+    [InlineData("try { a } catch { b }!!", typeof(UnaryExpression))]
+    [InlineData("try { a } catch { b } finally { c } + 5", typeof(BinaryExpression))]
+    public void SuffixAfterTheLastBlock_AppliesToTheTry(string source, Type whole)
+    {
+        var expression = ParseExpression(source);
+
+        Assert.IsType(whole, expression);
+        Assert.IsType<TryExpression>(expression.Children.First());
+    }
+
+    [Fact]
     public void Parse_NestedTryExpressions()
     {
         var expr = ParseExpression("try { try { a } catch { b } } catch { c }");
