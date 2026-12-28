@@ -1092,28 +1092,19 @@ internal sealed partial class Binder
         var advice = isSuper && receiver is { Type: DeclaredTypeSymbol self } && !meant.TrueForAll(other => IsRunThrough(self, other))
             ? ", so 'super' cannot reach it"
             : AdviceToUseThrough(usable, receiver, meant.Exists(static other => other.ChangesStruct), context);
-        if (meant.Count == 1)
-        {
-            _diagnostics.Report(DiagnosticDescriptors.Binder.ExplicitMemberUsedOnType, span, first.Notes, first.Owner, first.Name, $"'{first.InterfaceName}'", advice);
-            return true;
-        }
-
         var names = new TypeNames(meant.Select(static other => other.Interface));
         _diagnostics.Report(
-            DiagnosticDescriptors.Binder.ExplicitMemberUsedOnType,
-            span,
-            [.. meant.SelectMany(static other => other.Notes)],
+            DiagnosticDescriptors.Binder.ExplicitMemberUsedOnType, span, [.. meant.SelectMany(static other => other.Notes)],
             meant.TrueForAll(other => other.Owner == first.Owner) ? first.Owner : type.Name,
-            name,
-            ListOf([.. meant.Select(other => $"'{names.Of(other.Interface)}'")], "and"),
+            meant.Count == 1 ? first.Name : name,
+            meant.Count == 1 ? $"'{first.InterfaceName}'" : ListOf([.. meant.Select(other => $"'{names.Of(other.Interface)}'")], "and"),
             advice);
         return true;
 
         // One without a setter does not help where the code changes the property. The one that adds the setter does.
         NamedTypeSymbol? FindUsable(MemberOfInterface other)
             => !ChangesProperty(other.Member, span) || PublicMembersOf(other.Interface).Any(own => own.Name == other.Member.Name && HasSetter(own)) ? other.Interface
-                : HasSetter(other.Member) ? other.Member.ContainingType
-                : null;
+                : HasSetter(other.Member) ? other.Member.ContainingType : null;
     }
 
     /// <summary>

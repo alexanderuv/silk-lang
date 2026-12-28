@@ -1908,21 +1908,17 @@ SILK2279 1:33: 'String' has no nested type 'Length'; test for 'String' and use '
   func Main() { F("ab") }
 > 2
 === a default that changes a struct
-SILK2285 3:31: Calling the default 'I.Twice' would change a copy of 'S', because its 'Inc' is 'mutating'; convert it to 'I' first and use that value, as in 'let i: I = s'
+SILK2285 3:24: Calling the default 'I.Twice' would change a copy of 'S', because its 'Inc' is 'mutating'; convert it to 'I' first and use that value, as in 'let i: I = self'
+note 2:51: 'S.Inc' is declared here
+SILK2285 4:31: Calling the default 'I.Twice' would change a copy of 'S', because its 'Inc' is 'mutating'; convert it to 'I' first and use that value, as in 'let i: I = s'
 note 2:51: 'S.Inc' is declared here
   interface I { func Inc(); func Get(): Int; func Twice() { Inc(); Inc() } }
-  struct S(var N: Int) : I { override mutating func Inc() { N++ }; override func Get(): Int = N }
+  struct S(var N: Int) : I { override mutating func Inc() { N++ }; override func Get(): Int = N
+-   mutating func Up() { Twice() } }
 - func Main() { var s = S(1); s.Twice() }
-+ func Main() { var s = S(1); let i: I = s; i.Twice(); Print(i.Get()) }
++   mutating func Up() { let i: I = self; i.Twice(); self = i as S } }
++ func Main() { var s = S(1); let i: I = s; i.Twice(); Print(i.Get()); s.Up(); Print(s.N) }
 > 3
-=== a default that changes 'self'
-SILK2285 3:23: Calling the default 'I.Twice' would change a copy of 'S', because its 'Inc' is 'mutating'; convert it to 'I' first and use that value, as in 'let i: I = self'
-note 2:51: 'S.Inc' is declared here
-  interface I { func Inc(); func Twice() { Inc(); Inc() } }
-  struct S(var N: Int) : I { override mutating func Inc() { N++ }
--  mutating func Up() { Twice() } }
-+  mutating func Up() { let i: I = self; i.Twice(); self = i as S } }
-  func Main() { var s = S(1); s.Up(); Print(s.N) }
 > 3
 === a 'mutating' method in a default value
 SILK2290 5:7: The default value of 'n' may change a copy of 'P', because 'P.Next' is 'mutating'; pass an argument for it
