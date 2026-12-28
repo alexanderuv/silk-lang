@@ -177,8 +177,9 @@ internal sealed partial class Parser
 
     /// <summary>
     /// Whether the current token, where an expression or a statement is due, is a hard keyword that uses a name of the
-    /// file: what follows a value is after it, and nothing that the keyword itself can have after it there. A keyword
-    /// that was reported as a name is one also where that is ambiguous, because the file is not valid anyway.
+    /// file, because what follows a value is after it. One that was reported as a name is one also where it could be the
+    /// keyword, because the file is not valid anyway. One that is a name only in backticks is not
+    /// (<see cref="CanBeKeywordItself"/>).
     /// </summary>
     /// <param name="isBodyNext">Whether a <c>{</c> after the expression opens a body, as after the condition of an <c>if</c>.</param>
     private bool IsAtKeywordOfValue(bool isBodyNext = false)
@@ -187,46 +188,30 @@ internal sealed partial class Parser
         if (!IsHardKeyword(kind) || kind is TokenKind.ReturnKeyword or TokenKind.BreakKeyword or TokenKind.ContinueKeyword) // Always a jump.
             return false;
 
-        var isDeclared = IsDeclaredKeyword(isType: false);
-        var isValue = kind switch
+        var next = Peek(1).Kind;
+        if (!IsDeclaredKeyword(isType: false))
+            return !CanBeKeywordItself() && (CanFollowValue(next) || next == TokenKind.OpenBrace || IsAtStartOfLine(1)) && IsNameInFile(isType: false);
+
+        return kind switch
         {
             TokenKind.SelfKeyword or TokenKind.SuperKeyword or TokenKind.TrueKeyword or TokenKind.FalseKeyword or TokenKind.NullKeyword
-                => isDeclared && Peek(1).Kind != TokenKind.At,
-            TokenKind.ObjectKeyword => Peek(1).Kind switch
-            {
-                TokenKind.OpenBrace => isDeclared && isBodyNext,
-                TokenKind.Colon => isDeclared && !IsAtObjectLiteral(),
-                _ => IsValueEnd() || IsOperator(Peek(1).Kind),
-            },
-            _ when IsExpressionStart(kind) => IsValueEnd() || IsOperatorAfterKeyword(),
-            _ => IsValueEnd() || IsOperator(Peek(1).Kind)
-                || (Peek(1).Kind == TokenKind.OpenBrace && (isDeclared || !IsMemberKeyword(kind))),
+                => next != TokenKind.At,
+            _ when next == TokenKind.OpenBrace => isBodyNext || !IsExpressionStart(kind),
+            TokenKind.ObjectKeyword when next == TokenKind.Colon => !IsAtObjectLiteral(),
+            _ when IsAtStartOfLine(1) => true,
+            _ when IsExpressionStart(kind) && kind != TokenKind.ObjectKeyword => CanFollowValue(next) && !IsOperandNext(),
+            _ => CanFollowValue(next),
         };
-        return isValue && (isDeclared || IsNameInFile(isType: false));
-
-        bool IsValueEnd() => Peek(1).Kind switch
-        {
-            TokenKind.CloseParen or TokenKind.CloseBracket or TokenKind.CloseBrace or TokenKind.InterpolationEnd or TokenKind.Comma
-                or TokenKind.Semicolon or TokenKind.Colon or TokenKind.EndOfFile => true,
-            TokenKind.OpenBrace => isDeclared && isBodyNext,
-            _ => IsAtStartOfLine(1) && (isDeclared || !(IsExpressionStart(kind) || IsModifier(kind) || IsMemberKeyword(kind))),
-        };
-
-        static bool IsOperator(TokenKind next) => next is TokenKind.Dot or TokenKind.QuestionDot or TokenKind.QuestionQuestion
-            or TokenKind.QuestionOpenBracket or TokenKind.Question or TokenKind.OpenParen or TokenKind.OpenBracket or TokenKind.Equals
-            or TokenKind.Plus or TokenKind.Minus or TokenKind.Star or TokenKind.Slash or TokenKind.Percent or TokenKind.LessThan
-            or TokenKind.GreaterThan or TokenKind.Ampersand or TokenKind.Pipe or TokenKind.Bang or TokenKind.InKeyword
-            or TokenKind.IsKeyword or TokenKind.AsKeyword;
 
         // After 'if' or 'throw', an operand may start with some of them: one is written against the operator, and not against
         // the keyword.
-        bool IsOperatorAfterKeyword() => Peek(1).Kind switch
+        bool IsOperandNext() => next switch
         {
-            TokenKind.Dot => isDeclared && IsAttachedToPrevious(1),
-            TokenKind.Plus or TokenKind.Minus => isDeclared && (IsAttachedToPrevious(1) || !IsAttachedToPrevious(2) || Peek(2).Kind == TokenKind.Equals),
-            TokenKind.Bang => isDeclared && (IsAttachedToPrevious(1) || Peek(2).Kind == TokenKind.Equals),
-            TokenKind.OpenParen => isDeclared && IsAttachedToPrevious(1) && IsCall(),
-            var next => IsOperator(next),
+            TokenKind.Dot => !IsAttachedToPrevious(1),
+            TokenKind.Plus or TokenKind.Minus => !IsAttachedToPrevious(1) && IsAttachedToPrevious(2) && Peek(2).Kind != TokenKind.Equals,
+            TokenKind.Bang => !IsAttachedToPrevious(1) && Peek(2).Kind != TokenKind.Equals,
+            TokenKind.OpenParen => !(IsAttachedToPrevious(1) && IsCall()),
+            _ => false,
         };
 
         // No body follows the parentheses on their line, as in 'if(a) { }' or 'while(a) F()'.
@@ -235,6 +220,37 @@ internal sealed partial class Parser
                 && (IsAtStartOfLine(end - _position) || !(IsIdentifier(_tokens[end].Kind) || IsExpressionStart(_tokens[end].Kind))
                     || _tokens[end].Kind is TokenKind.Dot or TokenKind.Plus or TokenKind.Minus or TokenKind.Bang);
     }
+
+    /// <summary>
+    /// Whether the hard keyword at the current token, where an expression or a statement is due, can be itself with the
+    /// token after it, or be meant so. This holds also for what is not parsed yet, as <c>let (x, y) = p</c>.
+    /// </summary>
+    private bool CanBeKeywordItself()
+    {
+        var kind = Current.Kind;
+        if (kind is TokenKind.SelfKeyword or TokenKind.SuperKeyword or TokenKind.TrueKeyword or TokenKind.FalseKeyword or TokenKind.NullKeyword)
+            return true;
+
+        var hasOperand = IsExpressionStart(kind) && kind != TokenKind.ObjectKeyword;
+        var startsSomething = hasOperand || IsModifier(kind) || IsMemberKeyword(kind);
+        return Peek(1).Kind switch
+        {
+            TokenKind.OpenParen or TokenKind.OpenBracket or TokenKind.OpenBrace => startsSomething,
+            TokenKind.Dot or TokenKind.Plus or TokenKind.Minus or TokenKind.Bang => hasOperand,
+            TokenKind.Colon => kind == TokenKind.ObjectKeyword,
+            var next => startsSomething && !CanFollowValue(next),
+        };
+    }
+
+    /// <summary>
+    /// Whether <paramref name="next"/> can come after a value on its line, other than the <c>{</c> of a lambda.
+    /// </summary>
+    private static bool CanFollowValue(TokenKind next) => next is TokenKind.CloseParen or TokenKind.CloseBracket or TokenKind.CloseBrace
+        or TokenKind.InterpolationEnd or TokenKind.Comma or TokenKind.Semicolon or TokenKind.Colon or TokenKind.EndOfFile
+        or TokenKind.Dot or TokenKind.QuestionDot or TokenKind.QuestionQuestion or TokenKind.QuestionOpenBracket or TokenKind.Question
+        or TokenKind.OpenParen or TokenKind.OpenBracket or TokenKind.Equals or TokenKind.Plus or TokenKind.Minus or TokenKind.Star
+        or TokenKind.Slash or TokenKind.Percent or TokenKind.LessThan or TokenKind.GreaterThan or TokenKind.Ampersand or TokenKind.Pipe
+        or TokenKind.Bang or TokenKind.InKeyword or TokenKind.IsKeyword or TokenKind.AsKeyword;
 
     /// <summary>
     /// Whether the current <c>object</c> with a <c>:</c> after it starts an object literal: its base types, which may have

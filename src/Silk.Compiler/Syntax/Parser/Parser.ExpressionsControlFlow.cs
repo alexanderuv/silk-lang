@@ -223,12 +223,14 @@ internal sealed partial class Parser
 
         // The value is optional. A newline ends a bare `return`, like any other
         // statement, as do the tokens that close or separate the enclosing construct,
-        // including the ':' after a ternary's first branch (`c ? return : 1`).
+        // including the ':' after a ternary's first branch (`c ? return : 1`), but not
+        // an `else` that was reported as the name of a value.
         Expression? value = null;
         if (!IsAtBodyEnd && !CurrentIsSoftTerminator(ctx) &&
             Current.Kind is not (TokenKind.Semicolon
-                or TokenKind.CloseParen or TokenKind.CloseBracket or TokenKind.Comma or TokenKind.Colon
-                or TokenKind.ElseKeyword or TokenKind.CatchKeyword or TokenKind.FinallyKeyword))
+                or TokenKind.CloseParen or TokenKind.CloseBracket or TokenKind.Comma or TokenKind.Colon) &&
+            (Current.Kind is not (TokenKind.ElseKeyword or TokenKind.CatchKeyword or TokenKind.FinallyKeyword) ||
+                (IsDeclaredKeyword(isType: false) && Peek(1).Kind != TokenKind.OpenBrace && IsAtKeywordOfValue())))
         {
             value = ParseJumpValue();
         }

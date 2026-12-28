@@ -130,6 +130,13 @@ public sealed class BinderErrorSyntaxTests
     public void AbandonedLetWithoutAValue_CanBeAssigned()
         => AssertOnlySyntaxErrors("func Main() {\nlet x: Int 1\nx = 2\nlet y: )\ny = 2\n}");
 
+    [Theory]
+    [InlineData("by = 2")]
+    [InlineData("by += 2")]
+    [InlineData("by.A = 2")]
+    public void AssignmentAfterALet_ThatStartsWithBy_GivesItNoValue(string assignment)
+        => AssertOnlySyntaxErrors($"func Main() {{\nvar by = 1\nlet x: Int?\n{assignment}\nx = by\n}}");
+
     [Fact]
     public void AbandonedLet_IsDeclaredAsALet()
     {
