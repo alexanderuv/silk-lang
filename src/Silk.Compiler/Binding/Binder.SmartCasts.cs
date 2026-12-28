@@ -235,11 +235,8 @@ internal sealed partial class Binder
             var whenEqual = ExcludesNull(right) ? ThenOperand(first.WhenPresent, syntax.Right, next, context) : Then(first.End, next, context);
             var otherwise = EndOfParts(syntax, context);
 
-            if (left.Type is NullableTypeSymbol || right.Type is NullableTypeSymbol
-                || _unknownReads.Exists(read => read.Syntax == WithoutParentheses(syntax.Left) || read.Syntax == WithoutParentheses(syntax.Right)))
-            {
+            if (IsKnownToBeTested(syntax.Left, left) || IsKnownToBeTested(syntax.Right, right))
                 _testsOfKnownValues.Add(syntax);
-            }
 
             // An operand with an error of its own may be meant to be null, as 'nil' is.
             if (right.Type == TypeSymbol.Error && left.Type is NullableTypeSymbol && _diagnostics.HasErrorsAfter(count, syntax.Right.Span))
@@ -845,10 +842,10 @@ internal sealed partial class Binder
         static ImmutableArray<ProvedType> TypesOn(SmartCasts path, StableValue value, SmartCasts other)
         {
             var types = path.TypesOf(value);
-            if (!MayBeTested(value, path))
+            if (!MayBeTested(value, path) || MayBeTested(value, other))
                 return types;
 
-            // Where nothing is proved, the type that the value is declared with is not recorded either.
+            // Only the other path has a test that is known. Where nothing is proved, the type that the value is declared with is not recorded either.
             var known = types.IsEmpty ? [other.TypesOf(value)[0]] : types;
             return known.All(static proved => proved.Type is NullableTypeSymbol) ? known.Add(new(TypeSymbol.Error, ProvedType.Declared)) : types;
         }
@@ -902,7 +899,8 @@ internal sealed partial class Binder
 
         var types = SmartCastTypes(value, read.Type, context);
         if (types[0] != TypeSymbol.Error || read.Type == TypeSymbol.Error)
-            return AsOneOf(types, syntax, read);
+            return AsOneOf(types, syntax, read, isAssumedPresent: read.Type is NullableTypeSymbol && types[0] is not NullableTypeSymbol
+                && context.SmartCasts.TypesOf(value).All(static proved => proved.Type is NullableTypeSymbol));
 
         _unknownReads.Add(read);
         return new BoundErrorExpression(syntax);
@@ -922,14 +920,19 @@ internal sealed partial class Binder
         return value.Symbol is not VariableSymbol { Position: var position } || smartCasts.UnknownTests.Any(test => test.Span.Start > position);
     }
 
+    private static bool IsAssumedPresent(BoundExpression value) => value is BoundCastExpression { IsAssumedPresent: true };
+
     /// <summary>
-    /// Gets whether <paramref name="value"/>, bound in <paramref name="context"/>, has a type without <c>?</c> only because one of the
-    /// <see cref="SmartCasts.UnknownTests"/> may have tested it.
+    /// Gets whether <paramref name="value"/> may give one that <see cref="IsAssumedPresent"/>, so that it is not known whether it may be null.
     /// </summary>
-    private bool IsAssumedPresent(BoundExpression value, BindingContext context)
-        => value is BoundCastExpression { Kind: CastKind.Known, Operand: { Type: NullableTypeSymbol } read } && value.Syntax == read.Syntax
-            && FindStableValue(read, context) is { } stable && MayBeTested(stable, context.SmartCasts)
-            && context.SmartCasts.TypesOf(stable).All(static proved => proved.Type is NullableTypeSymbol);
+    private bool MayGiveAssumedPresent(BoundExpression value) => ResultsOf(value).Any(IsAssumedPresent);
+
+    /// <summary>
+    /// Gets whether <paramref name="value"/>, which <paramref name="tested"/> is bound to, is one that a test of it is known to be about: it may
+    /// be null, or its type is not certain because an earlier test had an error.
+    /// </summary>
+    private bool IsKnownToBeTested(Expression tested, BoundExpression value)
+        => value.Type is NullableTypeSymbol || IsAssumedPresent(value) || _unknownReads.Exists(read => read.Syntax == WithoutParentheses(tested));
 
     /// <summary>
     /// Removes the warnings after <paramref name="count"/> diagnostics that say that a value in <paramref name="context"/> is never null, if
@@ -945,11 +948,12 @@ internal sealed partial class Binder
     }
 
     /// <summary>
-    /// Returns <paramref name="read"/> as a value that has all of <paramref name="types"/>.
+    /// Returns <paramref name="read"/> as a value that has all of <paramref name="types"/>, which have no <c>?</c> only because of an unknown
+    /// test if it <paramref name="isAssumedPresent"/>.
     /// </summary>
-    private static BoundExpression AsOneOf(ImmutableArray<TypeSymbol> types, SyntaxNode syntax, BoundExpression read)
+    private static BoundExpression AsOneOf(ImmutableArray<TypeSymbol> types, SyntaxNode syntax, BoundExpression read, bool isAssumedPresent = false)
         => types is [var only] && only == read.Type ? read
-            : new BoundCastExpression(syntax, read, types[0]) { OtherTypes = [.. types.Skip(1).Select(static type => type.NonNullable)] };
+            : new BoundCastExpression(syntax, read, types[0]) { OtherTypes = [.. types.Skip(1).Select(static type => type.NonNullable)], IsAssumedPresent = isAssumedPresent };
 
     /// <summary>
     /// Gets the type that a use of <paramref name="value"/> gives it: the first of its <see cref="SmartCastTypes"/>.

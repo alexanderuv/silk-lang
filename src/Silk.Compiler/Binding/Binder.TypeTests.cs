@@ -50,7 +50,7 @@ internal sealed partial class Binder
             return new BoundErrorExpression(syntax);
 
         // Null passes the test for a nullable type and no other one, so it decides that of a value that may be null.
-        var mayBeNull = value.Type is NullableTypeSymbol || IsAssumedPresent(value, context);
+        var mayBeNull = value.Type is NullableTypeSymbol || IsAssumedPresent(value);
         var isAlwaysSame = AsEachType(value).Any(typed => _core.IsSubtype(typed.Type.NonNullable, type.NonNullable))
             && (type is NullableTypeSymbol || !mayBeNull);
 

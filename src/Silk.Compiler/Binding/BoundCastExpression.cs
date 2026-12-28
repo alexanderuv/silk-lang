@@ -60,6 +60,11 @@ internal sealed class BoundCastExpression : BoundExpression, ILoweredNode
     public ImmutableArray<TypeSymbol> OtherTypes { get; init; } = [];
 
     /// <summary>
+    /// Gets whether <see cref="Type"/> has no <c>?</c> only because one of the <see cref="SmartCasts.UnknownTests"/> may have tested the value.
+    /// </summary>
+    public bool IsAssumedPresent { get; init; }
+
+    /// <summary>
     /// Gets what the cast does with null and with an object that is not one of <see cref="Type"/>.
     /// </summary>
     public CastKind Kind { get; }

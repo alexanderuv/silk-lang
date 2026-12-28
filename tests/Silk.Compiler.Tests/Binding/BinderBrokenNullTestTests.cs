@@ -458,6 +458,9 @@ public sealed class BinderBrokenNullTestTests
     {
         AssertMarkedErrors("if x == nil { return 1 }; z.^Length", Unknown(9));
         AssertMarkedErrors("if x == nil { return 1 }; if x == nil { return 1 }; z.^Length", Unknown(9), Unknown(35));
+        AssertMarkedErrors("if x == nil { return 1 }; when x { nil -> return 1; else -> return z.^Length }", Unknown(9), Unknown(36));
+        AssertMarkedErrors("if wrong == null { return 1 }; let l: String? = \"a\"; if x == nil { return 1 }; l.^Length", Unknown(4, "wrong"), Unknown(62));
+        AssertMarkedErrors("if wrong == null { return 1 }; let l: String? = \"a\"; when x { nil -> return 1; else -> 0 }; l.^Length", Unknown(4, "wrong"), Unknown(63));
         AssertMarkedErrors("if x.IsNull() { return 1 }; z.^Length", Missing(6, "IsNull", "String"));
         AssertMarkedErrors("if y.HasValue { x.^Length }", NoHasValue(6, "y != null", 4));
         AssertMarkedErrors("if Wrong.IsNullOrEmpty(x) { return 1 }; x.Length; z.^Length", Unknown(4, "Wrong"));
@@ -486,6 +489,10 @@ public sealed class BinderBrokenNullTestTests
         AssertAfterTest("let l = x ?? return 1; l.Lenght", Missing(26, "Lenght", "String"));
         AssertAfterTest("if x == null { return 1 }; x.Lenght", Missing(30, "Lenght", "String"));
         AssertAfterTest("if String.IsNullOrEmpty(x) { return 1 }; x.Lenght", Missing(44, "Lenght", "String"));
+        AssertAfterTest("if x != null { c }; x.Lenght", Missing(23, "Lenght", "String"));
+        AssertAfterTest("if x == null && c { return 1 }; x.Lenght", Missing(35, "Lenght", "String"));
+        AssertAfterTest("if a is String { c }; a.Lenght", Missing(25, "Lenght", "Any"));
+        AssertAfterTest("if x != null { c }; when x { null -> return 1; else -> return x.Lenght }", Missing(65, "Lenght", "String"));
         AssertMarkedErrors("if x == null { return 1 }; if wrong == null { return 1 }; x.Lenght", Unknown(31, "wrong"), Missing(61, "Lenght", "String"));
 
         // The errors are written with their columns after the test.
@@ -530,6 +537,17 @@ public sealed class BinderBrokenNullTestTests
             AssertErrors($"{Declarations}\nif wrong == null {{ return 1 }}; {statements}\nreturn 0 }}\nfunc Main() {{ }}", Unknown(4, "wrong").Replace("@", "4:", StringComparison.Ordinal));
         }
 
+        foreach (var statements in (string[])
+            [
+                "var l = wrong == null ? \"\" : x; l = null", "var l = if wrong == null { \"\" } else { x }; l = null", "let l = wrong == null ? \"\" : x; l == null; l.Length",
+                "let l = when wrong { null -> \"a\"; else -> x }; l ?? \"a\"; l.Length",
+            ])
+        {
+            AssertErrors($"{Declarations}\n{statements}\nreturn 0 }}\nfunc Main() {{ }}", Unknown(statements.IndexOf("wrong", StringComparison.Ordinal) + 1, "wrong").Replace("@", "4:", StringComparison.Ordinal));
+        }
+
+        AssertErrors("class C(let Id: String?) {\nlet N = wrong == null ? \"\" : Id\nfunc G() = wrong == null ? \"\" : Id\nfunc F() { N == null; G() == null; var l = G(); l = null }\n}\nfunc Main() { }",
+            Unknown(9, "wrong").Replace("@", "2:", StringComparison.Ordinal), Unknown(12, "wrong").Replace("@", "3:", StringComparison.Ordinal));
         AssertMarkedErrors("if wrong == null { return 1 }; let l = q?.Id; if c { c } else { if l == null { return 1 } }; l.^Length", Unknown(4, "wrong"));
     }
 

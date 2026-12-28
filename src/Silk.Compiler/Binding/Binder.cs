@@ -505,10 +505,11 @@ internal sealed partial class Binder
             return TypeSymbol.Error;
 
         // Like the type itself, these are found only once, so they are reported for good even from a trial.
-        if (ReturnedValueOf(function) is { } returned && !CheckCanInferFrom(returned, symbol.Name, _programDiagnostics))
+        var returned = ReturnedValueOf(function);
+        if (returned is not null && !CheckCanInferFrom(returned, symbol.Name, _programDiagnostics))
             return TypeSymbol.Error;
         CheckShownType(_programDiagnostics, symbol.Name, KnownVisibilityOf(symbol, declaration.Modifiers), symbol.EnclosingType, bodyType, declaration.Name.Span);
-        return FitsOverridden(symbol, bodyType) ? bodyType : TypeSymbol.Error;
+        return FitsOverridden(symbol, bodyType) && !(returned is not null && MayGiveAssumedPresent(returned)) ? bodyType : TypeSymbol.Error;
     }
 
     /// <summary>
@@ -973,9 +974,10 @@ internal sealed partial class Binder
             {
                 type = CheckCanInferFrom(boundInitializer, name, _diagnostics) && CheckHasValue(boundInitializer) ? boundInitializer.Type : TypeSymbol.Error;
 
-                // A copy of a value that may have been tested is one too. No smart cast applies to a 'var', so whether it may be null is not known.
-                if (type != TypeSymbol.Error && ResultsOf(boundInitializer).Any(result => IsAssumedPresent(result, context)))
-                    (type, position) = (isMutable ? TypeSymbol.Error : MadeNullable(type), 0);
+                // A copy of a value that may have been tested is one too. Whether a 'var' may be null is not known, because no smart cast applies
+                // to it, nor is it after a test that is only a part of the initializer.
+                if (MayGiveAssumedPresent(boundInitializer))
+                    (type, position) = (isMutable || After(syntax.Initializer, context).SmartCasts.UnknownTests.IsEmpty ? TypeSymbol.Error : MadeNullable(type), 0);
             }
         }
         else if (declaredType is not null)

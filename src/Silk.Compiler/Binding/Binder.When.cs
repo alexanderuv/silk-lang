@@ -49,7 +49,7 @@ internal sealed partial class Binder
             subjectValue = BindExpression(syntax.Subject, context);
             subjectEnd = EndOf(syntax.Subject, context).Kind;
             context = After(syntax.Subject, context);
-            if (IsAssumedPresent(subjectValue, context))
+            if (IsAssumedPresent(subjectValue))
                 subjectValue = WithoutSmartCast(subjectValue);
             subjectVariable = new VariableSymbol("<subject>", CheckHasOwnType(subjectValue) ? subjectValue.Type : TypeSymbol.Error);
             subject = new BoundVariableExpression(syntax.Subject, subjectVariable);
@@ -165,11 +165,10 @@ internal sealed partial class Binder
     {
         foreach (var (test, subject) in covered.Mistakes)
         {
-            var end = new PathEnd(context.SmartCasts, PathEndKind.Continues);
-            end = subject.Type is NullableTypeSymbol
-                ? WithUnknownType(test, tested: null, subject, end, context)
-                : end with { SmartCasts = AfterUnknownTest(test.Expression, end.SmartCasts, context) };
-            context = After(end, context);
+            if (subject.Type is NullableTypeSymbol)
+                context = After(WithUnknownType(test, tested: null, subject, new(context.SmartCasts, PathEndKind.Continues), context), context);
+            else if (!IsKnownToBeTested((Expression)subject.Syntax!, subject))
+                context = context with { SmartCasts = AfterUnknownTest(test.Expression, context.SmartCasts, context) };
         }
 
         return context;
@@ -221,7 +220,7 @@ internal sealed partial class Binder
                 var value = BindExpression(e.Expression, context, ExpressionUse.ComparedWith(subject.Type));
                 _conditionOutcomes.Remove(e);
                 if (value.Type == TypeSymbol.Null)
-                    return BindNullCondition(e, subject, value, wasNullable: subjectRead.Type is NullableTypeSymbol && !IsAssumedPresent(subject, context), context);
+                    return BindNullCondition(e, subject, value, wasNullable: subjectRead.Type is NullableTypeSymbol && !IsAssumedPresent(subject), context);
 
                 if (subjectRead.Type.NonNullable == TypeSymbol.Bool && value is BoundLiteralExpression { Value.Type: SpecialType.Bool } literal
                     && !covered.Bools.Add(literal.Value.BooleanValue))
