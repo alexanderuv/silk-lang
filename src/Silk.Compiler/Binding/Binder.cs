@@ -505,9 +505,6 @@ internal sealed partial class Binder
         if (_inInferenceCycles.Contains(symbol) || bodyType is null)
             return TypeSymbol.Error;
 
-        if (bodyType == TypeSymbol.Nothing && LacksException(function.Body?.Syntax))
-            return TypeSymbol.Error;
-
         // Like the type itself, these are found only once, so they are reported for good even from a trial.
         if (ReturnedValueOf(function) is { } returned && !CheckCanInferFrom(returned, symbol.Name, _programDiagnostics))
             return TypeSymbol.Error;
@@ -2223,8 +2220,7 @@ internal sealed partial class Binder
         if (expression.Type != TypeSymbol.Unit && expression.Type != TypeSymbol.Nothing)
             return true;
 
-        if (!LacksException(expression.Syntax))
-            _diagnostics.Report(DiagnosticDescriptors.Binder.ExpressionHasNoValue, expression.Syntax!.Span, expression.Type.Name);
+        _diagnostics.Report(DiagnosticDescriptors.Binder.ExpressionHasNoValue, expression.Syntax!.Span, expression.Type.Name);
         return false;
     }
 

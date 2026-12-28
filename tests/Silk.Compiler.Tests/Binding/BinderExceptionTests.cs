@@ -346,8 +346,27 @@ public sealed class BinderExceptionTests
     [InlineData("func F() = throw")]
     [InlineData("class A { let P = throw }")]
     [InlineData("class A { let P = true ? throw : throw }", 2)]
+    [InlineData("func F() { Math.Abs(throw); Math.Max(1, throw) }", 2)]
+    [InlineData("class A { init(n: Int) { }\ninit(s: String) { } }\nfunc F() { A(throw) }")]
+    [InlineData("func F(s: String?): Int { s ?? throw; return s.Length }")]
+    [InlineData("func F(s: String?): Int { let n = s == null ? throw : 1; return s.Length }")]
+    [InlineData("func F(s: String?): Int { if s == null { throw }; return s.Length }")]
+    [InlineData("func F(c: Bool): Int { let x: Int; if c { x = 1 } else { Print(throw) }; return x }")]
+    [InlineData("func F(c: Bool): Int { let n = c ? throw : throw }", 2)]
     public void ThrowWithoutAnOperand_IsReportedOnce(string declaration, int count = 1)
         => AssertSyntaxErrors(count, $"{declaration}\nfunc Main() {{ }}");
+
+    /// <summary>
+    /// An error that no operand would change is still reported.
+    /// </summary>
+    [Theory]
+    [InlineData("let x = Print(s ?? throw)", "Unit")]
+    [InlineData("let x = throw FormatException(s ?? throw)", "Nothing")]
+    public void ErrorBesideAThrowWithoutAnOperand_IsReported(string statement, string type)
+    {
+        var diagnostic = Assert.Single(AnalyzeWithSyntaxErrors($"func F(s: String?) {{ {statement} }}\nfunc Main() {{ }}").Diagnostics);
+        Assert.Equal($"An expression of type '{type}' does not produce a value", diagnostic.Message);
+    }
 
     [Fact]
     public void EntryPointThatThrowsWithoutAnOperand_IsReportedOnce() => AssertSyntaxErrors(1, "func Main() = throw");

@@ -450,8 +450,7 @@ internal sealed partial class Binder
 
         if (value.Type == TypeSymbol.Nothing)
         {
-            if (!LacksException(value.Syntax))
-                _programDiagnostics.Report(DiagnosticDescriptors.Binder.ExpressionHasNoValue, value.Syntax!.Span, value.Type.Name);
+            _programDiagnostics.Report(DiagnosticDescriptors.Binder.ExpressionHasNoValue, value.Syntax!.Span, value.Type.Name);
             return TypeSymbol.Error;
         }
 

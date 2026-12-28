@@ -1,5 +1,6 @@
 using Silk.Compiler.Symbols;
 using Silk.Compiler.Syntax;
+using Silk.Compiler.Syntax.Nodes.Expressions;
 
 namespace Silk.Compiler.Binding;
 
@@ -21,6 +22,9 @@ internal sealed class BoundThrowExpression(SyntaxNode syntax, BoundExpression ex
     /// </summary>
     public BoundExpression Exception { get; } = exception;
 
-    /// <inheritdoc/>
-    public override TypeSymbol Type => TypeSymbol.Nothing;
+    /// <summary>
+    /// Gets <c>Nothing</c>, or the error type if the operand is missing. The parser has reported that, so nothing more is
+    /// reported about the value. The jump still counts.
+    /// </summary>
+    public override TypeSymbol Type => Syntax is ThrowExpression { Expression: ErrorExpression } ? TypeSymbol.Error : TypeSymbol.Nothing;
 }
