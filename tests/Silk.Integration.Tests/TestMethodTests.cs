@@ -374,7 +374,7 @@ public sealed class TestMethodTests
     [InlineData("Check(s, 1); Print(s.Length)", "SILK2006 2:10: Too many arguments for 'Check': it takes 1")]
     [InlineData("zz(Check.Present(s)); Print(s.Length)", "SILK2002 2:1: The function 'zz' does not exist")]
     [InlineData("for i in Check.Present(s) { }; Print(s.Length)", "SILK2015 2:10: A 'for' loop over anything but a range is not yet supported by the compiler")]
-    [InlineData("try { if String.IsNullOrEmpty(s) { return } } catch e: Exception { return } finally { }; Print(s.Length)", "SILK2015 2:77: A 'finally' block is not yet supported by the compiler")]
+    [InlineData("let z = try { if String.IsNullOrEmpty(s) { return }; 1 } finally { }; Print(s.Length)", "SILK2005 2:9: A 'try' expression is not yet supported by the compiler")]
     [InlineData("if String.IsNullOrEmpty(s): return\nPrint(s.Length)", "SILK1001 2:27: Expected '{', got ':'")]
     [InlineData("}\nclass Own(let S: String?) : Check(\"\") { func G() { if Accepts(S, 1) { Print(S.Length) } }", "SILK2006 3:66: Too many arguments for 'Check.Accepts': it takes 1")]
     [InlineData("}\nclass Own(let S: String?) : Check(\"\") { func G() { if Acepts(S) { Print(S.Length) } }", "SILK2002 3:55: The function 'Acepts' does not exist")]

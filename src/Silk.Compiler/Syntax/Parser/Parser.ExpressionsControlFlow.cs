@@ -162,26 +162,39 @@ internal sealed partial class Parser
         return statement is ExpressionStatement expressionStatement ? expressionStatement.Expression : statement;
     }
 
+    /// <summary>
+    /// Parses a <c>try</c> with its <c>catch</c> blocks and its <c>finally</c> block. One that comes after the <c>finally</c> is
+    /// reported (rule 6.21.2). It belongs to the <c>try</c> all the same, and its block is checked.
+    /// </summary>
     private TryExpression ParseTryExpression()
     {
         var tryKeyword = Advance(); // try
         var body = ParseBody(tryKeyword);
 
         var catchClauses = ImmutableArray.CreateBuilder<CatchClause>();
-        while (Check(TokenKind.CatchKeyword))
-        {
-            catchClauses.Add(ParseCatchClause());
-        }
-
         FinallyClause? finallyClause = null;
-        if (Check(TokenKind.FinallyKeyword))
+        var repeated = ImmutableArray.CreateBuilder<FinallyClause>();
+        while (Current.Kind is TokenKind.CatchKeyword or TokenKind.FinallyKeyword)
         {
+            if (Check(TokenKind.CatchKeyword))
+            {
+                if (finallyClause is not null)
+                    Report(DiagnosticDescriptors.Parser.CatchAfterFinally, Current.Span);
+                catchClauses.Add(ParseCatchClause());
+                continue;
+            }
+
+            if (finallyClause is not null)
+                Report(DiagnosticDescriptors.Parser.RepeatedFinally, Current.Span);
             var finallyKeyword = Advance();
-            var finallyBody = ParseBody(finallyKeyword);
-            finallyClause = new FinallyClause(finallyKeyword, finallyBody);
+            var clause = new FinallyClause(finallyKeyword, ParseBody(finallyKeyword));
+            if (finallyClause is null)
+                finallyClause = clause;
+            else
+                repeated.Add(clause);
         }
 
-        return new TryExpression(tryKeyword, body, catchClauses.ToImmutable(), finallyClause);
+        return new TryExpression(tryKeyword, body, catchClauses.ToImmutable(), finallyClause, repeated.ToImmutable());
     }
 
     private CatchClause ParseCatchClause()

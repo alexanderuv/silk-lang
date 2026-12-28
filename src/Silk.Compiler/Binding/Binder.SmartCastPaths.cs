@@ -482,6 +482,18 @@ internal sealed partial class Binder
     }
 
     /// <summary>
+    /// Gets each jump in <paramref name="code"/>, which is in <paramref name="context"/>, to a loop around that, with how the path to it ends
+    /// and where that is recorded.
+    /// </summary>
+    private List<(Dictionary<SyntaxNode, PathEnd> JumpsOfLoop, SyntaxNode Jump, PathEnd Path)> JumpsIn(SyntaxNode code, BindingContext context)
+        => [.. from loop in context.Loops
+               let jumps = _loopJumps[loop]
+               from ofLoop in new[] { jumps.Breaks, jumps.Continues, jumps.Unknown }
+               from jump in ofLoop
+               where code.Span.Start <= jump.Key.Span.Start && jump.Key.Span.End <= code.Span.End
+               select (ofLoop, jump.Key, jump.Value)];
+
+    /// <summary>
     /// Gets how the code begins that runs after <paramref name="end"/> and after each of <paramref name="jumps"/>, which belong to
     /// <paramref name="loop"/>, one in <paramref name="context"/>. If nothing leads there, or only what a literal rules out, code with an
     /// error in the loop may have been meant to, and no <see cref="UnusedTest"/> holds.

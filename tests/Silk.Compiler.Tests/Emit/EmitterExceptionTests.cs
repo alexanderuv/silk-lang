@@ -35,6 +35,45 @@ public sealed class EmitterExceptionTests
     }
 
     [Fact]
+    public void FinallyRegion_IsAroundThoseOfTheCatches()
+    {
+        var regions = ILReader.ExceptionRegions("""
+            func Main() {
+                try {
+                    Print(1)
+                } catch a: FormatException {
+                    Print(2)
+                } catch {
+                    Print(3)
+                } finally {
+                    try {
+                        Print(4)
+                    } finally {
+                        Print(5)
+                    }
+                }
+            }
+            """);
+
+        Assert.Equal(
+            [(ExceptionRegionKind.Catch, "FormatException"), (ExceptionRegionKind.Catch, "Exception"), (ExceptionRegionKind.Finally, ""), (ExceptionRegionKind.Finally, "")],
+            regions.Select(static region => (region.Kind, region.CaughtType)));
+        var (first, last, inner, outer) = (regions[0], regions[1], regions[2], regions[3]);
+        Assert.Equal(first.Try.Start, outer.Try.Start);
+        Assert.Equal(last.Handler.End, outer.Try.End);
+        Assert.Equal(outer.Try.End, outer.Handler.Start);
+        Assert.True(outer.Handler.Start.Value <= inner.Try.Start.Value && inner.Handler.End.Value < outer.Handler.End.Value);
+    }
+
+    [Fact]
+    public void Finally_EndsInEndfinallyAlsoWhereItsEndIsNotReached()
+    {
+        ILReader.AssertContainsRun(ILReader.MainBody("try { } finally { }"), "leave label", "endfinally");
+        ILReader.AssertContainsRun(ILReader.MainBody("try { } finally { throw FormatException() }"), "throw", "endfinally");
+        Assert.Single(ILReader.MainBody("try { } finally { while true { break } }"), "leave label");
+    }
+
+    [Fact]
     public void Return_StoresItsValueAndLeavesBeforeItReturns()
     {
         var il = ILReader.Instructions("""
@@ -87,6 +126,11 @@ public sealed class EmitterExceptionTests
     [InlineData("return; try { return } catch { throw FormatException() }")]
     [InlineData("while true { try { if c { break } else { continue } } catch { throw FormatException() } }")]
     [InlineData("try { throw c ? FormatException() : TimeoutException() } catch { }")]
+    [InlineData("try { while true { } } finally { while true { } }")]
+    [InlineData("return; try { return } catch { } finally { Print(1) }")]
+    [InlineData("while true { try { if c { break } else { continue } } finally { throw FormatException() } }")]
+    [InlineData("try { return } catch { return } finally { if c { throw FormatException() } }")]
+    [InlineData("while c { try { try { break } finally { } } catch { continue } finally { try { } catch { } } }")]
     [InlineData("when { c -> try { return } catch { }; else -> throw FormatException() }")]
     public void Program_Verifies(string statements) => ILReader.CompileToBytes($"func F(c: Bool) {{ {statements} }}\nfunc Main() {{ }}");
 }

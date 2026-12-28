@@ -357,6 +357,25 @@ public sealed class StackTrackingEncoderTests
     }
 
     [Fact]
+    public void Finally_StartsAndEndsWithAnEmptyStack()
+    {
+        var il = new StackTrackingEncoder(returnsValue: false);
+        var end = il.DefineLabel();
+        var region = il.BeginTry();
+        il.Branch(ILOpCode.Leave, end);
+
+        il.BeginFinally(region);
+        Assert.True(il.IsReachable);
+        Assert.Equal(0, il.Depth);
+        il.OpCode(ILOpCode.Endfinally);
+        Assert.False(il.IsReachable);
+
+        il.EndTry(region);
+        il.MarkLabel(end);
+        Assert.True(il.IsReachable);
+    }
+
+    [Fact]
     public void TryOnANonEmptyStack_Throws()
     {
         var il = new StackTrackingEncoder(returnsValue: false);

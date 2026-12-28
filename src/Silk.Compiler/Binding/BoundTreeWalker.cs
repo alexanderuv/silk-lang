@@ -248,7 +248,7 @@ internal abstract class BoundTreeWalker : BoundTreeVisitor<object?>
     {
         Visit(node.Body);
         VisitList(node.Catches);
-        return null;
+        return node.Finally is null ? null : Visit(node.Finally);
     }
 
     /// <inheritdoc/>

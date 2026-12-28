@@ -259,6 +259,20 @@ internal static class DiagnosticDescriptors
             title: "Keyword as a name",
             messageFormat: "'{0}' is a keyword; write '`{0}`' to use it as a name",
             severity: DiagnosticSeverity.Error);
+
+        /// <summary>A <c>catch</c> after the <c>finally</c> of its <c>try</c> (rule 6.21.2).</summary>
+        public static readonly DiagnosticDescriptor CatchAfterFinally = new(
+            id: "SILK1025",
+            title: "'catch' after 'finally'",
+            messageFormat: "'catch' must come before 'finally'",
+            severity: DiagnosticSeverity.Error);
+
+        /// <summary>A second <c>finally</c> of one <c>try</c> (rule 6.21.2).</summary>
+        public static readonly DiagnosticDescriptor RepeatedFinally = new(
+            id: "SILK1026",
+            title: "Repeated 'finally'",
+            messageFormat: "A 'try' can have only one 'finally' block",
+            severity: DiagnosticSeverity.Error);
     }
 
     /// <summary>
@@ -2256,6 +2270,13 @@ internal static class DiagnosticDescriptors
             id: "SILK2370",
             title: "Cannot assign to a catch variable",
             messageFormat: "Cannot assign to catch variable '{0}'; catch variables are immutable",
+            severity: DiagnosticSeverity.Error);
+
+        /// <summary>A jump out of a <c>finally</c> block (rule 6.22.3). Argument: the keyword of the jump.</summary>
+        public static readonly DiagnosticDescriptor JumpOutOfFinally = new(
+            id: "SILK2371",
+            title: "A jump cannot leave a 'finally' block",
+            messageFormat: "'{0}' cannot leave a 'finally' block",
             severity: DiagnosticSeverity.Error);
     }
 

@@ -7,7 +7,7 @@ using Silk.Compiler.Syntax.Nodes.Types;
 namespace Silk.Compiler.Binding;
 
 /// <summary>
-/// <c>try</c>, <c>catch</c> and <c>throw</c>.
+/// <c>try</c>, <c>catch</c>, <c>finally</c> and <c>throw</c>.
 /// </summary>
 internal sealed partial class Binder
 {
@@ -29,20 +29,14 @@ internal sealed partial class Binder
             return Reject();
         }
 
-        if (syntax.FinallyClause is { } last)
-        {
-            ReportUnsupported(last.FinallyKeyword.Span, "A 'finally' block");
-            return Reject();
-        }
-
         // The parser has reported a body without its braces, after which it may not have found the 'catch'.
-        if (syntax is { CatchClauses: [], Body: { OpenBrace: not null, CloseBrace: not null } })
+        if (syntax is { CatchClauses: [], FinallyClause: null, Body: { OpenBrace: not null, CloseBrace: not null } })
             _diagnostics.Report(DiagnosticDescriptors.Binder.TryWithoutHandler, syntax.TryKeyword.Span);
 
         var body = Settle(BindBlock(syntax.Body, context, ExpressionUse.Discarded));
         var end = EndOf(syntax.Body, context);
 
-        // What the block tests proves nothing in a 'catch' (rule 7.15.1), and a note about an unused test from before the 'try' would be
+        // What the block tests proves nothing in a 'catch' or 'finally' (rule 7.15.1), and a note about an unused test from before the 'try' would be
         // wrong where the block changes the value.
         var afterThrow = context with { SmartCasts = WithoutTestsOfChangedIn(syntax.Body, context.SmartCasts, onlyUnbound: false) };
         List<BoundCatchClause> catches = [];
@@ -52,8 +46,28 @@ internal sealed partial class Binder
             end = Join(end, EndOf(clause.Body, afterThrow));
         }
 
+        BoundExpression? last = null;
+        if (syntax.FinallyClause is { } clauseOfFinally)
+        {
+            var beforeFinally = afterThrow.InFinally() with
+            {
+                SmartCasts = syntax.CatchClauses.Aggregate(
+                    afterThrow.SmartCasts, (casts, clause) => WithoutTestsOfChangedIn(clause.Body, casts, onlyUnbound: false)),
+            };
+            var jumps = JumpsIn(syntax, context);
+            last = Settle(BindBlock(clauseOfFinally.Body, beforeFinally, ExpressionUse.Discarded));
+            foreach (var (jumpsOfLoop, jump, path) in jumps)
+                jumpsOfLoop[jump] = ThroughFinally(path);
+            end = ThroughFinally(end);
+            foreach (var repeated in syntax.RepeatedFinallyClauses)
+                BindBlock(repeated.Body, beforeFinally, ExpressionUse.Discarded);
+
+            PathEnd ThroughFinally(PathEnd path)
+                => ThenOperand(path, clauseOfFinally.Body, EndOf(clauseOfFinally.Body, beforeFinally), beforeFinally);
+        }
+
         RecordEnd(syntax, end, context);
-        return new BoundTryExpression(syntax, body, catches);
+        return new BoundTryExpression(syntax, body, catches, last);
 
         // What the code would do is as unknown as what an abandoned statement does.
         BoundErrorExpression Reject() => new(syntax, BoundErrorKind.AbandonedStatement);

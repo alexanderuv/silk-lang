@@ -894,6 +894,14 @@ internal sealed partial class Binder
             return new BoundErrorExpression(syntax);
         }
 
+        if (context.LoopsAroundFinally is not null)
+        {
+            _diagnostics.Report(DiagnosticDescriptors.Binder.JumpOutOfFinally, syntax.Span, "return");
+            if (syntax.Value is { } rejected)
+                BindExpression(rejected, context, ExpressionUse.Misplaced);
+            return RejectedJump(syntax, context);
+        }
+
         if (function is ConstructorSymbol)
         {
             if (syntax.Value is { } returned)

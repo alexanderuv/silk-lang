@@ -236,6 +236,9 @@ public sealed class BinderUnusedTestTests
     [InlineData("if x != null { try { x = null } catch e: System.Exception { }; x.Length }", "66")]
     [InlineData("if x != null { try { One(\"\"); x = null } catch { x.Length } }", "52")]
     [InlineData("if x != null { try { One(\"\"); y = null } catch { x.Length } }", "52 <- 4 " + XIsVar)]
+    [InlineData("if x != null { try { One(\"\") } catch { x = null } finally { x.Length } }", "63")]
+    [InlineData("if x != null { try { One(\"\") } catch { y = null } finally { x.Length } }", "63 <- 4 " + XIsVar)]
+    [InlineData("if x != null { try { One(\"\") } finally { x = null }; x.Length }", "56")]
     [InlineData("if x != null { func G() { x = null }; x.Length }", "16", "41")]
     [InlineData("if x != null { for e in h { y = null }; x.Length }", "25", "43 <- 4 " + XIsVar)]
     public void AssignedValue_IsNotNoted(string statements, params string[] expected) => AssertNotes(statements, expected);

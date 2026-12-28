@@ -38,7 +38,7 @@ internal sealed partial class MethodBodyEmitter : LoweredTreeVisitor
     // a jump from inside an expression must restore, and the protected depth there
     private readonly Dictionary<LoopTarget, (LabelHandle Break, LabelHandle Continue, int StackDepth, int ProtectedDepth)> _loops = new();
 
-    // How many 'try' and 'catch' blocks are around the code. Only 'leave' gets out of one
+    // How many 'try', 'catch' and 'finally' blocks are around the code. Only 'leave' gets out of the first two, and no jump out of the last
     private int _protectedDepth;
 
     // Where a return in such a block goes, after all other code, and the slot of its value, if the method returns one
@@ -814,13 +814,38 @@ internal sealed partial class MethodBodyEmitter : LoweredTreeVisitor
 
     /// <summary>
     /// Emits a <c>try</c>. Every block ends in a <c>leave</c>, also where its end cannot be reached, so that a label at
-    /// its end is at an instruction inside it.
+    /// its end is at an instruction inside it. A <c>finally</c> block ends in an <c>endfinally</c> instead, and its region is around that
+    /// of the other blocks.
     /// </summary>
     protected internal override void VisitTryExpression(BoundTryExpression node)
     {
         var end = _il.DefineLabel();
-        var region = _il.BeginTry();
         _protectedDepth++;
+        if (node.Finally is null)
+        {
+            EmitTryWithCatches(node, end);
+        }
+        else
+        {
+            var region = _il.BeginTry();
+            EmitTryWithCatches(node, end);
+            _il.BeginFinally(region);
+            Visit(node.Finally);
+            _il.OpCode(ILOpCode.Endfinally);
+            _il.EndTry(region);
+        }
+
+        _protectedDepth--;
+        _il.MarkLabel(end);
+    }
+
+    /// <summary>
+    /// Emits the <c>try</c> block of <paramref name="node"/>, in a region of its own if there are <c>catch</c> blocks, and those. Each
+    /// leaves to <paramref name="end"/>.
+    /// </summary>
+    private void EmitTryWithCatches(BoundTryExpression node, LabelHandle end)
+    {
+        var region = _il.BeginTry();
         Visit(node.Body);
         _il.Branch(ILOpCode.Leave, end);
         foreach (var clause in node.Catches)
@@ -830,9 +855,7 @@ internal sealed partial class MethodBodyEmitter : LoweredTreeVisitor
             _il.Branch(ILOpCode.Leave, end);
         }
 
-        _protectedDepth--;
         _il.EndTry(region);
-        _il.MarkLabel(end);
     }
 
     /// <summary>

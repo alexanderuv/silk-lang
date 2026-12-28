@@ -123,7 +123,7 @@ internal static class ILReader
         => ReadMethodBody(CompileToBytes(source), methodName, static (reader, body) => body.ExceptionRegions
             .Select(region => (
                 region.Kind,
-                reader.GetString(reader.GetTypeReference((TypeReferenceHandle)region.CatchType).Name),
+                region.CatchType.IsNil ? "" : reader.GetString(reader.GetTypeReference((TypeReferenceHandle)region.CatchType).Name),
                 region.TryOffset..(region.TryOffset + region.TryLength),
                 region.HandlerOffset..(region.HandlerOffset + region.HandlerLength)))
             .ToList());

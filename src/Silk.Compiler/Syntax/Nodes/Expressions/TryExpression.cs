@@ -13,20 +13,27 @@ internal sealed class TryExpression(
     Token tryKeyword,
     Block body,
     ImmutableArray<CatchClause> catchClauses,
-    FinallyClause? finallyClause) : Expression
+    FinallyClause? finallyClause,
+    ImmutableArray<FinallyClause> repeatedFinallyClauses) : Expression
 {
     public Token TryKeyword { get; } = tryKeyword;
     public Block Body { get; } = body;
     public ImmutableArray<CatchClause> CatchClauses { get; } = catchClauses;
     public FinallyClause? FinallyClause { get; } = finallyClause;
 
+    /// <summary>
+    /// Gets the clauses after the first <c>finally</c> that are another one, which has been reported.
+    /// </summary>
+    public ImmutableArray<FinallyClause> RepeatedFinallyClauses { get; } = repeatedFinallyClauses;
+
     public override TextSpan Span
     {
         get
         {
-            var end = FinallyClause?.Span.End ??
-                      (CatchClauses.Length > 0 ? CatchClauses[^1].Span.End : Body.Span.End);
-            return TextSpan.FromBounds(TryKeyword.Span.Start, end);
+            // A 'catch' after the 'finally' has been reported.
+            var end = CatchClauses.Length > 0 ? CatchClauses[^1].Span.End : Body.Span.End;
+            var last = RepeatedFinallyClauses.Length > 0 ? RepeatedFinallyClauses[^1] : FinallyClause;
+            return TextSpan.FromBounds(TryKeyword.Span.Start, Math.Max(end, last?.Span.End ?? 0));
         }
     }
 

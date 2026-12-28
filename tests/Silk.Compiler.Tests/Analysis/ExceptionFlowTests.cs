@@ -3,7 +3,7 @@ using static Silk.Compiler.Tests.Binding.BinderTestHelper;
 namespace Silk.Compiler.Tests.Analysis;
 
 /// <summary>
-/// Reachability and definite assignment around <c>try</c>, <c>catch</c> and <c>throw</c> (rules 3.11.1, 6.7.2, 6.22.5 and 6.28).
+/// Reachability and definite assignment around <c>try</c>, <c>catch</c>, <c>finally</c> and <c>throw</c> (rules 3.11.1, 6.7.2, 6.22.5 and 6.28).
 /// </summary>
 public sealed class ExceptionFlowTests
 {
@@ -27,12 +27,22 @@ public sealed class ExceptionFlowTests
     [InlineData("try { return 1 } catch { Print(1) }", MissingReturn)]
     [InlineData("try { Print(1) } catch { return 1 }", MissingReturn)]
     [InlineData("while true { try { throw FormatException() } catch { break } }", MissingReturn)]
+    [InlineData("try { return 1 } finally { Print(1) }")]
+    [InlineData("try { return 1 } catch { Print(1) } finally { throw FormatException() }")]
+    [InlineData("try { return 1 } catch { Print(1) } finally { while true { } }")]
+    [InlineData("while true { try { break } finally { throw FormatException() } }")]
+    [InlineData("try { return 1 } catch { Print(1) } finally { Print(2) }", MissingReturn)]
+    [InlineData("while true { try { break } finally { Print(1) } }", MissingReturn)]
+    [InlineData("while true { try { Print(1) } finally { while true { break } } }")]
     public void EndOfAFunction_IsReachedThroughABlockThatCompletes(string statements, params string[] expected) => AssertIn(statements, expected);
 
     [Theory]
     [InlineData("throw FormatException()\nPrint(1)", "3:1")]
     [InlineData("try { return 1 } catch { return 2 }\nPrint(1)", "3:1")]
     [InlineData("try { throw FormatException(); Print(1) } catch { Print(2) }; return 1", "2:32")]
+    [InlineData("try { return 1 } finally { Print(1) }\nPrint(2)", "3:1")]
+    [InlineData("try { Print(1) } finally { throw FormatException() }\nPrint(2)", "3:1")]
+    [InlineData("while true { try { break } finally { throw FormatException() } }\nPrint(2)", "3:1")]
     public void CodeAfterAJump_IsReportedAsUnreachable(string statements, string position)
     {
         var (_, diagnostics, text) = Analyze($"func F(): Int {{\n{statements}\n}}\nfunc Main() {{ }}");
@@ -51,6 +61,14 @@ public sealed class ExceptionFlowTests
     [InlineData("var x: Int; try { Print(1) } catch { x = 1 }; return x", 54)]
     [InlineData("var x: Int; try { try { x = 1 } catch { return 1 }; Print(x) } catch { return x }; return x", 79)]
     [InlineData("var x: Int; while c { try { x = 1; break } catch { break } }; return x", 70)]
+    [InlineData("let x: Int; try { x = 1 } finally { Print(1) }; return x")]
+    [InlineData("let x: Int; try { Print(1) } catch { Print(2) } finally { x = 1 }; return x")]
+    [InlineData("let x: Int; while true { try { break } finally { x = 1 } }; return x")]
+    [InlineData("var x: Int; do { try { if c { continue }; x = 1 } finally { x = 2 } } while x > 1; return x")]
+    [InlineData("var x: Int; try { x = 1 } finally { Print(x) }; return x", 43)]
+    [InlineData("var x: Int; try { Print(1) } catch { x = 1; throw FormatException() } finally { Print(x) }; return 1", 87)]
+    [InlineData("var x: Int; try { x = 1 } catch { Print(1) } finally { if c { x = 2 } }; return x", 81)]
+    [InlineData("var x: Int; while true { try { break } finally { if c { x = 1 } } }; return x", 77)]
     public void Variable_IsAssignedIfEveryBlockThatCompletesAssignsIt(string statements, params int[] unassigned)
         => AssertIn(statements, [.. unassigned.Select(Unassigned)]);
 
@@ -64,9 +82,45 @@ public sealed class ExceptionFlowTests
     [InlineData("let x: Int; try { while c { x = 1; break } } catch { x = 2 }; return 1", 54)]
     [InlineData("let x: Int; try { Int.TryParse(\"\", &x) } catch { x = 2 }; return x", 50)]
     [InlineData("let x: Int; while c { try { x = 1 } catch { } }; return 1", 29)]
+    [InlineData("let x: Int; try { x = 1 } finally { x = 2 }; return x", 37)]
+    [InlineData("let x: Int; try { Print(1) } catch { x = 1; return x } finally { x = 2 }; return x", 66)]
+    [InlineData("let x: Int; try { Print(1) } finally { x = 1 }; x = 2; return x", 49)]
+    [InlineData("let x: Int; while true { try { break } finally { x = 1 } }; x = 2; return x", 61)]
+    [InlineData("let x: Int; try { try { Print(1) } finally { x = 1 } } catch { x = 2 }; return x", 64)]
+    [InlineData("let x: Int; while c { try { Print(1) } finally { x = 1 } }; return 1", 50)]
     // Rule 6.7.2 counts this one too, although no path assigns twice.
     [InlineData("let x: Int; try { Print(1) } catch { x = 1; return x }; x = 2; return x", 57)]
     public void Let_IsAssignedOnceInAllBlocks(string statements, int column) => AssertIn(statements, AlreadyAssigned(column));
+
+    /// <summary>
+    /// A jump leaves with what its own path has assigned, whatever other paths assign.
+    /// </summary>
+    [Fact]
+    public void Let_MayBeAssignedAfterAJumpThatComesBeforeItsAssignment()
+        => AssertIn("let x: Int; while true { try { if c { break }; x = 1; return x } finally { Print(1) } }; x = 2; return x");
+
+    /// <summary>
+    /// The properties that <c>finally</c> assigns count at the end of the constructor, but not yet at a <c>return</c> before it (#273).
+    /// </summary>
+    [Fact]
+    public void Property_AssignedInFinally_IsUnassignedAtAReturnInTheTry()
+        => AssertErrors(
+            """
+            class A {
+                let P: Int
+                init(c: Bool) {
+                    try {
+                        if c {
+                            return
+                        }
+                    } finally {
+                        P = 1
+                    }
+                }
+            }
+            func Main() { }
+            """,
+            "SILK2146 6:17: This constructor must assign property 'P' on every path");
 
     [Fact]
     public void Properties_AreAssignedAsLocalsAre()

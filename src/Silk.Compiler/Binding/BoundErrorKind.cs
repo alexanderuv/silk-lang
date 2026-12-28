@@ -9,8 +9,8 @@ internal enum BoundErrorKind
     Rejected,
 
     /// <summary>
-    /// A statement the parser abandoned, a missing body, or a <c>try</c> that is not supported yet. Its outcome is unknown, and may be a jump
-    /// out of a loop.
+    /// A statement the parser abandoned, a missing body, a jump out of a <c>finally</c> block, or a <c>try</c> that is not supported yet.
+    /// Its outcome is unknown, and may be a jump out of a loop.
     /// </summary>
     AbandonedStatement,
 
