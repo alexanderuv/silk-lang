@@ -380,6 +380,8 @@ public sealed class BinderWhenSubjectTests
     [InlineData("when (return 1) {\n1 -> Print(1)\n}\nPrint(2)", 7)]
     [InlineData("when Fail() {\n1 -> Print(1)\nelse -> Print(2)\n}", 6)]
     [InlineData("when Fail() {\nelse -> Print(2)\n}", 6)]
+    [InlineData("when Fail() {\n1 -> {\nPrint(1)\n}\nelse -> {\nPrint(2)\n}\n}\nPrint(3)", 6)]
+    [InlineData("when Fail() {\nFail() -> Print(1)\nelse -> Print(2)\n}", 6)]
     [InlineData("return when Fail() {\n1 -> 1\nelse -> 2\n}", 13)]
     [InlineData("let x = when throw Exception() {\n1 -> 1\nelse -> 2\n}\nreturn x", 14)]
     public void SubjectThatNeverCompletes_IsOneError(string statements, int column) => AssertErrors(
@@ -387,7 +389,7 @@ public sealed class BinderWhenSubjectTests
         $"SILK2016 2:{column}: An expression of type 'Nothing' does not produce a value");
 
     /// <summary>
-    /// A subject that has a type but is never known gives no error, so the first entry is a warning (rule 6.28), and so is the code after.
+    /// A subject that has a type but never completes gives no error, so the body of the first entry is a warning (rule 6.28).
     /// </summary>
     [Theory]
     [InlineData("throw Exception()")]
@@ -396,8 +398,8 @@ public sealed class BinderWhenSubjectTests
     {
         var (_, diagnostics, text) = Analyze($"func Main() {{\nwhen Id({operand}) {{\n1 -> Print(1)\nelse -> Print(2)\n}}\nPrint(3)\n}}\nfunc Id(n: Int): Int = n");
 
-        Assert.All(diagnostics, static diagnostic => Assert.Equal(DiagnosticDescriptors.Binder.UnreachableCode, diagnostic.Descriptor));
-        Assert.Equal([(3, 1), (6, 1)], diagnostics.Select(diagnostic => text.GetLineAndColumn(diagnostic.Span.Start)));
+        var warning = Assert.Single(diagnostics);
+        Assert.Equal((DiagnosticDescriptors.Binder.UnreachableCode, (3, 6)), (warning.Descriptor, text.GetLineAndColumn(warning.Span.Start)));
     }
 
     /// <summary>

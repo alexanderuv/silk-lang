@@ -230,6 +230,75 @@ public sealed class FlowAnalysisTests
         await AssertRunsAsync(Source.Replace("Environment.Exit(0)", "return", StringComparison.Ordinal), "finally 1\n1\nfinally 0\nfailed\n");
     }
 
+    /// <summary>
+    /// A body that only runs after a condition that never ends is reported once, at its first statement, and the code after it is not
+    /// reported again (rule 6.28).
+    /// </summary>
+    [Fact]
+    public async Task BodyBehindAConditionThatNeverEnds_IsAWarningAndTheProgramStillRuns()
+    {
+        const string Source = """
+            func Fail(name: String): Nothing {
+                throw Exception(name)
+            }
+
+            func Last(n: Int): Int = n
+
+            func Enter(construct: Int) {
+                when construct {
+                    1 -> {
+                        if Fail("if") {
+                            Print("a")
+                        }
+                        Print("not reported again")
+                    }
+                    2 -> {
+                        while Fail("while") {
+                            Print("b")
+                            Print("c")
+                        }
+                    }
+                    3 -> {
+                        when {
+                            Fail("when") -> Print("d")
+                            else -> Print("e")
+                        }
+                    }
+                    else -> {
+                        for i in 1...Last(Fail("for")) {
+                            Print(i)
+                        }
+                    }
+                }
+            }
+
+            func Main() {
+                for i in 1...4 {
+                    try {
+                        Enter(i)
+                    } catch e: Exception {
+                        Print(e.Message)
+                    }
+                }
+                if false {
+                    Print("a constant condition is not reported")
+                }
+            }
+            """;
+        var text = SourceText.From(Source);
+        var diagnostics = new Compilation(text, "program").Compile(new InMemoryAssemblyOutput());
+
+        Assert.Equal(
+            [
+                ("SILK2032", "Unreachable code", (11, 17)),
+                ("SILK2032", "Unreachable code", (17, 17)),
+                ("SILK2032", "Unreachable code", (23, 33)),
+                ("SILK2032", "Unreachable code", (29, 17)),
+            ],
+            diagnostics.Select(diagnostic => (diagnostic.Descriptor.Id, diagnostic.Message, text.GetLineAndColumn(diagnostic.Span.Start))));
+        await AssertRunsAsync(Source, "if\nwhile\nwhen\nfor\n");
+    }
+
     [Fact]
     public async Task ConstructorBodyAfterAnInitBlockThatNeverEnds_IsAWarningAndTheProgramStillRuns()
     {
@@ -311,6 +380,72 @@ public sealed class FlowAnalysisTests
                 Print("done")
             }
             """, "done\n");
+    }
+
+    /// <summary>
+    /// A misspelled call of a function that never returns causes only its own error, and the corrected program runs.
+    /// </summary>
+    [Fact]
+    public async Task MisspelledCallThatWouldNeverReturn_IsTheOnlyError()
+    {
+        const string Source = """
+            func Fail(m: String): Nothing {
+                throw Exception(m)
+            }
+
+            func F(c: Bool): Int {
+                if c {
+                    return 1
+                }
+                Fial("f")
+            }
+
+            func H(c: Bool): Int {
+                let x: Int
+                if c {
+                    x = 2
+                } else {
+                    Fial("h")
+                }
+                return x
+            }
+
+            func Exit(c: Bool): Int {
+                when c {
+                    true -> return 3
+                    else -> Environment.Exitt(1)
+                }
+            }
+
+            func Leave(c: Bool): Int {
+                if c {
+                    return 4
+                }
+                Enviroment.Exit(1)
+            }
+
+            func Main() {
+                Print(F(true) + H(true) + Exit(true) + Leave(true))
+                try {
+                    F(false)
+                } catch e: Exception {
+                    Print(e.Message)
+                }
+                H(false)
+            }
+            """;
+        AssertDiagnostics(
+            Source,
+            "SILK2002 9:5: The function 'Fial' does not exist",
+            "SILK2002 17:9: The function 'Fial' does not exist",
+            "SILK2065 25:29: The type 'Environment' has no member named 'Exitt'",
+            "SILK2001 33:5: The name 'Enviroment' does not exist in the current context");
+
+        var result = await RunAsync(Source
+            .Replace("Fial", "Fail", StringComparison.Ordinal)
+            .Replace("Exitt", "Exit", StringComparison.Ordinal)
+            .Replace("Enviroment", "Environment", StringComparison.Ordinal));
+        Assert.Equal(("10\nf\n", "h"), (result.Output, result.Exception?.Message));
     }
 
     [Fact]

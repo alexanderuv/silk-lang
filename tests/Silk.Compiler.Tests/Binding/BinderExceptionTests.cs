@@ -249,8 +249,8 @@ public sealed class BinderExceptionTests
     public void MistakeInAnOperandOnALaterLine_KeepsItsMessage(string statements, params string[] expected) => AssertErrorsIn(statements, expected);
 
     /// <summary>
-    /// Mistakes beside the missing exception are reported too: one in a function whose type is first inferred there, and a variable that
-    /// is not assigned.
+    /// Mistakes beside the missing exception are reported too, also one in a function whose type is first inferred there. The statement
+    /// after the <c>throw</c> can't be reached, so a variable in it need not be assigned.
     /// </summary>
     [Fact]
     public void MistakeBesideAThrowWithoutAnException_IsReported()
@@ -258,8 +258,46 @@ public sealed class BinderExceptionTests
         AssertErrors("func F() {\nthrow\nG()\n}\nfunc G() = if true {\nPrint(missing)\n}\nfunc Main() { }",
             "SILK1027 2:1: 'throw' needs an exception", "SILK2001 6:7: The name 'missing' does not exist in the current context");
         AssertErrorsIn("throw\nPrint(missing)", "SILK1027 2:1: 'throw' needs an exception", "SILK2001 3:7: The name 'missing' does not exist in the current context");
-        AssertErrorsIn("let n: Int\nthrow\nPrint(n)", "SILK1027 3:1: 'throw' needs an exception", "SILK2030 4:7: Variable 'n' must be assigned before it is used");
+        AssertErrorsIn("let n: Int\nthrow\nPrint(n)", "SILK1027 3:1: 'throw' needs an exception");
+        AssertErrorsIn("let n: Int\nif c {\nthrow\nPrint(1)\n}\nreturn n", "SILK1027 4:1: 'throw' needs an exception", "SILK2030 7:8: Variable 'n' must be assigned before it is used");
     }
+
+    /// <summary>
+    /// No code is reported as unreachable after a <c>throw</c> without an exception, nor is a body behind a condition that has one or that
+    /// comes after it.
+    /// </summary>
+    [Theory]
+    [InlineData("throw\nif Fail() {\nPrint(1)\n}\nPrint(2)", "2:1")]
+    [InlineData("throw\nPrint(1)\nif Fail() {\nPrint(2)\n}\nPrint(3)", "2:1")]
+    [InlineData("throw\nwhen {\nFail() -> Print(1)\nelse -> Print(2)\n}", "2:1")]
+    [InlineData("throw\nif Fail() {\nreturn 1\n} else {\nreturn 2\n}", "2:1")]
+    [InlineData("if Same(throw throw Exception()) {\nPrint(1)\n}\nPrint(2)", "2:9")]
+    [InlineData("while Same(throw return 1) {\nPrint(1)\n}\nPrint(2)", "2:12")]
+    [InlineData("when Same(throw return 1) {\ntrue -> Print(1)\nfalse -> Print(2)\n}\nPrint(3)", "2:11")]
+    [InlineData("if Both(throw return 1, Fail()) {\nPrint(1)\n}\nPrint(2)", "2:9")]
+    public void ThrowWithoutAnException_CausesNoWarningAboutABody(string statements, string position) => AssertErrors($$"""
+        func F(c: Bool): Int {
+        {{statements}}
+        }
+        func Fail(): Nothing {
+            throw Exception()
+        }
+        func Same(b: Bool): Bool = b
+        func Both(a: Bool, b: Bool): Bool = a && b
+        func Main() { }
+        """, $"SILK1027 {position}: 'throw' needs an exception");
+
+    /// <summary>
+    /// A misspelled call in the operand, or in the statement after the <c>throw</c>, is a mistake of its own and the only other error.
+    /// </summary>
+    [Theory]
+    [InlineData("throw Fial(1)", "SILK2002 5:7: The function 'Fial' does not exist")]
+    [InlineData("throw\nFial(1)", "SILK2002 6:1: The function 'Fial' does not exist")]
+    [InlineData("throw FormatException(Fial(1))", "SILK2002 5:23: The function 'Fial' does not exist")]
+    [InlineData("throw\nPrint(Fial(1))", "SILK1027 5:1: 'throw' needs an exception", "SILK2002 6:7: The function 'Fial' does not exist")]
+    [InlineData("Fial(1)\nthrow\nPrint(1)", "SILK2002 5:1: The function 'Fial' does not exist", "SILK1027 6:1: 'throw' needs an exception")]
+    public void MisspelledCallAtAThrow_IsOneError(string statements, params string[] expected)
+        => AssertErrorsIn($"let x: Int\nif c {{\nx = 1 }} else {{\n{statements}\n}}\nreturn x", expected);
 
     /// <summary>
     /// A <c>throw</c> in the statement after another one has a mistake of its own. Where it is a branch of that statement, only it is
@@ -448,7 +486,36 @@ public sealed class BinderExceptionTests
     [InlineData("var x = 1\nx = try { 1 } cacth { 2 }")]
     [InlineData("var x = 1\nx = try { 1 }; catch { 2 }")]
     [InlineData("let x = try { 1 }\ncacth { 2 }")]
-    public void MisplacedHandler_IsReportedOnlyByTheParser(string statements) => AssertSyntaxErrors(1, $"func Main() {{\n{statements}\n}}");
+    [InlineData("try { return } cacth { Print(1) }\nif Fail() { Print(2) }\nPrint(3)")]
+    [InlineData("try { return }; catch { Print(1) }\nwhile Fail() { Print(2) }")]
+    public void MisplacedHandler_IsReportedOnlyByTheParser(string statements)
+        => AssertSyntaxErrors(1, $"func Main() {{\n{statements}\n}}\nfunc Fail(): Nothing {{\nthrow Exception()\n}}");
+
+    /// <summary>
+    /// A misspelled call before a broken <c>catch</c> is the only other error.
+    /// </summary>
+    [Theory]
+    [InlineData("try {\nFial(1)\n} cacth e: Exception {\nPrint(1)\n}", 3)]
+    [InlineData("try {\nreturn 1\n}\nFial(1)\ncatch {\nPrint(1)\n}", 5)]
+    [InlineData("let x: Int\ntry {\nx = 1\n} cacth {\nPrint(1)\n}\nFial(1)\nreturn x", 8)]
+    [InlineData("Fial(1)\ntry {\nPrint(1)\n}\ncacth {\nPrint(2)\n}", 2)]
+    public void MisspelledCallBesideAMisplacedHandler_IsOneError(string statements, int line)
+    {
+        var source = $"func F(): Int {{\n{statements}\n}}\nfunc Main() {{ }}";
+        var diagnostic = Assert.Single(AnalyzeWithSyntaxErrors(source).Diagnostics);
+
+        Assert.Equal("The function 'Fial' does not exist", diagnostic.Message);
+        Assert.Equal((line, 1), SourceText.From(source).GetLineAndColumn(diagnostic.Span.Start));
+    }
+
+    /// <summary>
+    /// The missing <c>catch</c> of a <c>try</c> in a condition may complete, so the body behind it is not reported as unreachable.
+    /// </summary>
+    [Theory]
+    [InlineData("if (try { return }) { Print(1) }\nPrint(2)", 5)]
+    [InlineData("while (try { return }) { Print(1) }\nPrint(2)", 8)]
+    public void TryWithoutHandlerInACondition_CausesNoWarning(string statements, int column)
+        => AssertErrors($"func Main() {{\n{statements}\n}}", $"SILK2368 2:{column}: 'try' must be followed by a 'catch' or 'finally' block");
 
     /// <summary>
     /// A <c>try</c> without anything that may be meant as its <c>catch</c> or <c>finally</c> is reported beside a mistake in another place.
@@ -505,6 +572,7 @@ public sealed class BinderExceptionTests
     [InlineData("try { return 1 } catch { throw }")]
     [InlineData("try { Print(1) } finally { throw }")]
     [InlineData("return throw")]
+    [InlineData("throw\nwhile (return 1) { Print(1) }")]
     [InlineData("return c ? throw : 1")]
     [InlineData("let text = \"${throw}\"; return 1")]
     public void ThrowWithoutOperand_CausesNoOtherError(string statements)

@@ -5,8 +5,8 @@ namespace Silk.Compiler.Binding;
 /// <summary>
 /// A point that execution never reaches: the end of a function that returns a value,
 /// which flow analysis checks can't be reached. The lowerer adds it there because the
-/// CLR still requires an instruction wherever a branch or a conditional fall-through
-/// may land. The binder never produces it.
+/// CLR requires an instruction wherever a branch or a conditional fall-through
+/// may land. The emitter leaves it out again where neither can. The binder never produces it.
 /// </summary>
 internal sealed class BoundUnreachableStatement(SyntaxNode? syntax) : BoundStatement, ILoweredNode
 {

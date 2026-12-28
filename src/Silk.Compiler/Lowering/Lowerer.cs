@@ -1,6 +1,8 @@
+using System.Collections.Frozen;
 using System.Collections.Immutable;
 using System.Diagnostics;
 using Silk.Compiler.Binding;
+using Silk.Compiler.Diagnostics;
 using Silk.Compiler.References;
 using Silk.Compiler.Symbols;
 using Silk.Compiler.Syntax;
@@ -61,6 +63,18 @@ internal sealed class Lowerer : BoundTreeRewriter
     // Those of the program, also in rejected code
     private readonly IReadOnlyDictionary<SyntaxNode, BoundExpression> _conditionals;
 
+    // The errors about a name in an expression that nothing has, each reported at the name.
+    private static readonly FrozenSet<DiagnosticDescriptor> ErrorsOfNonexistentNames =
+    [
+        DiagnosticDescriptors.Binder.UndefinedIdentifier,
+        DiagnosticDescriptors.Binder.UndefinedFunction,
+        DiagnosticDescriptors.Binder.UnknownMember,
+        DiagnosticDescriptors.Binder.UnknownMemberOfHidingValue,
+        DiagnosticDescriptors.Binder.UndefinedType,
+        DiagnosticDescriptors.Binder.UndefinedTypeInNamespace,
+        DiagnosticDescriptors.Binder.UnknownTypeLabel,
+    ];
+
     // The locals that replace those of a safe call or '??' whose value comes from an object, which only the lowered receiver shows.
     private readonly Dictionary<VariableSymbol, VariableSymbol> _valuesOfObjects = [];
 
@@ -97,7 +111,10 @@ internal sealed class Lowerer : BoundTreeRewriter
             program.Properties with { Initializers = lowerer.RewriteBlock(program.Properties.Initializers) },
             functions,
             main,
-            program.Namespace);
+            program.Namespace)
+        {
+            NonexistentNames = program.Diagnostics.Where(static error => ErrorsOfNonexistentNames.Contains(error.Descriptor)).Select(static error => error.Span).ToHashSet(),
+        };
     }
 
     private BoundFunction LowerFunction(BoundFunction function)

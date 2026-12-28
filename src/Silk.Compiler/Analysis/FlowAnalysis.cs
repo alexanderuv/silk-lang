@@ -1,7 +1,9 @@
+using System.Collections.Frozen;
 using System.Collections.Immutable;
 using System.Diagnostics;
 using Silk.Compiler.Binding;
 using Silk.Compiler.Diagnostics;
+using Silk.Compiler.Lexer;
 using Silk.Compiler.Lowering;
 using Silk.Compiler.References;
 using Silk.Compiler.Symbols;
@@ -53,11 +55,22 @@ namespace Silk.Compiler.Analysis;
 /// value of an unknown type matches no entry, which may not exist, except that it leaves no loop.
 /// The <c>else</c> that a conditional needs and does not have goes on instead, with everything assigned.
 /// </para>
+/// <para>
+/// A path goes on after a call that names something that does not exist, as after other rejected calls, so the call does not make the
+/// code after it unreachable. But an error that is there only because of that is left out (see <see cref="Analyze(LoweredProgram)"/>).
+/// </para>
 /// </remarks>
 internal sealed class FlowAnalysis : LoweredTreeVisitor
 {
     private readonly DiagnosticBag _diagnostics;
     private State _state;
+
+    // The places of the names that end the path at a rejected call that has one in what it calls. There are none in the walk where
+    // the path goes on after such a call.
+    private readonly IReadOnlySet<TextSpan> _namesThatEndPaths;
+
+    // The calls found so far that have one of those names in what they call.
+    private readonly HashSet<SyntaxNode> _endingCalls = [];
 
     // Whether the point the lowerer marked unreachable can be reached.
     private bool _reachesUnreachable;
@@ -94,6 +107,10 @@ internal sealed class FlowAnalysis : LoweredTreeVisitor
 
     // Off while a loop body is walked to find the state at the loop's head.
     private bool _reporting = true;
+
+    // Whether the next statement of the source that no path gets to is the first after the last path ended, so that it is
+    // reported. A body behind a condition that never ends shares this with the code after it, which is then not reported again.
+    private bool _mayReportUnreachable = true;
 
     // What is assigned after a value that the lowerer has stored in a local, where that is null and where it is not.
     private readonly Dictionary<VariableSymbol, (State WhenNull, State WhenPresent)> _storedOutcomes = [];
@@ -138,9 +155,10 @@ internal sealed class FlowAnalysis : LoweredTreeVisitor
     // Whether the code is that of a function that returns 'Nothing', where a rejected call may be meant as the one that never returns.
     private bool _neverCompletes;
 
-    private FlowAnalysis(DiagnosticBag diagnostics, ImmutableArray<PropertySymbol> properties)
+    private FlowAnalysis(DiagnosticBag diagnostics, IReadOnlySet<TextSpan> namesThatEndPaths, ImmutableArray<PropertySymbol> properties)
     {
         _diagnostics = diagnostics;
+        _namesThatEndPaths = namesThatEndPaths;
         _properties = properties;
         _state = State.Start(properties);
     }
@@ -148,8 +166,8 @@ internal sealed class FlowAnalysis : LoweredTreeVisitor
     /// <summary>
     /// Creates the analysis of code that creates the objects of <paramref name="type"/>.
     /// </summary>
-    private FlowAnalysis(DiagnosticBag diagnostics, BoundDeclaredType type)
-        : this(diagnostics, type.PropertiesToAssign)
+    private FlowAnalysis(DiagnosticBag diagnostics, IReadOnlySet<TextSpan> namesThatEndPaths, BoundDeclaredType type)
+        : this(diagnostics, namesThatEndPaths, type.PropertiesToAssign)
         => _mayRunOverrides = type.Symbol is ClassSymbol { CanBeExtended: true };
 
     /// <summary>
@@ -157,7 +175,27 @@ internal sealed class FlowAnalysis : LoweredTreeVisitor
     /// <paramref name="program"/>, and the initializers of its types and of its top-level properties.
     /// The program may have bound with errors: its flow diagnostics are reported with the binder's.
     /// </summary>
+    /// <remarks>
+    /// A call that names a function, or anything before the dot, that does not exist may be meant to never return, so an error that needs the
+    /// path to go on after one is left out. A second walk, in which no path does, finds the errors that do not need that. All else is as in
+    /// the first walk, where such a call is like any other that is rejected.
+    /// </remarks>
     public static FlowAnalysisResult Analyze(LoweredProgram program)
+    {
+        var result = Analyze(program, namesThatEndPaths: FrozenSet<TextSpan>.Empty);
+        if (program.NonexistentNames.Count == 0 || !result.Diagnostics.HasErrors)
+            return result;
+
+        var certain = Analyze(program, program.NonexistentNames).Diagnostics.Select(KeyOf).ToHashSet();
+        result.Diagnostics.Remove(result.Diagnostics.Where(error => error.Severity == DiagnosticSeverity.Error && !certain.Contains(KeyOf(error))).ToHashSet());
+        return result;
+
+        // The two walks may name another property in the same error. Only a constructor has one error for each property in the same place.
+        static (DiagnosticDescriptor Descriptor, TextSpan Span, string? Message) KeyOf(Diagnostic diagnostic)
+            => (diagnostic.Descriptor, diagnostic.Span, diagnostic.Descriptor == DiagnosticDescriptors.Binder.ConstructorLeavesPropertyUnassigned ? diagnostic.Message : null);
+    }
+
+    private static FlowAnalysisResult Analyze(LoweredProgram program, IReadOnlySet<TextSpan> namesThatEndPaths)
     {
         var diagnostics = new DiagnosticBag();
         HashSet<BoundCallExpression> firstAssignments = [];
@@ -167,15 +205,15 @@ internal sealed class FlowAnalysis : LoweredTreeVisitor
         foreach (var (parameter, value) in constructors.Concat<BoundCallable>(program.Functions).SelectMany(static callable => callable.Parameters.Zip(callable.Defaults)))
         {
             if (value is not null)
-                new FlowAnalysis(diagnostics, properties: []) { _code = earlyReads?.CodeOf(parameter) }.Visit(value);
+                new FlowAnalysis(diagnostics, namesThatEndPaths, properties: []) { _code = earlyReads?.CodeOf(parameter) }.Visit(value);
         }
 
         // An initializer that names a top-level property too early is reported by the binder (rule 4.22.7).
-        new FlowAnalysis(diagnostics, properties: []) { _initializers = earlyReads }.Visit(program.Properties.Initializers);
+        new FlowAnalysis(diagnostics, namesThatEndPaths, properties: []) { _initializers = earlyReads }.Visit(program.Properties.Initializers);
 
         foreach (var type in program.Types)
         {
-            var construction = AnalyzeConstruction(type, diagnostics, earlyReads);
+            var construction = AnalyzeConstruction(type, diagnostics, namesThatEndPaths, earlyReads);
             firstAssignments.UnionWith(construction._firstAssignments);
             unassigned.UnionWith(construction._unassigned);
         }
@@ -185,7 +223,7 @@ internal sealed class FlowAnalysis : LoweredTreeVisitor
             // A function that returns a value or 'Nothing' must not be able to fall off its end.
             var symbol = function.Symbol;
             var returnType = symbol.ReturnType;
-            if (function.Body is { } body && Analyze(body, diagnostics, earlyReads?.CodeOf(symbol), neverCompletes: returnType == TypeSymbol.Nothing) && returnType != TypeSymbol.Unit && returnType != TypeSymbol.Error)
+            if (function.Body is { } body && Analyze(body, diagnostics, namesThatEndPaths, earlyReads?.CodeOf(symbol), neverCompletes: returnType == TypeSymbol.Nothing) && returnType != TypeSymbol.Unit && returnType != TypeSymbol.Error)
             {
                 ImmutableArray<DiagnosticNote> notes = function.MissingReturn is { } value ? [new(value, "write 'return' here to return this value")] : [];
                 if (symbol is AccessorSymbol { Property.Name: var property, Syntax: { } accessor })
@@ -217,9 +255,10 @@ internal sealed class FlowAnalysis : LoweredTreeVisitor
     /// function that returns a value with. The <c>return</c> that the lowerer ends a <c>Unit</c>
     /// function with makes the end of its body unreachable.
     /// </summary>
-    private static bool Analyze(BoundBlockStatement body, DiagnosticBag diagnostics, EarlyReads.Code? code, bool neverCompletes)
+    private static bool Analyze(
+        BoundBlockStatement body, DiagnosticBag diagnostics, IReadOnlySet<TextSpan> namesThatEndPaths, EarlyReads.Code? code, bool neverCompletes)
     {
-        var analysis = new FlowAnalysis(diagnostics, properties: []) { _code = code, _neverCompletes = neverCompletes };
+        var analysis = new FlowAnalysis(diagnostics, namesThatEndPaths, properties: []) { _code = code, _neverCompletes = neverCompletes };
         analysis.Visit(body);
         return analysis._reachesUnreachable || analysis._state.IsReachable;
     }
@@ -234,9 +273,10 @@ internal sealed class FlowAnalysis : LoweredTreeVisitor
     /// The analysis, which has those of <see cref="FlowAnalysisResult.FirstAssignments"/> and
     /// <see cref="FlowAnalysisResult.UnassignedProperties"/> that the code has.
     /// </returns>
-    private static FlowAnalysis AnalyzeConstruction(BoundDeclaredType type, DiagnosticBag diagnostics, EarlyReads? earlyReads)
+    private static FlowAnalysis AnalyzeConstruction(
+        BoundDeclaredType type, DiagnosticBag diagnostics, IReadOnlySet<TextSpan> namesThatEndPaths, EarlyReads? earlyReads)
     {
-        var analysis = new FlowAnalysis(diagnostics, type);
+        var analysis = new FlowAnalysis(diagnostics, namesThatEndPaths, type);
         foreach (var property in type.Symbol.PrimaryConstructor?.Properties ?? [])
         {
             if (property is not null)
@@ -245,13 +285,14 @@ internal sealed class FlowAnalysis : LoweredTreeVisitor
 
         // The base class has no properties of the type, so its constructor assigns none.
         var start = analysis._state;
-        Dictionary<BoundConstructor, State> baseCalls = [];
+        Dictionary<BoundConstructor, (State End, bool MayReportUnreachable)> baseCalls = [];
         foreach (var constructor in type.Constructors)
         {
             if (constructor.Delegates)
                 continue;
 
             analysis._state = start.Clone();
+            analysis._mayReportUnreachable = true;
             if (earlyReads is not null)
             {
                 analysis._code = earlyReads.CodeOf(constructor.Symbol);
@@ -259,13 +300,16 @@ internal sealed class FlowAnalysis : LoweredTreeVisitor
             }
 
             analysis.VisitOptional(constructor.Call);
-            baseCalls.Add(constructor, analysis._state);
+            baseCalls.Add(constructor, (analysis._state, analysis._mayReportUnreachable));
         }
 
         // Where every constructor delegates, which is an error, the initializers are walked all the same.
-        analysis._state = baseCalls.Count == 0 ? start : baseCalls.Values.Aggregate(State.Join);
+        analysis._state = baseCalls.Count == 0 ? start : baseCalls.Values.Select(static call => call.End).Aggregate(State.Join);
+
+        // If no base call ends, that is reported in the constructors.
+        analysis._mayReportUnreachable = analysis._state.IsReachable;
         analysis._code = earlyReads?.CodeOf(type.Symbol);
-        analysis.Visit(type.Initializers);
+        var isReported = analysis.VisitSequence(type.Initializers.Statements, type.Initializers.Syntax);
         var initialized = analysis._state;
         foreach (var constructor in type.Constructors)
         {
@@ -274,85 +318,96 @@ internal sealed class FlowAnalysis : LoweredTreeVisitor
                 // Every property counts as assigned from the start, so a 'self(...)' that is missing or
                 // failed, or a 'self.init(...)' in its place, causes no further errors. A 'let' counts as
                 // already assigned only once the call has run.
-                var delegating = new FlowAnalysis(diagnostics, type) { _code = earlyReads?.CodeOf(constructor.Symbol), _isAfterDelegation = true };
+                var delegating = new FlowAnalysis(diagnostics, namesThatEndPaths, type) { _code = earlyReads?.CodeOf(constructor.Symbol), _isAfterDelegation = true };
                 delegating._state.AssumeAssigned(static _ => true);
                 delegating.VisitOptional(constructor.Call);
-                delegating.VisitBody(constructor);
+                delegating.Visit(constructor.Body);
                 continue;
             }
 
             // The initializers only run in this constructor if its own call of the base constructor ends.
             analysis._constructor = constructor.Symbol;
             analysis._code = earlyReads?.CodeOf(constructor.Symbol);
-            analysis._state = called.IsReachable ? initialized.Clone() : called;
-            analysis.VisitBody(constructor);
+            // If the initializers never end, that is reported in the body of each constructor, unless the one that does not end has
+            // a statement that is reported for it (rule 6.28).
+            analysis._state = called.End.IsReachable ? initialized.Clone() : called.End;
+            analysis._mayReportUnreachable = called.End.IsReachable ? !isReported : called.MayReportUnreachable;
+            analysis.Visit(constructor.Body);
             analysis.CheckEveryPropertyIsAssigned(end: null);
         }
 
         return analysis;
     }
 
-    /// <summary>
-    /// Visits the body of <paramref name="constructor"/>, which runs after everything else that it does.
-    /// </summary>
-    private void VisitBody(BoundConstructor constructor)
-    {
-        // The walk only reports unreachable code in a block that can be entered, so a body that is never
-        // got to is reported here (rule 6.28).
-        if (_state is { IsReachable: false, IsUnknown: false }
-            && constructor.Symbol.Syntax?.Body.Statements.FirstOrDefault(IsCode) is { } first)
-        {
-            Report(DiagnosticDescriptors.Binder.UnreachableCode, first.Span);
-        }
-
-        Visit(constructor.Body);
-    }
-
     // ---- Statements ----
 
     /// <summary>
-    /// Visits a block's statements. The first one that can't be reached in a block that could be
-    /// entered is reported once, if the source wrote it, and so is the value of <paramref name="block"/>, the
-    /// block expression that they are in, if any. The caller visits the value.
+    /// Visits the statements of a block, or of code that the lowerer has made a block, with <paramref name="syntax"/>. The first one
+    /// that can't be reached is reported once, if the source wrote it, and so is the value of <paramref name="block"/>, the
+    /// block expression that they are in, if any. The caller visits the value, and then calls <see cref="LeaveBlock"/>.
     /// </summary>
-    private void VisitSequence(IReadOnlyList<BoundStatement> statements, BoundBlockExpression? block = null)
+    /// <returns>
+    /// Whether the first of the statements that never ends has a statement in it that is reported for that, as an <c>if</c> whose
+    /// condition never ends may have.
+    /// </returns>
+    private bool VisitSequence(IReadOnlyList<BoundStatement> statements, SyntaxNode? syntax, BoundBlockExpression? block = null)
     {
-        var mayReport = _state.IsReachable;
-        TextSpan? previous = null;
+        var isEndReported = false;
+        var previous = (syntax as Block)?.OpenBrace?.Span;
         foreach (var statement in statements)
         {
-            mayReport = ReportIfUnreachable(statement.Syntax, previous, mayReport);
-            var (around, isReached) = (_hasLostStatement, _state.IsReachable);
+            ReportIfUnreachable(statement.Syntax, StartsAfter(statement.Syntax, previous));
+            var isReached = _state.IsReachable;
+            var around = _hasLostStatement;
             _hasLostStatement = false;
 
             // A local that the lowerer stores an operand in has the syntax of the construct that the block stands for. The
             // block of a 'when' only stores its subject.
             if (statement is BoundVariableDeclaration { Initializer: { } operand } stored && (stored.Syntax == block?.Syntax || block?.Syntax is WhenExpression) && MayBeNull(operand))
                 Store(stored.Variable, operand);
-            else if (statement is BoundVariableDeclaration { Variable: var returned, Initializer: BoundCallExpression call, Syntax: CallExpression syntax } && syntax == block?.Syntax)
+            else if (statement is BoundVariableDeclaration { Variable: var returned, Initializer: BoundCallExpression call, Syntax: CallExpression callSyntax } && callSyntax == block?.Syntax)
                 StoreResult(returned, call);
             else
                 Visit(statement);
 
-            // A subject of type 'Nothing' has been reported, so the entries are not reported as well. Nor is the code after a 'try' whose
-            // 'catch' is missing or broken, because that may complete.
+            // A subject of type 'Nothing' has been reported, so the entries are not reported as well. Nor is the code after a 'return' or
+            // 'throw' of a 'try' without its 'catch', because that code may be the 'catch'.
             if (isReached && !_state.IsReachable
                 && ((block?.Syntax is WhenExpression && statement is BoundVariableDeclaration { Initializer: { } subject } && subject.Type == TypeSymbol.Nothing)
                     || (statement.Syntax is Statement ended && Parser.LastOperandOf(ended) is TryExpression { HasHandler: false })))
             {
-                _state = State.Unknown();
+                LosePath();
             }
 
             // A safe call on a receiver whose type is not nullable always runs (rule 6.7.1).
             if (statement is BoundVariableDeclaration { Variable: { IsCopyOfNullable: true } receiver, Initializer: { } value } && !MayBeNull(value))
                 _storedOutcomes[receiver] = (State.Impossible(_state), _state.Clone());
             FollowLostStatement(around);
+            if (isReached)
+                isEndReported = IsReportedUnreachable(_state);
             previous = statement.Syntax?.Span ?? previous;
         }
 
-        if (block?.Value is { } result)
-            ReportIfUnreachable(result.Syntax, previous, mayReport);
+        // The value of a block is its last statement, and that of a 'when' may be the body of its last entry.
+        if (block?.Value is not { } result)
+            return isEndReported;
+        if (syntax is Block { Statements: [.., var last] })
+            ReportIfUnreachable(last, isInSource: true);
+        else
+            ReportBranchIfUnreachable(result.Syntax, syntax is WhenEntry || StartsAfter(result.Syntax, previous));
+        return isEndReported;
+
+        // Code that the lowerer adds for a construct has the construct's span, so code it adds before or after the code it
+        // keeps does not start after the code before it. Statements the source wrote do.
+        static bool StartsAfter(SyntaxNode? code, TextSpan? previous) => code?.Span.Start >= previous?.End;
     }
+
+    /// <summary>
+    /// Leaves the block with <paramref name="syntax"/>. After one that could be entered, the first statement that can't be reached
+    /// is reported even if one in the block has been (rule 6.28).
+    /// </summary>
+    private void LeaveBlock(SyntaxNode? syntax, bool wasEntered)
+        => _mayReportUnreachable |= wasEntered && syntax is Block;
 
     /// <summary>
     /// Makes the outcome unknown where the statement or block just walked has a <c>throw</c> that took the jump after it as its operand.
@@ -368,23 +423,83 @@ internal sealed class FlowAnalysis : LoweredTreeVisitor
     }
 
     /// <summary>
-    /// Reports the code of <paramref name="syntax"/> if it is the first of its block that
-    /// can't be reached, and returns whether a later one may still be reported.
+    /// Reports the statement <paramref name="syntax"/> if it is the first one that can't be reached. Code that the lowerer adds,
+    /// which is not <paramref name="isInSource"/>, is not reported.
     /// </summary>
-    /// <remarks>
-    /// Code that the lowerer adds for a construct has the construct's span, so code it
-    /// adds before or after the code it keeps does not start after the code before it.
-    /// Statements the source wrote do, so only those are reported.
-    /// </remarks>
-    private bool ReportIfUnreachable(SyntaxNode? syntax, TextSpan? previous, bool mayReport)
+    private void ReportIfUnreachable(SyntaxNode? syntax, bool isInSource)
     {
-        if (!mayReport || _state.IsReachable || !IsCode(syntax))
-            return mayReport;
+        if (_state.IsReachable)
+        {
+            _mayReportUnreachable = true;
+            return;
+        }
+
+        // The walks of a loop that do not report leave the statement to the one that does.
+        if (!_mayReportUnreachable || !_reporting || !IsCode(syntax))
+            return;
 
         // Past an abandoned statement or an unmatched 'when', whether the code runs is unknown.
-        if (!_state.IsUnknown && syntax?.Span is { } current && previous is { } before && current.Start >= before.End)
-            Report(DiagnosticDescriptors.Binder.UnreachableCode, current);
-        return false;
+        if (_state.IsUnknown)
+        {
+            _mayReportUnreachable = false;
+        }
+        else if (isInSource && syntax is not null)
+        {
+            Report(DiagnosticDescriptors.Binder.UnreachableCode, syntax.Span);
+            _mayReportUnreachable = false;
+        }
+    }
+
+    /// <summary>
+    /// Reports <paramref name="syntax"/>, the body of an entry of a <c>when</c> or the <c>if</c> after an <c>else</c>, like
+    /// <see cref="ReportIfUnreachable"/>. The statements of a block are reported when it is visited, and so are the bodies of the
+    /// entries that a <c>when</c> goes on with.
+    /// </summary>
+    private void ReportBranchIfUnreachable(SyntaxNode? syntax, bool isInSource)
+    {
+        if (syntax is not (Block or WhenEntry))
+            ReportIfUnreachable(syntax, isInSource);
+    }
+
+    /// <summary>
+    /// Goes on from <paramref name="state"/> in <paramref name="branch"/>, one of the two of <paramref name="conditional"/>. The
+    /// branches of a ternary, and those that the lowerer adds, which have the syntax of the conditional, are no statements.
+    /// </summary>
+    private void EnterBranch(BoundIfExpression conditional, BoundExpression? branch, State state)
+    {
+        _state = state;
+        if (conditional.Syntax is not (IfExpression or WhenEntry)
+            || branch is null or BoundErrorExpression { Kind: BoundErrorKind.MissingElse }
+            || branch.Syntax == conditional.Syntax)
+        {
+            return;
+        }
+
+        ReportBranchIfUnreachable(conditional.Syntax is WhenEntry entry && branch == conditional.Then ? entry.Body : branch.Syntax, isInSource: true);
+    }
+
+    /// <summary>
+    /// Gets whether no path gets to <paramref name="state"/>, which is at or before the current point, and a statement has been
+    /// reported for that.
+    /// </summary>
+    private bool IsReportedUnreachable(State state) => state is { IsReachable: false, IsUnknown: false } && !_mayReportUnreachable;
+
+    /// <summary>
+    /// Ends the path at an expression that never completes. The first statement after it can't be reached.
+    /// </summary>
+    private void EndPath()
+    {
+        _mayReportUnreachable |= _state.IsReachable;
+        _state = State.Unreachable();
+    }
+
+    /// <summary>
+    /// Makes the outcome unknown at a mistake that has been reported, so that no statement after it is reported as unreachable.
+    /// </summary>
+    private void LosePath()
+    {
+        _mayReportUnreachable = false;
+        _state = State.Unknown();
     }
 
     /// <summary>
@@ -396,7 +511,11 @@ internal sealed class FlowAnalysis : LoweredTreeVisitor
 
     /// <inheritdoc/>
     protected internal override void VisitBlockStatement(BoundBlockStatement node)
-        => VisitSequence(node.Statements);
+    {
+        var wasEntered = _state.IsReachable;
+        VisitSequence(node.Statements, node.Syntax);
+        LeaveBlock(node.Syntax, wasEntered);
+    }
 
     /// <inheritdoc/>
     protected internal override void VisitExpressionStatement(BoundExpressionStatement node)
@@ -538,7 +657,7 @@ internal sealed class FlowAnalysis : LoweredTreeVisitor
         if (_state.IsReachable || _state.IsUnknown)
             Record(jumps, target, _state);
 
-        _state = State.Unreachable();
+        EndPath();
     }
 
     private void Record(Dictionary<LoopTarget, List<State>> jumps, LoopTarget target, State state)
@@ -679,7 +798,7 @@ internal sealed class FlowAnalysis : LoweredTreeVisitor
         // As after a 'throw', no code runs after it (rule 6.28).
         if (node.NeverReturns)
         {
-            _state = State.Unreachable();
+            EndPath();
             return null;
         }
 
@@ -837,7 +956,8 @@ internal sealed class FlowAnalysis : LoweredTreeVisitor
     /// <inheritdoc/>
     protected internal override void VisitBlockExpression(BoundBlockExpression node)
     {
-        VisitSequence(node.Statements, node);
+        var wasEntered = _state.IsReachable;
+        VisitSequence(node.Statements, node.Syntax, node);
         if (node.Syntax is not Block)
         {
             VisitOptional(node.Value);
@@ -847,6 +967,7 @@ internal sealed class FlowAnalysis : LoweredTreeVisitor
         var around = _hasLostStatement;
         _hasLostStatement = false;
         VisitOptional(node.Value);
+        LeaveBlock(node.Syntax, wasEntered);
         FollowLostStatement(around);
     }
 
@@ -924,6 +1045,14 @@ internal sealed class FlowAnalysis : LoweredTreeVisitor
         }
 
         _assignedInTry = around;
+
+        // The 'catch' that is missing or broken, which has been reported, may complete.
+        if (node is { Catches.Count: 0, Finally: null } && start.IsReachable && !first.IsReachable && !second.IsReachable)
+        {
+            LosePath();
+            return (State.Unknown(), State.Unknown());
+        }
+
         return (first, second);
     }
 
@@ -939,12 +1068,17 @@ internal sealed class FlowAnalysis : LoweredTreeVisitor
     /// <inheritdoc/>
     protected internal override void VisitThrowExpression(BoundThrowExpression node)
     {
-        var isReached = _state.IsReachable;
+        // Where the exception is missing, that has been reported, and the code after it is not reported as well. That is also the operand
+        // on a later line, which was meant as the next statement.
+        var lacksException = node.Type == TypeSymbol.Error && _state.IsReachable;
+        if (lacksException && node.Syntax is ThrowExpression { IsOperandOnLaterLine: true })
+            LosePath();
         Visit(node.Exception);
         _hasLostStatement |= node.Exception.Type == TypeSymbol.Nothing;
-
-        // Where the exception is missing, that has been reported, and the code after it is not reported as well.
-        _state = node.Type == TypeSymbol.Error && isReached ? State.Unknown() : State.Unreachable();
+        if (lacksException)
+            LosePath();
+        else
+            EndPath();
     }
 
     /// <inheritdoc/>
@@ -952,7 +1086,7 @@ internal sealed class FlowAnalysis : LoweredTreeVisitor
     {
         VisitOptional(node.Value);
         Return(node.Syntax);
-        _state = State.Unreachable();
+        EndPath();
     }
 
     /// <summary>
@@ -985,8 +1119,8 @@ internal sealed class FlowAnalysis : LoweredTreeVisitor
     /// the unknown outcome too. Two other paths end the same way, but cannot leave a loop: the one at
     /// an unknown condition, and the one where a <c>when</c> over a value of an unknown type matches
     /// no entry. A missing <c>else</c> may have assigned anything. Any other error leaves the path as it is, except
-    /// for what the conditionals and jumps in the rejected code do, and in a function that returns <c>Nothing</c>, where a rejected call may
-    /// be meant to never return.
+    /// for what the conditionals, the jumps and the <see cref="_namesThatEndPaths"/> in the rejected code do, and in a function that returns
+    /// <c>Nothing</c>, where a rejected call may be meant to never return.
     /// </summary>
     protected internal override void VisitErrorExpression(BoundErrorExpression node)
     {
@@ -1079,7 +1213,50 @@ internal sealed class FlowAnalysis : LoweredTreeVisitor
 
         foreach (var child in syntax.Children)
             VisitRejected(child, conditionals);
+        FollowEndingCall(syntax);
     }
+
+    /// <summary>
+    /// Ends the path after <paramref name="syntax"/>, code that did not bind, if it is one of the calls after which no path goes on.
+    /// A <c>this(...)</c>, <c>base(...)</c> or <c>.init(...)</c> is meant as the call of a constructor, which returns.
+    /// </summary>
+    private void FollowEndingCall(SyntaxNode syntax)
+    {
+        if (syntax is not CallExpression { Callee: var callee })
+            return;
+
+        while (callee is ParenthesizedExpression parenthesized)
+            callee = parenthesized.Expression;
+        if (callee is IdentifierExpression { Name: "this" or "base" } or MemberExpression { MemberName.Kind: TokenKind.InitKeyword } || !HasNameThatEndsPath(callee))
+            return;
+
+        _endingCalls.Add(syntax);
+        if (_state.IsReachable)
+            _state = State.Unknown();
+    }
+
+    /// <summary>
+    /// Gets whether <paramref name="callee"/>, what a call calls or a part that gives its value, has one of the
+    /// <see cref="_namesThatEndPaths"/>. Those in an argument, a condition or a string say nothing about what is called. A call in it has been
+    /// followed before, so a chain of calls is not searched again for each. The blocks of an <c>if</c>, <c>when</c> or <c>try</c> are not
+    /// searched.
+    /// </summary>
+    private bool HasNameThatEndsPath(Expression callee) => callee switch
+    {
+        IdentifierExpression identifier => _namesThatEndPaths.Contains(identifier.Identifier.Span),
+        MemberAccessExpression member => _namesThatEndPaths.Contains(member.MemberName.Span) || HasNameThatEndsPath(member.Target),
+        MemberExpression member => _namesThatEndPaths.Contains(member.MemberName.Span),
+        SelfExpression { Label.Span: var label } => _namesThatEndPaths.Contains(label),
+        SuperExpression { Label.Span: var label } => _namesThatEndPaths.Contains(label),
+        CallExpression call => _endingCalls.Contains(call),
+        IndexExpression subscript => HasNameThatEndsPath(subscript.Target),
+        UnaryExpression { Kind: UnaryOperatorKind.NotNull, Operand: var operand } => HasNameThatEndsPath(operand),
+        ParenthesizedExpression parenthesized => HasNameThatEndsPath(parenthesized.Expression),
+        AsExpression cast => _namesThatEndPaths.Contains(cast.Type.Span) || HasNameThatEndsPath(cast.Expression),
+        BinaryExpression { Operator.Kind: BinaryOperatorKind.NullCoalescing } coalesce => HasNameThatEndsPath(coalesce.Left) || HasNameThatEndsPath(coalesce.Right),
+        TernaryExpression ternary => HasNameThatEndsPath(ternary.WhenTrue) || HasNameThatEndsPath(ternary.WhenFalse),
+        _ => false,
+    };
 
     /// <summary>
     /// Returns the state after a conditional or jump in code that did not bind, which starts in <paramref name="before"/> and ends in
@@ -1166,12 +1343,16 @@ internal sealed class FlowAnalysis : LoweredTreeVisitor
     /// <summary>
     /// Follows <paramref name="syntax"/>, an operand of a condition that did not bind, and returns the state where its value is not
     /// null. What the condition gives for null is not known, so that path is left out rather than cause an error that the
-    /// corrected code may not have. If only null gets past the operand, the outcome is unknown.
+    /// corrected code may not have. If only null gets past the operand, the outcome is unknown. In the walk with
+    /// <see cref="_namesThatEndPaths"/>, which only confirms errors, the path goes on instead, since a call that ends the other one
+    /// does not run.
     /// </summary>
     private State VisitRejectedPresent(SyntaxNode syntax, IReadOnlyDictionary<SyntaxNode, BoundExpression> conditionals)
     {
         var (isNull, isPresent) = Split(VisitRejectedNullable(syntax, conditionals));
-        return isNull.IsReachable && !isPresent.IsReachable ? State.Unknown() : isPresent;
+        if (!isNull.IsReachable || isPresent.IsReachable)
+            return isPresent;
+        return _namesThatEndPaths.Count > 0 ? isNull : State.Unknown();
     }
 
     /// <summary>
@@ -1223,9 +1404,11 @@ internal sealed class FlowAnalysis : LoweredTreeVisitor
             _state = isPresent;
             foreach (var part in skippable)
                 VisitRejected(part, conditionals);
+            FollowEndingCall(syntax);
 
-            // Whether the value of the access may be null too is not known, so no assignment in the arguments counts where it is.
-            if (conditionals.ContainsKey(receiver) || outcomes is not null && PartsOfSafeCall(receiver) is not null)
+            // Whether the value of the access may be null too is not known, so no assignment in the arguments counts where it is. The walk with
+            // the names that end paths goes on where the receiver is null, also if that has one of them.
+            if (_namesThatEndPaths.Count > 0 || conditionals.ContainsKey(receiver) || outcomes is not null && PartsOfSafeCall(receiver) is not null)
                 return (skipped, _state);
             if (skipped.IsReachable && !_state.IsReachable)
                 _state = State.Unknown();
@@ -1268,12 +1451,14 @@ internal sealed class FlowAnalysis : LoweredTreeVisitor
     {
         var condition = VisitCondition(ifExpression.Condition);
 
-        _state = condition.WhenTrue;
+        EnterBranch(ifExpression, ifExpression.Then, condition.WhenTrue);
         Visit(ifExpression.Then);
         var afterThen = _state;
+        var isReported = IsReportedUnreachable(condition.WhenTrue);
 
-        _state = condition.WhenFalse;
+        EnterBranch(ifExpression, ifExpression.Else, condition.WhenFalse);
         VisitOptional(ifExpression.Else);
+        _mayReportUnreachable &= !isReported;
 
         _state = State.Join(afterThen, _state);
     }
@@ -1322,15 +1507,20 @@ internal sealed class FlowAnalysis : LoweredTreeVisitor
                     VisitNullable(tested), mayBeFalseIfPresent: test.TestedType != TypeSymbol.Any && test.TestedType != tested.Type.NonNullable);
 
             case BoundBlockExpression { Value: { } value } block:
-                VisitSequence(block.Statements, block);
-                return VisitCondition(value);
+                var wasEntered = _state.IsReachable;
+                VisitSequence(block.Statements, block.Syntax, block);
+                var endsOfBlock = VisitCondition(value);
+                LeaveBlock(block.Syntax, wasEntered);
+                return endsOfBlock;
 
             case BoundIfExpression { Else: { } @else } conditional:
                 var (whenTrue, whenFalse) = VisitCondition(conditional.Condition);
-                _state = whenTrue;
+                EnterBranch(conditional, conditional.Then, whenTrue);
                 var then = VisitCondition(conditional.Then);
-                _state = whenFalse;
+                var isReported = IsReportedUnreachable(whenTrue);
+                EnterBranch(conditional, @else, whenFalse);
                 var otherwise = VisitCondition(@else);
+                _mayReportUnreachable &= !isReported;
                 return (State.Join(then.WhenTrue, otherwise.WhenTrue), State.Join(then.WhenFalse, otherwise.WhenFalse));
 
             case BoundTryExpression attempt:
@@ -1430,16 +1620,21 @@ internal sealed class FlowAnalysis : LoweredTreeVisitor
                 return (_state.Where(variable, stored.WhenNull, stored.WhenPresent), _state.Where(variable, stored.WhenPresent, stored.WhenNull));
 
             case BoundBlockExpression { Value: { } value } block:
-                VisitSequence(block.Statements, block);
-                return VisitNullable(value);
+                var wasEntered = _state.IsReachable;
+                VisitSequence(block.Statements, block.Syntax, block);
+                var endsOfBlock = VisitNullable(value);
+                LeaveBlock(block.Syntax, wasEntered);
+                return endsOfBlock;
 
             case BoundIfExpression { Else: { } @else } conditional:
                 var condition = VisitCondition(conditional.Condition);
-                _state = condition.WhenTrue;
+                EnterBranch(conditional, conditional.Then, condition.WhenTrue);
                 var then = VisitBranch(conditional.Then);
                 var afterThen = _state;
-                _state = condition.WhenFalse;
+                var isReported = IsReportedUnreachable(condition.WhenTrue);
+                EnterBranch(conditional, @else, condition.WhenFalse);
                 var otherwise = VisitBranch(@else);
+                _mayReportUnreachable &= !isReported;
                 if (then is null && otherwise is null)
                 {
                     _state = State.Join(afterThen, _state);

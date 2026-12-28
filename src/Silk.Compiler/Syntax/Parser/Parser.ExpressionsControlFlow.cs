@@ -283,7 +283,8 @@ internal sealed partial class Parser
     private ThrowExpression ParseThrowExpression(in ExpressionContext ctx)
     {
         var throwKeyword = Advance(); // throw
-        if (IsAtEndOfJump(ctx) || (IsAtStartOfLine() && !CanStartExpression()))
+        var isAtLoop = IsLoopKeyword(Current.Kind) || (IsAtLabel() && IsLoopKeyword(Peek(2).Kind));
+        if (IsAtEndOfJump(ctx) || (IsAtStartOfLine() && (isAtLoop || !CanStartExpression())))
         {
             // The jump is known all the same, so the code around it is still checked.
             var message = Report(DiagnosticDescriptors.Parser.ThrowWithoutException, throwKeyword.Span);
