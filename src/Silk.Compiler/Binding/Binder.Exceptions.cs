@@ -131,6 +131,13 @@ internal sealed partial class Binder
     }
 
     /// <summary>
+    /// Gets whether <paramref name="syntax"/>, which never gives a value, has a <c>throw</c> without an operand. The parser has
+    /// reported it, and what is meant there is not known, so nothing more is reported about the missing value.
+    /// </summary>
+    private static bool LacksException(SyntaxNode? syntax)
+        => syntax is not null && Contains(syntax, static node => node is ThrowExpression { Expression: ErrorExpression });
+
+    /// <summary>
     /// Binds a <c>throw</c>. Its operand must convert to <c>Exception</c> (rule 6.23). One that does not has been reported, and the path
     /// ends all the same.
     /// </summary>

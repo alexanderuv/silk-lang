@@ -863,6 +863,21 @@ public sealed class CompilationTests
             run 26: only 5
             run 27: no owner
             run 28: no sides
+            note 1
+            finally 0
+            in try
+            total 1
+            in catch
+            caught
+            in finally
+            note 1
+            add
+            finally 1
+            102
+            total 2
+            2
+            caught
+            10
 
             """
         },

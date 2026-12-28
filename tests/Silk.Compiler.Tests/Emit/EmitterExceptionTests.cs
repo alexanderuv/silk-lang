@@ -162,6 +162,8 @@ public sealed class EmitterExceptionTests
     [InlineData("Add(throw FormatException(), 1)")]
     [InlineData("throw throw FormatException()")]
     [InlineData("while c ? true : throw FormatException() { }")]
+    [InlineData("try { let x = 1 + Add(2, c ? 3 : throw FormatException()) } finally { let y = 1 + (c ? 1 : throw FormatException()) }")]
+    [InlineData("while c { try { let x = 1 + (c ? 2 : throw FormatException()) } catch { continue } finally { Print(1) } }")]
     [InlineData("try { let x: Int = throw FormatException() } catch { let x = 1 + (c ? 1 : throw TimeoutException()) }")]
     public void Program_Verifies(string statements) => ILReader.CompileToBytes($"func F(c: Bool) {{ {statements} }}\nfunc Add(a: Int, b: Int): Int = a + b\nfunc Main() {{ }}");
 }

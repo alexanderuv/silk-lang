@@ -15,7 +15,7 @@ public sealed class ExceptionFlowTests
         => $"SILK2031 2:{column}: Cannot assign to 'x' because it is declared with 'let' and may already have been assigned";
 
     private static void AssertIn(string statements, params string[] expected)
-        => AssertErrors($"func F(c: Bool): Int {{\n{statements}\n}}\nfunc Main() {{ }}", expected);
+        => AssertErrors($"func F(c: Bool): Int {{\n{statements}\n}}\nfunc Maybe(c: Bool): Int? = c ? 1 : null\nfunc Main() {{ }}", expected);
 
     [Theory]
     [InlineData("throw FormatException()")]
@@ -63,6 +63,13 @@ public sealed class ExceptionFlowTests
     [InlineData("let x: Int; let y = c ? 1 : throw FormatException(); x = y; return x")]
     [InlineData("let x: Int; let y = if c { x = 1; 2 } else { throw FormatException() }; return x + y")]
     [InlineData("let x: Int; let y = c ? 1 : if !c { x = 1; 2 } else { throw FormatException() }; return x + y", 89)]
+    [InlineData("let x: Int; x = c ? 1 : throw FormatException(); try { Print(x) } catch { Print(x) } finally { Print(x) }; return x")]
+    [InlineData("let x: Int; try { Print(1) } catch { Print(2) }; x = Maybe(c) ?? throw FormatException(); return x")]
+    [InlineData("let x: Int; try { x = c ? 1 : throw FormatException() } catch { return 2 }; return x")]
+    [InlineData("let x: Int; try { x = Maybe(c) ?? throw FormatException() } finally { Print(1) }; return x")]
+    [InlineData("let x: Int; try { Print(1) } finally { x = Maybe(c) ?? throw FormatException() }; return x")]
+    [InlineData("var x: Int; try { x = c ? 1 : throw FormatException() } catch { Print(1) }; return x", 84)]
+    [InlineData("var x: Int; try { x = Maybe(c) ?? throw FormatException() } finally { Print(x) }; return x", 77)]
     [InlineData("let x: Int; try { x = 1 } catch { return 2 }; return x")]
     [InlineData("var x: Int; try { x = 1 } catch { x = 2 }; return x")]
     [InlineData("let x: Int; try { Print(1) } catch e: FormatException { x = 1; return x } catch { x = 2; return x }; return 1")]
@@ -87,6 +94,7 @@ public sealed class ExceptionFlowTests
     /// </summary>
     [Theory]
     [InlineData("let x: Int; try { x = 1 } catch { x = 2 }; return x", 35)]
+    [InlineData("let x: Int; try { x = c ? 1 : throw FormatException() } catch { x = 2 }; return x", 65)]
     [InlineData("let x: Int; try { if c { x = 1; return x } } catch { }; x = 2; return x", 57)]
     [InlineData("let x: Int; try { try { x = 1 } catch { } } catch { x = 2 }; return 1", 53)]
     [InlineData("let x: Int; try { while c { x = 1; break } } catch { x = 2 }; return 1", 54)]
