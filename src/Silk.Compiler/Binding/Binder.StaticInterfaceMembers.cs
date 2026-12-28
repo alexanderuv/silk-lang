@@ -119,14 +119,14 @@ internal sealed partial class Binder
     /// </summary>
     private void ReportAmbiguousStatic(string name, TextSpan span, MetadataTypeSymbol first, MetadataTypeSymbol second, Func<MetadataTypeSymbol, string?> findName)
     {
-        var canWrite = findName(first) is not null && findName(second) is not null;
+        var (firstName, secondName) = (findName(first), findName(second));
         _diagnostics.Report(
             DiagnosticDescriptors.Binder.AmbiguousStaticMember,
             span,
             name,
-            TokenSpelling.InCode(findName(first) ?? first.FullName),
-            TokenSpelling.InCode(findName(second) ?? second.FullName),
-            canWrite ? "; use it through one of these interfaces" : "");
+            TokenSpelling.InCode(firstName ?? first.FullName),
+            TokenSpelling.InCode(secondName ?? second.FullName),
+            firstName is null || secondName is null ? "" : "; use it through one of these interfaces");
     }
 
     /// <summary>
