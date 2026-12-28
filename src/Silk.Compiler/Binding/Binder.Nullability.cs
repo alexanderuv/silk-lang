@@ -104,7 +104,7 @@ internal sealed partial class Binder
                 var known when known == TypeSymbol.String => "\"\"",
                 _ => null,
             };
-            var text = other is not null && CountNames(operand) is > 0 and <= 3 ? TextOf(operand) : null;
+            var text = other is not null && IsShortName(operand) ? TextOf(operand) : null;
             (coalesced, present) = text is null ? ("'??' in parentheses", present) : ($"'({text} ?? {other})'", $"'{text}!!'");
         }
 
@@ -117,15 +117,18 @@ internal sealed partial class Binder
                 (number, around) = (around, OperatorAround(around));
             return around is BinaryExpression { Operator.Kind: BinaryOperatorKind.Divide or BinaryOperatorKind.Modulo, Right: var right } && WithoutParentheses(right) == number;
         }
+    }
 
-        // Gets how many names a chain such as 'a.B' has, or a negative number if the expression is none.
-        static int CountNames(Expression expression)
-        {
-            var count = 1;
-            while (expression is MemberAccessExpression { Target: var target })
-                (expression, count) = (target, count + 1);
-            return expression is IdentifierExpression or SelfExpression ? count : -1;
-        }
+    /// <summary>
+    /// Gets whether <paramref name="expression"/> is a name or a chain of at most three such as <c>a.B.C</c>, which an example can repeat.
+    /// </summary>
+    private static bool IsShortName(Expression expression)
+    {
+        var count = 1;
+        expression = WithoutParentheses(expression);
+        while (expression is MemberAccessExpression { Target: var target })
+            (expression, count) = (target, count + 1);
+        return expression is IdentifierExpression or SelfExpression && count <= 3;
     }
 
     /// <summary>
@@ -307,6 +310,21 @@ internal sealed partial class Binder
     private static TypeSymbol WithoutNulls(TypeSymbol type) => type.DotNetType is ArrayTypeSymbol array ? array.WithoutNullability : type.DotNetType;
 
     private static DiagnosticNote NoteOnUnannotated(SyntaxNode syntax, string member) => new(syntax.Span, $"the .NET member '{member}' says nothing about null");
+
+    /// <summary>
+    /// Gets a note at each operand of binary operator <paramref name="kind"/> that must not be null for the operator to be defined, if that
+    /// is all it takes. Each operand comes with the name that the error has for its type.
+    /// </summary>
+    private ImmutableArray<DiagnosticNote> NotesOnNullOperands(
+        SyntaxNode syntax, BinaryOperatorKind kind, (BoundExpression Value, string Type) left, (BoundExpression Value, string Type) right)
+    {
+        if (!IsDefinedWithoutNull(syntax, kind, left.Value, right.Value))
+            return [];
+
+        // What a 'String' is added to may be null.
+        var isRightFree = OperatorTable.ApplyBinary(syntax, kind, OperatorTable.WithoutNull(left.Value), right.Value).Expression is not null;
+        return isRightFree ? NotesOnNull(left) : NotesOnNull(left, right);
+    }
 
     /// <summary>
     /// Gets whether binary operator <paramref name="kind"/> would be defined for its operands if neither could be null.

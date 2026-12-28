@@ -160,8 +160,9 @@ internal sealed partial class Binder
             return (BindExpression(syntax.Left, context, UseNextTo(other)), other);
         }
 
-        var left = BindExpression(syntax.Left, context);
-        return (left, BindExpression(syntax.Right, After(syntax.Left, context), EndsInImplicitMember(syntax.Right) ? UseNextTo(left) : ExpressionUse.Value));
+        var operandUse = FindComparedWithBool(syntax) is null ? ExpressionUse.Value : ExpressionUse.Condition;
+        var left = BindExpression(syntax.Left, context, operandUse);
+        return (left, BindExpression(syntax.Right, After(syntax.Left, context), EndsInImplicitMember(syntax.Right) ? UseNextTo(left) : operandUse));
 
         // Where the other operand has no value, that is the only error.
         ExpressionUse UseNextTo(BoundExpression other)

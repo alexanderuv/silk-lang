@@ -74,18 +74,20 @@ internal sealed partial class Binder
     /// and what the left one proves then holds in it. An operand with an error counts as one without where the other one may be null,
     /// if it has read values whose types are not known: they report nothing, so the error of the other one is the only one here.
     /// </summary>
-    private (BoundExpression Left, BoundExpression Right) BindLogicalOperands(BinaryExpression syntax, BindingContext context)
+    private (BoundExpression Left, BoundExpression Right) BindLogicalOperands(BinaryExpression syntax, BindingContext context, ExpressionUse use)
     {
         var isAnd = syntax.Operator.Kind == BinaryOperatorKind.And;
         if (!isAnd)
             RecordFollowingOr(syntax);
 
+        var operandUse = isAnd || use.IsCondition ? ExpressionUse.Condition : ExpressionUse.Value;
         var readsBefore = _unknownReads.Count;
-        var left = BindExpression(syntax.Left, context);
+        var left = BindExpression(syntax.Left, context, operandUse);
         RecordRejectedCondition(syntax.Left, left, context, isTestForNull: IsTestForNull(syntax, left, isLeft: true));
         var afterLeft = After(syntax.Left, isAnd, context);
         var readsInLeft = _unknownReads.Count;
-        var right = BindExpression(syntax.Right, afterLeft);
+        var ofPresent = left.Type is NullableTypeSymbol && left.Type != TypeSymbol.Null && _trialDepth == 0 ? BindWherePresent(syntax.Right, syntax.Left, left, operandUse, context) : null;
+        var right = BindExpression(syntax.Right, afterLeft, operandUse);
         RecordRejectedCondition(syntax.Right, right, afterLeft, isTestForNull: IsTestForNull(syntax, right, isLeft: false));
 
         // One result needs both operands, and either of them is enough for the other.
@@ -94,7 +96,9 @@ internal sealed partial class Binder
         _conditionOutcomes[syntax] = isAnd ? new(both, either) : new(either, both);
 
         return (right.Type is NullableTypeSymbol && left.Type == TypeSymbol.Error && readsInLeft > readsBefore ? WithoutError(syntax.Left, _unknownReads[readsInLeft - 1]) : left,
-            left.Type is NullableTypeSymbol && right.Type == TypeSymbol.Error && _unknownReads.Count > readsInLeft ? WithoutError(syntax.Right, _unknownReads[^1]) : right);
+            left.Type is NullableTypeSymbol && right.Type == TypeSymbol.Error && _unknownReads.Count > readsInLeft
+                ? ofPresent is { Type: var type } && type != TypeSymbol.Error ? ofPresent : WithoutError(syntax.Right, _unknownReads[^1])
+                : right);
 
         // The type of anything but the value itself is not known either, but is meant to be a 'Bool'.
         static BoundExpression WithoutError(Expression operand, BoundExpression lastRead)

@@ -46,6 +46,12 @@ internal readonly record struct ExpressionUse(bool IsValueUsed, TypeSymbol? Expe
     public bool KeepsOperands { get; init; }
 
     /// <summary>
+    /// Gets whether the value is meant to be a <c>Bool</c>: that of a condition, an operand of <c>!</c> or <c>&amp;&amp;</c>, or one where
+    /// a <c>Bool</c> is expected. It only decides which notes an error gets.
+    /// </summary>
+    public bool IsCondition { get => field || ExpectedType?.NonNullable == TypeSymbol.Bool; init; }
+
+    /// <summary>
     /// Gets the use of an expression statement, whose value is discarded.
     /// </summary>
     public static ExpressionUse Discarded => new(IsValueUsed: false, ExpectedType: null);
@@ -54,6 +60,11 @@ internal readonly record struct ExpressionUse(bool IsValueUsed, TypeSymbol? Expe
     /// Gets the use of a value that takes its own type, such as an operand.
     /// </summary>
     public static ExpressionUse Value => new(IsValueUsed: true, ExpectedType: null);
+
+    /// <summary>
+    /// Gets the use of a condition, which takes its own type too.
+    /// </summary>
+    public static ExpressionUse Condition => Value with { IsCondition = true };
 
     /// <summary>
     /// Gets the use of the value that <c>Print</c> writes, which takes its own type. A

@@ -22,7 +22,7 @@ internal sealed partial class Binder
     /// </summary>
     private BoundExpression BindCondition(Expression syntax, BindingContext context)
     {
-        var condition = BindExpression(syntax, context);
+        var condition = BindExpression(syntax, context, ExpressionUse.Condition);
         RecordRejectedCondition(syntax, condition, context);
         return BindConversion(condition, TypeSymbol.Bool, () =>
         {
@@ -363,7 +363,8 @@ internal sealed partial class Binder
         _ when !value.Type.HasValue => value.Type == type || value.Type == TypeSymbol.Nothing,
         FlexibleBlock { Value: { } blockValue } => CanSettle(blockValue, type),
         PresentValue present => CanSettle(present.Nullable, MadeNullable(type)),
-        FlexibleCoalesce { Text: { } text } => IsImplicitConversion(text, type),
+        FlexibleCoalesce { Text: { } text } coalesce => IsImplicitConversion(text, type)
+            && CanSettle(IsString(coalesce.Left) ? coalesce.Left : coalesce.Right, MadeNullable(TypeSymbol.String)),
         _ => Branches(value).All(branch => CanSettle(branch, type)),
     };
 
