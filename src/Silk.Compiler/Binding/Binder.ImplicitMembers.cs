@@ -197,15 +197,13 @@ internal sealed partial class Binder
         // What a '||' or '&&' is compared with only decides which notes its error gets, so only a literal or a short name is looked at.
         ExpressionUse UseOfLogicalNextTo(Expression operand, BoundExpression? bound)
         {
-            if (WithoutParentheses(operand) is LiteralExpression literal)
-                return literal.Value is bool ? ExpressionUse.Expecting(TypeSymbol.Bool) : ExpressionUse.Value;
-            if (!IsShortName(operand))
+            if (!IsShortName(operand) && WithoutParentheses(operand) is not LiteralExpression)
                 return ExpressionUse.Unclear;
 
             var type = (bound ?? BindNameQuietly(operand, context)).Type;
             if (bound is null)
                 ForgetBinding(operand);
-            return type.NonNullable == TypeSymbol.Bool ? ExpressionUse.Expecting(TypeSymbol.Bool) : type == TypeSymbol.Error ? ExpressionUse.Unclear : ExpressionUse.Value;
+            return ExpressionUse.Expecting(type);
         }
 
         // Where the other operand has no value, that is the only error.

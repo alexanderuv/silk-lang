@@ -471,19 +471,13 @@ internal sealed partial class Binder
     private ImmutableArray<DiagnosticNote> NotesOnNullOperands(
         SyntaxNode syntax, BinaryOperatorKind kind, (BoundExpression Value, string Type) left, (BoundExpression Value, string Type) right)
     {
-        if (!IsDefinedWithoutNull(syntax, kind, left.Value, right.Value))
+        if (OperatorTable.ApplyBinary(syntax, kind, OperatorTable.WithoutNull(left.Value), OperatorTable.WithoutNull(right.Value)).Expression is null)
             return [];
 
         // What a 'String' is added to may be null.
         var isRightFree = OperatorTable.ApplyBinary(syntax, kind, OperatorTable.WithoutNull(left.Value), right.Value).Expression is not null;
         return isRightFree ? NotesOnNull(left) : NotesOnNull(left, right);
     }
-
-    /// <summary>
-    /// Gets whether binary operator <paramref name="kind"/> would be defined for its operands if neither could be null.
-    /// </summary>
-    private static bool IsDefinedWithoutNull(SyntaxNode syntax, BinaryOperatorKind kind, BoundExpression left, BoundExpression right)
-        => OperatorTable.ApplyBinary(syntax, kind, OperatorTable.WithoutNull(left), OperatorTable.WithoutNull(right)).Expression is not null;
 
     /// <summary>
     /// Gives <paramref name="null"/>, which has the type <c>Nothing?</c>, the type <paramref name="targetType"/>, or reports

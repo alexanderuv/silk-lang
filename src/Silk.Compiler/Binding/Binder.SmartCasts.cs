@@ -82,7 +82,9 @@ internal sealed partial class Binder
         if (!isAnd)
             RecordFollowingOr(syntax);
 
-        var operandUse = use.IsUnclear ? ExpressionUse.Unclear : isAnd || use.IsCondition ? ExpressionUse.Condition : ExpressionUse.Value;
+        var operandUse = use.IsCondition ? ExpressionUse.Condition
+            : use.IsUnclear || IsLogical(syntax.Left) || IsLogical(syntax.Right) ? ExpressionUse.Unclear
+            : isAnd ? ExpressionUse.Condition : ExpressionUse.Value;
         var readsBefore = _unknownReads.Count;
         var left = BindExpression(syntax.Left, context, operandUse);
         var isLeftTestForNull = IsTestForNull(syntax, left, isLeft: true);

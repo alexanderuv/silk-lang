@@ -966,7 +966,7 @@ internal sealed partial class Binder
 
         if (syntax.Initializer is not null)
         {
-            var use = declaredType is null ? ExpressionUse.Value : ExpressionUse.Expecting(declaredType);
+            var use = declaredType is null ? ExpressionUse.Value with { IsInitializer = IsLogical(syntax.Initializer) } : ExpressionUse.Expecting(declaredType);
             boundInitializer = BindExpression(syntax.Initializer, context, use);
             initialNumber = isMutable && boundInitializer.Type.IsNumeric ? boundInitializer : null;
 
@@ -1293,13 +1293,7 @@ internal sealed partial class Binder
     private BoundExpression BindBinaryExpression(BinaryExpression syntax, BindingContext context, ExpressionUse use)
     {
         var kind = syntax.Operator.Kind;
-
-        // The value of any operand of a longer chain may be meant.
-        var (start, useOfChain) = (_diagnostics.Count, use);
-        if (IsLogical(syntax) && (IsLogical(syntax.Left) || IsLogical(syntax.Right)))
-            use = use with { IsUnclear = true };
-
-        var count = start;
+        var count = _diagnostics.Count;
         var around = _negated;
         if (FindComparedWithBool(syntax) is var (compared, isNegated))
             _negated = isNegated != (syntax == around) ? compared : null;
@@ -1324,12 +1318,7 @@ internal sealed partial class Binder
         if (binary.Type == TypeSymbol.Error && IsEquality(kind))
             ForgetUnusedTest(syntax, context);
         if (binary.Type == TypeSymbol.Error && kind is BinaryOperatorKind.And or BinaryOperatorKind.Or)
-        {
-            foreach (var note in NotesOnLogicalOperands(syntax, left, right, use))
-                _diagnostics.AddNoteToErrorAfter(count, note);
-            if (kind == BinaryOperatorKind.Or && NoteOnDefaults(syntax, left, right, useOfChain) is { } noteOnChain)
-                _diagnostics.AddNoteToErrorAfter(start, noteOnChain);
-        }
+            NoteNullTests(count, syntax, left, right, use);
 
         return binary;
     }
