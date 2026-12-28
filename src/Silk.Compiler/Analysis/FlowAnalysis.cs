@@ -95,6 +95,10 @@ internal sealed class FlowAnalysis : LoweredTreeVisitor
     // Off while a loop body is walked to find the state at the loop's head.
     private bool _reporting = true;
 
+    // Whether the next statement of the source that no path gets to is the first after the last path ended, so that it is
+    // reported. A body behind a condition that never ends shares this with the code after it, which is then not reported again.
+    private bool _mayReportUnreachable = true;
+
     // What is assigned after a value that the lowerer has stored in a local, where that is null and where it is not.
     private readonly Dictionary<VariableSymbol, (State WhenNull, State WhenPresent)> _storedOutcomes = [];
 
@@ -245,13 +249,14 @@ internal sealed class FlowAnalysis : LoweredTreeVisitor
 
         // The base class has no properties of the type, so its constructor assigns none.
         var start = analysis._state;
-        Dictionary<BoundConstructor, State> baseCalls = [];
+        Dictionary<BoundConstructor, (State End, bool MayReportUnreachable)> baseCalls = [];
         foreach (var constructor in type.Constructors)
         {
             if (constructor.Delegates)
                 continue;
 
             analysis._state = start.Clone();
+            analysis._mayReportUnreachable = true;
             if (earlyReads is not null)
             {
                 analysis._code = earlyReads.CodeOf(constructor.Symbol);
@@ -259,13 +264,16 @@ internal sealed class FlowAnalysis : LoweredTreeVisitor
             }
 
             analysis.VisitOptional(constructor.Call);
-            baseCalls.Add(constructor, analysis._state);
+            baseCalls.Add(constructor, (analysis._state, analysis._mayReportUnreachable));
         }
 
         // Where every constructor delegates, which is an error, the initializers are walked all the same.
-        analysis._state = baseCalls.Count == 0 ? start : baseCalls.Values.Aggregate(State.Join);
+        analysis._state = baseCalls.Count == 0 ? start : baseCalls.Values.Select(static call => call.End).Aggregate(State.Join);
+
+        // If no base call ends, that is reported in the constructors.
+        analysis._mayReportUnreachable = analysis._state.IsReachable;
         analysis._code = earlyReads?.CodeOf(type.Symbol);
-        analysis.Visit(type.Initializers);
+        var isReported = analysis.VisitSequence(type.Initializers.Statements, type.Initializers.Syntax);
         var initialized = analysis._state;
         foreach (var constructor in type.Constructors)
         {
@@ -277,51 +285,43 @@ internal sealed class FlowAnalysis : LoweredTreeVisitor
                 var delegating = new FlowAnalysis(diagnostics, type) { _code = earlyReads?.CodeOf(constructor.Symbol), _isAfterDelegation = true };
                 delegating._state.AssumeAssigned(static _ => true);
                 delegating.VisitOptional(constructor.Call);
-                delegating.VisitBody(constructor);
+                delegating.Visit(constructor.Body);
                 continue;
             }
 
             // The initializers only run in this constructor if its own call of the base constructor ends.
             analysis._constructor = constructor.Symbol;
             analysis._code = earlyReads?.CodeOf(constructor.Symbol);
-            analysis._state = called.IsReachable ? initialized.Clone() : called;
-            analysis.VisitBody(constructor);
+            // If the initializers never end, that is reported in the body of each constructor, unless the one that does not end has
+            // a statement that is reported for it (rule 6.28).
+            analysis._state = called.End.IsReachable ? initialized.Clone() : called.End;
+            analysis._mayReportUnreachable = called.End.IsReachable ? !isReported : called.MayReportUnreachable;
+            analysis.Visit(constructor.Body);
             analysis.CheckEveryPropertyIsAssigned(end: null);
         }
 
         return analysis;
     }
 
-    /// <summary>
-    /// Visits the body of <paramref name="constructor"/>, which runs after everything else that it does.
-    /// </summary>
-    private void VisitBody(BoundConstructor constructor)
-    {
-        // The walk only reports unreachable code in a block that can be entered, so a body that is never
-        // got to is reported here (rule 6.28).
-        if (_state is { IsReachable: false, IsUnknown: false }
-            && constructor.Symbol.Syntax?.Body.Statements.FirstOrDefault(IsCode) is { } first)
-        {
-            Report(DiagnosticDescriptors.Binder.UnreachableCode, first.Span);
-        }
-
-        Visit(constructor.Body);
-    }
-
     // ---- Statements ----
 
     /// <summary>
-    /// Visits a block's statements. The first one that can't be reached in a block that could be
-    /// entered is reported once, if the source wrote it, and so is the value of <paramref name="block"/>, the
-    /// block expression that they are in, if any. The caller visits the value.
+    /// Visits the statements of a block, or of code that the lowerer has made a block, with <paramref name="syntax"/>. The first one
+    /// that can't be reached is reported once, if the source wrote it, and so is the value of <paramref name="block"/>, the
+    /// block expression that they are in, if any. The caller visits the value, and then calls <see cref="LeaveBlock"/>.
     /// </summary>
-    private void VisitSequence(IReadOnlyList<BoundStatement> statements, BoundBlockExpression? block = null)
+    /// <returns>
+    /// Whether the first of the statements that never ends has a statement in it that is reported for that, as an <c>if</c> whose
+    /// condition never ends may have.
+    /// </returns>
+    private bool VisitSequence(IReadOnlyList<BoundStatement> statements, SyntaxNode? syntax, BoundBlockExpression? block = null)
     {
-        var mayReport = _state.IsReachable;
-        TextSpan? previous = null;
+        var isEndReported = false;
+        var previous = (syntax as Block)?.OpenBrace?.Span;
         foreach (var statement in statements)
         {
-            mayReport = ReportIfUnreachable(statement.Syntax, previous, mayReport);
+            ReportIfUnreachable(statement.Syntax, StartsAfter(statement.Syntax, previous));
+            var isReached = _state.IsReachable;
             var around = _hasLostStatement;
             _hasLostStatement = false;
 
@@ -329,7 +329,7 @@ internal sealed class FlowAnalysis : LoweredTreeVisitor
             // block of a 'when' only stores its subject.
             if (statement is BoundVariableDeclaration { Initializer: { } operand } stored && (stored.Syntax == block?.Syntax || block?.Syntax is WhenExpression) && MayBeNull(operand))
                 Store(stored.Variable, operand);
-            else if (statement is BoundVariableDeclaration { Variable: var returned, Initializer: BoundCallExpression call, Syntax: CallExpression syntax } && syntax == block?.Syntax)
+            else if (statement is BoundVariableDeclaration { Variable: var returned, Initializer: BoundCallExpression call, Syntax: CallExpression callSyntax } && callSyntax == block?.Syntax)
                 StoreResult(returned, call);
             else
                 Visit(statement);
@@ -338,12 +338,31 @@ internal sealed class FlowAnalysis : LoweredTreeVisitor
             if (statement is BoundVariableDeclaration { Variable: { IsCopyOfNullable: true } receiver, Initializer: { } value } && !MayBeNull(value))
                 _storedOutcomes[receiver] = (State.Impossible(_state), _state.Clone());
             FollowLostStatement(around);
+            if (isReached)
+                isEndReported = IsReportedUnreachable(_state);
             previous = statement.Syntax?.Span ?? previous;
         }
 
-        if (block?.Value is { } result)
-            ReportIfUnreachable(result.Syntax, previous, mayReport);
+        // The value of a block is its last statement, and that of a 'when' may be the body of its last entry.
+        if (block?.Value is not { } result)
+            return isEndReported;
+        if (syntax is Block { Statements: [.., var last] })
+            ReportIfUnreachable(last, isInSource: true);
+        else
+            ReportBranchIfUnreachable(result.Syntax, syntax is WhenEntry || StartsAfter(result.Syntax, previous));
+        return isEndReported;
+
+        // Code that the lowerer adds for a construct has the construct's span, so code it adds before or after the code it
+        // keeps does not start after the code before it. Statements the source wrote do.
+        static bool StartsAfter(SyntaxNode? code, TextSpan? previous) => code?.Span.Start >= previous?.End;
     }
+
+    /// <summary>
+    /// Leaves the block with <paramref name="syntax"/>. After one that could be entered, the first statement that can't be reached
+    /// is reported even if one in the block has been (rule 6.28).
+    /// </summary>
+    private void LeaveBlock(SyntaxNode? syntax, bool wasEntered)
+        => _mayReportUnreachable |= wasEntered && syntax is Block;
 
     /// <summary>
     /// Makes the outcome unknown where the statement or block just walked has a <c>throw</c> that took the jump after it as its operand.
@@ -359,23 +378,74 @@ internal sealed class FlowAnalysis : LoweredTreeVisitor
     }
 
     /// <summary>
-    /// Reports the code of <paramref name="syntax"/> if it is the first of its block that
-    /// can't be reached, and returns whether a later one may still be reported.
+    /// Reports the statement <paramref name="syntax"/> if it is the first one that can't be reached. Code that the lowerer adds,
+    /// which is not <paramref name="isInSource"/>, is not reported.
     /// </summary>
-    /// <remarks>
-    /// Code that the lowerer adds for a construct has the construct's span, so code it
-    /// adds before or after the code it keeps does not start after the code before it.
-    /// Statements the source wrote do, so only those are reported.
-    /// </remarks>
-    private bool ReportIfUnreachable(SyntaxNode? syntax, TextSpan? previous, bool mayReport)
+    private void ReportIfUnreachable(SyntaxNode? syntax, bool isInSource)
     {
-        if (!mayReport || _state.IsReachable || !IsCode(syntax))
-            return mayReport;
+        if (_state.IsReachable)
+        {
+            _mayReportUnreachable = true;
+            return;
+        }
+
+        // The walks of a loop that do not report leave the statement to the one that does.
+        if (!_mayReportUnreachable || !_reporting || !IsCode(syntax))
+            return;
 
         // Past an abandoned statement or an unmatched 'when', whether the code runs is unknown.
-        if (!_state.IsUnknown && syntax?.Span is { } current && previous is { } before && current.Start >= before.End)
-            Report(DiagnosticDescriptors.Binder.UnreachableCode, current);
-        return false;
+        if (_state.IsUnknown)
+        {
+            _mayReportUnreachable = false;
+        }
+        else if (isInSource && syntax is not null)
+        {
+            Report(DiagnosticDescriptors.Binder.UnreachableCode, syntax.Span);
+            _mayReportUnreachable = false;
+        }
+    }
+
+    /// <summary>
+    /// Reports <paramref name="syntax"/>, the body of an entry of a <c>when</c> or the <c>if</c> after an <c>else</c>, like
+    /// <see cref="ReportIfUnreachable"/>. The statements of a block are reported when it is visited, and so are the bodies of the
+    /// entries that a <c>when</c> goes on with.
+    /// </summary>
+    private void ReportBranchIfUnreachable(SyntaxNode? syntax, bool isInSource)
+    {
+        if (syntax is not (Block or WhenEntry))
+            ReportIfUnreachable(syntax, isInSource);
+    }
+
+    /// <summary>
+    /// Goes on from <paramref name="state"/> in <paramref name="branch"/>, one of the two of <paramref name="conditional"/>. The
+    /// branches of a ternary, and those that the lowerer adds, which have the syntax of the conditional, are no statements.
+    /// </summary>
+    private void EnterBranch(BoundIfExpression conditional, BoundExpression? branch, State state)
+    {
+        _state = state;
+        if (conditional.Syntax is not (IfExpression or WhenEntry)
+            || branch is null or BoundErrorExpression { Kind: BoundErrorKind.MissingElse }
+            || branch.Syntax == conditional.Syntax)
+        {
+            return;
+        }
+
+        ReportBranchIfUnreachable(conditional.Syntax is WhenEntry entry && branch == conditional.Then ? entry.Body : branch.Syntax, isInSource: true);
+    }
+
+    /// <summary>
+    /// Gets whether no path gets to <paramref name="state"/>, which is at or before the current point, and a statement has been
+    /// reported for that.
+    /// </summary>
+    private bool IsReportedUnreachable(State state) => state is { IsReachable: false, IsUnknown: false } && !_mayReportUnreachable;
+
+    /// <summary>
+    /// Ends the path at an expression that never completes. The first statement after it can't be reached.
+    /// </summary>
+    private void EndPath()
+    {
+        _mayReportUnreachable |= _state.IsReachable;
+        _state = State.Unreachable();
     }
 
     /// <summary>
@@ -387,7 +457,11 @@ internal sealed class FlowAnalysis : LoweredTreeVisitor
 
     /// <inheritdoc/>
     protected internal override void VisitBlockStatement(BoundBlockStatement node)
-        => VisitSequence(node.Statements);
+    {
+        var wasEntered = _state.IsReachable;
+        VisitSequence(node.Statements, node.Syntax);
+        LeaveBlock(node.Syntax, wasEntered);
+    }
 
     /// <inheritdoc/>
     protected internal override void VisitExpressionStatement(BoundExpressionStatement node)
@@ -529,7 +603,7 @@ internal sealed class FlowAnalysis : LoweredTreeVisitor
         if (_state.IsReachable || _state.IsUnknown)
             Record(jumps, target, _state);
 
-        _state = State.Unreachable();
+        EndPath();
     }
 
     private void Record(Dictionary<LoopTarget, List<State>> jumps, LoopTarget target, State state)
@@ -670,7 +744,7 @@ internal sealed class FlowAnalysis : LoweredTreeVisitor
         // As after a 'throw', no code runs after it (rule 6.28).
         if (node.NeverReturns)
         {
-            _state = State.Unreachable();
+            EndPath();
             return null;
         }
 
@@ -828,7 +902,8 @@ internal sealed class FlowAnalysis : LoweredTreeVisitor
     /// <inheritdoc/>
     protected internal override void VisitBlockExpression(BoundBlockExpression node)
     {
-        VisitSequence(node.Statements, node);
+        var wasEntered = _state.IsReachable;
+        VisitSequence(node.Statements, node.Syntax, node);
         if (node.Syntax is not Block)
         {
             VisitOptional(node.Value);
@@ -838,6 +913,7 @@ internal sealed class FlowAnalysis : LoweredTreeVisitor
         var around = _hasLostStatement;
         _hasLostStatement = false;
         VisitOptional(node.Value);
+        LeaveBlock(node.Syntax, wasEntered);
         FollowLostStatement(around);
     }
 
@@ -932,7 +1008,7 @@ internal sealed class FlowAnalysis : LoweredTreeVisitor
     {
         Visit(node.Exception);
         _hasLostStatement |= node.Exception.Type == TypeSymbol.Nothing;
-        _state = State.Unreachable();
+        EndPath();
     }
 
     /// <inheritdoc/>
@@ -940,7 +1016,7 @@ internal sealed class FlowAnalysis : LoweredTreeVisitor
     {
         VisitOptional(node.Value);
         Return(node.Syntax);
-        _state = State.Unreachable();
+        EndPath();
     }
 
     /// <summary>
@@ -1256,12 +1332,14 @@ internal sealed class FlowAnalysis : LoweredTreeVisitor
     {
         var condition = VisitCondition(ifExpression.Condition);
 
-        _state = condition.WhenTrue;
+        EnterBranch(ifExpression, ifExpression.Then, condition.WhenTrue);
         Visit(ifExpression.Then);
         var afterThen = _state;
+        var isReported = IsReportedUnreachable(condition.WhenTrue);
 
-        _state = condition.WhenFalse;
+        EnterBranch(ifExpression, ifExpression.Else, condition.WhenFalse);
         VisitOptional(ifExpression.Else);
+        _mayReportUnreachable &= !isReported;
 
         _state = State.Join(afterThen, _state);
     }
@@ -1310,15 +1388,20 @@ internal sealed class FlowAnalysis : LoweredTreeVisitor
                     VisitNullable(tested), mayBeFalseIfPresent: test.TestedType != TypeSymbol.Any && test.TestedType != tested.Type.NonNullable);
 
             case BoundBlockExpression { Value: { } value } block:
-                VisitSequence(block.Statements, block);
-                return VisitCondition(value);
+                var wasEntered = _state.IsReachable;
+                VisitSequence(block.Statements, block.Syntax, block);
+                var endsOfBlock = VisitCondition(value);
+                LeaveBlock(block.Syntax, wasEntered);
+                return endsOfBlock;
 
             case BoundIfExpression { Else: { } @else } conditional:
                 var (whenTrue, whenFalse) = VisitCondition(conditional.Condition);
-                _state = whenTrue;
+                EnterBranch(conditional, conditional.Then, whenTrue);
                 var then = VisitCondition(conditional.Then);
-                _state = whenFalse;
+                var isReported = IsReportedUnreachable(whenTrue);
+                EnterBranch(conditional, @else, whenFalse);
                 var otherwise = VisitCondition(@else);
+                _mayReportUnreachable &= !isReported;
                 return (State.Join(then.WhenTrue, otherwise.WhenTrue), State.Join(then.WhenFalse, otherwise.WhenFalse));
 
             case BoundTryExpression attempt:
@@ -1418,16 +1501,21 @@ internal sealed class FlowAnalysis : LoweredTreeVisitor
                 return (_state.Where(variable, stored.WhenNull, stored.WhenPresent), _state.Where(variable, stored.WhenPresent, stored.WhenNull));
 
             case BoundBlockExpression { Value: { } value } block:
-                VisitSequence(block.Statements, block);
-                return VisitNullable(value);
+                var wasEntered = _state.IsReachable;
+                VisitSequence(block.Statements, block.Syntax, block);
+                var endsOfBlock = VisitNullable(value);
+                LeaveBlock(block.Syntax, wasEntered);
+                return endsOfBlock;
 
             case BoundIfExpression { Else: { } @else } conditional:
                 var condition = VisitCondition(conditional.Condition);
-                _state = condition.WhenTrue;
+                EnterBranch(conditional, conditional.Then, condition.WhenTrue);
                 var then = VisitBranch(conditional.Then);
                 var afterThen = _state;
-                _state = condition.WhenFalse;
+                var isReported = IsReportedUnreachable(condition.WhenTrue);
+                EnterBranch(conditional, @else, condition.WhenFalse);
                 var otherwise = VisitBranch(@else);
+                _mayReportUnreachable &= !isReported;
                 if (then is null && otherwise is null)
                 {
                     _state = State.Join(afterThen, _state);

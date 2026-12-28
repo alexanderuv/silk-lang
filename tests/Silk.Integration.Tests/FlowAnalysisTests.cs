@@ -230,6 +230,75 @@ public sealed class FlowAnalysisTests
         await AssertRunsAsync(Source.Replace("Environment.Exit(0)", "return", StringComparison.Ordinal), "finally 1\n1\nfinally 0\nfailed\n");
     }
 
+    /// <summary>
+    /// A body that only runs after a condition that never ends is reported once, at its first statement, and the code after it is not
+    /// reported again (rule 6.28).
+    /// </summary>
+    [Fact]
+    public async Task BodyBehindAConditionThatNeverEnds_IsAWarningAndTheProgramStillRuns()
+    {
+        const string Source = """
+            func Fail(name: String): Nothing {
+                throw Exception(name)
+            }
+
+            func Last(n: Int): Int = n
+
+            func Enter(construct: Int) {
+                when construct {
+                    1 -> {
+                        if Fail("if") {
+                            Print("a")
+                        }
+                        Print("not reported again")
+                    }
+                    2 -> {
+                        while Fail("while") {
+                            Print("b")
+                            Print("c")
+                        }
+                    }
+                    3 -> {
+                        when {
+                            Fail("when") -> Print("d")
+                            else -> Print("e")
+                        }
+                    }
+                    else -> {
+                        for i in 1...Last(Fail("for")) {
+                            Print(i)
+                        }
+                    }
+                }
+            }
+
+            func Main() {
+                for i in 1...4 {
+                    try {
+                        Enter(i)
+                    } catch e: Exception {
+                        Print(e.Message)
+                    }
+                }
+                if false {
+                    Print("a constant condition is not reported")
+                }
+            }
+            """;
+        var text = SourceText.From(Source);
+        var diagnostics = new Compilation(text, "program").Compile(new InMemoryAssemblyOutput());
+
+        Assert.Equal(
+            [
+                ("SILK2032", "Unreachable code", (11, 17)),
+                ("SILK2032", "Unreachable code", (17, 17)),
+                ("SILK2032", "Unreachable code", (23, 33)),
+                ("SILK2032", "Unreachable code", (29, 17)),
+            ],
+            diagnostics.Select(diagnostic => (diagnostic.Descriptor.Id, diagnostic.Message, text.GetLineAndColumn(diagnostic.Span.Start))));
+        await AssertRunsAsync(Source, "if\nwhile\nwhen\nfor\n");
+    }
+
     [Fact]
     public async Task ConstructorBodyAfterAnInitBlockThatNeverEnds_IsAWarningAndTheProgramStillRuns()
     {
