@@ -137,6 +137,8 @@ internal sealed partial class Binder
         if (block is { OpenBrace: null, Statements: [ExpressionStatement { Expression: var reported }, ..] })
             _statementsWithoutBraces.Add(reported);
         (var statements, scope, var end) = BindStatements(syntaxStatements.Take(count), scope);
+        var around = _hasLostStatement;
+        _hasLostStatement = false;
         var value = valueSyntax switch
         {
             null => null,
@@ -145,6 +147,9 @@ internal sealed partial class Binder
             _ => BindFlexible(valueSyntax, scope, use),
         };
         var ends = valueSyntax is null ? ValueEnds.Same(new(scope.SmartCasts, end)) : EndsOf(valueSyntax, scope).After(end);
+        if (_hasLostStatement)
+            ends = MayLeave(block, ends, scope);
+        _hasLostStatement = around;
         RecordEnds(block, ends, context);
         return new FlexibleBlock(block, statements, value);
     }

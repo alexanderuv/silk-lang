@@ -155,6 +155,8 @@ public sealed class BinderExceptionTests
     [InlineData("try { return 1 } catch { throw\nreturn 5 }", "2:26")]
     [InlineData("throw throw FormatException()", "2:1")]
     [InlineData("throw throw return 5", "2:7")]
+    [InlineData("throw throw throw return 5", "2:13")]
+    [InlineData("let x = throw throw throw FormatException()", "2:15")]
     [InlineData("throw c ? throw FormatException() : return 1", "2:1")]
     [InlineData("return throw return 5", "2:8")]
     [InlineData("return s?.Length ?? throw return 5", "2:21")]
@@ -176,6 +178,60 @@ public sealed class BinderExceptionTests
     [InlineData("try { return 1 } catch e: Exception { return c ? 1 : throw throw e }", "2:54")]
     public void OperandOfThrowOfTypeNothing_IsAnError(string statements, string position)
         => AssertErrorsIn(statements, $"SILK1027 {position}: 'throw' needs an exception");
+
+    /// <summary>
+    /// The operand was meant to be the next statement, which would have ended the path, so nothing is reported about the code after it.
+    /// </summary>
+    [Theory]
+    [InlineData("let x = s ?? throw\nreturn 5", "2:14")]
+    [InlineData("let x = s?.Length ?? throw\nreturn 5", "2:22")]
+    [InlineData("let x = s != null ? s.Length : throw\nreturn 5", "2:32")]
+    [InlineData("s ?? throw\nreturn 5", "2:6")]
+    [InlineData("s ?? throw return 5", "2:6")]
+    [InlineData("Print(Math.Max(1, s?.Length ?? throw\nreturn 5))", "2:32")]
+    [InlineData("let x = s ?? throw\nif c { return 1 } else { return 2 }", "2:14")]
+    [InlineData("let x = s ?? throw\nthrow FormatException()", "2:14")]
+    [InlineData("while true { let x = s ?? throw\nbreak }; return 1", "2:27")]
+    [InlineData("let x: Int; if c { x = 1 } else { let y = s ?? throw\nreturn 5 }; return x", "2:48")]
+    [InlineData("if s == null { let y = c ? 1 : throw\nreturn 5 }; return s.Length", "2:32")]
+    [InlineData("try { return 1 } catch { let x = s ?? throw\nreturn 5 }", "2:39")]
+    public void StatementLostToAThrow_CausesNoOtherError(string statements, string position)
+        => AssertErrorsIn(statements, $"SILK1027 {position}: 'throw' needs an exception");
+
+    /// <summary>
+    /// What is known on other paths, and in other functions, is as it would be without the <c>throw</c>.
+    /// </summary>
+    [Fact]
+    public void SmartCastOnAnotherPath_IsCheckedBesideALostStatement()
+    {
+        AssertErrorsIn("if c { let x = s ?? throw\nreturn 5 }\nreturn s.Length", "SILK1027 2:21: 'throw' needs an exception", MayBeNull("4:10"));
+        AssertErrors("""
+            func Main() { }
+            func Shown(s: String?): Int = s?.Length ?? throw return 5
+            func F(s: String?): Int {
+                if s == null {
+                    Print(1)
+                }
+                return s.Length
+            }
+            """, "SILK1027 2:44: 'throw' needs an exception", MayBeNull("7:14"));
+    }
+
+    /// <summary>
+    /// Only the path of the lost statement is unknown.
+    /// </summary>
+    [Theory]
+    [InlineData("if c { throw\nreturn 5 }", "2:8")]
+    [InlineData("if c { let x = s ?? throw\nreturn 5 }", "2:21")]
+    [InlineData("while c { let x = s ?? throw\nreturn 5 }", "2:24")]
+    public void MissingReturnOnAnotherPath_IsReportedBesideALostStatement(string statements, string position)
+        => AssertErrorsIn(statements, "SILK2010 1:6: Function 'F' must return a value of type 'Int'", $"SILK1027 {position}: 'throw' needs an exception");
+
+    [Theory]
+    [InlineData("throw throw 5", "SILK1027 2:1: 'throw' needs an exception",
+        "SILK2367 2:13: Only an exception can be thrown; type 'Int' does not convert to 'Exception'")]
+    [InlineData("throw throw missing", "SILK1027 2:1: 'throw' needs an exception", "SILK2001 2:13: The name 'missing' does not exist in the current context")]
+    public void OperandOfAnInnerThrow_IsAnErrorOfItsOwn(string statements, params string[] expected) => AssertErrorsIn(statements, expected);
 
     [Theory]
     [InlineData("func F() = throw throw FormatException()\nfunc Main() { let x = F() }", "1:12")]

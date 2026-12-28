@@ -825,8 +825,13 @@ internal sealed partial class Binder
         var kind = PathEndKind.Continues;
         foreach (var statement in statements)
         {
+            var around = _hasLostStatement;
+            _hasLostStatement = false;
             bound.Add(BindStatement(statement, context));
             var end = EndOf(statement, context);
+            if (_hasLostStatement)
+                end = MayLeave(statement, end, context);
+            _hasLostStatement = around;
             kind = Last(kind, end.Kind);
             context = After(end, context);
         }

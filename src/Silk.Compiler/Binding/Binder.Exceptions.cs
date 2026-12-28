@@ -11,6 +11,10 @@ namespace Silk.Compiler.Binding;
 /// </summary>
 internal sealed partial class Binder
 {
+    // Whether the statement being bound has a 'throw' that took the jump after it as its operand. That was probably meant to be the next
+    // statement, which would have left.
+    private bool _hasLostStatement;
+
     /// <summary>
     /// Binds a <c>try</c> that is a statement. One in a block that gives a value is not supported yet, because operands of the
     /// expression around the block may be on the evaluation stack, which has to be empty where a <c>try</c> starts.
@@ -147,6 +151,7 @@ internal sealed partial class Binder
         if (operand.Type == TypeSymbol.Nothing)
         {
             _diagnostics.Report(DiagnosticDescriptors.Parser.ThrowWithoutException, syntax.ThrowKeyword.Span);
+            _hasLostStatement = true;
             return new BoundThrowExpression(syntax, operand);
         }
 

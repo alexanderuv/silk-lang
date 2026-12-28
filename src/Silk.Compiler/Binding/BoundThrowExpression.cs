@@ -29,9 +29,11 @@ internal sealed class BoundThrowExpression(SyntaxNode syntax, BoundExpression ex
     public VariableSymbol? CaughtVariable => Exception is BoundVariableExpression { Variable: { IsCatchVariable: true } variable } ? variable : null;
 
     /// <summary>
-    /// Gets <c>Nothing</c>, or the error type if the operand is missing or never gives an exception, because it is of type <c>Nothing</c>
-    /// itself. That has been reported, so nothing more is reported about the value. The jump still counts.
+    /// Gets <c>Nothing</c>, or the error type if the operand is missing or can be no exception, because it is another <c>throw</c> or of
+    /// type <c>Nothing</c>. That has been reported, so nothing more is reported about the value. The jump still counts.
     /// </summary>
     public override TypeSymbol Type
-        => Syntax is ThrowExpression { Expression: ErrorExpression } || Exception.Type == TypeSymbol.Nothing ? TypeSymbol.Error : TypeSymbol.Nothing;
+        => Syntax is ThrowExpression { Expression: ErrorExpression } || Exception is BoundThrowExpression || Exception.Type == TypeSymbol.Nothing
+            ? TypeSymbol.Error
+            : TypeSymbol.Nothing;
 }
