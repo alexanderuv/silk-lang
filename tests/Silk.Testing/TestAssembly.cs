@@ -47,7 +47,7 @@ internal sealed class TestAssembly(string name)
     public ImmutableArray<(string Name, ImmutableArray<byte> Signature)> Methods { get; init; } = [];
 
     /// <summary>
-    /// The <c>String</c> object that every method throws, which C# has no code for, or <see langword="null"/> for methods without a body.
+    /// The text that every method throws as a <c>String</c> object, which C# cannot do, or <see langword="null"/> for methods without a body.
     /// </summary>
     public string? ThrownText { get; init; }
 

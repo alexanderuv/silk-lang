@@ -68,7 +68,7 @@ public sealed class EmitterTests
         Assert.Equal(0, value.RemainingBytes);
     }
 
-    // Runtime semantics 10.8: a 'catch' also gets what is thrown and is no exception.
+    // Runtime semantics 10.8: a 'catch' also gets a thrown object that is no exception.
     [Fact]
     public void Assembly_WrapsThrownObjectsThatAreNoExceptions()
     {
@@ -82,18 +82,6 @@ public sealed class EmitterTests
         Assert.Equal(("WrapNonExceptionThrows", true), (value.ReadSerializedString(), value.ReadBoolean()));
         Assert.Equal(0, value.RemainingBytes);
     }
-
-    /// <summary>
-    /// Gets the value of the only attribute of the assembly whose type is <paramref name="name"/> in <paramref name="namespace"/>.
-    /// </summary>
-    private static BlobReader GetValueOfAssemblyAttribute(MetadataReader reader, string @namespace, string name)
-        => reader.GetBlobReader(Assert.Single(
-            reader.GetAssemblyDefinition().GetCustomAttributes().Select(reader.GetCustomAttribute),
-            attribute =>
-            {
-                var type = reader.GetTypeReference((TypeReferenceHandle)reader.GetMemberReference((MemberReferenceHandle)attribute.Constructor).Parent);
-                return (reader.GetString(type.Namespace), reader.GetString(type.Name)) == (@namespace, name);
-            }).Value);
 
     [Fact]
     public void Emitter_RejectsAStringConcatenation()
@@ -147,4 +135,16 @@ public sealed class EmitterTests
             () => new Emitter(program, "test", TestReferences.LoadCore(CompilationOptions.Default)).Emit());
         Assert.Equal(message, exception.Message);
     }
+
+    /// <summary>
+    /// Gets the value of the only attribute of the assembly whose type is <paramref name="name"/> in <paramref name="namespace"/>.
+    /// </summary>
+    private static BlobReader GetValueOfAssemblyAttribute(MetadataReader reader, string @namespace, string name)
+        => reader.GetBlobReader(Assert.Single(
+            reader.GetAssemblyDefinition().GetCustomAttributes().Select(reader.GetCustomAttribute),
+            attribute =>
+            {
+                var type = reader.GetTypeReference((TypeReferenceHandle)reader.GetMemberReference((MemberReferenceHandle)attribute.Constructor).Parent);
+                return (reader.GetString(type.Namespace), reader.GetString(type.Name)) == (@namespace, name);
+            }).Value);
 }
