@@ -667,6 +667,7 @@ public sealed class ParserControlFlowTests
     [InlineData("F(throw a ?? b, 1)", "throw a ?? b")]
     [InlineData("(throw a) ?? b", "throw a")]
     [InlineData("throw\nA()", "throw\nA()")]
+    [InlineData("F(throw a\n- b)", "throw a\n- b")]
     public void OperandOfThrow_ExtendsAsFarAsPossible(string source, string thrown)
     {
         var expression = ParseExpression(source);
