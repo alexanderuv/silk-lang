@@ -420,6 +420,16 @@ public sealed class BinderBrokenNullTestTests
     }
 
     /// <summary>
+    /// The branch begins where the condition ends, so what it tests is not part of that.
+    /// </summary>
+    [Fact]
+    public void TestRightAfterACondition_IsNotPartOfIt()
+    {
+        var (_, diagnostics) = AnalyzeWithSyntaxErrors($"{Declarations}\nlet v = if (c)wrong ?? return 1 else wrong ?? return 1\nx.Length\nreturn 0 }}\nfunc Main() {{ }}");
+        Assert.Equal(Enumerable.Repeat("The name 'wrong' does not exist in the current context", 2), diagnostics.Select(static diagnostic => diagnostic.Message));
+    }
+
+    /// <summary>
     /// The value may still be null on a path that the test does not decide, and so may one that it cannot have narrowed.
     /// </summary>
     [Fact]
@@ -500,6 +510,7 @@ public sealed class BinderBrokenNullTestTests
     [InlineData("1 + Math.Abs(wrong) == 1", 14)]
     [InlineData("wrong[0] == 'b'", 1)]
     [InlineData("\"abc\"[wrong.Id] == 'b'", 7)]
+    [InlineData("\"${wrong.Id}\" == \"a\"", 4)]
     [InlineData("wrong.Monday == System.DayOfWeek.Monday", 1)]
     [InlineData("System.DayOfWeek.Monday == wrong", 28)]
     [InlineData("!wrong", 2)]

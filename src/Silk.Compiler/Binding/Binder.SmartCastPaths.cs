@@ -450,7 +450,7 @@ internal sealed partial class Binder
         UnknownTests others = new(IsInCode(ofAny) ? 0 : ofAny, ofOne.RemoveRange(ofOne.Where(test => IsInCode(test.Value)).Select(static test => test.Key)));
         return end with { SmartCasts = end.SmartCasts.WithUnknownTests(others.With(context.SmartCasts.UnknownTests)) };
 
-        bool IsInCode(int test) => code.Exists(part => part.Span.Start <= test && test <= part.Span.End);
+        bool IsInCode(int test) => code.Exists(part => part.Span.Start <= test && test < part.Span.End);
     }
 
     /// <summary>

@@ -834,7 +834,7 @@ internal sealed partial class Binder
     private static UnknownTests JoinUnknownTests(SmartCasts left, SmartCasts right)
     {
         var (tests, others) = (left.UnknownTests, right.UnknownTests);
-        if (tests == others && tests.OfOne.IsEmpty)
+        if (tests == others)
             return tests;
 
         var ofAny = UnknownTests.None with { OfAny = Math.Min(tests.OfAny, others.OfAny) };
