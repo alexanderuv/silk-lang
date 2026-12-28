@@ -119,6 +119,10 @@ internal sealed class FlowAnalysis : LoweredTreeVisitor
     private readonly Dictionary<LoopTarget, List<State>> _breaks = new();
     private readonly Dictionary<LoopTarget, List<State>> _continues = new();
 
+    // Those found so far in the innermost 'try' with a 'finally' whose 'try' or 'catch' blocks are being walked, each with the index of its
+    // state, or null outside one. A loop in the 'try' may have ended.
+    private List<(Dictionary<LoopTarget, List<State>> Jumps, LoopTarget Loop, int Index)>? _jumpsInTry;
+
     // The state last found at the head of each loop.
     private readonly Dictionary<LoopTarget, State> _heads = new();
 
@@ -528,10 +532,11 @@ internal sealed class FlowAnalysis : LoweredTreeVisitor
         _state = State.Unreachable();
     }
 
-    private static void Record(Dictionary<LoopTarget, List<State>> jumps, LoopTarget target, State state)
+    private void Record(Dictionary<LoopTarget, List<State>> jumps, LoopTarget target, State state)
     {
         if (!jumps.TryGetValue(target, out var states))
             jumps[target] = states = [];
+        _jumpsInTry?.Add((jumps, target, states.Count));
         states.Add(state);
     }
 
@@ -856,11 +861,11 @@ internal sealed class FlowAnalysis : LoweredTreeVisitor
     {
         var start = _state.Clone();
         var around = _assignedInTry;
-        var jumpsBefore = node.Finally is null ? [] : CountJumps();
-        var returnsAround = _returns;
+        var (jumpsAround, returnsAround) = (_jumpsInTry, _returns);
+        List<(Dictionary<LoopTarget, List<State>> Jumps, LoopTarget Loop, int Index)> jumps = [];
         List<(SyntaxNode Syntax, State Path)> returns = [];
         if (node.Finally is not null)
-            _returns = returns;
+            (_jumpsInTry, _returns) = (jumps, returns);
         _assignedInTry = [];
         var (first, second) = follow(node.Body);
         foreach (var value in _assignedInTry)
@@ -884,8 +889,7 @@ internal sealed class FlowAnalysis : LoweredTreeVisitor
         around?.UnionWith(_assignedInTry);
         if (node.Finally is not null)
         {
-            var paths = TakeJumpsAfter(jumpsBefore);
-            _returns = returnsAround;
+            (_jumpsInTry, _returns) = (jumpsAround, returnsAround);
             foreach (var value in _assignedInTry)
                 start.MayAssign(value);
             _state = start;
@@ -893,8 +897,13 @@ internal sealed class FlowAnalysis : LoweredTreeVisitor
             Visit(node.Finally);
 
             var endOfFinally = _state;
-            foreach (var (jumps, loop, path) in paths)
-                Record(jumps, loop, State.Through(path, endOfFinally, _assignedInTry));
+            foreach (var jump in jumps.Where(jump => _enclosingLoops.Contains(jump.Loop)))
+            {
+                var states = jump.Jumps[jump.Loop];
+                states[jump.Index] = State.Through(states[jump.Index], endOfFinally, _assignedInTry);
+                jumpsAround?.Add(jump);
+            }
+
             foreach (var (syntax, path) in returns)
             {
                 _state = State.Through(path, endOfFinally, _assignedInTry);
@@ -907,33 +916,6 @@ internal sealed class FlowAnalysis : LoweredTreeVisitor
 
         _assignedInTry = around;
         return (first, second);
-    }
-
-    /// <summary>
-    /// Gets how many jumps to each of the enclosing loops have been recorded.
-    /// </summary>
-    private List<(Dictionary<LoopTarget, List<State>> Jumps, LoopTarget Loop, int Count)> CountJumps()
-        => [.. from loop in _enclosingLoops
-               from jumps in new[] { _breaks, _continues }
-               select (jumps, loop, jumps.GetValueOrDefault(loop)?.Count ?? 0)];
-
-    /// <summary>
-    /// Removes the jumps that have been recorded since <paramref name="before"/>, and returns them.
-    /// </summary>
-    private static List<(Dictionary<LoopTarget, List<State>> Jumps, LoopTarget Loop, State Path)> TakeJumpsAfter(
-        List<(Dictionary<LoopTarget, List<State>> Jumps, LoopTarget Loop, int Count)> before)
-    {
-        List<(Dictionary<LoopTarget, List<State>> Jumps, LoopTarget Loop, State Path)> taken = [];
-        foreach (var (jumps, loop, count) in before)
-        {
-            if (!jumps.TryGetValue(loop, out var states))
-                continue;
-
-            taken.AddRange(states.Skip(count).Select(path => (jumps, loop, path)));
-            states.RemoveRange(count, states.Count - count);
-        }
-
-        return taken;
     }
 
     /// <summary>

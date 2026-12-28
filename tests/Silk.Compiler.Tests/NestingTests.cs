@@ -1,3 +1,4 @@
+using Silk.Compiler.Tests.Binding;
 using Silk.Compiler.Tests.Helpers;
 using Silk.Compiler.Text;
 using static Silk.Compiler.Tests.Helpers.NestedProgram;
@@ -60,5 +61,48 @@ public sealed class NestingTests
 
         Assert.Empty(parser.Diagnostics);
         Assert.InRange(time.Elapsed, TimeSpan.Zero, TimeSpan.FromSeconds(20));
+    }
+
+    /// <summary>
+    /// Jumps through <c>finally</c> blocks take about as long to follow as those of the same program with a <c>catch</c> instead, which no
+    /// jump goes through. Work for each pair of a jump and a <c>try</c>, or of a jump and a statement of the block, takes about
+    /// ten times as long here, or more. The times are compared because each depends on the computer, and again if something has disturbed them.
+    /// </summary>
+    [Theory]
+    [InlineData("in a row")]
+    [InlineData("in each other")]
+    [InlineData("in one block")]
+    public void JumpsThroughFinally_TakeLinearTime(string arrangement)
+    {
+        var statements = arrangement switch
+        {
+            "in a row" => Repeat("try { if n == 5 { continue }; if n == 6 { break } } {last} { }\n", 5_000),
+            "in each other" => Repeat("while n < 9 {\ntry {\nn += 1\n", 300) + Repeat("if n == 7 { break }\n} {last} { n += 1 }\n}\n", 300),
+            _ => $"try {{\n{Repeat("if n == 2 { break }\n", 3_000)}}} {{last}} {{\n{Repeat("n += 1\n", 3_000)}}}\n",
+        };
+
+        // The test of 't' proves nothing for a 'var', and is remembered for the note of an error.
+        var source = $"func F(s: String?) {{\nvar n = 0\nvar t = s\nif t == null {{ return }}\nwhile n < 9 {{\n{statements}}}\n}}\nfunc Main() {{ }}";
+
+        var ratio = Nesting.RunWithEnoughStack(() =>
+        {
+            // The first one in a thread also reads the .NET types.
+            TimeWith("catch");
+            var ratio = double.PositiveInfinity;
+            for (var attempt = 0; attempt < 5 && ratio > 5; attempt++)
+                ratio = TimeWith("finally") / TimeWith("catch");
+            return ratio;
+        });
+
+        Assert.InRange(ratio, 0, 5);
+
+        double TimeWith(string last)
+        {
+            var time = System.Diagnostics.Stopwatch.StartNew();
+            BinderTestHelper.AssertNoDiagnostics(source.Replace("{last}", last, StringComparison.Ordinal));
+            return time.Elapsed.TotalSeconds;
+        }
+
+        static string Repeat(string text, int count) => string.Concat(Enumerable.Repeat(text, count));
     }
 }
