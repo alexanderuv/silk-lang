@@ -1,0 +1,166 @@
+// What a test in a 'try' proves holds only where no exception can have come before it (rules 6.28 and 7.15.1).
+open class Node(let Name: String?, let Next: Node?)
+
+func Boom(c: Bool) {
+    if c {
+        throw TimeoutException("boom")
+    }
+}
+
+func Fail(message: String): Nothing {
+    throw FormatException(message)
+}
+
+// Every block tests for itself, and every one that completes has tested.
+func Measure(text: String?, c: Bool): Int {
+    try {
+        Boom(c)
+        if text == null {
+            return -1
+        }
+    } catch {
+        if text == null {
+            return -2
+        }
+        Print("caught ${text.Length}")
+    } finally {
+        Print(text?.Length ?? 0)
+    }
+    return text.Length
+}
+
+// The code after the 'try' runs only where the call that never returns has not.
+func Increase(n: Int?, c: Bool): Int {
+    try {
+        Boom(c)
+        if n == null {
+            Fail("no number")
+        }
+    } catch e: TimeoutException {
+        return n ?? -3
+    }
+    return n + 1
+}
+
+// What a 'finally' proves holds after it, also where a jump leaves through it.
+func Check(node: Node, c: Bool): Int {
+    do {
+        try {
+            Boom(c)
+            if node.Name == null {
+                continue
+            }
+        } finally {
+            node.Name ?? Fail("no name")
+        }
+    } while node.Name.Length < 3
+    return node.Name.Length
+}
+
+// The loop ends only with a 'break' that has tested, and needs no 'return' after it where there is none.
+func Find(node: Node, c: Bool): String {
+    var tries = 0
+    while true {
+        tries += 1
+        try {
+            Boom(c && tries == 1)
+            if node.Next == null {
+                return "no next"
+            }
+            if node.Next.Name == null {
+                Fail("no name after ${tries}")
+            }
+            break
+        } catch e: TimeoutException {
+            Print("again")
+        }
+    }
+    return "${node.Next.Name} after ${tries}"
+}
+
+func Retry(limit: Int): Int {
+    var n = 0
+    while true {
+        n += 1
+        try {
+            Boom(n < limit)
+            return n
+        } catch {
+            if n == 3 {
+                Fail("gave up")
+            }
+        }
+    }
+}
+
+// The local is assigned and tested in the 'try' block.
+func Assign(node: Node, c: Bool): Int {
+    let name: String?
+    try {
+        Boom(c)
+        name = node.Name
+        name ?? throw FormatException("nothing assigned")
+    } catch e: TimeoutException {
+        return -4
+    }
+    return name.Length
+}
+
+// The variable of a 'catch' is narrowed like a 'let' local, also in a nested 'try'.
+func Describe(n: Int): String {
+    try {
+        when n {
+            0 -> throw ArgumentException("bad", "input")
+            1 -> throw InvalidOperationException("outer", FormatException("inner"))
+            else -> Fail("other")
+        }
+    } catch e: Exception {
+        if e is ArgumentException {
+            return "parameter ${e.ParamName}"
+        }
+        let inner = e.InnerException
+        try {
+            if inner == null {
+                throw e
+            }
+        } catch {
+            return "no inner: ${e.Message}"
+        }
+        return inner.Message
+    }
+}
+
+func Run(kind: Int, text: String?, c: Bool): Any = when kind {
+    0 -> Measure(text, c)
+    1 -> Increase(text?.Length, c)
+    2 -> Check(Node(text, null), c)
+    3 -> Find(Node("first", Node(text, null)), c)
+    else -> Assign(Node(text, null), c)
+}
+
+func Show(kind: Int, text: String?, c: Bool) {
+    try {
+        Print("${kind} ${Run(kind, text, c)}")
+    } catch e: Exception {
+        Print("${kind} ${e.Message}")
+    }
+}
+
+func Main() {
+    for kind in 0...4 {
+        Show(kind, "text", false)
+        Show(kind, null, false)
+        Show(kind, "text", true)
+        Show(kind, null, true)
+    }
+    Print(Find(Node("last", null), true))
+    Print(Retry(2))
+    try {
+        Print(Retry(9))
+    } catch e: FormatException {
+        Print(e.Message)
+    }
+    for n in 0...2 {
+        Print(Describe(n))
+    }
+}

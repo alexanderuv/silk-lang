@@ -16,6 +16,12 @@ namespace Silk.Compiler.Tests.Binding;
 internal static class BinderTestHelper
 {
     /// <summary>
+    /// The kinds of expressions that never complete and leave no loop: a <c>throw</c>, a call of a Silk function <c>Fail</c> that returns
+    /// <c>Nothing</c>, and one of a .NET method marked <c>[DoesNotReturn]</c>.
+    /// </summary>
+    public static readonly string[] WaysToLeave = ["throw FormatException()", "Fail()", "Environment.Exit(1)"];
+
+    /// <summary>
     /// Parses <paramref name="source"/>, asserting there are no syntax errors, and binds it with
     /// the .NET types of the default options, or of <paramref name="core"/>.
     /// </summary>

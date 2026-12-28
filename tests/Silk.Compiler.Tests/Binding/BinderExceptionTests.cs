@@ -427,6 +427,78 @@ public sealed class BinderExceptionTests
     public void SmartCastMadeInOneBlock_DoesNotHoldInAnother(string statements, string position) => AssertErrorsIn(statements, MayBeNull(position));
 
     /// <summary>
+    /// A test proves the same whether the other path ends in a <c>throw</c> or in a call that never returns.
+    /// </summary>
+    [Theory]
+    [InlineData("if s == null { {leave} }; return s.Length")]
+    [InlineData("let t = s ?? {leave}; return t.Length + s.Length")]
+    [InlineData("let n = s == null ? {leave} : 1; return s.Length + n")]
+    [InlineData("when s { null -> {leave}; else -> Print(1) }; return s.Length")]
+    [InlineData("try { if s == null { {leave} } } catch { return 1 }; return s.Length")]
+    [InlineData("try { if s == null { return 1 } } catch { {leave} }; return s.Length")]
+    [InlineData("try { if s == null { {leave} } } catch e: FormatException { {leave} } catch { s!! }; return s.Length")]
+    [InlineData("try { Print(1) } finally { if s == null { {leave} } }; return s.Length")]
+    [InlineData("if s == null { try { Print(1) } finally { {leave} } }; return s.Length")]
+    [InlineData("if s == null { try { {leave} } catch { {leave} } finally { Print(1) } }; return s.Length")]
+    [InlineData("do { try { if s == null { continue } } finally { s ?? {leave} } } while s.Length > 3; return 1")]
+    [InlineData("while true { try { s!!; break } catch { {leave} } }; return s.Length")]
+    [InlineData("outer@ while true { while true { try { if s == null { {leave} }; break@outer } catch { break } } }; return s.Length")]
+    public void SmartCast_HoldsAfterEveryWayToLeave(string statements) => AssertWithEachWayToLeave(statements, isCertain: true);
+
+    [Theory]
+    [InlineData("try { if s == null { {leave} }; Print(s) } catch { return s.Length }; return 1")]
+    [InlineData("try { if s == null { {leave} } } finally { Print(s.Length) }; return 1")]
+    [InlineData("try { Print(1) } catch { if s == null { {leave} } }; return s.Length")]
+    [InlineData("try { try { s!! } finally { Print(1) } } catch { if c { {leave} } }; return s.Length")]
+    [InlineData("if s == null { try { {leave} } catch { Print(1) } }; return s.Length")]
+    [InlineData("if s == null { while true { try { {leave} } catch { break } } }; return s.Length")]
+    [InlineData("do { try { if s == null { {leave} } } catch { continue } } while s.Length > 3; return 1")]
+    [InlineData("while true { try { if s == null { {leave} }; return 1 } catch { break } }; return s.Length")]
+    [InlineData("for i in 1...3 { try { if s == null { {leave} }; Print(s) } catch { }; Print(s.Length) }; return 1")]
+    [InlineData("outer@ while true { while true { try { if s == null { {leave} }; break } catch { break@outer } }; return 1 }; return s.Length")]
+    public void SmartCast_DoesNotHoldWhereAWayToLeaveIsCaught(string statements) => AssertWithEachWayToLeave(statements, isCertain: false);
+
+    // The only 's.Length' in the statements is an error unless it 'isCertain' that 's' is not null there.
+    private static void AssertWithEachWayToLeave(string statements, bool isCertain)
+    {
+        foreach (var leave in WaysToLeave)
+        {
+            var code = statements.Replace("{leave}", leave, StringComparison.Ordinal);
+            AssertErrors(
+                $"func F(s: String?, c: Bool): Int {{\n{code}\n}}\nfunc Fail(): Nothing {{ throw FormatException() }}\nfunc Main() {{ }}",
+                isCertain ? [] : [MayBeNull($"2:{code.IndexOf("s.Length", StringComparison.Ordinal) + 3}")]);
+        }
+    }
+
+    /// <summary>
+    /// No warning says that a check is not needed where an exception may have come before the one in the <c>try</c>, and each check narrows again.
+    /// </summary>
+    [Theory]
+    [InlineData("try { s!! } catch { }; if s != null { return s.Length }; return s?.Length ?? 0")]
+    [InlineData("try { s!! } catch { if s == null { return 1 }; return s.Length } finally { Print(s ?? \"\") }; return s.Length")]
+    [InlineData("try { if s == null { return 1 } } finally { if s != null { Print(s.Length) } }; return s.Length")]
+    [InlineData("while c { try { if s == null { break }; Print(s.Length) } catch { Print(s ?? \"\") } }; return s?.Length ?? 0")]
+    public void CheckAfterAnException_IsNeeded(string statements) => AssertErrorsIn(statements);
+
+    /// <summary>
+    /// A local that a block assigns, a property and the variable of a <c>catch</c> are narrowed as a parameter is.
+    /// </summary>
+    [Theory]
+    [InlineData("let x: String?; try { x = M(); if x == null { return 1 } } catch { return 2 }; return x.Length")]
+    [InlineData("let x: String?; try { Print(1) } finally { x = M(); if x == null { throw FormatException() } }; return x.Length")]
+    [InlineData("let x: String?; try { x = M(); if x == null { return 1 } } finally { Print(1) }; return x.Length")]
+    [InlineData("try { if Name == null { return 1 } } catch { return 2 }; return Name.Length")]
+    [InlineData("try { if Next?.Name == null { return 1 } } catch { return 2 }; return Next?.Name!!.Length")]
+    [InlineData("if Next == null { return 1 }; try { Next.Name!! } catch { Print(Next.Name?.Length) }; return 1")]
+    [InlineData("try { Print(1) } catch e: Exception { if e !is ArgumentException { throw e }; try { Print(e.ParamName) } finally { Print(e.ParamName) } }; return 1")]
+    [InlineData("try { Print(1) } catch e: Exception { let inner = e.InnerException ?? throw e; return inner.HResult }; return 1")]
+    [InlineData("let x: String?; try { Print(1) } finally { x = M() }; return x.Length", "2:64")]
+    [InlineData("try { if Name == null { return 1 } } catch { return Name.Length }; return 1", "2:58")]
+    [InlineData("try { Name!! } catch { }; return Name.Length", "2:39")]
+    public void ValueOfAnyKind_IsSmartCastAroundATry(string statements, params string[] errors)
+        => AssertErrors($"class A(let Name: String?, let Next: A?) {{ func F(): Int {{\n{statements}\n}} }}\nfunc M(): String? = null\nfunc Main() {{ }}", [.. errors.Select(MayBeNull)]);
+
+    /// <summary>
     /// <c>throw</c> fits where a value of any type does (rule 5.14).
     /// </summary>
     [Theory]

@@ -305,6 +305,73 @@ public sealed class ExceptionTests
             """, "11\nstopped\nlocked 5\nvalue\nquieter\nquiet\nquiet\nreturned\n", TestReferences.WithLibrary);
 
     /// <summary>
+    /// A Silk class overrides a C# method that says it never returns with one that returns <c>Nothing</c>, and can call it with <c>super</c>.
+    /// </summary>
+    [Fact]
+    public async Task DotNetMethodThatNeverReturns_IsOverriddenByOneThatReturnsNothing()
+        => await AssertRunsAsync("""
+            open class Louder : LoudFailing() {
+                override func Fail(): Nothing {
+                    Print("louder")
+                    super.Fail()
+                }
+            }
+
+            class Loudest : Louder() {
+                override func Fail() = throw FormatException("loudest")
+            }
+
+            func Get(failing: LoudFailing, text: String?): Int {
+                if text == null {
+                    failing.Fail()
+                }
+                return text.Length
+            }
+
+            func Main() {
+                Print(Get(Louder(), "four"))
+                for n in 0...2 {
+                    try {
+                        Print(Get(n == 0 ? LoudFailing() : n == 1 ? Louder() : Loudest(), null))
+                    } catch e: Exception {
+                        Print(e.Message)
+                    }
+                }
+            }
+            """, "4\nloud\nlouder\nloud\nloudest\n", TestReferences.WithLibrary);
+
+    /// <summary>
+    /// A C# class may implement a <c>void</c> method of an interface with one that never returns. A call through the class ends the path,
+    /// and one through the interface does not.
+    /// </summary>
+    [Fact]
+    public async Task DotNetMethodThatNeverReturns_ImplementsOneThatMayReturn()
+        => await AssertRunsAsync("""
+            class Closing : LoudClosing()
+
+            class Again : LoudClosing(), IClosing
+
+            func Close(closing: Closing): Int {
+                closing.Close()
+            }
+
+            func Close(closing: IClosing): Int {
+                closing.Close()
+                return 1
+            }
+
+            func Main() {
+                for n in 0...2 {
+                    try {
+                        Print(n == 0 ? Close(Closing()) : n == 1 ? Close(Again()) : Close(Closing() as IClosing))
+                    } catch e: InvalidOperationException {
+                        Print("${n} ${e.Message}")
+                    }
+                }
+            }
+            """, "0 closed\n1 closed\n2 closed\n", TestReferences.WithLibrary);
+
+    /// <summary>
     /// A method without the attribute implements one with it only where a .NET class has the interface already (rule 3.4.2).
     /// </summary>
     [Fact]
@@ -314,6 +381,18 @@ public sealed class ExceptionTests
             "class A : QuietBase(), IFailing\nclass B : QuieterFailing()\nclass C : QuieterFailing(), IFailing\ninterface I { func Fail(): Nothing }\nclass D : QuietBase(), I\nfunc Main() { }",
             "SILK2225 1:24: 'A' cannot inherit both 'QuietBase.Fail' and 'IFailing.Fail' because no return type fits both",
             "SILK2225 5:24: 'D' cannot inherit both 'QuietBase.Fail' and 'I.Fail' because no return type fits both");
+
+    /// <summary>
+    /// The reverse holds too: one with the attribute implements a method without it only where a C# class has the interface already.
+    /// </summary>
+    [Fact]
+    public void DotNetMethodThatNeverReturns_ImplementsNoneThatMayReturn()
+        => AssertDiagnostics(
+            TestReferences.WithLibrary,
+            "class A : LoudFailing(), IClosing\ninterface I { func Close() }\nclass B : LoudFailing(), I\nclass C : LoudFailing() {\noverride func Fail() { }\n}\nfunc Main() { }",
+            "SILK2225 1:26: 'A' cannot inherit both 'LoudFailing.Close' and 'IClosing.Close' because no return type fits both",
+            "SILK2225 3:26: 'B' cannot inherit both 'LoudFailing.Close' and 'I.Close' because no return type fits both",
+            "SILK2197 5:15: 'Fail' has no return type, but 'LoudFailing.Fail' returns 'Nothing'; add the return type ': Nothing'");
 
     /// <summary>
     /// The attribute on what Silk emits says to another Silk program that the function returns <c>Nothing</c>.
