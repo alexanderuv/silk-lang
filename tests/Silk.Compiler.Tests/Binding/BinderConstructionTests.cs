@@ -320,7 +320,9 @@ public sealed class BinderConstructionTests
     [Theory]
     [InlineData("abstract class B { init() { }; func F() { self.init() } }", $"SILK2150 1:48: {OnlyInHeader}")]
     [InlineData("class O { class B { private init() { } }; func F(b: B) { b.init() } }", $"SILK2150 1:60: {OnlyInHeader}")]
+    [InlineData("class B; class C { func B(): Int = 1; func F(b: B) { b.init() } }", $"SILK2150 1:56: {OnlyInHeader}")]
     [InlineData("struct S(let X: Int) { init { self = S(4) } }", "SILK2166 1:31: Cannot assign to 'self' during construction")]
+    [InlineData("struct S(n: Int) { let M: Int = n; init { self = S(1) } }", "SILK2166 1:43: Cannot assign to 'self' during construction")]
     public void MistakeWithoutAClearCorrection_GetsNoAdvice(string declaration, string error) => AssertErrors(declaration + "\nfunc Main() { }", error);
 
     [Fact]

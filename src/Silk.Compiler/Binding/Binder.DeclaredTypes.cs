@@ -724,7 +724,8 @@ internal sealed partial class Binder
     /// </summary>
     private string AdviceForParameter(ParameterSymbol parameter, DeclaredTypeSymbol type, BindingContext context)
     {
-        if (context.RunsBeforeObject)
+        // A property is no variable that '&' could pass either.
+        if (context.RunsBeforeObject || _use is { Kind: UseKind.Reference, Syntax: var passed } && WithoutParentheses(passed) is IdentifierExpression)
             return "parameter of the primary constructor, which has no value here";
 
         // A property cannot have the name of its type or of a nested one.
@@ -733,25 +734,39 @@ internal sealed partial class Binder
     }
 
     /// <summary>
-    /// Gets whether the assignment or call that is being bound changes <paramref name="parameter"/>, which it names first: it
-    /// assigns the parameter, or changes the struct in it.
+    /// Gets whether the assignment or call that is being bound, if it begins with the name of <paramref name="parameter"/>,
+    /// needs it to be a <c>var</c>: it assigns the parameter, or changes a struct in it.
     /// </summary>
     private bool IsChanged(ParameterSymbol parameter)
     {
         if (_use is not { Kind: var kind } || PartUsed(_use) is not { } used)
             return false;
 
-        var target = WithoutParentheses(used);
-        var first = target;
-        while (first is MemberAccessExpression or IndexExpression)
-            first = WithoutParentheses(first is MemberAccessExpression member ? member.Target : ((IndexExpression)first).Target);
+        Stack<string> members = [];
+        var first = WithoutParentheses(used);
+        for (; first is MemberAccessExpression { Name: var name, Target: var target }; first = WithoutParentheses(target))
+            members.Push(name);
         if (first is not IdentifierExpression identifier || identifier.Name != parameter.Name)
             return false;
-        if (first == target && kind != UseKind.Call)
-            return true;
+        if (members.Count == 0)
+            return kind != UseKind.Call;
 
-        return parameter.Type is StructSymbol type
-            && (kind != UseKind.Call || target is MemberAccessExpression { Name: var called } && type.Methods.Any(method => method.Name == called && method.IsMutating));
+        // An object that a 'let' refers to can change.
+        var type = parameter.Type;
+        while (type.IsValueType && members.TryPop(out var member))
+        {
+            if (members.Count == 0)
+                return kind != UseKind.Call || type is StructSymbol called && called.Methods.Any(method => method.Name == member && method.IsMutating);
+
+            type = type switch
+            {
+                StructSymbol @struct when @struct.FindProperty(member) is { } property => TypeOf(property),
+                MetadataTypeSymbol dotNet when dotNet.FindValueMember(member) is { } value => value.Type,
+                _ => TypeSymbol.Error,
+            };
+        }
+
+        return false;
     }
 
     /// <summary>

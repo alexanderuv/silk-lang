@@ -120,6 +120,7 @@ public sealed class BinderBaseConstructorTests
     [InlineData("struct C { init() { super.init() } }", "SILK2243 5:27: 'C' has no base class whose constructor 'super(...)' could call")]
     [InlineData("class C { init() { super() } }", "SILK2243 5:20: 'C' has no base class whose constructor 'super(...)' could call")]
     [InlineData("struct C { init() { super() } }", "SILK2243 5:21: 'C' has no base class whose constructor 'super(...)' could call")]
+    [InlineData("struct C { init { super() } }", "SILK2243 5:19: 'C' has no base class whose constructor 'super(...)' could call")]
     [InlineData("class C : Empty() { init { super() } }", "SILK2241 5:28: A base constructor is called in the header of the class: 'class C : Empty(...)'")]
     [InlineData("class C : Empty() { let A: Int = super() }", $"SILK2241 5:34: {OnlyInHeaders}; write 'super.' and a member to use one of the base class")]
     public void BaseConstructorCalledWithoutAHeaderForIt_IsReportedOnce(string declaration, string error) => AssertErrors(Base + declaration + Main, error);

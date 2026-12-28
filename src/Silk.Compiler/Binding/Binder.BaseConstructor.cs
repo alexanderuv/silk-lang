@@ -110,8 +110,9 @@ internal sealed partial class Binder
         return BindBaseConstructorCall(@class, ArgumentList.OfCallLeftOutIn(constructor), constructors, context.InBaseCall());
     }
 
-    // What a message about a call of another constructor of the type says if it can be in the header of the one that has it.
+    // Where a message says that a constructor calls another one of its type: if the call can be in its header, and if not.
     private const string InHeaderOfConstructor = "in the header of another one: 'init(...) : self(...)'";
+    private const string OnlyInHeaderOfConstructor = "only in the header of another one";
 
     /// <summary>
     /// Reports the call, at <paramref name="span"/>, of another constructor of <paramref name="type"/>, or of one of its base
@@ -129,7 +130,7 @@ internal sealed partial class Binder
                 : AdviceToCreate(type, context);
             _diagnostics.Report(DiagnosticDescriptors.Binder.ConstructorCalledOutsideHeader, span, advice);
         }
-        else if (context.IsInConstructorBody && specifier is null && !type.HasUnknownSupertypes)
+        else if (context.IsInBodyOrInitializerBlock && specifier is null && !type.HasUnknownSupertypes)
         {
             _diagnostics.Report(DiagnosticDescriptors.Binder.BaseCallWithoutBaseClass, span, type.Name);
         }
@@ -139,14 +140,13 @@ internal sealed partial class Binder
         }
     }
 
-    private const string OnlyInHeaderOfConstructor = "only in the header of another one";
-
     /// <summary>
     /// Gets what a message about a call of a constructor on an object that exists says for a <paramref name="type"/>: that it
-    /// has no place there, and how the code at <paramref name="context"/> creates a new object, if it can.
+    /// has no place there, and how the code at <paramref name="context"/> creates a new object, if it can and no function has
+    /// the name of the type.
     /// </summary>
     private string AdviceToCreate(DeclaredTypeSymbol type, BindingContext context)
-        => VisibleConstructorsOf(NamedTypeOf(type), context.Scope).Any() && FindNameIn(type, context.Scope) is { } name
+        => VisibleConstructorsOf(NamedTypeOf(type), context.Scope).Any() && FindNameIn(type, context.Scope) is { } name && LookupFunctionLevels(name, context).Count == 0
             ? $"{OnlyInHeaderOfConstructor}; create a new object with '{TokenSpelling.InCode(name)}(...)'"
             : OnlyInHeaderOfConstructor;
 
@@ -160,7 +160,7 @@ internal sealed partial class Binder
         const string OnlyInHeaders = "only in the header of a constructor or a class";
 
         // Outside the body of a constructor and an 'init' block, the call may be meant for a member.
-        if (!context.IsInConstructorBody && !(context.CanSetInitProperties && specifier is not null))
+        if (!context.IsInBodyOrInitializerBlock)
             return specifier is null || context.RunsBeforeObject ? OnlyInHeaders : $"{OnlyInHeaders}; write 'super.' and a member to use one of the base class";
         if (specifier is null || type.PrimaryConstructor is null)
             return InHeader;

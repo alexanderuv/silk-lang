@@ -161,18 +161,20 @@ public sealed class BinderStructMethodTests
             2:15: Candidate: S.ToString()
             """);
 
+    private const string Declare = "constructor parameter; declare it with 'let' or 'var' to use it in members";
+
     [Theory]
-    [InlineData("func F(): Int = x", "2:17", "'let' or 'var'")]
-    [InlineData("func F() { x = 1 }", "2:12", "'var'")]
-    [InlineData("func F() { x++ }", "2:12", "'var'")]
-    [InlineData("func F(): String = x.ToString()", "2:20", "'let' or 'var'")]
-    [InlineData("func F() { Int.TryParse(\"5\", &x) }", "2:31", "'var'")]
-    [InlineData("func F(n: Int = x) { }", "2:17", "'let' or 'var'")]
-    public void ParameterWithoutLetOrVar_IsNotVisibleInAMethod(string method, string position, string keywords)
+    [InlineData("func F(): Int = x", "2:17", Declare)]
+    [InlineData("func F() { x = 1 }", "2:12", "constructor parameter; declare it with 'var' to use it in members")]
+    [InlineData("func F() { x++ }", "2:12", "constructor parameter; declare it with 'var' to use it in members")]
+    [InlineData("func F(): String = x.ToString()", "2:20", Declare)]
+    [InlineData("func F() { Int.TryParse(\"5\", &x) }", "2:31", "parameter of the primary constructor, which has no value here")]
+    [InlineData("func F(n: Int = x) { }", "2:17", Declare)]
+    public void ParameterWithoutLetOrVar_IsNotVisibleInAMethod(string method, string position, string message)
         => AssertErrors(
             // The function of the name can only be called.
             $"struct S(x: Int) {{\n{method} }}\nfunc x(n: Int): Int = n\nfunc Main() {{ }}",
-            $"SILK2100 {position}: 'x' is only a constructor parameter; declare it with {keywords} to use it in members");
+            $"SILK2100 {position}: 'x' is only a {message}");
 
     [Fact]
     public void CallOfAParameterWithoutLetOrVar_IsAnError()
