@@ -536,6 +536,8 @@ public sealed class BinderInterfaceTests
     [InlineData("System.IO.StringReader(\"\")", "func ReadLine(): String", "ReadLine(): String", "StringReader.ReadLine' returns 'String?'")]
     [InlineData("Exception(\"\")", "let HelpLink: String", "HelpLink: String", "Exception.HelpLink' is of type 'String?'")]
     [InlineData("Exception(\"\")", "var Message: String", "Message: String")]
+    [InlineData("Exception(\"\")", "var Message: String?", "Message: String?")]
+    [InlineData("Exception(\"\")", "var StackTrace: String", "StackTrace: String")]
     [InlineData("Random(1)", "let Shared: Random", "Shared: Random")]
     [InlineData("System.IO.StringReader(\"\")", "func ReadLineAsync(): Int", "ReadLineAsync(): Int")]
     [InlineData("System.IO.StringReader(\"\")", "func Synchronized(reader: System.IO.TextReader): System.IO.TextReader", "Synchronized(TextReader): TextReader")]

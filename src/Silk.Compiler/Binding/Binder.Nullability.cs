@@ -97,11 +97,9 @@ internal sealed partial class Binder
         var (coalesced, present) = ("'??'", "'!!'");
         if (syntax is Expression operand && OperatorAround(operand) is { } around)
         {
-            // Zero would be a wrong example for a divisor.
-            var isDivisor = around is BinaryExpression { Operator.Kind: BinaryOperatorKind.Divide or BinaryOperatorKind.Modulo, Right: var right } && WithoutParentheses(right) == operand;
             var other = value.Type.NonNullable switch
             {
-                { IsNumeric: true } when !isDivisor => "0",
+                { IsNumeric: true } when !IsDivisor(operand, around) => "0",
                 var known when known == TypeSymbol.Bool => "false",
                 var known when known == TypeSymbol.String => "\"\"",
                 _ => null,
@@ -111,6 +109,14 @@ internal sealed partial class Binder
         }
 
         return new(syntax.Span, $"'{type}' may be null; use {coalesced}, {present} or check for null first");
+
+        // Zero would be a wrong example for a divisor, also for one with a sign.
+        bool IsDivisor(Expression number, Expression? around)
+        {
+            while (around is UnaryExpression { Kind: UnaryOperatorKind.Plus or UnaryOperatorKind.Minus })
+                (number, around) = (around, OperatorAround(around));
+            return around is BinaryExpression { Operator.Kind: BinaryOperatorKind.Divide or BinaryOperatorKind.Modulo, Right: var right } && WithoutParentheses(right) == number;
+        }
 
         // Gets how many names a chain such as 'a.B' has, or a negative number if the expression is none.
         static int CountNames(Expression expression)

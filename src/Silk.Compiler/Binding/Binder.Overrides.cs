@@ -912,8 +912,11 @@ internal sealed partial class Binder
         var inherited = method is null
             ? InheritedPropertiesOf(type, missing.Name)
             : InheritedMethodsOf(type, missing.Name).Where(own => !IsGeneric(own) && HaveSameSignature(own, method, WithoutAnyNull)).AsEnumerable<ValueSymbol>();
-        if (inherited.FirstOrDefault(own => IsPublicInstanceMember(own) && !IsAbstract(own) && WithoutAnyNull(TypeOf(own)) == WithoutAnyNull(TypeOf(missing))) is not { } found)
+        if (inherited.FirstOrDefault(own => IsPublicInstanceMember(own) && !IsAbstract(own) && WithoutAnyNull(TypeOf(own)) == WithoutAnyNull(TypeOf(missing))) is not { } found
+            || HasSetter(missing) && !HasSetter(found))
+        {
             return null;
+        }
 
         var (actual, expected) = (TypeOf(found), TypeOf(missing));
         var names = new TypeNames([OwnerOf(found), actual, .. found is FunctionSymbol { Parameters: var own } ? own.Select(static parameter => parameter.Type) : []]);
