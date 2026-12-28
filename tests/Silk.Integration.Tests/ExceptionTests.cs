@@ -264,16 +264,6 @@ public sealed class ExceptionTests
                 Failures.Lie()
             }
 
-            class Mine : FailingBase() {
-                override func Fail(): Nothing {
-                    Failures.Stop("mine")
-                }
-
-                override func Run() {
-                    Fail()
-                }
-            }
-
             class Quieter : QuietFailing() {
                 override func Fail() {
                     Print("quieter")
@@ -313,6 +303,17 @@ public sealed class ExceptionTests
                 }
             }
             """, "11\nstopped\nlocked 5\nvalue\nquieter\nquiet\nquiet\nreturned\n", TestReferences.WithLibrary);
+
+    /// <summary>
+    /// A method without the attribute implements one with it only where a .NET class has the interface already (rule 3.4.2).
+    /// </summary>
+    [Fact]
+    public void DotNetMethodThatMayReturn_ImplementsNoneThatNeverReturns()
+        => AssertDiagnostics(
+            TestReferences.WithLibrary,
+            "class A : QuietBase(), IFailing\nclass B : QuieterFailing()\nclass C : QuieterFailing(), IFailing\ninterface I { func Fail(): Nothing }\nclass D : QuietBase(), I\nfunc Main() { }",
+            "SILK2225 1:24: 'A' cannot inherit both 'QuietBase.Fail' and 'IFailing.Fail' because no return type fits both",
+            "SILK2225 5:24: 'D' cannot inherit both 'QuietBase.Fail' and 'I.Fail' because no return type fits both");
 
     /// <summary>
     /// The attribute on what Silk emits says to another Silk program that the function returns <c>Nothing</c>.

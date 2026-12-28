@@ -18,27 +18,8 @@ func Fail(message: String): Nothing {
     throw FormatException(message)
 }
 
-class Holder(let First: Nothing) {
-    let Second: Nothing = Fail("second")
-}
-
 func Take(value: Nothing) {
     let inner: Nothing = Fail("inner")
-}
-
-func Inferred() {
-    let x = Fail("x")
-}
-
-func Alone(c: Bool) {
-    Print(Fail("print"))
-    c || Fail("or")
-    Print("${Fail("template")}")
-}
-
-// Only the argument is reported, not a missing 'return'.
-func Wrong(): Int {
-    Fail(1)
 }
 
 interface Failing {

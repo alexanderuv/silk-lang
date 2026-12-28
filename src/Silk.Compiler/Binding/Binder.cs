@@ -1162,7 +1162,8 @@ internal sealed partial class Binder
             RecordRead(syntax, read, context);
 
         // Where the code around a jump is rejected, the jump still ends the path, and may leave a loop.
-        if (value is SettledValue { Expression: (BoundReturnExpression or BoundThrowExpression or BoundBreakExpression or BoundContinueExpression or BoundCallExpression { NeverReturns: true }) and var jump })
+        if (value is SettledValue { Expression: (BoundReturnExpression or BoundThrowExpression or BoundBreakExpression or BoundContinueExpression
+                or BoundCallExpression { NeverReturns: true } or BoundErrorExpression { Kind: BoundErrorKind.AbandonedStatement }) and var jump })
             _conditionals[syntax] = jump;
         _nestingDepth--;
         return value;
@@ -1695,7 +1696,8 @@ internal sealed partial class Binder
                 };
             }
 
-            return BindCallOfCandidates(syntax, nameSpan, candidates with { MayMissInherited = mayMeanUnknown }, receiver: null, context);
+            var call = BindCallOfCandidates(syntax, nameSpan, candidates with { MayMissInherited = mayMeanUnknown }, receiver: null, context);
+            return OrUnknownEnd(call, () => functions.SelectMany(static level => level.Functions));
         }
 
         if (lookup is { } types && (value is null || types.IsErroneous || types.Types.Any(type => CanCreate(type, syntax.Arguments.Count))))
@@ -1735,8 +1737,18 @@ internal sealed partial class Binder
                 break;
         }
 
-        return new BoundErrorExpression(syntax);
+        // It may name a method of a base class that cannot be used here.
+        return OrUnknownEnd(new BoundErrorExpression(syntax), () => context.EnclosingType is { } type ? MethodsNamed(NamedTypeOf(type), name, context.Scope) : []);
     }
+
+    /// <summary>
+    /// Returns <paramref name="call"/>, or if it was rejected and one of the functions of its name, which <paramref name="functions"/>
+    /// gets, never returns, an error after which it is not known whether the path goes on.
+    /// </summary>
+    private static BoundExpression OrUnknownEnd(BoundExpression call, Func<IEnumerable<FunctionSymbol>> functions)
+        => call is BoundErrorExpression && functions().Any(static function => function.IsReturnTypeKnown && function.ReturnType == TypeSymbol.Nothing)
+            ? new BoundErrorExpression(call.Syntax, BoundErrorKind.AbandonedStatement)
+            : call;
 
     /// <summary>
     /// Binds a call that means, or may mean, a function, type, variable or member whose declaration has been reported.
@@ -1879,20 +1891,6 @@ internal sealed partial class Binder
     /// <param name="context">The context at the call.</param>
     /// <returns>The function and its arguments, or <see langword="null"/> after reporting why there are none.</returns>
     private ChosenCall? BindArguments(ArgumentList list, Candidates candidates, BindingContext context)
-    {
-        if (ChooseCall(list, candidates, context) is { } chosen)
-            return chosen;
-
-        // The call may be meant to never return, so what follows is not reported for it.
-        if (candidates.Levels.Any(static level => level.Any(static function => function.IsReturnTypeKnown && function.ReturnType == TypeSymbol.Nothing)))
-            _conditionals[list.Syntax] = new BoundErrorExpression(list.Syntax, BoundErrorKind.AbandonedStatement);
-        return null;
-    }
-
-    /// <summary>
-    /// Does what <see cref="BindArguments"/> does.
-    /// </summary>
-    private ChosenCall? ChooseCall(ArgumentList list, Candidates candidates, BindingContext context)
     {
         var name = list.Name;
         if (candidates.Levels.Any(level => level.Any(HasErrorInDeclaration))

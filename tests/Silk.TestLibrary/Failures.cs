@@ -38,22 +38,21 @@ public interface IFailing
     void Fail();
 }
 
-/// <summary>Has a method that never returns and one that says nothing about that.</summary>
-public abstract class FailingBase
-{
-    /// <summary>Always throws.</summary>
-    [DoesNotReturn]
-    public abstract void Fail();
-
-    /// <summary>May return.</summary>
-    public abstract void Run();
-}
-
-#pragma warning disable CS8770 // The method lacks the [DoesNotReturn] of the one that it implements.
+#pragma warning disable CS8770 // These lack the [DoesNotReturn] of the method that they implement.
 /// <summary>Implements a method that never returns without saying so.</summary>
 public class QuietFailing : IFailing
 {
     /// <summary>Always throws.</summary>
     public virtual void Fail() => throw new InvalidOperationException("quiet");
 }
+
+/// <summary>Has a method like that of the interface, but not the interface.</summary>
+public class QuietBase
+{
+    /// <summary>Always throws.</summary>
+    public void Fail() => throw new InvalidOperationException("base");
+}
+
+/// <summary>Has the interface and inherits the method.</summary>
+public class QuieterFailing : QuietBase, IFailing;
 #pragma warning restore CS8770

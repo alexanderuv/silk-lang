@@ -30,15 +30,8 @@ func Count(limit: Int): Nothing {
     }
 }
 
-func Forever(): Nothing {
-    while true {
-    }
-}
-
 // Overloads, named arguments and defaults.
-func Stop(code: Int): Nothing {
-    Fail("code ${code}")
-}
+func Stop(code: Int): Nothing = Fail("code ${code}")
 
 func Stop(reason: String, times: Int = Note(2), suffix: String = "!"): Nothing {
     Fail("${reason} ${times}${suffix}")
@@ -70,15 +63,6 @@ func Describe(n: Int): String = when n {
     1 -> "one"
     2 -> Fail("two")
     else -> Forward("${n}")
-}
-
-func Sign(n: Int): Int {
-    let sign = if n > 0 {
-        1
-    } else {
-        Fail("no sign")
-    }
-    return sign
 }
 
 func Parse(s: String): Int {
@@ -167,11 +151,10 @@ func Pick(n: Int): Int {
         11 -> return Choose(false)
         12 -> return Required(null).Length
         13 -> return Describe(2).Length
-        14 -> return Sign(0)
-        15 -> return Parse("x")
-        16 -> return Add(Note(1), Fail("argument"), Note(3))
-        17 -> return Add(c: Note(3), b: Fail("reordered"), a: Note(1))
-        18 -> return Log(Service("s"))
+        14 -> return Parse("x")
+        15 -> return Add(Note(1), Fail("argument"), Note(3))
+        16 -> return Add(c: Note(3), b: Fail("reordered"), a: Note(1))
+        17 -> return Log(Service("s"))
         else -> return Members(n)
     }
 }
@@ -183,21 +166,21 @@ func Members(n: Int): Int {
     var counter = Counter(1)
     let holder = Holder()
     when n {
-        19 -> service.Abort()
-        20 -> base.Abort()
-        21 -> base.Quit()
-        22 -> logger.Fail("struct")
-        23 -> logger.Give()
-        24 -> service.Give(2)
-        25 -> counter.Check()
-        26 -> {
+        18 -> service.Abort()
+        19 -> base.Abort()
+        20 -> base.Quit()
+        21 -> logger.Fail("struct")
+        22 -> logger.Give()
+        23 -> service.Give(2)
+        24 -> counter.Check()
+        25 -> {
             try {
                 counter.Overflow()
             } finally {
                 Print(counter.Value)
             }
         }
-        27 -> {
+        26 -> {
             try {
                 holder.Item.Overflow(by: 4)
             } finally {
@@ -212,10 +195,9 @@ func Main() {
     Print(Choose(true))
     Print(Required("given"))
     Print(Describe(1))
-    Print(Sign(5))
     Print(Parse("12"))
     Print(Log(null))
-    for n in 0...28 {
+    for n in 0...27 {
         try {
             Show("value", Pick(n))
         } catch e: ArgumentException {

@@ -120,6 +120,23 @@ public sealed class BinderNothingTests
             "SILK2010 3:6: Function 'G' must return a value of type 'Int'");
 
     /// <summary>
+    /// The same holds where nothing is tested, as after <c>if true { l.Fail() }</c>: the code after it counts as reachable, and no path gets
+    /// there that did not assign <c>x</c> (rule 6.7.1).
+    /// </summary>
+    [Theory]
+    [InlineData("l?.Fail(); Print(1)", "SILK2010 2:6: Function 'F' must return a value of type 'Int'")]
+    [InlineData("let x: Int; l?.Fail(); return x")]
+    public void SafeCallOnAValueThatIsNotNull_HasTypeUnit(string statements, params string[] expected)
+    {
+        foreach (var (type, start) in new[] { ("L", ""), ("L?", "l!!; ") })
+        {
+            var source = $"class L {{ func Fail(): Nothing {{ while true {{ }} }} }}\nfunc F(l: {type}): Int {{ {start}{statements} }}\nfunc Main() {{ }}";
+            Assert.Equal(DiagnosticDescriptors.Binder.UnneededNullOperator, Analyze(source).Diagnostics.First(static diagnostic => diagnostic.Severity == DiagnosticSeverity.Warning).Descriptor);
+            AssertErrorsBesideWarnings(source, expected);
+        }
+    }
+
+    /// <summary>
     /// A type of the program hides the built-in one.
     /// </summary>
     [Fact]

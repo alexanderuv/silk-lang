@@ -169,6 +169,7 @@ public sealed class BinderExceptionTests
     [InlineData("return (throw return 5).Length", "2:9")]
     [InlineData("Print(throw return 5)", "2:7")]
     [InlineData("let x = throw return 5", "2:9")]
+    [InlineData("throw Environment.Exit(1)", "2:1")]
     [InlineData("let x: Int = throw throw FormatException()", "2:14")]
     [InlineData("let t = s ?? throw return 5; return t.Length + s.Length", "2:14")]
     [InlineData("s ?? throw throw FormatException(); return s.Length", "2:6")]

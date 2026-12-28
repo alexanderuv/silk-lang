@@ -920,7 +920,6 @@ public sealed class CompilationTests
             42
             given
             one
-            1
             12
             no logger
             0
@@ -940,26 +939,25 @@ public sealed class CompilationTests
             error 11
             no value 12
             two 13
-            no sign 14
-            no number 15
+            no number 14
             note 1
-            argument 16
+            argument 15
             note 3
-            reordered 17
-            other s: logged 18
+            reordered 16
+            other s: logged 17
+            other s: aborted 18
             other s: aborted 19
-            other s: aborted 20
             note 7
             quit
-            s quit 8 21
-            other struct 22
-            other gave 1 23
-            other s: gave 2 24
-            other check 1 25
+            s quit 8 20
+            other struct 21
+            other gave 1 22
+            other s: gave 2 23
+            other check 1 24
             2
-            other overflow 2 26
+            other overflow 2 25
             1
-            other overflow 5 27
+            other overflow 5 26
             value -1
 
             """
@@ -3364,18 +3362,11 @@ public sealed class CompilationTests
                 $"{Binder.FunctionMustNeverComplete.Id} 2:6: Function 'Falls' returns 'Nothing', so it must never complete",
                 $"{Binder.FunctionMustNeverComplete.Id} 8:9: Function 'Leaves' returns 'Nothing', so it must never complete",
                 $"{Binder.TypeMismatch.Id} 14:12: Cannot convert type 'Int' to 'Nothing'",
-                $"{Binder.NothingIsOnlyAReturnType.Id} 21:25: 'Nothing' can be used only as the return type of a function",
-                $"{Binder.NothingIsOnlyAReturnType.Id} 22:17: 'Nothing' can be used only as the return type of a function",
-                $"{Binder.NothingIsOnlyAReturnType.Id} 25:18: 'Nothing' can be used only as the return type of a function",
-                $"{Binder.NothingIsOnlyAReturnType.Id} 26:16: 'Nothing' can be used only as the return type of a function",
-                $"{Binder.ExpressionHasNoValue.Id} 30:13: An expression of type 'Nothing' does not produce a value",
-                $"{Binder.ExpressionHasNoValue.Id} 34:11: An expression of type 'Nothing' does not produce a value",
-                $"{Binder.ExpressionHasNoValue.Id} 35:10: An expression of type 'Nothing' does not produce a value",
-                $"{Binder.ExpressionHasNoValue.Id} 36:14: An expression of type 'Nothing' does not produce a value",
-                $"{Binder.ArgumentTypeMismatch.Id} 41:10: Argument for parameter 'message' of 'Fail': cannot convert type 'Int' to 'String'",
-                $"{Binder.OverrideReturnTypeMismatch.Id} 50:27: 'Stop' returns 'Unit', but 'Failing.Stop' returns 'Nothing'; an override returns the same type or a reference type that is a subtype of it",
-                $"{Binder.OverrideReturnTypeMismatch.Id} 53:19: 'Go' returns 'Nothing', but 'Failing.Go' returns 'Unit'; an override returns the same type or a reference type that is a subtype of it",
-                $"{Binder.MainInvalidReturnType.Id} 56:14: The entry point 'Main' must return 'Unit' or 'Int', not 'Nothing'",
+                $"{Binder.NothingIsOnlyAReturnType.Id} 21:18: 'Nothing' can be used only as the return type of a function",
+                $"{Binder.NothingIsOnlyAReturnType.Id} 22:16: 'Nothing' can be used only as the return type of a function",
+                $"{Binder.OverrideReturnTypeMismatch.Id} 31:27: 'Stop' returns 'Unit', but 'Failing.Stop' returns 'Nothing'; an override returns the same type or a reference type that is a subtype of it",
+                $"{Binder.OverrideReturnTypeMismatch.Id} 34:19: 'Go' returns 'Nothing', but 'Failing.Go' returns 'Unit'; an override returns the same type or a reference type that is a subtype of it",
+                $"{Binder.MainInvalidReturnType.Id} 37:14: The entry point 'Main' must return 'Unit' or 'Int', not 'Nothing'",
             ]
         },
         {

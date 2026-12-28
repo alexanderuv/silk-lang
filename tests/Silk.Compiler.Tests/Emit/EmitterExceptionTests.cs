@@ -293,7 +293,6 @@ public sealed class EmitterExceptionTests
     [InlineData("Add(1, Fail())")]
     [InlineData("Add(b: Fail(), a: 1)")]
     [InlineData("return Fail()")]
-    [InlineData("throw Fail()")]
     [InlineData("while Fail() { }")]
     [InlineData("while c { try { let x = 1 + (c ? 2 : Fail()) } catch { Fail() } finally { Print(1) } }")]
     [InlineData("try { return Fail() } finally { Fail() }")]

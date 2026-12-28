@@ -250,6 +250,27 @@ public sealed class ExceptionFlowTests
     public void RejectedCallOfAFunctionThatNeverReturns_MayEndThePath(string statements, int argument)
         => AssertWithFail(statements, $"SILK2007 2:{argument}: Argument for parameter 'n' of 'Fail': cannot convert type 'Bool' to 'Int'");
 
+    [Theory]
+    [InlineData("l.Fail()", "SILK2351 7:3: Cannot use 'Fail' on a value of type 'L?' because it may be null; use '?.', '!!' or check for null first")]
+    [InlineData("L.Fail()", "SILK2067 7:3: 'L.Fail' is not static; use it through a value of type 'L'")]
+    [InlineData("L().Hide()", "SILK2066 7:5: 'Hide' is private and cannot be used here")]
+    [InlineData("}\nclass M : L() {\nfunc G(): Int { Hide() }", "SILK2010 6:6: Function 'F' must return a value of type 'Int'", "SILK2066 9:17: 'Hide' is private and cannot be used here")]
+    [InlineData("s.Up()", "SILK2105 7:3: Cannot call 'mutating' method 'S.Up' because 's' is a parameter; copy it into a 'var' first")]
+    [InlineData("let x: Int; if s.N == 1 { x = 1 } else { l.Fail() }; return x", "SILK2351 7:44: Cannot use 'Fail' on a value of type 'L?' because it may be null; use '?.', '!!' or check for null first")]
+    [InlineData("L()?.Fail()", "SILK2010 6:6: Function 'F' must return a value of type 'Int'")]
+    public void RejectedCallOfAMethodThatNeverReturns_MayEndThePath(string statements, params string[] expected)
+        => AssertErrorsBesideWarnings($$"""
+            open class L { func Fail(): Nothing { throw FormatException() }
+                private func Hide(): Nothing { Fail() } }
+            struct S(var N: Int) {
+                mutating func Up(): Nothing { throw FormatException() }
+            }
+            func F(l: L?, s: S): Int {
+            {{statements}}
+            }
+            func Main() { }
+            """, expected);
+
     private static void AssertWithFail(string statements, params string[] expected)
         => AssertErrors($"func F(c: Bool): Int {{\n{statements}\n}}\nfunc Fail(n: Int): Nothing {{ throw FormatException() }}\nfunc G(a: Int, b: Int): Bool = a < b\nfunc Main() {{ }}", expected);
 

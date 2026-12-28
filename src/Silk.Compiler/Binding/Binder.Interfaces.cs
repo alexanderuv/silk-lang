@@ -1715,7 +1715,7 @@ internal sealed partial class Binder
 
             if (!unfitting.ContainsKey(member)
                     && (implemented.Contains(member)
-                        || IsImplementedByDotNet(type, member) && !IsLeftBesideKept(member)
+                        || IsImplementedByDotNet(type, member) && !IsLeftBesideKept(member) && !DiffersInNothing(member)
                         || FindImplementation(type, member) is not null)
                 || IsInConflict(type, member)
                 || HasMatchOfOtherKind(member)
@@ -1833,6 +1833,13 @@ internal sealed partial class Binder
             var fits = kept.IsEmpty ? !added.Contains(member) : added.All(other => kept.All(implementing => CanImplement(implementing, other)));
             return fits ? null : own;
         }
+
+        // .NET takes any 'void' method for the member, but one that returns 'Nothing' counts only as itself (rule 3.4.2).
+        bool DiffersInNothing(ValueSymbol member)
+            => member is MetadataMethod { DeclaringType: var @interface }
+                && dotNetBase?.Supertypes.Types.Contains(@interface) is not true
+                && FindMemberLike(type, member) is MetadataMethod own
+                && (own.ReturnType == TypeSymbol.Nothing) != (TypeOf(member) == TypeSymbol.Nothing);
 
         bool IsOfDotNetClass(ValueSymbol member) => dotNetMembers.Exists(leftOut => StandsFor(leftOut, member));
 
