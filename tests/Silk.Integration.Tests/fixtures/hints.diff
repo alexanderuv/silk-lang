@@ -89,11 +89,11 @@ note 1:25: 'Int?' may be null; use '??', '!!' or check for null first
 + func F(n: Int?) { Print(n ?? 0 < 4) }
   func Main() { F(3) }
 > true
-=== an operand that has a '??' itself
+=== the last value of a '??' that is an operand
 SILK2020 1:43: Operator '+' cannot be applied to operands of type 'Int?' and 'Int'
-note 1:35: 'Int?' may be null; use '??' in parentheses, '!!' or check for null first
+note 1:40: 'Int?' may be null; use '??', '!!' or check for null first
 - func F(a: Int?, c: Int?) { Print((a ?? c) + 1) }
-+ func F(a: Int?, c: Int?) { Print(((a ?? c) ?? 0) + 1) }
++ func F(a: Int?, c: Int?) { Print((a ?? c ?? 0) + 1) }
   func Main() { F(3, 4) }
 > 4
 === '||' for a default value
@@ -161,6 +161,20 @@ note 4:5: 'Int?' may be null; use '=' with '??' or '!!' instead, as in 'c.N = c.
 +     c.N = (c.N ?? 0) + 2
       Print(c.N)
   }
+> 3
+=== a call as the operand of '+'
+SILK2020 2:25: Operator '+' cannot be applied to operands of type 'Int?' and 'Int'
+note 2:21: 'Int?' may be null; use '??' in parentheses, '!!' or check for null first
+  func G(): Int? = 3
+- func Main() { Print(G() + 1) }
++ func Main() { Print((G() ?? 0) + 1) }
+> 4
+=== 'null' in a branch of an operand
+SILK2020 1:40: Operator '+' cannot be applied to operands of type 'Int?' and 'Int'
+note 1:30: 'null' makes the type 'Int?'; write a value here instead
+- func F(b: Bool) { Print((b ? null : 1) + 1) }
++ func F(b: Bool) { Print((b ? 2 : 1) + 1) }
+  func Main() { F(true) }
 > 3
 === the operand of '-'
 SILK2021 1:25: Operator '-' cannot be applied to an operand of type 'Int?'
