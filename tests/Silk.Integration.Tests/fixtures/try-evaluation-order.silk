@@ -1,0 +1,282 @@
+// What is before a 'try' is evaluated first and once, and keeps its value from then (rules 4.17 and 4.19.3). Every case
+// runs without the exception and with it, and prints the letters of what ran and its result.
+import System.Threading
+
+var Trace: String = ""
+
+func Step(name: String, n: Int): Int {
+    Trace += name
+    return n
+}
+
+func Risky(n: Int, fails: Bool): Int {
+    Trace += "B"
+    if fails {
+        throw TimeoutException()
+    }
+    return n
+}
+
+func Show(result: Any) {
+    Print("[$Trace] $result")
+    Trace = ""
+}
+
+func Join(a: Int = 7, b: Int = 8, c: Int = 9): Int = a * 100 + b * 10 + c
+
+struct Point(var X: Int, var Y: Int) {
+    mutating func Move(by: Int): Int {
+        X += by
+        return X
+    }
+}
+
+class Box(var N: Int) {
+    var At: Point = Point(1, 2)
+
+    func Add(a: Int, b: Int): Int = N * 100 + a * 10 + b
+}
+
+open class Base(a: Int, b: Int, c: Int) {
+    let Sum: Int = Join(a, b, c)
+}
+
+class Derived : Base {
+    init(fails: Bool) : super(Step("A", 1), try {
+        Risky(2, fails)
+    } catch {
+        Step("C", 3)
+    }, Step("D", 4)) {
+    }
+}
+
+func Operands(fails: Bool) {
+    Show(Join(Step("A", 1), try {
+        Risky(2, fails)
+    } catch {
+        Step("C", 3)
+    }, Step("D", 4)))
+    Show(Join(c: Step("A", 1), a: try {
+        Risky(2, fails)
+    } catch {
+        Step("C", 3)
+    }, b: Step("D", 4)))
+    // The parameter before this one is left out.
+    Show(Join(b: try {
+        Risky(2, fails)
+    } catch {
+        Step("C", 3)
+    }))
+    Show(Step("A", 10) - try {
+        Risky(2, fails)
+    } catch {
+        Step("C", 3)
+    } * Step("D", 2))
+    Show("""${Step("A", 1)}-${try {
+        Risky(2, fails)
+    } catch {
+        Step("C", 3)
+    }}-${Step("D", 4)}""")
+    Show("a" + Step("A", 1) + try {
+        Risky(2, fails)
+    } catch {
+        Step("C", 3)
+    })
+    Show(when Step("A", 3) {
+        in try {
+            Risky(2, fails)
+        } catch {
+            Step("C", 4)
+        }...Step("D", 9) -> true
+        else -> false
+    })
+    Show(1 + try {
+        20 + try {
+            Risky(3, fails)
+        } catch {
+            throw FormatException()
+        }
+    } catch e: FormatException {
+        Step("C", 50)
+    })
+    Show(Box(Step("A", 1)).Add(try {
+        Risky(2, fails)
+    } catch {
+        Step("C", 3)
+    }, Step("D", 4)))
+    Show(Derived(fails).Sum)
+}
+
+// Each 'try' block changes what was read before it.
+func Variables(fails: Bool) {
+    var i = 1
+    Show(i + try {
+        i = 10
+        Risky(1, fails)
+    } catch {
+        0
+    })
+    Show("""$i ${try {
+        i = 20
+        Risky(1, fails)
+    } catch {
+        0
+    }} $i""")
+    i += try {
+        i = 30
+        Risky(1, fails)
+    } catch {
+        0
+    }
+    Show(i)
+    // The method gets the variable, and not the value that this had.
+    Show(Interlocked.Add(&i, try {
+        i = 40
+        Risky(1, fails)
+    } catch {
+        2
+    }))
+
+    var point = Point(1, 2)
+    Show(point == try {
+        point = Point(5, 6)
+        Point(Risky(1, fails), 2)
+    } catch {
+        point
+    })
+    Show((try {
+        Point(Risky(5, fails), 6)
+    } catch {
+        Point(0, 0)
+    }) != point)
+    Show(point.Move(try {
+        point = Point(50, 0)
+        Risky(1, fails)
+    } catch {
+        2
+    }))
+
+    var box = Box(1)
+    let first = box
+    Show(box == try {
+        box = Box(2)
+        Risky(0, fails)
+        first
+    } catch {
+        box
+    })
+    let any: Any = first
+    Show((try {
+        Risky(0, fails)
+        any
+    } catch {
+        1
+    }) != any)
+}
+
+func Assignments(fails: Bool) {
+    var box = Box(1)
+    let first = box
+    box.N = try {
+        box = Box(9)
+        Risky(5, fails)
+    } catch {
+        6
+    }
+    Show("${first.N} ${box.N}")
+    first.N += try {
+        first.N = 100
+        Risky(1, fails)
+    } catch {
+        2
+    }
+    Show(first.N)
+    // The struct is read from the property after the right side of '=', but before that of '+=' (rule 4.4.2.1).
+    first.At.X = try {
+        first.At = Point(50, 60)
+        Risky(3, fails)
+    } catch {
+        4
+    }
+    Show("${first.At.X} ${first.At.Y}")
+    first.At.X += try {
+        first.At = Point(70, 80)
+        Risky(1, fails)
+    } catch {
+        2
+    }
+    Show("${first.At.X} ${first.At.Y}")
+
+    var some: Box? = first
+    some?.N = try {
+        some = null
+        Risky(1, fails)
+    } catch {
+        2
+    }
+    Show(first.N)
+    some?.N = Step("A", 1) + try {
+        Risky(1, fails)
+    } catch {
+        2
+    }
+    Show(first.N)
+
+    var words = "a b c".Split(" ")
+    let old = words
+    words[Step("A", 0)] = try {
+        words = "x y z".Split(" ")
+        "${Risky(1, fails)}"
+    } catch {
+        "caught"
+    }
+    Show(old[0] + words[0])
+    words[0] += try {
+        words[0] = "changed"
+        "${Risky(1, fails)}"
+    } catch {
+        "caught"
+    }
+    Show(words[0])
+    words[try {
+        Risky(1, fails)
+    } catch {
+        2
+    }] = old[try {
+        Risky(2, fails)
+    } catch {
+        1
+    }] + Step("D", 4)
+    Show(words[1] + words[2])
+}
+
+func Run(fails: Bool) {
+    Print("fails: $fails")
+    Operands(fails)
+    Variables(fails)
+    Assignments(fails)
+}
+
+func Main() {
+    Run(false)
+    Run(true)
+    // The element is found when the value has been evaluated.
+    try {
+        "a".Split(" ")[Step("A", 9)] = try {
+            "${Risky(1, false)}"
+        } catch {
+            "caught"
+        }
+    } catch e: IndexOutOfRangeException {
+        Show("no element")
+    }
+    try {
+        Show("a".Split(" ")[Step("A", 9)] + try {
+            Risky(1, false)
+        } catch {
+            2
+        })
+    } catch e: IndexOutOfRangeException {
+        Show("no element")
+    }
+}

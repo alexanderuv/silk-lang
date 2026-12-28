@@ -1,0 +1,165 @@
+// A 'try' works wherever a value does (rule 5.20), and runs only when that part of the code is evaluated.
+// Each result is printed after what ran for it, where 'A' is an attempt.
+var Trace: String = ""
+
+func Attempt(text: String): Int {
+    Trace += "A"
+    return Int.Parse(text)
+}
+
+func Show(result: Any) {
+    Print("[$Trace] $result")
+    Trace = ""
+}
+
+func Conditions(text: String) {
+    var left = 2
+    while try {
+        left > Attempt(text)
+    } catch {
+        left > 1
+    } {
+        Trace += left
+        left--
+    }
+    Show(left)
+    do {
+        left++
+    } while try {
+        Attempt(text) == 0 && left < 3
+    } catch {
+        left < 2
+    }
+    Show(left)
+    Show(try {
+        Attempt(text) == 0
+    } catch {
+        false
+    } ? "zero" : "other")
+}
+
+func Choices(text: String) {
+    Show(when try {
+        Attempt(text)
+    } catch {
+        7
+    } {
+        0 -> "zero"
+        7 -> "seven"
+        else -> "other"
+    })
+    Show(when 5 {
+        try {
+            Attempt(text)
+        } catch {
+            5
+        } -> "equal"
+        else -> "different"
+    })
+    for i in 0..<try {
+        Attempt(text) + 2
+    } catch {
+        1
+    } {
+        Trace += i
+    }
+    Show("range")
+}
+
+func Sometimes(text: String, c: Bool, known: Int?) {
+    Show(c && try {
+        Attempt(text) == 0
+    } catch {
+        false
+    })
+    Show(c || try {
+        Attempt(text) == 0
+    } catch {
+        false
+    })
+    Show(known ?? try {
+        Attempt(text)
+    } catch {
+        -1
+    })
+    Show(c ? try {
+        Attempt(text)
+    } catch {
+        -1
+    } : 1)
+    Show(1 + if c {
+        try {
+            Attempt(text)
+        } catch {
+            -1
+        }
+    } else {
+        5
+    })
+    Show(1 + when known {
+        3 -> 3
+        else -> try {
+            Attempt(text)
+        } catch {
+            -1
+        }
+    })
+}
+
+// What follows the last block applies to the whole 'try' (rule 5.20.1).
+func Suffixes(text: String) {
+    Show(try {
+        text.Substring(2)
+    } catch {
+        "none"
+    }.Length)
+    let sum = try {
+        Attempt(text)
+    } catch {
+        2
+    } + 5
+    Show(sum)
+}
+
+// The 'try' gives no value itself, but the block around it does.
+func Statements(text: String) {
+    Show(10 + if text != "" {
+        try {
+            Attempt(text)
+        } catch {
+            Trace += "C"
+        }
+        1
+    } else {
+        2
+    })
+    Show(10 + if text != "" {
+        while true {
+            try {
+                Attempt(text)
+                break
+            } catch {
+                break
+            } finally {
+                Trace += "F"
+            }
+        }
+        3
+    } else {
+        4
+    })
+}
+
+func Main() {
+    Conditions("0")
+    Conditions("x")
+    Choices("0")
+    Choices("x")
+    Sometimes("0", true, null)
+    Sometimes("x", true, null)
+    Sometimes("x", false, 3)
+    Suffixes("421")
+    Suffixes("x")
+    Statements("1")
+    Statements("x")
+}

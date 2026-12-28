@@ -201,9 +201,68 @@ public sealed class ReferenceArgumentTests
         Print("${first.Field} ${o.Field}")
         """, "7 1\n");
 
+    /// <summary>
+    /// The array and the index of an element are those before a <c>try</c>, and the element is the variable itself.
+    /// </summary>
+    [Fact]
+    public Task ElementBesideATry_IsTheOneBeforeIt() => AssertProgramRunsAsync("""
+        func Fail(): Int = Int.Parse("a")
+
+        func Main() {
+            var spots = Arrays.Spots()
+            let first = spots
+            spots[0].X = try {
+                spots = Arrays.Spots()
+                Fail()
+            } catch {
+                7
+            }
+            Print("${first[0].X} ${spots[0].X}")
+            spots[try {
+                1
+            } catch {
+                0
+            }].X += try {
+                spots[1].X = 50
+                Fail()
+            } catch {
+                2
+            }
+            Print(spots[1].X)
+            Print(spots[try {
+                Fail()
+            } catch {
+                1
+            }].Move(try {
+                spots[1].X = 10
+                5
+            } catch {
+                0
+            }))
+            Print(ByReference.Add(&spots[try {
+                1
+            } catch {
+                0
+            }].X, try {
+                spots[1].X = 20
+                Fail()
+            } catch {
+                5
+            }))
+            Print(spots[1].X * 10 + try {
+                spots[1].X = 0
+                1
+            } catch {
+                2
+            })
+        }
+        """, "7 1\n4\n15\n25\n251\n");
+
     [Theory]
     [InlineData("ByReference.Add(&ByReference.Missing().Field, Next())", typeof(NullReferenceException))]
     [InlineData("ByReference.Add(&Arrays.Numbers()[3], Next())", typeof(IndexOutOfRangeException))]
+    [InlineData("ByReference.Add(&ByReference.Missing().Field, try { Next() } catch { 2 })", typeof(NullReferenceException))]
+    [InlineData("ByReference.Add(&Arrays.Numbers()[3], try { Next() } catch { 2 })", typeof(IndexOutOfRangeException))]
     [InlineData("ByReference.Mixed(text: &ByReference.Missing().Text, middle: \"\", number: &Arrays.Numbers()[Next()])", typeof(NullReferenceException))]
     [InlineData("ByReference.Mixed(text: &\"a\".Split(\" \")[1], middle: \"\", number: &Arrays.Numbers()[Next()])", typeof(IndexOutOfRangeException))]
     [InlineData("ByReference.Make(&Arrays.Covariant()[0])", typeof(ArrayTypeMismatchException))] // As in C#

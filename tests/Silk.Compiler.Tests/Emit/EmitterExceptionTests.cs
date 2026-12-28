@@ -270,17 +270,73 @@ public sealed class EmitterExceptionTests
     }
 
     /// <summary>
-    /// The first <c>try</c> with something on the stack that is not stored yet is reported, whatever kind of expression it is part of.
+    /// So is what an operator, a template or an assignment evaluates before a <c>try</c>. Nothing is on the stack where that starts, and
+    /// what comes after it, or needs no order, stays in place.
     /// </summary>
     [Theory]
-    [InlineData("Print(1 + try { 2 } catch { 3 })", "2:11")]
-    [InlineData("Print(\"${c} ${try { 2 } catch { 3 }}\")", "2:15")]
-    [InlineData("var n = 1; n += try { 2 } catch { 3 }", "2:17")]
-    [InlineData("Print(1 + if c { try { Print(1) } catch { }; 2 } else { 3 })", "2:18")]
-    [InlineData("Print(1 + if c { while c { try { break } finally { } }; 2 } else { 3 })", "2:28")]
-    [InlineData("Print(try { 1 + try { 2 } catch { 3 } } catch { 4 })", "2:17")]
-    public void TryWithAnOperandOnTheStack_IsNotSupportedYet(string statements, string position)
-        => ProgramRunner.AssertDiagnostics($"func F(c: Bool) {{\n{statements}\n}}\nfunc Main() {{ }}", $"SILK2015 {position}: A 'try' in this position is not yet supported by the compiler");
+    // An operand of an operator, and the comparer, which would be on the stack below both
+    [InlineData("return n + try { 1 } catch { 2 }", "ldarg.0 stloc.0 ldc.i4.1 stloc.2 leave", "ldloc.2 stloc.1 ldloc.0 ldloc.1 add ret")]
+    [InlineData("return (try { 1 } catch { 2 }) + n", "ldc.i4.1 stloc.0 leave", "ldloc.0 ldarg.0 add ret")]
+    [InlineData("return 5 - try { 1 } catch { 2 }", "ldc.i4.1 stloc.1 leave", "ldloc.1 stloc.0 ldc.i4.5 ldloc.0 sub ret")]
+    [InlineData("return p == (try { p } catch { p }) ? 1 : 2", "ldarg.1 stloc.0 ldarg.1 stloc.2 leave", "ldloc.2 stloc.1 call EqualityComparer<P>::get_Default ldloc.0 ldloc.1 callvirt")]
+    [InlineData("return (try { p } catch { p }) == p ? 1 : 2", "ldarg.1 stloc.1 leave", "ldloc.1 stloc.0 call EqualityComparer<P>::get_Default ldloc.0 ldarg.1 callvirt")]
+    // A string stays in place if it is a literal. More than four are put in an array, which is made last.
+    [InlineData("return (s + \"-\" + try { s } catch { \"\" }).Length", "ldstr \"null\" stloc.0 ldarg.2 stloc.2 leave", "stloc.1 ldloc.0 ldstr \"-\" ldloc.1 call")]
+    [InlineData("return ((try { s } catch { \"\" }) + \"b\" + \"c\" + \"d\").Length", "ldarg.2 stloc.0 leave", "ldstr \"null\" ldstr \"b\" ldstr \"c\" ldstr \"d\" call")]
+    [InlineData("return ((try { s } catch { \"\" }) + \"b\" + \"c\" + \"d\" + \"e\").Length", "ldarg.2 stloc.1 leave", "stloc.0 ldc.i4.5 newarr String dup ldc.i4.0 ldloc.0 stelem.ref")]
+    // The array and the index of an element
+    [InlineData("let a = s.Split(s); return a[try { 1 } catch { 2 }].Length", "ldloc.0 stloc.1 ldc.i4.1 stloc.3 leave", "ldloc.3 stloc.2 ldloc.1 ldloc.2 ldelem.ref")]
+    [InlineData("let a = s.Split(s); a[n] = try { s } catch { \"\" }; return 1", "ldloc.0 stloc.1 ldarg.0 stloc.2 ldarg.2 stloc.s 4 leave", "ldloc.s 4 stloc.3 ldloc.1 ldloc.2 ldloc.3 stelem.ref")]
+    [InlineData("let a = s.Split(s); a[try { 1 } catch { 2 }] = s; return 1", "ldloc.0 stloc.1 ldc.i4.1 stloc.3 leave", "ldloc.3 stloc.2 ldloc.1 ldloc.2 ldarg.2 stelem.ref")]
+    // The zero value of a parameter that is left out
+    [InlineData("return Add(b: try { 1 } catch { 2 })", "ldc.i4.1 stloc.1 leave", "ldloc.1 stloc.0 ldc.i4.0 ldloc.0 ldc.i4.1 call Add$default")]
+    // A 'try' without a value, in a block that has one
+    [InlineData("return n + if n == 1 { try { Print(s) } catch { }; 2 } else { 3 }", "ldarg.0 stloc.0 ldarg.0 ldc.i4.1", "stloc.1 ldloc.0 ldloc.1 add ret")]
+    // The right side runs only if the left one does not decide, and has nothing below it.
+    [InlineData("return n == 1 && try { true } catch { false } ? 1 : 2", "ldarg.0 ldc.i4.1 bne.un label ldc.i4.1 stloc.0 leave", "ldloc.0 brfalse")]
+    public void OperandsBeforeATry_AreStoredInLocals(string statements, string start, string end)
+    {
+        var il = string.Join(' ', ILReader.Instructions($$"""
+            struct P(let N: Int)
+            func Add(a: Int = 1, b: Int = 2): Int = a + b
+            func F(n: Int, p: P, s: String): Int { {{statements}} }
+            func Main() { }
+            """, "F"));
+
+        Assert.Contains(start, il, StringComparison.Ordinal);
+        Assert.Contains(end, il, StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    /// The address of a variable is taken after the <c>try</c>, because it is always the same. That of an element is stored.
+    /// </summary>
+    [Theory]
+    [InlineData("var s = Spot(1); s.Move(try { 1 } catch { 2 })", "stloc.0 ldc.i4.1 stloc.2 leave", "ldloc.2 stloc.1 ldloca.s 0 ldloc.1 call Spot::Move")]
+    [InlineData("var s = Spot(1); s.X = try { 1 } catch { 2 }", "stloc.0 ldc.i4.1 stloc.2 leave", "ldloc.2 stloc.1 ldloca.s 0 ldloc.1 stfld Spot::X")]
+    [InlineData("Arrays.Spots()[1].Move(try { 1 } catch { 2 })", "call Arrays::Spots ldc.i4.1 ldelema Spot stloc.0 ldc.i4.1 stloc.2 leave", "ldloc.2 stloc.1 ldloc.0 ldloc.1 call Spot::Move")]
+    public void AddressBeforeATry_IsStoredUnlessItNeverChanges(string statements, string start, string end)
+    {
+        var il = string.Join(' ', ILReader.MainBody(statements, TestReferences.WithLibrary));
+
+        Assert.Contains(start, il, StringComparison.Ordinal);
+        Assert.Contains(end, il, StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    /// Nothing can hold the object under construction, so it is loaded after the arguments with a <c>try</c>.
+    /// </summary>
+    [Fact]
+    public void ThisOfABaseConstructorCall_IsLoadedAfterATry()
+    {
+        var il = string.Join(' ', ILReader.Instructions(ILReader.CompileToBytes("""
+            open class B(a: Int, b: Int, c: Int)
+            class D(n: Int) : B(n, try { 1 } catch { 2 }, 3)
+            func Main() { }
+            """), "D", ".ctor", "n"));
+
+        Assert.StartsWith("ldarg.1 stloc.0 ldc.i4.1 stloc.2 leave", il, StringComparison.Ordinal);
+        Assert.EndsWith("ldloc.2 stloc.1 ldarg.0 ldloc.0 ldloc.1 ldc.i4.3 call .ctor ret", il, StringComparison.Ordinal);
+    }
 
     /// <summary>
     /// No path falls through the call of a function that returns <c>Nothing</c>, also as a statement (runtime semantics 10.5).
@@ -358,6 +414,17 @@ public sealed class EmitterExceptionTests
     [InlineData("while try { c } catch { return } { try { } catch { } }")]
     [InlineData("Print(try { null } catch { null })")]
     [InlineData("return; let x = 1 + try { 1 } catch { 2 }")]
+    [InlineData("let x = 1 + if c { while c { try { break } finally { } }; 2 } else { 3 }")]
+    [InlineData("let x = try { 1 + try { 2 } catch { 3 } } catch { 4 } + try { 5 } finally { 1 + try { 6 } catch { 7 } }")]
+    [InlineData("while c { let x = 1 + try { if c { break }; 2 } catch { return } finally { Print(1) } }")]
+    [InlineData("let x = \"${c} ${try { return } catch { 1 }} ${try { 2 } catch { Fail() }}\"")]
+    [InlineData("let a = \"\".Split(\"\"); a[1 + try { 1 } catch { 2 }] += c ? a[try { 1 } catch { 2 }] : try { throw FormatException() } catch { \"\" }")]
+    [InlineData("let x = 1 == (try { 1 } catch { null }) && (try { \"a\" } catch { null }) != null")]
+    [InlineData("let x: IComparable = 1; let y = x == (try { x } catch { return }) || (try { x } catch { Fail() }) === x")]
+    [InlineData("let a = \"\".Split(\"\"); a[0] = throw try { FormatException() } catch { TimeoutException() }")]
+    [InlineData("let a = \"\".Split(\"\"); a[0] = try { return } catch { throw FormatException() }")]
+    [InlineData("let a = \"\".Split(\"\"); a[throw try { FormatException() } catch { TimeoutException() }] = \"\"")]
+    [InlineData("let a = \"\".Split(\"\"); Print(a[try { return } catch { Fail() }])")]
     [InlineData("let x = 1 + Add(throw FormatException(), try { 1 } catch { 2 })")]
     [InlineData("Add(try { 1 } catch { 2 }, try { Add(3, try { 4 } catch { 5 }) } catch { 6 })")]
     [InlineData("let x = c && try { c } catch { false } || try { c } catch { true }")]

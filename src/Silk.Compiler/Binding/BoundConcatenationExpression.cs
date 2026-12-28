@@ -16,6 +16,11 @@ namespace Silk.Compiler.Binding;
 internal sealed class BoundConcatenationExpression : BoundExpression, ILoweredNode
 {
     /// <summary>
+    /// The largest number of strings <c>String.Concat</c> takes as separate arguments.
+    /// </summary>
+    private const int MaxArguments = 4;
+
+    /// <summary>
     /// Creates the concatenation of <paramref name="operands"/>.
     /// </summary>
     /// <param name="syntax">
@@ -50,6 +55,12 @@ internal sealed class BoundConcatenationExpression : BoundExpression, ILoweredNo
     /// Gets the strings to join, in the order they are evaluated and joined.
     /// </summary>
     public ImmutableArray<BoundExpression> Operands { get; }
+
+    /// <summary>
+    /// Gets whether there are so many operands that <c>String.Concat</c> takes an array of them, which is made before the first is
+    /// evaluated.
+    /// </summary>
+    public bool NeedsArray => Operands.Length > MaxArguments;
 
     /// <inheritdoc/>
     public override TypeSymbol Type => TypeSymbol.String;

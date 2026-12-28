@@ -646,6 +646,8 @@ A member that such a value had before the test runs on the object too. A member 
 The evaluation stack must be empty when a `try` block starts (10.1). When a `try` is part of a larger expression, the lowerer moves it out, as section 10.11 does for reordered arguments:
 
 - Every operand evaluated before the `try` is stored in a local, in source order. A literal stays in place, and so does the address of a local variable, such as an `&n` argument, because loading it has no effect to order. The address of a field or an array element is stored in a local of type `T&`.
+- An assignment to an array element stores the array and the index, not the address of the element. `a[i] = v` fails for a bad index only after `v` has been evaluated, with or without a `try`.
+- What the compiler itself pushes before the operands is pushed after they have been stored: the comparer of `==` on structs and objects, the array for `String.Concat`, and the zero value of a parameter that is left out ([10.10](#1010-default-arguments)).
 - The value of the `try` is stored in a local. Each block converts its value to the type of the `try` before storing it.
 - The rest of the expression reads these locals.
 - A `try` in a part that is evaluated only sometimes (the right operand of `&&`, `||` or `??`, a branch of a ternary, `if` or `when`, a loop condition) stays inside that part.
