@@ -65,7 +65,8 @@ internal sealed class FlowAnalysis : LoweredTreeVisitor
     private readonly DiagnosticBag _diagnostics;
     private State _state;
 
-    // The places of the names whose calls end the path, although they are rejected. There are none in the walk where the path goes on after them.
+    // The places of the names that end the path at a rejected call that has one in what it calls. There are none in the walk where
+    // the path goes on after such a call.
     private readonly IReadOnlySet<TextSpan> _namesThatEndPaths;
 
     // Whether the point the lowerer marked unreachable can be reached.
@@ -169,8 +170,8 @@ internal sealed class FlowAnalysis : LoweredTreeVisitor
     /// </summary>
     /// <remarks>
     /// A call that names a function, or anything before the dot, that does not exist may be meant to never return, so an error that needs the
-    /// path to go on after one is left out. A second walk, in which no path does, finds the errors that do not need that. All else is as in the first walk,
-    /// where such a call is like any other that is rejected.
+    /// path to go on after one is left out. A second walk, in which no path does, finds the errors that do not need that. All else is as in
+    /// the first walk, where such a call is like any other that is rejected.
     /// </remarks>
     public static FlowAnalysisResult Analyze(LoweredProgram program)
     {
@@ -1118,8 +1119,9 @@ internal sealed class FlowAnalysis : LoweredTreeVisitor
     }
 
     /// <summary>
-    /// Gets whether <paramref name="callee"/>, what a call calls or a part of that, has one of the <see cref="_namesThatEndPaths"/>. Those in
-    /// the arguments of a call or a subscript say nothing about what is called, and a call in it is followed on its own.
+    /// Gets whether <paramref name="callee"/>, what a call calls or a part that gives its value, has one of the
+    /// <see cref="_namesThatEndPaths"/>. Those in an argument, a condition or a string say nothing about what is called, and a call in it is
+    /// followed on its own. The blocks of an <c>if</c>, <c>when</c> or <c>try</c> are not searched.
     /// </summary>
     private bool HasNameThatEndsPath(Expression callee) => callee switch
     {
@@ -1131,6 +1133,9 @@ internal sealed class FlowAnalysis : LoweredTreeVisitor
         IndexExpression subscript => HasNameThatEndsPath(subscript.Target),
         UnaryExpression { Kind: UnaryOperatorKind.NotNull, Operand: var operand } => HasNameThatEndsPath(operand),
         ParenthesizedExpression parenthesized => HasNameThatEndsPath(parenthesized.Expression),
+        AsExpression cast => _namesThatEndPaths.Contains(cast.Type.Span) || HasNameThatEndsPath(cast.Expression),
+        BinaryExpression { Operator.Kind: BinaryOperatorKind.NullCoalescing } coalesce => HasNameThatEndsPath(coalesce.Left) || HasNameThatEndsPath(coalesce.Right),
+        TernaryExpression ternary => HasNameThatEndsPath(ternary.WhenTrue) || HasNameThatEndsPath(ternary.WhenFalse),
         _ => false,
     };
 
@@ -1220,7 +1225,8 @@ internal sealed class FlowAnalysis : LoweredTreeVisitor
     /// Follows <paramref name="syntax"/>, an operand of a condition that did not bind, and returns the state where its value is not
     /// null. What the condition gives for null is not known, so that path is left out rather than cause an error that the
     /// corrected code may not have. If only null gets past the operand, the outcome is unknown. In the walk with
-    /// <see cref="_namesThatEndPaths"/>, which only confirms errors, the path goes on instead, since a call that ends the other one does not run.
+    /// <see cref="_namesThatEndPaths"/>, which only confirms errors, the path goes on instead, since a call that ends the other one
+    /// does not run.
     /// </summary>
     private State VisitRejectedPresent(SyntaxNode syntax, IReadOnlyDictionary<SyntaxNode, BoundExpression> conditionals)
     {

@@ -70,6 +70,7 @@ internal sealed class Lowerer : BoundTreeRewriter
         DiagnosticDescriptors.Binder.UndefinedFunction,
         DiagnosticDescriptors.Binder.UnknownMember,
         DiagnosticDescriptors.Binder.UnknownMemberOfHidingValue,
+        DiagnosticDescriptors.Binder.UndefinedType,
         DiagnosticDescriptors.Binder.UndefinedTypeInNamespace,
         DiagnosticDescriptors.Binder.UnknownTypeLabel,
     ];

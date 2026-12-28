@@ -372,6 +372,10 @@ public sealed class ExceptionFlowTests
     [InlineData("e.Lgger.Fail(\"x\")", "SILK2065 2:3: The type 'E' has no member named 'Lgger'")]
     [InlineData("lgger.Inner.Fail(\"x\")", "SILK2001 2:1: The name 'lgger' does not exist in the current context")]
     [InlineData("(lggers[0]!!).Fail(\"x\")", "SILK2001 2:2: The name 'lggers' does not exist in the current context")]
+    [InlineData("(maybe ?? lgger).Fail(\"x\")", "SILK2001 2:11: The name 'lgger' does not exist in the current context")]
+    [InlineData("(c ? e : lgger).Die(1)", "SILK2001 2:10: The name 'lgger' does not exist in the current context")]
+    [InlineData("(lgger as E).Die(1)", "SILK2001 2:2: The name 'lgger' does not exist in the current context")]
+    [InlineData("(e as Lgger).Fail(\"x\")", "SILK2014 2:7: The type 'Lgger' could not be found")]
     [InlineData("System.Enviroment.Exit(1)", "SILK2073 2:8: The namespace 'System' has no type named 'Enviroment'")]
     [InlineData("return n ?? Enviroment.Exit(1)", "SILK2001 2:13: The name 'Enviroment' does not exist in the current context")]
     public void CallOfAMemberOfSomethingNonexistent_MayEndThePath(string statements, params string[] expected) => AssertWithMembers(statements, expected);
@@ -405,6 +409,8 @@ public sealed class ExceptionFlowTests
     [InlineData("let x: Int; if c { x = 1 } else { Again(nme) }; return x", "SILK2030 2:56: Variable 'x' must be assigned before it is used", "SILK2001 2:41: The name 'nme' does not exist in the current context")]
     [InlineData("lgger?.Fail(1)", MissingReturn, "SILK2001 2:1: The name 'lgger' does not exist in the current context")]
     [InlineData("if lgger?.Fail(1) == 1 { return 1 }", MissingReturn, "SILK2001 2:4: The name 'lgger' does not exist in the current context")]
+    [InlineData("\"${nme}\".Trim()", MissingReturn, "SILK2001 2:4: The name 'nme' does not exist in the current context")]
+    [InlineData("(nme ? \"a\" : \"b\").Trim()", MissingReturn, "SILK2001 2:2: The name 'nme' does not exist in the current context")]
     [InlineData("Again(e.Dei)", MissingReturn, "SILK2065 2:9: The type 'E' has no member named 'Dei'")]
     public void ErrorOnAPathWithoutTheNonexistentCall_IsReported(string statements, params string[] expected) => AssertWithMembers(statements, expected);
 
