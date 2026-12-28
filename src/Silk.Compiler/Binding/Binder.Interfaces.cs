@@ -113,7 +113,7 @@ internal sealed partial class Binder
 
     /// <summary>
     /// Finds the interfaces that every struct of the program lists, and reports what is wrong with them. A type with a
-    /// constructor call or a <c>by</c> cannot be one.
+    /// constructor call cannot be one, and a <c>by</c> is not supported yet.
     /// </summary>
     private void BindStructHeaders()
     {
@@ -123,13 +123,13 @@ internal sealed partial class Binder
             var listsUnknownTypes = false;
             foreach (var specifier in type.Declaration.DelegationSpecifiers)
             {
-                var noInterface = specifier switch
+                var rejected = specifier switch
                 {
                     ConstructorDelegation constructor => constructor.OpenParen,
                     InterfaceDelegation @interface => @interface.ByKeyword,
                     _ => null,
                 };
-                if (noInterface is { Span: var span })
+                if (rejected is { Span: var span })
                 {
                     listsUnknownTypes = true;
 
@@ -138,8 +138,10 @@ internal sealed partial class Binder
                     _diagnostics = new DiagnosticBag();
                     var isInterface = BindListedType(specifier.Type, type) is not null;
                     _diagnostics = diagnostics;
-                    _diagnostics.Report(
-                        DiagnosticDescriptors.Binder.StructListsOnlyInterfaces, span, isInterface && specifier is ConstructorDelegation ? "; remove the parentheses" : "");
+                    if (specifier is ConstructorDelegation)
+                        _diagnostics.Report(DiagnosticDescriptors.Binder.StructListsOnlyInterfaces, span, isInterface ? "; remove the parentheses" : "");
+                    else
+                        ReportUnsupported(span, "Delegation with 'by'");
                 }
                 else if (BindListedType(specifier.Type, type) is { } found)
                 {

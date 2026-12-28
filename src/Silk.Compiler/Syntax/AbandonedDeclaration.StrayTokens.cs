@@ -375,7 +375,7 @@ internal readonly partial record struct AbandonedDeclaration
     /// <paramref name="start"/>, or <see langword="null"/> when it does not close. A closer of another kind is a
     /// stray, and so is the <c>></c> of a <c>-></c>. Inside other brackets, a <c>&lt;</c> opens nothing.
     /// </summary>
-    private static int? PastBrackets(ReadOnlySpan<Token> tokens, int start)
+    internal static int? PastBrackets(ReadOnlySpan<Token> tokens, int start)
     {
         Stack<TokenKind> closers = [];
         for (var i = start; i < tokens.Length; i++)

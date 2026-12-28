@@ -247,6 +247,10 @@ internal sealed partial class Binder
             return;
         }
 
+        // A keyword without backticks is reported, and may be no name at all.
+        if (Parser.IsKeywordTakenAsName(parts[known]))
+            return;
+
         _diagnostics.Report(
             DiagnosticDescriptors.Binder.ImportNotFound, parts[known].Span, import.Name.FullName, string.Join('.', names[..(known + 1)]));
 

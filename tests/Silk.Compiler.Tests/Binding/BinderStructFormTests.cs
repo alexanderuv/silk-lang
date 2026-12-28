@@ -121,12 +121,13 @@ public sealed class BinderStructFormTests
             "SILK2014 1:33: The type 'I' could not be found");
 
     [Theory]
-    [InlineData("struct S : Base(1)", "1:16")]
-    [InlineData("struct S(let X: I) : I by X", "1:24", "SILK2014 1:17: The type 'I' could not be found")]
-    public void BaseTypeThatIsNoInterface_IsReportedAtWhatSaysSo(string declaration, string position, params string[] others)
+    [InlineData("struct S : Base(1)", "SILK2111 1:16: A struct can list only interfaces after ':'")]
+    [InlineData("struct S(let X: I) : I by X", "SILK2014 1:17: The type 'I' could not be found", "SILK2015 1:24: Delegation with 'by' is not yet supported by the compiler")]
+    [InlineData("interface I { }; struct S(let X: I) : I by X", "SILK2015 1:41: Delegation with 'by' is not yet supported by the compiler")]
+    public void BaseTypeWithArgumentsOrBy_IsReportedThere(string declaration, params string[] errors)
         => AssertErrors(
             $"{declaration} {{\nfunc F(): Int = \"\" }}\nfunc Main() {{ }}",
-            [.. others, $"SILK2111 {position}: A struct can list only interfaces after ':'", "SILK2009 2:17: Cannot convert type 'String' to 'Int'"]);
+            [.. errors, "SILK2009 2:17: Cannot convert type 'String' to 'Int'"]);
 
     [Theory]
     [InlineData("class", "Inner(let N: Int)")]

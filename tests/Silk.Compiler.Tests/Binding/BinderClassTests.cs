@@ -448,7 +448,7 @@ public sealed class BinderClassTests
     [InlineData("func let() { }")]
     public void KeywordAsTheNameOfAMember_DeclaresNothingElse(string member)
     {
-        var name = member.Split(' ', ':', '(')[1];
+        var name = member.Split(' ', ':', '{')[1];
         AssertOnlySyntaxErrors($"class C {{\nlet A: Int\n{member}\ninit(a: Int) {{ A = a }}\n}}\nfunc Main() {{ C(1).A; C(1).{name} }}");
         AssertOnlySyntaxErrors($"class Outer {{\nstruct S {{\nlet A: Int\n{member}\ninit(a: Int) {{ A = a }}\n}}\n}}\nfunc Main() {{ Outer.S(1).A }}");
         AssertOnlySyntaxErrors($"{member}\nfunc Main() {{ }}");

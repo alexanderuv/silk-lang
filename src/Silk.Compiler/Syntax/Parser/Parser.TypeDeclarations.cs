@@ -15,7 +15,7 @@ internal sealed partial class Parser
     private ClassDeclaration ParseClassDeclaration(ImmutableArray<Modifier> modifiers)
     {
         var classKeyword = Advance(); // class
-        var name = ExpectIdentifier(DiagnosticDescriptors.Parser.ExpectedName, "class");
+        var name = ExpectIdentifier(AfterTypeName, DiagnosticDescriptors.Parser.ExpectedName, "class");
 
         // Type parameters
         var typeParameters = Check(TokenKind.LessThan) ? ParseTypeParameterList() : null;
@@ -59,7 +59,7 @@ internal sealed partial class Parser
     private StructDeclaration ParseStructDeclaration(ImmutableArray<Modifier> modifiers)
     {
         var structKeyword = Advance(); // struct
-        var name = ExpectIdentifier(DiagnosticDescriptors.Parser.ExpectedName, "struct");
+        var name = ExpectIdentifier(AfterTypeName, DiagnosticDescriptors.Parser.ExpectedName, "struct");
 
         // Type parameters
         var typeParameters = Check(TokenKind.LessThan) ? ParseTypeParameterList() : null;
@@ -103,7 +103,7 @@ internal sealed partial class Parser
     private InterfaceDeclaration ParseInterfaceDeclaration(ImmutableArray<Modifier> modifiers)
     {
         var interfaceKeyword = Advance(); // interface
-        var name = ExpectIdentifier(DiagnosticDescriptors.Parser.ExpectedName, "interface");
+        var name = ExpectIdentifier(AfterTypeName, DiagnosticDescriptors.Parser.ExpectedName, "interface");
 
         // Type parameters
         var typeParameters = Check(TokenKind.LessThan) ? ParseTypeParameterList() : null;
@@ -147,7 +147,7 @@ internal sealed partial class Parser
     private ObjectDeclaration ParseObjectDeclaration(ImmutableArray<Modifier> modifiers)
     {
         var objectKeyword = Advance(); // object
-        var name = ExpectIdentifier(DiagnosticDescriptors.Parser.ExpectedName, "object");
+        var name = ExpectIdentifier(AfterTypeName, DiagnosticDescriptors.Parser.ExpectedName, "object");
 
         // Delegation specifiers
         Token? colon = null;
@@ -212,7 +212,7 @@ internal sealed partial class Parser
     private EnumDeclaration ParseEnumDeclaration(ImmutableArray<Modifier> modifiers)
     {
         var enumKeyword = Advance(); // enum
-        var name = ExpectIdentifier(DiagnosticDescriptors.Parser.ExpectedName, "enum");
+        var name = ExpectIdentifier(AfterTypeName, DiagnosticDescriptors.Parser.ExpectedName, "enum");
 
         // Underlying type (optional)
         Token? colon = null;
@@ -240,7 +240,7 @@ internal sealed partial class Parser
 
     private EnumMember ParseEnumMember()
     {
-        var name = ExpectIdentifier(DiagnosticDescriptors.Parser.ExpectedName, "enum member");
+        var name = ExpectIdentifier([TokenKind.Comma, TokenKind.CloseBrace, TokenKind.Equals], DiagnosticDescriptors.Parser.ExpectedName, "enum member");
 
         Token? equalsToken = null;
         Expression? value = null;
@@ -267,7 +267,7 @@ internal sealed partial class Parser
 
         var keyword = Advance(); // let or var
         var explicitInterface = isMember ? ParseExplicitInterface() : null;
-        var name = ExpectNameAfter(explicitInterface, "property");
+        var name = ExpectNameAfter(explicitInterface, "property", [TokenKind.Colon, TokenKind.Equals]);
 
         // Type annotation (optional)
         Token? colon = null;
@@ -343,7 +343,8 @@ internal sealed partial class Parser
             throw error;
         }
 
-        if (!IsAtAccessor())
+        // On a new line after a local, 'set.Clear()' or 'get = 1' may use a variable of that name.
+        if (!IsAtAccessor() || (isLocal && IsAtStartOfLine() && (Peek(1).Kind != TokenKind.OpenParen || IsDeclaredKeyword(isType: false)) && IsAtKeywordOfValue()))
             return null;
 
         var accessors = ParseAccessors(isLocal);
@@ -407,7 +408,7 @@ internal sealed partial class Parser
     /// </summary>
     private SetterParameter ParseSetterParameter()
     {
-        var name = ExpectIdentifier(DiagnosticDescriptors.Parser.ExpectedName, "parameter");
+        var name = ExpectIdentifier([TokenKind.CloseParen, TokenKind.Colon], DiagnosticDescriptors.Parser.ExpectedName, "parameter");
         if (!Check(TokenKind.Colon))
             return new SetterParameter(name, null, null);
 
@@ -442,12 +443,12 @@ internal sealed partial class Parser
 
         // Check for let/var (property declaration)
         Token? letOrVar = null;
-        if (Current.Kind is TokenKind.LetKeyword or TokenKind.VarKeyword)
+        if (Current.Kind is TokenKind.LetKeyword or TokenKind.VarKeyword && Peek(1).Kind != TokenKind.Colon)
             letOrVar = Advance();
 
         // Only a member of the body can implement one of an interface explicitly, which the binder reports.
         var explicitInterface = letOrVar is null ? null : ParseExplicitInterface();
-        var name = explicitInterface is null ? ExpectParameterName() : ExpectNameAfter(explicitInterface, "parameter");
+        var name = explicitInterface is null ? ExpectParameterName() : ExpectNameAfter(explicitInterface, "parameter", [TokenKind.Colon]);
         var colonToken = ExpectAfter(TokenKind.Colon, "parameter name");
         var type = ParseParameterType();
 
@@ -517,6 +518,7 @@ internal sealed partial class Parser
     {
         var outerName = _constructedTypeName;
         _constructedTypeName = name?.Value as string;
+        _isAccessorDue = false;
         var members = ImmutableArray.CreateBuilder<SyntaxNode>();
         var semicolons = ImmutableArray.CreateBuilder<Token>();
         var outerBody = _body;
@@ -527,6 +529,7 @@ internal sealed partial class Parser
         {
             var start = _position;
             _body = _body with { Construct = start };
+            ForgetKeywordsOfValues(isInType: true);
             var member = IsModifier(Current.Kind) || IsMemberKeyword(Current.Kind)
                 ? ParseDeclarationOrRecover(() => ParseTypeMember(keyword.Kind), RecoveryScope.TypeMember, keyword.Kind)
                 : SkipRun(RecoveryScope.TypeMember, DiagnosticDescriptors.Parser.ExpectedMemberDeclaration);
