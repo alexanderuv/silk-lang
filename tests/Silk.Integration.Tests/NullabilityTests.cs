@@ -136,7 +136,7 @@ public sealed class NullabilityTests
         => AssertDiagnostics(
             WithLibrary,
             $"func F(person: Person) {{\n{statement}\n}}\nfunc Main() {{ }}",
-            $"SILK2351 {position}: Cannot use '{member}' on a value of type '{type}' because it may be null; use '?.', '!!' or check for null first");
+            $"SILK2351 {position}: Cannot use '{member}' on a value of type '{type}' because it may be null; use '?.', '!!' or copy it into a 'let' local and check the copy");
 
     [Fact]
     public Task NullableValue_IsUsedLikeOneOfTheProgram() => AssertRunsAsync("""

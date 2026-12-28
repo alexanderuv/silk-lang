@@ -90,7 +90,7 @@ public sealed class ClassTests
         "SILK2022 2:20: Cannot assign to 'X' because it is declared with 'let'; declare it with 'var' to allow changes",
         "SILK2022 2:29: Cannot assign to 'X' because it is declared with 'let'; declare it with 'var' to allow changes",
         "SILK2022 2:41: Cannot assign to 'X' because it is declared with 'let'; declare it with 'var' to allow changes",
-        "SILK2023 5:5: Cannot assign to parameter 'p'; parameters are read-only",
+        "SILK2023 5:5: Cannot assign to 'p' because it is a parameter; copy it into a 'var' first",
         "SILK2022 6:7: Cannot assign to 'X' because it is declared with 'let'; declare it with 'var' to allow changes",
         "SILK2022 10:5: Cannot assign to 'a' because it is declared with 'let'; declare it with 'var' to allow changes",
         "SILK2022 11:7: Cannot assign to 'X' because it is declared with 'let'; declare it with 'var' to allow changes");

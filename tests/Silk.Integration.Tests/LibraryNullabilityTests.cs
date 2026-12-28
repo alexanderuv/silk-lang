@@ -111,7 +111,7 @@ public sealed class LibraryNullabilityTests
     [InlineData("let a = Dog(null)", "SILK2353 3:13: 'null' cannot be converted to 'String'; only a nullable type can hold it")]
     [InlineData(
         "let a = Dog(\"a\").Owner.Length",
-        "SILK2351 3:24: Cannot use 'Length' on a value of type 'String?' because it may be null; use '?.', '!!' or check for null first")]
+        "SILK2351 3:24: Cannot use 'Length' on a value of type 'String?' because it may be null; use '?.', '!!' or copy it into a 'let' local and check the copy")]
     [InlineData("let a: String = Dog(\"a\").Parts()[0]", "SILK2009 3:17: Cannot convert type 'String?' to 'String'")]
     public void ValueThatMayBeNull_IsAnErrorWhereNullIsNotAllowed(string statement, string expected)
         => AssertFailsWithLibrary(Kennel, $"func Main() {{\n{statement}\n}}", expected);

@@ -508,7 +508,7 @@ public sealed class BinderSmartCastTests
     [Theory]
     [InlineData("if tile != null { tile.Grow() }", "SILK2105 7:24: Cannot call 'mutating' method 'Tile.Grow' because 'tile' is a parameter; copy it into a 'var' first")]
     [InlineData("let t = tile; if t != null { t.Side += 1 }", "SILK2087 7:32: Cannot change 'Side' because 't' is declared with 'let'; copy it into a 'var' first")]
-    [InlineData("if s != null { s = \"a\" }", "SILK2023 7:16: Cannot assign to parameter 's'; parameters are read-only")]
+    [InlineData("if s != null { s = \"a\" }", "SILK2023 7:16: Cannot assign to 's' because it is a parameter; copy it into a 'var' first")]
     [InlineData("if n != null { let a: String = n; n() }", "SILK2009 7:32: Cannot convert type 'Int' to 'String'\n7:32: use a template to convert it, as in '\"${n}\"'", "SILK2058 7:35: 'n' is a parameter of type 'Int' and cannot be called")]
     public void Misuse_NamesTheProvedType(string statements, params string[] errors) => AssertErrorsIn(statements, errors);
 

@@ -4,6 +4,7 @@ using Silk.Compiler.Symbols;
 using Silk.Compiler.Syntax;
 using Silk.Compiler.Syntax.Nodes.Expressions;
 using Silk.Compiler.Syntax.Nodes.Statements;
+using Silk.Compiler.Text;
 
 namespace Silk.Compiler.Binding;
 
@@ -32,7 +33,7 @@ internal sealed partial class Binder
             if (!use.IsValueUsed && IsDelegationWithoutSelf(call) && context.IsInConstructorBody)
                 _diagnostics.Report(DiagnosticDescriptors.Binder.ConstructorCalledOutsideHeader, syntax.MemberName.Span, InHeaderOfConstructor);
             else
-                _diagnostics.Report(DiagnosticDescriptors.Binder.MemberOfUnknownType, syntax.Span, syntax.Name);
+                _diagnostics.Report(DiagnosticDescriptors.Binder.MemberOfUnknownType, syntax.Span, syntax.Name, AdviceOnUnknownType(syntax, call));
 
             // What the arguments prove holds for those that an overload is chosen by.
             if (_trialDepth > 0)
@@ -90,6 +91,22 @@ internal sealed partial class Binder
             if (call is not null)
                 _ = BindInOrder(call.Arguments, context, (argument, _, afterOthers) => BindArgument(argument, ExpressionUse.Misplaced, afterOthers));
         }
+    }
+
+    /// <summary>
+    /// Gets the end of the error that nothing says which type <paramref name="syntax"/>, a member that <paramref name="call"/> calls, if
+    /// any, belongs to: to write the type. <c>.init(...)</c> creates an object, which takes only the type, and nothing can take the place of
+    /// <c>.init</c> or <c>.self</c> alone (rule 5.5.8).
+    /// </summary>
+    private string AdviceOnUnknownType(ImplicitMemberExpression syntax, CallExpression? call)
+    {
+        if (!IsTypeKeyword(syntax.Name))
+            return "; write the type before the '.'";
+        if (syntax.Name != "init" || call is null)
+            return "";
+
+        var arguments = TextOf(TextSpan.FromBounds(syntax.Span.End, call.Span.End));
+        return $"; write the type instead{(arguments.Length <= MaxLengthInExample && !IsOnSeveralLines(call) ? $", as in 'C{arguments}'" : "")}";
     }
 
     /// <summary>

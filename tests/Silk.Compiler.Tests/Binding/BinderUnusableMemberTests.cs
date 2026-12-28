@@ -90,10 +90,10 @@ public sealed class BinderUnusableMemberTests
     [InlineData("Order", "o.Mix(\"a\", 1)", 3, "Mix")]
     [InlineData("Order", "o.Next.Line()", 3, "Next")]
     [InlineData("Order", "o.Next.Secret = 3", 3, "Next")]
-    [InlineData("Order", "o?.Next.Title = \"a\"", 9, "Title")]
+    [InlineData("Order", "o?.Next.Title = \"a\"", 9, "Title", "copy it into a 'let' local and check the copy")]
     [InlineData("String", "o.Equals(1, 2, 3)", 3, "Equals")]
-    public void MemberThatCanBeUsed_SaysThatTheValueMayBeNull(string type, string statement, int column, string member)
-        => AssertErrorIn($"{type}?", statement, $"SILK2351 13:{column}: Cannot use '{member}' on a value of type '{type}?' because it may be null; use '?.', '!!' or check for null first");
+    public void MemberThatCanBeUsed_SaysThatTheValueMayBeNull(string type, string statement, int column, string member, string check = "check for null first")
+        => AssertErrorIn($"{type}?", statement, $"SILK2351 13:{column}: Cannot use '{member}' on a value of type '{type}?' because it may be null; use '?.', '!!' or {check}");
 
     private static void AssertSameError(string type, string statement, string error)
     {

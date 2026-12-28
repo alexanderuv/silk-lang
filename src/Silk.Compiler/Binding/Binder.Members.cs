@@ -166,7 +166,7 @@ internal sealed partial class Binder
     {
         var count = _diagnostics.Count;
         var member = !ReportUseThatNoCheckAllows(syntax, syntax.Target, receiver, present => CanUseMember(syntax, present, _use, isCopy: false, context, type.HiddenByValue))
-            && CheckCanUseMember(receiver, syntax.Name, syntax.MemberName.Span) ? ResolveMemberOfType(syntax, type, used, context) : null;
+            && CheckCanUseMember(receiver, syntax, context) ? ResolveMemberOfType(syntax, type, used, context) : null;
         if (member is null)
         {
             if (IsHasValue(syntax, receiver, context.Scope))
@@ -333,7 +333,7 @@ internal sealed partial class Binder
     {
         var count = _diagnostics.Count;
         var call = !ReportUseThatNoCheckAllows(callee, callee.Target, receiver, present => CheckCanCall(syntax, callee, present, type.HiddenByValue, context))
-            && CheckCanUseMember(receiver, callee.Name, callee.MemberName.Span) ? BindMethodCall(syntax, callee, type, used, context) : new BoundErrorExpression(syntax);
+            && CheckCanUseMember(receiver, callee, context) ? BindMethodCall(syntax, callee, type, used, context) : new BoundErrorExpression(syntax);
         if (call.Type == TypeSymbol.Error)
         {
             if (receiver.Type is NullableTypeSymbol && receiver.Type != TypeSymbol.Null && callee.Name == "Equals" && syntax.Arguments is [{ Expression: var other }] && IsNullLiteral(other))
@@ -341,6 +341,8 @@ internal sealed partial class Binder
                 RecordMistakenTest(count, syntax, callee.Target, receiver, isTestForNull: true, context);
                 _mistakenNullTests.Add(syntax);
             }
+
+            NoteDefaultOfNullable(count, syntax, callee, receiver, context);
 
             // Whether the arguments fit is another question.
             NoteUnusedTest(count, receiver, value => CanUseMemberOfCopy(callee, value, (syntax, UseKind.Call), context));

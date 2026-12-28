@@ -142,7 +142,7 @@ public sealed class BinderNullableChangeTests
     [InlineData("w.Next.N = 3", 8, "N", "W?")]
     [InlineData("w.Next.Pos.Count = 3", 8, "Pos", "W?")]
     public void MemberOfANullable_ThatChangesNoStruct_IsUsedSafely(string statement, int column, string member, string type = "Counter?")
-        => AssertErrorsIn(statement, $"SILK2351 {Line}:{column}: Cannot use '{member}' on a value of type '{type}' because it may be null; use '?.', '!!' or check for null first");
+        => AssertErrorsIn(statement, $"SILK2351 {Line}:{column}: Cannot use '{member}' on a value of type '{type}' because it may be null; use '?.', '!!' or copy it into a 'let' local and check the copy");
 
     /// <summary>
     /// A member that does not exist is not one that is changed. The note of <c>x.Value</c> is left out where <c>x!!</c> would be a change.
@@ -235,12 +235,15 @@ public sealed class BinderNullableChangeTests
             [[$"{Line}:32: 'Int?' may be null; use '=' with '??' or '!!' instead, as in 't = t!! + 1'"]],
             NotesIn("var t = n; if t != null { /**/ t += 1 }"));
 
-    // An assignment has no value.
+    // An assignment has no value, and an initializer has no place for one.
     [Theory]
-    [InlineData("let x = w.Total++", 9)]
-    [InlineData("Print(--w.Total)", 9)]
-    public void NullableTargetWhoseValueIsUsed_HasNoAdvice(string statement, int column)
-        => Assert.Equal([[$"{Line}:{column}: 'Int?' may be null"]], NotesIn(statement));
+    [InlineData("let x = w.Total++", "+")]
+    [InlineData("Print(--w.Total)", "-")]
+    public void NullableTargetWhoseValueIsUsed_IsChangedInAStatementOfItsOwn(string statement, string @operator)
+    {
+        Assert.Equal([[$"{Line}:9: 'Int?' may be null; use '=' with '??' or '!!' in a statement of its own, as in 'w.Total = w.Total!! {@operator} 1'"]], NotesIn(statement));
+        AssertErrors("var a: Int? = 1\nlet b = a++\nfunc Main() { }", "SILK2021 2:10: Operator '++' cannot be applied to an operand of type 'Int?'\n2:9: 'Int?' may be null");
+    }
 
     [Fact]
     public void ValueOfACompoundAssignment_KeepsItsNote()

@@ -148,6 +148,33 @@ internal sealed partial class Binder
     };
 
     /// <summary>
+    /// Gets the end of the error that <paramref name="argument"/>, a value, is given for <paramref name="parameter"/>, which takes a variable:
+    /// how to pass one, if there is a way.
+    /// </summary>
+    private string AdviceOnReference(Expression argument, ParameterSymbol parameter, BindingContext context)
+    {
+        if (argument is IdentifierExpression or MemberAccessExpression or IndexExpression)
+        {
+            if (WithoutReports(() => BindReferenceOperand(argument, context) is { Type: var type } variable
+                && type != TypeSymbol.Error && variable is not BoundVariableExpression { Variable: { IsMutable: false, HasInitializer: true } }
+                && DescribeNonVariable(argument, variable, context) is null && FindMismatch(variable, parameter) is null && CheckCanReference(argument, variable, parameter, context)))
+            {
+                return "; write '&' before the argument";
+            }
+
+            if (context.CanDeclareLocal && CanRepeat(argument) && argument is not (MemberAccessExpression { IsSafeNavigation: true } or IndexExpression { IsSafeNavigation: true })
+                && WithoutReports(() => BindAssignmentTarget(argument, argument.Span, context, isRead: false) is (MemberTarget or IndexerTarget) and var target
+                    && IsExactType(target.ReadType, parameter.Type)))
+            {
+                return parameter.IsOut ? $"; pass a variable with '&' and assign that to '{TextOf(argument)}'"
+                    : $"; copy '{TextOf(argument)}' into a 'var', pass that with '&' and assign it back";
+            }
+        }
+
+        return context.CanDeclareLocal ? "; pass a variable with '&'" : "";
+    }
+
+    /// <summary>
     /// Describes <paramref name="operand"/> if it is no variable, or returns <see langword="null"/> if it is one.
     /// </summary>
     /// <param name="operand">What follows <c>&amp;</c>.</param>

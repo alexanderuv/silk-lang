@@ -30,8 +30,13 @@ public sealed class BinderSmartCastPropertyTests
     private static void AssertErrorsIn(string statements, params string[] expected)
         => AssertErrors($"{Declarations}\n{statements} }}\nfunc Main() {{ }}", expected);
 
-    private static string MayBeNull(int column, string member, string type = "String?", int line = 14)
-        => $"SILK2351 {line}:{column}: Cannot use '{member}' on a value of type '{type}' because it may be null; use '?.', '!!' or check for null first";
+    // What the error advises: a check that would work, a copy, or neither where a note is about the check that is there.
+    private const string Check = "'?.', '!!' or check for null first";
+    private const string Copy = "'?.', '!!' or copy it into a 'let' local and check the copy";
+    private const string None = "'?.' or '!!'";
+
+    private static string MayBeNull(int column, string member, string type = "String?", int line = 14, string ways = None)
+        => $"SILK2351 {line}:{column}: Cannot use '{member}' on a value of type '{type}' because it may be null; use {ways}";
 
     [Theory]
     [InlineData("if p.Nick != null { p.Nick.Length }")]
@@ -78,17 +83,17 @@ public sealed class BinderSmartCastPropertyTests
     {
         const string Start = "var changing = p; ";
         var note = reason is null ? "" : $"\n14:{Start.Length + 4}: '{value}' is not smart-cast because {reason}; copy it into a 'let' local and check the copy";
-        AssertErrorsIn($"{Start}if {value} != null {{ {value}.Length }}", MayBeNull($"{Start}if {value} != null {{ {value}.".Length + 1, "Length") + note);
+        AssertErrorsIn($"{Start}if {value} != null {{ {value}.Length }}", MayBeNull($"{Start}if {value} != null {{ {value}.".Length + 1, "Length", ways: reason is null ? Copy : None) + note);
         AssertErrorsIn($"{Start}let copy = {value}; if copy != null {{ copy.Length }}");
     }
 
     [Fact]
     public void PropertyOfAnotherValue_IsAnotherOne()
     {
-        AssertErrorsIn("if p.Nick != null { q.Nick.Length }", MayBeNull(28, "Length"));
-        AssertErrorsIn("if p.Nick != null { if c { let p = q; p.Nick.Length }; p.Nick.Length }", MayBeNull(46, "Length"));
-        AssertErrorsIn("if maybe?.Nick != null { maybe.Nick }", MayBeNull(32, "Nick", "Person?"));
-        AssertErrorsIn("if p.Home.City != null { home.City.Length }", MayBeNull(36, "Length"));
+        AssertErrorsIn("if p.Nick != null { q.Nick.Length }", MayBeNull(28, "Length", ways: Check));
+        AssertErrorsIn("if p.Nick != null { if c { let p = q; p.Nick.Length }; p.Nick.Length }", MayBeNull(46, "Length", ways: Check));
+        AssertErrorsIn("if maybe?.Nick != null { maybe.Nick }", MayBeNull(32, "Nick", "Person?", ways: Check));
+        AssertErrorsIn("if p.Home.City != null { home.City.Length }", MayBeNull(36, "Length", ways: Check));
         AssertErrorsIn("if list.SyncRoot is String { list.SyncRoot.Length }", "SILK2065 14:44: The type 'Any' has no member named 'Length'\n"
             + "14:4: 'list.SyncRoot' is not smart-cast because 'SyncRoot' is declared in another assembly; copy it into a 'let' local and check the copy");
     }
@@ -122,7 +127,7 @@ public sealed class BinderSmartCastPropertyTests
             }
             class D(name: String?) : C(name) { func K(): Int = Name != null && super.Name.Length > 1 ? Name.Length : 0 }
             func Main() { }
-            """, MayBeNull(55, "Length", line: 6));
+            """, MayBeNull(55, "Length", line: 6, ways: Check));
     }
 
     [Fact]
@@ -271,7 +276,7 @@ public sealed class BinderSmartCastPropertyTests
                 init { Print(name.Length) }
             }
             func Main() { }
-            """, MayBeNull(26, "Length", line: 3), MayBeNull(22, "ToUpper", line: 5), MayBeNull(23, "Length", line: 7));
+            """, MayBeNull(26, "Length", line: 3, ways: Check), MayBeNull(22, "ToUpper", line: 5, ways: Check), MayBeNull(23, "Length", line: 7, ways: Check));
     }
 
     /// <summary>

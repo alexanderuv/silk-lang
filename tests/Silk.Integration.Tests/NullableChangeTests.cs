@@ -120,16 +120,16 @@ public sealed class NullableChangeTests
         Copied("9:5", "w.Held", "Held?"),
         Copied("10:24", "w.Spot", "Spot?"),
         Copied("11:44", "w.Spot", "Spot?"),
-        "SILK2352 12:11: Cannot index a value of type 'Cells?' because it may be null; use '?[', '!!' or check for null first",
+        "SILK2352 12:11: Cannot index a value of type 'Cells?' because it may be null; use '?[', '!!' or copy it into a 'let' local and check the copy",
         "SILK2352 13:5: Cannot index a value of type 'StringBuilder?' because it may be null; use '?[', '!!' or check for null first",
         "SILK2085 14:31: Cannot assign to 'Spot.Start' because it is a read-only field",
-        "SILK2351 15:31: Cannot use 'N' on a value of type 'Held?' because it may be null; use '?.', '!!' or check for null first",
-        "SILK2352 16:24: Cannot index a value of type 'Cells?' because it may be null; use '?[', '!!' or check for null first",
-        "SILK2351 17:31: Cannot use 'Cells' on a value of type 'Held?' because it may be null; use '?.', '!!' or check for null first",
-        "SILK2351 18:31: Cannot use 'Spot' on a value of type 'W?' because it may be null; use '?.', '!!' or check for null first",
+        "SILK2351 15:31: Cannot use 'N' on a value of type 'Held?' because it may be null; use '?.', '!!' or copy it into a 'let' local and check the copy",
+        "SILK2352 16:24: Cannot index a value of type 'Cells?' because it may be null; use '?[', '!!' or copy it into a 'let' local and check the copy",
+        "SILK2351 17:31: Cannot use 'Cells' on a value of type 'Held?' because it may be null; use '?.', '!!' or copy it into a 'let' local and check the copy",
+        "SILK2351 18:31: Cannot use 'Spot' on a value of type 'W?' because it may be null; use '?.', '!!' or copy it into a 'let' local and check the copy",
         Copied("19:5", "w.Held", "Held?"),
         Copied("20:5", "w.Held", "Held?"),
-        "SILK2351 21:12: Cannot use 'Text' on a value of type 'Held?' because it may be null; use '?.', '!!' or check for null first"]);
+        "SILK2351 21:12: Cannot use 'Text' on a value of type 'Held?' because it may be null; use '?.', '!!' or copy it into a 'let' local and check the copy"]);
 
     private static string Copied(string at, string value, string type)
         => $"SILK2360 {at}: Cannot change '{value}' in place because its type '{type}' is nullable; copy its value to a 'var' with '!!', change the copy and assign it back";

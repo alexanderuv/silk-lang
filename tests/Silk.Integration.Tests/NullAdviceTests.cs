@@ -37,7 +37,7 @@ public sealed class NullAdviceTests
     [InlineData("Print(s && s.Length)", "SILK2020 4:9: Operator '&&' cannot be applied to operands of type 'String?' and 'Int'", "Print(s?.Length)", "3\n")]
     [InlineData("Print(s && s.Trim().Substring(1))", "SILK2020 4:9: Operator '&&' cannot be applied to operands of type 'String?' and 'String'", "Print(s?.Trim()?.Substring(1))", "bc\n")]
     [InlineData("Print(s && s[0])", "SILK2020 4:9: Operator '&&' cannot be applied to operands of type 'String?' and 'Char'", "Print(s?[0])", "a\n")]
-    [InlineData("Print(s && page.Title.Length)", "SILK2351 4:23: Cannot use 'Length' on a value of type 'String?' because it may be null; use '?.', '!!' or check for null first", "Print(s?.Length)", "3\n")]
+    [InlineData("Print(s && page.Title.Length)", "SILK2351 4:23: Cannot use 'Length' on a value of type 'String?' because it may be null; use '?.', '!!' or copy it into a 'let' local and check the copy", "Print(s?.Length)", "3\n")]
     [InlineData("Print(s && s.Trimm())", "SILK2065 4:14: The type 'String' has no member named 'Trimm'", "Print(s?.Trim())", "abc\n")]
     [InlineData("Print((page.Size != null ? page.Size : 0) + 1)", "SILK2020 4:43: Operator '+' cannot be applied to operands of type 'Int?' and 'Int'", "let size = page.Size; Print((size != null ? size : 0) + 1)", "6\n")]
     [InlineData("Print(Math.Max(n == null ? 0 : page.Size, 3))", "SILK2055 4:12: No overload of 'Math.Max' accepts these arguments", "Print(Math.Max(n == null ? 0 : page.Size ?? 1, 3))", "5\n")]
@@ -48,11 +48,11 @@ public sealed class NullAdviceTests
     [InlineData("Print(Math.Max(n, page.Size))", "SILK2055 4:12: No overload of 'Math.Max' accepts these arguments", "Print(Math.Max(n!!, page.Size!!))", "5\n")]
     [InlineData(
         "if page.Title != null { Print(page.Title.Length) }",
-        "SILK2351 4:42: Cannot use 'Length' on a value of type 'String?' because it may be null; use '?.', '!!' or check for null first",
+        "SILK2351 4:42: Cannot use 'Length' on a value of type 'String?' because it may be null; use '?.' or '!!'",
         "let title = page.Title; if title != null { Print(title.Length) }", "5\n")]
     [InlineData(
         "var a = s?.ToCharArray(); if a != null { Char.TryParse(\"x\", &a[0]) }; Print(a?[0])",
-        "SILK2352 4:62: Cannot index a value of type 'Array<Char>?' because it may be null; use '?[', '!!' or check for null first",
+        "SILK2352 4:62: Cannot index a value of type 'Array<Char>?' because it may be null; use '?[' or '!!'",
         "var a = s?.ToCharArray(); let copy = a; if copy != null { Char.TryParse(\"x\", &copy[0]) }; Print(a?[0])", "x\n")]
     public async Task AdviceThatIsFollowed_GivesAProgramThatRuns(string statement, string error, string corrected, string output)
     {

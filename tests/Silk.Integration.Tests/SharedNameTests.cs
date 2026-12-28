@@ -144,7 +144,7 @@ public sealed class SharedNameTests
         }
         func Main() { }
         """,
-        "SILK2351 3:17: Cannot use 'Major' on a value of type 'Version?' because it may be null; use '?.', '!!' or check for null first");
+        "SILK2351 3:17: Cannot use 'Major' on a value of type 'Version?' because it may be null; use '?.', '!!' or copy it into a 'let' local and check the copy");
 
     [Fact]
     public Task TypeWithTheNameOfAValue_IsNamedInATypePositionAndInACall() => AssertRunsAsync("""

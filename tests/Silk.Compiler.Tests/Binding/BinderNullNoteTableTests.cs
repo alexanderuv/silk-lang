@@ -94,13 +94,13 @@ public sealed partial class BinderNullNoteTableTests
                [
                    "np && np.N", "np && np.Id", "np && np.Other", "np && np.N > 0", "np && np.N + 1", "np && np.Get(1).N", "np && np.Get(np.N).Other", "np && np && b", "np && np",
                    "np && np.N && b", "np && np.Id && np.Id.Length > 0", "ns && ns[0]", "ns && ns.Length", "ns && ns.Substring(1).Trim().Length", "nb && nb.ToString()",
-                   "np || np.N > 0", "np || np.N", "np || np.Id", "np || np", "ni || ns || b", "(ni || ns) && b", "!(ni || ns)", "(ni || ns) == true",
+                   "np && np.N * np.N", "np && p.Get(np.N)", "np && p.Get(np.N).Id", "ni && ni + 1", "np || np.N > 0", "np || np.N", "np || np.Id", "np || np", "ni || ns || b", "(ni || ns) && b", "!(ni || ns)", "(ni || ns) == true",
                ]
                select Attempt.Of(use, expression),
-            Attempt.Of("{0}", "np && np.Run()"),
+            .. from expression in (string[])["np && np.Run()", "np && p.Get(np.N).Run()", "ns && O(ns)", "ni && p.Get(ni)", "np && p.Run()"] select Attempt.Of("{0}", expression),
             Attempt.Of(Value, "np && np.Run()"),
             Attempt.Of(Value, "ni || ns || s"),
-            .. from expression in (string[])["np && np.N", "np && np.Id", "ns && b", "ni || 5", "ns || ni", "ns || i"] select Attempt.Of("let t: String = {0}", expression),
+            .. from expression in (string[])["np && np.N", "np && np.Id", "np && s + np.N", "ns && b", "ni || 5", "ns || ni", "ns || i"] select Attempt.Of("let t: String = {0}", expression),
             .. from expression in (string[])["np && np.N", "np || 5", "ns || i", "ns || ni", "ns || b"] select Attempt.Of("Print({0})", expression),
         ]);
 
@@ -254,7 +254,7 @@ public sealed partial class BinderNullNoteTableTests
                 }
 
                 // Only a name can be checked before the statement.
-                if (IsInBody && Array.Exists(Operands, operand => operand == value))
+                if (IsInBody && mayBeNull["check"].Success && Array.Exists(Operands, operand => operand == value))
                     yield return Then($"if {value} != null {{ {Statement} }}");
             }
             else if (Comparison().Match(note) is { Success: true, Groups: var comparison })
@@ -277,6 +277,10 @@ public sealed partial class BinderNullNoteTableTests
                 var written = $"{value} && {example.Replace("?", "", StringComparison.Ordinal)}";
                 Assert.Contains(written, Statement, StringComparison.Ordinal);
                 yield return Then(Statement.Replace(written, example, StringComparison.Ordinal));
+            }
+            else if (Instead().Match(note) is { Success: true, Groups: var instead })
+            {
+                yield return With(instead["example"].Value.Replace("...", value[(value.IndexOf("&&", StringComparison.Ordinal) + 2)..], StringComparison.Ordinal));
             }
             else if (Unused().Match(note) is { Success: true, Groups: var unused })
             {
@@ -305,7 +309,7 @@ public sealed partial class BinderNullNoteTableTests
             Attempt Then(string statement) => this with { Statement = statement, Path = $"{Path} -> {statement}" };
         }
 
-        [GeneratedRegex(@"^'(?<type>\w+)\?' may be null; use (?<default>'.*'( in parentheses)?), (?<present>'.*') or check for null first$")]
+        [GeneratedRegex(@"^'(?<type>\w+)\?' may be null; use (?!'=')(?<default>'.*?'( in parentheses)?)(, (?<present>'.*') or (?<check>check for null first)| or (?<present>'.*'))$")]
         private static partial Regex MayBeNull();
 
         [GeneratedRegex(@"(?<=; )(v (?<operator>\S)= (?<value>\S+)|\+\+v|--v)")]
@@ -319,6 +323,9 @@ public sealed partial class BinderNullNoteTableTests
 
         [GeneratedRegex(@"^use '\?[.\[]' to use it only when it is not null, as in '(?<example>.*)'$")]
         private static partial Regex SafeUse();
+
+        [GeneratedRegex(@"^write '(?<example>.*)' instead$")]
+        private static partial Regex Instead();
 
         [GeneratedRegex(@"^'\w+\?' may be null; use '=' with '\?\?' or '!!' instead(, as in '(?<example>.*)')?$")]
         private static partial Regex Target();

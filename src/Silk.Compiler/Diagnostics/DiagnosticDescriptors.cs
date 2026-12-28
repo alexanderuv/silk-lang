@@ -394,11 +394,11 @@ internal static class DiagnosticDescriptors
             messageFormat: "Cannot assign to '{0}' because it is declared with 'let'; declare it with 'var' to allow changes",
             severity: DiagnosticSeverity.Error);
 
-        /// <summary>Cannot assign to a parameter.</summary>
+        /// <summary>Cannot assign to a parameter. Arguments: its name, and what to do instead, if anything.</summary>
         public static readonly DiagnosticDescriptor CannotAssignToParameter = new(
             id: "SILK2023",
             title: "Cannot assign to a parameter",
-            messageFormat: "Cannot assign to parameter '{0}'; parameters are read-only",
+            messageFormat: "Cannot assign to '{0}' because it is a parameter{1}",
             severity: DiagnosticSeverity.Error);
 
         /// <summary>Invalid assignment target.</summary>
@@ -449,11 +449,11 @@ internal static class DiagnosticDescriptors
             messageFormat: "Variable '{0}' must be assigned before it is used",
             severity: DiagnosticSeverity.Error);
 
-        /// <summary>'let' may already be assigned.</summary>
+        /// <summary>'let' may already be assigned. Arguments: its name, and what to do instead, if anything.</summary>
         public static readonly DiagnosticDescriptor LetAlreadyAssigned = new(
             id: "SILK2031",
             title: "'let' may already be assigned",
-            messageFormat: "Cannot assign to '{0}' because it is declared with 'let' and may already have been assigned",
+            messageFormat: "Cannot assign to '{0}' because it is declared with 'let' and may already have been assigned{1}",
             severity: DiagnosticSeverity.Error);
 
         /// <summary>Unreachable code.</summary>
@@ -906,13 +906,13 @@ internal static class DiagnosticDescriptors
             severity: DiagnosticSeverity.Error);
 
         /// <summary>
-        /// A value for a <c>ref</c> or <c>out</c> parameter (rule 4.19.1). Arguments: the parameter
-        /// and the function.
+        /// A value for a <c>ref</c> or <c>out</c> parameter (rule 4.19.1). Arguments: the parameter,
+        /// the function, and what to do, if anything.
         /// </summary>
         public static readonly DiagnosticDescriptor ArgumentNeedsReference = new(
             id: "SILK2091",
             title: "Argument needs '&'",
-            messageFormat: "Parameter '{0}' of '{1}' is passed by reference; write '&' before the argument",
+            messageFormat: "Parameter '{0}' of '{1}' is passed by reference{2}",
             severity: DiagnosticSeverity.Error);
 
         /// <summary>
@@ -1434,11 +1434,11 @@ internal static class DiagnosticDescriptors
             messageFormat: "'{0}' reads '{1}' before it is initialized{2}",
             severity: DiagnosticSeverity.Warning);
 
-        /// <summary>A member with a leading dot where no type is expected (rule 5.5.13). Argument: its name.</summary>
+        /// <summary>A member with a leading dot where no type is expected (rule 5.5.13). Arguments: its name, and what to do, if anything.</summary>
         public static readonly DiagnosticDescriptor MemberOfUnknownType = new(
             id: "SILK2183",
             title: "Type of a member is not known",
-            messageFormat: "Nothing here says which type '.{0}' is a member of; write the type before the '.'",
+            messageFormat: "Nothing here says which type '.{0}' is a member of{1}",
             severity: DiagnosticSeverity.Error);
 
         /// <summary>
@@ -2099,19 +2099,19 @@ internal static class DiagnosticDescriptors
             severity: DiagnosticSeverity.Error);
 
         /// <summary>
-        /// A member of a value that may be null, which has none of its own (rule 7.3.1). Arguments: the member, and the type.
+        /// A member of a value that may be null, which has none of its own (rule 7.3.1). Arguments: the member, the type, and what to use.
         /// </summary>
         public static readonly DiagnosticDescriptor MemberOfNullable = new(
             id: "SILK2351",
             title: "Member of a value that may be null",
-            messageFormat: "Cannot use '{0}' on a value of type '{1}' because it may be null; use '?.', '!!' or check for null first",
+            messageFormat: "Cannot use '{0}' on a value of type '{1}' because it may be null; use {2}",
             severity: DiagnosticSeverity.Error);
 
-        /// <summary>A subscript of a value that may be null (rule 7.3.1). Argument: the type.</summary>
+        /// <summary>A subscript of a value that may be null (rule 7.3.1). Arguments: the type, and what to use.</summary>
         public static readonly DiagnosticDescriptor SubscriptOfNullable = new(
             id: "SILK2352",
             title: "Subscript of a value that may be null",
-            messageFormat: "Cannot index a value of type '{0}' because it may be null; use '?[', '!!' or check for null first",
+            messageFormat: "Cannot index a value of type '{0}' because it may be null; use {1}",
             severity: DiagnosticSeverity.Error);
 
         /// <summary>
@@ -2136,7 +2136,7 @@ internal static class DiagnosticDescriptors
         public static readonly DiagnosticDescriptor NullWithoutType = new(
             id: "SILK2355",
             title: "Null without a type",
-            messageFormat: "'null' has no type here; use it where a nullable type is expected",
+            messageFormat: "'null' has no type; write a value here instead",
             severity: DiagnosticSeverity.Error);
 
         /// <summary><c>Unit?</c> or <c>Nothing?</c> (rule 3.7.1). Argument: the type without its <c>?</c>.</summary>
@@ -2183,12 +2183,12 @@ internal static class DiagnosticDescriptors
             severity: DiagnosticSeverity.Error);
 
         /// <summary>
-        /// A <c>?.</c>, <c>?[</c>, <c>??</c> or <c>!!</c> on a value that is never null (rule 7.11.1). Arguments: the operator, and the type of the value.
+        /// A <c>?.</c>, <c>?[</c>, <c>??</c> or <c>!!</c> on a value that is never null (rule 7.11.1). Arguments: the operator, what it does, and the type of the value.
         /// </summary>
         public static readonly DiagnosticDescriptor UnneededNullOperator = new(
             id: "SILK2361",
             title: "Operator for null on a value that is never null",
-            messageFormat: "'{0}' is not needed because a value of type '{1}' is never null",
+            messageFormat: "'{0}' {1} because a value of type '{2}' is never null",
             severity: DiagnosticSeverity.Warning);
 
         /// <summary>
