@@ -5,7 +5,6 @@ using System.Reflection.Metadata.Ecma335;
 using Silk.Compiler.Binding;
 using Silk.Compiler.References;
 using Silk.Compiler.Symbols;
-using Silk.Compiler.Syntax.Nodes.Expressions;
 
 namespace Silk.Compiler.Emit;
 
@@ -16,11 +15,6 @@ namespace Silk.Compiler.Emit;
 /// </summary>
 internal sealed partial class MethodBodyEmitter : LoweredTreeVisitor
 {
-    /// <summary>
-    /// The largest number of strings <c>String.Concat</c> takes as separate arguments.
-    /// </summary>
-    private const int MaxConcatArguments = 4;
-
     private readonly MethodBodyContext _context;
 
     // The IL, which tracks its stack depth: a jump out of an expression pops the values
@@ -621,7 +615,7 @@ internal sealed partial class MethodBodyEmitter : LoweredTreeVisitor
     }
 
     /// <inheritdoc/>
-    protected internal override void VisitConcatenationExpression(BoundConcatenationExpression node) => EmitConcatenation(node.Operands);
+    protected internal override void VisitConcatenationExpression(BoundConcatenationExpression node) => EmitConcatenation(node);
 
     /// <inheritdoc/>
     protected internal override void VisitTypeTestExpression(BoundTypeTestExpression node)
@@ -832,13 +826,10 @@ internal sealed partial class MethodBodyEmitter : LoweredTreeVisitor
     /// Emits a <c>try</c>. Every block ends in a <c>leave</c>, also where its end cannot be reached, so that a label at
     /// its end is at an instruction inside it. A <c>finally</c> block ends in an <c>endfinally</c> instead, and its region is around that
     /// of the other blocks. The value, which <c>leave</c> would drop, is stored in a local and loaded after the regions.
+    /// Nothing is on the stack yet, since <see cref="Lowering.BranchHoister"/> stores what is evaluated before it in locals.
     /// </summary>
-    /// <exception cref="UnsupportedTryException">Something is on the evaluation stack (runtime semantics 10.14).</exception>
     protected internal override void VisitTryExpression(BoundTryExpression node)
     {
-        if (!_il.CanBeginTry)
-            throw new UnsupportedTryException(((TryExpression)node.Syntax).TryKeyword.Span);
-
         int? slot = null;
         if (node.Type.HasValue)
         {
@@ -1236,12 +1227,13 @@ internal sealed partial class MethodBodyEmitter : LoweredTreeVisitor
     }
 
     /// <summary>
-    /// Emits the concatenation of the strings <paramref name="operands"/> with one call:
+    /// Emits <paramref name="concatenation"/> with one call:
     /// <c>String.Concat</c> of up to four strings, or of an array of them.
     /// </summary>
-    private void EmitConcatenation(ImmutableArray<BoundExpression> operands)
+    private void EmitConcatenation(BoundConcatenationExpression concatenation)
     {
-        if (operands.Length <= MaxConcatArguments)
+        var operands = concatenation.Operands;
+        if (!concatenation.NeedsArray)
         {
             foreach (var operand in operands)
                 Visit(operand);

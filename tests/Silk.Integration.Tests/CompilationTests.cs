@@ -1053,6 +1053,118 @@ public sealed class CompilationTests
 
             """
         },
+        // What is before a 'try' is evaluated first and keeps its value.
+        {
+            "try-evaluation-order.silk",
+            """
+            fails: false
+            [ABD] 124
+            [ABD] 241
+            [B] 729
+            [ABD] 6
+            [ABD] 1-2-4
+            [AB] a12
+            [ABD] true
+            [B] 24
+            [ABD] 124
+            [ABD] 124
+            [B] 2
+            [B] 10 1 20
+            [B] 21
+            [B] 41
+            [B] true
+            [B] false
+            [B] 51
+            [B] true
+            [B] false
+            [B] 5 9
+            [B] 6
+            [B] 3 60
+            [B] 4 60
+            [B] 1
+            [] 1
+            [AB] 1x
+            [B] x1
+            [BBD] c4z
+            fails: true
+            [ABCD] 134
+            [ABCD] 341
+            [BC] 739
+            [ABCD] 4
+            [ABCD] 1-3-4
+            [ABC] a13
+            [ABCD] false
+            [BC] 51
+            [ABCD] 134
+            [ABCD] 134
+            [B] 1
+            [B] 10 0 20
+            [B] 20
+            [B] 42
+            [B] false
+            [B] true
+            [B] 52
+            [B] false
+            [B] true
+            [B] 6 9
+            [B] 8
+            [B] 4 60
+            [B] 6 60
+            [B] 2
+            [] 2
+            [AB] caughtx
+            [B] xcaught
+            [BBD] yb4
+            [AB] no element
+            [A] no element
+
+            """
+        },
+        // A 'try' works wherever a value does, and runs only when that part of the code is evaluated.
+        {
+            "try-positions.silk",
+            """
+            [A2A1A] 0
+            [AAA] 3
+            [A] zero
+            [A2A] 1
+            [A] 2
+            [A] other
+            [A] zero
+            [A] different
+            [A01] range
+            [A] seven
+            [A] equal
+            [A0] range
+            [A] true
+            [] true
+            [A] 0
+            [A] 0
+            [A] 1
+            [A] 1
+            [A] false
+            [] true
+            [A] -1
+            [A] -1
+            [A] 0
+            [A] 0
+            [] false
+            [A] false
+            [] 3
+            [] 1
+            [] 6
+            [] 4
+            [] 1
+            [A] 426
+            [] 4
+            [A] 7
+            [A] 11
+            [AF] 13
+            [AC] 11
+            [AF] 13
+
+            """
+        },
         // A jump on the right of a '??' leaves the function or loop for null, and 'Print' takes operands of any two types.
         {
             "leave-on-null.silk",

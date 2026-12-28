@@ -9,8 +9,9 @@ namespace Silk.Compiler.Lowering;
 /// an element is on the evaluation stack, which the JIT of .NET 10 can compile wrongly (runtime
 /// semantics 11.5). A value or an argument that branches is stored in a local first, together with
 /// what is evaluated before it: <c>s.N = c ? 1 : 2</c> becomes <c>{ let v = c ? 1 : 2; s.N = v }</c>.
-/// So is a value or an argument with a <c>try</c>, also where no address is on the stack, because nothing can be there when that
-/// starts (runtime semantics 10.14). Operands of other expressions are not stored yet.
+/// A <c>try</c> can start only while nothing at all is on the stack, so any operand with one is stored in the same way, with those
+/// before it (runtime semantics 10.14): <c>a + try { b } catch { c }</c> becomes
+/// <c>{ let l = a; let r = try { b } catch { c }; l + r }</c>.
 /// </summary>
 /// <remarks>
 /// It runs after flow analysis, just before emitting, because it takes the address of a variable
@@ -68,6 +69,79 @@ internal sealed class BranchHoister : BoundTreeRewriter
         return new BoundBlockStatement(syntax, [.. statements, new BoundSelfAssignmentStatement(syntax, assignment.Type, value)]);
     }
 
+    /// <summary>
+    /// Stores the array, the index and the value in locals up to the last one with a <c>try</c>. The element is found only after the
+    /// value is evaluated, so it is not its address that is stored.
+    /// </summary>
+    protected internal override BoundNode VisitElementAssignmentStatement(BoundElementAssignmentStatement node)
+    {
+        var triesBefore = _tryCount;
+        var assignment = (BoundElementAssignmentStatement)base.VisitElementAssignmentStatement(node);
+        if (_tryCount == triesBefore)
+            return assignment;
+
+        var syntax = assignment.Syntax;
+        var arrayType = (ArrayTypeSymbol)assignment.Array.Type;
+        List<BoundStatement> statements = [];
+        return StoreOperands(syntax, [(assignment.Array, arrayType), (assignment.Index, TypeSymbol.Int), (assignment.Value, arrayType.ElementValueType)], statements)
+            is [var array, var index, var value]
+                ? new BoundBlockStatement(syntax, [.. statements, new BoundElementAssignmentStatement(syntax, array, index, value)])
+                : assignment;
+    }
+
+    /// <summary>
+    /// Stores the array and an index with a <c>try</c> in locals. The array is then a block that declares both and gives the array,
+    /// so that the element is still a place.
+    /// </summary>
+    protected internal override BoundNode VisitElementExpression(BoundElementExpression node)
+    {
+        var triesBefore = _tryCount;
+        var element = (BoundElementExpression)base.VisitElementExpression(node);
+        if (_tryCount == triesBefore)
+            return element;
+
+        List<BoundStatement> statements = [];
+        return StoreOperands(element.Syntax, [(element.Array, element.Array.Type), (element.Index, TypeSymbol.Int)], statements) is [var array, var index]
+            ? new BoundElementExpression(element.Syntax, new BoundBlockExpression(element.Syntax, statements, array), index)
+            : element;
+    }
+
+    /// <summary>
+    /// Stores the operands in locals up to the last one with a <c>try</c>. The right operand of <c>&amp;&amp;</c> and <c>||</c>
+    /// is evaluated only sometimes, and then nothing is on the stack.
+    /// </summary>
+    protected internal override BoundNode VisitBinaryExpression(BoundBinaryExpression node)
+    {
+        var triesBefore = _tryCount;
+        var binary = (BoundBinaryExpression)base.VisitBinaryExpression(node);
+        var @operator = binary.Operator;
+        if (_tryCount == triesBefore || @operator.Kind is BoundBinaryOperatorKind.LogicalAnd or BoundBinaryOperatorKind.LogicalOr)
+            return binary;
+
+        List<BoundStatement> statements = [];
+        return StoreOperands(binary.Syntax, [(binary.Left, @operator.LeftType), (binary.Right, @operator.RightType)], statements, isAboveOther: @operator.IL.ComparedType is not null)
+            is [var left, var right]
+                ? new BoundBlockExpression(binary.Syntax, statements, new BoundBinaryExpression(binary.Syntax, left, @operator, right))
+                : binary;
+    }
+
+    /// <summary>
+    /// Stores the strings in locals up to the last one with a <c>try</c>.
+    /// </summary>
+    protected internal override BoundNode VisitConcatenationExpression(BoundConcatenationExpression node)
+    {
+        var triesBefore = _tryCount;
+        var concatenation = (BoundConcatenationExpression)base.VisitConcatenationExpression(node);
+        if (_tryCount == triesBefore)
+            return concatenation;
+
+        List<BoundStatement> statements = [];
+        return StoreOperands(concatenation.Syntax, [.. concatenation.Operands.Select(static operand => (operand, TypeSymbol.String))], statements, isAboveOther: concatenation.NeedsArray)
+            is { } operands
+                ? new BoundBlockExpression(concatenation.Syntax, statements, new BoundConcatenationExpression(concatenation.Syntax, [.. operands]))
+                : concatenation;
+    }
+
     /// <inheritdoc/>
     protected internal override BoundNode VisitTryExpression(BoundTryExpression node)
     {
@@ -78,7 +152,7 @@ internal sealed class BranchHoister : BoundTreeRewriter
     /// <summary>
     /// Stores the arguments up to the last one that branches, and the receiver, in locals if the
     /// address of the receiver or of an argument before that one is passed. Those up to the last one with a <c>try</c> are stored if
-    /// anything is evaluated before that.
+    /// anything is on the stack before that: the receiver, an argument, or the zero value of a parameter that is left out.
     /// </summary>
     protected internal override BoundNode VisitCallExpression(BoundCallExpression node)
     {
@@ -89,6 +163,7 @@ internal sealed class BranchHoister : BoundTreeRewriter
         var firstAddress = passesReceiverAddress ? -1 : 0;
         while (firstAddress >= 0 && firstAddress < call.Arguments.Count && !PassesAddress(firstAddress))
             firstAddress++;
+        var isAboveOther = call.Receiver is not null || call.ParameterForArgument is [> 0, ..];
         var last = call.Arguments.Count - 1;
         while (last >= 0 && !IsStored(last))
             last--;
@@ -117,9 +192,33 @@ internal sealed class BranchHoister : BoundTreeRewriter
 
         bool IsStored(int index)
             => index > firstAddress && BranchFinder.Branches(call.Arguments[index])
-                || containsTry && (index > 0 || call.Receiver is not null) && TryFinder.ContainsTry(call.Arguments[index]);
+                || containsTry && (index > 0 || isAboveOther) && TryFinder.ContainsTry(call.Arguments[index]);
 
         bool PassesAddress(int index) => call.ParameterOf(index).ReferenceKind != ReferenceKind.None;
+    }
+
+    /// <summary>
+    /// Returns <paramref name="operands"/> with those up to the last one with a <c>try</c> stored in locals, whose declarations are
+    /// added to <paramref name="statements"/>, or <see langword="null"/> if each <c>try</c> starts with nothing on the stack anyway.
+    /// </summary>
+    /// <param name="syntax">The syntax of the expression or statement with the operands.</param>
+    /// <param name="operands">The operands, in the order they are evaluated in, with the types that they are used as.</param>
+    /// <param name="statements">The statements that run first.</param>
+    /// <param name="isAboveOther">Whether something is pushed before the first operand.</param>
+    private static BoundExpression[]? StoreOperands(
+        SyntaxNode syntax, ReadOnlySpan<(BoundExpression Value, TypeSymbol Type)> operands, List<BoundStatement> statements, bool isAboveOther = false)
+    {
+        var first = isAboveOther ? 0 : 1;
+        var last = operands.Length - 1;
+        while (last >= first && !TryFinder.ContainsTry(operands[last].Value))
+            last--;
+        if (last < first)
+            return null;
+
+        var stored = new BoundExpression[operands.Length];
+        for (var i = 0; i < stored.Length; i++)
+            stored[i] = i <= last ? StoreValue(syntax, operands[i].Value, operands[i].Type, statements) : operands[i].Value;
+        return stored;
     }
 
     /// <summary>
