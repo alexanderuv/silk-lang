@@ -46,6 +46,11 @@ internal sealed class TestAssembly(string name)
     /// <summary>The public methods of the last class, each with its signature as in metadata. All but a <c>.ctor</c> are static.</summary>
     public ImmutableArray<(string Name, ImmutableArray<byte> Signature)> Methods { get; init; } = [];
 
+    /// <summary>
+    /// The <c>String</c> object that every method throws, which C# has no code for, or <see langword="null"/> for methods without a body.
+    /// </summary>
+    public string? ThrownText { get; init; }
+
     /// <summary>The default value of the first parameter of the last method, if it has one.</summary>
     public object? DefaultValue { get; init; }
 
@@ -123,12 +128,22 @@ internal sealed class TestAssembly(string name)
         if (!Interface.IsNil)
             metadata.AddInterfaceImplementation(MetadataTokens.TypeDefinitionHandle(Types.Length + 1), Interface);
 
+        var bodies = new MethodBodyStreamEncoder(new BlobBuilder());
+        var bodyOffset = -1;
+        if (ThrownText is not null)
+        {
+            var il = new InstructionEncoder(new BlobBuilder());
+            il.LoadString(metadata.GetOrAddUserString(ThrownText));
+            il.OpCode(ILOpCode.Throw);
+            bodyOffset = bodies.AddMethodBody(il);
+        }
+
         foreach (var method in Methods)
         {
             owners[method.Name] = metadata.AddMethodDefinition(
                 MethodAttributes.Public | (method.Name == ".ctor" ? MethodAttributes.SpecialName | MethodAttributes.RTSpecialName : MethodAttributes.Static),
                 MethodImplAttributes.IL,
-                metadata.GetOrAddString(method.Name), metadata.GetOrAddBlob(method.Signature), bodyOffset: -1, MetadataTokens.ParameterHandle(1));
+                metadata.GetOrAddString(method.Name), metadata.GetOrAddBlob(method.Signature), bodyOffset, MetadataTokens.ParameterHandle(1));
         }
 
         foreach (var reference in TypeReferences)
@@ -166,7 +181,7 @@ internal sealed class TestAssembly(string name)
         }
 
         var image = new BlobBuilder();
-        new ManagedPEBuilder(PEHeaderBuilder.CreateLibraryHeader(), new MetadataRootBuilder(metadata), ilStream: new BlobBuilder()).Serialize(image);
+        new ManagedPEBuilder(PEHeaderBuilder.CreateLibraryHeader(), new MetadataRootBuilder(metadata), bodies.Builder).Serialize(image);
         return image.ToArray();
 
         TypeReferenceHandle AddTypeReference(string assembly, string @namespace, string typeName) => metadata.AddTypeReference(

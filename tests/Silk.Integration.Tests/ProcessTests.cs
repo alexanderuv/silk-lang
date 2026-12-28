@@ -57,19 +57,52 @@ public sealed class ProcessTests
         Assert.Equal("8000\n", result.Output);
     }
 
-    [Fact]
-    public async Task UnhandledException_EndsTheProcessWithAFailureAndReportsTheException()
+    /// <summary>
+    /// Rule 6.22.4, for an exception that passes through a call and a <c>catch</c> of another type.
+    /// </summary>
+    [Theory]
+    [InlineData("Unit")]
+    [InlineData("Int")]
+    public async Task UnhandledException_EndsTheProcessWithAFailureAndReportsTheException(string returnType)
     {
-        var result = await ProcessRunner.RunAsync("""
-            func Main() {
+        var result = await ProcessRunner.RunAsync($$"""
+            func Fail() {
+                throw InvalidOperationException("boom")
+            }
+
+            func Main(): {{returnType}} {
                 Print("before")
-                let zero = 0
-                Print(1 / zero)
+                try {
+                    Fail()
+                } catch e: FormatException {
+                    Print("another type")
+                }
+                Print("not here")
+                {{(returnType == "Int" ? "return 0" : "")}}
             }
             """);
 
         Assert.NotEqual(0, result.ExitCode);
         Assert.Equal("before\n", result.Output);
-        Assert.Contains("DivideByZeroException", result.Error, StringComparison.Ordinal);
+        Assert.Equal("Unhandled exception. System.InvalidOperationException: boom", result.Error.Split('\n')[0].TrimEnd('\r'));
+    }
+
+    [Fact]
+    public async Task MainReturningIntFromACatch_BecomesTheProcessExitCode()
+    {
+        var result = await ProcessRunner.RunAsync("""
+            func Main(): Int {
+                try {
+                    throw InvalidOperationException("boom")
+                } catch e: InvalidOperationException {
+                    Print(e.Message)
+                    return 3
+                }
+            }
+            """);
+
+        Assert.Empty(result.Error);
+        Assert.Equal(3, result.ExitCode);
+        Assert.Equal("boom\n", result.Output);
     }
 }
