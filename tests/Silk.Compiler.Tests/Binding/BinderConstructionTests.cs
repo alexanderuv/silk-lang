@@ -12,6 +12,9 @@ public sealed class BinderConstructionTests
 {
     private const string NoCall = "A constructor of 'C' must call another one with ': self(...)' because 'C' has a primary constructor";
     private const string OutsideHeader = "A constructor is called in the header of another one: 'init(...) : self(...)'";
+    private const string Declare = "constructor parameter; declare it with 'let' or 'var' to use it in members";
+    private const string OnlyInHeader = "A constructor is called only in the header of another one";
+    private const string CreateInstead = $"{OnlyInHeader}; create a new object with 'C(...)'";
 
     private static BoundDeclaredType BindClass(string source) => Assert.Single(AssertNoDiagnostics($"{source}\nfunc Main() {{ }}").Types);
 
@@ -203,23 +206,36 @@ public sealed class BinderConstructionTests
     [InlineData("init(s: String) { self.init(1) { 2 } }", 24)]
     [InlineData("init(s: String) { let n = self.init(1) }", 32)]
     [InlineData("init(s: String) : self(1) { self.init(1) }", 34)]
-    [InlineData("init(s: String) : self(1) { let c = C(1); c.init(1) }", 45)]
-    [InlineData("init(s: String) : self(self.init(1)) { }", 29)]
-    [InlineData("init(s: String, n: Int = self.init(1)) : self(1) { }", 31)]
     [InlineData("init(s: String) { .init(1) }", 20)]
     [InlineData("init(s: String) { Print(s); .init(1) }", 30)]
     [InlineData("init(s: String) { if s == \"\" { .init(1) } else { .init(2) } }", 33, 51)]
     [InlineData("init(s: String) { when s { \"a\" -> .init(1); else -> .init(2) } }", 36, 54)]
-    [InlineData("init { self.init(1) }", 13)]
-    [InlineData("func F() { self.init(1) }", 17)]
-    [InlineData("func F(c: C) { c.init() }", 18)]
-    [InlineData("var P: Int get() { self.init(1); return 1 }", 25)]
     public void ConstructorCalledOutsideAHeader_IsReportedOnce(string member, params int[] columns)
     {
         string[] errors = [.. columns.Select(static column => $"SILK2150 2:{column}: {OutsideHeader}")];
         AssertErrors($"class C(let A: Int) {{\n{member} }}\nfunc Main() {{ }}", errors);
         AssertErrors($"struct C(let A: Int) {{\n{member} }}\nfunc Main() {{ }}", errors);
         AssertErrors($"class C {{\n{member}\nlet A: Int\ninit(n: Int) {{ A = n }} }}\nfunc Main() {{ }}", errors);
+    }
+
+    /// <summary>
+    /// Outside the body of a constructor, no header can have the call, so the message leads to a new object, if one can be created there.
+    /// While an object is created, that would run the same code again.
+    /// </summary>
+    [Theory]
+    [InlineData("init(s: String) : self(1) { let c = C(1); c.init(1) }", 45, true)]
+    [InlineData("init(s: String) : self(self.init(1)) { }", 29, false)]
+    [InlineData("init(s: String, n: Int = self.init(1)) : self(1) { }", 31, false)]
+    [InlineData("init { self.init(1) }", 13, false)]
+    [InlineData("func F() { self.init(1) }", 17, true)]
+    [InlineData("func F(c: C) { c.init() }", 18, true)]
+    [InlineData("var P: Int get() { self.init(1); return 1 }", 25, true)]
+    public void ConstructorCalledWithoutAHeaderForIt_IsReportedOnce(string member, int column, bool canCreate)
+    {
+        var error = $"SILK2150 2:{column}: {(canCreate ? CreateInstead : OnlyInHeader)}";
+        AssertErrors($"class C(let A: Int) {{\n{member} }}\nfunc Main() {{ }}", error);
+        AssertErrors($"struct C(let A: Int) {{\n{member} }}\nfunc Main() {{ }}", error);
+        AssertErrors($"class C {{\n{member}\nlet A: Int\ninit(n: Int) {{ A = n }} }}\nfunc Main() {{ }}", error);
     }
 
     /// <summary>
@@ -298,12 +314,21 @@ public sealed class BinderConstructionTests
             $"class C(let A: Int) {{\n{member} }}\nfunc Main() {{ }}",
             $"SILK2183 2:{column}: Nothing here says which type '.init' is a member of; write the type before the '.'");
 
+    /// <summary>
+    /// Where no advice is known to lead to a program that works, the message gives none.
+    /// </summary>
+    [Theory]
+    [InlineData("abstract class B { init() { }; func F() { self.init() } }", $"SILK2150 1:48: {OnlyInHeader}")]
+    [InlineData("class O { class B { private init() { } }; func F(b: B) { b.init() } }", $"SILK2150 1:60: {OnlyInHeader}")]
+    [InlineData("struct S(let X: Int) { init { self = S(4) } }", "SILK2166 1:31: Cannot assign to 'self' during construction")]
+    public void MistakeWithoutAClearCorrection_GetsNoAdvice(string declaration, string error) => AssertErrors(declaration + "\nfunc Main() { }", error);
+
     [Fact]
     public void ConstructorCalledOutsideAHeader_IsAnErrorAlsoBesideAMethodInitThatFailed()
         => AssertErrors(
             "class C(let A: Int) {\nfunc `init`<T>(n: Int) { }\nfunc F(c: C) { c.init(1); self.init(1) }\ninit(s: String) { Print(s); self.init(1) } }\nfunc Main() { }",
             "SILK2015 2:12: A generic method is not yet supported by the compiler",
-            $"SILK2150 3:32: {OutsideHeader}",
+            $"SILK2150 3:32: {CreateInstead}",
             $"SILK2150 4:34: {OutsideHeader}");
 
     /// <summary>
@@ -314,7 +339,7 @@ public sealed class BinderConstructionTests
         => AssertErrors(
             "class B { func `init`(n: Int) { } }\nclass D : B {\nfunc F(d: D) { d.init(1); self.`init`(1); self.init(1) } }\nfunc Main() { D().init(2) }",
             "SILK2186 2:11: Class 'B' is final and cannot be extended; declare it 'open' to allow subclasses",
-            $"SILK2150 3:48: {OutsideHeader}");
+            $"SILK2150 3:48: {OnlyInHeader}; create a new object with 'D(...)'");
 
     /// <summary>
     /// Any keyword can be the name of a member (rule 5.5.8), but <c>self.init(...)</c> means a constructor.
@@ -370,16 +395,16 @@ public sealed class BinderConstructionTests
     /// A parameter without <c>let</c> or <c>var</c> exists only while the primary constructor runs (rule 4.4.9).
     /// </summary>
     [Theory]
-    [InlineData("func F(): Int = x", 17)]
-    [InlineData("var P: Int get() = x", 20)]
-    [InlineData("init(s: String) : self(1) { Print(x) }", 35)]
-    [InlineData("init(s: String) : self(x) { }", 24)]
-    [InlineData("init(s: String, n: Int = x) : self(n) { }", 26)]
-    [InlineData("init(s: String) : self(1) { x = 2 }", 29)]
-    public void PlainConstructorParameter_IsNotVisibleOutsideInitializers(string member, int column)
+    [InlineData("func F(): Int = x", 17, Declare)]
+    [InlineData("var P: Int get() = x", 20, Declare)]
+    [InlineData("init(s: String) : self(1) { Print(x) }", 35, Declare)]
+    [InlineData("init(s: String) : self(x) { }", 24, "parameter of the primary constructor, which has no value here")]
+    [InlineData("init(s: String, n: Int = x) : self(n) { }", 26, "parameter of the primary constructor, which has no value here")]
+    [InlineData("init(s: String) : self(1) { x = 2 }", 29, "constructor parameter; declare it with 'var' to use it in members")]
+    public void PlainConstructorParameter_IsNotVisibleOutsideInitializers(string member, int column, string message)
         => AssertErrors(
             $"class C(x: Int, y: Int = x) {{\n{member}\nlet A: Int = x\ninit {{ Print(x + y) }} }}\nfunc Main() {{ }}",
-            $"SILK2100 2:{column}: 'x' is only a constructor parameter; declare it with 'let' or 'var' to use it in members");
+            $"SILK2100 2:{column}: 'x' is only a {message}");
 
     [Theory]
     [InlineData("init(s: String) : self( { }")]

@@ -270,7 +270,7 @@ internal sealed partial class Binder
 
         if (context.IsConstruction)
         {
-            _diagnostics.Report(DiagnosticDescriptors.Binder.CannotAssignToSelfInConstruction, syntax.Span);
+            _diagnostics.Report(DiagnosticDescriptors.Binder.CannotAssignToSelfInConstruction, syntax.Span, AdviceForSelfInConstruction(type, context));
             return null;
         }
 
@@ -281,6 +281,19 @@ internal sealed partial class Binder
         }
 
         return CheckCanChange(DiagnosticDescriptors.Binder.CannotChangeMember, syntax.Span, "self", syntax, self, context) ? new SelfTarget(type) : null;
+    }
+
+    /// <summary>
+    /// Gets what a message advises instead of an assignment to <c>self</c> where the code at <paramref name="context"/> creates
+    /// a <paramref name="type"/>: to assign the properties, unless one of them is a <c>let</c> that has its value already.
+    /// </summary>
+    private static string AdviceForSelfInConstruction(StructSymbol type, BindingContext context)
+    {
+        var delegates = context.IsInConstructorBody
+            && (type.PrimaryConstructor is not null || context.Function is ConstructorSymbol { Syntax.Call: { IsDelegation: true } });
+        return !type.AllProperties.Any(property => !property.IsMutable && (property.Declaration is null || delegates && property.Declaration.Initializer is null)) ? "; assign its properties instead"
+            : delegates ? "; pass the values to 'self(...)' instead"
+            : "";
     }
 
     /// <summary>

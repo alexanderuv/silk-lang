@@ -131,14 +131,15 @@ internal sealed partial class Binder
                 };
                 if (noInterface is { Span: var span })
                 {
-                    _diagnostics.Report(DiagnosticDescriptors.Binder.StructListsOnlyInterfaces, span);
                     listsUnknownTypes = true;
 
                     // A class that it lists is noted as one that it cannot (see 'FindListedType'), but not reported again.
                     var diagnostics = _diagnostics;
                     _diagnostics = new DiagnosticBag();
-                    _ = BindListedType(specifier.Type, type);
+                    var isInterface = BindListedType(specifier.Type, type) is not null;
                     _diagnostics = diagnostics;
+                    _diagnostics.Report(
+                        DiagnosticDescriptors.Binder.StructListsOnlyInterfaces, span, isInterface && specifier is ConstructorDelegation ? "; remove the parentheses" : "");
                 }
                 else if (BindListedType(specifier.Type, type) is { } found)
                 {

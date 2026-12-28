@@ -315,14 +315,15 @@ internal sealed partial class Binder
         var @interface = NameIn(slot.ContainingType!, _bodyScopes[type]);
         var isDeclaredHere = OwnerOf(own) == type;
         var advice = (member is null ? null : AdviceToImplementExplicitly(type, member, member is FunctionSymbol ? "it" : "the property"))
-            ?? $"give the {(IsAccessor(found) ? "property" : "method")} another name";
+            // Under another name, a class that must have the member would only be reported because it has none.
+            ?? (member is not null && IsAbstractIn(type, member) && type is not ClassSymbol { IsAbstract: true } ? null : $"give the {(IsAccessor(found) ? "property" : "method")} another name");
         _diagnostics.Report(
             DiagnosticDescriptors.Binder.AccessorForMethod,
             isDeclaredHere && DeclaredAtOf(own) is { } declaredAt ? declaredAt : SpanOfListed(type, OwnerOf(ofInterface)),
             [.. isDeclaredHere ? [] : NotesAt(DeclaredAtOf(own), owner, own.Name), .. NotesAt(DeclaredAtOf(ofInterface), @interface, ofInterface.Name)],
             Describe(found, own, owner),
             Describe(slot, ofInterface, @interface),
-            advice);
+            advice is null ? "" : $"; {advice}");
 
         static string Describe(FunctionSymbol function, ValueSymbol member, string owner) => member switch
         {

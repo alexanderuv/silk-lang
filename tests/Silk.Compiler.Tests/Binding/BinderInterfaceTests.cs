@@ -38,7 +38,7 @@ public sealed class BinderInterfaceTests
     [InlineData("struct C : Missing", "SILK2014 1:12: The type 'Missing' could not be found")]
     [InlineData("struct C : I")]
     [InlineData("struct C : I, J, I", "SILK2220 1:18: Interface 'I' is listed more than once")]
-    [InlineData("struct C : I()", "SILK2111 1:13: A struct can list only interfaces after ':'")]
+    [InlineData("struct C : I()", "SILK2111 1:13: A struct can list only interfaces after ':'; remove the parentheses")]
     [InlineData("struct C : IDisposable", "SILK2198 1:8: 'C' does not implement 'IDisposable.Dispose()'")]
     [InlineData("struct C : System.ComponentModel.INotifyPropertyChanged", "SILK2226 1:12: 'C' cannot implement 'INotifyPropertyChanged.PropertyChanged' because Silk cannot declare events yet")]
     [InlineData("interface C : B", "SILK2221 1:15: 'C' can list only interfaces, and 'B' is not an interface")]
@@ -1710,8 +1710,8 @@ public sealed class BinderInterfaceTests
     [InlineData("abstract class C : Missing, I { init() : super(1) { } }", "SILK2014 3:20: The type 'Missing' could not be found")]
     [InlineData("abstract class C : I, A { init() { super.init(1) } }", $"SILK2241 3:42: {OutsideHeader}")]
     [InlineData("abstract class C : I, A { init() { super<I>.init(1) } }", $"SILK2241 3:45: {OutsideHeader}")]
-    [InlineData("abstract class C : I, A(1) { func G() { super<I>.init(1) } }", $"SILK2241 3:50: {OutsideHeader}")]
-    [InlineData("abstract class C : I { init() { super.init() } }", $"SILK2241 3:39: {OutsideHeader}")]
+    [InlineData("abstract class C : I, A(1) { func G() { super<I>.init(1) } }", $"SILK2241 3:50: A base constructor is called only in the header of a constructor or a class; write 'super.' and a member to use one of the base class")]
+    [InlineData("abstract class C : I { init() { super.init() } }", $"SILK2243 3:39: 'C' has no base class whose constructor 'super(...)' could call")]
     [InlineData("interface C : I { init() : super() { } }", "SILK2224 3:19: An interface cannot have a constructor")]
     public void ConstructorOfAClassWithInterfaces_CallsThatOfTheBaseClass(string declaration, params string[] errors)
         => AssertErrors($"interface I {{ func F(): Int; let P: Int }}\nopen class A(n: Int)\n{declaration}{Main}", errors);

@@ -1594,11 +1594,7 @@ internal sealed partial class Binder
         {
             // A 'this' or 'base' may be a member that is not known.
             if (otherName is null || !MayInheritUnknownMember(otherName.Name, context))
-            {
-                _diagnostics.Report(
-                    ofBase is null ? DiagnosticDescriptors.Binder.ConstructorCalledOutsideHeader : DiagnosticDescriptors.Binder.BaseCallOutsideHeader,
-                    constructor);
-            }
+                ReportConstructorCall(constructor, around, isOfBase: ofBase is not null, context);
 
             return new BoundErrorExpression(syntax);
         }

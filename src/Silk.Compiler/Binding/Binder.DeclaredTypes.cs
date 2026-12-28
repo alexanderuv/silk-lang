@@ -719,6 +719,42 @@ internal sealed partial class Binder
                 ? property.BackingField : property;
 
     /// <summary>
+    /// Gets what a message says about the use at <paramref name="context"/> of <paramref name="parameter"/>, one of the primary
+    /// constructor of <paramref name="type"/> that is no property: how to declare one, unless a property has no value there either.
+    /// </summary>
+    private string AdviceForParameter(ParameterSymbol parameter, DeclaredTypeSymbol type, BindingContext context)
+    {
+        if (context.RunsBeforeObject)
+            return "parameter of the primary constructor, which has no value here";
+
+        // A property cannot have the name of its type or of a nested one.
+        var rename = parameter.Name == type.Name || FindNestedType(NamedTypeOf(type), parameter.Name, context.Scope) is not null ? "give it another name and " : "";
+        return $"constructor parameter; {rename}declare it with {(IsChanged(parameter) ? "'var'" : "'let' or 'var'")} to use it in members";
+    }
+
+    /// <summary>
+    /// Gets whether the assignment or call that is being bound changes <paramref name="parameter"/>, which it names first: it
+    /// assigns the parameter, or changes the struct in it.
+    /// </summary>
+    private bool IsChanged(ParameterSymbol parameter)
+    {
+        if (_use is not { Kind: var kind } || PartUsed(_use) is not { } used)
+            return false;
+
+        var target = WithoutParentheses(used);
+        var first = target;
+        while (first is MemberAccessExpression or IndexExpression)
+            first = WithoutParentheses(first is MemberAccessExpression member ? member.Target : ((IndexExpression)first).Target);
+        if (first is not IdentifierExpression identifier || identifier.Name != parameter.Name)
+            return false;
+        if (first == target && kind != UseKind.Call)
+            return true;
+
+        return parameter.Type is StructSymbol type
+            && (kind != UseKind.Call || target is MemberAccessExpression { Name: var called } && type.Methods.Any(method => method.Name == called && method.IsMutating));
+    }
+
+    /// <summary>
     /// Reports why <paramref name="name"/>, which means no value or only a top-level function, is
     /// no member that the code in a type can use: it is only a parameter of the primary
     /// constructor (rule 4.4.9), or a member of a class around the type, which needs an object of that
@@ -730,9 +766,9 @@ internal sealed partial class Binder
         if (context.EnclosingType is not { } type)
             return false;
 
-        if (type.PrimaryConstructor?.Parameters.Any(parameter => parameter.Name == name) is true)
+        if (type.PrimaryConstructor?.Parameters.FirstOrDefault(parameter => parameter.Name == name) is { } parameter)
         {
-            _diagnostics.Report(DiagnosticDescriptors.Binder.ConstructorParameterUsedInMember, span, name);
+            _diagnostics.Report(DiagnosticDescriptors.Binder.ConstructorParameterUsedInMember, span, name, AdviceForParameter(parameter, type, context));
             return true;
         }
 

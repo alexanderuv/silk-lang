@@ -5,6 +5,7 @@ using Silk.Compiler.Syntax;
 using Silk.Compiler.Syntax.Nodes.Declarations;
 using Silk.Compiler.Syntax.Nodes.Expressions;
 using Silk.Compiler.Syntax.Nodes.Other;
+using Silk.Compiler.Text;
 
 namespace Silk.Compiler.Binding;
 
@@ -96,11 +97,79 @@ internal sealed partial class Binder
         if (!constructors.MayMissConstructors
             && !constructors.Levels.SelectMany(static level => level).Concat(constructors.Unusable).Any(static candidate => ArgumentMapping.Map(candidate.Parameters, []).Succeeded))
         {
-            _diagnostics.Report(DiagnosticDescriptors.Binder.BaseCallMissing, constructor.InitKeyword.Span, NamedTypeOf(baseType).Name);
+            var hasAny = !constructors.Levels.IsEmpty || !constructors.Unusable.IsEmpty;
+            _diagnostics.Report(
+                DiagnosticDescriptors.Binder.BaseCallMissing,
+                constructor.InitKeyword.Span,
+                hasAny ? "must have ': super(...)'" : "cannot call one of the base class",
+                NamedTypeOf(baseType).Name,
+                hasAny ? " without arguments" : "");
             return null;
         }
 
         return BindBaseConstructorCall(@class, ArgumentList.OfCallLeftOutIn(constructor), constructors, context.InBaseCall());
+    }
+
+    // What a message about a call of another constructor of the type says if it can be in the header of the one that has it.
+    private const string InHeaderOfConstructor = "in the header of another one: 'init(...) : self(...)'";
+
+    /// <summary>
+    /// Reports the call, at <paramref name="span"/>, of another constructor of <paramref name="type"/>, or of one of its base
+    /// class if <paramref name="isOfBase"/>, on the object that the code at <paramref name="context"/> has already, and says
+    /// where such a call can be, or what may be meant where that is no help.
+    /// </summary>
+    private void ReportConstructorCall(TextSpan span, DeclaredTypeSymbol type, bool isOfBase, BindingContext context)
+    {
+        var specifier = (type as ClassSymbol)?.BaseSpecifier;
+        if (!isOfBase)
+        {
+            // While an object is created, a new one of the same type would run the same code again.
+            var advice = context.IsInConstructorBody ? InHeaderOfConstructor
+                : context.Function is ConstructorSymbol ? OnlyInHeaderOfConstructor
+                : AdviceToCreate(type, context);
+            _diagnostics.Report(DiagnosticDescriptors.Binder.ConstructorCalledOutsideHeader, span, advice);
+        }
+        else if (context.IsInConstructorBody && specifier is null && !type.HasUnknownSupertypes)
+        {
+            _diagnostics.Report(DiagnosticDescriptors.Binder.BaseCallWithoutBaseClass, span, type.Name);
+        }
+        else
+        {
+            _diagnostics.Report(DiagnosticDescriptors.Binder.BaseCallOutsideHeader, span, PlaceOfBaseCall(type, specifier, context));
+        }
+    }
+
+    private const string OnlyInHeaderOfConstructor = "only in the header of another one";
+
+    /// <summary>
+    /// Gets what a message about a call of a constructor on an object that exists says for a <paramref name="type"/>: that it
+    /// has no place there, and how the code at <paramref name="context"/> creates a new object, if it can.
+    /// </summary>
+    private string AdviceToCreate(DeclaredTypeSymbol type, BindingContext context)
+        => VisibleConstructorsOf(NamedTypeOf(type), context.Scope).Any() && FindNameIn(type, context.Scope) is { } name
+            ? $"{OnlyInHeaderOfConstructor}; create a new object with '{TokenSpelling.InCode(name)}(...)'"
+            : OnlyInHeaderOfConstructor;
+
+    /// <summary>
+    /// Gets where <paramref name="type"/>, which lists its base class as <paramref name="specifier"/> if it has one, calls the
+    /// constructor of that class, as the message about a call at <paramref name="context"/> says it.
+    /// </summary>
+    private string PlaceOfBaseCall(DeclaredTypeSymbol type, DelegationSpecifier? specifier, BindingContext context)
+    {
+        const string InHeader = "in the header of a constructor: 'init(...) : super(...)'";
+        const string OnlyInHeaders = "only in the header of a constructor or a class";
+
+        // Outside the body of a constructor and an 'init' block, the call may be meant for a member.
+        if (!context.IsInConstructorBody && !(context.CanSetInitProperties && specifier is not null))
+            return specifier is null || context.RunsBeforeObject ? OnlyInHeaders : $"{OnlyInHeaders}; write 'super.' and a member to use one of the base class";
+        if (specifier is null || type.PrimaryConstructor is null)
+            return InHeader;
+
+        var parameters = type.Declaration.PrimaryConstructor is null ? "" : "(...)";
+        var inClass = $"in the header of the class: 'class {TokenSpelling.InCode(type.Name)}{parameters} : {TokenSpelling.InCode(WrittenName(specifier.Type))}(...)'";
+        return context.IsInConstructorBody && context.Function is ConstructorSymbol { Syntax.Call: null }
+            ? $"{inClass}; write ': self(...)' in the header of this constructor"
+            : inClass;
     }
 
     /// <summary>
