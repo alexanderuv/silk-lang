@@ -3024,7 +3024,7 @@ public sealed class CompilationTests
                 $"{Binder.MemberOfNullable.Id} 12:13: Cannot use 'Length' on a value of type 'String?' because it may be null; use '?.', '!!' or check for null first",
                 $"{Binder.MemberOfNullable.Id} 14:13: Cannot use 'Length' on a value of type 'String?' because it may be null; use '?.', '!!' or check for null first",
                 $"{Binder.MemberOfNullable.Id} 20:20: Cannot use 'Length' on a value of type 'String?' because it may be null; use '?.' or '!!'",
-                $"{Binder.UnsupportedExpression.Id} 24:20: A 'throw' expression is not yet supported by the compiler",
+                $"{Binder.UndefinedFunction.Id} 24:26: The function 'Missing' does not exist",
             ]
         },
         {

@@ -3225,3 +3225,17 @@ SILK2366 1:30: '??' takes the whole range '1..<3' as its right side; write '(n ?
   func Main() { F(null) }
 > 1
 > 2
+=== throwing an exception that may be null
+SILK2367 1:34: Only an exception can be thrown; type 'Exception?' does not convert to 'Exception'
+note 1:34: 'Exception?' may be null; use '??', '!!' or check for null first
+- func Throw(e: Exception) { throw e.InnerException }
++ func Throw(e: Exception) { throw e.InnerException!! }
+  func Main() { Print(1) }
+> 1
+=== throwing an 'Any'
+SILK2367 1:28: Only an exception can be thrown; type 'Any' does not convert to 'Exception'
+note 1:28: use 'as Exception' to convert it
+- func Throw(e: Any) { throw e }
++ func Throw(e: Any) { throw e as Exception }
+  func Main() { Print(1) }
+> 1

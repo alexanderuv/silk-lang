@@ -7,7 +7,7 @@ namespace Silk.Compiler.Lowering;
 /// Finds out whether the IL of a lowered expression branches, for <see cref="BranchHoister"/>.
 /// </summary>
 /// <remarks>
-/// A <c>return</c>, <c>break</c> or <c>continue</c> alone is no such branch: it takes everything off
+/// A <c>return</c>, <c>throw</c>, <c>break</c> or <c>continue</c> alone is no such branch: it takes everything off
 /// the stack first, and nothing uses the address afterwards.
 /// </remarks>
 internal sealed class BranchFinder : BoundTreeWalker

@@ -132,6 +132,8 @@ public sealed class LoweredTreeVisitorTests
 
         protected internal override void VisitBlockExpression(BoundBlockExpression node) { }
 
+        protected internal override void VisitThrowExpression(BoundThrowExpression node) { }
+
         protected internal override void VisitReturnExpression(BoundReturnExpression node) { }
 
         protected internal override void VisitBreakExpression(BoundBreakExpression node) { }
