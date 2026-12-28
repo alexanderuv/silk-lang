@@ -160,9 +160,23 @@ internal sealed partial class Binder
             return (BindExpression(syntax.Left, context, UseNextTo(other)), other);
         }
 
-        var operandUse = FindComparedWithBool(syntax) is null ? ExpressionUse.Value : ExpressionUse.Condition;
-        var left = BindExpression(syntax.Left, context, operandUse);
-        return (left, BindExpression(syntax.Right, After(syntax.Left, context), EndsInImplicitMember(syntax.Right) ? UseNextTo(left) : operandUse));
+        // What a '||' or '&&' is compared with only decides which notes its error gets.
+        var left = BindExpression(syntax.Left, context, IsLogical(syntax.Left) && IsNameOfBool(syntax.Right) ? ExpressionUse.Expecting(TypeSymbol.Bool) : ExpressionUse.Value);
+        return (left, BindExpression(syntax.Right, After(syntax.Left, context),
+            EndsInImplicitMember(syntax.Right) ? UseNextTo(left)
+            : IsLogical(syntax.Right) && left.Type.NonNullable == TypeSymbol.Bool ? ExpressionUse.Expecting(TypeSymbol.Bool)
+            : ExpressionUse.Value));
+
+        // Nothing but a short name is bound twice.
+        bool IsNameOfBool(Expression operand)
+        {
+            if (!IsShortName(operand))
+                return WithoutParentheses(operand) is LiteralExpression { Value: bool };
+
+            var type = BindNameQuietly(operand, context).Type;
+            ForgetBinding(operand);
+            return type.NonNullable == TypeSymbol.Bool;
+        }
 
         // Where the other operand has no value, that is the only error.
         ExpressionUse UseNextTo(BoundExpression other)

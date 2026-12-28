@@ -12,6 +12,9 @@ namespace Silk.Compiler.Binding;
 /// </summary>
 internal sealed partial class Binder
 {
+    private static bool IsLogical(Expression syntax)
+        => WithoutParentheses(syntax) is BinaryExpression { Operator.Kind: BinaryOperatorKind.And or BinaryOperatorKind.Or };
+
     /// <summary>
     /// Gets the notes for the error of <paramref name="syntax"/>, a <c>||</c> or <c>&amp;&amp;</c> used as <paramref name="use"/> says, that
     /// lead to a program that works. A comparison with <c>null</c> does if both operands are a <c>Bool</c> then. Otherwise, or where the
@@ -25,7 +28,8 @@ internal sealed partial class Binder
             return [];
         }
 
-        ImmutableArray<DiagnosticNote> comparisons = IsOrBecomesBool(left) && IsOrBecomesBool(right)
+        var expected = use.ExpectedType is { HasValue: true } type ? type : null;
+        ImmutableArray<DiagnosticNote> comparisons = (expected is null || IsImplicitConversion(TypeSymbol.Bool, expected)) && IsOrBecomesBool(left) && IsOrBecomesBool(right)
             ? [.. NotesOnNullTest(left, IsTestForNull(syntax, left, isLeft: true)), .. NotesOnNullTest(right, IsTestForNull(syntax, right, isLeft: false))]
             : [];
         if (left.Type is not NullableTypeSymbol || !comparisons.IsEmpty && (use.IsCondition || right.Type is not NullableTypeSymbol))
@@ -52,7 +56,7 @@ internal sealed partial class Binder
         return new(WithoutParentheses(syntax.Left).Span, $"use '??' for a default value{example}");
 
         bool CanCoalesce()
-            => FindTextType(present, other, use) is not null
+            => use.AllowsMixedBranches || FindTextType(present, other, use) is not null
                 || (use.ExpectedType is { HasValue: true } expected
                     ? CanSettle(present, MadeNullable(expected)) && CanSettle(other, MadeNullable(expected))
                     : (CommonType([present, other]) ?? CommonOtherType([present, other])) is not null);
@@ -60,11 +64,12 @@ internal sealed partial class Binder
 
     /// <summary>
     /// Gets the note that <paramref name="syntax"/>, an <c>a &amp;&amp; a.b</c>, is written <c>a?.b</c>, or <see langword="null"/> if its
-    /// right operand, <paramref name="right"/>, is not only a member, call or element of the left one, or has no value where one is needed.
+    /// right operand, <paramref name="right"/>, is not only a member, call or element of the left one, or does not fit where it is used.
     /// </summary>
     private DiagnosticNote? NoteOnSafeUse(BinaryExpression syntax, BoundExpression right, ExpressionUse use)
     {
-        if (!right.Type.HasValue && use.IsValueUsed || FindSafeUse(syntax.Right) is not var (text, @operator))
+        var fits = right.Type.HasValue ? use.ExpectedType is not { HasValue: true } expected || CanConvert(right, MadeNullable(expected)) : !use.IsValueUsed;
+        if (!fits || FindSafeUse(syntax.Right) is not var (text, @operator))
             return null;
 
         var example = IsShortName(syntax.Left) && !IsOnSeveralLines(syntax) ? $", as in '{text}'" : "";

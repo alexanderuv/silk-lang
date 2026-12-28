@@ -147,6 +147,9 @@ public sealed class BinderBrokenNullTestTests
         AssertMarkedErrors("let l = x || z", NoOperator(11, "||", "String?", "String?", $"{Default}, as in 'x ?? z'"));
         AssertMarkedErrors("let l: Bool = x || z", NoOperator(17, "||", "String?", "String?", Note("x != null", 15), Note("z != null", 20)));
         AssertMarkedErrors("if x || z { }", NoOperator(6, "||", "String?", "String?", Note("x != null", 4), Note("z != null", 9)));
+        AssertMarkedErrors("S(x || z)", NoOperator(5, "||", "String?", "String?", "\n@3: use '??' for a default value, as in 'x ?? z'"));
+        AssertMarkedErrors("let l = (x || z) == c", NoOperator(12, "||", "String?", "String?", Note("x != null", 10), Note("z != null", 15)));
+        AssertMarkedErrors("let l: Bool = x && x.Length", NoOperator(17, "&&", "String?", "Int"));
         AssertMarkedErrors("if x || 5 { }", NoOperator(6, "||", "String?", "Int"));
 
         const string Safe = "\n@9: use '?.' to use it only when it is not null";

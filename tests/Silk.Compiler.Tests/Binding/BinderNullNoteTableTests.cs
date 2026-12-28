@@ -15,6 +15,7 @@ public sealed partial class BinderNullNoteTableTests
 {
     private const string Declarations = """
         class Page(let N: Int, let Id: String?, let Other: Page?) { func Get(n: Int): Page = self; func Run() { } }
+        func T(b: Bool) { }
 
         """;
 
@@ -30,6 +31,7 @@ public sealed partial class BinderNullNoteTableTests
 
     private const string Value = "let t = {0}";
     private const string Condition = "if {0} {{ }}";
+    private static readonly string[] WhereABoolIsExpected = ["let t: Bool = {0}", "T({0})", "T(b: {0})", "let t = ({0}) == b", "let t = b != ({0})"];
 
     [Fact]
     public void NotesOfABinaryOperator_LeadToAProgramThatWorks()
@@ -38,7 +40,12 @@ public sealed partial class BinderNullNoteTableTests
         foreach (var @operator in BinaryOperatorTable.ByKind.Values)
         {
             // An operator that gives no 'Bool' has another mistake in a condition.
-            string[] uses = @operator.Precedence is Precedence.Additive or Precedence.Multiplicative ? [Value] : [Value, Condition];
+            string[] uses = @operator.Precedence switch
+            {
+                Precedence.Additive or Precedence.Multiplicative => [Value],
+                Precedence.Conjunction or Precedence.Disjunction => [Value, Condition, .. WhereABoolIsExpected],
+                _ => [Value, Condition],
+            };
             attempts.AddRange(
                 from use in uses from left in Operands from right in Operands
                 select Attempt.Of(use, $"{left} {@operator.Spelling} {right}"));
@@ -69,7 +76,7 @@ public sealed partial class BinderNullNoteTableTests
     public void NotesOfALogicalOperatorWithAUse_LeadToAProgramThatWorks()
         => AssertNotesLead(
         [
-            .. from use in (string[])[Value, Condition]
+            .. from use in (string[])[Value, Condition, .. WhereABoolIsExpected]
                from expression in (string[])
                [
                    "np && np.N", "np && np.Id", "np && np.Other", "np && np.N > 0", "np && np.N + 1", "np && np.Get(1).N", "np && np.Get(np.N).Other", "np && np && b", "np && np",
@@ -80,6 +87,8 @@ public sealed partial class BinderNullNoteTableTests
             Attempt.Of("{0}", "np && np.Run()"),
             Attempt.Of(Value, "np && np.Run()"),
             Attempt.Of(Value, "ni || ns || s"),
+            .. from expression in (string[])["np && np.N", "np && np.Id", "ns && b", "ni || 5", "ns || ni", "ns || i"] select Attempt.Of("let t: String = {0}", expression),
+            .. from expression in (string[])["np && np.N", "np || 5", "ns || i", "ns || ni", "ns || b"] select Attempt.Of("Print({0})", expression),
         ]);
 
     /// <summary>

@@ -365,16 +365,24 @@ internal sealed partial class Binder
             if (WithoutParentheses(syntax) is not (IdentifierExpression or MemberAccessExpression))
                 return;
 
-            var (diagnostics, reads) = (_diagnostics, _unknownReads.Count);
-            (_diagnostics, _trialDepth) = (new DiagnosticBag(), _trialDepth + 1);
-            var value = BindExpression(syntax, context);
-            (_diagnostics, _trialDepth) = (diagnostics, _trialDepth - 1);
-
             // The call has an error of its own, so it is not silent because of what it reads.
-            _unknownReads.RemoveRange(reads, _unknownReads.Count - reads);
+            var value = BindNameQuietly(syntax, context);
             if (value.Type is NullableTypeSymbol)
                 values.Add((syntax, value));
         }
+    }
+
+    /// <summary>
+    /// Binds <paramref name="syntax"/>, a name or a member, only to know its type, and reports nothing.
+    /// </summary>
+    private BoundExpression BindNameQuietly(Expression syntax, BindingContext context)
+    {
+        var (diagnostics, reads) = (_diagnostics, _unknownReads.Count);
+        (_diagnostics, _trialDepth) = (new DiagnosticBag(), _trialDepth + 1);
+        var value = BindExpression(syntax, context);
+        (_diagnostics, _trialDepth) = (diagnostics, _trialDepth - 1);
+        _unknownReads.RemoveRange(reads, _unknownReads.Count - reads);
+        return value;
     }
 
     /// <summary>
