@@ -32,6 +32,7 @@ public sealed class BinderTypeInAdviceTests
     [InlineData(
         "class Outer { interface I { func F() }; class C : I { override func I.F() { } } }; func G(c: Outer.C) {\nc.F() }",
         "SILK2315 2:3: 'C' implements 'I.F' only for 'I'; use it on '(c as Outer.I)'\n1:71: 'C.I.F' is declared here")]
+    [InlineData("interface I { func F() }; class C(let N: Int) : I { override func I.F() { } }; func G() { C(\n1).F() }", "SILK2315 2:4: 'C' implements 'I.F' only for 'I'; convert the value to 'I' first\n1:69: 'C.I.F' is declared here")]
     public void TypeInAdvice_IsFoundWhereTheCodeGoes(string source, string error)
         => AssertErrors($"{source}\nfunc Main() {{ }}", error);
 

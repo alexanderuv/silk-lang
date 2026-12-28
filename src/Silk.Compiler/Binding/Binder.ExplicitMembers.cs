@@ -1058,9 +1058,8 @@ internal sealed partial class Binder
                 return TypeOf(member) as NamedTypeSymbol;
             if (target is null || TypeOfPart(target) is not { IsValueType: true } holder)
                 return null;
-            return part is MemberAccessExpression access && MembersOf(holder).FirstOrDefault(own => own.Name == access.Name && own is ValueMemberSymbol) is { } inner && IsTypeKnown(inner)
-                ? TypeOf(inner) as NamedTypeSymbol
-                : holder;
+            var inner = part is MemberAccessExpression access ? MembersOf(holder).FirstOrDefault(own => own.Name == access.Name && own is ValueMemberSymbol) : null;
+            return inner is not null && IsTypeKnown(inner) ? TypeOf(inner) as NamedTypeSymbol : holder;
         }
 
         static (TextSpan Name, Expression? Target) PlaceOf(Expression part) => part switch
