@@ -16,13 +16,16 @@ public sealed class BinderNullCoalescingTests
         func Two(n: Int) { }
         func Two(s: String) { }
         func Takes(n: Int) { }
+        func TakesText(s: String) { }
+        func OfShapes(shape: Shape) { }
+        func OfShapes(n: Int) { }
         func F(c: Bool, n: Int?, l: Long?, u: UInt8?, s: String?, any: Any?, circle: Circle?, shape: Shape?, square: Square, d: DayOfWeek?) {
         """;
 
-    private const int Line = 9;
+    private const int Line = 12;
 
     /// <summary>
-    /// Binds <paramref name="statement"/>, which is in line 9.
+    /// Binds <paramref name="statement"/>, which is in line 12.
     /// </summary>
     private static void AssertErrorsIn(string statement, params string[] expected)
         => AssertErrors($"{Declarations}\n{statement} }}\nfunc Main() {{ }}", expected);
@@ -101,33 +104,41 @@ public sealed class BinderNullCoalescingTests
     public void ExpectedType_AppliesToBothSides(string declaration) => BindDeclaration(declaration);
 
     [Theory]
-    [InlineData("let x = n ?? \"x\"", "SILK2034 9:11: The branches of '??' have incompatible types 'Int' and 'String'")]
-    [InlineData("Print(\"${n ?? \"x\"}\")", "SILK2034 9:12: The branches of '??' have incompatible types 'Int' and 'String'")]
-    [InlineData("Print(\"\" + (n ?? \"x\"))", "SILK2034 9:15: The branches of '??' have incompatible types 'Int' and 'String'")]
-    [InlineData("Print(\"\" + (n ?? (c ? 1 : \"x\")))", "SILK2034 9:21: The branches of '? :' have incompatible types 'Int' and 'String'")]
-    [InlineData("Two(n ?? \"x\")", "SILK2034 9:7: The branches of '??' have incompatible types 'Int' and 'String'")]
-    [InlineData("let x = circle ?? square", "SILK2034 9:16: The branches of '??' have incompatible types 'Circle' and 'Square'")]
-    [InlineData("let x = c ? n : \"x\"", "SILK2034 9:11: The branches of '? :' have incompatible types 'Int?' and 'String'")]
-    [InlineData("let x = if c { null } else if c { 1 } else { \"x\" }", "SILK2034 9:28: The branches of 'if' have incompatible types 'Int' and 'String'")]
-    [InlineData("let x = c ? 1.5 : c ? 'a' : n", "SILK2034 9:11: The branches of '? :' have incompatible types 'Double' and 'Char'")]
-    [InlineData("let x: String = n ?? \"x\"", "SILK2009 9:17: Cannot convert type 'Int?' to 'String?'")]
-    [InlineData("let x: Int = n ?? \"x\"", "SILK2009 9:19: Cannot convert type 'String' to 'Int'")]
-    [InlineData("let x: Int = l ?? 0", "SILK2026 9:14: Cannot implicitly convert type 'Long?' to 'Int?' because the conversion could lose data; use '?.ToInt()' to convert it")]
-    [InlineData("let x: Int = n ?? n", "SILK2009 9:19: Cannot convert type 'Int?' to 'Int'\n9:19: 'Int?' may be null; use '??', '!!' or check for null first")]
-    [InlineData("let x: UInt8 = u ?? 300", "SILK2012 9:21: Integer literal '300' is out of range for type 'UInt8'")]
-    [InlineData("Takes(s ?? 1)", "SILK2009 9:7: Cannot convert type 'String?' to 'Int?'")]
-    [InlineData("let x = 1 + n ?? 2", "SILK2020 9:11: Operator '+' cannot be applied to operands of type 'Int' and 'Int?'\n9:13: 'Int?' may be null; use '??', '!!' or check for null first")]
-    [InlineData("let x = n ?? U()", "SILK2016 9:14: An expression of type 'Unit' does not produce a value")]
-    [InlineData("let x = U() ?? 1", "SILK2016 9:9: An expression of type 'Unit' does not produce a value")]
-    [InlineData("let x = c ? null : U()", "SILK2016 9:20: An expression of type 'Unit' does not produce a value")]
-    [InlineData("let x = n ?? .Monday", "SILK2183 9:14: Nothing here says which type '.Monday' is a member of; write the type before the '.'")]
-    [InlineData("let x = c ? null : null", "SILK2354 9:9: The type of 'x' cannot be inferred from 'null'; add a type annotation")]
-    [InlineData("let x = c ? null : return", "SILK2354 9:9: The type of 'x' cannot be inferred from 'null'; add a type annotation")]
-    public void OperandsThatDoNotFit_AreOneError(string statement, string error) => AssertErrorsIn(statement, error);
+    [InlineData("Print(\"\" + (n ?? (c ? 1 : \"x\")))", "SILK2034 12:21: The branches of '? :' have incompatible types 'Int' and 'String'")]
+    [InlineData("let x = circle ?? square", "SILK2034 12:16: The branches of '??' have incompatible types 'Circle' and 'Square'")]
+    [InlineData("let x = c ? n : \"x\"", "SILK2034 12:11: The branches of '? :' have incompatible types 'Int?' and 'String'")]
+    [InlineData("let x = if c { null } else if c { 1 } else { \"x\" }", "SILK2034 12:28: The branches of 'if' have incompatible types 'Int' and 'String'")]
+    [InlineData("let x = c ? 1.5 : c ? 'a' : n", "SILK2034 12:11: The branches of '? :' have incompatible types 'Double' and 'Char'")]
+    [InlineData("let x = c ? (n ?? \"x\") : 5", "SILK2034 12:11: The branches of '? :' have incompatible types 'String' and 'Int'")]
+    [InlineData("let x = c ? 5 : (s ?? n)", "SILK2034 12:11: The branches of '? :' have incompatible types 'Int' and 'String?'")]
+    [InlineData("let x = n ?? true", "SILK2034 12:11: The branches of '??' have incompatible types 'Int' and 'Bool'")]
+    [InlineData("let x: String = n ?? 5", "SILK2009 12:17: Cannot convert type 'Int?' to 'String?'", "SILK2009 12:22: Cannot convert type 'Int' to 'String'")]
+    [InlineData("let x: String = n ?? l ?? 5", "SILK2009 12:17: Cannot convert type 'Int?' to 'String?'", "SILK2009 12:22: Cannot convert type 'Long?' to 'String?'", "SILK2009 12:27: Cannot convert type 'Int' to 'String'")]
+    [InlineData("let x: String = n ?? (c ? 1 : \"x\")", "SILK2009 12:17: Cannot convert type 'Int?' to 'String?'", "SILK2009 12:27: Cannot convert type 'Int' to 'String'")]
+    [InlineData("let x: String = any ?? \"x\"", "SILK2009 12:17: Cannot convert type 'Any?' to 'String?'")]
+    [InlineData("let x: String = n ?? return", "SILK2009 12:17: Cannot convert type 'Int?' to 'String?'")]
+    [InlineData("let x: String = n ?? s", "SILK2009 12:22: Cannot convert type 'String?' to 'String'\n12:22: 'String?' may be null; use '??', '!!' or check for null first")]
+    [InlineData("let x: String = s ?? n", "SILK2009 12:22: Cannot convert type 'Int?' to 'String'\n12:22: 'Int?' may be null; use '??', '!!' or check for null first")]
+    [InlineData("let x: String = s ?? s ?? n", "SILK2009 12:27: Cannot convert type 'Int?' to 'String'\n12:27: 'Int?' may be null; use '??', '!!' or check for null first")]
+    [InlineData("let x: Double = n ?? \"x\"", "SILK2009 12:22: Cannot convert type 'String' to 'Double'")]
+    [InlineData("OfShapes(n ?? \"x\")", "SILK2055 12:1: No overload of 'OfShapes' accepts these arguments\n9:6: Candidate: OfShapes(shape: Shape)\n10:6: Candidate: OfShapes(n: Int)")]
+    [InlineData("let x: Int = n ?? \"x\"", "SILK2009 12:19: Cannot convert type 'String' to 'Int'")]
+    [InlineData("let x: Int = l ?? 0", "SILK2026 12:14: Cannot implicitly convert type 'Long?' to 'Int?' because the conversion could lose data; use '?.ToInt()' to convert it")]
+    [InlineData("let x: Int = n ?? n", "SILK2009 12:19: Cannot convert type 'Int?' to 'Int'\n12:19: 'Int?' may be null; use '??', '!!' or check for null first")]
+    [InlineData("let x: UInt8 = u ?? 300", "SILK2012 12:21: Integer literal '300' is out of range for type 'UInt8'")]
+    [InlineData("Takes(s ?? 1)", "SILK2009 12:7: Cannot convert type 'String?' to 'Int?'")]
+    [InlineData("let x = 1 + n ?? 2", "SILK2020 12:11: Operator '+' cannot be applied to operands of type 'Int' and 'Int?'\n12:13: 'Int?' may be null; use '??', '!!' or check for null first")]
+    [InlineData("let x = n ?? U()", "SILK2016 12:14: An expression of type 'Unit' does not produce a value")]
+    [InlineData("let x = U() ?? 1", "SILK2016 12:9: An expression of type 'Unit' does not produce a value")]
+    [InlineData("let x = c ? null : U()", "SILK2016 12:20: An expression of type 'Unit' does not produce a value")]
+    [InlineData("let x = n ?? .Monday", "SILK2183 12:14: Nothing here says which type '.Monday' is a member of; write the type before the '.'")]
+    [InlineData("let x = c ? null : null", "SILK2354 12:9: The type of 'x' cannot be inferred from 'null'; add a type annotation")]
+    [InlineData("let x = c ? null : return", "SILK2354 12:9: The type of 'x' cannot be inferred from 'null'; add a type annotation")]
+    public void OperandsThatDoNotFit_AreReported(string statement, params string[] errors) => AssertErrorsIn(statement, errors);
 
     [Theory]
     [InlineData("Console.WriteLine(c ? n ?? 0 : \"a\")")]
-    [InlineData("\"a\".IndexOf(c ? n : \"a\")", "SILK2034 9:15: The branches of '? :' have incompatible types 'Int?' and 'String'")]
+    [InlineData("\"a\".IndexOf(c ? n : \"a\")", "SILK2034 12:15: The branches of '? :' have incompatible types 'Int?' and 'String'")]
     [InlineData("let a: String = Console.ReadLine() ?? \"a\"")]
     [InlineData("Console.WriteLine(s ?? s)")]
     [InlineData("String.IsNullOrEmpty(s ?? s)")]
@@ -138,6 +149,46 @@ public sealed class BinderNullCoalescingTests
     [InlineData("Console.WriteLine(\"{0} {1}\", n ?? \"a\", s)")]
     [InlineData("String.Concat(s, c ? n : \"a\")")]
     public void OperandsForDotNet_AreCheckedByWhatTheParameterTakes(string statement, params string[] errors) => AssertErrorsIn(statement, errors);
+
+    /// <summary>
+    /// Where one operand is a <c>String</c> and the two have no common type, the other becomes text (rule 7.6.1).
+    /// </summary>
+    [Theory]
+    [InlineData("n ?? \"x\"", "String")]
+    [InlineData("s ?? 5", "String")]
+    [InlineData("s ?? n", "String?")]
+    [InlineData("n ?? s", "String?")]
+    [InlineData("n ?? l ?? \"x\"", "String")]
+    [InlineData("n ?? s ?? \"x\"", "String")]
+    [InlineData("(n ?? s) ?? 5", "String")]
+    [InlineData("circle ?? \"x\"", "String")]
+    [InlineData("(c ? 1 : null) ?? \"x\"", "String")]
+    [InlineData("n ?? (c ? \"x\" : null)", "String?")]
+    [InlineData("s ?? (c ? 1 : null)", "String?")]
+    [InlineData("s ?? (if c { return } else { 5 })", "String")]
+    [InlineData("n ?? (if c { return } else { \"x\" })", "String")]
+    [InlineData("any ?? \"x\"", "Any")]
+    [InlineData("s ?? any", "Any?")]
+    [InlineData("s ?? return", "String")]
+    [InlineData("s ?? null", "String?")]
+    public void OperandBesideAString_BecomesText(string expression, string type)
+        => Assert.Equal(type, BindDeclaration($"let x = {expression}").Variable.Type.Name);
+
+    [Theory]
+    [InlineData("let x: String = n ?? \"x\"")]
+    [InlineData("let x: String = s ?? 5")]
+    [InlineData("let x: String? = s ?? n")]
+    [InlineData("let x: String = n ?? l ?? \"x\"")]
+    [InlineData("let x: String = (c ? 1 : null) ?? \"x\"")]
+    [InlineData("let x: String = s ?? (c ? 1 : 2)")]
+    [InlineData("let x: String = s ?? (n ?? 2)")]
+    [InlineData("let x: String = c ? (n ?? \"x\") : \"y\"")]
+    [InlineData("let x: String = n ?? .Empty")]
+    [InlineData("let x: String? = s ?? (c ? null : null)")]
+    [InlineData("let x: Any = c ? (n ?? \"x\") : 5")]
+    [InlineData("Two(n ?? \"x\")")]
+    [InlineData("TakesText(n ?? \"x\")")]
+    public void ExpectedString_AllowsText(string statement) => AssertErrorsIn(statement);
 
     /// <summary>
     /// The left operand gets no type from the right one, nor from an expected type.
@@ -162,13 +213,13 @@ public sealed class BinderNullCoalescingTests
     /// An operand that has an error has no other, and what an unknown function takes is not known.
     /// </summary>
     [Theory]
-    [InlineData("let x = missing ?? 1", "SILK2001 9:9: The name 'missing' does not exist in the current context")]
-    [InlineData("let x: String = missing ?? 1", "SILK2001 9:17: The name 'missing' does not exist in the current context")]
-    [InlineData("let x = n ?? missing", "SILK2001 9:14: The name 'missing' does not exist in the current context")]
-    [InlineData("let x = \"a\" ?? missing", "SILK2001 9:16: The name 'missing' does not exist in the current context")]
-    [InlineData("let x = c ? null : missing", "SILK2001 9:20: The name 'missing' does not exist in the current context")]
-    [InlineData("let x: Missing = n ?? \"a\"", "SILK2014 9:8: The type 'Missing' could not be found")]
-    [InlineData("Missing(n ?? \"a\")", "SILK2002 9:1: The function 'Missing' does not exist")]
-    [InlineData("Missing(n ?? (c ? 1 : \"a\"), c ? n : \"a\")", "SILK2002 9:1: The function 'Missing' does not exist")]
+    [InlineData("let x = missing ?? 1", "SILK2001 12:9: The name 'missing' does not exist in the current context")]
+    [InlineData("let x: String = missing ?? 1", "SILK2001 12:17: The name 'missing' does not exist in the current context")]
+    [InlineData("let x = n ?? missing", "SILK2001 12:14: The name 'missing' does not exist in the current context")]
+    [InlineData("let x = \"a\" ?? missing", "SILK2001 12:16: The name 'missing' does not exist in the current context")]
+    [InlineData("let x = c ? null : missing", "SILK2001 12:20: The name 'missing' does not exist in the current context")]
+    [InlineData("let x: Missing = n ?? \"a\"", "SILK2014 12:8: The type 'Missing' could not be found")]
+    [InlineData("Missing(n ?? \"a\")", "SILK2002 12:1: The function 'Missing' does not exist")]
+    [InlineData("Missing(n ?? (c ? 1 : \"a\"), c ? n : \"a\")", "SILK2002 12:1: The function 'Missing' does not exist")]
     public void EarlierError_IsTheOnlyOne(string statement, string error) => AssertErrorsIn(statement, error);
 }

@@ -33,6 +33,13 @@ internal readonly record struct ExpressionUse(bool IsValueUsed, TypeSymbol? Expe
     public TypeSymbol? MemberType { get => field ?? ExpectedType; init; }
 
     /// <summary>
+    /// Gets whether a conditional or <c>??</c> takes the common type of its branches where they have one, although
+    /// <see cref="ExpectedType"/> is <c>String</c> or <c>String?</c>. That is so in an operand of a <c>??</c>, which may become text
+    /// (rule 7.6.1).
+    /// </summary>
+    public bool PrefersCommonType { get; init; }
+
+    /// <summary>
     /// Gets the use of an expression statement, whose value is discarded.
     /// </summary>
     public static ExpressionUse Discarded => new(IsValueUsed: false, ExpectedType: null);

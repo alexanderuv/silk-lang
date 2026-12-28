@@ -310,7 +310,7 @@ a ?? b ?? c       // a ?? (b ?? c)
 
 > **Rule 5.5.7.1:** `??` binds looser than range operators and tighter than `in`, `is`, comparison, equality, `&&` and `||`, as in Kotlin. It is right-associative. A jump, such as `throw` or `return`, may be its right operand.
 
-[Chapter 7](07-null-safety.md#null-coalescing-operator-) gives its type and evaluation (rules 7.6 and 7.7).
+[Chapter 7](07-null-safety.md#null-coalescing-operator-) gives its type and evaluation (rules 7.6 to 7.7).
 
 ### Infix Operators (Precedence 7-8)
 
@@ -670,7 +670,7 @@ let big = stackalloc LargeStruct(...)
 | `c ? a : b` | Common type of the branches (rule 5.9.2) |
 | `when { ... }` | Common type of the branches (rule 5.9.2) |
 | `try { a } catch { b }` | Common type of the blocks (rule 5.20) |
-| `a ?? b` | Common type of non-null `a` and `b` (rule 7.6) |
+| `a ?? b` | Common type of non-null `a` and `b` (rule 7.6), or `String` where only one of them is one (rule 7.6.1) |
 | `.Name`, `.Name(...)` | The expected type (rule 5.5.13) |
 | `throw e` | Nothing |
 | `return` | Nothing |

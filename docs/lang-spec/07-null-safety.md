@@ -95,6 +95,22 @@ func Process(input: String?) {
 
 > **Rule 7.6:** The type of `a ?? b` is found as for the branches of an `if` ([rule 5.9.2](05-expressions.md#if-expression)), from the non-nullable type of `a` and the type of `b`. It is nullable only if `b` is. An expected type applies to both operands, and `b` may have type `Nothing`.
 
+> **Rule 7.6.1:** When one operand is a `String` or `String?`, and the operands have no common type, the other one is converted to its text form ([3.8](03-types.md#38-conversion-to-string)), and `a ?? b` is a `String`:
+>
+> - Null does not become the text `null`. If `b` may be null, the result is a `String?`, and null when both operands are.
+> - An operand is converted only when it is the one that is chosen.
+> - An expected type of `String` or `String?` allows the conversion wherever it would take place without that type. Any other expected type applies to the operands as they are: after `let x: Any = age ?? "unknown"`, `x` holds an `Int` or a `String`, and `let d: Double = age ?? "unknown"` is an error.
+> - A call converts an operand only when no overload accepts the operands as they are: with `Show(Any)` and `Show(String)`, `Show(age ?? "unknown")` calls `Show(Any)`. The argument of `Print` keeps its operands too ([rule 3.12.3](03-types.md#38-conversion-to-string)).
+> - Only `??` converts its operands. `c ? 1 : "x"` is still an error ([rule 5.9.2](05-expressions.md#if-expression)).
+
+```silk
+func Describe(age: Int?, name: String?) {
+    Print("Age: ${age ?? "unknown"}")
+    let label = age ?? "unknown"    // String
+    let either = name ?? age        // String?
+}
+```
+
 > **Rule 7.7:** `b` is evaluated only if `a` is `null`.
 
 ### Not-Null Assertion Operator (`!!`)

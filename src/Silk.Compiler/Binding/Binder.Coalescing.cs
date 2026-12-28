@@ -5,25 +5,28 @@ using Silk.Compiler.Syntax.Nodes.Expressions;
 namespace Silk.Compiler.Binding;
 
 /// <summary>
-/// The choice <c>a ?? b</c> between a value that may be null and another one (rules 7.6 and 7.7).
+/// The choice <c>a ?? b</c> between a value that may be null and another one (rules 7.6 to 7.7).
 /// </summary>
 internal sealed partial class Binder
 {
     /// <summary>
     /// Binds <c>a ?? b</c>, whose operands unify as the branches of a conditional do, with the left one as the value that it
-    /// is when it is not null. An expected type applies to both (rule 7.6). For <c>Print</c> they need no common type, as the
+    /// is when it is not null. An expected type applies to both (rule 7.6). Beside a string, an operand without a common type
+    /// becomes text, also where a string is expected (rule 7.6.1). For <c>Print</c> they need no common type, as the
     /// branches of a conditional do not (rule 3.12.3).
     /// </summary>
     private FlexibleValue BindCoalesce(BinaryExpression syntax, BindingContext context, ExpressionUse use)
     {
         use = use with { IsValueUsed = true };
 
-        var left = BindFlexible(syntax.Left, context, use with { ExpectedType = use.ExpectedType is { } expected ? MadeNullable(expected) : null });
-        var right = BindFlexible(syntax.Right, After(EndsOf(syntax.Left, context).WhenNull, context), use);
+        // An operand that may become text needs a type of its own.
+        var operandUse = use with { PrefersCommonType = use.ExpectedType?.NonNullable == TypeSymbol.String };
+        var left = BindFlexible(syntax.Left, context, operandUse with { ExpectedType = use.ExpectedType is { } expected ? MadeNullable(expected) : null });
+        var right = BindFlexible(syntax.Right, After(EndsOf(syntax.Left, context).WhenNull, context), operandUse);
         RecordCoalesce(syntax, left, right, context);
 
         // Where the '??' is rejected, a jump on its right may still leave a loop.
-        if (right is SettledValue { Expression: { Type: var type } jump } && type == TypeSymbol.Nothing)
+        if (right is SettledValue { Expression: { Type: var rightType } jump } && rightType == TypeSymbol.Nothing)
             _conditionals[right.Syntax] = jump;
         if (left.Type != TypeSymbol.Error && right.Type != TypeSymbol.Error && !CheckCoalescedOperands(syntax, left, right))
         {
@@ -35,8 +38,38 @@ internal sealed partial class Binder
         }
 
         var present = new PresentValue(left);
-        return new FlexibleCoalesce(syntax, present, right, UnifyBranches(syntax.Operator.Span, "??", [present, right], use));
+        var text = FindTextType(present, right, use);
+        var type = text is not null && (use.ExpectedType is null || use.PrefersCommonType) ? text
+            : UnifyBranches(syntax.Operator.Span, "??", [present, right], use);
+        return new FlexibleCoalesce(syntax, present, right, type, text);
     }
+
+    /// <summary>
+    /// Gets the type of a <c>??</c> of which one operand is a string and the other becomes text: <c>String</c>, or <c>String?</c>
+    /// if <paramref name="right"/> may be null, because null does not become text. Returns <see langword="null"/> if the operands
+    /// have a common type, neither or both are strings, or <paramref name="use"/> takes them as they are.
+    /// </summary>
+    private TypeSymbol? FindTextType(PresentValue left, FlexibleValue right, ExpressionUse use)
+    {
+        if (use.AllowsMixedBranches || use.ExpectedType is { } expected && expected.NonNullable != TypeSymbol.String)
+            return null;
+        if (!(IsString(left) ? HasTextOfItsOwn(right) : HasTextOfItsOwn(left) && IsString(right)))
+            return null;
+        if (CommonType([left, right]) is not null || CommonOtherType([left, right]) is not null)
+            return null;
+
+        return MayBeNull([right]) ? MadeNullable(TypeSymbol.String) : TypeSymbol.String;
+
+        // One that ends in a value that is no string, where a string is expected, has the expected type.
+        static bool HasTextOfItsOwn(FlexibleValue value)
+            => value.Type.HasValue && value.Type != TypeSymbol.Null && value.Type.NonNullable != TypeSymbol.String;
+    }
+
+    /// <summary>
+    /// Gets whether <paramref name="value"/> gives a <c>String</c>, or a <c>String?</c>, and not only null or a jump.
+    /// </summary>
+    private bool IsString(FlexibleValue value)
+        => CanSettle(value, MadeNullable(TypeSymbol.String)) && ValueTypes(value).Any(static type => type.HasValue && type != TypeSymbol.Null);
 
     /// <summary>
     /// Checks that both operands of <paramref name="syntax"/> have a value and that the left one has a type, or reports why
@@ -67,6 +100,9 @@ internal sealed partial class Binder
     /// </summary>
     private BoundExpression SettleCoalesce(FlexibleCoalesce coalesce, TypeSymbol type)
     {
+        if (coalesce.Text is { } text)
+            return type.NonNullable == TypeSymbol.String ? SettleCoalesceAsText(coalesce, type) : BindConversion(SettleCoalesceAsText(coalesce, text), type);
+
         // The value of an operand that is no conditional is converted once it is known not to be null, unless that is known already.
         var operand = coalesce.Left.Nullable;
         var nullable = MadeNullable(type);
@@ -81,4 +117,48 @@ internal sealed partial class Binder
         var present = PresentValueOf(left, coalesce.Syntax.Left);
         return new BoundNullCoalescingExpression(coalesce.Syntax, left, present.Variable, BindConversion(present, type), right);
     }
+
+    /// <summary>
+    /// Builds the bound expression of <paramref name="coalesce"/>, of which one operand becomes text, with the type
+    /// <paramref name="type"/>, a <c>String</c> or <c>String?</c>. Each operand has its own type first, as in a template.
+    /// </summary>
+    private BoundExpression SettleCoalesceAsText(FlexibleCoalesce coalesce, TypeSymbol type)
+    {
+        var (operand, other) = (coalesce.Left.Nullable, coalesce.Right);
+        var isLeftString = IsString(operand);
+        var left = isLeftString ? SettleOn(operand, MadeNullable(type)) : Settle(operand);
+        var right = isLeftString ? BindTextOrNull(Settle(other), coalesce.Syntax.Right, type) : SettleOn(other, type);
+        if (left.Type == TypeSymbol.Error || right.Type == TypeSymbol.Error)
+            return new BoundErrorExpression(coalesce.Syntax);
+
+        left = AsNullable(left);
+        var present = PresentValueOf(left, coalesce.Syntax.Left);
+        var value = BindConversion(isLeftString ? present : TextOf(present), type);
+        return new BoundNullCoalescingExpression(coalesce.Syntax, left, present.Variable, value, right);
+    }
+
+    /// <summary>
+    /// Gets the text of <paramref name="value"/>, which <paramref name="syntax"/> is bound to, as one of
+    /// <paramref name="type"/>, a <c>String</c> or <c>String?</c>. That of null is null, which only the second takes.
+    /// </summary>
+    private BoundExpression BindTextOrNull(BoundExpression value, Expression syntax, TypeSymbol type)
+    {
+        if (value.Type is not NullableTypeSymbol)
+            return BindConversion(TextOf(value), type);
+
+        if (type is not NullableTypeSymbol)
+        {
+            var (from, to) = TypeNames.Of(value.Type, type);
+            _diagnostics.Report(DiagnosticDescriptors.Binder.TypeMismatch, value.Syntax!.Span, NotesOnNull((value, from)), from, to);
+            return new BoundErrorExpression(syntax);
+        }
+
+        var present = PresentValueOf(value, syntax);
+        return new BoundSafeCallExpression(syntax, value, present.Variable, TextOf(present));
+    }
+
+    /// <summary>
+    /// Gets the text of <paramref name="value"/>, which is that in a template (rule 3.12).
+    /// </summary>
+    private static BoundStringTemplateExpression TextOf(BoundExpression value) => new(value.Syntax!, [value]);
 }

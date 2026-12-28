@@ -141,9 +141,10 @@ internal sealed class FlexibleWhen(
 }
 
 /// <summary>
-/// A <c>??</c>. Its <see cref="Type"/> is the unification of its operands, the left one without its <c>?</c> (rule 7.6).
+/// A <c>??</c>. Its <see cref="Type"/> is the unification of its operands, the left one without its <c>?</c>, or that of
+/// <see cref="Text"/> (rules 7.6 and 7.6.1).
 /// </summary>
-internal sealed class FlexibleCoalesce(BinaryExpression syntax, PresentValue left, FlexibleValue right, TypeSymbol type) : FlexibleValue
+internal sealed class FlexibleCoalesce(BinaryExpression syntax, PresentValue left, FlexibleValue right, TypeSymbol type, TypeSymbol? text) : FlexibleValue
 {
     /// <inheritdoc/>
     public override BinaryExpression Syntax { get; } = syntax;
@@ -157,6 +158,12 @@ internal sealed class FlexibleCoalesce(BinaryExpression syntax, PresentValue lef
     /// Gets the right operand.
     /// </summary>
     public FlexibleValue Right { get; } = right;
+
+    /// <summary>
+    /// Gets <c>String</c>, or <c>String?</c> if <see cref="Right"/> may be null, where one operand is a string and the other
+    /// becomes text because the two have no common type, and otherwise <see langword="null"/>.
+    /// </summary>
+    public TypeSymbol? Text { get; } = text;
 
     /// <inheritdoc/>
     public override TypeSymbol Type { get; } = type;

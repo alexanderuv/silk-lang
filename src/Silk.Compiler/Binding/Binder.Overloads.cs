@@ -206,7 +206,7 @@ internal sealed partial class Binder
             && only is not MetadataFunction { Hiders.IsEmpty: false }
             && (ArgumentNames(arguments).All(static name => name is null) || SameMethodDeclarations(only, candidates).Count == 1)
             ? OverloadResolution.Of(ClosestNaming(only, ArgumentNames(arguments), candidates))
-            : ResolveOnEachType(candidates, onType => ResolveOverloadByTrials(arguments, onType, context));
+            : ResolveOverloadByTrials(arguments, candidates, context);
 
         // What a type that is not known creates may take a flexible argument of any type, and so may another function.
         var mayTakeAnyType = candidates.UnresolvedType is { } type && RefersToAType(resolution, type)
@@ -240,9 +240,12 @@ internal sealed partial class Binder
         }
 
         return resolution;
-
-        static bool IsAccepted(OverloadResolution resolution) => resolution is { IsApplicable: true, Best.IsEmpty: false };
     }
+
+    /// <summary>
+    /// Gets whether <paramref name="resolution"/> found candidates that accept the arguments.
+    /// </summary>
+    private static bool IsAccepted(OverloadResolution resolution) => resolution is { IsApplicable: true, Best.IsEmpty: false };
 
     /// <summary>
     /// Binds each of <paramref name="arguments"/>, whose first one is in <paramref name="context"/>, with <paramref name="bind"/>,
@@ -261,14 +264,26 @@ internal sealed partial class Binder
     }
 
     /// <summary>
+    /// Chooses among <paramref name="candidates"/> by trial bindings of the arguments. An operand of a <c>??</c> becomes text only
+    /// if no candidate accepts the arguments otherwise (rule 7.6.1): <c>n ?? "x"</c> is for <c>F(Any)</c> rather than <c>F(String)</c>.
+    /// </summary>
+    private OverloadResolution ResolveOverloadByTrials(SeparatedList<Argument> arguments, Candidates candidates, BindingContext context)
+    {
+        var resolution = ResolveOnEachType(candidates, onType => ResolveOverloadByTrials(arguments, onType, context, allowsText: false));
+        return IsAccepted(resolution) ? resolution : ResolveOnEachType(candidates, onType => ResolveOverloadByTrials(arguments, onType, context, allowsText: true));
+    }
+
+    /// <summary>
     /// Chooses among several candidates by trial bindings of the arguments: each
     /// argument's own type, and, for a flexible argument, whether it, or each of its branches, converts
-    /// to each candidate's parameter type when bound against it.
+    /// to each candidate's parameter type when bound against it. Unless <paramref name="allowsText"/>, a <c>??</c> with
+    /// an operand that becomes text has no type of its own, and does not convert to <c>String</c>.
     /// </summary>
     private OverloadResolution ResolveOverloadByTrials(
         SeparatedList<Argument> arguments,
         Candidates candidates,
-        BindingContext context)
+        BindingContext context,
+        bool allowsText)
     {
         List<BindingContext> contexts = [];
         var ownTypeTrials = BindInOrder(arguments, context, (argument, _, afterOthers) =>
@@ -276,7 +291,9 @@ internal sealed partial class Binder
             contexts.Add(afterOthers);
             return BindInTrial(argument, ExpressionUse.Value, afterOthers);
         });
-        List<BoundExpression> boundWithOwnTypes = [.. ownTypeTrials.Select(static trial => trial.Bound)];
+        List<BoundExpression> boundWithOwnTypes = [.. ownTypeTrials.Select(trial => IsRejectedText(trial.Value) ? new BoundErrorExpression(trial.Value.Syntax) : trial.Bound)];
+
+        bool IsRejectedText(FlexibleValue value) => !allowsText && HasTextOperand(value);
 
         bool ArgumentConvertsTo(int argument, TypeSymbol type)
         {
@@ -288,14 +305,26 @@ internal sealed partial class Binder
             // to bind for another reason fits every candidate, as an erroneous argument does. One that
             // is, or ends in, a member of the expected type fits only a type that has the member.
             var trial = BindInTrial(arguments[argument], ExpressionUse.Expecting(type), contexts[argument]).Value;
-            return !LacksImplicitMember(trial, type, context.Scope) && (trial.Type == TypeSymbol.Error || CanSettle(trial, type));
+            return !LacksImplicitMember(trial, type, context.Scope) && (trial.Type == TypeSymbol.Error || CanSettle(trial, type) && !IsRejectedText(trial));
         }
 
         return ResolveOverload(
             candidates, arguments, boundWithOwnTypes, [.. ownTypeTrials.Select(static trial => (IReadOnlyList<TypeSymbol>)[.. ValueTypes(trial.Value)])],
             ArgumentConvertsTo,
-            argument => HasNoTypeOfItsOwn(ownTypeTrials[argument].Value));
+            argument => ownTypeTrials[argument].Value is var value && (HasNoTypeOfItsOwn(value) || IsRejectedText(value) && HasOnlyValuedBranches(value)));
     }
+
+    /// <summary>
+    /// Gets whether <paramref name="value"/> is, or ends in, a <c>??</c> of which an operand becomes text.
+    /// </summary>
+    private static bool HasTextOperand(FlexibleValue value) => value switch
+    {
+        FlexibleCoalesce { Text: not null } => true,
+        FlexibleBlock block => block.Value is { } blockValue && HasTextOperand(blockValue),
+        PresentValue present => HasTextOperand(present.Nullable),
+        FlexibleIf { Else: not null } or FlexibleWhen or FlexibleCoalesce => Branches(value).Any(HasTextOperand),
+        _ => false,
+    };
 
     /// <summary>
     /// Gets whether an argument, bound with its own type, has none only because it is a member of
