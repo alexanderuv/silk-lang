@@ -59,8 +59,6 @@ internal sealed partial class Binder
             foreach (var (jumpsOfLoop, jump, path) in jumps)
                 jumpsOfLoop[jump] = ThroughFinally(path);
             end = ThroughFinally(end);
-            foreach (var repeated in syntax.RepeatedFinallyClauses)
-                BindBlock(repeated.Body, beforeFinally, ExpressionUse.Discarded);
 
             PathEnd ThroughFinally(PathEnd path)
                 => ThenOperand(path, clauseOfFinally.Body, EndOf(clauseOfFinally.Body, beforeFinally), beforeFinally);

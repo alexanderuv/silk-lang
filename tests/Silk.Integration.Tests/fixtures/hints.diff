@@ -3249,9 +3249,3 @@ SILK2369 1:41: The type of a 'catch' must be 'Exception' or a class derived from
 - func Main() { try { Print(1) } catch e: IDisposable { } }
 + func Main() { try { Print(1) } catch e: Exception { } }
 > 1
-=== a 'catch' after the 'finally'
-SILK1025 1:53: 'catch' must come before 'finally'
-- func Main() { try { Print(1) } finally { Print(2) } catch { } }
-+ func Main() { try { Print(1) } catch { } finally { Print(2) } }
-> 1
-> 2

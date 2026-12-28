@@ -82,7 +82,7 @@ public sealed class BinderExceptionTests
         var statement = $"try {{ Print(1) }} finally {{ {jump} }}";
         if (keyword != "return")
             statement = $"outer@ while true {{ {statement}; Print(2) }}";
-        var error = $"SILK2371 2:{statement.LastIndexOf(keyword, StringComparison.Ordinal) + 1}: '{keyword}' cannot leave a 'finally' block";
+        var error = $"SILK2372 2:{statement.LastIndexOf(keyword, StringComparison.Ordinal) + 1}: '{keyword}' cannot leave a 'finally' block";
         AssertErrorsIn($"{statement}\nPrint(3)\nreturn 1", error);
     }
 
@@ -90,8 +90,8 @@ public sealed class BinderExceptionTests
     /// Nor is the end of the function, where the jump would end every path to it.
     /// </summary>
     [Theory]
-    [InlineData("try { Print(1) } finally { return 1 }", "SILK2371 2:28: 'return' cannot leave a 'finally' block")]
-    [InlineData("while true { try { Print(1) } finally { break } }", "SILK2371 2:41: 'break' cannot leave a 'finally' block")]
+    [InlineData("try { Print(1) } finally { return 1 }", "SILK2372 2:28: 'return' cannot leave a 'finally' block")]
+    [InlineData("while true { try { Print(1) } finally { break } }", "SILK2372 2:41: 'break' cannot leave a 'finally' block")]
     public void JumpOutOfFinally_MayBeMeantToEndTheFunction(string statements, string error) => AssertErrorsIn(statements, error);
 
     [Theory]
@@ -114,7 +114,7 @@ public sealed class BinderExceptionTests
     [InlineData("try { return 1 } catch e: Missing { throw e }", "SILK2014 2:27: The type 'Missing' could not be found")]
     [InlineData("try { return 1 } catch e: Missing { return e.Wrong }", "SILK2014 2:27: The type 'Missing' could not be found")]
     [InlineData("try { return 1 } catch e: Exception { e = Exception(); return 2 }", "SILK2370 2:39: Cannot assign to catch variable 'e'; catch variables are immutable")]
-    [InlineData("try { return 1 } finally { return wrong }", "SILK2371 2:28: 'return' cannot leave a 'finally' block",
+    [InlineData("try { return 1 } finally { return wrong }", "SILK2372 2:28: 'return' cannot leave a 'finally' block",
         "SILK2001 2:35: The name 'wrong' does not exist in the current context")]
     [InlineData("try { Print(1) } finally { break }; return 1", "SILK2039 2:28: 'break' can only be used inside a loop")]
     [InlineData("try { return 1 } catch e: Exception { } finally { Print(e.HResult) }; return 1", "SILK2001 2:57: The name 'e' does not exist in the current context")]

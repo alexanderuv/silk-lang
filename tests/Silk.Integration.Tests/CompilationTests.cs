@@ -3131,10 +3131,8 @@ public sealed class CompilationTests
                 $"{Binder.JumpOutOfFinally.Id} 25:21: 'return' cannot leave a 'finally' block",
                 $"{Binder.UndefinedBinaryOperator.Id} 25:32: Operator '-' cannot be applied to operands of type 'String' and 'Int'",
                 $"{Binder.UnassignedVariable.Id} 33:15: Variable 'n' must be assigned before it is used",
-                $"{Parser.CatchAfterFinally.Id} 43:7: 'catch' must come before 'finally'",
-                $"{Binder.JumpOutOfFinally.Id} 49:9: 'return' cannot leave a 'finally' block",
-                $"{Parser.RepeatedFinally.Id} 50:7: A 'try' can have only one 'finally' block",
-                $"{Binder.UndefinedIdentifier.Id} 63:15: The name 'caught' does not exist in the current context",
+                $"{Binder.JumpOutOfFinally.Id} 47:9: 'return' cannot leave a 'finally' block",
+                $"{Binder.UndefinedIdentifier.Id} 59:15: The name 'caught' does not exist in the current context",
             ]
         },
         {

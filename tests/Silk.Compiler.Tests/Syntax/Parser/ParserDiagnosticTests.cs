@@ -40,9 +40,6 @@ public sealed class ParserDiagnosticTests
     }
 
     [Theory]
-    // SILK1025 CatchAfterFinally and SILK1026 RepeatedFinally
-    [InlineData("func F() { try { } finally { } catch { } }", "SILK1025", "'catch' must come before 'finally'")]
-    [InlineData("func F() { try { } catch { } finally { }\nfinally { }\nG() }", "SILK1026", "A 'try' can have only one 'finally' block")]
     // SILK1001 ExpectedToken
     [InlineData("func F(a: Int { }", "SILK1001", "Expected ')', got '{'")]
     [InlineData("func F(a: Int", "SILK1001", "Expected ')', got end of file")]

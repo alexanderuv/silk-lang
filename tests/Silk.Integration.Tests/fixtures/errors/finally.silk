@@ -40,17 +40,13 @@ func Clean() {
         Print(1)
     } finally {
         Print(2)
-    } catch {
-        return
     }
     try {
         Print(3)
     } finally {
         return
-    } finally {
-        Print(4)
     }
-    Print(5)
+    Print(4)
 }
 
 func Main() {

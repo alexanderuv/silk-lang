@@ -592,7 +592,7 @@ public sealed class BinderSmartCastTests
     [InlineData("if s == null { retrun -1 }; s.Length", "SILK2001 7:16: The name 'retrun' does not exist in the current context")]
     [InlineData("if s == null { Fail() }; s.Length", "SILK2002 7:16: The function 'Fail' does not exist")]
     [InlineData("let x = if s == null { Fail(1) } else { 1 }; s.Length", "SILK2002 7:24: The function 'Fail' does not exist")]
-    [InlineData("if s == null { try { } finally { return } }; s.Length", "SILK2371 7:34: 'return' cannot leave a 'finally' block")]
+    [InlineData("if s == null { try { } finally { return } }; s.Length", "SILK2372 7:34: 'return' cannot leave a 'finally' block")]
     [InlineData("s != null || return; s.Length", "SILK2016 7:14: An expression of type 'Nothing' does not produce a value")]
     [InlineData("s == null && return; s.Length", "SILK2016 7:14: An expression of type 'Nothing' does not produce a value")]
     public void ErrorInAnExit_IsReportedOnce(string statements, string error) => AssertErrorsIn(statements, error);
