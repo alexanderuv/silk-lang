@@ -1,6 +1,7 @@
 using Silk.Compiler.Diagnostics;
 using Silk.Compiler.Symbols;
 using Silk.Compiler.Syntax.Nodes.Expressions;
+using Silk.Compiler.Text;
 
 namespace Silk.Compiler.Binding;
 
@@ -59,6 +60,39 @@ internal sealed partial class Binder
 
         if (!types.Exists(static type => type is NullableTypeSymbol))
             CheckNullOperator(left.Type.NonNullable, "??", syntax.Operator.Span);
+        return true;
+    }
+
+    /// <summary>
+    /// Reports <paramref name="syntax"/>, which stands where only a range can, if it is a chain of <c>??</c> with a range as one of its
+    /// operands: a <c>??</c> beside a bound applies to the whole range (rule 5.5.7.1). A range in parentheses is meant as it is written.
+    /// </summary>
+    /// <returns>Whether it is reported.</returns>
+    private bool ReportCoalescedRange(Expression syntax)
+    {
+        List<Expression> operands = [];
+        List<BinaryOperator> operators = [];
+        var last = syntax;
+        while (last is BinaryExpression { Operator: { Kind: BinaryOperatorKind.NullCoalescing } @operator, Left: var left, Right: var right })
+        {
+            operands.Add(left);
+            operators.Add(@operator);
+            last = right;
+        }
+
+        operands.Add(last);
+        if (operators is [] || operands.FindAll(static operand => WithoutParentheses(operand) is RangeExpression) is not [RangeExpression range])
+            return false;
+
+        // The operands before the range belong to its lower bound, and those after it to its upper one.
+        var index = operands.IndexOf(range);
+        var lower = TextOf(TextSpan.FromBounds(syntax.Span.Start, range.Start.Span.End));
+        var upper = TextOf(TextSpan.FromBounds(range.End.Span.Start, syntax.Span.End));
+        var bounds = $"{(index > 0 ? $"({lower})" : lower)}{(range.IsInclusive ? "..." : "..<")}{(index < operators.Count ? $"({upper})" : upper)}";
+        var (descriptor, reported) = index < operators.Count
+            ? (DiagnosticDescriptors.Binder.CoalescingAfterRange, operators[index])
+            : (DiagnosticDescriptors.Binder.CoalescingBeforeRange, operators[^1]);
+        _diagnostics.Report(descriptor, reported.Span, TextOf(range), bounds);
         return true;
     }
 

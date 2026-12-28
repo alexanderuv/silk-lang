@@ -533,14 +533,37 @@ public sealed class BinderInterfaceTests
     /// the setter that the interface needs.
     /// </summary>
     [Theory]
-    [InlineData("System.IO.StringReader(\"\")", "func ReadLine(): String", "ReadLine(): String")]
-    [InlineData("Exception(\"\")", "let HelpLink: String", "HelpLink: String")]
+    [InlineData("System.IO.StringReader(\"\")", "func ReadLine(): String", "ReadLine(): String", "StringReader.ReadLine' returns 'String?'")]
+    [InlineData("Exception(\"\")", "let HelpLink: String", "HelpLink: String", "Exception.HelpLink' is of type 'String?'")]
     [InlineData("Exception(\"\")", "var Message: String", "Message: String")]
+    [InlineData("Exception(\"\")", "var Message: String?", "Message: String?")]
+    [InlineData("Exception(\"\")", "var StackTrace: String", "StackTrace: String")]
     [InlineData("Random(1)", "let Shared: Random", "Shared: Random")]
     [InlineData("System.IO.StringReader(\"\")", "func ReadLineAsync(): Int", "ReadLineAsync(): Int")]
     [InlineData("System.IO.StringReader(\"\")", "func Synchronized(reader: System.IO.TextReader): System.IO.TextReader", "Synchronized(TextReader): TextReader")]
-    public void DotNetMemberThatDoesNotFit_ImplementsNothing(string baseClass, string member, string missing)
-        => AssertErrors($"interface I {{ {member} }}\nclass C : {baseClass}, I{Main}", $"SILK2198 2:7: 'C' does not implement 'I.{missing}'");
+    public void DotNetMemberThatDoesNotFit_ImplementsNothing(string baseClass, string member, string missing, string? note = null)
+        => AssertErrors(
+            $"interface I {{ {member} }}\nclass C : {baseClass}, I{Main}",
+            $"SILK2198 2:7: 'C' does not implement 'I.{missing}'{(note is null ? "" : $"\n2:11: '{note}")}");
+
+    /// <summary>
+    /// A note says what the member of the base class takes or returns if it would implement that of the interface but for a <c>?</c>.
+    /// </summary>
+    [Theory]
+    [InlineData("func F(s: String): String", "func F(s: String): String? = null", "F(String): String", "returns 'String?'")]
+    [InlineData("func F(s: String?)", "func F(t: String) { }", "F(String?)", "takes 'String' for 't'")]
+    [InlineData("func F(n: Int?): Int", "func F(n: Int): Int = n", "F(Int?): Int", "takes 'Int' for 'n'")]
+    [InlineData("func F(a: Int, b: Int?, c: String?): String", "func F(a: Int?, b: Int?, c: String): String? = c", "F(Int, Int?, String?): String", "takes 'Int?' for 'a' and 'String' for 'c' and returns 'String?'")]
+    [InlineData("func F(s: String?): String?", "func F(s: String): String = s", "F(String?): String?", "takes 'String' for 's'")]
+    [InlineData("let F: String", "let F: String? = null", "F: String", "is of type 'String?'")]
+    [InlineData("func F(s: String): String", "func F(n: Int): String? = null", "F(String): String", null)]
+    [InlineData("func F(s: String): String", "private func F(s: String): String? = null", "F(String): String", null)]
+    public void InheritedMemberThatDiffersOnlyInNull_IsNoted(string member, string inherited, string missing, string? note)
+    {
+        var expected = $"SILK2198 3:7: 'C' does not implement 'I.{missing}'{(note is null ? "" : $"\n3:11: 'B.F' {note}")}";
+        AssertErrors($"interface I {{ {member} }}\nopen class B {{ {inherited} }}\nclass C : B(), I{Main}", expected);
+        AssertErrors($"interface I {{ {member} }}\nopen class A {{ {inherited} }}; open class B : A()\nclass C : B(), I{Main}", expected.Replace("'B.F'", "'A.F'", StringComparison.Ordinal));
+    }
 
     /// <summary>
     /// A member that is not public wins over a default too (rule 4.11), but cannot implement the interface member, so the

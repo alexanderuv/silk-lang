@@ -116,7 +116,7 @@ public sealed class BinderNullCoalescingTests
     [InlineData("let x: Int = n ?? n", "SILK2009 9:19: Cannot convert type 'Int?' to 'Int'\n9:19: 'Int?' may be null; use '??', '!!' or check for null first")]
     [InlineData("let x: UInt8 = u ?? 300", "SILK2012 9:21: Integer literal '300' is out of range for type 'UInt8'")]
     [InlineData("Takes(s ?? 1)", "SILK2009 9:7: Cannot convert type 'String?' to 'Int?'")]
-    [InlineData("let x = 1 + n ?? 2", "SILK2020 9:11: Operator '+' cannot be applied to operands of type 'Int' and 'Int?'\n9:13: 'Int?' may be null; use '??', '!!' or check for null first")]
+    [InlineData("let x = 1 + n ?? 2", "SILK2020 9:11: Operator '+' cannot be applied to operands of type 'Int' and 'Int?'\n9:13: 'Int?' may be null; use '(n ?? 0)', 'n!!' or check for null first")]
     [InlineData("let x = n ?? U()", "SILK2016 9:14: An expression of type 'Unit' does not produce a value")]
     [InlineData("let x = U() ?? 1", "SILK2016 9:9: An expression of type 'Unit' does not produce a value")]
     [InlineData("let x = c ? null : U()", "SILK2016 9:20: An expression of type 'Unit' does not produce a value")]
@@ -124,6 +124,27 @@ public sealed class BinderNullCoalescingTests
     [InlineData("let x = c ? null : null", "SILK2354 9:9: The type of 'x' cannot be inferred from 'null'; add a type annotation")]
     [InlineData("let x = c ? null : return", "SILK2354 9:9: The type of 'x' cannot be inferred from 'null'; add a type annotation")]
     public void OperandsThatDoNotFit_AreOneError(string statement, string error) => AssertErrorsIn(statement, error);
+
+    /// <summary>
+    /// A <c>??</c> beside a bound applies to the whole range (rule 5.5.7.1), so the error shows where the parentheses go. A range in
+    /// parentheses is meant as it is written, and so are two ranges.
+    /// </summary>
+    [Theory]
+    [InlineData("for i in 0...n ?? 0 { }", "SILK2365 9:16: '??' applies to the whole range '0...n'; write '0...(n ?? 0)'")]
+    [InlineData("for i: Int in (0..<n ?? n ?? 5) { missing }", "SILK2365 9:22: '??' applies to the whole range '0..<n'; write '0..<(n ?? n ?? 5)'")]
+    [InlineData("for i in 0...\n n // a bound\n ?? 0 { }", "SILK2365 11:2: '??' applies to the whole range '0...n'; write '0...(n ?? 0)'")]
+    [InlineData("for i in n ?? 0...5 { }", "SILK2366 9:12: '??' takes the whole range '0...5' as its right side; write '(n ?? 0)...5'")]
+    [InlineData("for i in n ?? n ?? 1..<5 { }", "SILK2366 9:17: '??' takes the whole range '1..<5' as its right side; write '(n ?? n ?? 1)..<5'")]
+    [InlineData("for i in n ?? 0...n ?? 5 { }", "SILK2365 9:21: '??' applies to the whole range '0...n'; write '(n ?? 0)...(n ?? 5)'")]
+    [InlineData("when 1 { in 0...n ?? 9 -> { }; else -> { } }", "SILK2365 9:19: '??' applies to the whole range '0...n'; write '0...(n ?? 9)'")]
+    [InlineData("when 1 { !in n ?? 0...9 -> { }; else -> { } }", "SILK2366 9:16: '??' takes the whole range '0...9' as its right side; write '(n ?? 0)...9'")]
+    [InlineData("for i in (0...n) ?? 0 { }", "SILK2015 9:10: A 'for' loop over anything but a range is not yet supported by the compiler")]
+    [InlineData("for i in n ?? (0...5) { }", "SILK2015 9:10: A 'for' loop over anything but a range is not yet supported by the compiler")]
+    [InlineData("for i in 0...n ?? 0...5 { }", "SILK2015 9:10: A 'for' loop over anything but a range is not yet supported by the compiler")]
+    [InlineData("for i in n ?? 0 { }", "SILK2015 9:10: A 'for' loop over anything but a range is not yet supported by the compiler")]
+    [InlineData("when 1 { in (0...n) ?? 9 -> { }; else -> { } }", "SILK2015 9:13: An 'in' condition over anything but a range is not yet supported by the compiler")]
+    [InlineData("let r = 0...n ?? 0", "SILK2015 9:9: A range used as a value is not yet supported by the compiler")]
+    public void CoalescingBesideARange_NeedsParentheses(string statement, string error) => AssertErrorsIn(statement, error);
 
     [Theory]
     [InlineData("Console.WriteLine(c ? n ?? 0 : \"a\")")]

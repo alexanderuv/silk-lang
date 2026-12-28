@@ -67,6 +67,9 @@ internal sealed partial class Binder
     // The text of the program, set when binding starts.
     private SourceText _source = SourceText.From("");
 
+    // The program, set when binding starts.
+    private CompilationUnit? _unit;
+
     /// <summary>
     /// Creates a binder whose program's top-level declarations sit at a lookup level
     /// inside the built-ins.
@@ -93,7 +96,7 @@ internal sealed partial class Binder
     /// </exception>
     public BoundProgram Bind(CompilationUnit unit)
     {
-        _source = unit.Source;
+        (_unit, _source) = (unit, unit.Source);
         _namespace = unit.NamespaceDirective?.Name.FullName ?? "";
 
         // Pass 1: Collect the names of types, those that the parser abandoned included, which imports and signatures may refer to.

@@ -493,9 +493,14 @@ internal sealed partial class Binder
     /// Gets how the program writes <paramref name="expression"/>, for a message: without comments and line breaks, except
     /// those in a raw string.
     /// </summary>
-    private string TextOf(Expression expression)
+    private string TextOf(Expression expression) => TextOf(expression.Span);
+
+    /// <summary>
+    /// Gets what <see cref="TextOf(Expression)"/> does for <paramref name="span"/>, which starts and ends with a token.
+    /// </summary>
+    private string TextOf(TextSpan span)
     {
-        var text = _source.GetText(expression.Span);
+        var text = _source.GetText(span);
         var line = new StringBuilder();
         Token? last = null;
         foreach (var token in new Lexer.Lexer(SourceText.From(text)).Tokenize())
@@ -579,7 +584,8 @@ internal sealed partial class Binder
         var iterable = WithoutParentheses(syntax.Iterable);
         if (iterable is not (RangeExpression or ErrorExpression))
         {
-            ReportUnsupported(syntax.Iterable.Span, "A 'for' loop over anything but a range");
+            if (!ReportCoalescedRange(iterable))
+                ReportUnsupported(syntax.Iterable.Span, "A 'for' loop over anything but a range");
             return Reject();
         }
 

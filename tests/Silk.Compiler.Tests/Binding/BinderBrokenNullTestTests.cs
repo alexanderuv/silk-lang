@@ -53,13 +53,13 @@ public sealed class BinderBrokenNullTestTests
     private static string NoValue(int column, string value, int noteColumn, string type = "Int")
         => $"{Missing(column, "Value", type)}\n@{noteColumn}: use '!!' to get the value, as in '{value}!!'";
 
-    private static string NoPlus(int column) => NoOperator(column, "+", "Int?", "Int", MayBeNull(column - 2, "Int?"));
+    private static string NoPlus(int column, string value = "y") => NoOperator(column, "+", "Int?", "Int", MayBeNull(column - 2, "Int?", $"'({value} ?? 0)', '{value}!!'"));
 
     private static string Unknown(int column, string name = "nil") => $"SILK2001 @{column}: The name '{name}' does not exist in the current context";
 
     private static string Note(string? example, int column) => example is null ? "" : $"\n@{column}: compare it with 'null', as in '{example}'";
 
-    private static string MayBeNull(int column, string type) => $"\n@{column}: '{type}' may be null; use '??', '!!' or check for null first";
+    private static string MayBeNull(int column, string type, string operators = "'??', '!!'") => $"\n@{column}: '{type}' may be null; use {operators} or check for null first";
 
     [Fact]
     public void NullableValueAsACondition_IsTheOnlyError()
@@ -85,7 +85,7 @@ public sealed class BinderBrokenNullTestTests
         AssertMarkedErrors("if !(!x) { x.Length }", NoNot(6, "String?", "x != null"));
         AssertMarkedErrors("if !!!x { } else { x.Length }", NoNot(6, "String?", "x == null"));
         AssertMarkedErrors("if !(c && !x) { }", NoNot(11, "String?", "x == null"));
-        AssertMarkedErrors("if !b { return 1 }; let l: Bool = b", $"SILK2021 @4: Operator '!' cannot be applied to an operand of type 'Bool?'{MayBeNull(5, "Bool?")}");
+        AssertMarkedErrors("if !b { return 1 }; let l: Bool = b", $"SILK2021 @4: Operator '!' cannot be applied to an operand of type 'Bool?'{MayBeNull(5, "Bool?", "'(b ?? false)', 'b!!'")}");
     }
 
     [Theory]
@@ -246,7 +246,7 @@ public sealed class BinderBrokenNullTestTests
         AssertMarkedErrors("if y.HasValue || y + 1 > 3 { }", NoHasValue(6, "y != null", 4), NoPlus(20));
         AssertMarkedErrors("if !y.HasValue { y + 1 }", NoHasValue(7, "y == null", 5), NoPlus(20));
         AssertMarkedErrors("let has = y.HasValue; if has { y + 1 }", NoHasValue(13, "y != null", 11), NoPlus(34));
-        AssertMarkedErrors("var v = y; if v.HasValue { v + 1 }", NoHasValue(17, "v != null", 15), NoPlus(30));
+        AssertMarkedErrors("var v = y; if v.HasValue { v + 1 }", NoHasValue(17, "v != null", 15), NoPlus(30, "v"));
         AssertMarkedErrors("if y.HasValue { x.^Length }", NoHasValue(6, "y != null", 4));
 
         // 'x' is asserted only where the call has run.
@@ -476,7 +476,7 @@ public sealed class BinderBrokenNullTestTests
         AssertErrors("class K(let N: Int?, var M: Int?) { func F() { if N.HasValue { self.N + 1 }; if self.M.HasValue { M + 1 }; if N.HasValue { N.Value } } }\nfunc Main() { }",
             NoHasValue(53, "N != null", 51).Replace("@", "1:", StringComparison.Ordinal),
             NoHasValue(88, "self.M != null", 81).Replace("@", "1:", StringComparison.Ordinal),
-            NoPlus(101).Replace("@", "1:", StringComparison.Ordinal),
+            NoPlus(101, "M").Replace("@", "1:", StringComparison.Ordinal),
             NoHasValue(113, "N != null", 111).Replace("@", "1:", StringComparison.Ordinal),
             Missing(126, "Value").Replace("@", "1:", StringComparison.Ordinal));
     }
