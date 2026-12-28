@@ -99,6 +99,8 @@ public sealed class BinderConstructionTests
 
     [Theory]
     [InlineData("class C(let A: Int) {\ninit(b: Int) { } }", "SILK2054 2:1: Function 'C(Int)' is already declared; overloads must differ in parameter types\n1:7: Constructor 'C(A: Int)'")]
+    [InlineData("class C(let A: Int) {\ninit(A: Int) { return } }", "SILK2054 2:1: Function 'C(Int)' is already declared; overloads must differ in parameter types\n1:7: Constructor 'C(A: Int)'")]
+    [InlineData("class C(let A: Int) {\ninit(A: Int): self(A) { } }", "SILK2054 2:1: Function 'C(Int)' is already declared; overloads must differ in parameter types\n1:7: Constructor 'C(A: Int)'")]
     [InlineData("class C {\ninit(a: Int, b: String) { }\ninit(b: Int, a: String = \"\") { } }", "SILK2054 3:1: Function 'C(Int, String)' is already declared; overloads must differ in parameter types\n2:1: Constructor 'C(a: Int, b: String)'")]
     [InlineData("class C {\ninit(s: String) { }\ninit(a: Int) { } }\nfunc C(b: Int): Int = b", "SILK2054 4:6: Function 'C(Int)' is already declared; overloads must differ in parameter types\n3:1: Constructor 'C(a: Int)'")]
     [InlineData("func C(b: Int): Int = b\nclass C {\ninit(s: String) { }\ninit(a: Int) { } }", "SILK2054 4:1: Function 'C(Int)' is already declared; overloads must differ in parameter types\n1:6: Previous declaration of 'C(b: Int)'")]
@@ -444,8 +446,8 @@ public sealed class BinderConstructionTests
     [Fact]
     public void ErrorInOneInit_LeavesTheOtherMembersBound()
         => AssertErrors(
-            "class C {\nlet A: Missing\nlet B: Int\ninit { A = 1; B = \"\" }\ninit(n: Foo) { n.X; Bar() }\nfunc F(): Int = \"\" }\nfunc Main() { C(1).A.X }",
-            "SILK2014 2:8: The type 'Missing' could not be found",
+            "class C {\nlet A: Unknown\nlet B: Int\ninit { A = 1; B = \"\" }\ninit(n: Foo) { n.X; Bar() }\nfunc F(): Int = \"\" }\nfunc Main() { C(1).A.X }",
+            "SILK2014 2:8: The type 'Unknown' could not be found",
             "SILK2009 4:19: Cannot convert type 'String' to 'Int'",
             "SILK2014 5:9: The type 'Foo' could not be found",
             "SILK2002 5:21: The function 'Bar' does not exist",

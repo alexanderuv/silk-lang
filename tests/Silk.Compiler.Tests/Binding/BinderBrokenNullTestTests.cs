@@ -109,11 +109,11 @@ public sealed class BinderBrokenNullTestTests
     public void ComparisonWithAnError_IsTheOnlyError(string statements, int column) => AssertMarkedErrors(statements, Unknown(column));
 
     [Theory]
-    [InlineData("if a is Missing { a.F() }", 9)]
-    [InlineData("if a !is Missing { return 1 }; a.F()", 10)]
-    [InlineData("if a is Missing? { } else { a.ToString() }", 9)]
+    [InlineData("if a is Unknown { a.F() }", 9)]
+    [InlineData("if a !is Unknown { return 1 }; a.F()", 10)]
+    [InlineData("if a is Unknown? { } else { a.ToString() }", 9)]
     public void TestForAnUnknownType_IsTheOnlyError(string statements, int column)
-        => AssertMarkedErrors(statements, $"SILK2014 @{column}: The type 'Missing' could not be found");
+        => AssertMarkedErrors(statements, $"SILK2014 @{column}: The type 'Unknown' could not be found");
 
     /// <summary>
     /// The error is at the operator, also where the other operand would have the only one.
@@ -384,9 +384,9 @@ public sealed class BinderBrokenNullTestTests
         AssertInStruct("if s.HasValue { s as IHas; s.Value }", "s != null");
         AssertInStruct("if s.HasValue { if s is IHas { s.Value } }", "s != null");
         AssertInStruct("if s.HasValue { s.Value }", "s != null", "SILK2315 3:35: 'S' implements 'IHas.Value' only for 'IHas'; use it on '(s as IHas)'\n2:49: 'S.IHas.Value' is declared here");
-        AssertMarkedErrors("if y.HasValue && y is Missing { y.Value }", NoHasValue(6, "y != null", 4), "SILK2014 @23: The type 'Missing' could not be found");
-        AssertMarkedErrors("if y is Missing { y.Value }", "SILK2014 @9: The type 'Missing' could not be found");
-        AssertMarkedErrors("y as Missing; y.Value", "SILK2014 @6: The type 'Missing' could not be found");
+        AssertMarkedErrors("if y.HasValue && y is Unknown { y.Value }", NoHasValue(6, "y != null", 4), "SILK2014 @23: The type 'Unknown' could not be found");
+        AssertMarkedErrors("if y is Unknown { y.Value }", "SILK2014 @9: The type 'Unknown' could not be found");
+        AssertMarkedErrors("y as Unknown; y.Value", "SILK2014 @6: The type 'Unknown' could not be found");
 
         static void AssertInStruct(string statement, string example, params string[] others)
             => AssertErrorsBesideWarnings(
@@ -472,8 +472,8 @@ public sealed class BinderBrokenNullTestTests
         AssertMarkedErrors("x.Value", Missing(3, "Value", "String"));
         AssertMarkedErrors("x.Trim", "SILK2084 @3: 'String.Trim' is a method and must be called");
         AssertMarkedErrors("let Math = y; Math.PI", "SILK2250 @20: The type 'Int' has no member named 'PI'; 'Math' is a value here, not a type");
-        AssertErrors("class A : Missing { }\nfunc F(a: A?) { a.T }\nfunc Main() { }",
-            "SILK2014 1:11: The type 'Missing' could not be found", NoMember(19, "T", "A?").Replace("@", "2:", StringComparison.Ordinal));
+        AssertErrors("class A : Unknown { }\nfunc F(a: A?) { a.T }\nfunc Main() { }",
+            "SILK2014 1:11: The type 'Unknown' could not be found", NoMember(19, "T", "A?").Replace("@", "2:", StringComparison.Ordinal));
     }
 
     /// <summary>
@@ -572,8 +572,8 @@ public sealed class BinderBrokenNullTestTests
     /// </summary>
     [Fact]
     public void CallOfAMemberThatIsNotKnown_SaysThatTheValueMayBeNull()
-        => AssertErrors("class A : Missing { }\nfunc F(a: A?) { a.T() }\nfunc Main() { }",
-            "SILK2014 1:11: The type 'Missing' could not be found", NoMember(19, "T", "A?").Replace("@", "2:", StringComparison.Ordinal));
+        => AssertErrors("class A : Unknown { }\nfunc F(a: A?) { a.T() }\nfunc Main() { }",
+            "SILK2014 1:11: The type 'Unknown' could not be found", NoMember(19, "T", "A?").Replace("@", "2:", StringComparison.Ordinal));
 
     [Fact]
     public void HasValueOfAProperty_TestsTheProperty()

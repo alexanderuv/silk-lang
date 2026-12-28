@@ -1554,6 +1554,17 @@ internal sealed partial class Binder
         }
         else
         {
+            // The first may have an implementation in a base class, and the type itself one of either, which it keeps. One that fits neither,
+            // or whose type is not known yet, is meant for something else.
+            var own = _memberScopes[type].LookupLocalValueCandidates(first.Name).FirstOrDefault(member => AreSameMember(member, first));
+            ValueSymbol[] toImplement = InterfacesOfBaseClass(type).Contains(first.ContainingType) ? [second]
+                : own is null ? [first, second]
+                : IsTypeInferred(own) ? []
+                : CanImplement(own, first) ? [second]
+                : CanImplement(own, second) ? [first]
+                : [];
+            if (first.ContainingType is { IsInterface: true } && toImplement is not [])
+                notes = [.. notes, .. NotesOnExplicitMembers(type, toImplement, span)];
             _diagnostics.Report(DiagnosticDescriptors.Binder.NoCommonReturnType, span, notes, names.Of(type), QualifiedName(first), QualifiedName(second));
         }
 

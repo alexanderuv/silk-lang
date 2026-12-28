@@ -160,7 +160,7 @@ public sealed class BinderDefaultMemberTests
     public void DefaultsWithoutACommonType_CannotBeInheritedTogether()
         => AssertErrors(
             $"interface A {{ func F() = 1 }}\ninterface B {{ func F() = \"\" }}\nclass C : A, B\ninterface D : A, B\nfunc Use(d: D) {{ d.F() }}{Main}",
-            $"SILK2225 3:14: 'C' cannot inherit both 'A.F' and 'B.F' because no return type fits both{Notes}",
+            $"SILK2225 3:14: 'C' cannot inherit both 'A.F' and 'B.F' because no return type fits both{Notes}\n3:14: To have both, implement them explicitly, as 'override func A.F()' and 'override func B.F()'",
             $"SILK2227 5:20: 'F' is ambiguous between 'A.F' and 'B.F'; convert the value to one of these interfaces first{Notes}");
 
     // ---- Overrides ----

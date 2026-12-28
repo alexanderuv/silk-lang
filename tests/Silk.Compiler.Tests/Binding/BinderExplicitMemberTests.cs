@@ -42,11 +42,11 @@ public sealed class BinderExplicitMemberTests
     [InlineData("override func Int.F() { }", "SILK2312 3:15: Only an interface can stand before the name of a member, and 'Int' is not one")]
     [InlineData("override func A.Nope() { }", "SILK2313 3:17: 'A' has no member that 'A.Nope' could implement")]
     [InlineData("func A.Nope() { }", "SILK2313 3:8: 'A' has no member that 'A.Nope' could implement")]
-    [InlineData("override func A.F() { }", "SILK2313 3:17: 'A' has no member that 'A.F' could implement" + FIsHere)]
-    [InlineData("override let A.F: Int = 1", "SILK2313 3:16: 'A' has no member that 'A.F' could implement" + FIsHere)]
-    [InlineData("override func A.P() { }", "SILK2313 3:17: 'A' has no member that 'A.P' could implement" + PIsHere)]
-    [InlineData("override func Missing.F() { }", "SILK2014 3:15: The type 'Missing' could not be found")]
-    [InlineData("func Missing.F() { }", "SILK2014 3:6: The type 'Missing' could not be found")]
+    [InlineData("override func A.F() { }", "SILK2313 3:17: 'A' has no member that 'A.F' could implement; 'A' declares 'F(Int)'" + FIsHere)]
+    [InlineData("override let A.F: Int = 1", "SILK2313 3:16: 'A' has no member that 'A.F' could implement; 'A' declares 'F(Int)'" + FIsHere)]
+    [InlineData("override func A.P() { }", "SILK2313 3:17: 'A' has no member that 'A.P' could implement; 'A' declares 'P: Int'" + PIsHere)]
+    [InlineData("override func Unknown.F() { }", "SILK2014 3:15: The type 'Unknown' could not be found")]
+    [InlineData("func Unknown.F() { }", "SILK2014 3:6: The type 'Unknown' could not be found")]
     [InlineData("override func A<Int>.F() { }", "SILK2015 3:15: A generic type is not yet supported by the compiler")]
     [InlineData("func B.G() { }", "SILK2015 3:6: An extension function is not yet supported by the compiler")]
     [InlineData("func String.G() { let n: Int = \"\" }", "SILK2015 3:6: An extension function is not yet supported by the compiler")]
@@ -54,6 +54,15 @@ public sealed class BinderExplicitMemberTests
     [InlineData("override func A.F<T>() { }", "SILK2015 3:18: A generic method is not yet supported by the compiler")]
     public void MemberThatImplementsNothing_IsReportedOnce(string member, string error)
         => AssertErrors($"{Interface}abstract class C : A {{\n{member} }}\ninterface B {{ func G(); let R: Int }}\nopen class Base {{ func F() {{ }} }}{Main}", error);
+
+    [Theory]
+    [InlineData("override func A.F() { }", "")]
+    [InlineData("override func A.F(b: Bool) { }", "")]
+    [InlineData("override func A.F(n: Int, b: Bool) { }", "; 'A' declares 'F(Int, Int)'")]
+    public void ExplicitMemberThatFitsNoOverload_IsToldTheOnlyOneWithAsManyParameters(string member, string declared)
+        => AssertErrors(
+            $"interface A {{ func F(n: Int) {{ }}; func F(s: String) {{ }}; func F(n: Int, m: Int) {{ }} }}\nclass C : A {{\n{member} }}{Main}",
+            $"SILK2313 3:17: 'A' has no member that 'A.F' could implement{declared}\n1:20: 'A.F' is declared here\n1:40: 'A.F' is declared here\n1:63: 'A.F' is declared here");
 
     /// <summary>
     /// The class lists the interface <c>A</c>, and through it <c>Z</c>, but not that of its base class. Each interface has only
@@ -74,7 +83,7 @@ public sealed class BinderExplicitMemberTests
             """,
             "SILK2311 5:34: 'D' does not list 'Z', so it cannot implement 'Z.G'",
             "SILK2311 7:33: 'B' does not list 'B', so it cannot implement 'B.F'",
-            "SILK2313 6:31: 'A' has no member that 'A.G' could implement\n1:20: 'Z.G' is declared here",
+            "SILK2313 6:31: 'A' has no member that 'A.G' could implement; 'Z' declares 'G()'\n1:20: 'Z.G' is declared here",
             "SILK2313 6:81: 'A' has no member that 'A.Hidden' could implement");
 
     /// <summary>
@@ -221,7 +230,7 @@ public sealed class BinderExplicitMemberTests
     /// The error in the declaration hides what the property is, so nothing is reported about the uses of the object before it.
     /// </summary>
     [Theory]
-    [InlineData("override let A.P: Missing = 1", "SILK2014 5:23: The type 'Missing' could not be found")]
+    [InlineData("override let A.P: Unknown = 1", "SILK2014 5:23: The type 'Unknown' could not be found")]
     [InlineData("override let A.R: Int = 1", "SILK2313 5:20: 'A' has no member that 'A.R' could implement")]
     public void ExplicitPropertyWithAnError_CausesNoOtherErrors(string property, string error)
         => AssertErrors(
@@ -434,7 +443,7 @@ public sealed class BinderExplicitMemberTests
             class Wrong : A, B { override func A.F(): Int = 1; override func F(): Int = 1 }
             func Main() { }
             """,
-            "SILK2225 5:17: 'None' cannot inherit both 'A.F' and 'B.F' because no return type fits both\n1:20: 'A.F' is declared here\n2:20: 'B.F' is declared here",
+            "SILK2225 5:17: 'None' cannot inherit both 'A.F' and 'B.F' because no return type fits both\n1:20: 'A.F' is declared here\n2:20: 'B.F' is declared here\n5:17: To have both, implement 'B.F' explicitly, as 'override func B.F()'",
             "SILK2223 7:60: 'F' must be marked 'override' because it implements 'B.F'\n2:20: 'B.F' is declared here",
             "SILK2126 10:71: 'F' returns 'Int', but 'B.F' returns 'String'; an override returns the same type or a reference type that is a subtype of it\n2:20: 'B.F' is declared here",
             "SILK2198 6:7: 'One' does not implement 'B.F(): String'",
@@ -1269,16 +1278,16 @@ public sealed class BinderExplicitMemberTests
     public void ErrorThatExplainsTheMember_IsReportedAlone()
         => AssertErrors(
             """
-            interface A { func F(n: Missing); func F(); func Failed<T>(); let P: Int }
+            interface A { func F(n: Unknown); func F(); func Failed<T>(); let P: Int }
             class C : A { override func A.F(n: Int) { }; override func A.F() { }; override func A.Failed(n: Int) { }; override let A.P: Int = 1 }
-            class D : A { override func A.F(n: Unknown) { }; override func A.F(n: Missing) { }; override func A.F() { }; override let A.P: Int = 1 }
+            class D : A { override func A.F(n: Unknown) { }; override func A.F(n: Unknown) { }; override func A.F() { }; override let A.P: Int = 1 }
             class E : Foo() { override func A.F() { } }
             func Main() { }
             """,
-            "SILK2014 1:25: The type 'Missing' could not be found",
+            "SILK2014 1:25: The type 'Unknown' could not be found",
             "SILK2015 1:56: A generic method is not yet supported by the compiler",
             "SILK2014 3:36: The type 'Unknown' could not be found",
-            "SILK2014 3:71: The type 'Missing' could not be found",
+            "SILK2014 3:71: The type 'Unknown' could not be found",
             "SILK2014 4:11: The type 'Foo' could not be found");
 
     /// <summary>

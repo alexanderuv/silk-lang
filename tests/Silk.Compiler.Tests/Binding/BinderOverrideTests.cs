@@ -72,7 +72,7 @@ public sealed class BinderOverrideTests
     [InlineData("open func F(): Long = 1L", "override func F(): Int = 1", "SILK2126 3:20: 'F' returns 'Int', but 'A.F' returns 'Long'; an override returns the same type or a reference type that is a subtype of it\n2:11: 'A.F' is declared here")]
     [InlineData("open func F(): Any = 1", "override func F(): Int = 1", "SILK2126 3:20: 'F' returns 'Int', but 'A.F' returns 'Any'; an override returns the same type or a reference type that is a subtype of it\n2:11: 'A.F' is declared here")]
     [InlineData("open func F(): B = B()", "override func F(): A = self", "SILK2126 3:20: 'F' returns 'A', but 'A.F' returns 'B'; an override returns the same type or a reference type that is a subtype of it\n2:11: 'A.F' is declared here")]
-    [InlineData("open func F(): Int = 1", "override func F() { }", "SILK2126 3:15: 'F' returns 'Unit', but 'A.F' returns 'Int'; an override returns the same type or a reference type that is a subtype of it\n2:11: 'A.F' is declared here")]
+    [InlineData("open func F(): Int = 1", "override func F() { }", "SILK2197 3:15: 'F' has no return type, but 'A.F' returns 'Int'; add the return type ': Int'\n2:11: 'A.F' is declared here")]
     [InlineData("open func F(): Double = 1.0", "override func F() = 1", "SILK2197 3:15: 'F' returns the inferred type 'Int', but 'A.F' returns 'Double'; add the return type ': Double'\n2:11: 'A.F' is declared here")]
     [InlineData("open func F() = 1.0", "override func F() = 1", "SILK2197 3:15: 'F' returns the inferred type 'Int', but 'A.F' returns 'Double'; add the return type ': Double'\n2:11: 'A.F' is declared here")]
     [InlineData("open func F(): UInt8 = 1", "override func F() = 1", "SILK2197 3:15: 'F' returns the inferred type 'Int', but 'A.F' returns 'UInt8'; add the return type ': UInt8'\n2:11: 'A.F' is declared here")]
@@ -84,9 +84,9 @@ public sealed class BinderOverrideTests
     [InlineData("open func F(n: Int) { }", "override func F(n: Int = 2) { }", "SILK2199 3:26: Parameter 'n' cannot have a default value in an override; the overridden member declares the defaults\n2:11: 'A.F' is declared here")]
     [InlineData("open func F(n: Int = 1) { }", "override func F(n: Int = 2) { }", "SILK2199 3:26: Parameter 'n' cannot have a default value in an override; the overridden member declares the defaults\n2:11: 'A.F' is declared here")]
     [InlineData("open func F() { }", "open override func F() { }", "SILK2162 3:6: 'open' and 'override' cannot be combined")]
-    [InlineData("open func F(n: Missing) { }", "override func F(n: Int) { }", "SILK2014 2:16: The type 'Missing' could not be found")]
-    [InlineData("open func F(): Missing = 1", "override func F(): Int = 1", "SILK2014 2:16: The type 'Missing' could not be found")]
-    [InlineData("open func F(n: Int) { }", "override func F(n: Missing) { }", "SILK2014 3:20: The type 'Missing' could not be found")]
+    [InlineData("open func F(n: Unknown) { }", "override func F(n: Int) { }", "SILK2014 2:16: The type 'Unknown' could not be found")]
+    [InlineData("open func F(): Unknown = 1", "override func F(): Int = 1", "SILK2014 2:16: The type 'Unknown' could not be found")]
+    [InlineData("open func F(n: Int) { }", "override func F(n: Unknown) { }", "SILK2014 3:20: The type 'Unknown' could not be found")]
     public void OverrideThatDoesNotFit_IsReportedOnce(string inBase, string inSubclass, string error)
         => AssertErrors($"open class A {{\n{inBase} }}; class B : A() {{\n{inSubclass} }}{Main}", error);
 
@@ -383,7 +383,7 @@ public sealed class BinderOverrideTests
     [Theory]
     [InlineData("Z", "private func F() { }", "SILK2129 2:14: 'F' would hide the inherited method 'Z.F'\n5:21: 'Z.F' is declared here")]
     [InlineData("Y", "private func F() { }", "SILK2129 2:14: 'F' would hide the inherited property 'Y.F'\n6:20: 'Y.F' is declared here")]
-    [InlineData("Missing", "private override func F() { }", "SILK2014 1:16: The type 'Missing' could not be found")]
+    [InlineData("Unknown", "private override func F() { }", "SILK2014 1:16: The type 'Unknown' could not be found")]
     [InlineData("System.IO.StringWriter", "private func Flush() { }", "SILK2122 2:14: 'Flush' must be marked 'override' instead of 'private' because it overrides 'TextWriter.Flush'")]
     [InlineData("System.IO.StringWriter", "private override func Flush() { }", "SILK2163 2:1: 'Flush' must be 'public' like 'TextWriter.Flush'")]
     public void PrivateMethodThatDoesNotFitItsBaseClass_IsLinkedToNoOverride(string baseClass, string method, string error)
@@ -400,7 +400,7 @@ public sealed class BinderOverrideTests
     [Theory]
     [InlineData("", "private func F(n: Int = 1): Hidden", "", "SILK2195 2:14: Method 'F' must have a body")]
     [InlineData("", "private func F(n: Int = 1): Hidden", "public ", "SILK2195 2:14: Method 'F' must have a body")]
-    [InlineData(" : Missing()", "private override func F(n: Int): Hidden = Hidden()", "", "SILK2014 1:23: The type 'Missing' could not be found")]
+    [InlineData(" : Unknown()", "private override func F(n: Int): Hidden = Hidden()", "", "SILK2014 1:23: The type 'Unknown' could not be found")]
     public void OverridesOfAPrivateMethodWithAnError_AreNotReportedForTheirVisibilityOrDefaults(string baseClass, string method, string modifier, string error)
     {
         var argument = baseClass.Length == 0 ? "" : "1";
@@ -429,7 +429,7 @@ public sealed class BinderOverrideTests
     [InlineData("class B : A() { func F() { } }", "SILK2122 2:22: 'F' must be marked 'override' because it overrides 'A.F'\n1:34: 'A.F' is declared here")]
     [InlineData("class B : A() { override func F(n: Int) { } }", "SILK2125 2:31: 'F(Int)' overrides nothing; 'A' declares 'F()'\n1:34: 'A.F' is declared here")]
     [InlineData("open class B : A()\nclass C : B()", "SILK2198 2:12: 'B' does not implement 'A.F()'")]
-    [InlineData("class B : A(), Missing", "SILK2014 2:16: The type 'Missing' could not be found")]
+    [InlineData("class B : A(), Unknown", "SILK2014 2:16: The type 'Unknown' could not be found")]
     public void MissingOverride_IsNotReportedAfterItsCause(string types, string error)
         => AssertErrors($"abstract class A {{ abstract func F() }}\n{types}{Main}", error);
 
@@ -664,7 +664,7 @@ public sealed class BinderOverrideTests
     /// other error is about the name of the type, where it is written again.
     /// </summary>
     [Theory]
-    [InlineData("Missing", "SILK2014 1:16: The type 'Missing' could not be found", "SILK2014 11:12: The type 'Missing' could not be found")]
+    [InlineData("Unknown", "SILK2014 1:16: The type 'Unknown' could not be found", "SILK2014 11:12: The type 'Unknown' could not be found")]
     [InlineData("B", "SILK2189 1:16: The base types of 'C' lead back to 'C'", "SILK2189 9:16: The base types of 'B' lead back to 'B'")]
     [InlineData("C", "SILK2189 1:16: The base types of 'C' lead back to 'C'")]
     public void UnknownOrCyclicBaseClass_IsTheOnlyErrorOfAClassThatUsesIt(string baseClass, params string[] errors)

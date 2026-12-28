@@ -1129,14 +1129,14 @@ public sealed class ExplicitImplementationTests
         class Q : IOpenSecret, ISecret { override func ISecret.Read(secret: ISecret): String = "" }
         func Main() { C().Name(); F().Dispose(); Print(M(1).Greeting) }
         """,
-        "SILK2313 5:28: 'IGreeter' has no member that 'IGreeter.Quote' could implement",
+        "SILK2313 5:28: 'IGreeter' has no member that 'IGreeter.Quote' could implement; 'IGreeter' declares 'Quote(String?)'",
         "SILK2226 6:28: 'A' cannot implement 'IGreeter.Echo' because Silk cannot declare generic methods yet",
         "SILK2313 7:28: 'IGreeter' has no member that 'IGreeter.Missing' could implement",
         "SILK2226 10:27: 'B' cannot implement 'ISignals.Rang' because Silk cannot declare events yet",
         "SILK2226 11:28: 'B' cannot implement 'ISignals.Zero' because Silk cannot declare static abstract members yet",
         "SILK2226 15:28: 'C' cannot implement 'ILabeled.Shout' because it is not virtual in .NET",
         "SILK2226 17:49: 'D' cannot implement 'IDefaultIn.Peek' because Silk cannot declare 'in' parameters yet",
-        "SILK2313 18:49: 'IWideStamp' has no member that 'IWideStamp.Mark' could implement",
+        "SILK2313 18:49: 'IWideStamp' has no member that 'IWideStamp.Mark' could implement; 'IWideStamp' declares 'Mark(Long)'",
         "SILK2310 20:22: 'IDisposable.Dispose' must be marked 'override' because it implements an interface member",
         "SILK2320 21:38: 'F' already implements 'IDisposable.Dispose' explicitly",
         "SILK2311 23:36: 'G' does not list 'IDisposable', so it cannot implement 'IDisposable.Dispose'",
@@ -1145,7 +1145,7 @@ public sealed class ExplicitImplementationTests
         "SILK2226 26:11: 'J' cannot implement 'IEvent.Changed' because Silk cannot declare events yet",
         "SILK2267 28:25: 'L' inherits 'Greeting' from both 'ILoudGreeter' and 'K'; override it to choose one",
         "SILK2015 33:57: An array property in a struct body is not yet supported by the compiler",
-        "SILK2313 35:79: 'IGreeter' has no member that 'IGreeter.Quote' could implement",
+        "SILK2313 35:79: 'IGreeter' has no member that 'IGreeter.Quote' could implement; 'IGreeter' declares 'Quote(String?)'",
         "SILK2313 36:56: 'ISecret' has no member that 'ISecret.Read' could implement",
         "SILK2315 37:19: 'C' implements 'ILabeled.Name' only for 'ILabeled'; use it on '(C() as ILabeled)'",
         "SILK2285 37:53: Calling the default 'IGreeter.Greeting' would change a copy of 'M', because its 'ICountedGreeter.Count' is 'mutating'; convert it to 'IGreeter' first and use that value, as in 'let i: IGreeter = M(1)'");

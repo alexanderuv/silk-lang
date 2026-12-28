@@ -73,6 +73,16 @@ public sealed class DiagnosticBag : IEnumerable<Diagnostic>
     }
 
     /// <summary>
+    /// Adds <paramref name="note"/> to <paramref name="diagnostic"/>, if this bag has it.
+    /// </summary>
+    internal void AddNote(Diagnostic diagnostic, DiagnosticNote note)
+    {
+        var index = _diagnostics.IndexOf(diagnostic);
+        if (index >= 0)
+            _diagnostics[index] = diagnostic.With(note);
+    }
+
+    /// <summary>
     /// Adds <paramref name="diagnostic"/>, which another bag has.
     /// </summary>
     internal void Add(Diagnostic diagnostic) => _diagnostics.Add(diagnostic);

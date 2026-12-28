@@ -154,9 +154,14 @@ internal sealed partial class Binder
             }
             else
             {
-                var similar = named.Length > 0 ? named : @interface.AllInterfaces.SelectMany(PublicMembersOf).Where(other => other.Name == name.Member);
+                ValueSymbol[] similar = named.Length > 0 ? named : [.. @interface.AllInterfaces.SelectMany(PublicMembersOf).Where(other => other.Name == name.Member)];
+                // Of several overloads, one with as many parameters is meant, if there is only one.
+                var meant = similar.Length > 1 && member is FunctionSymbol { Parameters.Count: var count }
+                    ? Array.FindAll(similar, other => other is FunctionSymbol method && method.Parameters.Count == count)
+                    : similar;
+                var declared = meant is [var only] ? $"; '{OwnerNameOf(only, type)}' declares '{(only is FunctionSymbol like ? SignatureInItsType(like) : $"{only.Name}: {TypeOf(only).Name}")}'" : "";
                 _diagnostics.Report(
-                    DiagnosticDescriptors.Binder.ExplicitMemberImplementsNothing, span, [.. similar.SelectMany(other => NotesAt(other, type))], name.Interface, name.Name);
+                    DiagnosticDescriptors.Binder.ExplicitMemberImplementsNothing, span, [.. similar.SelectMany(other => NotesAt(other, type))], name.Interface, name.Name, declared);
             }
 
             return false;
@@ -244,6 +249,13 @@ internal sealed partial class Binder
     /// </summary>
     /// <returns>The advice, or <see langword="null"/> if the type cannot use the interface.</returns>
     private string? AdviceToImplementExplicitly(DeclaredTypeSymbol type, ValueSymbol member, string name, string parameters = "")
+        => FindExplicitDeclaration(type, member, parameters) is var (list, code) ? $"{list}implement {name} explicitly, as '{code}'" : null;
+
+    /// <summary>
+    /// Finds how <paramref name="type"/> declares an explicit implementation of <paramref name="member"/>, and the advice to list its
+    /// interface before that, if it must. The other parameter and the result are those of <see cref="AdviceToImplementExplicitly"/>.
+    /// </summary>
+    private (string List, string Code)? FindExplicitDeclaration(DeclaredTypeSymbol type, ValueSymbol member, string parameters)
     {
         if (FindNameIn(member.ContainingType!, _bodyScopes[type]) is not { } @interface)
             return null;
@@ -259,7 +271,7 @@ internal sealed partial class Binder
 
         // One that implements the property for several members has a setter if any of them has. One with a body in an interface is computed.
         var keyword = member is FunctionSymbol ? "func" : type is InterfaceSymbol || FindSharedMembersWithBase(member, type).Any(HasSetter) ? "var" : "let";
-        return $"{list}implement {name} explicitly, as 'override {keyword} {TokenSpelling.InCode($"{@interface}.{member.Name}")}{parameters}'";
+        return (list, $"override {keyword} {TokenSpelling.InCode($"{@interface}.{member.Name}")}{parameters}");
     }
 
     /// <summary>

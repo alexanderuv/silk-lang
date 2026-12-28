@@ -74,6 +74,20 @@ public sealed class BinderImportTests
         Assert.Equal("The type name 'Timer' is ambiguous between 'System.Threading.Timer' and 'System.Timers.Timer'; write the full name", error.Message);
     }
 
+    /// <summary>
+    /// A type is named in the error about an unknown name only if it can be used there: created, called through, extended or tested for.
+    /// </summary>
+    [Theory]
+    [InlineData("func F(n: Unheard) { }", "SILK2014 1:11: The type 'Unheard' could not be found")]
+    [InlineData("func F(n: Path) { }", "SILK2014 1:11: The type 'Path' could not be found")]
+    [InlineData("func F() { Path() }", "SILK2002 1:12: The function 'Path' does not exist")]
+    [InlineData("func F() { Print(StringBuilder) }", "SILK2001 1:18: The name 'StringBuilder' does not exist in the current context")]
+    [InlineData("class A : StringBuilder()", "SILK2014 1:11: The type 'StringBuilder' could not be found")]
+    [InlineData("interface A : ArrayList", "SILK2014 1:15: The type 'ArrayList' could not be found")]
+    // Five namespaces have one.
+    [InlineData("func F(e: Enumerator) { }", "SILK2014 1:11: The type 'Enumerator' could not be found")]
+    public void UnknownName_HasNoNoteIfNoTypeFitsTheUse(string declaration, string error) => AssertErrors($"{declaration}\nfunc Main() {{ }}", error);
+
     [Theory]
     [InlineData("", "")]
     [InlineData("namespace A.b", "A.b")]

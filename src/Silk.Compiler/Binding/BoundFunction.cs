@@ -1,4 +1,5 @@
 using Silk.Compiler.Symbols;
+using Silk.Compiler.Text;
 
 namespace Silk.Compiler.Binding;
 
@@ -29,4 +30,10 @@ internal sealed class BoundFunction(
     /// Gets the bound body of the function, or <see langword="null"/> for an <c>abstract</c> method or accessor, which has none.
     /// </summary>
     public BoundBlockStatement? Body { get; } = body;
+
+    /// <summary>
+    /// Gets the value at the end of the body that a <c>return</c> is missing before, if there is one. It does not matter where the end is
+    /// not reached.
+    /// </summary>
+    public TextSpan? MissingReturn { get; init; }
 }

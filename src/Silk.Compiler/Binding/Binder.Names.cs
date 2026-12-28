@@ -640,7 +640,9 @@ internal sealed partial class Binder
     /// <param name="name">The name.</param>
     /// <param name="context">The context of the expression.</param>
     /// <param name="keyword">The keyword that is meant by the name and works there, or <see langword="null"/>.</param>
-    private void ReportUndefinedName(DiagnosticDescriptor undefined, Expression syntax, TextSpan span, string name, BindingContext context, string? keyword = null)
+    /// <param name="fits">Whether the name can mean a type there that is not imported, or <see langword="null"/> if it can mean none.</param>
+    private void ReportUndefinedName(
+        DiagnosticDescriptor undefined, Expression syntax, TextSpan span, string name, BindingContext context, string? keyword = null, Func<NamedType, bool>? fits = null)
     {
         if (name is "this" && context is { IsConstruction: true, EnclosingType: { } constructed })
             _constructedWithUndefinedThis.Add(constructed);
@@ -663,7 +665,7 @@ internal sealed partial class Binder
         else if (keyword is not null)
             _diagnostics.Report(DiagnosticDescriptors.Binder.UndefinedNameOfKeyword, span, name, keyword);
         else
-            _diagnostics.Report(undefined, span, name);
+            _diagnostics.Report(undefined, span, fits is null ? [] : NotesOnImport(name, span, fits), name);
     }
 
     /// <summary>
@@ -879,8 +881,9 @@ internal sealed partial class Binder
     /// The <c>is</c>, <c>!is</c>, <c>as</c> or <c>as?</c> before the type, after which a name may be meant as a member of the value, or
     /// <see langword="null"/> if there is none.
     /// </param>
+    /// <param name="fits">Whether a type can be used there, for the advice to import one, or <see langword="null"/> for any that has values.</param>
     /// <returns>The types, outermost first, or none after an error is reported, here or earlier.</returns>
-    private ImmutableArray<NamedType> FindNamedTypes(TypeSyntax syntax, IReadOnlyList<SimpleTypeSyntax> names, Scope scope, string? testOperator = null)
+    private ImmutableArray<NamedType> FindNamedTypes(TypeSyntax syntax, IReadOnlyList<SimpleTypeSyntax> names, Scope scope, string? testOperator = null, Func<NamedType, bool>? fits = null)
     {
         string[] parts = [.. names.Select(static name => name.Name.Value as string ?? "")];
 
@@ -965,11 +968,15 @@ internal sealed partial class Binder
             else if ((lookup is null && !HasNamespace(parts[0]) && IsInternalType(parts[0]) ? 0 : FindInternalType(parts)) is { } hidden)
                 ReportInternalType(names[hidden].Name.Span, parts[hidden]);
             else
-                _diagnostics.Report(DiagnosticDescriptors.Binder.UndefinedType, syntax.Span, string.Join('.', parts));
+                _diagnostics.Report(DiagnosticDescriptors.Binder.UndefinedType, syntax.Span, isUnknownSimpleName ? NotesOnImport(parts[0], names[0].Span, LeadsToFitting) : [], string.Join('.', parts));
             return [];
         }
 
         return types;
+
+        bool LeadsToFitting(NamedType first)
+            => parts.Skip(1).Aggregate((NamedType?)first, (outer, name) => outer is null ? null : FindNestedType(outer, name, scope)) is { } type
+                && (fits?.Invoke(type) ?? !IsWithoutValues(type));
     }
 
     /// <summary>

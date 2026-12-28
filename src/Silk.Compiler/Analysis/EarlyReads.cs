@@ -30,6 +30,9 @@ internal sealed class EarlyReads
     private readonly List<(PropertySymbol Property, Code Code)> _initializers = [];
     private readonly Dictionary<PropertySymbol, int> _positions = [];
 
+    // What FindLastNeeded finds, once it is needed.
+    private int[]? _lastNeeded;
+
     /// <summary>
     /// Gets where to record what <paramref name="owner"/> runs: a function, a constructor, a parameter with a default value,
     /// or a type, for its property initializers and <c>init</c> blocks. A constructor that runs those also has the type in
@@ -56,7 +59,6 @@ internal sealed class EarlyReads
     public void Report(DiagnosticBag diagnostics)
     {
         var reads = Collect(FindComponents(CodeRunBy), CodeRunBy, static code => code.Reads);
-        int[]? lastNeeded = null;
         foreach (var (initialized, code) in _initializers)
         {
             HashSet<(TextSpan Use, PropertySymbol Property)> reported = [];
@@ -71,14 +73,22 @@ internal sealed class EarlyReads
                     if (!reported.Add((span, property)))
                         continue;
 
-                    lastNeeded ??= FindLastNeeded();
-                    var canMove = property != initialized && lastNeeded[_positions[property]] < _positions[initialized];
-                    var advice = canMove ? $"; declare '{property.Name}' above '{initialized.Name}'" : "";
+                    var advice = CanDeclareAbove(property, initialized) ? $"; declare '{property.Name}' above '{initialized.Name}'" : "";
                     diagnostics.Report(DiagnosticDescriptors.Binder.TopLevelPropertyReadBeforeInitialized, span, name, property.Name, advice);
                 }
             }
         }
     }
+
+    /// <summary>
+    /// Gets whether <paramref name="property"/> can be declared above <paramref name="initialized"/>, an earlier one, so that each
+    /// initializer still finds what it needs. All of the program has been recorded, but an initializer without a type, because of an
+    /// error, is not among those here.
+    /// </summary>
+    public bool CanDeclareAbove(PropertySymbol property, PropertySymbol initialized)
+        => property != initialized
+            && _positions.TryGetValue(property, out var position)
+            && (_lastNeeded ??= FindLastNeeded())[position] < _initializers.Count(other => other.Property.DeclaredAt.Start < initialized.DeclaredAt.Start);
 
     /// <summary>
     /// Finds which code that the initializers lead to uses itself through other code. What <paramref name="runs"/> leads to

@@ -52,7 +52,7 @@ public sealed class BinderNotNullTests
     [InlineData("s != null || return", "SILK2016 6:14: An expression of type 'Nothing' does not produce a value")]
     [InlineData("n ?? break", "SILK2039 6:6: 'break' can only be used inside a loop")]
     [InlineData("while c { n ?? break@no }", "SILK2040 6:22: There is no enclosing loop labeled 'no'")]
-    [InlineData("n ?? return 1", "SILK2009 6:13: Cannot convert type 'Int' to 'Unit'")]
+    [InlineData("n ?? return 1", "SILK2009 6:13: Cannot convert type 'Int' to 'Unit'\n5:6: 'F' has no return type; add ': Int'")]
     public void Misuse_IsOneError(string statement, string error) => AssertErrorsIn(statement, error);
 
     /// <summary>

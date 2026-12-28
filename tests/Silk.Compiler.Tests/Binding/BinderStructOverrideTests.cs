@@ -33,7 +33,7 @@ public sealed class BinderStructOverrideTests
     [InlineData("override func GetHashCode(): Long = 1L", "SILK2126 2:30: 'GetHashCode' returns 'Long', but 'Any.GetHashCode' returns 'Int'; an override returns the same type or a reference type that is a subtype of it")]
     [InlineData("override func ToString(): Any = \"\"", "SILK2126 2:27: 'ToString' returns 'Any', but 'Any.ToString' returns 'String'; an override returns the same type or a reference type that is a subtype of it")]
     [InlineData("override func ToString() = Get()", "SILK2126 2:15: 'ToString' returns 'Int', but 'Any.ToString' returns 'String'; an override returns the same type or a reference type that is a subtype of it")]
-    [InlineData("override func ToString() { }", "SILK2126 2:15: 'ToString' returns 'Unit', but 'Any.ToString' returns 'String'; an override returns the same type or a reference type that is a subtype of it")]
+    [InlineData("override func ToString() { }", "SILK2197 2:15: 'ToString' has no return type, but 'Any.ToString' returns 'String'; add the return type ': String'")]
     [InlineData("override mutating func ToString(): String = \"\"", "SILK2127 2:10: 'ToString' cannot be 'mutating', because it is also called on values that may not change")]
     [InlineData("mutating override func GetHashCode(): Int { A = 1; return A }", "SILK2127 2:1: 'GetHashCode' cannot be 'mutating', because it is also called on values that may not change")]
     [InlineData("override func Equals(other: Any): Bool = true", "SILK2125 2:15: 'Equals(Any)' overrides nothing; 'Any' declares 'Equals(Any?)'")]
@@ -44,11 +44,11 @@ public sealed class BinderStructOverrideTests
     [InlineData("override func Equals(a: Any?, b: Any?): Bool = true", "SILK2196 2:15: Cannot override 'Any.Equals' because it is not virtual in .NET")]
     [InlineData("override func ReferenceEquals(a: Any, b: Any?): Bool = true", "SILK2196 2:15: Cannot override 'Any.ReferenceEquals' because it is not virtual in .NET")]
     [InlineData("override func Equals(): Bool = true", "SILK2125 2:15: 'Equals()' overrides nothing; 'Any' declares 'Equals(Any?)'")]
-    [InlineData("override func Equals(other: Missing): Bool = true", "SILK2014 2:29: The type 'Missing' could not be found")]
+    [InlineData("override func Equals(other: Unknown): Bool = true", "SILK2014 2:29: The type 'Unknown' could not be found")]
     [InlineData("override override func ToString(): String = \"\"", "SILK2107 2:10: The modifier 'override' is repeated")]
-    [InlineData("override func ToString(): Missing = \"\"", "SILK2014 2:27: The type 'Missing' could not be found")]
-    [InlineData("override func ToString(n: Missing): String = \"\"", "SILK2014 2:27: The type 'Missing' could not be found")]
-    [InlineData("func Copy(a: Missing, b: String): S = self", "SILK2014 2:14: The type 'Missing' could not be found")]
+    [InlineData("override func ToString(): Unknown = \"\"", "SILK2014 2:27: The type 'Unknown' could not be found")]
+    [InlineData("override func ToString(n: Unknown): String = \"\"", "SILK2014 2:27: The type 'Unknown' could not be found")]
+    [InlineData("func Copy(a: Unknown, b: String): S = self", "SILK2014 2:14: The type 'Unknown' could not be found")]
     public void InvalidMember_IsReportedOnce_AndNotAtItsUses(string member, string error)
         => AssertErrors(
             $$"""
@@ -164,7 +164,7 @@ public sealed class BinderStructOverrideTests
     [Theory]
     [InlineData("class S {\noverride", "SILK2196 2:15: Cannot override 'Any.ReferenceEquals' because it is not virtual in .NET")]
     [InlineData("struct S {\noverride", "SILK2196 2:15: Cannot override 'Any.ReferenceEquals' because it is not virtual in .NET")]
-    [InlineData("struct S : Missing {\noverride", "SILK2014 1:12: The type 'Missing' could not be found")]
+    [InlineData("struct S : Unknown {\noverride", "SILK2014 1:12: The type 'Unknown' could not be found")]
     public void OverrideThatHidesAMethodOfAny_IsNotReportedAtItsUses_AfterAnotherError(string start, string error) => AssertErrors(
         $"{start} func ReferenceEquals(a: Any, b: Any): Int = 1 }}\nfunc Main() {{ let n: Int = S.ReferenceEquals(1, 1)\nlet m: Int = S().ReferenceEquals(1, 1) }}",
         error);

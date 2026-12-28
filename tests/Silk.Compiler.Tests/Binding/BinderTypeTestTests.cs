@@ -504,7 +504,7 @@ public sealed class BinderTypeTestTests
             func Main() { }
             """,
             "SILK2186 2:13: Class 'Animal' is final and cannot be extended; declare it 'open' to allow subclasses",
-            "SILK2225 4:23: 'C' cannot inherit both 'I.F' and 'J.F' because no return type fits both\n3:19: 'I.F' is declared here\n3:50: 'J.F' is declared here");
+            $"SILK2225 4:23: 'C' cannot inherit both 'I.F' and 'J.F' because no return type fits both\n3:19: 'I.F' is declared here\n3:50: 'J.F' is declared here\n4:23: To have both, implement them explicitly, as 'override {inI} I.F: Animal' and 'override {inJ} J.F: Pet'");
 
     /// <summary>What is wrong whatever the header says is reported as well.</summary>
     [Theory]

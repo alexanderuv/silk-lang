@@ -1061,6 +1061,19 @@ public sealed class FlowAnalysisTests
         => AssertErrors($"func F(c: Bool): Int {{ {body} }}\nfunc Main() {{ }}", "SILK2010 1:6: Function 'F' must return a value of type 'Int'");
 
     /// <summary>
+    /// The last statement has no value of the type on every path, or is not written for it.
+    /// </summary>
+    [Theory]
+    [InlineData("if c { 1 }")]
+    [InlineData("if c { 1 } else { \"\" }")]
+    [InlineData("if c { 1 } else { }")]
+    [InlineData("\"\"")]
+    [InlineData("var n = 1; n++")]
+    [InlineData("while c { 1 }")]
+    public void ValueAtTheEnd_IsNotSaidToMissAReturn_IfThatWouldNotDo(string body)
+        => AssertErrors($"func F(c: Bool): Int {{ {body} }}\nfunc Main() {{ }}", "SILK2010 1:6: Function 'F' must return a value of type 'Int'");
+
+    /// <summary>
     /// A jump in a condition ends only the paths that take it.
     /// </summary>
     [Theory]
