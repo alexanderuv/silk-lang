@@ -600,7 +600,7 @@ For an `x` of type `Any?`:
 
 ## 3.8 Conversion to String
 
-Every value has exactly one text form. It is used everywhere a value becomes text: `Print`, string templates (`"$x"`, `"${expr}"`), `String + value` concatenation, and an operand of `??` whose other one is a `String` ([rule 7.6.1](07-null-safety.md#null-coalescing-operator-)), so they always agree.
+Every value has exactly one text form. It is used everywhere a value becomes text: `Print`, string templates (`"$x"`, `"${expr}"`), `String + value` concatenation, and an operand of `??` that becomes text beside a `String` ([rule 7.6.1](07-null-safety.md#null-coalescing-operator-)), so they always agree.
 
 | Type | Text form | Example |
 |------|-----------|---------|
