@@ -1293,12 +1293,7 @@ internal sealed partial class Binder
     private BoundExpression BindBinaryExpression(BinaryExpression syntax, BindingContext context, ExpressionUse use)
     {
         var kind = syntax.Operator.Kind;
-
-        // The value of any operand of a longer chain may be meant.
-        var (start, useOfChain) = (_diagnostics.Count, use);
-        if (IsLogical(syntax) && (IsLogical(syntax.Left) || IsLogical(syntax.Right)))
-            use = use with { IsUnclear = true };
-
+        var start = _diagnostics.Count;
         var count = start;
         var around = _negated;
         if (FindComparedWithBool(syntax) is var (compared, isNegated))
@@ -1323,13 +1318,10 @@ internal sealed partial class Binder
         var binary = BindBinaryOperator(syntax, kind, syntax.Operator.Span, BinaryOperatorTable.ByKind[kind].Spelling, left, right, context);
         if (binary.Type == TypeSymbol.Error && IsEquality(kind))
             ForgetUnusedTest(syntax, context);
+
+        // In a longer chain, the error can be that of an operand.
         if (binary.Type == TypeSymbol.Error && kind is BinaryOperatorKind.And or BinaryOperatorKind.Or)
-        {
-            foreach (var note in NotesOnLogicalOperands(syntax, left, right, use))
-                _diagnostics.AddNoteToErrorAfter(count, note);
-            if (kind == BinaryOperatorKind.Or && NoteOnDefaults(syntax, left, right, useOfChain) is { } noteOnChain)
-                _diagnostics.AddNoteToErrorAfter(start, noteOnChain);
-        }
+            NoteNullTests(_diagnostics.HasErrorsAfter(count) ? count : start, syntax, left, right, use);
 
         return binary;
     }

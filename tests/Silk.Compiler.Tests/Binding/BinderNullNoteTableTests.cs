@@ -94,7 +94,7 @@ public sealed partial class BinderNullNoteTableTests
                [
                    "np && np.N", "np && np.Id", "np && np.Other", "np && np.N > 0", "np && np.N + 1", "np && np.Get(1).N", "np && np.Get(np.N).Other", "np && np && b", "np && np",
                    "np && np.N && b", "np && np.Id && np.Id.Length > 0", "ns && ns[0]", "ns && ns.Length", "ns && ns.Substring(1).Trim().Length", "nb && nb.ToString()",
-                   "np && np.N * np.N", "np && p.Get(np.N)", "np && p.Get(np.N).Id", "ni && ni + 1", "np || np.N > 0", "np || np.N", "np || np.Id", "np || np", "ni || ns || b", "(ni || ns) && b", "!(ni || ns)", "(ni || ns) == true",
+                   "np && np.N * np.N", "np && p.Get(np.N)", "np && p.Get(np.N).Id", "ni && ni + 1", "np || np.N > 0", "np || np.N", "np || np.Id", "np || np", "ni || ns || b", "ni || ns || np", "b && (ni || ns)", "(np && b) || (ns && b)", "(ni || ns) && b", "!(ni || ns)", "(ni || ns) == true",
                ]
                select Attempt.Of(use, expression),
             .. from expression in (string[])["np && np.Run()", "np && p.Get(np.N).Run()", "ns && O(ns)", "ni && p.Get(ni)", "np && p.Run()"] select Attempt.Of("{0}", expression),
@@ -105,21 +105,26 @@ public sealed partial class BinderNullNoteTableTests
         ]);
 
     /// <summary>
-    /// Where it is not known whether a <c>Bool</c> or the value of an operand is meant, no note is better than one that may lead nowhere.
-    /// An operand that is a <c>Bool?</c> gets its note all the same.
+    /// An operand is compared with <c>null</c> only where that leads to a program that works. Where it is not known whether a <c>Bool</c>
+    /// fits, no note is better than one that may lead nowhere. An operand that is a <c>Bool?</c> gets its note all the same.
     /// </summary>
     [Fact]
-    public void LogicalOperatorWithAnUnclearUse_HasNoNote()
+    public void LogicalOperator_HasANoteOnlyWhereAComparisonWorks()
     {
         string[] expressions = ["ns || ni", "ns || s", "ns && b", "b || np", "np && np.Id", "np && np.N", "np && np.N > 0"];
         AssertNoted(isNoted: false,
         [
-            // A longer chain that is no condition.
+            // An operand is no 'Bool' and is never null, or the type of the last one is not known.
             .. from expression in (string[])
                [
-                   "np && np.Id && np.Id.Length", "np && np.Id && np.Id.Length > 0", "ni || ns || s", "ni || ns || b", "b && ns || s", "b && (ns || s)", "b && b && np", "(np && np.Id) || s",
+                   "np && np.Id && np.Id.Length", "np && np.Id && np.Id.Length > 0", "ni || ns || s", "b && ns || s", "b && (ns || s)", "(np && np.Id) || s",
+                   "ns || s", "np && np.N", "ni && ni + 1", "np && np",
                ]
                select Attempt.Of(Value, expression),
+            // A 'Bool' does not fit.
+            .. from use in (string[])["let t: String = {0}", "p.Get({0})", "let t = ({0}) == s", "let t = ({0}) == \"x\"", "let t = null != ({0})"]
+               from expression in (string[])["ns || ni", "ns && b", "ns || s", "ni || ns || b"]
+               select Attempt.Of(use, expression),
             // Overloads that take different types.
             .. from use in (string[])["O({0})", "O(({0}))", "O2({0}, b ? 1 : 2)", "Console.WriteLine({0})", "p.M({0})"] from expression in expressions select Attempt.Of(use, expression),
             // Something longer than a name beside '==' or '!='.
@@ -131,11 +136,12 @@ public sealed partial class BinderNullNoteTableTests
         [
             .. from use in (string[])["let t = {0}", "O({0})", "let t = ({0}) == IsOpen()"] from expression in (string[])["nb || b", "b && nb"] select Attempt.Of(use, expression),
             Attempt.Of(Value, "b && nb && b"),
-            // These say what is meant.
+            // Nothing else is expected, or a 'Bool' is.
+            .. from expression in (string[])["ns || ni", "ns && b", "np && np.Id", "np && np.N > 0", "ni || ns || b", "b && b && np", "b && (ni || ns)", "(np && b) || ns"]
+               from use in (string[])[Value, "{0}", "Print({0})", "let t: Any = {0}"]
+               select Attempt.Of(use, expression),
             .. from use in (string[])["T({0})", "Same({0})", "let t = ({0}) == p.Open", "let t = ({0}) == false", "let t: Bool = {0}", "let t = !({0})", Condition] select Attempt.Of(use, "ns || ni"),
             .. from use in (string[])[Condition, "let t: Bool = {0}", "T({0})"] select Attempt.Of(use, "b && ns && np"),
-            Attempt.Of("let t = ({0}) == s", "ns || s"),
-            Attempt.Of("let t = ({0}) == \"x\"", "ns || s"),
         ]);
 
         static void AssertNoted(bool isNoted, List<Attempt> attempts)
@@ -264,24 +270,6 @@ public sealed partial class BinderNullNoteTableTests
                     (start, length) = (start - 1, length + 1);
                 yield return With(comparison["example"].Value);
             }
-            else if (Default().Match(note) is { Success: true, Groups: var coalesced })
-            {
-                var @operator = Statement.IndexOf("||", start + length, StringComparison.Ordinal);
-                var statement = $"{Statement[..@operator]}??{Statement[(@operator + 2)..]}";
-                Assert.Contains(coalesced["example"].Value, statement, StringComparison.Ordinal);
-                yield return Then(statement);
-            }
-            else if (SafeUse().Match(note) is { Success: true, Groups: var safeUse })
-            {
-                var example = safeUse["example"].Value;
-                var written = $"{value} && {example.Replace("?", "", StringComparison.Ordinal)}";
-                Assert.Contains(written, Statement, StringComparison.Ordinal);
-                yield return Then(Statement.Replace(written, example, StringComparison.Ordinal));
-            }
-            else if (Instead().Match(note) is { Success: true, Groups: var instead })
-            {
-                yield return With(instead["example"].Value.Replace("...", value[(value.IndexOf("&&", StringComparison.Ordinal) + 2)..], StringComparison.Ordinal));
-            }
             else if (Unused().Match(note) is { Success: true, Groups: var unused })
             {
                 // Where no local can be declared before the value, the note only says why.
@@ -317,15 +305,6 @@ public sealed partial class BinderNullNoteTableTests
 
         [GeneratedRegex(@"^compare it with 'null', as in '(?<example>.*)'$")]
         private static partial Regex Comparison();
-
-        [GeneratedRegex(@"^use '\?\?' for a default value(, as in '(?<example>.*)')?$")]
-        private static partial Regex Default();
-
-        [GeneratedRegex(@"^use '\?[.\[]' to use it only when it is not null, as in '(?<example>.*)'$")]
-        private static partial Regex SafeUse();
-
-        [GeneratedRegex(@"^write '(?<example>.*)' instead$")]
-        private static partial Regex Instead();
 
         [GeneratedRegex(@"^'\w+\?' may be null; use '=' with '\?\?' or '!!' instead(, as in '(?<example>.*)')?$")]
         private static partial Regex Target();

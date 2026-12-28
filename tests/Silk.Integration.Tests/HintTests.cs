@@ -39,7 +39,7 @@ public sealed class HintTests
         Lexer.InvalidCharacter, Lexer.UnterminatedString, Lexer.UnterminatedBlockComment, Lexer.NumericOverflow, Lexer.InvalidEscapeSequence,
         Lexer.InvalidCharacterLiteral, Lexer.InvalidNumericLiteral, Parser.SecondNamespace, Parser.NestingTooDeep,
         Parser.RepeatedAccessor, DuplicateSymbol, UnsupportedExpression, TooManyArguments,
-        IntegerLiteralOutOfRange, UnsupportedConstruct, InvalidAssignmentTarget,
+        ExpressionHasNoValue, IntegerLiteralOutOfRange, UnsupportedConstruct, InvalidAssignmentTarget,
         UnreachableCode, IncompatibleBranchTypes, LoopVariableKeyword, CannotAssignToLoopVariable, IncompatibleRangeBounds, JumpOutsideLoop,
         UnknownLoopLabel, DuplicateLoopLabel, DuplicateWhenValue, UnknownArgumentName, ParameterAlreadyGiven, PositionalArgumentAfterMisplacedNamed,
         ReturnInDefaultValue, DefaultRefersToLaterParameter, UnitParameter, NotCallableValue, MutatingOutsideStruct,

@@ -134,40 +134,37 @@ public sealed class BinderBrokenNullTestTests
     }
 
     /// <summary>
-    /// A <c>||</c> or <c>&amp;&amp;</c> as in JavaScript, which gives the value of an operand there. The error names the type that the right
-    /// operand has where the left one is not null.
+    /// Outside a condition, the operands are compared with <c>null</c> only if every one is a <c>Bool</c> then and a <c>Bool</c> fits. The
+    /// error names the type that the right operand has where the left one is not null.
     /// </summary>
     [Fact]
-    public void LogicalOperatorForAValue_IsWrittenWithTheOperatorForNull()
+    public void LogicalOperatorForAValue_HasNotesOnlyWhereComparisonsWork()
     {
-        const string Default = "\n@9: use '??' for a default value";
-        AssertMarkedErrors("let l = x || \"you\"", NoOperator(11, "||", "String?", "String", $"{Default}, as in 'x ?? \"you\"'"));
-        AssertMarkedErrors("let l = p.Id || y", NoOperator(14, "||", "String?", "Int?", $"{Default}, as in 'p.Id ?? y'"));
-        AssertMarkedErrors("let l = b || 5; let m: Any? = y || p", NoOperator(11, "||", "Bool?", "Int"),
-            NoOperator(33, "||", "Int?", "P", $"{Default.Replace("@9", "@31", StringComparison.Ordinal)}, as in 'y ?? p'"));
-        AssertMarkedErrors("let l = p.Name?.Trim() || \"you\"", NoOperator(24, "||", "String?", "String", Default));
-        AssertMarkedErrors("let l = x ||\n\"you\"", NoOperator(11, "||", "String?", "String", Default));
+        AssertMarkedErrors("let l = x || \"you\"", NoOperator(11, "||", "String?", "String"));
+        AssertMarkedErrors("let l = p.Id || y", NoOperator(14, "||", "String?", "Int?", Note("p.Id != null", 9), Note("y != null", 17)));
+        AssertMarkedErrors("let l = b || 5; let m: Any? = y || p", NoOperator(11, "||", "Bool?", "Int"), NoOperator(33, "||", "Int?", "P"));
+        AssertMarkedErrors("let l = p.Name?.Trim() || \"you\"", NoOperator(24, "||", "String?", "String"));
+        AssertMarkedErrors("let l = x ||\n\"you\"", NoOperator(11, "||", "String?", "String"));
         AssertMarkedErrors("let l = q || 5", NoOperator(11, "||", "P?", "Int"));
         AssertMarkedErrors("let l = x || x.Length", NoOperator(11, "||", "String?", "Int"));
-        AssertMarkedErrors("let l = x || z", NoOperator(11, "||", "String?", "String?", $"{Default}, as in 'x ?? z'"));
-        AssertMarkedErrors("let l = x || z || p.Name", NoOperator(11, "||", "String?", "String?", "\n@9: use '??' for a default value, as in 'x ?? z ?? p.Name'"));
+        AssertMarkedErrors("let l = x || z", NoOperator(11, "||", "String?", "String?", Note("x != null", 9), Note("z != null", 14)));
+        AssertMarkedErrors("let l = x || z || p.Name", NoOperator(11, "||", "String?", "String?", Note("x != null", 9), Note("z != null", 14), Note("p.Name != null", 19)));
         AssertMarkedErrors("if x && x.Length + 1 { }; let l = 1 + (x && x.Length + 1)", NoOperator(6, "&&", "String?", "Int"), NoOperator(42, "&&", "String?", "Int"));
-        AssertMarkedErrors("let l = x || \"a\" || z; let m = x || z || c", NoOperator(11, "||", "String?", "String"), NoOperator(34, "||", "String?", "String?"));
+        AssertMarkedErrors("let l = x || \"a\" || z; let m = x || z || c", NoOperator(11, "||", "String?", "String"), NoOperator(34, "||", "String?", "String?", Note("x != null", 32), Note("z != null", 37)));
         AssertMarkedErrors("let l: Int = x || z || \"a\"; let m = y || z || \"a\"", NoOperator(16, "||", "String?", "String?"), NoOperator(39, "||", "Int?", "String?"));
         AssertMarkedErrors("let l: Bool = x || z", NoOperator(17, "||", "String?", "String?", Note("x != null", 15), Note("z != null", 20)));
         AssertMarkedErrors("if x || z { }", NoOperator(6, "||", "String?", "String?", Note("x != null", 4), Note("z != null", 9)));
-        AssertMarkedErrors("S(x || z)", NoOperator(5, "||", "String?", "String?", "\n@3: use '??' for a default value, as in 'x ?? z'"));
+        AssertMarkedErrors("S(x || z)", NoOperator(5, "||", "String?", "String?"));
         AssertMarkedErrors("let l = (x || z) == c", NoOperator(12, "||", "String?", "String?", Note("x != null", 10), Note("z != null", 15)));
         AssertMarkedErrors("let l: Bool = x && x.Length", NoOperator(17, "&&", "String?", "Int"));
         AssertMarkedErrors("if x || 5 { }", NoOperator(6, "||", "String?", "Int"));
 
-        const string Safe = "\n@9: use '?.' to use it only when it is not null";
-        AssertMarkedErrors("let l = x && x.Length", NoOperator(11, "&&", "String?", "Int", $"{Safe}, as in 'x?.Length'"));
-        AssertMarkedErrors("let l = x && x.Trim().Substring(1)", NoOperator(11, "&&", "String?", "String", $"{Safe}, as in 'x?.Trim()?.Substring(1)'"));
-        AssertMarkedErrors("let l = x && x[0]", NoOperator(11, "&&", "String?", "Char", $"{Safe.Replace("?.", "?[", StringComparison.Ordinal)}, as in 'x?[0]'"));
-        AssertMarkedErrors("let l = q && q.Id", NoOperator(11, "&&", "P?", "String?", $"{Safe}, as in 'q?.Id'"));
-        AssertMarkedErrors("let l = x && x.Length + 1", NoOperator(11, "&&", "String?", "Int", "\n@9: write 'x != null ? x.Length + 1 : null' instead"));
-        AssertMarkedErrors("let l = x && x.Substring(x.Length)", NoOperator(11, "&&", "String?", "String", "\n@9: write 'x != null ? x.Substring(x.Length) : null' instead"));
+        AssertMarkedErrors("let l = x && x.Length", NoOperator(11, "&&", "String?", "Int"));
+        AssertMarkedErrors("let l = x && x.Trim().Substring(1)", NoOperator(11, "&&", "String?", "String"));
+        AssertMarkedErrors("let l = x && x[0]", NoOperator(11, "&&", "String?", "Char"));
+        AssertMarkedErrors("let l = q && q.Id", NoOperator(11, "&&", "P?", "String?", Note("q != null", 9), Note("q.Id != null", 14)));
+        AssertMarkedErrors("let l = x && x.Length + 1", NoOperator(11, "&&", "String?", "Int"));
+        AssertMarkedErrors("let l = x && x.Substring(x.Length)", NoOperator(11, "&&", "String?", "String"));
         AssertMarkedErrors("let l = x && x.Length > 1", NoOperator(11, "&&", "String?", "Bool", Note("x != null", 9)));
         AssertMarkedErrors("let l = x && 5", NoOperator(11, "&&", "String?", "Int"));
         AssertMarkedErrors("let l = c && x", NoOperator(11, "&&", "Bool", "String?", Note("x != null", 14)));
@@ -181,7 +178,7 @@ public sealed class BinderBrokenNullTestTests
     {
         AssertMarkedErrors("let l = x && Math.Max(x.Length, wrong)", Unknown(33, "wrong"));
         AssertMarkedErrors("let l = x && S(z!!); z.^Length; x.^Length", NoOperator(11, "&&", "String?", "Bool", Note("x != null", 9)));
-        AssertMarkedErrors("let l = x && Math.Max(x.Length, y!!); y + 1; x.^Length", NoOperator(11, "&&", "String?", "Int", "\n@9: write 'x != null ? Math.Max(x.Length, y!!) : null' instead"), NoPlus(41));
+        AssertMarkedErrors("let l = x && Math.Max(x.Length, y!!); y + 1; x.^Length", NoOperator(11, "&&", "String?", "Int"), NoPlus(41));
     }
 
     /// <summary>
