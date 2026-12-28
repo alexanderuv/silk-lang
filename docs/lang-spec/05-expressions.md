@@ -308,7 +308,7 @@ count ?? 0 > 5    // (count ?? 0) > 5
 a ?? b ?? c       // a ?? (b ?? c)
 ```
 
-> **Rule 5.5.7.1:** `??` binds looser than range operators and tighter than `in`, `is`, comparison, equality, `&&` and `||`, as in Kotlin. It is right-associative. A jump, such as `throw` or `return`, may be its right operand.
+> **Rule 5.5.7.1:** `??` binds looser than range operators and tighter than `in`, `is`, comparison, equality, `&&` and `||`, as in Kotlin. It is right-associative. A jump, such as `throw` or `return`, may be its right operand. Beside a range it applies to the whole range, so a bound with a default needs parentheses: `0...(n ?? 0)`, not `0...n ?? 0`.
 
 [Chapter 7](07-null-safety.md#null-coalescing-operator-) gives its type and evaluation (rules 7.6 to 7.7).
 

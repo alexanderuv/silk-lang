@@ -1,6 +1,7 @@
 using Silk.Compiler.Diagnostics;
 using Silk.Compiler.Symbols;
 using Silk.Compiler.Syntax.Nodes.Expressions;
+using Silk.Compiler.Text;
 
 namespace Silk.Compiler.Binding;
 
@@ -96,6 +97,39 @@ internal sealed partial class Binder
     }
 
     /// <summary>
+    /// Reports <paramref name="syntax"/>, which stands where only a range can, if it is a chain of <c>??</c> with a range as one of its
+    /// operands: a <c>??</c> beside a bound applies to the whole range (rule 5.5.7.1). A range in parentheses is meant as it is written.
+    /// </summary>
+    /// <returns>Whether it is reported.</returns>
+    private bool ReportCoalescedRange(Expression syntax)
+    {
+        List<Expression> operands = [];
+        List<BinaryOperator> operators = [];
+        var last = syntax;
+        while (last is BinaryExpression { Operator: { Kind: BinaryOperatorKind.NullCoalescing } @operator, Left: var left, Right: var right })
+        {
+            operands.Add(left);
+            operators.Add(@operator);
+            last = right;
+        }
+
+        operands.Add(last);
+        if (operators is [] || operands.FindAll(static operand => WithoutParentheses(operand) is RangeExpression) is not [RangeExpression range])
+            return false;
+
+        // The operands before the range belong to its lower bound, and those after it to its upper one.
+        var index = operands.IndexOf(range);
+        var lower = TextOf(TextSpan.FromBounds(syntax.Span.Start, range.Start.Span.End));
+        var upper = TextOf(TextSpan.FromBounds(range.End.Span.Start, syntax.Span.End));
+        var bounds = $"{(index > 0 ? $"({lower})" : lower)}{(range.IsInclusive ? "..." : "..<")}{(index < operators.Count ? $"({upper})" : upper)}";
+        var (descriptor, reported) = index < operators.Count
+            ? (DiagnosticDescriptors.Binder.CoalescingAfterRange, operators[index])
+            : (DiagnosticDescriptors.Binder.CoalescingBeforeRange, operators[^1]);
+        _diagnostics.Report(descriptor, reported.Span, TextOf(range), bounds);
+        return true;
+    }
+
+    /// <summary>
     /// Builds the bound expression of <paramref name="coalesce"/> with the type <paramref name="type"/> (see <see cref="SettleOn"/>).
     /// </summary>
     private BoundExpression SettleCoalesce(FlexibleCoalesce coalesce, TypeSymbol type)
@@ -133,7 +167,7 @@ internal sealed partial class Binder
 
         left = AsNullable(left);
         var present = PresentValueOf(left, coalesce.Syntax.Left);
-        var value = BindConversion(isLeftString ? present : TextOf(present), type);
+        var value = BindConversion(isLeftString ? present : AsText(present), type);
         return new BoundNullCoalescingExpression(coalesce.Syntax, left, present.Variable, value, right);
     }
 
@@ -144,7 +178,7 @@ internal sealed partial class Binder
     private BoundExpression BindTextOrNull(BoundExpression value, Expression syntax, TypeSymbol type)
     {
         if (value.Type is not NullableTypeSymbol)
-            return BindConversion(TextOf(value), type);
+            return BindConversion(AsText(value), type);
 
         if (type is not NullableTypeSymbol)
         {
@@ -154,11 +188,11 @@ internal sealed partial class Binder
         }
 
         var present = PresentValueOf(value, syntax);
-        return new BoundSafeCallExpression(syntax, value, present.Variable, TextOf(present));
+        return new BoundSafeCallExpression(syntax, value, present.Variable, AsText(present));
     }
 
     /// <summary>
     /// Gets the text of <paramref name="value"/>, which is that in a template (rule 3.12).
     /// </summary>
-    private static BoundStringTemplateExpression TextOf(BoundExpression value) => new(value.Syntax!, [value]);
+    private static BoundStringTemplateExpression AsText(BoundExpression value) => new(value.Syntax!, [value]);
 }

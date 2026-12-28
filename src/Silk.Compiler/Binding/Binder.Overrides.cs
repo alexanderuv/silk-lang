@@ -829,7 +829,7 @@ internal sealed partial class Binder
 
     /// <summary>
     /// Reports at <paramref name="reported"/> what the other overload does, with <paramref name="notes"/> if there are any, and otherwise
-    /// with those that say why null keeps a member of .NET from implementing one of <paramref name="missing"/>.
+    /// with those that say why null keeps an inherited member from implementing one of <paramref name="missing"/>.
     /// </summary>
     private void ReportNotImplemented(DeclaredTypeSymbol type, ValueSymbol[] missing, TextSpan reported, ImmutableArray<DiagnosticNote>? notes, string? toList, ValueSymbol[] implementing)
     {
@@ -848,7 +848,7 @@ internal sealed partial class Binder
         _diagnostics.Report(
             DiagnosticDescriptors.Binder.MembersNotImplemented,
             reported,
-            notes ?? [.. missing.Select(NoteOnNull).OfType<DiagnosticNote>()],
+            notes ?? [.. missing.Select(member => NoteOnNull(member) ?? (toList is null ? NoteOnInheritedUnlike(type, member) : null)).OfType<DiagnosticNote>()],
             type.Name,
             Enumerate(missing.Select(member => $"{SignatureOf(member)}{(TypeOf(member) == TypeSymbol.Unit ? "" : $": {names.Of(TypeOf(member))}")}")),
             advice);
@@ -897,6 +897,44 @@ internal sealed partial class Binder
             string[] quoted = [.. parts.Select(static part => $"'{part}'")];
             return quoted is [.. { Length: > 0 } others, var last] ? $"{string.Join(", ", others)} and {last}" : quoted[0];
         }
+    }
+
+    /// <summary>
+    /// Gets a note at the base class of <paramref name="type"/> if that has a member which would implement <paramref name="missing"/>, one
+    /// of an interface, but for a <c>?</c> in the types of its parameters or in its own type: what that member takes or returns instead.
+    /// </summary>
+    private DiagnosticNote? NoteOnInheritedUnlike(DeclaredTypeSymbol type, ValueSymbol missing)
+    {
+        if (type is not ClassSymbol { BaseSpecifier.Type.Span: var span } || missing.ContainingType is not { IsInterface: true })
+            return null;
+
+        var method = missing as FunctionSymbol;
+        var inherited = method is null
+            ? InheritedPropertiesOf(type, missing.Name)
+            : InheritedMethodsOf(type, missing.Name).Where(own => !IsGeneric(own) && HaveSameSignature(own, method, WithoutAnyNull)).AsEnumerable<ValueSymbol>();
+        if (inherited.FirstOrDefault(own => IsPublicInstanceMember(own) && !IsAbstract(own) && WithoutAnyNull(TypeOf(own)) == WithoutAnyNull(TypeOf(missing))) is not { } found
+            || HasSetter(missing) && !HasSetter(found))
+        {
+            return null;
+        }
+
+        var (actual, expected) = (TypeOf(found), TypeOf(missing));
+        var names = new TypeNames([OwnerOf(found), actual, .. found is FunctionSymbol { Parameters: var own } ? own.Select(static parameter => parameter.Type) : []]);
+        List<string> differences = [];
+        if (found is FunctionSymbol { Parameters: var parameters })
+        {
+            string[] taken = [.. parameters.Zip(method!.Parameters)
+                .Where(static pair => pair.First.Type != pair.Second.Type)
+                .Select(pair => $"'{names.Of(pair.First.Type)}' for '{pair.First.Name}'")];
+            if (taken is not [])
+                differences.Add($"takes {string.Join(" and ", taken)}");
+        }
+
+        if (actual != expected && (HasSetter(missing) || !IsSubtypeForOverride(actual, expected)))
+            differences.Add($"{(method is null ? "is of type" : "returns")} '{names.Of(actual)}'");
+        return differences is [] ? null : new(span, $"'{names.Of(OwnerOf(found))}.{found.Name}' {string.Join(" and ", differences)}");
+
+        static TypeSymbol WithoutAnyNull(TypeSymbol compared) => WithoutNulls(compared.NonNullable);
     }
 
     /// <summary>

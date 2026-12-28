@@ -51,6 +51,87 @@ public sealed class NullAdviceTests
     }
 
     /// <summary>
+    /// Each part of the note on an operand can be put in the place of the operand as it is, and so can a check around the statement.
+    /// </summary>
+    [Theory]
+    [InlineData("Int?", "4", "Print(n + 1)", "1\n", "5\n")]
+    [InlineData("Int?", "4", "Print(1 + n)", "1\n", "5\n")]
+    [InlineData("Int?", "4", "Print(n - 1)", "-1\n", "3\n")]
+    [InlineData("Int?", "4", "Print(1 - n)", "1\n", "-3\n")]
+    [InlineData("Int?", "4", "Print(n * 2)", "0\n", "8\n")]
+    [InlineData("Int?", "4", "Print(2 * n)", "0\n", "8\n")]
+    [InlineData("Int?", "4", "Print(n / 2)", "0\n", "2\n")]
+    [InlineData("Int?", "4", "Print(n % 3)", "0\n", "1\n")]
+    [InlineData("Int?", "4", "Print(-n)", "0\n", "-4\n")]
+    [InlineData("Int?", "4", "Print(+n)", "0\n", "4\n")]
+    [InlineData("Int?", "4", "Print(2 * n + 1 < 9)", "true\n", "false\n")]
+    [InlineData("Bool?", "true", "Print(!n)", "true\n", "false\n")]
+    [InlineData("String?", "\"b\"", "Print(n + \"a\")", "a\n", "ba\n")]
+    [InlineData("String?", "\"b\"", "Print(n + \"a\" + \"c\")", "ac\n", "bac\n")]
+    [InlineData("Int8?", "4", "Print(-n)", "0\n", "-4\n")]
+    [InlineData("Byte?", "4", "Print(n + 1)", "1\n", "5\n")]
+    [InlineData("Int16?", "4", "Print(n + 1)", "1\n", "5\n")]
+    [InlineData("UInt16?", "4", "Print(1 + n)", "1\n", "5\n")]
+    [InlineData("UInt32?", "4", "Print(n * 2)", "0\n", "8\n")]
+    [InlineData("Long?", "4", "Print(-n)", "0\n", "-4\n")]
+    [InlineData("UInt64?", "4", "Print(n + 1)", "1\n", "5\n")]
+    [InlineData("Float?", "4", "Print(1.5f + n)", "1.5\n", "5.5\n")]
+    [InlineData("Double?", "4", "Print(n - 1.5)", "-1.5\n", "2.5\n")]
+    [InlineData("Int?", "4", "for i in 3...n { Print(i) }", "", "3\n4\n")]
+    [InlineData("Int?", "4", "for i in n..<6 { Print(i) }", "0\n1\n2\n3\n4\n5\n", "4\n5\n")]
+    [InlineData("Int?", "4", "for i: Long in 3...n { Print(i) }", "", "3\n4\n")]
+    [InlineData("Byte?", "4", "for i in 3...n { Print(i) }", "", "3\n4\n")]
+    [InlineData("Int?", "4", "when 2 { in 0...n -> Print(1); else -> Print(2) }", "2\n", "1\n")]
+    [InlineData("Int?", "4", "when 2 { in n...9 -> Print(1); else -> Print(2) }", "1\n", "2\n")]
+    public async Task NoteOnAnOperand_CanBeFollowedAsItIsWritten(string type, string value, string statement, string forNull, string forValue)
+    {
+        var program = $"func F(n: {type}) {{\n{statement}\n}}";
+        var (diagnostics, _) = CompileWithErrors($"{program}\nfunc Main() {{ }}");
+        var note = Assert.Single(Assert.Single(diagnostics).Notes);
+        var advice = note.Message.Split('\'');
+        Assert.Equal(("n!!", $"'{type.Replace("Byte", "UInt8", StringComparison.Ordinal)}' may be null; use '{advice[3]}', 'n!!' or check for null first"), (advice[5], note.Message));
+
+        var (coalesced, present) = (InPlace(advice[3], "Coalesced"), InPlace(advice[5], "Present"));
+        await AssertRunsAsync(
+            $"{coalesced}\n{present}\nfunc Checked(n: {type}) {{ if n != null {{ {statement} }} }}\nfunc Main() {{ Coalesced(null); Coalesced({value}); Present({value}); Checked(null); Checked({value}) }}",
+            forNull + forValue + forValue + forValue);
+
+        string InPlace(string operand, string name)
+            => $"{program[..note.Span.Start]}{operand}{program[note.Span.End..]}".Replace("func F(", $"func {name}(", StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData("Print(12 / n)", "Print(12 / (n ?? 1))", "Print(12 / n!!)", "12\n3\n3\n")]
+    [InlineData("Print(-(true ? n : 1))", "Print(-((true ? n : 1) ?? 0))", "Print(-(true ? n : 1)!!)", "0\n-4\n-4\n")]
+    public async Task NoteWithoutAnExample_CanBeFollowedToo(string statement, string coalesced, string present, string output)
+    {
+        var (diagnostics, _) = CompileWithErrors($"func F(n: Int?) {{ {statement} }}\nfunc Main() {{ }}");
+        Assert.Equal("'Int?' may be null; use '??' in parentheses, '!!' or check for null first", Assert.Single(Assert.Single(diagnostics).Notes).Message);
+        await AssertRunsAsync($"func A(n: Int?) {{ {coalesced} }}\nfunc B(n: Int?) {{ {present} }}\nfunc Main() {{ A(null); A(4); B(4) }}", output);
+    }
+
+    /// <summary>
+    /// What the error on a <c>??</c> beside a range says to write can take the place of the whole range (rule 5.5.7.1).
+    /// </summary>
+    [Theory]
+    [InlineData("3...n ?? 3", "3\n", "3\n4\n")]
+    [InlineData("n ?? 2..<5", "2\n3\n4\n", "4\n")]
+    [InlineData("n ?? 2...n ?? 3", "2\n3\n", "4\n")]
+    public async Task ErrorOnCoalescingBesideARange_CanBeFollowedAsItIsWritten(string range, string forNull, string forValue)
+    {
+        var (diagnostics, _) = CompileWithErrors(Program(range));
+        var written = Assert.Single(diagnostics).Message.Split('\'')[^2];
+        await AssertRunsAsync(Program(written), forNull + forValue);
+
+        var (inWhen, _) = CompileWithErrors(InWhen(range));
+        Assert.Equal(written, Assert.Single(inWhen).Message.Split('\'')[^2]);
+        await AssertRunsAsync(InWhen(written), "true\n");
+
+        static string Program(string range) => $"func F(n: Int?) {{ for i in {range} {{ Print(i) }} }}\nfunc Main() {{ F(null); F(4) }}";
+        static string InWhen(string range) => $"func F(k: Int, n: Int?): Bool = when k {{ in {range} -> true; else -> false }}\nfunc Main() {{ Print(F(4, 4)) }}";
+    }
+
+    /// <summary>
     /// The error is the same on a value that is not null (rule 7.3.1).
     /// </summary>
     [Theory]
