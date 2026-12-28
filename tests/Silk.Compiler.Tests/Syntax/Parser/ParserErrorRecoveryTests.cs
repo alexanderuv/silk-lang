@@ -157,6 +157,53 @@ public sealed class ParserErrorRecoveryTests
         AssertAbandoned(block.Statements[0], source, statement);
     }
 
+    /// <summary>
+    /// A part of a <c>try</c> or <c>throw</c> that is missing, out of place or of another language is one error at its
+    /// <paramref name="column"/>, and the statement after it is parsed (rules 6.21.1, 6.21.2 and 6.23.1).
+    /// </summary>
+    [Theory]
+    [InlineData("try { F() } catch X { F() }", 21, "SILK1012", "Expected ':' after 'catch' parameter name")]
+    [InlineData("try { F() } catch e { F() } finally { F() }", 21, "SILK1012", "Expected ':' after 'catch' parameter name")]
+    [InlineData("try { F() } catch (e: X) { F() } catch { F() }", 19, "SILK1001", "Expected '{', got '('")]
+    [InlineData("try { F() } catch (e: X) {\n    F()\n}", 19, "SILK1001", "Expected '{', got '('")]
+    [InlineData("try { F() } catch let e: X { F() }", 19, "SILK1001", "Expected '{', got 'let'")]
+    [InlineData("try { F() } catch e: X when c { F() }", 24, "SILK1001", "Expected '{', got 'when'")]
+    [InlineData("try { F() } catch e: X when e.Code == 5 {\n    F()\n}", 24, "SILK1001", "Expected '{', got 'when'")]
+    [InlineData("try { F() } catch e: X | Y { F() }", 24, "SILK1001", "Expected '{', got '|'")]
+    [InlineData("try F() catch { }", 5, "SILK1001", "Expected '{', got 'F'")]
+    [InlineData("catch { F() }", 1, "SILK1002", "Unexpected 'catch'")]
+    [InlineData("catch e: X { F() }\nfinally { F() }", 1, "SILK1002", "Unexpected 'catch'")]
+    [InlineData("finally { F() }", 1, "SILK1002", "Unexpected 'finally'")]
+    [InlineData("F() catch { F() }", 5, "SILK1002", "Unexpected 'catch'")]
+    [InlineData("if c { F() } finally { F() }", 14, "SILK1002", "Unexpected 'finally'")]
+    [InlineData("when c { true -> F() catch { F() } }", 22, "SILK1002", "Unexpected 'catch'")]
+    [InlineData("try { } finally { } catch { }", 21, "SILK1025", "'catch' must come before 'finally'")]
+    [InlineData("try { } catch { } finally { }  catch e: X { F() } finally { }", 32, "SILK1025", "'catch' must come before 'finally'")]
+    [InlineData("let x = try { 1 } finally { } catch { 2 }", 31, "SILK1025", "'catch' must come before 'finally'")]
+    [InlineData("try { } finally { } finally { }", 21, "SILK1026", "A 'try' can have only one 'finally' block")]
+    [InlineData("try { } catch { throw }", 17, "SILK1027", "'throw' needs an exception")]
+    [InlineData("throw", 1, "SILK1027", "'throw' needs an exception")]
+    [InlineData("throw; F()", 1, "SILK1027", "'throw' needs an exception")]
+    [InlineData("throw )", 1, "SILK1027", "'throw' needs an exception")]
+    [InlineData("F(throw, 1)", 3, "SILK1027", "'throw' needs an exception")]
+    [InlineData("let x = c ? throw : 1", 13, "SILK1027", "'throw' needs an exception")]
+    public void BrokenPartOfTryOrThrow_IsOneError(string statement, int column, string id, string message)
+    {
+        var source = $"func Main() {{\n{statement}\nlet next = ;\n}}\nfunc G() {{ }}\n";
+        var parser = new Silk.Compiler.Syntax.Parser(new Silk.Compiler.Lexer.Lexer(SourceText.From(source)));
+
+        var unit = parser.Parse();
+
+        Assert.Equal(2, unit.Declarations.Length);
+        Assert.Collection(parser.Diagnostics,
+            error =>
+            {
+                Assert.Equal((id, message), (error.Descriptor.Id, error.Message));
+                Assert.Equal((2, column), SourceText.From(source).GetLineAndColumn(error.Span.Start));
+            },
+            next => Assert.Equal(source.IndexOf(";\n}\nfunc", StringComparison.Ordinal), next.Span.Start));
+    }
+
     [Theory]
     [InlineData("let x = ; G()")]
     [InlineData("let x =\n    ; G()")]

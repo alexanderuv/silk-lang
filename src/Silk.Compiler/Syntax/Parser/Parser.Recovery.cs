@@ -143,6 +143,20 @@ internal sealed partial class Parser
     }
 
     /// <summary>
+    /// Reports the text from token <paramref name="start"/> up to the current one, or that token alone, which follows one of the
+    /// <paramref name="items"/> on its line. No separator helps before a <c>catch</c> or <c>finally</c> without a <c>try</c>, so that is
+    /// what is unexpected.
+    /// </summary>
+    /// <returns>The formatted message.</returns>
+    private string ReportMissingSeparator(int start, string items)
+    {
+        var first = _tokens[start];
+        return first.Kind is TokenKind.CatchKeyword or TokenKind.FinallyKeyword
+            ? Report(DiagnosticDescriptors.Parser.UnexpectedToken, first.Span, TokenSpelling.Of(first.Kind))
+            : Report(DiagnosticDescriptors.Parser.MissingSeparator, start == _position ? first.Span : SpanFrom(start), items);
+    }
+
+    /// <summary>
     /// Parses a statement, or abandons it on its first error and skips to its end. A type that is abandoned
     /// because of the declaration after it (<see cref="IsAtDeclarationAfterHeader"/>) ends before that one.
     /// </summary>
@@ -823,7 +837,7 @@ internal sealed partial class Parser
     {
         var textStart = _position;
         SkipAbandoned(textStart, RecoveryScope.Statement);
-        var message = Report(DiagnosticDescriptors.Parser.MissingSeparator, SpanFrom(textStart), NounOf(RecoveryScope.Statement));
+        var message = ReportMissingSeparator(textStart, NounOf(RecoveryScope.Statement));
         var text = TokensFrom(textStart);
         var isDeclarationAfterWord = statements[^1] is ExpressionStatement { Expression: not ErrorExpression }
             && AbandonedDeclaration.FromStatement(TokensFrom(start)) is not null;

@@ -302,6 +302,7 @@ public sealed class ParserTypeTests
     [InlineData("x as? System.Text.Rune")]
     [InlineData("when (x) { is System.Text.Rune -> 1 }")]
     [InlineData("try { } catch e: System.Text.Rune { }")]
+    [InlineData("try { } catch e: System.Text.Rune? { }")]
     [InlineData("object : A, System.Text.Rune { }")]
     [InlineData("stackalloc System.Text.Rune[3]")]
     [InlineData("{ x: System.Text.Rune -> x }")]

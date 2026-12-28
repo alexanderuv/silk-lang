@@ -1,0 +1,98 @@
+// What the type of a 'catch' can be, and how its blocks are laid out (rules 6.21 and 6.27).
+import System.IO.FileNotFoundException as MissingFile
+
+open class AppError(message: String, inner: Exception?) : Exception(message, inner)
+
+class NetError(message: String, let Code: Int) : AppError(message, null)
+
+func Raise(kind: Int) {
+    when kind {
+        0 -> throw System.IO.EndOfStreamException("end")
+        1 -> throw MissingFile("file")
+        2 -> throw NetError("net", 7)
+        3 -> throw AppError("app", FormatException("cause"))
+        else -> throw TimeoutException("other")
+    }
+}
+
+func Describe(kind: Int): String {
+    try {
+        Raise(kind)
+    } catch e: MissingFile {
+        return "alias ${e.Message}"
+    } catch e: System.IO.IOException {
+        return "qualified ${e.Message}"
+    }
+    catch e: NetError {
+        return "derived ${e.Message} ${e.Code}"
+    }
+    catch e: AppError {
+        return "base ${e.Message}"
+    }
+    catch {
+        return "any"
+    }
+    return "none"
+}
+
+// 'AppError' catches the class derived from it, but 'NetError' does not catch its base class.
+func IsAppError(kind: Int): Bool {
+    try {
+        Raise(kind)
+    } catch e: AppError {
+        return true
+    } catch unused: Exception { }
+    return false
+}
+
+func IsNetError(kind: Int): Bool {
+    try {
+        Raise(kind)
+    } catch e: NetError {
+        return true
+    } catch unused: Exception { }
+    return false
+}
+
+// The later blocks give a warning, and the program runs all the same (rule 6.21.6).
+func First() {
+    try {
+        Raise(2)
+    } catch first: AppError {
+        Print("first")
+    } catch second: NetError {
+        Print("second")
+    } catch {
+        Print("third")
+    } catch {
+        Print("fourth")
+    }
+}
+
+func Main() {
+    for kind in 0...4 {
+        Print("${Describe(kind)}, ${IsAppError(kind)}, ${IsNetError(kind)}")
+    }
+
+    let cause = FormatException("cause")
+    try {
+        throw AppError("outer", cause)
+    } catch e: AppError {
+        Print("${e.Message}, ${e.InnerException === cause}")
+    }
+
+    First()
+
+    // The lines after the last block are statements of their own.
+    var n = 1
+    try {
+        n = 2
+    } catch { }
+    (n + 1).CompareTo(0)
+    try {
+        n += 1
+    }
+    catch { }
+    -n
+    Print(n)
+}

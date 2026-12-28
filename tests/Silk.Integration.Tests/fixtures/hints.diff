@@ -3249,3 +3249,13 @@ SILK2369 1:41: The type of a 'catch' must be 'Exception' or a class derived from
 - func Main() { try { Print(1) } catch e: IDisposable { } }
 + func Main() { try { Print(1) } catch e: Exception { } }
 > 1
+=== 'catch' after 'finally'
+SILK1025 1:44: 'catch' must come before 'finally'
+- func Main() { try { Print(1) } finally { } catch { } }
++ func Main() { try { Print(1) } catch { } finally { } }
+SILK2015 1:42: A 'finally' block is not yet supported by the compiler
+=== 'throw' alone
+SILK1027 1:40: 'throw' needs an exception
+- func Main() { try { Print(1) } catch { throw } }
++ func Main() { try { Print(1) } catch { throw Exception() } }
+> 1

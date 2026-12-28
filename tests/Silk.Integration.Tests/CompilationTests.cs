@@ -809,6 +809,20 @@ public sealed class CompilationTests
 
             """
         },
+        {
+            "catch-types.silk",
+            """
+            qualified end, false, false
+            alias file, false, false
+            derived net 7, true, true
+            base app, true, false
+            any, false, false
+            outer, true
+            first
+            3
+
+            """
+        },
         // A jump on the right of a '??' leaves the function or loop for null, and 'Print' takes operands of any two types.
         {
             "leave-on-null.silk",
@@ -3133,6 +3147,18 @@ public sealed class CompilationTests
                 $"{Binder.UnassignedVariable.Id} 33:15: Variable 'n' must be assigned before it is used",
                 $"{Binder.JumpOutOfFinally.Id} 47:9: 'return' cannot leave a 'finally' block",
                 $"{Binder.UndefinedIdentifier.Id} 59:15: The name 'caught' does not exist in the current context",
+            ]
+        },
+        {
+            "errors/catch-headers.silk",
+            [
+                $"{Parser.ExpectedToken.Id} 7:13: Expected '{{', got '('",
+                $"{Parser.ExpectedToken.Id} 12:26: Expected '{{', got 'when'",
+                $"{Parser.CatchAfterFinally.Id} 19:7: 'catch' must come before 'finally'",
+                $"{Binder.CaughtTypeMustBeException.Id} 24:16: The type of a 'catch' must be 'Exception' or a class derived from it, not 'Exception?'",
+                $"{Parser.ThrowWithoutException.Id} 27:9: 'throw' needs an exception",
+                $"{Binder.CatchNeverRuns.Id} 33:16: This 'catch' can never run because an earlier 'catch' handles 'Exception'",
+                $"{Binder.UndefinedIdentifier.Id} 34:15: The name 'missing' does not exist in the current context",
             ]
         },
         {
