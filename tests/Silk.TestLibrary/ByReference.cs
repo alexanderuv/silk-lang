@@ -54,6 +54,9 @@ public class ByReference
     {
     }
 
+    /// <summary>Makes an exception.</summary>
+    public static void MakeException(out Exception made) => made = new Exception();
+
     /// <summary>Changes a variable in a constructor.</summary>
     public ByReference(ref int value, out string text)
     {

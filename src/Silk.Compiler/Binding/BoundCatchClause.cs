@@ -9,6 +9,7 @@ namespace Silk.Compiler.Binding;
 internal sealed class BoundCatchClause(
     SyntaxNode syntax,
     TypeSymbol exceptionType,
+    VariableSymbol? variable,
     BoundExpression body) : BoundNode, ILoweredNode
 {
     public override SyntaxNode Syntax { get; } = syntax;
@@ -23,6 +24,11 @@ internal sealed class BoundCatchClause(
     /// Gets the type of the exceptions that the block handles: <c>Exception</c> for <c>catch { }</c> (rule 6.21.3).
     /// </summary>
     public TypeSymbol ExceptionType { get; } = exceptionType;
+
+    /// <summary>
+    /// Gets the local that holds the exception, or <see langword="null"/> for <c>catch { }</c>.
+    /// </summary>
+    public VariableSymbol? Variable { get; } = variable;
 
     /// <summary>
     /// Gets the block that runs for an exception.

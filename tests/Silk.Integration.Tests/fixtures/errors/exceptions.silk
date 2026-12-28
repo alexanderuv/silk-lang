@@ -1,0 +1,31 @@
+// Only exceptions are thrown and caught, and what one block of a 'try' does is not certain in another.
+func Read(text: String?): Int {
+    let n: Int
+    try {
+        if text == null {
+            throw "missing"
+        }
+        n = Int.Parse(text)
+    } catch e: Int {
+        n = 0
+    } catch e: Exception {
+        e = Exception()
+        Print(text.Length)
+    }
+    return n
+}
+
+func Clean() {
+    try {
+        Print(1)
+    } finally {
+        Print(2)
+    }
+    try {
+        Print(3)
+    }
+}
+
+func Main() {
+    throw null
+}

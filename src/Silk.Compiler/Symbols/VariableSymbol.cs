@@ -49,6 +49,11 @@ internal sealed class VariableSymbol(
     public bool IsLoopVariable { get; } = isLoopVariable;
 
     /// <summary>
+    /// Gets whether this is the (immutable) variable of a <c>catch</c>.
+    /// </summary>
+    public bool IsCatchVariable { get; init; }
+
+    /// <summary>
     /// Gets whether this is a local that the lowerer adds to hold the address of another variable
     /// of type <see cref="Type"/>, which the place it is initialized with is. It is used only
     /// where an address is passed.

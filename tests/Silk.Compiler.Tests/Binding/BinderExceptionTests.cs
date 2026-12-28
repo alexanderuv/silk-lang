@@ -16,12 +16,14 @@ public sealed class BinderExceptionTests
         => $"SILK2351 {position}: Cannot use 'Length' on a value of type 'String?' because it may be null; use '?.', '!!' or check for null first";
 
     [Fact]
-    public void Try_CatchesEveryExceptionWithoutAType()
+    public void Try_HasItsCatchesInSourceOrder()
     {
         var statement = Assert.IsType<BoundExpressionStatement>(MainOf(AssertNoDiagnostics("""
             func Main() {
                 try {
                     throw FormatException("a")
+                } catch first: FormatException {
+                    Print(first.Message)
                 } catch {
                     Print("b")
                 }
@@ -30,7 +32,8 @@ public sealed class BinderExceptionTests
 
         var attempt = Assert.IsType<BoundTryExpression>(statement.Expression);
         Assert.Equal(TypeSymbol.Unit, attempt.Type);
-        Assert.Equal("Exception", Assert.Single(attempt.Catches).ExceptionType.Name);
+        Assert.Equal(["FormatException", "Exception"], attempt.Catches.Select(static clause => clause.ExceptionType.Name));
+        Assert.Equal(["first", null], attempt.Catches.Select(static clause => clause.Variable?.Name));
 
         var thrown = Assert.IsType<BoundThrowExpression>(Assert.IsType<BoundExpressionStatement>(Assert.IsType<BoundBlockExpression>(attempt.Body).Statements[0]).Expression);
         Assert.Equal(TypeSymbol.Nothing, thrown.Type);
@@ -44,6 +47,13 @@ public sealed class BinderExceptionTests
     [InlineData("throw FormatException", "SILK2064 2:7: 'FormatException' is a type and cannot be used as a value")]
     [InlineData("throw c ? 5 : FormatException()", "SILK2009 2:11: Cannot convert type 'Int' to 'Exception'")]
     [InlineData("try { return 1 }", "SILK2368 2:1: 'try' must be followed by a 'catch' or 'finally' block")]
+    [InlineData("try { return 1 } catch e: Any { return e.Wrong }",
+        "SILK2369 2:27: The type of a 'catch' must be 'Exception' or a class derived from it, not 'Any'")]
+    [InlineData("try { return 1 } catch e: Int { throw e }", "SILK2369 2:27: The type of a 'catch' must be 'Exception' or a class derived from it, not 'Int'")]
+    [InlineData("try { return 1 } catch e: Missing { throw e }", "SILK2014 2:27: The type 'Missing' could not be found")]
+    [InlineData("try { return 1 } catch e: Missing { return e.Wrong }", "SILK2014 2:27: The type 'Missing' could not be found")]
+    [InlineData("try { return 1 } catch e: Exception { e = Exception(); return 2 }", "SILK2370 2:39: Cannot assign to catch variable 'e'; catch variables are immutable")]
+    [InlineData("try { return 1 } catch e: Exception { }; return e.HResult", "SILK2001 2:49: The name 'e' does not exist in the current context")]
     public void Error_IsReportedOnce(string statements, params string[] expected) => AssertErrorsIn(statements, expected);
 
     /// <summary>
@@ -51,8 +61,6 @@ public sealed class BinderExceptionTests
     /// </summary>
     [Theory]
     [InlineData("let x: Int; try { x = 1 } catch { return 2 } finally { Print(1) }; return x", "SILK2015 2:46: A 'finally' block is not yet supported by the compiler")]
-    [InlineData("let x: Int; try { x = 1 } catch { return 2 } catch e: Exception { return e.Wrong }; return x",
-        "SILK2015 2:46: A 'catch' with a type is not yet supported by the compiler")]
     [InlineData("return try { 1 } catch { 2 }", "SILK2005 2:8: A 'try' expression is not yet supported by the compiler")]
     // The 'break' reaches the code after the loop, so there is no warning about it.
     [InlineData("while true { let a = try { if c { break }; 1 } catch { 2 } }; return 1", "SILK2005 2:22: A 'try' expression is not yet supported by the compiler")]
@@ -61,7 +69,16 @@ public sealed class BinderExceptionTests
         "SILK2015 2:32: A 'try' in a block that gives a value is not yet supported by the compiler")]
     [InlineData("return if c { while c { if c { try { } catch { } } }; 1 } else { 2 }",
         "SILK2015 2:32: A 'try' in a block that gives a value is not yet supported by the compiler")]
+    [InlineData("try { return 1 } catch e: Exception { throw (e) }", "SILK2015 2:45: Throwing the variable of a 'catch' again is not yet supported by the compiler")]
+    [InlineData("try { return 1 } catch e: Exception { if e is FormatException { throw e }; return 1 }",
+        "SILK2015 2:71: Throwing the variable of a 'catch' again is not yet supported by the compiler")]
     public void WhatIsNotSupportedYet_IsReportedOnce(string statements, string expected) => AssertErrorsIn(statements, expected);
+
+    [Theory]
+    [InlineData("let e = 1; try { return e } catch e: Exception { let e = 2; return e }")]
+    [InlineData("try { return 1 } catch E: Exception { return E.Message.Length }")]
+    [InlineData("try { return 1 } catch e: FormatException { return 2 } catch e: Exception { return e.HResult }")]
+    public void CatchVariable_IsVisibleInItsBlockOnly(string statements) => AssertErrorsIn(statements);
 
     [Theory]
     [InlineData("if s == null { throw FormatException() }; return s.Length")]
@@ -69,6 +86,7 @@ public sealed class BinderExceptionTests
     [InlineData("if s == null { return 1 }; try { Print(s) } catch { }; return s.Length")]
     [InlineData("try { if s == null { throw FormatException() } } catch { return 1 }; return s.Length")]
     [InlineData("while true { try { if s == null { break } } catch { continue }; return s.Length }; return 1")]
+    [InlineData("try { Print(1) } catch e: Exception { if e is ArgumentException { return (e.ParamName ?? \"\").Length } }; return 1")]
     public void SmartCast_HoldsWhereItIsCertain(string statements) => AssertErrorsIn(statements);
 
     [Theory]

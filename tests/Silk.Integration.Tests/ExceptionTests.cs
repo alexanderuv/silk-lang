@@ -65,6 +65,77 @@ public sealed class ExceptionTests
         Assert.Equal("thrown", result.Exception?.Message);
     }
 
+    /// <summary>
+    /// Where .NET code, an operator or a cast throws, the type of the exception is the one that the spec names.
+    /// </summary>
+    [Theory]
+    [InlineData("throw FormatException()", "FormatException")]
+    [InlineData("Int.Parse(\"abc\")", "FormatException")]
+    [InlineData("Print(1 / zero)", "DivideByZeroException")]
+    [InlineData("Print(Int.MinValue / minusOne)", "OverflowException")]
+    [InlineData("Print(value as String)", "InvalidCastException")]
+    [InlineData("Print(text!!)", "NullReferenceException")]
+    public async Task Exception_IsCaughtByItsType(string statement, string type)
+        => await AssertRunsAsync($$"""
+            func Main() {
+                let zero = 0
+                let minusOne = -1
+                let value: Any = 5
+                let text: String? = null
+                try {
+                    {{statement}}
+                    Print("not here")
+                } catch other: ArgumentException {
+                    Print("another type")
+                } catch e: {{type}} {
+                    Print("caught")
+                }
+            }
+            """, "caught\n");
+
+    [Theory]
+    [InlineData("ArgumentException(\"Input cannot be empty\", \"input\")")]
+    [InlineData("ArgumentException(message: \"Input cannot be empty\", paramName: \"input\")")]
+    [InlineData("ArgumentException(paramName: \"input\", message: \"Input cannot be empty\")")]
+    public async Task ThrownException_HasItsArguments(string exception)
+        => await AssertRunsAsync($$"""
+            func Main() {
+                try {
+                    throw {{exception}}
+                } catch e: ArgumentException {
+                    Print("${e.ParamName}, ${e.Message}")
+                }
+            }
+            """, "input, Input cannot be empty (Parameter 'input')\n");
+
+    /// <summary>
+    /// The variable of a <c>catch</c> hides a parameter or function of its name, but only in its block.
+    /// </summary>
+    [Fact]
+    public async Task CatchVariable_HidesOuterNamesInItsBlock()
+        => await AssertRunsAsync("""
+            func Name(): String = "function"
+
+            func Show(e: Int) {
+                try {
+                    throw FormatException("first")
+                } catch e: Exception {
+                    Print(e.Message)
+                }
+                Print(e)
+            }
+
+            func Main() {
+                Show(1)
+                try {
+                    throw FormatException("second")
+                } catch Name: Exception {
+                    Print(Name.Message)
+                }
+                Print(Name())
+            }
+            """, "first\n1\nsecond\nfunction\n");
+
     [Fact]
     public async Task Jumps_LeaveBothBlocksForTheirLoop()
         => await AssertRunsAsync("""

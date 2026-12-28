@@ -373,7 +373,7 @@ internal abstract class BoundTreeRewriter : BoundTreeVisitor<BoundNode>
     protected internal override BoundNode VisitCatchClause(BoundCatchClause node)
     {
         var body = RewriteExpression(node.Body);
-        return body == node.Body ? node : new BoundCatchClause(node.Syntax, node.ExceptionType, body);
+        return body == node.Body ? node : new BoundCatchClause(node.Syntax, node.ExceptionType, node.Variable, body);
     }
 
     /// <inheritdoc/>

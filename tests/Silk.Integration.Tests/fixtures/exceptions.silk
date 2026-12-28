@@ -1,0 +1,120 @@
+// 'throw' ends every call up to the nearest 'catch' whose type matches (rule 6.21).
+open class ParseError(let Line: Int, message: String) : Exception(message)
+
+func Raise(kind: Int) {
+    if kind == 0 {
+        throw FormatException("format")
+    }
+    if kind == 1 {
+        throw ArgumentNullException("input")
+    }
+    throw System.IO.IOException("io")
+}
+
+func Describe(kind: Int): String {
+    try {
+        Raise(kind)
+        Print("not here")
+    } catch a: FormatException {
+        return "first ${a.Message}"
+    } catch b: ArgumentException {
+        return "second ${b.ParamName}"
+    } catch c: Exception {
+        return "third ${c.Message}"
+    }
+    return "none"
+}
+
+func Descend(depth: Int) {
+    if depth == 0 {
+        throw ParseError(7, "too deep")
+    }
+    try {
+        Descend(depth - 1)
+        Print("not here")
+    } catch e: FormatException {
+        Print("another type")
+    }
+    Print("not here")
+}
+
+// Every path returns or throws, so the function needs no 'return' at its end (rule 3.11.1).
+func Fail(): Int {
+    throw InvalidOperationException("failed")
+}
+
+func Try(fails: Bool): Int {
+    try {
+        if fails {
+            Print(Fail())
+        }
+        return 1
+    } catch e: InvalidOperationException {
+        return 2
+    }
+}
+
+func Sum(): Int {
+    var sum = 0
+    outer@ for i in 1...5 {
+        for j in 1...5 {
+            try {
+                if j == 2 {
+                    continue
+                }
+                if i == 4 {
+                    break@outer
+                }
+                if j == 4 {
+                    throw TimeoutException()
+                }
+                sum += 1
+            } catch {
+                sum += 100
+                continue@outer
+            }
+        }
+    }
+    return sum
+}
+
+func Main() {
+    for kind in 0...2 {
+        Print(Describe(kind))
+    }
+
+    let e = "outer"
+    try {
+        Descend(3)
+    } catch e: FormatException {
+        Print("another type")
+    } catch e: ParseError {
+        Print("${e.Line}: ${e.Message}")
+        let e = 1
+        Print(e)
+    }
+    Print(e)
+
+    Print(Try(true))
+    Print(Try(false))
+    Print(Sum())
+
+    // 'catch' without a type handles every exception (rule 6.21.3).
+    try {
+        try {
+            Raise(0)
+        } catch wrong: OverflowException {
+            Print("another type")
+        } catch {
+            throw TimeoutException("from a catch")
+        }
+    } catch late: TimeoutException {
+        Print(late.Message)
+    }
+
+    try {
+        throw ArgumentException(paramName: "input", message: "Input cannot be empty")
+    } catch argument: ArgumentException {
+        Print(argument.ParamName)
+    }
+}

@@ -382,6 +382,9 @@ internal sealed partial class Binder
             case VariableSymbol { IsLoopVariable: true } variable:
                 _diagnostics.Report(DiagnosticDescriptors.Binder.CannotAssignToLoopVariable, identifier.Span, variable.Name);
                 return null;
+            case VariableSymbol { IsCatchVariable: true } variable:
+                _diagnostics.Report(DiagnosticDescriptors.Binder.CannotAssignToCatchVariable, identifier.Span, variable.Name);
+                return null;
             case VariableSymbol { HasInitializer: false } variable when !isRead:
                 return new VariableTarget(variable);
             case VariableSymbol variable:
