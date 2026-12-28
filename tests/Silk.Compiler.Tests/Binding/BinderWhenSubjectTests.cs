@@ -387,6 +387,20 @@ public sealed class BinderWhenSubjectTests
         $"SILK2016 2:{column}: An expression of type 'Nothing' does not produce a value");
 
     /// <summary>
+    /// A subject that has a type but is never known gives no error, so the first entry is a warning (rule 6.28), and so is the code after.
+    /// </summary>
+    [Theory]
+    [InlineData("throw Exception()")]
+    [InlineData("return")]
+    public void SubjectWithAnOperandThatNeverCompletes_MakesTheEntriesUnreachable(string operand)
+    {
+        var (_, diagnostics, text) = Analyze($"func Main() {{\nwhen Id({operand}) {{\n1 -> Print(1)\nelse -> Print(2)\n}}\nPrint(3)\n}}\nfunc Id(n: Int): Int = n");
+
+        Assert.All(diagnostics, static diagnostic => Assert.Equal(DiagnosticDescriptors.Binder.UnreachableCode, diagnostic.Descriptor));
+        Assert.Equal([(3, 1), (6, 1)], diagnostics.Select(diagnostic => text.GetLineAndColumn(diagnostic.Span.Start)));
+    }
+
+    /// <summary>
     /// The errors in the entries are still reported, and so is code that can't be reached for another reason.
     /// </summary>
     [Fact]

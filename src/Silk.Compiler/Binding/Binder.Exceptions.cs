@@ -6,6 +6,7 @@ using Silk.Compiler.Syntax;
 using Silk.Compiler.Syntax.Nodes.Expressions;
 using Silk.Compiler.Syntax.Nodes.Statements;
 using Silk.Compiler.Syntax.Nodes.Types;
+using Silk.Compiler.Text;
 
 namespace Silk.Compiler.Binding;
 
@@ -21,35 +22,35 @@ internal sealed partial class Binder
     // Whether an operand of a 'throw' is being bound as the statement that it may be meant as.
     private bool _isInOperandAsStatement;
 
+    // Each 'throw' found to have the next statement as its operand, which may be bound again as part of another one.
+    private readonly HashSet<ThrowExpression> _throwsWithoutException = [];
+
     // Each 'try' whose 'catch' or 'finally' was found by the parser, but not where it belongs. That has been reported.
     private readonly HashSet<TryExpression> _triesWithMisplacedHandler = [];
 
     /// <summary>
     /// Finds each <c>try</c> without a <c>catch</c> or <c>finally</c> that one of <paramref name="statements"/> ends in, and that has a
-    /// broken one after it: one that other text separates from the <c>try</c>, or, right after it, text such as
+    /// broken one after it, before any other <c>try</c>: one that other text separates from the <c>try</c>, or, right after it, text such as
     /// <c>cacth e: Exception {</c>.
     /// </summary>
     private void FindMisplacedHandlers(ImmutableArray<Statement> statements)
     {
         TryExpression? last = null;
-        var isNext = false;
-        foreach (var statement in statements)
+        var positionOfLast = -1;
+        for (var i = 0; i < statements.Length; i++)
         {
-            if (statement is ExpressionStatement { Expression: ErrorExpression { SkippedTokens: var skipped } })
+            if (statements[i] is ExpressionStatement { Expression: ErrorExpression { SkippedTokens: var skipped } })
             {
-                if (last is not null && (StartsWithHandler(skipped) || (isNext && StartsLikeHandler(skipped))))
+                if (last is not null && (StartsWithHandler(skipped) || (positionOfLast == i - 1 && StartsLikeHandler(skipped, i + 1))))
                 {
                     _triesWithMisplacedHandler.Add(last);
                     last = null;
                 }
             }
-            else if (Parser.LastOperandOf(statement) is TryExpression { HasHandler: false } attempt)
+            else if (Parser.LastOperandOf(statements[i]) is TryExpression attempt)
             {
-                (last, isNext) = (attempt, true);
-                continue;
+                (last, positionOfLast) = (attempt.HasHandler ? null : attempt, i);
             }
-
-            isNext = false;
         }
 
         // Whether the first of these keywords outside braces is no 'try', as in 'Print(1) catch { }'.
@@ -69,8 +70,18 @@ internal sealed partial class Binder
             return false;
         }
 
-        static bool StartsLikeHandler(ImmutableArray<Token> tokens) => tokens is [{ Kind: TokenKind.Identifier }, { Kind: TokenKind.OpenBrace }, ..]
-            or [{ Kind: TokenKind.Identifier }, { Kind: TokenKind.Identifier }, { Kind: TokenKind.Colon or TokenKind.OpenBrace }, ..];
+        // Whether a name, alone or with what a 'catch' has, comes before a '{', which may be on the next line.
+        bool StartsLikeHandler(ImmutableArray<Token> tokens, int next)
+        {
+            TokenKind[] header = [.. tokens.Select(static token => token.Kind).TakeWhile(static kind => kind is not (TokenKind.OpenBrace or TokenKind.Equals))];
+            return header is [TokenKind.Identifier] or [TokenKind.Identifier, TokenKind.Identifier] or [TokenKind.Identifier, TokenKind.Identifier, TokenKind.Colon, ..]
+                && (header.Length < tokens.Length
+                    ? tokens[header.Length].Kind == TokenKind.OpenBrace
+                    : next < statements.Length && statements[next] is ExpressionStatement
+                    {
+                        Expression: LambdaExpression or ErrorExpression { SkippedTokens: [{ Kind: TokenKind.OpenBrace }, ..] },
+                    });
+        }
     }
 
     /// <summary>
@@ -196,17 +207,25 @@ internal sealed partial class Binder
     /// </summary>
     private BoundThrowExpression BindThrow(ThrowExpression syntax, BindingContext context)
     {
-        var count = _diagnostics.Count;
-        var thrown = BindThrown(syntax, context);
         var operand = syntax.Expression;
+        if (_throwsWithoutException.Contains(syntax))
+        {
+            _diagnostics.Report(DiagnosticDescriptors.Parser.ThrowWithoutException, syntax.ThrowKeyword.Span);
+            return new BoundThrowExpression(syntax, BindExpression(operand, context, ExpressionUse.Discarded), lacksException: true);
+        }
+
+        var count = _diagnostics.Count;
+        var value = BindExpression(operand, context, ExpressionUse.Expecting(_core.Exception));
+        var thrown = Throw(syntax, value);
 
         // A trial only asks whether there are errors.
         if (!syntax.IsOperandOnLaterLine || thrown.Type == TypeSymbol.Error || _trialDepth > 0 || _isInOperandAsStatement
-            || !_diagnostics.HasErrorsAfter(count, operand.Span) || BindAsStatement(operand, context, count) is not var (statement, found))
+            || !_diagnostics.HasErrorsAfter(count, operand.Span) || BindAsStatement(operand, value, context, count) is not var (statement, found))
         {
             return thrown;
         }
 
+        _throwsWithoutException.Add(syntax);
         _diagnostics.RemoveIn(operand.Span, count);
         _diagnostics.Report(DiagnosticDescriptors.Parser.ThrowWithoutException, syntax.ThrowKeyword.Span);
         _diagnostics.AddRange(found);
@@ -214,36 +233,39 @@ internal sealed partial class Binder
     }
 
     /// <summary>
-    /// Binds <paramref name="operand"/>, which is on a line after its <c>throw</c> and has the errors after <paramref name="count"/> diagnostics
-    /// as its operand, as the next statement.
+    /// Binds <paramref name="operand"/>, which is on a line after its <c>throw</c>, as the next statement. As the operand, it is bound to
+    /// <paramref name="value"/> and has the errors after <paramref name="count"/> diagnostics.
     /// </summary>
     /// <returns>
     /// What it is bound to, with its own diagnostics, or <see langword="null"/> if it is meant to be thrown: because it has the same errors
-    /// as a statement, or because one of its results is an exception, though it may be null.
+    /// as a statement, or others, or because one of its results may be an exception.
     /// </returns>
-    private (BoundExpression Statement, DiagnosticBag Found)? BindAsStatement(Expression operand, BindingContext context, int count)
+    private (BoundExpression Statement, DiagnosticBag Found)? BindAsStatement(Expression operand, BoundExpression value, BindingContext context, int count)
     {
-        // No operand in it is bound as a statement as well, so that the time does not double with each 'throw' around another.
+        // Only those found before are bound as statements in it as well, so that the time does not double with each 'throw' around another.
         var (diagnostics, found) = (_diagnostics, new DiagnosticBag());
         (_diagnostics, _isInOperandAsStatement) = (found, true);
         var bound = BindExpression(operand, context, ExpressionUse.Discarded);
         (_diagnostics, _isInOperandAsStatement) = (diagnostics, false);
 
-        var ownErrors = found.Select(static error => (error.Descriptor, error.Span)).ToHashSet();
-        var isCausedByThrow = diagnostics.Skip(count).Any(error => error.Severity == DiagnosticSeverity.Error
-            && error.Span.Start >= operand.Span.Start && error.Span.End <= operand.Span.End && !ownErrors.Contains((error.Descriptor, error.Span)));
-        return !isCausedByThrow || ResultsOf(bound).Any(result => MayBeException(result.Type.NonNullable)) ? null : (bound, found);
+        var hasFewerErrors = ErrorsIn(found).IsProperSubsetOf(ErrorsIn(diagnostics.Skip(count)));
+        return hasFewerErrors && !ResultsOf(bound).Concat(ResultsOf(value)).Append(bound).Any(result => MayBeException(result.Type.NonNullable)) ? (bound, found) : null;
 
-        bool MayBeException(TypeSymbol type)
-            => type.HasValue && (IsImplicitConversion(type, _core.Exception) || _core.FindMissingSupertype(type, _core.Exception) is not null);
+        HashSet<(DiagnosticDescriptor, TextSpan)> ErrorsIn(IEnumerable<Diagnostic> reported) =>
+        [
+            .. reported.Where(error => error.Severity == DiagnosticSeverity.Error && error.Span.Start >= operand.Span.Start && error.Span.End <= operand.Span.End)
+                .Select(static error => (error.Descriptor, error.Span)),
+        ];
+
+        bool MayBeException(TypeSymbol type) => type.HasValue
+            && (IsImplicitConversion(type, _core.Exception) || IsImplicitConversion(_core.Exception, type) || _core.FindMissingSupertype(type, _core.Exception) is not null);
     }
 
     /// <summary>
-    /// Binds a <c>throw</c> as <see cref="BindThrow"/> says, whatever line its operand is on.
+    /// Binds a <c>throw</c> of <paramref name="operand"/> as <see cref="BindThrow"/> says, whatever line it is on.
     /// </summary>
-    private BoundThrowExpression BindThrown(ThrowExpression syntax, BindingContext context)
+    private BoundThrowExpression Throw(ThrowExpression syntax, BoundExpression operand)
     {
-        var operand = BindExpression(syntax.Expression, context, ExpressionUse.Expecting(_core.Exception));
         if (operand.Type == TypeSymbol.Null)
         {
             ReportNotThrowable();

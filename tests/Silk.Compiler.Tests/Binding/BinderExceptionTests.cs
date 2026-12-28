@@ -242,6 +242,10 @@ public sealed class BinderExceptionTests
     [InlineData("throw\nc ? 5 : FormatException()", "SILK2009 3:5: Cannot convert type 'Int' to 'Exception'")]
     [InlineData("let e = Exception().InnerException\nthrow\ne",
         "SILK2367 4:1: Only an exception can be thrown; type 'Exception?' does not convert to 'Exception'\n4:1: 'Exception?' may be null; use '??', '!!' or check for null first")]
+    [InlineData("let e = Exception().InnerException\nthrow\ne ?? 5", "SILK2009 4:6: Cannot convert type 'Int' to 'Exception'")]
+    [InlineData("throw\nif c {\n5\n} else {\nFormatException()\n}", "SILK2009 4:1: Cannot convert type 'Int' to 'Exception'")]
+    [InlineData("let a: Any = 1\nthrow\na",
+        "SILK2367 4:1: Only an exception can be thrown; type 'Any' does not convert to 'Exception'\n4:1: use 'as Exception' to convert it")]
     public void MistakeInAnOperandOnALaterLine_KeepsItsMessage(string statements, params string[] expected) => AssertErrorsIn(statements, expected);
 
     /// <summary>
@@ -256,6 +260,17 @@ public sealed class BinderExceptionTests
         AssertErrorsIn("throw\nPrint(missing)", "SILK1027 2:1: 'throw' needs an exception", "SILK2001 3:7: The name 'missing' does not exist in the current context");
         AssertErrorsIn("let n: Int\nthrow\nPrint(n)", "SILK1027 3:1: 'throw' needs an exception", "SILK2030 4:7: Variable 'n' must be assigned before it is used");
     }
+
+    /// <summary>
+    /// A <c>throw</c> in the statement after another one has a mistake of its own. Where it is a branch of that statement, only it is
+    /// reported, as in <c>throw throw 5</c>.
+    /// </summary>
+    [Theory]
+    [InlineData("throw\nif c {\nthrow\nPrint(1)\n}", "2:1", "4:1")]
+    [InlineData("throw\nif c {\nthrow\n5\n}", "2:1", "4:1")]
+    [InlineData("throw\ntry {\nPrint(1)\n} catch {\nthrow\nif c {\nthrow\n5\n}\n}", "6:1", "8:1")]
+    public void ThrowInTheStatementAfterAThrow_IsReportedAtItself(string statements, params string[] positions)
+        => AssertErrorsIn(statements, [.. positions.Select(static position => $"SILK1027 {position}: 'throw' needs an exception")]);
 
     [Theory]
     [InlineData("throw\nException(\"a\")")]
@@ -445,6 +460,9 @@ public sealed class BinderExceptionTests
     [InlineData("try { Print(1) }\ntry { Print(2) } cacth { Print(3) }", 1)]
     [InlineData("try { Print(1) }\nlet x = ;", 1)]
     [InlineData("try { Print(1) } Print(2) try { Print(3) } catch { }", 1)]
+    [InlineData("try { Print(1) }\nval x: Int = 5", 1)]
+    [InlineData("try { Print(1) }\nval x: Int = if true { 1 } else { 2 }", 1)]
+    [InlineData("try { Print(1) }\ntry { Print(2) } catch { }; finally { Print(3) }", 1)]
     public void TryWithoutHandler_IsReportedBesideASyntaxError(string statements, int column)
     {
         var source = $"func Main() {{\n{statements}\n}}";

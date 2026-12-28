@@ -334,10 +334,10 @@ internal sealed class FlowAnalysis : LoweredTreeVisitor
             else
                 Visit(statement);
 
-            // A subject that never completes has been reported, so the entries are not reported as well. Nor is the code after a 'try' whose
+            // A subject of type 'Nothing' has been reported, so the entries are not reported as well. Nor is the code after a 'try' whose
             // 'catch' is missing or broken, because that may complete.
             if (isReached && !_state.IsReachable
-                && ((block?.Syntax is WhenExpression && statement is BoundVariableDeclaration)
+                && ((block?.Syntax is WhenExpression && statement is BoundVariableDeclaration { Initializer: { } subject } && subject.Type == TypeSymbol.Nothing)
                     || (statement.Syntax is Statement ended && Parser.LastOperandOf(ended) is TryExpression { HasHandler: false })))
             {
                 _state = State.Unknown();

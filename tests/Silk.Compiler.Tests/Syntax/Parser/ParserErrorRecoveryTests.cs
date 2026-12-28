@@ -226,6 +226,27 @@ public sealed class ParserErrorRecoveryTests
     }
 
     /// <summary>
+    /// An error in the assignment after a <c>throw</c> is reported once.
+    /// </summary>
+    [Theory]
+    [InlineData("a[throw] = 5", "3:3 'throw' needs an exception")]
+    [InlineData("a[try { let q = ; 1 } catch { 2 }] = 5", "3:17 Unexpected ';'")]
+    [InlineData("x = = 5", "3:5 Unexpected '='")]
+    public void ErrorInAnAssignmentAfterAThrow_IsReportedOnce(string assignment, string expected)
+    {
+        var text = SourceText.From($"func Main() {{\nthrow\n{assignment}\n}}\n");
+        var parser = new Silk.Compiler.Syntax.Parser(new Silk.Compiler.Lexer.Lexer(text));
+
+        parser.Parse();
+
+        Assert.Equal(["2:1 'throw' needs an exception", expected], parser.Diagnostics.Select(error =>
+        {
+            var (line, column) = text.GetLineAndColumn(error.Span.Start);
+            return $"{line}:{column} {error.Message}";
+        }));
+    }
+
+    /// <summary>
     /// A name with another expression after it on its line belongs to the same mistake, so the statement that ends in it is abandoned with it.
     /// Any other statement is kept.
     /// </summary>

@@ -297,17 +297,18 @@ internal sealed partial class Parser
         if (!IsAtStartOfLine())
             return new ThrowExpression(throwKeyword, ParseJumpValue(ctx));
 
-        var (start, isInStatements) = (_position, _body.Kind == BodyKind.Statements && !IsInBracketsOfStatement);
+        var (start, errors, isInStatements) = (_position, _diagnostics.Count, _body.Kind == BodyKind.Statements && !IsInBracketsOfStatement);
         var expression = ParseExpressionCore((int)Precedence.None, ctx);
         if (NextInfixOperator(ctx)?.Assignment is null)
             return new ThrowExpression(throwKeyword, expression, isOperandOnLaterLine: true);
 
-        // The assignment is the next statement, not the exception.
-        var missing = Report(DiagnosticDescriptors.Parser.ThrowWithoutException, throwKeyword.Span);
+        // The assignment is the next statement, not the exception. It is parsed again as that, with the errors in it.
         if (!isInStatements)
-            throw new AbandonedSyntaxException(missing);
+            throw new AbandonedSyntaxException(Report(DiagnosticDescriptors.Parser.ThrowWithoutException, throwKeyword.Span));
+        _diagnostics.Truncate(errors);
+        _takenCloseBraces.RemoveWhere(position => position >= start);
         _position = start;
-        return WithoutOperand(missing);
+        return WithoutOperand(Report(DiagnosticDescriptors.Parser.ThrowWithoutException, throwKeyword.Span));
 
         ThrowExpression WithoutOperand(string error)
             => new(throwKeyword, new ErrorExpression(new TextSpan(throwKeyword.Span.End, 0), error, []));
