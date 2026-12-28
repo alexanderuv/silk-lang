@@ -105,6 +105,9 @@ internal sealed class FlowAnalysis : LoweredTreeVisitor
     // lowerer had stored it.
     private readonly Dictionary<BoundExpression, VariableSymbol> _operands = [];
 
+    // What is assigned in the innermost 'try' around the code being walked, or null outside one.
+    private HashSet<ValueSymbol>? _assignedInTry;
+
     // The states at the jumps to each loop's exit and to its continue point.
     private readonly Dictionary<LoopTarget, List<State>> _breaks = new();
     private readonly Dictionary<LoopTarget, List<State>> _continues = new();
@@ -785,6 +788,38 @@ internal sealed class FlowAnalysis : LoweredTreeVisitor
         VisitOptional(node.Value);
     }
 
+    /// <summary>
+    /// Follows a <c>try</c> (rule 6.7.2). An exception may come before or after each assignment in its block. So in a <c>catch</c>, what
+    /// was not assigned before the <c>try</c> may be unassigned, and what the block assigns anywhere may be assigned.
+    /// </summary>
+    protected internal override void VisitTryExpression(BoundTryExpression node)
+    {
+        var start = _state.Clone();
+        var around = _assignedInTry;
+        _assignedInTry = [];
+        Visit(node.Body);
+        foreach (var value in _assignedInTry)
+            start.MayAssign(value);
+
+        var end = _state;
+        foreach (var clause in node.Catches)
+        {
+            _state = start.Clone();
+            Visit(clause);
+            end = State.Join(end, _state);
+        }
+
+        // After the 'try' too, an assignment counts that a jump follows.
+        foreach (var value in _assignedInTry)
+            end.MayAssign(value);
+        _state = end;
+        around?.UnionWith(_assignedInTry);
+        _assignedInTry = around;
+    }
+
+    /// <inheritdoc/>
+    protected internal override void VisitCatchClause(BoundCatchClause node) => Visit(node.Body);
+
     /// <inheritdoc/>
     protected internal override void VisitThrowExpression(BoundThrowExpression node)
     {
@@ -1399,6 +1434,7 @@ internal sealed class FlowAnalysis : LoweredTreeVisitor
         }
 
         _state.Assign(value);
+        _assignedInTry?.Add(value);
     }
 
     /// <summary>
@@ -1591,7 +1627,14 @@ internal sealed class FlowAnalysis : LoweredTreeVisitor
         public void Assign(ValueSymbol value)
         {
             AssumeAssigned(value);
+            MayAssign(value);
+        }
 
+        /// <summary>
+        /// Records that <paramref name="value"/> may have been assigned, or not.
+        /// </summary>
+        public void MayAssign(ValueSymbol value)
+        {
             // It makes no difference for a local that may be assigned again.
             if (value is VariableSymbol { IsMutable: true })
                 return;

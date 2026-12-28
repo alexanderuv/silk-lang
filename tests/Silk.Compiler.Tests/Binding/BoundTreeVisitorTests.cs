@@ -42,7 +42,11 @@ public sealed class BoundTreeVisitorTests
                 if i == 2 { continue }
                 if i == 3 { break }
             }
-            if x < 0 { throw System.FormatException() }
+            try {
+                throw System.FormatException()
+            } catch {
+                Print("caught")
+            }
             let label = when x {
                 in 1...3 -> "small $x"
                 else -> "other"

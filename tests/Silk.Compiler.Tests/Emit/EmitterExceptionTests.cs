@@ -1,11 +1,87 @@
+using System.Reflection.Metadata;
+
 namespace Silk.Compiler.Tests.Emit;
 
 /// <summary>
-/// The IL of <c>throw</c>.
+/// The exception regions of <c>try</c> and the ways out of them (runtime semantics 10.1).
 /// </summary>
 public sealed class EmitterExceptionTests
 {
     [Fact]
+    public void Regions_AreCatchesWithTheInnerOnesFirst()
+    {
+        var regions = ILReader.ExceptionRegions("""
+            func Main() {
+                try {
+                    try {
+                        Print(1)
+                    } catch {
+                        Print(2)
+                    }
+                } catch {
+                    Print(3)
+                }
+            }
+            """);
+
+        Assert.All(regions, static region => Assert.Equal(ExceptionRegionKind.Catch, region.Kind));
+        Assert.Equal(["Exception", "Exception"], regions.Select(static region => region.CaughtType));
+        Assert.Equal(regions[0].Try.End, regions[0].Handler.Start);
+        Assert.True(regions[1].Try.Start.Value <= regions[0].Try.Start.Value && regions[0].Handler.End.Value < regions[1].Try.End.Value);
+    }
+
+    [Fact]
+    public void Return_StoresItsValueAndLeavesBeforeItReturns()
+    {
+        var il = ILReader.Instructions("""
+            func F(): Int {
+                try {
+                    return 1
+                } catch {
+                    return 2
+                }
+            }
+            func Main() { }
+            """, "F");
+
+        ILReader.AssertContainsRun(il, "ldc.i4.1", "stloc.0", "leave label");
+        ILReader.AssertContainsRun(il, "pop", "ldc.i4.2", "stloc.0", "leave label");
+        Assert.Equal(["ldloc.0", "ret"], il.TakeLast(2));
+        Assert.Single(il, "ret");
+    }
+
+    [Fact]
+    public void Jump_LeavesOnlyIfItsLoopIsOutsideTheBlock()
+    {
+        Assert.Equal(3, Leaves("while true { try { break } catch { } }"));
+        Assert.Equal(3, Leaves("while true { try { } catch { continue } }"));
+        Assert.Equal(2, Leaves("try { while true { break } } catch { }"));
+        Assert.Equal(2, Leaves("try { } catch { for i in 1...3 { continue } }"));
+
+        static int Leaves(string statements) => ILReader.MainBody(statements).Count(static instruction => instruction == "leave label");
+    }
+
+    [Fact]
     public void Throw_IsOneInstruction()
         => ILReader.AssertContainsRun(ILReader.MainBody("throw FormatException()"), "newobj FormatException::.ctor", "throw");
+
+    [Fact]
+    public void Catch_StartsWithTheExceptionOnTheStack()
+    {
+        // The two blocks push nothing themselves.
+        Assert.Equal(1, ILReader.MaxStack("func Main() { try { } catch { } }"));
+        ILReader.AssertContainsRun(ILReader.MainBody("try { } catch { }"), "leave label", "pop", "leave label");
+    }
+
+    /// <summary>
+    /// Every program here passes ILVerify: no path falls out of a block, and every label is at an instruction inside its block.
+    /// </summary>
+    [Theory]
+    [InlineData("try { while true { } } catch { while true { } }")]
+    [InlineData("try { if c { return } } catch { if c { return } }")]
+    [InlineData("return; try { return } catch { throw FormatException() }")]
+    [InlineData("while true { try { if c { break } else { continue } } catch { throw FormatException() } }")]
+    [InlineData("try { throw c ? FormatException() : TimeoutException() } catch { }")]
+    [InlineData("when { c -> try { return } catch { }; else -> throw FormatException() }")]
+    public void Program_Verifies(string statements) => ILReader.CompileToBytes($"func F(c: Bool) {{ {statements} }}\nfunc Main() {{ }}");
 }

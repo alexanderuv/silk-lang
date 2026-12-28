@@ -3239,3 +3239,8 @@ note 1:28: use 'as Exception' to convert it
 + func Throw(e: Any) { throw e as Exception }
   func Main() { Print(1) }
 > 1
+=== 'try' alone
+SILK2368 1:15: 'try' must be followed by a 'catch' or 'finally' block
+- func Main() { try { Print(1) } }
++ func Main() { try { Print(1) } catch { } }
+> 1

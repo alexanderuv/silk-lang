@@ -1,4 +1,5 @@
 using System.Reflection.Metadata;
+using System.Reflection.Metadata.Ecma335;
 using Silk.Compiler.Emit;
 
 namespace Silk.Compiler.Tests.Emit;
@@ -331,5 +332,47 @@ public sealed class StackTrackingEncoderTests
 
         var error = Assert.Throws<InvalidOperationException>(() => il.OpCode(ILOpCode.Ldlen));
         Assert.Equal("The stack effect of 'Ldlen' is not known.", error.Message);
+    }
+
+    [Fact]
+    public void Leave_EmptiesTheStackOfItsLabel()
+    {
+        var il = new StackTrackingEncoder(returnsValue: false);
+        var end = il.DefineLabel();
+        var region = il.BeginTry();
+        il.LoadConstantI4(1);
+        il.LoadConstantI4(2);
+        il.Branch(ILOpCode.Leave, end);
+        Assert.False(il.IsReachable);
+
+        il.BeginCatch(region, MetadataTokens.TypeReferenceHandle(1));
+        Assert.True(il.IsReachable);
+        Assert.Equal(1, il.Depth);
+        il.OpCode(ILOpCode.Throw);
+
+        il.EndTry(region);
+        il.MarkLabel(end);
+        Assert.True(il.IsReachable);
+        Assert.Equal(0, il.Depth);
+    }
+
+    [Fact]
+    public void TryOnANonEmptyStack_Throws()
+    {
+        var il = new StackTrackingEncoder(returnsValue: false);
+        il.LoadConstantI4(1);
+
+        var exception = Assert.Throws<InvalidOperationException>(() => il.BeginTry());
+        Assert.Equal("The 'try' at IL offset 1 starts with 1 value(s) on the stack.", exception.Message);
+    }
+
+    [Fact]
+    public void FallingOutOfAProtectedBlock_Throws()
+    {
+        var il = new StackTrackingEncoder(returnsValue: false);
+        var region = il.BeginTry();
+
+        var exception = Assert.Throws<InvalidOperationException>(() => il.BeginCatch(region, default(TypeReferenceHandle)));
+        Assert.Equal("Control falls out of a protected block at IL offset 0.", exception.Message);
     }
 }

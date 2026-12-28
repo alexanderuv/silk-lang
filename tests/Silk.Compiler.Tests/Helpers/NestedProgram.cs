@@ -59,7 +59,7 @@ internal sealed record NestedProgram(string Before, string Open, string Middle, 
         ["'when's"] = InMain("", "when { true -> {\n", "", "}; else -> { } }\n", 3),
         ["'when's with a value"] = InMain("let s: Int = ", "when { true -> ", "1", "; else -> 2 }", 3),
         ["lambdas"] = InMain("let s = ", "{ ", "1", " }", 2, "SILK2005"),
-        ["'try's"] = InMain("", "try {\n", "", "} finally { }\n", 2, "SILK2005"),
+        ["'try's"] = InMain("", "try {\n", "", "} catch { }\n", 2),
         ["object literals"] = InMain("let s = ", "object { let a = ", "1", " }", 2, "SILK2005"),
 
         // Declarations and types

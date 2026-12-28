@@ -362,6 +362,21 @@ internal abstract class BoundTreeRewriter : BoundTreeVisitor<BoundNode>
     }
 
     /// <inheritdoc/>
+    protected internal override BoundNode VisitTryExpression(BoundTryExpression node)
+    {
+        var body = RewriteExpression(node.Body);
+        var catches = RewriteList(node.Catches);
+        return body == node.Body && catches == node.Catches ? node : new BoundTryExpression(node.Syntax, body, catches);
+    }
+
+    /// <inheritdoc/>
+    protected internal override BoundNode VisitCatchClause(BoundCatchClause node)
+    {
+        var body = RewriteExpression(node.Body);
+        return body == node.Body ? node : new BoundCatchClause(node.Syntax, node.ExceptionType, body);
+    }
+
+    /// <inheritdoc/>
     protected internal override BoundNode VisitThrowExpression(BoundThrowExpression node)
     {
         var exception = RewriteExpression(node.Exception);

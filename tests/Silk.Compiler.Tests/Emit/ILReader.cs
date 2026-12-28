@@ -115,6 +115,19 @@ internal static class ILReader
     public static int MaxStack(string source, string methodName = "Main")
         => ReadMethodBody(CompileToBytes(source), methodName, (_, body) => body.MaxStack);
 
+    /// <summary>
+    /// Compiles <paramref name="source"/> and describes the exception regions of <paramref name="methodName"/> in the order they are listed:
+    /// the kind, the caught type, and the offsets where the <c>try</c> block and the handler start and end.
+    /// </summary>
+    public static IReadOnlyList<(ExceptionRegionKind Kind, string CaughtType, Range Try, Range Handler)> ExceptionRegions(string source, string methodName = "Main")
+        => ReadMethodBody(CompileToBytes(source), methodName, static (reader, body) => body.ExceptionRegions
+            .Select(region => (
+                region.Kind,
+                reader.GetString(reader.GetTypeReference((TypeReferenceHandle)region.CatchType).Name),
+                region.TryOffset..(region.TryOffset + region.TryLength),
+                region.HandlerOffset..(region.HandlerOffset + region.HandlerLength)))
+            .ToList());
+
     private static T ReadMethodBody<T>(byte[] image, string methodName, Func<MetadataReader, MethodBodyBlock, T> read)
         => ReadMethodBody(image, (reader, method) => reader.GetString(method.Name) == methodName, read);
 

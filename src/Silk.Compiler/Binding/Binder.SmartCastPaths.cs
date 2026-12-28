@@ -244,6 +244,9 @@ internal sealed partial class Binder
             case ReturnExpression or BreakExpression or ContinueExpression or ThrowExpression:
                 RecordEnd(syntax, EndOfParts(syntax, context) with { Kind = PathEndKind.Leaves }, context);
                 return;
+            // One that is bound has recorded how its blocks end.
+            case TryExpression when type != TypeSymbol.Error:
+                return;
         }
 
         ForgetUnknownEnd(syntax, context);
@@ -273,8 +276,8 @@ internal sealed partial class Binder
             if (syntax is CallExpression failed && MayMeanDotNetCall(failed, context))
                 ends = ends.Select(end => end with { SmartCasts = WithUnknownProofs(failed.Arguments, end.SmartCasts, context) });
 
-            // It may call a function that never returns. The code in a 'try' is not bound yet. In a trial, a member of the expected
-            // type is an error only because that type is not known.
+            // It may call a function that never returns. The code in a 'try' that is not supported yet is not bound. In a trial, a member
+            // of the expected type is an error only because that type is not known.
             if (syntax is TryExpression || syntax is CallExpression call && !(_trialDepth > 0 && call.Callee is ImplicitMemberExpression))
                 ends = MayLeave(syntax, ends, context);
         }
