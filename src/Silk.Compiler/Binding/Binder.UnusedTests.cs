@@ -667,7 +667,7 @@ internal sealed partial class Binder
         {
             var (name, receiver) = (called.MemberName.Span, OnObject(method, owner));
             return (!method.IsMutating || CheckCanChange(DiagnosticDescriptors.Binder.CannotCallMutatingMethod, name, called.Name, called, receiver, context))
-                && CheckDefaultOnStruct(method, receiver, name, context.Scope);
+                && CheckDefaultOnStruct(method, receiver, name, context);
         }
 
         // Whether a copy itself may be null is what a test of it says.

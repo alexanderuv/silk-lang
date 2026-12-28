@@ -551,7 +551,7 @@ internal sealed partial class Binder
             owner = BindSelfExpression(syntax, context, usedByName: property) as BoundSelfExpression;
             return owner is { Type: DeclaredTypeSymbol type }
                 && !ReportAmbiguousProperty(type, property, syntax.Identifier.Span, new UseSite(context.Scope, type))
-                && CheckDefaultOnStruct(property, owner, syntax.Identifier.Span, context.Scope);
+                && CheckDefaultOnStruct(property, owner, syntax.Identifier.Span, context);
         }
 
         // Nothing more is reported about a property whose own error says that its type or value is not known.
@@ -573,7 +573,7 @@ internal sealed partial class Binder
     /// Gets what the backing field of <paramref name="property"/> belongs to in one of its accessors,
     /// where <paramref name="syntax"/> names it: <c>self</c>, or nothing at the top level.
     /// </summary>
-    private static BoundSelfExpression? OwnerOfField(PropertySymbol property, SyntaxNode syntax, BindingContext context)
+    private BoundSelfExpression? OwnerOfField(PropertySymbol property, SyntaxNode syntax, BindingContext context)
         => property.DeclaringType is { } type ? SelfAt(syntax, type, context) : null;
 
     /// <summary>

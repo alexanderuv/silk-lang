@@ -1854,7 +1854,7 @@ internal static class DiagnosticDescriptors
         public static readonly DiagnosticDescriptor SeveralDefaults = new(
             id: "SILK2267",
             title: "Member inherited from several interfaces",
-            messageFormat: "'{0}' inherits '{1}' from both '{2}' and '{3}'; {4}",
+            messageFormat: "'{0}' inherits '{1}' from both '{2}' and '{3}'{4}",
             severity: DiagnosticSeverity.Error);
 
         /// <summary>
@@ -1868,13 +1868,13 @@ internal static class DiagnosticDescriptors
             severity: DiagnosticSeverity.Error);
 
         /// <summary>
-        /// A member used on <c>super</c> that several interfaces have a body for (rule 5.5.9). Arguments: its name and the
-        /// list of members.
+        /// A member used on <c>super</c> that several interfaces have a body for (rule 5.5.9). Arguments: its name, the
+        /// list of members, and how to name one of them, if there is a way.
         /// </summary>
         public static readonly DiagnosticDescriptor AmbiguousSuperMember = new(
             id: "SILK2269",
             title: "Ambiguous member on 'super'",
-            messageFormat: "'super.{0}' could mean {1}; name one with 'super<T>'",
+            messageFormat: "'super.{0}' could mean {1}{2}",
             severity: DiagnosticSeverity.Error);
 
         /// <summary>
@@ -2006,12 +2006,13 @@ internal static class DiagnosticDescriptors
 
         /// <summary>
         /// A use of an interface member on a type that implements it explicitly (rule 4.10.6). Arguments: the type that
-        /// implements it, the member with the interface, the interface, and the value as one of the interface, in code.
+        /// implements it, the member with the interface, or without it if several have one, the list of interfaces, and what to do instead,
+        /// if something works there.
         /// </summary>
         public static readonly DiagnosticDescriptor ExplicitMemberUsedOnType = new(
             id: "SILK2315",
             title: "Use of an explicit implementation without its interface",
-            messageFormat: "'{0}' implements '{1}' only for '{2}'; use it on '{3}'",
+            messageFormat: "'{0}' implements '{1}' only for {2}{3}",
             severity: DiagnosticSeverity.Error);
 
         /// <summary>

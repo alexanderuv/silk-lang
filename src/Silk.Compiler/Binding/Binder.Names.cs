@@ -649,7 +649,7 @@ internal sealed partial class Binder
             return;
 
         if (context.EnclosingType is { } type
-            && (ReportExplicitMember(type, name, isSuper: false, isCall: undefined == DiagnosticDescriptors.Binder.UndefinedFunction, SelfAt(syntax, type, context), span, new UseSite(context.Scope, type))
+            && (ReportExplicitMember(type, name, isSuper: false, isCall: undefined == DiagnosticDescriptors.Binder.UndefinedFunction, SelfAt(syntax, type, context), span, new UseSite(context.Scope, type), context)
                 || ReportHiddenMember(type, name, span, new UseSite(context.Scope, type))
                 || ReportHiddenInheritedType(name, span, context.Scope)
                 || TypesWithNestedAround(context.Scope).Prepend(type).Any(around => ReportUnusableInheritedMember(around, name, span, context.Scope))

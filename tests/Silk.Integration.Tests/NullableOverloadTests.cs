@@ -969,5 +969,5 @@ public sealed class NullableOverloadTests
         class B : A(), ITagger, Tags { override func Tag(text: String): String = text }
         func Main() { }
         """,
-        "SILK2267 3:25: 'B' inherits 'Tag' from both 'ITagger' and 'Tags'; implement it explicitly for one of them");
+        "SILK2267 3:25: 'B' inherits 'Tag' from both 'ITagger' and 'Tags'; implement it explicitly, as 'override func ITagger.Tag'");
 }

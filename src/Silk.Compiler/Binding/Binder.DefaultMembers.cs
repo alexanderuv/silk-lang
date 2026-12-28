@@ -437,8 +437,8 @@ internal sealed partial class Binder
     /// <param name="member">The method or property.</param>
     /// <param name="receiver">The value that it is used on, or <see langword="null"/> if there is none.</param>
     /// <param name="name">Where the program names the member.</param>
-    /// <param name="scope">The scope of the use.</param>
-    private bool CheckDefaultOnStruct(ValueSymbol member, BoundExpression? receiver, TextSpan name, Scope scope)
+    /// <param name="context">The context of the use.</param>
+    private bool CheckDefaultOnStruct(ValueSymbol member, BoundExpression? receiver, TextSpan name, BindingContext context)
     {
         if (receiver?.Type is not NamedTypeSymbol { IsValueType: true } type || member.ContainingType is not { IsInterface: true } named)
             return true;
@@ -467,7 +467,7 @@ internal sealed partial class Binder
             member.Name,
             names.Of(type),
             mutating.Name,
-            isSameThroughInterface ? $"; call it on '{SuggestedCast(named, receiver, scope)}'" : "");
+            isSameThroughInterface ? AdviceToUseThrough([named], receiver, changesStruct: true, context) : "");
         return false;
     }
 
@@ -567,7 +567,7 @@ internal sealed partial class Binder
             return false;
 
         if (inheriting is not DeclaredTypeSymbol declared || !IsUnchecked(declared, property.Name))
-            ReportAmbiguousSuper(property.Name, defaults, span);
+            ReportAmbiguousSuper(type, property.Name, defaults, span, site);
         return true;
     }
 
@@ -920,7 +920,7 @@ internal sealed partial class Binder
 
             var names = new TypeNames([type, first, second]);
             _diagnostics.Report(
-                DiagnosticDescriptors.Binder.SeveralDefaults, SpanOfListed(type, second), names.Of(type), member.Name, names.Of(first), names.Of(second), AdviceToChooseOne(type, member));
+                DiagnosticDescriptors.Binder.SeveralDefaults, SpanOfListed(type, second), names.Of(type), member.Name, names.Of(first), names.Of(second), AdviceToChooseOne(type, member, member));
         }
     }
 
@@ -1040,22 +1040,32 @@ internal sealed partial class Binder
             member.Name,
             one,
             other,
-            AdviceToChooseOne(type, member));
+            AdviceToChooseOne(type, member, member == first ? second : member));
     }
 
     /// <summary>
     /// Gets what a message advises to do about <paramref name="member"/>, which <paramref name="type"/> has from several
-    /// interfaces. An interface cannot override one that another member hides, except explicitly (rule 4.10.3), and neither can a
-    /// type that has something unrelated with its name.
+    /// interfaces, together with <paramref name="other"/>, unless both are the same one. An interface cannot override one that another
+    /// member hides, except explicitly (rule 4.10.3), and neither can a type that has something unrelated with its name, or that would
+    /// need one member with two types.
     /// </summary>
-    private string AdviceToChooseOne(DeclaredTypeSymbol type, ValueSymbol member)
+    /// <returns>The advice with what comes before it, or an empty string if the type cannot use the interface that it would name.</returns>
+    private string AdviceToChooseOne(DeclaredTypeSymbol type, ValueSymbol member, ValueSymbol other)
     {
         var isTaken = HasMemberLike(type, member)
             || (member is FunctionSymbol ? type.FindProperty(member.Name) is not null : type.Methods.Any(own => own.Name == member.Name))
             || _bodyScopes[type].LookupLocalType(member.Name) is not null
             || FindMemberHiddenBy(type, member) is not null
-            || InterfaceMembersLike(member, type).Any(inherited => IsHiddenInDotNet(type, inherited));
-        return isTaken ? "implement it explicitly for one of them" : "override it to choose one";
+            || InterfaceMembersLike(member, type).Any(inherited => IsHiddenInDotNet(type, inherited) || !CanHaveOneImplementation(inherited, member));
+        if (!isTaken)
+            return "; override it to choose one";
+
+        // One that both override settles it. Otherwise, one without a body is still missing if the other is implemented.
+        var declared = DeclaredFor(member).Intersect(DeclaredFor(other)).FirstOrDefault() ?? DeclaredFor(IsAbstractIn(type, other) ? other : member).First();
+        return AdviceToImplementExplicitly(type, declared, "it") is { } advice ? $"; {advice}" : "";
+
+        // An interface that only overrides a member does not declare it.
+        static IEnumerable<ValueSymbol> DeclaredFor(ValueSymbol inherited) => ImplementedBy(inherited).Any() ? ImplementedBy(inherited).SelectMany(DeclaredFor) : [inherited];
     }
 
     /// <summary>

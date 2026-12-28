@@ -205,7 +205,7 @@ internal sealed partial class Binder
             if (syntax.TypeArguments is null)
             {
                 var used = receiver is null ? null : OnObject(member, receiver);
-                return CheckPropertyOfSuper(member, receiver, name) && CheckDefaultOnStruct(member, used, name, context.Scope)
+                return CheckPropertyOfSuper(member, receiver, name) && CheckDefaultOnStruct(member, used, name, context)
                     ? new ValueMemberMeaning(member, used)
                     : null;
             }
@@ -688,7 +688,7 @@ internal sealed partial class Binder
         {
             // An interface can have a property of its own beside a type of an unrelated one.
             if (declaringType.FindProperty(memberName) is { } own && IsVisible(own, site) || FindOwnNestedType(owner, memberName, context.Scope) is not { } nested)
-                return FindProperty(type, declaringType, memberName, name, isStatic, site, isCall);
+                return FindProperty(type, declaringType, memberName, name, isStatic, site, isCall, context);
 
             // A nested type is used through its type, like a static member. One that failed has been reported, and one with an
             // unknown modifier may be used through a value, as an 'inner class' is.
@@ -736,8 +736,8 @@ internal sealed partial class Binder
         if (type.Definition is { LookupLevels.Missing: { } missing } definition)
             ReportObstacle(name, definition, memberName, missing);
         // An interface of another assembly may have it only through one that it extends.
-        else if ((isStatic || type.Definition is not { } dotNet || !ReportExplicitInLibrary(dotNet, memberName, type.IsSuper, isCall, type.Receiver, name, site.Scope))
-            && (isStatic || InheritingTypeOf(type) is not { } inheriting || !ReportExplicitMember(inheriting, memberName, type.IsSuper, isCall, type.Receiver, name, site))
+        else if ((isStatic || type.Definition is not { } dotNet || !ReportExplicitInLibrary(dotNet, memberName, type.IsSuper, isCall, type.Receiver, name, context))
+            && (isStatic || InheritingTypeOf(type) is not { } inheriting || !ReportExplicitMember(inheriting, memberName, type.IsSuper, isCall, type.Receiver, name, site, context))
             && (type.PlainSuperOf is not { } around || !ReportHiddenMember(around, memberName, name, site)))
         {
             ReportUnknownMember(type, memberName, name);

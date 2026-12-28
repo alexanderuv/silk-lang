@@ -1140,8 +1140,8 @@ internal sealed partial class Binder
             _diagnostics.Report(DiagnosticDescriptors.Binder.NoMatchingOverload, name, [.. CandidateNotes(all, name), .. resolution.NotesOnUnannotated ?? []], displayName);
         else if (AreOfSeveralInterfaces(best))
         {
-            if (candidates.IsSuper)
-                ReportAmbiguousSuper(best[0].Name, best, name);
+            if (candidates is { IsSuper: true, CalledOn: { } type })
+                ReportAmbiguousSuper(type, best[0].Name, best, name, UseSite.Of(type, isStatic: false, scope));
             else
             {
                 // The type of one of them can fit that of another, but not that of a third.

@@ -1230,7 +1230,7 @@ SILK2067 2:25: 'O.A.N' is not static; use it through a value of type 'O.A'
 + func Main() { let a: O.A = O.A(); Print(a.N) }
 > 3
 === a member of the outer class, below a parameter with the name of that
-SILK2067 3:39: 'P.N' is not static; use it through a value of type 'P'
+SILK2067 3:38: 'P.N' is not static; use it through a value of type 'P'
   class P {
       let N: Int = 3
 -     class Q { func F(P: Int) { Print(N + P) } }
@@ -1338,6 +1338,14 @@ SILK2087 1:36: Cannot change 'N' because 'S.Up' is not 'mutating'; mark it 'muta
 + struct S(var N: Int) { mutating func Up() { N = 2 } }
   func Main() { var s = S(1); s.Up(); Print(s.N) }
 > 2
+=== an override of a method of 'Any'
+SILK2087 2:37: Cannot change 'N' because 'S.ToString' must not change the struct; to change a copy, copy 'self' into a 'var' first
+SILK2105 2:44: Cannot call 'mutating' method 'S.Up' because 'S.ToString' must not change the struct; to change a copy, copy 'self' into a 'var' first
+  struct S(var N: Int) { mutating func Up() { N++ }
+-  override func ToString(): String { N = 3; Up(); return "$N" } }
++  override func ToString(): String { var t = self; t.N = 3; t.Up(); return "${t.N}" } }
+  func Main() { Print(S(1)) }
+> 4
 === a 'var' variable after 'is'
 SILK2090 3:29: A value of type 'Any' cannot be indexed
 note 3:8: 'x' is not smart-cast because 'x' is declared with 'var'; copy it into a 'let' local and check the copy
@@ -2032,6 +2040,18 @@ SILK2266 1:19: Default property 'N' needs a body for every accessor
   class A : I
   func Main() { Print(A().N) }
 > 3
+=== beside an unrelated member
+SILK2267 5:19: 'D' inherits 'F' from both 'J' and 'K'; implement it explicitly, as 'override func B.F'
+note 2:35: 'J.B.F' is declared here
+note 3:35: 'K.B.F' is declared here
+  interface B { func F(): String }
+  interface J : B { override func B.F() = "J" }
+  interface K : B { override func B.F() = "K" }
+  open class X { func F() = 1 }
+- class D : X(), J, K
++ class D : X(), J, K { override func B.F() = "D" }
+  func Main() { Print((D() as B).F()) }
+> D
 === two interfaces with a default value
 SILK2268 3:32: 'F' takes default values from both 'I.F' and 'J.F'; only one of them may declare defaults
 note 1:20: 'I.F' is declared here
@@ -2043,15 +2063,15 @@ note 2:20: 'J.F' is declared here
   func Main() { A().F() }
 > 3
 === two interfaces with the same default
-SILK2269 3:49: 'super.F' could mean 'A.F' or 'B.F'; name one with 'super<T>'
+SILK2269 3:68: 'super.F' could mean 'A.F' or 'B.F'; name one with 'super<A2>' or 'super<B>'
 note 1:20: 'A.F' is declared here
 note 2:20: 'B.F' is declared here
   interface A { func F(): Int = 1 }
   interface B { func F(): Int = 2 }
-- class C : A, B { override func F(): Int = super.F() }
-+ class C : A, B { override func F(): Int = super<B>.F() }
+- interface A2 : A; class C : A2, B { override func F(): Int = super.F() }
++ interface A2 : A; class C : A2, B { override func F(): Int = super<A2>.F() * 10 + super<B>.F() }
   func Main() { Print(C().F()) }
-> 2
+> 12
 === 'is' for a number
 SILK2275 1:23: A value of type 'Int' can never be a 'Long'
 note 1:21: use 'ToLong()' to convert it instead of testing it
@@ -2134,6 +2154,19 @@ SILK2279 1:33: 'String' has no nested type 'Length'; test for 'String' and use '
 + func F(a: Any) { if a is String { Print((a as String).Length) } }
   func Main() { F("ab") }
 > 2
+=== a default that changes a struct
+SILK2285 3:24: Calling the default 'I.Twice' would change a copy of 'S', because its 'Inc' is 'mutating'; convert it to 'I' first and use that value, as in 'let i: I = self'
+note 2:51: 'S.Inc' is declared here
+SILK2285 4:31: Calling the default 'I.Twice' would change a copy of 'S', because its 'Inc' is 'mutating'; convert it to 'I' first and use that value, as in 'let i: I = s'
+note 2:51: 'S.Inc' is declared here
+  interface I { func Inc(); func Get(): Int; func Twice() { Inc(); Inc() } }
+  struct S(var N: Int) : I { override mutating func Inc() { N++ }; override func Get(): Int = N
+-   mutating func Up() { Twice() } }
+- func Main() { var s = S(1); s.Twice() }
++   mutating func Up() { let i: I = self; i.Twice(); self = i as S } }
++ func Main() { var s = S(1); let i: I = s; i.Twice(); Print(i.Get()); s.Up(); Print(s.N) }
+> 3
+> 3
 === a 'mutating' method in a default value
 SILK2290 5:7: The default value of 'n' may change a copy of 'P', because 'P.Next' is 'mutating'; pass an argument for it
 note 2:98: 'P.Next' is declared here
@@ -2184,10 +2217,58 @@ note 1:85: 'Imp.in.F' is declared here
   }
 > 1
 === an interface of a library
-SILK2315 1:35: 'IMixedSource' implements 'INumberSource.Read' only for 'INumberSource'; use it on '(s as INumberSource)'
+SILK2315 1:35: 'IMixedSource' implements 'Read' only for 'INumberSource' and 'ITextSource'; use it on '(s as INumberSource)' or '(s as ITextSource)'
 - func F(s: IMixedSource) { Print(s.Read()) }
 + func F(s: IMixedSource) { Print((s as INumberSource).Read()) }
   func Main() { F(MixedSource()) }
+> 1
+=== a change of a struct, also after 'is'
+SILK2315 4:5: 'S' implements 'A.Inc' only for 'A'; convert it to 'A' first and use that value, as in 'let a: A = s'
+note 2:53: 'S.A.Inc' is declared here
+SILK2315 5:17: 'S' implements 'A.Inc' only for 'A'; use it on '(x as A)'
+note 2:53: 'S.A.Inc' is declared here
+  interface A { func Inc(); func Get(): Int }
+  struct S(var N: Int) : A { override mutating func A.Inc() { N++ }; override func Get(): Int = N }
+  func Main() { let s = S(1); let x: Any = S(2)
+-   s.Inc()
+-   if x is S { x.Inc(); Print(x.N) } }
++   let a: A = s; a.Inc(); Print(a.Get())
++   if x is S { (x as A).Inc(); Print(x.N) } }
+> 2
+> 3
+=== a member of a long value
+SILK2315 3:57: 'C' implements 'A.F' only for 'A'; convert the value to 'A' first
+note 2:43: 'C.A.F' is declared here
+  interface A { func F(): Int }
+  class C(let N: Int) : A { override func A.F(): Int = N }
+- func Main() { Print(C(1000 + 2000 + 3000 + 4000 + 5000).F()) }
++ func Main() { let a: A = C(1000 + 2000 + 3000 + 4000 + 5000); Print(a.F()) }
+> 15000
+=== a change of a struct in a property of two interfaces, one with a 'let'
+SILK2315 4:30: 'C' implements 'P' only for 'A' and 'B'; use it on '(c as B)'
+note 3:33: 'C.A.P' is declared here
+note 3:61: 'C.B.P' is declared here
+  struct Q(var N: Int) { mutating func Up() { N++ } }
+  interface A { let P: Q }; interface B { var P: Q }
+  class C : A, B { override let A.P: Q = Q(1); override var B.P: Q = Q(2) }
+- func Main() { let c = C(); c.P.Up() }
++ func Main() { let c = C(); (c as B).P.Up(); Print((c as B).P.N) }
+> 3
+=== an assigned property, to which another interface adds the setter
+SILK2315 3:30: 'S' implements 'A.P' only for 'A'; convert it to 'B' first and use that value, as in 'let b: B = s'
+note 2:31: 'S.A.P' is declared here
+  interface A { let P: Int }; interface B : A { override var P: Int get() = 1 set(v) { } }
+  struct S : B { override var A.P: Int = 1 }
+- func Main() { let s = S(); s.P = 3 }
++ func Main() { let s = S(); let b: B = s; b.P = 3; Print(b.P) }
+> 3
+=== a member of 'super'
+SILK2315 2:39: 'A' implements 'I.F' only for 'I'; use it on '(self as I)'
+note 1:67: 'A.I.F' is declared here
+  interface I { func F(): Int }; open class A : I { override func I.F(): Int = 1 }
+- class B : A() { func F(): Int = super.F() }
++ class B : A() { func F(): Int = (self as I).F() }
+  func Main() { Print(B().F()) }
 > 1
 === a property in the header of a class
 SILK2317 2:24: 'I.N' cannot be declared in a primary constructor; declare it in the body of 'A'

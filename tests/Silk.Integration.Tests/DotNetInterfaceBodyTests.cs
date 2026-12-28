@@ -373,8 +373,8 @@ public sealed class DotNetInterfaceBodyTests
             "SILK2126 4:48: 'Read' returns 'Bool', but 'INumberSource.Read' returns 'Int'; an override returns the same type or a reference type that is a subtype of it",
             "SILK2223 5:31: 'Read' must be marked 'override' because it implements 'INumberSource.Read'",
             "SILK2198 6:7: 'E' does not implement 'ITextSource.Read(): String'",
-            "SILK2267 7:24: 'F' inherits 'Id' from both 'IUserRecord' and 'IOtherRecord'; implement it explicitly for one of them",
-            "SILK2267 8:28: 'G' inherits 'Id' from both 'IUserRecord' and 'IOtherRecord'; override it to choose one",
+            "SILK2267 7:24: 'F' inherits 'Id' from both 'IUserRecord' and 'IOtherRecord'; implement it explicitly, as 'override let IRecord.Id'",
+            "SILK2267 8:28: 'G' inherits 'Id' from both 'IUserRecord' and 'IOtherRecord'; implement it explicitly, as 'override var IRecord.Id'",
             "SILK2330 10:20: The method 'Named.get_Id' cannot implement the getter of 'IRecord.Id'; implement the property explicitly, as 'override let IRecord.Id'");
 
     /// <summary>
@@ -515,13 +515,13 @@ public sealed class DotNetInterfaceBodyTests
             }
             """,
             "SILK2015 2:50: Using a member on 'super' that a .NET type implements explicitly is not yet supported by the compiler",
-            "SILK2315 4:53: 'IWrittenSource' implements 'ITextSource.Read' only for 'ITextSource'; use it on '(self as ITextSource)'",
-            "SILK2315 10:15: 'IMixedSource' implements 'INumberSource.Read' only for 'INumberSource'; use it on '(... as INumberSource)'",
-            "SILK2315 11:15: 'IWrittenSource' implements 'ITextSource.Read' only for 'ITextSource'; use it on '(... as ITextSource)'",
+            "SILK2315 4:53: 'IWrittenSource' implements 'Read' only for 'ITextSource' and 'INoteSource'; use it on '(self as ITextSource)' or '(self as INoteSource)'",
+            "SILK2315 10:15: 'IMixedSource' implements 'Read' only for 'INumberSource' and 'ITextSource'; use it on '(A() as INumberSource)' or '(A() as ITextSource)'",
+            "SILK2315 11:15: 'IWrittenSource' implements 'Read' only for 'ITextSource' and 'INoteSource'; use it on '(B() as ITextSource)' or '(B() as INoteSource)'",
             "SILK2050 12:20: No argument for parameter 'by' of 'D.Next'",
-            "SILK2285 13:16: Calling the default 'IStepper.ShowNext' would change a copy of 'E', because its 'Next' is 'mutating'; call it on '(... as IStepper)'",
+            "SILK2285 13:16: Calling the default 'IStepper.ShowNext' would change a copy of 'E', because its 'Next' is 'mutating'; convert it to 'IStepper' first and use that value, as in 'let i: IStepper = E(1)'",
             "SILK2058 14:15: 'Size' is a property of type 'Int' and cannot be called",
-            "SILK2315 15:15: 'G' implements 'IUserRecord.Id' only for 'IUserRecord'; use it on '(... as IUserRecord)'");
+            "SILK2315 15:15: 'G' implements 'Id' only for 'IUserRecord' and 'IRecord'; use it on '(G() as IUserRecord)' or '(G() as IRecord)'");
 
     /// <summary>
     /// A value of the C# interface itself, or of one that extends it, does not have the settled members either.
@@ -547,12 +547,12 @@ public sealed class DotNetInterfaceBodyTests
             class Super : IWrittenSource { func Use(): String = super<IWrittenSource>.Read() }
             func Main() { }
             """,
-            "SILK2315 3:53: 'IWrittenSource' implements 'ITextSource.Read' only for 'ITextSource'; use it on '(source as ITextSource)'",
-            "SILK2315 4:53: 'IMixedSource' implements 'INumberSource.Read' only for 'INumberSource'; use it on '(source as INumberSource)'",
-            "SILK2315 5:54: 'IMixedSource' implements 'INumberSource.Read' only for 'INumberSource'; use it on '(source as INumberSource)'",
-            "SILK2315 6:44: 'IMixedSource' implements 'INumberSource.Read' only for 'INumberSource'; use it on '(source as INumberSource)'",
-            "SILK2315 7:43: 'INumberedCell' implements 'ICell.Value' only for 'ICell'; use it on '(cell as ICell)'",
-            "SILK2315 8:38: 'INumberedCell' implements 'ICell.Value' only for 'ICell'; use it on '(cell as ICell)'",
+            "SILK2315 3:53: 'IWrittenSource' implements 'Read' only for 'ITextSource' and 'INoteSource'; use it on '(source as ITextSource)' or '(source as INoteSource)'",
+            "SILK2315 4:53: 'IMixedSource' implements 'Read' only for 'INumberSource' and 'ITextSource'; use it on '(source as INumberSource)' or '(source as ITextSource)'",
+            "SILK2315 5:54: 'IMixedSource' implements 'Read' only for 'INumberSource' and 'ITextSource'; use it on '(source as INumberSource)' or '(source as ITextSource)'",
+            "SILK2315 6:44: 'IMixedSource' implements 'Read' only for 'INumberSource' and 'ITextSource'; use it on '(source as INumberSource)' or '(source as ITextSource)'",
+            "SILK2315 7:43: 'INumberedCell' implements 'Value' only for 'ICell' and 'INumbered'; use it on '(cell as ICell)' or '(cell as INumbered)'",
+            "SILK2315 8:38: 'INumberedCell' implements 'Value' only for 'ICell' and 'INumbered'; use it on '(cell as ICell)'",
             "SILK2315 9:41: 'ISizes' implements 'ISized.Size' only for 'ISized'; use it on '(sizes as ISized)'",
             "SILK2315 10:46: 'ISizes' implements 'ISizer.Size' only for 'ISizer'; use it on '(sizes as ISizer)'",
             "SILK2084 11:48: 'ISizer.Size' is a method and must be called",
@@ -581,16 +581,16 @@ public sealed class DotNetInterfaceBodyTests
             func OfPresent(value: ICabinet?) { if value != null { value[0] }; value!![0] }
             func Main() { }
             """,
-            "SILK2315 5:36: 'Mine' implements 'IUserRecord.Id' only for 'IUserRecord'; use it on '(value as IUserRecord?)'",
-            "SILK2315 6:38: 'IMixedSource' implements 'INumberSource.Read' only for 'INumberSource'; use it on '(value as INumberSource?)'",
-            "SILK2285 7:38: Calling the default 'IStepper.ShowNext' would change a copy of 'Steps', because its 'Next' is 'mutating'; call it on '(value as IStepper?)'",
-            "SILK2315 8:46: 'IMixedSource' implements 'INumberSource.Read' only for 'INumberSource'; use it on '(value as INumberSource?)'",
-            "SILK2315 9:49: 'INumberedCell' implements 'ICell.Value' only for 'ICell'; use it on '(value as ICell?)'",
-            "SILK2315 9:63: 'INumberedCell' implements 'ICell.Value' only for 'ICell'; use it on '(value as ICell?)'",
-            "SILK2315 10:41: 'ICabinet' implements 'IBin.subscript' only for 'IBin'; use it on '(value as IBin?)'",
-            "SILK2315 10:52: 'ICabinet' implements 'IBin.subscript' only for 'IBin'; use it on '(value as IBin?)'",
-            "SILK2315 11:60: 'ICabinet' implements 'IBin.subscript' only for 'IBin'; use it on '(value as IBin)'",
-            "SILK2315 11:74: 'ICabinet' implements 'IBin.subscript' only for 'IBin'; use it on '(... as IBin)'");
+            "SILK2315 5:36: 'Mine' implements 'Id' only for 'IUserRecord' and 'IRecord'; use it on '(value as IUserRecord?)' or '(value as IRecord?)'",
+            "SILK2315 6:38: 'IMixedSource' implements 'Read' only for 'INumberSource' and 'ITextSource'; use it on '(value as INumberSource?)' or '(value as ITextSource?)'",
+            "SILK2285 7:38: Calling the default 'IStepper.ShowNext' would change a copy of 'Steps', because its 'Next' is 'mutating'; convert it to 'IStepper?' first and use that value, as in 'let i: IStepper? = value'",
+            "SILK2315 8:46: 'IMixedSource' implements 'Read' only for 'INumberSource' and 'ITextSource'; use it on '(value as INumberSource?)' or '(value as ITextSource?)'",
+            "SILK2315 9:49: 'INumberedCell' implements 'Value' only for 'ICell' and 'INumbered'; use it on '(value as ICell?)' or '(value as INumbered?)'",
+            "SILK2315 9:63: 'INumberedCell' implements 'Value' only for 'ICell' and 'INumbered'; use it on '(value as ICell?)'",
+            "SILK2315 10:41: 'ICabinet' implements 'subscript' only for 'IBin' and 'IDrawer'; use it on '(value as IBin?)' or '(value as IDrawer?)'",
+            "SILK2315 10:52: 'ICabinet' implements 'subscript' only for 'IBin' and 'IDrawer'; use it on '(value as IDrawer?)'",
+            "SILK2315 11:60: 'ICabinet' implements 'subscript' only for 'IBin' and 'IDrawer'; use it on '(value as IBin)' or '(value as IDrawer)'",
+            "SILK2315 11:74: 'ICabinet' implements 'subscript' only for 'IBin' and 'IDrawer'; use it on '(value!! as IBin)' or '(value!! as IDrawer)'");
 
     /// <summary>
     /// What <see cref="SafeCallOfAMemberOnlyInAnInterface_SuggestsANullableCast"/> suggests gives null for null.
@@ -643,8 +643,8 @@ public sealed class DotNetInterfaceBodyTests
             func OfOther(source: Adds): String = source.Read()
             func Main() { }
             """;
-        const string First = "'IMixedSource' implements 'INumberSource.Read' only for 'INumberSource'; use it on '(source as INumberSource)'";
-        const string Second = "'Implements' implements 'ITextSource.Read' only for 'ITextSource'; use it on '(source as ITextSource)'";
+        const string First = "'IMixedSource' implements 'Read' only for 'INumberSource' and 'ITextSource'; use it on '(source as INumberSource)' or '(source as ITextSource)'";
+        const string Second = "'Implements' implements 'Read' only for 'ITextSource' and 'INoteSource'; use it on '(source as ITextSource)' or '(source as INoteSource)'";
         using var library = new SilkLibrary("Sources", $"{Interfaces}func Main() {{ }}", WithLibrary);
 
         AssertDiagnostics(WithLibrary, Interfaces + Uses, $"SILK2315 6:49: {First}", $"SILK2315 8:58: {Second}");
@@ -693,7 +693,8 @@ public sealed class DotNetInterfaceBodyTests
     [Fact]
     public void SubscriptOfASettledIndexer_IsReported()
     {
-        const string First = "'ICabinet' implements 'IBin.subscript' only for 'IBin'; use it on '(cabinet as IBin)'";
+        const string First = "'ICabinet' implements 'subscript' only for 'IBin' and 'IDrawer'; use it on '(cabinet as IBin)' or '(cabinet as IDrawer)'";
+        const string Assigned = "'ICabinet' implements 'subscript' only for 'IBin' and 'IDrawer'; use it on '(cabinet as IDrawer)'";
         using var library = new SilkLibrary("Cabinets", "import System\npublic interface Extends : ICabinet\nfunc Main() { }", WithLibrary);
 
         AssertDiagnostics(
@@ -708,8 +709,8 @@ public sealed class DotNetInterfaceBodyTests
             func Main() { }
             """,
             $"SILK2315 2:46: {First}",
-            $"SILK2315 3:38: {First}",
-            $"SILK2315 4:41: {First}",
+            $"SILK2315 3:38: {Assigned}",
+            $"SILK2315 4:41: {Assigned}",
             $"SILK2315 5:53: {First}",
             "SILK2007 6:56: Argument for parameter 'name' of 'INamedCabinet.subscript': cannot convert type 'Int' to 'String'");
     }

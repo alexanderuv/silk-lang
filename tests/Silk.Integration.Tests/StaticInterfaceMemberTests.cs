@@ -401,7 +401,7 @@ public sealed class StaticInterfaceMemberTests
         "SILK2129 3:72: 'Name' would hide the inherited method 'IStaticOverPile.Name'",
         "SILK2129 7:37: 'Count' would hide the inherited property 'IStaticOverPile.Count'",
         "SILK2129 7:54: 'Name' would hide the inherited method 'IStaticOverPile.Name'",
-        "SILK2267 8:32: 'M' inherits 'Count' from both 'IObjectPile' and 'ICountedPile'; implement it explicitly for one of them");
+        "SILK2267 8:32: 'M' inherits 'Count' from both 'IObjectPile' and 'ICountedPile'; implement it explicitly, as 'override var ICountedPile.Count'");
 
     /// <summary>
     /// An interface that cannot be found may have the member that is meant, static or not.

@@ -3,6 +3,7 @@ using Silk.Compiler.Diagnostics;
 using Silk.Compiler.Lexer;
 using Silk.Compiler.References;
 using Silk.Compiler.Symbols;
+using Silk.Compiler.Syntax;
 using Silk.Compiler.Syntax.Nodes.Expressions;
 using Silk.Compiler.Text;
 
@@ -76,7 +77,7 @@ internal sealed partial class Binder
             }
         }
 
-        return baseType == TypeSymbol.Error ? error : new BoundSelfExpression(syntax, type, isMutable: false) { SuperType = baseType };
+        return baseType == TypeSymbol.Error ? error : new BoundSelfExpression(syntax, type, isMutable: false) { SuperType = baseType, CanBeCast = !context.IsConstruction };
     }
 
     /// <summary>
@@ -123,18 +124,50 @@ internal sealed partial class Binder
 
     /// <summary>
     /// Reports the use at <paramref name="span"/> of a member <paramref name="name"/> on <c>super</c>, which can mean each of
-    /// <paramref name="defaults"/>.
+    /// <paramref name="defaults"/>. The <c>super</c> has the members of <paramref name="type"/>.
     /// </summary>
-    private void ReportAmbiguousSuper(string name, IReadOnlyList<ValueSymbol> defaults, TextSpan span)
+    private void ReportAmbiguousSuper(NamedType type, string name, IReadOnlyList<ValueSymbol> defaults, TextSpan span, UseSite site)
     {
         var names = new TypeNames(defaults.Select(OwnerOf));
         string[] members = [.. defaults.Select(member => $"'{names.Of(OwnerOf(member))}.{name}'")];
+        ImmutableArray<string> advice = type.PlainSuperOf is { } user
+            ? [.. defaults
+                .Select(member => FindListedWith(user, member, site))
+                .OfType<NamedTypeSymbol>()
+                .Select(listed => $"'super<{TokenSpelling.InCode(NameIn(listed, site.Scope))}>'")]
+            : [];
         _diagnostics.Report(
             DiagnosticDescriptors.Binder.AmbiguousSuperMember,
             span,
             [.. defaults.SelectMany(member => NotesAt(DeclaredAtOf(member), names.Of(OwnerOf(member)), name))],
             name,
-            $"{string.Join(", ", members[..^1])} or {members[^1]}");
+            ListOf([.. members], "or"),
+            advice is [] ? "" : $"; name one with {ListOf(advice, "or")}");
+    }
+
+    /// <summary>
+    /// Finds the base type that the header of <paramref name="type"/> lists and that <c>super&lt;T&gt;</c> can name to mean
+    /// <paramref name="default"/> and no other default (rule 5.5.9): its interface, or else the first type that has it from there.
+    /// </summary>
+    /// <returns>The type, or <see langword="null"/> if there is none.</returns>
+    private NamedTypeSymbol? FindListedWith(DeclaredTypeSymbol type, ValueSymbol @default, UseSite site)
+    {
+        List<NamedTypeSymbol> listed = [.. type.Interfaces];
+        if (type is ClassSymbol { BaseSpecifier: not null } @class && BaseTypeOf(@class) is NamedTypeSymbol baseClass)
+            listed.Add(baseClass);
+        return listed.Find(other => other == @default.ContainingType) ?? listed.Find(HasOnlyDefault);
+
+        bool HasOnlyDefault(NamedTypeSymbol inheriting)
+        {
+            var members = EffectiveMembersOf(inheriting, @default.Name, isSuper: true, site);
+            if (inheriting.IsInterface)
+                members = WithoutOverridden(members.Union(PublicMembersOf(inheriting).Where(own => own.Name == @default.Name)));
+            return members
+                .Where(member => !IsAbstract(member) && AreSameMember(member, @default))
+                .Select(member => NamedOnSuper(member, site))
+                .Distinct()
+                .ToArray() is [var only] && only == @default;
+        }
     }
 
     /// <summary>
