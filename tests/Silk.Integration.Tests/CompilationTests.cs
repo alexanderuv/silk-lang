@@ -2959,7 +2959,6 @@ public sealed class CompilationTests
                 $"{Binder.SubjectNotInRangeType.Id} 10:14: A subject of type 'Int?' cannot be tested against a range of 'Int'",
                 $"{Binder.UnknownMember.Id} 14:43: The type 'Any' has no member named 'Length'",
                 $"{Binder.MemberOfNullable.Id} 14:62: Cannot use 'ToString' on a value of type 'Any?' because it may be null; use '?.', '!!' or check for null first",
-                $"{Binder.MemberOfNullable.Id} 15:23: Cannot use 'Length' on a value of type 'String?' because it may be null; use '?.', '!!' or check for null first",
                 $"{Binder.MemberOfNullable.Id} 15:41: Cannot use 'Length' on a value of type 'String?' because it may be null; use '?.', '!!' or check for null first",
                 $"{Binder.MemberOfNullable.Id} 16:55: Cannot use 'Length' on a value of type 'String?' because it may be null; use '?.', '!!' or check for null first",
                 $"{Binder.MemberOfNullable.Id} 18:60: Cannot use 'Length' on a value of type 'String?' because it may be null; use '?.', '!!' or check for null first",

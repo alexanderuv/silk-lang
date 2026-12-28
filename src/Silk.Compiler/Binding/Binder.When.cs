@@ -207,10 +207,16 @@ internal sealed partial class Binder
 
                 // Only values that are not null are equal to one that never is.
                 var whenEqual = ExcludesNull(value) ? EndsOfTested(e, tested: null, subject, context).WhenPresent : EndOfParts(e, context);
-                RecordOutcomes(e, ExcludesNull(subject) ? AfterPresent(e, e.Expression, whenEqual, context) : whenEqual, whenFalse: EndOfParts(e, context));
+                RecordEquality(
+                    e, (null, subject), (e.Expression, value), isEqual: true,
+                    ExcludesNull(subject) ? AfterPresent(e, e.Expression, whenEqual, context) : whenEqual, EndOfParts(e, context), context);
                 var comparison = BindBinaryOperator(e, BinaryOperatorKind.Equals, e.Span, "==", subject, value);
                 if (comparison is BoundErrorExpression)
+                {
+                    ForgetUnusedTest(e, context);
                     covered.UnknownValues++;
+                }
+
                 return comparison;
 
             case InWhenCondition e:

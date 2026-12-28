@@ -34,6 +34,7 @@ In a few cases a value of a non-nullable type can still be `null` at run time:
 - an argument from a .NET caller that ignores the annotations ([rule 10.1.2](10-interoperability.md#emitting-nullability))
 - a smart-cast property of a struct that is replaced while one of its members runs (rule 7.12)
 - a value that only the arguments of a safe call test, or a local that only they assign, where the call does not run because its receiver is `null` in one of these cases, or its value is `null` although a .NET method that it is passed to says otherwise ([rule 6.7.1](06-statements.md#var-declarations-mutable-binding))
+- a value that a comparison narrows because it equals another one, where that one is `null` in one of these cases although its type has no `?` ([rule 7.12.1](#smart-cast-rules))
 
 > **Rule 7.2:** `T` is a subtype of `T?` (non-nullable is assignable to nullable).
 
@@ -152,6 +153,16 @@ func Process(name: String?) {
 }
 ```
 
+A comparison with a value that can't be null does the same where it is true:
+
+```silk
+func Kind(op: String?): Int {
+    if op != "+" && op != "-" { return 0 }
+    // op is smart-cast to String after this point
+    return op.Length
+}
+```
+
 ### After Type Checks
 
 ```silk
@@ -210,6 +221,8 @@ func ProcessSealed(result: Result<String>) = when result {
 |-----------|------------|
 | `x != null` | `x` is non-nullable in then-branch |
 | `x == null` | `x` is non-nullable in else-branch, and after (if returns/throws) |
+| `x == v`, with a `v` that can't be null | `x` is non-nullable in then-branch |
+| `x != v`, with a `v` that can't be null | `x` is non-nullable in else-branch, and after (if returns/throws) |
 | `x is T` | `x` is `T` in then-branch |
 | `x !is T` | `x` is `T` in else-branch, and after (if returns/throws) |
 | `x != null && expr` | `x` is non-nullable during `expr` evaluation |
@@ -251,6 +264,7 @@ class Example {
 > **Rule 7.12.1:** A test of `x` is one of these, and tests can be combined with `!`, `&&`, `||` and parentheses:
 >
 > - `x == null` or `x != null`, in either order and also with `===` and `!==`
+> - `x == v` or `x != v`, in either order and also with `===` and `!==`, where the type of `v`, after smart casts, has no `?`. Where the two are equal, `x` is not null, and where they are not, nothing is proved. `v` can be any expression. The test proves no type of `v`: with `x: Any?`, `x == "a"` narrows `x` to `Any`. This holds for every `Equals`, because null equals only null, and no `Equals` is called for it ([rule 5.5.4](05-expressions.md#equality-operators-precedence-5)). A `v` whose type is a type parameter with a nullable bound may be null ([rule 8.2.1](08-generics.md#upper-bound-constraints)), so the comparison counts only where a test has ruled that out. A value condition of a `when` with a subject is such a comparison of the subject and the value, so the entry `"a", "b" ->` narrows the subject, and `"a", null ->` doesn't.
 > - `x is T` or `x !is T`. Where `x is T?` is false, `x` is not null.
 > - a call described in [rule 10.1.1](10-interoperability.md#reading-net-nullability-annotations)
 >
@@ -258,7 +272,7 @@ class Example {
 >
 > A test proves the type that it names, and that is all that counts where several paths meet: no common base type is looked for. With `x: Any?`, `x is Shape || x is Square` narrows `x` to `Shape`, but `x is Square || x is Circle` only to `Any`, because both tests prove that `x` is not null.
 >
-> `x!!`, `x as T`, and `x ?? e` with `e` of type `Nothing` narrow `x` in everything that runs after them, also later in the same expression. A property that is reached through `x!!` or `x as T` is that of `x`: `x!!.Nick != null` narrows `x.Nick`. A call that proves its argument whatever it returns narrows it in the same way ([rule 10.1.1](10-interoperability.md#reading-net-nullability-annotations)). The arguments of a safe call may not run. What they prove holds where [rule 6.7.1](06-statements.md#var-declarations-mutable-binding) counts what they assign: in the rest of the chain, after `a?.F(x!!) ?? return`, where `a?.F(x!!) != null` is true, where a .NET method says that its argument `a?.F(x!!)` is not null, and after a call on a receiver that is never null, but not after `a?.F(x!!)` alone. Such a condition is combined with others as a test is. Nothing else narrows: `a?.B != null` does not narrow `a`, and neither does a test whose result is stored in a variable or compared, as in `(x != null) == true`, or that is a branch of a conditional used as a condition, as in `if c ? x != null : false`.
+> `x!!`, `x as T`, and `x ?? e` with `e` of type `Nothing` narrow `x` in everything that runs after them, also later in the same expression. A property that is reached through `x!!` or `x as T` is that of `x`: `x!!.Nick != null` narrows `x.Nick`. A call that proves its argument whatever it returns narrows it in the same way ([rule 10.1.1](10-interoperability.md#reading-net-nullability-annotations)). The arguments of a safe call may not run. What they prove holds where [rule 6.7.1](06-statements.md#var-declarations-mutable-binding) counts what they assign: in the rest of the chain, after `a?.F(x!!) ?? return`, where `a?.F(x!!) != null` is true, where a .NET method says that its argument `a?.F(x!!)` is not null, and after a call on a receiver that is never null, but not after `a?.F(x!!)` alone. Such a condition is combined with others as a test is. Nothing else narrows: `a?.B != null` and `a?.B == v` do not narrow `a`, and neither does a test whose result is stored in a variable or compared, as in `(x != null) == true`, or that is a branch of a conditional used as a condition, as in `if c ? x != null : false`.
 >
 > While an object is created, what is proved holds inside one property initializer or one `init` block, and from the call in the header of an `init(...)` into its body, but not from one initializer or `init` block, or from the header of the class, into another: with `class P(name: String?)`, each initializer that needs it writes `name!!`.
 
