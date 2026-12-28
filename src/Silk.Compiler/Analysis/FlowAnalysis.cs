@@ -56,7 +56,7 @@ namespace Silk.Compiler.Analysis;
 /// The <c>else</c> that a conditional needs and does not have goes on instead, with everything assigned.
 /// </para>
 /// <para>
-/// A path goes on after a call of a function or member that does not exist, as after other rejected calls, so the call does not make the
+/// A path goes on after a call that names something that does not exist, as after other rejected calls, so the call does not make the
 /// code after it unreachable. But an error that is there only because of that is left out (see <see cref="Analyze(LoweredProgram)"/>).
 /// </para>
 /// </remarks>
@@ -168,8 +168,8 @@ internal sealed class FlowAnalysis : LoweredTreeVisitor
     /// The program may have bound with errors: its flow diagnostics are reported with the binder's.
     /// </summary>
     /// <remarks>
-    /// A call of a function or member that does not exist may be meant to never return, so an error that needs the path to go on after
-    /// one is left out. A second walk, in which no path does, finds the errors that do not need that. All else is as in the first walk,
+    /// A call that names a function, or anything before the dot, that does not exist may be meant to never return, so an error that needs the
+    /// path to go on after one is left out. A second walk, in which no path does, finds the errors that do not need that. All else is as in the first walk,
     /// where such a call is like any other that is rejected.
     /// </remarks>
     public static FlowAnalysisResult Analyze(LoweredProgram program)
@@ -1108,10 +1108,31 @@ internal sealed class FlowAnalysis : LoweredTreeVisitor
     /// </summary>
     private void FollowEndingCall(SyntaxNode syntax)
     {
-        if (syntax is CallExpression { Callee: not (IdentifierExpression { Name: "this" or "base" } or MemberExpression { MemberName.Kind: TokenKind.InitKeyword }) } call
-            && _state.IsReachable && _namesThatEndPaths.Contains(Binder.NameSpanOf(call)))
+        if (syntax is not CallExpression { Callee: var callee } || !_state.IsReachable)
+            return;
+
+        while (callee is ParenthesizedExpression parenthesized)
+            callee = parenthesized.Expression;
+        if (callee is not (IdentifierExpression { Name: "this" or "base" } or MemberExpression { MemberName.Kind: TokenKind.InitKeyword }) && HasNameThatEndsPath(callee))
             _state = State.Unknown();
     }
+
+    /// <summary>
+    /// Gets whether <paramref name="callee"/>, what a call calls or a part of that, has one of the <see cref="_namesThatEndPaths"/>. Those in
+    /// the arguments of a call or a subscript say nothing about what is called, and a call in it is followed on its own.
+    /// </summary>
+    private bool HasNameThatEndsPath(Expression callee) => callee switch
+    {
+        IdentifierExpression identifier => _namesThatEndPaths.Contains(identifier.Identifier.Span),
+        MemberAccessExpression member => _namesThatEndPaths.Contains(member.MemberName.Span) || HasNameThatEndsPath(member.Target),
+        MemberExpression member => _namesThatEndPaths.Contains(member.MemberName.Span),
+        SelfExpression { Label.Span: var label } => _namesThatEndPaths.Contains(label),
+        SuperExpression { Label.Span: var label } => _namesThatEndPaths.Contains(label),
+        IndexExpression subscript => HasNameThatEndsPath(subscript.Target),
+        UnaryExpression { Kind: UnaryOperatorKind.NotNull, Operand: var operand } => HasNameThatEndsPath(operand),
+        ParenthesizedExpression parenthesized => HasNameThatEndsPath(parenthesized.Expression),
+        _ => false,
+    };
 
     /// <summary>
     /// Returns the state after a conditional or jump in code that did not bind, which starts in <paramref name="before"/> and ends in
@@ -1260,8 +1281,9 @@ internal sealed class FlowAnalysis : LoweredTreeVisitor
                 VisitRejected(part, conditionals);
             FollowEndingCall(syntax);
 
-            // Whether the value of the access may be null too is not known, so no assignment in the arguments counts where it is.
-            if (conditionals.ContainsKey(receiver) || outcomes is not null && PartsOfSafeCall(receiver) is not null)
+            // Whether the value of the access may be null too is not known, so no assignment in the arguments counts where it is. The walk with
+            // the names that end paths goes on where the receiver is null, also if that has one of them.
+            if (_namesThatEndPaths.Count > 0 || conditionals.ContainsKey(receiver) || outcomes is not null && PartsOfSafeCall(receiver) is not null)
                 return (skipped, _state);
             if (skipped.IsReachable && !_state.IsReachable)
                 _state = State.Unknown();

@@ -365,10 +365,20 @@ public sealed class ExceptionFlowTests
     [InlineData("let x: Int; if c { x = 1 } else { e.Dei() }; return x", "SILK2065 2:37: The type 'E' has no member named 'Dei'")]
     [InlineData("return n ?? e.Dei()", "SILK2065 2:15: The type 'E' has no member named 'Dei'")]
     [InlineData("if c { return 1 }; let Environment = 1; Environment.Exit(1)", "SILK2250 2:53: The type 'Int' has no member named 'Exit'; 'Environment' is a value here, not a type")]
-    public void CallOfANonexistentMember_MayEndThePath(string statements, params string[] expected) => AssertWithMembers(statements, expected);
+    [InlineData("maybe?.Dei()!!", "SILK2065 2:8: The type 'E' has no member named 'Dei'")]
+    [InlineData("e.Die(missing())", "SILK2002 2:7: The function 'missing' does not exist")]
+    [InlineData("if c { return 1 }; Enviroment.Exit(1)", "SILK2001 2:20: The name 'Enviroment' does not exist in the current context")]
+    [InlineData("let x: Int; if c { x = 1 } else { lgger.Fail(\"x\") }; return x", "SILK2001 2:35: The name 'lgger' does not exist in the current context")]
+    [InlineData("e.Lgger.Fail(\"x\")", "SILK2065 2:3: The type 'E' has no member named 'Lgger'")]
+    [InlineData("lgger.Inner.Fail(\"x\")", "SILK2001 2:1: The name 'lgger' does not exist in the current context")]
+    [InlineData("(lggers[0]!!).Fail(\"x\")", "SILK2001 2:2: The name 'lggers' does not exist in the current context")]
+    [InlineData("System.Enviroment.Exit(1)", "SILK2073 2:8: The namespace 'System' has no type named 'Enviroment'")]
+    [InlineData("return n ?? Enviroment.Exit(1)", "SILK2001 2:13: The name 'Enviroment' does not exist in the current context")]
+    public void CallOfAMemberOfSomethingNonexistent_MayEndThePath(string statements, params string[] expected) => AssertWithMembers(statements, expected);
 
     /// <summary>
-    /// What a path without the call causes stays, and so does what follows a safe call, which may not run, and a name that is not called.
+    /// What a path without the call causes stays, and so does what follows a safe call, which may not run, and a name that is not in what
+    /// is called, such as one in an argument.
     /// </summary>
     [Theory]
     [InlineData("if c { e.Dei() }", MissingReturn, "SILK2065 2:10: The type 'E' has no member named 'Dei'")]
@@ -381,7 +391,6 @@ public sealed class ExceptionFlowTests
     [InlineData("let x: Int; if maybe?.Dei() == 1 { x = 1 }; return x", "SILK2030 2:52: Variable 'x' must be assigned before it is used", "SILK2065 2:23: The type 'E' has no member named 'Dei'")]
     [InlineData("let y = 1 + maybe?.Dei()", MissingReturn, "SILK2065 2:20: The type 'E' has no member named 'Dei'")]
     [InlineData("Math.Sqrt(maybe?.Dei())", MissingReturn, "SILK2065 2:18: The type 'E' has no member named 'Dei'")]
-    [InlineData("maybe?.Dei()!!", "SILK2065 2:8: The type 'E' has no member named 'Dei'")]
     [InlineData("let y: E = .init(5)", MissingReturn, "SILK2065 2:13: The type 'E' has no member named 'init'")]
     [InlineData("while c { e.Dei() }", MissingReturn, "SILK2065 2:13: The type 'E' has no member named 'Dei'")]
     [InlineData("try { e.Dei() } catch { }", MissingReturn, "SILK2065 2:9: The type 'E' has no member named 'Dei'")]
@@ -389,9 +398,27 @@ public sealed class ExceptionFlowTests
     [InlineData("n ?? e.Dei()", MissingReturn, "SILK2065 2:8: The type 'E' has no member named 'Dei'")]
     [InlineData("e.Dei", MissingReturn, "SILK2065 2:3: The type 'E' has no member named 'Dei'")]
     [InlineData("missing", MissingReturn, "SILK2001 2:1: The name 'missing' does not exist in the current context")]
-    [InlineData("e.Die(missing())", "SILK2002 2:7: The function 'missing' does not exist")]
+    [InlineData("lgger", MissingReturn, "SILK2001 2:1: The name 'lgger' does not exist in the current context")]
+    [InlineData("Again(nme)", MissingReturn, "SILK2001 2:7: The name 'nme' does not exist in the current context")]
+    [InlineData("Print(nme)", MissingReturn, "SILK2001 2:7: The name 'nme' does not exist in the current context")]
+    [InlineData("Again(nme.Length)", MissingReturn, "SILK2001 2:7: The name 'nme' does not exist in the current context")]
+    [InlineData("let x: Int; if c { x = 1 } else { Again(nme) }; return x", "SILK2030 2:56: Variable 'x' must be assigned before it is used", "SILK2001 2:41: The name 'nme' does not exist in the current context")]
+    [InlineData("lgger?.Fail(1)", MissingReturn, "SILK2001 2:1: The name 'lgger' does not exist in the current context")]
+    [InlineData("if lgger?.Fail(1) == 1 { return 1 }", MissingReturn, "SILK2001 2:4: The name 'lgger' does not exist in the current context")]
     [InlineData("Again(e.Dei)", MissingReturn, "SILK2065 2:9: The type 'E' has no member named 'Dei'")]
     public void ErrorOnAPathWithoutTheNonexistentCall_IsReported(string statements, params string[] expected) => AssertWithMembers(statements, expected);
+
+    [Fact]
+    public void CallOnANonexistentEnclosingType_MayEndThePath()
+        => AssertErrors("""
+            class C {
+                func Get(): Int {
+                    self@Missing.Fail()
+                }
+            }
+            func Main() { }
+            """,
+            "SILK2235 3:14: There is no enclosing type named 'Missing'");
 
     private static void AssertWithMembers(string statements, string[] expected)
         => AssertErrorsBesideWarnings($$"""

@@ -348,8 +348,15 @@ public sealed class FlowAnalysisTests
                 }
             }
 
+            func Leave(c: Bool): Int {
+                if c {
+                    return 4
+                }
+                Enviroment.Exit(1)
+            }
+
             func Main() {
-                Print(F(true) + H(true) + Exit(true))
+                Print(F(true) + H(true) + Exit(true) + Leave(true))
                 try {
                     F(false)
                 } catch e: Exception {
@@ -362,10 +369,14 @@ public sealed class FlowAnalysisTests
             Source,
             "SILK2002 9:5: The function 'Fial' does not exist",
             "SILK2002 17:9: The function 'Fial' does not exist",
-            "SILK2065 25:29: The type 'Environment' has no member named 'Exitt'");
+            "SILK2065 25:29: The type 'Environment' has no member named 'Exitt'",
+            "SILK2001 33:5: The name 'Enviroment' does not exist in the current context");
 
-        var result = await RunAsync(Source.Replace("Fial", "Fail", StringComparison.Ordinal).Replace("Exitt", "Exit", StringComparison.Ordinal));
-        Assert.Equal(("6\nf\n", "h"), (result.Output, result.Exception?.Message));
+        var result = await RunAsync(Source
+            .Replace("Fial", "Fail", StringComparison.Ordinal)
+            .Replace("Exitt", "Exit", StringComparison.Ordinal)
+            .Replace("Enviroment", "Environment", StringComparison.Ordinal));
+        Assert.Equal(("10\nf\n", "h"), (result.Output, result.Exception?.Message));
     }
 
     [Fact]
