@@ -276,8 +276,8 @@ internal sealed partial class Binder
             if (syntax is CallExpression failed && MayMeanDotNetCall(failed, context))
                 ends = ends.Select(end => end with { SmartCasts = WithUnknownProofs(failed.Arguments, end.SmartCasts, context) });
 
-            // It may call a function that never returns. The code in a 'try' with an error is not bound. In a trial, a member of the expected
-            // type is an error only because that type is not known.
+            // It may call a function that never returns. The code in a 'try' that is not supported yet is not bound. In a trial, a member
+            // of the expected type is an error only because that type is not known.
             if (syntax is TryExpression || syntax is CallExpression call && !(_trialDepth > 0 && call.Callee is ImplicitMemberExpression))
                 ends = MayLeave(syntax, ends, context);
         }

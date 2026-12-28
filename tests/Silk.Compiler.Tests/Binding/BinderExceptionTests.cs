@@ -54,6 +54,8 @@ public sealed class BinderExceptionTests
     [InlineData("let x: Int; try { x = 1 } catch { return 2 } catch e: Exception { return e.Wrong }; return x",
         "SILK2015 2:46: A 'catch' with a type is not yet supported by the compiler")]
     [InlineData("return try { 1 } catch { 2 }", "SILK2005 2:8: A 'try' expression is not yet supported by the compiler")]
+    // The 'break' reaches the code after the loop, so there is no warning about it.
+    [InlineData("while true { let a = try { if c { break }; 1 } catch { 2 } }; return 1", "SILK2005 2:22: A 'try' expression is not yet supported by the compiler")]
     [InlineData("return s?.Length ?? throw FormatException()", "SILK2005 2:21: A 'throw' expression is not yet supported by the compiler")]
     [InlineData("let x: Int; let y = 1 + if c { try { x = 1 } catch { return 3 }; 1 } else { x = 2; 2 }; return x + y",
         "SILK2015 2:32: A 'try' in a block that gives a value is not yet supported by the compiler")]

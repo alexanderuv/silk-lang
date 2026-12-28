@@ -17,7 +17,10 @@ internal sealed partial class Binder
     private BoundExpression BindTry(TryExpression syntax, BindingContext context, ExpressionUse use)
     {
         if (use.IsValueUsed)
-            return BindUnsupportedExpression(syntax);
+        {
+            BindUnsupportedExpression(syntax);
+            return Reject();
+        }
 
         if (context.IsInValue)
         {
@@ -44,7 +47,8 @@ internal sealed partial class Binder
         var body = Settle(BindBlock(syntax.Body, context, ExpressionUse.Discarded));
         var end = EndOf(syntax.Body, context);
 
-        // The exception may come before any test in the 'try' block and after any change (rule 7.15.1).
+        // What the block tests proves nothing in a 'catch' (rule 7.15.1), and a note about an unused test from before the 'try' would be
+        // wrong where the block changes the value.
         var afterThrow = context with { SmartCasts = WithoutTestsOfChangedIn(syntax.Body, context.SmartCasts, onlyUnbound: false) };
         List<BoundCatchClause> catches = [];
         foreach (var clause in syntax.CatchClauses)
