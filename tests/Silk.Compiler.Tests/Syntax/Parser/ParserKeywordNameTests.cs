@@ -32,13 +32,8 @@ public sealed class ParserKeywordNameTests
         return unit;
     }
 
-    /// <summary>
-    /// The hard keywords.
-    /// </summary>
-    public static TheoryData<string> HardKeywords => ParserExpressionTests.HardKeywords;
-
     [Theory]
-    [MemberData(nameof(HardKeywords))]
+    [MemberData(nameof(ParserExpressionTests.HardKeywords), MemberType = typeof(ParserExpressionTests))]
     public void AnyKeyword_IsTheNameOfWhatItIsWrittenIn(string keyword)
     {
         Assert.Equal(keyword, Assert.IsType<PropertyDeclaration>(Assert.Single(Parse($"let {keyword} = 1", keyword).Declarations)).Name.Value);
@@ -72,6 +67,7 @@ public sealed class ParserKeywordNameTests
     [InlineData("namespace in.out\nfunc F() { }", "in", "out")]
     [InlineData("func F() { for in in a { } }", "in")]
     [InlineData("func F() { for as: Int in a { }; for (is, out) in a { } }", "as", "is", "out")]
+    [InlineData("func A(break: Int, continue: Int, return: Int) { }\nfunc F() { while a { when a { 1 -> break; 2 -> continue; else -> return }; a ?? break } }", "break", "continue", "return")]
     [InlineData("func F() { out@ while a { break@out; continue@out } }", "out")]
     [InlineData("func F() { `out`@ while a { break@out; continue@out } }", "out", "out")]
     [InlineData("func F() { try { } catch in: E { } }", "in")]
@@ -168,31 +164,15 @@ public sealed class ParserKeywordNameTests
     [InlineData("func F() { Print(out) }", "Unexpected 'out'")]
     [InlineData("func F(a: out) { }", "Expected type, got 'out'")]
     [InlineData("func F(): Int = a.\nout", "Expected member name")]
+    [InlineData("func F() { G(object: I<Int> { func G() { } }) }", "Expected '{' after 'object' header")]
+    [InlineData("func F() { G(object: A, B<Int> { }) }", "Expected '{' after 'object' header")]
+    [InlineData("func F() { G(object: Base(3) { func G() { } }) }", "Expected '{' after 'object' header")]
     public void SomethingElseThanAName_KeepsItsMessage(string source, string message)
     {
         var parser = new Silk.Compiler.Syntax.Parser(new Silk.Compiler.Lexer.Lexer(SourceText.From(source)));
         parser.Parse();
 
         Assert.Equal(message, Assert.Single(parser.Diagnostics).Message);
-    }
-
-    [Theory]
-    [InlineData("break")]
-    [InlineData("continue")]
-    [InlineData("return")]
-    public void JumpAfterAReportedNameOfItsKeyword_IsStillAJump(string keyword)
-        => Parse($"func A({keyword}: Int) {{ }}\nfunc F(a: Int) {{ while a {{ when a {{ 2 -> {keyword}; else -> G() }}; a ?? {keyword}; if a {{ {keyword} }} }} }}", keyword);
-
-    [Theory]
-    [InlineData("object: I<Int> { func G() { } }")]
-    [InlineData("object: A, B<Int> { }")]
-    [InlineData("object: Base(3) { func G() { } }")]
-    public void ObjectLiteralWithTypeArgumentsOrArguments_IsNoNamedArgument(string argument)
-    {
-        var parser = new Silk.Compiler.Syntax.Parser(new Silk.Compiler.Lexer.Lexer(SourceText.From($"func H() {{ F({argument}) }}")));
-        parser.Parse();
-
-        Assert.Equal("Expected '{' after 'object' header", Assert.Single(parser.Diagnostics).Message);
     }
 
     /// <summary>

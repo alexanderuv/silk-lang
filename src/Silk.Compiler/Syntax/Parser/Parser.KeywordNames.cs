@@ -184,7 +184,7 @@ internal sealed partial class Parser
     private bool IsAtKeywordOfValue(bool isBodyNext = false)
     {
         var kind = Current.Kind;
-        if (!IsHardKeyword(kind))
+        if (!IsHardKeyword(kind) || kind is TokenKind.ReturnKeyword or TokenKind.BreakKeyword or TokenKind.ContinueKeyword) // Always a jump.
             return false;
 
         var isDeclared = IsDeclaredKeyword(isType: false);
@@ -192,7 +192,6 @@ internal sealed partial class Parser
         {
             TokenKind.SelfKeyword or TokenKind.SuperKeyword or TokenKind.TrueKeyword or TokenKind.FalseKeyword or TokenKind.NullKeyword
                 => isDeclared && Peek(1).Kind != TokenKind.At,
-            TokenKind.ReturnKeyword or TokenKind.BreakKeyword or TokenKind.ContinueKeyword => false, // It is always the jump.
             TokenKind.ObjectKeyword => Peek(1).Kind switch
             {
                 TokenKind.OpenBrace => isDeclared && isBodyNext,
@@ -243,19 +242,17 @@ internal sealed partial class Parser
     /// </summary>
     private bool IsAtObjectLiteral()
     {
-        var offset = 2;
-        while (true)
+        int start, offset = 2;
+        do
         {
-            var next = SkipTypeArguments(offset);
-            if (Peek(next).Kind == TokenKind.OpenParen && AbandonedDeclaration.PastBrackets(CollectionsMarshal.AsSpan(_tokens), _position + next) is { } end)
-                next = end - _position;
-            else if (IsIdentifier(Peek(next).Kind) || Peek(next).Kind is TokenKind.Dot or TokenKind.Comma)
-                next++;
-            if (next == offset)
-                break;
-            offset = next;
+            start = offset;
+            offset = SkipTypeArguments(offset);
+            if (Peek(offset).Kind == TokenKind.OpenParen)
+                offset = AbandonedDeclaration.PastBrackets(CollectionsMarshal.AsSpan(_tokens), _position + offset) - _position ?? offset;
+            else if (IsIdentifier(Peek(offset).Kind) || Peek(offset).Kind is TokenKind.Dot or TokenKind.Comma)
+                offset++;
         }
-
+        while (offset > start);
         return offset > 2 && Peek(offset).Kind == TokenKind.OpenBrace;
     }
 
