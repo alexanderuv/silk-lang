@@ -10,7 +10,7 @@ namespace Silk.Compiler.Syntax;
 /// </summary>
 internal sealed partial class Parser
 {
-    // The token after the parameters of the last function, the one after the last namespace directive, and the first of the last base type.
+    // The token after the parameters of the last function, the one after the first namespace directive, and the first of the last base type.
     private int _afterParameters = -1;
     private int _afterNamespace = -1;
     private int _startOfBaseType = -1;
@@ -35,12 +35,12 @@ internal sealed partial class Parser
         string? FindAdvice()
         {
             if (descriptor == DiagnosticDescriptors.Parser.ExpectedIdentifierAfterDot)
-                return word is "*" && IsEndOfDirective(at + 1) && IsInImport(at) ? "leave out '.*'; importing a namespace imports all its types" : null;
+                return word is "*" && IsEndOfDirective(at + 1) && IsInImport(at) ? "leave out '.*'" : null;
             if (descriptor == DiagnosticDescriptors.Parser.ExpectedType)
-                return word is "object" && at != _startOfBaseType && !IsOnNewLine(at) && !IsIdentifier(KindAt(at + 1)) ? Renamed() : null;
+                return word is "object" && at != _startOfBaseType && !IsOnNewLine(at) && (IsOnNewLine(at + 1) || !IsIdentifier(KindAt(at + 1))) ? Renamed() : null;
             if (descriptor == DiagnosticDescriptors.Parser.ExpectedTokenAfter)
                 return word is "val" && KindAt(at + 2) == TokenKind.Colon && IsInPrimaryConstructor(at) ? Renamed() : null;
-            if (word is "-" && at == _afterParameters && KindAt(at + 1) == TokenKind.GreaterThan && (IsIdentifier(KindAt(at + 2)) || KindAt(at + 2) == TokenKind.OpenParen))
+            if (word is "-" && at == _afterParameters && KindAt(at + 1) == TokenKind.GreaterThan && (IsIdentifier(KindAt(at + 2)) || KindAt(at + 2) is TokenKind.OpenParen or TokenKind.ObjectKeyword))
                 return "write ':' instead of '->' before the return type";
             if (descriptor == DiagnosticDescriptors.Parser.MissingSeparator)
                 return word is "val" && IsStartOfStatement(at) && KindAt(at + 2) is TokenKind.Equals or TokenKind.Colon ? Renamed() : null;
@@ -56,6 +56,8 @@ internal sealed partial class Parser
                 return "Silk calls a constructor 'init'";
             }
 
+            if (word is "val" && IsComputedProperty(at) && Renamed() is not null)
+                return "write 'var', because the property is computed";
             return !IsOnNewLine(at + 1) && IsIdentifier(KindAt(at + 1))
                 && (word is "fun" or "val" || word is "using" && descriptor == DiagnosticDescriptors.Parser.UnexpectedToken && IsQualifiedNameAlone(at + 1))
                     ? Renamed()
@@ -106,6 +108,21 @@ internal sealed partial class Parser
         while (KindAt(index + 1) == TokenKind.Dot && IsIdentifier(KindAt(index + 2)))
             index += 2;
         return IsEndOfDirective(index + 1);
+    }
+
+    /// <summary>
+    /// Whether token <paramref name="index"/>, the word before the name of a property, starts one with a getter and no initializer.
+    /// </summary>
+    private bool IsComputedProperty(int index)
+    {
+        var next = index + 2;
+        while (!IsOnNewLine(next) && (IsIdentifier(KindAt(next)) && KindAt(next) != TokenKind.GetKeyword
+            || KindAt(next) is TokenKind.Colon or TokenKind.Dot or TokenKind.Question or TokenKind.LessThan or TokenKind.GreaterThan or TokenKind.Comma))
+        {
+            next++;
+        }
+
+        return KindAt(next) == TokenKind.GetKeyword;
     }
 
     private string NamespaceBefore(int index)

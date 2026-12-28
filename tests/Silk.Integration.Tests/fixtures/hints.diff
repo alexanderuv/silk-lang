@@ -186,7 +186,7 @@ SILK2002 2:21: The function 'S' does not exist
 > a
 === an import with '.*'
 SILK1011 1:20: Expected identifier after '.'
-note 1:20: leave out '.*'; importing a namespace imports all its types
+note 1:20: leave out '.*'
 - import System.Text.*
 + import System.Text
 - func Main() { }
@@ -243,6 +243,30 @@ note 1:12: Silk calls a constructor 'init'
 - func Main() { }
 + func Main() { A(3) }
 > 3
+=== 'val' for a computed property
+SILK1014 2:26: Expected member declaration
+note 2:26: write 'var', because the property is computed
+SILK1014 5:11: Expected member declaration
+note 5:11: write 'var', because the property is computed
+  abstract class S { abstract let N: Int }
+- class A : S() { override val N: Int
++ class A : S() { override var N: Int
+      get() = 3
+  }
+- class B { val N: Int get() = 4 }
++ class B { var N: Int get() = 4 }
+- func Main() { }
++ func Main() { Print(A().N); Print(B().N) }
+> 3
+> 4
+=== 'val' for a property with an initializer and a getter
+SILK1014 1:11: Expected member declaration
+note 1:11: Silk calls it 'let'
+- class A { val N: Int = 3 get() = field + 1 }
++ class A { let N: Int = 3 get() = field + 1 }
+- func Main() { }
++ func Main() { Print(A().N) }
+> 4
 === a label before a block
 SILK1015 1:18: Expected 'for', 'while', or 'do' after label, got '{'
 - func Main() { a@ { Print(3) } }

@@ -252,6 +252,7 @@ public sealed class ParserDiagnosticTests
     [InlineData("namespace A.*")]
     [InlineData("class A : object")]
     [InlineData("class Any\nfunc F(a: object) { }")]
+    [InlineData("let x: object A { }")]
     [InlineData("class A { let x:\nobject B { } }")]
     [InlineData("class A { A(3) }")]
     [InlineData("class A { B(x: Int) { } }")]

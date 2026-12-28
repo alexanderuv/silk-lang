@@ -16,7 +16,6 @@ internal static class ForeignWords
         ["fun"] = "func",
         ["val"] = "let",
         ["using"] = "import",
-        [AbandonedDeclaration.ConstructorWord] = "init",
         ["this"] = "self",
         ["base"] = "super",
         ["bool"] = "Bool",
