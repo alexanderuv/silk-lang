@@ -477,6 +477,7 @@ internal sealed partial class Parser
 
     private DelegationSpecifier ParseDelegationSpecifier(TokenKind keyword)
     {
+        _startOfBaseType = _position;
         var type = ParseFullTypeSyntax();
         if (keyword is TokenKind.StructKeyword or TokenKind.InterfaceKeyword && IsAtStartOfLine())
             return new InterfaceDelegation(type, null, null);

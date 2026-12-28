@@ -63,11 +63,53 @@ note 1:26: write 'set(value)'
       func Set(newValue: Int) { N = newValue } }
   func Main() { let a = A(); a.Set(4); Print(a.N) }
 > 5
+=== 'fun' for a function
+SILK1002 1:1: Unexpected 'fun'
+note 1:1: Silk calls it 'func'
+- fun F(): Int = 3
++ func F(): Int = 3
+- func Main() { }
++ func Main() { Print(F()) }
+> 3
+=== 'using' for an import
+SILK1002 1:1: Unexpected 'using'
+note 1:1: Silk calls it 'import'
+- using System.Text;
++ import System.Text;
+- func Main() { }
++ func Main() { Print(StringBuilder("a")) }
+> a
+=== '->' before a return type
+SILK1002 1:10: Unexpected '-'
+note 1:10: write ':' instead of '->' before the return type
+- func F() -> Int { return 3 }
++ func F(): Int { return 3 }
+- func Main() { }
++ func Main() { Print(F()) }
+> 3
+=== a namespace with braces
+SILK1002 2:1: Unexpected '{'
+note 2:1: write 'namespace A.B' on a line of its own, without braces
+  namespace A.B
+- {
+  func F(): Int = 3
+- }
+- func Main() { }
++ func Main() { Print(F()) }
+> 3
 === a parameter without a type
 SILK1003 1:11: Expected type, got ')'
 - func F(n: ) { Print(n) }
 + func F(n: Int) { Print(n) }
   func Main() { F(3) }
+> 3
+=== 'object' as a type
+SILK1003 1:11: Expected type, got 'object'
+note 1:11: Silk calls it 'Any'
+- func F(a: object) { Print(a) }
++ func F(a: Any) { Print(a) }
+- func Main() { }
++ func Main() { F(3) }
 > 3
 === a function type without its result, which is not supported yet
 SILK1004 1:21: Expected '->' for function type
@@ -104,6 +146,12 @@ SILK1006 1:25: Consecutive statements on a line must be separated by ';' or a ne
 - func Main() { let a = 3 Print(a) }
 + func Main() { let a = 3; Print(a) }
 > 3
+=== 'val' for a local
+SILK1006 1:19: Consecutive statements on a line must be separated by ';' or a newline
+note 1:15: Silk calls it 'let'
+- func Main() { val x = 3 }
++ func Main() { let x = 3; Print(x) }
+> 3
 === a parameter after the last comma
 SILK1007 1:15: Expected parameter name
 - func F(n: Int,) { Print(n) }
@@ -136,11 +184,27 @@ SILK2002 2:21: The function 'S' does not exist
 + import System.Text.StringBuilder as S
   func Main() { Print(S("a")) }
 > a
+=== an import with '.*'
+SILK1011 1:20: Expected identifier after '.'
+note 1:20: leave out '.*'
+- import System.Text.*
++ import System.Text
+- func Main() { }
++ func Main() { Print(StringBuilder("a")) }
+> a
 === a parameter without a colon
 SILK1012 1:15: Expected ':' after parameter name
 - class A(let N Int)
 + class A(let N: Int)
   func Main() { Print(A(3).N) }
+> 3
+=== 'val' in a primary constructor
+SILK1012 1:13: Expected ':' after parameter name
+note 1:9: Silk calls it 'let'
+- class A(val x: Int)
++ class A(let x: Int)
+- func Main() { }
++ func Main() { Print(A(3).x) }
 > 3
 === a modifier without a declaration
 SILK1013 1:8: Expected declaration after modifiers
@@ -149,11 +213,59 @@ SILK2002 2:21: The function 'F' does not exist
 + public func F() = 3
   func Main() { Print(F()) }
 > 3
+=== 'val' for a property
+SILK1013 1:9: Expected declaration after modifiers
+note 1:9: Silk calls it 'let'
+- private val x = 3
++ private let x = 3
+- func Main() { }
++ func Main() { Print(x) }
+> 3
 === a statement in a class
 SILK1014 1:11: Expected member declaration
 - class A { 3; let N: Int = 4 }
 + class A { let M: Int = 3; let N: Int = 4 }
   func Main() { Print(A().N) }
+> 4
+=== a constructor with the name of its class
+SILK1014 1:18: Expected member declaration
+note 1:18: Silk calls a constructor 'init'
+- class A { public A(x: Int) { Print(x) } }
++ class A { public init(x: Int) { Print(x) } }
+- func Main() { }
++ func Main() { A(3) }
+> 3
+=== a constructor named 'constructor'
+SILK1014 1:12: Expected member declaration
+note 1:12: Silk calls a constructor 'init'
+- struct A { constructor(x: Int) { Print(x) } }
++ struct A { init(x: Int) { Print(x) } }
+- func Main() { }
++ func Main() { A(3) }
+> 3
+=== 'val' for a computed property
+SILK1014 2:26: Expected member declaration
+note 2:26: write 'var', because the property is computed
+SILK1014 5:11: Expected member declaration
+note 5:11: write 'var', because the property is computed
+  abstract class S { abstract let N: Int }
+- class A : S() { override val N: Int
++ class A : S() { override var N: Int
+      get() = 3
+  }
+- class B { val N: Int get() = 4 }
++ class B { var N: Int get() = 4 }
+- func Main() { }
++ func Main() { Print(A().N); Print(B().N) }
+> 3
+> 4
+=== 'val' for a property with an initializer and a getter
+SILK1014 1:11: Expected member declaration
+note 1:11: Silk calls it 'let'
+- class A { val N: Int = 3 get() = field + 1 }
++ class A { let N: Int = 3 get() = field + 1 }
+- func Main() { }
++ func Main() { Print(A().N) }
 > 4
 === a label before a block
 SILK1015 1:18: Expected 'for', 'while', or 'do' after label, got '{'
@@ -280,12 +392,24 @@ note 1:23: import 'System.Diagnostics.Stopwatch'
 + import System.Diagnostics.Stopwatch
   func Main() { let s = Stopwatch.StartNew(); Print(s.IsRunning) }
 > true
+=== a type of C# before a dot
+SILK2001 1:21: The name 'int' does not exist in the current context
+note 1:21: Silk calls it 'Int'
+- func Main() { Print(int.Parse("3")) }
++ func Main() { Print(Int.Parse("3")) }
+> 3
 === a constructor of a type that is not imported
 SILK2002 1:21: The function 'StringBuilder' does not exist
 note 1:21: import 'System.Text.StringBuilder'
 + import System.Text.StringBuilder
   func Main() { Print(StringBuilder("a")) }
 > a
+=== a type of C# that is called
+SILK2002 1:21: The function 'decimal' does not exist
+note 1:21: Silk calls it 'Decimal'
+- func Main() { Print(decimal(3)) }
++ func Main() { Print(Decimal(3)) }
+> 3
 === a function named 'main'
 SILK2004 1:1: Program does not contain a 'Main' function suitable for an entry point
 note 1:6: 'main' is not the entry point; name it 'Main'
@@ -572,6 +696,26 @@ note 1:11: import 'System.Collections.ArrayList'
   class A : ArrayList()
   func Main() { Print(A().Count) }
 > 0
+=== the types of C#
+SILK2014 1:11: The type 'int' could not be found
+note 1:11: Silk calls it 'Int'
+SILK2014 1:20: The type 'string' could not be found
+note 1:20: Silk calls it 'String'
+SILK2014 1:29: The type 'bool' could not be found
+note 1:29: Silk calls it 'Bool'
+- func F(a: int?, b: string): bool = b == "$a"
++ func F(a: Int?, b: String): Bool = b == "$a"
+- func Main() { }
++ func Main() { Print(F(3, "3")) }
+> true
+=== 'void' as a return type
+SILK2014 1:11: The type 'void' could not be found
+note 1:11: leave out the return type
+- func F(): void { Print(3) }
++ func F() { Print(3) }
+- func Main() { }
++ func Main() { F() }
+> 3
 === '&&' before a method without a value
 SILK2016 2:22: An expression of type 'Unit' does not produce a value
 note 2:17: use '?.' to use it only when it is not null, as in 'c?.K()'

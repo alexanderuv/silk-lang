@@ -189,6 +189,25 @@ internal sealed partial class Binder
     }
 
     /// <summary>
+    /// Gets a note at <paramref name="span"/> with what the type is called that <paramref name="name"/>, which means nothing, is meant for: a
+    /// type of C#, or one that is not imported. The other parameters are those of <see cref="NotesOnForeignType"/>.
+    /// </summary>
+    private ImmutableArray<DiagnosticNote> NotesOnUnknownType(string name, TextSpan span, Func<NamedType, bool> fits, Scope scope, BindingContext? expression = null)
+        => NotesOnForeignType(name, span, fits, scope, expression) is { IsEmpty: false } notes ? notes : NotesOnImport(name, span, fits);
+
+    /// <summary>
+    /// Gets a note at <paramref name="span"/> with what Silk calls the type that <paramref name="name"/>, which means nothing, is in C#, if
+    /// <paramref name="fits"/> accepts it for the use. The other parameters are those of <see cref="FindNameIn"/>.
+    /// </summary>
+    private ImmutableArray<DiagnosticNote> NotesOnForeignType(string name, TextSpan span, Func<NamedType, bool> fits, Scope scope, BindingContext? expression = null)
+        => ForeignWords.Find(name) is { } inSilk
+            && (_globalScope.LookupType(inSilk) is { } builtIn ? NamedTypeOf(builtIn) : FindType("System", inSilk)) is { } type
+            && fits(type)
+            && FindNameIn(type.Type, scope, expression) is { } written
+                ? [new(span, ForeignWords.Advice(TokenSpelling.InCode(written)))]
+                : [];
+
+    /// <summary>
     /// Gets a note at <paramref name="span"/> with the imports that would give <paramref name="name"/>, which means nothing, a meaning: of
     /// the public types of the references that <paramref name="fits"/> accepts for the use. There is none if they are too many to choose from, or if
     /// the program has a nested type of the name, which may be meant.

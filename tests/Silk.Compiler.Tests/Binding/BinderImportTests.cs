@@ -75,6 +75,21 @@ public sealed class BinderImportTests
     }
 
     /// <summary>
+    /// A name for a type in C# is only that where nothing has the name, and the type can be used there.
+    /// </summary>
+    [Theory]
+    [InlineData("class int\nfunc F(a: int) { }")]
+    [InlineData("func F() { let string = \"\"; string.Length }")]
+    [InlineData("class Int\nfunc F(a: int) { }", "SILK2014 2:11: The type 'int' could not be found\n2:11: Silk calls it 'Int32'")]
+    [InlineData("class A : string", "SILK2014 1:11: The type 'string' could not be found")]
+    [InlineData("func F() { int(\"3\") }", "SILK2002 1:12: The function 'int' does not exist")]
+    [InlineData("func F() { double.Unheard }", "SILK2001 1:12: The name 'double' does not exist in the current context")]
+    [InlineData("func F(a: void) { }", "SILK2014 1:11: The type 'void' could not be found")]
+    [InlineData("func F(): void? = null", "SILK2014 1:11: The type 'void' could not be found")]
+    public void TypeOfCSharp_IsNamedOnlyWhereItIsMeant(string declarations, params string[] errors)
+        => AssertErrors($"{declarations}\nfunc Main() {{ }}", errors);
+
+    /// <summary>
     /// A type is named in the error about an unknown name only if it can be used there: created, called through, extended or tested for.
     /// </summary>
     [Theory]

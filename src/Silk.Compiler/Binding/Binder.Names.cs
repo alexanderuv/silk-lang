@@ -665,7 +665,7 @@ internal sealed partial class Binder
         else if (keyword is not null)
             _diagnostics.Report(DiagnosticDescriptors.Binder.UndefinedNameOfKeyword, span, name, keyword);
         else
-            _diagnostics.Report(undefined, span, fits is null ? [] : NotesOnImport(name, span, fits), name);
+            _diagnostics.Report(undefined, span, fits is null ? [] : NotesOnUnknownType(name, span, fits, context.Scope, context), name);
     }
 
     /// <summary>
@@ -683,8 +683,8 @@ internal sealed partial class Binder
 
         return name switch
         {
-            "this" => "self",
-            "base" when memberName is not null && context.DefaultOf is null && (type is ClassSymbol || HasDefault(memberName)) => "super",
+            "this" => ForeignWords.Find(name),
+            "base" when memberName is not null && context.DefaultOf is null && (type is ClassSymbol || HasDefault(memberName)) => ForeignWords.Find(name),
             _ => null,
         };
 
@@ -968,7 +968,7 @@ internal sealed partial class Binder
             else if ((lookup is null && !HasNamespace(parts[0]) && IsInternalType(parts[0]) ? 0 : FindInternalType(parts)) is { } hidden)
                 ReportInternalType(names[hidden].Name.Span, parts[hidden]);
             else
-                _diagnostics.Report(DiagnosticDescriptors.Binder.UndefinedType, syntax.Span, isUnknownSimpleName ? NotesOnImport(parts[0], names[0].Span, LeadsToFitting) : [], string.Join('.', parts));
+                _diagnostics.Report(DiagnosticDescriptors.Binder.UndefinedType, syntax.Span, isUnknownSimpleName ? NotesOnUnknownType(parts[0], names[0].Span, LeadsToFitting, scope) : [], string.Join('.', parts));
             return [];
         }
 
