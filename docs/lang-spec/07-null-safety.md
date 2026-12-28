@@ -93,7 +93,7 @@ func Process(input: String?) {
 }
 ```
 
-> **Rule 7.6:** The type of `a ?? b`, unless one operand is a string (rule 7.6.1), is found as for the branches of an `if` ([rule 5.9.2](05-expressions.md#if-expression)), from the non-nullable type of `a` and the type of `b`. It is nullable only if `b` is. An expected type applies to both operands, and `b` may have type `Nothing`.
+> **Rule 7.6:** Except where rule 7.6.1 applies, the type of `a ?? b` is found as for the branches of an `if` ([rule 5.9.2](05-expressions.md#if-expression)), from the non-nullable type of `a` and the type of `b`. It is nullable only if `b` is. An expected type applies to both operands, and `b` may have type `Nothing`.
 
 > **Rule 7.6.1:** When one operand is a `String` or `String?` and the other a value of any other type, the other one is converted to its text form ([3.8](03-types.md#38-conversion-to-string)), and `a ?? b` is a `String`, or a `String?` if `b` may be null.
 >
