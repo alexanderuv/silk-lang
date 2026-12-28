@@ -1128,7 +1128,8 @@ internal sealed partial class Binder
     /// <param name="name">Where the call names the function.</param>
     /// <param name="candidates">Every candidate, of which there is at least one.</param>
     /// <param name="resolution">The failed choice among them.</param>
-    private void ReportOverloadResolutionFailure(TextSpan name, Candidates candidates, OverloadResolution resolution)
+    /// <param name="scope">The scope of the call.</param>
+    private void ReportOverloadResolutionFailure(TextSpan name, Candidates candidates, OverloadResolution resolution, Scope scope)
     {
         var best = resolution.Best;
 
@@ -1139,8 +1140,8 @@ internal sealed partial class Binder
             _diagnostics.Report(DiagnosticDescriptors.Binder.NoMatchingOverload, name, [.. CandidateNotes(all, name), .. resolution.NotesOnUnannotated ?? []], displayName);
         else if (AreOfSeveralInterfaces(best))
         {
-            if (candidates.IsSuper)
-                ReportAmbiguousSuper(best[0].Name, best, name);
+            if (candidates is { IsSuper: true, CalledOn: { } type })
+                ReportAmbiguousSuper(type, best[0].Name, best, name, UseSite.Of(type, isStatic: false, scope));
             else
             {
                 // The type of one of them can fit that of another, but not that of a third.

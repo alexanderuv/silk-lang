@@ -128,51 +128,20 @@ internal sealed partial class Binder
         => MethodsOf(own).Any(method => MethodsOf(member).Any(slot => slot.Name == method.Name && HasRuntimeSignatureOf(method, slot)));
 
     /// <summary>
-    /// Reports the use at <paramref name="span"/>, in <paramref name="scope"/>, of <paramref name="member"/> on a type that has it
-    /// only through its interface, because <paramref name="settling"/> gives it a body (see <see cref="FindSettlingInterface"/>).
-    /// The member is used on <paramref name="receiver"/> (see <see cref="SuggestedCast"/>).
-    /// </summary>
-    private void ReportSettledMember(NamedTypeSymbol settling, ValueSymbol member, bool isSuper, BoundExpression? receiver, TextSpan span, Scope scope)
-    {
-        if (isSuper)
-        {
-            ReportUnsupported(span, "Using a member on 'super' that a .NET type implements explicitly");
-            return;
-        }
-
-        var names = new TypeNames([settling, OwnerOf(member)]);
-        var @interface = names.Of(OwnerOf(member));
-        _diagnostics.Report(
-            DiagnosticDescriptors.Binder.ExplicitMemberUsedOnType,
-            span,
-            NotesAt(DeclaredAtOf(member), @interface, member.Name),
-            names.Of(settling),
-            member is MetadataIndexer indexer ? indexer.NameWith(@interface) : $"{@interface}.{member.Name}",
-            @interface,
-            SuggestedCast(member.ContainingType!, receiver, scope));
-    }
-
-    /// <summary>
-    /// Reports the subscript at <paramref name="span"/>, in <paramref name="scope"/>, on a value of <paramref name="type"/> as
-    /// <see cref="ReportSettledMember"/> does, if the type is an interface of another assembly that has an indexer only through
-    /// an interface that it extends. The value is <paramref name="receiver"/> (see <see cref="SuggestedCast"/>).
+    /// Reports the subscript at <paramref name="span"/> on <paramref name="receiver"/>, a value of <paramref name="type"/>, as
+    /// <see cref="ReportExplicitMember"/> does a member, if the type is an interface of another assembly that has an indexer only through
+    /// an interface that it extends.
     /// </summary>
     /// <returns>Whether that is so; otherwise nothing is reported.</returns>
-    private bool ReportSettledIndexer(MetadataTypeSymbol type, BoundExpression? receiver, TextSpan span, Scope scope)
+    private bool ReportSettledIndexer(MetadataTypeSymbol type, BoundExpression? receiver, TextSpan span, BindingContext context)
     {
         if (!type.IsInterface)
             return false;
 
-        foreach (var indexer in type.AllInterfaces.SelectMany(IndexersOf))
-        {
-            if (FindBodyBesideAnother(type, indexer) is not { } settling)
-                continue;
-
-            ReportSettledMember(settling, indexer, isSuper: false, receiver, span, scope);
-            return true;
-        }
-
-        return false;
+        var found = type.AllInterfaces.SelectMany(IndexersOf)
+            .Select(indexer => FindBodyBesideAnother(type, indexer) is { } settling ? OfSettled(settling, indexer, type) : null)
+            .OfType<MemberOfInterface>();
+        return ReportOnlyInInterfaces([.. found], type, MetadataIndexer.SilkName, isSuper: false, receiver, span, context);
     }
 
     /// <summary>

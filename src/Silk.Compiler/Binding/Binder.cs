@@ -1774,7 +1774,7 @@ internal sealed partial class Binder
             if (receiver is BoundErrorExpression
                 || call.Function.IsMutating
                 && !CheckCanChange(DiagnosticDescriptors.Binder.CannotCallMutatingMethod, name, call.Function.DisplayName, syntax, receiver, context)
-                || !CheckDefaultOnStruct(call.Function, receiver, name, context.Scope))
+                || !CheckDefaultOnStruct(call.Function, receiver, name, context))
             {
                 return new BoundErrorExpression(syntax);
             }
@@ -1877,7 +1877,7 @@ internal sealed partial class Binder
             else if (!resolution.FollowsFromErrors)
             {
                 var count = _diagnostics.Count;
-                ReportOverloadResolutionFailure(name, candidates, resolution);
+                ReportOverloadResolutionFailure(name, candidates, resolution, context.Scope);
                 if (resolution.Best.IsEmpty)
                     NoteNullArguments(count, list.Arguments, boundArguments, candidates);
                 NoteUnusedTestsOfArguments(count, list.Arguments, boundArguments, candidates);

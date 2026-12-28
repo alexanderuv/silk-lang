@@ -1147,8 +1147,8 @@ public sealed class ExplicitImplementationTests
         "SILK2015 33:57: An array property in a struct body is not yet supported by the compiler",
         "SILK2313 35:79: 'IGreeter' has no member that 'IGreeter.Quote' could implement",
         "SILK2313 36:56: 'ISecret' has no member that 'ISecret.Read' could implement",
-        "SILK2315 37:19: 'C' implements 'ILabeled.Name' only for 'ILabeled'; use it on '(... as ILabeled)'",
-        "SILK2285 37:53: Calling the default 'IGreeter.Greeting' would change a copy of 'M', because its 'ICountedGreeter.Count' is 'mutating'; call it on '(... as IGreeter)'");
+        "SILK2315 37:19: 'C' implements 'ILabeled.Name' only for 'ILabeled'; use it on '(C() as ILabeled)'",
+        "SILK2285 37:53: Calling the default 'IGreeter.Greeting' would change a copy of 'M', because its 'ICountedGreeter.Count' is 'mutating'; convert it to 'IGreeter' first and use that value, as in 'let i: IGreeter = M(1)'");
 
     // The example of rule 4.10.6 in the language specification.
     private const string Example = """
@@ -1193,7 +1193,7 @@ public sealed class ExplicitImplementationTests
     [Fact]
     public void ExampleOfTheSpecification_IsAnErrorOnTheClass() => AssertDiagnostics(
         $"{Example}\nfunc Main() {{ Lines().Next() }}",
-        "SILK2315 23:23: 'Lines' implements 'Reader.Next' only for 'Reader'; use it on '(... as Reader)'");
+        "SILK2315 23:23: 'Lines' implements 'Next' only for 'Reader' and 'Counter'; use it on '(Lines() as Reader)' or '(Lines() as Counter)'");
 
     /// <summary>
     /// The branches need no common type, because each is converted to the type of the interface member.
@@ -1207,4 +1207,19 @@ public sealed class ExplicitImplementationTests
             func Main() { let a: A = C(); Print(a.H(true)); Print(a.H(false)); Print(a.P) }
             """,
             "1\na\np\n");
+
+    /// <summary>
+    /// On <c>super</c>, the interface would run the member that the code is in again, or another one of the type.
+    /// </summary>
+    [Theory]
+    [InlineData("class B : A(), I { override func F(): Int = super.F() }")]
+    [InlineData("class B : A(), I { override func I.F(): Int = super.F() }")]
+    [InlineData("class B : A(), I { override func I.F(): Int = 2; func G(): Int = super.F() }")]
+    [InlineData("interface B : J { override func F(): Int = super.F() }")]
+    [InlineData("interface B : J { override func I.F(): Int = super<J>.F() }")]
+    [InlineData("struct B : J { override func I.F(): Int = super.F() }")]
+    public void SuperThatTheInterfaceDoesNotReach_HasNoAdvice(string type)
+        => AssertDiagnostics(
+            $"interface I {{ func F(): Int }}; open class A : I {{ override func I.F(): Int = 1 }}; interface J : I {{ override func I.F(): Int = 1 }}\n{type}\nfunc Main() {{ }}",
+            $"SILK2315 2:{type.LastIndexOf("F()", StringComparison.Ordinal) + 1}: '{(type.Contains("A()", StringComparison.Ordinal) ? "A" : "J")}' implements 'I.F' only for 'I', so 'super' cannot reach it");
 }

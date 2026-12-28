@@ -186,7 +186,7 @@ public sealed class BinderBrokenDeclarationTests
             "SILK2234 3:50: Cannot call 'I.F' with 'super' because it is abstract",
             "SILK2009 3:75: Cannot convert type 'Int' to 'String'\n3:75: use a template to convert it, as in '\"${super.G()}\"'",
             "SILK2267 4:18: 'J' inherits 'H' from both 'A' and 'B'; override it to choose one\n1:66: 'A.H' is declared here\n1:96: 'B.H' is declared here",
-            "SILK2269 4:39: 'super.H' could mean 'A.H' or 'B.H'; name one with 'super<T>'\n1:66: 'A.H' is declared here\n1:96: 'B.H' is declared here",
+            "SILK2269 4:39: 'super.H' could mean 'A.H' or 'B.H'; name one with 'super<A>' or 'super<B>'\n1:66: 'A.H' is declared here\n1:96: 'B.H' is declared here",
             "SILK2234 5:41: Cannot call 'I.F' with 'super' because it is abstract");
 
     // ---- A broken header ----

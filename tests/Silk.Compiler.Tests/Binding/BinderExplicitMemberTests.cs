@@ -334,8 +334,6 @@ public sealed class BinderExplicitMemberTests
     {
         const string C = "\n2:36: 'C.A.F' is declared here";
         const string P = "\n3:16: 'C.A.P' is declared here";
-        const string F = "'C' implements 'A.F' only for 'A'; use it on '(... as A)'" + C;
-        const string FOfSelf = "'C' implements 'A.F' only for 'A'; use it on '(self as A)'" + C;
         AssertErrors(
             """
             interface A { func F(); let P: Int }
@@ -354,28 +352,30 @@ public sealed class BinderExplicitMemberTests
             C.F()
             }
             """,
-            $"SILK2315 4:12: {FOfSelf}",
-            $"SILK2315 4:22: {FOfSelf}",
+            $"SILK2315 4:12: {F("self")}",
+            $"SILK2315 4:22: {F("self")}",
             $"SILK2315 4:27: 'C' implements 'A.P' only for 'A'; use it on '(self as A)'{P}",
-            $"SILK2315 4:55: {FOfSelf}",
-            $"SILK2315 5:28: {FOfSelf}",
-            $"SILK2315 5:39: {F}",
-            $"SILK2315 5:50: 'C' implements 'A.P' only for 'A'; use it on '(... as A)'{P}",
+            $"SILK2315 4:55: {F("self")}",
+            $"SILK2315 5:28: {F("self")}",
+            $"SILK2315 5:39: {F("self")}",
+            $"SILK2315 5:50: 'C' implements 'A.P' only for 'A'; use it on '(self as A)'{P}",
             $"SILK2315 5:58: 'C' implements 'A.P' only for 'A'; use it on '(self as A)'{P}",
             OfI("6:55", "self"),
-            OfI("7:57"),
-            OfI("7:71"),
-            $"SILK2315 10:5: {F}",
-            $"SILK2315 10:14: 'C' implements 'A.P' only for 'A'; use it on '(... as A)'{P}",
-            $"SILK2315 10:21: {F}",
-            $"SILK2315 11:5: {F}",
-            OfI("12:5"),
-            OfI("12:21"),
-            OfI("12:30"),
-            $"SILK2315 13:5: 'C' implements 'A.P' only for 'A'; use it on '(... as A)'{P}",
+            OfI("7:57", "self"),
+            OfI("7:71", "self"),
+            $"SILK2315 10:5: {F("C()")}",
+            $"SILK2315 10:14: 'C' implements 'A.P' only for 'A'; use it on '(C() as A)'{P}",
+            $"SILK2315 10:21: {F("C()")}",
+            $"SILK2315 11:5: {F("D()")}",
+            OfI("12:5", "E()"),
+            OfI("12:21", "(E() as I)"),
+            OfI("12:30", "S()"),
+            $"SILK2315 13:5: 'C' implements 'A.P' only for 'A'{P}",
             "SILK2065 14:3: The type 'C' has no member named 'F'");
 
-        static string OfI(string position, string receiver = "...") => $"SILK2315 {position}: 'I' implements 'A.F' only for 'A'; use it on '({receiver} as A)'\n6:35: 'I.A.F' is declared here";
+        static string F(string receiver) => $"'C' implements 'A.F' only for 'A'; use it on '({receiver} as A)'{C}";
+
+        static string OfI(string position, string receiver) => $"SILK2315 {position}: 'I' implements 'A.F' only for 'A'; use it on '({receiver} as A)'\n6:35: 'I.A.F' is declared here";
     }
 
     /// <summary>
@@ -528,7 +528,7 @@ public sealed class BinderExplicitMemberTests
             struct S(var N: Int) : Steps { override mutating func Steps.Step() { N += 1 } }
             func Main() { var s = S(1); s.Twice(); (s as Steps).Twice() }
             """,
-            "SILK2285 3:31: Calling the default 'Steps.Twice' would change a copy of 'S', because its 'Steps.Step' is 'mutating'; call it on '(s as Steps)'\n2:61: 'S.Steps.Step' is declared here");
+            "SILK2285 3:31: Calling the default 'Steps.Twice' would change a copy of 'S', because its 'Steps.Step' is 'mutating'; convert it to 'Steps' first and use that value, as in 'let s2: Steps = s'\n2:61: 'S.Steps.Step' is declared here");
 
     /// <summary>
     /// So does an explicit default, which may call other members, and so do both where a default value of the interface uses
@@ -561,7 +561,7 @@ public sealed class BinderExplicitMemberTests
                 Keeps(1).Whole()
             }
             """,
-            "SILK2285 17:10: Calling the default 'Top.Whole' would change a copy of 'S', because its 'Steps.Step' is 'mutating'; call it on '(... as Top)'\n4:34: 'S.Steps.Step' is declared here",
+            "SILK2285 17:10: Calling the default 'Top.Whole' would change a copy of 'S', because its 'Steps.Step' is 'mutating'; convert it to 'Top' first and use that value, as in 'let t: Top = S(1)'\n4:34: 'S.Steps.Step' is declared here",
             "SILK2290 18:10: The default value of 'n' may change a copy of 'S', because 'S.Steps.Step' is 'mutating'; pass an argument for it\n4:34: 'S.Steps.Step' is declared here",
             "SILK2290 19:15: The default value of 'n' may change a copy of 'Counts', because 'Counts.Top.Count' is 'mutating'; pass an argument for it\n8:32: 'Counts.Top.Count' is declared here");
 
@@ -988,7 +988,7 @@ public sealed class BinderExplicitMemberTests
             class D : C(), B
             func Main() { D().F() }
             """,
-            "SILK2315 5:19: 'C' implements 'A.F' only for 'A'; use it on '(... as A)'\n3:36: 'C.A.F' is declared here");
+            "SILK2315 5:19: 'C' implements 'A.F' only for 'A'; use it on '(D() as A)'\n3:36: 'C.A.F' is declared here");
 
     /// <summary>
     /// <c>override</c> is missing only if the type fits, which is known once it is inferred. An <c>override</c> without a
@@ -1382,8 +1382,8 @@ public sealed class BinderExplicitMemberTests
             "SILK2315 8:16: 'S' implements 'X.I.W' only for 'X.I'; use it on '(self as X.I)'\n6:23: 'S.X.I.W' is declared here",
             "SILK2315 8:21: 'S' implements 'Y.I.W' only for 'Y.I'; use it on '(self as Y.I)'\n7:22: 'S.Y.I.W' is declared here",
             "SILK2311 10:34: 'Lists' does not list 'Y.I', so it cannot implement 'Y.I.W'",
-            "SILK2315 11:19: 'S' implements 'X.I.W' only for 'X.I'; use it on '(... as X.I)'\n6:23: 'S.X.I.W' is declared here",
-            "SILK2315 11:28: 'S' implements 'Y.I.W' only for 'Y.I'; use it on '(... as Y.I)'\n7:22: 'S.Y.I.W' is declared here");
+            "SILK2315 11:19: 'S' implements 'X.I.W' only for 'X.I'; use it on '(S() as X.I)'\n6:23: 'S.X.I.W' is declared here",
+            "SILK2315 11:28: 'S' implements 'Y.I.W' only for 'Y.I'; use it on '(S() as Y.I)'\n7:22: 'S.Y.I.W' is declared here");
 
     [Fact]
     public void MemberWithoutAType_HasTheOneOfTheInterface()

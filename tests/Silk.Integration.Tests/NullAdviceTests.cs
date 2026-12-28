@@ -229,8 +229,8 @@ public sealed class NullAdviceTests
     public async Task DefaultOnAStructThatMayBeNull_IsCalledThroughTheInterface(string statement, string position, string name)
     {
         AssertDiagnostics(Program(statement),
-            $"SILK2285 {position}: Calling the default 'Counted.Twice' would change a copy of 'Counter', because its 'N' is 'mutating'; call it on '({name} as Counted?)'");
-        await AssertRunsAsync(Program($"let counted = ({name} as Counted?); counted?.Twice(); Print(counted?.N)"), "3\n");
+            $"SILK2285 {position}: Calling the default 'Counted.Twice' would change a copy of 'Counter', because its 'N' is 'mutating'; convert it to 'Counted?' first and use that value, as in 'let c2: Counted? = {name}'");
+        await AssertRunsAsync(Program($"let c2: Counted? = {name}; c2?.Twice(); Print(c2?.N)"), "3\n");
 
         static string Program(string statement) => $"{Counters}{statement} }}\nfunc Main() {{ F(Holder(Counter(1)), Counter(1)) }}";
     }
