@@ -259,6 +259,13 @@ internal static class DiagnosticDescriptors
             title: "Keyword as a name",
             messageFormat: "'{0}' is a keyword; write '`{0}`' to use it as a name",
             severity: DiagnosticSeverity.Error);
+
+        /// <summary><c>throw</c> without an operand (rule 6.23.1).</summary>
+        public static readonly DiagnosticDescriptor ThrowWithoutException = new(
+            id: "SILK1027",
+            title: "'throw' without an exception",
+            messageFormat: "'throw' needs an exception",
+            severity: DiagnosticSeverity.Error);
     }
 
     /// <summary>

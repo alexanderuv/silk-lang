@@ -17,9 +17,15 @@ internal sealed class BoundThrowExpression(SyntaxNode syntax, BoundExpression ex
     void ILoweredNode.Accept(LoweredTreeVisitor visitor) => visitor.VisitThrowExpression(this);
 
     /// <summary>
-    /// Gets the thrown object, already converted to <c>Exception</c>.
+    /// Gets the thrown object, already converted to <c>Exception</c> unless it is the <see cref="CaughtVariable"/>.
     /// </summary>
     public BoundExpression Exception { get; } = exception;
+
+    /// <summary>
+    /// Gets the variable of an enclosing <c>catch</c> whose exception is thrown again, with its original stack trace (rule 6.23.1), or
+    /// <see langword="null"/> if this throws something else.
+    /// </summary>
+    public VariableSymbol? CaughtVariable => Exception is BoundVariableExpression { Variable: { IsCatchVariable: true } variable } ? variable : null;
 
     /// <inheritdoc/>
     public override TypeSymbol Type => TypeSymbol.Nothing;

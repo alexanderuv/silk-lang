@@ -426,7 +426,7 @@ func F(): Int {
 throw ArgumentException("Invalid input: $value")
 ```
 
-> **Rule 6.23:** The operand of `throw` must convert implicitly to `System.Exception`. So `throw null`, a nullable exception and a value held as `Any` are errors.
+> **Rule 6.23:** The operand of `throw` must convert implicitly to `System.Exception`. So `throw null`, a nullable exception and a value held as `Any` are errors. So is an operand that never gives a value, such as a `return` on the line after `throw`, because the exception would be lost.
 
 > **Rule 6.23.1:** `throw e`, where `e` is the variable of an enclosing `catch`, throws the same exception again and keeps its original stack trace. `throw` always needs an operand.
 

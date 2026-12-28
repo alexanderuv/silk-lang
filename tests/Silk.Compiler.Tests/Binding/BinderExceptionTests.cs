@@ -122,6 +122,50 @@ public sealed class BinderExceptionTests
     public void Error_IsReportedOnce(string statements, params string[] expected) => AssertErrorsIn(statements, expected);
 
     /// <summary>
+    /// An operand that never gives a value would run and lose the exception (rule 6.23). The jump still counts, so nothing else is
+    /// reported about the code around it.
+    /// </summary>
+    [Theory]
+    [InlineData("throw\nreturn 5", "2:1")]
+    [InlineData("throw (return 5)", "2:1")]
+    [InlineData("throw if c { return 1 } else { return 2 }", "2:1")]
+    [InlineData("throw c ? return 1 : return 2", "2:1")]
+    [InlineData("while true { throw break }; return 1", "2:14")]
+    [InlineData("while c { throw\ncontinue }; return 1", "2:11")]
+    [InlineData("try { return 1 } catch { throw\nreturn 5 }", "2:26")]
+    public void OperandOfThrowThatNeverGivesAValue_IsAnError(string statements, string position)
+        => AssertErrorsIn(statements, $"SILK1027 {position}: 'throw' needs an exception");
+
+    [Theory]
+    [InlineData("throw e", true)]
+    [InlineData("throw (e)", true)]
+    [InlineData("if e is FormatException { throw e }", true)]
+    [InlineData("try { Print(1) } catch f: Exception { throw e }", true)]
+    [InlineData("throw e.InnerException!!", false)]
+    [InlineData("throw c ? e : FormatException()", false)]
+    [InlineData("let e = FormatException(); throw e", false)]
+    public void Throw_KnowsTheCatchVariable(string statements, bool isCaught)
+    {
+        var program = AssertNoDiagnostics($"func Main() {{ let c = 1 > 2; try {{ Print(c) }} catch e: Exception {{ {statements} }} }}");
+        var finder = new ThrowFinder();
+        finder.Visit(MainOf(program).Block);
+
+        Assert.NotNull(finder.Found);
+        Assert.Equal(isCaught ? "e" : null, finder.Found.CaughtVariable?.Name);
+    }
+
+    private sealed class ThrowFinder : BoundTreeWalker
+    {
+        public BoundThrowExpression? Found { get; private set; }
+
+        protected internal override object? VisitThrowExpression(BoundThrowExpression node)
+        {
+            Found = node;
+            return base.VisitThrowExpression(node);
+        }
+    }
+
+    /// <summary>
     /// What later parts of the vertical add is reported in one place, without other errors.
     /// </summary>
     [Theory]
@@ -133,9 +177,6 @@ public sealed class BinderExceptionTests
         "SILK2015 2:32: A 'try' in a block that gives a value is not yet supported by the compiler")]
     [InlineData("return if c { while c { if c { try { } catch { } } }; 1 } else { 2 }",
         "SILK2015 2:32: A 'try' in a block that gives a value is not yet supported by the compiler")]
-    [InlineData("try { return 1 } catch e: Exception { throw (e) }", "SILK2015 2:45: Throwing the variable of a 'catch' again is not yet supported by the compiler")]
-    [InlineData("try { return 1 } catch e: Exception { if e is FormatException { throw e }; return 1 }",
-        "SILK2015 2:71: Throwing the variable of a 'catch' again is not yet supported by the compiler")]
     public void WhatIsNotSupportedYet_IsReportedOnce(string statements, string expected) => AssertErrorsIn(statements, expected);
 
     [Theory]

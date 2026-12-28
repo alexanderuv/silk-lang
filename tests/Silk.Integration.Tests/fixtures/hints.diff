@@ -3249,3 +3249,8 @@ SILK2369 1:41: The type of a 'catch' must be 'Exception' or a class derived from
 - func Main() { try { Print(1) } catch e: IDisposable { } }
 + func Main() { try { Print(1) } catch e: Exception { } }
 > 1
+=== a jump as the operand of 'throw'
+SILK1027 1:40: 'throw' needs an exception
+- func Main() { try { Print(1) } catch { throw return } }
++ func Main() { try { Print(1) } catch { throw Exception() } }
+> 1
