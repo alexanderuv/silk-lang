@@ -15,7 +15,7 @@ public sealed class ExceptionFlowTests
         => $"SILK2031 2:{column}: Cannot assign to 'x' because it is declared with 'let' and may already have been assigned";
 
     private static void AssertIn(string statements, params string[] expected)
-        => AssertErrors($"func F(c: Bool): Int {{\n{statements}\n}}\nfunc Maybe(c: Bool): Int? = c ? 1 : null\nfunc Main() {{ }}", expected);
+        => AssertErrors($"func F(c: Bool): Int {{\n{statements}\n}}\nfunc Maybe(c: Bool): Int? = c ? 1 : null\nfunc G(a: Int, b: Int): Bool = a < b\nfunc Main() {{ }}", expected);
 
     [Theory]
     [InlineData("throw FormatException()")]
@@ -160,4 +160,24 @@ public sealed class ExceptionFlowTests
             """,
             "SILK2031 9:13: Cannot assign to 'P' because it is declared with 'let' and may already have been assigned",
             "SILK2138 3:9: Property 'Q' must be assigned by an initializer or an 'init' block");
+
+    /// <summary>
+    /// A jump in code that did not bind ends the path too.
+    /// </summary>
+    [Theory]
+    [InlineData("G(missing, return 1)", 3)]
+    [InlineData("G(missing, throw FormatException())", 3)]
+    [InlineData("G(missing, return 1); Print(1)", 3)]
+    [InlineData("if G(missing, return 1) { Print(1) }; Print(2)", 6)]
+    [InlineData("let x: Int; if c { x = 1 } else { G(missing, return 1) }; return x", 37)]
+    [InlineData("let x: Int; while true { x = 1; G(missing, break) }; return x", 35)]
+    [InlineData("let x: Int; do { if c { G(missing, continue) }; return 1 } while c; return 2", 27)]
+    public void JumpInRejectedCode_EndsThePath(string statements, int missing)
+        => AssertIn(statements, $"SILK2001 2:{missing}: The name 'missing' does not exist in the current context");
+
+    [Theory]
+    [InlineData("while true { G(missing, break) }", 16)]
+    [InlineData("G(missing, c ? 1 : return 1)", 3)]
+    public void JumpInRejectedCode_EndsOnlyItsOwnPath(string statements, int missing)
+        => AssertIn(statements, $"SILK2001 2:{missing}: The name 'missing' does not exist in the current context", MissingReturn);
 }

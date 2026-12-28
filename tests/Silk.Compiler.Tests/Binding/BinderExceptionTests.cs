@@ -353,6 +353,10 @@ public sealed class BinderExceptionTests
     [InlineData("func F(s: String?): Int { if s == null { throw }; return s.Length }")]
     [InlineData("func F(c: Bool): Int { let x: Int; if c { x = 1 } else { Print(throw) }; return x }")]
     [InlineData("func F(c: Bool): Int { let n = c ? throw : throw }", 2)]
+    [InlineData("func F(): Int { Int.Parse(throw) }")]
+    [InlineData("func F(c: Bool): Int { let x: Int; if c { x = 1 } else { Int.Parse(throw) }; return x }")]
+    [InlineData("func F(c: Bool) { let x: Int; if c { x = 1; Int.Parse(throw) }; x = 2 }")]
+    [InlineData("func F(): Int { try { Int.Parse(throw) } finally { Print(1) } }")]
     public void ThrowWithoutAnOperand_IsReportedOnce(string declaration, int count = 1)
         => AssertSyntaxErrors(count, $"{declaration}\nfunc Main() {{ }}");
 

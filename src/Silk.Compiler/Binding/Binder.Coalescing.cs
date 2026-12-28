@@ -26,9 +26,6 @@ internal sealed partial class Binder
         var right = BindFlexible(syntax.Right, After(EndsOf(syntax.Left, context).WhenNull, context), operandUse);
         RecordCoalesce(syntax, left, right, context);
 
-        // Where the '??' is rejected, a jump on its right may still leave a loop.
-        if (right is SettledValue { Expression: { Type: var rightType } jump } && rightType == TypeSymbol.Nothing)
-            _conditionals[right.Syntax] = jump;
         if (left.Type != TypeSymbol.Error && right.Type != TypeSymbol.Error && !CheckCoalescedOperands(syntax, left, right))
         {
             // What the conditionals in the operands do still counts, but not whether their branches convert.

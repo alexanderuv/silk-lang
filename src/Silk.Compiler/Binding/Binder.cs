@@ -33,7 +33,7 @@ internal sealed partial class Binder
     // the same wherever it is bound from, so nested calls do not repeat their trials for
     // every trial of the calls around them.
     private Dictionary<(Argument Argument, ExpressionUse Use), ArgumentTrial> _argumentTrials = [];
-    // The conditionals, the receivers of safe calls and the jumps on the right of '??' bound so far (see BoundProgram.Conditionals). What a trial bound is replaced by the binding after it.
+    // The conditionals, the receivers of safe calls and the jumps bound so far (see BoundProgram.Conditionals). What a trial bound is replaced by the binding after it.
     private readonly Dictionary<SyntaxNode, BoundExpression> _conditionals = [];
     private readonly GlobalScope _globalScope;
     private readonly TopLevelScope _topLevelScope;
@@ -1149,6 +1149,10 @@ internal sealed partial class Binder
         RecordEnd(syntax, value.Type, context);
         if (value is SettledValue { Expression: var read })
             RecordRead(syntax, read, context);
+
+        // Where the code around a jump is rejected, the jump still ends the path, and may leave a loop.
+        if (value is SettledValue { Expression: (BoundReturnExpression or BoundThrowExpression or BoundBreakExpression or BoundContinueExpression) and var jump })
+            _conditionals[syntax] = jump;
         _nestingDepth--;
         return value;
     }

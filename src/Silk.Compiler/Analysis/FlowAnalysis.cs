@@ -944,6 +944,7 @@ internal sealed class FlowAnalysis : LoweredTreeVisitor
         if (conditionals.TryGetValue(syntax, out var conditional))
         {
             Visit(conditional);
+            _state = AfterRejected(_state);
             return;
         }
 
@@ -991,6 +992,12 @@ internal sealed class FlowAnalysis : LoweredTreeVisitor
     }
 
     /// <summary>
+    /// Returns the state after a conditional or jump in code that did not bind, which ends in <paramref name="state"/>. The code after
+    /// one that always jumps is not reported as unreachable beside the error.
+    /// </summary>
+    private static State AfterRejected(State state) => state.IsReachable ? state : State.Unknown();
+
+    /// <summary>
     /// Gets the parts of <paramref name="syntax"/> as <see cref="Binder.PartsOfSafeCall"/> does. Any other assignment to a member or
     /// element counts too, because it may have been rejected for lacking the <c>?</c>.
     /// </summary>
@@ -1007,7 +1014,10 @@ internal sealed class FlowAnalysis : LoweredTreeVisitor
     private (State WhenTrue, State WhenFalse) VisitRejectedCondition(SyntaxNode syntax, IReadOnlyDictionary<SyntaxNode, BoundExpression> conditionals)
     {
         if (conditionals.TryGetValue(syntax, out var conditional))
-            return VisitCondition(conditional);
+        {
+            var (whenTrue, whenFalse) = VisitCondition(conditional);
+            return (AfterRejected(whenTrue), AfterRejected(whenFalse));
+        }
 
         switch (syntax)
         {
@@ -1077,7 +1087,11 @@ internal sealed class FlowAnalysis : LoweredTreeVisitor
     private (State WhenNull, State WhenPresent)? VisitRejectedNullable(SyntaxNode syntax, IReadOnlyDictionary<SyntaxNode, BoundExpression> conditionals)
     {
         if (conditionals.TryGetValue(syntax, out var conditional))
-            return VisitNullable(conditional);
+        {
+            var outcomes = VisitNullable(conditional);
+            _state = AfterRejected(_state);
+            return outcomes is var (whenNull, whenPresent) ? (AfterRejected(whenNull), AfterRejected(whenPresent)) : null;
+        }
 
         if (syntax is ParenthesizedExpression parenthesized)
             return VisitRejectedNullable(parenthesized.Expression, conditionals);
