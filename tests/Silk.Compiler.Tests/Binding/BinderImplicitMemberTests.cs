@@ -123,6 +123,11 @@ public sealed class BinderImplicitMemberTests
         => AssertStatementErrors(statement,
             $"SILK2184 {position}: '{member}' has type '{type}', and only a member of type '{member[..member.IndexOf('.', StringComparison.Ordinal)]}' can be used here without its type; write the type before the '.'");
 
+    [Fact]
+    public void MemberOfAnotherType_HasNoAdviceWhereParametersHideTheType() => AssertErrors(
+        "func F(Double: Int, System: Int) { let x: Double = .Sign(1.5) }\nfunc Main() { }",
+        "SILK2184 1:53: 'Double.Sign' has type 'Int', and only a member of type 'Double' can be used here without its type");
+
     [Theory]
     [InlineData("let x: DateTime = .DaysInMonth(2024, 2)", "Int", "DateTime", "8:20")]
     [InlineData("let x: TimeSpan = .TicksPerDay", "Long", "TimeSpan", "8:20")]

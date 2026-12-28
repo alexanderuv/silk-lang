@@ -96,7 +96,7 @@ public sealed class BinderNestedTypeTests
     [InlineData("let a: Outer.Missing = 1", "SILK2014 3:22: The type 'Outer.Missing' could not be found")]
     [InlineData("Outer.Inner", "SILK2064 3:15: 'Outer.Inner' is a type and cannot be used as a value")]
     [InlineData("Outer", "SILK2064 3:15: 'Outer' is a type and cannot be used as a value")]
-    [InlineData("Outer.Inner.N", "SILK2067 3:27: 'Inner.N' is not static; use it through a value of type 'Inner'")]
+    [InlineData("Outer.Inner.N", "SILK2067 3:27: 'Outer.Inner.N' is not static; use it through a value of type 'Outer.Inner'")]
     [InlineData("Outer.Inner(\"\")", "SILK2007 3:27: Argument for parameter 'N' of 'Inner': cannot convert type 'String' to 'Int'")]
     [InlineData("Outer(1).Inner", "SILK2072 3:24: 'Outer.Inner' is static; use it through the type 'Outer'")]
     [InlineData("Outer(1).Inner(1)", "SILK2072 3:24: 'Outer.Inner' is static; use it through the type 'Outer'")]

@@ -1148,7 +1148,7 @@ internal sealed partial class Binder
                 var (first, second) = best
                     .SelectMany(one => best.Select(other => (First: one, Second: other)))
                     .FirstOrDefault(pair => HaveAmbiguousTypes(pair.First, pair.Second), (First: best[0], Second: best[1]));
-                ReportAmbiguousMember(first, second, name);
+                ReportAmbiguousMember(first, second, name, scope);
             }
         }
         else

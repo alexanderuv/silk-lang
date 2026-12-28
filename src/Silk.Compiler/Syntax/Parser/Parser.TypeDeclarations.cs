@@ -258,7 +258,8 @@ internal sealed partial class Parser
     /// </summary>
     /// <param name="modifiers">The modifiers before the <c>let</c> or <c>var</c>.</param>
     /// <param name="isMember">Whether it is in the body of a type, so that an interface can stand before its name.</param>
-    private PropertyDeclaration ParsePropertyDeclaration(ImmutableArray<Modifier> modifiers, bool isMember = false)
+    /// <param name="isLocal">Whether it is a local.</param>
+    private PropertyDeclaration ParsePropertyDeclaration(ImmutableArray<Modifier> modifiers, bool isMember = false, bool isLocal = false)
     {
         // Measured on its own, because the deepest node so far may be in what is before it.
         var outer = _nesting;
@@ -296,7 +297,7 @@ internal sealed partial class Parser
                 initializer = ParseExpressionCore((int)Precedence.None, ExpressionContext.Default);
             }
 
-            accessors = ParsePropertyAccessors();
+            accessors = ParsePropertyAccessors(keyword, isLocal);
         }
 
         var depth = _nesting.Deepest - outer.Current + 1;
@@ -327,14 +328,25 @@ internal sealed partial class Parser
     /// Parses the accessors of a property, or returns <see langword="null"/> if it has none. They have no
     /// braces around them (rule 4.22.8), and braces abandon the property.
     /// </summary>
-    private PropertyAccessors? ParsePropertyAccessors()
+    /// <param name="property">The <c>let</c> or <c>var</c> of the property.</param>
+    /// <param name="isLocal">Whether it is a local, which cannot have accessors yet, also not in braces or without parentheses.</param>
+    private PropertyAccessors? ParsePropertyAccessors(Token property, bool isLocal)
     {
-        if (Check(TokenKind.OpenBrace) && Peek(OffsetPastModifiers(1)).Kind is TokenKind.GetKeyword or TokenKind.SetKeyword)
-            throw Error(DiagnosticDescriptors.Parser.AccessorsInBraces, "{", "}");
+        if (IsAtBracedAccessors())
+        {
+            if (!isLocal)
+                throw AccessorsInBraces(property);
+
+            // The statement ends after the braces, also if they are on a new line.
+            var error = UnsupportedLocalAccessors(Current);
+            Advance();
+            throw error;
+        }
+
         if (!IsAtAccessor())
             return null;
 
-        var accessors = ParseAccessors();
+        var accessors = ParseAccessors(isLocal);
         if (IsAtAccessor())
             throw Error(DiagnosticDescriptors.Parser.RepeatedAccessor, PeekPastModifiers() == TokenKind.GetKeyword ? "get" : "set");
         return new PropertyAccessors(null, accessors, null);
@@ -361,26 +373,29 @@ internal sealed partial class Parser
     /// <summary>
     /// Parses a getter, a setter or both, in either order, up to a second one of a kind.
     /// </summary>
-    private ImmutableArray<PropertyAccessor> ParseAccessors()
+    private ImmutableArray<PropertyAccessor> ParseAccessors(bool isLocal = false)
     {
         if (!IsAtAccessor())
             return [];
 
-        var first = ParseAccessor();
-        return IsAtAccessor() && PeekPastModifiers() != first.Keyword.Kind ? [first, ParseAccessor()] : [first];
+        var first = ParseAccessor(isLocal);
+        return IsAtAccessor() && PeekPastModifiers() != first.Keyword.Kind ? [first, ParseAccessor(isLocal)] : [first];
     }
 
     /// <summary>
     /// Parses: modifiers "get" [ "(" ")" functionBody ] | modifiers "set" [ "(" setterParameter ")" functionBody ]
     /// </summary>
-    private PropertyAccessor ParseAccessor()
+    private PropertyAccessor ParseAccessor(bool isLocal = false)
     {
         var modifiers = ParseModifiers();
         var keyword = Advance(); // get or set
         if (Current.Kind is not (TokenKind.OpenParen or TokenKind.OpenBrace or TokenKind.Equals))
             return new PropertyAccessor(modifiers, keyword, null, null, null, null);
 
-        var openParen = Expect(TokenKind.OpenParen);
+        if (!Check(TokenKind.OpenParen))
+            throw isLocal ? UnsupportedLocalAccessors(keyword) : MissingParenthesesOfAccessor();
+
+        var openParen = Advance();
         var parameter = keyword.Kind == TokenKind.SetKeyword ? ParseSetterParameter() : null;
         var closeParen = Expect(TokenKind.CloseParen);
         FunctionBody body = Check(TokenKind.Equals) ? ParseExpressionFunctionBody() : ParseBlockFunctionBody(keyword);

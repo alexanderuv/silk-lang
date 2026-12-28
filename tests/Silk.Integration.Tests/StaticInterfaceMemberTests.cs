@@ -354,6 +354,16 @@ public sealed class StaticInterfaceMemberTests
         "SILK2056 2:26: The call to 'IStaticDeck.Name' is ambiguous between 2 overloads",
         "SILK2350 2:48: 'Count' is ambiguous between 'IStaticDeck.Count' and 'IStaticPile.Count'; use it through one of these interfaces");
 
+    [Fact]
+    public void AmbiguousStaticMember_HasNoAdviceWhereAParameterHidesTheInterfaces() => AssertDiagnostics(
+        WithLibrary,
+        """
+        interface I : Warehouse.IShelf, Warehouse.IRack
+        func F(Warehouse: Int) { I.Count }
+        func Main() { }
+        """,
+        "SILK2350 2:28: 'Count' is ambiguous between 'Warehouse.IShelf.Count' and 'Warehouse.IRack.Count'");
+
     /// <summary>
     /// A name that is ambiguous between static properties does not mean their type as well (rule 6.26.3).
     /// </summary>

@@ -662,7 +662,7 @@ internal sealed partial class Binder
             return false;
 
         if (type is not DeclaredTypeSymbol declared || !IsUnchecked(declared, property.Name))
-            ReportAmbiguousMember(property, other, span);
+            ReportAmbiguousMember(property, other, span, site.Scope);
         return true;
     }
 
@@ -677,12 +677,11 @@ internal sealed partial class Binder
 
     /// <summary>
     /// Reports that the use at <paramref name="span"/> can mean each of <paramref name="first"/> and
-    /// <paramref name="second"/>, members of two interfaces that a type extends.
+    /// <paramref name="second"/>, members of two interfaces that a type extends. The code is in <paramref name="scope"/>.
     /// </summary>
-    private void ReportAmbiguousMember(ValueSymbol first, ValueSymbol second, TextSpan span)
+    private void ReportAmbiguousMember(ValueSymbol first, ValueSymbol second, TextSpan span, Scope scope)
     {
-        var names = new TypeNames([OwnerOf(first), OwnerOf(second)]);
-        var (one, other) = (names.Of(OwnerOf(first)), names.Of(OwnerOf(second)));
+        var (one, other) = (InCode(OwnerOf(first), scope), InCode(OwnerOf(second), scope));
         _diagnostics.Report(
             DiagnosticDescriptors.Binder.AmbiguousInterfaceMember,
             span,

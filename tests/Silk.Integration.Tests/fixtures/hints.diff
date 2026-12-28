@@ -41,6 +41,28 @@ SILK1001 2:23: Expected 'self' or 'super', got 'base'
 + class B : A { init(): super(3) { } }
   func Main() { Print(B().N) }
 > 3
+=== a getter without parentheses, as in Swift
+SILK1001 1:26: Expected '(', got '{'
+note 1:22: write 'get()'
+- class A { var N: Int get { return 3 } }
++ class A { var N: Int get() { return 3 } }
+  func Main() { Print(A().N) }
+> 3
+=== a setter without parentheses
+SILK1001 1:30: Expected '(', got '{'
+note 1:26: write 'set(value)'
+- class A { var N: Int = 3 set { field = value + 1 } }
++ class A { var N: Int = 3 set(value) { field = value + 1 } }
+  func Main() { let a = A(); a.N = 4; Print(a.N) }
+> 5
+=== a setter without parentheses, before a method with a parameter 'newValue'
+SILK1001 1:30: Expected '(', got '{'
+note 1:26: write 'set(value)'
+- class A { var N: Int = 3 set { field = value + 1 }
++ class A { var N: Int = 3 set(value) { field = value + 1 }
+      func Set(newValue: Int) { N = newValue } }
+  func Main() { let a = A(); a.Set(4); Print(a.N) }
+> 5
 === a parameter without a type
 SILK1003 1:11: Expected type, got ')'
 - func F(n: ) { Print(n) }
@@ -172,6 +194,84 @@ SILK1019 2:1: 'namespace' must come before every import and declaration
 SILK1022 1:22: Property accessors are written without braces; remove the '{' and '}' around them
 - class A { var N: Int { get() = 3 } }
 + class A { var N: Int get() = 3 }
+  func Main() { Print(A().N) }
+> 3
+=== the accessors of C#, with an initial value
+SILK1022 1:22: A property has these accessors without writing them; remove '{ get; set; }'
+- class A { var N: Int { get; set; } = 3 }
++ class A { var N: Int = 3 }
+  func Main() { Print(A().N) }
+> 3
+=== the accessors of C# without an initial value
+SILK1022 1:22: A property has these accessors without writing them; remove '{ get; set; }'
+- class A { var N: Int { get; set; } }
++ class A { var N: Int }
+  func Main() { Print(A().N) }
+SILK2138 1:15: Property 'N' must be assigned by an initializer or an 'init' block
+=== only the getter of C#
+SILK1022 1:22: A property with only a getter is declared with 'let'; write 'let' instead of 'var' and remove '{ get; }'
+- class A { var N: Int { get; } = 3 }
++ class A { let N: Int = 3 }
+  func Main() { Print(A().N) }
+> 3
+=== only the getter of C#, with 'let'
+SILK1022 1:22: A property has these accessors without writing them; remove '{ get; }'
+- class A { let N: Int { get; } = 3 }
++ class A { let N: Int = 3 }
+  func Main() { Print(A().N) }
+> 3
+=== a setter with 'let'
+SILK1022 1:22: A property with a setter is declared with 'var'; write 'var' instead of 'let' and remove '{ get; set; }'
+- class A { let N: Int { get; set; } = 3 }
++ class A { var N: Int = 3 }
+  func Main() { Print(A().N) }
+> 3
+=== a private setter of C#
+SILK1022 1:22: Property accessors are written without braces; write 'private set' after the initial value instead of '{ get; private set; }'
+- class A { var N: Int { get; private set; } = 3 }
++ class A { var N: Int = 3 private set }
+  func Main() { Print(A().N) }
+> 3
+=== a private setter with 'let'
+SILK1022 1:26: Property accessors are written without braces; declare the property with 'var' and write 'private set' instead of '{ get; private set; }'
+- class A { let N: Int = 3 { get; private set; } }
++ class A { var N: Int = 3 private set }
+  func Main() { Print(A().N) }
+> 3
+=== a getter without parentheses
+SILK1022 1:22: Property accessors are written without braces; remove the '{' and '}' around them and write 'get()'
+- class A { var N: Int { get { return 3 } } }
++ class A { var N: Int get() { return 3 } }
+  func Main() { Print(A().N) }
+> 3
+=== a getter and a setter of C#, with an initial value
+SILK1022 1:22: Property accessors are written without braces; remove the '{' and '}' around them and write 'get()' and 'set(value)', and put them after the initial value
+- class A { var N: Int { get { return field } set { field = value + 1 } } = 3 }
++ class A { var N: Int = 3 get() { return field } set(value) { field = value + 1 } }
+  func Main() { let a = A(); a.N = 4; Print(a.N) }
+> 5
+=== a setter of Swift
+SILK1022 1:26: Property accessors are written without braces; remove the '{' and '}' around them and write 'get()' and 'set(newValue)'
+- class A { var N: Int = 3 { get { return field } set { field = newValue + 1 } } }
++ class A { var N: Int = 3 get() { return field } set(newValue) { field = newValue + 1 } }
+  func Main() { let a = A(); a.N = 4; Print(a.N) }
+> 5
+=== a ';' between them
+SILK1022 1:26: Property accessors are written without braces; remove the '{' and '}' around them and the ';' between them, and write 'set(value)'
+- class A { var N: Int = 3 { get; set { field = value + 1 } } }
++ class A { var N: Int = 3 get set(value) { field = value + 1 } }
+  func Main() { let a = A(); a.N = 4; Print(a.N) }
+> 5
+=== accessors with '=>', as in C#
+SILK1022 1:26: Property accessors are written without braces; remove the '{' and '}' around them and the ';' between them, and write 'get() =' and 'set(value) { ... }'
+- class A { var N: Int = 3 { get => field; set => field = value + 1; } }
++ class A { var N: Int = 3 get() = field set(value) { field = value + 1 } }
+  func Main() { let a = A(); a.N = 4; Print(a.N) }
+> 5
+=== a getter with '=>' after its parentheses
+SILK1022 1:26: Property accessors are written without braces; remove the '{' and '}' around them and write 'get() ='
+- class A { var N: Int = 3 { get() => field } }
++ class A { var N: Int = 3 get() = field }
   func Main() { Print(A().N) }
 > 3
 === a 'var' variable after 'is', as an argument
@@ -361,6 +461,21 @@ note 1:29: write '\\' with single quotes
 - func Main() { let c: Char = """\"""; Print(c) }
 + func Main() { let c: Char = '\\'; Print(c) }
 > \
+=== a type that is not imported, after 'as'
+SILK2009 1:45: Cannot convert type 'Any' to 'StringBuilder'
+note 1:45: use 'as System.Text.StringBuilder' to convert it
+- func F(a: Any): System.Text.StringBuilder = a
++ func F(a: Any): System.Text.StringBuilder = a as System.Text.StringBuilder
+  func Main() { Print(F(System.Text.StringBuilder("a"))) }
+> a
+=== a number to a decimal, beside another type of that name
+SILK2009 2:34: Cannot convert type 'Int' to 'Decimal'
+note 2:34: use 'System.Decimal(n)' to convert it
+  class Decimal
+- func F(n: Int): System.Decimal = n
++ func F(n: Int): System.Decimal = System.Decimal(n)
+  func Main() { Print(F(3)) }
+> 3
 === a nullable property after a check in the arguments for a base class
 SILK2009 3:33: Cannot convert type 'String?' to 'String'
 note 3:33: 'String?' may be null; use '??' or '!!'
@@ -602,6 +717,13 @@ note 1:35: a 'Char' is no number; use 'Convert.ToInt32(c)'
 + func F(c: Char) { var i = 3; i += Convert.ToInt32(c); Print(i) }
   func Main() { F('c') }
 > 102
+=== a character in a sum, below a parameter 'Convert'
+SILK2020 1:41: Operator '+' cannot be applied to operands of type 'Char' and 'Int'
+note 1:39: a 'Char' is no number; use 'System.Convert.ToInt32(c)'
+- func F(Convert: Int, c: Char) { Print(c + Convert) }
++ func F(Convert: Int, c: Char) { Print(System.Convert.ToInt32(c) + Convert) }
+  func Main() { F(1, 'a') }
+> 98
 === several '||' for a default value
 SILK2020 1:42: Operator '||' cannot be applied to operands of type 'String?' and 'String?'
 note 1:40: use '??' for a default value, as in 'a ?? b ?? "z"'
@@ -1158,6 +1280,33 @@ SILK2067 2:23: 'A.N' is not static; use it through a value of type 'A'
 - func Main() { Print(A.N) }
 + func Main() { Print(A().N) }
 > 3
+=== a type that is not imported
+SILK2067 1:47: 'System.Text.StringBuilder.Append' is not static; use it through a value of type 'System.Text.StringBuilder'
+- func Main() { Print(System.Text.StringBuilder.Append("a")) }
++ func Main() { let b: System.Text.StringBuilder = System.Text.StringBuilder(); Print(b.Append("a")) }
+> a
+=== a type with an alias
+SILK2067 2:23: 'B.Append' is not static; use it through a value of type 'B'
+  import System.Text.StringBuilder as B
+- func Main() { Print(B.Append("a")) }
++ func Main() { let b: B = B(); Print(b.Append("a")) }
+> a
+=== a nested type
+SILK2067 2:25: 'O.A.N' is not static; use it through a value of type 'O.A'
+  class O { class A { let N: Int = 3 } }
+- func Main() { Print(O.A.N) }
++ func Main() { let a: O.A = O.A(); Print(a.N) }
+> 3
+=== a member of the outer class, below a parameter with the name of that
+SILK2067 3:38: 'P.N' is not static; use it through a value of type 'P'
+  class P {
+      let N: Int = 3
+-     class Q { func F(P: Int) { Print(N + P) } }
++     class Q { func F(P: Int, p: P) { Print(p.N + P) } }
+  }
+- func Main() { P.Q().F(1) }
++ func Main() { P.Q().F(1, P()) }
+> 4
 === a static member on a value
 SILK2072 3:13: 'DateTime.UnixEpoch' is static; use it through the type 'DateTime'
   func Main() {
@@ -1177,6 +1326,19 @@ SILK2072 1:28: 'Int.MaxValue' is static; use it through the type 'Int'
 - func F(n: Int?) { Print(n?.MaxValue) }
 + func F(n: Int?) { Print(Int.MaxValue) }
   func Main() { F(3) }
+> 2147483647
+=== a type with an alias
+SILK2072 2:24: 'E.UTF8' is static; use it through the type 'E'
+  import System.Text.Encoding as E
+- func F(e: E) { Print(e.UTF8.CodePage) }
++ func F(e: E) { Print(E.UTF8.CodePage) }
+  func Main() { F(E.UTF8) }
+> 65001
+=== below a parameter with the name of the type
+SILK2072 1:39: 'Int32.MaxValue' is static; use it through the type 'Int32'
+- func F(Int: String, n: Int) { Print(n.MaxValue) }
++ func F(Int: String, n: Int) { Print(Int32.MaxValue) }
+  func Main() { F("a", 3) }
 > 2147483647
 === two types with the same name
 SILK2082 2:22: The name 'Timer' is already imported for 'System.Threading.Timer'; use 'as' to give one of them another name
@@ -1594,6 +1756,27 @@ SILK2139 1:33: The setter's parameter must have the property's type 'Int'
 + class A { var N: Int = 3 set(v: Int) { field = 4 } }
   func Main() { let a = A(); a.N = 5; Print(a.N) }
 > 4
+=== a type that is not imported
+SILK2139 2:53: The setter's parameter must have the property's type 'System.Text.StringBuilder?'
+  class A {
+-     var B: System.Text.StringBuilder? = null set(v: Int) { field = v }
++     var B: System.Text.StringBuilder? = null set(v: System.Text.StringBuilder?) { field = v }
+  }
+  func Main() { let a = A(); a.B = System.Text.StringBuilder("a"); Print(a.B) }
+> a
+=== a type with an alias
+SILK2139 2:33: The setter's parameter must have the property's type 'L'
+  import System.Collections.ArrayList as L
+- class A { var N: L = L() set(v: Any) { field = v } }
++ class A { var N: L = L() set(v: L) { field = v } }
+  func Main() { let a = A(); a.N = L(); Print(a.N.Count) }
+> 0
+=== a type that a nested one hides
+SILK2139 1:46: The setter's parameter must have the property's type 'Int32'
+- class A { class Int; var N: Int32 = 3 set(v: Any) { field = v } }
++ class A { class Int; var N: Int32 = 3 set(v: Int32) { field = v } }
+  func Main() { let a = A(); a.N = 4; Print(a.N) }
+> 4
 === a path without a value
 SILK2142 1:35: The getter of 'N' must return a value of type 'Int'
 - class A(let B: Bool) { var N: Int get() { if B { return 3 } } }
@@ -1759,6 +1942,12 @@ SILK2184 2:22: 'Double.Sign' has type 'Int', and only a member of type 'Double' 
       Print(x)
   }
 > 1
+=== below a parameter with the name of the type
+SILK2184 1:40: 'System.Double.Sign' has type 'Int', and only a member of type 'System.Double' can be used here without its type; write the type before the '.'
+- func F(Double: Int) { let x: Double = .Sign(1.5); Print(x) }
++ func F(Double: Int) { let x: Double = System.Double.Sign(1.5); Print(x) }
+  func Main() { F(3) }
+> 1
 === a class that another one extends
 SILK2186 2:11: Class 'A' is final and cannot be extended; declare it 'open' to allow subclasses
 - class A(let N: Int)
@@ -1910,6 +2099,41 @@ note 2:26: 'A.F' is declared here
 + class B : A() { override func F(): `in`? = `in`(3) }
   func Main() { Print(B().F()?.N) }
 > 3
+=== a type that is not imported
+SILK2197 2:31: 'F' returns the inferred type 'DictionaryEntry', but 'A.F' returns 'DictionaryEntry?'; add the return type ': System.Collections.DictionaryEntry?'
+note 1:26: 'A.F' is declared here
+  open class A { open func F(): System.Collections.DictionaryEntry? = null }
+- class B : A() { override func F() = System.Collections.DictionaryEntry("a", "b") }
++ class B : A() { override func F(): System.Collections.DictionaryEntry? = System.Collections.DictionaryEntry("a", "b") }
+  func Main() { Print(B().F()?.Key) }
+> a
+=== a type with an alias
+SILK2197 3:31: 'F' returns the inferred type 'DictionaryEntry', but 'A.F' returns 'DictionaryEntry?'; add the return type ': D?'
+note 2:26: 'A.F' is declared here
+  import System.Collections.DictionaryEntry as D
+  open class A { open func F(): D? = null }
+- class B : A() { override func F() = D("a", "b") }
++ class B : A() { override func F(): D? = D("a", "b") }
+  func Main() { Print(B().F()?.Key) }
+> a
+=== a method that takes null, with a parameter named like a keyword
+SILK2198 1:7: 'A' does not implement 'IPacker.Pack(StringBuilder?, Int)'
+note 2:19: 'A.Pack(text: StringBuilder, object: Int)' takes no null for 'text'; implement the member explicitly, as 'override func Warehouse.IPacker.Pack(text: System.Text.StringBuilder?, `object`: Int)'
+  class A : Warehouse.Crate(), Warehouse.IPacker {
+      override func Pack(text: System.Text.StringBuilder, `object`: Int) { Print(text) }
++     override func Warehouse.IPacker.Pack(text: System.Text.StringBuilder?, `object`: Int) { Print(`object`) }
+  }
+  func Main() { (A() as Warehouse.IPacker).Pack(null, 3) }
+> 3
+=== a property of a type with an alias
+SILK2198 2:7: 'A' does not implement 'ILabeled.Label: StringBuilder'
+note 2:7: 'Crate.Label' may be null; implement the member explicitly, as 'override let Warehouse.ILabeled.Label: B'
+  import System.Text.StringBuilder as B
+  class A : Warehouse.Crate(), Warehouse.ILabeled {
++     override let Warehouse.ILabeled.Label: B = B("a")
+  }
+  func Main() { Print((A() as Warehouse.ILabeled).Label) }
+> a
 === 'let'
 SILK2200 2:13: Property 'N' would hide 'A.N'; write 'N: Int' without 'let' for a plain constructor parameter
 note 1:18: 'A.N' is declared here
@@ -1942,6 +2166,14 @@ note 1:25: 'A.N' is declared here
 + class B : A() { override var N: Any = 4 }
   func Main() { Print(B().N) }
 > 4
+=== a type that is not imported
+SILK2210 2:33: Property 'N' must have type 'System.Text.StringBuilder?' like 'A.N', because it has a setter
+note 1:25: 'A.N' is declared here
+  open class A { open var N: System.Text.StringBuilder? = null }
+- class B : A() { override var N: String? = null }
++ class B : A() { override var N: System.Text.StringBuilder? = null }
+  func Main() { Print(B().N == null) }
+> true
 === a computed property
 SILK2211 2:30: Property 'N' must have a setter because 'A.N' has one
 note 1:25: 'A.N' is declared here
@@ -2078,6 +2310,14 @@ note 2:19: 'B.P' is declared here
 - func T(j: J) { j.P = 3; Print((j as A).P) }
 + func T(j: J) { (j as A).P = 3; Print((j as A).P) }
   func Main() { T(K()) }
+> 3
+=== a property of interfaces that are not imported
+SILK2227 2:24: 'Size' is ambiguous between 'Warehouse.IShelf.Size' and 'Warehouse.IRack.Size'; convert the value to one of these interfaces first
+  interface J : Warehouse.IShelf, Warehouse.IRack
+- func F(j: J) { Print(j.Size) }
++ func F(j: J) { Print((j as Warehouse.IShelf).Size) }
+  class A : J { override let Warehouse.IShelf.Size: Int = 3; override let Warehouse.IRack.Size: Long = 4 }
+  func Main() { F(A()) }
 > 3
 === 'super' as a value
 SILK2230 2:50: 'super' must be followed by '.' and a member
@@ -2517,6 +2757,19 @@ SILK2350 2:13: 'Drawer' is ambiguous between 'ICupboard.Drawer' and 'IBureau.Dra
   interface I : ICupboard, IBureau
 - func F(d: I.Drawer?) { Print(d == null) }
 + func F(d: IBureau.Drawer?) { Print(d == null) }
+  func Main() { F(null) }
+> true
+=== a static property of interfaces that are not imported
+SILK2350 2:23: 'Count' is ambiguous between 'Warehouse.IShelf.Count' and 'Warehouse.IRack.Count'; use it through one of these interfaces
+  interface D : Warehouse.IShelf, Warehouse.IRack
+- func Main() { Print(D.Count) }
++ func Main() { Print(Warehouse.IShelf.Count) }
+> 3
+=== a nested type of interfaces that are not imported
+SILK2350 2:13: 'Slot' is ambiguous between 'Warehouse.IShelf.Slot' and 'Warehouse.IRack.Slot'; use it through one of these interfaces
+  interface I : Warehouse.IShelf, Warehouse.IRack
+- func F(s: I.Slot?) { Print(s == null) }
++ func F(s: Warehouse.IRack.Slot?) { Print(s == null) }
   func Main() { F(null) }
 > true
 === a member, with '?.'

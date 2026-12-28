@@ -689,7 +689,7 @@ internal sealed partial class Binder
         var notes = NotesAt(DeclaredAtOf(overridden), names.Of(owner), overridden.Name);
         if (hasSetter)
         {
-            diagnostics.Report(DiagnosticDescriptors.Binder.OverridePropertyTypeMismatch, span, notes, overridden.Name, names.Of(expected), names.Of(owner));
+            diagnostics.Report(DiagnosticDescriptors.Binder.OverridePropertyTypeMismatch, span, notes, overridden.Name, InCode(expected, _bodyScopes[type]), names.Of(owner));
             return false;
         }
 
@@ -702,7 +702,7 @@ internal sealed partial class Binder
             names.Of(owner),
             names.Of(expected),
             // Only the first message shows the annotation to write.
-            TokenSpelling.InCode(expected is NamedTypeSymbol named ? NameIn(named, BodyScopeOf(type)) : names.Of(expected)));
+            InCode(expected, _bodyScopes[type]));
         return false;
     }
 
@@ -862,7 +862,7 @@ internal sealed partial class Binder
             {
                 if ((type as ClassSymbol)?.DotNetBaseClass?.FindMatchFor(slot) is not { } match
                     || FindRunningFor(type, match, slot) is var running && !RefusesNull(running, slot) && !MayReturnNullUnlike(running, slot)
-                    || AdviceToImplementExplicitly(type, member, "the member", ParametersOrTypeOf(member)) is not { } advice)
+                    || AdviceToImplementExplicitly(type, member, "the member", ParametersOrTypeInCode(member, type)) is not { } advice)
                 {
                     continue;
                 }
@@ -877,7 +877,7 @@ internal sealed partial class Binder
                     && FindOverridingInSilk(type, slot) is { } overriding
                     && dotNet.FindDifferingInNull(slot, overriding, isNeverNull: true) is { } differing
                     && dotNet.MayReturnNullUnlike(differing, slot)) is { } implemented
-                && AdviceToImplementExplicitly(type, member, "the member", ParametersOrTypeOf(member)) is { } way)
+                && AdviceToImplementExplicitly(type, member, "the member", ParametersOrTypeInCode(member, type)) is { } way)
             {
                 var classNames = new TypeNames([dotNet, implemented.DeclaringType]);
                 var (kind, verb) = member is FunctionSymbol ? ("method", "return") : ("property", "be");

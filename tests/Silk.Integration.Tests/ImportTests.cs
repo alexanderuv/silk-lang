@@ -376,6 +376,14 @@ public sealed class ImportTests
         }
         """, "5\na\n");
 
+    [Theory]
+    [InlineData("let Lib = 1; Item(1)", "3:14", "")]
+    [InlineData("let Other = 1; Item.Nope()", "3:16", "")]
+    [InlineData("let Lib = 1; let x: Item", "3:21", "; write the full name")]
+    public void NameThatTwoImportedNamespacesHave_HasNoAdviceWhereAValueHidesTheFullName(string statement, string position, string advice) => AssertErrors(
+        "import Lib; import Other", statement,
+        $"SILK2083 {position}: The type name 'Item' is ambiguous between 'Lib.Item' and 'Other.Item'{advice}");
+
     [Fact]
     public Task FunctionNamedLikeAnAmbiguousType_TakesTheCallsItFits() => AssertRunsWithLibraryAsync("""
         import Lib
@@ -521,9 +529,10 @@ public sealed class ImportTests
         """, "SILK2250 5:13: The type 'String' has no member named 'Origin'; 'F' is a value here, not a type");
 
     [Theory]
-    [InlineData("import System.Text.StringBuilder as SB", "Print(SB.Length)", "SILK2067 3:10: 'StringBuilder.Length' is not static; use it through a value of type 'StringBuilder'")]
+    [InlineData("import System.Text.StringBuilder as SB", "Print(SB.Length)", "SILK2067 3:10: 'SB.Length' is not static; use it through a value of type 'SB'")]
     [InlineData("import System.Traced as T", "T().Shared = 1", "SILK2072 3:5: 'Traced.Shared' is static; use it through the type 'Traced'")]
-    [InlineData("import System.Text.Rune as R", "R('a').ReplacementChar = R('b')", "SILK2072 3:8: 'System.Text.Rune.ReplacementChar' is static; use it through the type 'System.Text.Rune'")]
+    [InlineData("import System.Text.Rune as R", "R('a').ReplacementChar = R('b')", "SILK2072 3:8: 'R.ReplacementChar' is static; use it through the type 'R'")]
+    [InlineData("import System.Text.Rune as R", "let Char = R('a'); Char.IsLetter(Char)", "SILK2251 3:25: 'R.IsLetter' is static, and 'Char' is a value here, not a type")]
     [InlineData("import System.Int32 as Number", "Number.MaxValue = 1", "SILK2085 3:8: Cannot assign to 'Int.MaxValue' because it is a constant")]
     [InlineData("import System.Math as M", "Print(M.Max)", "SILK2084 3:9: 'Math.Max' is a method and must be called")]
     [InlineData("import System.Math as M", "M.PI()", "SILK2058 3:3: 'PI' is a constant of type 'Double' and cannot be called")]

@@ -504,7 +504,7 @@ internal sealed partial class Binder
         }
 
         if (member.IsStatic)
-            return ReportAmbiguousStaticMember(context.EnclosingType!, member, span, context.Scope) ? null : new ValueMemberMeaning(member, null);
+            return ReportAmbiguousStaticMember(context.EnclosingType!, member, span, context) ? null : new ValueMemberMeaning(member, null);
 
         return BindSelfExpression(syntax, context, usedByName: member) is BoundSelfExpression { Type: DeclaredTypeSymbol type } self
             && !ReportAmbiguousProperty(type, member, span, new UseSite(context.Scope, type))

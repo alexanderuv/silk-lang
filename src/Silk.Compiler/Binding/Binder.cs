@@ -746,7 +746,7 @@ internal sealed partial class Binder
             var value = BindConversion(bound, parameter.Type, () =>
             {
                 var (from, to) = TypeNames.Of(bound.Type, parameter.Type);
-                _diagnostics.Report(DiagnosticDescriptors.Binder.DefaultValueTypeMismatch, syntax.Span, NotesOnMismatch(bound, from, parameter.Type, to), parameter.Name, symbol.DisplayName, from, to);
+                _diagnostics.Report(DiagnosticDescriptors.Binder.DefaultValueTypeMismatch, syntax.Span, NotesOnMismatch(bound, from, parameter.Type), parameter.Name, symbol.DisplayName, from, to);
             });
             defaults[i] = value;
         }
@@ -937,7 +937,7 @@ internal sealed partial class Binder
         }
 
         if (syntax.Accessors is { } accessors)
-            ReportUnsupported(accessors.Span, "A local variable with accessors");
+            ReportUnsupported(accessors.Span, Parser.LocalWithAccessors);
 
         var declaredType = syntax.Type is not null
             ? BindParameterOrVariableType(syntax.Type, name, context.Scope, DiagnosticDescriptors.Binder.UnitVariable)
@@ -1303,7 +1303,7 @@ internal sealed partial class Binder
         }
 
         count = _diagnostics.Count;
-        var binary = BindBinaryOperator(syntax, kind, syntax.Operator.Span, BinaryOperatorTable.ByKind[kind].Spelling, left, right);
+        var binary = BindBinaryOperator(syntax, kind, syntax.Operator.Span, BinaryOperatorTable.ByKind[kind].Spelling, left, right, context);
         if (binary.Type == TypeSymbol.Error && IsEquality(kind))
             ForgetUnusedTest(syntax, context);
         if (binary.Type == TypeSymbol.Error && kind is BinaryOperatorKind.And or BinaryOperatorKind.Or)
@@ -1359,16 +1359,17 @@ internal sealed partial class Binder
         Text.TextSpan operatorSpan,
         string spelling,
         BoundExpression left,
-        BoundExpression right)
+        BoundExpression right,
+        BindingContext context)
     {
         var count = _diagnostics.Count;
-        var binary = BindBinaryOperatorCore(syntax, kind, operatorSpan, spelling, left, right);
+        var binary = BindBinaryOperatorCore(syntax, kind, operatorSpan, spelling, left, right, context);
         if (binary.Type == TypeSymbol.Error)
         {
             // The other operand can have the same problem, which has a note of its own.
             var (otherLeft, otherRight) = (OperatorTable.WithoutNull(AsIfSmartCast(left)), OperatorTable.WithoutNull(AsIfSmartCast(right)));
-            NoteUnusedTest(count, left, value => BindBinaryOperatorCore(syntax, kind, operatorSpan, spelling, value, otherRight).Type != TypeSymbol.Error);
-            NoteUnusedTest(count, right, value => BindBinaryOperatorCore(syntax, kind, operatorSpan, spelling, otherLeft, value).Type != TypeSymbol.Error);
+            NoteUnusedTest(count, left, value => BindBinaryOperatorCore(syntax, kind, operatorSpan, spelling, value, otherRight, context).Type != TypeSymbol.Error);
+            NoteUnusedTest(count, right, value => BindBinaryOperatorCore(syntax, kind, operatorSpan, spelling, otherLeft, value, context).Type != TypeSymbol.Error);
         }
 
         return binary;
@@ -1383,7 +1384,8 @@ internal sealed partial class Binder
         Text.TextSpan operatorSpan,
         string spelling,
         BoundExpression left,
-        BoundExpression right)
+        BoundExpression right,
+        BindingContext context)
     {
         // Error operands were already reported; Unit operands are reported here.
         if (left.Type == TypeSymbol.Error || right.Type == TypeSymbol.Error)
@@ -1436,7 +1438,7 @@ internal sealed partial class Binder
             if (syntax is AssignmentStatement assignment && left.Type is NullableTypeSymbol && !notes.IsEmpty)
                 notes = notes.SetItem(0, NoteOnNullTarget(assignment, kind, left, leftName, right));
             if (notes.IsEmpty)
-                notes = [.. NotesOnNullAndConversion(syntax, kind, operatorSpan, (left, leftName), (right, rightName)), .. NotesOnCharOperands(syntax, kind, left, right)];
+                notes = [.. NotesOnNullAndConversion(syntax, kind, operatorSpan, (left, leftName), (right, rightName)), .. NotesOnCharOperands(syntax, kind, left, right, context)];
             _diagnostics.Report(DiagnosticDescriptors.Binder.UndefinedBinaryOperator, operatorSpan, notes, spelling, leftName, rightName);
         }
 
@@ -1571,7 +1573,7 @@ internal sealed partial class Binder
             // The name may be that of an object that has been reported, unless a function further in has it.
             case FunctionSymbol when LookUpType(name, context.Scope) is { IsErroneous: true, Level: var level } erroneous
                 && LookupFunctionLevels(name, context).TrueForAll(functions => functions.Level.CompareTo(level) >= 0):
-                _ = GetOnlyType(erroneous, nameSpan);
+                _ = GetOnlyType(erroneous, nameSpan, context.Scope, context);
                 return new BoundErrorExpression(syntax);
             case FunctionSymbol method when IsMethod(method):
                 _diagnostics.Report(DiagnosticDescriptors.Binder.FunctionUsedAsValue, nameSpan, method.DisplayName, "method");
@@ -1659,7 +1661,7 @@ internal sealed partial class Binder
 
         if (lookup is { } types && (value is null || types.IsErroneous || types.Types.Any(type => CanCreate(type, syntax.Arguments.Count))))
         {
-            return GetOnlyType(types, nameSpan) is { } type
+            return GetOnlyType(types, nameSpan, context.Scope, context) is { } type
                 ? BindConstructorCall(syntax, nameSpan, type, context)
                 : BindCallOfFailed(syntax, context);
         }
@@ -1851,7 +1853,7 @@ internal sealed partial class Binder
         candidates = resolution.On?.Candidates ?? candidates;
         if (candidates.UnresolvedType is { } types && RefersToAType(resolution, types))
         {
-            _ = GetOnlyType(types, name);
+            _ = GetOnlyType(types, name, context.Scope, context);
             return null;
         }
 
@@ -1875,11 +1877,7 @@ internal sealed partial class Binder
                 ReportObstacle(name, blocked.DeclaringType, blocked.MemberName, obstacle);
             else if (resolution.Hider is { } hider)
             {
-                _diagnostics.Report(
-                    IsStatic(hider) ? DiagnosticDescriptors.Binder.MemberIsStatic : DiagnosticDescriptors.Binder.MemberIsNotStatic,
-                    name,
-                    OwnerOf(hider).Name,
-                    hider.Name);
+                ReportWrongKind(hider.Name, name, NamedTypeOf(OwnerOf(hider)), isStatic: !IsStatic(hider), context);
             }
             else if (!resolution.FollowsFromErrors)
             {
@@ -2116,7 +2114,7 @@ internal sealed partial class Binder
         {
             var typeNames = new TypeNames([argument.Type, parameter.Type, .. DeclaringTypeOf(namedBy)]);
             var (from, to) = (typeNames.Of(argument.Type), typeNames.Of(parameter.Type));
-            _diagnostics.Report(DiagnosticDescriptors.Binder.ArgumentTypeMismatch, argument.Syntax!.Span, NotesOnMismatch(argument, from, parameter.Type, to),
+            _diagnostics.Report(DiagnosticDescriptors.Binder.ArgumentTypeMismatch, argument.Syntax!.Span, NotesOnMismatch(argument, from, parameter.Type),
                 name, NameOf(namedBy, typeNames), from, to);
         });
     }

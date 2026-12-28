@@ -2,6 +2,7 @@ using System.Collections.Immutable;
 using Silk.Compiler.Diagnostics;
 using Silk.Compiler.References;
 using Silk.Compiler.Symbols;
+using Silk.Compiler.Syntax;
 using Silk.Compiler.Text;
 
 namespace Silk.Compiler.Binding;
@@ -102,14 +103,30 @@ internal sealed partial class Binder
     /// it can mean another one as well (see <see cref="FindAmbiguousNestedType"/>).
     /// </summary>
     /// <returns>Whether there is another one.</returns>
-    private bool ReportAmbiguousNestedType(NamedType outer, NamedType nested, TextSpan span, Scope scope, bool isTypeName = false)
+    private bool ReportAmbiguousNestedType(NamedType outer, NamedType nested, TextSpan span, Scope scope, BindingContext? expression = null, bool isImport = false)
     {
-        if (FindAmbiguousNestedType(outer, nested, scope, isTypeName) is not { } other)
+        if (FindAmbiguousNestedType(outer, nested, scope, isTypeName: expression is null) is not { } other)
             return false;
 
-        var (first, second) = TypeNames.Of(nested.Definition!.DeclaringType!.SilkType, other.SilkType);
-        _diagnostics.Report(DiagnosticDescriptors.Binder.AmbiguousStaticMember, span, nested.Definition.Name, first, second);
+        // An import takes only the full name.
+        ReportAmbiguousStatic(nested.Definition!.Name, span, nested.Definition.DeclaringType!, other, type => isImport ? type.FullName : FindNameIn(type.SilkType, scope, expression));
         return true;
+    }
+
+    /// <summary>
+    /// Reports that <paramref name="name"/>, used at <paramref name="span"/>, can mean a member or type of <paramref name="first"/> or of
+    /// <paramref name="second"/>. <paramref name="findName"/> finds the name that leads to each of them there.
+    /// </summary>
+    private void ReportAmbiguousStatic(string name, TextSpan span, MetadataTypeSymbol first, MetadataTypeSymbol second, Func<MetadataTypeSymbol, string?> findName)
+    {
+        var (firstName, secondName) = (findName(first), findName(second));
+        _diagnostics.Report(
+            DiagnosticDescriptors.Binder.AmbiguousStaticMember,
+            span,
+            name,
+            TokenSpelling.InCode(firstName ?? first.FullName),
+            TokenSpelling.InCode(secondName ?? second.FullName),
+            firstName is null || secondName is null ? "" : "; use it through one of these interfaces");
     }
 
     /// <summary>
@@ -186,13 +203,12 @@ internal sealed partial class Binder
     /// <paramref name="type"/> has from an interface, if it also has another one from an unrelated interface.
     /// </summary>
     /// <returns>Whether there is another one.</returns>
-    private bool ReportAmbiguousStaticMember(NamedTypeSymbol type, MetadataValueMember member, TextSpan span, Scope scope)
+    private bool ReportAmbiguousStaticMember(NamedTypeSymbol type, MetadataValueMember member, TextSpan span, BindingContext context)
     {
-        if (FindAmbiguousStaticMember(type, member, scope) is not { } other)
+        if (FindAmbiguousStaticMember(type, member, context.Scope) is not { } other)
             return false;
 
-        var (first, second) = TypeNames.Of(member.DeclaringType.SilkType, other.DeclaringType.SilkType);
-        _diagnostics.Report(DiagnosticDescriptors.Binder.AmbiguousStaticMember, span, member.Name, first, second);
+        ReportAmbiguousStatic(member.Name, span, member.DeclaringType, other.DeclaringType, declaring => FindNameIn(declaring.SilkType, context.Scope, context));
         return true;
     }
 

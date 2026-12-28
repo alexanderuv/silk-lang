@@ -128,7 +128,7 @@ internal sealed partial class Parser
     /// Parses a declaration in a block: a <c>let</c> or <c>var</c> is a local, anything
     /// else (a function or a type) is kept as the declaration it is.
     /// </summary>
-    private Statement ParseDeclarationStatement() => ParseDeclaration() switch
+    private Statement ParseDeclarationStatement() => ParseDeclaration(isInBlock: true) switch
     {
         PropertyDeclaration local => new LocalDeclarationStatement(local.Modifiers, local.Keyword, local.Name,
             local.Colon, local.Type, local.EqualsToken, local.Initializer,

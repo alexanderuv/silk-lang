@@ -252,7 +252,7 @@ public sealed class InterfaceNestedTypeTests
         func Use(x: I.Drawer, y: IBureauCupboard.Drawer) { I.Drawer.Size; IBureauCupboard.Drawer() }
         func Main() { }
         """,
-        "SILK2350 1:10: 'Drawer' is ambiguous between 'ICupboard.Drawer' and 'IBureau.Drawer'; use it through one of these interfaces",
+        "SILK2350 1:10: 'Drawer' is ambiguous between 'System.ICupboard.Drawer' and 'System.IBureau.Drawer'; use it through one of these interfaces",
         "SILK2083 2:51: The type name 'Drawer' is ambiguous between 'System.ICupboard.Drawer' and 'System.IBureau.Drawer'; write the full name",
         "SILK2083 2:61: The type name 'Drawer' is ambiguous between 'System.ICupboard.Drawer' and 'System.IBureau.Drawer'; write the full name",
         "SILK2350 3:70: 'Drawer' is ambiguous between 'ICupboard.Drawer' and 'IStaticChest.Drawer'; use it through one of these interfaces",

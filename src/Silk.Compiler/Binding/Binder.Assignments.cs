@@ -67,7 +67,7 @@ internal sealed partial class Binder
             target = ReadCopies(syntax, EvaluateOnce(syntax, target, statements), statements, stores);
             var value = BindConversion(
                 BindBinaryOperator(syntax, compound, SpanOf(syntax.OperatorTokens), assignment.Spelling,
-                    Read(syntax.Target, target, changesCopy), BindExpression(syntax.Value, valueContext)),
+                    Read(syntax.Target, target, changesCopy), BindExpression(syntax.Value, valueContext), context),
                 target.Type);
 
             // The tree has the target already, so the error stands only for the value.

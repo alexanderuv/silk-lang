@@ -389,7 +389,7 @@ public sealed class MemberTests
     [InlineData("Fields().Name()", "SILK2058 2:10: 'Name' is a field of type 'String' and cannot be called")]
     [InlineData("\"abc\".Length(1)", "SILK2058 2:7: 'Length' is a property of type 'Int' and cannot be called")]
     // The wrong kind.
-    [InlineData("Print(System.Text.StringBuilder.Length)", "SILK2067 2:33: 'StringBuilder.Length' is not static; use it through a value of type 'StringBuilder'")]
+    [InlineData("Print(System.Text.StringBuilder.Length)", "SILK2067 2:33: 'System.Text.StringBuilder.Length' is not static; use it through a value of type 'System.Text.StringBuilder'")]
     [InlineData("Fields.Name.Length", "SILK2067 2:8: 'Fields.Name' is not static; use it through a value of type 'Fields'")]
     [InlineData("Traced().Shared = 1", "SILK2072 2:10: 'Traced.Shared' is static; use it through the type 'Traced'")]
     [InlineData("Print(5.MaxValue)", "SILK2072 2:9: 'Int.MaxValue' is static; use it through the type 'Int'")]

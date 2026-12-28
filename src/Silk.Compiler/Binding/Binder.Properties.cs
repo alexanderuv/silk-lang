@@ -534,8 +534,7 @@ internal sealed partial class Binder
         if (type == property.Type || type == TypeSymbol.Error || property.Type == TypeSymbol.Error)
             return;
 
-        var (expected, _) = TypeNames.Of(property.Type, type);
-        _diagnostics.Report(DiagnosticDescriptors.Binder.SetterParameterType, parameter.Type.Span, expected);
+        _diagnostics.Report(DiagnosticDescriptors.Binder.SetterParameterType, parameter.Type.Span, InCode(property.Type, BodyScopeOf(property.DeclaringType)));
     }
 
     /// <summary>

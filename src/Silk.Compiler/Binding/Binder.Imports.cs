@@ -3,6 +3,7 @@ using System.Diagnostics;
 using Silk.Compiler.Diagnostics;
 using Silk.Compiler.References;
 using Silk.Compiler.Symbols;
+using Silk.Compiler.Syntax;
 using Silk.Compiler.Syntax.Nodes.Other;
 using Silk.Compiler.Text;
 
@@ -191,7 +192,7 @@ internal sealed partial class Binder
 
         if (type is not null
             && FindNestedType(type, names[known], _topLevelScope) is { } nested
-            && ReportAmbiguousNestedType(type, nested, parts[known].Span, _topLevelScope, isTypeName: true))
+            && ReportAmbiguousNestedType(type, nested, parts[known].Span, _topLevelScope, isImport: true))
         {
             return;
         }
@@ -340,12 +341,22 @@ internal sealed partial class Binder
     /// <see langword="null"/> after reporting at <paramref name="span"/> that it is ambiguous.
     /// The result of an import that failed is <see langword="null"/> too.
     /// </summary>
-    private NamedType? GetOnlyType(TypeLookup lookup, TextSpan span)
+    /// <param name="lookup">What the name refers to.</param>
+    /// <param name="span">Where the name is.</param>
+    /// <param name="scope">The scope that it is written in.</param>
+    /// <param name="expression">The context of the expression that it is in, or <see langword="null"/> where only a type can be meant.</param>
+    private NamedType? GetOnlyType(TypeLookup lookup, TextSpan span, Scope scope, BindingContext? expression = null)
     {
         if (lookup.IsAmbiguous)
         {
+            var canWriteFullName = lookup.Types[..2].All(type => LeadsTo(type.FullName.Split('.'), type.Type, scope, expression));
             _diagnostics.Report(
-                DiagnosticDescriptors.Binder.AmbiguousTypeName, span, lookup.Name, lookup.Types[0].FullName, lookup.Types[1].FullName);
+                DiagnosticDescriptors.Binder.AmbiguousTypeName,
+                span,
+                lookup.Name,
+                TokenSpelling.InCode(lookup.Types[0].FullName),
+                TokenSpelling.InCode(lookup.Types[1].FullName),
+                canWriteFullName ? "; write the full name" : "");
             return null;
         }
 

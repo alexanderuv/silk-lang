@@ -457,7 +457,7 @@ internal sealed partial class Binder
                 || !NamespaceHas(name, memberName)
                 || types.Types.Any(type => HasVisibleMember(type, memberName, new UseSite(context.Scope, Receiver: null)))))
         {
-            return GetOnlyType(types, syntax.Span) is { } type ? UseType(type, syntax.Span) : null;
+            return GetOnlyType(types, syntax.Span, context.Scope, context) is { } type ? UseType(type, syntax.Span) : null;
         }
 
         if (isNamespace)
@@ -541,7 +541,7 @@ internal sealed partial class Binder
 
             ReportUnsupported(syntax.Identifier.Span, "A generic function");
         }
-        else if (GetOnlyType(lookup with { Types = lookup.Types[..1] }, syntax.Identifier.Span) is not null)
+        else if (GetOnlyType(lookup with { Types = lookup.Types[..1] }, syntax.Identifier.Span, _topLevelScope) is not null)
         {
             ReportUnsupported(syntax.Identifier.Span, DescribeType(MemberObstacle.GenericTypes));
         }
@@ -582,7 +582,7 @@ internal sealed partial class Binder
             case NamespaceMeaning @namespace:
                 return ResolveInNamespace(@namespace, syntax, memberName, context);
             case NamedType type when FindNestedType(type, syntax.Name, context.Scope) is { } nested:
-                return nested.Type == TypeSymbol.Error || !CheckTypeIsNotGeneric(syntax) || ReportAmbiguousNestedType(type, nested, syntax.MemberName.Span, context.Scope) ? null
+                return nested.Type == TypeSymbol.Error || !CheckTypeIsNotGeneric(syntax) || ReportAmbiguousNestedType(type, nested, syntax.MemberName.Span, context.Scope, context) ? null
                     : memberName is null ? nested
                     : UseType(nested, syntax.MemberName.Span);
             case NamedType type:
@@ -899,7 +899,7 @@ internal sealed partial class Binder
 
         for (var i = 1; i < types.Length; i++)
         {
-            if (ReportAmbiguousNestedType(types[i - 1], types[i], names[next - types.Length + i].Span, scope, isTypeName: true))
+            if (ReportAmbiguousNestedType(types[i - 1], types[i], names[next - types.Length + i].Span, scope))
                 return [];
         }
 
@@ -908,7 +908,7 @@ internal sealed partial class Binder
             // The first name may still mean several types, or one whose import failed.
             if (lookup is { } first && (first.IsAmbiguous || first.IsErroneous))
             {
-                _ = GetOnlyType(first, names[0].Span);
+                _ = GetOnlyType(first, names[0].Span, scope);
                 return [];
             }
 
@@ -1043,29 +1043,6 @@ internal sealed partial class Binder
         }
 
         return closest;
-    }
-
-    /// <summary>
-    /// Gets the shortest name that code in <paramref name="scope"/> can write for <paramref name="type"/>, such as <c>A</c>,
-    /// <c>Outer.A</c> or the full name.
-    /// </summary>
-    private string NameIn(NamedTypeSymbol type, Scope scope) => FindNameIn(type, scope) ?? type.FullName;
-
-    /// <summary>
-    /// Finds the name that <see cref="NameIn"/> gives, or returns <see langword="null"/> if the code in
-    /// <paramref name="scope"/> cannot use <paramref name="type"/>.
-    /// </summary>
-    private string? FindNameIn(NamedTypeSymbol type, Scope scope)
-    {
-        var names = type.FullName.Split('.');
-        for (var first = names.Length - 1; first >= 0; first--)
-        {
-            var shorter = names[first..];
-            if (FindTypeByName(shorter, LookUpType(shorter[0], scope), scope) is var (found, next) && next == shorter.Length && found is [.., { Type: var named }] && named == type)
-                return string.Join('.', shorter);
-        }
-
-        return null;
     }
 
     /// <summary>

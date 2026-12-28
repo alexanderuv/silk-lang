@@ -46,7 +46,7 @@ internal sealed partial class Parser
                     break;
                 case var kind when IsModifier(kind) || IsDeclarationKeyword(kind):
                     hasDeclaration |= IsDeclarationKeyword(PeekPastModifiers());
-                    node = ParseDeclarationOrRecover(ParseDeclaration, RecoveryScope.TopLevel);
+                    node = ParseDeclarationOrRecover(() => ParseDeclaration(), RecoveryScope.TopLevel);
                     break;
                 default:
                     node = SkipRun(RecoveryScope.TopLevel, DiagnosticDescriptors.Parser.UnexpectedToken, DescribeCurrent());
@@ -185,7 +185,8 @@ internal sealed partial class Parser
     /// <summary>
     /// Parses a declaration at a modifier or a declaration keyword.
     /// </summary>
-    private SyntaxNode ParseDeclaration()
+    /// <param name="isInBlock">Whether it is in a block, where a <c>let</c> or <c>var</c> is a local.</param>
+    private SyntaxNode ParseDeclaration(bool isInBlock = false)
     {
         var modifiers = ParseModifiers();
 
@@ -198,7 +199,7 @@ internal sealed partial class Parser
             TokenKind.ObjectKeyword => ParseObjectDeclaration(modifiers),
             TokenKind.ExtensionKeyword => ParseExtensionDeclaration(modifiers),
             TokenKind.EnumKeyword => ParseEnumDeclaration(modifiers),
-            TokenKind.LetKeyword or TokenKind.VarKeyword => ParsePropertyDeclaration(modifiers),
+            TokenKind.LetKeyword or TokenKind.VarKeyword => ParsePropertyDeclaration(modifiers, isLocal: isInBlock),
             _ => throw Error(DiagnosticDescriptors.Parser.ExpectedDeclarationAfterModifiers),
         };
     }

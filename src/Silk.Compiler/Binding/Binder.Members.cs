@@ -228,24 +228,20 @@ internal sealed partial class Binder
         if (isStatic && type.Type is DeclaredTypeSymbol { Declaration.HasUnknownModifier: true })
             return;
 
-        if (isStatic)
-            _diagnostics.Report(DiagnosticDescriptors.Binder.MemberIsNotStatic, span, type.Name, name);
-        else if (type.HiddenByValue is var (hiddenName, kind))
-            _diagnostics.Report(DiagnosticDescriptors.Binder.StaticMemberOfHidingValue, span, NameBeforeDot(type, context), name, hiddenName, kind);
-        else
-            _diagnostics.Report(DiagnosticDescriptors.Binder.MemberIsStatic, span, NameBeforeDot(type, context), name);
-    }
+        // The type of a value is written where only a type can be meant.
+        var written = isStatic ? FindNameIn(type.Type, context.Scope) : FindNameBeforeDot(type, context);
+        if (!isStatic && type.HiddenByValue is var (hiddenName, kind))
+        {
+            _diagnostics.Report(DiagnosticDescriptors.Binder.StaticMemberOfHidingValue, span, written ?? type.FullName, name, hiddenName, kind);
+            return;
+        }
 
-    /// <summary>
-    /// Gets a name that leads to <paramref name="type"/> before a dot: its simple name, or its
-    /// full one where the simple name means a variable, parameter or property, another type or nothing.
-    /// </summary>
-    private string NameBeforeDot(NamedType type, BindingContext context)
-    {
-        var isFoundByItsName = LookUpName(type.Name, context) is not (VariableSymbol or ParameterSymbol or ValueMemberSymbol)
-            && LookUpType(type.Name, context.Scope) is { Types: [var only] }
-            && only.Type == type.Type;
-        return isFoundByItsName ? type.Name : type.FullName;
+        _diagnostics.Report(
+            isStatic ? DiagnosticDescriptors.Binder.MemberIsNotStatic : DiagnosticDescriptors.Binder.MemberIsStatic,
+            span,
+            written ?? type.Name,
+            name,
+            written is null ? "" : $"; use it through {(isStatic ? "a value of type" : "the type")} '{TokenSpelling.InCode(written)}'");
     }
 
     /// <summary>
@@ -309,7 +305,7 @@ internal sealed partial class Binder
 
                 break;
             case NamedType type when FindNestedType(type, callee.Name, context.Scope) is { } nested && !(type.Type.IsInterface && HasStaticMethod(type, callee.Name, context.Scope)):
-                if (nested.Type != TypeSymbol.Error && CheckTypeIsNotGeneric(callee) && !ReportAmbiguousNestedType(type, nested, callee.MemberName.Span, context.Scope))
+                if (nested.Type != TypeSymbol.Error && CheckTypeIsNotGeneric(callee) && !ReportAmbiguousNestedType(type, nested, callee.MemberName.Span, context.Scope, context))
                     return BindConstructorCall(syntax, callee.MemberName.Span, nested, context, mayMeanUnknown);
                 break;
             case NamedType type:
@@ -727,10 +723,10 @@ internal sealed partial class Binder
             {
                 // A type of the program, or an interface, may have the property from several interfaces.
                 var isAmbiguous = declaring.IsInterface
-                    && (isStatic ? member.IsStatic && ReportAmbiguousStaticMember((NamedTypeSymbol)type.Type, member, name, site.Scope)
+                    && (isStatic ? member.IsStatic && ReportAmbiguousStaticMember((NamedTypeSymbol)type.Type, member, name, context)
                         : type.IsSuper ? ReportAmbiguousSuperProperty(type, member, name, site)
                         : InheritingTypeOf(type) is { } inheriting ? ReportAmbiguousProperty(inheriting, member, name, site)
-                        : type.Definition is { IsInterface: true } dotNet && ReportAmbiguousPropertyInLibrary(dotNet, member, name));
+                        : type.Definition is { IsInterface: true } dotNet && ReportAmbiguousPropertyInLibrary(dotNet, member, name, site.Scope));
                 return isAmbiguous ? null : member;
             }
 

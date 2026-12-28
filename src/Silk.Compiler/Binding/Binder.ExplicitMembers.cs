@@ -548,12 +548,12 @@ internal sealed partial class Binder
     /// does for a type of the program.
     /// </summary>
     /// <returns>Whether the use can mean each of several properties.</returns>
-    private bool ReportAmbiguousPropertyInLibrary(MetadataTypeSymbol type, ValueMemberSymbol property, TextSpan span)
+    private bool ReportAmbiguousPropertyInLibrary(MetadataTypeSymbol type, ValueMemberSymbol property, TextSpan span, Scope scope)
     {
         if (FindPropertiesInInterfaces(type, property.Name).Find(other => other != property && IsAmbiguousWith(other)) is not { } other)
             return false;
 
-        ReportAmbiguousMember(property, other, span);
+        ReportAmbiguousMember(property, other, span, scope);
         return true;
 
         // With a setter, the types must be the same, and 'String?' is not 'String'. A type that Silk does not support yet cannot
