@@ -48,7 +48,7 @@ func AssignInFinally(fails: Bool): String {
     return state
 }
 
-// Each jump goes through both 'finally' blocks before it leaves the outer loop.
+// Each jump goes through both 'finally' blocks before it arrives at the condition or the end of the outer loop.
 func JumpThroughFinally(continues: Bool): Int {
     var inner: Int
     var outer: Int

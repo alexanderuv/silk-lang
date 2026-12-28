@@ -108,8 +108,8 @@ internal sealed class FlowAnalysis : LoweredTreeVisitor
     // What is assigned in the innermost 'try' around the code being walked, or null outside one.
     private HashSet<ValueSymbol>? _assignedInTry;
 
-    // The 'return's of a constructor that the innermost 'finally' block around the code being walked runs after, with what is
-    // assigned at each, or null where none does.
+    // The 'return's of a constructor found so far in the innermost 'try' with a 'finally' whose 'try' or 'catch' blocks are being
+    // walked, with what is assigned at each, or null outside one.
     private List<(SyntaxNode Syntax, State Path)>? _returns;
 
     // The states at the jumps to each loop's exit and to its continue point.
@@ -803,8 +803,9 @@ internal sealed class FlowAnalysis : LoweredTreeVisitor
         var around = _assignedInTry;
         var jumpsBefore = node.Finally is null ? [] : CountJumps();
         var returnsAround = _returns;
+        List<(SyntaxNode Syntax, State Path)> returns = [];
         if (node.Finally is not null)
-            _returns = [];
+            _returns = returns;
         _assignedInTry = [];
         Visit(node.Body);
         foreach (var value in _assignedInTry)
@@ -825,7 +826,6 @@ internal sealed class FlowAnalysis : LoweredTreeVisitor
         if (node.Finally is not null)
         {
             var paths = TakeJumpsAfter(jumpsBefore);
-            var returns = _returns ?? [];
             _returns = returnsAround;
             foreach (var value in _assignedInTry)
                 start.MayAssign(value);

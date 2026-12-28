@@ -82,7 +82,7 @@ func ParseOrZero(s: String?): Int {
 }
 ```
 
-> **Rule 6.7.2:** Assignments in a `try` count as follows. The same rules apply to the properties that a type's own initializers assign (rule 4.6.3).
+> **Rule 6.7.2:** Assignments in a `try` count as follows. The same rules apply to the properties that construction code assigns (rule 4.6.3).
 >
 > - At the start of a `catch` or `finally` block, only variables assigned before the `try` are assigned.
 > - After the `try`, a variable is assigned if every `try` and `catch` block that can complete assigned it, or if the `finally` block did.
