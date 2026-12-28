@@ -32,7 +32,7 @@ public sealed class HintTests
 
     /// <summary>
     /// The messages that say what is wrong, but not what to change in the program. A part to write, add or
-    /// remove, as in "must have a body", is advice too, and so is what a note says that the message has only in some programs.
+    /// remove, as in "must have a body", is advice too. The advice can also be in a note, which a message may have only in some programs.
     /// </summary>
     private static readonly DiagnosticDescriptor[] WithoutAdvice =
     [
