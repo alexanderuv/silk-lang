@@ -2990,6 +2990,10 @@ public sealed class CompilationTests
                 $"{Binder.MemberOfNullable.Id} 63:16: Cannot use 'Length' on a value of type 'String?' because it may be null; use '?.', '!!' or check for null first",
                 $"{Binder.UndefinedIdentifier.Id} 64:8: The name 'nmae' does not exist in the current context",
                 $"{Binder.UnknownMember.Id} 67:16: The type 'String' has no member named 'Lenght'",
+                $"{Binder.UndefinedIdentifier.Id} 72:16: The name 'limt' does not exist in the current context",
+                $"{Binder.MemberOfNullable.Id} 75:16: Cannot use 'Length' on a value of type 'String?' because it may be null; use '?.', '!!' or check for null first",
+                $"{Binder.UnknownMember.Id} 79:32: The type 'DayOfWeek' has no member named 'Mnday'",
+                $"{Binder.MemberOfNullable.Id} 82:16: Cannot use 'Length' on a value of type 'String?' because it may be null; use '?.', '!!' or check for null first",
             ]
         },
         {

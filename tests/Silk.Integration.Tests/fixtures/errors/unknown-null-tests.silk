@@ -67,5 +67,20 @@ func Others(name: String?) {
     Print(name.Lenght)
 }
 
+// A value that may be null could not be tested in the place of these names, so they hide nothing.
+func Operand(name: String?, count: Int) {
+    if count > limt {
+        return
+    }
+    Print(name.Length)
+}
+
+func Member(name: String?, day: System.DayOfWeek) {
+    if day == System.DayOfWeek.Mnday {
+        return
+    }
+    Print(name.Length)
+}
+
 func Main() {
 }

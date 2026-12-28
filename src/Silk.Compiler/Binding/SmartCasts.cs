@@ -13,14 +13,14 @@ internal sealed class SmartCasts
     /// <summary>
     /// Where nothing has been tested.
     /// </summary>
-    public static readonly SmartCasts None = new(ImmutableDictionary<StableValue, ImmutableArray<ProvedType>>.Empty, [], [], ImmutableDictionary<ChangeableValue, UnusedTests>.Empty, literalsAgainst: 0);
+    public static readonly SmartCasts None = new(ImmutableDictionary<StableValue, ImmutableArray<ProvedType>>.Empty, [], UnknownTests.None, ImmutableDictionary<ChangeableValue, UnusedTests>.Empty, literalsAgainst: 0);
 
     private readonly ImmutableDictionary<StableValue, ImmutableArray<ProvedType>> _types;
 
     private SmartCasts(
         ImmutableDictionary<StableValue, ImmutableArray<ProvedType>> types,
         ImmutableHashSet<string> unknownNames,
-        ImmutableHashSet<UnknownTest> unknownTests,
+        UnknownTests unknownTests,
         ImmutableDictionary<ChangeableValue, UnusedTests> unusedTests,
         int literalsAgainst)
         => (_types, UnknownNames, UnknownTests, UnusedTests, LiteralsAgainst) = (types, unknownNames, unknownTests, unusedTests, literalsAgainst);
@@ -38,7 +38,7 @@ internal sealed class SmartCasts
     /// <summary>
     /// Gets the tests that lead here of which an error hides what they test. They prove nothing, but may be the reason that a value is not null.
     /// </summary>
-    public ImmutableHashSet<UnknownTest> UnknownTests { get; }
+    public UnknownTests UnknownTests { get; }
 
     /// <summary>
     /// Gets the tests of values to which smart casts do not apply. They prove nothing, but an error can say so.
@@ -78,13 +78,16 @@ internal sealed class SmartCasts
     /// <summary>
     /// Returns these smart casts with <paramref name="tests"/> as the <see cref="UnknownTests"/>.
     /// </summary>
-    public SmartCasts WithUnknownTests(ImmutableHashSet<UnknownTest> tests)
-        => tests.SetEquals(UnknownTests) ? this : new(_types, UnknownNames, tests, UnusedTests, LiteralsAgainst);
+    public SmartCasts WithUnknownTests(UnknownTests tests)
+        => tests == UnknownTests ? this : new(_types, UnknownNames, tests, UnusedTests, LiteralsAgainst);
 
     /// <summary>
-    /// Gets whether one of the <see cref="UnknownTests"/> may have tested <paramref name="value"/>.
+    /// Returns these smart casts with <paramref name="test"/> among the <see cref="UnknownTests"/>: one of <paramref name="value"/>, or, without
+    /// that, of any that is declared before it.
     /// </summary>
-    public bool MayBeTested(StableValue value) => UnknownTests.Any(test => test.MayTest(value));
+    public SmartCasts WithUnknownTest(SyntaxNode test, StableValue? value = null)
+        => WithUnknownTests(value is null ? UnknownTests with { OfAny = test.Span.Start }
+            : UnknownTests with { OfOne = UnknownTests.OfOne.SetItem(value, test.Span.Start) });
 
     /// <summary>
     /// Returns these smart casts with <paramref name="test"/> of <paramref name="value"/>, which is declared with <paramref name="declared"/>.
@@ -105,24 +108,35 @@ internal sealed class SmartCasts
 }
 
 /// <summary>
-/// A test of which an error hides what it tests.
+/// The tests that lead to one position in a function body and of which an error hides what they test. Of those that may have tested a value, only
+/// the start of the last one is kept, so there are never more of them than values.
 /// </summary>
-/// <param name="Syntax">The test, or a part of it.</param>
-/// <param name="Value">The only value that it may test, or <see langword="null"/> if it may be any that is declared before it.</param>
-internal readonly record struct UnknownTest(SyntaxNode Syntax, StableValue? Value)
+/// <param name="OfAny">The start of the last test that may be one of any value that is declared before it, or 0 if there is none.</param>
+/// <param name="OfOne">The start of the last test of each value that is the only one which a test may be of.</param>
+internal sealed record UnknownTests(int OfAny, ImmutableDictionary<StableValue, int> OfOne)
 {
     /// <summary>
-    /// Gets whether this may be a test of <paramref name="value"/>.
+    /// Where there is no such test.
     /// </summary>
-    public bool MayTest(StableValue value)
-    {
-        if (Value is not null)
-            return Value == value;
+    public static readonly UnknownTests None = new(0, ImmutableDictionary<StableValue, int>.Empty);
 
-        while (value.Owner is { } owner)
-            value = owner;
-        return value.Symbol is not VariableSymbol { DeclarationEnd: var end } || Syntax.Span.Start >= end;
+    /// <summary>
+    /// Gets the start of the last test that may be one of <paramref name="value"/>, or 0 if there is none.
+    /// </summary>
+    public int LastOf(StableValue value)
+    {
+        var first = value;
+        while (first.Owner is { } owner)
+            first = owner;
+        var isDeclaredBefore = first.Symbol is not VariableSymbol { DeclarationEnd: var end } || end <= OfAny;
+        return Math.Max(isDeclaredBefore ? OfAny : 0, OfOne.GetValueOrDefault(value));
     }
+
+    /// <summary>
+    /// Returns these tests and <paramref name="others"/>.
+    /// </summary>
+    public UnknownTests With(UnknownTests others)
+        => new(Math.Max(OfAny, others.OfAny), others.OfOne.Aggregate(OfOne, static (all, test) => all.SetItem(test.Key, Math.Max(test.Value, all.GetValueOrDefault(test.Key)))));
 }
 
 /// <summary>
