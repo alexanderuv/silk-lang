@@ -3,21 +3,35 @@ using static Silk.Compiler.Tests.Binding.BinderTestHelper;
 namespace Silk.Compiler.Tests.Analysis;
 
 /// <summary>
-/// Reachability and definite assignment around <c>throw</c> (rules 3.11.1, 6.7.2 and 6.28).
+/// Reachability and definite assignment around <c>try</c>, <c>catch</c> and <c>throw</c> (rules 3.11.1, 6.7.2, 6.22.5 and 6.28).
 /// </summary>
 public sealed class ExceptionFlowTests
 {
+    private const string MissingReturn = "SILK2010 1:6: Function 'F' must return a value of type 'Int'";
+
+    private static string Unassigned(int column) => $"SILK2030 2:{column}: Variable 'x' must be assigned before it is used";
+
+    private static string AlreadyAssigned(int column)
+        => $"SILK2031 2:{column}: Cannot assign to 'x' because it is declared with 'let' and may already have been assigned";
+
     private static void AssertIn(string statements, params string[] expected)
         => AssertErrors($"func F(c: Bool): Int {{\n{statements}\n}}\nfunc Main() {{ }}", expected);
 
     [Theory]
     [InlineData("throw FormatException()")]
     [InlineData("if c { return 1 } else { throw FormatException() }")]
-    [InlineData("if c { throw FormatException() }", "SILK2010 1:6: Function 'F' must return a value of type 'Int'")]
+    [InlineData("try { return 1 } catch { throw FormatException() }")]
+    [InlineData("if c { throw FormatException() }", MissingReturn)]
+    [InlineData("while true { try { return 1 } catch { } }")]
+    [InlineData("try { return 1 } catch { Print(1) }", MissingReturn)]
+    [InlineData("try { Print(1) } catch { return 1 }", MissingReturn)]
+    [InlineData("while true { try { throw FormatException() } catch { break } }", MissingReturn)]
     public void EndOfAFunction_IsReachedThroughABlockThatCompletes(string statements, params string[] expected) => AssertIn(statements, expected);
 
     [Theory]
     [InlineData("throw FormatException()\nPrint(1)", "3:1")]
+    [InlineData("try { return 1 } catch { return 2 }\nPrint(1)", "3:1")]
+    [InlineData("try { throw FormatException(); Print(1) } catch { Print(2) }; return 1", "2:32")]
     public void CodeAfterAJump_IsReportedAsUnreachable(string statements, string position)
     {
         var (_, diagnostics, text) = Analyze($"func F(): Int {{\n{statements}\n}}\nfunc Main() {{ }}");
@@ -28,5 +42,48 @@ public sealed class ExceptionFlowTests
 
     [Theory]
     [InlineData("let x: Int; if c { x = 1 } else { throw FormatException() }; return x")]
-    public void Variable_IsAssignedIfEveryBlockThatCompletesAssignsIt(string statements, params string[] expected) => AssertIn(statements, expected);
+    [InlineData("let x: Int; try { x = 1 } catch { return 2 }; return x")]
+    [InlineData("var x: Int; try { x = 1 } catch { x = 2 }; return x")]
+    [InlineData("var x: Int; try { x = 1 } catch { Print(1) }; return x", 54)]
+    [InlineData("var x: Int; try { x = 1; return x } catch { return x }", 52)]
+    [InlineData("var x: Int; try { Print(1) } catch { x = 1 }; return x", 54)]
+    [InlineData("var x: Int; try { try { x = 1 } catch { return 1 }; Print(x) } catch { return x }; return x", 79)]
+    [InlineData("var x: Int; while c { try { x = 1; break } catch { break } }; return x", 70)]
+    public void Variable_IsAssignedIfEveryBlockThatCompletesAssignsIt(string statements, params int[] unassigned)
+        => AssertIn(statements, [.. unassigned.Select(Unassigned)]);
+
+    /// <summary>
+    /// An exception may come after the assignment, and a jump may leave out code between it and the next one.
+    /// </summary>
+    [Theory]
+    [InlineData("let x: Int; try { x = 1 } catch { x = 2 }; return x", 35)]
+    [InlineData("let x: Int; try { if c { x = 1; return x } } catch { }; x = 2; return x", 57)]
+    [InlineData("let x: Int; try { try { x = 1 } catch { } } catch { x = 2 }; return 1", 53)]
+    [InlineData("let x: Int; try { while c { x = 1; break } } catch { x = 2 }; return 1", 54)]
+    [InlineData("let x: Int; try { Int.TryParse(\"\", &x) } catch { x = 2 }; return x", 50)]
+    [InlineData("let x: Int; while c { try { x = 1 } catch { } }; return 1", 29)]
+    // Rule 6.7.2 counts this one too, although no path assigns twice.
+    [InlineData("let x: Int; try { Print(1) } catch { x = 1; return x }; x = 2; return x", 57)]
+    public void Let_IsAssignedOnceInAllBlocks(string statements, int column) => AssertIn(statements, AlreadyAssigned(column));
+
+    [Fact]
+    public void Properties_AreAssignedAsLocalsAre()
+        => AssertErrors(
+            """
+            class A {
+                let P: Int
+                let Q: Int
+                init {
+                    try {
+                        P = 1
+                        Q = 1
+                    } catch {
+                        P = 2
+                    }
+                }
+            }
+            func Main() { }
+            """,
+            "SILK2031 9:13: Cannot assign to 'P' because it is declared with 'let' and may already have been assigned",
+            "SILK2138 3:9: Property 'Q' must be assigned by an initializer or an 'init' block");
 }

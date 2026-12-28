@@ -43,6 +43,9 @@ internal sealed class BranchFinder : BoundTreeWalker
     protected internal override object? VisitCoalesceExpression(BoundCoalesceExpression node) => Find();
 
     /// <inheritdoc/>
+    protected internal override object? VisitTryExpression(BoundTryExpression node) => Find();
+
+    /// <inheritdoc/>
     protected internal override object? VisitWhileStatement(BoundWhileStatement node) => Find();
 
     /// <inheritdoc/>

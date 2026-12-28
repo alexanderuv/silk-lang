@@ -10,7 +10,7 @@ namespace Silk.Compiler.Emit;
 /// </summary>
 /// <remarks>
 /// <para>
-/// After an instruction that never falls through (<c>br</c>, <c>ret</c>, <c>throw</c>)
+/// After an instruction that never falls through (<c>br</c>, <c>leave</c>, <c>ret</c>, <c>throw</c>)
 /// the code that follows is unreachable until a label that a branch from reachable code
 /// already targets; that label's depth is the depth recorded at the branch.
 /// </para>
@@ -290,13 +290,14 @@ internal sealed class StackTrackingEncoder(bool returnsValue)
 
     /// <summary>
     /// Writes a branch to <paramref name="label"/>, which runs at the depth the branch
-    /// leaves. Only <c>br</c> never falls through.
+    /// leaves. Only <c>br</c> and <c>leave</c>, which empties the stack, never fall through.
     /// </summary>
     public void Branch(ILOpCode code, LabelHandle label)
     {
         var (pop, unconditional) = code switch
         {
             ILOpCode.Br => (0, true),
+            ILOpCode.Leave => (Depth, true),
             ILOpCode.Brfalse or ILOpCode.Brtrue => (1, false),
             ILOpCode.Beq or ILOpCode.Bne_un or ILOpCode.Blt or ILOpCode.Blt_un or ILOpCode.Ble or ILOpCode.Ble_un
                 or ILOpCode.Bgt or ILOpCode.Bgt_un or ILOpCode.Bge or ILOpCode.Bge_un => (2, false),
@@ -343,6 +344,58 @@ internal sealed class StackTrackingEncoder(bool returnsValue)
 
         _markedLabels.Add(label);
         _encoder.MarkLabel(label);
+    }
+
+    /// <summary>
+    /// Starts a <c>try</c> block at the next instruction, where the stack must be empty (runtime semantics 10.1).
+    /// </summary>
+    public ProtectedRegion BeginTry()
+    {
+        Check(!IsReachable || Depth == 0, $"The 'try' at IL offset {Offset} starts with {Depth} value(s) on the stack.");
+        return new ProtectedRegion(MarkBoundary(), IsReachable);
+    }
+
+    /// <summary>
+    /// Ends the <c>try</c> block of <paramref name="region"/>, or its last handler, and starts one for exceptions of
+    /// <paramref name="exceptionType"/>. It can run if the <c>try</c> can, and the exception is on the stack.
+    /// </summary>
+    public void BeginCatch(ProtectedRegion region, EntityHandle exceptionType)
+    {
+        region.Handlers.Add((EndBlock(), exceptionType));
+        IsReachable = region.IsReachable;
+        Adjust(pop: 0, push: 1);
+    }
+
+    /// <summary>
+    /// Ends the last handler of <paramref name="region"/>. A region in another one ends before it, so inner ones are listed first,
+    /// as the runtime needs them to be (ECMA-335 I.12.4.2).
+    /// </summary>
+    public void EndTry(ProtectedRegion region)
+    {
+        var end = EndBlock();
+        for (var i = 0; i < region.Handlers.Count; i++)
+        {
+            var (start, exceptionType) = region.Handlers[i];
+            _encoder.ControlFlowBuilder!.AddCatchRegion(
+                region.Start, region.Handlers[0].Start, start, i + 1 < region.Handlers.Count ? region.Handlers[i + 1].Start : end, exceptionType);
+        }
+    }
+
+    /// <summary>
+    /// Ends a block that control leaves only by <c>leave</c>, <c>throw</c> or a loop without an end.
+    /// </summary>
+    private LabelHandle EndBlock()
+    {
+        Check(!IsReachable, $"Control falls out of a protected block at IL offset {Offset}.");
+        return MarkBoundary();
+    }
+
+    // No branch targets it, so it says nothing about the stack.
+    private LabelHandle MarkBoundary()
+    {
+        var label = _encoder.DefineLabel();
+        _encoder.MarkLabel(label);
+        return label;
     }
 
     /// <summary>
@@ -418,5 +471,28 @@ internal sealed class StackTrackingEncoder(bool returnsValue)
     {
         if (!condition)
             throw new InvalidOperationException(message);
+    }
+
+    /// <summary>
+    /// A <c>try</c> block with its handlers, which are written after it.
+    /// </summary>
+    /// <param name="start">The start of the block.</param>
+    /// <param name="isReachable">Whether the block can run.</param>
+    internal sealed class ProtectedRegion(LabelHandle start, bool isReachable)
+    {
+        /// <summary>
+        /// Gets the start of the <c>try</c> block.
+        /// </summary>
+        public LabelHandle Start { get; } = start;
+
+        /// <summary>
+        /// Gets whether the <c>try</c> block can run, and so its handlers.
+        /// </summary>
+        public bool IsReachable { get; } = isReachable;
+
+        /// <summary>
+        /// Gets the start of each handler, where the block before it ends, and the type of its exceptions.
+        /// </summary>
+        public List<(LabelHandle Start, EntityHandle ExceptionType)> Handlers { get; } = [];
     }
 }

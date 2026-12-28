@@ -34,9 +34,17 @@ internal sealed partial class MethodBodyEmitter : LoweredTreeVisitor
     // The slot that the zero value of each struct is made in
     private readonly Dictionary<TypeSymbol, int> _zeroValueSlots = [];
 
-    // Where break and continue go for each loop, and the stack depth at the loop, which
-    // a jump from inside an expression must restore
-    private readonly Dictionary<LoopTarget, (LabelHandle Break, LabelHandle Continue, int StackDepth)> _loops = new();
+    // Where break and continue go for each loop, the stack depth at the loop, which
+    // a jump from inside an expression must restore, and the protected depth there
+    private readonly Dictionary<LoopTarget, (LabelHandle Break, LabelHandle Continue, int StackDepth, int ProtectedDepth)> _loops = new();
+
+    // How many 'try' and 'catch' blocks are around the code. Only 'leave' gets out of one
+    private int _protectedDepth;
+
+    // Where a return in such a block goes, after all other code, and the slot of its value, if the method returns one
+    private (LabelHandle Label, int? Slot)? _return;
+
+    private readonly TypeSymbol _returnType;
 
     // The type that an instance method is one of, or null for a static method
     private readonly DeclaredTypeSymbol? _selfType;
@@ -54,6 +62,7 @@ internal sealed partial class MethodBodyEmitter : LoweredTreeVisitor
         _defaultsAreReferences = defaultsAreReferences;
         _selfType = selfType;
         _firstParameter = selfType is null ? 0 : 1;
+        _returnType = returnType;
         _il = new StackTrackingEncoder(TypeMapper.ReturnsValue(returnType));
     }
 
@@ -319,6 +328,14 @@ internal sealed partial class MethodBodyEmitter : LoweredTreeVisitor
     /// </summary>
     private int AddMethodBody()
     {
+        if (_return is { } @return)
+        {
+            _il.MarkLabel(@return.Label);
+            if (@return.Slot is { } slot)
+                _il.LoadLocal(slot);
+            _il.OpCode(ILOpCode.Ret);
+        }
+
         StandaloneSignatureHandle localsSignature = default;
         if (_locals.Count > 0)
         {
@@ -762,6 +779,8 @@ internal sealed partial class MethodBodyEmitter : LoweredTreeVisitor
     /// <summary>
     /// Emits <c>return</c>. The values enclosing expressions left on the stack are
     /// dropped first, since <c>ret</c> requires a stack holding only the return value.
+    /// In a <c>try</c> or <c>catch</c> block, the value is stored in a local, and the method returns
+    /// after the block has been left (runtime semantics 10.1).
     /// </summary>
     protected internal override void VisitReturnExpression(BoundReturnExpression node)
     {
@@ -771,7 +790,58 @@ internal sealed partial class MethodBodyEmitter : LoweredTreeVisitor
         if (node.Value is not null)
             Visit(node.Value);
 
-        _il.OpCode(ILOpCode.Ret);
+        if (_protectedDepth == 0)
+        {
+            _il.OpCode(ILOpCode.Ret);
+            return;
+        }
+
+        var (label, slot) = _return ??= DefineReturn();
+        if (slot is { } stored)
+            _il.StoreLocal(stored);
+        _il.Branch(ILOpCode.Leave, label);
+    }
+
+    private (LabelHandle Label, int? Slot) DefineReturn()
+    {
+        var label = _il.DefineLabel();
+        if (!TypeMapper.ReturnsValue(_returnType))
+            return (label, null);
+
+        _locals.Add((_returnType, IsReference: false));
+        return (label, _locals.Count - 1);
+    }
+
+    /// <summary>
+    /// Emits a <c>try</c>. Every block ends in a <c>leave</c>, also where its end cannot be reached, so that a label at
+    /// its end is at an instruction inside it.
+    /// </summary>
+    protected internal override void VisitTryExpression(BoundTryExpression node)
+    {
+        var end = _il.DefineLabel();
+        var region = _il.BeginTry();
+        _protectedDepth++;
+        Visit(node.Body);
+        _il.Branch(ILOpCode.Leave, end);
+        foreach (var clause in node.Catches)
+        {
+            _il.BeginCatch(region, _context.References.GetType(clause.ExceptionType));
+            Visit(clause);
+            _il.Branch(ILOpCode.Leave, end);
+        }
+
+        _protectedDepth--;
+        _il.EndTry(region);
+        _il.MarkLabel(end);
+    }
+
+    /// <summary>
+    /// Emits the code of a handler, which starts with the exception on the stack.
+    /// </summary>
+    protected internal override void VisitCatchClause(BoundCatchClause node)
+    {
+        _il.OpCode(ILOpCode.Pop);
+        Visit(node.Body);
     }
 
     /// <inheritdoc/>
@@ -799,15 +869,22 @@ internal sealed partial class MethodBodyEmitter : LoweredTreeVisitor
 
     /// <summary>
     /// Emits <c>break</c> or <c>continue</c>, dropping the values that expressions
-    /// inside the loop left on the stack.
+    /// inside the loop left on the stack. One that leaves a <c>try</c> or <c>catch</c> block does that with <c>leave</c>.
     /// </summary>
     private void EmitJump(LoopTarget target, bool isBreak)
     {
         var loop = _loops[target];
+        var label = isBreak ? loop.Break : loop.Continue;
+        if (_protectedDepth > loop.ProtectedDepth)
+        {
+            _il.Branch(ILOpCode.Leave, label);
+            return;
+        }
+
         for (var above = _il.Depth - loop.StackDepth; above > 0; above--)
             _il.OpCode(ILOpCode.Pop);
 
-        _il.Branch(ILOpCode.Br, isBreak ? loop.Break : loop.Continue);
+        _il.Branch(ILOpCode.Br, label);
     }
 
     /// <summary>
@@ -816,7 +893,7 @@ internal sealed partial class MethodBodyEmitter : LoweredTreeVisitor
     private (LabelHandle Break, LabelHandle Continue) DefineLoopLabels(LoopTarget target)
     {
         var labels = (Break: _il.DefineLabel(), Continue: _il.DefineLabel());
-        _loops[target] = (labels.Break, labels.Continue, _il.Depth);
+        _loops[target] = (labels.Break, labels.Continue, _il.Depth, _protectedDepth);
         return labels;
     }
 

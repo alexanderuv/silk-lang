@@ -128,7 +128,7 @@ internal sealed partial class Binder
     /// </summary>
     private FlexibleBlock BindBlock(Block block, BindingContext context, ExpressionUse use)
     {
-        var scope = context.WithBlockScope();
+        var scope = context.WithBlockScope() with { IsInValue = context.IsInValue || use.IsValueUsed };
         var syntaxStatements = block.Statements;
         var valueSyntax = use.IsValueUsed && syntaxStatements is [.., ExpressionStatement { Expression: var trailing }] ? trailing : null;
 

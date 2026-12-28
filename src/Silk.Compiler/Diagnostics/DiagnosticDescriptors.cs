@@ -2234,6 +2234,13 @@ internal static class DiagnosticDescriptors
             title: "Only an exception can be thrown",
             messageFormat: "Only an exception can be thrown; type '{0}' does not convert to '{1}'",
             severity: DiagnosticSeverity.Error);
+
+        /// <summary><c>try</c> without <c>catch</c> or <c>finally</c> (rule 6.21.2).</summary>
+        public static readonly DiagnosticDescriptor TryWithoutHandler = new(
+            id: "SILK2368",
+            title: "'try' without 'catch' or 'finally'",
+            messageFormat: "'try' must be followed by a 'catch' or 'finally' block",
+            severity: DiagnosticSeverity.Error);
     }
 
     /// <summary>
