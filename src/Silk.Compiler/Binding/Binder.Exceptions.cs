@@ -131,15 +131,11 @@ internal sealed partial class Binder
     }
 
     /// <summary>
-    /// Binds a <c>throw</c> that is a statement. Its operand must convert to <c>Exception</c> (rule 6.23). One that does not has been
-    /// reported, and the path ends all the same.
+    /// Binds a <c>throw</c>. Its operand must convert to <c>Exception</c> (rule 6.23). One that does not has been reported, and the path
+    /// ends all the same.
     /// </summary>
-    private BoundExpression BindThrow(ThrowExpression syntax, BindingContext context, ExpressionUse use)
+    private BoundThrowExpression BindThrow(ThrowExpression syntax, BindingContext context)
     {
-        // The parser has reported a missing operand.
-        if (use.IsValueUsed)
-            return syntax.Expression is ErrorExpression ? new BoundErrorExpression(syntax) : BindUnsupportedExpression(syntax);
-
         var operand = BindExpression(syntax.Expression, context, ExpressionUse.Expecting(_core.Exception));
         if (operand.Type == TypeSymbol.Null)
         {

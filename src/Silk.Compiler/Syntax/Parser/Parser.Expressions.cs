@@ -146,7 +146,7 @@ internal sealed partial class Parser
             TokenKind.ReturnKeyword => ParseReturnExpression(ctx),
             TokenKind.BreakKeyword => ParseBreakExpression(),
             TokenKind.ContinueKeyword => ParseContinueExpression(),
-            TokenKind.ThrowKeyword => ParseThrowExpression(),
+            TokenKind.ThrowKeyword => ParseThrowExpression(ctx),
 
             // Self/super expressions
             TokenKind.SelfKeyword => ParseSelfExpression(),

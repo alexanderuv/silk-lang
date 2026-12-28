@@ -1,0 +1,190 @@
+// 'throw' fits wherever a value does, and throws only where it is evaluated (rule 5.14).
+class Account(let Name: String?, var Balance: Int) {
+    let Owner: String = Name ?? throw ArgumentException("no owner")
+
+    func Withdraw(amount: Int): Int {
+        Balance -= amount <= Balance ? amount : throw InvalidOperationException("only ${Balance}")
+        return Balance
+    }
+}
+
+open class Shape(let Sides: Int)
+
+class Polygon(sides: Int?) : Shape(sides ?? throw ArgumentException("no sides"))
+
+struct Counter(var Count: Int) {
+    mutating func Add(n: Int): Int {
+        Count += n
+        return Count
+    }
+}
+
+func Note(n: Int): Int {
+    Print("note ${n}")
+    return n
+}
+
+func Add(a: Int, b: Int, c: Int = 0): Int {
+    Print("add")
+    return a + b + c
+}
+
+func Required(name: String?): String = name ?? throw ArgumentException("no name")
+
+func Never(): Int = throw NotSupportedException("never")
+
+func Describe(n: Int): String = when n {
+    1 -> "one"
+    2 -> "two"
+    else -> throw ArgumentException("no name for ${n}")
+}
+
+func Sign(n: Int): Int {
+    let sign = if n > 0 {
+        1
+    } else if n < 0 {
+        -1
+    } else {
+        throw ArgumentException("no sign")
+    }
+    return sign
+}
+
+// The operand ends at the ':', and may be on the next line.
+func Half(n: Int): Int {
+    let even = n % 2 == 0 ? n : throw
+        ArgumentException("odd")
+    return n < 0 ? throw ArgumentException("negative") : even / 2
+}
+
+// It extends over the '??', so this throws 'cause' if there is one.
+func Unwrap(text: String?, cause: Exception?): Int {
+    let value = text ?? throw cause ?? TimeoutException("no cause")
+    return value.Length + text.Length
+}
+
+func Arguments(n: Int?) {
+    Print(Add(Note(1), n ?? throw TimeoutException("argument"), Note(3)))
+}
+
+func Named(n: Int?) {
+    Print(Add(b: Note(2), a: n ?? throw TimeoutException("named")))
+}
+
+func Changes(n: Int?): Int {
+    var counter = Counter(1)
+    counter.Count += n ?? throw TimeoutException("change")
+    return counter.Add(n > 5 ? throw TimeoutException("receiver") : n)
+}
+
+func Parsed(text: String?): Int {
+    var result = 0
+    Int.TryParse(text ?? throw TimeoutException("reference"), &result)
+    return result
+}
+
+func Repeat(more: Bool?): Int {
+    var count = 0
+    while more ?? throw TimeoutException("condition") {
+        count += 1
+        if count == 3 {
+            break
+        }
+    }
+    return count
+}
+
+func Choose(text: String?): Int {
+    when text ?? throw FormatException("subject") {
+        "a" -> return 1
+        else -> return 2
+    }
+}
+
+func Try(name: String, run: Int) {
+    try {
+        when run {
+            0 -> Print(Required("Ann"))
+            1 -> Print(Required(null))
+            2 -> Print(Never())
+            3 -> Print(Describe(2))
+            4 -> Print(Describe(3))
+            5 -> Print("${Sign(5)} ${Sign(-5)}")
+            6 -> Print(Sign(0))
+            7 -> Print(Half(4))
+            8 -> Print(Half(3))
+            9 -> Print(Half(-2))
+            10 -> Print(Unwrap("ab", null))
+            11 -> Print(Unwrap(null, null))
+            12 -> Print(Unwrap(null, FormatException("cause")))
+            13 -> Arguments(2)
+            14 -> Arguments(null)
+            15 -> Named(null)
+            16 -> Print(Changes(2))
+            17 -> Print(Changes(6))
+            18 -> Print(Changes(null))
+            19 -> Print(Parsed("42"))
+            20 -> Print(Parsed(null))
+            21 -> Print(Repeat(true))
+            22 -> Print(Repeat(null))
+            23 -> Print("${Choose("a")} ${Choose("b")}")
+            24 -> Print(Choose(null))
+            25 -> Print(Account("Ann", 5).Withdraw(3))
+            26 -> Print(Account("Ann", 5).Withdraw(8))
+            27 -> Print(Account(null, 5).Owner)
+            28 -> Print("${Polygon(3).Sides} ${Polygon(null).Sides}")
+        }
+    } catch e: Exception {
+        Print("${name} ${run}: ${e.Message}")
+    }
+}
+
+// A 'finally' runs before the exception goes on, also with operands in front of the 'throw' (rule 6.22).
+func Total(n: Int?): Int {
+    try {
+        return 100 + Add(Note(1), n ?? throw TimeoutException("in try"))
+    } finally {
+        Print("finally ${n ?? 0}")
+    }
+}
+
+func Replaced(n: Int?): Int {
+    var total = 1
+    try {
+        total += Int.Parse("x")
+    } catch e: FormatException {
+        total += n ?? throw TimeoutException("in catch")
+    } finally {
+        Print("total ${total}")
+    }
+    return total
+}
+
+func Last(n: Int?): Int {
+    let value: Int
+    try {
+        throw FormatException("pending")
+    } catch {
+        Print("caught")
+    } finally {
+        value = 10 * (n ?? throw TimeoutException("in finally"))
+    }
+    return value
+}
+
+func Main() {
+    for run in 0...28 {
+        Try("run", run)
+    }
+
+    for n in 0...1 {
+        let value = n == 0 ? null : n
+        for step in 1...3 {
+            try {
+                Print(step == 1 ? Total(value) : step == 2 ? Replaced(value) : Last(value))
+            } catch e: TimeoutException {
+                Print(e.Message)
+            }
+        }
+    }
+}

@@ -380,6 +380,8 @@ public sealed class ParserRoundTripTests
     [InlineData("break")]
     [InlineData("continue")]
     [InlineData("throw e")]
+    [InlineData("a ?? throw b ?? c")]
+    [InlineData("c ? throw a : F(throw b)")]
     public void RoundTrip_JumpExpressions(string source)
     {
         AssertRoundTrip(source);

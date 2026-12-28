@@ -5,7 +5,7 @@ namespace Silk.Compiler.Binding;
 /// </summary>
 internal enum BoundErrorKind
 {
-    /// <summary>An expression the binder rejected. The path goes on after it.</summary>
+    /// <summary>An expression the binder rejected. The path goes on after it, unless a jump in it ends the path.</summary>
     Rejected,
 
     /// <summary>

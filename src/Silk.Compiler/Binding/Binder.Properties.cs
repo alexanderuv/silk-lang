@@ -448,6 +448,12 @@ internal sealed partial class Binder
         if (!CheckCanInferFrom(value, property.Name, _programDiagnostics))
             return TypeSymbol.Error;
 
+        if (value.Type == TypeSymbol.Nothing)
+        {
+            _programDiagnostics.Report(DiagnosticDescriptors.Binder.ExpressionHasNoValue, value.Syntax!.Span, value.Type.Name);
+            return TypeSymbol.Error;
+        }
+
         if (value.Type != TypeSymbol.Unit)
         {
             if (property is { IsMutable: false, HasCustomAccessor: false })

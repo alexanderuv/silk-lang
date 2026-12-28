@@ -825,6 +825,62 @@ public sealed class CompilationTests
 
             """
         },
+        // 'throw' stands for a value of any type, and what is written before it has run.
+        {
+            "throw-as-value.silk",
+            """
+            Ann
+            run 1: no name
+            run 2: never
+            two
+            run 4: no name for 3
+            1 -1
+            run 6: no sign
+            2
+            run 8: odd
+            run 9: negative
+            4
+            run 11: no cause
+            run 12: cause
+            note 1
+            note 3
+            add
+            6
+            note 1
+            run 14: argument
+            note 2
+            run 15: named
+            5
+            run 17: receiver
+            run 18: change
+            42
+            run 20: reference
+            3
+            run 22: condition
+            1 2
+            run 24: subject
+            2
+            run 26: only 5
+            run 27: no owner
+            run 28: no sides
+            note 1
+            finally 0
+            in try
+            total 1
+            in catch
+            caught
+            in finally
+            note 1
+            add
+            finally 1
+            102
+            total 2
+            2
+            caught
+            10
+
+            """
+        },
         // A jump on the right of a '??' leaves the function or loop for null, and 'Print' takes operands of any two types.
         {
             "leave-on-null.silk",
@@ -3204,6 +3260,19 @@ public sealed class CompilationTests
                 $"{Parser.ThrowWithoutException.Id} 27:9: 'throw' needs an exception",
                 $"{Binder.CatchNeverRuns.Id} 33:16: This 'catch' can never run because an earlier 'catch' handles 'Exception'",
                 $"{Binder.UndefinedIdentifier.Id} 34:15: The name 'missing' does not exist in the current context",
+            ]
+        },
+        {
+            "errors/throw-as-value.silk",
+            [
+                $"{Binder.ExpressionHasNoValue.Id} 5:19: An expression of type 'Nothing' does not produce a value",
+                $"{Binder.ExpressionHasNoValue.Id} 6:10: An expression of type 'Nothing' does not produce a value",
+                $"{Binder.ExpressionHasNoValue.Id} 7:14: An expression of type 'Nothing' does not produce a value",
+                $"{Binder.ExpressionHasNoValue.Id} 8:11: An expression of type 'Nothing' does not produce a value",
+                $"{Binder.ExpressionHasNoValue.Id} 12:13: An expression of type 'Nothing' does not produce a value",
+                $"{Binder.OnlyExceptionsCanBeThrown.Id} 16:27: Only an exception can be thrown; type 'String' does not convert to 'Exception'",
+                $"{Binder.OnlyExceptionsCanBeThrown.Id} 17:63: Only an exception can be thrown; type 'Nothing?' does not convert to 'Exception'",
+                $"{Binder.UnsupportedConstruct.Id} 20:6: A function that returns 'Nothing' is not yet supported by the compiler",
             ]
         },
         {

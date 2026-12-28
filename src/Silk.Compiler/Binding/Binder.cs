@@ -33,7 +33,7 @@ internal sealed partial class Binder
     // the same wherever it is bound from, so nested calls do not repeat their trials for
     // every trial of the calls around them.
     private Dictionary<(Argument Argument, ExpressionUse Use), ArgumentTrial> _argumentTrials = [];
-    // The conditionals, the receivers of safe calls and the jumps on the right of '??' bound so far (see BoundProgram.Conditionals). What a trial bound is replaced by the binding after it.
+    // The conditionals, the receivers of safe calls and the jumps bound so far (see BoundProgram.Conditionals). What a trial bound is replaced by the binding after it.
     private readonly Dictionary<SyntaxNode, BoundExpression> _conditionals = [];
     private readonly GlobalScope _globalScope;
     private readonly TopLevelScope _topLevelScope;
@@ -509,7 +509,17 @@ internal sealed partial class Binder
         if (ReturnedValueOf(function) is { } returned && !CheckCanInferFrom(returned, symbol.Name, _programDiagnostics))
             return TypeSymbol.Error;
         CheckShownType(_programDiagnostics, symbol.Name, KnownVisibilityOf(symbol, declaration.Modifiers), symbol.EnclosingType, bodyType, declaration.Name.Span);
-        return FitsOverridden(symbol, bodyType) ? bodyType : TypeSymbol.Error;
+        if (!FitsOverridden(symbol, bodyType))
+            return TypeSymbol.Error;
+
+        // A function returning Nothing needs IL that can never fall through a call. The entry point has an error of its own.
+        if (bodyType == TypeSymbol.Nothing && symbol is not { Name: EntryPointName, EnclosingType: null, Parameters.Count: 0 })
+        {
+            _programDiagnostics.Report(DiagnosticDescriptors.Binder.UnsupportedConstruct, declaration.Name.Span, "A function that returns 'Nothing'");
+            return TypeSymbol.Error;
+        }
+
+        return bodyType;
     }
 
     /// <summary>
@@ -1139,6 +1149,10 @@ internal sealed partial class Binder
         RecordEnd(syntax, value.Type, context);
         if (value is SettledValue { Expression: var read })
             RecordRead(syntax, read, context);
+
+        // Where the code around a jump is rejected, the jump still ends the path, and may leave a loop.
+        if (value is SettledValue { Expression: (BoundReturnExpression or BoundThrowExpression or BoundBreakExpression or BoundContinueExpression) and var jump })
+            _conditionals[syntax] = jump;
         _nestingDepth--;
         return value;
     }
@@ -1163,7 +1177,7 @@ internal sealed partial class Binder
         BinaryExpression binary => BindBinaryExpression(binary, context, use),
         ReturnExpression returnExpression => BindReturnExpression(returnExpression, context),
         TryExpression attempt => BindTry(attempt, context, use),
-        ThrowExpression thrown => BindThrow(thrown, context, use),
+        ThrowExpression thrown => BindThrow(thrown, context),
         BreakExpression breakExpression => BindBreakExpression(breakExpression, context),
         ContinueExpression continueExpression => BindContinueExpression(continueExpression, context),
         RangeExpression range => BindRangeValue(range),

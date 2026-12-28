@@ -15,13 +15,18 @@ public sealed class ExceptionFlowTests
         => $"SILK2031 2:{column}: Cannot assign to 'x' because it is declared with 'let' and may already have been assigned";
 
     private static void AssertIn(string statements, params string[] expected)
-        => AssertErrors($"func F(c: Bool): Int {{\n{statements}\n}}\nfunc Main() {{ }}", expected);
+        => AssertErrors($"func F(c: Bool): Int {{\n{statements}\n}}\nfunc Maybe(c: Bool): Int? = c ? 1 : null\nfunc G(a: Int, b: Int): Bool = a < b\nfunc Main() {{ }}", expected);
 
     [Theory]
     [InlineData("throw FormatException()")]
     [InlineData("if c { return 1 } else { throw FormatException() }")]
     [InlineData("try { return 1 } catch { throw FormatException() }")]
     [InlineData("if c { throw FormatException() }", MissingReturn)]
+    [InlineData("return throw FormatException()")]
+    [InlineData("let x: Int = throw FormatException()")]
+    [InlineData("c ? throw FormatException() : throw TimeoutException()")]
+    [InlineData("Math.Sqrt(throw FormatException())")]
+    [InlineData("c ? throw FormatException() : Print(1)", MissingReturn)]
     [InlineData("try { throw FormatException() } catch e: FormatException { return 1 } catch { throw TimeoutException() }")]
     [InlineData("while true { try { return 1 } catch { } }")]
     [InlineData("try { return 1 } catch { Print(1) }", MissingReturn)]
@@ -39,6 +44,8 @@ public sealed class ExceptionFlowTests
     [Theory]
     [InlineData("throw FormatException()\nPrint(1)", "3:1")]
     [InlineData("try { return 1 } catch { return 2 }\nPrint(1)", "3:1")]
+    [InlineData("let x: Int = throw FormatException()\nPrint(1)", "3:1")]
+    [InlineData("Math.Sqrt(throw FormatException())\nPrint(1)", "3:1")]
     [InlineData("try { throw FormatException(); Print(1) } catch { Print(2) }; return 1", "2:32")]
     [InlineData("try { return 1 } finally { Print(1) }\nPrint(2)", "3:1")]
     [InlineData("try { Print(1) } finally { throw FormatException() }\nPrint(2)", "3:1")]
@@ -53,6 +60,16 @@ public sealed class ExceptionFlowTests
 
     [Theory]
     [InlineData("let x: Int; if c { x = 1 } else { throw FormatException() }; return x")]
+    [InlineData("let x: Int; let y = c ? 1 : throw FormatException(); x = y; return x")]
+    [InlineData("let x: Int; let y = if c { x = 1; 2 } else { throw FormatException() }; return x + y")]
+    [InlineData("let x: Int; let y = c ? 1 : if !c { x = 1; 2 } else { throw FormatException() }; return x + y", 89)]
+    [InlineData("let x: Int; x = c ? 1 : throw FormatException(); try { Print(x) } catch { Print(x) } finally { Print(x) }; return x")]
+    [InlineData("let x: Int; try { Print(1) } catch { Print(2) }; x = Maybe(c) ?? throw FormatException(); return x")]
+    [InlineData("let x: Int; try { x = c ? 1 : throw FormatException() } catch { return 2 }; return x")]
+    [InlineData("let x: Int; try { x = Maybe(c) ?? throw FormatException() } finally { Print(1) }; return x")]
+    [InlineData("let x: Int; try { Print(1) } finally { x = Maybe(c) ?? throw FormatException() }; return x")]
+    [InlineData("var x: Int; try { x = c ? 1 : throw FormatException() } catch { Print(1) }; return x", 84)]
+    [InlineData("var x: Int; try { x = Maybe(c) ?? throw FormatException() } finally { Print(x) }; return x", 77)]
     [InlineData("let x: Int; try { x = 1 } catch { return 2 }; return x")]
     [InlineData("var x: Int; try { x = 1 } catch { x = 2 }; return x")]
     [InlineData("let x: Int; try { Print(1) } catch e: FormatException { x = 1; return x } catch { x = 2; return x }; return 1")]
@@ -86,6 +103,7 @@ public sealed class ExceptionFlowTests
     /// </summary>
     [Theory]
     [InlineData("let x: Int; try { x = 1 } catch { x = 2 }; return x", 35)]
+    [InlineData("let x: Int; try { x = c ? 1 : throw FormatException() } catch { x = 2 }; return x", 65)]
     [InlineData("let x: Int; try { if c { x = 1; return x } } catch { }; x = 2; return x", 57)]
     [InlineData("let x: Int; try { try { x = 1 } catch { } } catch { x = 2 }; return 1", 53)]
     [InlineData("let x: Int; try { while c { x = 1; break } } catch { x = 2 }; return 1", 54)]
@@ -170,4 +188,43 @@ public sealed class ExceptionFlowTests
             """,
             "SILK2031 9:13: Cannot assign to 'P' because it is declared with 'let' and may already have been assigned",
             "SILK2138 3:9: Property 'Q' must be assigned by an initializer or an 'init' block");
+
+    /// <summary>
+    /// A jump in code that did not bind ends the path too.
+    /// </summary>
+    [Theory]
+    [InlineData("G(missing, return 1)", 3)]
+    [InlineData("G(missing, throw FormatException())", 3)]
+    [InlineData("G(missing, return 1); Print(1)", 3)]
+    [InlineData("if G(missing, return 1) { Print(1) }; Print(2)", 6)]
+    [InlineData("let x: Int; if c { x = 1 } else { G(missing, return 1) }; return x", 37)]
+    [InlineData("let x: Int; while true { x = 1; G(missing, break) }; return x", 35)]
+    [InlineData("let x: Int; do { if c { G(missing, continue) }; return 1 } while c; return 2", 27)]
+    public void JumpInRejectedCode_EndsThePath(string statements, int missing)
+        => AssertIn(statements, $"SILK2001 2:{missing}: The name 'missing' does not exist in the current context");
+
+    [Fact]
+    public void RejectedCodeAfterAJump_KeepsTheCodeAfterItUnreachable()
+    {
+        var (_, diagnostics, _) = Analyze("""
+            func F(c: Bool): Int {
+                if c {
+                    return 1
+                    G(missing, return 2)
+                } else {
+                    return 3
+                }
+                Print(3)
+            }
+            func G(a: Int, b: Int): Int = a + b
+            func Main() { }
+            """);
+        Assert.Equal(["SILK2001", "SILK2032", "SILK2032"], diagnostics.Select(static diagnostic => diagnostic.Descriptor.Id).Order());
+    }
+
+    [Theory]
+    [InlineData("while true { G(missing, break) }", 16)]
+    [InlineData("G(missing, c ? 1 : return 1)", 3)]
+    public void JumpInRejectedCode_EndsOnlyItsOwnPath(string statements, int missing)
+        => AssertIn(statements, $"SILK2001 2:{missing}: The name 'missing' does not exist in the current context", MissingReturn);
 }

@@ -1,0 +1,24 @@
+// 'throw' has no value of its own, so something else has to give the type (rule 3.4.1).
+func Failure(): Exception = FormatException("failure")
+
+func Alone(c: Bool) {
+    let sum = 1 + throw Failure()
+    c || throw Failure()
+    Print("${throw Failure()}")
+    Print(throw Failure())
+}
+
+func Inferred() {
+    let x = throw Failure()
+}
+
+func Operand(s: String?): Int {
+    let text = s ?? throw "missing"
+    return text.Length + s.Length + (s.Length > 5 ? 1 : throw null)
+}
+
+func Fail() = throw Failure()
+
+func Main() {
+    Fail()
+}

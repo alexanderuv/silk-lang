@@ -229,14 +229,14 @@ internal sealed partial class Parser
 
         // The value is optional. A newline ends a bare `return`, like any other
         // statement, as do the tokens that close or separate the enclosing construct,
-        // including the ':' after a ternary's first branch (`c ? return : 1`), but not
-        // an `else` that was reported as the name of a value.
+        // including the ':' after a ternary's first branch (`c ? return : 1`) and the '{' of
+        // the body after a condition, but not an `else` that was reported as the name of a value.
         Expression? value = null;
-        if (!IsAtEndOfJump && !CurrentIsSoftTerminator(ctx) &&
+        if (!IsAtEndOfJump(ctx) && !CurrentIsSoftTerminator(ctx) &&
             (Current.Kind is not (TokenKind.ElseKeyword or TokenKind.CatchKeyword or TokenKind.FinallyKeyword) ||
                 (IsDeclaredKeyword(isType: false) && Peek(1).Kind != TokenKind.OpenBrace && IsAtKeywordOfValue())))
         {
-            value = ParseJumpValue();
+            value = ParseJumpValue(ctx);
         }
         else
         {
@@ -280,10 +280,10 @@ internal sealed partial class Parser
         return new ContinueExpression(continueKeyword, atToken, label);
     }
 
-    private ThrowExpression ParseThrowExpression()
+    private ThrowExpression ParseThrowExpression(in ExpressionContext ctx)
     {
         var throwKeyword = Advance(); // throw
-        if (IsAtEndOfJump || (IsAtStartOfLine() && !CanStartExpression()))
+        if (IsAtEndOfJump(ctx) || (IsAtStartOfLine() && !CanStartExpression()))
         {
             // The jump is known all the same, so the code around it is still checked.
             var message = Report(DiagnosticDescriptors.Parser.ThrowWithoutException, throwKeyword.Span);
@@ -294,25 +294,26 @@ internal sealed partial class Parser
             return new ThrowExpression(throwKeyword, new ErrorExpression(new TextSpan(throwKeyword.Span.End, 0), message, []));
         }
 
-        var expression = ParseJumpValue();
+        var expression = ParseJumpValue(ctx);
         return new ThrowExpression(throwKeyword, expression);
     }
 
     /// <summary>
     /// Whether the current token closes or separates what is around a <c>return</c> or <c>throw</c>, and starts no operand
-    /// of it. The <c>:</c> is that of a ternary, as in <c>c ? return : 1</c>.
+    /// of it. The <c>:</c> is that of a ternary, as in <c>c ? return : 1</c>, and the <c>{</c> after a condition opens the body.
     /// </summary>
-    private bool IsAtEndOfJump => IsAtBodyEnd || Current.Kind is TokenKind.Semicolon
-        or TokenKind.CloseParen or TokenKind.CloseBracket or TokenKind.Comma or TokenKind.Colon;
+    private bool IsAtEndOfJump(in ExpressionContext ctx) => IsAtBodyEnd || Current.Kind is TokenKind.Semicolon
+        or TokenKind.CloseParen or TokenKind.CloseBracket or TokenKind.Comma or TokenKind.Colon
+        || (ctx.IsTrailingLambdaSuppressed && Check(TokenKind.OpenBrace));
 
     /// <summary>
     /// Parses the value of a <c>return</c> or <c>throw</c>. An assignment has no value (rule 6.9.1), so
     /// in <c>return x = 2</c> the <c>=</c> is unexpected, and the jump is not the target of an assignment.
     /// </summary>
-    private Expression ParseJumpValue()
+    private Expression ParseJumpValue(in ExpressionContext ctx)
     {
-        var value = ParseExpressionCore((int)Precedence.None, ExpressionContext.Default);
-        return NextInfixOperator(ExpressionContext.Default)?.Assignment is { } assignment
+        var value = ParseExpressionCore((int)Precedence.None, ctx);
+        return NextInfixOperator(ctx)?.Assignment is { } assignment
             ? throw Error(DiagnosticDescriptors.Parser.UnexpectedToken, $"'{assignment.Spelling}'")
             : value;
     }
