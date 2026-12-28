@@ -219,6 +219,7 @@ internal sealed partial class Binder
         }
 
         RephraseOperatorsMeantForNull();
+        _programDiagnostics.Remove(_programDiagnostics.Where(static error => error.MayFollowFromAnother).ToHashSet());
         return new BoundProgram(
             types: types,
             properties: properties,
@@ -996,6 +997,7 @@ internal sealed partial class Binder
             isMutable,
             hasInitializer: boundInitializer is not null)
         {
+            DeclarationEnd = syntax.Span.End,
             NoteOnNull = !isMutable && declaredType is null && boundInitializer is not null ? NotesOnUnannotated(boundInitializer).FirstOrDefault() : null,
         };
 
@@ -1003,6 +1005,11 @@ internal sealed partial class Binder
             _initialNumbers.Add(variable, initialNumber);
         if (declaredType is null && boundInitializer is not null)
             RecordInferred(variable, boundInitializer);
+
+        // A copy of a value that may have been tested is one too.
+        _ends.Remove(syntax);
+        if (!isMutable && declaredType is null && boundInitializer is not null && IsNullOnlyIfUntested(boundInitializer))
+            RecordEnd(syntax, WithUnknownTest(EndOf(syntax, context), new(syntax, new(variable))), context);
 
         if (!TryDeclareLocal(syntax.Name, variable, context))
         {
@@ -1276,6 +1283,8 @@ internal sealed partial class Binder
         var count = _diagnostics.Count;
         ReportUnaryOperator(syntax.Kind, syntax.OperatorTokens[0].Span, operand.Type, NotesOnNull((operand, operand.Type.Name)),
             syntax.Kind == UnaryOperatorKind.Not ? NotesOnNullTest(operand, isTestForNull: syntax != around) : []);
+        if (OperatorTable.LookupUnary(syntax.Kind, operand.Type.NonNullable) is not null)
+            MarkCausedByNull(count, operand);
         NoteUnusedTest(count, operand, value => OperatorTable.ApplyUnary(syntax, syntax.Kind, value) is not null);
         return new BoundErrorExpression(syntax);
     }
@@ -1429,13 +1438,17 @@ internal sealed partial class Binder
         else
         {
             var (leftName, rightName) = TypeNames.Of(left.Type, right.Type);
-            var notes = NotesOnNullOperands(syntax, kind, (left, leftName), (right, rightName));
+            var operands = OperandsThatMustNotBeNull(syntax, kind, (left, leftName), (right, rightName));
+            var notes = NotesOnNull(operands);
+            var count = _diagnostics.Count;
             // The first note is the one of the left operand.
             if (syntax is AssignmentStatement assignment && left.Type is NullableTypeSymbol && !notes.IsEmpty)
                 notes = notes.SetItem(0, NoteOnNullTarget(assignment, kind, left, leftName, right));
             if (notes.IsEmpty)
                 notes = [.. NotesOnNullAndConversion(syntax, kind, operatorSpan, (left, leftName), (right, rightName)), .. NotesOnCharOperands(syntax, kind, left, right, context)];
             _diagnostics.Report(DiagnosticDescriptors.Binder.UndefinedBinaryOperator, operatorSpan, notes, spelling, leftName, rightName);
+            if (operands.Length > 0)
+                MarkCausedByNull(count, operands.Select(static operand => operand.Value));
         }
 
         return new BoundErrorExpression(syntax);
@@ -2107,8 +2120,10 @@ internal sealed partial class Binder
         {
             var typeNames = new TypeNames([argument.Type, parameter.Type, .. DeclaringTypeOf(namedBy)]);
             var (from, to) = (typeNames.Of(argument.Type), typeNames.Of(parameter.Type));
+            var count = _diagnostics.Count;
             _diagnostics.Report(DiagnosticDescriptors.Binder.ArgumentTypeMismatch, argument.Syntax!.Span, NotesOnMismatch(argument, from, parameter.Type),
                 name, NameOf(namedBy, typeNames), from, to);
+            MarkCausedByNull(count, argument, parameter.Type);
         });
     }
 

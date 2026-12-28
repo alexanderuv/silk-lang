@@ -76,9 +76,40 @@ internal sealed partial class Binder
     /// array may be null too, no operator helps, so only a .NET member that says nothing about that is named.
     /// </summary>
     private ImmutableArray<DiagnosticNote> NotesOnNull(BoundExpression value, string type, TypeSymbol target)
-        => AsEachType(value).Any(typed => typed.Type is NullableTypeSymbol { UnderlyingType: var underlying } && IsImplicitConversion(underlying, target)) ? NotesOnNull((value, type))
+        => ConvertsUnlessNull(value, target) ? NotesOnNull((value, type))
             : IsImplicitConversion(WithoutNulls(value.Type), target) ? NotesOnUnannotated(value)
             : [];
+
+    /// <summary>
+    /// Gets whether <paramref name="value"/> may be null and would convert to <paramref name="target"/> if it were not.
+    /// </summary>
+    private bool ConvertsUnlessNull(BoundExpression value, TypeSymbol target)
+        => AsEachType(value).Any(typed => typed.Type is NullableTypeSymbol { UnderlyingType: var underlying } && IsImplicitConversion(underlying, target));
+
+    /// <summary>
+    /// Gets whether <paramref name="values"/> may be null only because an error hides what a test before them tests: each of their
+    /// <see cref="ResultsOf"/> that may be null is one of the <see cref="_untestedReads"/>.
+    /// </summary>
+    private bool IsNullOnlyIfUntested(params IEnumerable<BoundExpression> values)
+        => values.SelectMany(ResultsOf).Where(static result => result.Type is NullableTypeSymbol).ToList() is { Count: > 0 } nullable
+            && nullable.TrueForAll(result => _untestedReads.Contains(WithoutSmartCast(result)));
+
+    /// <summary>
+    /// Marks the first error after <paramref name="count"/> diagnostics as one that only null among <paramref name="values"/> causes. It is left out
+    /// of the result if there may be none: another error hides what a test before them tests.
+    /// </summary>
+    private void MarkCausedByNull(int count, params IEnumerable<BoundExpression> values)
+        => _diagnostics.MarkCausedByNullAfter(count, mayFollowFromAnother: IsNullOnlyIfUntested(values));
+
+    /// <summary>
+    /// Does what <see cref="MarkCausedByNull(int, IEnumerable{BoundExpression})"/> does for the error that <paramref name="value"/> does not
+    /// convert to <paramref name="target"/>, if only null causes it.
+    /// </summary>
+    private void MarkCausedByNull(int count, BoundExpression value, TypeSymbol target)
+    {
+        if (ConvertsUnlessNull(value, target))
+            MarkCausedByNull(count, value);
+    }
 
     /// <summary>
     /// Gets a note at each of the <see cref="ResultsOf"/> each of <paramref name="values"/> that may be null, for an error that only null
@@ -465,10 +496,10 @@ internal sealed partial class Binder
     private static DiagnosticNote NoteOnUnannotated(SyntaxNode syntax, string member) => new(syntax.Span, $"the .NET member '{member}' says nothing about null");
 
     /// <summary>
-    /// Gets a note at each operand of binary operator <paramref name="kind"/> that must not be null for the operator to be defined, if that
-    /// is all it takes. Each operand comes with the name that the error has for its type.
+    /// Gets the operands of binary operator <paramref name="kind"/> that must not be null for the operator to be defined, if that is all it
+    /// takes. Each operand comes with the name that the error has for its type.
     /// </summary>
-    private ImmutableArray<DiagnosticNote> NotesOnNullOperands(
+    private static (BoundExpression Value, string Type)[] OperandsThatMustNotBeNull(
         SyntaxNode syntax, BinaryOperatorKind kind, (BoundExpression Value, string Type) left, (BoundExpression Value, string Type) right)
     {
         if (OperatorTable.ApplyBinary(syntax, kind, OperatorTable.WithoutNull(left.Value), OperatorTable.WithoutNull(right.Value)).Expression is null)
@@ -476,7 +507,7 @@ internal sealed partial class Binder
 
         // What a 'String' is added to may be null.
         var isRightFree = OperatorTable.ApplyBinary(syntax, kind, OperatorTable.WithoutNull(left.Value), right.Value).Expression is not null;
-        return isRightFree ? NotesOnNull(left) : NotesOnNull(left, right);
+        return isRightFree ? [left] : [left, right];
     }
 
     /// <summary>
@@ -604,8 +635,10 @@ internal sealed partial class Binder
         if (receiver.Type is not NullableTypeSymbol)
             return true;
 
+        var count = _diagnostics.Count;
         _diagnostics.Report(DiagnosticDescriptors.Binder.MemberOfNullable, syntax.MemberName.Span, NotesOnUnannotated(receiver), syntax.Name, receiver.Type.Name,
             WaysToUse(receiver, "?.", syntax, context));
+        MarkCausedByNull(count, receiver);
         return false;
     }
 

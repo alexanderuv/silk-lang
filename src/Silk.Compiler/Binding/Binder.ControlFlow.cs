@@ -27,8 +27,10 @@ internal sealed partial class Binder
         return BindConversion(condition, TypeSymbol.Bool, () =>
         {
             var (needed, actual) = TypeNames.Of(TypeSymbol.Bool, condition.Type);
+            var count = _diagnostics.Count;
             _diagnostics.Report(DiagnosticDescriptors.Binder.ConditionMustBeBool, syntax.Span,
                 [.. NotesOnNull(condition, actual, TypeSymbol.Bool), .. NotesOnNullTest(condition)], needed, actual);
+            MarkCausedByNull(count, condition, TypeSymbol.Bool);
         });
     }
 
@@ -704,6 +706,8 @@ internal sealed partial class Binder
         var value = Settle(bound);
         ReportNotAnInteger(bound.Syntax.Span, bound.Type, bound.Type.NonNullable.IsInteger ? NotesOnNull((value, bound.Type.Name)) : []);
         NoteUnusedTest(count, value, static value => value.Type.IsInteger);
+        if (bound.Type.NonNullable.IsInteger)
+            MarkCausedByNull(count, value);
         return false;
     }
 

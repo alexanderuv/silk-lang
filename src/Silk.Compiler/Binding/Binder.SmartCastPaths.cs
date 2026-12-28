@@ -1,3 +1,4 @@
+using Silk.Compiler.Diagnostics;
 using Silk.Compiler.Lexer;
 using Silk.Compiler.References;
 using Silk.Compiler.Symbols;
@@ -50,7 +51,7 @@ internal sealed partial class Binder
         => _ends.TryGetValue(syntax, out var known) ? known
             : syntax is Argument argument ? EndOf(argument.Expression, context)
             : syntax is InterpolatedStringInterpolation interpolation ? EndOf(interpolation.Expression, context)
-            : syntax is ErrorExpression error ? new(context.SmartCasts.WithUnknown(NamesSkippedIn(error)), PathEndKind.Unknown)
+            : syntax is ErrorExpression error ? EndOfSkipped(error, context)
             : syntax is Expression or TypeSyntax or DeclarationStatement ? new(context.SmartCasts, PathEndKind.Continues)
             : EndOfParts(syntax, context);
 
@@ -71,9 +72,9 @@ internal sealed partial class Binder
                 if (right.Kind == PathEndKind.Continues && right.SmartCasts == beforeRight.SmartCasts)
                     return left;
 
-                return Join(
+                return WithoutTestsIn([logical.Left], Join(
                     left with { SmartCasts = After(logical.Left, !isAnd, context).SmartCasts },
-                    right with { Kind = Last(left.Kind, right.Kind) });
+                    right with { Kind = Last(left.Kind, right.Kind) }));
             case UnaryExpression { Kind: UnaryOperatorKind.NotNull, Operand: var asserted }:
                 return EndsOf(asserted, context).WhenPresent;
             case AsExpression { IsSafe: false, Expression: var cast, Type: var type } when !TakesNull(type):
@@ -370,6 +371,9 @@ internal sealed partial class Binder
         }
 
         var present = ofLeft.WhenPresent;
+        var mayLeave = other.End.Kind == PathEndKind.Leaves || !HasOnlyErrorsAboutNull(syntax.Right, []);
+        if (left.Type == TypeSymbol.Error && mayLeave && TestsMissingName(syntax.Left, context))
+            present = WithUnknownTest(present, new(syntax.Left, Value: null));
         if (left is SettledValue { Expression: { Type: NullableTypeSymbol } value } && FindTested(syntax, syntax.Left, value, After(present, context)) is { } tested)
             present = present with { SmartCasts = Proved(tested, value.Type.NonNullable, isTested: false) };
         RecordEnds(syntax, new(Join(present, other.End), other.WhenNull, Join(present, other.WhenPresent)), context);
@@ -392,10 +396,59 @@ internal sealed partial class Binder
     /// </summary>
     private void RecordConditional(Expression syntax, BindingContext context, PathEndKind start, params IEnumerable<ValueEnds> branches)
     {
-        var ends = branches.Aggregate((left, right) => !left.Differ && !right.Differ ? ValueEnds.Same(Join(left.End, right.End))
+        List<ValueEnds> all = [.. branches];
+        var ends = all.Aggregate((left, right) => !left.Differ && !right.Differ ? ValueEnds.Same(Join(left.End, right.End))
             : new(Join(left.End, right.End), Join(left.WhenNull, right.WhenNull), Join(left.WhenPresent, right.WhenPresent)));
+
+        // Where every branch arrives, it makes no difference what the conditions test.
+        var conditions = ConditionsOf(syntax);
+        if (start == PathEndKind.Continues && !conditions.Exists(IsBrokenOff)
+            && (all.TrueForAll(static branch => branch.End.Kind == PathEndKind.Continues)
+                || all.TrueForAll(static branch => branch.End.Kind != PathEndKind.Leaves) && HasOnlyErrorsAboutNull(syntax, conditions)))
+        {
+            ends = ends.Select(end => WithoutTestsIn(conditions, end));
+        }
+
         RecordEnds(syntax, start == PathEndKind.Continues ? ends : ends.Select(end => end with { Kind = start }), context);
     }
+
+    /// <summary>
+    /// Gets the conditions of the conditional <paramref name="syntax"/>, and the subject that they test.
+    /// </summary>
+    private static List<SyntaxNode> ConditionsOf(Expression syntax) => syntax switch
+    {
+        IfExpression conditional => [conditional.Condition],
+        TernaryExpression ternary => [ternary.Condition],
+        WhenExpression { Subject: { } subject, Entries: var entries } => [subject, .. entries.SelectMany(static entry => entry.Conditions)],
+        WhenExpression { Entries: var entries } => [.. entries.SelectMany(static entry => entry.Conditions)],
+        _ => [],
+    };
+
+    /// <summary>
+    /// Gets whether the errors in <paramref name="syntax"/>, but not in its <paramref name="conditions"/>, are all caused by null. A call with such
+    /// an error calls a function that is known, so it does not count as one that may leave.
+    /// </summary>
+    private bool HasOnlyErrorsAboutNull(Expression syntax, List<SyntaxNode> conditions)
+        => _diagnostics.Where(error => error.Severity == DiagnosticSeverity.Error && Contains(syntax, error) && !conditions.Exists(condition => Contains(condition, error)))
+            .ToList() is { Count: > 0 } errors && errors.TrueForAll(static error => error.IsCausedByNull);
+
+    private static bool Contains(SyntaxNode code, Diagnostic error) => code.Span.Start <= error.Span.Start && error.Span.End <= code.Span.End;
+
+    /// <summary>
+    /// Returns <paramref name="end"/> with <paramref name="test"/> among the <see cref="SmartCasts.UnknownTests"/>.
+    /// </summary>
+    private static PathEnd WithUnknownTest(PathEnd end, UnknownTest test)
+        => end with { SmartCasts = end.SmartCasts.WithUnknownTests(end.SmartCasts.UnknownTests.Add(test)) };
+
+    /// <summary>
+    /// Returns <paramref name="end"/> without the <see cref="SmartCasts.UnknownTests"/> in <paramref name="code"/>.
+    /// </summary>
+    private static PathEnd WithoutTestsIn(List<SyntaxNode> code, PathEnd end)
+        => end with
+        {
+            SmartCasts = end.SmartCasts.WithUnknownTests([.. end.SmartCasts.UnknownTests.Where(test
+                => !code.Exists(part => part.Span.Start <= test.Syntax.Span.Start && test.Syntax.Span.End <= part.Span.End))]),
+        };
 
     /// <summary>
     /// Gets how a branch in <paramref name="context"/> ends that the program does not have: it does nothing, unless the
@@ -459,7 +512,19 @@ internal sealed partial class Binder
     private static SmartCasts Uncertain(SmartCasts proved, SmartCasts shared)
         => proved.Values
             .Where(value => proved.TypesOf(value).Any(known => !Contains(shared.TypesOf(value), known.Type)))
-            .Aggregate(shared, (casts, value) => casts.With(value, proved.TypesOf(value).Add(new(TypeSymbol.Error, ProvedType.Declared))));
+            .Aggregate(shared, (casts, value) => casts.With(value, proved.TypesOf(value).Add(new(TypeSymbol.Error, ProvedType.Declared))))
+            .WithUnknownTests(shared.UnknownTests.Union(proved.UnknownTests));
+
+    /// <summary>
+    /// Gets how <paramref name="error"/>, code in <paramref name="context"/> that the parser skipped, ends. What a condition in it tests is not known.
+    /// </summary>
+    private static PathEnd EndOfSkipped(ErrorExpression error, BindingContext context)
+    {
+        PathEnd end = new(context.SmartCasts.WithUnknown(NamesSkippedIn(error)), PathEndKind.Unknown);
+        return error.SkippedTokens.Any(static token => token.Kind is TokenKind.IfKeyword or TokenKind.WhileKeyword or TokenKind.WhenKeyword)
+            ? WithUnknownTest(end, new(error, Value: null))
+            : end;
+    }
 
     /// <summary>
     /// Gets the names in <paramref name="error"/>, code that the parser skipped, if it may test one, as in

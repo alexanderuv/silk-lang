@@ -2976,6 +2976,23 @@ public sealed class CompilationTests
             ]
         },
         {
+            "errors/unknown-null-tests.silk",
+            [
+                $"{Binder.UndefinedIdentifier.Id} 6:8: The name 'nmae' does not exist in the current context",
+                $"{Binder.UndefinedIdentifier.Id} 13:29: The name 'nmae' does not exist in the current context",
+                $"{Binder.UndefinedIdentifier.Id} 20:17: The name 'nmae' does not exist in the current context",
+                $"{Binder.UndefinedIdentifier.Id} 25:10: The name 'nmae' does not exist in the current context",
+                $"{Binder.UndefinedIdentifier.Id} 33:9: The name 'nul' does not exist in the current context",
+                $"{Binder.UnknownMember.Id} 39:15: The type 'Person' has no member named 'Nme'",
+                $"{Binder.UndefinedIdentifier.Id} 45:24: The name 'ture' does not exist in the current context",
+                $"{Parser.ExpectedToken.Id} 52:29: Expected '{{', got 'name'",
+                $"{Binder.UndefinedIdentifier.Id} 60:8: The name 'nmae' does not exist in the current context",
+                $"{Binder.MemberOfNullable.Id} 63:16: Cannot use 'Length' on a value of type 'String?' because it may be null; use '?.', '!!' or check for null first",
+                $"{Binder.UndefinedIdentifier.Id} 64:8: The name 'nmae' does not exist in the current context",
+                $"{Binder.UnknownMember.Id} 67:16: The type 'String' has no member named 'Lenght'",
+            ]
+        },
+        {
             "errors/when-null.silk",
             [
                 $"{Binder.MissingReturnValue.Id} 2:6: Function 'Covers' must return a value of type 'Int'",

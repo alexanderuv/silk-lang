@@ -63,7 +63,11 @@ internal sealed partial class Binder
 
         var count = _diagnostics.Count;
         if (!ReportUseThatNoCheckAllows(syntax, syntax.Target, receiver, present => CheckCanIndex(present, syntax, context)))
+        {
             _diagnostics.Report(DiagnosticDescriptors.Binder.SubscriptOfNullable, syntax.Target.Span, NotesOnUnannotated(receiver), receiver.Type.Name, WaysToUse(receiver, "?[", syntax, context));
+            MarkCausedByNull(count, receiver);
+        }
+
         NoteUnusedTestOfIndexed(count, receiver, syntax, context);
         return null;
     }
