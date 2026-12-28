@@ -551,7 +551,7 @@ func Main() {
 }
 ```
 
-> **Rule 6.28:** A statement that no path can reach, because every path before it ends in an expression of type `Nothing` (`return`, `break`, `continue`, `throw`, or a call of a function that returns `Nothing`) or in a loop that never exits, is reported as a warning, not an error. Only the first unreachable statement of a block is reported.
+> **Rule 6.28:** A statement that no path can reach, because every path before it ends in an expression of type `Nothing` (`return`, `break`, `continue`, `throw`, or a call of a function that returns `Nothing`) or in a loop that never exits, is reported as a warning, not an error. Only the first unreachable statement of a block is reported. Smart casts ([rule 7.12.1](07-null-safety.md#smart-cast-rules)) work in unreachable code as in any other, starting with what is proved before the jump or loop that makes it unreachable.
 
 ## 6.7 Statement Termination
 

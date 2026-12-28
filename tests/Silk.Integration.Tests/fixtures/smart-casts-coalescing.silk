@@ -1,0 +1,41 @@
+// 'x ?? return' proves that 'x' is not null for everything after it, also for the right operand of another '??' (rule 7.12.1).
+func Twice(count: Int?): Int {
+    return (count ?? return -1) ?? count + 1
+}
+
+func AfterIt(count: Int?): Int {
+    let first = (count ?? return -1) ?? count + 1
+    return first + count - 3
+}
+
+func Nested(count: Int?, other: Int?): Int {
+    let first = ((count ?? return -2) ?? other ?? return -3) ?? count + other
+    return first + 2
+}
+
+func InALoop(count: Int?): Int {
+    var sum = 0
+    for i in 0..<7 {
+        sum += ((count ?? break) ?? count + 1) - count + 1
+    }
+    return sum
+}
+
+// The loop never runs, but what its 'break' proves holds after it.
+func Unreachable(text: String?): Int {
+    return 0
+    while true {
+        if text != null {
+            break
+        }
+    }
+    return text.Length
+}
+
+func Main() {
+    Print("${Twice(4)} ${Twice(null)}")
+    Print("${AfterIt(4)} ${AfterIt(null)}")
+    Print("${Nested(4, null)} ${Nested(null, 1)}")
+    Print("${InALoop(4)} ${InALoop(null)}")
+    Print(Unreachable(null))
+}

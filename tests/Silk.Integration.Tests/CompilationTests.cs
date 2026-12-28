@@ -451,6 +451,18 @@ public sealed class CompilationTests
 
             """
         },
+        // After 'x ?? return', 'x' is not null in the right operand of another '??' either. The loop in unreachable code only has to compile.
+        {
+            "smart-casts-coalescing.silk",
+            """
+            4 -1
+            5 -1
+            6 -2
+            7 0
+            0
+
+            """
+        },
         // After a test whose other outcome leaves, the variable has the proved type in the rest of the block.
         {
             "smart-casts-after-exit.silk",
