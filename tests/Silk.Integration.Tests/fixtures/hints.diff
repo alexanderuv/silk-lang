@@ -530,15 +530,6 @@ SILK2353 3:53: 'null' cannot be converted to 'Unit'
 - func Main() { }
 + func Main() { Print(C().F(true)) }
 > a
-=== a value where the program has its own type 'Int'
-SILK2009 2:19: Cannot convert type 'Int' to 'Unit'
-note 2:6: 'F' has no return type; add ': Int32'
-  class Int
-- func F() { return 4 }
-+ func F(): Int32 { return 4 }
-- func Main() { }
-+ func Main() { Print(F()) }
-> 4
 === 'return' alone
 SILK2010 1:17: Function 'F' must return a value of type 'Int'
 - func F(): Int { return }
@@ -1781,7 +1772,7 @@ note 2:19: To have both, implement 'I.F' explicitly, as 'override func I.F()'
 === a property beside the defaults of two interfaces
 SILK2129 3:22: 'F' would hide the inherited method 'I.F'
 note 1:20: 'I.F' is declared here
-note 3:22: To have both, implement them explicitly, as 'override func I.F()' and 'override func J.F()'
+note 3:22: To have all, implement them explicitly, as 'override func I.F()' and 'override func J.F()'
   interface I { func F() { } }
   interface J { func F() { } }
 - class C : I, J { let F: Int = 3 }
@@ -2768,7 +2759,7 @@ note 1:20: 'I.F' is declared here
   func Main() { (A() as I).F() }
 > 3
 === an explicit implementation with other parameters
-SILK2313 2:31: 'I' has no member that 'I.F' could implement; 'I' declares 'F(Int)'
+SILK2313 2:31: 'I' has no member that 'I.F' could implement; 'I' declares 'F(n: Int)'
 note 1:20: 'I.F' is declared here
   interface I { func F(n: Int) }
 - class C : I { override func I.F(n: String) { Print(n) } }

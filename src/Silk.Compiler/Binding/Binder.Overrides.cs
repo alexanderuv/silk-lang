@@ -680,9 +680,9 @@ internal sealed partial class Binder
             PropertySymbol { IsTypeInferred: true } initialized => _boundInitializers.GetValueOrDefault(initialized),
             _ => null,
         };
-        var lacksReturnType = member is FunctionSymbol withBody && LacksReturnType(withBody);
-        if (lacksReturnType)
-            _overridesWithoutReturnType.Add((FunctionSymbol)member);
+        var withoutReturnType = member is FunctionSymbol declared && LacksReturnType(declared) ? declared : null;
+        if (withoutReturnType is not null)
+            _overridesWithoutReturnType.Add(withoutReturnType);
 
         var syntax = member is FunctionSymbol function ? function.Declaration?.ReturnType : property?.TypeSyntax;
         if ((syntax?.Span ?? DeclaredAtOf(member)) is not { } span)
@@ -697,9 +697,9 @@ internal sealed partial class Binder
             return false;
         }
 
-        if ((lacksReturnType || value is not null && CanConvert(value, expected)) && FindInCode(expected, _bodyScopes[type]) is { } written)
+        if ((withoutReturnType is not null || value is not null && CanConvert(value, expected)) && FindInCode(expected, _bodyScopes[type]) is { } written)
         {
-            var found = lacksReturnType ? "has no return type" : $"returns the inferred type '{names.Of(actual)}'";
+            var found = withoutReturnType is not null ? "has no return type" : $"returns the inferred type '{names.Of(actual)}'";
             var lacking = property is null ? "return type" : "type";
             diagnostics.Report(DiagnosticDescriptors.Binder.OverrideNeedsType, span, notes, overridden.Name, found, names.Of(owner), names.Of(expected), lacking, written);
             return false;
@@ -914,7 +914,8 @@ internal sealed partial class Binder
             return null;
 
         var method = missing as FunctionSymbol;
-        var declared = method is null ? null : FindUnlike(type.Methods.Where(own => own.Name == missing.Name && HaveSameSignature(own, method, WithoutAnyNull)));
+        // One marked 'override' is that of another member.
+        var declared = method is null ? null : FindUnlike(type.Methods.Where(own => !IsMarkedOverride(own) && own.Name == missing.Name && HaveSameSignature(own, method, WithoutAnyNull)));
         if ((declared is null ? (type as ClassSymbol)?.BaseSpecifier?.Type.Span : DeclaredAtOf(declared)) is not { } span)
             return null;
 

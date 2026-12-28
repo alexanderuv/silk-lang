@@ -206,8 +206,8 @@ public sealed class BinderBaseConstructorTests
         => AssertErrors(Base + declaration + Main, $"SILK2240 5:11: 'C' calls its base constructor with ': super(...)'; list '{name}' without parentheses");
 
     [Theory]
-    [InlineData("class C : Unknown { init() : super(1) { }; init(x: Int) { } }", "SILK2014 1:11: The type 'Unknown' could not be found")]
-    [InlineData("struct S : Unknown { init() : super(1) { } }", "SILK2014 1:12: The type 'Unknown' could not be found")]
+    [InlineData("class C : Missing { init() : super(1) { }; init(x: Int) { } }", "SILK2014 1:11: The type 'Missing' could not be found")]
+    [InlineData("struct S : Missing { init() : super(1) { } }", "SILK2014 1:12: The type 'Missing' could not be found")]
     public void BaseTypeThatIsNotKnown_IsTheOnlyError(string declaration, string error) => AssertErrors(declaration + Main, error);
 
     /// <summary>

@@ -166,7 +166,8 @@ internal sealed class EarlyReads
         foreach (var (position, (_, code)) in _initializers.Index())
         {
             HashSet<PropertySymbol> used = [.. code.Names, .. uses[code]];
-            needed[position] = used.Select(property => Math.Max(Before(position, property), lastWrites.GetValueOrDefault(property, -1)))
+            // One that may use any may need a property that is not among these, because its own initializer has an error.
+            needed[position] = any.IsSubsetOf(used) ? position : used.Select(property => Math.Max(Before(position, property), lastWrites.GetValueOrDefault(property, -1)))
                 .Concat(writes[code].Select(property => lastUses.GetValueOrDefault(property, -1)))
                 .DefaultIfEmpty(-1)
                 .Max();

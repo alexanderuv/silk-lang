@@ -126,6 +126,8 @@ public sealed class BinderTopLevelPropertyTests
     [Theory]
     [InlineData("let A: Int = A", "1:14", "A")]
     [InlineData("let A = B\nlet B = 1", "1:9", "B", "2:5")]
+    [InlineData("let A = B\nlet B: Int = A", "1:9", "B")]
+    [InlineData("let A = B\nlet C = A\nlet B: Int = F()\nfunc F(): Int = C", "1:9", "B")]
     [InlineData("let A = \"$B\"\nlet B = 1", "1:10", "B", "2:5")]
     [InlineData("let A = B.Length\nlet B = \"b\"", "1:9", "B", "2:5")]
     [InlineData("let A = if true { 1 } else { B }\nlet B = 1", "1:30", "B", "2:5")]

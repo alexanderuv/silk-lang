@@ -64,11 +64,11 @@ internal sealed partial class Binder
         var values = returns.ConvertAll(static returned => returned.Value!);
         var type = values.Select(static value => value.Type).Where(static type => type.HasValue && type != TypeSymbol.Null && type != TypeSymbol.Error)
             .FirstOrDefault(type => values.TrueForAll(value => value.Type == TypeSymbol.Null || CanConvert(value, type)));
+        if (type is not null && values.Exists(static value => value.Type == TypeSymbol.Null))
+            type = MadeNullable(type);
         if (type is null || function is { Name: EntryPointName, EnclosingType: null } && type != TypeSymbol.Int)
             return;
 
-        if (values.Exists(static value => value.Type == TypeSymbol.Null))
-            type = MadeNullable(type);
         if (FindInCode(type, BodyScopeOf(function.EnclosingType)) is { } written)
             _diagnostics.AddNote(error, new(DeclarationOf(function).Name.Span, $"'{function.DisplayName}' has no return type; add ': {written}'"));
     }
@@ -84,7 +84,14 @@ internal sealed partial class Binder
             return null;
 
         List<BoundExpression> values = [];
-        return AddValues(last) ? values is [{ Syntax: { } only }] ? only.Span : values.Count > 0 ? last.Syntax?.Span : null : null;
+        if (!AddValues(last))
+            return null;
+        return values.Count switch
+        {
+            0 => null,
+            1 => values[0].Syntax?.Span,
+            _ => last.Syntax?.Span,
+        };
 
         // Adds the values that a statement ends with, or returns false if one is missing or has another type.
         bool AddValues(BoundExpression statement)
@@ -157,9 +164,9 @@ internal sealed partial class Binder
 
     /// <summary>
     /// Gets a note at <paramref name="span"/> that says how <paramref name="type"/> can have <paramref name="members"/>, of interfaces, beside
-    /// what they are in conflict with, or none if the type cannot implement them explicitly (rule 4.10.6).
+    /// what they are in conflict with, <paramref name="count"/> members in all, or none if the type cannot implement them explicitly (rule 4.10.6).
     /// </summary>
-    private ImmutableArray<DiagnosticNote> NotesOnExplicitMembers(DeclaredTypeSymbol type, IReadOnlyList<ValueSymbol> members, TextSpan span)
+    private ImmutableArray<DiagnosticNote> NotesOnExplicitMembers(DeclaredTypeSymbol type, IReadOnlyList<ValueSymbol> members, int count, TextSpan span)
     {
         // In an interface, an explicit implementation would be a default for a member that has none.
         if (members.Any(member => DeclarationObstacleOf(member) is not null || type is InterfaceSymbol && IsAbstract(member)))
@@ -178,12 +185,13 @@ internal sealed partial class Binder
             declarations.Add($"'{code}'");
         }
 
-        return [new(span, $"To have {(members.Count == 2 ? "both" : "all")}, implement them explicitly, as {string.Join(" and ", declarations)}")];
+        return [new(span, $"To have {(count == 2 ? "both" : "all")}, implement them explicitly, as {string.Join(" and ", declarations)}")];
     }
 
     /// <summary>
     /// Gets a note at <paramref name="span"/> with the imports that would give <paramref name="name"/>, which means nothing, a meaning: of
-    /// the public types of the references that <paramref name="fits"/> accepts for the use. There is none if they are too many to choose from.
+    /// the public types of the references that <paramref name="fits"/> accepts for the use. There is none if they are too many to choose from, or if
+    /// the program has a nested type of the name, which may be meant.
     /// </summary>
     private ImmutableArray<DiagnosticNote> NotesOnImport(string name, TextSpan span, Func<NamedType, bool> fits)
     {
@@ -199,7 +207,7 @@ internal sealed partial class Binder
                 .Select(static type => $"'{TokenSpelling.InCode(type.FullName)}'")
                 .Order(StringComparer.Ordinal),
         ];
-        return found.Length > MaxShown ? []
+        return found.Length > MaxShown || _typesInOrder.Exists(type => type.Name == name) ? []
             : found is [.. var others, var last] ? [new(span, $"import {(others.Length > 0 ? $"{string.Join(", ", others)} or " : "")}{last}")]
             : [];
     }

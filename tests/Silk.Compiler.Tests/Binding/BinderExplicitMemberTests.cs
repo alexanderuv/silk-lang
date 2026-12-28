@@ -42,8 +42,8 @@ public sealed class BinderExplicitMemberTests
     [InlineData("override func Int.F() { }", "SILK2312 3:15: Only an interface can stand before the name of a member, and 'Int' is not one")]
     [InlineData("override func A.Nope() { }", "SILK2313 3:17: 'A' has no member that 'A.Nope' could implement")]
     [InlineData("func A.Nope() { }", "SILK2313 3:8: 'A' has no member that 'A.Nope' could implement")]
-    [InlineData("override func A.F() { }", "SILK2313 3:17: 'A' has no member that 'A.F' could implement; 'A' declares 'F(Int)'" + FIsHere)]
-    [InlineData("override let A.F: Int = 1", "SILK2313 3:16: 'A' has no member that 'A.F' could implement; 'A' declares 'F(Int)'" + FIsHere)]
+    [InlineData("override func A.F() { }", "SILK2313 3:17: 'A' has no member that 'A.F' could implement; 'A' declares 'F(n: Int)'" + FIsHere)]
+    [InlineData("override let A.F: Int = 1", "SILK2313 3:16: 'A' has no member that 'A.F' could implement; 'A' declares 'F(n: Int)'" + FIsHere)]
     [InlineData("override func A.P() { }", "SILK2313 3:17: 'A' has no member that 'A.P' could implement; 'A' declares 'P: Int'" + PIsHere)]
     [InlineData("override func Unknown.F() { }", "SILK2014 3:15: The type 'Unknown' could not be found")]
     [InlineData("func Unknown.F() { }", "SILK2014 3:6: The type 'Unknown' could not be found")]
@@ -58,7 +58,7 @@ public sealed class BinderExplicitMemberTests
     [Theory]
     [InlineData("override func A.F() { }", "")]
     [InlineData("override func A.F(b: Bool) { }", "")]
-    [InlineData("override func A.F(n: Int, b: Bool) { }", "; 'A' declares 'F(Int, Int)'")]
+    [InlineData("override func A.F(n: Int, b: Bool) { }", "; 'A' declares 'F(n: Int, m: Int)'")]
     public void ExplicitMemberThatFitsNoOverload_IsToldTheOnlyOneWithAsManyParameters(string member, string declared)
         => AssertErrors(
             $"interface A {{ func F(n: Int) {{ }}; func F(s: String) {{ }}; func F(n: Int, m: Int) {{ }} }}\nclass C : A {{\n{member} }}{Main}",

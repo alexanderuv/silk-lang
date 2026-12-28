@@ -615,6 +615,10 @@ public sealed class BinderFunctionDeclarationTests
             declaration.Contains("Main", StringComparison.Ordinal) ? declaration : $"{declaration}\nfunc Main() {{ }}",
             [Error(column, type), .. other > 0 ? [Error(other, otherType)] : Array.Empty<string>()]);
 
+    [Fact]
+    public void MainThatAlsoReturnsNull_HasNoNote()
+        => AssertErrors("func Main() { if 1 > 2 { return null }; return 4 }", "SILK2353 1:33: 'null' cannot be converted to 'Unit'", Error(48, "Int"));
+
     private static string Error(int column, string type) => $"SILK2009 1:{column}: Cannot convert type '{type}' to 'Unit'";
 
     [Fact]

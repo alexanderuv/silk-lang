@@ -1564,7 +1564,7 @@ internal sealed partial class Binder
                 : CanImplement(own, second) ? [first]
                 : [];
             if (first.ContainingType is { IsInterface: true } && toImplement is not [])
-                notes = [.. notes, .. NotesOnExplicitMembers(type, toImplement, span)];
+                notes = [.. notes, .. NotesOnExplicitMembers(type, toImplement, count: 2, span)];
             _diagnostics.Report(DiagnosticDescriptors.Binder.NoCommonReturnType, span, notes, names.Of(type), QualifiedName(first), QualifiedName(second));
         }
 

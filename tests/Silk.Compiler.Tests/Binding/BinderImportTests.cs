@@ -84,6 +84,7 @@ public sealed class BinderImportTests
     [InlineData("func F() { Print(StringBuilder) }", "SILK2001 1:18: The name 'StringBuilder' does not exist in the current context")]
     [InlineData("class A : StringBuilder()", "SILK2014 1:11: The type 'StringBuilder' could not be found")]
     [InlineData("interface A : ArrayList", "SILK2014 1:15: The type 'ArrayList' could not be found")]
+    [InlineData("class A { class Regex }\nfunc F(r: Regex) { }", "SILK2014 2:11: The type 'Regex' could not be found")]
     // Five namespaces have one.
     [InlineData("func F(e: Enumerator) { }", "SILK2014 1:11: The type 'Enumerator' could not be found")]
     public void UnknownName_HasNoNoteIfNoTypeFitsTheUse(string declaration, string error) => AssertErrors($"{declaration}\nfunc Main() {{ }}", error);

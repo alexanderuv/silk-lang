@@ -35,7 +35,7 @@ public sealed class BinderInterfaceTests
     [InlineData("class C : B(1), I, B(2)", "SILK2188 1:20: Class 'C' can have only one base class; it already extends 'B'")]
     [InlineData("struct C : B", "SILK2221 1:12: 'C' can list only interfaces, and 'B' is not an interface")]
     [InlineData("struct C : Any", "SILK2221 1:12: 'C' can list only interfaces, and 'Any' is not an interface")]
-    [InlineData("struct C : Unknown", "SILK2014 1:12: The type 'Unknown' could not be found")]
+    [InlineData("struct C : Missing", "SILK2014 1:12: The type 'Missing' could not be found")]
     [InlineData("struct C : I")]
     [InlineData("struct C : I, J, I", "SILK2220 1:18: Interface 'I' is listed more than once")]
     [InlineData("struct C : I()", "SILK2111 1:13: A struct can list only interfaces after ':'; remove the parentheses")]
@@ -45,8 +45,8 @@ public sealed class BinderInterfaceTests
     [InlineData("interface C : B(1)", "SILK2221 1:15: 'C' can list only interfaces, and 'B' is not an interface")]
     [InlineData("interface C : Any", "SILK2221 1:15: 'C' can list only interfaces, and 'Any' is not an interface")]
     [InlineData("interface C : Int", "SILK2221 1:15: 'C' can list only interfaces, and 'Int' is not an interface")]
-    [InlineData("interface C : Unknown", "SILK2014 1:15: The type 'Unknown' could not be found")]
-    [InlineData("class C : Unknown", "SILK2014 1:11: The type 'Unknown' could not be found")]
+    [InlineData("interface C : Missing", "SILK2014 1:15: The type 'Missing' could not be found")]
+    [InlineData("class C : Missing", "SILK2014 1:11: The type 'Missing' could not be found")]
     [InlineData("class C : IDisposable", "SILK2198 1:7: 'C' does not implement 'IDisposable.Dispose()'")]
     [InlineData("class C : System.ComponentModel.INotifyPropertyChanged", "SILK2226 1:11: 'C' cannot implement 'INotifyPropertyChanged.PropertyChanged' because Silk cannot declare events yet")]
     [InlineData("abstract class C : IDisposable")]
@@ -730,6 +730,10 @@ public sealed class BinderInterfaceTests
     public void ProtectedDotNetMember_CannotImplementOneOfAnInterface(string declaration, string member, string error)
         => AssertErrors($"interface I {{ {member} }}\n{declaration}{Main}", error);
 
+    [Fact]
+    public void MethodThatImplementsAnotherMember_IsNotSaidToDifferInNull()
+        => AssertErrors($"interface I {{ func F(n: Int?); func F(n: Int) }}\nclass C : I {{ override func F(n: Int) {{ }} }}{Main}", "SILK2198 2:7: 'C' does not implement 'I.F(Int?)'");
+
     /// <summary>
     /// A class that is not abstract is reported for what it leaves out, and its subclasses are not.
     /// </summary>
@@ -766,9 +770,9 @@ public sealed class BinderInterfaceTests
     /// </summary>
     [Theory]
     [InlineData("class Animal\nclass Dog : Animal()", "SILK2186 2:13: Class 'Animal' is final and cannot be extended; declare it 'open' to allow subclasses")]
-    [InlineData("class Animal\nclass Dog : Unknown()", "SILK2014 2:13: The type 'Unknown' could not be found")]
-    [InlineData("interface Animal\nclass Dog : Unknown", "SILK2014 2:13: The type 'Unknown' could not be found")]
-    [InlineData("interface Animal\ninterface Dog : Unknown", "SILK2014 2:17: The type 'Unknown' could not be found")]
+    [InlineData("class Animal\nclass Dog : Missing()", "SILK2014 2:13: The type 'Missing' could not be found")]
+    [InlineData("interface Animal\nclass Dog : Missing", "SILK2014 2:13: The type 'Missing' could not be found")]
+    [InlineData("interface Animal\ninterface Dog : Missing", "SILK2014 2:17: The type 'Missing' could not be found")]
     public void MemberOfTwoInterfaces_WithATypeWithABrokenHeader_IsNotReported(string types, string error)
     {
         var bark = types.Contains("interface Dog", StringComparison.Ordinal) ? "func Bark()" : "func Bark() { }";
@@ -1414,7 +1418,7 @@ public sealed class BinderInterfaceTests
     /// </summary>
     [Theory]
     [InlineData("interface I { func F(): Int }\ninterface J : I { func F(): String }", "SILK2122 2:24: 'F' must be marked 'override' because it overrides 'I.F'\n1:20: 'I.F' is declared here")]
-    [InlineData("interface X : Unknown; interface I { func F(): X }\ninterface J { func F(): IFormattable }", "SILK2014 1:15: The type 'Unknown' could not be found")]
+    [InlineData("interface X : Missing; interface I { func F(): X }\ninterface J { func F(): IFormattable }", "SILK2014 1:15: The type 'Missing' could not be found")]
     [InlineData("interface I { func F(): Unknown }\ninterface J { func F(): String }", "SILK2014 1:25: The type 'Unknown' could not be found")]
     [InlineData("interface I { func F(): List<Int> }\ninterface J { func F(): String }", "SILK2015 1:25: A generic type is not yet supported by the compiler")]
     public void MemberWithAnError_IsNotAmbiguous(string interfaces, string error)
@@ -1698,7 +1702,7 @@ public sealed class BinderInterfaceTests
     [Theory]
     [InlineData("interface T : I { func F(n: Int) }")]
     [InlineData("struct T : I { func F(n: Int) { } }")]
-    [InlineData("struct T : Unknown { func F(n: Int) { } }", "SILK2014 2:12: The type 'Unknown' could not be found")]
+    [InlineData("struct T : Missing { func F(n: Int) { } }", "SILK2014 2:12: The type 'Missing' could not be found")]
     public void CallOfAMethodOfATypeWithAnUnknownSupertype_IsNotReported(string declaration, params string[] errors)
         => AssertErrors(
             $"interface I : Missing\n{declaration}\nfunc Use(t: T) {{ t.F(\"a\"); t.F() }}{Main}",
@@ -1720,7 +1724,7 @@ public sealed class BinderInterfaceTests
     [InlineData("abstract class C : I, A(1) { init() { } }", "SILK2240 3:23: 'C' calls its base constructor with ': super(...)'; list 'A' without parentheses")]
     [InlineData("abstract class C : I { init() : super() { } }", $"SILK2243 3:33: {NoBaseClass}")]
     [InlineData("abstract class C(n: Int) : I { init() : super() { } }", $"SILK2243 3:41: {NoBaseClass}")]
-    [InlineData("abstract class C : Unknown, I { init() : super(1) { } }", "SILK2014 3:20: The type 'Unknown' could not be found")]
+    [InlineData("abstract class C : Missing, I { init() : super(1) { } }", "SILK2014 3:20: The type 'Missing' could not be found")]
     [InlineData("abstract class C : I, A { init() { super.init(1) } }", $"SILK2241 3:42: {OutsideHeader}")]
     [InlineData("abstract class C : I, A { init() { super<I>.init(1) } }", $"SILK2241 3:45: {OutsideHeader}")]
     [InlineData("abstract class C : I, A(1) { func G() { super<I>.init(1) } }", $"SILK2241 3:50: A base constructor is called only in the header of a constructor or a class; write 'super.' and a member to use one of the base class")]

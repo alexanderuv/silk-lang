@@ -159,7 +159,7 @@ internal sealed partial class Binder
                 var meant = similar.Length > 1 && member is FunctionSymbol { Parameters.Count: var count }
                     ? Array.FindAll(similar, other => other is FunctionSymbol method && method.Parameters.Count == count)
                     : similar;
-                var declared = meant is [var only] ? $"; '{OwnerNameOf(only, type)}' declares '{(only is FunctionSymbol like ? SignatureInItsType(like) : $"{only.Name}: {TypeOf(only).Name}")}'" : "";
+                var declared = meant is [var only] ? $"; '{OwnerNameOf(only, type)}' declares '{TokenSpelling.InCode(only.Name)}{ParametersOrTypeInCode(only, type)}'" : "";
                 _diagnostics.Report(
                     DiagnosticDescriptors.Binder.ExplicitMemberImplementsNothing, span, [.. similar.SelectMany(other => NotesAt(other, type))], name.Interface, name.Name, declared);
             }

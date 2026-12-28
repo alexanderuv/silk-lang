@@ -472,8 +472,8 @@ public sealed class BinderBrokenNullTestTests
         AssertMarkedErrors("x.Value", Missing(3, "Value", "String"));
         AssertMarkedErrors("x.Trim", "SILK2084 @3: 'String.Trim' is a method and must be called");
         AssertMarkedErrors("let Math = y; Math.PI", "SILK2250 @20: The type 'Int' has no member named 'PI'; 'Math' is a value here, not a type");
-        AssertErrors("class A : Unknown { }\nfunc F(a: A?) { a.T }\nfunc Main() { }",
-            "SILK2014 1:11: The type 'Unknown' could not be found", NoMember(19, "T", "A?").Replace("@", "2:", StringComparison.Ordinal));
+        AssertErrors("class A : Missing { }\nfunc F(a: A?) { a.T }\nfunc Main() { }",
+            "SILK2014 1:11: The type 'Missing' could not be found", NoMember(19, "T", "A?").Replace("@", "2:", StringComparison.Ordinal));
     }
 
     /// <summary>
@@ -572,8 +572,8 @@ public sealed class BinderBrokenNullTestTests
     /// </summary>
     [Fact]
     public void CallOfAMemberThatIsNotKnown_SaysThatTheValueMayBeNull()
-        => AssertErrors("class A : Unknown { }\nfunc F(a: A?) { a.T() }\nfunc Main() { }",
-            "SILK2014 1:11: The type 'Unknown' could not be found", NoMember(19, "T", "A?").Replace("@", "2:", StringComparison.Ordinal));
+        => AssertErrors("class A : Missing { }\nfunc F(a: A?) { a.T() }\nfunc Main() { }",
+            "SILK2014 1:11: The type 'Missing' could not be found", NoMember(19, "T", "A?").Replace("@", "2:", StringComparison.Ordinal));
 
     [Fact]
     public void HasValueOfAProperty_TestsTheProperty()

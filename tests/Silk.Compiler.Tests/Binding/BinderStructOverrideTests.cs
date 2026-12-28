@@ -164,7 +164,7 @@ public sealed class BinderStructOverrideTests
     [Theory]
     [InlineData("class S {\noverride", "SILK2196 2:15: Cannot override 'Any.ReferenceEquals' because it is not virtual in .NET")]
     [InlineData("struct S {\noverride", "SILK2196 2:15: Cannot override 'Any.ReferenceEquals' because it is not virtual in .NET")]
-    [InlineData("struct S : Unknown {\noverride", "SILK2014 1:12: The type 'Unknown' could not be found")]
+    [InlineData("struct S : Missing {\noverride", "SILK2014 1:12: The type 'Missing' could not be found")]
     public void OverrideThatHidesAMethodOfAny_IsNotReportedAtItsUses_AfterAnotherError(string start, string error) => AssertErrors(
         $"{start} func ReferenceEquals(a: Any, b: Any): Int = 1 }}\nfunc Main() {{ let n: Int = S.ReferenceEquals(1, 1)\nlet m: Int = S().ReferenceEquals(1, 1) }}",
         error);

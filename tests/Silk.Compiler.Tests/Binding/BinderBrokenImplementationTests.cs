@@ -9,7 +9,7 @@ namespace Silk.Compiler.Tests.Binding;
 public sealed class BinderBrokenImplementationTests
 {
     private const string Main = "\nfunc Main() { }";
-    private const string ImplementBoth = ": To have both, implement them explicitly, as 'override func A.F(n: Int)' and 'override func B.F(n: Int)'";
+    private const string ImplementAll = ": To have all, implement them explicitly, as 'override func A.F(n: Int)' and 'override func B.F(n: Int)'";
     private const string TwoMethods = "interface A { func F(n: Int): String = \"1\" }\ninterface B { func F(n: Int): String = \"2\" }\n";
     private const string TwoDefaults = "interface A { func F(n: Int = 1) }\ninterface B { func F(n: Int = 2) }\n";
     private const string AmbiguousF = "'F' is ambiguous between 'A.F' and 'B.F'; convert the value to one of these interfaces first\n1:20: 'A.F' is declared here\n2:20: 'B.F' is declared here";
@@ -114,9 +114,9 @@ public sealed class BinderBrokenImplementationTests
     /// </summary>
     [Theory]
     [InlineData("class C : A, B { override let F: String = \"x\" }", "3:31")]
-    [InlineData("class C : A, B { let F: String = \"x\" }", "3:22", "\n3:22" + ImplementBoth)]
-    [InlineData("class C : A, B { class F }", "3:24", "\n3:24" + ImplementBoth)]
-    [InlineData("struct C : A, B { let F: String = \"x\" }", "3:23", "\n3:23" + ImplementBoth)]
+    [InlineData("class C : A, B { let F: String = \"x\" }", "3:22", "\n3:22" + ImplementAll)]
+    [InlineData("class C : A, B { class F }", "3:24", "\n3:24" + ImplementAll)]
+    [InlineData("struct C : A, B { let F: String = \"x\" }", "3:23", "\n3:23" + ImplementAll)]
     [InlineData("interface C : A, B { override let F: String }\nclass D : C", "3:35")]
     public void MemberOfAnotherKind_IsReportedAlone(string types, string position, string advice = "")
         => AssertErrors(
@@ -417,7 +417,7 @@ public sealed class BinderBrokenImplementationTests
     [InlineData("override func I.F(n: Unknown): Int = 1", "SILK2014 2:40: The type 'Unknown' could not be found")]
     [InlineData("override func F(n: Unknown): Int { return 1 }", "SILK2014 2:38: The type 'Unknown' could not be found")]
     [InlineData("override func F(n: String): Int = 1", "SILK2125 2:33: 'F(String)' overrides nothing; 'I' declares 'F(Int)'\n1:20: 'I.F' is declared here")]
-    [InlineData("override func I.F(n: String): Int = 1", "SILK2313 2:35: 'I' has no member that 'I.F' could implement; 'I' declares 'F(Int)'\n1:20: 'I.F' is declared here")]
+    [InlineData("override func I.F(n: String): Int = 1", "SILK2313 2:35: 'I' has no member that 'I.F' could implement; 'I' declares 'F(n: Int)'\n1:20: 'I.F' is declared here")]
     public void BrokenOverrideInAnInterface_IsReportedAlone(string member, string error)
         => AssertErrors(
             $$"""
