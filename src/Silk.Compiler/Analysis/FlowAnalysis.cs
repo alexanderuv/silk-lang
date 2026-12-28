@@ -786,6 +786,13 @@ internal sealed class FlowAnalysis : LoweredTreeVisitor
     }
 
     /// <inheritdoc/>
+    protected internal override void VisitThrowExpression(BoundThrowExpression node)
+    {
+        Visit(node.Exception);
+        _state = State.Unreachable();
+    }
+
+    /// <inheritdoc/>
     protected internal override void VisitReturnExpression(BoundReturnExpression node)
     {
         VisitOptional(node.Value);

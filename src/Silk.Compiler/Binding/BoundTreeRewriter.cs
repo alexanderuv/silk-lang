@@ -362,6 +362,13 @@ internal abstract class BoundTreeRewriter : BoundTreeVisitor<BoundNode>
     }
 
     /// <inheritdoc/>
+    protected internal override BoundNode VisitThrowExpression(BoundThrowExpression node)
+    {
+        var exception = RewriteExpression(node.Exception);
+        return exception == node.Exception ? node : new BoundThrowExpression(node.Syntax, exception);
+    }
+
+    /// <inheritdoc/>
     protected internal override BoundNode VisitReturnExpression(BoundReturnExpression node)
     {
         var value = RewriteOptional(node.Value);

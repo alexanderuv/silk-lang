@@ -1154,6 +1154,7 @@ internal sealed partial class Binder
         UnaryExpression unary => BindUnaryExpression(unary, context, use),
         BinaryExpression binary => BindBinaryExpression(binary, context, use),
         ReturnExpression returnExpression => BindReturnExpression(returnExpression, context),
+        ThrowExpression thrown => BindThrow(thrown, context, use),
         BreakExpression breakExpression => BindBreakExpression(breakExpression, context),
         ContinueExpression continueExpression => BindContinueExpression(continueExpression, context),
         RangeExpression range => BindRangeValue(range),

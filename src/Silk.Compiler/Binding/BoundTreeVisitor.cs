@@ -133,6 +133,9 @@ internal abstract class BoundTreeVisitor<TResult>
     /// <summary>Visits a range test.</summary>
     protected internal abstract TResult VisitRangeTestExpression(BoundRangeTestExpression node);
 
+    /// <summary>Visits a <c>throw</c>.</summary>
+    protected internal abstract TResult VisitThrowExpression(BoundThrowExpression node);
+
     /// <summary>Visits a <c>return</c>.</summary>
     protected internal abstract TResult VisitReturnExpression(BoundReturnExpression node);
 

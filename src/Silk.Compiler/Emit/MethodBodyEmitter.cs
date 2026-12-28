@@ -775,6 +775,13 @@ internal sealed partial class MethodBodyEmitter : LoweredTreeVisitor
     }
 
     /// <inheritdoc/>
+    protected internal override void VisitThrowExpression(BoundThrowExpression node)
+    {
+        Visit(node.Exception);
+        _il.OpCode(ILOpCode.Throw);
+    }
+
+    /// <inheritdoc/>
     protected internal override void VisitBreakExpression(BoundBreakExpression node) => EmitJump(node.Target, isBreak: true);
 
     /// <inheritdoc/>

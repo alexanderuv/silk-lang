@@ -2225,6 +2225,15 @@ internal static class DiagnosticDescriptors
             title: "'??' takes a whole range as its right side",
             messageFormat: "'??' takes the whole range '{0}' as its right side; write '{1}'",
             severity: DiagnosticSeverity.Error);
+
+        /// <summary>
+        /// A <c>throw</c> of something that is no exception (rule 6.23). Arguments: the type of the operand, and the name of <c>Exception</c>.
+        /// </summary>
+        public static readonly DiagnosticDescriptor OnlyExceptionsCanBeThrown = new(
+            id: "SILK2367",
+            title: "Only an exception can be thrown",
+            messageFormat: "Only an exception can be thrown; type '{0}' does not convert to '{1}'",
+            severity: DiagnosticSeverity.Error);
     }
 
     /// <summary>

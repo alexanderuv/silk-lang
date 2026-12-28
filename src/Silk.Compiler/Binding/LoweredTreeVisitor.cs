@@ -116,6 +116,9 @@ internal abstract class LoweredTreeVisitor
     /// <summary>Visits a block used as a branch.</summary>
     protected internal abstract void VisitBlockExpression(BoundBlockExpression node);
 
+    /// <summary>Visits a <c>throw</c>.</summary>
+    protected internal abstract void VisitThrowExpression(BoundThrowExpression node);
+
     /// <summary>Visits a <c>return</c>.</summary>
     protected internal abstract void VisitReturnExpression(BoundReturnExpression node);
 

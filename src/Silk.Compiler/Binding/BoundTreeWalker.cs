@@ -244,6 +244,9 @@ internal abstract class BoundTreeWalker : BoundTreeVisitor<object?>
     }
 
     /// <inheritdoc/>
+    protected internal override object? VisitThrowExpression(BoundThrowExpression node) => Visit(node.Exception);
+
+    /// <inheritdoc/>
     protected internal override object? VisitReturnExpression(BoundReturnExpression node)
     {
         VisitOptional(node.Value);

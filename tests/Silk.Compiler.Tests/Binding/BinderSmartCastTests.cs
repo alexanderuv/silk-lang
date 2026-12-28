@@ -585,7 +585,7 @@ public sealed class BinderSmartCastTests
     /// more errors.
     /// </summary>
     [Theory]
-    [InlineData("if s == null { throw c }; s.Length", "SILK2005 7:16: A 'throw' expression is not yet supported by the compiler")]
+    [InlineData("if s == null { throw c }; s.Length", "SILK2367 7:22: Only an exception can be thrown; type 'Bool' does not convert to 'Exception'")]
     [InlineData("if s == null { break }; s.Length", "SILK2039 7:16: 'break' can only be used inside a loop")]
     [InlineData("if v !is Wrong { return }; v.X(1); v()", "SILK2014 7:10: The type 'Wrong' could not be found")]
     [InlineData("if s == null { wrong }; s.Length", "SILK2001 7:16: The name 'wrong' does not exist in the current context")]
