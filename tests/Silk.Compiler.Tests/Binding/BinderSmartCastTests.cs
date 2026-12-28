@@ -505,7 +505,6 @@ public sealed class BinderSmartCastTests
     [InlineData("return; if s == null { while true { return; break } }", "String")]
     [InlineData("if c { return; while true { if s != null { break } } } else { s!! }", "String")]
     [InlineData("while true { return; if s != null { break } }", "String")]
-    [InlineData("while c || true { return; if s != null { break } }", "String")]
     [InlineData("while true { return; while true { if s != null { break } }; break }", "String")]
     // A way out proves nothing.
     [InlineData("return; while true { if c { break } }", "String?")]
@@ -522,6 +521,9 @@ public sealed class BinderSmartCastTests
     [InlineData("while true { if s != null { break }; if c { return; break } }", "String")]
     [InlineData("while true { if c { break }; if n == 1 { return; while true { if s != null { break } }; break } }", "String?")]
     [InlineData("if c { return; while true { if s != null { break } } }", "String?")]
+    [InlineData("while c || true { return; if s != null { break } }", "String?")]
+    // The code after this one does not count as unreachable.
+    [InlineData("if c { s!!; while c || true { } } else { return }", "String")]
     // Another way out counts too, in whatever order the branches are.
     [InlineData("return; while s == null { if c { break } }", "String?")]
     [InlineData("return; do { if c { break }; return } while s == null", "String?")]

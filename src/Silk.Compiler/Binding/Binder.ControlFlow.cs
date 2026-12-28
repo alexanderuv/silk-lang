@@ -564,9 +564,9 @@ internal sealed partial class Binder
 
         // Any of the loops may be meant by a label that is not known.
         foreach (var loop in target is null ? context.Loops : [])
-            RecordUnknownJump(syntax, _loopJumps[loop], context);
-        if (target is not null && _loopJumps[target] is var jumps)
-            jumpsOf(jumps)[syntax] = new(context.SmartCasts, KindOfJump(jumps, context, PathEndKind.Continues));
+            RecordJump(syntax, loop, static jumps => jumps.Unknown, PathEndKind.Unknown, context);
+        if (target is not null)
+            RecordJump(syntax, target, jumpsOf, PathEndKind.Continues, context);
 
         return target;
     }

@@ -221,7 +221,7 @@ internal sealed partial class Binder
     private void RecordEnds(SyntaxNode syntax, ValueEnds ends, BindingContext context)
     {
         if (ends.Differ && ends.WhenNull.Kind == PathEndKind.Leaves)
-            ends = ends with { WhenNull = WithProved(ends.WhenNull, ends.End.SmartCasts) };
+            ends = ends with { WhenNull = ends.WhenNull with { SmartCasts = Both(ends.WhenNull.SmartCasts, ends.End.SmartCasts, SmartCasts.None) } };
         RecordEnd(syntax, ends.End, context);
         if (ends.Differ)
             _valueEnds[syntax] = ends.Select(end => end with { Before = context.SmartCasts });
@@ -326,7 +326,7 @@ internal sealed partial class Binder
     private PathEnd MayLeave(SyntaxNode syntax, PathEnd end, BindingContext context)
     {
         if (!context.Loops.IsEmpty)
-            RecordUnknownJump(syntax, _loopJumps[context.Loops.Peek()], context with { SmartCasts = end.SmartCasts });
+            RecordJump(syntax, context.Loops.Peek(), static jumps => jumps.Unknown, PathEndKind.Unknown, context with { SmartCasts = end.SmartCasts });
         return end with { Kind = Last(end.Kind, PathEndKind.Unknown) };
     }
 
@@ -412,38 +412,28 @@ internal sealed partial class Binder
         => RecordEnd(syntax, WithJumps(end, _loopJumps[target].Breaks, target, context), context);
 
     /// <summary>
-    /// Records that <paramref name="syntax"/> in <paramref name="context"/>, which has an error, may have been meant to jump out of the loop
-    /// of <paramref name="jumps"/> or to its condition. No <see cref="UnusedTest"/> holds there.
+    /// Records <paramref name="syntax"/> in <paramref name="context"/> as one of <paramref name="jumpsOf"/> <paramref name="loop"/>. Its path
+    /// is of <paramref name="kind"/>, unless the code between the start of the loop and the jump always leaves. Whether the loop itself may
+    /// run makes no difference.
     /// </summary>
-    private static void RecordUnknownJump(SyntaxNode syntax, LoopJumps jumps, BindingContext context)
-        => jumps.Unknown[syntax] = new(context.SmartCasts.WithUnusedTests(SmartCasts.None.UnusedTests), KindOfJump(jumps, context, PathEndKind.Unknown));
-
-    /// <summary>
-    /// Gets the kind of path that a jump in <paramref name="context"/> to the loop of <paramref name="jumps"/> is: <paramref name="reached"/>,
-    /// unless the code between the start of the loop and the jump always leaves. Whether the loop itself may run makes no difference.
-    /// </summary>
-    private static PathEndKind KindOfJump(LoopJumps jumps, BindingContext context, PathEndKind reached)
-        => context.ExitsBefore == jumps.ExitsBefore ? reached : PathEndKind.Leaves;
-
-    /// <summary>
-    /// Gets how the code begins that runs after <paramref name="end"/> and after each of <paramref name="jumps"/>, which belong to
-    /// <paramref name="loop"/>, one in <paramref name="context"/>. If nothing leads there, code with an error in the loop may have been
-    /// meant to.
-    /// </summary>
-    private PathEnd WithJumps(PathEnd end, Dictionary<SyntaxNode, PathEnd> jumps, LoopTarget loop, BindingContext context)
+    private void RecordJump(SyntaxNode syntax, LoopTarget loop, Func<LoopJumps, Dictionary<SyntaxNode, PathEnd>> jumpsOf, PathEndKind kind, BindingContext context)
     {
-        // Where a literal rules the end out, a jump that never runs leads there just as little, and says more.
-        var joined = jumps.Values.Aggregate(jumps.Count > 0 && IsRuledOut(end) ? end with { Kind = PathEndKind.Leaves } : end, Join);
-        return joined.Kind == PathEndKind.Leaves || IsRuledOut(joined) ? _loopJumps[loop].Unknown.Values.Aggregate(joined, Join) : joined;
-
-        bool IsRuledOut(PathEnd end) => end.SmartCasts.LiteralsAgainst > context.SmartCasts.LiteralsAgainst;
+        var jumps = _loopJumps[loop];
+        jumpsOf(jumps)[syntax] = new(context.SmartCasts, context.ExitsBefore == jumps.ExitsBefore ? kind : PathEndKind.Leaves);
     }
 
     /// <summary>
-    /// Returns <paramref name="end"/>, where no path arrives, with everything that is <paramref name="proved"/> on one that would.
+    /// Gets how the code begins that runs after <paramref name="end"/> and after each of <paramref name="jumps"/>, which belong to
+    /// <paramref name="loop"/>, one in <paramref name="context"/>. If nothing leads there, or only what a literal rules out, code with an
+    /// error in the loop may have been meant to, and no <see cref="UnusedTest"/> holds.
     /// </summary>
-    private static PathEnd WithProved(PathEnd end, SmartCasts proved)
-        => end with { SmartCasts = Both(end.SmartCasts, proved, SmartCasts.None).WithLiteralsAgainst(end.SmartCasts.LiteralsAgainst) };
+    private PathEnd WithJumps(PathEnd end, Dictionary<SyntaxNode, PathEnd> jumps, LoopTarget loop, BindingContext context)
+    {
+        end = jumps.Values.Aggregate(end, Join);
+        return end.Kind == PathEndKind.Leaves || end.SmartCasts.LiteralsAgainst > context.SmartCasts.LiteralsAgainst
+            ? _loopJumps[loop].Unknown.Values.Aggregate(end, (joined, jump) => Join(joined, jump with { SmartCasts = jump.SmartCasts.WithUnusedTests(SmartCasts.None.UnusedTests) }))
+            : end;
+    }
 
     /// <summary>
     /// Gets how the code after two paths begins, where those that do not leave meet.
