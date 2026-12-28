@@ -35,12 +35,20 @@ internal sealed partial class Binder
     // does not exist, or that is static but used on a value, and 'x.Equals(null)' where 'x' may be null.
     private readonly HashSet<Expression> _mistakenNullTests = [];
 
-    // The errors about a use of something that does not exist, or that is static but used on a value.
-    private static readonly FrozenSet<DiagnosticDescriptor> ErrorsOfMissing =
+    /// <summary>
+    /// The errors about a function or member that does not exist, each reported at the name (see <see cref="NameSpanOf"/>).
+    /// </summary>
+    internal static readonly FrozenSet<DiagnosticDescriptor> ErrorsOfNonexistent =
     [
         DiagnosticDescriptors.Binder.UndefinedFunction,
         DiagnosticDescriptors.Binder.UnknownMember,
         DiagnosticDescriptors.Binder.UnknownMemberOfHidingValue,
+    ];
+
+    // The errors about a use of something that does not exist, or that is static but used on a value.
+    private static readonly FrozenSet<DiagnosticDescriptor> ErrorsOfMissing =
+    [
+        .. ErrorsOfNonexistent,
         DiagnosticDescriptors.Binder.MemberIsStatic,
         DiagnosticDescriptors.Binder.StaticMemberOfHidingValue,
     ];
@@ -528,14 +536,19 @@ internal sealed partial class Binder
     /// </summary>
     private bool IsReportedAsMissing(Expression use, int count)
     {
-        var name = (use is CallExpression { Callee: var callee } ? callee : use) switch
-        {
-            IdentifierExpression identifier => identifier.Identifier.Span,
-            MemberExpression member => member.MemberName.Span,
-            _ => default,
-        };
+        var name = NameSpanOf(use);
         return _diagnostics.Skip(count).Any(diagnostic => diagnostic.Span == name && ErrorsOfMissing.Contains(diagnostic.Descriptor));
     }
+
+    /// <summary>
+    /// Gets where <paramref name="use"/>, a call or a member, names what it uses, or an empty span if it has no name.
+    /// </summary>
+    internal static TextSpan NameSpanOf(Expression use) => (use is CallExpression { Callee: var callee } ? callee : use) switch
+    {
+        IdentifierExpression identifier => identifier.Identifier.Span,
+        MemberExpression member => member.MemberName.Span,
+        _ => default,
+    };
 
     /// <summary>
     /// Records that <paramref name="syntax"/>, an <c>x.HasValue</c> or <c>x.Equals(null)</c> of <paramref name="receiver"/>, to which

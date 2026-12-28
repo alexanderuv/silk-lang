@@ -97,7 +97,10 @@ internal sealed class Lowerer : BoundTreeRewriter
             program.Properties with { Initializers = lowerer.RewriteBlock(program.Properties.Initializers) },
             functions,
             main,
-            program.Namespace);
+            program.Namespace)
+        {
+            NonexistentNames = program.Diagnostics.Where(static error => Binder.ErrorsOfNonexistent.Contains(error.Descriptor)).Select(static error => error.Span).ToHashSet(),
+        };
     }
 
     private BoundFunction LowerFunction(BoundFunction function)

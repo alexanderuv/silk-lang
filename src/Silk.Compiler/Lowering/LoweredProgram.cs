@@ -1,4 +1,6 @@
+using System.Collections.Frozen;
 using Silk.Compiler.Binding;
+using Silk.Compiler.Text;
 
 namespace Silk.Compiler.Lowering;
 
@@ -49,6 +51,12 @@ internal sealed class LoweredProgram(
     /// Gets the namespace the program is emitted in, or an empty string for the root one.
     /// </summary>
     public string Namespace { get; } = @namespace;
+
+    /// <summary>
+    /// Gets where the program names a function or member that does not exist, which has been reported. A call of one may be meant
+    /// to never return. There are none in a program without errors.
+    /// </summary>
+    public IReadOnlySet<TextSpan> NonexistentNames { get; init; } = FrozenSet<TextSpan>.Empty;
 
     /// <summary>
     /// Returns the program with every body, initializer and parameter default rewritten by <paramref name="rewriter"/>.

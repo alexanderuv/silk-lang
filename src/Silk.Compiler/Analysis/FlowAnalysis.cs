@@ -1,3 +1,4 @@
+using System.Collections.Frozen;
 using System.Collections.Immutable;
 using System.Diagnostics;
 using Silk.Compiler.Binding;
@@ -53,11 +54,18 @@ namespace Silk.Compiler.Analysis;
 /// value of an unknown type matches no entry, which may not exist, except that it leaves no loop.
 /// The <c>else</c> that a conditional needs and does not have goes on instead, with everything assigned.
 /// </para>
+/// <para>
+/// A path goes on after a call of a function or member that does not exist, so that no warning depends on the call, but an error that
+/// is there only because of that is left out (see <see cref="Analyze(LoweredProgram)"/>).
+/// </para>
 /// </remarks>
 internal sealed class FlowAnalysis : LoweredTreeVisitor
 {
     private readonly DiagnosticBag _diagnostics;
     private State _state;
+
+    // Where the calls name their function after which no path goes on, although they are rejected.
+    private readonly IReadOnlySet<TextSpan> _endingCalls;
 
     // Whether the point the lowerer marked unreachable can be reached.
     private bool _reachesUnreachable;
@@ -138,9 +146,10 @@ internal sealed class FlowAnalysis : LoweredTreeVisitor
     // Whether the code is that of a function that returns 'Nothing', where a rejected call may be meant as the one that never returns.
     private bool _neverCompletes;
 
-    private FlowAnalysis(DiagnosticBag diagnostics, ImmutableArray<PropertySymbol> properties)
+    private FlowAnalysis(DiagnosticBag diagnostics, IReadOnlySet<TextSpan> endingCalls, ImmutableArray<PropertySymbol> properties)
     {
         _diagnostics = diagnostics;
+        _endingCalls = endingCalls;
         _properties = properties;
         _state = State.Start(properties);
     }
@@ -148,8 +157,8 @@ internal sealed class FlowAnalysis : LoweredTreeVisitor
     /// <summary>
     /// Creates the analysis of code that creates the objects of <paramref name="type"/>.
     /// </summary>
-    private FlowAnalysis(DiagnosticBag diagnostics, BoundDeclaredType type)
-        : this(diagnostics, type.PropertiesToAssign)
+    private FlowAnalysis(DiagnosticBag diagnostics, IReadOnlySet<TextSpan> endingCalls, BoundDeclaredType type)
+        : this(diagnostics, endingCalls, type.PropertiesToAssign)
         => _mayRunOverrides = type.Symbol is ClassSymbol { CanBeExtended: true };
 
     /// <summary>
@@ -157,7 +166,27 @@ internal sealed class FlowAnalysis : LoweredTreeVisitor
     /// <paramref name="program"/>, and the initializers of its types and of its top-level properties.
     /// The program may have bound with errors: its flow diagnostics are reported with the binder's.
     /// </summary>
+    /// <remarks>
+    /// A call of a function or member that does not exist may be meant to never return, so an error that needs the path to go on after
+    /// one is left out. A second walk, in which no path does, finds the errors that do not need that. All else is as in the first walk,
+    /// where every path goes on.
+    /// </remarks>
     public static FlowAnalysisResult Analyze(LoweredProgram program)
+    {
+        var result = Analyze(program, endingCalls: FrozenSet<TextSpan>.Empty);
+        if (program.NonexistentNames.Count == 0 || !result.Diagnostics.HasErrors)
+            return result;
+
+        var certain = Analyze(program, program.NonexistentNames).Diagnostics.Select(KeyOf).ToHashSet();
+        result.Diagnostics.Remove(result.Diagnostics.Where(error => error.Severity == DiagnosticSeverity.Error && !certain.Contains(KeyOf(error))).ToHashSet());
+        return result;
+
+        // The two walks may name another property in the same error. Only a constructor has one error for each property in the same place.
+        static (DiagnosticDescriptor Descriptor, TextSpan Span, string? Message) KeyOf(Diagnostic diagnostic)
+            => (diagnostic.Descriptor, diagnostic.Span, diagnostic.Descriptor == DiagnosticDescriptors.Binder.ConstructorLeavesPropertyUnassigned ? diagnostic.Message : null);
+    }
+
+    private static FlowAnalysisResult Analyze(LoweredProgram program, IReadOnlySet<TextSpan> endingCalls)
     {
         var diagnostics = new DiagnosticBag();
         HashSet<BoundCallExpression> firstAssignments = [];
@@ -167,15 +196,15 @@ internal sealed class FlowAnalysis : LoweredTreeVisitor
         foreach (var (parameter, value) in constructors.Concat<BoundCallable>(program.Functions).SelectMany(static callable => callable.Parameters.Zip(callable.Defaults)))
         {
             if (value is not null)
-                new FlowAnalysis(diagnostics, properties: []) { _code = earlyReads?.CodeOf(parameter) }.Visit(value);
+                new FlowAnalysis(diagnostics, endingCalls, properties: []) { _code = earlyReads?.CodeOf(parameter) }.Visit(value);
         }
 
         // An initializer that names a top-level property too early is reported by the binder (rule 4.22.7).
-        new FlowAnalysis(diagnostics, properties: []) { _initializers = earlyReads }.Visit(program.Properties.Initializers);
+        new FlowAnalysis(diagnostics, endingCalls, properties: []) { _initializers = earlyReads }.Visit(program.Properties.Initializers);
 
         foreach (var type in program.Types)
         {
-            var construction = AnalyzeConstruction(type, diagnostics, earlyReads);
+            var construction = AnalyzeConstruction(type, diagnostics, endingCalls, earlyReads);
             firstAssignments.UnionWith(construction._firstAssignments);
             unassigned.UnionWith(construction._unassigned);
         }
@@ -185,7 +214,7 @@ internal sealed class FlowAnalysis : LoweredTreeVisitor
             // A function that returns a value or 'Nothing' must not be able to fall off its end.
             var symbol = function.Symbol;
             var returnType = symbol.ReturnType;
-            if (function.Body is { } body && Analyze(body, diagnostics, earlyReads?.CodeOf(symbol), neverCompletes: returnType == TypeSymbol.Nothing) && returnType != TypeSymbol.Unit && returnType != TypeSymbol.Error)
+            if (function.Body is { } body && Analyze(body, diagnostics, endingCalls, earlyReads?.CodeOf(symbol), neverCompletes: returnType == TypeSymbol.Nothing) && returnType != TypeSymbol.Unit && returnType != TypeSymbol.Error)
             {
                 ImmutableArray<DiagnosticNote> notes = function.MissingReturn is { } value ? [new(value, "write 'return' here to return this value")] : [];
                 if (symbol is AccessorSymbol { Property.Name: var property, Syntax: { } accessor })
@@ -217,9 +246,10 @@ internal sealed class FlowAnalysis : LoweredTreeVisitor
     /// function that returns a value with. The <c>return</c> that the lowerer ends a <c>Unit</c>
     /// function with makes the end of its body unreachable.
     /// </summary>
-    private static bool Analyze(BoundBlockStatement body, DiagnosticBag diagnostics, EarlyReads.Code? code, bool neverCompletes)
+    private static bool Analyze(
+        BoundBlockStatement body, DiagnosticBag diagnostics, IReadOnlySet<TextSpan> endingCalls, EarlyReads.Code? code, bool neverCompletes)
     {
-        var analysis = new FlowAnalysis(diagnostics, properties: []) { _code = code, _neverCompletes = neverCompletes };
+        var analysis = new FlowAnalysis(diagnostics, endingCalls, properties: []) { _code = code, _neverCompletes = neverCompletes };
         analysis.Visit(body);
         return analysis._reachesUnreachable || analysis._state.IsReachable;
     }
@@ -234,9 +264,10 @@ internal sealed class FlowAnalysis : LoweredTreeVisitor
     /// The analysis, which has those of <see cref="FlowAnalysisResult.FirstAssignments"/> and
     /// <see cref="FlowAnalysisResult.UnassignedProperties"/> that the code has.
     /// </returns>
-    private static FlowAnalysis AnalyzeConstruction(BoundDeclaredType type, DiagnosticBag diagnostics, EarlyReads? earlyReads)
+    private static FlowAnalysis AnalyzeConstruction(
+        BoundDeclaredType type, DiagnosticBag diagnostics, IReadOnlySet<TextSpan> endingCalls, EarlyReads? earlyReads)
     {
-        var analysis = new FlowAnalysis(diagnostics, type);
+        var analysis = new FlowAnalysis(diagnostics, endingCalls, type);
         foreach (var property in type.Symbol.PrimaryConstructor?.Properties ?? [])
         {
             if (property is not null)
@@ -274,7 +305,7 @@ internal sealed class FlowAnalysis : LoweredTreeVisitor
                 // Every property counts as assigned from the start, so a 'self(...)' that is missing or
                 // failed, or a 'self.init(...)' in its place, causes no further errors. A 'let' counts as
                 // already assigned only once the call has run.
-                var delegating = new FlowAnalysis(diagnostics, type) { _code = earlyReads?.CodeOf(constructor.Symbol), _isAfterDelegation = true };
+                var delegating = new FlowAnalysis(diagnostics, endingCalls, type) { _code = earlyReads?.CodeOf(constructor.Symbol), _isAfterDelegation = true };
                 delegating._state.AssumeAssigned(static _ => true);
                 delegating.VisitOptional(constructor.Call);
                 delegating.VisitBody(constructor);
@@ -973,8 +1004,8 @@ internal sealed class FlowAnalysis : LoweredTreeVisitor
     /// the unknown outcome too. Two other paths end the same way, but cannot leave a loop: the one at
     /// an unknown condition, and the one where a <c>when</c> over a value of an unknown type matches
     /// no entry. A missing <c>else</c> may have assigned anything. Any other error leaves the path as it is, except
-    /// for what the conditionals and jumps in the rejected code do, and in a function that returns <c>Nothing</c>, where a rejected call may
-    /// be meant to never return.
+    /// for what the conditionals, the jumps and the <see cref="_endingCalls"/> in the rejected code do, and in a function that returns
+    /// <c>Nothing</c>, where a rejected call may be meant to never return.
     /// </summary>
     protected internal override void VisitErrorExpression(BoundErrorExpression node)
     {
@@ -1067,6 +1098,18 @@ internal sealed class FlowAnalysis : LoweredTreeVisitor
 
         foreach (var child in syntax.Children)
             VisitRejected(child, conditionals);
+        FollowEndingCall(syntax);
+    }
+
+    /// <summary>
+    /// Ends the path after <paramref name="syntax"/>, code that did not bind, if it is one of the calls after which no path goes on.
+    /// A <c>this(...)</c> or <c>base(...)</c> is meant as the call of a constructor, which returns.
+    /// </summary>
+    private void FollowEndingCall(SyntaxNode syntax)
+    {
+        if (syntax is CallExpression { Callee: not IdentifierExpression { Name: "this" or "base" } } call
+            && _state.IsReachable && _endingCalls.Contains(Binder.NameSpanOf(call)))
+            _state = State.Unknown();
     }
 
     /// <summary>
@@ -1211,6 +1254,7 @@ internal sealed class FlowAnalysis : LoweredTreeVisitor
             _state = isPresent;
             foreach (var part in skippable)
                 VisitRejected(part, conditionals);
+            FollowEndingCall(syntax);
 
             // Whether the value of the access may be null too is not known, so no assignment in the arguments counts where it is.
             if (conditionals.ContainsKey(receiver) || outcomes is not null && PartsOfSafeCall(receiver) is not null)
