@@ -15,7 +15,7 @@ namespace Silk.Integration.Tests;
 /// of them, <c>fixtures/hints.diff</c>, has an entry for each hint and each situation in which it leads to another program:
 /// <code>
 /// === the situation
-/// SILK2084 2:23: 'C.M' is a method and must be called
+/// SILK2084 2:25: 'C.M' is a method and must be called
 ///   class C { func M(): Int = 1 }
 /// - func Main() { Print(C().M) }
 /// + func Main() { Print(C().M()) }
@@ -27,10 +27,12 @@ namespace Silk.Integration.Tests;
 /// </summary>
 public sealed class HintTests
 {
+    // ToDictionary refuses two entries with the same name, where ToFrozenDictionary alone would keep only the last.
     private static readonly FrozenDictionary<string, Hint> Catalog = ReadCatalog().ToDictionary(static hint => hint.Name).ToFrozenDictionary();
 
     /// <summary>
-    /// The messages that say what is wrong, but not what to change in the program.
+    /// The messages that say what is wrong, but not what to change in the program. A part to write, add or
+    /// remove, as in "must have a body", is advice too, and so is what a note says that the message has only in some programs.
     /// </summary>
     private static readonly DiagnosticDescriptor[] WithoutAdvice =
     [
@@ -40,22 +42,21 @@ public sealed class HintTests
         IntegerLiteralOutOfRange, UndefinedType, UnsupportedConstruct, CannotAssignToParameter, InvalidAssignmentTarget, LetAlreadyAssigned,
         UnreachableCode, IncompatibleBranchTypes, LoopVariableKeyword, CannotAssignToLoopVariable, IncompatibleRangeBounds, JumpOutsideLoop,
         UnknownLoopLabel, DuplicateLoopLabel, DuplicateWhenValue, UnknownArgumentName, ParameterAlreadyGiven, PositionalArgumentAfterMisplacedNamed,
-        MissingArgument, DefaultValueTypeMismatch, ReturnInDefaultValue, DefaultRefersToLaterParameter, NotCallable, UnitParameter, NotCallableValue,
-        MutatingOutsideStruct, ReferenceAssembliesNotFound, UnreadableReference, TypeUsedAsValue, InaccessibleMember, MemberNeedsUnsupportedFeature,
-        UnusableMember, TypeNotReferenced, TypeNotInReferencedVersion, UndefinedTypeInNamespace, NamespaceUsedAsValue, CannotCreateType, Obsolete,
-        ObsoleteAsError, Experimental, ImportNotFound, ImportOfMember, NamespaceAlias, ValueDoesNotFit, CannotIndex, UnexpectedTypeArguments,
-        UnitVariable, TypeNamedProgram, SelfOutsideMember, MemberNamedLikeItsType, MethodClashesWithAccessor, RepeatedModifier, ModifierDoesNotApply,
-        TypeInStruct, StructListsOnlyInterfaces, ProtectedOutsideClass, SelfInConstructorDefault, PropertyNamedLikeCommonMember, CommonMemberDeclared,
-        OverridesNoMember, MutatingOverride, CannotAssignToSelf, HidesInheritedMember, UnitProperty, InitializerWithoutBackingField, FieldDeclared,
-        CannotAssignToFieldOfLet, UsedBeforeObjectAssigned, ReturnNotAllowed, ConstructorReturnsValue, SelfInDelegation, DelegationCycle,
-        ShowsLessVisibleType, ModifiersCannotBeCombined, GetterChangesStruct, TopLevelPropertyUsedBeforeInitialized, CannotExtendType,
-        SeveralBaseClasses, BaseTypeCycle, SelfInBaseArguments, AbstractMemberWithPart, DefaultValueInOverride, PrivateSetterOfOverridableProperty,
-        InterfaceListedTwice, ListsOnlyInterfaces, InterfaceCannotHave, NoCommonReturnType, CannotImplement, SuperOutsideMember, SuperInDefaultValue,
-        SuperTypeNotListed, AbstractMemberOfSuper, UnknownTypeLabel, TypeLabelWithoutObject, BaseCallWithoutBaseClass,
-        OverridableMemberInConstruction, TypeTestNeverSucceeds, TypeTestAlwaysSame, TestedTypeHasNoValues, SuperOutsideClassReachesOnlyDefaults,
-        InterfaceNotListed, ExplicitInterfaceExpected, ExplicitMemberImplementsNothing, ModifierOfExplicitMember, ExplicitPropertyWithSetter,
-        OverridesExplicitImplementation, ImplementedExplicitlyTwice, TypeCannotBeNullable, NullComparisonAlwaysSame,
-        DiagnosticDescriptors.Internal.InternalCompilerError,
+        ReturnInDefaultValue, DefaultRefersToLaterParameter, UnitParameter, NotCallableValue, MutatingOutsideStruct, ReferenceAssembliesNotFound,
+        UnreadableReference, TypeUsedAsValue, MemberNeedsUnsupportedFeature, UnusableMember, TypeNotReferenced, TypeNotInReferencedVersion,
+        UndefinedTypeInNamespace, NamespaceUsedAsValue, CannotCreateType, Obsolete, ObsoleteAsError, Experimental, ImportNotFound, ImportOfMember,
+        NamespaceAlias, ValueDoesNotFit, UnexpectedTypeArguments, UnitVariable, TypeNamedProgram, SelfOutsideMember, MemberNamedLikeItsType,
+        MethodClashesWithAccessor, RepeatedModifier, ModifierDoesNotApply, TypeInStruct, StructListsOnlyInterfaces, ProtectedOutsideClass,
+        SelfInConstructorDefault, PropertyNamedLikeCommonMember, CommonMemberDeclared, OverridesNoMember, MutatingOverride, CannotAssignToSelf,
+        HidesInheritedMember, UnitProperty, InitializerWithoutBackingField, FieldDeclared, CannotAssignToFieldOfLet, UsedBeforeObjectAssigned,
+        ReturnNotAllowed, ConstructorReturnsValue, SelfInDelegation, DelegationCycle, ShowsLessVisibleType, ModifiersCannotBeCombined,
+        GetterChangesStruct, TopLevelPropertyUsedBeforeInitialized, CannotExtendType, SeveralBaseClasses, BaseTypeCycle, SelfInBaseArguments,
+        AbstractMemberWithPart, DefaultValueInOverride, PrivateSetterOfOverridableProperty, InterfaceListedTwice, ListsOnlyInterfaces,
+        InterfaceCannotHave, NoCommonReturnType, CannotImplement, SuperOutsideMember, SuperInDefaultValue, SuperTypeNotListed, AbstractMemberOfSuper,
+        UnknownTypeLabel, TypeLabelWithoutObject, BaseCallWithoutBaseClass, OverridableMemberInConstruction, TypeTestNeverSucceeds,
+        TypeTestAlwaysSame, TestedTypeHasNoValues, SuperOutsideClassReachesOnlyDefaults, InterfaceNotListed, ExplicitInterfaceExpected,
+        ExplicitMemberImplementsNothing, ModifierOfExplicitMember, ExplicitPropertyWithSetter, OverridesExplicitImplementation,
+        ImplementedExplicitlyTwice, TypeCannotBeNullable, NullComparisonAlwaysSame, DiagnosticDescriptors.Internal.InternalCompilerError,
     ];
 
     /// <summary>
@@ -68,26 +69,26 @@ public sealed class HintTests
         Parser.ExpectedKeyPathMember, Parser.ExpectedIdentifier, Parser.ExpectedIdentifierAfterDot, Parser.ExpectedTokenAfter,
         Parser.ExpectedDeclarationAfterModifiers, Parser.ExpectedMemberDeclaration, Parser.ExpectedLoopAfterLabel, Parser.ExpectedTernaryBranch,
         Parser.ImportAfterDeclaration, Parser.NamespaceNotFirst, Parser.AccessorsInBraces, MissingMainFunction, MissingReturnValue,
-        MissingVariableType, MainHasParameters, MainInvalidReturnType, ReturnTypeCannotBeInferred, UnassignedVariable,
+        MissingVariableType, MainHasParameters, MainInvalidReturnType, ReturnTypeCannotBeInferred, UnassignedVariable, MissingArgument,
         ReturnTypeCannotBeInferredFromDefault, DuplicateOverload, MemberIsNotStatic, ImportedNameTaken, AmbiguousTypeName, CannotAssignToMember,
-        CannotReadMember, CannotChangeMember, ArgumentNeedsReference, ArgumentIsNotAReference, ReferenceNeedsVariable, ReferenceTypeMismatch,
-        ReturnTypeInferenceTooDeep, ConstructorParameterUsedInMember, MissingBody, CannotCallMutatingMethod, SelfNeedsPlainAssignment,
-        StructContainsItself, MissingOverride, OverridesNoSignature, OverrideReturnTypeMismatch, MissingPropertyType, PropertyTypeCannotBeInferred,
-        PropertyTypeInferenceTooDeep, ComputedLet, LetWithSetter, CustomSetterWithoutInitializer, PropertyNotInitialized, SetterParameterType,
-        MissingValueOfGetter, PropertyUsedBeforeAssigned, ConstructorLeavesPropertyUnassigned, ConstructorMustDelegate,
-        ConstructorWithoutParametersMustDelegate, ConstructorCalledOutsideHeader, SetterNotLessVisible, OverrideVisibilityMismatch,
-        SetterMissingMutating, CannotAssignToSelfInConstruction, TopLevelPropertyWithoutInitializer, TopLevelPropertyReadBeforeInitialized,
-        MemberOfUnknownType, MemberOfOtherType, FinalClassExtended, BaseConstructorNotCalled, OpenMemberOfFinalClass, AbstractMemberOfConcreteClass,
-        MethodMissingBody, CannotOverride, OverrideInferredReturnTypeMismatch, MembersNotImplemented, ConstructorPropertyHidesInherited,
-        OverridesOtherParameters, OverridePropertyTypeMismatch, OverrideWithoutSetter, OverrideSetterVisibilityMismatch, InterfaceWithParentheses,
-        MissingOverrideOfInterfaceMember, AmbiguousInterfaceMember, SuperWithoutMember, UndefinedNameOfKeyword, BaseConstructorCalledInHeader,
-        BaseCallOutsideHeader, BaseCallWithPrimaryConstructor, BaseCallMissing, UnknownMemberOfHidingValue, StaticMemberOfHidingValue,
-        ProtectedMemberOfOtherReceiver, PrivateInterfaceMemberWithoutBody, DefaultPropertyWithoutBody, SeveralDefaults, SeveralDefaultValues,
-        AmbiguousSuperMember, CastBetweenNumbers, TestedTypeHasNoNestedType, DefaultChangesCopy, DefaultValueChangesCopy,
-        ExplicitMemberMissingOverride, ExplicitMemberUsedOnType, ExplicitPropertyInConstructor, ExplicitPropertyWithoutValue, AccessorForMethod,
-        ImplementationNotPublic, AmbiguousStaticMember, MemberOfNullable, SubscriptOfNullable, NullToNonNullable, TypeInferredFromNull,
-        NullWithoutType, SafeCallNeedsValue, EqualsWithoutHashCode, IncrementOfSafeCall, CannotChangeNullable, UnneededNullOperator,
-        OverloadsDifferOnlyInNull, CoalescingAfterRange, CoalescingBeforeRange,
+        CannotReadMember, CannotChangeMember, CannotIndex, ArgumentNeedsReference, ArgumentIsNotAReference, ReferenceNeedsVariable,
+        ReferenceTypeMismatch, ReturnTypeInferenceTooDeep, ConstructorParameterUsedInMember, MissingBody, CannotCallMutatingMethod,
+        SelfNeedsPlainAssignment, StructContainsItself, MissingOverride, OverridesNoSignature, OverrideReturnTypeMismatch, MissingPropertyType,
+        PropertyTypeCannotBeInferred, PropertyTypeInferenceTooDeep, ComputedLet, LetWithSetter, CustomSetterWithoutInitializer,
+        PropertyNotInitialized, SetterParameterType, MissingValueOfGetter, PropertyUsedBeforeAssigned, ConstructorLeavesPropertyUnassigned,
+        ConstructorMustDelegate, ConstructorWithoutParametersMustDelegate, ConstructorCalledOutsideHeader, SetterNotLessVisible,
+        OverrideVisibilityMismatch, SetterMissingMutating, CannotAssignToSelfInConstruction, TopLevelPropertyWithoutInitializer,
+        TopLevelPropertyReadBeforeInitialized, MemberOfUnknownType, MemberOfOtherType, FinalClassExtended, BaseConstructorNotCalled,
+        OpenMemberOfFinalClass, AbstractMemberOfConcreteClass, MethodMissingBody, CannotOverride, OverrideInferredReturnTypeMismatch,
+        MembersNotImplemented, ConstructorPropertyHidesInherited, OverridesOtherParameters, OverridePropertyTypeMismatch, OverrideWithoutSetter,
+        OverrideSetterVisibilityMismatch, InterfaceWithParentheses, MissingOverrideOfInterfaceMember, AmbiguousInterfaceMember, SuperWithoutMember,
+        UndefinedNameOfKeyword, BaseConstructorCalledInHeader, BaseCallOutsideHeader, BaseCallWithPrimaryConstructor, BaseCallMissing,
+        UnknownMemberOfHidingValue, StaticMemberOfHidingValue, ProtectedMemberOfOtherReceiver, PrivateInterfaceMemberWithoutBody,
+        DefaultPropertyWithoutBody, SeveralDefaults, SeveralDefaultValues, AmbiguousSuperMember, CastBetweenNumbers, TestedTypeHasNoNestedType,
+        DefaultChangesCopy, DefaultValueChangesCopy, ExplicitMemberMissingOverride, ExplicitMemberUsedOnType, ExplicitPropertyInConstructor,
+        ExplicitPropertyWithoutValue, AccessorForMethod, ImplementationNotPublic, AmbiguousStaticMember, MemberOfNullable, SubscriptOfNullable,
+        NullToNonNullable, TypeInferredFromNull, NullWithoutType, SafeCallNeedsValue, EqualsWithoutHashCode, IncrementOfSafeCall,
+        CannotChangeNullable, UnneededNullOperator, OverloadsDifferOnlyInNull, CoalescingAfterRange, CoalescingBeforeRange,
     ];
 
     /// <summary>
@@ -103,8 +104,10 @@ public sealed class HintTests
 
         Assert.Equal(hint.Messages, MessagesFor(hint.Program));
         Assert.Equal(hint.MessagesAfter, MessagesFor(hint.ProgramAfter));
-        if (hint.MessagesAfter is [])
+        if (hint.MessagesAfter is "")
             await ProgramRunner.AssertRunsAsync(hint.ProgramAfter, hint.Output, TestReferences.WithLibrary);
+        else
+            Assert.Empty(hint.Output);
     }
 
     [Fact]
@@ -122,27 +125,24 @@ public sealed class HintTests
         Assert.Empty(WithoutAdvice.Where(message => inCatalog.Contains(message.Id)).Select(static message => message.Id));
         Assert.Distinct(WithoutAdvice.Concat(NotCoveredYet).Select(static message => message.Id));
         // Lower this with every message that leaves the list.
-        Assert.Equal(125, NotCoveredYet.Length);
+        Assert.Equal(127, NotCoveredYet.Length);
     }
 
     /// <summary>
-    /// Compiles <paramref name="program"/> and returns each message as <c>id line:column: message</c>, followed by its notes.
+    /// Compiles <paramref name="program"/> and returns each message as a line <c>id line:column: message</c>, followed by its notes.
     /// </summary>
-    private static List<string> MessagesFor(string program)
+    private static string MessagesFor(string program)
     {
         var source = SourceText.From(program);
         var diagnostics = new Compilation(source, "program", TestReferences.WithLibrary).Compile(new InMemoryAssemblyOutput());
-        return
-        [
-            .. diagnostics.SelectMany(diagnostic => diagnostic.Notes
-                .Select(note => Format("note", note.Span, note.Message))
-                .Prepend(Format(diagnostic.Descriptor.Id, diagnostic.Span, diagnostic.Message))),
-        ];
+        return string.Concat(diagnostics.SelectMany(diagnostic => diagnostic.Notes
+            .Select(note => Format("note", note.Span, note.Message))
+            .Prepend(Format(diagnostic.Descriptor.Id, diagnostic.Span, diagnostic.Message))));
 
         string Format(string id, TextSpan span, string message)
         {
             var (line, column) = source.GetLineAndColumn(span.Start);
-            return string.Create(CultureInfo.InvariantCulture, $"{id} {line}:{column}: {message}");
+            return string.Create(CultureInfo.InvariantCulture, $"{id} {line}:{column}: {message}\n");
         }
     }
 
@@ -176,17 +176,17 @@ public sealed class HintTests
     /// </summary>
     private sealed class Hint(string situation)
     {
-        public List<string> Messages { get; } = [];
+        public string Messages { get; private set; } = "";
 
         public string Program { get; private set; } = "";
 
         public string ProgramAfter { get; private set; } = "";
 
-        public List<string> MessagesAfter { get; } = [];
+        public string MessagesAfter { get; private set; } = "";
 
         public string Output { get; private set; } = "";
 
-        public string Id => Messages[0].Split(' ')[0];
+        public string Id => Messages.Split(' ')[0];
 
         public string Name => $"{Id}: {situation}";
 
@@ -209,7 +209,10 @@ public sealed class HintTests
                     Output += text;
                     break;
                 default:
-                    (Program is "" ? Messages : MessagesAfter).Add(line);
+                    if (Program is "")
+                        Messages += $"{line}\n";
+                    else
+                        MessagesAfter += $"{line}\n";
                     break;
             }
         }

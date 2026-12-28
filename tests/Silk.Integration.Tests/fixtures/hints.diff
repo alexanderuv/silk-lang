@@ -47,9 +47,9 @@ note 2:21: the .NET member 'Legacy.Something' says nothing about null
   func Main() {
 -     let s: String = Legacy.Something()
 +     let s: String = Legacy.Something() ?? "x"
-      Print(1)
+      Print(s)
   }
-> 1
+> something
 === '&&' before a method without a value
 SILK2016 2:22: An expression of type 'Unit' does not produce a value
 note 2:17: use '?.' to use it only when it is not null, as in 'c?.K()'
@@ -349,6 +349,13 @@ note 1:24: 'Int?' may be null; handle 'null' in an earlier entry
 + func F(n: Int?) { when n { null -> Print(0); in 0...3 -> Print(1); else -> Print(2) } }
   func Main() { F(3) }
 > 1
+=== the value of another parameter
+SILK2051 1:26: Default value of parameter 'b' of 'F': cannot convert type 'Int?' to 'Int'
+note 1:26: 'Int?' may be null; use '??', '!!' or check for null first
+- func F(a: Int?, b: Int = a) { Print(b) }
++ func F(a: Int?, b: Int = a ?? 0) { Print(b) }
+  func Main() { F(3) }
+> 3
 === an argument of a function with overloads
 SILK2055 3:19: No overload of 'G' accepts these arguments
 note 1:6: Candidate: G(n: Int)
@@ -368,6 +375,19 @@ note 2:6: Candidate: H(a: Int, b: Long)
   func H(a: Int, b: Long) { Print(2) }
 - func Main() { H(1, 2) }
 + func Main() { H(1, 2.ToLong()) }
+> 2
+=== a 'var' variable after 'is'
+SILK2058 6:25: 'N' is a property of type 'Int' and cannot be called
+note 6:8: 'i' is not smart-cast because 'i' is declared with 'var'; copy it into a 'let' local and check the copy
+  interface I { let N: Int }
+  interface J { func N(): Int }
+  class C : I, J { override let I.N: Int = 1; override func J.N(): Int = 2 }
+  func Main() {
+      var i: I = C()
+-     if i is J { Print(i.N()) }
++     let j = i
++     if j is J { Print(j.N()) }
+  }
 > 2
 === a 'var' property after 'is'
 SILK2065 2:45: The type 'Any' has no member named 'Length'
@@ -412,6 +432,18 @@ note 1:34: use '!!' to get the value, as in '(n ?? m)!!'
 + func F(n: Int?, m: Int?) { Print((n ?? m)!!) }
   func Main() { F(null, 3) }
 > 3
+=== a 'var' variable after 'is'
+SILK2066 5:25: 'N' is private and cannot be used here
+note 5:8: 'a' is not smart-cast because 'a' is declared with 'var'; copy it into a 'let' local and check the copy
+  open class A { private let N: Int = 1 }
+  class B : A() { let N: Int = 2 }
+  func Main() {
+      var a: A = B()
+-     if a is B { Print(a.N) }
++     let b = a
++     if b is B { Print(b.N) }
+  }
+> 2
 === a static member on a value
 SILK2072 3:13: 'DateTime.UnixEpoch' is static; use it through the type 'DateTime'
   func Main() {
