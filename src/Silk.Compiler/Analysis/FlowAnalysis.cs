@@ -108,6 +108,10 @@ internal sealed class FlowAnalysis : LoweredTreeVisitor
     // What is assigned in the innermost 'try' around the code being walked, or null outside one.
     private HashSet<ValueSymbol>? _assignedInTry;
 
+    // The 'return's of a constructor that the innermost 'finally' block around the code being walked runs after, with what is
+    // assigned at each, or null where none does.
+    private List<(SyntaxNode Syntax, State Path)>? _returns;
+
     // The states at the jumps to each loop's exit and to its continue point.
     private readonly Dictionary<LoopTarget, List<State>> _breaks = new();
     private readonly Dictionary<LoopTarget, List<State>> _continues = new();
@@ -798,6 +802,9 @@ internal sealed class FlowAnalysis : LoweredTreeVisitor
         var start = _state.Clone();
         var around = _assignedInTry;
         var jumpsBefore = node.Finally is null ? [] : CountJumps();
+        var returnsAround = _returns;
+        if (node.Finally is not null)
+            _returns = [];
         _assignedInTry = [];
         Visit(node.Body);
         foreach (var value in _assignedInTry)
@@ -818,15 +825,24 @@ internal sealed class FlowAnalysis : LoweredTreeVisitor
         if (node.Finally is not null)
         {
             var paths = TakeJumpsAfter(jumpsBefore);
+            var returns = _returns ?? [];
+            _returns = returnsAround;
             foreach (var value in _assignedInTry)
                 start.MayAssign(value);
             _state = start;
             _assignedInTry = [];
             Visit(node.Finally);
 
+            var endOfFinally = _state;
             foreach (var (jumps, loop, path) in paths)
-                Record(jumps, loop, State.Through(path, _state, _assignedInTry));
-            end = State.Through(end, _state, _assignedInTry);
+                Record(jumps, loop, State.Through(path, endOfFinally, _assignedInTry));
+            foreach (var (syntax, path) in returns)
+            {
+                _state = State.Through(path, endOfFinally, _assignedInTry);
+                Return(syntax);
+            }
+
+            end = State.Through(end, endOfFinally, _assignedInTry);
             around?.UnionWith(_assignedInTry);
         }
 
@@ -880,9 +896,24 @@ internal sealed class FlowAnalysis : LoweredTreeVisitor
     protected internal override void VisitReturnExpression(BoundReturnExpression node)
     {
         VisitOptional(node.Value);
-        if (_constructor is not null)
-            CheckEveryPropertyIsAssigned(end: node.Syntax);
+        Return(node.Syntax);
         _state = State.Unreachable();
+    }
+
+    /// <summary>
+    /// Checks that a constructor has assigned every property at <paramref name="syntax"/>, a <c>return</c>, once the innermost
+    /// <c>finally</c> block that runs after it, if any, has been walked.
+    /// </summary>
+    private void Return(SyntaxNode syntax)
+    {
+        if (_constructor is null)
+            return;
+
+        // The walks of a loop that do not report would add the same 'return' again.
+        if (_returns is null)
+            CheckEveryPropertyIsAssigned(end: syntax);
+        else if (_reporting)
+            _returns.Add((syntax, _state));
     }
 
     /// <inheritdoc/>

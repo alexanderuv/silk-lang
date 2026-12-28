@@ -809,6 +809,34 @@ public sealed class CompilationTests
 
             """
         },
+        {
+            "assignment-in-try.silk",
+            """
+            42
+            -1
+            43
+            -1
+            value 5
+            format
+            other
+            completed
+            caught
+            failed
+            11
+            11
+            attempt 1
+            attempt 2
+            7
+            parsed 8080
+            8080 text
+            80 default
+            80 error
+            level 1
+            3
+            no width
+
+            """
+        },
         // A jump on the right of a '??' leaves the function or loop for null, and 'Print' takes operands of any two types.
         {
             "leave-on-null.silk",
@@ -3120,6 +3148,21 @@ public sealed class CompilationTests
                 $"{Binder.UnassignedVariable.Id} 15:12: Variable 'n' must be assigned before it is used",
                 $"{Binder.TryWithoutHandler.Id} 24:5: 'try' must be followed by a 'catch' or 'finally' block",
                 $"{Binder.OnlyExceptionsCanBeThrown.Id} 30:11: Only an exception can be thrown; type 'Nothing?' does not convert to 'Exception'",
+            ]
+        },
+        {
+            "errors/assignment-in-try.silk",
+            [
+                $"{Binder.UnassignedVariable.Id} 9:15: Variable 'first' must be assigned before it is used",
+                $"{Binder.LetAlreadyAssigned.Id} 10:9: Cannot assign to 'first' because it is declared with 'let' and may already have been assigned",
+                $"{Binder.UnassignedVariable.Id} 15:15: Variable 'second' must be assigned before it is used",
+                $"{Binder.LetAlreadyAssigned.Id} 17:5: Cannot assign to 'first' because it is declared with 'let' and may already have been assigned",
+                $"{Binder.LetAlreadyAssigned.Id} 25:36: Cannot assign to 'n' because it is declared with 'let' and may already have been assigned",
+                $"{Binder.UnassignedVariable.Id} 34:12: Variable 'n' must be assigned before it is used",
+                $"{Binder.ConstructorLeavesPropertyUnassigned.Id} 45:17: This constructor must assign property 'Source' on every path",
+                $"{Binder.LetAlreadyAssigned.Id} 48:13: Cannot assign to 'Number' because it is declared with 'let' and may already have been assigned",
+                $"{Binder.PropertyUsedBeforeAssigned.Id} 63:19: Property 'Level' must be assigned before it is used",
+                $"{Binder.LetAlreadyAssigned.Id} 65:13: Cannot assign to 'Level' because it is declared with 'let' and may already have been assigned",
             ]
         },
         {

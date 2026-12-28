@@ -87,6 +87,7 @@ func ParseOrZero(s: String?): Int {
 > - At the start of a `catch` or `finally` block, only variables assigned before the `try` are assigned.
 > - After the `try`, a variable is assigned if every `try` and `catch` block that can complete assigned it, or if the `finally` block did.
 > - For rule 6.3.1, a variable assigned anywhere in the `try` block may already have been assigned in every `catch` block. One assigned anywhere in the `try` block or a `catch` block may already have been assigned in the `finally` block and after the `try`.
+> - A `return`, `break` or `continue` that leaves the `try` first runs the `finally` block, so what that block assigns is assigned where the jump arrives. In a constructor, a `return` in the `try` need not come after the assignment of a property that the `finally` block assigns.
 
 ```silk
 let port: Int
