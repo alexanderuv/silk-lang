@@ -3,7 +3,7 @@ using static Silk.Testing.ProgramRunner;
 namespace Silk.Integration.Tests;
 
 /// <summary>
-/// The examples of the language specification about exceptions, in sections 3.1, 5.8, 6.2, 6.5, 7.2, 7.3 and 10.8, with calls that show
+/// The examples of the language specification about exceptions, in sections 3.1, 5.5, 5.8, 6.2, 6.5, 7.2, 7.3 and 10.8, with calls that show
 /// what their comments say.
 /// </summary>
 public sealed class SpecExceptionExampleTests
@@ -130,6 +130,15 @@ public sealed class SpecExceptionExampleTests
             }
         }
 
+        func Reject(value: Int) {
+            throw ArgumentException("Invalid input: $value")
+        }
+
+        func GetName(name: String?): String {
+            let value = name ?? throw InvalidOperationException()
+            return value
+        }
+
         func Require(text: String?): String {
             let value = text ?? throw InvalidOperationException("Value required")
             return value
@@ -148,6 +157,16 @@ public sealed class SpecExceptionExampleTests
             } catch e: ArgumentException {
                 Print(e.ParamName)
             }
+            try {
+                Reject(5)
+            } catch e: Exception {
+                Print(e.Message)
+            }
+            try {
+                GetName(null)
+            } catch e: InvalidOperationException {
+                Print("no name")
+            }
             Print(Require("given"))
             try {
                 Require(null)
@@ -155,7 +174,7 @@ public sealed class SpecExceptionExampleTests
                 Print(e.Message)
             }
         }
-        """, "Save\nRetry\nSave\ndisk true\ninput\ngiven\nValue required\n");
+        """, "Save\nRetry\nSave\ndisk true\ninput\nInvalid input: 5\nno name\ngiven\nValue required\n");
 
     [Fact]
     public void ErrorsOfExamples() => AssertDiagnostics("""

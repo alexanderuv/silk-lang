@@ -66,7 +66,7 @@ public sealed class NestingTests
     /// <summary>
     /// Jumps through <c>finally</c> blocks take about as long to follow as those of the same program with a <c>catch</c> instead, which no
     /// jump goes through. Work for each pair of a jump and a <c>try</c>, or of a jump and a statement of the block, takes about
-    /// ten times as long here, or more. The times are compared because each depends on the computer, and again if something has disturbed them.
+    /// ten times as long here, or more.
     /// </summary>
     [Theory]
     [InlineData("in a row")]
@@ -81,28 +81,48 @@ public sealed class NestingTests
             _ => $"try {{\n{Repeat("if n == 2 { break }\n", 3_000)}}} {{last}} {{\n{Repeat("n += 1\n", 3_000)}}}\n",
         };
 
-        // The test of 't' proves nothing for a 'var', and is remembered for the note of an error.
-        var source = $"func F(s: String?) {{\nvar n = 0\nvar t = s\nif t == null {{ return }}\nwhile n < 9 {{\n{statements}}}\n}}\nfunc Main() {{ }}";
+        AssertTakesAboutAsLong(statements.Replace("{last}", "finally", StringComparison.Ordinal), statements.Replace("{last}", "catch", StringComparison.Ordinal));
+    }
 
+    /// <summary>
+    /// The binder looks at what each block of a <c>try</c> changes, but only once at the parts that are in several of them. Looking at them
+    /// again for each takes about ten times as long here, or more.
+    /// </summary>
+    [Theory]
+    [InlineData("try {\nn += 1\n", "} catch { n += 1 }\n")]
+    [InlineData("try {\nn += 1\n", "} finally { n += 1 }\n")]
+    [InlineData("try {\nn += 1\n} catch {\n", "} finally { }\n")]
+    [InlineData("try {\nn += 1\n} finally {\n", "}\n")]
+    public void TriesInEachOther_TakeLinearTime(string start, string end)
+        => AssertTakesAboutAsLong(Repeat(start, 2_000) + Repeat(end, 2_000), Repeat("if n > 0 {\nn += 1\n", 2_000) + Repeat("} else { n += 1 }\n", 2_000));
+
+    private static string Repeat(string text, int count) => string.Concat(Enumerable.Repeat(text, count));
+
+    /// <summary>
+    /// Asserts that the phases before the emitter take about as long for a loop with <paramref name="statements"/> as for one with
+    /// <paramref name="others"/>. Each time depends on the computer, so they are compared, and again if something has disturbed them.
+    /// </summary>
+    private static void AssertTakesAboutAsLong(string statements, string others)
+    {
         var ratio = Nesting.RunWithEnoughStack(() =>
         {
             // The first one in a thread also reads the .NET types.
-            TimeWith("catch");
+            TimeOf(others);
             var ratio = double.PositiveInfinity;
             for (var attempt = 0; attempt < 5 && ratio > 5; attempt++)
-                ratio = TimeWith("finally") / TimeWith("catch");
+                ratio = TimeOf(statements) / TimeOf(others);
             return ratio;
         });
 
         Assert.InRange(ratio, 0, 5);
 
-        double TimeWith(string last)
+        // The test of 't' proves nothing for a 'var', and is remembered for the note of an error.
+        static double TimeOf(string statements)
         {
+            var source = $"func F(s: String?) {{\nvar n = 0\nvar t = s\nif t == null {{ return }}\nwhile n < 9 {{\n{statements}}}\n}}\nfunc Main() {{ }}";
             var time = System.Diagnostics.Stopwatch.StartNew();
-            BinderTestHelper.AssertNoDiagnostics(source.Replace("{last}", last, StringComparison.Ordinal));
+            BinderTestHelper.AssertNoDiagnostics(source);
             return time.Elapsed.TotalSeconds;
         }
-
-        static string Repeat(string text, int count) => string.Concat(Enumerable.Repeat(text, count));
     }
 }

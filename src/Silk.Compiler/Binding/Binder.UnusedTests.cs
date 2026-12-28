@@ -28,8 +28,8 @@ internal sealed partial class Binder
     // What is stored in the local for the subject of each 'when', and in that for the receiver of each safe call that was looked at.
     private readonly Dictionary<VariableSymbol, BoundExpression> _subjects = [];
 
-    // The changes of variables and members in the outermost loop that needed them last.
-    private (TextSpan Loop, Dictionary<string, List<int>> Positions) _changesInLoop = (default, []);
+    // The changes of variables and members in the code that was searched for them last.
+    private (TextSpan Code, Dictionary<string, List<int>> Positions) _foundChanges = (default, []);
 
     // The target of the assignment, the operand of the '&' or the call, of which a part is being bound: of a call, one of the callee.
     private (Expression Syntax, UseKind Kind)? _use;
@@ -300,23 +300,37 @@ internal sealed partial class Binder
         if (context.SmartCasts.UnusedTests.IsEmpty)
             return context;
 
-        // The loops in this one need no search of their own.
-        var span = loop.Span;
-        if (_changesInLoop.Loop.Start > span.Start || _changesInLoop.Loop.End < span.End)
-            _changesInLoop = (span, FindChangesIn(loop, onlyUnbound: false));
-
-        var smartCasts = WithoutTestsOf(context.SmartCasts, IsChanged);
+        var smartCasts = WithoutTestsOfChangedIn(loop, context.SmartCasts, onlyUnbound: false);
         return smartCasts == context.SmartCasts ? context : context with { SmartCasts = smartCasts };
+    }
 
-        bool IsChanged(string name)
+    /// <summary>
+    /// Searches <paramref name="code"/> for changes, unless it is in code that has been searched. The loops and the parts of a <c>try</c> in
+    /// it then need no search of their own.
+    /// </summary>
+    private void SearchForChanges(SyntaxNode code)
+    {
+        var span = code.Span;
+        if (_foundChanges.Code.Start > span.Start || _foundChanges.Code.End < span.End)
+            _foundChanges = (span, FindChangesIn(code, onlyUnbound: false));
+    }
+
+    /// <summary>
+    /// Gets whether <paramref name="code"/> changes a variable or member of a name.
+    /// </summary>
+    private Func<string, bool> IsChangedIn(SyntaxNode code)
+    {
+        SearchForChanges(code);
+        var (span, found) = (code.Span, _foundChanges.Positions);
+        return name =>
         {
-            if (!_changesInLoop.Positions.TryGetValue(name, out var positions))
+            if (!found.TryGetValue(name, out var positions))
                 return false;
 
             var next = positions.BinarySearch(span.Start);
             next = next < 0 ? ~next : next;
             return next < positions.Count && positions[next] < span.End;
-        }
+        };
     }
 
     /// <summary>
@@ -330,7 +344,7 @@ internal sealed partial class Binder
     /// parts that are not bound.
     /// </summary>
     private SmartCasts WithoutTestsOfChangedIn(SyntaxNode code, SmartCasts smartCasts, bool onlyUnbound = true)
-        => smartCasts.UnusedTests.IsEmpty ? smartCasts : WithoutTestsOf(smartCasts, FindChangesIn(code, onlyUnbound).ContainsKey);
+        => smartCasts.UnusedTests.IsEmpty ? smartCasts : WithoutTestsOf(smartCasts, onlyUnbound ? FindChangesIn(code, onlyUnbound).ContainsKey : IsChangedIn(code));
 
     private SmartCasts WithoutTestsOf(SmartCasts smartCasts, Func<string, bool> isChanged)
         => smartCasts.UnusedTests.IsEmpty || !_namesOfChangeable.Any(isChanged) ? smartCasts

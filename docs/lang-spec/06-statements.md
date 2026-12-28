@@ -71,14 +71,18 @@ var result: Int          // Uninitialized
 ```silk
 func Parse(s: String?): Int {
     let n: Int
-    if s != null && Int.TryParse(s, &n) { return n }    // both operands were true, so the call has run
-    return -1                                           // 'n' may be unassigned here
+    if s != null && Int.TryParse(s, &n) {
+        return n    // both operands were true, so the call has run
+    }
+    return -1       // 'n' may be unassigned here
 }
 
 func ParseOrZero(s: String?): Int {
     let n: Int
-    if s == null || !Int.TryParse(s, &n) { return 0 }   // reading 'n' in this branch would be an error
-    return n                                            // both operands were false
+    if s == null || !Int.TryParse(s, &n) {
+        return 0    // reading 'n' in this branch would be an error
+    }
+    return n        // both operands were false
 }
 ```
 
@@ -352,8 +356,12 @@ for i in 1...10 {
 ```silk
 outer@ for i in 1...10 {
     for j in 1...10 {
-        if condition { break@outer }
-        if otherCondition { continue@outer }
+        if condition {
+            break@outer
+        }
+        if otherCondition {
+            continue@outer
+        }
     }
 }
 ```

@@ -25,9 +25,13 @@ internal sealed partial class Binder
         if (syntax is { CatchClauses: [], FinallyClause: null, Body: { OpenBrace: not null, CloseBrace: not null } })
             _diagnostics.Report(DiagnosticDescriptors.Binder.TryWithoutHandler, syntax.TryKeyword.Span);
 
+        // The parts of a 'try' are searched after it has been bound, so those in each other would each be searched again.
+        SearchForChanges(syntax);
+
         var jumpsAround = _jumpsInTry;
+        HashSet<(LoopTarget Loop, Dictionary<SyntaxNode, PathEnd> JumpsOfLoop, SyntaxNode Jump)> jumps = [];
         if (syntax.FinallyClause is not null)
-            _jumpsInTry = [];
+            _jumpsInTry = jumps;
         var body = BindBlock(syntax.Body, context, use);
         var ends = EndsOfBranch(syntax.Body, body, context);
 
@@ -51,31 +55,19 @@ internal sealed partial class Binder
                 SmartCasts = syntax.CatchClauses.Aggregate(
                     afterThrow.SmartCasts, (casts, clause) => WithoutTestsOfChangedIn(clause.Body, casts, onlyUnbound: false)),
             };
-            var jumps = _jumpsInTry ?? [];
             _jumpsInTry = jumpsAround;
             last = Settle(BindBlock(clauseOfFinally.Body, beforeFinally, ExpressionUse.Discarded));
             var endOfFinally = EndOf(clauseOfFinally.Body, beforeFinally);
-            Dictionary<string, List<int>>? changes = null;
-            foreach (var (loop, jumpsOfLoop, jump) in jumps)
+            foreach (var jump in jumps.Where(jump => context.Loops.Contains(jump.Loop)))
             {
-                if (context.Loops.Contains(loop) && jumpsOfLoop.TryGetValue(jump, out var path))
-                    jumpsOfLoop[jump] = ThroughFinally(path);
+                if (jump.JumpsOfLoop.TryGetValue(jump.Jump, out var path))
+                    jump.JumpsOfLoop[jump.Jump] = ThroughFinally(path);
+                jumpsAround?.Add(jump);
             }
 
-            jumpsAround?.UnionWith(jumps);
             ends = ends.Select(ThroughFinally);
 
-            PathEnd ThroughFinally(PathEnd path)
-            {
-                // Tests of what the block changes say nothing after it. It is searched for changes only once, however many jumps go through it.
-                if (!path.SmartCasts.UnusedTests.IsEmpty)
-                {
-                    changes ??= FindChangesIn(clauseOfFinally.Body, onlyUnbound: false);
-                    path = path with { SmartCasts = WithoutTestsOf(path.SmartCasts, changes.ContainsKey) };
-                }
-
-                return Then(path, endOfFinally, beforeFinally);
-            }
+            PathEnd ThroughFinally(PathEnd path) => ThenOperand(path, clauseOfFinally.Body, endOfFinally, beforeFinally);
         }
 
         RecordEnds(syntax, ends, context);

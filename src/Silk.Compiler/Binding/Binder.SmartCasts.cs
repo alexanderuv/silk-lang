@@ -583,7 +583,7 @@ internal sealed partial class Binder
                 : found;
 
         bool IsChanged(TestedValue found)
-            => runsAfterRead is not null && found.Unused is var (changeable, _) && changeable.HasPart(FindChangesIn(runsAfterRead, onlyUnbound: false).ContainsKey);
+            => runsAfterRead is not null && found.Unused is var (changeable, _) && changeable.HasPart(IsChangedIn(runsAfterRead));
     }
 
     /// <summary>
