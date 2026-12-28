@@ -32,7 +32,7 @@ internal sealed partial class Binder
     // Trial bindings of call arguments, by argument and how it is used. An argument binds
     // the same wherever it is bound from, so nested calls do not repeat their trials for
     // every trial of the calls around them.
-    private readonly Dictionary<(Argument Argument, ExpressionUse Use), ArgumentTrial> _argumentTrials = [];
+    private Dictionary<(Argument Argument, ExpressionUse Use), ArgumentTrial> _argumentTrials = [];
     // The conditionals, the receivers of safe calls and the jumps on the right of '??' bound so far (see BoundProgram.Conditionals). What a trial bound is replaced by the binding after it.
     private readonly Dictionary<SyntaxNode, BoundExpression> _conditionals = [];
     private readonly GlobalScope _globalScope;
@@ -1124,7 +1124,7 @@ internal sealed partial class Binder
         IndexExpression { IsSafeNavigation: true } index => BindSafeSubscript(index, context),
         IndexExpression index => BindIndexExpression(index, context),
         UnaryExpression unary => BindUnaryExpression(unary, context, use),
-        BinaryExpression binary => BindBinaryExpression(binary, context),
+        BinaryExpression binary => BindBinaryExpression(binary, context, use),
         ReturnExpression returnExpression => BindReturnExpression(returnExpression, context),
         BreakExpression breakExpression => BindBreakExpression(breakExpression, context),
         ContinueExpression continueExpression => BindContinueExpression(continueExpression, context),
@@ -1222,7 +1222,7 @@ internal sealed partial class Binder
         var around = _negated;
         // The operand of a second '!' is not negated.
         _negated = syntax.Kind == UnaryOperatorKind.Not && syntax != around ? WithoutParentheses(syntax.Operand) : null;
-        var operand = BindExpression(syntax.Operand, context);
+        var operand = BindExpression(syntax.Operand, context, syntax.Kind == UnaryOperatorKind.Not ? ExpressionUse.Condition : ExpressionUse.Value);
         _negated = around;
         if (syntax.Kind == UnaryOperatorKind.Not)
         {
@@ -1260,9 +1260,14 @@ internal sealed partial class Binder
         return new BoundErrorExpression(syntax);
     }
 
-    private BoundExpression BindBinaryExpression(BinaryExpression syntax, BindingContext context)
+    private BoundExpression BindBinaryExpression(BinaryExpression syntax, BindingContext context, ExpressionUse use)
     {
         var kind = syntax.Operator.Kind;
+
+        // The value of any operand of a longer chain may be meant.
+        if (IsLogical(syntax) && (IsLogical(syntax.Left) || IsLogical(syntax.Right)))
+            use = use with { IsUnclear = true };
+
         var count = _diagnostics.Count;
         var around = _negated;
         if (FindComparedWithBool(syntax) is var (compared, isNegated))
@@ -1270,7 +1275,7 @@ internal sealed partial class Binder
         var (left, right) = kind switch
         {
             BinaryOperatorKind.Equals or BinaryOperatorKind.NotEquals => BindComparedOperands(syntax, context),
-            BinaryOperatorKind.And or BinaryOperatorKind.Or => BindLogicalOperands(syntax, context),
+            BinaryOperatorKind.And or BinaryOperatorKind.Or => BindLogicalOperands(syntax, context, use),
             _ => BindOperands(syntax, context),
         };
         _negated = around;
@@ -1283,9 +1288,16 @@ internal sealed partial class Binder
                 left = ComparedWithNull(kind, syntax.Span, left);
         }
 
+        count = _diagnostics.Count;
         var binary = BindBinaryOperator(syntax, kind, syntax.Operator.Span, BinaryOperatorTable.ByKind[kind].Spelling, left, right);
         if (binary.Type == TypeSymbol.Error && IsEquality(kind))
             ForgetUnusedTest(syntax, context);
+        if (binary.Type == TypeSymbol.Error && kind is BinaryOperatorKind.And or BinaryOperatorKind.Or)
+        {
+            foreach (var note in NotesOnLogicalOperands(syntax, left, right, use))
+                _diagnostics.AddNoteToErrorAfter(count, note);
+        }
+
         return binary;
     }
 
@@ -1403,10 +1415,7 @@ internal sealed partial class Binder
         else
         {
             var (leftName, rightName) = TypeNames.Of(left.Type, right.Type);
-            ImmutableArray<DiagnosticNote> notes = IsDefinedWithoutNull(syntax, kind, left, right) ? NotesOnNull((left, leftName), (right, rightName))
-                : syntax is BinaryExpression { Operator.Kind: BinaryOperatorKind.And or BinaryOperatorKind.Or } logical
-                    ? [.. NotesOnNullTest(left, IsTestForNull(logical, left, isLeft: true)), .. NotesOnNullTest(right, IsTestForNull(logical, right, isLeft: false))]
-                : [];
+            var notes = NotesOnNullOperands(syntax, kind, (left, leftName), (right, rightName));
             // The first note is the one of the left operand.
             if (syntax is AssignmentStatement assignment && left.Type is NullableTypeSymbol && !notes.IsEmpty)
                 notes = notes.SetItem(0, NoteOnNullTarget(assignment, kind, left, leftName, right));

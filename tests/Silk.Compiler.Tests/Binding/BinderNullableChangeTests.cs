@@ -253,11 +253,6 @@ public sealed class BinderNullableChangeTests
             ]],
             NotesIn("w.Total += n"));
         // A 'String' and a value that may be null can be joined.
-        Assert.Equal(
-            [[
-                $"{Line}:1: 'String?' may be null; use '=' with '??' or '!!' instead, as in 'w.Text = w.Text!! + n'",
-                $"{Line}:11: 'Int?' may be null; use '??', '!!' or check for null first",
-            ]],
-            NotesIn("w.Text += n"));
+        Assert.Equal([[$"{Line}:1: 'String?' may be null; use '=' with '??' or '!!' instead, as in 'w.Text = w.Text!! + n'"]], NotesIn("w.Text += n"));
     }
 }

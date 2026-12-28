@@ -65,10 +65,11 @@ internal sealed partial class Binder
     }
 
     /// <summary>
-    /// Gets whether <paramref name="value"/> gives a <c>String</c>, or a <c>String?</c>, and not only null or a jump.
+    /// Gets whether <paramref name="value"/> gives a <c>String</c>, or a <c>String?</c>, and not only null or a jump. One that is meant to,
+    /// but ends in a value that is no string, counts too: that value is the mistake, and not the other operand.
     /// </summary>
     private bool IsString(FlexibleValue value)
-        => CanSettle(value, MadeNullable(TypeSymbol.String)) && ValueTypes(value).Any(static type => type.HasValue && type != TypeSymbol.Null);
+        => value.Type.NonNullable == TypeSymbol.String || CanSettle(value, MadeNullable(TypeSymbol.String)) && ValueTypes(value).Any(static type => type.HasValue && type != TypeSymbol.Null);
 
     /// <summary>
     /// Checks that both operands of <paramref name="syntax"/> have a value and that the left one has a type, or reports why
