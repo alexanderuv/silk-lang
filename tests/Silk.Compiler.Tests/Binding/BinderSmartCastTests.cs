@@ -60,6 +60,21 @@ public sealed class BinderSmartCastTests
     [InlineData("tile is Shape", "tile", "Tile", "Tile?")]
     [InlineData("animal is Dog", "animal", "Dog", "Animal")]
     [InlineData("animal is Any", "animal", "Animal", "Animal")]
+    [InlineData("s == \"a\"", "s", "String", "String?")]
+    [InlineData("\"a\" != s", "s", "String?", "String")]
+    [InlineData("s == \"a$c\"", "s", "String", "String?")]
+    [InlineData("n == 5L", "n", "Int", "Int?")]
+    [InlineData("'a' == n", "n", "Int", "Int?")]
+    [InlineData("n != System.Double.NaN", "n", "Int?", "Int")]
+    [InlineData("n == any", "n", "Int", "Int?")]
+    [InlineData("v == \"a\"", "v", "Any", "Any?")]
+    [InlineData("v == 1", "v", "Any", "Any?")]
+    [InlineData("any == v", "v", "Any", "Any?")]
+    [InlineData("v == n", "v", "Any?", "Any?")]
+    [InlineData("s == (\"a\" as String?)", "s", "String?", "String?")]
+    [InlineData("tile == Tile(1)", "tile", "Tile", "Tile?")]
+    [InlineData("shape === solid", "shape", "Shape", "Shape?")]
+    [InlineData("solid !== shape", "shape", "Shape?", "Shape")]
     public void Test_ProvesAType(string condition, string variable, string whenTrue, string whenFalse)
         => Assert.Equal((whenTrue, whenFalse), TypesAfter(condition, variable));
 
@@ -77,6 +92,16 @@ public sealed class BinderSmartCastTests
     [InlineData("!(c && s != null)", "String?", "String")]
     [InlineData("s != null && c || s != null", "String", "String?")]
     [InlineData("(s == null || c) && s == null", "String?", "String")]
+    [InlineData("!(s == \"a\")", "String?", "String")]
+    [InlineData("s == \"a\" && c", "String", "String?")]
+    [InlineData("s == \"a\" || s == \"b\"", "String", "String?")]
+    [InlineData("s == \"a\" || c", "String?", "String?")]
+    [InlineData("s != \"a\" && s != \"b\"", "String?", "String")]
+    [InlineData("v != null && s == v", "String", "String?")]
+    [InlineData("(s == \"a\") == true", "String?", "String?")]
+    [InlineData("c ? s == \"a\" : false", "String?", "String?")]
+    [InlineData("s?.Length == 1", "String?", "String?")]
+    [InlineData("(s ?? \"b\") == \"a\"", "String?", "String?")]
     public void Conditions_Combine(string condition, string whenTrue, string whenFalse)
         => Assert.Equal((whenTrue, whenFalse), TypesAfter(condition, "s"));
 
@@ -154,6 +179,9 @@ public sealed class BinderSmartCastTests
     [InlineData("if v is Int? { return }", "v", "Any")]
     [InlineData("if s == null || s.Length == 0 { return }", "s", "String")]
     [InlineData("if s == null && c { return }", "s", "String?")]
+    [InlineData("if s != \"a\" && s != \"b\" { return }", "s", "String")]
+    [InlineData("if s == \"a\" { return }", "s", "String?")]
+    [InlineData("when s { \"a\", \"b\" -> { }; else -> return }", "s", "String")]
     [InlineData("if s == null { Print(1); return; Print(2) }", "s", "String")]
     [InlineData("if s == null { if c { return } else { return } }", "s", "String")]
     [InlineData("if s == null { if c { return } }", "s", "String?")]
@@ -333,6 +361,8 @@ public sealed class BinderSmartCastTests
     [InlineData("while true { if s != null { break }; if c { break } }", "String?")]
     [InlineData("while s != null { s.Length }; while s == null { }", "String")]
     [InlineData("while s == null { if c { break } }", "String?")]
+    [InlineData("while s != \"a\" { }", "String")]
+    [InlineData("while s == \"a\" { s.Length }", "String?")]
     [InlineData("while s == null || c { s?.Length }", "String")]
     [InlineData("while s!!.Length > 1 { s.Length }", "String")]
     [InlineData("while true { while true { if s != null { break } }; s.Length; if c { break } }", "String")]
@@ -463,6 +493,9 @@ public sealed class BinderSmartCastTests
     [InlineData("if s is Int { s.X } else { }", "SILK2275 7:6: A value of type 'String' can never be a 'Int'")]
     [InlineData("if s != null && wrong { s.Length }", "SILK2001 7:17: The name 'wrong' does not exist in the current context")]
     [InlineData("if wrong || s == null { } else { s.Length }", "SILK2001 7:4: The name 'wrong' does not exist in the current context")]
+    [InlineData("if s == wrong { s.Length }", "SILK2001 7:9: The name 'wrong' does not exist in the current context")]
+    [InlineData("when s { wrong -> s.Length }", "SILK2001 7:10: The name 'wrong' does not exist in the current context")]
+    [InlineData("if s == 5 { s.Length }", "SILK2020 7:6: Operator '==' cannot be applied to operands of type 'String?' and 'Int'")]
     [InlineData("if s === null { } else { s.Length }", "SILK2020 7:6: Operator '===' cannot be applied to operands of type 'String?' and 'Nothing?'")]
     public void ErrorInATest_IsReportedOnce(string statement, string error) => AssertErrorsIn(statement, error);
 

@@ -181,8 +181,8 @@ internal sealed partial class Binder
 
     /// <summary>
     /// Records what <paramref name="syntax"/>, an equality of <paramref name="left"/> and <paramref name="right"/>, proves: one of them
-    /// is <c>null</c>, or never null, so that the result says whether the other one is. The operands have the errors after
-    /// <paramref name="count"/> diagnostics.
+    /// is <c>null</c>, so that the result says whether the other one is, or never null, so that the other one is not either where they are
+    /// equal. The operands have the errors after <paramref name="count"/> diagnostics.
     /// </summary>
     private void RecordComparison(BinaryExpression syntax, BoundExpression left, BoundExpression right, int count, BindingContext context)
     {
@@ -202,7 +202,7 @@ internal sealed partial class Binder
                 otherwise = WithUnknownType(syntax, syntax.Left, left, Unless(otherwise, ThenOperand(first.WhenPresent, syntax.Right, second.End, context)), context);
             else if (left.Type == TypeSymbol.Error && right.Type is NullableTypeSymbol && _diagnostics.HasErrorsAfter(count, syntax.Left.Span))
                 otherwise = WithUnknownType(syntax, syntax.Right, right, Unless(otherwise, Then(first.End, second.WhenPresent, context)), context);
-            RecordOutcomes(syntax, isEqual ? whenEqual : otherwise, isEqual ? otherwise : whenEqual);
+            RecordEquality(syntax, (syntax.Left, left), (syntax.Right, right), isEqual, whenEqual, otherwise, context);
             return;
         }
 
@@ -220,6 +220,37 @@ internal sealed partial class Binder
     }
 
     /// <summary>
+    /// Records what <paramref name="syntax"/>, an equality or a value condition of a <c>when</c>, proves for its operands, neither of which
+    /// is the literal <c>null</c>. Null equals only null, whatever <c>Equals</c> does (rule 5.5.4), so where they are equal, one that may be
+    /// null is not if the type of the other one has no <c>?</c> (rule 7.12.1). They end in <paramref name="whenEqual"/> there, and in
+    /// <paramref name="otherwise"/> where they are not. The subject of a <c>when</c> is on the left, without a syntax. The condition is true
+    /// where the operands are equal if it <paramref name="isEqual"/>.
+    /// </summary>
+    private void RecordEquality(
+        SyntaxNode syntax, (Expression? Syntax, BoundExpression Value) left, (Expression Syntax, BoundExpression Value) right, bool isEqual,
+        PathEnd whenEqual, PathEnd otherwise, BindingContext context)
+    {
+        var (ifTrue, ifFalse) = isEqual ? (whenEqual, otherwise) : (otherwise, whenEqual);
+        var testsLeft = left.Value.Type is NullableTypeSymbol;
+        if (testsLeft == right.Value.Type is NullableTypeSymbol)
+        {
+            RecordOutcomes(syntax, ifTrue, ifFalse);
+            return;
+        }
+
+        // An operand with an error may have been meant to be never null.
+        var ((tested, value), other) = testsLeft ? (left, right.Value) : ((right.Syntax, right.Value), left.Value);
+        var present = other.Type == TypeSymbol.Error ? TypeSymbol.Error : value.Type.NonNullable;
+        RecordTest(syntax, tested, value, isEqual ? present : null, isEqual ? null : present, ifTrue, ifFalse, context);
+
+        // The right operand runs after the left one is read, so a test of what it changes says nothing.
+        if (testsLeft && _conditionOutcomes.TryGetValue(syntax, out var outcomes))
+            _conditionOutcomes[syntax] = new(WithoutChanged(outcomes.WhenTrue), WithoutChanged(outcomes.WhenFalse));
+
+        SmartCasts WithoutChanged(SmartCasts smartCasts) => WithoutTestsOfChangedIn(right.Syntax, smartCasts, onlyUnbound: false);
+    }
+
+    /// <summary>
     /// Gets how <paramref name="end"/>, one of <paramref name="syntax"/> in <paramref name="context"/>, is if that is meant to test
     /// <paramref name="value"/>, which <paramref name="tested"/> is bound to and which may be null, but has an error, which has been
     /// reported: the type of the value is then not known, so that its uses report nothing more.
@@ -228,8 +259,8 @@ internal sealed partial class Binder
         => FindTested(syntax, tested, value, After(end, context)) is { } found ? end with { SmartCasts = Proved(found, TypeSymbol.Error, isTested: false) } : end;
 
     /// <summary>
-    /// Gets whether a value that equals <paramref name="value"/> is known not to be null (rule 6.7.1): that is a literal or of a value type
-    /// without <c>?</c>. One with an error may have been meant to be either.
+    /// Gets whether the arguments of a safe call that equals <paramref name="value"/> have run (rule 6.7.1): that is a literal or of a value
+    /// type without <c>?</c>, so not even .NET code can make it null. One with an error may have been meant to be either.
     /// </summary>
     private static bool ExcludesNull(BoundExpression value)
         => value is BoundLiteralExpression || value.Type == TypeSymbol.Error || value.Type is { IsValueType: true } and not NullableTypeSymbol;
