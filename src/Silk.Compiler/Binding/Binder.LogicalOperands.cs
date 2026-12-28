@@ -135,6 +135,22 @@ internal sealed partial class Binder
     }
 
     /// <summary>
+    /// Gets whether <paramref name="warning"/>, one in the right operand of <paramref name="syntax"/>, a <c>||</c>, says that an operator or a
+    /// test for null has no effect on something in the left one. That may be null where the right one runs, so the warning is wrong.
+    /// </summary>
+    private bool IsWarningAboutLeft(Diagnostic warning, BinaryExpression syntax)
+    {
+        return (warning.Descriptor == DiagnosticDescriptors.Binder.UnneededNullOperator || warning.Descriptor == DiagnosticDescriptors.Binder.NullComparisonAlwaysSame
+                || warning.Descriptor == DiagnosticDescriptors.Binder.TypeTestAlwaysSame)
+            && Contains(syntax.Right, part => part is Expression operand and not LiteralExpression && IsOperand(operand.Span) && Uses(syntax.Left, operand));
+
+        // A comparison is reported as a whole, and any other operator, which follows its operand, alone.
+        bool IsOperand(TextSpan span)
+            => span.Start == warning.Span.Start || span.End == warning.Span.End
+                || span.End <= warning.Span.Start && string.IsNullOrWhiteSpace(TextOf(TextSpan.FromBounds(span.End, warning.Span.Start)));
+    }
+
+    /// <summary>
     /// Removes what binding <paramref name="code"/> has recorded about its parts.
     /// </summary>
     private void ForgetBinding(SyntaxNode code)

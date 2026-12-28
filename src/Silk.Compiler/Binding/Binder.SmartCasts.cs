@@ -98,9 +98,8 @@ internal sealed partial class Binder
         var count = _diagnostics.Count;
         var right = BindExpression(syntax.Right, isBoundWherePresent ? WherePresent(syntax.Left, left, context) : afterLeft, operandUse);
 
-        // The left operand of a '||' may be null where the right one runs, so a '?.' or '!!' on it is needed there.
         if (isBoundWherePresent && !isAnd)
-            _diagnostics.Remove(_diagnostics.Skip(count).Where(static diagnostic => diagnostic.Descriptor == DiagnosticDescriptors.Binder.UnneededNullOperator).ToHashSet());
+            _diagnostics.Remove(_diagnostics.Skip(count).Where(diagnostic => IsWarningAboutLeft(diagnostic, syntax)).ToHashSet());
         var isRightRejected = !use.IsCondition && left.Type != TypeSymbol.Bool && left.Type != TypeSymbol.Error && _diagnostics.HasErrorsAfter(count);
         RecordRejectedCondition(syntax.Right, right, afterLeft, isTestForNull: IsTestForNull(syntax, right, isLeft: false));
 

@@ -198,13 +198,15 @@ public sealed class BinderBrokenNullTestTests
         AssertMarkedErrors("let l = 5 && x.^Length");
         AssertMarkedErrors("let l = 5 && (if wrong { 1 } else { 2 })", Unknown(18, "wrong"));
 
-        // What is known afterwards does not depend on the mistake, and no '?.' is called unneeded where the value is null.
+        // What is known afterwards does not depend on the mistake, and no warning says that the left operand is never null.
         AssertMarkedErrors("let l = x || wrong; x.^Length", Unknown(14, "wrong"));
         AssertMarkedErrors("let l = x || x.Lenght; x.^Length", Missing(16, "Lenght", "String"));
         AssertMarkedErrors("Print(x || (y + 1)); x.^Length", NoPlus(15));
         AssertMarkedErrors("let l = x && wrong; x.^Length", Unknown(14, "wrong"));
-        Assert.All(Analyze($"{Declarations}\nlet l = q || q?.Nope\nreturn 0 }}\nfunc Main() {{ }}").Diagnostics,
-            static diagnostic => Assert.NotEqual(DiagnosticDescriptors.Binder.UnneededNullOperator, diagnostic.Descriptor));
+        foreach (var right in (string[])["q?.Nope", "(q == null || q.Nope)", "(null != q && wrong)", "(q is P && q.Nope)", "((q) !! .Nope)"])
+            Assert.Empty(WarningsOf($"let l = q || {right}"));
+        Assert.Equal(["'!!' is not needed because a value of type 'P' is never null"], WarningsOf("let l = q || (p!!.T(\"\") && q.Nope)"));
+        Assert.Equal(["This comparison is always 'false' because a value of type 'P' is never null"], WarningsOf("let l = q || (p == null || q.Nope)"));
 
         // The type of the other operand is not known, so nothing else is reported.
         AssertMarkedErrors("if x { let l = q && x.Lenght }", NotABool(4, "String?", "x != null"), NoOperator(18, "&&", "P?", "Bool", Note("q != null", 16)));
@@ -213,6 +215,13 @@ public sealed class BinderBrokenNullTestTests
         AssertMarkedErrors("if x && x.Lenght { }", NoOperator(6, "&&", "String?", "Bool", Note("x != null", 4)));
         AssertMarkedErrors("let l = !(x && x.Lenght)", NoOperator(13, "&&", "String?", "Bool", Note("x != null", 11)));
         AssertMarkedErrors("let l = c && x.^Length");
+
+        static IEnumerable<string> WarningsOf(string statement)
+        {
+            var (_, diagnostics, _) = Analyze($"{Declarations}\n{statement}\nreturn 0 }}\nfunc Main() {{ }}");
+            Assert.Contains(diagnostics, static diagnostic => diagnostic.Severity == DiagnosticSeverity.Error);
+            return diagnostics.Where(static diagnostic => diagnostic.Severity == DiagnosticSeverity.Warning).Select(static diagnostic => diagnostic.Message);
+        }
     }
 
     /// <summary>

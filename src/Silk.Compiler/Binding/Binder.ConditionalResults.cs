@@ -66,9 +66,15 @@ internal sealed partial class Binder
     }
 
     /// <summary>
-    /// Gets whether <paramref name="value"/> is a literal <c>null</c>, also one that has been converted to a nullable type.
+    /// Gets whether <paramref name="value"/> is a literal <c>null</c>, also one that has been converted to a nullable type, or a block or
+    /// conditional that gives nothing else.
     /// </summary>
-    private static bool IsNull(BoundExpression value) => value.Syntax is LiteralExpression { Kind: LiteralKind.Null };
+    private bool IsNull(BoundExpression value) => WithoutConversion(value) switch
+    {
+        BoundBlockExpression block => block.Value is { } last && IsNull(last),
+        BoundIfExpression or BoundWhenExpression => BranchesOf(value).All(IsNull),
+        var result => result.Syntax is LiteralExpression { Kind: LiteralKind.Null },
+    };
 
     /// <summary>
     /// Gets the branches of <paramref name="conditional"/>, or the operands of a <c>??</c>, the left one as the value that it is when it is
