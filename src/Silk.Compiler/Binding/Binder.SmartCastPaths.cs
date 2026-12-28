@@ -371,7 +371,7 @@ internal sealed partial class Binder
         }
 
         var present = ofLeft.WhenPresent;
-        if (left.Type == TypeSymbol.Error && TestsMissingName(syntax.Left, context))
+        if (left.Type == TypeSymbol.Error && !HasOnlyErrorsAboutNull(syntax.Right, []) && TestsMissingName(syntax.Left, context))
             present = WithUnknownTest(present, new(syntax.Left, Value: null));
         if (left is SettledValue { Expression: { Type: NullableTypeSymbol } value } && FindTested(syntax, syntax.Left, value, After(present, context)) is { } tested)
             present = present with { SmartCasts = Proved(tested, value.Type.NonNullable, isTested: false) };
@@ -403,7 +403,7 @@ internal sealed partial class Binder
         var conditions = ConditionsOf(syntax);
         if (start == PathEndKind.Continues && !conditions.Exists(IsBrokenOff)
             && (all.TrueForAll(static branch => branch.End.Kind == PathEndKind.Continues)
-                || all.TrueForAll(static branch => branch.End.Kind != PathEndKind.Leaves) && HasOnlyLeftOutErrors(syntax, conditions)))
+                || all.TrueForAll(static branch => branch.End.Kind != PathEndKind.Leaves) && HasOnlyErrorsAboutNull(syntax, conditions)))
         {
             ends = ends.Select(end => WithoutTestsIn(conditions, end));
         }
@@ -424,12 +424,12 @@ internal sealed partial class Binder
     };
 
     /// <summary>
-    /// Gets whether the errors in <paramref name="syntax"/>, but not in its <paramref name="conditions"/>, are all left out. A call with such an
-    /// error calls a function that is known, so it does not count as one that may leave.
+    /// Gets whether the errors in <paramref name="syntax"/>, but not in its <paramref name="conditions"/>, are all caused by null. A call with such
+    /// an error calls a function that is known, so it does not count as one that may leave.
     /// </summary>
-    private bool HasOnlyLeftOutErrors(Expression syntax, List<SyntaxNode> conditions)
+    private bool HasOnlyErrorsAboutNull(Expression syntax, List<SyntaxNode> conditions)
         => _diagnostics.Where(error => error.Severity == DiagnosticSeverity.Error && Contains(syntax, error) && !conditions.Exists(condition => Contains(condition, error)))
-            .ToList() is { Count: > 0 } errors && errors.TrueForAll(static error => error.MayFollowFromAnother);
+            .ToList() is { Count: > 0 } errors && errors.TrueForAll(static error => error.IsCausedByNull);
 
     private static bool Contains(SyntaxNode code, Diagnostic error) => code.Span.Start <= error.Span.Start && error.Span.End <= code.Span.End;
 
@@ -511,7 +511,8 @@ internal sealed partial class Binder
     private static SmartCasts Uncertain(SmartCasts proved, SmartCasts shared)
         => proved.Values
             .Where(value => proved.TypesOf(value).Any(known => !Contains(shared.TypesOf(value), known.Type)))
-            .Aggregate(shared.WithUnknownTests(shared.UnknownTests.Union(proved.UnknownTests)), (casts, value) => casts.With(value, proved.TypesOf(value).Add(new(TypeSymbol.Error, ProvedType.Declared))));
+            .Aggregate(shared, (casts, value) => casts.With(value, proved.TypesOf(value).Add(new(TypeSymbol.Error, ProvedType.Declared))))
+            .WithUnknownTests(shared.UnknownTests.Union(proved.UnknownTests));
 
     /// <summary>
     /// Gets how <paramref name="error"/>, code in <paramref name="context"/> that the parser skipped, ends. What a condition in it tests is not known.

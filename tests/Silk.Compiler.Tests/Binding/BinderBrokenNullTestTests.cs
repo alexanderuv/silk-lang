@@ -431,6 +431,8 @@ public sealed class BinderBrokenNullTestTests
         AssertMarkedErrors("if c && wrong == null { return 1 }; x.^Length", Unknown(9, "wrong"));
         AssertMarkedErrors("if c { if wrong == null { return 1 } }; x.^Length", Unknown(11, "wrong"));
         AssertMarkedErrors("if x == null && wrong { return 1 }; z.^Length", Unknown(17, "wrong"));
+        AssertMarkedErrors("if wrong == null { p.Name.~Length.CompareTo(1) }; x.^Length", Unknown(4, "wrong"));
+        AssertMarkedErrors("let l = wrong ?? x.^Length; x.^Length", Unknown(9, "wrong"));
         AssertMarkedErrors("when wrong { null -> 1; else -> 2 }; x.^Length", Unknown(6, "wrong"));
         AssertMarkedErrors("let l = wrong ?? 5; x.^Length", Unknown(9, "wrong"));
         AssertMarkedErrors("let l = wrong == null || S(z!!); x.^Length", Unknown(9, "wrong"));
@@ -458,6 +460,8 @@ public sealed class BinderBrokenNullTestTests
         AssertMarkedErrors("if x == nil { return 1 }; when x { nil -> return 1; else -> return z.^Length }", Unknown(9), Unknown(36));
         AssertMarkedErrors("if wrong == null { return 1 }; let l: String? = \"a\"; if x == nil { return 1 }; l.^Length", Unknown(4, "wrong"), Unknown(62));
         AssertMarkedErrors("if wrong == null { return 1 }; let l: String? = \"a\"; when x { nil -> return 1; else -> 0 }; l.^Length", Unknown(4, "wrong"), Unknown(63));
+        AssertMarkedErrors("if x == null { return 1 }; when x { wrong -> return 1; else -> z.^Length }", Unknown(37, "wrong"));
+        AssertMarkedErrors("when x { null -> return 1; wrong -> return 2; else -> 0 }; z.^Length", Unknown(28, "wrong"));
         AssertMarkedErrors("if x.IsNull() { return 1 }; z.^Length", Missing(6, "IsNull", "String"));
         AssertMarkedErrors("if y.HasValue { x.^Length }", NoHasValue(6, "y != null", 4));
         AssertMarkedErrors("if Wrong.IsNullOrEmpty(x) { return 1 }; x.Length; z.^Length", Unknown(4, "Wrong"));
@@ -534,7 +538,7 @@ public sealed class BinderBrokenNullTestTests
     {
         foreach (var statements in (string[])
             [
-                "x[0]", "S(x)", "S(c ? x : \"a\")", "let l: String = x", "let l: Int = y", "-y", "y + 1", "y + y > 2", "\"a\" + x == x + \"a\"", "if b { }", "if !b { }", "while c && b { }",
+                "x[0]", "S(x)", "S(c ? x : \"a\")", "let l: String = x", "let l: Int = y", "-y", "y + 1", "let l: String = x + p.Name", "y + y > 2", "\"a\" + x == x + \"a\"", "if b { }", "if !b { }", "while c && b { }",
                 "for i in 0...y { }", "when y { in 0...3 -> 1; else -> 2 }", "Math.Abs(y)", "p.Id.Trim().Length",
             ])
         {
@@ -568,6 +572,9 @@ public sealed class BinderBrokenNullTestTests
             foreach (var use in (string[]) ["@ ?? \"a\"", "@ == null", "@?.Length", "@!!", "@ is String", "when @ { null -> 1; else -> 2 }", "c && @ == null", "\"${@ ?? \"z\"}\"", "var l = @; l = null", "let l = @; l ?? \"a\"; l.Length"])
                 AssertOnlyMissing(use.Replace("@", value, StringComparison.Ordinal));
         }
+
+        // The operand is not bound again: the 'break' would no longer keep what the test of 'x' proves.
+        AssertMarkedErrors("if x == null { return 1 }; while true { if (q ?? break).Id == wrong { c } }; x.Length", Unknown(63, "wrong"));
 
         const string Overloads = """
             open class A { }

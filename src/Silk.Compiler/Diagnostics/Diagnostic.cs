@@ -26,18 +26,27 @@ public sealed class Diagnostic
     /// <summary>
     /// Creates this diagnostic with <paramref name="note"/> after its other notes.
     /// </summary>
-    internal Diagnostic With(DiagnosticNote note) => new(Descriptor, Span, Notes.Add(note), _messageArgs) { MayFollowFromAnother = MayFollowFromAnother };
+    internal Diagnostic With(DiagnosticNote note) => Copy(Notes.Add(note), _messageArgs);
 
     /// <summary>
-    /// Creates this diagnostic as one that <see cref="MayFollowFromAnother"/>.
+    /// Creates this diagnostic as one that <see cref="IsCausedByNull"/>, and that may follow from another error or not.
     /// </summary>
-    internal Diagnostic AsFollowing() => new(Descriptor, Span, Notes, _messageArgs) { MayFollowFromAnother = true };
+    internal Diagnostic AsCausedByNull(bool mayFollowFromAnother)
+        => new(Descriptor, Span, Notes, _messageArgs) { IsCausedByNull = true, MayFollowFromAnother = mayFollowFromAnother };
 
     /// <summary>
     /// Creates this diagnostic with <paramref name="value"/> as the argument at <paramref name="index"/> of its message.
     /// </summary>
     internal Diagnostic WithArgument(int index, object value)
-        => new(Descriptor, Span, Notes, [.. _messageArgs[..index], value, .. _messageArgs[(index + 1)..]]) { MayFollowFromAnother = MayFollowFromAnother };
+        => Copy(Notes, [.. _messageArgs[..index], value, .. _messageArgs[(index + 1)..]]);
+
+    private Diagnostic Copy(ImmutableArray<DiagnosticNote> notes, object[] messageArgs)
+        => new(Descriptor, Span, notes, messageArgs) { IsCausedByNull = IsCausedByNull, MayFollowFromAnother = MayFollowFromAnother };
+
+    /// <summary>
+    /// Gets whether this is an error that there would not be if a value were not null.
+    /// </summary>
+    internal bool IsCausedByNull { get; private init; }
 
     /// <summary>
     /// Gets whether another error may be the only reason for this one, which is then left out of the result. While the program is bound, it counts

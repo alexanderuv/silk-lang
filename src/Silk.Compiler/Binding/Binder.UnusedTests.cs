@@ -473,7 +473,8 @@ internal sealed partial class Binder
             noted = nullable.FindAll(i => !AcceptsWithoutNull(nullable.FindAll(other => other != i)));
         foreach (var note in noted.SelectMany(i => NotesOnNull((bound[i], bound[i].Type.Name))))
             _diagnostics.AddNoteToErrorAfter(count, note);
-        LeaveOutIfUntested(count, [.. noted.Select(i => bound[i])]);
+        if (noted.Count > 0)
+            MarkCausedByNull(count, noted.Select(i => bound[i]));
 
         bool AcceptsWithoutNull(List<int> checkedOnes)
             => AcceptsOne(candidates, arguments, [.. bound.Select((value, i) => checkedOnes.Contains(i) ? new BoundNotNullExpression(value.Syntax!, value) : value)]);

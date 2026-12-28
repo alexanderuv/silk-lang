@@ -95,23 +95,20 @@ internal sealed partial class Binder
             && nullable.TrueForAll(result => _untestedReads.Contains(WithoutSmartCast(result)));
 
     /// <summary>
-    /// Leaves out the first error after <paramref name="count"/> diagnostics, which only null among <paramref name="values"/> causes, if there may
-    /// be none: another error hides what a test before them tests.
+    /// Marks the first error after <paramref name="count"/> diagnostics as one that only null among <paramref name="values"/> causes. It is left out
+    /// of the result if there may be none: another error hides what a test before them tests.
     /// </summary>
-    private void LeaveOutIfUntested(int count, params IEnumerable<BoundExpression> values)
-    {
-        if (IsNullOnlyIfUntested(values))
-            _diagnostics.MarkErrorAfter(count);
-    }
+    private void MarkCausedByNull(int count, params IEnumerable<BoundExpression> values)
+        => _diagnostics.MarkCausedByNullAfter(count, mayFollowFromAnother: IsNullOnlyIfUntested(values));
 
     /// <summary>
-    /// Does what <see cref="LeaveOutIfUntested(int, IEnumerable{BoundExpression})"/> does for the error that <paramref name="value"/> does not
+    /// Does what <see cref="MarkCausedByNull(int, IEnumerable{BoundExpression})"/> does for the error that <paramref name="value"/> does not
     /// convert to <paramref name="target"/>, if only null causes it.
     /// </summary>
-    private void LeaveOutIfUntested(int count, BoundExpression value, TypeSymbol target)
+    private void MarkCausedByNull(int count, BoundExpression value, TypeSymbol target)
     {
         if (ConvertsUnlessNull(value, target))
-            LeaveOutIfUntested(count, value);
+            MarkCausedByNull(count, value);
     }
 
     /// <summary>
@@ -499,10 +496,10 @@ internal sealed partial class Binder
     private static DiagnosticNote NoteOnUnannotated(SyntaxNode syntax, string member) => new(syntax.Span, $"the .NET member '{member}' says nothing about null");
 
     /// <summary>
-    /// Gets a note at each operand of binary operator <paramref name="kind"/> that must not be null for the operator to be defined, if that
-    /// is all it takes. Each operand comes with the name that the error has for its type.
+    /// Gets the operands of binary operator <paramref name="kind"/> that must not be null for the operator to be defined, if that is all it
+    /// takes. Each operand comes with the name that the error has for its type.
     /// </summary>
-    private ImmutableArray<DiagnosticNote> NotesOnNullOperands(
+    private static (BoundExpression Value, string Type)[] OperandsThatMustNotBeNull(
         SyntaxNode syntax, BinaryOperatorKind kind, (BoundExpression Value, string Type) left, (BoundExpression Value, string Type) right)
     {
         if (OperatorTable.ApplyBinary(syntax, kind, OperatorTable.WithoutNull(left.Value), OperatorTable.WithoutNull(right.Value)).Expression is null)
@@ -510,7 +507,7 @@ internal sealed partial class Binder
 
         // What a 'String' is added to may be null.
         var isRightFree = OperatorTable.ApplyBinary(syntax, kind, OperatorTable.WithoutNull(left.Value), right.Value).Expression is not null;
-        return isRightFree ? NotesOnNull(left) : NotesOnNull(left, right);
+        return isRightFree ? [left] : [left, right];
     }
 
     /// <summary>
@@ -641,7 +638,7 @@ internal sealed partial class Binder
         var count = _diagnostics.Count;
         _diagnostics.Report(DiagnosticDescriptors.Binder.MemberOfNullable, syntax.MemberName.Span, NotesOnUnannotated(receiver), syntax.Name, receiver.Type.Name,
             WaysToUse(receiver, "?.", syntax, context));
-        LeaveOutIfUntested(count, receiver);
+        MarkCausedByNull(count, receiver);
         return false;
     }
 

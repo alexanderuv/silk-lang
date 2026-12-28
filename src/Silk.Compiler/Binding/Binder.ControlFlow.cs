@@ -30,7 +30,7 @@ internal sealed partial class Binder
             var count = _diagnostics.Count;
             _diagnostics.Report(DiagnosticDescriptors.Binder.ConditionMustBeBool, syntax.Span,
                 [.. NotesOnNull(condition, actual, TypeSymbol.Bool), .. NotesOnNullTest(condition)], needed, actual);
-            LeaveOutIfUntested(count, condition, TypeSymbol.Bool);
+            MarkCausedByNull(count, condition, TypeSymbol.Bool);
         });
     }
 
@@ -707,7 +707,7 @@ internal sealed partial class Binder
         ReportNotAnInteger(bound.Syntax.Span, bound.Type, bound.Type.NonNullable.IsInteger ? NotesOnNull((value, bound.Type.Name)) : []);
         NoteUnusedTest(count, value, static value => value.Type.IsInteger);
         if (bound.Type.NonNullable.IsInteger)
-            LeaveOutIfUntested(count, value);
+            MarkCausedByNull(count, value);
         return false;
     }
 

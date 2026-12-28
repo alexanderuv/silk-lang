@@ -392,7 +392,6 @@ internal sealed partial class Binder
     /// </summary>
     private bool TestsMissingName(Expression test, BindingContext context)
     {
-        var declared = context with { SmartCasts = SmartCasts.None };
         HashSet<TextSpan> names = [];
         Stack<SyntaxNode> rest = new([test]);
         while (rest.TryPop(out var part))
@@ -425,8 +424,18 @@ internal sealed partial class Binder
         return _diagnostics.Any(error => names.Contains(error.Span)
             && (error.Descriptor == DiagnosticDescriptors.Binder.UndefinedIdentifier || ErrorsOfMissing.Contains(error.Descriptor)));
 
+        // A test before this one may have ruled out null, or have had an error itself, so that the type is not known.
         bool MayBeNull(Expression value)
-            => WithoutParentheses(value) is IdentifierExpression or MemberAccessExpression && BindNameQuietly(value, declared).Type is NullableTypeSymbol;
+            => IsName(value) && BindNameQuietly(value, context) is var read
+                && (WithoutSmartCast(read).Type is NullableTypeSymbol || read.Type == TypeSymbol.Error && !_diagnostics.HasErrorsAfter(0, value.Span));
+
+        // Anything else can contain code that must not be bound twice, such as a jump.
+        static bool IsName(Expression value) => WithoutParentheses(value) switch
+        {
+            IdentifierExpression or SelfExpression => true,
+            MemberAccessExpression { Target: var target } => IsName(target),
+            _ => false,
+        };
     }
 
     /// <summary>

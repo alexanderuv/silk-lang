@@ -73,13 +73,14 @@ public sealed class DiagnosticBag : IEnumerable<Diagnostic>
     }
 
     /// <summary>
-    /// Marks the first error after the first <paramref name="count"/> diagnostics as one that <see cref="Diagnostic.MayFollowFromAnother"/>.
+    /// Marks the first error after the first <paramref name="count"/> diagnostics as one that <see cref="Diagnostic.IsCausedByNull"/>, and that
+    /// <see cref="Diagnostic.MayFollowFromAnother"/> or not.
     /// </summary>
-    internal void MarkErrorAfter(int count)
+    internal void MarkCausedByNullAfter(int count, bool mayFollowFromAnother)
     {
         var index = _diagnostics.FindIndex(count, static d => d.Severity == DiagnosticSeverity.Error);
         if (index >= 0)
-            _diagnostics[index] = _diagnostics[index].AsFollowing();
+            _diagnostics[index] = _diagnostics[index].AsCausedByNull(mayFollowFromAnother);
     }
 
     /// <summary>
