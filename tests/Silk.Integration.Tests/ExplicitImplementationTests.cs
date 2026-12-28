@@ -1215,6 +1215,7 @@ public sealed class ExplicitImplementationTests
         + "func Main() { var s = S(1); var e = E(1); let x: Any = e; # }";
     private const string Self = "interface I { func Inc(); func Twice() { Inc(); Inc() } }\nstruct S(var N: Int) : I { override mutating func Inc() { N += 1 }\nmutating func Up() { # } }\nfunc Main() { var s = S(1); s.Up(); Print(s.N) }";
     private const string Two = "interface A { func F(): Int }; interface B { func F(): String }\nclass K : A, B { override func A.F() = 1; override func B.F() = \"b\" }\nfunc Main() { let s: String = #; Print(s) }";
+    private const string Settable = "interface A { let P: Int }; interface B { var P: Int }; open class Base(let b: Int)\nclass C : A, B { override let A.P: Int = 1; override var B.P: Int = 2 }; struct S : A, B { override let A.P: Int = 1; override var B.P: Int = 2 }\nclass D() : Base(5) { func T(c: C, s: S) { #; let b2 = b; Print(b2) } }\nfunc Main() { D().T(C(), S()) }";
     private const string Base = "interface I { func F(): Int }; open class A : I { override func I.F(): Int = 1 }\nclass B : A() { func F(): Int = # }\nfunc Main() { Print(B().F()) }";
     private const string Defaults = "interface L { func F() = \"L\" }; interface R { func F() = \"R\" }; interface L2 : L; interface R2 : R\nclass C : L2, R2 { override func F() = # }\nfunc Main() { Print(C().F()) }";
     private const string Joined = "interface B { func F(): String }; interface J : B { override func B.F() = \"J\" }; interface K : B { override func B.F() = \"K\" }\nopen class X { func F() = 1 }\nclass D : X(), J, K { # }\nfunc Main() { Print((D() as B).F()) }";
@@ -1234,6 +1235,8 @@ public sealed class ExplicitImplementationTests
     [InlineData(Counts, "Print(e.P)", "SILK2315 4:67: 'E' implements 'I.P' only for 'I'; use it on '(e as I)'", "Print((e as I).P)", "1\n")]
     [InlineData(Counts, "if x is E { x.Inc() }", "SILK2315 4:73: 'E' implements 'I.Inc' only for 'I'; use it on '(x as I)'", "if x is E { (x as I).Inc(); Print((x as I).Get()) }", "2\n")]
     [InlineData(Two, "K().F()", "SILK2315 3:35: 'K' implements 'F' only for 'A' and 'B'; use it on '(K() as A)' or '(K() as B)'", "(K() as B).F()", "b\n")]
+    [InlineData(Settable, "c.P = 3", "SILK2315 3:46: 'C' implements 'P' only for 'A' and 'B'; use it on '(c as B)'", "(c as B).P = 3; Print((c as B).P)", "3\n5\n")]
+    [InlineData(Settable, "s.P += 3", "SILK2315 3:46: 'S' implements 'P' only for 'A' and 'B'; convert it to 'B' first and use that value, as in 'let b3: B = s'", "let b3: B = s; b3.P += 3; Print(b3.P)", "5\n5\n")]
     [InlineData(Base, "super.F()", "SILK2315 2:39: 'A' implements 'I.F' only for 'I'; use it on '(self as I)'", "(self as I).F()", "1\n")]
     [InlineData(Defaults, "super.F()", "SILK2269 2:46: 'super.F' could mean 'L.F' or 'R.F'; name one with 'super<L2>' or 'super<R2>'", "super<L2>.F() + super<R2>.F()", "LR\n")]
     [InlineData(Joined, "", "SILK2267 3:19: 'D' inherits 'F' from both 'J' and 'K'; implement it explicitly, as 'override func B.F'", "override func B.F() = \"D\"", "D\n")]
@@ -1245,6 +1248,12 @@ public sealed class ExplicitImplementationTests
         AssertDiagnostics(WithLibrary, program.Replace("#", wrong, StringComparison.Ordinal), error);
         await AssertRunsAsync(program.Replace("#", advised, StringComparison.Ordinal), output, WithLibrary);
     }
+
+    [Fact]
+    public void AssignmentOfAnExplicitLet_HasNoAdvice()
+        => AssertDiagnostics(
+            "interface A { let P: Int }\nstruct S : A { override let A.P: Int = 1 }\nfunc Main() { var s = S(); s.P = 3 }",
+            "SILK2315 3:30: 'S' implements 'A.P' only for 'A'");
 
     /// <summary>
     /// On <c>super</c>, the interface would run the member that the code is in again, or another one of the type.

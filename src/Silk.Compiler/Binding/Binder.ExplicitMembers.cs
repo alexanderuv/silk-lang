@@ -8,6 +8,7 @@ using Silk.Compiler.Syntax;
 using Silk.Compiler.Syntax.Nodes.Declarations;
 using Silk.Compiler.Syntax.Nodes.Expressions;
 using Silk.Compiler.Syntax.Nodes.Other;
+using Silk.Compiler.Syntax.Nodes.Statements;
 using Silk.Compiler.Syntax.Nodes.Types;
 using Silk.Compiler.Text;
 
@@ -972,7 +973,7 @@ internal sealed partial class Binder
         /// <summary>Gets the member that implements it explicitly, or <see langword="null"/> if that is one that no program can name.</summary>
         public ValueSymbol? Implementation { get; init; }
 
-        /// <summary>Gets whether a class or struct that is not from Silk implements it.</summary>
+        /// <summary>Gets whether a class that is not from Silk implements it.</summary>
         public bool IsInDotNetClass { get; init; }
 
         /// <summary>Gets whether a .NET interface gives it a body (see <see cref="FindSettlingInterface"/>).</summary>
@@ -998,7 +999,6 @@ internal sealed partial class Binder
             return new(member, @interface, names.Of(implementing.SilkType), $"{names.Of(@interface)}.{member.Name}", names.Of(@interface))
             {
                 IsInDotNetClass = true,
-                ChangesStruct = implementing is { IsValueType: true, IsReadOnly: false },
             };
         }
 
@@ -1012,7 +1012,7 @@ internal sealed partial class Binder
         var changesStruct = implementation switch
         {
             { ContainingType: { IsInterface: true } declaring } => FindChangeFrom(type, declaring) is not null,
-            ValueMemberSymbol { SetMethod.IsMutating: true } property => ChangesProperty(property, span),
+            ValueMemberSymbol { SetMethod.IsMutating: true } => UseOfProperty(implementation, span).MayChange,
             _ => implementation is FunctionSymbol { IsMutating: true },
         };
         return new(member, type.AllInterfaces.First(@interface => @interface.FullName == name.FullInterface), owner, implementation.Name, name.Interface)
@@ -1037,27 +1037,31 @@ internal sealed partial class Binder
     }
 
     /// <summary>
-    /// Gets whether the code that names <paramref name="property"/> at <paramref name="span"/> assigns it, or may change a struct that it holds.
+    /// Gets whether the code that names <paramref name="member"/> at <paramref name="span"/>, a property or indexer, assigns it or
+    /// something in a struct that it holds, and whether it does or may do so, as a call on the struct may.
     /// </summary>
-    private bool ChangesProperty(ValueMemberSymbol property, TextSpan span)
+    private (bool Assigns, bool MayChange) UseOfProperty(ValueSymbol member, TextSpan span)
     {
-        var isAssigned = _use is { Kind: UseKind.Assignment or UseKind.Update };
-        var part = PartUsed(_use);
-        while (part is not null)
+        var isAssignment = _use is { Kind: UseKind.Assignment or UseKind.Update };
+        var isItself = true;
+        for (var part = PartUsed(_use); part is not null; isItself = false)
         {
-            if (part is IdentifierExpression && part.Span == span || part is MemberAccessExpression { MemberName.Span: var named } && named == span)
-                return isAssigned || TypeOf(property) is NamedTypeSymbol { IsValueType: true };
-
-            isAssigned = false;
-            part = part switch
+            var (name, target) = part switch
             {
-                MemberAccessExpression { Target: var target } => ValueBefore(target),
-                IndexExpression { Target: var target } => ValueBefore(target),
-                _ => null,
+                MemberAccessExpression access => (access.MemberName.Span, access.Target),
+                IndexExpression index => (index.OpenBracket.Span, index.Target),
+                _ => (part.Span, null),
             };
+            if (name == span)
+            {
+                var reachesMember = isItself || TypeOf(member) is NamedTypeSymbol { IsValueType: true };
+                return (reachesMember && isAssignment, reachesMember && (isAssignment || !isItself));
+            }
+
+            part = target is null ? null : ValueBefore(target);
         }
 
-        return false;
+        return default;
     }
 
     /// <summary>
@@ -1082,9 +1086,11 @@ internal sealed partial class Binder
             .Where(other => other.Member is FunctionSymbol == first.Member is FunctionSymbol && !(isSuper && other.IsSettled))
             .DistinctBy(static other => other.Interface)
             .ToList();
+        // One that cannot be assigned does not help where the code does that.
+        var usable = meant.FindAll(other => HasSetter(other.Member) || !UseOfProperty(other.Member, span).Assigns);
         var advice = isSuper && receiver is { Type: DeclaredTypeSymbol self } && !meant.TrueForAll(other => IsRunThrough(self, other))
             ? ", so 'super' cannot reach it"
-            : AdviceToUseThrough([.. meant.Select(static other => other.Interface)], receiver, meant.Exists(static other => other.ChangesStruct), context);
+            : AdviceToUseThrough([.. usable.Select(static other => other.Interface)], receiver, usable.Exists(static other => other.ChangesStruct), context);
         if (meant.Count == 1)
         {
             _diagnostics.Report(DiagnosticDescriptors.Binder.ExplicitMemberUsedOnType, span, first.Notes, first.Owner, first.Name, $"'{first.InterfaceName}'", advice);
@@ -1136,21 +1142,29 @@ internal sealed partial class Binder
 
         if (!context.CanDeclareLocal)
             return "";
-        var example = FindShortText(value, isOperand: false) is { } text ? $", as in 'let {UnusedNameFor(interfaces[0], context.Scope)}: {types[0]} = {text}'" : "";
+        var example = FindShortText(value, isOperand: false) is { } text ? $", as in 'let {UnusedNameFor(interfaces[0], value!.Syntax!.Span, context)}: {types[0]} = {text}'" : "";
         return $"; convert it to {listed} first and use that value{example}";
     }
 
     /// <summary>
-    /// Gets a name for a local of <paramref name="type"/> in an example: its first letter, with a number if that is taken in
-    /// <paramref name="scope"/>.
+    /// Gets a name for a local of <paramref name="type"/> in an example at <paramref name="span"/>: its first letter, with a number if
+    /// that is taken in <paramref name="context"/>, also by an inherited member, or by a local that a block around it declares later.
     /// </summary>
-    private static string UnusedNameFor(NamedTypeSymbol type, Scope scope)
+    private string UnusedNameFor(NamedTypeSymbol type, TextSpan span, BindingContext context)
     {
+        HashSet<string> declared = [];
+        for (SyntaxNode? node = _unit; node is not null; node = node.Children.FirstOrDefault(child => child.Span.Start <= span.Start && child.Span.End >= span.End))
+            declared.UnionWith(node.Children.OfType<LocalDeclarationStatement>().Select(static local => local.Name.Value).OfType<string>());
+
         var letter = char.IsLetter(type.Name[0]) ? char.ToLowerInvariant(type.Name[0]) : 'x';
         var name = $"{letter}";
-        for (var number = 2; !scope.LookupValueCandidates(name).IsEmpty; number++)
+        for (var number = 2; IsTaken(); number++)
             name = string.Create(CultureInfo.InvariantCulture, $"{letter}{number}");
         return name;
+
+        bool IsTaken() => declared.Contains(name)
+            || !context.Scope.LookupValueCandidates(name).IsEmpty
+            || context.EnclosingType is { } enclosing && HasVisibleMember(NamedTypeOf(enclosing), name, new UseSite(context.Scope, enclosing));
     }
 
     /// <summary>

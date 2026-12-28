@@ -370,7 +370,7 @@ public sealed class BinderExplicitMemberTests
             OfI("12:5", "E()"),
             OfI("12:21", "(E() as I)"),
             OfI("12:30", "S()"),
-            $"SILK2315 13:5: 'C' implements 'A.P' only for 'A'; use it on '(C() as A)'{P}",
+            $"SILK2315 13:5: 'C' implements 'A.P' only for 'A'{P}",
             "SILK2065 14:3: The type 'C' has no member named 'F'");
 
         static string F(string receiver) => $"'C' implements 'A.F' only for 'A'; use it on '({receiver} as A)'{C}";
