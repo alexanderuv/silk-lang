@@ -69,6 +69,9 @@ internal sealed class FlowAnalysis : LoweredTreeVisitor
     // the path goes on after such a call.
     private readonly IReadOnlySet<TextSpan> _namesThatEndPaths;
 
+    // The calls found so far that have one of those names in what they call.
+    private readonly HashSet<SyntaxNode> _endingCalls = [];
+
     // Whether the point the lowerer marked unreachable can be reached.
     private bool _reachesUnreachable;
 
@@ -1109,19 +1112,24 @@ internal sealed class FlowAnalysis : LoweredTreeVisitor
     /// </summary>
     private void FollowEndingCall(SyntaxNode syntax)
     {
-        if (syntax is not CallExpression { Callee: var callee } || !_state.IsReachable)
+        if (syntax is not CallExpression { Callee: var callee })
             return;
 
         while (callee is ParenthesizedExpression parenthesized)
             callee = parenthesized.Expression;
-        if (callee is not (IdentifierExpression { Name: "this" or "base" } or MemberExpression { MemberName.Kind: TokenKind.InitKeyword }) && HasNameThatEndsPath(callee))
+        if (callee is IdentifierExpression { Name: "this" or "base" } or MemberExpression { MemberName.Kind: TokenKind.InitKeyword } || !HasNameThatEndsPath(callee))
+            return;
+
+        _endingCalls.Add(syntax);
+        if (_state.IsReachable)
             _state = State.Unknown();
     }
 
     /// <summary>
     /// Gets whether <paramref name="callee"/>, what a call calls or a part that gives its value, has one of the
-    /// <see cref="_namesThatEndPaths"/>. Those in an argument, a condition or a string say nothing about what is called, and a call in it is
-    /// followed on its own. The blocks of an <c>if</c>, <c>when</c> or <c>try</c> are not searched.
+    /// <see cref="_namesThatEndPaths"/>. Those in an argument, a condition or a string say nothing about what is called. A call in it has been
+    /// followed before, so a chain of calls is not searched again for each. The blocks of an <c>if</c>, <c>when</c> or <c>try</c> are not
+    /// searched.
     /// </summary>
     private bool HasNameThatEndsPath(Expression callee) => callee switch
     {
@@ -1130,6 +1138,7 @@ internal sealed class FlowAnalysis : LoweredTreeVisitor
         MemberExpression member => _namesThatEndPaths.Contains(member.MemberName.Span),
         SelfExpression { Label.Span: var label } => _namesThatEndPaths.Contains(label),
         SuperExpression { Label.Span: var label } => _namesThatEndPaths.Contains(label),
+        CallExpression call => _endingCalls.Contains(call),
         IndexExpression subscript => HasNameThatEndsPath(subscript.Target),
         UnaryExpression { Kind: UnaryOperatorKind.NotNull, Operand: var operand } => HasNameThatEndsPath(operand),
         ParenthesizedExpression parenthesized => HasNameThatEndsPath(parenthesized.Expression),
