@@ -30,7 +30,7 @@ public sealed class BinderOverloadTests
     [InlineData("F(n, m)", "4:3 Int?", "4:6 Int?")]
     [InlineData("F(n!!, m)", "4:8 Int?")]
     [InlineData("F(s, t)", "4:3 String?")]
-    [InlineData("F(true ? n : 1, 1)", "4:3 Int?")]
+    [InlineData("F(true ? n : 1, 1)", "4:10 Int?")]
     [InlineData("F(n, true)")]
     [InlineData("F(null, 1)")]
     [InlineData("F(p, 1)")]

@@ -38,6 +38,10 @@ public sealed partial class BinderNullNoteTableTests
     // Each operand may take a note, and a comparison of what they give another one.
     private const int MaxRounds = 4;
 
+    // These errors need no note, because their messages have the advice.
+    private static readonly DiagnosticDescriptor[] SayWhatToWrite =
+        [DiagnosticDescriptors.Binder.ExplicitConversionRequired, DiagnosticDescriptors.Binder.NullToNonNullable, DiagnosticDescriptors.Binder.MemberOfNullable, DiagnosticDescriptors.Binder.SubscriptOfNullable];
+
     private const string Value = "let t = {0}";
     private const string Condition = "if {0} {{ }}";
     private static readonly string[] WhereABoolIsExpected = ["let t: Bool = {0}", "T({0})", "T(b: {0})", "let t = ({0}) == b", "let t = b != ({0})"];
@@ -147,9 +151,9 @@ public sealed partial class BinderNullNoteTableTests
 
     /// <summary>
     /// Asserts that what the notes of each of <paramref name="attempts"/> suggest leads to a program without errors. All that are
-    /// still open are compiled together.
+    /// still open are compiled together. If <paramref name="areNotesNeeded"/>, each error about null has a note or says itself what to write.
     /// </summary>
-    private static void AssertNotesLead(IEnumerable<Attempt> attempts)
+    private static void AssertNotesLead(IEnumerable<Attempt> attempts, bool areNotesNeeded = false)
     {
         List<string> failures = [];
         HashSet<string> seen = [];
@@ -160,10 +164,13 @@ public sealed partial class BinderNullNoteTableTests
             List<Attempt> next = [];
             for (var i = 0; i < open.Count; i++)
             {
-                // The error after a wrong conversion that a note leads to says how to convert the value.
-                List<DiagnosticNote> notes = [.. errors[i].SelectMany(static error => error.Notes)];
-                if (round > 0 && notes.Count == 0 && errors[i].FirstOrDefault(static error => error.Descriptor != DiagnosticDescriptors.Binder.ExplicitConversionRequired) is { } last)
+                List<DiagnosticNote> notes = [.. errors[i].SelectMany(static error => error.Notes).Where(static note => !note.Message.StartsWith("Candidate: ", StringComparison.Ordinal))];
+                if (notes.Count == 0 && errors[i].FirstOrDefault(static error => !SayWhatToWrite.Contains(error.Descriptor)) is { } last
+                    && (round > 0 || areNotesNeeded && last.Message.Contains("?'", StringComparison.Ordinal)))
+                {
                     failures.Add($"{open[i].Path}: {last.Message}");
+                }
+
                 if (round == MaxRounds)
                     notes.ForEach(note => failures.Add($"{open[i].Path}: {note.Message}"));
                 foreach (var note in notes)
@@ -181,13 +188,13 @@ public sealed partial class BinderNullNoteTableTests
     /// </summary>
     private static (ILookup<int, Diagnostic> Errors, List<int> Starts) Compile(List<Attempt> attempts)
     {
-        StringBuilder source = new(Declarations);
+        StringBuilder source = new(Declarations + PlaceDeclarations);
         List<int> starts = [];
         foreach (var attempt in attempts)
         {
-            source.Append(CultureInfo.InvariantCulture, $"func F{starts.Count}({Parameters}) {{ ");
+            source.Append(CultureInfo.InvariantCulture, $"{attempt.Header.Replace("#", $"{starts.Count}", StringComparison.Ordinal)}");
             starts.Add(source.Length);
-            source.Append(attempt.Statement).Append(" }\n");
+            source.Append(attempt.Statement).Append(attempt.Footer).Append('\n');
         }
 
         var (_, diagnostics, _) = Analyze(source.Append("func Main() { }").ToString());
@@ -202,6 +209,21 @@ public sealed partial class BinderNullNoteTableTests
     /// <param name="Path">The statements that it was before, and itself.</param>
     private sealed partial record Attempt(string Statement, string Path)
     {
+        /// <summary>
+        /// Gets the code before the statement, with a <c>#</c> for a number that makes its name unique.
+        /// </summary>
+        public string Header { get; init; } = $"func F#({Parameters}) {{ ";
+
+        /// <summary>
+        /// Gets the code after the statement.
+        /// </summary>
+        public string Footer { get; init; } = " }";
+
+        /// <summary>
+        /// Gets whether other statements can come before this one.
+        /// </summary>
+        public bool IsInBody { get; init; } = true;
+
         /// <summary>
         /// Creates one with <paramref name="expression"/> in the place that <paramref name="use"/> has for it.
         /// </summary>
@@ -232,7 +254,7 @@ public sealed partial class BinderNullNoteTableTests
                 }
 
                 // Only a name can be checked before the statement.
-                if (Array.Exists(Operands, operand => operand == value))
+                if (IsInBody && Array.Exists(Operands, operand => operand == value))
                     yield return Then($"if {value} != null {{ {Statement} }}");
             }
             else if (Comparison().Match(note) is { Success: true, Groups: var comparison })
@@ -256,6 +278,21 @@ public sealed partial class BinderNullNoteTableTests
                 Assert.Contains(written, Statement, StringComparison.Ordinal);
                 yield return Then(Statement.Replace(written, example, StringComparison.Ordinal));
             }
+            else if (Unused().Match(note) is { Success: true, Groups: var unused })
+            {
+                // Where no local can be declared before the value, the note only says why.
+                var tested = unused["value"].Value;
+                if (IsInBody)
+                    yield return Then($"let copy = {tested}; {Regex.Replace(Statement, $@"\b{Regex.Escape(tested)}\b", "copy")}");
+            }
+            else if (Null().Match(note) is { Success: true, Groups: var @null })
+            {
+                yield return With(Array.Find(Types, type => type.Type == @null["type"].Value).Name);
+            }
+            else if (Subject().IsMatch(note))
+            {
+                yield return Then(Statement.Replace("{ in 1", "{ null -> { }; in 1", StringComparison.Ordinal));
+            }
             else
             {
                 var target = Target().Match(note);
@@ -265,7 +302,7 @@ public sealed partial class BinderNullNoteTableTests
 
             Attempt With(string replaced) => Then(Statement[..start] + replaced + Statement[(start + length)..]);
 
-            Attempt Then(string statement) => new(statement, $"{Path} -> {statement}");
+            Attempt Then(string statement) => this with { Statement = statement, Path = $"{Path} -> {statement}" };
         }
 
         [GeneratedRegex(@"^'(?<type>\w+)\?' may be null; use (?<default>'.*'( in parentheses)?), (?<present>'.*') or check for null first$")]
@@ -285,5 +322,14 @@ public sealed partial class BinderNullNoteTableTests
 
         [GeneratedRegex(@"^'\w+\?' may be null; use '=' with '\?\?' or '!!' instead(, as in '(?<example>.*)')?$")]
         private static partial Regex Target();
+
+        [GeneratedRegex(@"^'(?<value>.+)' is not smart-cast because '\w+' is declared with 'var'(; copy it into a 'let' local and check the copy)?$")]
+        private static partial Regex Unused();
+
+        [GeneratedRegex(@"^'null' makes the type '(?<type>\w+)\?'; write a value here instead$")]
+        private static partial Regex Null();
+
+        [GeneratedRegex(@"^'\w+\?' may be null; handle 'null' in an earlier entry$")]
+        private static partial Regex Subject();
     }
 }

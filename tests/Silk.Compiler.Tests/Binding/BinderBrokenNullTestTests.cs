@@ -1,3 +1,4 @@
+using Silk.Compiler.Diagnostics;
 using static Silk.Compiler.Tests.Binding.BinderTestHelper;
 
 namespace Silk.Compiler.Tests.Binding;
@@ -170,9 +171,62 @@ public sealed class BinderBrokenNullTestTests
     [Fact]
     public void RightOperandWhoseTypeIsFound_IsBoundOnce()
     {
-        AssertMarkedErrors("let l = x && Math.Max(x.Length, wrong)", NoOperator(11, "&&", "String?", "Bool", Note("x != null", 9)), Unknown(33, "wrong"));
+        AssertMarkedErrors("let l = x && Math.Max(x.Length, wrong)", Unknown(33, "wrong"));
         AssertMarkedErrors("let l = x && S(z!!); z.^Length; x.^Length", NoOperator(11, "&&", "String?", "Bool", Note("x != null", 9)));
         AssertMarkedErrors("let l = x && Math.Max(x.Length, y!!); y + 1; x.^Length", NoOperator(11, "&&", "String?", "Int"), NoPlus(41));
+    }
+
+    /// <summary>
+    /// Outside a condition, a mistake in the right operand is the only error, because the operator has none that is known before that is
+    /// corrected. In a condition, and beside a <c>Bool</c>, nothing changes.
+    /// </summary>
+    [Fact]
+    public void RightOperandWithAnErrorOutsideACondition_IsTheOnlyError()
+    {
+        AssertMarkedErrors("let l = x && x.Lenght", Missing(16, "Lenght", "String"));
+        AssertMarkedErrors("let l = x || x.Lenght", Missing(16, "Lenght", "String"));
+        AssertMarkedErrors("let l = q && q.Id.^Length");
+        AssertMarkedErrors("Print(\"Id: ${q && q.Id.^Length}\")");
+        AssertMarkedErrors("Print(q && q.Id.^Length)");
+        AssertMarkedErrors("let l = q && q.T(1)", "SILK2007 @18: Argument for parameter 's' of 'P.T': cannot convert type 'Int' to 'String'");
+        AssertMarkedErrors("let l = q && \"${q.T(wrong)}\"", Unknown(21, "wrong"));
+        AssertMarkedErrors("let l = q && (if q.T(wrong) == c { 1 } else { 2 })", Unknown(22, "wrong"));
+        AssertMarkedErrors("let l = b && b.Foo", Missing(16, "Foo", "Bool"));
+        AssertMarkedErrors("let l = q && (x && x.Lenght)", Missing(22, "Lenght", "String"));
+        AssertMarkedErrors("let l = q && q.Lenght && q.Id", Missing(16, "Lenght", "P"));
+        AssertMarkedErrors("let l = q && q.Id.^Length; x.^Length; q.Id", NoMember(39, "Id", "P?"));
+        AssertMarkedErrors("let l = 5 && x.^Length");
+        AssertMarkedErrors("let l = 5 && (if wrong { 1 } else { 2 })", Unknown(18, "wrong"));
+
+        // What is known afterwards does not depend on the mistake, and no warning says that the left operand is never null.
+        AssertMarkedErrors("let l = x || wrong; x.^Length", Unknown(14, "wrong"));
+        AssertMarkedErrors("let l = x || x.Lenght; x.^Length", Missing(16, "Lenght", "String"));
+        AssertMarkedErrors("Print(x || (y + 1)); x.^Length", NoPlus(15));
+        AssertMarkedErrors("let l = x && wrong; x.^Length", Unknown(14, "wrong"));
+        foreach (var right in (string[])["q?.Nope", "(q == null || q.Nope)", "(null != q && wrong)", "(q is P && q.Nope)", "((q) !! .Nope)"])
+            Assert.Empty(WarningsOf($"let l = q || {right}"));
+        Assert.Equal(["'!!' is not needed because a value of type 'P' is never null"], WarningsOf("let l = q || (p!!.T(\"\") && q.Nope)"));
+        Assert.Equal(["This comparison is always 'false' because a value of type 'P' is never null"], WarningsOf("let l = q || (p == null || q.Nope)"));
+        Assert.Empty(WarningsOf("let l = q?.Id || (q == null || q?.Id?.Nope)"));
+        Assert.Single(WarningsOf("let l = p.Id || (p == null || p.Id.Nope)"));
+        Assert.Single(WarningsOf("let l = p.Id || (p is P && p.Id.Nope)"));
+        Assert.Single(WarningsOf("let l = p.Id || (p?.T(\"\") == c || p.Id.Nope)"));
+        Assert.Single(WarningsOf("let l = x || (x.Length == null || x.Nope)"));
+
+        // The type of the other operand is not known, so nothing else is reported.
+        AssertMarkedErrors("if x { let l = q && x.Lenght }", NotABool(4, "String?", "x != null"), NoOperator(18, "&&", "P?", "Bool", Note("q != null", 16)));
+
+        AssertMarkedErrors("let l: Bool = x && x.Lenght", NoOperator(17, "&&", "String?", "Bool", Note("x != null", 15)));
+        AssertMarkedErrors("if x && x.Lenght { }", NoOperator(6, "&&", "String?", "Bool", Note("x != null", 4)));
+        AssertMarkedErrors("let l = !(x && x.Lenght)", NoOperator(13, "&&", "String?", "Bool", Note("x != null", 11)));
+        AssertMarkedErrors("let l = c && x.^Length");
+
+        static IEnumerable<string> WarningsOf(string statement)
+        {
+            var (_, diagnostics, _) = Analyze($"{Declarations}\n{statement}\nreturn 0 }}\nfunc Main() {{ }}");
+            Assert.Contains(diagnostics, static diagnostic => diagnostic.Severity == DiagnosticSeverity.Error);
+            return diagnostics.Where(static diagnostic => diagnostic.Severity == DiagnosticSeverity.Warning).Select(static diagnostic => diagnostic.Message);
+        }
     }
 
     /// <summary>

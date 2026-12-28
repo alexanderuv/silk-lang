@@ -37,6 +37,10 @@ public sealed class NullAdviceTests
     [InlineData("Print(s && s.Length)", "SILK2020 4:9: Operator '&&' cannot be applied to operands of type 'String?' and 'Int'", "Print(s?.Length)", "3\n")]
     [InlineData("Print(s && s.Trim().Substring(1))", "SILK2020 4:9: Operator '&&' cannot be applied to operands of type 'String?' and 'String'", "Print(s?.Trim()?.Substring(1))", "bc\n")]
     [InlineData("Print(s && s[0])", "SILK2020 4:9: Operator '&&' cannot be applied to operands of type 'String?' and 'Char'", "Print(s?[0])", "a\n")]
+    [InlineData("Print(s && page.Title.Length)", "SILK2351 4:23: Cannot use 'Length' on a value of type 'String?' because it may be null; use '?.', '!!' or check for null first", "Print(s?.Length)", "3\n")]
+    [InlineData("Print(s && s.Trimm())", "SILK2065 4:14: The type 'String' has no member named 'Trimm'", "Print(s?.Trim())", "abc\n")]
+    [InlineData("Print((page.Size != null ? page.Size : 0) + 1)", "SILK2020 4:43: Operator '+' cannot be applied to operands of type 'Int?' and 'Int'", "let size = page.Size; Print((size != null ? size : 0) + 1)", "6\n")]
+    [InlineData("Print(Math.Max(n == null ? 0 : page.Size, 3))", "SILK2055 4:12: No overload of 'Math.Max' accepts these arguments", "Print(Math.Max(n == null ? 0 : page.Size ?? 1, 3))", "5\n")]
     [InlineData("Print(s + n)", "SILK2020 4:9: Operator '+' cannot be applied to operands of type 'String?' and 'Int?'", "Print(s!! + n)", "abc4\n")]
     [InlineData("let t: String = n ?? (s == null ? 0 : \"unknown\"); Print(t)", "SILK2009 4:35: Cannot convert type 'Int' to 'String'", "let t: String = n ?? (s == null ? \"0\" : \"unknown\"); Print(t)", "4\n")]
     [InlineData("Print(Math.Max(n, 3))", "SILK2055 4:12: No overload of 'Math.Max' accepts these arguments", "Print(Math.Max(n ?? 0, 3))", "4\n")]
@@ -107,12 +111,12 @@ public sealed class NullAdviceTests
     }
 
     [Theory]
-    [InlineData("Print(12 / n)", "Print(12 / (n ?? 1))", "Print(12 / n!!)", "12\n3\n3\n")]
-    [InlineData("Print(-(true ? n : 1))", "Print(-((true ? n : 1) ?? 0))", "Print(-(true ? n : 1)!!)", "0\n-4\n-4\n")]
-    public async Task NoteWithoutAnExample_CanBeFollowedToo(string statement, string coalesced, string present, string output)
+    [InlineData("Print(12 / n)", "'??' in parentheses", "Print(12 / (n ?? 1))", "Print(12 / n!!)", "12\n3\n3\n")]
+    [InlineData("Print(-(true ? n : 1))", "'??'", "Print(-(true ? n ?? 0 : 1))", "Print(-(true ? n!! : 1))", "0\n-4\n-4\n")]
+    public async Task NoteWithoutAnExample_CanBeFollowedToo(string statement, string advice, string coalesced, string present, string output)
     {
         var (diagnostics, _) = CompileWithErrors($"func F(n: Int?) {{ {statement} }}\nfunc Main() {{ }}");
-        Assert.Equal("'Int?' may be null; use '??' in parentheses, '!!' or check for null first", Assert.Single(Assert.Single(diagnostics).Notes).Message);
+        Assert.Equal($"'Int?' may be null; use {advice}, '!!' or check for null first", Assert.Single(Assert.Single(diagnostics).Notes).Message);
         await AssertRunsAsync($"func A(n: Int?) {{ {coalesced} }}\nfunc B(n: Int?) {{ {present} }}\nfunc Main() {{ A(null); A(4); B(4) }}", output);
     }
 

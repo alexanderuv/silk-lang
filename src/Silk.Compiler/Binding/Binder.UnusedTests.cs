@@ -388,13 +388,34 @@ internal sealed partial class Binder
         => syntax.Kind is UnaryOperatorKind.PrefixIncrement or UnaryOperatorKind.PostfixIncrement or UnaryOperatorKind.PrefixDecrement or UnaryOperatorKind.PostfixDecrement;
 
     /// <summary>
-    /// Adds a note to the first error after <paramref name="count"/> diagnostics, one about <paramref name="used"/>, if a test of that
-    /// value would have prevented it: the value <paramref name="fits"/> with the type that the test proves, and not without.
-    /// The note is at the closest such test, and says why the value is not smart-cast, and what to do if a local can be declared there.
+    /// Adds a note to the first error after <paramref name="count"/> diagnostics, one about <paramref name="used"/>, for each of its
+    /// <see cref="ResultsOf"/> if a test of that would have prevented the error, with the tests of the others and without their null.
     /// </summary>
     private void NoteUnusedTest(int count, BoundExpression used, Func<BoundExpression, bool> fits)
     {
-        if (_testedReads.Count == 0 || _trialDepth > 0 || !_diagnostics.HasErrorsAfter(count) || FindUnusedTests(used) is not { } unused || FitsQuietly(used))
+        if (_testedReads.Count == 0 || _trialDepth > 0 || !_diagnostics.HasErrorsAfter(count))
+            return;
+
+        var ofPresent = FindConditionalOfPresent(used);
+        used = ofPresent ?? used;
+        foreach (var result in ResultsOf(used))
+        {
+            NoteUnusedTestOf(count, result, proved =>
+            {
+                var value = WithResults(used, other => other == result ? proved : OperatorTable.WithoutNull(AsIfSmartCast(other)));
+                return fits(ofPresent is null ? value : OperatorTable.WithoutNull(value));
+            });
+        }
+    }
+
+    /// <summary>
+    /// Adds the note of <see cref="NoteUnusedTest"/> for <paramref name="used"/>, which is no conditional, if a test of that
+    /// value would have prevented the error: the value <paramref name="fits"/> with the type that the test proves, and not without.
+    /// The note is at the closest such test, and says why the value is not smart-cast, and what to do if a local can be declared there.
+    /// </summary>
+    private void NoteUnusedTestOf(int count, BoundExpression used, Func<BoundExpression, bool> fits)
+    {
+        if (FindUnusedTests(used) is not { } unused || FitsQuietly(used))
             return;
 
         // A copy has the types of all tests together, and one of them may be the reason that the use has an error then too.
@@ -482,10 +503,13 @@ internal sealed partial class Binder
     }
 
     /// <summary>
-    /// Returns <paramref name="value"/> as one with the types that the tests of it would have proved, or as it is if there are none.
+    /// Returns <paramref name="value"/> as one with the types that the tests of its <see cref="ResultsOf"/> would have proved, or as it is
+    /// if there are none.
     /// </summary>
     private BoundExpression AsIfSmartCast(BoundExpression value)
-        => FindUnusedTests(value) is { } unused ? AsIfProved(value, unused.Declared, unused.Types) : value;
+        => _testedReads.Count > 0 && ResultsOf(value).Any(result => FindUnusedTests(result) is not null)
+            ? WithResults(value, result => FindUnusedTests(result) is { } unused ? AsIfProved(result, unused.Declared, unused.Types) : result)
+            : value;
 
     /// <summary>
     /// Returns <paramref name="value"/>, declared with <paramref name="declared"/>, as one for which <paramref name="types"/> are proved.
