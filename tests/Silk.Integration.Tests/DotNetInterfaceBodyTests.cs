@@ -464,10 +464,22 @@ public sealed class DotNetInterfaceBodyTests
             open class D : INumberedCell { open let Value: Any = "own" }
             func Main() { }
             """,
-            "SILK2211 2:37: Property 'Value' must have a setter because 'ICell.Value' has one",
-            "SILK2211 3:38: Property 'Value' must have a setter because 'ICell.Value' has one",
-            "SILK2211 5:33: Property 'Value' must have a setter because 'ICell.Value' has one",
-            "SILK2211 6:41: Property 'Value' must have a setter because 'ICell.Value' has one");
+            "SILK2211 2:37: Property 'Value' must be declared with 'var' because 'ICell.Value' has a setter",
+            "SILK2211 3:38: Property 'Value' must be declared with 'var' because 'ICell.Value' has a setter",
+            "SILK2211 5:33: Property 'Value' must be declared with 'var' because 'ICell.Value' has a setter",
+            "SILK2211 6:41: Property 'Value' must be declared with 'var' because 'ICell.Value' has a setter");
+
+    [Fact]
+    public Task MemberThatDotNetWouldTakeForASettledOne_CanBeAVar()
+        => AssertRunsAsync(
+            """
+            import System
+            class A : IFixedCell { override var Value: Any = "own" }
+            open class D : INumberedCell { override var Value: Any = "own" }
+            func Main() { Console.WriteLine(A().Value); Console.WriteLine(D().Value) }
+            """,
+            "own\nown\n",
+            WithLibrary);
 
     /// <summary>
     /// A member that a base class has, because its body is beside no other, stays one of the subclasses. They cannot hide it.

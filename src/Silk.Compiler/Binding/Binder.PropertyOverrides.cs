@@ -86,7 +86,7 @@ internal sealed partial class Binder
             if (inherited is null || !CanBeOverridden(inherited))
                 return true;
 
-            _diagnostics.Report(DiagnosticDescriptors.Binder.MissingOverride, span, NotesAt(inherited, type), property.Name, OwnerNameOf(inherited, type));
+            ReportMissingOverride(property, inherited, type);
             property.Override(inherited);
             return false;
         }
@@ -118,7 +118,7 @@ internal sealed partial class Binder
         // A 'private' setter of the overridden property has been reported.
         if (overridden is { HasSetter: true, SetterVisibility: not Visibility.Private } && !property.HasSetter)
         {
-            _diagnostics.Report(DiagnosticDescriptors.Binder.OverrideWithoutSetter, span, NotesAt(overridden, type), property.Name, OwnerNameOf(overridden, type));
+            ReportMissingSetter(property, overridden, type);
             isValid = false;
         }
 
@@ -164,8 +164,20 @@ internal sealed partial class Binder
             NotesAt(overridden, type),
             property.Name,
             overridden.SetterVisibility.Keyword,
-            OwnerNameOf(overridden, type));
+            OwnerNameOf(overridden, type),
+            overridden.SetterVisibility == property.Visibility ? $"; remove '{_source.GetText(modifier.Span)}'" : "");
         return false;
+    }
+
+    /// <summary>
+    /// Reports that <paramref name="member"/>, one of <paramref name="type"/>, has no setter though
+    /// <paramref name="overridden"/>, which it overrides or implements, has one. Only a <c>var</c> can have one.
+    /// </summary>
+    private void ReportMissingSetter(ValueSymbol member, ValueSymbol overridden, DeclaredTypeSymbol type)
+    {
+        var (missing, given) = member is PropertySymbol { IsMutable: false } ? ("be declared with 'var'", "a setter") : ("have a setter", "one");
+        _diagnostics.Report(
+            DiagnosticDescriptors.Binder.OverrideWithoutSetter, DeclaredAtOf(member)!.Value, NotesAt(overridden, type), overridden.Name, missing, OwnerNameOf(overridden, type), given);
     }
 
     /// <summary>

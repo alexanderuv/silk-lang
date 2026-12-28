@@ -57,7 +57,10 @@ internal sealed partial class Binder
                 type.DefineBaseTypes(TypeSymbol.Error, specifier, type.Interfaces, listsUnknownTypes: true);
             }
             else if (!listed.MayBeExtended)
-                AddErrorOfFinalClass(listed, _diagnostics.Report(DiagnosticDescriptors.Binder.FinalClassExtended, specifier.Type.Span, NamedTypeOf(listed).Name));
+            {
+                AddErrorOfFinalClass(listed, _diagnostics.Report(
+                    DiagnosticDescriptors.Binder.FinalClassExtended, specifier.Type.Span, NamedTypeOf(listed).Name, ModifierAdvice.InsteadOnClass(listed, ModifierKind.Open)));
+            }
         }
 
         foreach (var type in classes)

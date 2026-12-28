@@ -80,7 +80,7 @@ public sealed class BinderTopLevelPropertyTests
     [InlineData("var P: Int by Q", "SILK2015 1:12: A delegated property ('by') is not yet supported by the compiler")]
     [InlineData("protected let P = 1", "SILK2112 1:1: 'protected' applies only to members of a class")]
     [InlineData("var P: Int = 1 protected set", "SILK2112 1:16: 'protected' applies only to members of a class")]
-    [InlineData("var P: Int = 1 internal set", "SILK2161 1:16: The setter of 'P' must be less visible than the property, which is 'internal'")]
+    [InlineData("var P: Int = 1 internal set", "SILK2161 1:16: The setter of 'P' must be less visible than the property, which is 'internal', or have no visibility of its own; remove 'internal'")]
     [InlineData("const let P = 1", "SILK2015 1:1: The modifier 'const' is not yet supported by the compiler")]
     [InlineData("mutating var P = 1", "SILK2061 1:1: 'mutating' applies only to struct members")]
     [InlineData("var P: Int = 1 mutating set", "SILK2061 1:16: 'mutating' applies only to struct members")]

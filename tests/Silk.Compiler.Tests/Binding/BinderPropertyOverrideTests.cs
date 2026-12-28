@@ -54,9 +54,9 @@ public sealed class BinderPropertyOverrideTests
     [InlineData("func P() { }", "override let P: Int = 2", "SILK2129 3:14: 'P' would hide the inherited method 'A.P'\n2:6: 'A.P' is declared here")]
     [InlineData("class P", "override let P: Int = 2", "SILK2129 3:14: 'P' would hide the inherited type 'A.P'\n2:7: 'A.P' is declared here")]
     [InlineData("", "override let P: Int = 2", "SILK2124 3:14: 'P' overrides nothing; no base type of 'B' has a member named 'P'")]
-    [InlineData("open var P: Int = 1", "override let P: Int = 2", "SILK2211 3:14: Property 'P' must have a setter because 'A.P' has one\n2:10: 'A.P' is declared here")]
+    [InlineData("open var P: Int = 1", "override let P: Int = 2", "SILK2211 3:14: Property 'P' must be declared with 'var' because 'A.P' has a setter\n2:10: 'A.P' is declared here")]
     [InlineData("open var P: Int = 1", "override var P: Int get() = 2", "SILK2211 3:14: Property 'P' must have a setter because 'A.P' has one\n2:10: 'A.P' is declared here")]
-    [InlineData("abstract var P: Int", "abstract override let P: Int", "SILK2211 3:23: Property 'P' must have a setter because 'A.P' has one\n2:14: 'A.P' is declared here")]
+    [InlineData("abstract var P: Int", "abstract override let P: Int", "SILK2211 3:23: Property 'P' must be declared with 'var' because 'A.P' has a setter\n2:14: 'A.P' is declared here")]
     [InlineData("open let P: Int = 1", "override let P: Long = 2L", $"SILK2126 3:17: 'P' returns 'Long', but 'A.P' returns 'Int'; {Returns}\n2:10: 'A.P' is declared here")]
     [InlineData("open let P: Any = 1", "override let P: Int = 2", $"SILK2126 3:17: 'P' returns 'Int', but 'A.P' returns 'Any'; {Returns}\n2:10: 'A.P' is declared here")]
     [InlineData("open let P: Double = 1.0", "override let P = 2", $"SILK2126 3:14: 'P' returns 'Int', but 'A.P' returns 'Double'; {Returns}\n2:10: 'A.P' is declared here")]
@@ -68,10 +68,10 @@ public sealed class BinderPropertyOverrideTests
     [InlineData("open var P = 1", "override var P = \"\"", "SILK2210 3:14: Property 'P' must have type 'Int' like 'A.P', because it has a setter\n2:10: 'A.P' is declared here")]
     [InlineData("protected open let P: Int = 1", "public override let P: Int = 2", "SILK2163 3:1: 'P' must be 'protected' like 'A.P'\n2:20: 'A.P' is declared here")]
     [InlineData("open let P: Int = 1", "private override let P: Int = 2", "SILK2163 3:1: 'P' must be 'public' like 'A.P'\n2:10: 'A.P' is declared here")]
-    [InlineData("open var P: Int = 1", "override var P: Int = 2\nprotected set", "SILK2213 4:1: The setter of 'P' must be 'public' like that of 'A.P'\n2:10: 'A.P' is declared here")]
+    [InlineData("open var P: Int = 1", "override var P: Int = 2\nprotected set", "SILK2213 4:1: The setter of 'P' must be 'public' like that of 'A.P'; remove 'protected'\n2:10: 'A.P' is declared here")]
     [InlineData("open var P: Int = 1\nprotected set", "override var P: Int = 2\nprivate set", "SILK2213 5:1: The setter of 'P' must be 'protected' like that of 'A.P'\n2:10: 'A.P' is declared here")]
-    [InlineData("open var P: Int = 1\nprotected set", "override var P: Int = 2\npublic set", "SILK2161 5:1: The setter of 'P' must be less visible than the property, which is 'public'")]
-    [InlineData("protected open var P: Int = 1", "override var P: Int = 2\ninternal set", "SILK2161 4:1: The setter of 'P' must be less visible than the property, which is 'protected'")]
+    [InlineData("open var P: Int = 1\nprotected set", "override var P: Int = 2\npublic set", "SILK2161 5:1: The setter of 'P' must be less visible than the property, which is 'public', or have no visibility of its own; remove 'public'")]
+    [InlineData("protected open var P: Int = 1", "override var P: Int = 2\ninternal set", "SILK2161 4:1: The setter of 'P' must be less visible than the property, which is 'protected', or have no visibility of its own; remove 'internal'")]
     [InlineData("open let P: Int = 1", "override var P: Int = 2\nprivate set", "SILK2212 4:1: 'override' property 'P' cannot have a 'private' setter")]
     [InlineData("open let P: Int = 1", "abstract override var P: Int\nprivate set", "SILK2212 4:1: 'abstract' property 'P' cannot have a 'private' setter")]
     [InlineData("open let P: Missing = 1", "override let P: Int = 2", "SILK2014 2:13: The type 'Missing' could not be found")]
@@ -88,7 +88,7 @@ public sealed class BinderPropertyOverrideTests
     [InlineData("open let P: Any = 1", "override let P: String")]
     [InlineData("let P: Int = 1", "override let P: Int", "SILK2196 3:14: Cannot override 'A.P' because it is not 'open'\n2:5: 'A.P' is declared here")]
     [InlineData("open let P: Int = 1", "let P: Int", "SILK2122 3:5: 'P' must be marked 'override' because it overrides 'A.P'\n2:10: 'A.P' is declared here")]
-    [InlineData("open var P: Int = 1", "override let P: Int", "SILK2211 3:14: Property 'P' must have a setter because 'A.P' has one\n2:10: 'A.P' is declared here")]
+    [InlineData("open var P: Int = 1", "override let P: Int", "SILK2211 3:14: Property 'P' must be declared with 'var' because 'A.P' has a setter\n2:10: 'A.P' is declared here")]
     [InlineData("open var P: Any = 1", "override var P: String", "SILK2210 3:17: Property 'P' must have type 'Any' like 'A.P', because it has a setter\n2:10: 'A.P' is declared here")]
     [InlineData("open let P: Int = 1", "internal override let P: Int", "SILK2163 3:1: 'P' must be 'public' like 'A.P'\n2:10: 'A.P' is declared here")]
     [InlineData("", "override let P: Int", "SILK2124 3:14: 'P' overrides nothing; no base type of 'B' has a member named 'P'")]
@@ -110,7 +110,7 @@ public sealed class BinderPropertyOverrideTests
     [InlineData("open var P: Int = 1\nprivate set", "SILK2212 3:1: 'open' property 'P' cannot have a 'private' setter")]
     [InlineData("protected open var P: Int = 1\nprivate set", "SILK2212 3:1: 'open' property 'P' cannot have a 'private' setter")]
     [InlineData("open let P: Int = 1\nprivate set", "SILK2135 3:9: A 'let' property cannot have a setter; declare 'P' with 'var'")]
-    [InlineData("private open var P: Int = 1\nprivate set", "SILK2161 3:1: The setter of 'P' must be less visible than the property, which is 'private'", "SILK2162 2:9: 'private' and 'open' cannot be combined")]
+    [InlineData("private open var P: Int = 1\nprivate set", "SILK2161 3:1: The setter of 'P' must be less visible than the property, which is 'private', or have no visibility of its own; remove 'private'", "SILK2162 2:9: 'private' and 'open' cannot be combined")]
     [InlineData("abstract final var P: Int", "SILK2162 2:10: 'abstract' and 'final' cannot be combined")]
     public void OpenOrAbstractPropertyWithAWrongPart_IsReportedOnce(string property, params string[] errors)
         => AssertErrors($"abstract class A {{\n{property}\nfunc F(a: A) {{ a.P }} }}{Main}", errors);
@@ -298,7 +298,7 @@ public sealed class BinderPropertyOverrideTests
     /// property that the reported one would have overridden.
     /// </summary>
     [Theory]
-    [InlineData("open let P: Int = 1", "let P: String = \"\"", "SILK2122 3:5: 'P' must be marked 'override' because it overrides 'A.P'\n2:10: 'A.P' is declared here")]
+    [InlineData("open let P: Int = 1", "let P: String = \"\"", "SILK2122 3:5: 'P' would hide 'A.P'; give it another name\n2:10: 'A.P' is declared here")]
     [InlineData("open let P = 1", "let P = \"\"", "SILK2122 3:5: 'P' must be marked 'override' because it overrides 'A.P'\n2:10: 'A.P' is declared here")]
     [InlineData("open let P: Int = 1", "var P: Int = 2", "SILK2122 3:5: 'P' must be marked 'override' because it overrides 'A.P'\n2:10: 'A.P' is declared here")]
     [InlineData("open let P: Int = 1", "final let P: Int = 2", "SILK2122 3:11: 'P' must be marked 'override' because it overrides 'A.P'\n2:10: 'A.P' is declared here")]
@@ -324,7 +324,7 @@ public sealed class BinderPropertyOverrideTests
     /// </summary>
     [Theory]
     [InlineData("let P: Int = 2", "SILK2122 3:26: 'P' must be marked 'override' because it overrides 'A.P'")]
-    [InlineData("override let P: Int = 2", "SILK2211 3:35: Property 'P' must have a setter because 'A.P' has one")]
+    [InlineData("override let P: Int = 2", "SILK2211 3:35: Property 'P' must be declared with 'var' because 'A.P' has a setter")]
     [InlineData("override var P: Int = 2\ninternal set", "SILK2213 4:1: The setter of 'P' must be 'protected' like that of 'A.P'")]
     public void WrongOverrideBelowAPropertyWithAnError_IsNotReported(string inMiddle, string error)
         => AssertErrors(
@@ -335,12 +335,12 @@ public sealed class BinderPropertyOverrideTests
     /// Only the first of two properties without <c>override</c> is reported.
     /// </summary>
     [Theory]
-    [InlineData("let P: String = \"\"")]
-    [InlineData("final let P: Int = 2")]
-    public void PropertyWithoutOverrideBelowAnother_IsNotReported(string inMiddle)
+    [InlineData("let P: String = \"\"", "would hide 'A.P'; give it another name")]
+    [InlineData("final let P: Int = 2", "must be marked 'override' because it overrides 'A.P'")]
+    public void PropertyWithoutOverrideBelowAnother_IsNotReported(string inMiddle, string error)
         => AssertErrors(
             $"open class A {{ open let P: Int = 1 }}\nopen class B : A() {{\n{inMiddle} }}\nclass C : B() {{ let P: Int = 3 }}{Main}",
-            $"SILK2122 3:{inMiddle.IndexOf('P', StringComparison.Ordinal) + 1}: 'P' must be marked 'override' because it overrides 'A.P'\n1:25: 'A.P' is declared here");
+            $"SILK2122 3:{inMiddle.IndexOf('P', StringComparison.Ordinal) + 1}: 'P' {error}\n1:25: 'A.P' is declared here");
 
     /// <summary>
     /// The visibility of a setter does not come from the property in the middle, neither further down nor at a use.
@@ -348,7 +348,7 @@ public sealed class BinderPropertyOverrideTests
     [Theory]
     [InlineData("open let P: Int = 1", "var P: Int = 2\ninternal set", "SILK2122 4:5: 'P' must be marked 'override' because it overrides 'A.P'")]
     [InlineData("open var P: Int = 1\nprotected set", "let P: Int = 2", "SILK2122 5:5: 'P' must be marked 'override' because it overrides 'A.P'")]
-    [InlineData("open var P: Int = 1\nprotected set", "override let P: Int = 2", "SILK2211 5:14: Property 'P' must have a setter because 'A.P' has one")]
+    [InlineData("open var P: Int = 1\nprotected set", "override let P: Int = 2", "SILK2211 5:14: Property 'P' must be declared with 'var' because 'A.P' has a setter")]
     [InlineData("", "override var P: Int = 2\ninternal set", "SILK2124 4:14: 'P' overrides nothing; no base type of 'B' has a member named 'P'")]
     public void SettersBelowAPropertyWithAnError_AreNotReported(string inBase, string inMiddle, string error)
     {
@@ -377,7 +377,7 @@ public sealed class BinderPropertyOverrideTests
     public void OverrideBelowAPropertyThatShouldOverrideOneOfDotNet_IsNotReported()
         => AssertErrors(
             "open class B : System.IO.StringWriter() { let Encoding: Int = 1 }\nclass C : B() { override let Encoding: System.Text.Encoding = System.Text.Encoding.UTF8 }\nclass D : B() { let Encoding: Int = 1 }" + Main,
-            "SILK2122 1:47: 'Encoding' must be marked 'override' because it overrides 'StringWriter.Encoding'");
+            "SILK2122 1:47: 'Encoding' would hide 'StringWriter.Encoding'; give it another name");
 
     /// <summary>
     /// Which members the class inherits, or which setter the property has, is not known.
@@ -437,10 +437,11 @@ public sealed class BinderPropertyOverrideTests
     }
 
     /// <summary>
-    /// The advice to mark an unassigned property <c>abstract</c> is given only where that is allowed. It replaces <c>open</c>.
+    /// The advice to mark an unassigned property <c>abstract</c> is given only where that is allowed, and says that it replaces <c>open</c>.
     /// </summary>
     [Theory]
-    [InlineData("open let P: Int", ", or be marked 'abstract'")]
+    [InlineData("open let P: Int", ", or be marked 'abstract' instead of 'open'")]
+    [InlineData("let P: Int", ", or be marked 'abstract'")]
     [InlineData("private let P: Int", "")]
     [InlineData("final let P: Int", "")]
     [InlineData("var P: Int\nprivate set", "")]
@@ -458,7 +459,7 @@ public sealed class BinderPropertyOverrideTests
     [Theory]
     [InlineData("override let Encoding: Int = 1", "SILK2126 2:24: 'Encoding' returns 'Int', but 'StringWriter.Encoding' returns 'Encoding'; an override returns the same type or a reference type that is a subtype of it")]
     [InlineData("override var NewLine: String? = \"\"", "SILK2210 2:23: Property 'NewLine' must have type 'String' like 'TextWriter.NewLine', because it has a setter")]
-    [InlineData("let Encoding: Int = 1", "SILK2122 2:5: 'Encoding' must be marked 'override' because it overrides 'StringWriter.Encoding'")]
+    [InlineData("let Encoding: Int = 1", "SILK2122 2:5: 'Encoding' would hide 'StringWriter.Encoding'; give it another name")]
     [InlineData("override let CoreNewLine: Int = 1", "SILK2129 2:14: 'CoreNewLine' would hide the inherited field 'TextWriter.CoreNewLine'")]
     [InlineData("override let Flush: Int = 1", "SILK2129 2:14: 'Flush' would hide the inherited method 'TextWriter.Flush'")]
     [InlineData("override let Missing: Int = 1", "SILK2124 2:14: 'Missing' overrides nothing; no base type of 'C' has a member named 'Missing'")]

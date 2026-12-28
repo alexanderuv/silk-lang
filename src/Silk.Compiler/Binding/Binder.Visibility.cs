@@ -436,7 +436,11 @@ internal sealed partial class Binder
             return true;
         }
 
-        _diagnostics.Report(DiagnosticDescriptors.Binder.SetterNotLessVisible, modifier.Span, property.Name, property.Visibility.Keyword);
+        // A setter that may be meant to be less visible than its property, but not by this, is not made as visible.
+        var advice = property.IsOverride || visibility == property.Visibility || visibility == Visibility.Public || property.Visibility == Visibility.Private
+            ? $", or have no visibility of its own; remove '{visibility.Keyword}'"
+            : "";
+        _diagnostics.Report(DiagnosticDescriptors.Binder.SetterNotLessVisible, modifier.Span, property.Name, property.Visibility.Keyword, advice);
         return false;
     }
 

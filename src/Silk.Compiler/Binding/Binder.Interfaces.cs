@@ -1940,19 +1940,16 @@ internal sealed partial class Binder
     /// overrides, which is reported (see <see cref="CheckOverrideVisibility"/>).
     /// </summary>
     private static bool HasOtherVisibilityThanWritten(ValueSymbol member)
-    {
-        var modifiers = member switch
-        {
-            MethodSymbol method => method.Declaration?.Modifiers,
-            PropertySymbol property => property.Modifiers,
-            _ => null,
-        };
-        return modifiers is not null
-            && Visibility.FindModifier(modifiers, DeclaringTypeOfMember(member)) is { Kind.Visibility: var written }
-            && written != VisibilityOf(member);
-    }
+        => Visibility.FindModifier(ModifiersOf(member), DeclaringTypeOfMember(member)) is { Kind.Visibility: var written } && written != VisibilityOf(member);
 
     /// <summary>
+    private static IReadOnlyList<Modifier> ModifiersOf(ValueSymbol member) => member switch
+    {
+        MethodSymbol method => method.Declaration?.Modifiers ?? [],
+        PropertySymbol property => property.Modifiers,
+        _ => [],
+    };
+
     /// Gets whether <paramref name="member"/> is one of an interface that the .NET base class of <paramref name="type"/> has,
     /// and that class leaves it to its subclasses (see <see cref="MetadataTypeSymbol.Implements"/>), or has one that says
     /// something else about null, which comes before a default (rule 4.11). For an override in a Silk interface, that is so if it
@@ -1968,15 +1965,41 @@ internal sealed partial class Binder
 
     /// <summary>
     /// Reports that <paramref name="member"/>, one of <paramref name="type"/>, is not marked <c>override</c> though it
-    /// implements <paramref name="implemented"/>, or overrides it if the type is an interface (rule 4.9).
+    /// overrides <paramref name="inherited"/>, or implements it (rule 4.9). One that cannot override it because of its type is
+    /// meant to be another member, unless there must be an override.
     /// </summary>
-    private void ReportMissingOverride(ValueSymbol member, ValueSymbol implemented, DeclaredTypeSymbol type)
-        => _diagnostics.Report(
-            type is InterfaceSymbol ? DiagnosticDescriptors.Binder.MissingOverride : DiagnosticDescriptors.Binder.MissingOverrideOfInterfaceMember,
-            DeclaredAtOf(member)!.Value,
-            NotesAt(implemented, type),
-            member.Name,
-            OwnerNameOf(implemented, type));
+    private void ReportMissingOverride(ValueSymbol member, ValueSymbol inherited, DeclaredTypeSymbol type)
+    {
+        var (span, notes, owner) = (DeclaredAtOf(member)!.Value, NotesAt(inherited, type), OwnerNameOf(inherited, type));
+        if (inherited.ContainingType is { IsInterface: true } && type is not InterfaceSymbol)
+            _diagnostics.Report(DiagnosticDescriptors.Binder.MissingOverrideOfInterfaceMember, span, notes, member.Name, InsteadOfOverride(member, inherited), owner);
+        else if (IsAbstract(inherited) || MayHaveTypeOf(member, inherited))
+            _diagnostics.Report(DiagnosticDescriptors.Binder.MissingOverride, span, notes, member.Name, MustOverride(member, inherited), owner, "");
+        else
+            _diagnostics.Report(DiagnosticDescriptors.Binder.MissingOverride, span, notes, member.Name, "would hide", owner, "; give it another name");
+    }
+
+    private static string MustOverride(ValueSymbol member, ValueSymbol inherited)
+        => $"must be marked 'override'{InsteadOfOverride(member, inherited)} because it overrides";
+
+    private static string InsteadOfOverride(ValueSymbol member, ValueSymbol inherited)
+        => ModifierAdvice.InsteadOfOverride(ModifiersOf(member), VisibilityOf(inherited));
+
+    /// <summary>
+    /// Gets whether <paramref name="member"/> could override <paramref name="inherited"/> as far as their types tell
+    /// (rule 4.9.1). One that is not known yet may fit, and so may one that differs only in whether it can be null.
+    /// </summary>
+    private bool MayHaveTypeOf(ValueSymbol member, ValueSymbol inherited)
+    {
+        if (!IsTypeKnown(member) || !IsTypeKnown(inherited))
+            return true;
+
+        var (actual, expected) = (TypeOf(member).NonNullable, TypeOf(inherited).NonNullable);
+        return actual == expected
+            || actual == TypeSymbol.Error
+            || expected == TypeSymbol.Error
+            || !HasSetter(member) && !HasSetter(inherited) && IsSubtypeForOverride(actual, expected);
+    }
 
     /// <summary>
     /// Checks that <paramref name="member"/>, a method or property of the class or struct <paramref name="type"/> that
@@ -2002,8 +2025,7 @@ internal sealed partial class Binder
             && property.Overridden is not { HasSetter: true }
             && implemented.OfType<ValueMemberSymbol>().FirstOrDefault(other => other.HasSetter && !IsCheckedInBaseClass(property, other)) is { } withSetter)
         {
-            _diagnostics.Report(
-                DiagnosticDescriptors.Binder.OverrideWithoutSetter, property.DeclaredAt, NotesAt(withSetter, type), withSetter.Name, OwnerNameOf(withSetter, type));
+            ReportMissingSetter(property, withSetter, type);
             return false;
         }
 
