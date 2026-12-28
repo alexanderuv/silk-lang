@@ -78,7 +78,7 @@ public sealed class BinderConstructionTests
     }
 
     [Theory]
-    [InlineData("class C(x: Int) {\ninit { x = 2 } }", "SILK2023 2:8: Cannot assign to parameter 'x'; parameters are read-only")]
+    [InlineData("class C(x: Int) {\ninit { x = 2 } }", "SILK2023 2:8: Cannot assign to 'x' because it is a parameter; copy it into a 'var' first")]
     [InlineData("class C(x: Int) {\ninit { let x = 1 } }", "SILK2003 2:12: A symbol named 'x' is already defined in this scope")]
     [InlineData("class C {\ninit(x: Int) { let x = 1 } }", "SILK2003 2:20: A symbol named 'x' is already defined in this scope")]
     [InlineData("class C {\ninit(x: Int, x: Int) { } }", "SILK2003 2:14: A symbol named 'x' is already defined in this scope")]
@@ -312,7 +312,11 @@ public sealed class BinderConstructionTests
     public void InitWithoutAType_OutsideAConstructor_IsAMemberOfNoKnownType(string member, int column)
         => AssertErrors(
             $"class C(let A: Int) {{\n{member} }}\nfunc Main() {{ }}",
-            $"SILK2183 2:{column}: Nothing here says which type '.init' is a member of; write the type before the '.'");
+            $"SILK2183 2:{column}: Nothing here says which type '.init' is a member of; write the type instead, as in 'C(1)'");
+
+    [Fact]
+    public void InitWithoutATypeOrACall_HasNoAdvice()
+        => AssertErrors("func Main() { let a = .init }", "SILK2183 1:23: Nothing here says which type '.init' is a member of");
 
     /// <summary>
     /// Where no advice is known to lead to a program that works, the message gives none.

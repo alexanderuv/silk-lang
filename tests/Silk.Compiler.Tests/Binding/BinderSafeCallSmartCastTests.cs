@@ -208,7 +208,7 @@ public sealed class BinderSafeCallSmartCastTests
         var text = $"var w = s; if w == null {{ return 0 }}; {statements}";
         AssertErrorsBesideWarnings(
             $"{Declarations}\n{text}{end}\nreturn 0 }}\nfunc Main() {{ }}",
-            $"SILK2351 5:{text.Length - 5}: Cannot use 'Length' on a value of type 'String?' because it may be null; use '?.', '!!' or check for null first");
+            $"SILK2351 5:{text.Length - 5}: Cannot use 'Length' on a value of type 'String?' because it may be null; use '?.', '!!' or copy it into a 'let' local and check the copy");
     }
 
     /// <summary>
@@ -220,9 +220,9 @@ public sealed class BinderSafeCallSmartCastTests
     public void TestOfAVarInATestMethod_IsNamedUnlessItIsAssignedAfterIt(string second, bool isNamed)
     {
         var text = $"var w = s; System.ArgumentNullException.ThrowIfNull(s?.IndexOf(w!!), {second}); w.Length";
-        var note = isNamed ? $"\n5:{text.IndexOf("w!!", StringComparison.Ordinal) + 1}: 'w' is not smart-cast because 'w' is declared with 'var'; copy it into a 'let' local and check the copy" : "";
+        var (ways, note) = isNamed ? ("'?.' or '!!'", $"\n5:{text.IndexOf("w!!", StringComparison.Ordinal) + 1}: 'w' is not smart-cast because 'w' is declared with 'var'; copy it into a 'let' local and check the copy") : ("'?.', '!!' or copy it into a 'let' local and check the copy", "");
         AssertErrorsBesideWarnings(
             $"{Declarations}\n{text}\nreturn 0 }}\nfunc Main() {{ }}",
-            $"SILK2351 5:{text.Length - 5}: Cannot use 'Length' on a value of type 'String?' because it may be null; use '?.', '!!' or check for null first{note}");
+            $"SILK2351 5:{text.Length - 5}: Cannot use 'Length' on a value of type 'String?' because it may be null; use {ways}{note}");
     }
 }

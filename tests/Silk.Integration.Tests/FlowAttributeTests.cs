@@ -81,13 +81,13 @@ public sealed class FlowAttributeTests
 
     [Theory]
     [InlineData("let s: String = flow.AllowedField", "SILK2009 2:17: Cannot convert type 'String?' to 'String'")]
-    [InlineData("flow.AllowedField.Length", "SILK2351 2:19: Cannot use 'Length' on a value of type 'String?' because it may be null; use '?.', '!!' or check for null first")]
+    [InlineData("flow.AllowedField.Length", "SILK2351 2:19: Cannot use 'Length' on a value of type 'String?' because it may be null; use '?.', '!!' or copy it into a 'let' local and check the copy")]
     [InlineData("flow.AllowedField += \"a\"", "SILK2020 2:19: Operator '+=' cannot be applied to operands of type 'String?' and 'String'")]
     [InlineData("let f: Flow? = flow; f?.AllowedField += \"a\"", "SILK2020 2:38: Operator '+=' cannot be applied to operands of type 'String?' and 'String'")]
     [InlineData("let s: String = FlowValue().Text", "SILK2009 2:17: Cannot convert type 'String?' to 'String'")]
     [InlineData("let s: String = Flow.SharedField", "SILK2009 2:17: Cannot convert type 'String?' to 'String'")]
     // A field of .NET is not smart-cast.
-    [InlineData("if flow.AllowedField != null { flow.AllowedField.Length }", "SILK2351 2:50: Cannot use 'Length' on a value of type 'String?' because it may be null; use '?.', '!!' or check for null first")]
+    [InlineData("if flow.AllowedField != null { flow.AllowedField.Length }", "SILK2351 2:50: Cannot use 'Length' on a value of type 'String?' because it may be null; use '?.' or '!!'")]
     public void FieldThatTakesNull_IsNotReadAsOneThatIsNeverNull(string statement, string expected)
         => AssertDiagnostics(WithLibrary, $"func F(flow: Flow) {{\n{statement}\n}}\nfunc Main() {{ }}", expected);
 
@@ -143,9 +143,9 @@ public sealed class FlowAttributeTests
     [InlineData("let maybe: Flow? = flow; maybe?.Allowed++", "SILK2021 2:40: Operator '++' cannot be applied to an operand of type 'String'")]
     [InlineData("flow.Disallowed = flow.Disallowed", "SILK2009 2:19: Cannot convert type 'String?' to 'String'")]
     [InlineData("flow.Disallowed += \"a\"", "SILK2020 2:17: Operator '+=' cannot be applied to operands of type 'String?' and 'String'")]
-    [InlineData("flow.Maybe.Length", "SILK2351 2:12: Cannot use 'Length' on a value of type 'String?' because it may be null; use '?.', '!!' or check for null first")]
+    [InlineData("flow.Maybe.Length", "SILK2351 2:12: Cannot use 'Length' on a value of type 'String?' because it may be null; use '?.', '!!' or copy it into a 'let' local and check the copy")]
     // A property or field of .NET is not smart-cast, whatever is assigned.
-    [InlineData("flow.Disallowed = \"a\"; flow.Disallowed.Length", "SILK2351 2:40: Cannot use 'Length' on a value of type 'String?' because it may be null; use '?.', '!!' or check for null first")]
+    [InlineData("flow.Disallowed = \"a\"; flow.Disallowed.Length", "SILK2351 2:40: Cannot use 'Length' on a value of type 'String?' because it may be null; use '?.', '!!' or copy it into a 'let' local and check the copy")]
     [InlineData("let x: String? = null; Flow.Join(null, x, \"c\")", "SILK2007 2:40: Argument for parameter 'second' of 'Flow.Join': cannot convert type 'String?' to 'String'")]
     [InlineData("let x: String? = null; Flow.Join(null, \"b\", x)", "SILK2007 2:45: Argument for parameter 'third' of 'Flow.Join': cannot convert type 'String?' to 'String'")]
     [InlineData("flow.Count = null", "SILK2353 2:14: 'null' cannot be converted to 'Int'; only a nullable type can hold it")]

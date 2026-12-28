@@ -60,7 +60,7 @@ public sealed class SmartCastReplacementTests
     public async Task PropertyOfAReplacedStruct_HasToBeCopied(string type, string value, string statement, int column, string copied, string output)
     {
         AssertDiagnostics(InUse(type, value, statement),
-            $"SILK2351 15:{column}: Cannot use 'Length' on a value of type 'String?' because it may be null; use '?.', '!!' or check for null first");
+            $"SILK2351 15:{column}: Cannot use 'Length' on a value of type 'String?' because it may be null; use '?.' or '!!'");
         await AssertRunsAsync(InUse(type, value, copied), output);
     }
 

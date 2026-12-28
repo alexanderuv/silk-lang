@@ -157,7 +157,7 @@ public sealed class BinderNullableTypeTests
     [InlineData("when null { else -> { } }", 20)]
     [InlineData("for i in 0..<null { }", 28)]
     public void NullWithoutAType_IsOneError(string statement, int column)
-        => AssertErrorsIn(statement, $"SILK2355 {Line}:{column}: 'null' has no type here; use it where a nullable type is expected");
+        => AssertErrorsIn(statement, $"SILK2355 {Line}:{column}: 'null' has no type; write a value here instead");
 
     /// <summary>
     /// Nothing gives a type to a <c>null</c> that is discarded (rule 6.1). A conditional is one statement, unless its branches are.
@@ -182,7 +182,7 @@ public sealed class BinderNullableTypeTests
     [InlineData("let x: Int? = if C() { null; 1 } else { null }", 38)]
     [InlineData("let x: Int? = C() ? 1 : (when { C() -> { null; null }; else -> 2 })", 56)]
     public void DiscardedNull_IsOneErrorForEachStatement(string statements, params int[] columns)
-        => AssertErrorsIn(statements, [.. columns.Select(static column => $"SILK2355 {Line}:{column}: 'null' has no type here; use it where a nullable type is expected")]);
+        => AssertErrorsIn(statements, [.. columns.Select(static column => $"SILK2355 {Line}:{column}: 'null' has no type; write a value here instead")]);
 
     /// <summary>
     /// A <c>null</c> with a type can be discarded like any other value, and one that is no statement has the rules of its place.
@@ -201,8 +201,8 @@ public sealed class BinderNullableTypeTests
     /// A statement of which a part has an error is not reported again for its value.
     /// </summary>
     [Theory]
-    [InlineData("null ?? null", "SILK2355 8:15: 'null' has no type here; use it where a nullable type is expected")]
-    [InlineData("null!!", "SILK2355 8:15: 'null' has no type here; use it where a nullable type is expected")]
+    [InlineData("null ?? null", "SILK2355 8:15: 'null' has no type; write a value here instead")]
+    [InlineData("null!!", "SILK2355 8:15: 'null' has no type; write a value here instead")]
     [InlineData("C() ? wrong : null", "SILK2001 8:21: The name 'wrong' does not exist in the current context")]
     [InlineData("wrong ? null : null", "SILK2001 8:15: The name 'wrong' does not exist in the current context")]
     [InlineData("(if wrong { null } else { null })", "SILK2001 8:19: The name 'wrong' does not exist in the current context")]
@@ -227,22 +227,22 @@ public sealed class BinderNullableTypeTests
     public void DiscardedNullInsteadOfAReturn_IsAnErrorBesideTheMissingOne()
         => AssertErrors($"{Declarations}func R(): String? {{ null }}\nfunc Main() {{ }}",
             "SILK2010 8:6: Function 'R' must return a value of type 'String?'",
-            "SILK2355 8:21: 'null' has no type here; use it where a nullable type is expected");
+            "SILK2355 8:21: 'null' has no type; write a value here instead");
 
     [Fact]
     public void DiscardedNullInAnotherBody_IsAnError()
         => AssertErrors(
             $"{Declarations}class K {{ init {{ null }}\nvar A: Int get() {{ null; return 1 }} set(value) {{ null }} }}\nfunc Main() {{ }}",
-            "SILK2355 8:18: 'null' has no type here; use it where a nullable type is expected",
-            "SILK2355 9:20: 'null' has no type here; use it where a nullable type is expected",
-            "SILK2355 9:50: 'null' has no type here; use it where a nullable type is expected");
+            "SILK2355 8:18: 'null' has no type; write a value here instead",
+            "SILK2355 9:20: 'null' has no type; write a value here instead",
+            "SILK2355 9:50: 'null' has no type; write a value here instead");
 
     [Fact]
     public void VariableWithoutAKnownType_CausesNoMoreErrors()
         => AssertErrorsIn("let x = null; x.F(); T(x); Print(x); x + 1", "SILK2354 8:23: The type of 'x' cannot be inferred from 'null'; add a type annotation");
 
     [Theory]
-    [InlineData("Square(null).Tag.ToString()", "SILK2351 8:32: Cannot use 'ToString' on a value of type 'String?' because it may be null; use '?.', '!!' or check for null first")]
+    [InlineData("Square(null).Tag.ToString()", "SILK2351 8:32: Cannot use 'ToString' on a value of type 'String?' because it may be null; use '?.', '!!' or copy it into a 'let' local and check the copy")]
     [InlineData("S() + \"a\"", "SILK2020 8:19: Operator '+' cannot be applied to operands of type 'String?' and 'String'\n8:15: 'String?' may be null; use '??' in parentheses, '!!' or check for null first")]
     [InlineData("if S() { }", "SILK2029 8:18: A condition must be of type 'Bool', not 'String?'\n8:18: compare it with 'null', as in 'S() != null'")]
     public void NullableValue_HasNoMembersOrOperators(string statement, string error) => AssertErrorsIn(statement, error);

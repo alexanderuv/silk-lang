@@ -208,7 +208,7 @@ public sealed class BinderParameterModifierTests
     }
 
     [Theory]
-    [InlineData("func F(a: ref Int) { }", "F(1)", RefMessage, "Parameter 'a' of 'F' is passed by reference; write '&' before the argument")]
+    [InlineData("func F(a: ref Int) { }", "F(1)", RefMessage, "Parameter 'a' of 'F' is passed by reference; pass a variable with '&'")]
     [InlineData("func F(a: ref Int) { F(&a) }", "F(&n)", RefMessage)]
     [InlineData("func F(a: ref Int) { }\nfunc F(a: String) { }", "F(1)", RefMessage, "No overload of 'F' accepts these arguments")]
     [InlineData("func F(a: Int) { }", "F(&n)", "Parameter 'a' of 'F' is not passed by reference; remove '&'")]

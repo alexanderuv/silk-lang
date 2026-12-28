@@ -393,12 +393,23 @@ internal sealed partial class Binder
     /// </summary>
     private BoundExpression BindNameQuietly(Expression syntax, BindingContext context)
     {
+        BoundExpression? value = null;
+        _ = WithoutReports(() => (value = BindExpression(syntax, context)).Type != TypeSymbol.Error);
+        return value!;
+    }
+
+    /// <summary>
+    /// Gets whether <paramref name="binds"/>, which binds code that is also bound elsewhere, returns <see langword="true"/> and has no
+    /// error. Nothing is reported.
+    /// </summary>
+    private bool WithoutReports(Func<bool> binds)
+    {
         var (diagnostics, reads) = (_diagnostics, _unknownReads.Count);
         (_diagnostics, _trialDepth) = (new DiagnosticBag(), _trialDepth + 1);
-        var value = BindExpression(syntax, context);
+        var result = binds() && !_diagnostics.HasErrors;
         (_diagnostics, _trialDepth) = (diagnostics, _trialDepth - 1);
         _unknownReads.RemoveRange(reads, _unknownReads.Count - reads);
-        return value;
+        return result;
     }
 
     /// <summary>

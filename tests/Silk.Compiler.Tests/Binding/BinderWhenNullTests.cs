@@ -70,7 +70,7 @@ public sealed class BinderWhenNullTests
     [InlineData("when s { null -> 1; in 1...5 -> 1 }", "SILK2045 7:21: A subject of type 'String' cannot be tested against a range of 'Int'")]
     [InlineData("when s { 5 -> 1; null -> 2 }", "SILK2020 7:10: Operator '==' cannot be applied to operands of type 'String?' and 'Int'")]
     [InlineData("when n { is String? -> 1 }", "SILK2275 7:10: A value of type 'Int' can never be a 'String'")]
-    [InlineData("when null { null -> 1 }", "SILK2355 7:6: 'null' has no type here; use it where a nullable type is expected")]
+    [InlineData("when null { null -> 1 }", "SILK2355 7:6: 'null' has no type; write a value here instead")]
     [InlineData("when Wrong() { null -> 1; in 1...5 -> 2; is Int -> 3 }", "SILK2002 7:6: The function 'Wrong' does not exist")]
     public void ConditionThatDoesNotFit_IsOneError(string when, string error) => AssertErrorsIn(when, error);
 

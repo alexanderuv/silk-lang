@@ -46,7 +46,10 @@ internal sealed partial class Binder
         // `x op= e` means `x = x op e`, so only a plain assignment converts e to x's type.
         if (assignment.Compound is not { } compound)
         {
-            var assigned = BindConversion(BindExpression(syntax.Value, valueContext, ExpressionUse.Expecting(target.ConvertedType)), target.ConvertedType);
+            var value = BindExpression(syntax.Value, valueContext, ExpressionUse.Expecting(target.ConvertedType));
+            if (value.Type is NullableTypeSymbol && target.ConvertedType is NullableTypeSymbol)
+                RecordNullableAssigned(target);
+            var assigned = BindConversion(value, target.ConvertedType);
             if (ChangesCopy(target))
             {
                 // Nothing between a variable and the assignment changes it.
@@ -86,14 +89,17 @@ internal sealed partial class Binder
     /// </summary>
     private BoundExpression BindIncrementExpression(UnaryExpression syntax, BindingContext context, ExpressionUse use)
     {
+        var around = _incremented;
+        _incremented = syntax.Operand;
         var target = BindAssignmentTarget(syntax.Operand, SpanOf(syntax.OperatorTokens), context, isRead: true);
+        _incremented = around;
         if (target is null || target.ReadType == TypeSymbol.Error)
             return new BoundErrorExpression(syntax);
 
         var op = OperatorTable.LookupUnary(syntax.Kind, target.ReadType);
         if (op is null)
         {
-            ReportUnaryOperator(syntax.Kind, SpanOf(syntax.OperatorTokens), target.ReadType, [NoteOnNullTarget(syntax, target.ReadType, use)], otherNotes: []);
+            ReportUnaryOperator(syntax.Kind, SpanOf(syntax.OperatorTokens), target.ReadType, [NoteOnNullTarget(syntax, target.ReadType, use, context)], otherNotes: []);
             return new BoundErrorExpression(syntax);
         }
 
@@ -180,7 +186,7 @@ internal sealed partial class Binder
                 _ = BindSuperExpression(super, context, isMemberUsed: false);
                 return null;
             case ImplicitMemberExpression member:
-                _diagnostics.Report(DiagnosticDescriptors.Binder.MemberOfUnknownType, member.Span, member.Name);
+                _diagnostics.Report(DiagnosticDescriptors.Binder.MemberOfUnknownType, member.Span, member.Name, AdviceOnUnknownType(member, call: null));
                 return null;
         }
 
@@ -385,7 +391,8 @@ internal sealed partial class Binder
             case ParameterSymbol { IsRef: true }:
                 return null;
             case ParameterSymbol parameter:
-                _diagnostics.Report(DiagnosticDescriptors.Binder.CannotAssignToParameter, identifier.Span, parameter.Name);
+                _diagnostics.Report(DiagnosticDescriptors.Binder.CannotAssignToParameter, identifier.Span, parameter.Name,
+                    context.CanDeclareLocal ? "; copy it into a 'var' first" : "");
                 return null;
             case PropertySymbol property:
                 _ = TypeOf(property, identifier.Span);

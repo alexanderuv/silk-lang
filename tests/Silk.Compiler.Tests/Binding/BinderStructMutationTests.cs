@@ -121,7 +121,7 @@ public sealed class BinderStructMutationTests
     [InlineData("In.Up()", "SILK2105 3:4: Cannot call 'mutating' method 'Inner.Up' because 'S.F' is not 'mutating'; mark it 'mutating' to allow changes")]
     [InlineData("Y = 1", $"SILK2022 3:1: Cannot assign to 'Y' because it {LetReason}")]
     [InlineData("self += 1", "SILK2106 3:6: 'self' can only be assigned with '='")]
-    [InlineData("n = 1", "SILK2023 3:1: Cannot assign to parameter 'n'; parameters are read-only")]
+    [InlineData("n = 1", "SILK2023 3:1: Cannot assign to 'n' because it is a parameter; copy it into a 'var' first")]
     public void ChangeInAMethodThatIsNotMutating_IsReportedOnce(string statement, string error) => AssertErrorInMethod("func F(n: Int)", statement, error);
 
     [Theory]

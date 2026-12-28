@@ -252,8 +252,11 @@ public sealed class TestMethodTests
         }
         """, "5 -1 -1\n4 -1 -1\n37 7\n7 - -\n2 -1\n7 -1 -2\n3 0 4\nnamed 6\n", WithLibrary);
 
-    private static string MayBeNull(string member, int column, string type = "String?")
-        => $"SILK2351 2:{column}: Cannot use '{member}' on a value of type '{type}' because it may be null; use '?.', '!!' or check for null first";
+    private const string Check = "'?.', '!!' or check for null first";
+    private const string Copy = "'?.', '!!' or copy it into a 'let' local and check the copy";
+
+    private static string MayBeNull(string member, int column, string type = "String?", string ways = Check)
+        => $"SILK2351 2:{column}: Cannot use '{member}' on a value of type '{type}' because it may be null; use {ways}";
 
     [Theory]
     [InlineData("let v: String?; if Check.FindMaybe(&v) { v.Length }", 44)]
@@ -264,20 +267,20 @@ public sealed class TestMethodTests
     [InlineData("let v: String?; if Check.FindText(\"a\", &v) { } else { v.Length }", 57)]
     [InlineData("if Check.IsPresent(s) { } else { s.Length }", 36)]
     [InlineData("let ok = Check.IsPresent(s); if ok { s.Length }", 40)]
-    [InlineData("var x = s; Check.Fill(&x); x.Length", 30)]
+    [InlineData("var x = s; Check.Fill(&x); x.Length", 30, "'?.' or '!!'")]
     [InlineData("if Check.IsPresent(s) == true { s.Length }", 35)]
     [InlineData("if Check.IsPresent(s as Any?) { s.Length }", 35)]
     [InlineData("if (check?.Accepts(s) ?? true) { s.Length }", 36)]
     [InlineData("if check?.Accepts(s) ?? false { s.Length }", 35)]
-    [InlineData("check?.Annotate(); Check.Same(s).Length", 34)]
+    [InlineData("check?.Annotate(); Check.Same(s).Length", 34, Copy)]
     [InlineData("if Check.Count(s) > 0 { s.Length }", 27)]
     [InlineData("if Own().Accepts(s) { s.Length }", 25)]
     [InlineData("if LooseCheck().Accepts(s) { s.Length }", 32)]
-    public void CallThatSaysNothingElse_NarrowsNothing(string statements, int column)
+    public void CallThatSaysNothingElse_NarrowsNothing(string statements, int column, string ways = Check)
         => AssertDiagnostics(
             WithLibrary,
             $"func F(s: String?, check: Check?) {{\n{statements}\n}}\nclass Own() : Check(\"\") {{ override func Accepts(text: String?): Bool = true }}\nfunc Main() {{ }}",
-            MayBeNull("Length", column));
+            MayBeNull("Length", column, ways: ways));
 
     /// <summary>
     /// What a call does not say about the value of a safe call is not known of its arguments either.
@@ -352,7 +355,7 @@ public sealed class TestMethodTests
     [InlineData("System.IO.Path.GetFileName(\"a\").Length", 33)]
     [InlineData("let c = Check(\"\"); c.Annotate(); c.Note.Length", 41)]
     public void OtherAttributes_HaveNoEffect(string statement, int column)
-        => AssertDiagnostics(WithLibrary, $"func Main() {{\n{statement}\n}}", MayBeNull("Length", column));
+        => AssertDiagnostics(WithLibrary, $"func Main() {{\n{statement}\n}}", MayBeNull("Length", column, ways: Copy));
 
     /// <summary>
     /// A method that is not known because of an error may say anything about its arguments.

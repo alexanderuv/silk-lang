@@ -284,7 +284,7 @@ public sealed class BinderUnusedTestTests
             MayBeNull(2, 48) + Note(2, 28, "Nick", "'Nick' is declared with 'var'"),
             MayBeNull(2, 91) + Note(2, 61, "self.Nick", "'self' can change here"),
             MayBeNull(5, 38) + Note(5, 16, "field", "'P' has a custom getter"),
-            MayBeNull(5, 48));
+            MayBeNull(5, 48).Replace(" or '!!'", ", '!!' or copy it into a 'let' local and check the copy", StringComparison.Ordinal));
 
     /// <summary>
     /// Where only an expression can be, no local can be declared before it. There can be one in a body, an <c>init</c> block and an accessor.
@@ -331,18 +331,18 @@ public sealed class BinderUnusedTestTests
                 if h.S != null { h.S[0] = 'a' }
             }
             """,
-            "SILK2351 5:41: Cannot use 'Size' on a value of type 'Page?' because it may be null; use '?.', '!!' or check for null first",
-            "SILK2351 6:41: Cannot use 'N' on a value of type 'Box?' because it may be null; use '?.', '!!' or check for null first",
-            $"SILK2352 7:40: Cannot index a value of type 'Array<Char>?' because it may be null; use '?[', '!!' or check for null first{NoteOnT(7, 8)}{Advice}",
-            "SILK2352 8:59: Cannot index a value of type 'StringBuilder?' because it may be null; use '?[', '!!' or check for null first",
-            $"SILK2352 9:22: Cannot index a value of type 'StringBuilder?' because it may be null; use '?[', '!!' or check for null first{Note(9, 8, "h.S", "'S' is declared with 'var'")}");
+            "SILK2351 5:41: Cannot use 'Size' on a value of type 'Page?' because it may be null; use '?.' or '!!'",
+            "SILK2351 6:41: Cannot use 'N' on a value of type 'Box?' because it may be null; use '?.' or '!!'",
+            $"SILK2352 7:40: Cannot index a value of type 'Array<Char>?' because it may be null; use '?[' or '!!'{NoteOnT(7, 8)}{Advice}",
+            "SILK2352 8:59: Cannot index a value of type 'StringBuilder?' because it may be null; use '?[' or '!!'",
+            $"SILK2352 9:22: Cannot index a value of type 'StringBuilder?' because it may be null; use '?[' or '!!'{Note(9, 8, "h.S", "'S' is declared with 'var'")}");
 
     private const string Advice = "; copy it into a 'let' local and check the copy";
 
     private static string NoteOnT(int line, int column) => $"\n{line}:{column}: 'T' is not smart-cast because 'T' is declared with 'var'";
 
     private static string MayBeNull(int line, int column)
-        => $"SILK2351 {line}:{column}: Cannot use 'Length' on a value of type 'String?' because it may be null; use '?.', '!!' or check for null first";
+        => $"SILK2351 {line}:{column}: Cannot use 'Length' on a value of type 'String?' because it may be null; use '?.' or '!!'";
 
     private static string Note(int line, int column, string value, string reason)
         => $"\n{line}:{column}: '{value}' is not smart-cast because {reason}{Advice}";

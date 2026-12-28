@@ -238,7 +238,7 @@ public sealed class BinderNullCoalescingTests
     [InlineData("null ?? return", 1)]
     [InlineData("Print(null ?? \"a\")", 7)]
     public void NullOnTheLeft_HasNoType(string statement, int column)
-        => AssertErrorsIn(statement, $"SILK2355 {Line}:{column}: 'null' has no type here; use it where a nullable type is expected");
+        => AssertErrorsIn(statement, $"SILK2355 {Line}:{column}: 'null' has no type; write a value here instead");
 
     /// <summary>
     /// An operand that has an error has no other, and what an unknown function takes is not known.

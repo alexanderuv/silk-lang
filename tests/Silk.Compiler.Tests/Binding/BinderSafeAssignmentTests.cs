@@ -75,13 +75,24 @@ public sealed class BinderSafeAssignmentTests
     [InlineData("a?.Get = 1", "SILK2024 10:1: Only a variable, field, property, subscript or array element can be assigned, incremented or decremented")]
     [InlineData("a?.Get() = 1", "SILK2024 10:1: Only a variable, field, property, subscript or array element can be assigned, incremented or decremented")]
     [InlineData("a?.Missing = 1", "SILK2065 10:4: The type 'A' has no member named 'Missing'")]
-    [InlineData("a?.Next.Count = 1", "SILK2351 10:9: Cannot use 'Count' on a value of type 'A?' because it may be null; use '?.', '!!' or check for null first")]
+    [InlineData("a?.Next.Count = 1", "SILK2351 10:9: Cannot use 'Count' on a value of type 'A?' because it may be null; use '?.', '!!' or copy it into a 'let' local and check the copy")]
     [InlineData("a?[0] = 1", "SILK2090 10:2: A value of type 'A' cannot be indexed")]
     [InlineData("s?[0] = 'a'", "SILK2085 10:2: Cannot assign to 'String.subscript' because it has no setter")]
     [InlineData("missing?.Count = 1", "SILK2001 10:1: The name 'missing' does not exist in the current context")]
     [InlineData("missing?[0] += 1", "SILK2001 10:1: The name 'missing' does not exist in the current context")]
     [InlineData("a?.Count = missing", "SILK2001 10:12: The name 'missing' does not exist in the current context")]
     public void Misuse_IsOneError(string statement, string error) => AssertErrorsIn(statement, error);
+
+    /// <summary>
+    /// Nothing before a <c>++</c> can be a safe call, except before a <c>!!</c>.
+    /// </summary>
+    [Fact]
+    public void IncrementOfAMemberOfANullable_DoesNotAdviseASafeCall()
+        => AssertErrors(
+            "class C { var N: Int = 0; func D(): C = self; func At(i: Int): C? = self }\nfunc F(c: C, d: C?) {\nc.At(c.N++).N++\nd.D().N++\nd.At(1)!!.N++ }\nfunc Main() { }",
+            "SILK2351 3:13: Cannot use 'N' on a value of type 'C?' because it may be null; use '!!' or copy it into a 'let' local and check the copy",
+            "SILK2351 4:3: Cannot use 'D' on a value of type 'C?' because it may be null; use '!!' or check for null first",
+            "SILK2351 5:3: Cannot use 'At' on a value of type 'C?' because it may be null; use '?.', '!!' or check for null first");
 
     [Theory]
     [InlineData("a?.Count++", 9, "++", "a?.Count += 1")]

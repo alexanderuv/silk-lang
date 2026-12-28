@@ -218,6 +218,7 @@ internal sealed partial class Binder
             _diagnostics.Report(DiagnosticDescriptors.Binder.MissingMainFunction, new Text.TextSpan(0, 0));
         }
 
+        RephraseOperatorsMeantForNull();
         return new BoundProgram(
             types: types,
             properties: properties,
@@ -992,6 +993,8 @@ internal sealed partial class Binder
 
         if (initialNumber is not null)
             _initialNumbers.Add(variable, initialNumber);
+        if (declaredType is null && boundInitializer is not null)
+            RecordInferred(variable, boundInitializer);
 
         if (!TryDeclareLocal(syntax.Name, variable, context))
         {
@@ -1275,10 +1278,11 @@ internal sealed partial class Binder
         var kind = syntax.Operator.Kind;
 
         // The value of any operand of a longer chain may be meant.
+        var (start, useOfChain) = (_diagnostics.Count, use);
         if (IsLogical(syntax) && (IsLogical(syntax.Left) || IsLogical(syntax.Right)))
             use = use with { IsUnclear = true };
 
-        var count = _diagnostics.Count;
+        var count = start;
         var around = _negated;
         if (FindComparedWithBool(syntax) is var (compared, isNegated))
             _negated = isNegated != (syntax == around) ? compared : null;
@@ -1306,6 +1310,8 @@ internal sealed partial class Binder
         {
             foreach (var note in NotesOnLogicalOperands(syntax, left, right, use))
                 _diagnostics.AddNoteToErrorAfter(count, note);
+            if (kind == BinaryOperatorKind.Or && NoteOnDefaults(syntax, left, right, useOfChain) is { } noteOnChain)
+                _diagnostics.AddNoteToErrorAfter(start, noteOnChain);
         }
 
         return binary;
@@ -1919,7 +1925,7 @@ internal sealed partial class Binder
             }
             else
             {
-                boundArguments[i] = BindArgumentConversion(parameter, function, namedBy, boundArguments[i]);
+                boundArguments[i] = BindArgumentConversion(parameter, function, namedBy, boundArguments[i], argument.Expression, context);
             }
 
             argumentsOk &= boundArguments[i].Type != TypeSymbol.Error;
@@ -2093,16 +2099,16 @@ internal sealed partial class Binder
     }
 
     /// <summary>
-    /// Converts <paramref name="argument"/>, a value, to the type of <paramref name="parameter"/> of
+    /// Converts <paramref name="argument"/>, the value of <paramref name="syntax"/>, to the type of <paramref name="parameter"/> of
     /// <paramref name="function"/>, or reports that it does not convert or that the parameter takes a variable instead.
     /// The error has the name that <paramref name="namedBy"/> gives the parameter.
     /// </summary>
-    private BoundExpression BindArgumentConversion(ParameterSymbol parameter, FunctionSymbol function, FunctionSymbol namedBy, BoundExpression argument)
+    private BoundExpression BindArgumentConversion(ParameterSymbol parameter, FunctionSymbol function, FunctionSymbol namedBy, BoundExpression argument, Expression syntax, BindingContext context)
     {
         var name = namedBy.Parameters[parameter.Ordinal].Name;
         if (parameter.TakesVariable && argument.Type != TypeSymbol.Error)
         {
-            _diagnostics.Report(DiagnosticDescriptors.Binder.ArgumentNeedsReference, argument.Syntax!.Span, name, namedBy.DisplayName);
+            _diagnostics.Report(DiagnosticDescriptors.Binder.ArgumentNeedsReference, argument.Syntax!.Span, name, namedBy.DisplayName, AdviceOnReference(syntax, parameter, context));
             return new BoundErrorExpression(argument.Syntax);
         }
 

@@ -77,7 +77,7 @@ public sealed partial class BinderNullNoteTableTests
 
     /// <summary>
     /// Wherever a test would be enough for a <c>let</c>, the error of a <c>var</c> says why it is not smart-cast, and a note that a value may
-    /// be null is at that value, and never at the conditional or <c>??</c> around it.
+    /// be null is at that value, and never at the conditional or <c>??</c> around it. It does not ask for the test that is there.
     /// </summary>
     [Fact]
     public void NotesOnATestedValue_AreAtThatValueAndAtItsTest()
@@ -98,8 +98,12 @@ public sealed partial class BinderNullNoteTableTests
             var ((source, _, attempt), notes) = (tested.Item, errors[tested.Index].SelectMany(static error => error.Notes).ToList());
             var isExplained = notes.Exists(note => note.Message.StartsWith($"'{source}' is not smart-cast because ", StringComparison.Ordinal));
             Assert.True(errorsOfLet[tested.Index].Any() || errors[tested.Index].Any() == isExplained, attempt.Path);
-            Assert.All(notes.Where(static note => note.Message.Contains("may be null; use", StringComparison.Ordinal)),
-                note => Assert.DoesNotContain(attempt.Statement.Substring(note.Span.Start - starts[tested.Index], note.Span.Length), static character => character is ' ' or '('));
+            Assert.All(notes.Where(static note => note.Message.Contains("may be null; use", StringComparison.Ordinal)), note =>
+            {
+                var value = attempt.Statement.Substring(note.Span.Start - starts[tested.Index], note.Span.Length);
+                Assert.DoesNotContain(value, static character => character is ' ' or '(');
+                Assert.True(value != source || !note.Message.Contains("check", StringComparison.Ordinal), attempt.Path);
+            });
         });
         Assert.True(errors.Count > cases.Count / 2);
 

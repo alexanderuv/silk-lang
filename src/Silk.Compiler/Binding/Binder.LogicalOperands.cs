@@ -12,13 +12,16 @@ namespace Silk.Compiler.Binding;
 /// </summary>
 internal sealed partial class Binder
 {
+    // The operands of each '||', without parentheses, with those of the ones that are operands themselves in their place.
+    private readonly Dictionary<BinaryExpression, ImmutableArray<(Expression Syntax, TypeSymbol Type)>> _operandsOfOrs = [];
+
     private static bool IsLogical(Expression syntax)
         => WithoutParentheses(syntax) is BinaryExpression { Operator.Kind: BinaryOperatorKind.And or BinaryOperatorKind.Or };
 
     /// <summary>
     /// Gets the notes for the error of <paramref name="syntax"/>, a <c>||</c> or <c>&amp;&amp;</c> used as <paramref name="use"/> says, that
     /// lead to a program that works. A comparison with <c>null</c> does if both operands are a <c>Bool</c> then. Otherwise, or where the
-    /// value of one of two operands that may be null is meant, a <c>??</c> or <c>?.</c> may do what is meant.
+    /// value of one of two operands that may be null is meant, a <c>??</c>, a <c>?.</c> or a conditional may do what is meant.
     /// </summary>
     private ImmutableArray<DiagnosticNote> NotesOnLogicalOperands(BinaryExpression syntax, BoundExpression left, BoundExpression right, ExpressionUse use)
     {
@@ -35,7 +38,8 @@ internal sealed partial class Binder
         if (left.Type is not NullableTypeSymbol || !comparisons.IsEmpty && (use.IsCondition || right.Type is not NullableTypeSymbol))
             return comparisons;
 
-        return (syntax.Operator.Kind == BinaryOperatorKind.Or ? NoteOnDefault(syntax, left, right, use) : NoteOnSafeUse(syntax, right, use)) is { } note ? [note] : comparisons;
+        return (syntax.Operator.Kind == BinaryOperatorKind.Or ? NoteOnDefault(syntax, left, right, use)
+            : NoteOnSafeUse(syntax, right, use) ?? (comparisons.IsEmpty ? NoteOnUseWherePresent(syntax, left, right, use) : null)) is { } note ? [note] : comparisons;
 
         // One whose type is not known has been tested before.
         bool IsOrBecomesBool(BoundExpression operand)
@@ -60,6 +64,55 @@ internal sealed partial class Binder
                 || (use.ExpectedType is { HasValue: true } expected
                     ? CanSettle(present, MadeNullable(expected)) && CanSettle(other, MadeNullable(expected))
                     : (CommonType([present, other]) ?? CommonOtherType([present, other])) is not null);
+    }
+
+    /// <summary>
+    /// Gets the note that <paramref name="syntax"/>, a chain such as <c>a || b || "x"</c>, is written with <c>??</c>, or
+    /// <see langword="null"/> if it is no chain of strings of which only the last one may never be null.
+    /// </summary>
+    private DiagnosticNote? NoteOnDefaults(BinaryExpression syntax, BoundExpression left, BoundExpression right, ExpressionUse use)
+    {
+        ImmutableArray<(Expression Syntax, TypeSymbol Type)> operands = [.. OperandsOf(syntax.Left, left), .. OperandsOf(syntax.Right, right)];
+        _operandsOfOrs[syntax] = operands;
+        if (operands.Length == 2 || use.IsUnclear || use.IsCondition
+            || operands.Any(static operand => operand.Type.NonNullable != TypeSymbol.String)
+            || operands[..^1].Any(static operand => operand.Type is not NullableTypeSymbol)
+            || operands.Index().Any(later => operands[..later.Index].Any(earlier => Uses(later.Item.Syntax, earlier.Syntax)))
+            || use.ExpectedType is { HasValue: true } expected && !IsImplicitConversion(operands[^1].Type, expected))
+        {
+            return null;
+        }
+
+        var example = IsShortName(operands[0].Syntax) && !IsOnSeveralLines(syntax) ? $", as in '{WithCoalescing(syntax)}'" : "";
+        return new(operands[0].Syntax.Span, $"use '??' for a default value{example}");
+
+        ImmutableArray<(Expression, TypeSymbol)> OperandsOf(Expression operand, BoundExpression value)
+            => WithoutParentheses(operand) is var inner && inner is BinaryExpression or && _operandsOfOrs.TryGetValue(or, out var known) ? known : [(inner, value.Type)];
+
+        string WithCoalescing(Expression part) => part switch
+        {
+            ParenthesizedExpression { Expression: var inner } when IsLogical(inner) => $"({WithCoalescing(inner)})",
+            BinaryExpression { Operator.Kind: BinaryOperatorKind.Or } or => $"{WithCoalescing(or.Left)} ?? {WithCoalescing(or.Right)}",
+            _ => TextOf(part),
+        };
+    }
+
+    /// <summary>
+    /// Gets the note that <paramref name="syntax"/>, an <c>a &amp;&amp; F(a)</c>, is written as an <c>if</c> where its value is not used, and
+    /// as a conditional where it is, or <see langword="null"/> if that would have an error too. Only a right operand that uses the left one
+    /// is known to be meant as the value.
+    /// </summary>
+    private DiagnosticNote? NoteOnUseWherePresent(BinaryExpression syntax, BoundExpression left, BoundExpression right, ExpressionUse use)
+    {
+        if (!IsUsedAsNullTest(left) || !IsShortName(syntax.Left) || IsOnSeveralLines(syntax))
+            return null;
+
+        var (tested, used) = (WithoutParentheses(syntax.Left), WithoutParentheses(syntax.Right));
+        var isValue = !use.IsCondition && OperatorAround(syntax) is null && right.Type.HasValue && Uses(used, tested) && !IsWrittenLike(used, tested)
+            && (use.ExpectedType is null || use.ExpectedType is NullableTypeSymbol expected && CanConvert(right, expected));
+        return !use.IsValueUsed ? new(syntax.Span, $"write 'if {TextOf(tested)} != null {{ ... }}' instead")
+            : isValue ? new(syntax.Span, $"write '{TextOf(tested)} != null ? {TextOf(syntax.Right)} : null' instead")
+            : null;
     }
 
     /// <summary>

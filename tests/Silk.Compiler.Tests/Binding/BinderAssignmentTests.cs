@@ -93,7 +93,7 @@ public sealed class BinderAssignmentTests
                 F(1)
             }
             """, DiagnosticDescriptors.Binder.CannotAssignToParameter, 2, 5);
-        Assert.Equal("Cannot assign to parameter 'a'; parameters are read-only", d.Message);
+        Assert.Equal("Cannot assign to 'a' because it is a parameter; copy it into a 'var' first", d.Message);
     }
 
     [Fact]
