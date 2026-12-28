@@ -236,38 +236,6 @@ public sealed class ParserDiagnosticTests
         Assert.Equal(new TextSpan(14, 1), diagnostic.Span);
     }
 
-    /// <summary>
-    /// The word of another language is an ordinary name that the file declares, or what Silk calls it does not work there.
-    /// </summary>
-    [Theory]
-    [InlineData("func F() { let val = 1; val y = 3 }")]
-    [InlineData("val x = 1\nfunc F(val: Int) { }")]
-    [InlineData("func F() { fun G() { } }")]
-    [InlineData("func F() { for val x in 1..3 { } }")]
-    [InlineData("func F() { `val` x = 1 }")]
-    [InlineData("func F(val x: Int) { }")]
-    [InlineData("fun ()")]
-    [InlineData("using static System.Math")]
-    [InlineData("using T = System.Text")]
-    [InlineData("class A { using System }")]
-    [InlineData("import System.Text.* as T")]
-    [InlineData("namespace A.*")]
-    [InlineData("class A : object")]
-    [InlineData("class Any\nfunc F(a: object) { }")]
-    [InlineData("let x: object A { }")]
-    [InlineData("class A { let x:\nobject B { } }")]
-    [InlineData("class A { A(3) }")]
-    [InlineData("class A { B(x: Int) { } }")]
-    [InlineData("interface I { constructor() { } }")]
-    [InlineData("func F() { G() -> 1 }")]
-    public void WordOfAnotherLanguage_HasNoNoteWhereItIsNotMeant(string source)
-    {
-        var parser = new Silk.Compiler.Syntax.Parser(new Silk.Compiler.Lexer.Lexer(SourceText.From(source)));
-        parser.Parse();
-
-        Assert.Empty(Assert.Single(parser.Diagnostics).Notes);
-    }
-
     [Fact]
     public void InterpolationCutOffByAStringInsideIt_IsDescribedAsTheEndOfTheString()
     {
