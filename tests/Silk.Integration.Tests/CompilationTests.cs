@@ -159,7 +159,7 @@ public sealed class CompilationTests
 
             """
         },
-        { "escaped-identifiers.silk", "1\n$class 1\n3\n3\n7\n4\n5\n" },
+        { "escaped-identifiers.silk", "1\n$class 1\n3\n3\n7\n4\n6\n5\n" },
         {
             "explicit-members.silk",
             """
@@ -3220,6 +3220,18 @@ public sealed class CompilationTests
                 $"{Parser.KeywordAsName.Id} 34:9: 'open' is a keyword; write '`open`' to use it as a name",
                 $"{Parser.KeywordAsName.Id} 37:9: 'is' is a keyword; write '`is`' to use it as a name",
                 $"{Binder.TypeMismatch.Id} 44:18: Cannot convert type 'String' to 'Int'",
+            ]
+        },
+        // A name in backticks changes no other error, and each mistake is one error.
+        {
+            "errors/keyword-in-backticks.silk",
+            [
+                $"{Parser.KeywordAsName.Id} 6:8: 'else' is a keyword; write '`else`' to use it as a name",
+                $"{Parser.ExpectedName.Id} 9:9: Expected property name",
+                $"{Parser.UnexpectedToken.Id} 10:8: Unexpected '['",
+                $"{Parser.ExpectedType.Id} 11:23: Expected type, got '['",
+                $"{Parser.KeywordAsName.Id} 15:35: 'let' is a keyword; write '`let`' to use it as a name",
+                $"{Parser.UnexpectedToken.Id} 20:8: Unexpected '='",
             ]
         },
         // A keyword after '.' is a member name, and starts no declaration. The members after it are bound.

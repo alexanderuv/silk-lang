@@ -1,0 +1,22 @@
+// A name in backticks leaves the keyword its meaning before a bracket.
+struct P(let X: Int, let Y: Int)
+
+func F(`let`: Int, `if`: Int, `stackalloc`: Int): Int = `let` + `if` + `stackalloc`
+
+func G(else: Int): Int { return else }
+
+func Main() {
+    let (x, y) = P(1, 2)
+    if [1] == F(1, 2, 3) { }
+    let a = stackalloc[3] Int
+}
+
+// Nothing starts with a 'let' and a ')'.
+func H(`let`: Int): Int = F(1, 2, let)
+
+func J() {
+    var `by` = 1
+    let x: Int?
+    by = 2
+    x = by
+}

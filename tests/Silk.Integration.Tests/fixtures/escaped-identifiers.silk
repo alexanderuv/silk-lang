@@ -24,6 +24,7 @@ func Main() {
         x = if
             `if` { `var` } else { 0 }
     Print(x)
+    if (x == 4) { Print(6) }
     let `when` = 5
     when
     {

@@ -340,14 +340,19 @@ internal sealed partial class Parser
     /// <param name="isLocal">Whether it is a local, which cannot have accessors yet, also not without parentheses.</param>
     private PropertyAccessors? ParsePropertyAccessors(bool isLocal)
     {
-        // On a new line after a local, 'set.Clear()' or 'get = 1' may use a variable of that name.
-        if (!IsAtAccessor() || (isLocal && IsAtStartOfLine() && (Peek(1).Kind != TokenKind.OpenParen || IsDeclaredKeyword(isType: false)) && IsAtKeywordOfValue()))
+        if (!IsAtAccessor() || (isLocal && IsAtStartOfLine() && IsAtVariable()))
             return null;
 
         var accessors = ParseAccessors(isLocal);
         if (IsAtAccessor())
             throw Error(DiagnosticDescriptors.Parser.RepeatedAccessor, PeekPastModifiers() == TokenKind.GetKeyword ? "get" : "set");
         return new PropertyAccessors(null, accessors, null);
+
+        // On a new line after a local, 'set.Clear()' or 'get = 1' may use a variable of that name.
+        bool IsAtVariable()
+            => (IsDeclaredKeyword(isType: false)
+                    || !(IsAtStartOfLine(1) || Peek(1).Kind is TokenKind.OpenParen or TokenKind.OpenBrace or TokenKind.Semicolon or TokenKind.CloseBrace))
+                && IsAtKeywordOfValue();
     }
 
     /// <summary>

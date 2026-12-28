@@ -124,6 +124,9 @@ public sealed class ParserKeywordNameTests
         Parse("func F(`in`: Int): Int = in + in", "in", "in");
         Parse("class `out` { }\nclass A : out { let A: out? = out() }", "out", "out", "out");
         Parse("func F() { Print(out) }\nlet `out` = 1", "out");
+        Parse("func F(`open`: Int) { open(1); while open { } }", "open", "open");
+        Parse("func F(`set`: Int) { var a: Int\nset.Clear() }", "set");
+        Parse("func F(`get`: Int) { var a: Int\nget = 1 }", "get");
     }
 
     [Theory]
@@ -135,6 +138,68 @@ public sealed class ParserKeywordNameTests
     [InlineData("let `private` = 1\nfunc F() { private\nlet a = 1 }")]
     [InlineData("let `in` = 1\nfunc F() { when a { in 1...2 -> b; is Int -> c; else -> d } }")]
     public void KeywordThatIsAlsoANameInBackticks_KeepsItsMeaning(string source) => Parse(source);
+
+    /// <summary>
+    /// What a keyword can start, also where that is not parsed yet, does not depend on the names in the rest of the file.
+    /// </summary>
+    [Theory]
+    [InlineData("let", "let (x, y) = P(1, 2)", "Expected property name")]
+    [InlineData("var", "var (x, y) = P(1, 2)", "Expected property name")]
+    [InlineData("private", "private let (x, y) = P(1, 2)", "Expected property name")]
+    [InlineData("for", "for (x, y) in a { }")]
+    [InlineData("while", "while (a) { }; while (a) || b { }; do { } while (a)")]
+    [InlineData("while", "while [1] == a { }", "Unexpected '['")]
+    [InlineData("if", "if (a) { }; if(a) || b { }; let c = if (a) { 1 } else { 2 }")]
+    [InlineData("if", "if [1] == a { }", "Unexpected '['")]
+    [InlineData("when", "when (a) { 1 -> b }; when(a) { 1 -> b }")]
+    [InlineData("when", "when [1] { a -> b }", "Unexpected '['")]
+    [InlineData("throw", "throw (a); a ?? throw(b)")]
+    [InlineData("throw", "throw [1]", "Unexpected '['")]
+    [InlineData("return", "return (a); a ?? return(b)")]
+    [InlineData("return", "return [1]", "Unexpected '['")]
+    [InlineData("stackalloc", "let a = stackalloc[3] Int", "Expected type, got '['")]
+    [InlineData("stackalloc", "let a = stackalloc (Int)[3]", "Expected type, got '('")]
+    [InlineData("in", "let c = a in (b); when a { in (b) -> 1; !in (b) -> 2 }")]
+    [InlineData("is", "let c = a is (Int); when a { is (Int) -> Int -> 1 }")]
+    [InlineData("as", "let c = a as (Int)")]
+    [InlineData("get", "let c: Int\nget() = 1")]
+    [InlineData("get", "let c: Int\nget")]
+    [InlineData("get", "let c: Int\nget; G()")]
+    [InlineData("set", "var c: Int\nset(v) { }")]
+    [InlineData("set", "var c: Int\nset\nG()")]
+    [InlineData("get", "let c: Int\nget { 1 }", "A local variable with accessors is not yet supported by the compiler")]
+    [InlineData("init", "class C { init(a: Int) { } }")]
+    [InlineData("self", "G(self); self[0]; self(1); class C { init(a: Int) : self(a) { } }")]
+    [InlineData("super", "super.A(); super[0]; class C { init(a: Int) : super(a) { } }")]
+    [InlineData("true", "G(true)")]
+    [InlineData("false", "G(false)")]
+    [InlineData("null", "G(null)")]
+    [InlineData("subscript", "class C { subscript(a: Int): Int { get() = 1 } }")]
+    public void KeywordThatIsAlsoANameInBackticks_LeavesTheErrorAsItIs(string keyword, string statements, params string[] messages)
+    {
+        var source = $"func F() {{\n{statements}\n}}\n";
+        var errors = ErrorsIn(source + "func G(name: Int) { }");
+
+        Assert.Equal(messages, errors.Select(static error => error.Message));
+        Assert.Equal(errors, ErrorsIn($"{source}func G(`{keyword}`: Int) {{ }}"));
+
+        static (TextSpan Span, string Message)[] ErrorsIn(string source)
+        {
+            var parser = new Silk.Compiler.Syntax.Parser(new Silk.Compiler.Lexer.Lexer(SourceText.From(source)));
+            parser.Parse();
+            return [.. parser.Diagnostics.Select(static diagnostic => (diagnostic.Span, diagnostic.Message))];
+        }
+    }
+
+    [Theory]
+    [InlineData("else")]
+    [InlineData("catch")]
+    [InlineData("finally")]
+    public void ReportedKeywordAfterReturn_IsItsValue(string keyword)
+    {
+        foreach (var value in new[] { keyword, $"{keyword} + 1", $"{keyword}.A", $"{keyword}(1)" })
+            Parse($"func F({keyword}: Int): Int {{ return {value} }}", keyword);
+    }
 
     [Theory]
     [InlineData("let = 3", "Expected property name")]
