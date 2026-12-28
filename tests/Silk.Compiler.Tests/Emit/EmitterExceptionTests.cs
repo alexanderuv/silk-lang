@@ -72,7 +72,7 @@ public sealed class EmitterExceptionTests
     /// </summary>
     [Fact]
     public void Continue_HasAnInstructionBeforeTheRegionToLandOn()
-        => ILReader.AssertContainsRun(ILReader.MainBody("while true { try { continue } finally { } }"), "nop", "leave label", "leave label", "endfinally");
+        => ILReader.AssertContainsRun(ILReader.MainBody("while true { try { continue } finally { } }"), "nop", "leave label", "endfinally");
 
     [Fact]
     public void Finally_EndsInEndfinallyAlsoWhereItsEndIsNotReached()
@@ -106,7 +106,7 @@ public sealed class EmitterExceptionTests
     public void Jump_LeavesOnlyIfItsLoopIsOutsideTheBlock()
     {
         Assert.Equal(3, Leaves("while true { try { break } catch { } }"));
-        Assert.Equal(3, Leaves("while true { try { } catch { continue } }"));
+        Assert.Equal(2, Leaves("while true { try { } catch { continue } }"));
         Assert.Equal(2, Leaves("try { while true { break } } catch { }"));
         Assert.Equal(2, Leaves("try { } catch { for i in 1...3 { continue } }"));
 
@@ -116,6 +116,44 @@ public sealed class EmitterExceptionTests
     [Fact]
     public void Throw_IsOneInstruction()
         => ILReader.AssertContainsRun(ILReader.MainBody("throw FormatException()"), "newobj FormatException::.ctor", "throw");
+
+    /// <summary>
+    /// The JIT inlines a method that always throws, which hides it from stack traces, unless it sees that the method never returns
+    /// (runtime semantics 10.8). So the body of every kind of member ends with the <c>throw</c>.
+    /// </summary>
+    [Theory]
+    [InlineData("func F() { throw FormatException() }", "F")]
+    [InlineData("func F(): Int { throw FormatException() }", "F")]
+    [InlineData("func F(): Nothing { throw FormatException() }", "F")]
+    [InlineData("func F() = throw FormatException()", "F")]
+    [InlineData("func F() { throw FormatException(); Print(1) }", "F")]
+    [InlineData("func F() { let n: Int = throw FormatException() }", "F")]
+    [InlineData("class C { func F() { throw FormatException() } }", "F")]
+    [InlineData("struct S(var N: Int) { mutating func F() { throw FormatException() } }", "F")]
+    [InlineData("class C { var P: Int get() { throw FormatException() } set(value) { } }", "get_P")]
+    [InlineData("class C { var P: Int get() = throw FormatException() }", "get_P")]
+    [InlineData("class C { var P: Int get() = 1 set(value) { throw FormatException() } }", "set_P")]
+    [InlineData("class C { var P: Int get() = 1 set(value) = throw FormatException() }", "set_P")]
+    [InlineData("class C { init() { throw FormatException() } }", ".ctor", "ldarg.0", "call Object::.ctor")]
+    [InlineData("class C { init { throw FormatException() } }", ".ctor", "ldarg.0", "call Object::.ctor")]
+    [InlineData("class C { init { throw FormatException() }; let N: Int = 1 }", ".ctor", "ldarg.0", "call Object::.ctor")]
+    [InlineData("struct S { init() { throw FormatException() } }", ".ctor")]
+    [InlineData("let N: Int = throw FormatException()", ".cctor")]
+    public void BodyThatAlwaysThrows_EndsWithTheThrow(string declaration, string method, params string[] start)
+        => Assert.Equal([.. start, "newobj FormatException::.ctor", "throw"], ILReader.Instructions($"{declaration}\nfunc Main() {{ }}", method));
+
+    /// <summary>
+    /// The blocks of a <c>try</c> end without a <c>leave</c> too where nothing comes after it.
+    /// </summary>
+    [Theory]
+    [InlineData("try { throw FormatException() } catch { throw TimeoutException() }", "newobj FormatException::.ctor", "throw", "pop", "newobj TimeoutException::.ctor", "throw")]
+    [InlineData("try { throw FormatException() } catch e: Exception { throw e }", "newobj FormatException::.ctor", "throw", "stloc.0", "rethrow")]
+    [InlineData("try { throw FormatException() } finally { }", "nop", "newobj FormatException::.ctor", "throw", "endfinally")]
+    [InlineData("try { throw FormatException() } finally { throw TimeoutException() }", "nop", "newobj FormatException::.ctor", "throw", "newobj TimeoutException::.ctor", "throw")]
+    [InlineData("throw FormatException(); try { } catch { }", "newobj FormatException::.ctor", "throw")]
+    [InlineData("try { return } catch { throw FormatException() }", "leave label", "pop", "newobj FormatException::.ctor", "throw", "ret")]
+    public void TryThatNeverCompletes_HasNoCodeThatNeverRuns(string statements, params string[] expected)
+        => Assert.Equal(expected, ILReader.Instructions($"func F() {{ {statements} }}\nfunc Main() {{ }}", "F"));
 
     /// <summary>
     /// <c>rethrow</c> means the innermost handler, so it is right only where that is the one of the variable (rule 6.23.1). A <c>try</c>
@@ -345,10 +383,10 @@ public sealed class EmitterExceptionTests
     public void CallThatNeverReturns_IsFollowedByAThrow()
     {
         const string Fail = "\nfunc Fail(n: Int = 1): Nothing { throw FormatException() }\nfunc Main() { }";
-        Assert.Equal(["ldc.i4.2", "call Fail", "ldnull", "throw"], ILReader.Instructions($"func F(): Int {{ Fail(2) }}{Fail}", "F").Take(4));
+        Assert.Equal(["ldc.i4.2", "call Fail", "ldnull", "throw"], ILReader.Instructions($"func F(): Int {{ Fail(2) }}{Fail}", "F"));
         ILReader.AssertContainsRun(ILReader.Instructions($"func F(s: String?): String = s ?? Fail(){Fail}", "F"), "call Fail$default", "ldnull", "throw");
         ILReader.AssertContainsRun(ILReader.Instructions($"func F() = Fail(){Fail}", "Fail$default"), "call Fail", "ldnull", "throw");
-        ILReader.AssertContainsRun(ILReader.MainBody("Environment.Exit(1)"), "call Environment::Exit", "ldnull", "throw");
+        Assert.Equal(["ldc.i4.1", "call Environment::Exit", "ldnull", "throw"], ILReader.MainBody("Environment.Exit(1)"));
     }
 
     /// <summary>

@@ -54,14 +54,37 @@ internal sealed partial class MethodBodyEmitter : LoweredTreeVisitor
     // Whether the parameters that have defaults are references to variables, as in `init$default`
     private readonly bool _defaultsAreReferences;
 
-    private MethodBodyEmitter(MethodBodyContext context, TypeSymbol returnType, DeclaredTypeSymbol? selfType, bool defaultsAreReferences = false)
+    private MethodBodyEmitter(MethodBodyContext context, TypeSymbol returnType, DeclaredTypeSymbol? selfType, bool defaultsAreReferences = false, bool omitsUnreachable = false)
     {
         _context = context;
         _defaultsAreReferences = defaultsAreReferences;
         _selfType = selfType;
         _firstParameter = selfType is null ? 0 : 1;
         _returnType = returnType;
-        _il = new StackTrackingEncoder(TypeMapper.ReturnsValue(returnType));
+        _il = new StackTrackingEncoder(TypeMapper.ReturnsValue(returnType), omitsUnreachable);
+    }
+
+    /// <summary>
+    /// Emits a body with code of the program. If its end can't be reached, it is emitted again without the code that never runs:
+    /// after the <c>throw</c> of a method that always throws, that would hide from the JIT that the method never returns. The JIT
+    /// could then inline the method, and stack traces would not show it (runtime semantics 10.8).
+    /// </summary>
+    /// <param name="context">What the method bodies share.</param>
+    /// <param name="returnType">The type that the method returns.</param>
+    /// <param name="selfType">The type that an instance method is one of, or <see langword="null"/> for a static method.</param>
+    /// <param name="emit">Emits the code. It may run twice, each time with a new emitter.</param>
+    /// <returns>The offset of the body in the IL stream.</returns>
+    private static int EmitBody(MethodBodyContext context, TypeSymbol returnType, DeclaredTypeSymbol? selfType, Action<MethodBodyEmitter> emit)
+    {
+        var emitter = new MethodBodyEmitter(context, returnType, selfType);
+        emit(emitter);
+        if (emitter._il.EndsUnreachable)
+        {
+            emitter = new MethodBodyEmitter(context, returnType, selfType, omitsUnreachable: true);
+            emit(emitter);
+        }
+
+        return emitter.AddMethodBody();
     }
 
     /// <summary>
@@ -74,17 +97,13 @@ internal sealed partial class MethodBodyEmitter : LoweredTreeVisitor
         if (function is { Body: null, Symbol.CalledThrough.IsEmpty: true })
             return -1;
 
-        var emitter = new MethodBodyEmitter(context, function.Symbol.ReturnType, function.Symbol.EnclosingType);
-        if (function.Body is { } body)
+        return EmitBody(context, function.Symbol.ReturnType, function.Symbol.EnclosingType, emitter =>
         {
-            emitter.EmitBlockStatement(body);
-        }
-        else
-        {
-            emitter.EmitUnreachable();
-        }
-
-        return emitter.AddMethodBody();
+            if (function.Body is { } body)
+                emitter.EmitBlockStatement(body);
+            else
+                emitter.EmitUnreachable();
+        });
     }
 
     /// <summary>
@@ -138,15 +157,13 @@ internal sealed partial class MethodBodyEmitter : LoweredTreeVisitor
     /// <param name="constructor">The primary constructor, whose parameters all have defaults.</param>
     /// <returns>The offset of the body in the IL stream.</returns>
     public static int EmitParameterlessConstructor(MethodBodyContext context, ConstructorSymbol constructor)
-    {
-        var emitter = new MethodBodyEmitter(context, TypeSymbol.Unit, constructor.DeclaringType);
-        var il = emitter._il;
-        emitter.LoadSelf();
-        emitter.EmitArgumentsAndDefaults(constructor, constructor, new BoundExpression?[constructor.Parameters.Count]);
-        il.Call(context.Functions[constructor].OnExistingObject());
-        il.OpCode(ILOpCode.Ret);
-        return emitter.AddMethodBody();
-    }
+        => EmitBody(context, TypeSymbol.Unit, constructor.DeclaringType, emitter =>
+        {
+            emitter.LoadSelf();
+            emitter.EmitArgumentsAndDefaults(constructor, constructor, new BoundExpression?[constructor.Parameters.Count]);
+            emitter._il.Call(context.Functions[constructor].OnExistingObject());
+            emitter._il.OpCode(ILOpCode.Ret);
+        });
 
     /// <summary>
     /// Computes the default of each parameter of <paramref name="callable"/> whose bit is set in the
@@ -204,29 +221,28 @@ internal sealed partial class MethodBodyEmitter : LoweredTreeVisitor
     /// <param name="type">The type, with its initializers.</param>
     /// <returns>The offset of the body in the IL stream.</returns>
     public static int EmitConstructor(MethodBodyContext context, BoundConstructor constructor, BoundDeclaredType type)
-    {
-        var emitter = new MethodBodyEmitter(context, TypeSymbol.Unit, type.Symbol);
-        if (!constructor.Delegates)
-            emitter.EmitStoresToProperties(constructor.Symbol);
-
-        if (constructor.Call is { } call)
+        => EmitBody(context, TypeSymbol.Unit, type.Symbol, emitter =>
         {
-            emitter.EmitBlockStatement(call);
-        }
-        else if (type.Symbol is ClassSymbol)
-        {
-            emitter.LoadSelf();
-            emitter._il.Call(context.References.GetObjectConstructor());
-        }
+            if (!constructor.Delegates)
+                emitter.EmitStoresToProperties(constructor.Symbol);
 
-        if (!constructor.Delegates)
-            emitter.EmitBlockStatement(type.Initializers);
+            if (constructor.Call is { } call)
+            {
+                emitter.EmitBlockStatement(call);
+            }
+            else if (type.Symbol is ClassSymbol)
+            {
+                emitter.LoadSelf();
+                emitter._il.Call(context.References.GetObjectConstructor());
+            }
 
-        emitter.EmitBlockStatement(constructor.Body);
-        if (constructor.Body.Statements is not [.., BoundExpressionStatement { Expression: BoundReturnExpression }])
-            emitter._il.OpCode(ILOpCode.Ret);
-        return emitter.AddMethodBody();
-    }
+            if (!constructor.Delegates)
+                emitter.EmitBlockStatement(type.Initializers);
+
+            emitter.EmitBlockStatement(constructor.Body);
+            if (constructor.Body.Statements is not [.., BoundExpressionStatement { Expression: BoundReturnExpression }])
+                emitter._il.OpCode(ILOpCode.Ret);
+        });
 
     /// <summary>
     /// Emits the body of the static constructor of the class with the top-level properties, which runs
@@ -234,12 +250,11 @@ internal sealed partial class MethodBodyEmitter : LoweredTreeVisitor
     /// </summary>
     /// <returns>The offset of the body in the IL stream.</returns>
     public static int EmitStaticConstructor(MethodBodyContext context, BoundBlockStatement initializers)
-    {
-        var emitter = new MethodBodyEmitter(context, TypeSymbol.Unit, selfType: null);
-        emitter.EmitBlockStatement(initializers);
-        emitter._il.OpCode(ILOpCode.Ret);
-        return emitter.AddMethodBody();
-    }
+        => EmitBody(context, TypeSymbol.Unit, selfType: null, emitter =>
+        {
+            emitter.EmitBlockStatement(initializers);
+            emitter._il.OpCode(ILOpCode.Ret);
+        });
 
     /// <summary>
     /// Emits the body of <paramref name="constructor"/>, the <see cref="StructSymbol.CopyConstructor"/>

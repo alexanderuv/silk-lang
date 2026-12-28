@@ -104,17 +104,17 @@ public sealed class EmitterControlFlowTests
         ILReader.AssertContainsRun(il, "ldc.i4.1", "pop", "ldc.i4.2", "ret");
     }
 
-    [Fact]
-    public void NonUnitFunctionEndingInALoop_EndsWithAnInstructionThatNeverRuns()
-    {
-        var il = ILReader.Instructions("""
-            func F(): Int {
-                do { return 1 } while true
-            }
-            func Main() { }
-            """, "F");
-        Assert.Equal(["ldc.i4.1", "ret", "br label", "ldnull", "throw"], il);
-    }
+    /// <summary>
+    /// A body whose end can't be reached has no code that never runs (runtime semantics 10.1).
+    /// </summary>
+    [Theory]
+    [InlineData("func F(): Int { do { return 1 } while true }", "ldc.i4.1", "ret")]
+    [InlineData("func F(c: Bool): Int { if c { return 1 } else { return 2 } }", "ldarg.0", "brfalse label", "ldc.i4.1", "ret", "ldc.i4.2", "ret")]
+    [InlineData("func F() { while true { } }", "br label")]
+    [InlineData("func F(c: Bool): Int { while true { if c { return 1 } } }", "ldarg.0", "brfalse label", "ldc.i4.1", "ret", "br label")]
+    [InlineData("func F() { return; Print(1) }", "ret")]
+    public void BodyWhoseEndIsNotReached_HasNoCodeThatNeverRuns(string function, params string[] expected)
+        => Assert.Equal(expected, ILReader.Instructions($"{function}\nfunc Main() {{ }}", "F"));
 
     [Fact]
     public void InclusiveFor_TestsTheEndBeforeStepping()

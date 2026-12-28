@@ -14,6 +14,129 @@ namespace Silk.Integration.Tests;
 public sealed class ExceptionTests
 {
     /// <summary>
+    /// Rule 6.23.1: the stack trace of an exception starts at the member that threw it. The JIT inlines no member that it sees
+    /// never returns. With tiered compilation it would optimize only what has run often, so it is off.
+    /// </summary>
+    [Fact]
+    public async Task StackTrace_StartsAtTheMemberThatThrew_WhenTheProcessOptimizesEverything()
+    {
+        var result = await ProcessRunner.RunAsync("""
+            func Save() {
+                throw FormatException()
+            }
+
+            func SaveAsExpression() = throw FormatException()
+
+            func SaveWithCodeAfterIt() {
+                throw FormatException()
+                Print("not here")
+            }
+
+            func SaveThroughACall() {
+                Refuse()
+            }
+
+            func Refuse(): Nothing {
+                throw FormatException()
+            }
+
+            class Meter {
+                var Low: Int
+                    get() {
+                        throw FormatException()
+                    }
+                    set(value) {
+                        throw FormatException()
+                    }
+
+                var High: Int
+                    get() = throw FormatException()
+                    set(value) = throw FormatException()
+
+                func Read() {
+                    throw FormatException()
+                }
+            }
+
+            struct Counter(var Count: Int) {
+                mutating func Add() {
+                    throw FormatException()
+                }
+            }
+
+            class Made {
+                init() {
+                    throw FormatException()
+                }
+            }
+
+            class Block {
+                init {
+                    throw FormatException()
+                }
+
+                let Count: Int = 1
+            }
+
+            func Run(form: Int, meter: Meter) {
+                var counter = Counter(0)
+                when form {
+                    0 -> Save()
+                    1 -> SaveAsExpression()
+                    2 -> SaveWithCodeAfterIt()
+                    3 -> SaveThroughACall()
+                    4 -> Print(meter.Low)
+                    5 -> meter.Low = 1
+                    6 -> Print(meter.High)
+                    7 -> meter.High = 1
+                    8 -> meter.Read()
+                    9 -> counter.Add()
+                    10 -> Print(Made())
+                    else -> Print(Block())
+                }
+            }
+
+            func Main() {
+                let meter = Meter()
+                for form in 0...11 {
+                    try {
+                        Run(form, meter)
+                    } catch e: FormatException {
+                        // The JIT may inline 'Run', which returns.
+                        let frames = e.StackTrace!!.Split("\n")
+                        var i = 0
+                        while !frames[i].Contains("Program.Run(") && !frames[i].Contains("Program.Main(") {
+                            Print(frames[i].Trim())
+                            i++
+                        }
+                    }
+                }
+            }
+            """, new Dictionary<string, string> { ["DOTNET_TieredCompilation"] = "0" });
+
+        Assert.Equal((0, ""), (result.ExitCode, result.Error));
+        Assert.Equal(
+            """
+            at Program.Save()
+            at Program.SaveAsExpression()
+            at Program.SaveWithCodeAfterIt()
+            at Program.Refuse()
+            at Program.SaveThroughACall()
+            at Meter.get_Low()
+            at Meter.set_Low(Int32 value)
+            at Meter.get_High()
+            at Meter.set_High(Int32 value)
+            at Meter.Read()
+            at Counter.Add()
+            at Made..ctor()
+            at Block..ctor()
+
+            """,
+            result.Output,
+            ignoreLineEndingDifferences: true);
+    }
+
+    /// <summary>
     /// The code after a <c>throw</c>, and after each call that it ends, does not run.
     /// </summary>
     [Fact]
