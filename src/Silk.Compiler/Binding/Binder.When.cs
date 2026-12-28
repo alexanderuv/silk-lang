@@ -223,7 +223,8 @@ internal sealed partial class Binder
                 if (WithoutParentheses(e.Range) is RangeExpression range)
                     return BindRangeTest(e, subject, range, context);
 
-                ReportUnsupported(e.Range.Span, "An 'in' condition over anything but a range");
+                if (!ReportCoalescedRange(WithoutParentheses(e.Range)))
+                    ReportUnsupported(e.Range.Span, "An 'in' condition over anything but a range");
                 return new BoundErrorExpression(e);
 
             case IsWhenCondition e:
