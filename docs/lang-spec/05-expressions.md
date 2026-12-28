@@ -670,7 +670,7 @@ let big = stackalloc LargeStruct(...)
 | `c ? a : b` | Common type of the branches (rule 5.9.2) |
 | `when { ... }` | Common type of the branches (rule 5.9.2) |
 | `try { a } catch { b }` | Common type of the blocks (rule 5.20) |
-| `a ?? b` | Common type of non-null `a` and `b` (rule 7.6), or, where they have none and one is a `String`, `String` or `String?` (rule 7.6.1) |
+| `a ?? b` | Common type of non-null `a` and `b` (rule 7.6), or `String` or `String?` beside a `String` (rule 7.6.1) |
 | `.Name`, `.Name(...)` | The expected type (rule 5.5.13) |
 | `throw e` | Nothing |
 | `return` | Nothing |

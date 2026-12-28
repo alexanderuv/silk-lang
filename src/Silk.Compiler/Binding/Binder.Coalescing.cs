@@ -12,8 +12,8 @@ internal sealed partial class Binder
 {
     /// <summary>
     /// Binds <c>a ?? b</c>, whose operands unify as the branches of a conditional do, with the left one as the value that it
-    /// is when it is not null. An expected type applies to both (rule 7.6). Beside a string, an operand without a common type
-    /// becomes text, also where a string is expected (rule 7.6.1). For <c>Print</c> they need no common type, as the
+    /// is when it is not null. An expected type applies to both (rule 7.6). An operand beside a string becomes text, unless
+    /// another type is expected (rule 7.6.1). For <c>Print</c> they need no common type, as the
     /// branches of a conditional do not (rule 3.12.3).
     /// </summary>
     private FlexibleValue BindCoalesce(BinaryExpression syntax, BindingContext context, ExpressionUse use)
@@ -21,7 +21,7 @@ internal sealed partial class Binder
         use = use with { IsValueUsed = true };
 
         // An operand that may become text needs a type of its own.
-        var operandUse = use with { PrefersCommonType = use.ExpectedType?.NonNullable == TypeSymbol.String };
+        var operandUse = use with { PrefersCommonType = use.ExpectedType?.NonNullable == TypeSymbol.String && !use.KeepsOperands };
         var left = BindFlexible(syntax.Left, context, operandUse with { ExpectedType = use.ExpectedType is { } expected ? MadeNullable(expected) : null });
         var right = BindFlexible(syntax.Right, After(EndsOf(syntax.Left, context).WhenNull, context), operandUse);
         RecordCoalesce(syntax, left, right, context);
@@ -47,16 +47,14 @@ internal sealed partial class Binder
 
     /// <summary>
     /// Gets the type of a <c>??</c> of which one operand is a string and the other becomes text: <c>String</c>, or <c>String?</c>
-    /// if <paramref name="right"/> may be null, because null does not become text. Returns <see langword="null"/> if the operands
-    /// have a common type, neither or both are strings, or <paramref name="use"/> takes them as they are.
+    /// if <paramref name="right"/> may be null, because null does not become text. Returns <see langword="null"/> if neither
+    /// or both are strings, or <paramref name="use"/> takes them as they are.
     /// </summary>
     private TypeSymbol? FindTextType(PresentValue left, FlexibleValue right, ExpressionUse use)
     {
-        if (use.AllowsMixedBranches || use.ExpectedType is { } expected && expected.NonNullable != TypeSymbol.String)
+        if (use.KeepsOperands || use.AllowsMixedBranches || use.ExpectedType is { } expected && expected.NonNullable != TypeSymbol.String)
             return null;
         if (!(IsString(left) ? HasTextOfItsOwn(right) : HasTextOfItsOwn(left) && IsString(right)))
-            return null;
-        if (CommonType([left, right]) is not null || CommonOtherType([left, right]) is not null)
             return null;
 
         return MayBeNull([right]) ? MadeNullable(TypeSymbol.String) : TypeSymbol.String;

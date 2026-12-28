@@ -269,31 +269,29 @@ internal sealed partial class Binder
     /// </summary>
     private OverloadResolution ResolveOverloadByTrials(SeparatedList<Argument> arguments, Candidates candidates, BindingContext context)
     {
-        var resolution = ResolveOnEachType(candidates, onType => ResolveOverloadByTrials(arguments, onType, context, allowsText: false));
-        return IsAccepted(resolution) ? resolution : ResolveOnEachType(candidates, onType => ResolveOverloadByTrials(arguments, onType, context, allowsText: true));
+        var resolution = ResolveOnEachType(candidates, onType => ResolveOverloadByTrials(arguments, onType, context, keepsOperands: true));
+        return IsAccepted(resolution) ? resolution : ResolveOnEachType(candidates, onType => ResolveOverloadByTrials(arguments, onType, context, keepsOperands: false));
     }
 
     /// <summary>
     /// Chooses among several candidates by trial bindings of the arguments: each
     /// argument's own type, and, for a flexible argument, whether it, or each of its branches, converts
-    /// to each candidate's parameter type when bound against it. Unless <paramref name="allowsText"/>, a <c>??</c> with
-    /// an operand that becomes text has no type of its own, and does not convert to <c>String</c>.
+    /// to each candidate's parameter type when bound against it. If <paramref name="keepsOperands"/>, no
+    /// operand of a <c>??</c> becomes text.
     /// </summary>
     private OverloadResolution ResolveOverloadByTrials(
         SeparatedList<Argument> arguments,
         Candidates candidates,
         BindingContext context,
-        bool allowsText)
+        bool keepsOperands)
     {
         List<BindingContext> contexts = [];
         var ownTypeTrials = BindInOrder(arguments, context, (argument, _, afterOthers) =>
         {
             contexts.Add(afterOthers);
-            return BindInTrial(argument, ExpressionUse.Value, afterOthers);
+            return BindInTrial(argument, ExpressionUse.Value with { KeepsOperands = keepsOperands && IsFlexible(argument) }, afterOthers);
         });
-        List<BoundExpression> boundWithOwnTypes = [.. ownTypeTrials.Select(trial => IsRejectedText(trial.Value) ? new BoundErrorExpression(trial.Value.Syntax) : trial.Bound)];
-
-        bool IsRejectedText(FlexibleValue value) => !allowsText && HasTextOperand(value);
+        List<BoundExpression> boundWithOwnTypes = [.. ownTypeTrials.Select(static trial => trial.Bound)];
 
         bool ArgumentConvertsTo(int argument, TypeSymbol type)
         {
@@ -304,27 +302,15 @@ internal sealed partial class Binder
             // the candidate fits only when every branch converts. A conditional that fails
             // to bind for another reason fits every candidate, as an erroneous argument does. One that
             // is, or ends in, a member of the expected type fits only a type that has the member.
-            var trial = BindInTrial(arguments[argument], ExpressionUse.Expecting(type), contexts[argument]).Value;
-            return !LacksImplicitMember(trial, type, context.Scope) && (trial.Type == TypeSymbol.Error || CanSettle(trial, type) && !IsRejectedText(trial));
+            var trial = BindInTrial(arguments[argument], ExpressionUse.Expecting(type) with { KeepsOperands = keepsOperands }, contexts[argument]).Value;
+            return !LacksImplicitMember(trial, type, context.Scope) && (trial.Type == TypeSymbol.Error || CanSettle(trial, type));
         }
 
         return ResolveOverload(
             candidates, arguments, boundWithOwnTypes, [.. ownTypeTrials.Select(static trial => (IReadOnlyList<TypeSymbol>)[.. ValueTypes(trial.Value)])],
             ArgumentConvertsTo,
-            argument => ownTypeTrials[argument].Value is var value && (HasNoTypeOfItsOwn(value) || IsRejectedText(value) && HasOnlyValuedBranches(value)));
+            argument => HasNoTypeOfItsOwn(ownTypeTrials[argument].Value));
     }
-
-    /// <summary>
-    /// Gets whether <paramref name="value"/> is, or ends in, a <c>??</c> of which an operand becomes text.
-    /// </summary>
-    private static bool HasTextOperand(FlexibleValue value) => value switch
-    {
-        FlexibleCoalesce { Text: not null } => true,
-        FlexibleBlock block => block.Value is { } blockValue && HasTextOperand(blockValue),
-        PresentValue present => HasTextOperand(present.Nullable),
-        FlexibleIf { Else: not null } or FlexibleWhen or FlexibleCoalesce => Branches(value).Any(HasTextOperand),
-        _ => false,
-    };
 
     /// <summary>
     /// Gets whether an argument, bound with its own type, has none only because it is a member of

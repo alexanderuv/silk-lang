@@ -161,7 +161,7 @@ internal sealed class FlexibleCoalesce(BinaryExpression syntax, PresentValue lef
 
     /// <summary>
     /// Gets <c>String</c>, or <c>String?</c> if <see cref="Right"/> may be null, where one operand is a string and the other
-    /// becomes text because the two have no common type, and otherwise <see langword="null"/>.
+    /// becomes text, and otherwise <see langword="null"/>.
     /// </summary>
     public TypeSymbol? Text { get; } = text;
 

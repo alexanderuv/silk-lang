@@ -145,11 +145,9 @@ public sealed class CoalescedTextTests
             let nested = seven == 7 ? (n ?? "text") : n as Any?
             Print("$branch $held $asString $ofBranches $numbers ${nested is String}")
 
-            // An expected type of any other kind takes the operands as they are.
+            // Another expected type takes the operands as they are.
             let any: Any = seven ?? "x"
-            let given: Any? = seven
-            let common = given ?? "x"
-            Print("${any.GetType()} ${common.GetType()}")
+            Print(any.GetType())
             Print(seven ?? "x")
         }
         """,
@@ -162,8 +160,53 @@ public sealed class CoalescedTextTests
         true true 2
         sum 7
         7 7 yes null 1 true
-        System.Int32 System.Int32
+        System.Int32
         7
+
+        """);
+
+    /// <summary>
+    /// A type that a <c>String</c> converts to makes no difference, unless it is the one that is expected.
+    /// </summary>
+    [Fact]
+    public Task ValueOfASupertypeOfString_BecomesText() => AssertRunsAsync("""
+        func Text(value: String): String = "Text $value"
+        func Test(any: Any?, comparable: IComparable?, name: String?) {
+            let left = any ?? "none"
+            let right = name ?? any
+            let other: String = comparable ?? "none"
+            Print("${left.Length} ${right?.Length} ${other.Length} ${Text(any ?? "none")}")
+
+            let kept: Any? = any ?? "none"
+            let same: IComparable = comparable ?? "none"
+            Print("${kept?.GetType()} ${same.GetType()}")
+            Print(any ?? "none")
+        }
+        func Narrowed(any: Any, name: String?) {
+            if any is Int {
+                let text: String = name ?? any
+                Print("${text.Length} ${Text(name ?? any)}")
+            }
+        }
+
+        func Main() {
+            Test(2.5, 'c', null)
+            Test(null, null, null)
+            Test(true, 4L, "Ann")
+            Narrowed(12, null)
+        }
+        """,
+        """
+        3 3 1 Text 2.5
+        System.Double System.Char
+        2.5
+        4 null 4 Text none
+        System.String System.String
+        none
+        4 3 1 Text true
+        System.Boolean System.Int64
+        true
+        2 Text 12
 
         """);
 
@@ -178,6 +221,9 @@ public sealed class CoalescedTextTests
         func Text(value: String): String = "String $value"
         func Text(value: String, more: Any): String = "two"
         func Outer(value: Any): String = "outer"
+        func Close(value: IComparable): String = "IComparable ${value.GetType()}"
+        func Close(value: Any): String = "Any"
+        func Close(value: String): String = "String"
         class Members {
             func Outer(value: String): String = "member"
             func Outer(value: Int): String = "Int"
@@ -198,6 +244,9 @@ public sealed class CoalescedTextTests
             Print("${Any(n ?? "x")} ${Any(n == 5 ? (n ?? "x") : "y")} ${Any(name ?? none)}")
             Print("${Text(n ?? "x")} ${Text(none ?? "x")} ${Text(n == 5 ? (n ?? "x") : "y")} ${Text(none ?? "x", 1)}")
             Members().Test(5)
+            let any: Any? = 2.5
+            let comparable: IComparable? = 7
+            Print("${Any(any ?? "x")} ${Any(comparable ?? "x")} ${Text(any ?? "x")} ${Close(comparable ?? "x")}")
             Print("${Made(n ?? "x").How} ${Made(name ?? none).How}")
             Print(String.Concat(n ?? "x", none ?? "y"))
             Print(System.Text.StringBuilder(n ?? "x").Append(none ?? "y").ToString())
@@ -207,6 +256,7 @@ public sealed class CoalescedTextTests
         Any System.Int32 Any System.Int32 Any null
         String 5 String x String 5 two
         outer member
+        Any System.Double Any System.Int32 String 2.5 IComparable System.Int32
         String? 5 String? null
         5y
         5y

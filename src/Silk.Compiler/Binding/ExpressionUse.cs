@@ -40,6 +40,12 @@ internal readonly record struct ExpressionUse(bool IsValueUsed, TypeSymbol? Expe
     public bool PrefersCommonType { get; init; }
 
     /// <summary>
+    /// Gets whether the operands of a <c>??</c> keep their types even beside a string, as where a call looks for an overload that
+    /// takes them as they are (rule 7.6.1).
+    /// </summary>
+    public bool KeepsOperands { get; init; }
+
+    /// <summary>
     /// Gets the use of an expression statement, whose value is discarded.
     /// </summary>
     public static ExpressionUse Discarded => new(IsValueUsed: false, ExpectedType: null);

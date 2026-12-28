@@ -19,7 +19,7 @@ public sealed class BinderNullCoalescingTests
         func TakesText(s: String) { }
         func OfShapes(shape: Shape) { }
         func OfShapes(n: Int) { }
-        func F(c: Bool, n: Int?, l: Long?, u: UInt8?, s: String?, any: Any?, circle: Circle?, shape: Shape?, square: Square, d: DayOfWeek?) {
+        func F(c: Bool, n: Int?, l: Long?, u: UInt8?, s: String?, any: Any?, circle: Circle?, shape: Shape?, square: Square, d: DayOfWeek?, comparable: IComparable?) {
         """;
 
     private const int Line = 12;
@@ -111,11 +111,11 @@ public sealed class BinderNullCoalescingTests
     [InlineData("let x = c ? 1.5 : c ? 'a' : n", "SILK2034 12:11: The branches of '? :' have incompatible types 'Double' and 'Char'")]
     [InlineData("let x = c ? (n ?? \"x\") : 5", "SILK2034 12:11: The branches of '? :' have incompatible types 'String' and 'Int'")]
     [InlineData("let x = c ? 5 : (s ?? n)", "SILK2034 12:11: The branches of '? :' have incompatible types 'Int' and 'String?'")]
+    [InlineData("let x = c ? (any ?? \"x\") : 5", "SILK2034 12:11: The branches of '? :' have incompatible types 'String' and 'Int'")]
     [InlineData("let x = n ?? true", "SILK2034 12:11: The branches of '??' have incompatible types 'Int' and 'Bool'")]
     [InlineData("let x: String = n ?? 5", "SILK2009 12:17: Cannot convert type 'Int?' to 'String?'", "SILK2009 12:22: Cannot convert type 'Int' to 'String'")]
     [InlineData("let x: String = n ?? l ?? 5", "SILK2009 12:17: Cannot convert type 'Int?' to 'String?'", "SILK2009 12:22: Cannot convert type 'Long?' to 'String?'", "SILK2009 12:27: Cannot convert type 'Int' to 'String'")]
     [InlineData("let x: String = n ?? (c ? 1 : \"x\")", "SILK2009 12:17: Cannot convert type 'Int?' to 'String?'", "SILK2009 12:27: Cannot convert type 'Int' to 'String'")]
-    [InlineData("let x: String = any ?? \"x\"", "SILK2009 12:17: Cannot convert type 'Any?' to 'String?'")]
     [InlineData("let x: String = n ?? return", "SILK2009 12:17: Cannot convert type 'Int?' to 'String?'")]
     [InlineData("let x: String = n ?? s", "SILK2009 12:22: Cannot convert type 'String?' to 'String'\n12:22: 'String?' may be null; use '??', '!!' or check for null first")]
     [InlineData("let x: String = s ?? n", "SILK2009 12:22: Cannot convert type 'Int?' to 'String'\n12:22: 'Int?' may be null; use '??', '!!' or check for null first")]
@@ -172,7 +172,7 @@ public sealed class BinderNullCoalescingTests
     public void OperandsForDotNet_AreCheckedByWhatTheParameterTakes(string statement, params string[] errors) => AssertErrorsIn(statement, errors);
 
     /// <summary>
-    /// Where one operand is a <c>String</c> and the two have no common type, the other becomes text (rule 7.6.1).
+    /// Where one operand is a <c>String</c>, the other becomes text, whatever its type is (rule 7.6.1).
     /// </summary>
     [Theory]
     [InlineData("n ?? \"x\"", "String")]
@@ -188,8 +188,12 @@ public sealed class BinderNullCoalescingTests
     [InlineData("s ?? (c ? 1 : null)", "String?")]
     [InlineData("s ?? (if c { return } else { 5 })", "String")]
     [InlineData("n ?? (if c { return } else { \"x\" })", "String")]
-    [InlineData("any ?? \"x\"", "Any")]
-    [InlineData("s ?? any", "Any?")]
+    [InlineData("any ?? \"x\"", "String")]
+    [InlineData("s ?? any", "String?")]
+    [InlineData("comparable ?? \"x\"", "String")]
+    [InlineData("s ?? comparable", "String?")]
+    [InlineData("any ?? n ?? \"x\"", "String")]
+    [InlineData("c ? (any ?? \"x\") : any", "Any?")]
     [InlineData("s ?? return", "String")]
     [InlineData("s ?? null", "String?")]
     public void OperandBesideAString_BecomesText(string expression, string type)
@@ -197,6 +201,8 @@ public sealed class BinderNullCoalescingTests
 
     [Theory]
     [InlineData("let x: String = n ?? \"x\"")]
+    [InlineData("let x: String = any ?? \"x\"")]
+    [InlineData("let x: String? = s ?? comparable")]
     [InlineData("let x: String = s ?? 5")]
     [InlineData("let x: String? = s ?? n")]
     [InlineData("let x: String = n ?? l ?? \"x\"")]
