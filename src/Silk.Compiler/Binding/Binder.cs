@@ -1526,19 +1526,16 @@ internal sealed partial class Binder
     /// <summary>
     /// Binds a name alone as a value, or reports why it is none.
     /// </summary>
-    /// <param name="syntax">The name.</param>
-    /// <param name="context">The context of the expression.</param>
-    /// <param name="memberName">The name after the dot that follows, or <see langword="null"/> if there is none.</param>
-    private BoundExpression BindName(IdentifierExpression syntax, BindingContext context, string? memberName = null)
+    private BoundExpression BindName(IdentifierExpression syntax, BindingContext context)
     {
         var count = _diagnostics.Count;
-        var value = BindIdentifierExpression(syntax, context, memberName);
+        var value = BindIdentifierExpression(syntax, context);
         if (value.Type == TypeSymbol.Error)
             ForgetErrorsOfUnknownMember(syntax, receiver: null, count, context);
         return value;
     }
 
-    private BoundExpression BindIdentifierExpression(IdentifierExpression syntax, BindingContext context, string? memberName = null)
+    private BoundExpression BindIdentifierExpression(IdentifierExpression syntax, BindingContext context)
     {
         var name = syntax.Name;
         var nameSpan = syntax.Identifier.Span;
@@ -1584,8 +1581,7 @@ internal sealed partial class Binder
                 ReportNotAValue(meaning, syntax, context);
                 return new BoundErrorExpression(syntax);
             default:
-                ReportUndefinedName(DiagnosticDescriptors.Binder.UndefinedIdentifier, syntax, nameSpan, name, context, FindKeywordMeantBy(name, memberName, context),
-                    memberName is null ? null : type => IsUsedThroughType(type, memberName, context.Scope));
+                ReportUndefinedName(DiagnosticDescriptors.Binder.UndefinedIdentifier, syntax, nameSpan, name, context);
                 return new BoundErrorExpression(syntax);
         }
     }
@@ -1593,15 +1589,13 @@ internal sealed partial class Binder
     private BoundExpression BindCallExpression(CallExpression syntax, BindingContext context)
     {
         // Only the header of a constructor can call another one for the same object (rules 4.6 and 4.7.2).
-        var otherName = FindOtherNameInCall(syntax, context);
+        var isOfUndefinedName = IsCallOfUndefinedThisOrBase(syntax, context);
         var ofBase = FindBaseCall(syntax);
-        if (context.EnclosingType is { } around
+        if (!isOfUndefinedName
+            && context.EnclosingType is { } around
             && (ofBase ?? (context.IsInConstructorBody ? FindDelegationInBody(syntax, around) : FindConstructorOf<SelfExpression>(syntax)?.MemberName.Span)) is { } constructor)
         {
-            // A 'this' or 'base' may be a member that is not known.
-            if (otherName is null || !MayInheritUnknownMember(otherName.Name, context))
-                ReportConstructorCall(constructor, around, isOfBase: ofBase is not null, context);
-
+            ReportConstructorCall(constructor, around, isOfBase: ofBase is not null, context);
             return new BoundErrorExpression(syntax);
         }
 
@@ -1690,8 +1684,7 @@ internal sealed partial class Binder
                 _diagnostics.Report(DiagnosticDescriptors.Binder.NamespaceUsedAsValue, nameSpan, name);
                 break;
             default:
-                ReportUndefinedName(DiagnosticDescriptors.Binder.UndefinedFunction, identifier, nameSpan, name, context,
-                    fits: identifier.TypeArguments is null ? type => CanCreate(type, syntax.Arguments.Count) : null);
+                ReportUndefinedName(DiagnosticDescriptors.Binder.UndefinedFunction, identifier, nameSpan, name, context);
                 break;
         }
 

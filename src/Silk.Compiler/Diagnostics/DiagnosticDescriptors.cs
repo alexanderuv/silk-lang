@@ -238,13 +238,12 @@ internal static class DiagnosticDescriptors
             severity: DiagnosticSeverity.Error);
 
         /// <summary>
-        /// The accessors of a property in braces (rule 4.22.8). Arguments: what is wrong, as a sentence without its end, and the
-        /// advice, or nothing where it is not known what is meant.
+        /// The accessors of a property in braces (rule 4.22.8). Argument: the advice to remove them, or nothing where that is not enough.
         /// </summary>
         public static readonly DiagnosticDescriptor AccessorsInBraces = new(
             id: "SILK1022",
             title: "Accessors in braces",
-            messageFormat: "{0}{1}",
+            messageFormat: "Property accessors are written without braces{0}",
             severity: DiagnosticSeverity.Error);
 
         /// <summary>A second accessor of a kind (rule 4.22.8). Argument: <c>get</c> or <c>set</c>.</summary>
@@ -1748,16 +1747,6 @@ internal static class DiagnosticDescriptors
             id: "SILK2236",
             title: "Enclosing type without an object",
             messageFormat: "'{0}' has no object here; a nested class does not hold an object of the class around it",
-            severity: DiagnosticSeverity.Error);
-
-        /// <summary>
-        /// A name that nothing has, and that is the one of another language for <c>self</c> or <c>super</c>. Arguments: the
-        /// name, and the keyword of Silk.
-        /// </summary>
-        public static readonly DiagnosticDescriptor UndefinedNameOfKeyword = new(
-            id: "SILK2237",
-            title: "Undefined name that Silk has a keyword for",
-            messageFormat: "The name '{0}' does not exist in the current context; Silk calls it '{1}'",
             severity: DiagnosticSeverity.Error);
 
         /// <summary>

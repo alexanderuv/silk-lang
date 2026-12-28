@@ -9,7 +9,8 @@ namespace Silk.Compiler.Syntax;
 internal readonly partial record struct AbandonedDeclaration
 {
     /// <summary>
-    /// The word that starts a constructor in Kotlin.
+    /// A word that Silk does not have, with parameters after it. They are taken for those of a constructor, so that the syntax error stays the
+    /// only one.
     /// </summary>
     public const string ConstructorWord = "constructor";
 

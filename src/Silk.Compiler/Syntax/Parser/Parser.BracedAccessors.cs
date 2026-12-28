@@ -1,11 +1,12 @@
+using System.Collections.Immutable;
 using Silk.Compiler.Diagnostics;
 using Silk.Compiler.Lexer;
-using Silk.Compiler.Text;
+using Silk.Compiler.Syntax.Nodes.Other;
 
 namespace Silk.Compiler.Syntax;
 
 /// <summary>
-/// The advice of errors about accessors that are written as in C# or Swift: in braces, or without parentheses.
+/// The errors about accessors in braces or without parentheses, and their advice.
 /// </summary>
 internal sealed partial class Parser
 {
@@ -22,61 +23,45 @@ internal sealed partial class Parser
     private bool IsAccessorAt(int offset) => Peek(OffsetPastModifiers(offset)).Kind is TokenKind.GetKeyword or TokenKind.SetKeyword;
 
     /// <summary>
-    /// Reports the accessors in braces at the current token, and returns the exception that abandons the property.
+    /// Whether the property before the current token, a <c>{</c> with accessors after it, is right once the <c>{</c> and its <c>}</c> are
+    /// removed. Where that is not sure, as with a <c>mutating</c> setter, which only a struct can have, it is not.
     /// </summary>
-    /// <param name="property">The <c>let</c> or <c>var</c> of the property.</param>
-    private AbandonedSyntaxException AccessorsInBraces(Token property)
+    /// <param name="modifiers">The modifiers of the property.</param>
+    /// <param name="property">Its <c>let</c> or <c>var</c>.</param>
+    /// <param name="hasType">Whether it has a type.</param>
+    /// <param name="hasInitialValue">Whether it has an initial value before the accessors.</param>
+    private bool AreOnlyBracesWrong(ImmutableArray<Modifier> modifiers, Token property, bool hasType, bool hasInitialValue)
     {
-        const string WithoutBraces = "Property accessors are written without braces";
-        List<WrittenAccessor> accessors = [];
-        var (offset, isSeparated) = (1, false);
+        WrittenAccessor? getter = null;
+        WrittenAccessor? setter = null;
+        var offset = 1;
         while (IsAccessorAt(offset))
         {
             var accessor = ReadAccessor(offset);
-            accessors.Add(accessor);
-            for (offset = accessor.End; Peek(offset).Kind == TokenKind.Semicolon; offset++)
-                isSeparated |= IsAccessorAt(offset + 1);
+            if (!accessor.IsWellFormed || (accessor.IsGetter ? getter : setter) is not null)
+                return false;
+
+            (getter, setter) = accessor.IsGetter ? (accessor, setter) : (getter, accessor);
+            offset = accessor.End;
         }
 
-        // It is not known what else is in the braces, such as the 'init' of C#, or where they end.
-        if (Peek(offset).Kind != TokenKind.CloseBrace || accessors.Exists(static accessor => !accessor.IsKnown))
-            return Error(DiagnosticDescriptors.Parser.AccessorsInBraces, WithoutBraces, "");
+        if (Peek(offset).Kind != TokenKind.CloseBrace || Peek(offset + 1).Kind == TokenKind.Equals)
+            return false;
 
-        // No modifier says that in Silk (rule 4.22.6), and it is not known what to do instead.
-        if (accessors.Exists(static accessor => accessor is { IsGetter: true, HasBody: false, Modifiers: not ("" or "mutating") }))
-            return Error(DiagnosticDescriptors.Parser.AccessorsInBraces, "A getter always has the visibility of its property", "");
-
-        var isVar = property.Kind == TokenKind.VarKeyword;
-        var hasInitialValue = Peek(offset + 1).Kind == TokenKind.Equals;
-        var setter = accessors.Find(static accessor => !accessor.IsGetter);
-        if (accessors.Exists(static accessor => accessor.HasBody || accessor is { IsGetter: true, Modifiers: not "" }))
+        // The getter has the visibility of the property, and that of the setter must be less (rule 4.22.6). No override can have a private one.
+        if (getter is { Modifiers: not [] }
+            || setter is { Modifiers: not ([] or [TokenKind.PrivateKeyword]) }
+            || setter is { Modifiers: not [] } && modifiers.Any(static modifier => modifier.Kind is ModifierKind.Private or ModifierKind.Open or ModifierKind.Override))
         {
-            string[] corrected = [.. accessors.Select(static accessor => accessor.Corrected).OfType<string>().Select(static start => $"'{start}'")];
-            var separators = isSeparated ? " and the ';' between them" : "";
-            var write = corrected is [] ? "" : $"{(isSeparated ? "," : "")} and write {string.Join(" and ", corrected)}";
-            var move = hasInitialValue ? ", and put them after the initial value" : "";
-            return Error(
-                DiagnosticDescriptors.Parser.AccessorsInBraces,
-                WithoutBraces,
-                $"; remove the '{{' and '}}' around them{separators}{write}{move}");
+            return false;
         }
 
-        var braces = $"{{ {string.Join(' ', accessors.Select(accessor => $"{accessor.Text}{(Peek(accessor.End).Kind == TokenKind.Semicolon ? ";" : "")}"))} }}";
-        if (setter is { Modifiers: not "" })
-        {
-            return Error(
-                DiagnosticDescriptors.Parser.AccessorsInBraces,
-                WithoutBraces,
-                $"; {(isVar ? "" : "declare the property with 'var' and ")}write '{setter.Text}'{(hasInitialValue ? " after the initial value" : "")} instead of '{braces}'");
-        }
-
-        var (statement, advice) = (isVar, setter is not null) switch
-        {
-            (true, false) => ("A property with only a getter is declared with 'let'", $"write 'let' instead of 'var' and remove '{braces}'"),
-            (false, true) => ("A property with a setter is declared with 'var'", $"write 'var' instead of 'let' and remove '{braces}'"),
-            _ => ("A property has these accessors without writing them", $"remove '{braces}'"),
-        };
-        return Error(DiagnosticDescriptors.Parser.AccessorsInBraces, statement, $"; {advice}");
+        // Only a property with a backing field has an initial value, and needs one if its setter has a body. A 'let' has the field and no
+        // setter (rules 4.22.1, 4.22.3 and 4.22.4).
+        var hasField = getter is not { HasBody: true, UsesField: false } || setter is { HasBody: false } or { UsesField: true };
+        return hasField == hasInitialValue
+            && (hasType || hasInitialValue)
+            && (property.Kind == TokenKind.VarKeyword || hasField && setter is null);
     }
 
     /// <summary>
@@ -87,7 +72,8 @@ internal sealed partial class Parser
     {
         var errors = _diagnostics.Count;
         var error = MissingToken(TokenKind.OpenParen);
-        _diagnostics.AddNoteToErrorAfter(errors, new DiagnosticNote(Peek(-1).Span, $"write '{ReadAccessor(-1).Corrected}'"));
+        var start = Peek(-1).Kind == TokenKind.GetKeyword ? "get()" : "set(value)";
+        _diagnostics.AddNoteToErrorAfter(errors, new DiagnosticNote(Peek(-1).Span, $"write '{start}'"));
         return error;
     }
 
@@ -99,12 +85,13 @@ internal sealed partial class Parser
         => new(Report(DiagnosticDescriptors.Binder.UnsupportedConstruct, token.Span, LocalWithAccessors));
 
     /// <summary>
-    /// Reads the accessor that starts <paramref name="start"/> tokens after the current one, up to the end of its block, a <c>;</c>, the next
-    /// accessor or the end of the braces around it.
+    /// Reads the accessor in braces that starts <paramref name="start"/> tokens after the current one, up to the end of its block, the next
+    /// accessor, a <c>;</c> or <c>,</c>, or the end of the braces around it.
     /// </summary>
     private WrittenAccessor ReadAccessor(int start)
     {
         var keyword = OffsetPastModifiers(start);
+        var isGetter = Peek(keyword).Kind == TokenKind.GetKeyword;
         var body = keyword + 1;
         if (Peek(body).Kind == TokenKind.OpenParen)
         {
@@ -114,9 +101,11 @@ internal sealed partial class Parser
         }
 
         var isBlock = Peek(body).Kind == TokenKind.OpenBrace;
+        var usesField = false;
         var end = body;
         for (var depth = 0; Peek(end).Kind != TokenKind.EndOfFile && !(depth == 0 && (IsEnd(end) || isBlock && end > body)); end++)
         {
+            usesField |= Peek(end).Kind == TokenKind.FieldKeyword || Peek(end) is { Kind: TokenKind.InterpolatedIdentifier, Value: "field" };
             depth += Peek(end).Kind switch
             {
                 TokenKind.OpenBrace or TokenKind.OpenParen or TokenKind.OpenBracket => 1,
@@ -125,52 +114,30 @@ internal sealed partial class Parser
             };
         }
 
-        var modifiers = string.Join(' ', Enumerable.Range(start, keyword - start).Select(TextAt));
         var hasBody = end > keyword + 1;
+        var hasParameter = body > keyword + 3;
+        var isBody = isBlock || Peek(body).Kind == TokenKind.Equals && (IsIdentifier(Peek(body + 1).Kind) || IsExpressionStart(Peek(body + 1).Kind));
         return new WrittenAccessor(
-            Peek(keyword).Kind == TokenKind.GetKeyword, modifiers, hasBody, !hasBody || isBlock || Peek(body).Kind == TokenKind.Equals, CorrectStart(keyword, body, end), end);
+            isGetter,
+            [.. Enumerable.Range(start, keyword - start).Select(offset => Peek(offset).Kind)],
+            hasBody,
+            !hasBody || isBody && body > keyword + 1 && hasParameter != isGetter,
+            usesField,
+            end);
 
         // A member can be named like a keyword.
-        bool IsEnd(int offset) => Peek(offset).Kind is TokenKind.Semicolon or TokenKind.CloseBrace
+        bool IsEnd(int offset) => Peek(offset).Kind is TokenKind.Semicolon or TokenKind.Comma or TokenKind.CloseBrace
             || IsAccessorAt(offset) && Peek(offset - 1).Kind is not (TokenKind.Dot or TokenKind.QuestionDot);
     }
 
-    private string TextAt(int offset) => _lexer.Source.GetText(Peek(offset).Span);
-
     /// <summary>
-    /// Gets what to write for the start of the accessor whose <c>get</c> or <c>set</c> is <paramref name="keyword"/> tokens after the current
-    /// one, or <see langword="null"/> if nothing is wrong with that. Its body is from <paramref name="body"/> to before
-    /// <paramref name="end"/>. A setter without a parameter gets the one of C#, or that of Swift if its block uses that.
-    /// </summary>
-    private string? CorrectStart(int keyword, int body, int end)
-    {
-        var isArrow = CheckSequence([TokenKind.Equals, TokenKind.GreaterThan], body);
-        var hasParentheses = body > keyword + 1;
-        if (!isArrow && (hasParentheses || Peek(body).Kind is not (TokenKind.OpenBrace or TokenKind.Equals)))
-            return null;
-
-        var isGetter = Peek(keyword).Kind == TokenKind.GetKeyword;
-        var usesNewValue = Peek(body).Kind == TokenKind.OpenBrace && Enumerable.Range(body, end - body).Any(offset => Peek(offset).Value is "newValue");
-        var start = hasParentheses ? _lexer.Source.GetText(TextSpan.FromBounds(Peek(keyword).Span.Start, Peek(body - 1).Span.End))
-            : isGetter ? "get()"
-            : usesNewValue ? "set(newValue)"
-            : "set(value)";
-        // The body of a C# setter is an assignment, which is no expression.
-        return !isArrow ? start : isGetter ? $"{start} =" : $"{start} {{ ... }}";
-    }
-
-    /// <summary>
-    /// An accessor written in braces, or without parentheses.
+    /// An accessor written in braces.
     /// </summary>
     /// <param name="IsGetter">Whether it is a <c>get</c>, not a <c>set</c>.</param>
-    /// <param name="Modifiers">The modifiers before it, separated by spaces.</param>
+    /// <param name="Modifiers">The modifiers before it.</param>
     /// <param name="HasBody">Whether anything follows the keyword.</param>
-    /// <param name="IsKnown">Whether what follows it is a body, if there is anything.</param>
-    /// <param name="Corrected">What to write for its start, or <see langword="null"/> if nothing is wrong with that.</param>
+    /// <param name="IsWellFormed">Whether that is parentheses, with a parameter only in a setter, and a body, if there is anything.</param>
+    /// <param name="UsesField">Whether its body has a <c>field</c>.</param>
     /// <param name="End">The offset of the token after it.</param>
-    private sealed record WrittenAccessor(bool IsGetter, string Modifiers, bool HasBody, bool IsKnown, string? Corrected, int End)
-    {
-        /// <summary>Gets the modifiers and the keyword.</summary>
-        public string Text => $"{Modifiers}{(Modifiers is "" ? "" : " ")}{(IsGetter ? "get" : "set")}";
-    }
+    private sealed record WrittenAccessor(bool IsGetter, TokenKind[] Modifiers, bool HasBody, bool IsWellFormed, bool UsesField, int End);
 }

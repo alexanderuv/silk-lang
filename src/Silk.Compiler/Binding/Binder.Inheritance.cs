@@ -252,7 +252,7 @@ internal sealed partial class Binder
             return null;
         }
 
-        var types = FindNamedTypes(syntax, names, scope, fits: other => (type is ClassSymbol || other.Type.IsInterface) && FindReasonNotToExtend(other) is null);
+        var types = FindNamedTypes(syntax, names, scope);
         if (types.IsEmpty)
             return null;
 

@@ -30,9 +30,6 @@ internal sealed class ReferenceSet
     private readonly Dictionary<(string Namespace, string Name), MetadataTypeSymbol?> _foundGenericTypes = [];
     private readonly Dictionary<string, bool> _foundNamespaces = [];
 
-    // The namespaces of the public types by their names, once they are needed.
-    private ILookup<string, string>? _namespacesByType;
-
     private ReferenceSet(ImmutableArray<ReferenceAssembly> assemblies)
     {
         _assemblies = assemblies;
@@ -101,13 +98,6 @@ internal sealed class ReferenceSet
         _foundTypes.Add((@namespace, name), type);
         return type;
     }
-
-    /// <summary>
-    /// Gets the namespaces in which any assembly of the set declares a public type <paramref name="name"/>. They are looked for only
-    /// to say what a program could import.
-    /// </summary>
-    public IEnumerable<string> FindNamespacesWith(string name)
-        => (_namespacesByType ??= _assemblies.SelectMany(static assembly => assembly.PublicTypes).ToLookup(static type => type.Name, static type => type.Namespace))[name].Distinct();
 
     /// <summary>
     /// Gets whether any assembly of the set declares a public type in <paramref name="namespace"/>,
