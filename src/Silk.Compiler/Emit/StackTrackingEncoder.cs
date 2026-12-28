@@ -10,7 +10,7 @@ namespace Silk.Compiler.Emit;
 /// </summary>
 /// <remarks>
 /// <para>
-/// After an instruction that never falls through (<c>br</c>, <c>leave</c>, <c>endfinally</c>, <c>ret</c>, <c>throw</c>)
+/// After an instruction that never falls through (<c>br</c>, <c>leave</c>, <c>endfinally</c>, <c>ret</c>, <c>throw</c>, <c>rethrow</c>)
 /// the code that follows is unreachable until a label that a branch from reachable code
 /// already targets; that label's depth is the depth recorded at the branch.
 /// </para>
@@ -84,7 +84,7 @@ internal sealed class StackTrackingEncoder(bool returnsValue)
                 Adjust(pop: 1, push: 0);
                 EndReachability();
                 break;
-            case ILOpCode.Endfinally:
+            case ILOpCode.Endfinally or ILOpCode.Rethrow:
                 EndReachability();
                 break;
             case ILOpCode.Ldnull or ILOpCode.Ldsfld:
@@ -397,7 +397,7 @@ internal sealed class StackTrackingEncoder(bool returnsValue)
     }
 
     /// <summary>
-    /// Ends a block that control leaves only by <c>leave</c>, <c>endfinally</c>, <c>throw</c> or a loop without an end.
+    /// Ends a block that control leaves only by <c>leave</c>, <c>endfinally</c>, <c>throw</c>, <c>rethrow</c> or a loop without an end.
     /// </summary>
     private LabelHandle EndBlock()
     {

@@ -1,0 +1,249 @@
+// 'throw e' throws the exception that a 'catch' got again, with its original stack trace (rule 6.23.1).
+class AppError(message: String, inner: Exception) : Exception(message, inner)
+
+var Thrown: Exception = Exception()
+
+func ThrowFirst(message: String) {
+    Thrown = FormatException(message)
+    throw Thrown
+}
+
+func Directly() {
+    try {
+        ThrowFirst("directly")
+    } catch e: FormatException {
+        throw e
+    }
+}
+
+func AfterATest() {
+    try {
+        ThrowFirst("after a test")
+    } catch e: Exception {
+        if e is FormatException {
+            throw e
+        }
+        Print("not here")
+    }
+}
+
+func InNestedTry() {
+    try {
+        ThrowFirst("in 'try'")
+    } catch e: Exception {
+        try {
+            throw e
+        } catch other: ArgumentException {
+            Print("not here")
+        } finally {
+            Print("finally of the nested 'try'")
+        }
+    }
+}
+
+func InNestedTryThatCatchesIt() {
+    try {
+        ThrowFirst("caught in between")
+    } catch e: Exception {
+        try {
+            throw e
+        } catch again: FormatException {
+            Print(again === e)
+            throw again
+        }
+    }
+}
+
+func InNestedCatch() {
+    try {
+        ThrowFirst("in 'catch'")
+    } catch e: Exception {
+        try {
+            Int.Parse("x")
+        } catch {
+            throw e
+        }
+    }
+}
+
+func InNestedCatchWithAName() {
+    try {
+        ThrowFirst("in 'catch' with a name")
+    } catch e: Exception {
+        try {
+            Int.Parse("x")
+        } catch other: Exception {
+            try {
+                throw e
+            } catch wrong: ArgumentException {
+                Print("not here")
+            }
+        }
+    }
+}
+
+func InNestedFinally() {
+    try {
+        ThrowFirst("in 'finally'")
+    } catch e: Exception {
+        try {
+            throw TimeoutException("replaced")
+        } finally {
+            throw e
+        }
+    }
+}
+
+func AfterANestedCatch() {
+    try {
+        ThrowFirst("after another 'catch'")
+    } catch e: Exception {
+        try {
+            throw TimeoutException("handled")
+        } catch other: TimeoutException {
+            Print(other.Message)
+        }
+        throw e
+    }
+}
+
+func InALoop() {
+    for i in 1...3 {
+        try {
+            ThrowFirst("attempt $i")
+        } catch e: Exception {
+            if i == 3 {
+                throw e
+            }
+            continue
+        }
+    }
+}
+
+func ThroughSeveralCalls(depth: Int) {
+    if depth == 0 {
+        ThrowFirst("through several calls")
+    }
+    try {
+        ThroughSeveralCalls(depth - 1)
+    } catch e: Exception {
+        throw e
+    }
+}
+
+// Another variable is thrown like any other exception: its stack trace starts here.
+func FromAnotherVariable() {
+    try {
+        ThrowFirst("from another variable")
+    } catch e: Exception {
+        let copy = e
+        throw copy
+    }
+}
+
+func Add(a: Int, b: Int, c: Int): Int = a + b + c
+
+func AsAValue(form: Int, text: String?): Int {
+    try {
+        ThrowFirst("as a value ${form}")
+    } catch e: Exception {
+        when form {
+            0 -> return text?.Length ?? throw e
+            1 -> return text != null ? 1 : throw e
+            2 -> return 100 + Add(1, text?.Length ?? throw e, 3)
+            3 -> return if text != null {
+                1
+            } else {
+                throw e
+            }
+            4 -> Print("${form} ${text ?? throw e}")
+            else -> return e is FormatException ? throw e : 1
+        }
+    }
+    return 0
+}
+
+// The operands before the 'throw' are on the stack in each of these.
+func AsAValueInNestedTry(text: String?): Int {
+    try {
+        ThrowFirst("as a value in 'try'")
+    } catch e: Exception {
+        try {
+            return 100 + Add(1, text?.Length ?? throw e, 3)
+        } catch other: ArgumentException {
+            Print("not here")
+        } finally {
+            Print("finally of the nested 'try'")
+        }
+    }
+    return 0
+}
+
+func AsAValueInNestedCatch(text: String?): Int {
+    try {
+        ThrowFirst("as a value in 'catch'")
+    } catch e: Exception {
+        try {
+            Int.Parse("x")
+        } catch other: Exception {
+            return 100 + Add(1, text?.Length ?? throw e, 3)
+        }
+    }
+    return 0
+}
+
+func AsAValueInNestedFinally(text: String?): Int {
+    try {
+        ThrowFirst("as a value in 'finally'")
+    } catch e: Exception {
+        try {
+            throw TimeoutException("replaced")
+        } finally {
+            Print(100 + Add(1, text?.Length ?? throw e, 3))
+        }
+    }
+    return 0
+}
+
+func Run(form: Int) {
+    when form {
+        0 -> Directly()
+        1 -> AfterATest()
+        2 -> InNestedTry()
+        3 -> InNestedTryThatCatchesIt()
+        4 -> InNestedCatch()
+        5 -> InNestedCatchWithAName()
+        6 -> InNestedFinally()
+        7 -> AfterANestedCatch()
+        8 -> InALoop()
+        9 -> ThroughSeveralCalls(2)
+        10 -> FromAnotherVariable()
+        11 -> Print(AsAValueInNestedTry(null))
+        12 -> Print(AsAValueInNestedCatch(null))
+        13 -> Print(AsAValueInNestedFinally(null))
+        else -> Print(AsAValue(form - 14, null))
+    }
+}
+
+func Main() {
+    for form in 0...19 {
+        try {
+            Run(form)
+            Print("not here")
+        } catch e: Exception {
+            let trace = e.StackTrace ?? ""
+            Print("${e.Message}: ${e === Thrown} ${trace.Contains("ThrowFirst")}")
+        }
+    }
+    Print(AsAValue(2, "ab"))
+
+    try {
+        try {
+            ThrowFirst("inner")
+        } catch e: Exception {
+            throw AppError("outer", e)
+        }
+    } catch e: AppError {
+        Print("${e.Message}: ${e.InnerException === Thrown}")
+    }
+}

@@ -732,6 +732,38 @@ public sealed class CompilationTests
             """
         },
         {
+            "rethrow.silk",
+            """
+            directly: true true
+            after a test: true true
+            finally of the nested 'try'
+            in 'try': true true
+            true
+            caught in between: true true
+            in 'catch': true true
+            in 'catch' with a name: true true
+            in 'finally': true true
+            handled
+            after another 'catch': true true
+            attempt 3: true true
+            through several calls: true true
+            from another variable: true false
+            finally of the nested 'try'
+            as a value in 'try': true true
+            as a value in 'catch': true true
+            as a value in 'finally': true true
+            as a value 0: true true
+            as a value 1: true true
+            as a value 2: true true
+            as a value 3: true true
+            as a value 4: true true
+            as a value 5: true true
+            106
+            outer: true
+
+            """
+        },
+        {
             "finally.silk",
             """
             try
@@ -3234,7 +3266,8 @@ public sealed class CompilationTests
                 $"{Binder.MemberOfNullable.Id} 13:20: Cannot use 'Length' on a value of type 'String?' because it may be null; use '?.', '!!' or check for null first",
                 $"{Binder.UnassignedVariable.Id} 15:12: Variable 'n' must be assigned before it is used",
                 $"{Binder.TryWithoutHandler.Id} 24:5: 'try' must be followed by a 'catch' or 'finally' block",
-                $"{Binder.OnlyExceptionsCanBeThrown.Id} 30:11: Only an exception can be thrown; type 'Nothing?' does not convert to 'Exception'",
+                $"{Parser.ThrowWithoutException.Id} 34:9: 'throw' needs an exception",
+                $"{Binder.OnlyExceptionsCanBeThrown.Id} 40:11: Only an exception can be thrown; type 'Nothing?' does not convert to 'Exception'",
             ]
         },
         {

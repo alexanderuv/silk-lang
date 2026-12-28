@@ -41,6 +41,9 @@ internal sealed partial class MethodBodyEmitter : LoweredTreeVisitor
     // How many 'try', 'catch' and 'finally' blocks are around the code. Only 'leave' gets out of the first two, and no jump out of the last
     private int _protectedDepth;
 
+    // The variable of the innermost 'catch' around the code, if it has one and no 'finally' is nearer
+    private VariableSymbol? _caught;
+
     // Where a return in such a block goes, after all other code, and the slot of its value, if the method returns one
     private (LabelHandle Label, int? Slot)? _return;
 
@@ -833,7 +836,10 @@ internal sealed partial class MethodBodyEmitter : LoweredTreeVisitor
             var region = _il.BeginTry();
             EmitTryWithCatches(node, end);
             _il.BeginFinally(region);
+            var around = _caught;
+            _caught = null;
             Visit(node.Finally);
+            _caught = around;
             _il.OpCode(ILOpCode.Endfinally);
             _il.EndTry(region);
         }
@@ -876,13 +882,36 @@ internal sealed partial class MethodBodyEmitter : LoweredTreeVisitor
             _il.OpCode(ILOpCode.Pop);
         }
 
+        var around = _caught;
+        _caught = node.Variable;
         Visit(node.Body);
+        _caught = around;
     }
 
-    /// <inheritdoc/>
+    /// <summary>
+    /// Emits <c>throw</c>. The exception of a <c>catch</c> keeps its stack trace, which the instruction <c>throw</c> would replace.
+    /// <c>rethrow</c> throws only the exception of the innermost handler, so a method of .NET throws that of another one (runtime
+    /// semantics 10.8).
+    /// </summary>
     protected internal override void VisitThrowExpression(BoundThrowExpression node)
     {
-        Visit(node.Exception);
+        if (node.CaughtVariable is { } caught)
+        {
+            if (caught == _caught)
+            {
+                _il.OpCode(ILOpCode.Rethrow);
+                return;
+            }
+
+            Visit(node.Exception);
+            _il.Call(_context.References.GetThrowKeepingStackTrace());
+            _il.OpCode(ILOpCode.Ldnull);
+        }
+        else
+        {
+            Visit(node.Exception);
+        }
+
         _il.OpCode(ILOpCode.Throw);
     }
 

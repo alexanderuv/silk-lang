@@ -274,7 +274,7 @@ internal static class DiagnosticDescriptors
             messageFormat: "A 'try' can have only one 'finally' block",
             severity: DiagnosticSeverity.Error);
 
-        /// <summary><c>throw</c> without an operand (rule 6.23.1).</summary>
+        /// <summary><c>throw</c> without an operand (rule 6.23.1), or with one of type <c>Nothing</c> (rule 6.23).</summary>
         public static readonly DiagnosticDescriptor ThrowWithoutException = new(
             id: "SILK1027",
             title: "'throw' without an exception",

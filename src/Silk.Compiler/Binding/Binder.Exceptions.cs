@@ -11,6 +11,10 @@ namespace Silk.Compiler.Binding;
 /// </summary>
 internal sealed partial class Binder
 {
+    // Whether the statement being bound has a 'throw' that took the jump after it as its operand. That was probably meant to be the next
+    // statement, which would have left.
+    private bool _hasLostStatement;
+
     /// <summary>
     /// Binds a <c>try</c> that is a statement. One in a block that gives a value is not supported yet, because operands of the
     /// expression around the block may be on the evaluation stack, which has to be empty where a <c>try</c> starts.
@@ -143,13 +147,18 @@ internal sealed partial class Binder
             return new BoundThrowExpression(syntax, new BoundErrorExpression(syntax.Expression));
         }
 
-        // A new throw would replace the stack trace, which has to stay (rule 6.23.1).
-        var thrown = operand is BoundCastExpression { Kind: CastKind.Known, Operand: var smartCast } ? smartCast : operand;
-        if (thrown is BoundVariableExpression { Variable.IsCatchVariable: true } && thrown.Type != TypeSymbol.Error)
+        // The jump in the operand would run, and the exception would be lost.
+        if (operand.Type == TypeSymbol.Nothing)
         {
-            ReportUnsupported(syntax.Expression.Span, "Throwing the variable of a 'catch' again");
-            return new BoundThrowExpression(syntax, new BoundErrorExpression(syntax.Expression));
+            _diagnostics.Report(DiagnosticDescriptors.Parser.ThrowWithoutException, syntax.ThrowKeyword.Span);
+            _hasLostStatement = true;
+            return new BoundThrowExpression(syntax, operand);
         }
+
+        // It is thrown again as the exception that was caught, whatever a smart cast says about it (rule 6.23.1).
+        var thrown = WithoutSmartCast(operand);
+        if (thrown is BoundVariableExpression { Variable.IsCatchVariable: true })
+            return new BoundThrowExpression(syntax, thrown);
 
         return new BoundThrowExpression(syntax, BindConversion(operand, _core.Exception, ReportNotThrowable));
 

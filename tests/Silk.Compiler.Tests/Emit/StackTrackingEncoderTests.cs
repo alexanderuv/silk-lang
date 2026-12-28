@@ -357,6 +357,24 @@ public sealed class StackTrackingEncoderTests
     }
 
     [Fact]
+    public void Rethrow_PopsNothingAndNeverFallsThrough()
+    {
+        var il = new StackTrackingEncoder(returnsValue: false);
+        var end = il.DefineLabel();
+        var region = il.BeginTry();
+        il.Branch(ILOpCode.Leave, end);
+
+        il.BeginCatch(region, MetadataTokens.TypeReferenceHandle(1));
+        il.OpCode(ILOpCode.Pop);
+        il.OpCode(ILOpCode.Rethrow);
+        Assert.False(il.IsReachable);
+
+        il.EndTry(region);
+        il.MarkLabel(end);
+        Assert.Equal((true, 0, 1), (il.IsReachable, il.Depth, il.MaxDepth));
+    }
+
+    [Fact]
     public void Finally_StartsAndEndsWithAnEmptyStack()
     {
         var il = new StackTrackingEncoder(returnsValue: false);
