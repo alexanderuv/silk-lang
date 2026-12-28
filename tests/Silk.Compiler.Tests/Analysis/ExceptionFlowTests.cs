@@ -86,6 +86,15 @@ public sealed class ExceptionFlowTests
     [InlineData("var x: Int; try { Print(1) } catch { x = 1; throw FormatException() } finally { Print(x) }; return 1", 87)]
     [InlineData("var x: Int; try { x = 1 } catch { Print(1) } finally { if c { x = 2 } }; return x", 81)]
     [InlineData("var x: Int; while true { try { break } finally { if c { x = 1 } } }; return x", 77)]
+    [InlineData("let x: Int; try { if !Int.TryParse(\"\", &x) { return 0 } } catch { return 1 }; return x")]
+    [InlineData("let x: Int; try { Int.TryParse(\"\", &x) } finally { Print(x) }; return x", 58)]
+    [InlineData("let x: Int; while true { try { x = 1; break } catch { return 2 } }; return x")]
+    [InlineData("var x: Int; while true { try { x = 1; break } catch { } }; return x")]
+    [InlineData("var x: Int; outer@ while true { try { while true { try { break@outer } finally { x = 1 } } } finally { Print(1) } }; return x")]
+    [InlineData("var x: Int; outer@ while true { try { while true { try { break@outer } finally { Print(1) } } } finally { x = 1 } }; return x")]
+    [InlineData("var x: Int; outer@ while true { try { while true { try { break@outer } catch { x = 1 } } } finally { Print(1) } }; return x", 123)]
+    [InlineData("var x: Int; do { try { if c { continue }; x = 1 } finally { Print(1) } } while x > 1; return x", 80)]
+    [InlineData("var x: Int; try { try { x = 1; throw FormatException() } finally { Print(x) } } catch { x = 2 }; return x", 74)]
     public void Variable_IsAssignedIfEveryBlockThatCompletesAssignsIt(string statements, params int[] unassigned)
         => AssertIn(statements, [.. unassigned.Select(Unassigned)]);
 
@@ -106,6 +115,10 @@ public sealed class ExceptionFlowTests
     [InlineData("let x: Int; while true { try { break } finally { x = 1 } }; x = 2; return x", 61)]
     [InlineData("let x: Int; try { try { Print(1) } finally { x = 1 } } catch { x = 2 }; return x", 64)]
     [InlineData("let x: Int; while c { try { Print(1) } finally { x = 1 } }; return 1", 50)]
+    [InlineData("let x: Int; while true { try { x = 1; break } catch { } }; return x", 32)]
+    [InlineData("let x: Int; while true { try { x = 1 } catch { break }; return x }; x = 2; return x", 69)]
+    [InlineData("let x: Int; try { Print(1) } finally { Int.TryParse(\"\", &x) }; x = 2; return x", 64)]
+    [InlineData("let x: Int; try { try { x = 1; throw FormatException() } finally { Print(1) } } catch { x = 2 }; return x", 89)]
     // Rule 6.7.2 counts this one too, although no path assigns twice.
     [InlineData("let x: Int; try { Print(1) } catch { x = 1; return x }; x = 2; return x", 57)]
     public void Let_IsAssignedOnceInAllBlocks(string statements, int column) => AssertIn(statements, AlreadyAssigned(column));
@@ -118,27 +131,42 @@ public sealed class ExceptionFlowTests
         => AssertIn("let x: Int; while true { try { if c { break }; x = 1; return x } finally { Print(1) } }; x = 2; return x");
 
     /// <summary>
-    /// The properties that <c>finally</c> assigns count at the end of the constructor, but not yet at a <c>return</c> before it (#273).
+    /// A <c>return</c> ends a constructor only after every <c>finally</c> block around it, which may assign what is missing.
     /// </summary>
-    [Fact]
-    public void Property_AssignedInFinally_IsUnassignedAtAReturnInTheTry()
-        => AssertErrors(
-            """
-            class A {
-                let P: Int
-                init(c: Bool) {
-                    try {
-                        if c {
-                            return
-                        }
-                    } finally {
-                        P = 1
-                    }
-                }
-            }
-            func Main() { }
-            """,
-            "SILK2146 6:17: This constructor must assign property 'P' on every path");
+    [Theory]
+    [InlineData("try { if c { return } } finally { P = 1; Q = 1 }")]
+    [InlineData("try { Q = 1; if c { return } } catch { throw TimeoutException() } finally { P = 1 }")]
+    [InlineData("P = 1; try { Print(1) } catch { return } finally { Q = 1 }")]
+    [InlineData("try { try { if c { return } } finally { P = 1 } } finally { Q = 1 }")]
+    [InlineData("Q = 1; try { while c { try { return } catch { return } } } finally { P = 1 }")]
+    [InlineData("try { return } finally { throw FormatException() }")]
+    public void Constructor_MayReturnBeforeAFinallyBlockThatAssignsTheRest(string statements)
+        => AssertErrors(Constructor(statements));
+
+    [Theory]
+    [InlineData("P = 1; try { if c { return } } finally { Print(1) }; Q = 1", 21)]
+    [InlineData("P = 1; try { try { if c { return } } catch { return } } finally { Print(1) }; Q = 1", 27, 46)]
+    [InlineData("P = 1; try { if c { return } } finally { if c { Q = 1 } else { Print(1) } }; if c { return }", 21, 85, 1)]
+    [InlineData("P = 1; try { try { return } finally { Print(1) } } finally { Print(2) }", 20)]
+    [InlineData("P = 1; try { while c { if c { return } } } finally { Print(1) }; Q = 1", 31)]
+    [InlineData("P = 1; while c { try { return } finally { Print(1) } }; Q = 1", 24)]
+    public void Constructor_AssignsEveryPropertyBeforeAReturnThatNoFinallyBlockCompletes(string statements, params int[] columns)
+        => AssertErrors(Constructor(statements), [.. columns.Select(static column
+            => $"SILK2146 {(column == 1 ? 4 : 5)}:{column}: This constructor must assign property 'Q' on every path")]);
+
+    private static string Constructor(string statements)
+        => $"class A {{\nlet P: Int\nlet Q: Int\ninit(c: Bool) {{\n{statements}\n}}\n}}\nfunc Main() {{ }}";
+
+    [Theory]
+    [InlineData("try { P = 1 } catch { throw TimeoutException() }; Print(P)")]
+    [InlineData("try { Print(1) } finally { P = 1 }; Print(P)")]
+    [InlineData("try { throw TimeoutException() } catch e: FormatException { P = 1 } catch { P = 2 }; Print(P)")]
+    [InlineData("while true { try { break } finally { P = 1 } }; Print(P)")]
+    [InlineData("try { P = 1 } catch { throw TimeoutException() } finally { Print(P) }", "SILK2143 4:66: Property 'P' must be assigned before it is used")]
+    [InlineData("try { P = 1 } finally { P = 2 }", "SILK2031 4:25: Cannot assign to 'P' because it is declared with 'let' and may already have been assigned")]
+    [InlineData("try { P = 1 } catch { Use(); throw TimeoutException() }; Use()", "SILK2144 4:23: 'Use' cannot be used until property 'P' is assigned")]
+    public void Property_IsAssignedInAnInitBlockAsALocalIs(string statements, params string[] expected)
+        => AssertErrors($"class A {{\nlet P: Int\ninit {{\n{statements}\n}}\nfunc Use() {{ }}\n}}\nfunc Main() {{ }}", expected);
 
     [Fact]
     public void Properties_AreAssignedAsLocalsAre()

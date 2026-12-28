@@ -480,7 +480,7 @@ class Page(let Title: String) {
 }
 ```
 
-> **Rule 4.6.4:** An initializer block and a property initializer, also at the top level, cannot `return`, and neither can the arguments of a constructor call in a header: `self(...)` or `super(...)` in that of a constructor, or the base constructor in that of a class. A constructor may `return` without a value, where every property is assigned.
+> **Rule 4.6.4:** An initializer block and a property initializer, also at the top level, cannot `return`, and neither can the arguments of a constructor call in a header: `self(...)` or `super(...)` in that of a constructor, or the base constructor in that of a class. A constructor may `return` without a value, where every property is assigned once the `finally` blocks around the `return` have run ([rule 6.7.2](06-statements.md#var-declarations-mutable-binding)).
 
 > **Rule 4.6.5:** The primary constructor is `public`. To hide construction, declare `private init(...)` in the body of a class without a primary constructor.
 
