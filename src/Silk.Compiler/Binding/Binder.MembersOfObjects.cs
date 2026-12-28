@@ -121,6 +121,7 @@ internal sealed partial class Binder
             BoundNullCoalescingExpression { Left: var left, Right: var right } => TypesOfAll([left, right]),
             BoundIfExpression { Then: var then, Else: { } @else } => TypesOfAll([then, @else]),
             BoundWhenExpression { Entries: var entries, Else: var @else } => TypesOfAll([.. entries.Select(static entry => entry.Body), .. @else is null ? (BoundExpression[])[] : [@else]]),
+            BoundTryExpression { Body: var body, Catches: var catches } => TypesOfAll([body, .. catches.Select(static clause => clause.Body)]),
             BoundBlockExpression { Value: { } last } => TypesOfObject(last),
             _ => [],
         };

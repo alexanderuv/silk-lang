@@ -1141,6 +1141,7 @@ internal sealed partial class Binder
             IfExpression ifExpression => BindIf(ifExpression, context, use),
             TernaryExpression ternary => BindTernary(ternary, context, use),
             WhenExpression whenExpression => BindWhen(whenExpression, context, use),
+            TryExpression attempt => BindTry(attempt, context, use),
             BinaryExpression { Operator.Kind: BinaryOperatorKind.NullCoalescing } coalesce => BindCoalesce(coalesce, context, use),
             _ => new SettledValue(BindSettledExpression(syntax, context, use)),
         };
@@ -1176,7 +1177,6 @@ internal sealed partial class Binder
         UnaryExpression unary => BindUnaryExpression(unary, context, use),
         BinaryExpression binary => BindBinaryExpression(binary, context, use),
         ReturnExpression returnExpression => BindReturnExpression(returnExpression, context),
-        TryExpression attempt => BindTry(attempt, context, use),
         ThrowExpression thrown => BindThrow(thrown, context),
         BreakExpression breakExpression => BindBreakExpression(breakExpression, context),
         ContinueExpression continueExpression => BindContinueExpression(continueExpression, context),

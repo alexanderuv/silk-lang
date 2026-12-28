@@ -17,7 +17,7 @@ internal sealed partial class Binder
     {
         BoundBlockExpression block => block.Value is { } last ? ResultsOf(last) : [],
         BoundNullCoalescingExpression coalesce => ResultsOf(coalesce.Right),
-        BoundIfExpression or BoundWhenExpression => BranchesOf(value).SelectMany(ResultsOf),
+        BoundIfExpression or BoundWhenExpression or BoundTryExpression => BranchesOf(value).SelectMany(ResultsOf),
         var operand when OperandOfText(operand) is { } right => ResultsOf(right),
         var result => [result],
     };
@@ -33,7 +33,7 @@ internal sealed partial class Binder
         {
             case BoundBlockExpression block:
                 return block.Value is { } last ? WithResults(last, replace) : value;
-            case BoundNullCoalescingExpression or BoundIfExpression or BoundWhenExpression:
+            case BoundNullCoalescingExpression or BoundIfExpression or BoundWhenExpression or BoundTryExpression:
                 List<SettledValue> results =
                 [
                     .. BranchesOf(value)
@@ -62,7 +62,7 @@ internal sealed partial class Binder
             BoundVariableExpression { Variable: var present } => _nullableReceivers.GetValueOrDefault(present),
             _ => null,
         };
-        return nullable is not null && WithoutConversion(nullable) is BoundIfExpression or BoundWhenExpression or BoundNullCoalescingExpression ? nullable : null;
+        return nullable is not null && WithoutConversion(nullable) is BoundIfExpression or BoundWhenExpression or BoundTryExpression or BoundNullCoalescingExpression ? nullable : null;
     }
 
     /// <summary>
@@ -72,7 +72,7 @@ internal sealed partial class Binder
     private bool IsNull(BoundExpression value) => WithoutConversion(value) switch
     {
         BoundBlockExpression block => block.Value is { } last && IsNull(last),
-        BoundIfExpression or BoundWhenExpression => BranchesOf(value).All(IsNull),
+        BoundIfExpression or BoundWhenExpression or BoundTryExpression => BranchesOf(value).All(IsNull),
         var result => result.Syntax is LiteralExpression { Kind: LiteralKind.Null },
     };
 
@@ -84,6 +84,7 @@ internal sealed partial class Binder
     {
         BoundIfExpression branches => branches.Else is { } @else ? [branches.Then, @else] : [branches.Then],
         BoundWhenExpression branches => branches.Entries.Select(static entry => entry.Body).Concat(branches.Else is { } @else ? [@else] : []),
+        BoundTryExpression attempt => [attempt.Body, .. attempt.Catches.Select(static clause => clause.Body)],
         BoundNullCoalescingExpression coalesce => [coalesce.Value, coalesce.Right],
         _ => [],
     };
@@ -104,7 +105,7 @@ internal sealed partial class Binder
         while (value is BoundConversionExpression { Operand: var operand } && operand.Syntax == value.Syntax && FindConvertedAccess(value) is null)
             value = operand;
         return value is BoundVariableExpression { Variable: { IsCopyOfNullable: false } variable } && _subjects.TryGetValue(variable, out var subject)
-            && subject is BoundIfExpression or BoundWhenExpression or BoundNullCoalescingExpression
+            && subject is BoundIfExpression or BoundWhenExpression or BoundTryExpression or BoundNullCoalescingExpression
                 ? subject
                 : value;
     }

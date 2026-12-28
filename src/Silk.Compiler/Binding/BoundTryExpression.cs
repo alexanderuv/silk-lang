@@ -4,14 +4,16 @@ using Silk.Compiler.Syntax;
 namespace Silk.Compiler.Binding;
 
 /// <summary>
-/// A <c>try</c> with its <c>catch</c> and <c>finally</c> blocks. It is a statement, so it has no value and runs where nothing else
-/// is on the evaluation stack (runtime semantics 10.1).
+/// A <c>try</c> with its <c>catch</c> and <c>finally</c> blocks. Its value, if it has one, is that of the <c>try</c> block or of the
+/// <c>catch</c> block that handled an exception (rule 5.20), each of which has been converted to its type. It can run only where nothing
+/// else is on the evaluation stack (runtime semantics 10.1).
 /// </summary>
 internal sealed class BoundTryExpression(
     SyntaxNode syntax,
     BoundExpression body,
     IReadOnlyList<BoundCatchClause> catches,
-    BoundExpression? @finally) : BoundExpression, ILoweredNode
+    BoundExpression? @finally,
+    TypeSymbol type) : BoundExpression, ILoweredNode
 {
     public override SyntaxNode Syntax { get; } = syntax;
 
@@ -38,5 +40,5 @@ internal sealed class BoundTryExpression(
     public BoundExpression? Finally { get; } = @finally;
 
     /// <inheritdoc/>
-    public override TypeSymbol Type => TypeSymbol.Unit;
+    public override TypeSymbol Type { get; } = type;
 }

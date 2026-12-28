@@ -367,7 +367,7 @@ internal abstract class BoundTreeRewriter : BoundTreeVisitor<BoundNode>
         var body = RewriteExpression(node.Body);
         var catches = RewriteList(node.Catches);
         var last = node.Finally is null ? null : RewriteExpression(node.Finally);
-        return body == node.Body && catches == node.Catches && last == node.Finally ? node : new BoundTryExpression(node.Syntax, body, catches, last);
+        return body == node.Body && catches == node.Catches && last == node.Finally ? node : new BoundTryExpression(node.Syntax, body, catches, last, node.Type);
     }
 
     /// <inheritdoc/>

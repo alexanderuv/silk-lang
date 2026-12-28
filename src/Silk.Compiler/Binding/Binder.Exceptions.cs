@@ -12,40 +12,28 @@ namespace Silk.Compiler.Binding;
 internal sealed partial class Binder
 {
     /// <summary>
-    /// Binds a <c>try</c> that is a statement. One in a block that gives a value is not supported yet, because operands of the
-    /// expression around the block may be on the evaluation stack, which has to be empty where a <c>try</c> starts.
+    /// Binds a <c>try</c>. Where its value is used, its type is the unification of its <c>try</c> and <c>catch</c> blocks
+    /// (<see cref="UnifyBranches"/>), which are its branches (rule 5.20). The value of a <c>finally</c> block is always discarded.
     /// </summary>
-    private BoundExpression BindTry(TryExpression syntax, BindingContext context, ExpressionUse use)
+    private FlexibleTry BindTry(TryExpression syntax, BindingContext context, ExpressionUse use)
     {
-        if (use.IsValueUsed)
-        {
-            BindUnsupportedExpression(syntax);
-            return Reject();
-        }
-
-        if (context.IsInValue)
-        {
-            ReportUnsupported(syntax.TryKeyword.Span, "A 'try' in a block that gives a value");
-            return Reject();
-        }
-
         // The parser has reported a body without its braces, after which it may not have found the 'catch'.
         if (syntax is { CatchClauses: [], FinallyClause: null, Body: { OpenBrace: not null, CloseBrace: not null } })
             _diagnostics.Report(DiagnosticDescriptors.Binder.TryWithoutHandler, syntax.TryKeyword.Span);
 
-        var body = Settle(BindBlock(syntax.Body, context, ExpressionUse.Discarded));
-        var end = EndOf(syntax.Body, context);
+        var body = BindBlock(syntax.Body, context, use);
+        var ends = EndsOfBranch(syntax.Body, body, context);
 
         // What the block tests proves nothing in a 'catch' or 'finally' (rule 7.15.1), and a note about an unused test from before the 'try' would be
         // wrong where the block changes the value.
         var afterThrow = context with { SmartCasts = WithoutTestsOfChangedIn(syntax.Body, context.SmartCasts, onlyUnbound: false) };
-        List<BoundCatchClause> catches = [];
+        List<FlexibleCatch> catches = [];
         foreach (var clause in syntax.CatchClauses)
         {
-            var bound = BindCatch(clause, afterThrow);
+            var bound = BindCatch(clause, afterThrow, use);
             ReportIfNeverRuns(clause, bound.ExceptionType, catches);
             catches.Add(bound);
-            end = Join(end, EndOf(clause.Body, afterThrow));
+            ends = Join(ends, EndsOfBranch(clause.Body, bound.Body, afterThrow));
         }
 
         BoundExpression? last = null;
@@ -60,23 +48,21 @@ internal sealed partial class Binder
             last = Settle(BindBlock(clauseOfFinally.Body, beforeFinally, ExpressionUse.Discarded));
             foreach (var (jumpsOfLoop, jump, path) in jumps)
                 jumpsOfLoop[jump] = ThroughFinally(path);
-            end = ThroughFinally(end);
+            ends = ends.Select(ThroughFinally);
 
             PathEnd ThroughFinally(PathEnd path)
                 => ThenOperand(path, clauseOfFinally.Body, EndOf(clauseOfFinally.Body, beforeFinally), beforeFinally);
         }
 
-        RecordEnd(syntax, end, context);
-        return new BoundTryExpression(syntax, body, catches, last);
-
-        // What the code would do is as unknown as what an abandoned statement does.
-        BoundErrorExpression Reject() => new(syntax, BoundErrorKind.AbandonedStatement);
+        RecordEnds(syntax, ends, context);
+        var type = use.IsValueUsed ? UnifyBranches(syntax.TryKeyword.Span, "try", [body, .. catches.Select(static clause => clause.Body)], use) : TypeSymbol.Unit;
+        return new FlexibleTry(syntax, body, catches, last, type);
     }
 
     /// <summary>
     /// Binds a <c>catch</c>. Its variable is in a scope around that of the block, which may shadow it (rule 6.21.5).
     /// </summary>
-    private BoundCatchClause BindCatch(CatchClause syntax, BindingContext context)
+    private FlexibleCatch BindCatch(CatchClause syntax, BindingContext context, ExpressionUse use)
     {
         var type = syntax.Name is null ? _core.Exception : BindCaughtType(syntax.ExceptionType, context);
         VariableSymbol? variable = null;
@@ -92,7 +78,7 @@ internal sealed partial class Binder
         }
 
         // How the block ends is recorded for the context that the caller has.
-        return new BoundCatchClause(syntax, type, variable, Settle(BindBlock(syntax.Body, scope, ExpressionUse.Discarded)));
+        return new FlexibleCatch(syntax, type, variable, BindBlock(syntax.Body, scope, use));
     }
 
     /// <summary>
@@ -121,7 +107,7 @@ internal sealed partial class Binder
     /// Reports a <c>catch</c> of <paramref name="type"/> when one of the <paramref name="earlier"/> ones handles all its exceptions
     /// (rule 6.21.6).
     /// </summary>
-    private void ReportIfNeverRuns(CatchClause syntax, TypeSymbol type, List<BoundCatchClause> earlier)
+    private void ReportIfNeverRuns(CatchClause syntax, TypeSymbol type, List<FlexibleCatch> earlier)
     {
         if (type == TypeSymbol.Error || earlier.Find(clause => _core.IsSubtype(type, clause.ExceptionType)) is not { } handler)
             return;

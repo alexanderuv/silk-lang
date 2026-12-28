@@ -611,7 +611,7 @@ public sealed class BinderSmartCastTests
     [InlineData("Wrong(s!!); s.Length", "SILK2002 7:1: The function 'Wrong' does not exist")]
     [InlineData("solid.Wrong(s!!, n as Int); s.Length + n", "SILK2065 7:7: The type 'Shape' has no member named 'Wrong'")]
     [InlineData("wrong + s!!.Length; s.Length", "SILK2001 7:1: The name 'wrong' does not exist in the current context")]
-    [InlineData("let x = try { s!! } finally { }; s.Length", "SILK2005 7:9: A 'try' expression is not yet supported by the compiler")]
+    [InlineData("let x = try { Wrong(s!!) } finally { }; s.Length", "SILK2002 7:15: The function 'Wrong' does not exist")]
     [InlineData("for i in s!! { }; s.Length", "SILK2015 7:10: A 'for' loop over anything but a range is not yet supported by the compiler")]
     [InlineData("do { if s != null { contine }; return } while s.Length > 1", "SILK2001 7:21: The name 'contine' does not exist in the current context")]
     public void ErrorInAnAssertion_IsReportedOnce(string statements, string error) => AssertErrorsIn(statements, error);

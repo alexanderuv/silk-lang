@@ -329,7 +329,7 @@ internal sealed partial class Binder
     /// </summary>
     private static bool HasNoTypeOfItsOwn(FlexibleValue argument)
         => ImplicitMemberOf(argument) is not null
-            || argument is FlexibleIf or FlexibleWhen or FlexibleCoalesce && argument.Type == TypeSymbol.Error && HasOnlyValuedBranches(argument);
+            || argument is FlexibleIf or FlexibleWhen or FlexibleTry or FlexibleCoalesce && argument.Type == TypeSymbol.Error && HasOnlyValuedBranches(argument);
 
     /// <summary>
     /// Gets whether every expression <paramref name="value"/> ends in has a value or never
@@ -408,7 +408,7 @@ internal sealed partial class Binder
     /// </summary>
     private static bool IsFlexible(Argument argument)
         => argument.Ampersand is null
-            && (WithoutParentheses(argument.Expression) is IfExpression or WhenExpression or TernaryExpression or BinaryExpression { Operator.Kind: BinaryOperatorKind.NullCoalescing }
+            && (WithoutParentheses(argument.Expression) is IfExpression or WhenExpression or TernaryExpression or TryExpression or BinaryExpression { Operator.Kind: BinaryOperatorKind.NullCoalescing }
                 || EndsInImplicitMember(argument.Expression));
 
     /// <summary>
@@ -789,7 +789,7 @@ internal sealed partial class Binder
     private static IEnumerable<TypeSymbol> ValueTypes(FlexibleValue value) => value switch
     {
         FlexibleBlock { Value: { } blockValue } => ValueTypes(blockValue),
-        FlexibleIf { Else: not null } or FlexibleWhen or FlexibleCoalesce => Branches(value).SelectMany(ValueTypes),
+        FlexibleIf { Else: not null } or FlexibleWhen or FlexibleTry or FlexibleCoalesce => Branches(value).SelectMany(ValueTypes),
         PresentValue present => ValueTypes(present.Nullable).Where(static type => type != TypeSymbol.Null).Select(static type => type.NonNullable),
         _ => [value.Type],
     };
@@ -1037,6 +1037,7 @@ internal sealed partial class Binder
             BoundIfExpression { Else: { } @else } conditional => Math.Max(RankOf(conditional.Then, type), RankOf(@else, type)),
             BoundWhenExpression conditional => conditional.Entries.Select(static entry => entry.Body).Append(conditional.Else).OfType<BoundExpression>()
                 .Select(body => RankOf(body, type)).DefaultIfEmpty().Max(),
+            BoundTryExpression attempt => attempt.Catches.Select(static clause => clause.Body).Prepend(attempt.Body).Max(body => RankOf(body, type)),
             BoundBlockExpression { Value: { } value } => RankOf(value, type),
             BoundNullCoalescingExpression coalesce => Math.Max(RankOf(coalesce.Left, type), RankOf(coalesce.Right, type)),
             BoundConversionExpression { Operand: var operand } when operand.Type.NonNullable == argument.Type.NonNullable => RankOf(operand, type),

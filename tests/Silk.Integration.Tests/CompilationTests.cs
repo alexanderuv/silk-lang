@@ -881,6 +881,57 @@ public sealed class CompilationTests
 
             """
         },
+        // A 'try' gives the value of its 'try' block, or of the 'catch' block that ran.
+        {
+            "try-as-value.silk",
+            """
+            5
+            -1
+            42
+            -1
+            15
+            Int64 1
+            Int64 5000000000
+            Byte 44
+            Byte 7
+            when
+            Byte 2
+            4
+            null
+            finally
+            10
+            finally
+            -5
+            8
+            12
+            10
+            String a
+            note 1
+            fails 2
+            note 4
+            134
+            note 1
+            fails 2
+            381
+            fails 3
+            9
+            fails 0
+            2
+            fails 5
+            44
+            true
+            true
+            untold
+            12
+            4
+            -1
+            fails 1
+            caught
+            1
+            from the 'try'
+
+            """
+        },
         // A jump on the right of a '??' leaves the function or loop for null, and 'Print' takes operands of any two types.
         {
             "leave-on-null.silk",
@@ -3260,6 +3311,21 @@ public sealed class CompilationTests
                 $"{Parser.ThrowWithoutException.Id} 27:9: 'throw' needs an exception",
                 $"{Binder.CatchNeverRuns.Id} 33:16: This 'catch' can never run because an earlier 'catch' handles 'Exception'",
                 $"{Binder.UndefinedIdentifier.Id} 34:15: The name 'missing' does not exist in the current context",
+            ]
+        },
+        {
+            "errors/try-as-value.silk",
+            [
+                $"{Binder.IncompatibleBranchTypes.Id} 3:17: The branches of 'try' have incompatible types 'Int' and 'String'",
+                $"{Binder.ExpressionHasNoValue.Id} 11:9: An expression of type 'Unit' does not produce a value",
+                $"{Binder.ExpressionHasNoValue.Id} 13:17: An expression of type 'Nothing' does not produce a value",
+                $"{Binder.UnreachableCode.Id} 18:5: Unreachable code",
+                $"{Binder.MemberOfNullable.Id} 19:11: Cannot use 'Length' on a value of type 'String?' because it may be null; use '?.', '!!' or check for null first",
+                $"{Binder.CaughtTypeMustBeException.Id} 20:16: The type of a 'catch' must be 'Exception' or a class derived from it, not 'Int'",
+                $"{Binder.UndefinedIdentifier.Id} 21:9: The name 'missing' does not exist in the current context",
+                $"{Binder.UndefinedBinaryOperator.Id} 23:11: Operator '+' cannot be applied to operands of type 'String?' and 'Int'",
+                $"{Binder.UnassignedVariable.Id} 35:11: Variable 'n' must be assigned before it is used",
+                $"{Binder.MemberOfNullable.Id} 36:22: Cannot use 'Length' on a value of type 'String?' because it may be null; use '?.', '!!' or check for null first",
             ]
         },
         {

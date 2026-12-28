@@ -5,6 +5,7 @@ using System.Reflection.Metadata.Ecma335;
 using Silk.Compiler.Binding;
 using Silk.Compiler.References;
 using Silk.Compiler.Symbols;
+using Silk.Compiler.Syntax.Nodes.Expressions;
 
 namespace Silk.Compiler.Emit;
 
@@ -815,15 +816,27 @@ internal sealed partial class MethodBodyEmitter : LoweredTreeVisitor
     /// <summary>
     /// Emits a <c>try</c>. Every block ends in a <c>leave</c>, also where its end cannot be reached, so that a label at
     /// its end is at an instruction inside it. A <c>finally</c> block ends in an <c>endfinally</c> instead, and its region is around that
-    /// of the other blocks.
+    /// of the other blocks. The value, which <c>leave</c> would drop, is stored in a local and loaded after the regions.
     /// </summary>
+    /// <exception cref="UnsupportedTryException">Something is on the evaluation stack (runtime semantics 10.14).</exception>
     protected internal override void VisitTryExpression(BoundTryExpression node)
     {
+        if (!_il.CanBeginTry)
+            throw new UnsupportedTryException(((TryExpression)node.Syntax).TryKeyword.Span);
+
+        int? slot = null;
+        if (node.Type.HasValue)
+        {
+            // No local can have the type of 'null'.
+            slot = _locals.Count;
+            _locals.Add((node.Type == TypeSymbol.Null ? TypeSymbol.Any : node.Type, IsReference: false));
+        }
+
         var end = _il.DefineLabel();
         _protectedDepth++;
         if (node.Finally is null)
         {
-            EmitTryWithCatches(node, end);
+            EmitTryWithCatches(node, slot, end);
         }
         else
         {
@@ -831,7 +844,7 @@ internal sealed partial class MethodBodyEmitter : LoweredTreeVisitor
             // inside the region, and the block would not run.
             _il.OpCode(ILOpCode.Nop);
             var region = _il.BeginTry();
-            EmitTryWithCatches(node, end);
+            EmitTryWithCatches(node, slot, end);
             _il.BeginFinally(region);
             Visit(node.Finally);
             _il.OpCode(ILOpCode.Endfinally);
@@ -840,25 +853,35 @@ internal sealed partial class MethodBodyEmitter : LoweredTreeVisitor
 
         _protectedDepth--;
         _il.MarkLabel(end);
+        if (slot is { } stored)
+            _il.LoadLocal(stored);
     }
 
     /// <summary>
     /// Emits the <c>try</c> block of <paramref name="node"/>, in a region of its own if there are <c>catch</c> blocks, and those. Each
-    /// leaves to <paramref name="end"/>.
+    /// stores its value in <paramref name="slot"/>, if there is one, and leaves to <paramref name="end"/>.
     /// </summary>
-    private void EmitTryWithCatches(BoundTryExpression node, LabelHandle end)
+    private void EmitTryWithCatches(BoundTryExpression node, int? slot, LabelHandle end)
     {
         var region = _il.BeginTry();
         Visit(node.Body);
-        _il.Branch(ILOpCode.Leave, end);
+        Leave(node.Body);
         foreach (var clause in node.Catches)
         {
             _il.BeginCatch(region, _context.References.GetType(clause.ExceptionType));
             Visit(clause);
-            _il.Branch(ILOpCode.Leave, end);
+            Leave(clause.Body);
         }
 
         _il.EndTry(region);
+
+        // A block that never completes has no value.
+        void Leave(BoundExpression block)
+        {
+            if (slot is { } stored && block.Type.HasValue)
+                _il.StoreLocal(stored);
+            _il.Branch(ILOpCode.Leave, end);
+        }
     }
 
     /// <summary>

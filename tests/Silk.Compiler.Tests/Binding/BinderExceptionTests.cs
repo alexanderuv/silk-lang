@@ -217,13 +217,6 @@ public sealed class BinderExceptionTests
     /// What later parts of the vertical add is reported in one place, without other errors.
     /// </summary>
     [Theory]
-    [InlineData("return try { 1 } catch { 2 }", "SILK2005 2:8: A 'try' expression is not yet supported by the compiler")]
-    // The 'break' reaches the code after the loop, so there is no warning about it.
-    [InlineData("while true { let a = try { if c { break }; 1 } catch { 2 } }; return 1", "SILK2005 2:22: A 'try' expression is not yet supported by the compiler")]
-    [InlineData("let x: Int; let y = 1 + if c { try { x = 1 } catch { return 3 }; 1 } else { x = 2; 2 }; return x + y",
-        "SILK2015 2:32: A 'try' in a block that gives a value is not yet supported by the compiler")]
-    [InlineData("return if c { while c { if c { try { } catch { } } }; 1 } else { 2 }",
-        "SILK2015 2:32: A 'try' in a block that gives a value is not yet supported by the compiler")]
     [InlineData("try { return 1 } catch e: Exception { throw (e) }", "SILK2015 2:45: Throwing the variable of a 'catch' again is not yet supported by the compiler")]
     [InlineData("try { return 1 } catch e: Exception { if e is FormatException { throw e }; return 1 }",
         "SILK2015 2:71: Throwing the variable of a 'catch' again is not yet supported by the compiler")]
@@ -252,6 +245,11 @@ public sealed class BinderExceptionTests
     [InlineData("let t = s ?? throw FormatException(); return t.Length + s.Length")]
     [InlineData("let t = s ?? throw FormatException(); try { Print(t) } finally { Print(s.Length) }; return s.Length")]
     [InlineData("try { s ?? throw FormatException() } finally { Print(1) }; return s.Length")]
+    [InlineData("let t = try { s!! } finally { }; return t.Length + s.Length")]
+    [InlineData("let n = try { if s == null { return 0 }; 1 } catch { throw FormatException() }; return s.Length + n")]
+    [InlineData("let n = try { s!!.Length } catch { if s == null { return 0 }; 2 }; return s.Length + n")]
+    [InlineData("let n = try { 1 } catch { 2 } finally { if s == null { throw FormatException() } }; return s.Length + n")]
+    [InlineData("while true { let n = try { if s != null { break }; 1 } catch { 2 } }; return s.Length")]
     [InlineData("try { s ?? throw FormatException() } catch { return 1 }; return s.Length")]
     [InlineData("try { Print(1) } finally { s ?? throw FormatException() }; return s.Length")]
     [InlineData("s ?? throw FormatException(); return s.Length")]
@@ -273,8 +271,98 @@ public sealed class BinderExceptionTests
     [InlineData("try { s ?? throw FormatException() } catch { Print(1) }; return s.Length", "2:67")]
     [InlineData("try { s ?? throw FormatException() } finally { Print(s.Length) }; return 1", "2:56")]
     [InlineData("let t = c ? \"\" : s ?? throw FormatException(); return s.Length", "2:57")]
+    [InlineData("let n = try { s!!.Length } catch { 2 }; return s.Length", "2:50")]
+    [InlineData("let n = try { if s == null { return 0 }; 1 } catch { s.Length }; return n", "2:56")]
+    [InlineData("let n = try { s!!.Length } finally { Print(s.Length) }; return n", "2:46")]
+    [InlineData("let t = try { s } catch { null }; return t.Length", "2:44")]
+    [InlineData("let t = try { s!! } catch { s }; return t.Length", "2:43")]
+    [InlineData("while true { let n = try { if c { break }; s!!.Length } catch { continue } }; return s.Length", "2:88")]
     [InlineData("let n = c || (s ?? throw FormatException()) == \"\"; return s.Length", "2:61")]
     public void SmartCastMadeInOneBlock_DoesNotHoldInAnother(string statements, string position) => AssertErrorsIn(statements, MayBeNull(position));
+
+    /// <summary>
+    /// The <c>try</c> and <c>catch</c> blocks unify as the branches of an <c>if</c> do (rules 5.20 and 5.9.2), and a <c>finally</c> block
+    /// makes no difference.
+    /// </summary>
+    [Theory]
+    [InlineData("try { 1 } catch { 2 }", "Int")]
+    [InlineData("try { 1 } finally { \"a\" }", "Int")]
+    [InlineData("try { 1 } catch { 2L }", "Long")]
+    [InlineData("try { 2L } catch e: FormatException { 1 } catch { i }", "Long")]
+    [InlineData("try { 1 } catch { b }", "UInt8")]
+    [InlineData("try { c ? 1 : 2 } catch { b }", "UInt8")]
+    [InlineData("if c { try { 1 } catch { 2 } } else { b }", "UInt8")]
+    [InlineData("when { c -> b; else -> try { 1 } catch { try { 2 } finally { } } }", "UInt8")]
+    [InlineData("try { 1 } catch { null }", "Int?")]
+    [InlineData("try { \"a\" } catch { null }", "String?")]
+    [InlineData("try { b } catch { throw FormatException() }", "UInt8")]
+    [InlineData("try { return } catch { b }", "UInt8")]
+    [InlineData("try { FormatException() } catch e: Exception { e }", "Exception")]
+    [InlineData("try { d } catch { DayOfWeek.Friday }", "DayOfWeek")]
+    public void Try_HasTheCommonTypeOfItsBlocks(string value, string type)
+    {
+        var program = AssertNoDiagnostics($"func F(b: UInt8, c: Bool, d: DayOfWeek, i: Int) {{ let x = {value} }}\nfunc Main() {{ }}");
+        var declaration = Assert.IsType<BoundVariableDeclaration>(Assert.Single(program.Functions.Single(static function => function.Symbol.Name == "F").Body!.Statements));
+        Assert.Equal(type, declaration.Variable.Type.Name);
+        Assert.Equal(type, declaration.Initializer!.Type.Name);
+    }
+
+    /// <summary>
+    /// The expected type reaches every block, and so does the choice of an overload (rules 5.9.2 and 4.17.2).
+    /// </summary>
+    [Theory]
+    [InlineData("let x: UInt8 = try { 1 } catch { 2 }; return 1")]
+    [InlineData("let x: Double = try { i } catch { u }; return 1")]
+    [InlineData("let x: Exception = try { FormatException() } catch { TimeoutException() }; return 1")]
+    [InlineData("let x: DayOfWeek = try { .Monday } catch { .Friday }; return 1")]
+    [InlineData("return Wide(try { i } catch { u })")]
+    [InlineData("return Wide(try { return 1 } catch { 1 })")]
+    [InlineData("return Put(try { 1 } catch { 2 }) + Put(try { \"a\" } catch { \"b\" }).Length")]
+    [InlineData("return Put(c ? 1 : try { 1 } catch { 2 })")]
+    [InlineData("return Any(try { i } catch { u })")]
+    [InlineData("return Any(try { .Monday } catch { .Friday })")]
+    [InlineData("throw try { FormatException() } catch { TimeoutException() }")]
+    [InlineData("try { 1 } catch { \"a\" }; return 1")]
+    public void Try_TakesTheExpectedType(string statements)
+        => AssertNoDiagnostics($$"""
+            func F(i: Int16, u: UInt16, c: Bool): Int { {{statements}} }
+            func Wide(d: Double): Int = 1
+            func Any(d: Double): Int = 1
+            func Any(d: DayOfWeek): Int = 1
+            func Put(x: UInt8): Int = 1
+            func Put(x: String): String = x
+            func Main() { }
+            """);
+
+    /// <summary>
+    /// The errors are those of an <c>if</c> with these branches, where the <c>try</c> names itself.
+    /// </summary>
+    [Theory]
+    [InlineData("let x = try { 1 } catch { \"a\" }; return 1", "SILK2034 2:9: The branches of 'try' have incompatible types 'Int' and 'String'")]
+    [InlineData("let x = try { 1 } catch { 2 } catch e: FormatException { true }; return 1", "SILK2034 2:9: The branches of 'try' have incompatible types 'Int' and 'Bool'")]
+    [InlineData("let x: Int = try { 1 } catch { \"a\" }; return 1", "SILK2009 2:32: Cannot convert type 'String' to 'Int'")]
+    [InlineData("return try { \"a\" } finally { 1 }", "SILK2009 2:14: Cannot convert type 'String' to 'Int'")]
+    [InlineData("let x = try { 1 } catch { Print(2) }; return 1", "SILK2016 2:27: An expression of type 'Unit' does not produce a value")]
+    [InlineData("let x = try { 1 } catch { }; return 1", "SILK2016 2:25: An expression of type 'Unit' does not produce a value")]
+    [InlineData("let x = try { throw FormatException() } catch { throw TimeoutException() }", "SILK2016 2:9: An expression of type 'Nothing' does not produce a value")]
+    [InlineData("return Two(try { 1 } catch { \"a\" })", "SILK2034 2:12: The branches of 'try' have incompatible types 'Int' and 'String'")]
+    [InlineData("throw try { 1 } catch { FormatException() }", "SILK2009 2:13: Cannot convert type 'Int' to 'Exception'")]
+    [InlineData("return try { missing } catch { wrong } finally { other }",
+        "SILK2001 2:14: The name 'missing' does not exist in the current context",
+        "SILK2001 2:32: The name 'wrong' does not exist in the current context",
+        "SILK2001 2:50: The name 'other' does not exist in the current context")]
+    [InlineData("let x = try { 1 }; return x", "SILK2368 2:9: 'try' must be followed by a 'catch' or 'finally' block")]
+    [InlineData("try { null } catch { 1 }; return 1", "SILK2355 2:7: 'null' has no type; write a value here instead")]
+    public void BlocksOfATry_AreCheckedAsBranches(string statements, params string[] expected) => AssertErrorsBesideWarnings($"func F(): Int {{\n{statements}\n}}\nfunc Two(d: Int): Int = 1\nfunc Two(d: String): Int = 1\nfunc Main() {{ }}", expected);
+
+    /// <summary>
+    /// A function without a return type takes that of the <c>try</c> which is its body.
+    /// </summary>
+    [Theory]
+    [InlineData("try { Int.Parse(\"1\") } catch { 0 }", "Int")]
+    [InlineData("try { Print(1) } catch { }", "Unit")]
+    public void TryAsABody_GivesTheReturnType(string body, string type)
+        => Assert.Equal(type, AssertNoDiagnostics($"func F() = {body}\nfunc Main() {{ }}").Functions.Single(static function => function.Symbol.Name == "F").Symbol.ReturnType.Name);
 
     /// <summary>
     /// <c>throw</c> fits where a value of any type does (rule 5.14).

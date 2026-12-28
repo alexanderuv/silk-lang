@@ -32,12 +32,6 @@ internal sealed record BindingContext(Scope Scope, FunctionSymbol Function, Immu
     public bool IsInArgument { get; init; }
 
     /// <summary>
-    /// Gets whether this position is in a block whose value is used, so that operands of the expression around the block may have been
-    /// evaluated already.
-    /// </summary>
-    public bool IsInValue { get; init; }
-
-    /// <summary>
     /// Gets the loops around the innermost <c>finally</c> block that this position is in, which no jump in the block can go to
     /// (rule 6.22.3), or <see langword="null"/> outside one.
     /// </summary>

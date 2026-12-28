@@ -141,6 +141,35 @@ internal sealed class FlexibleWhen(
 }
 
 /// <summary>
+/// A <c>try</c>. Its <see cref="Type"/> is the unification of its <c>try</c> and <c>catch</c> blocks where its value is used, and
+/// <c>Unit</c> where it is discarded.
+/// </summary>
+internal sealed class FlexibleTry(TryExpression syntax, FlexibleValue body, IReadOnlyList<FlexibleCatch> catches, BoundExpression? @finally, TypeSymbol type)
+    : FlexibleValue
+{
+    /// <inheritdoc/>
+    public override TryExpression Syntax { get; } = syntax;
+
+    /// <summary>
+    /// Gets the <c>try</c> block.
+    /// </summary>
+    public FlexibleValue Body { get; } = body;
+
+    /// <summary>
+    /// Gets the <c>catch</c> blocks, in order.
+    /// </summary>
+    public IReadOnlyList<FlexibleCatch> Catches { get; } = catches;
+
+    /// <summary>
+    /// Gets the bound <c>finally</c> block, whose value is discarded, or <see langword="null"/> without one.
+    /// </summary>
+    public BoundExpression? Finally { get; } = @finally;
+
+    /// <inheritdoc/>
+    public override TypeSymbol Type { get; } = type;
+}
+
+/// <summary>
 /// A <c>??</c>. Its <see cref="Type"/> is the unification of its operands, the left one without its <c>?</c>, or that of
 /// <see cref="Text"/> (rules 7.6 and 7.6.1).
 /// </summary>
@@ -193,3 +222,12 @@ internal sealed class PresentValue(FlexibleValue nullable) : FlexibleValue
 /// <param name="Conditions">The bound conditions, in order.</param>
 /// <param name="Body">The body.</param>
 internal sealed record FlexibleWhenEntry(WhenEntry Syntax, IReadOnlyList<BoundExpression> Conditions, FlexibleValue Body);
+
+/// <summary>
+/// A <c>catch</c> of a <see cref="FlexibleTry"/>.
+/// </summary>
+/// <param name="Syntax">The <c>catch</c>.</param>
+/// <param name="ExceptionType">The type of the exceptions that it handles.</param>
+/// <param name="Variable">The local that holds the exception, or <see langword="null"/> for <c>catch { }</c>.</param>
+/// <param name="Body">The block.</param>
+internal sealed record FlexibleCatch(CatchClause Syntax, TypeSymbol ExceptionType, VariableSymbol? Variable, FlexibleValue Body);

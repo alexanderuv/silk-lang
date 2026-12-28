@@ -1,0 +1,40 @@
+// The blocks of a 'try' that gives a value have to agree on its type (rules 5.20 and 5.9.2).
+func Blocks(s: String?) {
+    let mixed = try {
+        1
+    } catch {
+        "a"
+    }
+    let none = try {
+        1
+    } catch {
+        Print(2)
+    }
+    let never = try {
+        throw FormatException()
+    } catch {
+        throw TimeoutException()
+    }
+    let length = try {
+        s.Length
+    } catch e: Int {
+        missing
+    } finally {
+        s + 1 - 2
+    }
+}
+
+func Flow(s: String?): Int {
+    let n: Int
+    let first = try {
+        n = Int.Parse("1")
+        s!!.Length
+    } catch {
+        2
+    }
+    Print(n)
+    return first + s.Length
+}
+
+func Main() {
+}

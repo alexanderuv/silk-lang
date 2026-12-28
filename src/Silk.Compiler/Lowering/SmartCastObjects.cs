@@ -55,6 +55,17 @@ internal sealed class SmartCastObjects : BoundTreeRewriter
                 return then is null && otherwise is null ? null
                     : new BoundIfExpression(conditional.Syntax, conditional.Condition, then ?? Convert(conditional.Then), otherwise ?? Convert(@else), type);
 
+            case BoundTryExpression attempt:
+                var body = Find(attempt.Body, type);
+                BoundExpression?[] handled = [.. attempt.Catches.Select(clause => Find(clause.Body, type))];
+                return body is null && Array.TrueForAll(handled, static found => found is null) ? null
+                    : new BoundTryExpression(
+                        attempt.Syntax,
+                        body ?? Convert(attempt.Body),
+                        [.. attempt.Catches.Zip(handled, (clause, found) => new BoundCatchClause(clause.Syntax, clause.ExceptionType, clause.Variable, found ?? Convert(clause.Body)))],
+                        attempt.Finally,
+                        type);
+
             case BoundBlockExpression { Value: { } last } block:
                 return Find(last, type) is { } found ? new BoundBlockExpression(block.Syntax, block.Statements, found) : null;
 

@@ -1,0 +1,293 @@
+// A 'try' gives the value of its 'try' block, or of the 'catch' block that handled the exception (rule 5.20).
+// The text of one of these throws, but only after the 'try' has given its value.
+class Untold() {
+    override func ToString(): String = throw NotSupportedException("untold")
+}
+
+func SafeDiv(a: Int, b: Int): Int = try {
+    a / b
+} catch e: DivideByZeroException {
+    -1
+}
+
+func WithFinally(text: String): Int {
+    let n = try {
+        Int.Parse(text)
+    } catch e: FormatException {
+        -1
+    } finally {
+        99
+    }
+    return n
+}
+
+func BeforeFinally(): Int {
+    var x = 1
+    let y = try {
+        x
+    } finally {
+        x = 5
+    }
+    return y * 10 + x
+}
+
+func Widened(text: String): String {
+    let n = try {
+        Int.Parse(text)
+    } catch {
+        5_000_000_000L
+    }
+    return n.GetType().Name + " ${n}"
+}
+
+func Nested(text: String, c: Bool): String {
+    let n = if c {
+        try {
+            Int.Parse(text).ToUInt8()
+        } catch {
+            c ? 7 : 8
+        }
+    } else {
+        when text {
+            "a" -> 1
+            else -> try {
+                2
+            } finally {
+                Print("when")
+            }
+        }
+    }
+    return n.GetType().Name + " ${n}"
+}
+
+func OrNull(text: String): Int? {
+    let n = try {
+        Int.Parse(text)
+    } catch {
+        null
+    }
+    return n
+}
+
+func OrReturn(text: String): Int {
+    let n = try {
+        Int.Parse(text)
+    } catch {
+        return -5
+    } finally {
+        Print("finally")
+    }
+    return n + 1
+}
+
+func InLoop(): Int {
+    var sum = 0
+    for i in 1...9 {
+        let n = try {
+            if i == 2 {
+                throw FormatException()
+            }
+            i == 5 ? throw TimeoutException() : i
+        } catch e: FormatException {
+            continue
+        } catch {
+            break
+        }
+        sum += n
+    }
+    return sum
+}
+
+func Show(x: Int) {
+    Print("Int ${x}")
+}
+
+func Show(x: String) {
+    Print("String ${x}")
+}
+
+func Note(n: Int): Int {
+    Print("note ${n}")
+    return n
+}
+
+func Fails(n: Int): Int {
+    Print("fails ${n}")
+    throw TimeoutException()
+}
+
+func Join(a: Int, b: Int = 8, c: Int = 9): Int = a * 100 + b * 10 + c
+
+interface IScale {
+    func Scale(n: Int): Int {
+        return n * 2
+    }
+}
+
+struct Scaled(var By: Int) : IScale {
+    override func Scale(n: Int): Int = super.Scale(try {
+        Fails(n)
+    } catch {
+        21
+    }) + By
+
+    mutating func Change(): Int {
+        By = try {
+            Fails(0)
+        } catch {
+            By + 1
+        }
+        return By
+    }
+}
+
+class Reader(text: String) {
+    let First: Int = try {
+        Int.Parse(text)
+    } catch {
+        7
+    }
+
+    var Last: Int = 0
+
+    func Read(text: String): Reader {
+        Last = try {
+            Int.Parse(text)
+        } catch {
+            First
+        }
+        return self
+    }
+
+    func Add(n: Int): Int = Last + n
+}
+
+let Shared: Int = try {
+    Int.Parse("shared")
+} catch {
+    12
+}
+
+func Arguments() {
+    Show(try {
+        "a"
+    } catch {
+        "b"
+    })
+    Print(Join(Note(1), try {
+        Fails(2)
+    } catch {
+        3
+    }, Note(4)))
+    Print(Join(c: Note(1), a: try {
+        Fails(2)
+    } catch {
+        3
+    }))
+    Print(Reader("x").Read("5").Add(try {
+        Fails(3)
+    } catch {
+        4
+    }))
+}
+
+func Objects(value: Any) {
+    if value is Int {
+        let same: Any = try {
+            value
+        } catch {
+            value
+        }
+        Print(Object.ReferenceEquals(same, value))
+    }
+    Print(try {
+        true
+    } catch {
+        "a"
+    })
+    Print(try {
+        Untold()
+    } catch {
+        "caught"
+    })
+}
+
+// A condition says which of its blocks has run (rule 6.7.1).
+func Conditions(s: String?): Int {
+    let n: Int
+    if try {
+        n = Int.Parse(s!!)
+        true
+    } catch {
+        false
+    } {
+        return n
+    }
+    let length = try {
+        if s == null {
+            throw FormatException()
+        }
+        s.Length
+    } catch {
+        return -1
+    }
+    return length + s.Length
+}
+
+// A 'try' that is a statement can be in a block that gives a value.
+func Statement() {
+    let n = if Shared == 12 {
+        try {
+            Fails(1)
+        } catch {
+            Print("caught")
+        }
+        1
+    } else {
+        2
+    }
+    Print(n)
+}
+
+func Main() {
+    Print(SafeDiv(10, 2))
+    Print(SafeDiv(1, 0))
+    Print(WithFinally("42"))
+    Print(WithFinally("x"))
+    Print(BeforeFinally())
+    Print(Widened("1"))
+    Print(Widened("x"))
+    Print(Nested("300", true))
+    Print(Nested("x", true))
+    Print(Nested("b", false))
+    Print(OrNull("4"))
+    Print(OrNull("x"))
+    Print(OrReturn("9"))
+    Print(OrReturn("x"))
+    Print(InLoop())
+    Print(Shared)
+    let reader = Reader("x")
+    Print(reader.Read("y").Last + reader.Read("3").Last)
+    Arguments()
+    var scaled = Scaled(1)
+    Print(scaled.Change())
+    Print(scaled.Scale(5))
+    try {
+        Objects(6)
+    } catch e: NotSupportedException {
+        Print(e.Message)
+    }
+    Print(Conditions("12"))
+    Print(Conditions("ab"))
+    Print(Conditions(null))
+    Statement()
+    try {
+        throw try {
+            FormatException("from the 'try'")
+        } catch {
+            TimeoutException()
+        }
+    } catch e: FormatException {
+        Print(e.Message)
+    }
+}
