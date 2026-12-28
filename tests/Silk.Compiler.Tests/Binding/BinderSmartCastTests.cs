@@ -225,6 +225,8 @@ public sealed class BinderSmartCastTests
     [InlineData("if s == null { if true { return } }", "String")]
     [InlineData("if s == null { if !true { } else { return } }", "String")]
     [InlineData("if c { if true { return } } else { s!! }", "String")]
+    [InlineData("if c { if tile?.Copy(Side: n!!) == (true ? return : Tile(1)) { } } else { s!! }", "String")]
+    [InlineData("var w = s; if c { if true { return }; if w == null { } } else { s!! }", "String")]
     [InlineData("let x = true ? s!! : \"\"", "String")]
     [InlineData("let x = s == null ? (false ? 1 : return) : 2", "String")]
     [InlineData("let x = true && s!!.Length > 1", "String")]
@@ -264,6 +266,7 @@ public sealed class BinderSmartCastTests
     [InlineData("if 1 > 0 { s!! }", "String?")]
     [InlineData("if true == true { s!! }", "String?")]
     [InlineData("if true as Bool { s!! }", "String?")]
+    [InlineData("if true!! { s!! }", "String?")]
     [InlineData("if (c ? true : true) { s!! }", "String?")]
     // The code that a literal rules out is checked like any other.
     [InlineData("if true { return }", "String?")]
