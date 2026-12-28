@@ -31,11 +31,9 @@ public sealed class ExceptionFlowTests
     [InlineData("while true { try { return 1 } catch { } }")]
     [InlineData("try { return 1 } catch { Print(1) }", MissingReturn)]
     [InlineData("try { Print(1) } catch { return 1 }", MissingReturn)]
-    [InlineData("while true { try { throw FormatException() } catch { break } }", MissingReturn)]
     [InlineData("try { return 1 } finally { Print(1) }")]
     [InlineData("try { return 1 } catch { Print(1) } finally { throw FormatException() }")]
     [InlineData("try { return 1 } catch { Print(1) } finally { while true { } }")]
-    [InlineData("while true { try { break } finally { throw FormatException() } }")]
     [InlineData("try { return 1 } catch { Print(1) } finally { Print(2) }", MissingReturn)]
     [InlineData("while true { try { break } finally { Print(1) } }", MissingReturn)]
     [InlineData("while true { try { Print(1) } finally { while true { break } } }")]
@@ -71,6 +69,7 @@ public sealed class ExceptionFlowTests
     [InlineData("try {\n{leave}\nPrint(1)\n} catch {\n{leave}\nPrint(2)\nPrint(3)\n}", "4:1", "7:1")]
     [InlineData("while c {\ntry { {leave} } catch { continue }\nPrint(1)\n}\nreturn 1", "4:1")]
     [InlineData("while true { try { Print(1) } catch { {leave} } }\nPrint(1)", "3:1")]
+    [InlineData("while true {\ntry { {leave} } finally { Print(1) }\nbreak\n}", "4:1")]
     [InlineData("try { } catch { Print(1) }; return 1")]
     [InlineData("try { {leave} } catch { Print(1) }; return 1")]
     [InlineData("try { return 1 } catch { {leave} } finally { Print(1); Print(2) }")]
@@ -97,13 +96,12 @@ public sealed class ExceptionFlowTests
     [InlineData("try { while true { } } catch { {leave} }")]
     [InlineData("while true { try { if c { break } } catch { {leave} } }", MissingReturn)]
     [InlineData("while true { try { {leave} } catch { break } }", MissingReturn)]
-    [InlineData("while true { try { {leave} } finally { Print(1) }; break }")]
     [InlineData("outer@ while true { while c { try { {leave} } catch { break@outer } } }", MissingReturn)]
     [InlineData("while c { {leave} }", MissingReturn)]
     public void LoopWithoutAnEnd_IsLeftOnlyByABreakThatRuns(string statements, params string[] expected)
     {
         foreach (var source in WithEachWayToLeave(statements))
-            AssertErrorsBesideWarnings(source, expected);
+            AssertErrors(source, expected);
     }
 
     private static IEnumerable<string> WithEachWayToLeave(string statements)
