@@ -24,12 +24,12 @@ internal sealed partial class Binder
     // The operand of the '++' or '--' that is being bound.
     private Expression? _incremented;
 
-    // The '?.', '?[' or '??' at the end of the initial value of each variable without a written type, or of its branches, if they alone
-    // make the type nullable.
+    // The '?.', '?[' or '??' at the end of the initial value of each variable without a written type, or of its branches, if no
+    // other branch makes the type nullable.
     private readonly Dictionary<ValueSymbol, ImmutableArray<TextSpan>> _initialNullOperators = [];
 
     // Those of variables that are assigned a value that may be null.
-    private readonly HashSet<TextSpan> _operatorsMeantForNull = [];
+    private readonly HashSet<ImmutableArray<TextSpan>> _operatorsMeantForNull = [];
 
     // The first expression of each body without its braces, for which the parser has reported an error.
     private readonly HashSet<Expression> _statementsWithoutBraces = [];
@@ -395,18 +395,18 @@ internal sealed partial class Binder
             _ => null,
         };
         if (variable is not null && _initialNullOperators.TryGetValue(variable, out var operators))
-            _operatorsMeantForNull.UnionWith(operators);
+            _operatorsMeantForNull.Add(operators);
     }
 
     /// <summary>
     /// Changes each warning that an operator is not needed on a value that is never null, but gives a <c>var</c> the nullable type that a
-    /// later assignment needs: without the operator, that would be an error.
+    /// later assignment needs: without the operator, that would be an error. One in a branch does not if another branch may be null.
     /// </summary>
     private void RephraseOperatorsMeantForNull()
     {
-        var warnings = _programDiagnostics
-            .Where(warning => warning.Descriptor == DiagnosticDescriptors.Binder.UnneededNullOperator && _operatorsMeantForNull.Contains(warning.Span))
-            .ToHashSet();
+        var unneeded = _programDiagnostics.Where(static warning => warning.Descriptor == DiagnosticDescriptors.Binder.UnneededNullOperator).ToLookup(static warning => warning.Span);
+        var warnings = _operatorsMeantForNull.Where(operators => operators.All(unneeded.Contains)).SelectMany(static operators => operators)
+            .SelectMany(@operator => unneeded[@operator]).ToHashSet();
         _programDiagnostics.Remove(warnings);
         foreach (var warning in warnings)
             _programDiagnostics.Add(warning.WithArgument(1, "only makes the type nullable"));

@@ -76,6 +76,7 @@ public sealed class BinderNeverNullTests
     [InlineData("var x = (s ?? maybe); if c { x = maybe }", 12, "??", false)]
     [InlineData("var x = c ? s?.Length : 3; x = null", 14, "?.", false)]
     [InlineData("var x = if c { s?.Length } else { null }; x = null", 17, "?.", true)]
+    [InlineData("var x = c ? s?.Length : maybe?.Length; x = null", 14, "?.", true)]
     [InlineData("var x = s?.Length; x = 3", 10, "?.", true)]
     [InlineData("var x: Int? = s?.Length; x = null", 16, "?.", true)]
     public void OperatorForALaterNull_IsNotCalledUnneeded(string statements, int column, string @operator, bool isUnneeded)
