@@ -1261,6 +1261,21 @@ SILK2100 2:32: 'p' is only a constructor parameter; declare it with 'var' to use
 + class C(var p: Point) { func F() { p.X = 2 } }
   func Main() { C(Point(1, 1)).F(); Print(1) }
 > 1
+=== a parameter with a .NET struct whose element is assigned
+SILK2100 2:38: 'v' is only a constructor parameter; declare it with 'var' to use it in members
+  import System.Collections.Specialized
+- class C(v: BitVector32) { func F() { v[1] = true } }
++ class C(var v: BitVector32) { func F() { v[1] = true; Print(v.Data) } }
+  func Main() { C(BitVector32(0)).F() }
+> 1
+=== a parameter with a .NET struct in a struct whose element is assigned
+SILK2100 3:28: 'p' is only a constructor parameter; declare it with 'var' to use it in members
+  import System.Collections.Specialized
+  struct P(var V: BitVector32)
+- class C(p: P) { func F() { p.V[1] = true } }
++ class C(var p: P) { func F() { p.V[1] = true; Print(p.V.Data) } }
+  func Main() { C(P(BitVector32(0))).F() }
+> 1
 === a function without a body
 SILK2104 1:6: 'F' must have a body
 - func F()

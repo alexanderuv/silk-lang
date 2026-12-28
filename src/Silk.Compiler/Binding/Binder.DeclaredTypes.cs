@@ -743,19 +743,23 @@ internal sealed partial class Binder
             return false;
 
         Stack<string> members = [];
-        var first = WithoutParentheses(used);
+        var element = kind == UseKind.Call ? null : WithoutParentheses(used) as IndexExpression;
+        var first = WithoutParentheses(element?.Target ?? used);
         for (; first is MemberAccessExpression { Name: var name, Target: var target }; first = WithoutParentheses(target))
             members.Push(name);
         if (first is not IdentifierExpression identifier || identifier.Name != parameter.Name)
             return false;
-        if (members.Count == 0)
+        if (members.Count == 0 && element is null)
             return kind != UseKind.Call;
 
         // An object that a 'let' refers to can change.
         var type = parameter.Type;
-        while (type.IsValueType && members.TryPop(out var member))
+        while (type.IsValueType)
         {
-            if (members.Count == 0)
+            // What is left is the element of a struct.
+            if (!members.TryPop(out var member))
+                return true;
+            if (members.Count == 0 && element is null)
                 return kind != UseKind.Call || type is StructSymbol called && called.Methods.Any(method => method.Name == member && method.IsMutating);
 
             type = type switch
