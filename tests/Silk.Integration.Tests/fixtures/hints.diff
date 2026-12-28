@@ -1282,6 +1282,42 @@ note 1:26: 'A.F' is declared here
   func Main() { B().F() }
 SILK2199 2:42: Parameter 'n' cannot have a default value in an override; the overridden member declares the defaults
 note 1:26: 'A.F' is declared here
+=== 'open' in a class that extends another
+SILK2122 2:32: 'F' must be marked 'override' instead of 'open' because it overrides 'A.F'
+note 1:26: 'A.F' is declared here
+  open class A { open func F() { Print(1) } }
+- open class B : A() { open func F() { Print(2) } }
++ open class B : A() { override func F() { Print(2) } }
+  func Main() { B().F() }
+> 2
+=== a visibility that the inherited member does not have
+SILK2122 2:30: 'F' must be marked 'override' instead of 'private' because it overrides 'A.F'
+note 1:26: 'A.F' is declared here
+  open class A { open func F() { Print(1) } }
+- class B : A() { private func F() { Print(2) } }
++ class B : A() { override func F() { Print(2) } }
+  func Main() { B().F() }
+> 2
+=== a type that does not fit the inherited one
+SILK2122 1:13: 'Data' would hide 'Exception.Data'; give it another name
+- class E(let Data: String) : System.Exception(Data)
++ class E(let Text: String) : System.Exception(Text)
+  func Main() { Print(E("a").Message) }
+> a
+=== an 'open' property in a class header
+SILK2122 2:23: 'N' must be marked 'override' instead of 'open' because it overrides 'A.N'
+note 1:23: 'A.N' is declared here
+  open class A(open let N: Int)
+- open class B(open let N: Int) : A(0)
++ open class B(override let N: Int) : A(0)
+  func Main() { Print(B(1).N) }
+> 1
+=== a common member of a struct with another type
+SILK2122 1:17: 'ToString' would hide 'Any.ToString'; give it another name
+- struct S { func ToString(): Int = 1 }
++ struct S { func Number(): Int = 1 }
+  func Main() { Print(S() == S()) }
+> true
 === a method with another parameter
 SILK2125 2:31: 'F(String)' overrides nothing; 'A' declares 'F(Int)'
 note 1:26: 'A.F' is declared here
@@ -1375,6 +1411,13 @@ SILK2138 1:24: Property 'N' must be assigned by an initializer or an 'init' bloc
   class B(override let N: Int) : A()
   func Main() { Print(B(3).N) }
 > 3
+=== an 'open' property without a value
+SILK2138 1:29: Property 'N' must be assigned by an initializer or an 'init' block, or be marked 'abstract' instead of 'open'
+- abstract class A { open let N: Int }
++ abstract class A { abstract let N: Int }
+  class B : A() { override let N: Int = 1 }
+  func Main() { Print(B().N) }
+> 1
 === a parameter with another type
 SILK2139 1:33: The setter's parameter must have the property's type 'Int'
 - class A { var N: Int = 3 set(v: Long) { field = 4 } }
@@ -1424,6 +1467,31 @@ SILK2150 1:56: A constructor is called in the header of another one: 'init(...) 
 + class C { let N: Int; init(n: Int) { N = n }; init() : self(3) { } }
   func Main() { Print(C().N) }
 > 3
+=== 'public' on the setter of a 'private' property
+SILK2161 1:34: The setter of 'N' cannot be less visible than the property, which is 'private'; remove 'public'
+- class C { private var N: Int = 3 public set; func F() { N = 4; Print(N) } }
++ class C { private var N: Int = 3 set; func F() { N = 4; Print(N) } }
+  func Main() { C().F() }
+> 4
+=== a visibility that is neither less nor more
+SILK2161 1:35: The setter of 'N' must be less visible than the property, which is 'internal'
+- class C { internal var N: Int = 3 protected set }
++ class C { internal var N: Int = 3 private set }
+  func Main() { Print(C().N) }
+> 3
+=== 'public' on the setter of a 'public' property
+SILK2161 1:27: The setter of 'N' must be less visible than the property, which is 'public', or have no visibility of its own; remove 'public'
+- struct S { var N: Int = 3 public set }
++ struct S { var N: Int = 3 set }
+  func Main() { Print(S().N) }
+> 3
+=== the setter of an override
+SILK2161 2:41: The setter of 'N' must be less visible than the property, which is 'public', or have no visibility of its own; remove 'public'
+  open class A { open var N: Int = 1 protected set }
+- class B : A() { override var N: Int = 2 public set }
++ class B : A() { override var N: Int = 2 set }
+  func Main() { Print(B().N) }
+> 2
 === a protected method
 SILK2163 2:17: 'F' must be 'protected' like 'A.F'
 note 1:36: 'A.F' is declared here
@@ -1496,6 +1564,13 @@ SILK2186 2:11: Class 'A' is final and cannot be extended; declare it 'open' to a
   class B : A(3)
   func Main() { Print(B().N) }
 > 3
+=== a 'final' class with a subclass
+SILK2186 2:11: Class 'A' is final and cannot be extended; declare it 'open' instead of 'final' to allow subclasses
+- final class A { func F() { Print(1) } }
++ open class A { func F() { Print(1) } }
+  class B : A()
+  func Main() { B().F() }
+> 1
 === without arguments
 SILK2190 2:11: Base class 'A' must be called with parentheses: 'A(...)'
   open class A { let N: Int = 3 }
@@ -1544,6 +1619,12 @@ SILK2186 2:11: Class 'A' is final and cannot be extended; declare it 'open' to a
   class B : A()
   func Main() { B().F() }
 > 3
+=== a 'final' class with an 'open' member
+SILK2192 1:17: 'F' is 'open', but class 'A' cannot be extended; declare the class 'open' instead of 'final'
+- final class A { open func F() { Print(1) } }
++ open class A { open func F() { Print(1) } }
+  func Main() { A().F() }
+> 1
 === a class that is not abstract
 SILK2193 1:11: 'F' is 'abstract', but class 'A' is not; declare the class 'abstract'
 - class A { abstract func F() }
@@ -1551,6 +1632,20 @@ SILK2193 1:11: 'F' is 'abstract', but class 'A' is not; declare the class 'abstr
   class B : A() { override func F() { Print(3) } }
   func Main() { B().F() }
 > 3
+=== an 'open' class with an 'abstract' member
+SILK2193 1:16: 'F' is 'abstract', but class 'A' is not; declare the class 'abstract' instead of 'open'
+- open class A { abstract func F() }
++ abstract class A { abstract func F() }
+  class B : A() { override func F() { Print(1) } }
+  func Main() { B().F() }
+> 1
+=== a 'final' class with an 'abstract' member
+SILK2193 1:17: 'N' is 'abstract', but class 'A' is not; declare the class 'abstract' instead of 'final'
+- final class A { abstract let N: Int }
++ abstract class A { abstract let N: Int }
+  class B : A() { override let N: Int = 1 }
+  func Main() { Print(B().N) }
+> 1
 === a body
 SILK2195 1:25: Method 'F' must have a body or be marked 'abstract'
 - abstract class A { func F() }
@@ -1565,6 +1660,26 @@ SILK2195 1:25: Method 'F' must have a body or be marked 'abstract'
   class B : A() { override func F(): Int = 3 }
   func Main() { Print(B().F()) }
 > 3
+=== an 'open' method of an 'abstract' class
+SILK2195 1:30: Method 'F' must have a body or be marked 'abstract' instead of 'open'
+- abstract class A { open func F() }
++ abstract class A { abstract func F() }
+  class B : A() { override func F() { Print(1) } }
+  func Main() { B().F() }
+> 1
+=== a class that is not 'abstract'
+SILK2195 1:16: Method 'F' must have a body
+- class A { func F() }
++ class A { func F() { Print(1) } }
+  func Main() { A().F() }
+> 1
+=== a 'private' method of an 'abstract' class
+SILK2195 1:33: Method 'F' must have a body
+- abstract class A { private func F(); func G() { F() } }
++ abstract class A { private func F() { Print(1) }; func G() { F() } }
+  class B : A()
+  func Main() { B().G() }
+> 1
 === a method of an interface that is like one of 'Any'
 SILK2196 4:19: Cannot override 'Any.MemberwiseClone' because it is not virtual in .NET
 note 4:19: to implement 'IIdentity.MemberwiseClone', write 'override func IIdentity.MemberwiseClone(...)'
@@ -1609,6 +1724,14 @@ note 1:18: 'A.in' is declared here
 + class B(`in`: Int) : A(`in`)
   func Main() { Print(B(3).`in`) }
 > 3
+=== a 'private let' in a class header
+SILK2200 2:21: Property 'N' would hide 'A.N'; write 'N: Int' without 'private let' for a plain constructor parameter
+note 1:18: 'A.N' is declared here
+  open class A(let N: Int)
+- class B(private let N: Int) : A(N)
++ class B(N: Int) : A(N)
+  func Main() { Print(B(1).N) }
+> 1
 === another type than that of a 'var'
 SILK2210 2:33: Property 'N' must have type 'Any' like 'A.N', because it has a setter
 note 1:25: 'A.N' is declared here
@@ -1625,6 +1748,22 @@ note 1:25: 'A.N' is declared here
 + class B : A() { override var N: Int get() = 4 set(v) { } }
   func Main() { Print(B().N) }
 > 4
+=== a 'let' for a property with a setter
+SILK2211 2:28: Property 'N' must be declared with 'var' because 'I.N' has a setter
+note 1:19: 'I.N' is declared here
+  interface I { var N: Int }
+- class A : I { override let N: Int = 1 }
++ class A : I { override var N: Int = 1 }
+  func Main() { Print(A().N) }
+> 1
+=== a 'let' in a class header
+SILK2211 2:22: Property 'N' must be declared with 'var' because 'A.N' has a setter
+note 1:23: 'A.N' is declared here
+  open class A(open var N: Int)
+- class B(override let N: Int) : A(0)
++ class B(override var N: Int) : A(0)
+  func Main() { Print(B(1).N) }
+> 1
 === a protected setter
 SILK2213 2:41: The setter of 'N' must be 'protected' like that of 'A.N'
 note 1:25: 'A.N' is declared here
@@ -1633,6 +1772,22 @@ note 1:25: 'A.N' is declared here
 + class B : A() { override var N: Int = 4 protected set }
   func Main() { Print(B().N) }
 > 4
+=== a setter as visible as its property
+SILK2213 2:41: The setter of 'N' must be 'public' like that of 'A.N'; remove 'private'
+note 1:25: 'A.N' is declared here
+  open class A { open var N: Int = 1 }
+- class B : A() { override var N: Int = 2 private set }
++ class B : A() { override var N: Int = 2 set }
+  func Main() { Print(B().N) }
+> 2
+=== a setter that implements one of an interface
+SILK2213 2:40: The setter of 'N' must be 'public' like that of 'I.N'; remove 'internal'
+note 1:19: 'I.N' is declared here
+  interface I { var N: Int }
+- struct S : I { override var N: Int = 2 internal set }
++ struct S : I { override var N: Int = 2 set }
+  func Main() { Print(S().N) }
+> 2
 === an interface that a class lists
 SILK2222 2:12: Interface 'I' has no constructor; remove the parentheses
   interface I
@@ -1656,6 +1811,30 @@ note 1:19: 'I.N' is declared here
 + struct S(override let N: Int) : I
   func Main() { Print(S(3).N) }
 > 3
+=== an 'open' implementation
+SILK2223 2:30: 'F' must be marked 'override' instead of 'open' because it implements 'I.F'
+note 1:20: 'I.F' is declared here
+  interface I { func F() }
+- open class A : I { open func F() { Print(1) } }
++ open class A : I { override func F() { Print(1) } }
+  func Main() { A().F() }
+> 1
+=== a 'private' implementation
+SILK2223 2:28: 'N' must be marked 'override' instead of 'private' because it implements 'I.N'
+note 1:19: 'I.N' is declared here
+  interface I { let N: Int }
+- struct S : I { private let N: Int = 1 }
++ struct S : I { override let N: Int = 1 }
+  func Main() { Print(S().N) }
+> 1
+=== a type that does not fit a member with a body
+SILK2223 2:20: 'F' would hide 'I.F'; give it another name
+note 1:20: 'I.F' is declared here
+  interface I { func F(): Int = 1 }
+- class A : I { func F(): String = "a" }
++ class A : I { func G(): String = "a" }
+  func Main() { Print(A().F()) }
+> 1
 === an interface of a library that takes null
 SILK2226 2:16: 'B' cannot implement 'ILabeler.Label' because .NET would then run 'A.Label' for 'ILabeler.Label', which differs in what is nullable; implement it explicitly, as 'override func ILabeler.Label'
   open class A { open func Label(text: String): String = text }
