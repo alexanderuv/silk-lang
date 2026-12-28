@@ -127,6 +127,9 @@ public sealed class ParserDiagnosticTests
     [InlineData("func F() = object { ", "SILK1012", "Expected '}' after 'object' body")]
     [InlineData("class C { subscript(i: Int) Int { } }", "SILK1012", "Expected ':' after 'subscript' parameters")]
     [InlineData("\"it's text ${y} and more\"", "SILK1002", "Unexpected string")]
+    [InlineData("func F() { try { } finally { } catch { } }", "SILK1025", "'catch' must come before 'finally'")]
+    [InlineData("func F() { try { } finally { } finally { } }", "SILK1026", "A 'try' can have only one 'finally' block")]
+    [InlineData("func F() { try { } catch { throw } }", "SILK1027", "'throw' needs an exception")]
     public void Error_ReportsDescriptorIdAndMessage(string source, string expectedId, string expectedMessage)
     {
         var diagnostic = SingleParserDiagnostic(source);

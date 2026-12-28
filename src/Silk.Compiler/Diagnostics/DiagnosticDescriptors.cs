@@ -259,6 +259,27 @@ internal static class DiagnosticDescriptors
             title: "Keyword as a name",
             messageFormat: "'{0}' is a keyword; write '`{0}`' to use it as a name",
             severity: DiagnosticSeverity.Error);
+
+        /// <summary>A <c>catch</c> after the <c>finally</c> of its <c>try</c> (rule 6.21.2).</summary>
+        public static readonly DiagnosticDescriptor CatchAfterFinally = new(
+            id: "SILK1025",
+            title: "'catch' after 'finally'",
+            messageFormat: "'catch' must come before 'finally'",
+            severity: DiagnosticSeverity.Error);
+
+        /// <summary>A second <c>finally</c> of a <c>try</c> (rule 6.21.2).</summary>
+        public static readonly DiagnosticDescriptor RepeatedFinally = new(
+            id: "SILK1026",
+            title: "Repeated 'finally'",
+            messageFormat: "A 'try' can have only one 'finally' block",
+            severity: DiagnosticSeverity.Error);
+
+        /// <summary><c>throw</c> without an operand (rule 6.23.1).</summary>
+        public static readonly DiagnosticDescriptor ThrowWithoutException = new(
+            id: "SILK1027",
+            title: "'throw' without an exception",
+            messageFormat: "'throw' needs an exception",
+            severity: DiagnosticSeverity.Error);
     }
 
     /// <summary>
@@ -2257,6 +2278,13 @@ internal static class DiagnosticDescriptors
             title: "Cannot assign to a catch variable",
             messageFormat: "Cannot assign to catch variable '{0}'; catch variables are immutable",
             severity: DiagnosticSeverity.Error);
+
+        /// <summary>A <c>catch</c> after one that handles all its exceptions (rule 6.21.6). Argument: the type of the earlier one.</summary>
+        public static readonly DiagnosticDescriptor CatchNeverRuns = new(
+            id: "SILK2371",
+            title: "'catch' can never run",
+            messageFormat: "This 'catch' can never run because an earlier 'catch' handles '{0}'",
+            severity: DiagnosticSeverity.Warning);
 
         /// <summary>A jump out of a <c>finally</c> block (rule 6.22.3). Argument: the keyword of the jump.</summary>
         public static readonly DiagnosticDescriptor JumpOutOfFinally = new(

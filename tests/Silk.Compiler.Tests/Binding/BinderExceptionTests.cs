@@ -1,4 +1,5 @@
 using Silk.Compiler.Binding;
+using Silk.Compiler.Diagnostics;
 using Silk.Compiler.Symbols;
 using static Silk.Compiler.Tests.Binding.BinderTestHelper;
 
@@ -104,6 +105,9 @@ public sealed class BinderExceptionTests
     [Theory]
     [InlineData("throw 5", "SILK2367 2:7: Only an exception can be thrown; type 'Int' does not convert to 'Exception'")]
     [InlineData("throw null", "SILK2367 2:7: Only an exception can be thrown; type 'Nothing?' does not convert to 'Exception'\n2:7: 'null' makes the type 'Nothing?'; write a value here instead")]
+    [InlineData("throw \"text\"", "SILK2367 2:7: Only an exception can be thrown; type 'String' does not convert to 'Exception'")]
+    [InlineData("let e: Exception? = null; throw e",
+        "SILK2367 2:33: Only an exception can be thrown; type 'Exception?' does not convert to 'Exception'\n2:33: 'Exception?' may be null; use '??', '!!' or check for null first")]
     [InlineData("throw Print(1)", "SILK2016 2:7: An expression of type 'Unit' does not produce a value")]
     [InlineData("throw FormatException", "SILK2064 2:7: 'FormatException' is a type and cannot be used as a value")]
     [InlineData("throw c ? 5 : FormatException()", "SILK2009 2:11: Cannot convert type 'Int' to 'Exception'")]
@@ -111,6 +115,18 @@ public sealed class BinderExceptionTests
     [InlineData("try { return 1 } catch e: Any { return e.Wrong }",
         "SILK2369 2:27: The type of a 'catch' must be 'Exception' or a class derived from it, not 'Any'")]
     [InlineData("try { return 1 } catch e: Int { throw e }", "SILK2369 2:27: The type of a 'catch' must be 'Exception' or a class derived from it, not 'Int'")]
+    [InlineData("try { return 1 } catch e: String { return e.Wrong }",
+        "SILK2369 2:27: The type of a 'catch' must be 'Exception' or a class derived from it, not 'String'")]
+    [InlineData("try { return 1 } catch e: IDisposable { return e.Wrong }",
+        "SILK2369 2:27: The type of a 'catch' must be 'Exception' or a class derived from it, not 'IDisposable'")]
+    [InlineData("try { return 1 } catch e: System.Text.StringBuilder { return e.Wrong }",
+        "SILK2369 2:27: The type of a 'catch' must be 'Exception' or a class derived from it, not 'StringBuilder'")]
+    [InlineData("try { return 1 } catch e: Exception? { return e.Wrong }",
+        "SILK2369 2:27: The type of a 'catch' must be 'Exception' or a class derived from it, not 'Exception?'")]
+    [InlineData("try { return 1 } catch e: Exception? { let n: Int = \"\"; return n }",
+        "SILK2369 2:27: The type of a 'catch' must be 'Exception' or a class derived from it, not 'Exception?'",
+        "SILK2009 2:53: Cannot convert type 'String' to 'Int'")]
+    [InlineData("try { return 1 } catch e: Missing? { return e.Wrong }", "SILK2014 2:27: The type 'Missing' could not be found")]
     [InlineData("try { return 1 } catch e: Missing { throw e }", "SILK2014 2:27: The type 'Missing' could not be found")]
     [InlineData("try { return 1 } catch e: Missing { return e.Wrong }", "SILK2014 2:27: The type 'Missing' could not be found")]
     [InlineData("try { return 1 } catch e: Exception { e = Exception(); return 2 }", "SILK2370 2:39: Cannot assign to catch variable 'e'; catch variables are immutable")]
@@ -119,7 +135,83 @@ public sealed class BinderExceptionTests
     [InlineData("try { Print(1) } finally { break }; return 1", "SILK2039 2:28: 'break' can only be used inside a loop")]
     [InlineData("try { return 1 } catch e: Exception { } finally { Print(e.HResult) }; return 1", "SILK2001 2:57: The name 'e' does not exist in the current context")]
     [InlineData("try { return 1 } catch e: Exception { }; return e.HResult", "SILK2001 2:49: The name 'e' does not exist in the current context")]
+    [InlineData("try { return e.HResult } catch e: Exception { return 2 }", "SILK2001 2:14: The name 'e' does not exist in the current context")]
+    [InlineData("try { return 1 } catch e: FormatException { return 2 } catch { return e.HResult }", "SILK2001 2:71: The name 'e' does not exist in the current context")]
+    [InlineData("try { let n = 1; return n } catch { return n }", "SILK2001 2:44: The name 'n' does not exist in the current context")]
+    [InlineData("try { let n = 1; Print(n) } catch { }; return n", "SILK2001 2:47: The name 'n' does not exist in the current context")]
     public void Error_IsReportedOnce(string statements, params string[] expected) => AssertErrorsIn(statements, expected);
+
+    /// <summary>
+    /// A <c>catch</c> can never run after one of the same type or a base class of it (rule 6.21.6). The warning names the first
+    /// of those.
+    /// </summary>
+    [Theory]
+    [InlineData("catch a: Exception { } catch b: FormatException { }", "2:41 Exception")]
+    [InlineData("catch a: FormatException { } catch b: System.FormatException { } catch c: Exception { }", "2:47 FormatException")]
+    [InlineData("catch a: ArgumentException { } catch b: ArgumentNullException { } catch c: ArgumentNullException { }",
+        "2:49 ArgumentException", "2:84 ArgumentException")]
+    [InlineData("catch { } catch { }", "2:19 Exception")]
+    [InlineData("catch { } catch e: Exception { } catch { }", "2:28 Exception", "2:42 Exception")]
+    [InlineData("catch a: Outer { } catch b: Inner { } catch c: Exception { }", "2:37 Outer")]
+    [InlineData("catch a: Inner { } catch b: Outer { } catch c: ArgumentException { } catch d: FormatException { } catch { }")]
+    public void CatchThatCanNeverRun_IsAWarning(string catches, params string[] expected)
+    {
+        var (_, diagnostics, text) = Analyze($$"""
+            func F() {
+            try { } {{catches}}
+            }
+            open class Outer : Exception()
+            class Inner : Outer()
+            func Main() { }
+            """);
+
+        Assert.All(diagnostics, static diagnostic => Assert.Equal(("SILK2371", DiagnosticSeverity.Warning), (diagnostic.Descriptor.Id, diagnostic.Severity)));
+        Assert.Equal(
+            expected.Select(static warning => warning.Split(' ')).Select(static warning => $"{warning[0]} This 'catch' can never run because an earlier 'catch' handles '{warning[1]}'"),
+            diagnostics.Select(diagnostic =>
+            {
+                var (line, column) = text.GetLineAndColumn(diagnostic.Span.Start);
+                return $"{line}:{column} {diagnostic.Message}";
+            }));
+    }
+
+    /// <summary>
+    /// No warning is given for a <c>catch</c> of an unknown type, or where only an unknown base class decides whether an earlier one
+    /// handles its exceptions.
+    /// </summary>
+    [Theory]
+    [InlineData("catch a: Missing { } catch b: Missing { }", "SILK2014 2:18: The type 'Missing' could not be found", "SILK2014 2:39: The type 'Missing' could not be found")]
+    [InlineData("catch a: Int { } catch b: Exception { }",
+        "SILK2369 2:18: The type of a 'catch' must be 'Exception' or a class derived from it, not 'Int'")]
+    [InlineData("catch a: Exception { } catch b: Broken { }")]
+    public void CatchOfAnUnknownType_IsNoWarning(string catches, params string[] expected)
+        => AssertErrors($"func Main() {{\ntry {{ }} {catches}\n}}\nclass Broken : Unknown()", [.. expected, "SILK2014 4:16: The type 'Unknown' could not be found"]);
+
+    [Fact]
+    public void SameTypeTwice_IsAWarningAlsoWithAnUnknownBaseClass()
+    {
+        var (_, diagnostics, _) = Analyze("""
+            func Main() {
+                try { } catch a: Broken { } catch b: Broken { }
+            }
+            class Broken : Unknown()
+            """);
+
+        Assert.Equal(["SILK2014", "SILK2371"], diagnostics.Select(static diagnostic => diagnostic.Descriptor.Id).Order(StringComparer.Ordinal));
+    }
+
+    /// <summary>
+    /// The parser reports a <c>throw</c> without an operand. It still ends its path, so no <c>return</c> is missing.
+    /// </summary>
+    [Theory]
+    [InlineData("throw")]
+    [InlineData("try { return 1 } catch { throw }")]
+    [InlineData("try { Print(1) } finally { throw }")]
+    [InlineData("return throw")]
+    [InlineData("return c ? throw : 1")]
+    [InlineData("let text = \"${throw}\"; return 1")]
+    public void ThrowWithoutOperand_CausesNoOtherError(string statements)
+        => AssertSyntaxErrors(1, $"func F(c: Bool): Int {{\n{statements}\n}}\nfunc Main() {{ }}");
 
     /// <summary>
     /// What later parts of the vertical add is reported in one place, without other errors.
