@@ -417,7 +417,16 @@ internal sealed partial class Binder
     }
 
     private TypeSymbol BindReturnType(Syntax.Nodes.Types.TypeSyntax? typeSyntax, Scope scope)
-        => typeSyntax is null ? TypeSymbol.Unit : BindType(typeSyntax, scope);
+    {
+        if (typeSyntax is null)
+            return TypeSymbol.Unit;
+
+        var count = _diagnostics.Count;
+        var type = BindType(typeSyntax, scope);
+        if (type == TypeSymbol.Error && typeSyntax is SimpleTypeSyntax { Name.Value: ForeignWords.Void })
+            _diagnostics.AddNoteToErrorAfter(count, new(typeSyntax.Span, "leave out the return type"));
+        return type;
+    }
 
     /// <summary>
     /// Binds a type annotation written in <paramref name="scope"/>. Returns <see cref="TypeSymbol.Error"/> only after
