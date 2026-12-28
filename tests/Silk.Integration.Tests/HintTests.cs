@@ -66,7 +66,6 @@ public sealed class HintTests
     [
         SeveralDefaults, DefaultChangesCopy, // #853
         SetterNotLessVisible, AccessorForMethod, // #854
-        MembersNotImplemented, // #855
         MissingMainFunction, // #856
         NullWithoutType, // #857
         // These need .NET or an assembly that is missing, broken or of another version.
@@ -110,7 +109,7 @@ public sealed class HintTests
         Assert.Empty(WithoutAdvice.Where(message => inCatalog.Contains(message.Id)).Select(static message => message.Id));
         Assert.Distinct(WithoutAdvice.Concat(NotCoveredYet).Select(static message => message.Id));
         // Lower this with every message that leaves the list.
-        Assert.Equal(13, NotCoveredYet.Length);
+        Assert.Equal(12, NotCoveredYet.Length);
     }
 
     /// <summary>

@@ -1128,7 +1128,8 @@ internal sealed partial class Binder
     /// <param name="name">Where the call names the function.</param>
     /// <param name="candidates">Every candidate, of which there is at least one.</param>
     /// <param name="resolution">The failed choice among them.</param>
-    private void ReportOverloadResolutionFailure(TextSpan name, Candidates candidates, OverloadResolution resolution)
+    /// <param name="scope">The scope of the call.</param>
+    private void ReportOverloadResolutionFailure(TextSpan name, Candidates candidates, OverloadResolution resolution, Scope scope)
     {
         var best = resolution.Best;
 
@@ -1147,7 +1148,7 @@ internal sealed partial class Binder
                 var (first, second) = best
                     .SelectMany(one => best.Select(other => (First: one, Second: other)))
                     .FirstOrDefault(pair => HaveAmbiguousTypes(pair.First, pair.Second), (First: best[0], Second: best[1]));
-                ReportAmbiguousMember(first, second, name);
+                ReportAmbiguousMember(first, second, name, scope);
             }
         }
         else

@@ -90,16 +90,16 @@ internal sealed partial class Binder
 
     /// <summary>
     /// Gets the notes of an error about <paramref name="value"/>, which does not convert to <paramref name="target"/>: that it may be null, if
-    /// it would convert otherwise, or how to convert it. <paramref name="from"/> and <paramref name="to"/> are the names that the error has
-    /// for the types.
+    /// it would convert otherwise, or how to convert it. <paramref name="from"/> is the name that the error has for the
+    /// type of the value.
     /// </summary>
-    private ImmutableArray<DiagnosticNote> NotesOnMismatch(BoundExpression value, string from, TypeSymbol target, string to)
+    private ImmutableArray<DiagnosticNote> NotesOnMismatch(BoundExpression value, string from, TypeSymbol target)
     {
         var notes = NotesOnNull(value, from, target);
-        return notes.IsEmpty && value.Syntax is Expression syntax && HintOnMismatch(value.Type, syntax, from, target, to) is { } hint ? [new(syntax.Span, hint)] : notes;
+        return notes.IsEmpty && value.Syntax is Expression syntax && HintOnMismatch(value.Type, syntax, from, target) is { } hint ? [new(syntax.Span, hint)] : notes;
     }
 
-    private string? HintOnMismatch(TypeSymbol type, Expression syntax, string from, TypeSymbol target, string to)
+    private string? HintOnMismatch(TypeSymbol type, Expression syntax, string from, TypeSymbol target)
     {
         var wanted = target.NonNullable;
         if (type is NullableTypeSymbol { UnderlyingType.IsNumeric: true } && target.IsNumeric)
@@ -115,10 +115,10 @@ internal sealed partial class Binder
             return AsCharacter(literal) is { } character ? $"write {character} with single quotes" : null;
 
         if (type.IsNumeric && wanted is MetadataTypeSymbol { Namespace: "System", MetadataName: "Decimal" })
-            return $"use '{wanted.Name}({ShortTextOf(syntax)})' to convert it";
+            return $"use '{InCode(wanted, TypeScopeAt(syntax.Span))}({ShortTextOf(syntax)})' to convert it";
 
         return type.NonNullable == TypeSymbol.Any && _core.IsSubtype(wanted, TypeSymbol.Any)
-            ? $"use '{(BindsAsTightAsCall(syntax) ? "" : $"({ShortTextOf(syntax)}) ")}as {to}' to convert it"
+            ? $"use '{(BindsAsTightAsCall(syntax) ? "" : $"({ShortTextOf(syntax)}) ")}as {InCode(target, TypeScopeAt(syntax.Span))}' to convert it"
             : null;
     }
 
@@ -157,7 +157,9 @@ internal sealed partial class Binder
 
         return [.. ((BoundExpression[])[left, right])
             .Where(static operand => operand.Type == TypeSymbol.Char)
-            .Select(operand => new DiagnosticNote(operand.Syntax!.Span, $"a 'Char' is no number; use 'Convert.ToInt32({ShortTextOf((Expression)operand.Syntax)})'"))];
+            .Select(operand => new DiagnosticNote(
+                operand.Syntax!.Span,
+                $"a 'Char' is no number; use '{InCode(FindType("System", "Convert")!.Type, TypeScopeAt(operand.Syntax.Span))}.ToInt32({ShortTextOf((Expression)operand.Syntax)})'"))];
 
         static BoundExpression AsNumber(BoundExpression operand)
             => operand.Type == TypeSymbol.Char ? new BoundConversionExpression(operand, TypeSymbol.Int) : operand;

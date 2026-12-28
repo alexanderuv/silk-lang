@@ -740,7 +740,7 @@ internal sealed partial class Binder
             var value = BindConversion(bound, parameter.Type, () =>
             {
                 var (from, to) = TypeNames.Of(bound.Type, parameter.Type);
-                _diagnostics.Report(DiagnosticDescriptors.Binder.DefaultValueTypeMismatch, syntax.Span, NotesOnMismatch(bound, from, parameter.Type, to), parameter.Name, symbol.DisplayName, from, to);
+                _diagnostics.Report(DiagnosticDescriptors.Binder.DefaultValueTypeMismatch, syntax.Span, NotesOnMismatch(bound, from, parameter.Type), parameter.Name, symbol.DisplayName, from, to);
             });
             defaults[i] = value;
         }
@@ -931,7 +931,7 @@ internal sealed partial class Binder
         }
 
         if (syntax.Accessors is { } accessors)
-            ReportUnsupported(accessors.Span, "A local variable with accessors");
+            ReportUnsupported(accessors.Span, Parser.LocalWithAccessors);
 
         var declaredType = syntax.Type is not null
             ? BindParameterOrVariableType(syntax.Type, name, context.Scope, DiagnosticDescriptors.Binder.UnitVariable)
@@ -1560,7 +1560,7 @@ internal sealed partial class Binder
             // The name may be that of an object that has been reported, unless a function further in has it.
             case FunctionSymbol when LookUpType(name, context.Scope) is { IsErroneous: true, Level: var level } erroneous
                 && LookupFunctionLevels(name, context).TrueForAll(functions => functions.Level.CompareTo(level) >= 0):
-                _ = GetOnlyType(erroneous, nameSpan);
+                _ = GetOnlyType(erroneous, nameSpan, context.Scope, context);
                 return new BoundErrorExpression(syntax);
             case FunctionSymbol method when IsMethod(method):
                 _diagnostics.Report(DiagnosticDescriptors.Binder.FunctionUsedAsValue, nameSpan, method.DisplayName, "method");
@@ -1652,7 +1652,7 @@ internal sealed partial class Binder
 
         if (lookup is { } types && (value is null || types.IsErroneous || types.Types.Any(type => CanCreate(type, syntax.Arguments.Count))))
         {
-            return GetOnlyType(types, nameSpan) is { } type
+            return GetOnlyType(types, nameSpan, context.Scope, context) is { } type
                 ? BindConstructorCall(syntax, nameSpan, type, context)
                 : BindCallOfFailed(syntax, context);
         }
@@ -1844,7 +1844,7 @@ internal sealed partial class Binder
         candidates = resolution.On?.Candidates ?? candidates;
         if (candidates.UnresolvedType is { } types && RefersToAType(resolution, types))
         {
-            _ = GetOnlyType(types, name);
+            _ = GetOnlyType(types, name, context.Scope, context);
             return null;
         }
 
@@ -1868,16 +1868,12 @@ internal sealed partial class Binder
                 ReportObstacle(name, blocked.DeclaringType, blocked.MemberName, obstacle);
             else if (resolution.Hider is { } hider)
             {
-                _diagnostics.Report(
-                    IsStatic(hider) ? DiagnosticDescriptors.Binder.MemberIsStatic : DiagnosticDescriptors.Binder.MemberIsNotStatic,
-                    name,
-                    OwnerOf(hider).Name,
-                    hider.Name);
+                ReportWrongKind(hider.Name, name, NamedTypeOf(OwnerOf(hider)), isStatic: !IsStatic(hider), context);
             }
             else if (!resolution.FollowsFromErrors)
             {
                 var count = _diagnostics.Count;
-                ReportOverloadResolutionFailure(name, candidates, resolution);
+                ReportOverloadResolutionFailure(name, candidates, resolution, context.Scope);
                 if (resolution.Best.IsEmpty)
                     NoteNullArguments(count, list.Arguments, boundArguments, candidates);
                 NoteUnusedTestsOfArguments(count, list.Arguments, boundArguments, candidates);
@@ -2109,7 +2105,7 @@ internal sealed partial class Binder
         {
             var typeNames = new TypeNames([argument.Type, parameter.Type, .. DeclaringTypeOf(namedBy)]);
             var (from, to) = (typeNames.Of(argument.Type), typeNames.Of(parameter.Type));
-            _diagnostics.Report(DiagnosticDescriptors.Binder.ArgumentTypeMismatch, argument.Syntax!.Span, NotesOnMismatch(argument, from, parameter.Type, to),
+            _diagnostics.Report(DiagnosticDescriptors.Binder.ArgumentTypeMismatch, argument.Syntax!.Span, NotesOnMismatch(argument, from, parameter.Type),
                 name, NameOf(namedBy, typeNames), from, to);
         });
     }

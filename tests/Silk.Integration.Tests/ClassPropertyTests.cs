@@ -389,6 +389,16 @@ public sealed class ClassPropertyTests
         "SILK1001 11:5: Expected '{', got 'var'",
         "SILK2009 11:18: Cannot convert type 'String' to 'Int'");
 
+    [Theory]
+    [InlineData("{ get() = 2 }")]
+    [InlineData("{ get; set; } = 2")]
+    [InlineData("get { return 2 }")]
+    [InlineData("set { }")]
+    public void AccessorsOfALocalThatDoNotParse_AreNotYetSupportedEither(string accessors)
+        => AssertDiagnostics(
+            $"func Main() {{\nvar a: Int\n{accessors}\nPrint(a)\n}}",
+            "SILK2015 3:1: A local variable with accessors is not yet supported by the compiler");
+
     [Fact]
     public void VisibilityOfAGetter_IsAnError() => AssertDiagnostics("""
         class C {

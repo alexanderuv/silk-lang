@@ -121,8 +121,13 @@ public sealed class ParserPropertyTests
 
     [Theory]
     [InlineData("var A: Int { get() = 1 }", "{", "SILK1022", "Property accessors are written without braces; remove the '{' and '}' around them")]
-    [InlineData("var A: Int = 0 { private set }", "{", "SILK1022", "Property accessors are written without braces; remove the '{' and '}' around them")]
-    [InlineData("var A: Int { get { return 1 } set { } }", "{ g", "SILK1022", "Property accessors are written without braces; remove the '{' and '}' around them")]
+    [InlineData("var A: Int = 0 { private set }", "{", "SILK1022", "Property accessors are written without braces; write 'private set' instead of '{ private set }'")]
+    [InlineData("var A: Int = 0 {\n  get;\n  set;\n}", "{\n  g", "SILK1022", "A property has these accessors without writing them; remove '{ get; set; }'")]
+    [InlineData("var A: Int { get() = B.get; mutating set(v) { F(\"${v}\") } }", "{ g", "SILK1022", "Property accessors are written without braces; remove the '{' and '}' around them and the ';' between them")]
+    // Nothing says what is meant.
+    [InlineData("var A: Int { get; init; }", "{", "SILK1022", "Property accessors are written without braces")]
+    [InlineData("var A: Int { private get; set; }", "{", "SILK1022", "A getter always has the visibility of its property")]
+    [InlineData("var A: Int { get { return 1 } set { } }", "{ g", "SILK1022", "Property accessors are written without braces; remove the '{' and '}' around them and write 'get()' and 'set(value)'")]
     [InlineData("var A: Int get() = 1 get() = 2", "get() = 2", "SILK1023", "A property can have only one 'get'")]
     [InlineData("var A: Int\nset(v) { }\nget() = 1\nset(w) { let x = 1 }", "set(w)", "SILK1023", "A property can have only one 'set'")]
     [InlineData("var A: Int get { return 1 }", "{", "SILK1001", "Expected '(', got '{'")]

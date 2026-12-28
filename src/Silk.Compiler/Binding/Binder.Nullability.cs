@@ -662,7 +662,7 @@ internal sealed partial class Binder
                     && !MayMeanFailedMember(type, member.Name)
                     && !IsImplementedExplicitly(slot)
                     && !IsReportedForNullInBaseClass(type, member)
-                    && AdviceToImplementExplicitly(type, member, "the member", ParametersOrTypeOf(member)) is { } advice
+                    && AdviceToImplementExplicitly(type, member, "the member", ParametersOrTypeInCode(member, type)) is { } advice
                     && reported.Add(member))
                 {
                     var names = new TypeNames([type, settling, slot.DeclaringType, .. TypesIn(own), .. TypesIn(slot)]);
@@ -697,12 +697,6 @@ internal sealed partial class Binder
             return baseClass.LookupLevels.Types.SelectMany(static level => level).Any(declaring => declaring.Assembly.IsSilk && declaring.FindBodyOf(slot) is not null);
         }
     }
-
-    /// <summary>
-    /// Gets the parameters of <paramref name="member"/>, a method, or the type of a property, as its declaration has them.
-    /// </summary>
-    private static string ParametersOrTypeOf(ValueSymbol member)
-        => member is FunctionSymbol method ? ParametersWithNames(method, new TypeNames(TypesIn(method))) : $": {new TypeNames([TypeOf(member)]).Of(TypeOf(member))}";
 
     /// <summary>
     /// Gets whether <paramref name="dotNet"/>, a class that <paramref name="type"/> extends, runs a public method for

@@ -36,6 +36,16 @@ internal sealed class TypeNames
         ArrayTypeSymbol array => array.NameOf(Of(array.ElementType)),
         NullableTypeSymbol nullable => nullable.NameOf(Of(nullable.UnderlyingType)),
         _ when !_shared.Contains(type.Name) => type.Name,
+        _ => FullNameOf(type),
+    };
+
+    /// <summary>
+    /// Gets the name of <paramref name="type"/> with its namespace and the types around it.
+    /// </summary>
+    public static string FullNameOf(TypeSymbol type) => type switch
+    {
+        ArrayTypeSymbol array => array.NameOf(FullNameOf(array.ElementType)),
+        NullableTypeSymbol nullable => nullable.NameOf(FullNameOf(nullable.UnderlyingType)),
         NamedTypeSymbol named => named.FullName,
         // It has no value, but .NET has a name for it, which a program can write.
         _ when type == TypeSymbol.Unit => "System.Void",

@@ -93,7 +93,7 @@ internal sealed partial class Binder
         else
         {
             var (from, to) = TypeNames.Of(type, targetType);
-            _diagnostics.Report(DiagnosticDescriptors.Binder.TypeMismatch, expression.Syntax!.Span, NotesOnMismatch(expression, from, targetType, to), from, to);
+            _diagnostics.Report(DiagnosticDescriptors.Binder.TypeMismatch, expression.Syntax!.Span, NotesOnMismatch(expression, from, targetType), from, to);
         }
 
         return new BoundErrorExpression(expression.Syntax);

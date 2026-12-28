@@ -759,8 +759,8 @@ internal sealed partial class Binder
             }
 
             // An unknown modifier may be the 'static' of the outer class, or an 'inner' that gives the nested one an object of it.
-            if (!outer.Declaration.HasUnknownModifier && !inner.Declaration.HasUnknownModifier)
-                _diagnostics.Report(DiagnosticDescriptors.Binder.MemberIsNotStatic, span, outer.Name, name);
+            if (!inner.Declaration.HasUnknownModifier)
+                ReportWrongKind(name, span, NamedTypeOf(outer), isStatic: true, context);
             return true;
         }
 

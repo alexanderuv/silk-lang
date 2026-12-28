@@ -238,13 +238,13 @@ internal static class DiagnosticDescriptors
             severity: DiagnosticSeverity.Error);
 
         /// <summary>
-        /// The accessors of a property in braces (rule 4.22.8). Arguments: the braces, because a format
-        /// without arguments is used as it is written, with any escaped brace doubled.
+        /// The accessors of a property in braces (rule 4.22.8). Arguments: what is wrong, as a sentence without its end, and the
+        /// advice, or nothing where it is not known what is meant.
         /// </summary>
         public static readonly DiagnosticDescriptor AccessorsInBraces = new(
             id: "SILK1022",
             title: "Accessors in braces",
-            messageFormat: "Property accessors are written without braces; remove the '{0}' and '{1}' around them",
+            messageFormat: "{0}{1}",
             severity: DiagnosticSeverity.Error);
 
         /// <summary>A second accessor of a kind (rule 4.22.8). Argument: <c>get</c> or <c>set</c>.</summary>
@@ -710,11 +710,11 @@ internal static class DiagnosticDescriptors
             messageFormat: "'{0}' is {1} and cannot be used here",
             severity: DiagnosticSeverity.Error);
 
-        /// <summary>An instance member used through its type. Arguments: the type and the member.</summary>
+        /// <summary>An instance member used through its type. Arguments: the type, the member, and the advice, or nothing if no name leads to the type.</summary>
         public static readonly DiagnosticDescriptor MemberIsNotStatic = new(
             id: "SILK2067",
             title: "Member is not static",
-            messageFormat: "'{0}.{1}' is not static; use it through a value of type '{0}'",
+            messageFormat: "'{0}.{1}' is not static{2}",
             severity: DiagnosticSeverity.Error);
 
         /// <summary>
@@ -758,11 +758,11 @@ internal static class DiagnosticDescriptors
             messageFormat: "The type '{0}' is not in the referenced version of the assembly '{1}'",
             severity: DiagnosticSeverity.Error);
 
-        /// <summary>A static member used through a value. Arguments: the type and the member.</summary>
+        /// <summary>A static member used through a value. Arguments: the type, the member, and the advice, or nothing if no name leads to the type.</summary>
         public static readonly DiagnosticDescriptor MemberIsStatic = new(
             id: "SILK2072",
             title: "Member is static",
-            messageFormat: "'{0}.{1}' is static; use it through the type '{0}'",
+            messageFormat: "'{0}.{1}' is static{2}",
             severity: DiagnosticSeverity.Error);
 
         /// <summary>A type that a namespace does not have. Arguments: the namespace and the type.</summary>
@@ -844,11 +844,14 @@ internal static class DiagnosticDescriptors
             messageFormat: "The name '{0}' is already imported for '{1}'; use 'as' to give one of them another name",
             severity: DiagnosticSeverity.Error);
 
-        /// <summary>A use of a type name that several imported namespaces have (rule 4.3.3).</summary>
+        /// <summary>
+        /// A use of a type name that several imported namespaces have (rule 4.3.3). Arguments: the name, the full names of two of the
+        /// types, and the advice, or nothing if those mean something else there.
+        /// </summary>
         public static readonly DiagnosticDescriptor AmbiguousTypeName = new(
             id: "SILK2083",
             title: "Ambiguous type name",
-            messageFormat: "The type name '{0}' is ambiguous between '{1}' and '{2}'; write the full name",
+            messageFormat: "The type name '{0}' is ambiguous between '{1}' and '{2}'{3}",
             severity: DiagnosticSeverity.Error);
 
         /// <summary>A function or a method used as a value. Arguments: its name, for a method after its type, and "function" or "method".</summary>

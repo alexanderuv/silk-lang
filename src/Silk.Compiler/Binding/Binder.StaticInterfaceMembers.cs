@@ -2,6 +2,7 @@ using System.Collections.Immutable;
 using Silk.Compiler.Diagnostics;
 using Silk.Compiler.References;
 using Silk.Compiler.Symbols;
+using Silk.Compiler.Syntax;
 using Silk.Compiler.Text;
 
 namespace Silk.Compiler.Binding;
@@ -102,14 +103,16 @@ internal sealed partial class Binder
     /// it can mean another one as well (see <see cref="FindAmbiguousNestedType"/>).
     /// </summary>
     /// <returns>Whether there is another one.</returns>
-    private bool ReportAmbiguousNestedType(NamedType outer, NamedType nested, TextSpan span, Scope scope, bool isTypeName = false)
+    private bool ReportAmbiguousNestedType(NamedType outer, NamedType nested, TextSpan span, Scope scope, BindingContext? expression = null, bool isImport = false)
     {
-        if (FindAmbiguousNestedType(outer, nested, scope, isTypeName) is not { } other)
+        if (FindAmbiguousNestedType(outer, nested, scope, isTypeName: expression is null) is not { } other)
             return false;
 
-        var (first, second) = TypeNames.Of(nested.Definition!.DeclaringType!.SilkType, other.SilkType);
-        _diagnostics.Report(DiagnosticDescriptors.Binder.AmbiguousStaticMember, span, nested.Definition.Name, first, second);
+        _diagnostics.Report(DiagnosticDescriptors.Binder.AmbiguousStaticMember, span, nested.Definition!.Name, NameOf(nested.Definition.DeclaringType!), NameOf(other));
         return true;
+
+        // An import takes only the full name.
+        string NameOf(MetadataTypeSymbol declaring) => isImport ? TokenSpelling.InCode(declaring.FullName) : InCode(declaring.SilkType, scope, expression);
     }
 
     /// <summary>
@@ -186,12 +189,12 @@ internal sealed partial class Binder
     /// <paramref name="type"/> has from an interface, if it also has another one from an unrelated interface.
     /// </summary>
     /// <returns>Whether there is another one.</returns>
-    private bool ReportAmbiguousStaticMember(NamedTypeSymbol type, MetadataValueMember member, TextSpan span, Scope scope)
+    private bool ReportAmbiguousStaticMember(NamedTypeSymbol type, MetadataValueMember member, TextSpan span, BindingContext context)
     {
-        if (FindAmbiguousStaticMember(type, member, scope) is not { } other)
+        if (FindAmbiguousStaticMember(type, member, context.Scope) is not { } other)
             return false;
 
-        var (first, second) = TypeNames.Of(member.DeclaringType.SilkType, other.DeclaringType.SilkType);
+        var (first, second) = (InCode(member.DeclaringType.SilkType, context.Scope, context), InCode(other.DeclaringType.SilkType, context.Scope, context));
         _diagnostics.Report(DiagnosticDescriptors.Binder.AmbiguousStaticMember, span, member.Name, first, second);
         return true;
     }
