@@ -1,4 +1,4 @@
-// 'try' inside each kind of loop, and loops inside 'try', with jumps from every block (rules 6.20.2 and 6.22).
+// 'try' inside each kind of loop, and loops inside 'try', with jumps from 'try' and 'catch' blocks (rules 6.20.2 and 6.22).
 // In a trace, 't', 'c' and 'f' are the blocks of a 'try', and 'a' is the code after it.
 func Fail(message: String) {
     throw FormatException(message)

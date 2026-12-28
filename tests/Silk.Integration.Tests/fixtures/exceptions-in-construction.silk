@@ -1,4 +1,4 @@
-// 'try' and 'throw' in the headers of constructors (rule 4.6), and at every step of construction (rule 4.6.2).
+// 'try' and 'throw' in the headers of constructors (rule 4.6), and at every step of construction (rules 4.6.2 and 4.7.3).
 func Note(text: String, n: Int): Int {
     Print("$text $n")
     return n

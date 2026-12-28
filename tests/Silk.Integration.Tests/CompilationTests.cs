@@ -1223,7 +1223,7 @@ public sealed class CompilationTests
 
             """
         },
-        // An exception ends the construction at the step where it is thrown, also in the header of a constructor.
+        // An exception that nothing handles ends the construction at the step where it is thrown, also in a header.
         {
             "exceptions-in-construction.silk",
             """
