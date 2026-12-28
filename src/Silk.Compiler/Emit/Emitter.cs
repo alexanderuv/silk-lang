@@ -206,8 +206,9 @@ internal sealed class Emitter(LoweredProgram program, string moduleName, CoreTyp
     }
 
     /// <summary>
-    /// Adds the Assembly row, with the mark that says that Silk emitted it (runtime semantics 11.4),
-    /// and the Module row, and reserves the module version ID.
+    /// Adds the Assembly row, with the mark that says that Silk emitted it (runtime semantics 11.4) and
+    /// the attribute that lets a <c>catch</c> get thrown objects that are no exceptions (10.8), and the
+    /// Module row, and reserves the module version ID.
     /// </summary>
     private ReservedBlob<GuidHandle> DefineAssemblyAndModule(MetadataBuilder metadata, MetadataReferences references)
     {
@@ -228,6 +229,16 @@ internal sealed class Emitter(LoweredProgram program, string moduleName, CoreTyp
             },
             static namedArguments => namedArguments.Count(0));
         metadata.AddCustomAttribute(assembly, references.GetAssemblyMetadataConstructor(), metadata.GetOrAddBlob(mark));
+
+        var compatibility = new BlobBuilder();
+        new BlobEncoder(compatibility).CustomAttributeSignature(
+            static _ => { },
+            static namedArguments => namedArguments.Count(1).AddArgument(
+                isField: false,
+                static type => type.ScalarType().Boolean(),
+                static name => name.Name("WrapNonExceptionThrows"),
+                static value => value.Scalar().Constant(true)));
+        metadata.AddCustomAttribute(assembly, references.GetRuntimeCompatibilityConstructor(), metadata.GetOrAddBlob(compatibility));
 
         var mvid = metadata.ReserveGuid();
         metadata.AddModule(

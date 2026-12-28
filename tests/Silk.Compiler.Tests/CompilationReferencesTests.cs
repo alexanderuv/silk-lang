@@ -579,6 +579,7 @@ public sealed class CompilationReferencesTests : IDisposable
                 ("System.Runtime.CompilerServices", "NullableAttribute"),
                 ("System.Runtime.CompilerServices", "NullableContextAttribute"),
                 ("System.Runtime.CompilerServices", "PreserveBaseOverridesAttribute"),
+                ("System.Runtime.CompilerServices", "RuntimeCompatibilityAttribute"),
                 ("System.Runtime.InteropServices", "InAttribute"),
             ],
         }.Build());

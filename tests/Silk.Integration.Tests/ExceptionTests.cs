@@ -1,3 +1,6 @@
+using System.Reflection.Metadata.Ecma335;
+using Silk.Compiler;
+using Silk.Testing;
 using static Silk.Testing.ProgramRunner;
 
 namespace Silk.Integration.Tests;
@@ -239,4 +242,41 @@ public sealed class ExceptionTests
                 }
             }
             """, "one\ntwo\nelse\n");
+
+    /// <summary>
+    /// .NET code can throw an object that is no exception, which .NET wraps in one (runtime semantics 10.8).
+    /// </summary>
+    [Fact]
+    public async Task ThrownObjectThatIsNoException_IsCaughtInAnException()
+    {
+        using var directory = new TemporaryDirectory();
+        var path = directory.Combine("Throwing.dll");
+        await File.WriteAllBytesAsync(path, new TestAssembly("Throwing")
+        {
+            TypeReferences = [("System.Runtime", "System", "Object")],
+            Types = [("", "Thrower")],
+            BaseType = MetadataTokens.TypeReferenceHandle(1),
+            Methods = [("ThrowText", [0x00, 0x00, 0x01])], // void ThrowText()
+            ThrownText = "no exception",
+        }.Build());
+
+        await AssertRunsAsync("""
+            import System.Runtime.CompilerServices.RuntimeWrappedException
+
+            func Main() {
+                try {
+                    Thrower.ThrowText()
+                } catch e: FormatException {
+                    Print("another type")
+                } catch e: Exception {
+                    Print((e as RuntimeWrappedException).WrappedException as String)
+                }
+                try {
+                    Thrower.ThrowText()
+                } catch {
+                    Print("caught")
+                }
+            }
+            """, "no exception\ncaught\n", CompilationOptions.Default with { ReferencePaths = [path] });
+    }
 }
