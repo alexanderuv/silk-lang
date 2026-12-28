@@ -1,0 +1,97 @@
+// The literals 'true' and 'false' never have the other value, so no path needs a test for it (rules 6.7.1 and 7.12.1).
+func WithOr(text: String?): Int {
+    if text != null || false {
+        return text.Length
+    }
+    return -1
+}
+
+func WithAnd(text: String?): Int {
+    if text == null && true {
+        return -1
+    }
+    return text.Length
+}
+
+func TestInside(text: String?): Int {
+    if true {
+        if text == null {
+            return -1
+        }
+    }
+    return text.Length
+}
+
+func JumpInside(text: String?): Int {
+    if text == null {
+        if true {
+            return -1
+        }
+    }
+    return text.Length
+}
+
+func WithTernary(text: String?): Int {
+    let first = !false ? (text ?? return -1) : ""
+    return first.Length + text.Length
+}
+
+func WithWhen(value: Any?): String {
+    when {
+        value == null -> return "null"
+        true -> {
+            if value !is Int {
+                return "other"
+            }
+        }
+    }
+    return "Int ${value + 1}"
+}
+
+func WithLoops(text: String?, count: Int?): Int {
+    var rounds = 0
+    while rounds > 5 || true {
+        rounds += 1
+        if text != null {
+            break
+        }
+        if rounds == 3 {
+            return -rounds
+        }
+    }
+    do {
+        if count == null {
+            return -1
+        }
+    } while false
+    return text.Length + count
+}
+
+// Here a literal decides that the value may be null.
+func StillNull(text: String?): String {
+    if text != null || true {
+        return text ?? "none"
+    }
+    return "never"
+}
+
+func Kind(value: Any?): String = "Any?"
+func Kind(value: String): String = "String"
+
+func Main() {
+    Print("${WithOr("abc")} ${WithOr(null)}")
+    Print("${WithAnd("abc")} ${WithAnd(null)}")
+    Print("${TestInside("abc")} ${TestInside(null)}")
+    Print("${JumpInside("abc")} ${JumpInside(null)}")
+    Print("${WithTernary("abc")} ${WithTernary(null)}")
+    Print("${WithWhen(4)}, ${WithWhen("x")}, ${WithWhen(null)}")
+    Print("${WithLoops("abc", 2)} ${WithLoops("abc", null)} ${WithLoops(null, 2)}")
+    Print("${StillNull("abc")} ${StillNull(null)}")
+
+    let text: String? = String.Concat("a", "b")
+    Print(Kind(text))
+    if text == null && true {
+        return
+    }
+    Print(Kind(text))
+}

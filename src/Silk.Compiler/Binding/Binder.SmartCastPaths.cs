@@ -372,12 +372,7 @@ internal sealed partial class Binder
         RecordEnds(syntax, new(Join(present, other.End), other.WhenNull, Join(present, other.WhenPresent)), context);
 
         // As a condition, it has the result of the right operand only where the left one is null.
-        if (WithoutParentheses(syntax.Right) is LiteralExpression { Value: bool result })
-        {
-            var both = Join(present, other.End);
-            RecordOutcomes(syntax, result ? both : present, result ? present : both);
-        }
-        else if (_conditionOutcomes.TryGetValue(WithoutParentheses(syntax.Right), out var outcomes))
+        if (_conditionOutcomes.TryGetValue(WithoutParentheses(syntax.Right), out var outcomes))
         {
             RecordOutcomes(syntax, Join(present, other.End with { SmartCasts = outcomes.WhenTrue }), Join(present, other.End with { SmartCasts = outcomes.WhenFalse }));
         }
@@ -435,12 +430,12 @@ internal sealed partial class Binder
             return left.Kind == PathEndKind.Leaves ? right : left;
 
         var joined = Join(left.SmartCasts, right.SmartCasts);
-        return (left.Kind, right.Kind) switch
-        {
-            (PathEndKind.Unknown, PathEndKind.Continues) => right with { SmartCasts = Uncertain(right.SmartCasts, joined) },
-            (PathEndKind.Continues, PathEndKind.Unknown) => left with { SmartCasts = Uncertain(left.SmartCasts, joined) },
-            _ => left with { SmartCasts = joined },
-        };
+        if (left.Kind == right.Kind)
+            return left with { SmartCasts = joined };
+
+        // If a literal rules out the path that continues, it is not known whether any path does.
+        var (known, unknown) = left.Kind == PathEndKind.Continues ? (left, right) : (right, left);
+        return (known.SmartCasts.LiteralsAgainst > unknown.SmartCasts.LiteralsAgainst ? unknown : known) with { SmartCasts = Uncertain(known.SmartCasts, joined) };
     }
 
     /// <summary>
@@ -450,8 +445,7 @@ internal sealed partial class Binder
     private static SmartCasts Uncertain(SmartCasts proved, SmartCasts shared)
         => proved.Values
             .Where(value => proved.TypesOf(value).Any(known => !Contains(shared.TypesOf(value), known.Type)))
-            .Aggregate(proved, static (casts, value) => casts.With(value, casts.TypesOf(value).Add(new(TypeSymbol.Error, ProvedType.Declared))))
-            .WithUnusedTests(shared.UnusedTests);
+            .Aggregate(shared, (casts, value) => casts.With(value, proved.TypesOf(value).Add(new(TypeSymbol.Error, ProvedType.Declared))));
 
     /// <summary>
     /// Gets the names in <paramref name="error"/>, code that the parser skipped, if it may test one, as in

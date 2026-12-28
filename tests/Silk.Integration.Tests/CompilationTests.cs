@@ -434,6 +434,23 @@ public sealed class CompilationTests
 
             """
         },
+        // A literal condition never has the other value, so only the paths that it leaves count for smart casts.
+        {
+            "smart-casts-literals.silk",
+            """
+            3 -1
+            3 -1
+            3 -1
+            3 -1
+            6 -1
+            Int 5, other, null
+            5 -1 -3
+            abc none
+            Any?
+            String
+
+            """
+        },
         // After a test whose other outcome leaves, the variable has the proved type in the rest of the block.
         {
             "smart-casts-after-exit.silk",
