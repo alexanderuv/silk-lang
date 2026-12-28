@@ -559,14 +559,17 @@ public sealed class MemberTests
         Assert.Equal((3, ""), (assigned.ExitCode, assigned.Error));
 
         var exited = await ProcessRunner.RunAsync("""
-            func F(): Int {
-                Environment.Exit(4)
-                return 1
+            func F(c: Bool): Int {
+                if c {
+                    return 1
+                }
+                Environment.Exit(3)
             }
             func Main() {
-                Print(F())
+                Print(F(true))
+                Print(F(false))
             }
             """);
-        Assert.Equal((4, "", ""), (exited.ExitCode, exited.Output, exited.Error));
+        Assert.Equal((3, "1\n", ""), (exited.ExitCode, exited.Output, exited.Error));
     }
 }

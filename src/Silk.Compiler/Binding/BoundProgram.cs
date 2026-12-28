@@ -60,7 +60,7 @@ internal sealed class BoundProgram(
     /// Gets, by its syntax, each <c>if</c>, ternary, <c>when</c> and <c>try</c> that was bound, also those in code that was then
     /// rejected, of which the tree has only a <see cref="BoundErrorExpression"/>. It also has the
     /// receiver <c>a</c> of <c>a?.F(b)</c>, <c>a?[b]</c> and <c>a?.B = b</c>, by the syntax of <c>a</c>, because <c>b</c> is not evaluated
-    /// if it is null, and each jump, which ends its path and may leave a loop.
+    /// if it is null, and each jump and call that never returns, which end their path; a jump may leave a loop.
     /// </summary>
     public IReadOnlyDictionary<SyntaxNode, BoundExpression> Conditionals { get; } = conditionals;
 

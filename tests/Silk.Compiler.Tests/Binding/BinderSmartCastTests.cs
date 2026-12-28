@@ -650,8 +650,21 @@ public sealed class BinderSmartCastTests
     [Fact]
     public void FunctionWithAFailedReturnType_MayNeverReturn()
         => AssertErrors(
-            "func Fail(): Nothing { while true { } }\nfunc F(s: String?): Int { if s == null { Fail() }; return s.Length }\nfunc Main() { }",
-            "SILK2015 1:14: The 'Nothing' type in a type annotation is not yet supported by the compiler");
+            "func Fail(): Missing { while true { } }\nfunc F(s: String?): Int { if s == null { Fail() }; return s.Length }\nfunc Main() { }",
+            "SILK2014 1:14: The type 'Missing' could not be found");
+
+    /// <summary>
+    /// A call that never returns proves what a <c>throw</c> in its place does. After a safe call the code still runs.
+    /// </summary>
+    [Theory]
+    [InlineData("if s == null { Fail() }; s.Length")]
+    [InlineData("let t = s ?? Fail(); t.Length; s.Length")]
+    [InlineData("s != null ? 1 : Fail(); s.Length")]
+    [InlineData("while true { if s == null { (Fail()) } else { break } }; s.Length")]
+    [InlineData("if s == null { Environment.Exit(1) }; s.Length")]
+    [InlineData("if s == null { l?.Fail() }; s.Length", "SILK2351 3:59: Cannot use 'Length' on a value of type 'String?' because it may be null; use '?.', '!!' or check for null first")]
+    public void CallThatNeverReturns_IsAnExit(string statements, params string[] expected)
+        => AssertErrors($"func Fail(): Nothing {{ while true {{ }} }}\nclass L {{ func Fail(): Nothing {{ while true {{ }} }} }}\nfunc F(s: String?, l: L?) {{ {statements} }}\nfunc Main() {{ }}", expected);
 
     [Theory]
     [InlineData("if s == null return\n    s.Length")]

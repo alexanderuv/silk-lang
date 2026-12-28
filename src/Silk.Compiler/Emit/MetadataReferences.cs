@@ -68,6 +68,11 @@ internal sealed class MetadataReferences(MetadataBuilder metadata, CoreTypes cor
         => GetMethodReference(_core.NullReferenceException.GetRequiredMethod(MetadataMethod.ConstructorName, isStatic: false, TypeSymbol.String));
 
     /// <summary>
+    /// <c>ExceptionDispatchInfo.Throw(Exception)</c>, which keeps the stack trace of the exception.
+    /// </summary>
+    public CallTarget GetThrowKeepingStackTrace() => GetStaticMethod(_core.ExceptionDispatchInfo, "Throw", _core.Exception);
+
+    /// <summary>
     /// <c>System.ValueType</c>, the base class of every struct.
     /// </summary>
     public TypeSymbol ValueType => _core.ValueType;
@@ -161,6 +166,12 @@ internal sealed class MetadataReferences(MetadataBuilder metadata, CoreTypes cor
     /// </summary>
     public EntityHandle GetCompilerGeneratedConstructor()
         => GetMethodReference(_core.CompilerGeneratedAttribute.GetRequiredMethod(MetadataMethod.ConstructorName, isStatic: false)).Method;
+
+    /// <summary>
+    /// The constructor of <c>System.Diagnostics.CodeAnalysis.DoesNotReturnAttribute</c>.
+    /// </summary>
+    public EntityHandle GetDoesNotReturnConstructor()
+        => GetMethodReference(_core.DoesNotReturnAttribute.GetRequiredMethod(MetadataMethod.ConstructorName, isStatic: false)).Method;
 
     /// <summary>
     /// The constructor of <c>System.Runtime.CompilerServices.IsReadOnlyAttribute</c>.

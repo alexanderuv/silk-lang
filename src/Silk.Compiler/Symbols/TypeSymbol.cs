@@ -112,7 +112,7 @@ internal abstract class TypeSymbol : Symbol, IEquatable<TypeSymbol>
     /// <summary>
     /// The bottom type: it has no values, and converts to every type. Expressions
     /// that never complete normally, such as <c>return</c>, have this type (rule 3.4).
-    /// It cannot yet be written in a type annotation.
+    /// It can be written only as the return type of a function (rule 3.4.1).
     /// </summary>
     public static readonly PrimitiveTypeSymbol Nothing = new(SpecialType.Nothing, ToStringConversion.None, NumericKind.None, 0);
 
@@ -199,9 +199,10 @@ internal abstract class TypeSymbol : Symbol, IEquatable<TypeSymbol>
     public TypeSymbol NonNullable => this is NullableTypeSymbol { UnderlyingType: var underlying } ? underlying : this;
 
     /// <summary>
-    /// Gets the type that .NET has for this one: a nullable reference type is the same type there as the one without <c>?</c>.
+    /// Gets the type that .NET has for this one: a nullable reference type is the same type there as the one without <c>?</c>,
+    /// and <c>Nothing</c> is <c>void</c>, as <c>Unit</c> is.
     /// </summary>
-    public TypeSymbol DotNetType => IsValueType ? this : NonNullable;
+    public TypeSymbol DotNetType => IsValueType ? this : this == Nothing ? Unit : NonNullable;
 
     /// <summary>
     /// Gets whether this is a numeric type.

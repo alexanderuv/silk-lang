@@ -75,6 +75,7 @@ public sealed class BinderNeverNullTests
     [InlineData("var x = s?[0]; x = maybe?[0]", 10, "?[", false)]
     [InlineData("var x = (s ?? maybe); if c { x = maybe }", 12, "??", false)]
     [InlineData("var x = c ? s?.Length : 3; x = null", 14, "?.", false)]
+    [InlineData("var x = try { s?.Length } catch { 3 }; x = null", 16, "?.", false)]
     [InlineData("var x = if c { s?.Length } else { null }; x = null", 17, "?.", true)]
     [InlineData("var x = c ? s?.Length : maybe?.Length; x = null", 14, "?.", true)]
     [InlineData("var x = s?.Length; x = 3", 10, "?.", true)]

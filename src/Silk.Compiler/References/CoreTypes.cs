@@ -26,6 +26,7 @@ internal sealed class CoreTypes
         ("System", "Nullable`1"),
         ("System", "ValueType"),
         ("System.Collections.Generic", "EqualityComparer`1"),
+        ("System.Diagnostics.CodeAnalysis", "DoesNotReturnAttribute"),
         ("System.Globalization", "CultureInfo"),
         ("System.Reflection", "AssemblyMetadataAttribute"),
         ("System.Runtime.CompilerServices", "CompilerGeneratedAttribute"),
@@ -34,6 +35,7 @@ internal sealed class CoreTypes
         ("System.Runtime.CompilerServices", "NullableContextAttribute"),
         ("System.Runtime.CompilerServices", "PreserveBaseOverridesAttribute"),
         ("System.Runtime.CompilerServices", "RuntimeCompatibilityAttribute"),
+        ("System.Runtime.ExceptionServices", "ExceptionDispatchInfo"),
         ("System.Runtime.InteropServices", "InAttribute"),
     ];
 
@@ -128,6 +130,9 @@ internal sealed class CoreTypes
     /// <summary>Gets the definition of <c>System.Collections.Generic.EqualityComparer&lt;T&gt;</c>.</summary>
     public MetadataTypeSymbol EqualityComparer => _types[("System.Collections.Generic", "EqualityComparer`1")];
 
+    /// <summary>Gets <c>System.Diagnostics.CodeAnalysis.DoesNotReturnAttribute</c>.</summary>
+    public MetadataTypeSymbol DoesNotReturnAttribute => _types[("System.Diagnostics.CodeAnalysis", "DoesNotReturnAttribute")];
+
     /// <summary>Gets <c>System.Globalization.CultureInfo</c>.</summary>
     public MetadataTypeSymbol CultureInfo => _types[("System.Globalization", "CultureInfo")];
 
@@ -151,6 +156,9 @@ internal sealed class CoreTypes
 
     /// <summary>Gets <c>System.Runtime.CompilerServices.RuntimeCompatibilityAttribute</c>.</summary>
     public MetadataTypeSymbol RuntimeCompatibilityAttribute => _types[("System.Runtime.CompilerServices", "RuntimeCompatibilityAttribute")];
+
+    /// <summary>Gets <c>System.Runtime.ExceptionServices.ExceptionDispatchInfo</c>.</summary>
+    public MetadataTypeSymbol ExceptionDispatchInfo => _types[("System.Runtime.ExceptionServices", "ExceptionDispatchInfo")];
 
     /// <summary>Gets <c>System.Runtime.InteropServices.InAttribute</c>.</summary>
     public MetadataTypeSymbol InAttribute => _types[("System.Runtime.InteropServices", "InAttribute")];

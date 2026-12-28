@@ -572,6 +572,7 @@ public sealed class CompilationReferencesTests : IDisposable
                 ("System", "NullReferenceException"),
                 ("System", "Nullable`1"),
                 ("System", "ValueType"),
+                ("System.Diagnostics.CodeAnalysis", "DoesNotReturnAttribute"),
                 ("System.Globalization", "CultureInfo"),
                 ("System.Reflection", "AssemblyMetadataAttribute"),
                 ("System.Runtime.CompilerServices", "CompilerGeneratedAttribute"),
@@ -580,6 +581,7 @@ public sealed class CompilationReferencesTests : IDisposable
                 ("System.Runtime.CompilerServices", "NullableContextAttribute"),
                 ("System.Runtime.CompilerServices", "PreserveBaseOverridesAttribute"),
                 ("System.Runtime.CompilerServices", "RuntimeCompatibilityAttribute"),
+                ("System.Runtime.ExceptionServices", "ExceptionDispatchInfo"),
                 ("System.Runtime.InteropServices", "InAttribute"),
             ],
         }.Build());

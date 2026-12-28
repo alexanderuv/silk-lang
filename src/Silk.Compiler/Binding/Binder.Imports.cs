@@ -329,7 +329,7 @@ internal sealed partial class Binder
         if (!areImportsBound && import is null)
             return new TypeLookup(name, new(LookupLevel.Import), [new NamedType(TypeSymbol.Error, null)]);
 
-        // The type `Nothing` is not in scope, because it cannot be written yet, so it is found by its name.
+        // The type `Nothing` is not in scope, because it can be written only as a return type, so it is found by its name.
         if (!isGeneric && (name == TypeSymbol.Nothing.Name ? TypeSymbol.Nothing : _topLevelScope.LookupType(name)) is { } builtIn)
             return new TypeLookup(name, new(LookupLevel.BuiltIn), [NamedTypeOf(builtIn)]);
 

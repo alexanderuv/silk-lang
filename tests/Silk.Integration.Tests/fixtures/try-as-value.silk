@@ -98,14 +98,6 @@ func InLoop(): Int {
     return sum
 }
 
-func Show(x: Int) {
-    Print("Int ${x}")
-}
-
-func Show(x: String) {
-    Print("String ${x}")
-}
-
 func Note(n: Int): Int {
     Print("note ${n}")
     return n
@@ -169,11 +161,6 @@ let Shared: Int = try {
 }
 
 func Arguments() {
-    Show(try {
-        "a"
-    } catch {
-        "b"
-    })
     Print(Join(Note(1), try {
         Fails(2)
     } catch {
@@ -193,18 +180,19 @@ func Arguments() {
 
 func Objects(value: Any) {
     if value is Int {
-        let same: Any = try {
+        let same = (try {
             value
         } catch {
-            value
-        }
+            1
+        }) as Any
         Print(Object.ReferenceEquals(same, value))
     }
-    Print(try {
-        true
+    let widened = value is Int ? try {
+        1.5f
     } catch {
-        "a"
-    })
+        2.5
+    } : value
+    Print(widened.GetType().Name)
     Print(try {
         Untold()
     } catch {

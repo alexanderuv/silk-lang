@@ -112,6 +112,9 @@ internal sealed class FlowAnalysis : LoweredTreeVisitor
     // walked, with what is assigned at each, or null outside one.
     private List<(SyntaxNode Syntax, State Path)>? _returns;
 
+    // Whether the statement being walked has a 'throw' that took the jump after it as its operand (rule 6.23).
+    private bool _hasLostStatement;
+
     // The states at the jumps to each loop's exit and to its continue point.
     private readonly Dictionary<LoopTarget, List<State>> _breaks = new();
     private readonly Dictionary<LoopTarget, List<State>> _continues = new();
@@ -127,6 +130,9 @@ internal sealed class FlowAnalysis : LoweredTreeVisitor
 
     // Where what the walked code uses is recorded, or null if that is not needed.
     private EarlyReads.Code? _code;
+
+    // Whether the code is that of a function that returns 'Nothing', where a rejected call may be meant as the one that never returns.
+    private bool _neverCompletes;
 
     private FlowAnalysis(DiagnosticBag diagnostics, ImmutableArray<PropertySymbol> properties)
     {
@@ -172,10 +178,10 @@ internal sealed class FlowAnalysis : LoweredTreeVisitor
 
         foreach (var function in program.Functions)
         {
-            // A function that returns a value must not be able to fall off its end.
+            // A function that returns a value or 'Nothing' must not be able to fall off its end.
             var symbol = function.Symbol;
             var returnType = symbol.ReturnType;
-            if (function.Body is { } body && Analyze(body, diagnostics, earlyReads?.CodeOf(symbol)) && returnType != TypeSymbol.Unit && returnType != TypeSymbol.Error)
+            if (function.Body is { } body && Analyze(body, diagnostics, earlyReads?.CodeOf(symbol), neverCompletes: returnType == TypeSymbol.Nothing) && returnType != TypeSymbol.Unit && returnType != TypeSymbol.Error)
             {
                 ImmutableArray<DiagnosticNote> notes = function.MissingReturn is { } value ? [new(value, "write 'return' here to return this value")] : [];
                 if (symbol is AccessorSymbol { Property.Name: var property, Syntax: { } accessor })
@@ -186,6 +192,12 @@ internal sealed class FlowAnalysis : LoweredTreeVisitor
 
                 var declaration = symbol.Declaration
                     ?? throw new UnreachableException($"Function '{symbol.Name}' has no declaration.");
+                if (returnType == TypeSymbol.Nothing)
+                {
+                    diagnostics.Report(DiagnosticDescriptors.Binder.FunctionMustNeverComplete, declaration.Name.Span, symbol.DisplayName);
+                    continue;
+                }
+
                 diagnostics.Report(DiagnosticDescriptors.Binder.MissingReturnValue, declaration.Name.Span, notes, symbol.DisplayName, returnType.Name);
             }
         }
@@ -201,9 +213,9 @@ internal sealed class FlowAnalysis : LoweredTreeVisitor
     /// function that returns a value with. The <c>return</c> that the lowerer ends a <c>Unit</c>
     /// function with makes the end of its body unreachable.
     /// </summary>
-    private static bool Analyze(BoundBlockStatement body, DiagnosticBag diagnostics, EarlyReads.Code? code)
+    private static bool Analyze(BoundBlockStatement body, DiagnosticBag diagnostics, EarlyReads.Code? code, bool neverCompletes)
     {
-        var analysis = new FlowAnalysis(diagnostics, properties: []) { _code = code };
+        var analysis = new FlowAnalysis(diagnostics, properties: []) { _code = code, _neverCompletes = neverCompletes };
         analysis.Visit(body);
         return analysis._reachesUnreachable || analysis._state.IsReachable;
     }
@@ -306,6 +318,8 @@ internal sealed class FlowAnalysis : LoweredTreeVisitor
         foreach (var statement in statements)
         {
             mayReport = ReportIfUnreachable(statement.Syntax, previous, mayReport);
+            var around = _hasLostStatement;
+            _hasLostStatement = false;
 
             // A local that the lowerer stores an operand in has the syntax of the construct that the block stands for. The
             // block of a 'when' only stores its subject.
@@ -319,11 +333,25 @@ internal sealed class FlowAnalysis : LoweredTreeVisitor
             // A safe call on a receiver whose type is not nullable always runs (rule 6.7.1).
             if (statement is BoundVariableDeclaration { Variable: { IsCopyOfNullable: true } receiver, Initializer: { } value } && !MayBeNull(value))
                 _storedOutcomes[receiver] = (State.Impossible(_state), _state.Clone());
+            FollowLostStatement(around);
             previous = statement.Syntax?.Span ?? previous;
         }
 
         if (block?.Value is { } result)
             ReportIfUnreachable(result.Syntax, previous, mayReport);
+    }
+
+    /// <summary>
+    /// Makes the outcome unknown where the statement or block just walked has a <c>throw</c> that took the jump after it as its operand.
+    /// That has been reported. The jump was probably meant to be the next statement, as in <c>let x = s ?? throw</c> with <c>return 5</c>
+    /// on the next line, and would have ended the path. The code around, walked so far, has another such <c>throw</c> if
+    /// <paramref name="around"/> says so.
+    /// </summary>
+    private void FollowLostStatement(bool around)
+    {
+        if (_hasLostStatement && _state.IsReachable)
+            _state = State.Unknown();
+        _hasLostStatement = around;
     }
 
     /// <summary>
@@ -460,7 +488,7 @@ internal sealed class FlowAnalysis : LoweredTreeVisitor
     }
 
     /// <summary>
-    /// Records whether the end of a function that returns a value, which the lowerer
+    /// Records whether the end of a function that returns a value or <c>Nothing</c>, which the lowerer
     /// marks as unreachable, can be reached. Nothing runs after it.
     /// </summary>
     protected internal override void VisitUnreachableStatement(BoundUnreachableStatement node)
@@ -634,6 +662,13 @@ internal sealed class FlowAnalysis : LoweredTreeVisitor
                 WarnIfOverridable(node);
         }
 
+        // As after a 'throw', no code runs after it (rule 6.28).
+        if (node.NeverReturns)
+        {
+            _state = State.Unreachable();
+            return null;
+        }
+
         if (tested is null)
             return null;
 
@@ -789,7 +824,16 @@ internal sealed class FlowAnalysis : LoweredTreeVisitor
     protected internal override void VisitBlockExpression(BoundBlockExpression node)
     {
         VisitSequence(node.Statements, node);
+        if (node.Syntax is not Block)
+        {
+            VisitOptional(node.Value);
+            return;
+        }
+
+        var around = _hasLostStatement;
+        _hasLostStatement = false;
         VisitOptional(node.Value);
+        FollowLostStatement(around);
     }
 
     /// <summary>
@@ -905,6 +949,7 @@ internal sealed class FlowAnalysis : LoweredTreeVisitor
     protected internal override void VisitThrowExpression(BoundThrowExpression node)
     {
         Visit(node.Exception);
+        _hasLostStatement |= node.Exception.Type == TypeSymbol.Nothing;
         _state = State.Unreachable();
     }
 
@@ -946,7 +991,8 @@ internal sealed class FlowAnalysis : LoweredTreeVisitor
     /// the unknown outcome too. Two other paths end the same way, but cannot leave a loop: the one at
     /// an unknown condition, and the one where a <c>when</c> over a value of an unknown type matches
     /// no entry. A missing <c>else</c> may have assigned anything. Any other error leaves the path as it is, except
-    /// for what the conditionals and jumps in the rejected code do.
+    /// for what the conditionals and jumps in the rejected code do, and in a function that returns <c>Nothing</c>, where a rejected call may
+    /// be meant to never return.
     /// </summary>
     protected internal override void VisitErrorExpression(BoundErrorExpression node)
     {
@@ -957,6 +1003,8 @@ internal sealed class FlowAnalysis : LoweredTreeVisitor
         {
             if (node.Syntax is { } syntax)
                 VisitRejected(syntax, node.Conditionals);
+            if (_neverCompletes && node.Syntax is CallExpression && _state.IsReachable)
+                _state = State.Unknown();
             return;
         }
 

@@ -262,6 +262,8 @@ internal sealed partial class Binder
         {
             if (PartsOfSafeCall(syntax) is null)
                 ends = ValueEnds.Same(EndOfCall(syntax, ends.End, context));
+            if (type == TypeSymbol.Nothing)
+                ends = ends.After(PathEndKind.Leaves);
             if (type != TypeSymbol.Error)
                 _knownCalls.Add(syntax);
         }

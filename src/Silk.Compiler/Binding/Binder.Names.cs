@@ -810,10 +810,10 @@ internal sealed partial class Binder
 
         var type = types[^1];
 
-        // A function returning Nothing needs IL that can never fall through a call.
+        // 'BindReturnType' does not come here with it.
         if (type.Type == TypeSymbol.Nothing)
         {
-            ReportUnsupported(syntax.Span, "The 'Nothing' type in a type annotation");
+            _diagnostics.Report(DiagnosticDescriptors.Binder.NothingIsOnlyAReturnType, syntax.Span);
             return TypeSymbol.Error;
         }
 

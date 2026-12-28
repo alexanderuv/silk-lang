@@ -192,6 +192,15 @@ public sealed class ReferenceArgumentTests
         Print("$first $second")
         """, "1 1\n2 2\n3 4\n0 2\n5\n3\n1 2\n");
 
+    [Fact]
+    public Task FieldAssignedByATry_IsOneOfTheObjectBeforeIt() => AssertBodyRunsAsync("""
+        var o = ByReference()
+        let first = o
+        first.Field = 5
+        o.Field = try { o = ByReference(); Int.Parse("a") } catch { 7 }
+        Print("${first.Field} ${o.Field}")
+        """, "7 1\n");
+
     [Theory]
     [InlineData("ByReference.Add(&ByReference.Missing().Field, Next())", typeof(NullReferenceException))]
     [InlineData("ByReference.Add(&Arrays.Numbers()[3], Next())", typeof(IndexOutOfRangeException))]

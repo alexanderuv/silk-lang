@@ -732,6 +732,38 @@ public sealed class CompilationTests
             """
         },
         {
+            "rethrow.silk",
+            """
+            directly: true true
+            after a test: true true
+            finally of the nested 'try'
+            in 'try': true true
+            true
+            caught in between: true true
+            in 'catch': true true
+            in 'catch' with a name: true true
+            in 'finally': true true
+            handled
+            after another 'catch': true true
+            attempt 3: true true
+            through several calls: true true
+            from another variable: true false
+            finally of the nested 'try'
+            as a value in 'try': true true
+            as a value in 'catch': true true
+            as a value in 'finally': true true
+            as a value 0: true true
+            as a value 1: true true
+            as a value 2: true true
+            as a value 3: true true
+            as a value 4: true true
+            as a value 5: true true
+            106
+            outer: true
+
+            """
+        },
+        {
             "finally.silk",
             """
             try
@@ -881,6 +913,55 @@ public sealed class CompilationTests
 
             """
         },
+        // A call of a function that returns 'Nothing' does too, and no code after it runs.
+        {
+            "nothing-functions.silk",
+            """
+            42
+            given
+            one
+            12
+            no logger
+            0
+            0 0
+            1 1
+            refused 2 2
+            forwarded 3 3
+            first 4
+            other second 5
+            counted to 3 6
+            code 8 7
+            note 2
+            reason 2! 8
+            note 2
+            named 2? 9
+            always 10
+            error 11
+            no value 12
+            two 13
+            no number 14
+            note 1
+            argument 15
+            note 3
+            reordered 16
+            other s: logged 17
+            other s: aborted 18
+            other s: aborted 19
+            note 7
+            quit
+            s quit 8 20
+            other struct 21
+            other gave 1 22
+            other s: gave 2 23
+            other check 1 24
+            2
+            other overflow 2 25
+            1
+            other overflow 5 26
+            value -1
+
+            """
+        },
         // A 'try' gives the value of its 'try' block, or of the 'catch' block that ran.
         {
             "try-as-value.silk",
@@ -905,7 +986,6 @@ public sealed class CompilationTests
             8
             12
             10
-            String a
             note 1
             fails 2
             note 4
@@ -920,7 +1000,7 @@ public sealed class CompilationTests
             fails 5
             44
             true
-            true
+            Double
             untold
             12
             4
@@ -3285,7 +3365,8 @@ public sealed class CompilationTests
                 $"{Binder.MemberOfNullable.Id} 13:20: Cannot use 'Length' on a value of type 'String?' because it may be null; use '?.', '!!' or check for null first",
                 $"{Binder.UnassignedVariable.Id} 15:12: Variable 'n' must be assigned before it is used",
                 $"{Binder.TryWithoutHandler.Id} 24:5: 'try' must be followed by a 'catch' or 'finally' block",
-                $"{Binder.OnlyExceptionsCanBeThrown.Id} 30:11: Only an exception can be thrown; type 'Nothing?' does not convert to 'Exception'",
+                $"{Parser.ThrowWithoutException.Id} 34:9: 'throw' needs an exception",
+                $"{Binder.OnlyExceptionsCanBeThrown.Id} 40:11: Only an exception can be thrown; type 'Nothing?' does not convert to 'Exception'",
             ]
         },
         {
@@ -3338,7 +3419,19 @@ public sealed class CompilationTests
                 $"{Binder.ExpressionHasNoValue.Id} 12:13: An expression of type 'Nothing' does not produce a value",
                 $"{Binder.OnlyExceptionsCanBeThrown.Id} 16:27: Only an exception can be thrown; type 'String' does not convert to 'Exception'",
                 $"{Binder.OnlyExceptionsCanBeThrown.Id} 17:63: Only an exception can be thrown; type 'Nothing?' does not convert to 'Exception'",
-                $"{Binder.UnsupportedConstruct.Id} 20:6: A function that returns 'Nothing' is not yet supported by the compiler",
+            ]
+        },
+        {
+            "errors/nothing-functions.silk",
+            [
+                $"{Binder.FunctionMustNeverComplete.Id} 2:6: Function 'Falls' returns 'Nothing', so it must never complete",
+                $"{Binder.FunctionMustNeverComplete.Id} 8:9: Function 'Leaves' returns 'Nothing', so it must never complete",
+                $"{Binder.TypeMismatch.Id} 14:12: Cannot convert type 'Int' to 'Nothing'",
+                $"{Binder.NothingIsOnlyAReturnType.Id} 21:18: 'Nothing' can be used only as the return type of a function",
+                $"{Binder.NothingIsOnlyAReturnType.Id} 22:16: 'Nothing' can be used only as the return type of a function",
+                $"{Binder.OverrideReturnTypeMismatch.Id} 31:27: 'Stop' returns 'Unit', but 'Failing.Stop' returns 'Nothing'; an override returns the same type or a reference type that is a subtype of it",
+                $"{Binder.OverrideReturnTypeMismatch.Id} 34:19: 'Go' returns 'Nothing', but 'Failing.Go' returns 'Unit'; an override returns the same type or a reference type that is a subtype of it",
+                $"{Binder.MainInvalidReturnType.Id} 37:14: The entry point 'Main' must return 'Unit' or 'Int', not 'Nothing'",
             ]
         },
         {

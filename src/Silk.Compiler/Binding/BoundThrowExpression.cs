@@ -18,13 +18,22 @@ internal sealed class BoundThrowExpression(SyntaxNode syntax, BoundExpression ex
     void ILoweredNode.Accept(LoweredTreeVisitor visitor) => visitor.VisitThrowExpression(this);
 
     /// <summary>
-    /// Gets the thrown object, already converted to <c>Exception</c>.
+    /// Gets the thrown object, already converted to <c>Exception</c> unless it is the <see cref="CaughtVariable"/>.
     /// </summary>
     public BoundExpression Exception { get; } = exception;
 
     /// <summary>
-    /// Gets <c>Nothing</c>, or the error type if the operand is missing. The parser has reported that, so nothing more is
-    /// reported about the value. The jump still counts.
+    /// Gets the variable of an enclosing <c>catch</c> whose exception is thrown again, with its original stack trace (rule 6.23.1), or
+    /// <see langword="null"/> if this throws something else.
     /// </summary>
-    public override TypeSymbol Type => Syntax is ThrowExpression { Expression: ErrorExpression } ? TypeSymbol.Error : TypeSymbol.Nothing;
+    public VariableSymbol? CaughtVariable => Exception is BoundVariableExpression { Variable: { IsCatchVariable: true } variable } ? variable : null;
+
+    /// <summary>
+    /// Gets <c>Nothing</c>, or the error type if the operand is missing or can be no exception, because it is another <c>throw</c> or of
+    /// type <c>Nothing</c>. That has been reported, so nothing more is reported about the value. The jump still counts.
+    /// </summary>
+    public override TypeSymbol Type
+        => Syntax is ThrowExpression { Expression: ErrorExpression } || Exception is BoundThrowExpression || Exception.Type == TypeSymbol.Nothing
+            ? TypeSymbol.Error
+            : TypeSymbol.Nothing;
 }

@@ -244,6 +244,118 @@ public sealed class ExceptionTests
             """, "one\ntwo\nelse\n");
 
     /// <summary>
+    /// A .NET method that says that it never returns is one that returns <c>Nothing</c> (rule 10.8.1), but only if it returns no
+    /// value. If it returns all the same, the code after it does not run.
+    /// </summary>
+    [Fact]
+    public async Task DotNetMethodThatNeverReturns_ReturnsNothing()
+        => await AssertRunsAsync("""
+            func Get(s: String?): Int {
+                let text = s ?? Failures.Stop("stopped")
+                return text.Length + Failures.Compute()
+            }
+
+            func Lock(): Int {
+                Failures.Locked = 5
+                return 0
+            }
+
+            func Lie(): Int {
+                Failures.Lie()
+            }
+
+            class Quieter : QuietFailing() {
+                override func Fail() {
+                    Print("quieter")
+                    super.Fail()
+                }
+            }
+
+            class Same : QuietFailing(), IFailing
+
+            struct Value : IFailing {
+                override func Fail() = Failures.Stop("value")
+            }
+
+            func Call(failing: IFailing): Int {
+                failing.Fail()
+            }
+
+            func Show(n: Int): Int = when n {
+                0 -> Get("four")
+                1 -> Get(null)
+                2 -> Lock()
+                3 -> Call(Value())
+                4 -> Call(Quieter())
+                5 -> Call(Same())
+                else -> Lie()
+            }
+
+            func Main() {
+                for n in 0...6 {
+                    try {
+                        Print(Show(n))
+                    } catch e: InvalidOperationException {
+                        Print(e.Message)
+                    } catch e: NullReferenceException {
+                        Print("returned")
+                    }
+                }
+            }
+            """, "11\nstopped\nlocked 5\nvalue\nquieter\nquiet\nquiet\nreturned\n", TestReferences.WithLibrary);
+
+    /// <summary>
+    /// A method without the attribute implements one with it only where a .NET class has the interface already (rule 3.4.2).
+    /// </summary>
+    [Fact]
+    public void DotNetMethodThatMayReturn_ImplementsNoneThatNeverReturns()
+        => AssertDiagnostics(
+            TestReferences.WithLibrary,
+            "class A : QuietBase(), IFailing\nclass B : QuieterFailing()\nclass C : QuieterFailing(), IFailing\ninterface I { func Fail(): Nothing }\nclass D : QuietBase(), I\nfunc Main() { }",
+            "SILK2225 1:24: 'A' cannot inherit both 'QuietBase.Fail' and 'IFailing.Fail' because no return type fits both",
+            "SILK2225 5:24: 'D' cannot inherit both 'QuietBase.Fail' and 'I.Fail' because no return type fits both");
+
+    /// <summary>
+    /// The attribute on what Silk emits says to another Silk program that the function returns <c>Nothing</c>.
+    /// </summary>
+    [Fact]
+    public Task FunctionsOfALibraryThatReturnNothing_NeverReturn() => LibraryInterfaceTests.AssertRunsWithLibraryAsync(
+        """
+        public interface Failing { func Fail(code: Int = 3): Nothing; func Stop(): Nothing = Fail(4) }
+        public open class Base : Failing { override func Fail(code: Int): Nothing { throw FormatException("base ${code}") } }
+        public struct Value { public func Fail(text: String = "value"): Nothing { throw FormatException(text) } }
+        """,
+        """
+        class Derived : Base() {
+            override func Fail(code: Int): Nothing {
+                Print("derived")
+                super.Fail(code + 10)
+            }
+        }
+
+        func Get(n: Int): Int {
+            let failing: Failing = n < 2 ? Base() : Derived()
+            when n {
+                0 -> failing.Fail()
+                1 -> failing.Stop()
+                2 -> failing.Fail(5)
+                else -> Value().Fail()
+            }
+        }
+
+        func Main() {
+            for n in 0...3 {
+                try {
+                    Print(Get(n))
+                } catch e: FormatException {
+                    Print(e.Message)
+                }
+            }
+        }
+        """,
+        "base 3\nbase 4\nderived\nbase 15\nvalue\n");
+
+    /// <summary>
     /// .NET code can throw an object that is no exception, which .NET wraps in one (runtime semantics 10.8).
     /// </summary>
     [Fact]
@@ -276,7 +388,16 @@ public sealed class ExceptionTests
                 } catch {
                     Print("caught")
                 }
+                try {
+                    try {
+                        Thrower.ThrowText()
+                    } catch e: Exception {
+                        throw e
+                    }
+                } catch e: RuntimeWrappedException {
+                    Print(e.WrappedException as String)
+                }
             }
-            """, "no exception\ncaught\n", CompilationOptions.Default with { ReferencePaths = [path] });
+            """, "no exception\ncaught\nno exception\n", CompilationOptions.Default with { ReferencePaths = [path] });
     }
 }

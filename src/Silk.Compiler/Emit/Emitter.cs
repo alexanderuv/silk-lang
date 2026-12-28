@@ -117,6 +117,12 @@ internal sealed class Emitter(LoweredProgram program, string moduleName, CoreTyp
                 MarkAsReadOnly(layout.GetHandle(method));
         }
 
+        foreach (var method in types.Select(static type => type.Type).Prepend(topLevel.Type).SelectMany(static type => type.Methods))
+        {
+            if (method.NeverReturns)
+                references.Mark(layout.GetHandle(method), references.GetDoesNotReturnConstructor());
+        }
+
         var symbols = types.ToDictionary(static type => type.Type, static type => type.Symbol);
         layout.Write(
             metadata,

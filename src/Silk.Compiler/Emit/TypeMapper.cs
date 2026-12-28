@@ -12,7 +12,7 @@ namespace Silk.Compiler.Emit;
 /// <remarks>
 /// Types without a value (<c>Unit</c>, <c>Nothing</c>) and the error type have no signature
 /// encoding, so <see cref="Encode"/> throws <see cref="ArgumentException"/> for them. A
-/// <c>Unit</c> return is encoded as <c>void</c> (see <see cref="ReturnsValue"/>).
+/// <c>Unit</c> or <c>Nothing</c> return is encoded as <c>void</c> (see <see cref="ReturnsValue"/>).
 /// </remarks>
 internal static class TypeMapper
 {
@@ -32,9 +32,9 @@ internal static class TypeMapper
 
     /// <summary>
     /// Whether a method returning <paramref name="type"/> returns a value, rather than
-    /// <c>void</c> (for <c>Unit</c>).
+    /// <c>void</c> (for <c>Unit</c> and <c>Nothing</c>).
     /// </summary>
-    public static bool ReturnsValue(TypeSymbol type) => type != TypeSymbol.Unit;
+    public static bool ReturnsValue(TypeSymbol type) => type.DotNetType != TypeSymbol.Unit;
 
     private static PrimitiveTypeCode GetPrimitiveTypeCode(SpecialType specialType) => specialType switch
     {

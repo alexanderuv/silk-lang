@@ -98,8 +98,7 @@ internal sealed class BranchHoister : BoundTreeRewriter
         var syntax = call.Syntax;
         List<BoundStatement> statements = [];
         var receiver = call.Receiver;
-        // A struct that is 'self' is read when the call runs, and a call on 'super' needs it as it is.
-        if (receiver is not (null or BoundSelfExpression))
+        if (receiver is not null)
         {
             receiver = passesReceiverAddress
                 ? StoreAddress(syntax, receiver, statements)
