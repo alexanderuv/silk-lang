@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using Silk.Compiler.Lexer;
 using Silk.Compiler.References;
 using Silk.Compiler.Symbols;
@@ -50,7 +51,7 @@ internal sealed partial class Binder
         => _ends.TryGetValue(syntax, out var known) ? known
             : syntax is Argument argument ? EndOf(argument.Expression, context)
             : syntax is InterpolatedStringInterpolation interpolation ? EndOf(interpolation.Expression, context)
-            : syntax is ErrorExpression error ? new(context.SmartCasts.WithUnknown(NamesSkippedIn(error)), PathEndKind.Unknown)
+            : syntax is ErrorExpression error ? new(AfterSkipped(error, context.SmartCasts), PathEndKind.Unknown)
             : syntax is Expression or TypeSyntax or DeclarationStatement ? new(context.SmartCasts, PathEndKind.Continues)
             : EndOfParts(syntax, context);
 
@@ -71,9 +72,10 @@ internal sealed partial class Binder
                 if (right.Kind == PathEndKind.Continues && right.SmartCasts == beforeRight.SmartCasts)
                     return left;
 
-                return Join(
+                var end = Join(
                     left with { SmartCasts = After(logical.Left, !isAnd, context).SmartCasts },
                     right with { Kind = Last(left.Kind, right.Kind) });
+                return end with { SmartCasts = WithoutTestsIn([logical.Left], end.SmartCasts) };
             case UnaryExpression { Kind: UnaryOperatorKind.NotNull, Operand: var asserted }:
                 return EndsOf(asserted, context).WhenPresent;
             case AsExpression { IsSafe: false, Expression: var cast, Type: var type } when !TakesNull(type):
@@ -274,7 +276,7 @@ internal sealed partial class Binder
 
             // It may call a function that never returns. The code in a 'try' is not bound yet. In a trial, a member of the expected
             // type is an error only because that type is not known.
-            if (syntax is TryExpression || syntax is CallExpression call && !(_trialDepth > 0 && call.Callee is ImplicitMemberExpression))
+            if (syntax is TryExpression || syntax is CallExpression call && !(_trialDepth > 0 && call.Callee is ImplicitMemberExpression) && !IsOnlyUntested(syntax, context))
                 ends = MayLeave(syntax, ends, context);
         }
 
@@ -298,8 +300,15 @@ internal sealed partial class Binder
         var ends = EndsOf(syntax, context);
         var isUnknown = value is SettledValue && value.Type == TypeSymbol.Error && ImplicitMemberOf(value) is null
             || syntax is Expression && value is FlexibleBlock { Statements: [BoundExpressionStatement { Expression: BoundErrorExpression }] };
-        return isUnknown ? MayLeave(syntax, ends, context) : ends;
+        return isUnknown && !IsOnlyUntested(syntax, context) ? MayLeave(syntax, ends, context) : ends;
     }
+
+    /// <summary>
+    /// Gets whether <paramref name="code"/> in <paramref name="context"/>, whose type is not known, has no mistake that may stand for a jump: it only
+    /// reads what one of the <see cref="SmartCasts.UnknownTests"/> may have tested.
+    /// </summary>
+    private bool IsOnlyUntested(SyntaxNode code, BindingContext context)
+        => !context.SmartCasts.UnknownTests.IsEmpty && !_diagnostics.HasErrorsAfter(0, code.Span);
 
     /// <summary>
     /// Records how <paramref name="range"/>, whose bounds are bound in <paramref name="context"/>, ends, also for
@@ -370,6 +379,8 @@ internal sealed partial class Binder
         }
 
         var present = ofLeft.WhenPresent;
+        if (left.Type == TypeSymbol.Error)
+            present = present with { SmartCasts = AfterUnknownTest(syntax.Left, present.SmartCasts, context) };
         if (left is SettledValue { Expression: { Type: NullableTypeSymbol } value } && FindTested(syntax, syntax.Left, value, After(present, context)) is { } tested)
             present = present with { SmartCasts = Proved(tested, value.Type.NonNullable, isTested: false) };
         RecordEnds(syntax, new(Join(present, other.End), other.WhenNull, Join(present, other.WhenPresent)), context);
@@ -390,12 +401,35 @@ internal sealed partial class Binder
     /// Records how the conditional <paramref name="syntax"/> ends: where the ends of its <paramref name="branches"/> meet, unless
     /// <paramref name="start"/>, that of its condition or subject in <paramref name="context"/>, is no end that they run after.
     /// </summary>
-    private void RecordConditional(Expression syntax, BindingContext context, PathEndKind start, params IEnumerable<ValueEnds> branches)
+    private void RecordConditional(Expression syntax, BindingContext context, PathEndKind start, params IReadOnlyList<ValueEnds> branches)
     {
+        // Where every branch arrives, it makes no difference what the conditions test.
+        if (start == PathEndKind.Continues && branches.All(static branch => branch.End.Kind == PathEndKind.Continues))
+            branches = [.. branches.Select(branch => branch.Select(end => end with { SmartCasts = WithoutTestsIn(ConditionsOf(syntax), end.SmartCasts) }))];
+
         var ends = branches.Aggregate((left, right) => !left.Differ && !right.Differ ? ValueEnds.Same(Join(left.End, right.End))
             : new(Join(left.End, right.End), Join(left.WhenNull, right.WhenNull), Join(left.WhenPresent, right.WhenPresent)));
         RecordEnds(syntax, start == PathEndKind.Continues ? ends : ends.Select(end => end with { Kind = start }), context);
     }
+
+    /// <summary>
+    /// Gets the conditions of the conditional <paramref name="syntax"/>, and the subject that they test.
+    /// </summary>
+    private static IEnumerable<SyntaxNode> ConditionsOf(Expression syntax) => syntax switch
+    {
+        IfExpression conditional => [conditional.Condition],
+        TernaryExpression ternary => [ternary.Condition],
+        WhenExpression { Subject: var subject, Entries: var entries } => [.. entries.SelectMany(static entry => entry.Conditions), .. subject is null ? (SyntaxNode[])[] : [subject]],
+        _ => throw new UnreachableException($"'{syntax.GetType().Name}' is no conditional."),
+    };
+
+    /// <summary>
+    /// Returns <paramref name="smartCasts"/> without the <see cref="SmartCasts.UnknownTests"/> in <paramref name="code"/>.
+    /// </summary>
+    private static SmartCasts WithoutTestsIn(IEnumerable<SyntaxNode> code, SmartCasts smartCasts)
+        => smartCasts.UnknownTests.IsEmpty ? smartCasts
+            : smartCasts.WithUnknownTests(smartCasts.UnknownTests.Except(smartCasts.UnknownTests.Where(test
+                => code.Any(part => part.Span.Start <= test.Span.Start && test.Span.End <= part.Span.End))));
 
     /// <summary>
     /// Gets how a branch in <paramref name="context"/> ends that the program does not have: it does nothing, unless the
@@ -459,7 +493,19 @@ internal sealed partial class Binder
     private static SmartCasts Uncertain(SmartCasts proved, SmartCasts shared)
         => proved.Values
             .Where(value => proved.TypesOf(value).Any(known => !Contains(shared.TypesOf(value), known.Type)))
-            .Aggregate(shared, (casts, value) => casts.With(value, proved.TypesOf(value).Add(new(TypeSymbol.Error, ProvedType.Declared))));
+            .Aggregate(
+                shared.WithUnknownTests(shared.UnknownTests.Union(proved.UnknownTests)),
+                (casts, value) => casts.With(value, proved.TypesOf(value).Add(new(TypeSymbol.Error, ProvedType.Declared))));
+
+    /// <summary>
+    /// Gets what is proved after <paramref name="error"/>, code that the parser skipped after code that proves <paramref name="smartCasts"/>.
+    /// </summary>
+    private static SmartCasts AfterSkipped(ErrorExpression error, SmartCasts smartCasts)
+    {
+        smartCasts = smartCasts.WithUnknown(NamesSkippedIn(error));
+        var hasCondition = error.SkippedTokens.Any(static token => token.Kind is TokenKind.IfKeyword or TokenKind.WhileKeyword or TokenKind.WhenKeyword);
+        return hasCondition ? WithUnknownTest(smartCasts, error) : smartCasts;
+    }
 
     /// <summary>
     /// Gets the names in <paramref name="error"/>, code that the parser skipped, if it may test one, as in

@@ -996,6 +996,7 @@ internal sealed partial class Binder
             isMutable,
             hasInitializer: boundInitializer is not null)
         {
+            Position = syntax.Name.Span.Start,
             NoteOnNull = !isMutable && declaredType is null && boundInitializer is not null ? NotesOnUnannotated(boundInitializer).FirstOrDefault() : null,
         };
 
@@ -1028,7 +1029,7 @@ internal sealed partial class Binder
 
         // 'retrun' or 'retrun -1' may be a misspelled 'return'.
         ForgetUnknownEnd(syntax, context);
-        if (expression.Type == TypeSymbol.Error)
+        if (expression.Type == TypeSymbol.Error && !IsOnlyUntested(syntax, context))
             RecordUnknownEnd(syntax, syntax.Expression, context);
         return new BoundExpressionStatement(syntax, expression);
     }
@@ -1105,6 +1106,7 @@ internal sealed partial class Binder
         {
             _knownCalls.Remove(syntax);
             _mistakenNullTests.Remove(syntax);
+            _testsOfKnownValues.Remove(syntax);
             _conditionOutcomes.Remove(syntax);
         }
 
@@ -2103,6 +2105,7 @@ internal sealed partial class Binder
             return new BoundErrorExpression(argument.Syntax);
         }
 
+        argument = ReadThatNeverConverts(argument, ArgumentType(function, parameter));
         return BindConversion(argument, ArgumentType(function, parameter), () =>
         {
             var typeNames = new TypeNames([argument.Type, parameter.Type, .. DeclaringTypeOf(namedBy)]);

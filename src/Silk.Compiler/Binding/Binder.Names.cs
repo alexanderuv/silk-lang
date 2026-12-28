@@ -762,7 +762,7 @@ internal sealed partial class Binder
     private bool NamespaceHas(string @namespace, string name)
         => FindType(@namespace, name) is not null || HasNamespace($"{@namespace}.{name}");
 
-    private static ValueMeaning? AsMeaning(BoundExpression value) => value.Type == TypeSymbol.Error ? null : new ValueMeaning(value);
+    private static ValueMeaning? AsMeaning(BoundExpression value) => value is { Type: ErrorTypeSymbol } and not BoundErrorExpression { UntestedRead: not null } ? null : new ValueMeaning(value);
 
     /// <summary>
     /// Reports that <paramref name="syntax"/> names a type or a namespace where a value is needed, unless it may name a value that

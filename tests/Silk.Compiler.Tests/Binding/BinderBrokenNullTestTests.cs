@@ -329,7 +329,151 @@ public sealed class BinderBrokenNullTestTests
         AssertMarkedErrors("if x { return 1 }; x.^Length", NotABool(4, "String?", "x != null"));
         AssertMarkedErrors("if !x { x.^Length }", NoNot(4, "String?", "x == null"));
         AssertMarkedErrors("if y { x.^Length }", NotABool(4, "Int?", "y != null"));
-        AssertMarkedErrors("if wrong { x.^Length }", Unknown(4, "wrong"));
+    }
+
+    /// <summary>
+    /// Where the name that is tested does not exist, any value that may be null can be meant, on each path that the test decides.
+    /// </summary>
+    [Theory]
+    [InlineData("if wrong { x.Length }", 4)]
+    [InlineData("if wrong == null { return 1 }; x.Length + z.Length", 4)]
+    [InlineData("if (null != wrong) { x.Length }", 13)]
+    [InlineData("if !(wrong == null) { x.Length }", 6)]
+    [InlineData("if wrong is String { x.Length }", 4)]
+    [InlineData("if wrong.Id == null { return 1 }; p.Id.Length", 4)]
+    [InlineData("if String.IsNullOrEmpty(wrong) { return 1 }; x.Length", 25)]
+    [InlineData("if x == wrong.Id || wrong == null { return 1 }; z.Length", 9, 21)]
+    [InlineData("if c || wrong == null { return 1 }; x.Length", 9)]
+    [InlineData("let l = wrong != null && x.Length > 0", 9)]
+    [InlineData("let l = wrong != null ? x.Length : 0", 9)]
+    [InlineData("while wrong != null { x.Length }", 7)]
+    [InlineData("while wrong == null { }; x.Length", 7)]
+    [InlineData("do { } while wrong == null; x.Length", 14)]
+    [InlineData("while c { if wrong == null { continue }; x.Length }", 14)]
+    [InlineData("when { wrong == null -> return 1; else -> x.Length }", 8)]
+    [InlineData("when wrong { null -> return 1; else -> x.Length }", 6)]
+    [InlineData("when wrong { null -> return 1; \"a\" -> x.Length }; z.Length", 6)]
+    [InlineData("when wrong { is String -> x.Length; else -> 0 }", 6)]
+    [InlineData("let l = wrong ?? return 1; x.Length", 9)]
+    [InlineData("let l = (wrong) ?? (return 1); x.Length", 10)]
+    [InlineData("let l = wrong ?? retrun; x.Length", 9, 18, "retrun")]
+    // A literal that is misspelled may decide the condition.
+    [InlineData("if x == null && wrong { return 1 }; x.Length", 17)]
+    [InlineData("if wrong && x == null { return 1 }; x.Length", 4)]
+    [InlineData("if x == null || wrong { return 1 }; x.Length + z.Length", 17)]
+    // What is copied from such a value is not known either.
+    [InlineData("if wrong == null { return 1 }; var l = x; l.Length", 4)]
+    public void TestOfAMissingName_IsTheOnlyError(string statements, int column, int? otherColumn = null, string other = "wrong")
+        => AssertMarkedErrors(statements, otherColumn is { } second ? [Unknown(column, "wrong"), Unknown(second, other)] : [Unknown(column, "wrong")]);
+
+    [Fact]
+    public void TestOfAMissingMember_IsTheOnlyError()
+    {
+        AssertMarkedErrors("if p.Wrong != null { p.Id.Length }", Missing(6, "Wrong", "P"));
+        AssertMarkedErrors("if p.Wrong == null { return 1 }; p.Id.Length", Missing(6, "Wrong", "P"));
+        AssertMarkedErrors("let l = p.Wrong ?? return 1; p.Id.Length", Missing(11, "Wrong", "P"));
+        AssertMarkedErrors("when p.Wrong { null -> return 1; else -> p.Id.Length }", Missing(8, "Wrong", "P"));
+        AssertErrors("class C(let Id: String?) {\nfunc T(): Int { if self.Di == null { return 1 }; return Id.Length }\nfunc U(): Int = Di == null ? 0 : self.Id.Length\n}\nfunc Main() { }",
+            "SILK2065 2:25: The type 'C' has no member named 'Di'", "SILK2001 3:17: The name 'Di' does not exist in the current context");
+    }
+
+    /// <summary>
+    /// In a <c>when</c>, a value that does not exist is compared with the subject, which is meant to be null or not.
+    /// </summary>
+    [Fact]
+    public void MissingNameInAnEntry_IsTheOnlyError()
+    {
+        AssertMarkedErrors("when x { nil -> return 1; else -> x.Length }", Unknown(10));
+        AssertMarkedErrors("when x { nil -> 0; \"a\" -> x.Length; else -> x.Length }", Unknown(10));
+        AssertMarkedErrors("when x { nil -> return 1 }; x.Length", Unknown(10));
+        AssertMarkedErrors("when c { wrong -> return 1; else -> x.Length }", Unknown(10, "wrong"));
+
+        // The subject is known, and so is whether the other entries cover its values.
+        AssertMarkedErrors("when x { nil -> return 1; else -> z.^Length }", Unknown(10));
+        AssertMarkedErrors("let l = when x { nil -> 1; null -> 2 }", "SILK2042 @9: 'when' must have an 'else' branch when its value is used, unless its entries cover every value", Unknown(18));
+    }
+
+    /// <summary>
+    /// After a condition with a syntax error, it is not known what that tests, also if the code before the error can be bound.
+    /// </summary>
+    [Theory]
+    [InlineData("if String.IsNullOrEmpty x { return 1 }")]
+    [InlineData("if not x { return 1 }")]
+    [InlineData("if x. { return 1 }")]
+    [InlineData("if x = null { return 1 }")]
+    [InlineData("while String.IsNullOrEmpty x { }")]
+    [InlineData("when String.IsNullOrEmpty x { true -> return 1 }")]
+    [InlineData("when { x null -> return 1 }")]
+    public void ConditionWithASyntaxError_IsTheOnlyError(string statement)
+        => AssertOnlySyntaxErrors($"{Declarations}\n{statement}\nx.Length + z.Length\nreturn 0 }}\nfunc Main() {{ }}");
+
+    [Fact]
+    public void ConditionThatBreaksOff_HasNoErrorAboutNull()
+    {
+        foreach (var condition in (string[])["x == null ||", "!", "x =="])
+        {
+            var (_, diagnostics) = AnalyzeWithSyntaxErrors($"{Declarations}\nif {condition} {{ return 1 }}\nx.Length + z.Length\nreturn 0 }}\nfunc Main() {{ }}");
+            Assert.Equal(["A lambda expression is not yet supported by the compiler"], diagnostics.Select(static diagnostic => diagnostic.Message));
+        }
+    }
+
+    /// <summary>
+    /// The value may still be null on a path that the test does not decide, and so may one that it cannot have narrowed.
+    /// </summary>
+    [Fact]
+    public void ValueThatATestOfAMissingNameCannotNarrow_MayStillBeNull()
+    {
+        AssertMarkedErrors("if wrong == null { }; x.^Length", Unknown(4, "wrong"));
+        AssertMarkedErrors("if wrong == null { c } else if c { y } else { z }; x.^Length", Unknown(4, "wrong"));
+        AssertMarkedErrors("if wrong != null { x.Trim() }; x.^Length", Unknown(4, "wrong"));
+        AssertMarkedErrors("if c && wrong == null { return 1 }; x.^Length", Unknown(9, "wrong"));
+        AssertMarkedErrors("if c { if wrong == null { return 1 } }; x.^Length", Unknown(11, "wrong"));
+        AssertMarkedErrors("if x == null && wrong { return 1 }; z.^Length", Unknown(17, "wrong"));
+        AssertMarkedErrors("when wrong { null -> 1; else -> 2 }; x.^Length", Unknown(6, "wrong"));
+        AssertMarkedErrors("let l = wrong ?? 5; x.^Length", Unknown(9, "wrong"));
+        AssertMarkedErrors("let l = wrong == null || S(z!!); x.^Length", Unknown(9, "wrong"));
+        AssertMarkedErrors("x.^Length; if wrong == null { return 1 }", Unknown(14, "wrong"));
+
+        // A smart cast does not apply to these, or they are declared after the test.
+        AssertMarkedErrors("if wrong == null { return 1 }; p.Name.~Length", Unknown(4, "wrong"));
+        AssertMarkedErrors("var l = x; if wrong == null { return 1 }; l.~Length", Unknown(15, "wrong"));
+        AssertMarkedErrors("if wrong == null { return 1 }; let l: String? = \"a\"; l.^Length", Unknown(4, "wrong"));
+
+        // Only the arguments of a call can be narrowed, whatever its name is.
+        AssertMarkedErrors("if Wrong() { return 1 }; x.^Length", NoFunction(4, "Wrong"));
+        AssertMarkedErrors("if p.Wrong() { return 1 }; p.Id.^Length", Missing(6, "Wrong", "P"));
+    }
+
+    /// <summary>
+    /// If the test names a value that may be null, that is the one that is meant.
+    /// </summary>
+    [Fact]
+    public void OtherValueThanTheTestedOne_MayStillBeNull()
+    {
+        AssertMarkedErrors("if x == nil { return 1 }; z.^Length", Unknown(9));
+        AssertMarkedErrors("if x == nil { return 1 }; if x == nil { return 1 }; z.^Length", Unknown(9), Unknown(35));
+        AssertMarkedErrors("if x.IsNull() { return 1 }; z.^Length", Missing(6, "IsNull", "String"));
+        AssertMarkedErrors("if y.HasValue { x.^Length }", NoHasValue(6, "y != null", 4));
+        AssertMarkedErrors("if Wrong.IsNullOrEmpty(x) { return 1 }; x.Length; z.^Length", Unknown(4, "Wrong"));
+    }
+
+    /// <summary>
+    /// A mistake that has nothing to do with null is still one of a value that may have been tested.
+    /// </summary>
+    [Fact]
+    public void OtherMistakeAfterATestOfAMissingName_IsReported()
+    {
+        const string Test = "if wrong == null { return 1 }; ";
+        AssertMarkedErrors(Test + "x.Lenght", Unknown(4, "wrong"), Missing(34, "Lenght", "String"));
+        AssertMarkedErrors(Test + "x.Lenght()", Unknown(4, "wrong"), Missing(34, "Lenght", "String"));
+        AssertMarkedErrors(Test + "p.Id.Lenght", Unknown(4, "wrong"), Missing(37, "Lenght", "String"));
+        AssertMarkedErrors(Test + "p.Di", Unknown(4, "wrong"), Missing(34, "Di", "P"));
+        AssertMarkedErrors(Test + "S(x); S(y)", Unknown(4, "wrong"),
+            "SILK2007 @40: Argument for parameter 's' of 'S': cannot convert type 'Int?' to 'String'");
+        AssertMarkedErrors(Test + "let l: Int = x", Unknown(4, "wrong"), "SILK2009 @45: Cannot convert type 'String?' to 'Int'");
+        AssertMarkedErrors(Test + "if x { }", Unknown(4, "wrong"), "SILK2029 @35: A condition must be of type 'Bool', not 'String?'");
+        AssertMarkedErrors("let l: String?; if wrong == null { return 1 }; Print(l)", Unknown(20, "wrong"), "SILK2030 @54: Variable 'l' must be assigned before it is used");
+        AssertMarkedErrors("if x == null { return 1 }; if wrong == null { return 1 }; x.Lenght", Unknown(31, "wrong"), Missing(61, "Lenght", "String"));
     }
 
     /// <summary>

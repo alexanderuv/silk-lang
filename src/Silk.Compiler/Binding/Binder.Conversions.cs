@@ -26,10 +26,18 @@ internal sealed partial class Binder
     private BoundExpression BindConversion(BoundExpression expression, TypeSymbol targetType, Action? reportTypeMismatch = null)
     {
         var count = _diagnostics.Count;
+        expression = ReadThatNeverConverts(expression, targetType);
         var converted = BindConversionCore(expression, targetType, reportTypeMismatch);
         NoteUnusedTest(count, expression, value => CanConvert(value, targetType));
         return converted;
     }
+
+    /// <summary>
+    /// Gets the <see cref="BoundErrorExpression.UntestedRead"/> of <paramref name="value"/> if that would not convert to
+    /// <paramref name="targetType"/> if it were not null either, so that the error is reported, or else <paramref name="value"/> itself.
+    /// </summary>
+    private BoundExpression ReadThatNeverConverts(BoundExpression value, TypeSymbol targetType)
+        => value is BoundErrorExpression { UntestedRead: { } read } && !CanConvert(read, MadeNullable(targetType)) ? read : value;
 
     /// <summary>
     /// Does what <see cref="BindConversion(BoundExpression, TypeSymbol, Action?)"/> does, without the note of an <see cref="UnusedTest"/>.

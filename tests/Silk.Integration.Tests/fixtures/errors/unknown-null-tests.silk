@@ -1,0 +1,71 @@
+// A condition that hides what it tests, because a name in it does not exist or its syntax is wrong, is the only error (rule 7.12.1).
+class Person(let Name: String?) {
+}
+
+func Value(name: String?) {
+    if nmae == null {
+        return
+    }
+    Print(name.Length)
+}
+
+func Argument(name: String?) {
+    if String.IsNullOrEmpty(nmae) {
+        return
+    }
+    Print(name.Length)
+}
+
+func Coalesce(name: String?) {
+    let value = nmae ?? return
+    Print(name.Length)
+}
+
+func Subject(name: String?) {
+    when nmae {
+        null -> return
+        else -> Print(name.Length)
+    }
+}
+
+func Entry(name: String?) {
+    when name {
+        nul -> return
+        else -> Print(name.Length)
+    }
+}
+
+func Property(person: Person) {
+    if person.Nme != null {
+        Print(person.Name.Length)
+    }
+}
+
+func Literal(name: String?) {
+    if name == null && ture {
+        return
+    }
+    Print(name.Length)
+}
+
+func Syntax(name: String?) {
+    if String.IsNullOrEmpty name {
+        return
+    }
+    Print(name.Length)
+}
+
+// Whatever the condition tests, the value may still be null after both of its branches, and 'String' has no such member.
+func Others(name: String?) {
+    if nmae == null {
+        Print("none")
+    }
+    Print(name.Length)
+    if nmae == null {
+        return
+    }
+    Print(name.Lenght)
+}
+
+func Main() {
+}

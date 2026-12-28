@@ -5,6 +5,7 @@ using Silk.Compiler.Symbols;
 using Silk.Compiler.Syntax;
 using Silk.Compiler.Syntax.Nodes.Expressions;
 using Silk.Compiler.Syntax.Nodes.Types;
+using Silk.Compiler.Text;
 
 namespace Silk.Compiler.Binding;
 
@@ -30,6 +31,10 @@ internal sealed partial class Binder
     // The calls and members bound so far that have an error and may be meant to test a value for null: those of a function or member that
     // does not exist, or that is static but used on a value, and 'x.Equals(null)' where 'x' may be null.
     private readonly HashSet<Expression> _mistakenNullTests = [];
+
+    // The comparisons bound so far of a value that may be null, or whose type is not known because it may have been tested, and the members such as
+    // 'x.HasValue' that are meant as one. A name in them that does not exist is not that of the tested value.
+    private readonly HashSet<Expression> _testsOfKnownValues = [];
 
     // The errors about a use of something that does not exist, or that is static but used on a value.
     private static readonly FrozenSet<DiagnosticDescriptor> ErrorsOfMissing =
@@ -220,6 +225,7 @@ internal sealed partial class Binder
     {
         // What a trial binding found may not hold in this one.
         _conditionOutcomes.Remove(syntax);
+        _testsOfKnownValues.Remove(syntax);
         var isEqual = syntax.Operator.Kind is BinaryOperatorKind.Equals or BinaryOperatorKind.ReferenceEquals;
         var (first, second) = (EndsOf(syntax.Left, context), EndsOf(syntax.Right, After(syntax.Left, context)));
         if (left.Type != TypeSymbol.Null && right.Type != TypeSymbol.Null)
@@ -228,6 +234,12 @@ internal sealed partial class Binder
             var next = ExcludesNull(left) ? second.WhenPresent : second.End;
             var whenEqual = ExcludesNull(right) ? ThenOperand(first.WhenPresent, syntax.Right, next, context) : Then(first.End, next, context);
             var otherwise = EndOfParts(syntax, context);
+
+            if (left.Type is NullableTypeSymbol || right.Type is NullableTypeSymbol
+                || _unknownReads.Exists(read => read.Syntax == WithoutParentheses(syntax.Left) || read.Syntax == WithoutParentheses(syntax.Right)))
+            {
+                _testsOfKnownValues.Add(syntax);
+            }
 
             // An operand with an error of its own may be meant to be null, as 'nil' is.
             if (right.Type == TypeSymbol.Error && left.Type is NullableTypeSymbol && _diagnostics.HasErrorsAfter(count, syntax.Right.Span))
@@ -282,7 +294,7 @@ internal sealed partial class Binder
     /// <paramref name="value"/>, which <paramref name="tested"/> is bound to and which may be null, but has an error, which has been
     /// reported: the type of the value is then not known, so that its uses report nothing more.
     /// </summary>
-    private PathEnd WithUnknownType(SyntaxNode syntax, Expression tested, BoundExpression value, PathEnd end, BindingContext context)
+    private PathEnd WithUnknownType(SyntaxNode syntax, Expression? tested, BoundExpression value, PathEnd end, BindingContext context)
         => FindTested(syntax, tested, value, After(end, context)) is { } found ? end with { SmartCasts = Proved(found, TypeSymbol.Error, isTested: false) } : end;
 
     /// <summary>
@@ -335,15 +347,17 @@ internal sealed partial class Binder
     private void RecordRejectedCondition(Expression syntax, BoundExpression value, BindingContext context, bool isTestForNull = false)
     {
         syntax = WithoutParentheses(syntax);
-        if (value.Type == TypeSymbol.Error && FindMistakenlyTested(syntax, context) is { Count: > 0 } values)
+        if (IsBrokenOff(syntax))
         {
-            _conditionOutcomes[syntax] = new(WithUnknownTypes(outcome: true), WithUnknownTypes(outcome: false));
+            var end = EndOf(syntax, context);
+            _conditionOutcomes.Remove(syntax);
+            RecordEnd(syntax, MayLeave(syntax, end with { SmartCasts = WithUnknownTest(end.SmartCasts, syntax) }, context), context);
             return;
-
-            SmartCasts WithUnknownTypes(bool outcome)
-                => values.Aggregate(new PathEnd(After(syntax, outcome, context).SmartCasts, PathEndKind.Continues),
-                    (end, tested) => WithUnknownType(syntax, tested.Syntax, tested.Value, end, context)).SmartCasts;
         }
+
+        // The operands of a logical operator have recorded this themselves.
+        if (value.Type == TypeSymbol.Error && !IsLogical(syntax) && RecordUnknownOutcomes(syntax, syntax, context))
+            return;
 
         var ends = EndsOf(syntax, context);
         var present = ends.WhenPresent.SmartCasts;
@@ -355,6 +369,93 @@ internal sealed partial class Binder
 
         if (ends.Differ || tested != present)
             _conditionOutcomes[syntax] = isTestForNull ? new(present, tested) : new(tested, present);
+    }
+
+    /// <summary>
+    /// Gets whether the parser did not understand <paramref name="condition"/>, or the end of it is missing, so that the <c>{</c> after it
+    /// begins a lambda.
+    /// </summary>
+    private static bool IsBrokenOff(Expression condition) => condition switch
+    {
+        ErrorExpression or LambdaExpression => true,
+        BinaryExpression { Right: var right } => IsBrokenOff(right),
+        UnaryExpression { Operand: var operand } => IsBrokenOff(operand),
+        _ => false,
+    };
+
+    /// <summary>
+    /// Records that what <paramref name="condition"/> in <paramref name="context"/> proves is not known if <paramref name="tested"/>, the
+    /// condition itself or the subject of its <c>when</c>, has an error that hides what is tested.
+    /// </summary>
+    /// <returns>Whether that is so.</returns>
+    private bool RecordUnknownOutcomes(SyntaxNode condition, Expression tested, BindingContext context)
+    {
+        var (whenTrue, whenFalse) = (After(condition, true, context).SmartCasts, After(condition, false, context).SmartCasts);
+        var outcomes = new ConditionOutcomes(AfterUnknownTest(tested, whenTrue, context), AfterUnknownTest(tested, whenFalse, context));
+        if (outcomes == new ConditionOutcomes(whenTrue, whenFalse))
+            return false;
+
+        _conditionOutcomes[condition] = outcomes;
+        return true;
+    }
+
+    /// <summary>
+    /// Gets what is proved after <paramref name="test"/>, code with an error bound in <paramref name="context"/> that is meant to test a value for null
+    /// and otherwise proves <paramref name="smartCasts"/>. The types of the values that it is known to test are then not known, and if a name in it
+    /// that does not exist may be that of the value, those of all values that may be null are not.
+    /// </summary>
+    private SmartCasts AfterUnknownTest(Expression test, SmartCasts smartCasts, BindingContext context)
+    {
+        test = WithoutParentheses(test);
+        if (FindMistakenlyTested(test, context) is { Count: > 0 } values)
+        {
+            return values.Aggregate(new PathEnd(smartCasts, PathEndKind.Continues),
+                (end, tested) => WithUnknownType(test, tested.Syntax, tested.Value, end, context)).SmartCasts;
+        }
+
+        return MayTestMissingName(test, context) ? WithUnknownTest(smartCasts, test) : smartCasts;
+    }
+
+    private static SmartCasts WithUnknownTest(SmartCasts smartCasts, SyntaxNode test) => smartCasts.WithUnknownTests(smartCasts.UnknownTests.Add(test));
+
+    /// <summary>
+    /// Gets whether the name of a value in <paramref name="test"/>, bound in <paramref name="context"/>, does not exist, so that it may be
+    /// the tested one. It is not if the test compares it with a value that may be null, or passes one to a method of it. Of a call, only
+    /// what it is on and the arguments can be tested, whatever the name of the function is.
+    /// </summary>
+    private bool MayTestMissingName(Expression test, BindingContext context)
+    {
+        if (!_diagnostics.HasErrorsAfter(0, test.Span))
+            return false;
+
+        HashSet<TextSpan> names = [];
+        Stack<SyntaxNode> rest = new([test]);
+        while (rest.TryPop(out var part))
+        {
+            switch (part)
+            {
+                case Expression known when _testsOfKnownValues.Contains(known):
+                    continue;
+                case CallExpression { Callee: IdentifierExpression or MemberExpression } call:
+                    foreach (var argument in call.Arguments)
+                        rest.Push(argument);
+                    if (call.Callee is MemberAccessExpression { Target: var receiver } && !NamesPassedIn(call.Arguments, context).Any())
+                        rest.Push(receiver);
+                    continue;
+                case IdentifierExpression identifier:
+                    names.Add(identifier.Identifier.Span);
+                    break;
+                case MemberExpression member:
+                    names.Add(member.MemberName.Span);
+                    break;
+            }
+
+            foreach (var child in part.Children)
+                rest.Push(child);
+        }
+
+        return _diagnostics.Any(diagnostic => names.Contains(diagnostic.Span)
+            && (diagnostic.Descriptor == DiagnosticDescriptors.Binder.UndefinedIdentifier || ErrorsOfMissing.Contains(diagnostic.Descriptor)));
     }
 
     /// <summary>
@@ -449,6 +550,7 @@ internal sealed partial class Binder
         foreach (var note in NotesOnNullTest(tested, isTestForNull != (syntax == _negated)))
             _diagnostics.AddNoteToErrorAfter(count, note);
 
+        _testsOfKnownValues.Add(syntax);
         var ends = EndsOf(tested, context);
         var present = receiver.Type.NonNullable;
         if (isTestForNull)
@@ -707,7 +809,8 @@ internal sealed partial class Binder
     /// Gets what is proved where the code that proved <paramref name="left"/> or the code that proved <paramref name="right"/>
     /// ran: the types that a test on one path names, or that the value has if it is not null, as far as both prove them (rule 7.12.1).
     /// If the type is not known on one of the paths, it is not known after them, unless nothing is proved for the value on the other.
-    /// A test for a type on one of the paths does not make it the one tested last. A path that a literal rules out never arrives.
+    /// A test for a type on one of the paths does not make it the one tested last. A path that a literal rules out never arrives. Any value may
+    /// have been tested only if that is so on both paths.
     /// </summary>
     private SmartCasts Join(SmartCasts left, SmartCasts right)
     {
@@ -716,10 +819,11 @@ internal sealed partial class Binder
         if (left.LiteralsAgainst != right.LiteralsAgainst)
             return left.LiteralsAgainst < right.LiteralsAgainst ? left : right;
 
-        var joined = left.WithUnknown(right.UnknownNames);
-        foreach (var value in left.Values)
+        var joined = left.WithUnknown(right.UnknownNames)
+            .WithUnknownTests(left.UnknownTests.IsEmpty || right.UnknownTests.IsEmpty ? SmartCasts.None.UnknownTests : left.UnknownTests.Union(right.UnknownTests));
+        foreach (var value in left.UnknownTests.IsEmpty ? left.Values : left.Values.Union(right.Values))
         {
-            var (types, others) = (left.TypesOf(value), right.TypesOf(value));
+            var (types, others) = (TypesOn(left, value, right), TypesOn(right, value, left));
             if (types == others)
                 continue;
 
@@ -727,6 +831,17 @@ internal sealed partial class Binder
         }
 
         return joined.WithUnusedTests(JoinTests(left.UnusedTests, right.UnusedTests));
+
+        static ImmutableArray<ProvedType> TypesOn(SmartCasts path, StableValue value, SmartCasts other)
+        {
+            var types = path.TypesOf(value);
+            if (!MayBeTested(value, path))
+                return types;
+
+            // Where nothing is proved, the type that the value is declared with is not recorded either.
+            var known = types.IsEmpty ? [other.TypesOf(value)[0]] : types;
+            return known.All(static proved => proved.Type is NullableTypeSymbol) ? known.Add(new(TypeSymbol.Error, ProvedType.Declared)) : types;
+        }
     }
 
     /// <summary>
@@ -762,7 +877,7 @@ internal sealed partial class Binder
     private static SmartCasts Both(SmartCasts left, SmartCasts right, SmartCasts before)
         => left == before ? right
             : right == before ? left
-            : right.Values.Aggregate(left.WithUnknown(right.UnknownNames), (both, value) => both.With(value, [.. left.TypesOf(value).Concat(right.TypesOf(value))
+            : right.Values.Aggregate(left.WithUnknown(right.UnknownNames).WithUnknownTests(left.UnknownTests.Union(right.UnknownTests)), (both, value) => both.With(value, [.. left.TypesOf(value).Concat(right.TypesOf(value))
                 .GroupBy(static proved => proved.Type, static (_, same) => same.MaxBy(static proved => proved.Order))]))
                 .WithUnusedTests(TestsAfterBoth(left.UnusedTests, right.UnusedTests, before.UnusedTests))
                 .WithLiteralsAgainst(Math.Max(left.LiteralsAgainst, right.LiteralsAgainst));
@@ -780,8 +895,28 @@ internal sealed partial class Binder
             return AsOneOf(types, syntax, read);
 
         _unknownReads.Add(read);
-        return new BoundErrorExpression(syntax);
+        return new BoundErrorExpression(syntax) { UntestedRead = HasUnknownType(value, context) ? null : read };
     }
+
+    /// <summary>
+    /// Gets whether one of the <see cref="SmartCasts.UnknownTests"/> among <paramref name="smartCasts"/> may have tested <paramref name="value"/>.
+    /// None has tested a variable that is declared after it.
+    /// </summary>
+    private static bool MayBeTested(StableValue value, SmartCasts smartCasts)
+    {
+        if (smartCasts.UnknownTests.IsEmpty)
+            return false;
+
+        while (value.Owner is { } owner)
+            value = owner;
+        return value.Symbol is not VariableSymbol { Position: var position } || smartCasts.UnknownTests.Any(test => test.Span.Start > position);
+    }
+
+    /// <summary>
+    /// Gets whether code with an error may have tested <paramref name="value"/> itself before <paramref name="context"/>.
+    /// </summary>
+    private static bool HasUnknownType(StableValue value, BindingContext context)
+        => value.Symbol is { Name: var name } && context.SmartCasts.UnknownNames.Contains(name) || Contains(context.SmartCasts.TypesOf(value), TypeSymbol.Error);
 
     /// <summary>
     /// Returns <paramref name="read"/> as a value that has all of <paramref name="types"/>.
@@ -802,11 +937,11 @@ internal sealed partial class Binder
     /// </summary>
     private ImmutableArray<TypeSymbol> SmartCastTypes(StableValue value, TypeSymbol declared, BindingContext context)
     {
-        var proved = context.SmartCasts.TypesOf(value);
-        if (value.Symbol is { Name: var name } && context.SmartCasts.UnknownNames.Contains(name) || Contains(proved, TypeSymbol.Error))
+        if (HasUnknownType(value, context))
             return [TypeSymbol.Error];
 
-        return TypesInOrder(declared, proved);
+        var types = TypesInOrder(declared, context.SmartCasts.TypesOf(value));
+        return types[0] is NullableTypeSymbol && MayBeTested(value, context.SmartCasts) ? [TypeSymbol.Error] : types;
     }
 
     /// <summary>

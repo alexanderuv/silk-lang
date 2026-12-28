@@ -28,6 +28,11 @@ internal sealed class VariableSymbol(
     public DiagnosticNote? NoteOnNull { get; init; }
 
     /// <summary>
+    /// Gets where the variable is declared in the source, or a place after all code if no code names it.
+    /// </summary>
+    public int Position { get; init; } = int.MaxValue;
+
+    /// <summary>
     /// Gets whether this variable is mutable (var vs let).
     /// </summary>
     public bool IsMutable { get; } = isMutable;

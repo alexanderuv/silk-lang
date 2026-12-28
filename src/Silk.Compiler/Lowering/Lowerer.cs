@@ -181,7 +181,8 @@ internal sealed class Lowerer : BoundTreeRewriter
 
         Dictionary<SyntaxNode, BoundExpression>? found = null;
         AddConditionals(syntax);
-        return found is null ? node : new BoundErrorExpression(syntax, node.Kind, found);
+        return found is null && node.UntestedRead is null ? node
+            : new BoundErrorExpression(syntax, node.Kind, found) { UntestedRead = node.UntestedRead is { } read ? RewriteExpression(read) : null };
 
         void AddConditionals(SyntaxNode code)
         {

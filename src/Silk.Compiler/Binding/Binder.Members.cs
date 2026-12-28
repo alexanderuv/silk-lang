@@ -165,7 +165,10 @@ internal sealed partial class Binder
     private Meaning? ResolveMemberOfValue(MemberAccessExpression syntax, NamedType type, BoundExpression receiver, BoundExpression used, BindingContext context)
     {
         var count = _diagnostics.Count;
+        var untested = (receiver as BoundErrorExpression)?.UntestedRead;
+        receiver = untested ?? receiver;
         var member = !ReportUseThatNoCheckAllows(syntax, syntax.Target, receiver, present => CanUseMember(syntax, present, _use, isCopy: false, context, type.HiddenByValue))
+            && untested is null
             && CheckCanUseMember(receiver, syntax, context) ? ResolveMemberOfType(syntax, type, used, context) : null;
         if (member is null)
         {
@@ -332,7 +335,9 @@ internal sealed partial class Binder
         CallExpression syntax, MemberAccessExpression callee, NamedType type, BoundExpression receiver, BoundExpression used, BindingContext context)
     {
         var count = _diagnostics.Count;
-        var call = !ReportUseThatNoCheckAllows(callee, callee.Target, receiver, present => CheckCanCall(syntax, callee, present, type.HiddenByValue, context))
+        var untested = (receiver as BoundErrorExpression)?.UntestedRead;
+        var call = !ReportUseThatNoCheckAllows(callee, callee.Target, untested ?? receiver, present => CheckCanCall(syntax, callee, present, type.HiddenByValue, context))
+            && untested is null
             && CheckCanUseMember(receiver, callee, context) ? BindMethodCall(syntax, callee, type, used, context) : new BoundErrorExpression(syntax);
         if (call.Type == TypeSymbol.Error)
         {
