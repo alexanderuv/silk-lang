@@ -12,36 +12,49 @@ namespace Silk.Compiler.Binding;
 /// </summary>
 internal sealed partial class Binder
 {
-    // The notes for each '||' and '&&' with an error whose use is unclear, or null if comparisons with null do not correct it.
-    private readonly Dictionary<Expression, ImmutableArray<DiagnosticNote>?> _notesOnUnclear = [];
+    // For each '||' and '&&' with an error whose use is unclear, the operator that reports it, and the notes, each with the operator that
+    // reports its error, or null if comparisons with null do not correct it.
+    private readonly Dictionary<Expression, (TextSpan Error, ImmutableArray<(TextSpan Error, DiagnosticNote Note)>? Notes)> _unclearNullTests = [];
 
     private static bool IsLogical(Expression syntax)
         => WithoutParentheses(syntax) is BinaryExpression { Operator.Kind: BinaryOperatorKind.And or BinaryOperatorKind.Or };
 
     /// <summary>
-    /// Adds a note to the first error after <paramref name="count"/> diagnostics, one of <paramref name="syntax"/>, a <c>||</c> or
-    /// <c>&amp;&amp;</c> used as <paramref name="use"/> says, at each operand to compare with <c>null</c>, if every operand is a <c>Bool</c> then
-    /// and a <c>Bool</c> fits the use. Where the use is unclear, the operator around this one, if there is one, adds the notes.
+    /// Adds a note to the error of <paramref name="syntax"/>, a <c>||</c> or <c>&amp;&amp;</c> used as <paramref name="use"/> says, at each
+    /// operand to compare with <c>null</c>, if every operand is a <c>Bool</c> then and a <c>Bool</c> fits the use. Where the use is unclear,
+    /// the operator around this one, if there is one, adds the notes.
     /// </summary>
-    private void NoteNullTests(int count, BinaryExpression syntax, BoundExpression left, BoundExpression right, ExpressionUse use)
+    private void NoteNullTests(BinaryExpression syntax, BoundExpression left, BoundExpression right, ExpressionUse use)
     {
-        var fits = use.ExpectedType is not { HasValue: true } expected || IsImplicitConversion(TypeSymbol.Bool, expected);
-        ImmutableArray<DiagnosticNote>? notes = fits && NotesOn(left, isLeft: true) is { } onLeft && NotesOn(right, isLeft: false) is { } onRight ? [.. onLeft, .. onRight] : null;
+        // An operator beside an operand with an error may report none itself.
+        var error = _diagnostics.HasErrorsAfter(0, syntax.Operator.Span) ? syntax.Operator.Span
+            : _unclearNullTests.TryGetValue(WithoutParentheses(syntax.Left), out var inLeft) ? inLeft.Error
+            : _unclearNullTests.TryGetValue(WithoutParentheses(syntax.Right), out var inRight) ? inRight.Error
+            : syntax.Operator.Span;
+        var fits = use.ExpectedType is null || IsImplicitConversion(TypeSymbol.Bool, use.ExpectedType);
+        ImmutableArray<(TextSpan Error, DiagnosticNote Note)>? notes =
+            fits && NotesOn(syntax.Left, left) is { } onLeft && NotesOn(syntax.Right, right) is { } onRight ? [.. onLeft, .. onRight] : null;
         if (use.IsUnclear)
         {
-            _notesOnUnclear[syntax] = notes;
+            _unclearNullTests[syntax] = (error, notes);
             return;
         }
 
-        foreach (var note in notes ?? [])
-            _diagnostics.AddNoteToErrorAfter(count, note);
+        foreach (var (at, note) in notes ?? [])
+            _diagnostics.AddNoteToErrorAt(at, note);
 
-        // An operand whose type is not known has been tested before.
-        ImmutableArray<DiagnosticNote>? NotesOn(BoundExpression operand, bool isLeft)
-            => operand.Type == TypeSymbol.Error ? _notesOnUnclear.GetValueOrDefault(WithoutParentheses((Expression)operand.Syntax!))
-                : IsUsedAsNullTest(operand) || _unknownReads.Contains(operand) || AsEachType(AsIfSmartCast(operand)).Any(static typed => typed.Type.NonNullable == TypeSymbol.Bool)
-                    ? NotesOnNullTest(operand, IsTestForNull(syntax, operand, isLeft))
-                    : null;
+        ImmutableArray<(TextSpan, DiagnosticNote)>? NotesOn(Expression operand, BoundExpression value)
+            => _unclearNullTests.TryGetValue(WithoutParentheses(operand), out var known) ? known.Notes
+                : IsOrBecomesBool(operand, value) ? [.. NotesOnNullTest(value, IsTestForNull(syntax, value, isLeft: operand == syntax.Left)).Select(note => (error, note))]
+                : null;
+
+        // One whose type is not known has been tested before. If it reads such a value and reports nothing, its operator says what it gives.
+        bool IsOrBecomesBool(Expression operand, BoundExpression value)
+            => value.Type == TypeSymbol.Error ? IsComparison(WithoutParentheses(operand)) && !_diagnostics.HasErrorsAfter(0, operand.Span)
+                : IsUsedAsNullTest(value) || _unknownReads.Contains(value) || AsEachType(AsIfSmartCast(value)).Any(static typed => typed.Type.NonNullable == TypeSymbol.Bool);
+
+        static bool IsComparison(Expression operand)
+            => operand is BinaryExpression { Operator.Kind: var kind } && BinaryOperatorTable.ByKind[kind].Precedence is Precedence.Comparison or Precedence.Equality;
     }
 
     /// <summary>
@@ -118,7 +131,11 @@ internal sealed partial class Binder
             _testedReads.Remove(part);
             _conditionals.Remove(part);
             if (part is Expression expression)
+            {
                 _mistakenNullTests.Remove(expression);
+                _unclearNullTests.Remove(expression);
+            }
+
             foreach (var child in part.Children)
                 rest.Push(child);
         }

@@ -94,7 +94,7 @@ public sealed partial class BinderNullNoteTableTests
                [
                    "np && np.N", "np && np.Id", "np && np.Other", "np && np.N > 0", "np && np.N + 1", "np && np.Get(1).N", "np && np.Get(np.N).Other", "np && np && b", "np && np",
                    "np && np.N && b", "np && np.Id && np.Id.Length > 0", "ns && ns[0]", "ns && ns.Length", "ns && ns.Substring(1).Trim().Length", "nb && nb.ToString()",
-                   "np && np.N * np.N", "np && p.Get(np.N)", "np && p.Get(np.N).Id", "ni && ni + 1", "np || np.N > 0", "np || np.N", "np || np.Id", "np || np", "ni || ns || b", "ni || ns || np", "b && (ni || ns)", "(np && b) || (ns && b)", "(ni || ns) && b", "!(ni || ns)", "(ni || ns) == true",
+                   "np && np.N * np.N", "np && p.Get(np.N)", "np && p.Get(np.N).Id", "ni && ni + 1", "np || np.N > 0", "np || np.N", "np || np.Id", "np || np", "ni || ns || b", "ni || ns || np", "b && (ni || ns)", "(np && b) || (ns && b)", "b && np && np.N > 3", "b || ns || ns.Length > 3", "np || np.Id || np.Id.Length > 0", "ns || b || ns.Length > 3 || ni", "b && ns && ns != s && ni", "(ni || ns) && b", "!(ni || ns)", "(ni || ns) == true",
                ]
                select Attempt.Of(use, expression),
             .. from expression in (string[])["np && np.Run()", "np && p.Get(np.N).Run()", "ns && O(ns)", "ni && p.Get(ni)", "np && p.Run()"] select Attempt.Of("{0}", expression),
@@ -117,7 +117,7 @@ public sealed partial class BinderNullNoteTableTests
             // An operand is no 'Bool' and is never null, or the type of the last one is not known.
             .. from expression in (string[])
                [
-                   "np && np.Id && np.Id.Length", "np && np.Id && np.Id.Length > 0", "ni || ns || s", "b && ns || s", "b && (ns || s)", "(np && np.Id) || s",
+                   "np && np.Id && np.Id.Length", "b && ns && ns", "ni || ns || s", "b && ns || s", "b && (ns || s)", "(np && np.Id) || s",
                    "ns || s", "np && np.N", "ni && ni + 1", "np && np",
                ]
                select Attempt.Of(Value, expression),
@@ -137,7 +137,7 @@ public sealed partial class BinderNullNoteTableTests
             .. from use in (string[])["let t = {0}", "O({0})", "let t = ({0}) == IsOpen()"] from expression in (string[])["nb || b", "b && nb"] select Attempt.Of(use, expression),
             Attempt.Of(Value, "b && nb && b"),
             // Nothing else is expected, or a 'Bool' is.
-            .. from expression in (string[])["ns || ni", "ns && b", "np && np.Id", "np && np.N > 0", "ni || ns || b", "b && b && np", "b && (ni || ns)", "(np && b) || ns"]
+            .. from expression in (string[])["ns || ni", "ns && b", "np && np.Id", "np && np.N > 0", "ni || ns || b", "b && b && np", "b && (ni || ns)", "(np && b) || ns", "np && np.Id && np.Id.Length > 0"]
                from use in (string[])[Value, "{0}", "Print({0})", "let t: Any = {0}"]
                select Attempt.Of(use, expression),
             .. from use in (string[])["T({0})", "Same({0})", "let t = ({0}) == p.Open", "let t = ({0}) == false", "let t: Bool = {0}", "let t = !({0})", Condition] select Attempt.Of(use, "ns || ni"),

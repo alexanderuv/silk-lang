@@ -171,6 +171,26 @@ public sealed class BinderBrokenNullTestTests
     }
 
     /// <summary>
+    /// In a longer chain, each comparison is a note of the error of its own operator, or of the closest one that has an error.
+    /// </summary>
+    [Fact]
+    public void LongerChain_HasEachNoteAtTheErrorOfItsOperator()
+    {
+        AssertMarkedErrors("let l = (x || z) && (y || q)", NoOperator(12, "||", "String?", "String?", Note("x != null", 10), Note("z != null", 15)),
+            NoOperator(24, "||", "Int?", "P?", Note("y != null", 22), Note("q != null", 27)));
+        AssertMarkedErrors("let l = (if c { wrong; true } else { false }) || x || z", Unknown(17, "wrong"), NoOperator(47, "||", "Bool", "String?", Note("x != null", 50), Note("z != null", 55)));
+        AssertMarkedErrors("let l = (x || z ? c : c) || x || z", NoOperator(12, "||", "String?", "String?", Note("x != null", 10), Note("z != null", 15)),
+            NoOperator(26, "||", "Bool", "String?", Note("x != null", 29), Note("z != null", 34)));
+        AssertMarkedErrors("let l = q && q.Id && q.Id.Length > 0", NoOperator(11, "&&", "P?", "String?", Note("q != null", 9), Note("q.Id != null", 14)));
+        AssertMarkedErrors("let l = c || x || x.Length > 3", NoOperator(11, "||", "Bool", "String?", Note("x == null", 14)));
+        AssertMarkedErrors("let l = x || z || wrong == 1", NoOperator(11, "||", "String?", "String?"), Unknown(19, "wrong"));
+    }
+
+    [Fact]
+    public void LogicalOperatorOfAFunctionWithoutAValue_HasNoNote()
+        => AssertErrors("func U(a: String?, b: String?): Unit = a || b\nfunc Main() { }", "SILK2020 1:42: Operator '||' cannot be applied to operands of type 'String?' and 'String?'");
+
+    /// <summary>
     /// Finding the type of the right operand leaves nothing behind: its own mistakes are reported once, and nothing is known after it.
     /// </summary>
     [Fact]
