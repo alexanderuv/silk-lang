@@ -75,7 +75,7 @@ public sealed class EmitterExceptionTests
         => ILReader.AssertContainsRun(ILReader.MainBody("while true { try { continue } finally { GC.Collect() } }"), "nop", "leave label", "call GC::Collect", "endfinally");
 
     /// <summary>
-    /// The end of each of these bodies can be reached, so they keep the code that never runs (runtime semantics 10.1).
+    /// The end of each of these bodies counts as reached, so they keep the code that never runs (runtime semantics 10.1).
     /// </summary>
     [Fact]
     public void Finally_EndsInEndfinallyAlsoWhereItsEndIsNotReached()

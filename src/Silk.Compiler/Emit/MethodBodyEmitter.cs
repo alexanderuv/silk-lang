@@ -846,8 +846,9 @@ internal sealed partial class MethodBodyEmitter : LoweredTreeVisitor
     /// <summary>
     /// Emits a <c>try</c>. Every block ends in a <c>leave</c>, also where its end cannot be reached, so that a label at
     /// its end is at an instruction inside it. A <c>finally</c> block ends in an <c>endfinally</c> instead, and its region is around that
-    /// of the other blocks. In a body without unreachable code (see <see cref="EmitBody"/>), neither is there where it never runs, and
-    /// an empty <c>finally</c> block has no region, so that a <c>throw</c> before it can end the body. The value, which <c>leave</c> would drop, is stored in a local and loaded after the regions.
+    /// of the other blocks. In a body without unreachable code (see <see cref="EmitBody"/>), a <c>leave</c> or <c>endfinally</c> that
+    /// never runs is left out, and so is the region of an empty <c>finally</c> block, so that a <c>throw</c> before it can end the body.
+    /// The value, which <c>leave</c> would drop, is stored in a local and loaded after the regions.
     /// Nothing is on the stack yet, since <see cref="Lowering.BranchHoister"/> stores what is evaluated before it in locals.
     /// </summary>
     protected internal override void VisitTryExpression(BoundTryExpression node)
