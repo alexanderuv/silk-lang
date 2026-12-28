@@ -1304,6 +1304,24 @@ SILK2122 1:13: 'Data' would hide 'Exception.Data'; give it another name
 + class E(let Text: String) : System.Exception(Text)
   func Main() { Print(E("a").Message) }
 > a
+=== a type that does not fit an implementation in the base class
+SILK2122 3:22: 'F' would hide 'A.F'; give it another name
+note 2:34: 'A.F' is declared here
+  interface I { func F(): Int }
+  open class A : I { override func F(): Int = 1 }
+- class B : A() { func F(): String = "a" }
++ class B : A() { func G(): String = "a" }
+  func Main() { Print(B().F()) }
+> 1
+=== a property that does not fit one of the base class, with the interface listed again
+SILK2122 3:24: 'N' would hide 'A.N'; give it another name
+note 2:33: 'A.N' is declared here
+  interface I { let N: Int }
+  open class A : I { override let N: Int = 1 }
+- class B : A(), I { let N: String = "a" }
++ class B : A(), I { let M: String = "a" }
+  func Main() { Print(B().N) }
+> 1
 === an 'open' property in a class header
 SILK2122 2:23: 'N' must be marked 'override' instead of 'open' because it overrides 'A.N'
 note 1:23: 'A.N' is declared here

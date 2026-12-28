@@ -155,7 +155,7 @@ internal sealed partial class Binder
     /// <returns>Whether nothing is reported.</returns>
     private bool CheckVisibilityOfOverridingSetter(PropertySymbol property, ValueMemberSymbol overridden, DeclaredTypeSymbol type)
     {
-        if (FindSetterVisibility(property) is not { } modifier || modifier.Kind.Visibility == overridden.SetterVisibility)
+        if (FindSetterVisibility(property) is not { Kind.Visibility: { } visibility } modifier || visibility == overridden.SetterVisibility)
             return true;
 
         _diagnostics.Report(
@@ -165,7 +165,7 @@ internal sealed partial class Binder
             property.Name,
             overridden.SetterVisibility.Keyword,
             OwnerNameOf(overridden, type),
-            ModifierAdvice.RemoveFromSetter(property, modifier.Kind.Visibility!.Value, overridden.SetterVisibility));
+            ModifierAdvice.RemoveFromSetter(property, visibility, overridden.SetterVisibility));
         return false;
     }
 

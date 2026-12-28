@@ -1966,12 +1966,14 @@ internal sealed partial class Binder
     /// <summary>
     /// Reports that <paramref name="member"/>, one of <paramref name="type"/>, is not marked <c>override</c> though it
     /// overrides <paramref name="inherited"/>, or implements it (rule 4.9). One that cannot override it because of its type is
-    /// meant to be another member, unless there must be an override.
+    /// meant to be another member, unless the type must have an override: what it inherits, or another interface member that it
+    /// implements with that, has no body. A member of a base class implements those of its interfaces itself.
     /// </summary>
     private void ReportMissingOverride(ValueSymbol member, ValueSymbol inherited, DeclaredTypeSymbol type)
     {
-        var isImplementation = inherited.ContainingType is { IsInterface: true } && type is not InterfaceSymbol;
-        var isOverride = IsAbstract(inherited) || ImplementedBy(member).Any(IsAbstract) || MayHaveTypeOf(member, inherited);
+        var isOfInterface = inherited.ContainingType is { IsInterface: true };
+        var isImplementation = isOfInterface && type is not InterfaceSymbol;
+        var isOverride = IsAbstract(inherited) || isOfInterface && ImplementedBy(member).Any(IsAbstract) || MayHaveTypeOf(member, inherited);
         _diagnostics.Report(
             isImplementation ? DiagnosticDescriptors.Binder.MissingOverrideOfInterfaceMember : DiagnosticDescriptors.Binder.MissingOverride,
             DeclaredAtOf(member)!.Value,
