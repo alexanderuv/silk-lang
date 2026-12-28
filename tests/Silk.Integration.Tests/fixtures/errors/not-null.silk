@@ -33,9 +33,9 @@ func Main() {
     c!! = Counter(2)
     n!!++
 
-    // Outside 'Print', the operands of '??' need a common type.
-    Print("${n ?? "x"}")
-    Print("" + (n ?? "x"))
+    // Outside 'Print', the operands of '??' need a common type, unless one is a 'String'.
+    Print("${n ?? true}")
+    Print("" + (n ?? true))
 
     // A struct in a nullable value is not changed in place.
     c!!.Increment()

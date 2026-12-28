@@ -639,8 +639,8 @@ public sealed class FlowAnalysisTests
     {
         AssertNoDiagnostics("func F(s: String?) { let n: Int\nlet x = (if true { n = 1; s } else { n = 2; s }) ?? \"a\"\nPrint(n) }\nfunc Main() { }");
         AssertErrors(
-            "func F(s: String?) { let n: Int\nlet x = (if true { n = 1; s } else { n = 2; s }) ?? 5\nPrint(n) }\nfunc Main() { }",
-            "SILK2034 2:50: The branches of '??' have incompatible types 'String' and 'Int'");
+            "func F(i: Int?) { let n: Int\nlet x = (if true { n = 1; i } else { n = 2; i }) ?? true\nPrint(n) }\nfunc Main() { }",
+            "SILK2034 2:50: The branches of '??' have incompatible types 'Int' and 'Bool'");
     }
 
     [Theory]

@@ -206,7 +206,7 @@ internal sealed partial class Binder
             && only is not MetadataFunction { Hiders.IsEmpty: false }
             && (ArgumentNames(arguments).All(static name => name is null) || SameMethodDeclarations(only, candidates).Count == 1)
             ? OverloadResolution.Of(ClosestNaming(only, ArgumentNames(arguments), candidates))
-            : ResolveOnEachType(candidates, onType => ResolveOverloadByTrials(arguments, onType, context));
+            : ResolveOverloadByTrials(arguments, candidates, context);
 
         // What a type that is not known creates may take a flexible argument of any type, and so may another function.
         var mayTakeAnyType = candidates.UnresolvedType is { } type && RefersToAType(resolution, type)
@@ -240,9 +240,12 @@ internal sealed partial class Binder
         }
 
         return resolution;
-
-        static bool IsAccepted(OverloadResolution resolution) => resolution is { IsApplicable: true, Best.IsEmpty: false };
     }
+
+    /// <summary>
+    /// Gets whether <paramref name="resolution"/> found candidates that accept the arguments.
+    /// </summary>
+    private static bool IsAccepted(OverloadResolution resolution) => resolution is { IsApplicable: true, Best.IsEmpty: false };
 
     /// <summary>
     /// Binds each of <paramref name="arguments"/>, whose first one is in <paramref name="context"/>, with <paramref name="bind"/>,
@@ -261,20 +264,32 @@ internal sealed partial class Binder
     }
 
     /// <summary>
+    /// Chooses among <paramref name="candidates"/> by trial bindings of the arguments. An operand of a <c>??</c> becomes text only
+    /// if no candidate accepts the arguments otherwise (rule 7.6.1): <c>n ?? "x"</c> is for <c>F(Any)</c> rather than <c>F(String)</c>.
+    /// </summary>
+    private OverloadResolution ResolveOverloadByTrials(SeparatedList<Argument> arguments, Candidates candidates, BindingContext context)
+    {
+        var resolution = ResolveOnEachType(candidates, onType => ResolveOverloadByTrials(arguments, onType, context, keepsOperands: true));
+        return IsAccepted(resolution) ? resolution : ResolveOnEachType(candidates, onType => ResolveOverloadByTrials(arguments, onType, context, keepsOperands: false));
+    }
+
+    /// <summary>
     /// Chooses among several candidates by trial bindings of the arguments: each
     /// argument's own type, and, for a flexible argument, whether it, or each of its branches, converts
-    /// to each candidate's parameter type when bound against it.
+    /// to each candidate's parameter type when bound against it. If <paramref name="keepsOperands"/>, no
+    /// operand of a <c>??</c> becomes text.
     /// </summary>
     private OverloadResolution ResolveOverloadByTrials(
         SeparatedList<Argument> arguments,
         Candidates candidates,
-        BindingContext context)
+        BindingContext context,
+        bool keepsOperands)
     {
         List<BindingContext> contexts = [];
         var ownTypeTrials = BindInOrder(arguments, context, (argument, _, afterOthers) =>
         {
             contexts.Add(afterOthers);
-            return BindInTrial(argument, ExpressionUse.Value, afterOthers);
+            return BindInTrial(argument, ExpressionUse.Value with { KeepsOperands = keepsOperands && IsFlexible(argument) }, afterOthers);
         });
         List<BoundExpression> boundWithOwnTypes = [.. ownTypeTrials.Select(static trial => trial.Bound)];
 
@@ -287,7 +302,7 @@ internal sealed partial class Binder
             // the candidate fits only when every branch converts. A conditional that fails
             // to bind for another reason fits every candidate, as an erroneous argument does. One that
             // is, or ends in, a member of the expected type fits only a type that has the member.
-            var trial = BindInTrial(arguments[argument], ExpressionUse.Expecting(type), contexts[argument]).Value;
+            var trial = BindInTrial(arguments[argument], ExpressionUse.Expecting(type) with { KeepsOperands = keepsOperands }, contexts[argument]).Value;
             return !LacksImplicitMember(trial, type, context.Scope) && (trial.Type == TypeSymbol.Error || CanSettle(trial, type));
         }
 

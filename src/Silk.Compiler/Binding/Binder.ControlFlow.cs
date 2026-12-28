@@ -159,6 +159,7 @@ internal sealed partial class Binder
     /// type, the type is the expected type, and each branch is converted to it when the
     /// conditional settles, so a branch that does not convert is reported at that branch;
     /// an expected type that is not known gives the error type, reporting nothing more.
+    /// An operand of a <c>??</c> that may become text takes it only if its branches have no common type.
     /// Otherwise the type is the branches' common type (see <see cref="CommonType"/>), so
     /// only implicit conversions apply: <c>Int</c> and <c>Long</c> give <c>Long</c>, a class and
     /// its base class give the base class, but <c>Int</c> and <c>String</c> are an error, or give
@@ -201,7 +202,7 @@ internal sealed partial class Binder
         if (use.ExpectedType == TypeSymbol.Error)
             return TypeSymbol.Error;
 
-        if (use.ExpectedType is { HasValue: true } expectedType)
+        if (use is { ExpectedType: { HasValue: true } expectedType, PrefersCommonType: false })
             return expectedType;
 
         // Nothing gives a type to a 'null' that every branch is.
@@ -219,6 +220,9 @@ internal sealed partial class Binder
 
         if (CommonOtherType(values) is { } other)
             return other;
+
+        if (use.PrefersCommonType && use.ExpectedType is { } unmet)
+            return unmet;
 
         var (first, second) = IncompatibleTypes(values);
         var (firstName, otherName) = TypeNames.Of(first, second);
@@ -268,6 +272,7 @@ internal sealed partial class Binder
             SettledValue settled => AsEachType(settled.Expression).Skip(1).Select(static typed => typed.Type.NonNullable),
             FlexibleBlock block => block.Value is { } last ? OtherTypes(last) : [],
             PresentValue present => OtherTypes(present.Nullable),
+            FlexibleCoalesce { Text: not null } => [],
             _ => Branches(value).SelectMany(OtherTypes),
         };
     }
@@ -322,6 +327,7 @@ internal sealed partial class Binder
         SettledValue settled => CanConvert(settled.Expression, type) ? [] : [settled.Type],
         FlexibleBlock { Value: { } blockValue } => TypesThatCannotSettle(blockValue, type),
         PresentValue present => TypesThatCannotSettle(present.Nullable, MadeNullable(type)).Select(static misfit => misfit.NonNullable),
+        FlexibleCoalesce { Text: { } text } => IsImplicitConversion(text, type) ? [] : [text],
         _ => Branches(value).SelectMany(branch => TypesThatCannotSettle(branch, type)),
     };
 
@@ -349,7 +355,7 @@ internal sealed partial class Binder
     /// <summary>
     /// Gets whether <paramref name="value"/> can settle on <paramref name="type"/>: each
     /// expression it ends in converts to <paramref name="type"/> implicitly, an unsuffixed
-    /// literal when <paramref name="type"/> can represent it.
+    /// literal when <paramref name="type"/> can represent it, and a <c>??</c> with an operand that becomes text as a <c>String</c>.
     /// </summary>
     private bool CanSettle(FlexibleValue value, TypeSymbol type) => value switch
     {
@@ -357,6 +363,7 @@ internal sealed partial class Binder
         _ when !value.Type.HasValue => value.Type == type || value.Type == TypeSymbol.Nothing,
         FlexibleBlock { Value: { } blockValue } => CanSettle(blockValue, type),
         PresentValue present => CanSettle(present.Nullable, MadeNullable(type)),
+        FlexibleCoalesce { Text: { } text } => IsImplicitConversion(text, type),
         _ => Branches(value).All(branch => CanSettle(branch, type)),
     };
 
@@ -392,7 +399,8 @@ internal sealed partial class Binder
         if (!value.Type.HasValue)
             type = value.Type;
 
-        if (value is FlexibleIf or FlexibleWhen or FlexibleCoalesce && value.Type.IsValueType && !type.IsValueType)
+        // No value type converts to a String, which is reported at each branch.
+        if (value is FlexibleIf or FlexibleWhen or FlexibleCoalesce && value.Type.IsValueType && !type.IsValueType && type.NonNullable != TypeSymbol.String)
             return BindConversion(Settle(value), type);
 
         BoundExpression bound;

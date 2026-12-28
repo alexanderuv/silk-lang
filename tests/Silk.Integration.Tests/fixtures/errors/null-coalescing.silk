@@ -10,7 +10,7 @@ func Main() {
     let a = n == null ? null : null
 
     // The operands or branches have no common type, or one has no value.
-    let b = n ?? "x"
+    let b = n ?? true
     let c = n == null ? n : "x"
     let d: Int = n ?? n
     let e = logger?.Log("x") ?? 1

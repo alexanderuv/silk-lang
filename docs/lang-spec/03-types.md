@@ -600,7 +600,7 @@ For an `x` of type `Any?`:
 
 ## 3.8 Conversion to String
 
-Every value has exactly one text form. It is used everywhere a value becomes text: `Print`, string templates (`"$x"`, `"${expr}"`), and `String + value` concatenation, so all three always agree.
+Every value has exactly one text form. It is used everywhere a value becomes text: `Print`, string templates (`"$x"`, `"${expr}"`), `String + value` concatenation, and an operand of `??` that becomes text beside a `String` ([rule 7.6.1](07-null-safety.md#null-coalescing-operator-)), so they always agree.
 
 | Type | Text form | Example |
 |------|-----------|---------|
@@ -636,7 +636,7 @@ struct User(let Name: String, let Nick: String?, let Active: Bool)
 Print(User("Ann", null, true))    // User(Name=Ann, Nick=null, Active=true)
 ```
 
-> **Rule 3.12.3:** A conditional (`if`, `when`, a ternary or `try`) passed to `Print` takes the common type of its branches ([rule 5.9.2](05-expressions.md#if-expression)), as it does in a template or with `+`. With `f: Float` and `d: Double`, `Print(c ? f : d)` and `Print("${c ? f : d}")` both print `f` as a `Double`. Unlike the other two, `Print` also accepts branches without a common type, and prints the selected one as its own type: `Print(c ? 1 : "a")` prints `1` or `a`. The same holds for a conditional that is a branch of another: `Print(c ? "a" : e ? f : d)` prints `f` as a `Double`, and `Print(c ? f : e ? d : "a")` prints the selected value as its own type. When a branch is a conditional without a common type, the outer conditional has none either: with `n: Int`, `Print(c ? d : e ? f : n)` prints `f` as a `Float`, although `f` and `n` both convert to `Double`. The operands of `a ?? b` count as branches in the same way: with `age: Int?`, `Print(age ?? "unknown")` prints the number or `unknown`, also where the `??` is a branch of a conditional or has one on its right.
+> **Rule 3.12.3:** A conditional (`if`, `when`, a ternary or `try`) passed to `Print` takes the common type of its branches ([rule 5.9.2](05-expressions.md#if-expression)), as it does in a template or with `+`. With `f: Float` and `d: Double`, `Print(c ? f : d)` and `Print("${c ? f : d}")` both print `f` as a `Double`. Unlike the other two, `Print` also accepts branches without a common type, and prints the selected one as its own type: `Print(c ? 1 : "a")` prints `1` or `a`. The same holds for a conditional that is a branch of another: `Print(c ? "a" : e ? f : d)` prints `f` as a `Double`, and `Print(c ? f : e ? d : "a")` prints the selected value as its own type. When a branch is a conditional without a common type, the outer conditional has none either: with `n: Int`, `Print(c ? d : e ? f : n)` prints `f` as a `Float`, although `f` and `n` both convert to `Double`. The operands of `a ?? b` count as branches in the same way: with `age: Int?`, `Print(age ?? "unknown")` prints the number or `unknown`, also where the `??` is a branch of a conditional or has one on its right. In a template or with `+`, as anywhere else, the number of `age ?? "unknown"` becomes text before the value is used ([rule 7.6.1](07-null-safety.md#null-coalescing-operator-)), so `Print("${age ?? "unknown"}")` prints the same.
 
 ## 3.9 Type Compatibility Rules Summary
 
