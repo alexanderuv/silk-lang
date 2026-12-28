@@ -20,7 +20,7 @@ internal sealed class SmartCasts
     private SmartCasts(
         ImmutableDictionary<StableValue, ImmutableArray<ProvedType>> types,
         ImmutableHashSet<string> unknownNames,
-        ImmutableHashSet<SyntaxNode> unknownTests,
+        ImmutableHashSet<UnknownTest> unknownTests,
         ImmutableDictionary<ChangeableValue, UnusedTests> unusedTests,
         int literalsAgainst)
         => (_types, UnknownNames, UnknownTests, UnusedTests, LiteralsAgainst) = (types, unknownNames, unknownTests, unusedTests, literalsAgainst);
@@ -36,9 +36,9 @@ internal sealed class SmartCasts
     public ImmutableHashSet<string> UnknownNames { get; }
 
     /// <summary>
-    /// Gets the tests that lead here of which an error hides what they test. Any value that may be null may have been tested by them.
+    /// Gets the tests that lead here of which an error hides what they test. They prove nothing, but may be the reason that a value is not null.
     /// </summary>
-    public ImmutableHashSet<SyntaxNode> UnknownTests { get; }
+    public ImmutableHashSet<UnknownTest> UnknownTests { get; }
 
     /// <summary>
     /// Gets the tests of values to which smart casts do not apply. They prove nothing, but an error can say so.
@@ -78,8 +78,13 @@ internal sealed class SmartCasts
     /// <summary>
     /// Returns these smart casts with <paramref name="tests"/> as the <see cref="UnknownTests"/>.
     /// </summary>
-    public SmartCasts WithUnknownTests(ImmutableHashSet<SyntaxNode> tests)
-        => tests == UnknownTests ? this : new(_types, UnknownNames, tests, UnusedTests, LiteralsAgainst);
+    public SmartCasts WithUnknownTests(ImmutableHashSet<UnknownTest> tests)
+        => tests.SetEquals(UnknownTests) ? this : new(_types, UnknownNames, tests, UnusedTests, LiteralsAgainst);
+
+    /// <summary>
+    /// Gets whether one of the <see cref="UnknownTests"/> may have tested <paramref name="value"/>.
+    /// </summary>
+    public bool MayBeTested(StableValue value) => UnknownTests.Any(test => test.MayTest(value));
 
     /// <summary>
     /// Returns these smart casts with <paramref name="test"/> of <paramref name="value"/>, which is declared with <paramref name="declared"/>.
@@ -97,6 +102,27 @@ internal sealed class SmartCasts
     /// Returns these smart casts with <paramref name="count"/> as the <see cref="LiteralsAgainst"/>.
     /// </summary>
     public SmartCasts WithLiteralsAgainst(int count) => count == LiteralsAgainst ? this : new(_types, UnknownNames, UnknownTests, UnusedTests, count);
+}
+
+/// <summary>
+/// A test of which an error hides what it tests.
+/// </summary>
+/// <param name="Syntax">The test, or a part of it.</param>
+/// <param name="Value">The only value that it may test, or <see langword="null"/> if it may be any that is declared before it.</param>
+internal readonly record struct UnknownTest(SyntaxNode Syntax, StableValue? Value)
+{
+    /// <summary>
+    /// Gets whether this may be a test of <paramref name="value"/>.
+    /// </summary>
+    public bool MayTest(StableValue value)
+    {
+        if (Value is not null)
+            return Value == value;
+
+        while (value.Owner is { } owner)
+            value = owner;
+        return value.Symbol is not VariableSymbol { DeclarationEnd: var end } || Syntax.Span.Start >= end;
+    }
 }
 
 /// <summary>

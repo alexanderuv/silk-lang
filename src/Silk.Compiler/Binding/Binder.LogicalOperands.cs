@@ -110,11 +110,7 @@ internal sealed partial class Binder
             _testedReads.Remove(part);
             _conditionals.Remove(part);
             if (part is Expression expression)
-            {
                 _mistakenNullTests.Remove(expression);
-                _testsOfKnownValues.Remove(expression);
-            }
-
             foreach (var child in part.Children)
                 rest.Push(child);
         }

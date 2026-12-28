@@ -73,6 +73,16 @@ public sealed class DiagnosticBag : IEnumerable<Diagnostic>
     }
 
     /// <summary>
+    /// Marks the first error after the first <paramref name="count"/> diagnostics as one that <see cref="Diagnostic.MayFollowFromAnother"/>.
+    /// </summary>
+    internal void MarkErrorAfter(int count)
+    {
+        var index = _diagnostics.FindIndex(count, static d => d.Severity == DiagnosticSeverity.Error);
+        if (index >= 0)
+            _diagnostics[index] = _diagnostics[index].AsFollowing();
+    }
+
+    /// <summary>
     /// Adds <paramref name="note"/> to <paramref name="diagnostic"/>, if this bag has it.
     /// </summary>
     internal void AddNote(Diagnostic diagnostic, DiagnosticNote note)

@@ -49,8 +49,8 @@ internal sealed partial class Binder
             subjectValue = BindExpression(syntax.Subject, context);
             subjectEnd = EndOf(syntax.Subject, context).Kind;
             context = After(syntax.Subject, context);
-            if (IsAssumedPresent(subjectValue))
-                subjectValue = WithoutSmartCast(subjectValue);
+            if (subjectValue.Type == TypeSymbol.Error && TestsMissingName(syntax.Subject, context))
+                context = context with { SmartCasts = context.SmartCasts.WithUnknownTests(context.SmartCasts.UnknownTests.Add(new(syntax.Subject, Value: null))) };
             subjectVariable = new VariableSymbol("<subject>", CheckHasOwnType(subjectValue) ? subjectValue.Type : TypeSymbol.Error);
             subject = new BoundVariableExpression(syntax.Subject, subjectVariable);
             if (FindTestedValue(syntax.Subject, subjectValue, context) is { } stable)
@@ -69,7 +69,6 @@ internal sealed partial class Binder
         {
             var bodyContext = context;
             var conditions = entry.IsElse ? null : BindWhenConditions(entry, subject, covered, ref context, out bodyContext);
-            bodyContext = AfterMistakes(covered, bodyContext);
             var body = BindBranch(entry.Body, bodyContext, use);
             ends.Add(EndsOfBranch(entry.Body, body, bodyContext));
             if (conditions is null)
@@ -94,11 +93,11 @@ internal sealed partial class Binder
                 || subject?.Type.NonNullable is DeclaredTypeSymbol { Declaration.Modifiers: var modifiers } && modifiers.Any(static modifier => modifier.Kind == ModifierKind.Sealed));
 
         if (elseBody is null && !isExhaustive)
-            ends.Add(EndsOfMissing(AfterMistakes(covered, context), isNeeded: use.IsValueUsed || mayBeExhaustive));
+            ends.Add(EndsOfMissing(context, isNeeded: use.IsValueUsed || mayBeExhaustive));
 
         // Nothing reads the local of the subject after the 'when'.
         var local = subjectVariable is null ? null : new StableValue(subjectVariable);
-        RecordConditional(syntax, start, subjectEnd, [.. local is null ? ends : ends.Select(branch => branch.Select(end => end with { SmartCasts = end.SmartCasts.Without(local) }))]);
+        RecordConditional(syntax, start, subjectEnd, local is null ? ends : ends.Select(branch => branch.Select(end => end with { SmartCasts = end.SmartCasts.Without(local) })));
 
         TypeSymbol type = TypeSymbol.Unit;
         if (use.IsValueUsed)
@@ -143,8 +142,6 @@ internal sealed partial class Binder
         foreach (var condition in entry.Conditions)
         {
             conditions.Add(subject is null ? BindWhenCondition(condition, context) : BindSubjectCondition(condition, subject, covered, context));
-            if (subject?.Type == TypeSymbol.Error)
-                RecordUnknownOutcomes(condition, (Expression)subject.Syntax!, context);
 
             // Only without a subject is the value of the expression that of the condition.
             SyntaxNode test = subject is null && condition is ExpressionWhenCondition { Expression: var expression } ? expression : condition;
@@ -154,24 +151,6 @@ internal sealed partial class Binder
         }
 
         return conditions;
-    }
-
-    /// <summary>
-    /// Gets <paramref name="context"/>, one after conditions of a <c>when</c>, with what they prove not known if one of the
-    /// <see cref="WhenCoverage.Mistakes"/> among them may be meant to be null. The conditions after them are not bound in it: which values are
-    /// left does not depend on that.
-    /// </summary>
-    private BindingContext AfterMistakes(WhenCoverage covered, BindingContext context)
-    {
-        foreach (var (test, subject) in covered.Mistakes)
-        {
-            if (subject.Type is NullableTypeSymbol)
-                context = After(WithUnknownType(test, tested: null, subject, new(context.SmartCasts, PathEndKind.Continues), context), context);
-            else if (!IsKnownToBeTested((Expression)subject.Syntax!, subject))
-                context = context with { SmartCasts = AfterUnknownTest(test.Expression, context.SmartCasts, context) };
-        }
-
-        return context;
     }
 
     /// <summary>
@@ -220,7 +199,7 @@ internal sealed partial class Binder
                 var value = BindExpression(e.Expression, context, ExpressionUse.ComparedWith(subject.Type));
                 _conditionOutcomes.Remove(e);
                 if (value.Type == TypeSymbol.Null)
-                    return BindNullCondition(e, subject, value, wasNullable: subjectRead.Type is NullableTypeSymbol && !IsAssumedPresent(subject), context);
+                    return BindNullCondition(e, subject, value, wasNullable: subjectRead.Type is NullableTypeSymbol, context);
 
                 if (subjectRead.Type.NonNullable == TypeSymbol.Bool && value is BoundLiteralExpression { Value.Type: SpecialType.Bool } literal
                     && !covered.Bools.Add(literal.Value.BooleanValue))
@@ -233,14 +212,18 @@ internal sealed partial class Binder
                 RecordEquality(
                     e, (null, subject), (e.Expression, value), isEqual: true,
                     ExcludesNull(subject) ? AfterPresent(e, e.Expression, whenEqual, context) : whenEqual, EndOfParts(e, context), context);
-                if (value.Type == TypeSymbol.Error && _diagnostics.HasErrorsAfter(0, e.Span))
-                    covered.Mistakes.Add((e, subject));
                 var comparison = BindBinaryOperator(e, BinaryOperatorKind.Equals, e.Span, "==", subject, value, context);
                 if (comparison is BoundErrorExpression)
                 {
                     ForgetUnusedTest(e, context);
                     covered.UnknownValues++;
                 }
+
+                // One with an error of its own may be meant to be null, or to be the tested value itself if the subject is never null.
+                if (value.Type == TypeSymbol.Error && subject.Type is NullableTypeSymbol && _diagnostics.HasErrorsAfter(0, e.Span) && FindStableValue(subjectRead, context) is { } tested)
+                    AddUnknownTest(e, new(e, tested), context);
+                else if (value.Type == TypeSymbol.Error && subject.Type is not NullableTypeSymbol && subject.Type != TypeSymbol.Error && TestsMissingName(e.Expression, context))
+                    AddUnknownTest(e, new(e, Value: null), context);
 
                 return comparison;
 
@@ -320,6 +303,8 @@ internal sealed partial class Binder
                 var count = _diagnostics.Count;
                 _diagnostics.Report(DiagnosticDescriptors.Binder.SubjectNotInRangeType, condition.Span, notes, subjectName, elementName);
                 NoteUnusedTest(count, subject, value => BoundsFit(value.Type) || Conversions.IsImplicit(value.Type, elementType));
+                if (!notes.IsEmpty)
+                    LeaveOutIfUntested(count, subject);
                 return Reject();
             }
 
@@ -357,11 +342,6 @@ internal sealed partial class Binder
         /// Gets the types of the <c>is</c> conditions.
         /// </summary>
         public List<TypeSymbol> Types { get; } = [];
-
-        /// <summary>
-        /// Gets the value conditions with an error of their own, each with the subject that it tests.
-        /// </summary>
-        public List<(ExpressionWhenCondition Test, BoundExpression Subject)> Mistakes { get; } = [];
 
         /// <summary>
         /// Gets or sets the number of value conditions with an error, each of which may be meant to be any value.

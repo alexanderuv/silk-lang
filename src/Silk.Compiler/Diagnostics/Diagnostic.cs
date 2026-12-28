@@ -26,13 +26,24 @@ public sealed class Diagnostic
     /// <summary>
     /// Creates this diagnostic with <paramref name="note"/> after its other notes.
     /// </summary>
-    internal Diagnostic With(DiagnosticNote note) => new(Descriptor, Span, Notes.Add(note), _messageArgs);
+    internal Diagnostic With(DiagnosticNote note) => new(Descriptor, Span, Notes.Add(note), _messageArgs) { MayFollowFromAnother = MayFollowFromAnother };
+
+    /// <summary>
+    /// Creates this diagnostic as one that <see cref="MayFollowFromAnother"/>.
+    /// </summary>
+    internal Diagnostic AsFollowing() => new(Descriptor, Span, Notes, _messageArgs) { MayFollowFromAnother = true };
 
     /// <summary>
     /// Creates this diagnostic with <paramref name="value"/> as the argument at <paramref name="index"/> of its message.
     /// </summary>
     internal Diagnostic WithArgument(int index, object value)
-        => new(Descriptor, Span, Notes, [.. _messageArgs[..index], value, .. _messageArgs[(index + 1)..]]);
+        => new(Descriptor, Span, Notes, [.. _messageArgs[..index], value, .. _messageArgs[(index + 1)..]]) { MayFollowFromAnother = MayFollowFromAnother };
+
+    /// <summary>
+    /// Gets whether another error may be the only reason for this one, which is then left out of the result. While the program is bound, it counts
+    /// as any other.
+    /// </summary>
+    internal bool MayFollowFromAnother { get; private init; }
 
     /// <summary>
     /// Gets the descriptor for this diagnostic.

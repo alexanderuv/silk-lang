@@ -28,10 +28,9 @@ internal sealed class VariableSymbol(
     public DiagnosticNote? NoteOnNull { get; init; }
 
     /// <summary>
-    /// Gets the end of the declaration of the variable in the source, or a place after all code if no code names it. It is the start of the
-    /// source for a copy of a value that a test before it may have tested, so that the test counts for the copy too.
+    /// Gets where the declaration of this local ends in the source, or a place after all code for a variable that no test names.
     /// </summary>
-    public int Position { get; init; } = int.MaxValue;
+    public int DeclarationEnd { get; init; } = int.MaxValue;
 
     /// <summary>
     /// Gets whether this variable is mutable (var vs let).

@@ -93,7 +93,9 @@ internal sealed partial class Binder
         else
         {
             var (from, to) = TypeNames.Of(type, targetType);
+            var count = _diagnostics.Count;
             _diagnostics.Report(DiagnosticDescriptors.Binder.TypeMismatch, expression.Syntax!.Span, NotesOnMismatch(expression, from, targetType), from, to);
+            LeaveOutIfUntested(count, expression, targetType);
         }
 
         return new BoundErrorExpression(expression.Syntax);

@@ -454,7 +454,7 @@ internal sealed partial class Binder
                 property.NoteOnNull = NotesOnUnannotated(value).FirstOrDefault();
             RecordInferred(property, value);
             CheckShownType(_programDiagnostics, property.Name, KnownVisibilityOf(property), property.DeclaringType, value.Type, property.DeclaredAt);
-            return FitsOverridden(property, value.Type) && !MayGiveAssumedPresent(value) ? value.Type : TypeSymbol.Error;
+            return FitsOverridden(property, value.Type) ? value.Type : TypeSymbol.Error;
         }
 
         _programDiagnostics.Report(DiagnosticDescriptors.Binder.UnitProperty, property.DeclaredAt, property.Name);
