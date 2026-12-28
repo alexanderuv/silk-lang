@@ -55,7 +55,10 @@ internal sealed partial class Binder
         if (!isLeftConverted && !type.IsNarrowInteger)
             return "convert the right operand explicitly";
 
-        var common = other.IsNarrowInteger ? TypeSymbol.Int : isLeftConverted ? other : TypeSymbol.Long;
+        // An 'Int' has room only for a narrow integer beside another 'Int'.
+        var common = !other.IsInteger ? other
+            : type.IsNarrowInteger && (other.IsNarrowInteger || other == TypeSymbol.Int) ? TypeSymbol.Int
+            : TypeSymbol.Long;
         var conversion = $".{NumericConversion.NameFor(common)}()";
         var present = right.Type is NullableTypeSymbol ? "!!" : "";
         var example = isLeftConverted ? ExampleWithoutCompound(assignment, conversion, present, type) : ExampleWithoutCompound(assignment, "", present + conversion, type);
@@ -177,7 +180,7 @@ internal sealed partial class Binder
     }
 
     /// <summary>
-    /// Gets the note for a test of <paramref name="value"/> for <paramref name="tested"/> if both are numeric types, which are different.
+    /// Gets the note for a test of <paramref name="value"/> for <paramref name="tested"/>, which it can never be, if both are numbers.
     /// </summary>
     private ImmutableArray<DiagnosticNote> NotesOnNumberTest(BoundExpression value, TypeSymbol tested)
         => value.Type.NonNullable.IsNumeric && tested.NonNullable.IsNumeric && value.Syntax is Expression syntax && LiteralFits(value, tested.NonNullable)
@@ -187,7 +190,8 @@ internal sealed partial class Binder
     /// <summary>
     /// Gets the note for <paramref name="variable"/>, which is passed for <paramref name="parameter"/>, a <c>ref</c> or <c>out</c> one of
     /// another type: to declare it with that. There is one only for a local number whose reads and initial value stay valid then. A division
-    /// of integers is not one of floating-point numbers, so they do not mix.
+    /// of integers is not one of floating-point numbers, so they do not mix. Other assignments, and other calls that take the variable, are
+    /// not checked.
     /// </summary>
     private ImmutableArray<DiagnosticNote> NotesOnReferenceType(BoundExpression variable, TypeSymbol parameter)
         => variable is BoundVariableExpression { Variable: { IsLoopVariable: false, Type.IsNumeric: true } local }

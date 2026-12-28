@@ -102,11 +102,13 @@ public sealed class ConversionAdviceTests
     [InlineData("counter.P.X += n; Print(counter.P.X)", "+=", "UInt8", "Int", "write 'counter.P.X = (counter.P.X.ToInt() + n).ToUInt8()'", "counter.P.X = (counter.P.X.ToInt() + n).ToUInt8(); Print(counter.P.X)", "4\n")]
     [InlineData("var x: Int8 = 5; x -= u; Print(x)", "-=", "Int8", "UInt32", "write 'x = (x - u.ToLong()).ToInt8()'", "var x: Int8 = 5; x = (x - u.ToLong()).ToInt8(); Print(x)", "3\n")]
     [InlineData("var x: Int8 = 5; x -= counter.P.X; Print(x)", "-=", "Int8", "UInt8", "write 'x = (x - counter.P.X.ToInt()).ToInt8()'", "var x: Int8 = 5; x = (x - counter.P.X.ToInt()).ToInt8(); Print(x)", "4\n")]
-    [InlineData("var x = u; x += -1; Print(x)", "+=", "UInt32", "Int", "write 'x = (x.ToInt() + (-1)).ToUInt32()'", "var x = u; x = (x.ToInt() + (-1)).ToUInt32(); Print(x)", "1\n")]
+    [InlineData("var x = u; x += -1; Print(x)", "+=", "UInt32", "Int", "write 'x = (x.ToLong() + (-1)).ToUInt32()'", "var x = u; x = (x.ToLong() + (-1)).ToUInt32(); Print(x)", "1\n")]
+    [InlineData("var x: UInt64 = 5000000000; x += -1; Print(x)", "+=", "UInt64", "Int", "write 'x = (x.ToLong() + (-1)).ToUInt64()'", "var x: UInt64 = 5000000000; x = (x.ToLong() + (-1)).ToUInt64(); Print(x)", "4999999999\n")]
+    [InlineData("var x: UInt32 = 4000000000; x %= -7; Print(x)", "%=", "UInt32", "Int", "write 'x = (x.ToLong() % (-7)).ToUInt32()'", "var x: UInt32 = 4000000000; x = (x.ToLong() % (-7)).ToUInt32(); Print(x)", "3\n")]
     [InlineData("Next(counter).N *= f; Print(counter.N)", "*=", "Int", "Float", "use '=' and convert an operand and the result explicitly", "let next = Next(counter); next.N = (next.N.ToFloat() * f).ToInt(); Print(counter.N)", "6\n")]
     public Task Operands_AreConverted(string broken, string @operator, string left, string right, string advice, string corrected, string output)
     {
-        var why = left is "Int" or "UInt32" or "UInt8" or "Int8" && right != "Float" ? "signed and unsigned integers do not mix" : "neither converts to the other without losing data";
+        var why = left is "Int" or "UInt32" or "UInt64" or "UInt8" or "Int8" && right != "Float" ? "signed and unsigned integers do not mix" : "neither converts to the other without losing data";
         return AssertAdviceAsync(InTest(broken), $"SILK2027 Operator '{@operator}' cannot be applied to operands of type '{left}' and '{right}' because {why}; {advice}", InTest(corrected), output);
     }
 

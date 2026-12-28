@@ -1,4 +1,3 @@
-using System.Collections.Immutable;
 using Silk.Compiler.Diagnostics;
 using Silk.Compiler.Lexer;
 using Silk.Compiler.References;
@@ -191,17 +190,17 @@ internal sealed partial class Binder
         => type.Type == TypeSymbol.Unit || type.Type == TypeSymbol.Nothing || type.Definition is { Kind: MetadataTypeKind.StaticClass };
 
     /// <summary>
-    /// Checks for each type of <paramref name="value"/> what <see cref="CheckMayBe(TypeSymbol, TypeSymbol, TextSpan, ImmutableArray{DiagnosticNote})"/> does.
+    /// Checks for each type of <paramref name="value"/> what <see cref="CheckMayBe(BoundExpression, TypeSymbol, TypeSymbol, TextSpan)"/> does.
     /// </summary>
     private bool CheckMayBe(BoundExpression value, TypeSymbol to, TextSpan operatorSpan)
-        => AsEachType(value).All(typed => CheckMayBe(typed.Type, to, operatorSpan, NotesOnNumberTest(value, to)));
+        => AsEachType(value).All(typed => CheckMayBe(value, typed.Type, to, operatorSpan));
 
     /// <summary>
-    /// Checks that a value of type <paramref name="from"/> can be one of <paramref name="to"/>, both without their <c>?</c>,
-    /// or reports at <paramref name="operatorSpan"/> that it never is, with <paramref name="notes"/>, or that this depends on a type that is not referenced
+    /// Checks that <paramref name="value"/>, as one of type <paramref name="from"/>, can be one of <paramref name="to"/>, both without their <c>?</c>,
+    /// or reports at <paramref name="operatorSpan"/> that it never is, or that this depends on a type that is not referenced
     /// (rule 3.15.2).
     /// </summary>
-    private bool CheckMayBe(TypeSymbol from, TypeSymbol to, TextSpan operatorSpan, ImmutableArray<DiagnosticNote> notes)
+    private bool CheckMayBe(BoundExpression value, TypeSymbol from, TypeSymbol to, TextSpan operatorSpan)
     {
         (from, to) = (from.NonNullable, to.NonNullable);
         if (OperatorTable.CanBeOneObject(from, to, _core))
@@ -217,7 +216,7 @@ internal sealed partial class Binder
         else
         {
             var (fromName, toName) = TypeNames.Of(from, to);
-            _diagnostics.Report(DiagnosticDescriptors.Binder.TypeTestNeverSucceeds, operatorSpan, notes, fromName, toName);
+            _diagnostics.Report(DiagnosticDescriptors.Binder.TypeTestNeverSucceeds, operatorSpan, NotesOnNumberTest(value, to), fromName, toName);
         }
 
         return false;
