@@ -35,6 +35,7 @@ internal sealed class CoreTypes
         ("System.Runtime.CompilerServices", "NullableContextAttribute"),
         ("System.Runtime.CompilerServices", "PreserveBaseOverridesAttribute"),
         ("System.Runtime.CompilerServices", "RuntimeCompatibilityAttribute"),
+        ("System.Runtime.ExceptionServices", "ExceptionDispatchInfo"),
         ("System.Runtime.InteropServices", "InAttribute"),
     ];
 
@@ -155,6 +156,9 @@ internal sealed class CoreTypes
 
     /// <summary>Gets <c>System.Runtime.CompilerServices.RuntimeCompatibilityAttribute</c>.</summary>
     public MetadataTypeSymbol RuntimeCompatibilityAttribute => _types[("System.Runtime.CompilerServices", "RuntimeCompatibilityAttribute")];
+
+    /// <summary>Gets <c>System.Runtime.ExceptionServices.ExceptionDispatchInfo</c>.</summary>
+    public MetadataTypeSymbol ExceptionDispatchInfo => _types[("System.Runtime.ExceptionServices", "ExceptionDispatchInfo")];
 
     /// <summary>Gets <c>System.Runtime.InteropServices.InAttribute</c>.</summary>
     public MetadataTypeSymbol InAttribute => _types[("System.Runtime.InteropServices", "InAttribute")];

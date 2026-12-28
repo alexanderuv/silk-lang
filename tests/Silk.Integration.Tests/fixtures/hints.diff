@@ -3259,3 +3259,8 @@ SILK1027 1:40: 'throw' needs an exception
 - func Main() { try { Print(1) } catch { throw } }
 + func Main() { try { Print(1) } catch { throw Exception() } }
 > 1
+=== a jump as the operand of 'throw'
+SILK1027 1:40: 'throw' needs an exception
+- func Main() { try { Print(1) } catch { throw return } }
++ func Main() { try { Print(1) } catch { throw Exception() } }
+> 1

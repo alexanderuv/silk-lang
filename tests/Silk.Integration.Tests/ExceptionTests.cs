@@ -387,7 +387,16 @@ public sealed class ExceptionTests
                 } catch {
                     Print("caught")
                 }
+                try {
+                    try {
+                        Thrower.ThrowText()
+                    } catch e: Exception {
+                        throw e
+                    }
+                } catch e: RuntimeWrappedException {
+                    Print(e.WrappedException as String)
+                }
             }
-            """, "no exception\ncaught\n", CompilationOptions.Default with { ReferencePaths = [path] });
+            """, "no exception\ncaught\nno exception\n", CompilationOptions.Default with { ReferencePaths = [path] });
     }
 }
