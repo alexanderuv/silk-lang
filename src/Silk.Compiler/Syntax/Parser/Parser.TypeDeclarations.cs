@@ -343,7 +343,8 @@ internal sealed partial class Parser
             throw error;
         }
 
-        if (!IsAtAccessor())
+        // On a new line after a local, 'set.Clear()' or 'get = 1' may use a variable of that name.
+        if (!IsAtAccessor() || (isLocal && IsAtStartOfLine() && (Peek(1).Kind != TokenKind.OpenParen || IsDeclaredKeyword(isType: false)) && IsAtKeywordOfValue()))
             return null;
 
         var accessors = ParseAccessors(isLocal);
@@ -527,7 +528,7 @@ internal sealed partial class Parser
         {
             var start = _position;
             _body = _body with { Construct = start };
-            _declaredKeywords.Remove(("self", false)); // It is the object again, and no parameter of the member before.
+            ForgetKeywordsOfValues(isInType: true);
             var member = IsModifier(Current.Kind) || IsMemberKeyword(Current.Kind)
                 ? ParseDeclarationOrRecover(() => ParseTypeMember(keyword.Kind), RecoveryScope.TypeMember, keyword.Kind)
                 : SkipRun(RecoveryScope.TypeMember, DiagnosticDescriptors.Parser.ExpectedMemberDeclaration);

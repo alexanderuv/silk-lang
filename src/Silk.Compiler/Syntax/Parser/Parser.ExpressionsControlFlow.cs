@@ -115,6 +115,9 @@ internal sealed partial class Parser
 
     private WhenCondition ParseWhenCondition()
     {
+        if (IsAtKeywordOfCondition())
+            UseKeyword();
+
         // is Type or !is Type
         var op = MatchInfixOperator();
         if (op is { Tokens: [.., TokenKind.IsKeyword] })

@@ -32,6 +32,7 @@ internal sealed partial class Parser
             _topLevelStart = start;
             _takenCloseBraces.Clear();
             _missingOpenBraces.Clear();
+            ForgetKeywordsOfValues(isInType: false);
             _body = new EnclosingBody(BodyKind.Members, null, start, start);
             var keyword = Current.Span;
             SyntaxNode node;
@@ -205,7 +206,7 @@ internal sealed partial class Parser
     }
 
     /// <summary>
-    /// Parses the modifiers at the current token. Those of a parameter end before an
+    /// Parses the modifiers at the current token. Those of a parameter end before a
     /// modifier with a <c>:</c> after it, which is the parameter's name.
     /// </summary>
     private ImmutableArray<Modifier> ParseModifiers(bool ofParameter = false)
@@ -262,7 +263,7 @@ internal sealed partial class Parser
         var funcKeyword = Advance(); // func
         var explicitInterface = isMember ? ParseExplicitInterface() : null;
         var name = ExpectNameAfter(
-            explicitInterface, "function", IsAtConstructorOrAccessor() ? [] : [TokenKind.OpenParen, TokenKind.LessThan]);
+            explicitInterface, "function", IsAtOtherMember(explicitInterface) ? [] : [TokenKind.OpenParen, TokenKind.LessThan]);
 
         // Type parameters
         var typeParameters = Check(TokenKind.LessThan) ? ParseTypeParameterList() : null;
@@ -321,6 +322,9 @@ internal sealed partial class Parser
     /// </summary>
     private ExplicitInterface? ParseExplicitInterface()
     {
+        if (Peek(1).Kind == TokenKind.Dot && IsAtKeywordOfType())
+            UseKeyword(isType: true);
+
         if (!IsAtInterfaceName())
             return null;
 

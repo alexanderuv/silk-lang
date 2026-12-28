@@ -2064,6 +2064,8 @@ internal sealed partial class Binder
             {
                 case ArgumentMappingErrorKind.UnknownName:
                     var named = arguments[error.ArgumentIndex];
+                    if (named.Name is { } keyword && Parser.IsKeywordTakenAsName(keyword))
+                        break; // It is reported.
                     _diagnostics.Report(DiagnosticDescriptors.Binder.UnknownArgumentName, named.Name?.Span ?? named.Span,
                         function.DisplayName, names[error.ArgumentIndex] ?? "");
                     break;

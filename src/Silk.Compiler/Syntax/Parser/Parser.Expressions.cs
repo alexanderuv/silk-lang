@@ -116,7 +116,7 @@ internal sealed partial class Parser
 
     private Expression ParsePrimaryExpression(in ExpressionContext ctx)
     {
-        if (IsAtKeywordOfValue())
+        if (IsAtKeywordOfValue(isBodyNext: ctx.IsTrailingLambdaSuppressed))
             UseKeyword();
         var kind = Current.Kind;
 

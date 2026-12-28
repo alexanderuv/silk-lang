@@ -32,6 +32,7 @@ internal sealed partial class Parser
     {
         var (outer, outerError) = (_body, _unbracedBodyError);
         _body = _body.Enter(BodyKind.Statements, owner, _position);
+        _isAccessorDue = false;
         List<BrokenStatement> broken = [];
         var statements = ImmutableArray.CreateBuilder<Statement>();
         var semicolons = ImmutableArray.CreateBuilder<Token>();

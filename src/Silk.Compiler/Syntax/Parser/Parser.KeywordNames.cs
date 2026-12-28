@@ -60,6 +60,9 @@ internal sealed partial class Parser
             // The keyword starts a statement, as in 'func if (a) { }', or the name comes later, as in 'func private (a: A) F()'.
             TokenKind.OpenParen => IsAttachedToPrevious(1) || !(startsStatement || IsModifier(kind)),
             TokenKind.OpenBrace => !startsStatement,
+
+            // The operator '<' or '<=', as in 'func operator<(other: A)'.
+            TokenKind.LessThan => Peek(2).Kind is not (TokenKind.OpenParen or TokenKind.Equals),
             _ => true,
         };
 
@@ -77,14 +80,19 @@ internal sealed partial class Parser
     }
 
     /// <summary>
-    /// Whether the current token, after a <c>func</c>, more likely makes it a constructor than names it, as in
-    /// <c>func init(n: Int) { }</c> in a class, or an accessor of the property before it, as in <c>func get() = 1</c>.
+    /// Whether the current token, after a <c>func</c> and <paramref name="explicitInterface"/>, more likely makes it another
+    /// member than names it: a constructor, as in <c>func init(n: Int) { }</c>, a subscript, or an accessor of the property
+    /// before it, as in <c>func get() = 1</c>.
     /// </summary>
-    private bool IsAtConstructorOrAccessor() => Current.Kind switch
+    private bool IsAtOtherMember(ExplicitInterface? explicitInterface) => Current.Kind switch
     {
-        TokenKind.InitKeyword => _constructedTypeName is not null,
+        TokenKind.InitKeyword => _constructedTypeName is { } type && (explicitInterface is null || Peek(-2).Value is string name && name == type),
+        _ when explicitInterface is not null => false,
+        TokenKind.SubscriptKeyword => _body is { Kind: BodyKind.Members, Owner: not null },
+
+        // An accessor has no type after its parentheses.
         TokenKind.GetKeyword => Peek(1).Kind == TokenKind.OpenParen && Peek(2).Kind == TokenKind.CloseParen
-            && ((_isAccessorDue && _body.Owner?.Kind != TokenKind.InterfaceKeyword) || IsAfterDeclarationOnLine()),
+            && ((_isAccessorDue && Peek(3).Kind != TokenKind.Colon && _body.Owner?.Kind != TokenKind.InterfaceKeyword) || IsAfterDeclarationOnLine()),
 
         // No parameter of a function is without a type.
         TokenKind.SetKeyword => Peek(1).Kind == TokenKind.OpenParen && IsIdentifier(Peek(2).Kind) && Peek(3).Kind == TokenKind.CloseParen,
@@ -131,7 +139,7 @@ internal sealed partial class Parser
     {
         ReportKeywordAsName();
         _declaredKeywords.Add((NameOfCurrent, false));
-        if (IsTypeKeyword(Peek(-1).Kind))
+        if (DeclaresType(Peek(-1).Kind))
             _declaredKeywords.Add((NameOfCurrent, true));
         MakeIdentifier();
     }
@@ -141,10 +149,19 @@ internal sealed partial class Parser
     /// </summary>
     private void UseKeyword(bool isType = false)
     {
-        if (!_declaredKeywords.Contains((NameOfCurrent, isType)))
+        if (!IsDeclaredKeyword(isType))
             ReportKeywordAsName();
         MakeIdentifier();
     }
+
+    private bool IsDeclaredKeyword(bool isType) => _declaredKeywords.Count > 0 && _declaredKeywords.Contains((NameOfCurrent, isType));
+
+    /// <summary>
+    /// Leaves the keywords that are values to their meaning after the function that they were a parameter or a variable of.
+    /// </summary>
+    /// <param name="isInType">Whether a member of a type comes next, where <c>self</c> and <c>super</c> have a meaning too.</param>
+    private void ForgetKeywordsOfValues(bool isInType)
+        => _declaredKeywords.RemoveWhere(keyword => keyword.Name is "true" or "false" or "null" || (isInType && keyword.Name is "self" or "super"));
 
     private string NameOfCurrent => _lexer.Source.GetText(Current.Span);
 
@@ -163,58 +180,103 @@ internal sealed partial class Parser
     /// file: what follows a value is after it, and nothing that the keyword itself can have after it there. A keyword
     /// that was reported as a name is one also where that is ambiguous, because the file is not valid anyway.
     /// </summary>
-    private bool IsAtKeywordOfValue()
+    /// <param name="isBodyNext">Whether a <c>{</c> after the expression opens a body, as after the condition of an <c>if</c>.</param>
+    private bool IsAtKeywordOfValue(bool isBodyNext = false)
     {
         var kind = Current.Kind;
-        if (!IsHardKeyword(kind) || kind is TokenKind.TrueKeyword or TokenKind.FalseKeyword or TokenKind.NullKeyword
-            or TokenKind.SuperKeyword or TokenKind.ReturnKeyword or TokenKind.BreakKeyword or TokenKind.ContinueKeyword)
+        if (!IsHardKeyword(kind))
             return false;
 
-        var isDeclared = _declaredKeywords.Contains((NameOfCurrent, false));
-        if (kind == TokenKind.SelfKeyword)
-            return isDeclared;
-
-        var startsExpression = IsExpressionStart(kind);
-        var isValue = Peek(1).Kind switch
+        var isDeclared = IsDeclaredKeyword(isType: false);
+        var isValue = kind switch
         {
-            TokenKind.OpenBrace => !startsExpression && (isDeclared || !IsMemberKeyword(kind)),
-            TokenKind.OpenParen => !startsExpression || kind == TokenKind.ObjectKeyword || (isDeclared && IsAttachedToPrevious(1) && IsCall()),
-            TokenKind.Colon => kind != TokenKind.ObjectKeyword || (isDeclared && !IsIdentifier(Peek(2).Kind)),
-            TokenKind.CloseParen or TokenKind.CloseBracket or TokenKind.CloseBrace or TokenKind.InterpolationEnd or TokenKind.Comma
-                or TokenKind.Semicolon or TokenKind.EndOfFile or TokenKind.QuestionDot or TokenKind.QuestionQuestion
-                or TokenKind.QuestionOpenBracket or TokenKind.Question or TokenKind.Equals or TokenKind.Star or TokenKind.Slash
-                or TokenKind.Percent or TokenKind.LessThan or TokenKind.GreaterThan or TokenKind.Ampersand or TokenKind.Pipe
-                or TokenKind.InKeyword or TokenKind.IsKeyword or TokenKind.AsKeyword => true,
-
-            // After 'if' or 'throw', an operand may start with these: one is written against the operator.
-            TokenKind.Dot when startsExpression => isDeclared && IsAttachedToPrevious(1),
-            TokenKind.Plus or TokenKind.Minus when startsExpression => isDeclared && !IsAttachedToPrevious(2),
-            TokenKind.Dot or TokenKind.Plus or TokenKind.Minus or TokenKind.Bang or TokenKind.OpenBracket => !startsExpression,
-            _ => IsAtStartOfLine(1) && (isDeclared || !(startsExpression || IsModifier(kind) || IsMemberKeyword(kind))),
+            TokenKind.SelfKeyword or TokenKind.SuperKeyword or TokenKind.TrueKeyword or TokenKind.FalseKeyword or TokenKind.NullKeyword
+                => isDeclared && Peek(1).Kind != TokenKind.At,
+            TokenKind.ReturnKeyword or TokenKind.BreakKeyword or TokenKind.ContinueKeyword
+                => isDeclared && (IsAfterStartOfValue() ? IsValueEnd() || IsOperatorAfterKeyword() : IsOperatorAfterKeyword()),
+            TokenKind.ObjectKeyword => Peek(1).Kind switch
+            {
+                TokenKind.OpenBrace => isDeclared && isBodyNext,
+                TokenKind.Colon => isDeclared && !IsAtObjectLiteral(),
+                _ => IsValueEnd() || IsOperator(Peek(1).Kind),
+            },
+            _ when IsExpressionStart(kind) => IsValueEnd() || IsOperatorAfterKeyword(),
+            _ => IsValueEnd() || IsOperator(Peek(1).Kind)
+                || (Peek(1).Kind == TokenKind.OpenBrace && (isDeclared || !IsMemberKeyword(kind))),
         };
-        return isValue && IsNameInFile(isType: false);
+        return isValue && (isDeclared || IsNameInFile(isType: false));
+
+        bool IsValueEnd() => Peek(1).Kind switch
+        {
+            TokenKind.CloseParen or TokenKind.CloseBracket or TokenKind.CloseBrace or TokenKind.InterpolationEnd or TokenKind.Comma
+                or TokenKind.Semicolon or TokenKind.Colon or TokenKind.EndOfFile => true,
+            TokenKind.OpenBrace => isDeclared && isBodyNext,
+            _ => IsAtStartOfLine(1) && (isDeclared || !(IsExpressionStart(kind) || IsModifier(kind) || IsMemberKeyword(kind))),
+        };
+
+        static bool IsOperator(TokenKind next) => next is TokenKind.Dot or TokenKind.QuestionDot or TokenKind.QuestionQuestion
+            or TokenKind.QuestionOpenBracket or TokenKind.Question or TokenKind.OpenParen or TokenKind.OpenBracket or TokenKind.Equals
+            or TokenKind.Plus or TokenKind.Minus or TokenKind.Star or TokenKind.Slash or TokenKind.Percent or TokenKind.LessThan
+            or TokenKind.GreaterThan or TokenKind.Ampersand or TokenKind.Pipe or TokenKind.Bang or TokenKind.InKeyword
+            or TokenKind.IsKeyword or TokenKind.AsKeyword;
+
+        // After 'if' or 'throw', an operand may start with some of them: one is written against the operator, and not against
+        // the keyword.
+        bool IsOperatorAfterKeyword() => Peek(1).Kind switch
+        {
+            TokenKind.Dot => isDeclared && IsAttachedToPrevious(1),
+            TokenKind.Plus or TokenKind.Minus => isDeclared && (IsAttachedToPrevious(1) || !IsAttachedToPrevious(2) || Peek(2).Kind == TokenKind.Equals),
+            TokenKind.Bang => isDeclared && (IsAttachedToPrevious(1) || Peek(2).Kind == TokenKind.Equals),
+            TokenKind.OpenParen => isDeclared && IsAttachedToPrevious(1) && IsCall(),
+            var next => IsOperator(next),
+        };
 
         // No body follows the parentheses on their line, as in 'if(a) { }' or 'while(a) F()'.
         bool IsCall()
             => AbandonedDeclaration.PastBrackets(CollectionsMarshal.AsSpan(_tokens), _position + 1) is { } end
                 && (IsAtStartOfLine(end - _position) || !(IsIdentifier(_tokens[end].Kind) || IsExpressionStart(_tokens[end].Kind))
                     || _tokens[end].Kind is TokenKind.Dot or TokenKind.Plus or TokenKind.Minus or TokenKind.Bang);
+
+        // A jump is a value there, but has none that anything could use.
+        bool IsAfterStartOfValue() => Peek(-1).Kind is TokenKind.OpenParen or TokenKind.OpenBracket or TokenKind.Comma or TokenKind.Equals
+            or TokenKind.InterpolationStart or TokenKind.IfKeyword or TokenKind.WhileKeyword or TokenKind.WhenKeyword or TokenKind.InKeyword
+            or TokenKind.Plus or TokenKind.Minus or TokenKind.Star or TokenKind.Slash or TokenKind.Percent or TokenKind.Bang
+            or TokenKind.LessThan or TokenKind.GreaterThan;
     }
 
     /// <summary>
-    /// Whether the current token, where an argument is due, is a hard keyword that is meant as its name. An
-    /// <c>object</c> with a <c>:</c> after it may be an object literal, as in <c>F(object: I { })</c>.
+    /// Whether the current <c>object</c> with a <c>:</c> after it starts an object literal: its base types lead to a <c>{</c>.
+    /// </summary>
+    private bool IsAtObjectLiteral()
+    {
+        var offset = 2;
+        while (IsIdentifier(Peek(offset).Kind) || Peek(offset).Kind is TokenKind.Dot or TokenKind.Comma)
+            offset++;
+        return offset > 2 && Peek(offset).Kind == TokenKind.OpenBrace;
+    }
+
+    /// <summary>
+    /// Whether the current token, where an argument is due, is a hard keyword that is meant as its name.
     /// </summary>
     private bool IsAtKeywordOfArgument()
-        => IsAtKeywordForName([TokenKind.Colon])
-            && !(Check(TokenKind.ObjectKeyword) && IsIdentifier(Peek(2).Kind) && Peek(3).Kind != TokenKind.CloseParen);
+        => IsAtKeywordForName([TokenKind.Colon]) && !(Check(TokenKind.ObjectKeyword) && IsAtObjectLiteral());
 
     /// <summary>
     /// Whether the current token, after the <c>{</c> of a lambda, is a hard keyword that is meant as its first parameter.
     /// </summary>
     private bool IsAtKeywordOfLambda()
         => IsHardKeyword(Current.Kind)
-            && (IsArrowNext(1) || (IsAtKeywordForName([TokenKind.Colon]) && !Check(TokenKind.ObjectKeyword)));
+            && (IsArrowNext(1)
+                || (Peek(1).Kind == TokenKind.Comma && !IsExpressionStart(Current.Kind))
+                || (IsAtKeywordForName([TokenKind.Colon]) && !(Check(TokenKind.ObjectKeyword) && IsAtObjectLiteral())));
+
+    /// <summary>
+    /// Whether the current token, where a condition of a <c>when</c> is due, is an <c>in</c> or <c>is</c> that was reported
+    /// as a name and has no operand after it.
+    /// </summary>
+    private bool IsAtKeywordOfCondition()
+        => Current.Kind is TokenKind.InKeyword or TokenKind.IsKeyword && IsDeclaredKeyword(isType: false)
+            && (IsArrowNext(1) || !(IsIdentifier(Peek(1).Kind) || IsExpressionStart(Peek(1).Kind)));
 
     /// <summary>
     /// Whether <paramref name="token"/> is a hard keyword without backticks that was taken for a name.
@@ -228,7 +290,7 @@ internal sealed partial class Parser
     /// </summary>
     private bool IsNameInFile(bool isType)
     {
-        if (_declaredKeywords.Contains((NameOfCurrent, isType)))
+        if (IsDeclaredKeyword(isType))
             return true;
 
         _escapedKeywords ??= FindEscapedKeywords();
@@ -246,7 +308,7 @@ internal sealed partial class Parser
                 var previous = _tokens[i - 1].Kind;
                 if (previous is not (TokenKind.Dot or TokenKind.QuestionDot))
                     names.Add((name, false));
-                if (IsTypeKeyword(previous))
+                if (DeclaresType(previous))
                     names.Add((name, true));
             }
 
@@ -254,6 +316,9 @@ internal sealed partial class Parser
         }
     }
 
-    private static bool IsTypeKeyword(TokenKind kind)
-        => kind is TokenKind.ClassKeyword or TokenKind.StructKeyword or TokenKind.InterfaceKeyword or TokenKind.ObjectKeyword or TokenKind.EnumKeyword;
+    /// <summary>
+    /// Whether the name after <paramref name="kind"/> is that of a type, which the alias of an import may be.
+    /// </summary>
+    private static bool DeclaresType(TokenKind kind)
+        => kind is TokenKind.AsKeyword or TokenKind.ClassKeyword or TokenKind.StructKeyword or TokenKind.InterfaceKeyword or TokenKind.ObjectKeyword or TokenKind.EnumKeyword;
 }

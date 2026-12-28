@@ -55,7 +55,7 @@ internal sealed partial class Parser
 
     /// <summary>
     /// Whether the current token is a <c>.</c> that continues a type with the name after it, and does not start the
-    /// next entry of a <c>when</c>.
+    /// next entry of a <c>when</c>. A keyword that was reported as the name of a type is made an identifier.
     /// </summary>
     private bool IsAtDotAndIdentifier()
     {
@@ -63,6 +63,8 @@ internal sealed partial class Parser
             return false;
 
         _position++;
+        if (IsHardKeyword(Current.Kind) && !IsAtStartOfLine() && IsDeclaredKeyword(isType: true))
+            UseKeyword(isType: true);
         var isIdentifier = IsAtIdentifier();
         _position--;
         return isIdentifier;

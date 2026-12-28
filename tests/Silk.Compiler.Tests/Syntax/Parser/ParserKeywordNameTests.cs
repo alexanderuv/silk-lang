@@ -1,5 +1,6 @@
 using Silk.Compiler.Diagnostics;
 using Silk.Compiler.Lexer;
+using Silk.Compiler.Syntax;
 using Silk.Compiler.Syntax.Nodes.Declarations;
 using Silk.Compiler.Syntax.Nodes.Expressions;
 using Silk.Compiler.Syntax.Nodes.Other;
@@ -74,23 +75,33 @@ public sealed class ParserKeywordNameTests
     [InlineData("func F() { out@ while a { break@out; continue@out } }", "out")]
     [InlineData("func F() { `out`@ while a { break@out; continue@out } }", "out", "out")]
     [InlineData("func F() { try { } catch in: E { } }", "in")]
-    [InlineData("func F() { let f = { in -> in }; let g = { a, out -> a }; let h = { is: Int -> is } }", "in", "out", "is")]
+    [InlineData("func F() { let f = { in -> in }; let g = { a, out -> a }; let h = { is: Int -> is }; let i = { get, set -> get } }", "in", "out", "is", "get", "set")]
     [InlineData("func F() { G(in: 1, out: &a, object: 2); G(object: a) }", "in", "out", "object", "object")]
+    [InlineData("func F() { G(object: a, 2); G(object: a, b: 2); G(object: a + 1); G(object: a.B(2), b: 2) }", "object", "object", "object", "object")]
+    [InlineData("interface I { let A: Int\nfunc get() }", "get")]
+    [InlineData("class C : I { var A: Int\nfunc get(): Int = A\nfunc I.get() { }; func I.init() { }; func I.subscript() { } }", "get", "get", "init", "subscript")]
+    [InlineData("class C { var A: Int\ninit() { func get() { } } }", "get")]
+    [InlineData("import A as in\nfunc F(a: in) { }", "in")]
+    [InlineData("import A as `in`\nfunc F(a: in) { }", "in")]
+    [InlineData("class A { class out { } }\nfunc F(a: A.out) { }", "out")]
+    [InlineData("interface in { }\nclass A : in { func in.F() { } }", "in")]
     public void KeywordAsAName_IsItsOnlyError(string source, params string[] keywords) => Parse(source, keywords);
 
     [Theory]
-    [InlineData("out", "out", "out.A", "out?.A", "out(1)", "out[1]", "out + 1", "-out", "out is Int", "a ? out : out", "\"${out}\"", "a == out")]
-    [InlineData("object", "object", "object.A", "object(1)", "object + 1", "a ? object : 1", "object\n")]
-    [InlineData("if", "if", "if.A", "if(1)", "if(1) + 1", "if + 1", "if > 1", "if * 1", "if ? 1 : 2", "if\n")]
+    [InlineData("out", "out", "out.A", "out?.A", "out(1)", "out[1]", "out + 1", "-out", "out is Int", "a ? out : out", "\"${out}\"", "a == out", "out!!")]
+    [InlineData("object", "object", "object.A", "object(1)", "object + 1", "a ? object : 1", "a ? object : a", "object\n", "object != 1", "object!!", "object[0]", "object?.A")]
+    [InlineData("if", "if", "if.A", "if(1)", "if(1) + 1", "if + 1", "if > 1", "if * 1", "if ? 1 : 2", "if\n", "if != 1", "if!!", "if[0]")]
     [InlineData("func", "func", "func.A", "func(1)", "func + 1", "func\n")]
-    [InlineData("self", "self", "self.A")]
-    [InlineData("null", "null")]
+    [InlineData("break", "break", "break * 2", "break.A", "break + 1", "a == break")]
+    [InlineData("return", "return", "return * 2")]
+    [InlineData("in", "when { in > 1 -> 3; in -> 4; else -> 5 }")]
+    [InlineData("is", "when { is -> 4; else -> 5 }")]
     public void UseOfAReportedKeyword_IsPartOfTheSameError(string keyword, params string[] uses)
     {
         foreach (var use in uses)
         {
             Parse($"func F() {{\nlet {keyword} = 1\nlet a = {use}\nG({use})\n}}", keyword);
-            Parse($"let {keyword} = 1\nfunc F(): Int = {use}", keyword);
+            Parse($"func F({keyword}: Int): Int = {use}", keyword);
         }
     }
 
@@ -101,9 +112,15 @@ public sealed class ParserKeywordNameTests
     [InlineData("out()")]
     [InlineData("if out { }")]
     [InlineData("while out > 1 { }")]
+    [InlineData("while out { }")]
+    [InlineData("when out { 1 -> a }")]
+    [InlineData("out++")]
+    [InlineData("let a = 1\nout.A(a)")]
+    [InlineData("let a = 1\nout(a)")]
+    [InlineData("var a = 1\nout = a")]
     public void StatementWithAReportedKeyword_IsPartOfTheSameError(string statement)
     {
-        foreach (var keyword in new[] { "out", "open", "class" })
+        foreach (var keyword in new[] { "out", "open", "class", "object", "set", "get", "if" })
             Parse($"func F() {{\nvar {keyword} = 1\n{statement.Replace("out", keyword, StringComparison.Ordinal)}\n}}", keyword);
     }
 
@@ -137,6 +154,10 @@ public sealed class ParserKeywordNameTests
     [InlineData("func\nclass A { }", "Expected function name")]
     [InlineData("func if (a) { }", "Expected function name")]
     [InlineData("func private (a: A) F() { }", "Expected function name")]
+    [InlineData("class C { func operator<(a: C): Bool = true }", "Expected function name")]
+    [InlineData("class C { func operator<=(a: C): Bool = true }", "Expected function name")]
+    [InlineData("class C { func subscript(a: Int): Int = a }", "Expected function name")]
+    [InlineData("class C { func C.init(a: Int) { } }", "Expected identifier after '.'")]
     [InlineData("class C { func init(a: Int) { } }", "Expected function name")]
     [InlineData("class C { var A: Int\nfunc get() = 1 }", "Expected function name")]
     [InlineData("class C { var A: Int = 1\nfunc set(v) { } }", "Expected function name")]
@@ -155,6 +176,26 @@ public sealed class ParserKeywordNameTests
         parser.Parse();
 
         Assert.Equal(message, Assert.Single(parser.Diagnostics).Message);
+    }
+
+    /// <summary>
+    /// In a function with a parameter of the name, a keyword that is a value means the parameter, and after it itself.
+    /// </summary>
+    [Theory]
+    [InlineData("self")]
+    [InlineData("super")]
+    [InlineData("true")]
+    [InlineData("null")]
+    public void KeywordOfAValue_IsTheNameUpToTheEndOfItsFunction(string keyword)
+    {
+        var type = Assert.IsType<ClassDeclaration>(Assert.Single(
+            Parse($"class C {{ func F({keyword}: Int): Any = {keyword}\nfunc G(): Any = {keyword} }}", keyword).Declarations));
+
+        Assert.IsType<IdentifierExpression>(ValueOf(type.Members[0]));
+        Assert.IsNotType<IdentifierExpression>(ValueOf(type.Members[1]));
+
+        static Expression ValueOf(SyntaxNode function)
+            => Assert.IsType<ExpressionFunctionBody>(Assert.IsType<FunctionDeclaration>(function).Body).Expression;
     }
 
     /// <summary>
