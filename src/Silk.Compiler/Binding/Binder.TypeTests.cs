@@ -50,8 +50,9 @@ internal sealed partial class Binder
             return new BoundErrorExpression(syntax);
 
         // Null passes the test for a nullable type and no other one, so it decides that of a value that may be null.
+        var mayBeNull = value.Type is NullableTypeSymbol || IsAssumedPresent(value, context);
         var isAlwaysSame = AsEachType(value).Any(typed => _core.IsSubtype(typed.Type.NonNullable, type.NonNullable))
-            && (type is NullableTypeSymbol || value.Type is not NullableTypeSymbol);
+            && (type is NullableTypeSymbol || !mayBeNull);
 
         if (!isNegated && coveredTypes?.Exists(IsCovered) is true)
             _diagnostics.Report(DiagnosticDescriptors.Binder.DuplicateWhenValue, syntax.Span, $"is {type.Name}");
@@ -68,7 +69,7 @@ internal sealed partial class Binder
         // Null is of a nullable type, unless an earlier condition has ruled it out.
         bool IsCovered(TypeSymbol covered)
             => _core.IsSubtype(type.NonNullable, covered.NonNullable)
-                && (type is not NullableTypeSymbol || covered is NullableTypeSymbol || value.Type is not NullableTypeSymbol);
+                && (type is not NullableTypeSymbol || covered is NullableTypeSymbol || !mayBeNull);
     }
 
     /// <summary>

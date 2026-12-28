@@ -28,7 +28,8 @@ internal sealed class VariableSymbol(
     public DiagnosticNote? NoteOnNull { get; init; }
 
     /// <summary>
-    /// Gets where the variable is declared in the source, or a place after all code if no code names it.
+    /// Gets the end of the declaration of the variable in the source, or a place after all code if no code names it. It is the start of the
+    /// source for a copy of a value that a test before it may have tested, so that the test counts for the copy too.
     /// </summary>
     public int Position { get; init; } = int.MaxValue;
 

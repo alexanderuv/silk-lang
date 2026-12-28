@@ -276,7 +276,7 @@ internal sealed partial class Binder
 
             // It may call a function that never returns. The code in a 'try' is not bound yet. In a trial, a member of the expected
             // type is an error only because that type is not known.
-            if (syntax is TryExpression || syntax is CallExpression call && !(_trialDepth > 0 && call.Callee is ImplicitMemberExpression) && !IsOnlyUntested(syntax, context))
+            if (syntax is TryExpression || syntax is CallExpression call && !(_trialDepth > 0 && call.Callee is ImplicitMemberExpression))
                 ends = MayLeave(syntax, ends, context);
         }
 
@@ -300,15 +300,8 @@ internal sealed partial class Binder
         var ends = EndsOf(syntax, context);
         var isUnknown = value is SettledValue && value.Type == TypeSymbol.Error && ImplicitMemberOf(value) is null
             || syntax is Expression && value is FlexibleBlock { Statements: [BoundExpressionStatement { Expression: BoundErrorExpression }] };
-        return isUnknown && !IsOnlyUntested(syntax, context) ? MayLeave(syntax, ends, context) : ends;
+        return isUnknown ? MayLeave(syntax, ends, context) : ends;
     }
-
-    /// <summary>
-    /// Gets whether <paramref name="code"/> in <paramref name="context"/>, whose type is not known, has no mistake that may stand for a jump: it only
-    /// reads what one of the <see cref="SmartCasts.UnknownTests"/> may have tested.
-    /// </summary>
-    private bool IsOnlyUntested(SyntaxNode code, BindingContext context)
-        => !context.SmartCasts.UnknownTests.IsEmpty && !_diagnostics.HasErrorsAfter(0, code.Span);
 
     /// <summary>
     /// Records how <paramref name="range"/>, whose bounds are bound in <paramref name="context"/>, ends, also for

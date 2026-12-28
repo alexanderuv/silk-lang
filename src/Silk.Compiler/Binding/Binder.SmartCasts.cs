@@ -436,6 +436,9 @@ internal sealed partial class Binder
             {
                 case Expression known when _testsOfKnownValues.Contains(known):
                     continue;
+                // The arguments of a function that does not exist are not bound.
+                case CallExpression call when _mistakenNullTests.Contains(call) && call.Arguments.Any(argument => IsMissing(argument.Expression)):
+                    return true;
                 case CallExpression { Callee: IdentifierExpression or MemberExpression } call:
                     foreach (var argument in call.Arguments)
                         rest.Push(argument);
@@ -456,6 +459,13 @@ internal sealed partial class Binder
 
         return _diagnostics.Any(diagnostic => names.Contains(diagnostic.Span)
             && (diagnostic.Descriptor == DiagnosticDescriptors.Binder.UndefinedIdentifier || ErrorsOfMissing.Contains(diagnostic.Descriptor)));
+
+        bool IsMissing(Expression argument) => WithoutParentheses(argument) switch
+        {
+            IdentifierExpression name => IsUndefined(name, context),
+            MemberAccessExpression member => BindNameQuietly(member, context).Type == TypeSymbol.Error,
+            _ => false,
+        };
     }
 
     /// <summary>
@@ -824,7 +834,7 @@ internal sealed partial class Binder
         foreach (var value in left.UnknownTests.IsEmpty ? left.Values : left.Values.Union(right.Values))
         {
             var (types, others) = (TypesOn(left, value, right), TypesOn(right, value, left));
-            if (types == others)
+            if (types.IsEmpty || types == others)
                 continue;
 
             joined = joined.With(value, Join(types, others));
@@ -895,7 +905,7 @@ internal sealed partial class Binder
             return AsOneOf(types, syntax, read);
 
         _unknownReads.Add(read);
-        return new BoundErrorExpression(syntax) { UntestedRead = HasUnknownType(value, context) ? null : read };
+        return new BoundErrorExpression(syntax);
     }
 
     /// <summary>
@@ -913,10 +923,26 @@ internal sealed partial class Binder
     }
 
     /// <summary>
-    /// Gets whether code with an error may have tested <paramref name="value"/> itself before <paramref name="context"/>.
+    /// Gets whether <paramref name="value"/>, bound in <paramref name="context"/>, has a type without <c>?</c> only because one of the
+    /// <see cref="SmartCasts.UnknownTests"/> may have tested it.
     /// </summary>
-    private static bool HasUnknownType(StableValue value, BindingContext context)
-        => value.Symbol is { Name: var name } && context.SmartCasts.UnknownNames.Contains(name) || Contains(context.SmartCasts.TypesOf(value), TypeSymbol.Error);
+    private bool IsAssumedPresent(BoundExpression value, BindingContext context)
+        => value is BoundCastExpression { Kind: CastKind.Known, Operand: { Type: NullableTypeSymbol } read } && value.Syntax == read.Syntax
+            && FindStableValue(read, context) is { } stable && MayBeTested(stable, context.SmartCasts)
+            && context.SmartCasts.TypesOf(stable).All(static proved => proved.Type is NullableTypeSymbol);
+
+    /// <summary>
+    /// Removes the warnings after <paramref name="count"/> diagnostics that say that a value in <paramref name="context"/> is never null, if
+    /// one of the <see cref="SmartCasts.UnknownTests"/> leads there: that is not certain.
+    /// </summary>
+    private void ForgetNullWarnings(int count, BindingContext context)
+    {
+        if (!context.SmartCasts.UnknownTests.IsEmpty)
+        {
+            _diagnostics.Remove(_diagnostics.Skip(count).Where(static warning => warning.Descriptor == DiagnosticDescriptors.Binder.UnneededNullOperator
+                || warning.Descriptor == DiagnosticDescriptors.Binder.NullComparisonAlwaysSame).ToHashSet());
+        }
+    }
 
     /// <summary>
     /// Returns <paramref name="read"/> as a value that has all of <paramref name="types"/>.
@@ -933,15 +959,17 @@ internal sealed partial class Binder
     /// <summary>
     /// Gets the types that <paramref name="value"/>, declared with <paramref name="declared"/>, has at <paramref name="context"/>,
     /// in their <see cref="ProvedType.Order"/>, but first the first one that no other derives from (rule 7.12.2). They have no
-    /// <c>?</c> if one of them has none. The only one is the error type if code with an error may have tested the value.
+    /// <c>?</c> if one of them has none, or if one of the <see cref="SmartCasts.UnknownTests"/> may have tested the value: nothing is then
+    /// reported about null. The only one is the error type if code with an error has tested the value itself.
     /// </summary>
     private ImmutableArray<TypeSymbol> SmartCastTypes(StableValue value, TypeSymbol declared, BindingContext context)
     {
-        if (HasUnknownType(value, context))
+        var proved = context.SmartCasts.TypesOf(value);
+        if (value.Symbol is { Name: var name } && context.SmartCasts.UnknownNames.Contains(name) || Contains(proved, TypeSymbol.Error))
             return [TypeSymbol.Error];
 
-        var types = TypesInOrder(declared, context.SmartCasts.TypesOf(value));
-        return types[0] is NullableTypeSymbol && MayBeTested(value, context.SmartCasts) ? [TypeSymbol.Error] : types;
+        var types = TypesInOrder(declared, proved);
+        return MayBeTested(value, context.SmartCasts) ? [.. types.Select(static type => type.NonNullable)] : types;
     }
 
     /// <summary>

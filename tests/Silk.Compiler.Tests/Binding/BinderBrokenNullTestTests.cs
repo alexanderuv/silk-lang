@@ -1,3 +1,5 @@
+using System.Globalization;
+using System.Text.RegularExpressions;
 using Silk.Compiler.Diagnostics;
 using static Silk.Compiler.Tests.Binding.BinderTestHelper;
 
@@ -369,6 +371,9 @@ public sealed class BinderBrokenNullTestTests
     [Fact]
     public void TestOfAMissingMember_IsTheOnlyError()
     {
+        AssertMarkedErrors("if Wrong(p.Di) { return 1 }; p.Id.Length", NoFunction(4, "Wrong"));
+        AssertMarkedErrors("if x.IsNull(wrong) { return 1 }; x.Length", Missing(6, "IsNull", "String"));
+        AssertMarkedErrors("if String.Wrong(wrong) { return 1 }; x.Length", Missing(11, "Wrong", "String"));
         AssertMarkedErrors("if p.Wrong != null { p.Id.Length }", Missing(6, "Wrong", "P"));
         AssertMarkedErrors("if p.Wrong == null { return 1 }; p.Id.Length", Missing(6, "Wrong", "P"));
         AssertMarkedErrors("let l = p.Wrong ?? return 1; p.Id.Length", Missing(11, "Wrong", "P"));
@@ -438,8 +443,9 @@ public sealed class BinderBrokenNullTestTests
         AssertMarkedErrors("if wrong == null { return 1 }; p.Name.~Length", Unknown(4, "wrong"));
         AssertMarkedErrors("var l = x; if wrong == null { return 1 }; l.~Length", Unknown(15, "wrong"));
         AssertMarkedErrors("if wrong == null { return 1 }; let l: String? = \"a\"; l.^Length", Unknown(4, "wrong"));
+        AssertMarkedErrors("let l: String? = wrong ?? return 1; l.^Length", Unknown(18, "wrong"));
 
-        // Only the arguments of a call can be narrowed, whatever its name is.
+        // Of a call, only the arguments can be narrowed, whatever the name of the function is.
         AssertMarkedErrors("if Wrong() { return 1 }; x.^Length", NoFunction(4, "Wrong"));
         AssertMarkedErrors("if p.Wrong() { return 1 }; p.Id.^Length", Missing(6, "Wrong", "P"));
     }
@@ -463,17 +469,68 @@ public sealed class BinderBrokenNullTestTests
     [Fact]
     public void OtherMistakeAfterATestOfAMissingName_IsReported()
     {
-        const string Test = "if wrong == null { return 1 }; ";
-        AssertMarkedErrors(Test + "x.Lenght", Unknown(4, "wrong"), Missing(34, "Lenght", "String"));
-        AssertMarkedErrors(Test + "x.Lenght()", Unknown(4, "wrong"), Missing(34, "Lenght", "String"));
-        AssertMarkedErrors(Test + "p.Id.Lenght", Unknown(4, "wrong"), Missing(37, "Lenght", "String"));
-        AssertMarkedErrors(Test + "p.Di", Unknown(4, "wrong"), Missing(34, "Di", "P"));
-        AssertMarkedErrors(Test + "S(x); S(y)", Unknown(4, "wrong"),
-            "SILK2007 @40: Argument for parameter 's' of 'S': cannot convert type 'Int?' to 'String'");
-        AssertMarkedErrors(Test + "let l: Int = x", Unknown(4, "wrong"), "SILK2009 @45: Cannot convert type 'String?' to 'Int'");
-        AssertMarkedErrors(Test + "if x { }", Unknown(4, "wrong"), "SILK2029 @35: A condition must be of type 'Bool', not 'String?'");
-        AssertMarkedErrors("let l: String?; if wrong == null { return 1 }; Print(l)", Unknown(20, "wrong"), "SILK2030 @54: Variable 'l' must be assigned before it is used");
+        AssertAfterTest("x.Lenght", Missing(3, "Lenght", "String"));
+        AssertAfterTest("x.Lenght()", Missing(3, "Lenght", "String"));
+        AssertAfterTest("x?.Lenght", Missing(4, "Lenght", "String"));
+        AssertAfterTest("p.Id.Lenght; p.Di", Missing(6, "Lenght", "String"), Missing(16, "Di", "P"));
+        AssertAfterTest("S(x); S(y)", "SILK2007 @9: Argument for parameter 's' of 'S': cannot convert type 'Int' to 'String'\n@9: use a template to convert it, as in '\"${y}\"'");
+        AssertAfterTest("let l: Int = x", "SILK2009 @14: Cannot convert type 'String' to 'Int'");
+        AssertAfterTest("if x { }", "SILK2029 @4: A condition must be of type 'Bool', not 'String'");
+        AssertAfterTest("-x", "SILK2021 @1: Operator '-' cannot be applied to an operand of type 'String'");
+        AssertAfterTest("let l: String?; Print(l)", "SILK2030 @23: Variable 'l' must be assigned before it is used");
+
+        // What is made of the value has the same mistakes.
+        AssertAfterTest("let l = x; l.Lenght", Missing(14, "Lenght", "String"));
+        AssertAfterTest("let l = x!!; l.Lenght", Missing(16, "Lenght", "String"));
+        AssertAfterTest("let l = x ?? \"a\"; l.Lenght", Missing(21, "Lenght", "String"));
+        AssertAfterTest("let l = x ?? return 1; l.Lenght", Missing(26, "Lenght", "String"));
+        AssertAfterTest("if x == null { return 1 }; x.Lenght", Missing(30, "Lenght", "String"));
+        AssertAfterTest("if String.IsNullOrEmpty(x) { return 1 }; x.Lenght", Missing(44, "Lenght", "String"));
         AssertMarkedErrors("if x == null { return 1 }; if wrong == null { return 1 }; x.Lenght", Unknown(31, "wrong"), Missing(61, "Lenght", "String"));
+
+        // The errors are written with their columns after the test.
+        static void AssertAfterTest(string statements, params string[] errors)
+        {
+            const string Test = "if wrong == null { return 1 }; ";
+            AssertMarkedErrors(Test + statements,
+                [Unknown(4, "wrong"), .. errors.Select(static error => Regex.Replace(error, "@([0-9]+)", static match
+                    => string.Create(CultureInfo.InvariantCulture, $"@{int.Parse(match.Groups[1].Value, CultureInfo.InvariantCulture) + Test.Length}")))]);
+        }
+    }
+
+    /// <summary>
+    /// A test for a type proves that type as it does anywhere else, before and after a test of a missing name.
+    /// </summary>
+    [Fact]
+    public void TypeTestBesideATestOfAMissingName_ProvesTheType()
+    {
+        const string Test = "if wrong == null { return 1 }; ";
+        AssertMarkedErrors(Test + "if a is String { a.Length; S(a) }", Unknown(4, "wrong"));
+        AssertMarkedErrors(Test + "if a !is String { return 1 }; let l: String = a", Unknown(4, "wrong"));
+        AssertMarkedErrors(Test + "if a is String && a.Length > 1 { }", Unknown(4, "wrong"));
+        AssertMarkedErrors(Test + "when a { is String -> a.Length; else -> 0 }", Unknown(4, "wrong"));
+        AssertMarkedErrors(Test + "a as String; a.Length", Unknown(4, "wrong"));
+        AssertMarkedErrors("if a !is String? { return 1 }; if wrong == null { return 1 }; a.Length", Unknown(35, "wrong"));
+        AssertMarkedErrors("if a !is String? { return 1 }; if wrong == null { return 1 }; a.Lenght", Unknown(35, "wrong"), Missing(65, "Lenght", "String"));
+    }
+
+    /// <summary>
+    /// It is not certain that a value that may have been tested is not null, so no warning says that a check of it has no effect, and it can
+    /// be copied to a <c>var</c> that is null later. A local that is declared after the test keeps its errors.
+    /// </summary>
+    [Fact]
+    public void ValueThatMayHaveBeenTested_MayStillBeCheckedForNull()
+    {
+        foreach (var statements in (string[])
+            [
+                "x == null", "x != null && c", "x ?? \"a\"", "x?.Length", "x!!", "x is String", "let l = x; l == null", "let l = x; l is String", "p.Id?.Length",
+                "var l = x; l = null; l.Length", "var l = c ? x : \"a\"; l = null", "when x { null -> 1; else -> 2 }", "when x { is String -> 1; null -> 2; else -> 3 }",
+            ])
+        {
+            AssertErrors($"{Declarations}\nif wrong == null {{ return 1 }}; {statements}\nreturn 0 }}\nfunc Main() {{ }}", Unknown(4, "wrong").Replace("@", "4:", StringComparison.Ordinal));
+        }
+
+        AssertMarkedErrors("if wrong == null { return 1 }; let l = q?.Id; if c { c } else { if l == null { return 1 } }; l.^Length", Unknown(4, "wrong"));
     }
 
     /// <summary>

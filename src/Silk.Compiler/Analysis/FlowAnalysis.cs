@@ -817,9 +817,7 @@ internal sealed class FlowAnalysis : LoweredTreeVisitor
         // Where it is not known whether the code is reached, a jump in it may still leave a loop.
         if (node.Kind == BoundErrorKind.Rejected)
         {
-            if (node.UntestedRead is { } read)
-                Visit(read);
-            else if (node.Syntax is { } syntax)
+            if (node.Syntax is { } syntax)
                 VisitRejected(syntax, node.Conditionals);
             return;
         }

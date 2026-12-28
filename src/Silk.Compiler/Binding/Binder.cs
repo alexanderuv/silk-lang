@@ -839,6 +839,7 @@ internal sealed partial class Binder
     private BoundStatement BindStatement(Statement syntax, BindingContext context)
     {
         _nestingDepth++;
+        var count = _diagnostics.Count;
         BoundStatement statement = syntax switch
         {
             AssignmentStatement assignment => BindAssignmentStatement(assignment, context),
@@ -850,6 +851,7 @@ internal sealed partial class Binder
             DeclarationStatement declaration => BindDeclarationStatement(declaration, context),
             _ => throw new UnreachableException($"Unbound statement kind '{syntax.GetType().Name}'."),
         };
+        ForgetNullWarnings(count, context);
         _nestingDepth--;
         return statement;
     }
@@ -954,6 +956,7 @@ internal sealed partial class Binder
         BoundExpression? boundInitializer = null;
         BoundExpression? initialNumber = null;
         TypeSymbol type;
+        var position = syntax.Span.End;
 
         if (syntax.Initializer is not null)
         {
@@ -969,6 +972,10 @@ internal sealed partial class Binder
             else
             {
                 type = CheckCanInferFrom(boundInitializer, name, _diagnostics) && CheckHasValue(boundInitializer) ? boundInitializer.Type : TypeSymbol.Error;
+
+                // A copy of a value that may have been tested is one too. No smart cast applies to a 'var', so whether it may be null is not known.
+                if (type != TypeSymbol.Error && ResultsOf(boundInitializer).Any(result => IsAssumedPresent(result, context)))
+                    (type, position) = (isMutable ? TypeSymbol.Error : MadeNullable(type), 0);
             }
         }
         else if (declaredType is not null)
@@ -996,7 +1003,7 @@ internal sealed partial class Binder
             isMutable,
             hasInitializer: boundInitializer is not null)
         {
-            Position = syntax.Name.Span.Start,
+            Position = position,
             NoteOnNull = !isMutable && declaredType is null && boundInitializer is not null ? NotesOnUnannotated(boundInitializer).FirstOrDefault() : null,
         };
 
@@ -1029,7 +1036,7 @@ internal sealed partial class Binder
 
         // 'retrun' or 'retrun -1' may be a misspelled 'return'.
         ForgetUnknownEnd(syntax, context);
-        if (expression.Type == TypeSymbol.Error && !IsOnlyUntested(syntax, context))
+        if (expression.Type == TypeSymbol.Error)
             RecordUnknownEnd(syntax, syntax.Expression, context);
         return new BoundExpressionStatement(syntax, expression);
     }
@@ -1123,6 +1130,7 @@ internal sealed partial class Binder
         };
         if (mayBeMissing && value.Type == TypeSymbol.Error && IsReportedAsMissing(syntax, count))
             _mistakenNullTests.Add(syntax);
+        ForgetNullWarnings(count, context);
         RecordEnd(syntax, value.Type, context);
         if (value is SettledValue { Expression: var read })
             RecordRead(syntax, read, context);
@@ -2105,7 +2113,6 @@ internal sealed partial class Binder
             return new BoundErrorExpression(argument.Syntax);
         }
 
-        argument = ReadThatNeverConverts(argument, ArgumentType(function, parameter));
         return BindConversion(argument, ArgumentType(function, parameter), () =>
         {
             var typeNames = new TypeNames([argument.Type, parameter.Type, .. DeclaringTypeOf(namedBy)]);

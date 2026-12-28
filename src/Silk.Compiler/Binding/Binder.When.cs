@@ -49,6 +49,8 @@ internal sealed partial class Binder
             subjectValue = BindExpression(syntax.Subject, context);
             subjectEnd = EndOf(syntax.Subject, context).Kind;
             context = After(syntax.Subject, context);
+            if (IsAssumedPresent(subjectValue, context))
+                subjectValue = WithoutSmartCast(subjectValue);
             subjectVariable = new VariableSymbol("<subject>", CheckHasOwnType(subjectValue) ? subjectValue.Type : TypeSymbol.Error);
             subject = new BoundVariableExpression(syntax.Subject, subjectVariable);
             if (FindTestedValue(syntax.Subject, subjectValue, context) is { } stable)
@@ -67,7 +69,7 @@ internal sealed partial class Binder
         {
             var bodyContext = context;
             var conditions = entry.IsElse ? null : BindWhenConditions(entry, subject, covered, ref context, out bodyContext);
-            bodyContext = AfterUnknownTests(covered, bodyContext);
+            bodyContext = AfterMistakes(covered, bodyContext);
             var body = BindBranch(entry.Body, bodyContext, use);
             ends.Add(EndsOfBranch(entry.Body, body, bodyContext));
             if (conditions is null)
@@ -92,7 +94,7 @@ internal sealed partial class Binder
                 || subject?.Type.NonNullable is DeclaredTypeSymbol { Declaration.Modifiers: var modifiers } && modifiers.Any(static modifier => modifier.Kind == ModifierKind.Sealed));
 
         if (elseBody is null && !isExhaustive)
-            ends.Add(EndsOfMissing(AfterUnknownTests(covered, context), isNeeded: use.IsValueUsed || mayBeExhaustive));
+            ends.Add(EndsOfMissing(AfterMistakes(covered, context), isNeeded: use.IsValueUsed || mayBeExhaustive));
 
         // Nothing reads the local of the subject after the 'when'.
         var local = subjectVariable is null ? null : new StableValue(subjectVariable);
@@ -156,12 +158,12 @@ internal sealed partial class Binder
 
     /// <summary>
     /// Gets <paramref name="context"/>, one after conditions of a <c>when</c>, with what they prove not known if one of the
-    /// <see cref="WhenCoverage.UnknownTests"/> among them may be meant to be null. The conditions after them are not bound in it: which values are
+    /// <see cref="WhenCoverage.Mistakes"/> among them may be meant to be null. The conditions after them are not bound in it: which values are
     /// left does not depend on that.
     /// </summary>
-    private BindingContext AfterUnknownTests(WhenCoverage covered, BindingContext context)
+    private BindingContext AfterMistakes(WhenCoverage covered, BindingContext context)
     {
-        foreach (var (test, subject) in covered.UnknownTests)
+        foreach (var (test, subject) in covered.Mistakes)
         {
             var end = new PathEnd(context.SmartCasts, PathEndKind.Continues);
             end = subject.Type is NullableTypeSymbol
@@ -219,7 +221,7 @@ internal sealed partial class Binder
                 var value = BindExpression(e.Expression, context, ExpressionUse.ComparedWith(subject.Type));
                 _conditionOutcomes.Remove(e);
                 if (value.Type == TypeSymbol.Null)
-                    return BindNullCondition(e, subject, value, wasNullable: subjectRead.Type is NullableTypeSymbol, context);
+                    return BindNullCondition(e, subject, value, wasNullable: subjectRead.Type is NullableTypeSymbol && !IsAssumedPresent(subject, context), context);
 
                 if (subjectRead.Type.NonNullable == TypeSymbol.Bool && value is BoundLiteralExpression { Value.Type: SpecialType.Bool } literal
                     && !covered.Bools.Add(literal.Value.BooleanValue))
@@ -233,7 +235,7 @@ internal sealed partial class Binder
                     e, (null, subject), (e.Expression, value), isEqual: true,
                     ExcludesNull(subject) ? AfterPresent(e, e.Expression, whenEqual, context) : whenEqual, EndOfParts(e, context), context);
                 if (value.Type == TypeSymbol.Error && _diagnostics.HasErrorsAfter(0, e.Span))
-                    covered.UnknownTests.Add((e, subject));
+                    covered.Mistakes.Add((e, subject));
                 var comparison = BindBinaryOperator(e, BinaryOperatorKind.Equals, e.Span, "==", subject, value, context);
                 if (comparison is BoundErrorExpression)
                 {
@@ -360,7 +362,7 @@ internal sealed partial class Binder
         /// <summary>
         /// Gets the value conditions with an error of their own, each with the subject that it tests.
         /// </summary>
-        public List<(ExpressionWhenCondition Test, BoundExpression Subject)> UnknownTests { get; } = [];
+        public List<(ExpressionWhenCondition Test, BoundExpression Subject)> Mistakes { get; } = [];
 
         /// <summary>
         /// Gets or sets the number of value conditions with an error, each of which may be meant to be any value.

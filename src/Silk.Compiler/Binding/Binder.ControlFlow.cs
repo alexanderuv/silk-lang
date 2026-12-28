@@ -24,7 +24,6 @@ internal sealed partial class Binder
     {
         var condition = BindExpression(syntax, context, ExpressionUse.Condition);
         RecordRejectedCondition(syntax, condition, context);
-        condition = ReadThatNeverConverts(condition, TypeSymbol.Bool);
         return BindConversion(condition, TypeSymbol.Bool, () =>
         {
             var (needed, actual) = TypeNames.Of(TypeSymbol.Bool, condition.Type);
