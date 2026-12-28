@@ -85,6 +85,8 @@ public sealed class BinderUnusedTestTests
     [InlineData("if x == 5 { x.Length }", "6", "15")]
     [InlineData("when x { 5 -> x.Length }", "10", "17")]
     [InlineData("var v: System.Version?; if v == (System.Version.TryParse(\"1\", &v) ? System.Version() : System.Version()) { v.Major }", "28", "110")]
+    [InlineData("let k: System.Version? = null; var v: System.Version?; if k == (System.Version.TryParse(\"1\", &v) ? v!! : v!!) { v.Major }", "115 <- 106 v: 'v' is declared with 'var'")]
+    [InlineData("let k: System.Version? = null; var v: System.Version?; when k { (System.Version.TryParse(\"1\", &v) ? v!! : v!!) -> v.Major }", "117 <- 107 v: 'v' is declared with 'var'")]
     [InlineData("while true { if x != null { break } }; x.Length", "42 <- 17 " + XIsVar)]
     [InlineData("x!!; x.Length", "8 <- 1 " + XIsVar)]
     [InlineData("let k = x ?? return 1; x.Length", "26 <- 9 " + XIsVar)]

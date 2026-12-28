@@ -241,13 +241,8 @@ internal sealed partial class Binder
         // An operand with an error may have been meant to be never null.
         var ((tested, value), other) = testsLeft ? (left, right.Value) : ((right.Syntax, right.Value), left.Value);
         var present = other.Type == TypeSymbol.Error ? TypeSymbol.Error : value.Type.NonNullable;
-        RecordTest(syntax, tested, value, isEqual ? present : null, isEqual ? null : present, ifTrue, ifFalse, context);
-
-        // The right operand runs after the left one is read, so a test of what it changes says nothing.
-        if (testsLeft && _conditionOutcomes.TryGetValue(syntax, out var outcomes))
-            _conditionOutcomes[syntax] = new(WithoutChanged(outcomes.WhenTrue), WithoutChanged(outcomes.WhenFalse));
-
-        SmartCasts WithoutChanged(SmartCasts smartCasts) => WithoutTestsOfChangedIn(right.Syntax, smartCasts, onlyUnbound: false);
+        RecordTest(
+            syntax, tested, value, isEqual ? present : null, isEqual ? null : present, ifTrue, ifFalse, context, runsAfterRead: testsLeft ? right.Syntax : null);
     }
 
     /// <summary>
@@ -259,8 +254,8 @@ internal sealed partial class Binder
         => FindTested(syntax, tested, value, After(end, context)) is { } found ? end with { SmartCasts = Proved(found, TypeSymbol.Error, isTested: false) } : end;
 
     /// <summary>
-    /// Gets whether the arguments of a safe call that equals <paramref name="value"/> have run (rule 6.7.1): that is a literal or of a value
-    /// type without <c>?</c>, so not even .NET code can make it null. One with an error may have been meant to be either.
+    /// Gets whether <paramref name="value"/> is a literal or of a value type without <c>?</c>, which not even .NET code can make null, so
+    /// that the arguments of a safe call that equals it have run (rule 6.7.1). One with an error may have been meant to be either.
     /// </summary>
     private static bool ExcludesNull(BoundExpression value)
         => value is BoundLiteralExpression || value.Type == TypeSymbol.Error || value.Type is { IsValueType: true } and not NullableTypeSymbol;
@@ -418,11 +413,12 @@ internal sealed partial class Binder
     /// nothing where the type is <see langword="null"/>. Only a value that cannot change keeps what is proved for it (rules 7.12
     /// to 7.15). For any other, the test is kept as an <see cref="UnusedTest"/>. The operands have run, and what they prove
     /// holds as well: that of <paramref name="endIfTrue"/> or <paramref name="endIfFalse"/>. The type that the test is for is
-    /// <paramref name="named"/>, if it is one with <c>is</c>.
+    /// <paramref name="named"/>, if it is one with <c>is</c>. If <paramref name="runsAfterRead"/>, code that runs after the value is
+    /// read, changes it, the test says nothing about the value that it has then.
     /// </summary>
     private void RecordTest(
         SyntaxNode syntax, Expression? tested, BoundExpression value, TypeSymbol? whenTrue, TypeSymbol? whenFalse,
-        PathEnd endIfTrue, PathEnd endIfFalse, BindingContext context, TypeSymbol? named = null)
+        PathEnd endIfTrue, PathEnd endIfFalse, BindingContext context, TypeSymbol? named = null, Expression? runsAfterRead = null)
     {
         if (Find(endIfTrue) is not { } ifTrue || Find(endIfFalse) is not { } ifFalse)
         {
@@ -434,8 +430,11 @@ internal sealed partial class Binder
 
         TestedValue? Find(PathEnd end)
             => FindTested(syntax, tested, value, After(end, context)) is not { } found ? null
-                : named == TypeSymbol.Error ? found with { Unused = null }
+                : named == TypeSymbol.Error || IsChanged(found) ? found with { Unused = null }
                 : found;
+
+        bool IsChanged(TestedValue found)
+            => runsAfterRead is not null && found.Unused is var (changeable, _) && changeable.HasPart(FindChangesIn(runsAfterRead, onlyUnbound: false).ContainsKey);
     }
 
     /// <summary>
