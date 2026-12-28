@@ -82,7 +82,6 @@ internal sealed partial class Binder
         if (!isAnd)
             RecordFollowingOr(syntax);
 
-        // Whether a comparison corrects an operator in a longer chain depends on the other operands.
         var operandUse = use.IsCondition ? ExpressionUse.Condition
             : use.IsUnclear || IsLogical(syntax.Left) || IsLogical(syntax.Right) ? ExpressionUse.Unclear
             : isAnd ? ExpressionUse.Condition : ExpressionUse.Value;

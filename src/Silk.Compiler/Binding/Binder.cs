@@ -966,7 +966,7 @@ internal sealed partial class Binder
 
         if (syntax.Initializer is not null)
         {
-            var use = declaredType is null ? ExpressionUse.Value : ExpressionUse.Expecting(declaredType);
+            var use = declaredType is null ? ExpressionUse.Value with { IsInitializer = IsLogical(syntax.Initializer) } : ExpressionUse.Expecting(declaredType);
             boundInitializer = BindExpression(syntax.Initializer, context, use);
             initialNumber = isMutable && boundInitializer.Type.IsNumeric ? boundInitializer : null;
 
@@ -1318,7 +1318,7 @@ internal sealed partial class Binder
         if (binary.Type == TypeSymbol.Error && IsEquality(kind))
             ForgetUnusedTest(syntax, context);
         if (binary.Type == TypeSymbol.Error && kind is BinaryOperatorKind.And or BinaryOperatorKind.Or)
-            NoteNullTests(syntax, left, right, use);
+            NoteNullTests(count, syntax, left, right, use);
 
         return binary;
     }

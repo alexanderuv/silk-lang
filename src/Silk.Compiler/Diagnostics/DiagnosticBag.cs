@@ -73,16 +73,6 @@ public sealed class DiagnosticBag : IEnumerable<Diagnostic>
     }
 
     /// <summary>
-    /// Adds <paramref name="note"/> to the error at exactly <paramref name="span"/>, if there is one.
-    /// </summary>
-    internal void AddNoteToErrorAt(TextSpan span, DiagnosticNote note)
-    {
-        var index = _diagnostics.FindIndex(d => d.Severity == DiagnosticSeverity.Error && d.Span == span);
-        if (index >= 0)
-            _diagnostics[index] = _diagnostics[index].With(note);
-    }
-
-    /// <summary>
     /// Adds <paramref name="note"/> to <paramref name="diagnostic"/>, if this bag has it.
     /// </summary>
     internal void AddNote(Diagnostic diagnostic, DiagnosticNote note)

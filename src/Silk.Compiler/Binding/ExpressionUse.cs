@@ -52,10 +52,16 @@ internal readonly record struct ExpressionUse(bool IsValueUsed, TypeSymbol? Expe
     public bool IsCondition { get => field || ExpectedType?.NonNullable == TypeSymbol.Bool; init; }
 
     /// <summary>
-    /// Gets whether it is not known here that a <c>Bool</c>, which a <c>||</c> or <c>&amp;&amp;</c> gives, fits, so that an error of it gets no
-    /// advice about null. A condition is always clear.
+    /// Gets whether it is not known that a <c>Bool</c>, which a <c>||</c> or <c>&amp;&amp;</c> gives, fits here, so that its operands are no
+    /// conditions either. A condition is always clear.
     /// </summary>
     public bool IsUnclear { get => (field || MemberType == TypeSymbol.Error) && !IsCondition; init; }
+
+    /// <summary>
+    /// Gets whether the value is a <c>||</c> or <c>&amp;&amp;</c> that gives a variable or property without a written type its type, so that a
+    /// <c>Bool</c> fits. It only decides which notes an error gets.
+    /// </summary>
+    public bool IsInitializer { get => field && ExpectedType is null; init; }
 
     /// <summary>
     /// Gets the use of an expression statement, whose value is discarded.

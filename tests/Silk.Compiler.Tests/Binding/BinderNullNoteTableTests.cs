@@ -105,30 +105,37 @@ public sealed partial class BinderNullNoteTableTests
         ]);
 
     /// <summary>
-    /// An operand is compared with <c>null</c> only where that leads to a program that works. Where it is not known whether a <c>Bool</c>
-    /// fits, no note is better than one that may lead nowhere. An operand that is a <c>Bool?</c> gets its note all the same.
+    /// An operand is compared with <c>null</c> only where the result is known to be used as a <c>Bool</c>, or is all that gives a variable
+    /// its type. An operand that is a <c>Bool?</c> gets its note all the same.
     /// </summary>
     [Fact]
-    public void LogicalOperator_HasANoteOnlyWhereAComparisonWorks()
+    public void LogicalOperator_HasANoteOnlyWhereItsResultIsUsedAsABool()
     {
-        string[] expressions = ["ns || ni", "ns || s", "ns && b", "b || np", "np && np.Id", "np && np.N", "np && np.N > 0"];
+        string[] expressions = ["ns || ni", "ns && b", "b || np", "np && np.Id", "np && np.N > 0"];
         AssertNoted(isNoted: false,
         [
-            // An operand is no 'Bool' and is never null, or the type of the last one is not known.
+            // An operand is no 'Bool' and is never null.
+            .. from use in (string[])[Value, Condition] from expression in (string[])["ns || s", "np && np.N", "ni && ni + 1", "np && np"] select Attempt.Of(use, expression),
+            // A longer chain that is no condition.
             .. from expression in (string[])
                [
-                   "np && np.Id && np.Id.Length", "b && ns && ns", "ni || ns || s", "b && ns || s", "b && (ns || s)", "(np && np.Id) || s",
-                   "ns || s", "np && np.N", "ni && ni + 1", "np && np",
+                   "ni || ns || s", "ni || ns || b", "b && b && np", "b && (ni || ns)", "(np && b) || ns", "np && np.Id && np.Id.Length > 0",
                ]
                select Attempt.Of(Value, expression),
-            // A 'Bool' does not fit.
-            .. from use in (string[])["let t: String = {0}", "p.Get({0})", "let t = ({0}) == s", "let t = ({0}) == \"x\"", "let t = null != ({0})"]
-               from expression in (string[])["ns || ni", "ns && b", "ns || s", "ni || ns || b"]
+            // Another type is expected, none is, or overloads take different ones.
+            .. from use in (string[])
+               [
+                   "let t: String = {0}", "let t: Any = {0}", "p.Get({0})", "Print({0})", "{0}", "let t = b ? ({0}) : b",
+                   "O({0})", "O(({0}))", "O2({0}, b ? 1 : 2)", "Console.WriteLine({0})", "p.M({0})",
+               ]
+               from expression in expressions
                select Attempt.Of(use, expression),
-            // Overloads that take different types.
-            .. from use in (string[])["O({0})", "O(({0}))", "O2({0}, b ? 1 : 2)", "Console.WriteLine({0})", "p.M({0})"] from expression in expressions select Attempt.Of(use, expression),
-            // Something longer than a name beside '==' or '!='.
-            .. from use in (string[])["let t = ({0}) == IsOpen()", "let t = IsOpen() != ({0})", "let t = ({0}) == (s + s)", "let t = !b == ({0})"]
+            // An operand of another operator. Beside '==' or '!=', only a literal or a name says that a 'Bool' is meant.
+            .. from use in (string[])
+               [
+                   "let t = ({0}) + 1", "let t = \"x\" + ({0})", "let t = ({0}) < 3", "let t = -({0})", "let t = ({0}) == s", "let t = ({0}) == \"x\"", "let t = null != ({0})",
+                   "let t = ({0}) == IsOpen()", "let t = IsOpen() != ({0})", "let t = ({0}) == (s + s)", "let t = !b == ({0})",
+               ]
                from expression in expressions
                select Attempt.Of(use, expression),
         ]);
@@ -136,12 +143,10 @@ public sealed partial class BinderNullNoteTableTests
         [
             .. from use in (string[])["let t = {0}", "O({0})", "let t = ({0}) == IsOpen()"] from expression in (string[])["nb || b", "b && nb"] select Attempt.Of(use, expression),
             Attempt.Of(Value, "b && nb && b"),
-            // Nothing else is expected, or a 'Bool' is.
-            .. from expression in (string[])["ns || ni", "ns && b", "np && np.Id", "np && np.N > 0", "ni || ns || b", "b && b && np", "b && (ni || ns)", "(np && b) || ns", "np && np.Id && np.Id.Length > 0"]
-               from use in (string[])[Value, "{0}", "Print({0})", "let t: Any = {0}"]
+            .. from use in (string[])[Value, "let t = ({0})", "T({0})", "Same({0})", "let t = ({0}) == p.Open", "let t = ({0}) == false", "let t: Bool = {0}", "let t = !({0})", Condition]
+               from expression in expressions
                select Attempt.Of(use, expression),
-            .. from use in (string[])["T({0})", "Same({0})", "let t = ({0}) == p.Open", "let t = ({0}) == false", "let t: Bool = {0}", "let t = !({0})", Condition] select Attempt.Of(use, "ns || ni"),
-            .. from use in (string[])[Condition, "let t: Bool = {0}", "T({0})"] select Attempt.Of(use, "b && ns && np"),
+            .. from use in (string[])[Condition, "let t: Bool = {0}", "T({0})"] from expression in (string[])["b && ns && np", "ni || ns || b"] select Attempt.Of(use, expression),
         ]);
 
         static void AssertNoted(bool isNoted, List<Attempt> attempts)

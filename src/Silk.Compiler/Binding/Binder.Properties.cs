@@ -472,7 +472,7 @@ internal sealed partial class Binder
             ? CreateInitializerContext(type, Place, property)
             : BindingContext.ForTopLevelInitializer(property, new FunctionScope(_topLevelScope), Place);
         return property.IsTypeInferred
-            ? BindExpression(syntax, context, ExpressionUse.Inferring(property))
+            ? BindExpression(syntax, context, ExpressionUse.Inferring(property) with { IsInitializer = IsLogical(syntax) })
             : BindConversion(BindExpression(syntax, context, ExpressionUse.Expecting(property.Type)), property.Type);
     }
 

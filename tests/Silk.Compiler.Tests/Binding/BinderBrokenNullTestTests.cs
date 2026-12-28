@@ -134,8 +134,8 @@ public sealed class BinderBrokenNullTestTests
     }
 
     /// <summary>
-    /// Outside a condition, the operands are compared with <c>null</c> only if every one is a <c>Bool</c> then and a <c>Bool</c> fits. The
-    /// error names the type that the right operand has where the left one is not null.
+    /// Outside a condition, the operands are compared with <c>null</c> only in the initializer of a variable or property without a type, and
+    /// if every one is a <c>Bool</c> then. The error names the type that the right operand has where the left one is not null.
     /// </summary>
     [Fact]
     public void LogicalOperatorForAValue_HasNotesOnlyWhereComparisonsWork()
@@ -148,9 +148,9 @@ public sealed class BinderBrokenNullTestTests
         AssertMarkedErrors("let l = q || 5", NoOperator(11, "||", "P?", "Int"));
         AssertMarkedErrors("let l = x || x.Length", NoOperator(11, "||", "String?", "Int"));
         AssertMarkedErrors("let l = x || z", NoOperator(11, "||", "String?", "String?", Note("x != null", 9), Note("z != null", 14)));
-        AssertMarkedErrors("let l = x || z || p.Name", NoOperator(11, "||", "String?", "String?", Note("x != null", 9), Note("z != null", 14), Note("p.Name != null", 19)));
+        AssertMarkedErrors("let l = x || z || p.Name", NoOperator(11, "||", "String?", "String?"));
         AssertMarkedErrors("if x && x.Length + 1 { }; let l = 1 + (x && x.Length + 1)", NoOperator(6, "&&", "String?", "Int"), NoOperator(42, "&&", "String?", "Int"));
-        AssertMarkedErrors("let l = x || \"a\" || z; let m = x || z || c", NoOperator(11, "||", "String?", "String"), NoOperator(34, "||", "String?", "String?", Note("x != null", 32), Note("z != null", 37)));
+        AssertMarkedErrors("let l = x || \"a\" || z; let m = x || z || c", NoOperator(11, "||", "String?", "String"), NoOperator(34, "||", "String?", "String?"));
         AssertMarkedErrors("let l: Int = x || z || \"a\"; let m = y || z || \"a\"", NoOperator(16, "||", "String?", "String?"), NoOperator(39, "||", "Int?", "String?"));
         AssertMarkedErrors("let l: Bool = x || z", NoOperator(17, "||", "String?", "String?", Note("x != null", 15), Note("z != null", 20)));
         AssertMarkedErrors("if x || z { }", NoOperator(6, "||", "String?", "String?", Note("x != null", 4), Note("z != null", 9)));
@@ -171,24 +171,36 @@ public sealed class BinderBrokenNullTestTests
     }
 
     /// <summary>
-    /// In a longer chain, each comparison is a note of the error of its own operator, or of the closest one that has an error.
+    /// In a longer chain, each error has the notes on its own operands, and none if the chain is no condition.
     /// </summary>
     [Fact]
-    public void LongerChain_HasEachNoteAtTheErrorOfItsOperator()
+    public void LongerChain_HasEachNoteOnce()
     {
-        AssertMarkedErrors("let l = (x || z) && (y || q)", NoOperator(12, "||", "String?", "String?", Note("x != null", 10), Note("z != null", 15)),
-            NoOperator(24, "||", "Int?", "P?", Note("y != null", 22), Note("q != null", 27)));
-        AssertMarkedErrors("let l = (if c { wrong; true } else { false }) || x || z", Unknown(17, "wrong"), NoOperator(47, "||", "Bool", "String?", Note("x != null", 50), Note("z != null", 55)));
-        AssertMarkedErrors("let l = (x || z ? c : c) || x || z", NoOperator(12, "||", "String?", "String?", Note("x != null", 10), Note("z != null", 15)),
-            NoOperator(26, "||", "Bool", "String?", Note("x != null", 29), Note("z != null", 34)));
-        AssertMarkedErrors("let l = q && q.Id && q.Id.Length > 0", NoOperator(11, "&&", "P?", "String?", Note("q != null", 9), Note("q.Id != null", 14)));
-        AssertMarkedErrors("let l = c || x || x.Length > 3", NoOperator(11, "||", "Bool", "String?", Note("x == null", 14)));
-        AssertMarkedErrors("let l = x || z || wrong == 1", NoOperator(11, "||", "String?", "String?"), Unknown(19, "wrong"));
+        AssertMarkedErrors("if (x || z) && (y || q) { }", NoOperator(7, "||", "String?", "String?", Note("x != null", 5), Note("z != null", 10)),
+            NoOperator(19, "||", "Int?", "P?", Note("y != null", 17), Note("q != null", 22)));
+        AssertMarkedErrors("if x || z || p.Name { }", NoOperator(6, "||", "String?", "String?", Note("x != null", 4), Note("z != null", 9)));
+        AssertMarkedErrors("let l = (x || z) && (y || q)", NoOperator(12, "||", "String?", "String?"), NoOperator(24, "||", "Int?", "P?"));
+        AssertMarkedErrors("let l = (if c { wrong; true } else { false }) || x || z", Unknown(17, "wrong"), NoOperator(47, "||", "Bool", "String?"));
+
+        // The argument is bound for each overload, and then for the first one, which takes a 'Bool'.
+        foreach (var other in (string[])["s: String", "b: Bool, n: Int"])
+        {
+            AssertErrors($"func O(b: Bool) {{ }}\nfunc O({other}) {{ }}\nfunc F(a: String?, b: Int?, d: String?, r: Bool) {{\nO(r ? a || b || d : r)\n}}\nfunc Main() {{ }}",
+                NoOperator(9, "||", "String?", "Int?", Note("a != null", 7), Note("b != null", 12)).Replace("@", "4:", StringComparison.Ordinal));
+        }
     }
 
-    [Fact]
-    public void LogicalOperatorOfAFunctionWithoutAValue_HasNoNote()
-        => AssertErrors("func U(a: String?, b: String?): Unit = a || b\nfunc Main() { }", "SILK2020 1:42: Operator '||' cannot be applied to operands of type 'String?' and 'String?'");
+    [Theory]
+    [InlineData("let P = a || b", true)]
+    [InlineData("let P: Any = a || b", false)]
+    [InlineData("func F() = a || b", false)]
+    [InlineData("func F(): Unit = a || b", false)]
+    public void LogicalOperatorOfAMember_HasNotesOnlyIfItGivesAPropertyItsType(string member, bool isNoted)
+    {
+        var column = member.IndexOf('a', member.IndexOf('=')) + 1;
+        AssertErrors($"class C(let a: String?, let b: String?) {{\n{member}\n}}\nfunc Main() {{ }}",
+            NoOperator(column + 2, "||", "String?", "String?", isNoted ? [Note("a != null", column), Note("b != null", column + 5)] : []).Replace("@", "2:", StringComparison.Ordinal));
+    }
 
     /// <summary>
     /// Finding the type of the right operand leaves nothing behind: its own mistakes are reported once, and nothing is known after it.

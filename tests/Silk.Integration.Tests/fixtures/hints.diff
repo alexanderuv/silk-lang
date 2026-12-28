@@ -907,15 +907,22 @@ note 1:39: compare it with 'null', as in 'n != null'
 + func F(s: String?, n: Int?) { if s != null || n != null { Print(1) } }
   func Main() { F("a", null) }
 > 1
-=== several '||' between nullable values
+=== '||' between nullable values, for a variable
 SILK2020 1:43: Operator '||' cannot be applied to operands of type 'String?' and 'Int?'
 note 1:41: compare it with 'null', as in 's != null'
 note 1:46: compare it with 'null', as in 'n != null'
-note 1:51: compare it with 'null', as in 'c != null'
-- func F(s: String?, n: Int?, c: Char?) = s || n || c
-+ func F(s: String?, n: Int?, c: Char?) = s != null || n != null || c != null
-  func Main() { Print(F(null, null, 'c')) }
+- func F(s: String?, n: Int?) { let any = s || n; Print(any) }
++ func F(s: String?, n: Int?) { let any = s != null || n != null; Print(any) }
+  func Main() { F(null, 3) }
 > true
+=== several '||' in a condition
+SILK2020 1:45: Operator '||' cannot be applied to operands of type 'String?' and 'Int?'
+note 1:43: compare it with 'null', as in 's != null'
+note 1:48: compare it with 'null', as in 'n != null'
+- func F(s: String?, n: Int?, b: Bool) { if s || n || b { Print(1) } }
++ func F(s: String?, n: Int?, b: Bool) { if s != null || n != null || b { Print(1) } }
+  func Main() { F(null, 3, false) }
+> 1
 === '||' before a use of the nullable value
 SILK2020 1:27: Operator '||' cannot be applied to operands of type 'String?' and 'Bool'
 note 1:25: compare it with 'null', as in 's == null'
