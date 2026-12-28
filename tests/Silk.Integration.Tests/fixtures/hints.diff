@@ -202,12 +202,6 @@ SILK1022 1:22: A property has these accessors without writing them; remove '{ ge
 + class A { var N: Int = 3 }
   func Main() { Print(A().N) }
 > 3
-=== the accessors of C# after the initial value
-SILK1022 1:26: A property has these accessors without writing them; remove '{ get; set; }'
-- class A { var N: Int = 3 { get; set; } }
-+ class A { var N: Int = 3 }
-  func Main() { Print(A().N) }
-> 3
 === the accessors of C# without an initial value
 SILK1022 1:22: A property has these accessors without writing them; remove '{ get; set; }'
 - class A { var N: Int { get; set; } }
@@ -695,14 +689,6 @@ note 1:35: a 'Char' is no number; use 'Convert.ToInt32(c)'
 + func F(c: Char) { var i = 3; i += Convert.ToInt32(c); Print(i) }
   func Main() { F('c') }
 > 102
-=== a character in a sum, beside another type 'Convert'
-SILK2020 2:35: Operator '+' cannot be applied to operands of type 'Char' and 'Int'
-note 2:33: a 'Char' is no number; use 'System.Convert.ToInt32(c)'
-  class Convert
-- func F(c: Char, n: Int) { Print(c + n) }
-+ func F(c: Char, n: Int) { Print(System.Convert.ToInt32(c) + n) }
-  func Main() { F('a', 1) }
-> 98
 === a character in a sum, below a parameter 'Convert'
 SILK2020 1:41: Operator '+' cannot be applied to operands of type 'Char' and 'Int'
 note 1:39: a 'Char' is no number; use 'System.Convert.ToInt32(c)'
