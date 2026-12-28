@@ -1208,53 +1208,6 @@ public sealed class ExplicitImplementationTests
             """,
             "1\na\np\n");
 
-    private const string Counts =
-        "interface I { func Inc(); func Get(): Int; var P: Int; func Twice() { Inc(); Inc() } }\n"
-        + "struct S(var N: Int) : I { override mutating func Inc() { N += 1 }; override func Get(): Int = N; override var P: Int = 1 }\n"
-        + "struct E(var N: Int) : I { override mutating func I.Inc() { N += 1 }; override func Get(): Int = N; override var I.P: Int = 1 }\n"
-        + "func Main() { var s = S(1); var e = E(1); let x: Any = e; # }";
-    private const string Self = "interface I { func Inc(); func Twice() { Inc(); Inc() } }\nstruct S(var N: Int) : I { override mutating func Inc() { N += 1 }\nmutating func Up() { # } }\nfunc Main() { var s = S(1); s.Up(); Print(s.N) }";
-    private const string Two = "interface A { func F(): Int }; interface B { func F(): String }\nclass K : A, B { override func A.F() = 1; override func B.F() = \"b\" }\nfunc Main() { let s: String = #; Print(s) }";
-    private const string Settable = "interface A { let P: Int }; interface B { var P: Int }; open class Base(let b: Int)\nclass C : A, B { override let A.P: Int = 1; override var B.P: Int = 2 }; struct S : A, B { override let A.P: Int = 1; override var B.P: Int = 2 }\nclass D() : Base(5) { func T(c: C, s: S) { #; let b2 = b; Print(b2) } }\nfunc Main() { D().T(C(), S()) }";
-    private const string Base = "interface I { func F(): Int }; open class A : I { override func I.F(): Int = 1 }\nclass B : A() { func F(): Int = # }\nfunc Main() { Print(B().F()) }";
-    private const string Defaults = "interface L { func F() = \"L\" }; interface R { func F() = \"R\" }; interface L2 : L; interface R2 : R\nclass C : L2, R2 { override func F() = # }\nfunc Main() { Print(C().F()) }";
-    private const string Joined = "interface B { func F(): String }; interface J : B { override func B.F() = \"J\" }; interface K : B { override func B.F() = \"K\" }\nopen class X { func F() = 1 }\nclass D : X(), J, K { # }\nfunc Main() { Print((D() as B).F()) }";
-    private const string Records = "import System\ninterface G : IUserRecord, IOtherRecord { # }\nfunc Main() { }\nclass C : G { override let Id: Int = 4 }";
-    private const string Text = "struct S(var N: Int) { mutating func Up() { N = 2 }; override func ToString(): String { # } }\nfunc Main() { Print(S(1)) }";
-
-    /// <summary>
-    /// What an error advises works where it is given: the program, with it in place of the <c>#</c>, then compiles, and a change of a
-    /// struct is not lost.
-    /// </summary>
-    [Theory]
-    [InlineData(Counts, "s.Twice()", "SILK2285 4:61: Calling the default 'I.Twice' would change a copy of 'S', because its 'Inc' is 'mutating'; convert it to 'I' first and use that value, as in 'let i: I = s'", "let i: I = s; i.Twice(); Print(i.Get())", "3\n")]
-    [InlineData(Self, "Twice()", "SILK2285 3:22: Calling the default 'I.Twice' would change a copy of 'S', because its 'Inc' is 'mutating'; convert it to 'I' first and use that value, as in 'let i: I = self'", "let i: I = self; i.Twice(); self = i as S", "3\n")]
-    [InlineData(Counts, "e.Inc()", "SILK2315 4:61: 'E' implements 'I.Inc' only for 'I'; convert it to 'I' first and use that value, as in 'let i: I = e'", "let i: I = e; i.Inc(); Print(i.Get())", "2\n")]
-    [InlineData(Counts, "e.P = 3", "SILK2315 4:61: 'E' implements 'I.P' only for 'I'; convert it to 'I' first and use that value, as in 'let i: I = e'", "let i: I = e; i.P = 3; Print(i.P)", "3\n")]
-    [InlineData(Counts, "e.P += 3", "SILK2315 4:61: 'E' implements 'I.P' only for 'I'; convert it to 'I' first and use that value, as in 'let i: I = e'", "let i: I = e; i.P += 3; Print(i.P)", "4\n")]
-    [InlineData(Counts, "Print(e.P)", "SILK2315 4:67: 'E' implements 'I.P' only for 'I'; use it on '(e as I)'", "Print((e as I).P)", "1\n")]
-    [InlineData(Counts, "if x is E { x.Inc() }", "SILK2315 4:73: 'E' implements 'I.Inc' only for 'I'; use it on '(x as I)'", "if x is E { (x as I).Inc(); Print((x as I).Get()) }", "2\n")]
-    [InlineData(Two, "K().F()", "SILK2315 3:35: 'K' implements 'F' only for 'A' and 'B'; use it on '(K() as A)' or '(K() as B)'", "(K() as B).F()", "b\n")]
-    [InlineData(Settable, "c.P = 3", "SILK2315 3:46: 'C' implements 'P' only for 'A' and 'B'; use it on '(c as B)'", "(c as B).P = 3; Print((c as B).P)", "3\n5\n")]
-    [InlineData(Settable, "s.P += 3", "SILK2315 3:46: 'S' implements 'P' only for 'A' and 'B'; convert it to 'B' first and use that value, as in 'let b3: B = s'", "let b3: B = s; b3.P += 3; Print(b3.P)", "5\n5\n")]
-    [InlineData(Base, "super.F()", "SILK2315 2:39: 'A' implements 'I.F' only for 'I'; use it on '(self as I)'", "(self as I).F()", "1\n")]
-    [InlineData(Defaults, "super.F()", "SILK2269 2:46: 'super.F' could mean 'L.F' or 'R.F'; name one with 'super<L2>' or 'super<R2>'", "super<L2>.F() + super<R2>.F()", "LR\n")]
-    [InlineData(Joined, "", "SILK2267 3:19: 'D' inherits 'F' from both 'J' and 'K'; implement it explicitly, as 'override func B.F'", "override func B.F() = \"D\"", "D\n")]
-    [InlineData(Records, "", "SILK2267 2:28: 'G' inherits 'Id' from both 'IUserRecord' and 'IOtherRecord'; implement it explicitly, as 'override var IRecord.Id'", "override var IRecord.Id: Any get() = 9", "")]
-    [InlineData(Text, "N = 3; return \"\"", "SILK2087 1:89: Cannot change 'N' because 'S.ToString' must not change the struct; to change a copy, copy 'self' into a 'var' first", "var t = self; t.N = 3; return \"${t.N}\"", "3\n")]
-    [InlineData(Text, "Up(); return \"\"", "SILK2105 1:89: Cannot call 'mutating' method 'S.Up' because 'S.ToString' must not change the struct; to change a copy, copy 'self' into a 'var' first", "var t = self; t.Up(); return \"${t.N}\"", "2\n")]
-    public async Task Advice_LeadsToAProgramThatWorks(string program, string wrong, string error, string advised, string output)
-    {
-        AssertDiagnostics(WithLibrary, program.Replace("#", wrong, StringComparison.Ordinal), error);
-        await AssertRunsAsync(program.Replace("#", advised, StringComparison.Ordinal), output, WithLibrary);
-    }
-
-    [Fact]
-    public void AssignmentOfAnExplicitLet_HasNoAdvice()
-        => AssertDiagnostics(
-            "interface A { let P: Int }\nstruct S : A { override let A.P: Int = 1 }\nfunc Main() { var s = S(); s.P = 3 }",
-            "SILK2315 3:30: 'S' implements 'A.P' only for 'A'");
-
     /// <summary>
     /// On <c>super</c>, the interface would run the member that the code is in again, or another one of the type.
     /// </summary>

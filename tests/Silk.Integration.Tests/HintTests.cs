@@ -64,7 +64,6 @@ public sealed class HintTests
     /// </summary>
     private static readonly DiagnosticDescriptor[] NotCoveredYet =
     [
-        SeveralDefaults, DefaultChangesCopy, // #853
         SetterNotLessVisible, AccessorForMethod, // #854
         MembersNotImplemented, // #855
         MissingMainFunction, // #856
@@ -110,7 +109,7 @@ public sealed class HintTests
         Assert.Empty(WithoutAdvice.Where(message => inCatalog.Contains(message.Id)).Select(static message => message.Id));
         Assert.Distinct(WithoutAdvice.Concat(NotCoveredYet).Select(static message => message.Id));
         // Lower this with every message that leaves the list.
-        Assert.Equal(13, NotCoveredYet.Length);
+        Assert.Equal(11, NotCoveredYet.Length);
     }
 
     /// <summary>
