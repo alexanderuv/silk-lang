@@ -329,7 +329,7 @@ internal sealed partial class Parser
     /// braces around them (rule 4.22.8), and braces abandon the property.
     /// </summary>
     /// <param name="property">The <c>let</c> or <c>var</c> of the property.</param>
-    /// <param name="isLocal">Whether it is a local, which cannot have accessors yet, however they are written.</param>
+    /// <param name="isLocal">Whether it is a local, which cannot have accessors yet, also not in braces or without parentheses.</param>
     private PropertyAccessors? ParsePropertyAccessors(Token property, bool isLocal)
     {
         if (IsAtBracedAccessors())

@@ -1442,12 +1442,12 @@ internal static class DiagnosticDescriptors
 
         /// <summary>
         /// A member with a leading dot that is not of the expected type (rule 5.5.13). Arguments: the
-        /// expected type, the member and the type of the member.
+        /// expected type, the member, the type of the member, and the advice, or nothing if no name leads to the expected type.
         /// </summary>
         public static readonly DiagnosticDescriptor MemberOfOtherType = new(
             id: "SILK2184",
             title: "Member is not of the expected type",
-            messageFormat: "'{0}.{1}' has type '{2}', and only a member of type '{0}' can be used here without its type; write the type before the '.'",
+            messageFormat: "'{0}.{1}' has type '{2}', and only a member of type '{0}' can be used here without its type{3}",
             severity: DiagnosticSeverity.Error);
 
         /// <summary>A class that extends one of the program that is neither <c>open</c> nor <c>abstract</c> (rule 4.7). Argument: that class.</summary>
@@ -2087,12 +2087,12 @@ internal static class DiagnosticDescriptors
 
         /// <summary>
         /// A static property, field, constant or nested type that an interface has from two unrelated ones (rule 5.5.11).
-        /// Arguments: its name and the two interfaces.
+        /// Arguments: its name, the two interfaces, and the advice, or nothing if no name leads to one of them.
         /// </summary>
         public static readonly DiagnosticDescriptor AmbiguousStaticMember = new(
             id: "SILK2350",
             title: "Ambiguous static member",
-            messageFormat: "'{0}' is ambiguous between '{1}.{0}' and '{2}.{0}'; use it through one of these interfaces",
+            messageFormat: "'{0}' is ambiguous between '{1}.{0}' and '{2}.{0}'{3}",
             severity: DiagnosticSeverity.Error);
 
         /// <summary>

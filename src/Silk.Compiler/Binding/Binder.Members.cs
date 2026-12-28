@@ -228,7 +228,8 @@ internal sealed partial class Binder
         if (isStatic && type.Type is DeclaredTypeSymbol { Declaration.HasUnknownModifier: true })
             return;
 
-        var written = FindNameBeforeDot(type, context);
+        // The type of a value is written where only a type can be meant.
+        var written = isStatic ? FindNameIn(type.Type, context.Scope) : FindNameBeforeDot(type, context);
         if (!isStatic && type.HiddenByValue is var (hiddenName, kind))
         {
             _diagnostics.Report(DiagnosticDescriptors.Binder.StaticMemberOfHidingValue, span, written ?? type.FullName, name, hiddenName, kind);

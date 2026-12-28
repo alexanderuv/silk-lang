@@ -12,16 +12,16 @@ namespace Silk.Compiler.Binding;
 internal sealed partial class Binder
 {
     /// <summary>
-    /// Gets <paramref name="type"/> as <see cref="NameIn"/> does, with each keyword in backticks.
+    /// Gets the name that <see cref="NameIn"/> gives, with each keyword in backticks.
     /// </summary>
-    private string InCode(TypeSymbol type, Scope scope, BindingContext? expression = null) => TokenSpelling.InCode(NameIn(type, scope, expression));
+    private string InCode(TypeSymbol type, Scope scope) => TokenSpelling.InCode(NameIn(type, scope));
 
     /// <summary>
     /// Gets the shortest name that code in <paramref name="scope"/> can write for <paramref name="type"/>, such as <c>A</c>,
     /// <c>Outer.A</c>, an alias or the full name.
     /// </summary>
-    private string NameIn(TypeSymbol type, Scope scope, BindingContext? expression = null)
-        => FindNameIn(type, scope, expression) ?? TypeNames.FullNameOf(type);
+    private string NameIn(TypeSymbol type, Scope scope)
+        => FindNameIn(type, scope) ?? TypeNames.FullNameOf(type);
 
     /// <summary>
     /// Finds the name that <see cref="NameIn"/> gives, or returns <see langword="null"/> if the code in
@@ -55,6 +55,7 @@ internal sealed partial class Binder
 
             // The type, or one around it, may be imported under another name.
             var imported = string.Join('.', names[..(first + 1)]);
+            // Looking a name up can bind an import that was put off, and so add to these.
             foreach (var (alias, _) in _importedTypes.Where(import => import.Value.Any.FullName == imported).ToList())
             {
                 shorter[0] = alias;

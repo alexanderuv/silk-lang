@@ -532,6 +532,7 @@ public sealed class ImportTests
     [InlineData("import System.Text.StringBuilder as SB", "Print(SB.Length)", "SILK2067 3:10: 'SB.Length' is not static; use it through a value of type 'SB'")]
     [InlineData("import System.Traced as T", "T().Shared = 1", "SILK2072 3:5: 'Traced.Shared' is static; use it through the type 'Traced'")]
     [InlineData("import System.Text.Rune as R", "R('a').ReplacementChar = R('b')", "SILK2072 3:8: 'R.ReplacementChar' is static; use it through the type 'R'")]
+    [InlineData("import System.Text.Rune as R", "let Char = R('a'); Char.IsLetter(Char)", "SILK2251 3:25: 'R.IsLetter' is static, and 'Char' is a value here, not a type")]
     [InlineData("import System.Int32 as Number", "Number.MaxValue = 1", "SILK2085 3:8: Cannot assign to 'Int.MaxValue' because it is a constant")]
     [InlineData("import System.Math as M", "Print(M.Max)", "SILK2084 3:9: 'Math.Max' is a method and must be called")]
     [InlineData("import System.Math as M", "M.PI()", "SILK2058 3:3: 'PI' is a constant of type 'Double' and cannot be called")]

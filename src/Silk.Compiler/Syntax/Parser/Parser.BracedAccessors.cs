@@ -1,4 +1,3 @@
-using System.Text.RegularExpressions;
 using Silk.Compiler.Diagnostics;
 using Silk.Compiler.Lexer;
 using Silk.Compiler.Text;
@@ -10,9 +9,6 @@ namespace Silk.Compiler.Syntax;
 /// </summary>
 internal sealed partial class Parser
 {
-    [GeneratedRegex(@"\s+")]
-    private static partial Regex Whitespace { get; }
-
     /// <summary>
     /// What the binder reports for a local that has accessors.
     /// </summary>
@@ -43,7 +39,7 @@ internal sealed partial class Parser
         }
 
         // It is not known what else is in the braces, such as the 'init' of C#, or where they end.
-        if (Peek(offset).Kind != TokenKind.CloseBrace)
+        if (Peek(offset).Kind != TokenKind.CloseBrace || accessors.Exists(static accessor => !accessor.IsKnown))
             return Error(DiagnosticDescriptors.Parser.AccessorsInBraces, WithoutBraces, "");
 
         // No modifier says that in Silk (rule 4.22.6), and it is not known what to do instead.
@@ -65,13 +61,13 @@ internal sealed partial class Parser
                 $"; remove the '{{' and '}}' around them{separators}{write}{move}");
         }
 
-        var braces = Whitespace.Replace(_lexer.Source.GetText(TextSpan.FromBounds(Current.Span.Start, Peek(offset).Span.End)), " ");
-        if (setter is { Modifiers: not "" and var modifiers })
+        var braces = $"{{ {string.Join(' ', accessors.Select(accessor => $"{accessor.Text}{(Peek(accessor.End).Kind == TokenKind.Semicolon ? ";" : "")}"))} }}";
+        if (setter is { Modifiers: not "" })
         {
             return Error(
                 DiagnosticDescriptors.Parser.AccessorsInBraces,
                 WithoutBraces,
-                $"; {(isVar ? "" : "declare the property with 'var' and ")}write '{modifiers} set'{(hasInitialValue ? " after the initial value" : "")} instead of '{braces}'");
+                $"; {(isVar ? "" : "declare the property with 'var' and ")}write '{setter.Text}'{(hasInitialValue ? " after the initial value" : "")} instead of '{braces}'");
         }
 
         var (statement, advice) = (isVar, setter is not null) switch
@@ -91,7 +87,7 @@ internal sealed partial class Parser
     {
         var errors = _diagnostics.Count;
         var error = MissingToken(TokenKind.OpenParen);
-        _diagnostics.AddNoteToErrorAfter(errors, new DiagnosticNote(Peek(-1).Span, $"write '{CorrectStart(-1, ReadAccessor(-1).End)}'"));
+        _diagnostics.AddNoteToErrorAfter(errors, new DiagnosticNote(Peek(-1).Span, $"write '{ReadAccessor(-1).Corrected}'"));
         return error;
     }
 
@@ -103,14 +99,23 @@ internal sealed partial class Parser
         => new(Report(DiagnosticDescriptors.Binder.UnsupportedConstruct, token.Span, LocalWithAccessors));
 
     /// <summary>
-    /// Reads the accessor that starts <paramref name="start"/> tokens after the current one, up to a <c>;</c>, the next accessor or the end
-    /// of the braces around it.
+    /// Reads the accessor that starts <paramref name="start"/> tokens after the current one, up to the end of its block, a <c>;</c>, the next
+    /// accessor or the end of the braces around it.
     /// </summary>
     private WrittenAccessor ReadAccessor(int start)
     {
         var keyword = OffsetPastModifiers(start);
-        var end = keyword + 1;
-        for (var depth = 0; !(Peek(end).Kind is TokenKind.EndOfFile || depth == 0 && IsEnd(end)); end++)
+        var body = keyword + 1;
+        if (Peek(body).Kind == TokenKind.OpenParen)
+        {
+            while (Peek(body).Kind is not (TokenKind.CloseParen or TokenKind.EndOfFile))
+                body++;
+            body++;
+        }
+
+        var isBlock = Peek(body).Kind == TokenKind.OpenBrace;
+        var end = body;
+        for (var depth = 0; Peek(end).Kind != TokenKind.EndOfFile && !(depth == 0 && (IsEnd(end) || isBlock && end > body)); end++)
         {
             depth += Peek(end).Kind switch
             {
@@ -120,41 +125,52 @@ internal sealed partial class Parser
             };
         }
 
-        var isGetter = Peek(keyword).Kind == TokenKind.GetKeyword;
-        var modifiers = string.Join(' ', Enumerable.Range(start, keyword - start).Select(offset => _lexer.Source.GetText(Peek(offset).Span)));
-        return new WrittenAccessor(isGetter, modifiers, end > keyword + 1, CorrectStart(keyword, end), end);
+        var modifiers = string.Join(' ', Enumerable.Range(start, keyword - start).Select(TextAt));
+        var hasBody = end > keyword + 1;
+        return new WrittenAccessor(
+            Peek(keyword).Kind == TokenKind.GetKeyword, modifiers, hasBody, !hasBody || isBlock || Peek(body).Kind == TokenKind.Equals, CorrectStart(keyword, body, end), end);
 
         // A member can be named like a keyword.
         bool IsEnd(int offset) => Peek(offset).Kind is TokenKind.Semicolon or TokenKind.CloseBrace
             || IsAccessorAt(offset) && Peek(offset - 1).Kind is not (TokenKind.Dot or TokenKind.QuestionDot);
     }
 
+    private string TextAt(int offset) => _lexer.Source.GetText(Peek(offset).Span);
+
     /// <summary>
     /// Gets what to write for the start of the accessor whose <c>get</c> or <c>set</c> is <paramref name="keyword"/> tokens after the current
-    /// one, or <see langword="null"/> if its body does not follow without parentheses. The parameter of a setter has the name that the body
-    /// uses, which ends before <paramref name="end"/>: that of C#, or that of Swift.
+    /// one, or <see langword="null"/> if nothing is wrong with that. Its body is from <paramref name="body"/> to before
+    /// <paramref name="end"/>. A setter without a parameter gets the one of C#, or that of Swift if its block uses that.
     /// </summary>
-    private string? CorrectStart(int keyword, int end)
+    private string? CorrectStart(int keyword, int body, int end)
     {
-        if (Peek(keyword + 1).Kind is not (TokenKind.OpenBrace or TokenKind.Equals))
+        var isArrow = CheckSequence([TokenKind.Equals, TokenKind.GreaterThan], body);
+        var hasParentheses = body > keyword + 1;
+        if (!isArrow && (hasParentheses || Peek(body).Kind is not (TokenKind.OpenBrace or TokenKind.Equals)))
             return null;
 
-        var isArrow = CheckSequence([TokenKind.Equals, TokenKind.GreaterThan], keyword + 1);
-        if (Peek(keyword).Kind == TokenKind.GetKeyword)
-            return isArrow ? "get() =" : "get()";
-
-        var parameter = Enumerable.Range(keyword, end - keyword).Any(offset => Peek(offset).Value is "newValue") ? "newValue" : "value";
+        var isGetter = Peek(keyword).Kind == TokenKind.GetKeyword;
+        var usesNewValue = Peek(body).Kind == TokenKind.OpenBrace && Enumerable.Range(body, end - body).Any(offset => Peek(offset).Value is "newValue");
+        var start = hasParentheses ? _lexer.Source.GetText(TextSpan.FromBounds(Peek(keyword).Span.Start, Peek(body - 1).Span.End))
+            : isGetter ? "get()"
+            : usesNewValue ? "set(newValue)"
+            : "set(value)";
         // The body of a C# setter is an assignment, which is no expression.
-        return isArrow ? $"set({parameter}) {{ ... }}" : $"set({parameter})";
+        return !isArrow ? start : isGetter ? $"{start} =" : $"{start} {{ ... }}";
     }
 
     /// <summary>
-    /// An accessor in braces.
+    /// An accessor written in braces, or without parentheses.
     /// </summary>
     /// <param name="IsGetter">Whether it is a <c>get</c>, not a <c>set</c>.</param>
     /// <param name="Modifiers">The modifiers before it, separated by spaces.</param>
     /// <param name="HasBody">Whether anything follows the keyword.</param>
+    /// <param name="IsKnown">Whether what follows it is a body, if there is anything.</param>
     /// <param name="Corrected">What to write for its start, or <see langword="null"/> if nothing is wrong with that.</param>
     /// <param name="End">The offset of the token after it.</param>
-    private sealed record WrittenAccessor(bool IsGetter, string Modifiers, bool HasBody, string? Corrected, int End);
+    private sealed record WrittenAccessor(bool IsGetter, string Modifiers, bool HasBody, bool IsKnown, string? Corrected, int End)
+    {
+        /// <summary>Gets the modifiers and the keyword.</summary>
+        public string Text => $"{Modifiers}{(Modifiers is "" ? "" : " ")}{(IsGetter ? "get" : "set")}";
+    }
 }

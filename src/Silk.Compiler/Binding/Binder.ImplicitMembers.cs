@@ -103,9 +103,20 @@ internal sealed partial class Binder
 
         var (expectedName, actualName) = TypeNames.Of(expected, actual);
         if (IsImplicitConversion(actual, use.MemberType ?? expected))
-            _diagnostics.Report(DiagnosticDescriptors.Binder.MemberOfOtherType, syntax.MemberName.Span, InCode(expected, context.Scope, context), syntax.Name, actualName);
+        {
+            var written = FindNameBeforeDot(NamedTypeOf(expected), context);
+            _diagnostics.Report(
+                DiagnosticDescriptors.Binder.MemberOfOtherType,
+                syntax.MemberName.Span,
+                written is null ? expectedName : TokenSpelling.InCode(written),
+                syntax.Name,
+                actualName,
+                written is null ? "" : "; write the type before the '.'");
+        }
         else
+        {
             _diagnostics.Report(DiagnosticDescriptors.Binder.TypeMismatch, syntax.MemberName.Span, actualName, expectedName);
+        }
     }
 
     /// <summary>

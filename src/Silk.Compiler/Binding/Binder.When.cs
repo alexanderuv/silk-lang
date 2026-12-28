@@ -210,7 +210,7 @@ internal sealed partial class Binder
                 RecordEquality(
                     e, (null, subject), (e.Expression, value), isEqual: true,
                     ExcludesNull(subject) ? AfterPresent(e, e.Expression, whenEqual, context) : whenEqual, EndOfParts(e, context), context);
-                var comparison = BindBinaryOperator(e, BinaryOperatorKind.Equals, e.Span, "==", subject, value);
+                var comparison = BindBinaryOperator(e, BinaryOperatorKind.Equals, e.Span, "==", subject, value, context);
                 if (comparison is BoundErrorExpression)
                 {
                     ForgetUnusedTest(e, context);
@@ -250,7 +250,7 @@ internal sealed partial class Binder
         }
 
         return BindBinaryOperator(
-            condition, BinaryOperatorKind.Equals, condition.Span, "==", ComparedWithNull(BinaryOperatorKind.Equals, condition.Span, subject), @null);
+            condition, BinaryOperatorKind.Equals, condition.Span, "==", ComparedWithNull(BinaryOperatorKind.Equals, condition.Span, subject), @null, context);
     }
 
     /// <summary>

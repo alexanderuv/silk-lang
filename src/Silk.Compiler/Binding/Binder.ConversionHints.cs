@@ -143,14 +143,16 @@ internal sealed partial class Binder
     /// Gets a note for each operand of an arithmetic operator that is a <c>Char</c>, how to convert it, if that makes the operator one for the
     /// types. Two that are added may be meant as a text.
     /// </summary>
-    private ImmutableArray<DiagnosticNote> NotesOnCharOperands(SyntaxNode syntax, BinaryOperatorKind kind, BoundExpression left, BoundExpression right)
+    private ImmutableArray<DiagnosticNote> NotesOnCharOperands(SyntaxNode syntax, BinaryOperatorKind kind, BoundExpression left, BoundExpression right, BindingContext context)
     {
         var (isLeftChar, isRightChar) = (left.Type == TypeSymbol.Char, right.Type == TypeSymbol.Char);
         if (kind is not (BinaryOperatorKind.Add or BinaryOperatorKind.Subtract or BinaryOperatorKind.Multiply or BinaryOperatorKind.Divide or BinaryOperatorKind.Modulo)
             || !isLeftChar && !isRightChar
             || isLeftChar && isRightChar && kind != BinaryOperatorKind.Subtract
             || OperatorTable.ApplyBinary(syntax, kind, AsNumber(left), AsNumber(right)).Expression is not { } result
-            || syntax is AssignmentStatement && !IsImplicitConversion(result.Type, left.Type))
+            || syntax is AssignmentStatement && !IsImplicitConversion(result.Type, left.Type)
+            || FindType("System", "Convert") is not { } convert
+            || FindNameBeforeDot(convert, context) is not { } name)
         {
             return [];
         }
@@ -159,7 +161,7 @@ internal sealed partial class Binder
             .Where(static operand => operand.Type == TypeSymbol.Char)
             .Select(operand => new DiagnosticNote(
                 operand.Syntax!.Span,
-                $"a 'Char' is no number; use '{InCode(FindType("System", "Convert")!.Type, TypeScopeAt(operand.Syntax.Span))}.ToInt32({ShortTextOf((Expression)operand.Syntax)})'"))];
+                $"a 'Char' is no number; use '{TokenSpelling.InCode(name)}.ToInt32({ShortTextOf((Expression)operand.Syntax)})'"))];
 
         static BoundExpression AsNumber(BoundExpression operand)
             => operand.Type == TypeSymbol.Char ? new BoundConversionExpression(operand, TypeSymbol.Int) : operand;

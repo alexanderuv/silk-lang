@@ -55,6 +55,14 @@ note 1:26: write 'set(value)'
 + class A { var N: Int = 3 set(value) { field = value + 1 } }
   func Main() { let a = A(); a.N = 4; Print(a.N) }
 > 5
+=== a setter without parentheses, before a method with a parameter 'newValue'
+SILK1001 1:30: Expected '(', got '{'
+note 1:26: write 'set(value)'
+- class A { var N: Int = 3 set { field = value + 1 }
++ class A { var N: Int = 3 set(value) { field = value + 1 }
+      func Set(newValue: Int) { N = newValue } }
+  func Main() { let a = A(); a.Set(4); Print(a.N) }
+> 5
 === a parameter without a type
 SILK1003 1:11: Expected type, got ')'
 - func F(n: ) { Print(n) }
@@ -266,6 +274,12 @@ SILK1022 1:26: Property accessors are written without braces; remove the '{' and
 + class A { var N: Int = 3 get() = field set(value) { field = value + 1 } }
   func Main() { let a = A(); a.N = 4; Print(a.N) }
 > 5
+=== a getter with '=>' after its parentheses
+SILK1022 1:26: Property accessors are written without braces; remove the '{' and '}' around them and write 'get() ='
+- class A { var N: Int = 3 { get() => field } }
++ class A { var N: Int = 3 get() = field }
+  func Main() { Print(A().N) }
+> 3
 === a 'var' variable after 'is', as an argument
 SILK2007 4:21: Argument for parameter 'n' of 'G': cannot convert type 'Any' to 'Int'
 note 4:21: use 'as Int' to convert it
@@ -688,6 +702,13 @@ note 2:33: a 'Char' is no number; use 'System.Convert.ToInt32(c)'
 - func F(c: Char, n: Int) { Print(c + n) }
 + func F(c: Char, n: Int) { Print(System.Convert.ToInt32(c) + n) }
   func Main() { F('a', 1) }
+> 98
+=== a character in a sum, below a parameter 'Convert'
+SILK2020 1:41: Operator '+' cannot be applied to operands of type 'Char' and 'Int'
+note 1:39: a 'Char' is no number; use 'System.Convert.ToInt32(c)'
+- func F(Convert: Int, c: Char) { Print(c + Convert) }
++ func F(Convert: Int, c: Char) { Print(System.Convert.ToInt32(c) + Convert) }
+  func Main() { F(1, 'a') }
 > 98
 === the operand of '-'
 SILK2021 1:25: Operator '-' cannot be applied to an operand of type 'Int?'
@@ -1208,6 +1229,16 @@ SILK2067 2:25: 'O.A.N' is not static; use it through a value of type 'O.A'
 - func Main() { Print(O.A.N) }
 + func Main() { let a: O.A = O.A(); Print(a.N) }
 > 3
+=== a member of the outer class, below a parameter with the name of that
+SILK2067 3:39: 'P.N' is not static; use it through a value of type 'P'
+  class P {
+      let N: Int = 3
+-     class Q { func F(P: Int) { Print(N + P) } }
++     class Q { func F(P: Int, p: P) { Print(p.N + P) } }
+  }
+- func Main() { P.Q().F(1) }
++ func Main() { P.Q().F(1, P()) }
+> 4
 === a static member on a value
 SILK2072 3:13: 'DateTime.UnixEpoch' is static; use it through the type 'DateTime'
   func Main() {

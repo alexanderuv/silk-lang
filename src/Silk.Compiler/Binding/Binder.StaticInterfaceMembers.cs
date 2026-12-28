@@ -108,11 +108,25 @@ internal sealed partial class Binder
         if (FindAmbiguousNestedType(outer, nested, scope, isTypeName: expression is null) is not { } other)
             return false;
 
-        _diagnostics.Report(DiagnosticDescriptors.Binder.AmbiguousStaticMember, span, nested.Definition!.Name, NameOf(nested.Definition.DeclaringType!), NameOf(other));
-        return true;
-
         // An import takes only the full name.
-        string NameOf(MetadataTypeSymbol declaring) => isImport ? TokenSpelling.InCode(declaring.FullName) : InCode(declaring.SilkType, scope, expression);
+        ReportAmbiguousStatic(nested.Definition!.Name, span, nested.Definition.DeclaringType!, other, type => isImport ? type.FullName : FindNameIn(type.SilkType, scope, expression));
+        return true;
+    }
+
+    /// <summary>
+    /// Reports that <paramref name="name"/>, used at <paramref name="span"/>, can mean a member or type of <paramref name="first"/> or of
+    /// <paramref name="second"/>. <paramref name="findName"/> finds the name that leads to each of them there.
+    /// </summary>
+    private void ReportAmbiguousStatic(string name, TextSpan span, MetadataTypeSymbol first, MetadataTypeSymbol second, Func<MetadataTypeSymbol, string?> findName)
+    {
+        var canWrite = findName(first) is not null && findName(second) is not null;
+        _diagnostics.Report(
+            DiagnosticDescriptors.Binder.AmbiguousStaticMember,
+            span,
+            name,
+            TokenSpelling.InCode(findName(first) ?? first.FullName),
+            TokenSpelling.InCode(findName(second) ?? second.FullName),
+            canWrite ? "; use it through one of these interfaces" : "");
     }
 
     /// <summary>
@@ -194,8 +208,7 @@ internal sealed partial class Binder
         if (FindAmbiguousStaticMember(type, member, context.Scope) is not { } other)
             return false;
 
-        var (first, second) = (InCode(member.DeclaringType.SilkType, context.Scope, context), InCode(other.DeclaringType.SilkType, context.Scope, context));
-        _diagnostics.Report(DiagnosticDescriptors.Binder.AmbiguousStaticMember, span, member.Name, first, second);
+        ReportAmbiguousStatic(member.Name, span, member.DeclaringType, other.DeclaringType, declaring => FindNameIn(declaring.SilkType, context.Scope, context));
         return true;
     }
 
