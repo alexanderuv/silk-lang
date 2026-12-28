@@ -119,7 +119,7 @@ internal sealed partial class Binder
         if (FindMismatch(variable, parameter) is { } mismatch)
         {
             var typeNames = new TypeNames([mismatch, .. TypesIn(namedBy)]);
-            ImmutableArray<DiagnosticNote> notes = WithoutNulls(variable.Type) != WithoutNulls(parameter.Type) ? []
+            ImmutableArray<DiagnosticNote> notes = WithoutNulls(variable.Type) != WithoutNulls(parameter.Type) ? NotesOnReferenceType(variable, parameter.Type)
                 : parameter.IsUnannotated ? [NoteOnUnannotated(operand, function.DisplayName)]
                 : mismatch == variable.Type ? NotesOnUnannotated(variable)
                 : [];

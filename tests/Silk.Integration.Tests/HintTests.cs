@@ -53,7 +53,7 @@ public sealed class HintTests
         GetterChangesStruct, TopLevelPropertyUsedBeforeInitialized, CannotExtendType, SeveralBaseClasses, BaseTypeCycle, SelfInBaseArguments,
         AbstractMemberWithPart, DefaultValueInOverride, PrivateSetterOfOverridableProperty, InterfaceListedTwice, ListsOnlyInterfaces,
         InterfaceCannotHave, NoCommonReturnType, OverridesOtherParameters, SuperOutsideMember, SuperInDefaultValue, SuperTypeNotListed, AbstractMemberOfSuper,
-        UnknownTypeLabel, TypeLabelWithoutObject, BaseCallWithoutBaseClass, OverridableMemberInConstruction, TypeTestNeverSucceeds,
+        UnknownTypeLabel, TypeLabelWithoutObject, BaseCallWithoutBaseClass, OverridableMemberInConstruction,
         TypeTestAlwaysSame, TestedTypeHasNoValues, SuperOutsideClassReachesOnlyDefaults, InterfaceNotListed, ExplicitInterfaceExpected,
         ExplicitMemberImplementsNothing, ModifierOfExplicitMember, ExplicitPropertyWithSetter, OverridesExplicitImplementation,
         ImplementedExplicitlyTwice, TypeCannotBeNullable, NullComparisonAlwaysSame, DiagnosticDescriptors.Internal.InternalCompilerError,
@@ -64,7 +64,6 @@ public sealed class HintTests
     /// </summary>
     private static readonly DiagnosticDescriptor[] NotCoveredYet =
     [
-        ReferenceTypeMismatch, // #852
         SeveralDefaults, DefaultChangesCopy, // #853
         SetterNotLessVisible, AccessorForMethod, // #854
         MembersNotImplemented, // #855
@@ -111,7 +110,7 @@ public sealed class HintTests
         Assert.Empty(WithoutAdvice.Where(message => inCatalog.Contains(message.Id)).Select(static message => message.Id));
         Assert.Distinct(WithoutAdvice.Concat(NotCoveredYet).Select(static message => message.Id));
         // Lower this with every message that leaves the list.
-        Assert.Equal(14, NotCoveredYet.Length);
+        Assert.Equal(13, NotCoveredYet.Length);
     }
 
     /// <summary>

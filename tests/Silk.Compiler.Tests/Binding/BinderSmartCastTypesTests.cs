@@ -119,7 +119,8 @@ public sealed class BinderSmartCastTypesTests
     [InlineData("v as Shape; v as Named; let b = c ? v : circle", "Shape")]
     [InlineData("if named !is Loud || v !is Loud || v !is Named { return }; let b = c ? named : v", "Loud")]
     public void Conditional_HasAnotherTypeOfASmartCastBranch(string statements, string type)
-        => AssertErrorsIn($"{statements}; let z: Cat = b", $"SILK2009 8:{statements.Length + 16}: Cannot convert type '{type}' to 'Cat'");
+        => AssertErrorsIn($"{statements}; let z: Cat = b",
+            $"SILK2009 8:{statements.Length + 16}: Cannot convert type '{type}' to 'Cat'{(type == "Any" ? $"\n8:{statements.Length + 16}: use 'as Cat' to convert it" : "")}");
 
     [Theory]
     [InlineData("if animal is Dog { animal == cat }", "SILK2020 8:27: Operator '==' cannot be applied to operands of type 'Dog' and 'Cat'")]

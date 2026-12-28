@@ -196,7 +196,7 @@ let b: Byte = 200
 let c = b + b            // c is an Int holding 400
 ```
 
-> **Rule 3.1.3:** Signed and unsigned integers never mix, whatever their width: `Int + UInt32`, `Byte + Int` and `Int8 + UInt8` are compile-time errors, and one operand must be converted explicitly. An unsuffixed integer literal is a constant rather than a signed value, so `b + 1` and `b * 1000` are fine for a `Byte` `b`.
+> **Rule 3.1.3:** Signed and unsigned integers never mix, whatever their width: `Int + UInt32`, `Byte + Int` and `Int8 + UInt8` are compile-time errors, and one operand must be converted explicitly. In `n += u`, with an `n` of type `Int` and a `u` of type `UInt32`, that is the right one, because a target cannot be converted; for a narrow target, rule 3.1.5 applies too. An unsuffixed integer literal is a constant rather than a signed value, so `b + 1` and `b * 1000` are fine for a `Byte` `b`.
 
 > **Rule 3.1.4:** Integer addition, subtraction and multiplication wrap around on overflow for every width (rule 5.5.1); division of the minimum value by `-1` throws (rule 5.5.2). Division, remainder and comparison of unsigned integers use unsigned semantics.
 
@@ -206,6 +206,7 @@ let c = b + b            // c is an Int holding 400
 var b: Byte = 255
 b++                      // b is 0
 b += 1                   // Error: Int does not convert implicitly to UInt8
+b = (b + 1).ToUInt8()    // OK
 ```
 
 > **Rule 3.1.6:** `NInt` and `NUInt` have no literals, and no implicit conversions to or from other numeric types. They convert through .NET's own members: `NInt(5)` and `size.ToInt64()`.
@@ -349,6 +350,8 @@ let lossy: Float = i       // Error: Int → Float can round
 > - **A numeric literal**, with or without a sign, whose value without its fraction does not fit the integer type is a compile-time error: `300.ToUInt8()`.
 >
 > To get an exception instead, use `System.Convert`, such as `Convert.ToInt32(n)`, which also rounds instead of dropping the fraction. The compiler supplies these members: they are not part of the .NET type, so C# does not see them and they cannot be used through `Any`.
+>
+> The result of an operation is converted in parentheses, `(d * n).ToInt()`, and that of a compound assignment is written out: `i = (i * 1.5).ToInt()` instead of `i *= 1.5`.
 
 ```silk
 let total: Long = 5000000000L
@@ -574,7 +577,7 @@ let str: String = value as String  // May throw
 
 ### Rules for Type Tests and Casts
 
-> **Rule 3.15:** `is`, `as` and `as?` test the type of the object that a value refers to. They never convert a value to another type, apart from boxing and unboxing. A cast between two different numeric types is therefore an error, even where an implicit conversion exists; use a conversion such as `ToInt()` (rule 3.8.3).
+> **Rule 3.15:** `is`, `as` and `as?` test the type of the object that a value refers to. They never convert a value to another type, apart from boxing and unboxing. A cast between two different numeric types is therefore an error, even where an implicit conversion exists; use a conversion such as `ToInt()` (rule 3.8.3). For an `n` of type `Int?`, `n!!.ToLong()` throws for null, as `n as Long` would, and `n?.ToLong()` is a `Long?`.
 
 > **Rule 3.15.1:** `x is T` is false for null, and `x is T?` is true. `x as T` succeeds exactly when `x is T` is true: a boxed enum is not its underlying integer type, nor the reverse. Otherwise it throws `System.NullReferenceException` when `x` is null, and `System.InvalidCastException` when it is not. `x as T?` lets null through. `x as? T` and `x as? T?` both have type `T?`. For a type parameter, rule 8.10 says what happens to null.
 

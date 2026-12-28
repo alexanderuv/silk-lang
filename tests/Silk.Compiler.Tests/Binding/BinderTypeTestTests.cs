@@ -328,7 +328,7 @@ public sealed class BinderTypeTestTests
     [Fact]
     public void CastOfALiteral_IsNoLiteral()
         => Assert.Equal(
-            ["Error SILK2026 3:15: Cannot implicitly convert type 'Int' to 'Int8' because the conversion could lose data; use 'ToInt8()' to convert it"],
+            ["Error SILK2026 3:15: Cannot implicitly convert type 'Int' to 'Int8' because the conversion could lose data; use '(5 as Int).ToInt8()' to convert it"],
             Diagnose("let a: Int8 = 5 as Int"));
 
     [Fact]

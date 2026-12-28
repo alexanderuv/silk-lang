@@ -176,6 +176,7 @@ SILK1022 1:22: Property accessors are written without braces; remove the '{' and
 > 3
 === a 'var' variable after 'is', as an argument
 SILK2007 4:21: Argument for parameter 'n' of 'G': cannot convert type 'Any' to 'Int'
+note 4:21: use 'as Int' to convert it
 note 4:8: 'x' is not smart-cast because 'x' is declared with 'var'; copy it into a 'let' local and check the copy
   func G(n: Int) { Print(n) }
   func Main() {
@@ -193,6 +194,30 @@ note 2:21: 'Int?' may be null; use '??', '!!' or check for null first
 + func F(n: Int?) { G(n ?? 0) }
   func Main() { F(3) }
 > 3
+=== a nullable number of a wider type, as an argument
+SILK2007 2:22: Argument for parameter 'n' of 'G': cannot convert type 'Long?' to 'Int'
+note 2:22: 'Long?' may be null; use '!!.ToInt()', or '?.ToInt()' with '??'
+  func G(n: Int) { Print(n) }
+- func F(l: Long?) { G(l) }
++ func F(l: Long?) { G(l!!.ToInt()) }
+  func Main() { F(6) }
+> 6
+=== an operation where a text is needed
+SILK2007 2:20: Argument for parameter 's' of 'G': cannot convert type 'Int' to 'String'
+note 2:20: use a template to convert it, as in '"${n + 1}"'
+  func G(s: String) { Print(s) }
+- func F(n: Int) { G(n + 1) }
++ func F(n: Int) { G("${n + 1}") }
+  func Main() { F(3) }
+> 4
+=== an 'Any' as an argument
+SILK2007 2:20: Argument for parameter 'n' of 'G': cannot convert type 'Any' to 'Int'
+note 2:20: use 'as Int' to convert it
+  func G(n: Int) { Print(n) }
+- func F(a: Any) { G(a) }
++ func F(a: Any) { G(a as Int) }
+  func Main() { F(5) }
+> 5
 === a 'var' property in a 'when'
 SILK2009 2:71: Cannot convert type 'String?' to 'String'
 note 2:71: 'String?' may be null; use '??', '!!' or check for null first
@@ -226,6 +251,106 @@ note 2:21: the .NET member 'Legacy.Something' says nothing about null
       Print(s)
   }
 > something
+=== a nullable number of a wider type, with '!!'
+SILK2009 1:33: Cannot convert type 'Long?' to 'Int'
+note 1:33: 'Long?' may be null; use '!!.ToInt()', or '?.ToInt()' with '??'
+- func F(l: Long?) { let i: Int = l; Print(i) }
++ func F(l: Long?) { let i: Int = l!!.ToInt(); Print(i) }
+  func Main() { F(6) }
+> 6
+=== a nullable number of a wider type, with '??'
+SILK2009 1:33: Cannot convert type 'Long?' to 'Int'
+note 1:33: 'Long?' may be null; use '!!.ToInt()', or '?.ToInt()' with '??'
+- func F(l: Long?) { let i: Int = l; Print(i) }
++ func F(l: Long?) { let i: Int = l?.ToInt() ?? 0; Print(i) }
+  func Main() { F(6) }
+> 6
+=== a number for a 'String'
+SILK2009 1:34: Cannot convert type 'Int' to 'String'
+note 1:34: use a template to convert it, as in '"${n}"'
+- func F(n: Int) { let s: String = n; Print(s) }
++ func F(n: Int) { let s: String = "${n}"; Print(s) }
+  func Main() { F(3) }
+> 3
+=== an operation for a 'String'
+SILK2009 1:45: Cannot convert type 'Double' to 'String'
+note 1:45: use a template to convert it, as in '"${d * n}"'
+- func F(d: Double, n: Int) { let s: String = d * n; Print(s) }
++ func F(d: Double, n: Int) { let s: String = "${d * n}"; Print(s) }
+  func Main() { F(2.5, 3) }
+> 7.5
+=== a 'Bool' for a 'String?'
+SILK2009 1:36: Cannot convert type 'Bool' to 'String?'
+note 1:36: use a template to convert it, as in '"${b}"'
+- func F(b: Bool) { let s: String? = b; Print(s) }
++ func F(b: Bool) { let s: String? = "${b}"; Print(s) }
+  func Main() { F(true) }
+> true
+=== a 'Char' for a 'String'
+SILK2009 1:35: Cannot convert type 'Char' to 'String'
+note 1:35: use a template to convert it, as in '"${c}"'
+- func F(c: Char) { let s: String = c; Print(s) }
++ func F(c: Char) { let s: String = "${c}"; Print(s) }
+  func Main() { F('c') }
+> c
+=== an 'Any' for an 'Int'
+SILK2009 1:31: Cannot convert type 'Any' to 'Int'
+note 1:31: use 'as Int' to convert it
+- func F(a: Any) { let n: Int = a; Print(n) }
++ func F(a: Any) { let n: Int = a as Int; Print(n) }
+  func Main() { F(5) }
+> 5
+=== an 'Any?' for an 'Int?'
+SILK2009 1:33: Cannot convert type 'Any?' to 'Int?'
+note 1:33: use 'as Int?' to convert it
+- func F(a: Any?) { let n: Int? = a; Print(n) }
++ func F(a: Any?) { let n: Int? = a as Int?; Print(n) }
+  func Main() { F(5) }
+> 5
+=== a 'Double' for a 'Decimal'
+SILK2009 1:38: Cannot convert type 'Double' to 'Decimal'
+note 1:38: use 'Decimal(d)' to convert it
+- func F(d: Double) { let m: Decimal = d; Print(m) }
++ func F(d: Double) { let m: Decimal = Decimal(d); Print(m) }
+  func Main() { F(2.5) }
+> 2.5
+=== an operation in parentheses for a 'Decimal?'
+SILK2009 1:40: Cannot convert type 'Double' to 'Decimal?'
+note 1:40: use 'Decimal(d + 1)' to convert it
+- func F(d: Double) { let m: Decimal? = (d + 1); Print(m) }
++ func F(d: Double) { let m: Decimal? = Decimal(d + 1); Print(m) }
+  func Main() { F(2.5) }
+> 3.5
+=== a literal for a 'Decimal'
+SILK2009 1:32: Cannot convert type 'Int' to 'Decimal'
+note 1:32: use 'Decimal(5)' to convert it
+- func Main() { let m: Decimal = 5; Print(m) }
++ func Main() { let m: Decimal = Decimal(5); Print(m) }
+> 5
+=== a text of one character for a 'Char'
+SILK2009 1:29: Cannot convert type 'String' to 'Char'
+note 1:29: write 'a' with single quotes
+- func Main() { let c: Char = "a"; Print(c) }
++ func Main() { let c: Char = 'a'; Print(c) }
+> a
+=== a single quote for a 'Char?'
+SILK2009 1:30: Cannot convert type 'String' to 'Char?'
+note 1:30: write '\'' with single quotes
+- func Main() { let c: Char? = "'"; Print(c) }
++ func Main() { let c: Char? = '\''; Print(c) }
+> '
+=== an escape for a 'Char'
+SILK2009 1:29: Cannot convert type 'String' to 'Char'
+note 1:29: write '\"' with single quotes
+- func Main() { let c: Char = "\""; Print(c) }
++ func Main() { let c: Char = '\"'; Print(c) }
+> "
+=== a backslash in a raw string for a 'Char'
+SILK2009 1:29: Cannot convert type 'String' to 'Char'
+note 1:29: write '\\' with single quotes
+- func Main() { let c: Char = """\"""; Print(c) }
++ func Main() { let c: Char = '\\'; Print(c) }
+> \
 === 'return' alone
 SILK2010 1:17: Function 'F' must return a value of type 'Int'
 - func F(): Int { return }
@@ -379,6 +504,76 @@ note 1:30: 'null' makes the type 'Int?'; write a value here instead
 + func F(b: Bool) { Print((b ? 2 : 1) + 1) }
   func Main() { F(true) }
 > 3
+=== null, and signed and unsigned, with '!!'
+SILK2020 1:38: Operator '+' cannot be applied to operands of type 'Int?' and 'UInt32'
+note 1:36: 'Int?' may be null; use '(n ?? 0)', 'n!!' or check for null first
+note 1:38: signed and unsigned integers do not mix; convert one operand explicitly
+- func F(n: Int?, u: UInt32) { Print(n + u) }
++ func F(n: Int?, u: UInt32) { Print(n!! + u.ToInt()) }
+  func Main() { F(4, 2) }
+> 6
+=== null, and signed and unsigned, with '??'
+SILK2020 1:38: Operator '+' cannot be applied to operands of type 'Int?' and 'UInt32'
+note 1:36: 'Int?' may be null; use '(n ?? 0)', 'n!!' or check for null first
+note 1:38: signed and unsigned integers do not mix; convert one operand explicitly
+- func F(n: Int?, u: UInt32) { Print(n + u) }
++ func F(n: Int?, u: UInt32) { Print((n ?? 0).ToUInt32() + u) }
+  func Main() { F(4, 2) }
+> 6
+=== null in both operands, and signed and unsigned
+SILK2020 1:39: Operator '*' cannot be applied to operands of type 'Int?' and 'UInt32?'
+note 1:37: 'Int?' may be null; use '(n ?? 0)', 'n!!' or check for null first
+note 1:41: 'UInt32?' may be null; use '(u ?? 0)', 'u!!' or check for null first
+note 1:39: signed and unsigned integers do not mix; convert one operand explicitly
+- func F(n: Int?, u: UInt32?) { Print(n * u) }
++ func F(n: Int?, u: UInt32?) { Print(n!! * u!!.ToInt()) }
+  func Main() { F(4, 9) }
+> 36
+=== null, and signed and unsigned, in a '+='
+SILK2020 1:35: Operator '+=' cannot be applied to operands of type 'Int' and 'UInt32?'
+note 1:38: 'UInt32?' may be null; use '??', '!!' or check for null first
+note 1:35: signed and unsigned integers do not mix; convert the right operand explicitly
+- func F(u: UInt32?) { var i = 3; i += u; Print(i) }
++ func F(u: UInt32?) { var i = 3; i += u!!.ToInt(); Print(i) }
+  func Main() { F(9) }
+> 12
+=== null, and an integer that would lose a fraction, in a '*='
+SILK2020 1:34: Operator '*=' cannot be applied to operands of type 'Int' and 'Float?'
+note 1:37: 'Float?' may be null; use '??', '!!' or check for null first
+note 1:34: neither converts to the other without losing data; write 'i = (i.ToFloat() * f!!).ToInt()'
+- func F(f: Float?) { var i = 3; i *= f; Print(i) }
++ func F(f: Float?) { var i = 3; i = (i.ToFloat() * f!!).ToInt(); Print(i) }
+  func Main() { F(1.5f) }
+> 4
+=== a 'Char' and an 'Int'
+SILK2020 1:35: Operator '+' cannot be applied to operands of type 'Char' and 'Int'
+note 1:33: a 'Char' is no number; use 'Convert.ToInt32(c)'
+- func F(c: Char, n: Int) { Print(c + n) }
++ func F(c: Char, n: Int) { Print(Convert.ToInt32(c) + n) }
+  func Main() { F('c', 3) }
+> 102
+=== a 'Double' and a 'Char'
+SILK2020 1:38: Operator '*' cannot be applied to operands of type 'Double' and 'Char'
+note 1:40: a 'Char' is no number; use 'Convert.ToInt32(c)'
+- func F(d: Double, c: Char) { Print(d * c) }
++ func F(d: Double, c: Char) { Print(d * Convert.ToInt32(c)) }
+  func Main() { F(2.5, 'c') }
+> 247.5
+=== the difference of two 'Char's
+SILK2020 1:27: Operator '-' cannot be applied to operands of type 'Char' and 'Char'
+note 1:25: a 'Char' is no number; use 'Convert.ToInt32(c)'
+note 1:29: a 'Char' is no number; use 'Convert.ToInt32('a')'
+- func F(c: Char) { Print(c - 'a') }
++ func F(c: Char) { Print(Convert.ToInt32(c) - Convert.ToInt32('a')) }
+  func Main() { F('c') }
+> 2
+=== a 'Char' in a '+='
+SILK2020 1:32: Operator '+=' cannot be applied to operands of type 'Int' and 'Char'
+note 1:35: a 'Char' is no number; use 'Convert.ToInt32(c)'
+- func F(c: Char) { var i = 3; i += c; Print(i) }
++ func F(c: Char) { var i = 3; i += Convert.ToInt32(c); Print(i) }
+  func Main() { F('c') }
+> 102
 === the operand of '-'
 SILK2021 1:25: Operator '-' cannot be applied to an operand of type 'Int?'
 note 1:26: 'Int?' may be null; use '(n ?? 0)', 'n!!' or check for null first
@@ -469,9 +664,9 @@ SILK2026 1:32: Cannot implicitly convert type 'Long' to 'Int' because the conver
   func Main() { F(3) }
 > 3
 === an operand of '-'
-SILK2026 1:34: Cannot implicitly convert type 'Double' to 'Int' because the conversion could lose data; use 'ToInt()' to convert it
+SILK2026 1:34: Cannot implicitly convert type 'Double' to 'Int' because the conversion could lose data; use '(-d).ToInt()' to convert it
 - func F(d: Double) { let i: Int = -d; Print(i) }
-+ func F(d: Double) { let i: Int = -d.ToInt(); Print(i) }
++ func F(d: Double) { let i: Int = (-d).ToInt(); Print(i) }
   func Main() { F(1.5) }
 > -1
 === an argument
@@ -507,6 +702,89 @@ SILK2026 2:20: Cannot implicitly convert type 'Double' to 'Float' because the co
       Print(f)
   }
 > 1.5
+=== an operation
+SILK2026 1:42: Cannot implicitly convert type 'Double' to 'Int' because the conversion could lose data; use '(d * n).ToInt()' to convert it
+- func F(d: Double, n: Int) { let i: Int = d * n; Print(i) }
++ func F(d: Double, n: Int) { let i: Int = (d * n).ToInt(); Print(i) }
+  func Main() { F(2.5, 3) }
+> 7
+=== an operation in parentheses
+SILK2026 1:43: Cannot implicitly convert type 'Double' to 'Int' because the conversion could lose data; use '(d * n).ToInt()' to convert it
+- func F(d: Double, n: Int) { let i: Int = (d * n); Print(i) }
++ func F(d: Double, n: Int) { let i: Int = (d * n).ToInt(); Print(i) }
+  func Main() { F(2.5, 3) }
+> 7
+=== an operation that is too long for the message
+SILK2026 1:42: Cannot implicitly convert type 'Double' to 'Int' because the conversion could lose data; use '(...).ToInt()' to convert it
+- func F(d: Double, n: Int) { let i: Int = n * d + n * d + n * d + n * d + n * d + n; Print(i) }
++ func F(d: Double, n: Int) { let i: Int = (n * d + n * d + n * d + n * d + n * d + n).ToInt(); Print(i) }
+  func Main() { F(2.5, 3) }
+> 40
+=== the sum of narrow integers
+SILK2026 1:33: Cannot implicitly convert type 'Int' to 'Int8' because the conversion could lose data; use '(b + b).ToInt8()' to convert it
+- func F(b: Int8) { let c: Int8 = b + b; Print(c) }
++ func F(b: Int8) { let c: Int8 = (b + b).ToInt8(); Print(c) }
+  func Main() { F(3) }
+> 6
+=== '*=' with a 'Double'
+SILK2026 1:26: Cannot implicitly convert type 'Double' to 'Int' because the conversion could lose data; write 'i = (i * 1.5).ToInt()'
+- func Main() { var i = 3; i *= 1.5; Print(i) }
++ func Main() { var i = 3; i = (i * 1.5).ToInt(); Print(i) }
+> 4
+=== '-=' with an operation
+SILK2026 1:32: Cannot implicitly convert type 'Double' to 'Int' because the conversion could lose data; write 'i = (i - (d - 1)).ToInt()'
+- func F(d: Double) { var i = 3; i -= d - 1; Print(i) }
++ func F(d: Double) { var i = 3; i = (i - (d - 1)).ToInt(); Print(i) }
+  func Main() { F(2.5) }
+> 1
+=== '*=' with a sign
+SILK2026 1:32: Cannot implicitly convert type 'Double' to 'Int' because the conversion could lose data; write 'i = (i * (-d)).ToInt()'
+- func F(d: Double) { var i = 3; i *= -d; Print(i) }
++ func F(d: Double) { var i = 3; i = (i * (-d)).ToInt(); Print(i) }
+  func Main() { F(2.5) }
+> -7
+=== '+=' with a 'Long'
+SILK2026 1:30: Cannot implicitly convert type 'Long' to 'Int' because the conversion could lose data; write 'i = (i + l).ToInt()'
+- func F(l: Long) { var i = 3; i += l; Print(i) }
++ func F(l: Long) { var i = 3; i = (i + l).ToInt(); Print(i) }
+  func Main() { F(7) }
+> 10
+=== '+=' on a narrow integer
+SILK2026 1:34: Cannot implicitly convert type 'Int' to 'Int8' because the conversion could lose data; write 'b = (b + 1).ToInt8()'
+- func Main() { var b: Int8 = 127; b += 1; Print(b) }
++ func Main() { var b: Int8 = 127; b = (b + 1).ToInt8(); Print(b) }
+> -128
+=== '/=' on a 'Float'
+SILK2026 1:35: Cannot implicitly convert type 'Double' to 'Float' because the conversion could lose data; write 'f = (f / d).ToFloat()'
+- func F(d: Double) { var f = 1.5f; f /= d; Print(f) }
++ func F(d: Double) { var f = 1.5f; f = (f / d).ToFloat(); Print(f) }
+  func Main() { F(2.5) }
+> 0.6
+=== '*=' on a property
+SILK2026 2:16: Cannot implicitly convert type 'Double' to 'Int' because the conversion could lose data; write 'c.N = (c.N * 1.5).ToInt()'
+  class C(var N: Int)
+- func F(c: C) { c.N *= 1.5; Print(c.N) }
++ func F(c: C) { c.N = (c.N * 1.5).ToInt(); Print(c.N) }
+  func Main() { F(C(3)) }
+> 4
+=== '+=' on an element
+SILK2026 1:54: Cannot implicitly convert type 'Int' to 'UInt8' because the conversion could lose data; write 'x[1] = (x[1] + 1).ToUInt8()'
+- func Main() { let x = Convert.FromHexString("0102"); x[1] += 1; Print(x[1]) }
++ func Main() { let x = Convert.FromHexString("0102"); x[1] = (x[1] + 1).ToUInt8(); Print(x[1]) }
+> 3
+=== '*=' on a property of a call
+SILK2026 3:15: Cannot implicitly convert type 'Double' to 'Int' because the conversion could lose data; convert the result explicitly
+  class C(var N: Int)
+  func G(c: C): C = c
+- func Main() { G(C(3)).N *= 1.5 }
++ func Main() { let c = G(C(3)); c.N = (c.N * 1.5).ToInt(); Print(c.N) }
+> 4
+=== '*=' on a property of 'self'
+SILK2026 1:34: Cannot implicitly convert type 'Double' to 'Int' because the conversion could lose data; write 'self.N = (self.N * 1.5).ToInt()'
+- class C(var N: Int) { func F() { self.N *= 1.5 } }
++ class C(var N: Int) { func F() { self.N = (self.N * 1.5).ToInt() } }
+  func Main() { let c = C(3); c.F(); Print(c.N) }
+> 4
 === signed and unsigned, with the left operand converted
 SILK2027 1:37: Operator '+' cannot be applied to operands of type 'Int' and 'UInt64' because signed and unsigned integers do not mix; convert one operand explicitly
 - func F(n: Int, u: UInt64) { Print(n + u) }
@@ -519,6 +797,72 @@ SILK2027 1:37: Operator '+' cannot be applied to operands of type 'Int' and 'UIn
 + func F(n: Int, u: UInt64) { Print(n + u.ToInt()) }
   func Main() { F(1, 2) }
 > 3
+=== '+=' with an unsigned integer
+SILK2027 1:34: Operator '+=' cannot be applied to operands of type 'Int' and 'UInt32' because signed and unsigned integers do not mix; convert the right operand explicitly
+- func F(u: UInt32) { var i = 3; i += u; Print(i) }
++ func F(u: UInt32) { var i = 3; i += u.ToInt(); Print(i) }
+  func Main() { F(2) }
+> 5
+=== '*=' with an operation
+SILK2027 1:42: Operator '*=' cannot be applied to operands of type 'UInt32' and 'Int' because signed and unsigned integers do not mix; convert the right operand explicitly
+- func F(n: Int, u: UInt32) { var x = u; x *= n + 1; Print(x) }
++ func F(n: Int, u: UInt32) { var x = u; x *= (n + 1).ToUInt32(); Print(x) }
+  func Main() { F(3, 2) }
+> 8
+=== '+=' on a 'Double'
+SILK2027 1:34: Operator '+=' cannot be applied to operands of type 'Double' and 'Long' because neither converts to the other without losing data; convert the right operand explicitly
+- func F(l: Long) { var d = 2.5; d += l; Print(d) }
++ func F(l: Long) { var d = 2.5; d += l.ToDouble(); Print(d) }
+  func Main() { F(7) }
+> 9.5
+=== '*=' on an 'Int' with a 'Float'
+SILK2027 1:33: Operator '*=' cannot be applied to operands of type 'Int' and 'Float' because neither converts to the other without losing data; write 'i = (i.ToFloat() * f).ToInt()'
+- func F(f: Float) { var i = 3; i *= f; Print(i) }
++ func F(f: Float) { var i = 3; i = (i.ToFloat() * f).ToInt(); Print(i) }
+  func Main() { F(1.5f) }
+> 4
+=== '*=' on a 'Long' with an operation
+SILK2027 1:35: Operator '*=' cannot be applied to operands of type 'Long' and 'Double' because neither converts to the other without losing data; write 'l = (l.ToDouble() * (d - 1)).ToLong()'
+- func F(d: Double) { var l = 7L; l *= d - 1; Print(l) }
++ func F(d: Double) { var l = 7L; l = (l.ToDouble() * (d - 1)).ToLong(); Print(l) }
+  func Main() { F(2.5) }
+> 10
+=== '+=' on a narrow unsigned integer
+SILK2027 1:38: Operator '+=' cannot be applied to operands of type 'UInt8' and 'Int' because signed and unsigned integers do not mix; write 'b = (b.ToInt() + n).ToUInt8()'
+- func F(n: Int) { var b: UInt8 = 1; b += n; Print(b) }
++ func F(n: Int) { var b: UInt8 = 1; b = (b.ToInt() + n).ToUInt8(); Print(b) }
+  func Main() { F(3) }
+> 4
+=== '-=' on a narrow integer with a wide one
+SILK2027 1:40: Operator '-=' cannot be applied to operands of type 'Int8' and 'UInt32' because signed and unsigned integers do not mix; write 'b = (b - u.ToLong()).ToInt8()'
+- func F(u: UInt32) { var b: Int8 = 5; b -= u; Print(b) }
++ func F(u: UInt32) { var b: Int8 = 5; b = (b - u.ToLong()).ToInt8(); Print(b) }
+  func Main() { F(2) }
+> 3
+=== '-=' on a narrow integer with a narrow one
+SILK2027 1:39: Operator '-=' cannot be applied to operands of type 'Int8' and 'UInt8' because signed and unsigned integers do not mix; write 'b = (b - u.ToInt()).ToInt8()'
+- func F(u: UInt8) { var b: Int8 = 5; b -= u; Print(b) }
++ func F(u: UInt8) { var b: Int8 = 5; b = (b - u.ToInt()).ToInt8(); Print(b) }
+  func Main() { F(1) }
+> 4
+=== '+=' with a negative literal
+SILK2027 1:45: Operator '+=' cannot be applied to operands of type 'UInt64' and 'Int' because signed and unsigned integers do not mix; write 'x = (x.ToLong() + (-1)).ToUInt64()'
+- func Main() { var x: UInt64 = 5000000000; x += -1; Print(x) }
++ func Main() { var x: UInt64 = 5000000000; x = (x.ToLong() + (-1)).ToUInt64(); Print(x) }
+> 4999999999
+=== '%=' with a negative literal
+SILK2027 1:45: Operator '%=' cannot be applied to operands of type 'UInt32' and 'Int' because signed and unsigned integers do not mix; write 'x = (x.ToLong() % (-7)).ToUInt32()'
+- func Main() { var x: UInt32 = 4000000000; x %= -7; Print(x) }
++ func Main() { var x: UInt32 = 4000000000; x = (x.ToLong() % (-7)).ToUInt32(); Print(x) }
+> 3
+=== '*=' on a property of a call
+SILK2027 3:30: Operator '*=' cannot be applied to operands of type 'Int' and 'Float' because neither converts to the other without losing data; use '=' and convert an operand and the result explicitly
+  class C(var N: Int)
+  func G(c: C): C = c
+- func F(f: Float) { G(C(3)).N *= f }
++ func F(f: Float) { let c = G(C(3)); c.N = (c.N.ToFloat() * f).ToInt(); Print(c.N) }
+  func Main() { F(1.5f) }
+> 4
 === a function that calls itself
 SILK2028 1:6: The return type of 'F' cannot be inferred because its body depends on it; add a return type annotation
 note 1:41: 'F' calls 'F' here
@@ -616,6 +960,13 @@ note 1:26: 'Int?' may be null; use '??', '!!' or check for null first
 + func F(a: Int?, b: Int = a ?? 0) { Print(b) }
   func Main() { F(3) }
 > 3
+=== a literal for a 'Decimal'
+SILK2051 1:21: Default value of parameter 'm' of 'F': cannot convert type 'Double' to 'Decimal'
+note 1:21: use 'Decimal(1.5)' to convert it
+- func F(m: Decimal = 1.5) { Print(m) }
++ func F(m: Decimal = Decimal(1.5)) { Print(m) }
+  func Main() { F() }
+> 1.5
 === a default value that calls its function
 SILK2053 1:6: The return type of 'F' cannot be inferred because a default value depends on it; add a return type annotation
 note 1:17: 'F' calls 'F' here
@@ -772,6 +1123,7 @@ SILK2084 2:35: 'C.M' is a method and must be called
 - func Main() { let s: String = C().M }
 + func Main() { let s: String = C().M() }
 SILK2009 2:31: Cannot convert type 'Int' to 'String'
+note 2:31: use a template to convert it, as in '"${C().M()}"'
 === a protected setter through its base class
 SILK2085 4:34: Cannot assign to 'A.N' because its setter is protected; in 'B' it needs a receiver of type 'B'
   open class A { var N: Int = 1
@@ -848,6 +1200,18 @@ SILK2093 4:25: '&' needs a variable, and a property is not one
 +     c.N = n
       Print(c.N)
   }
+> 12
+=== a wider variable
+SILK2094 1:52: Parameter 'result' of 'Int.TryParse' needs a variable of type 'Int', not 'Long'
+note 1:52: declare 'x' as 'Int'
+- func Main() { var x: Long = 0; Int.TryParse("12", &x); Print(x) }
++ func Main() { var x: Int = 0; Int.TryParse("12", &x); Print(x) }
+> 12
+=== a wider variable without a value
+SILK2094 1:48: Parameter 'result' of 'Int.TryParse' needs a variable of type 'Int', not 'Long'
+note 1:48: declare 'x' as 'Int'
+- func Main() { var x: Long; Int.TryParse("12", &x); Print(x) }
++ func Main() { var x: Int; Int.TryParse("12", &x); Print(x) }
 > 12
 === a parameter of the constructor in a member
 SILK2100 1:35: 'n' is only a constructor parameter; declare it with 'let' or 'var' to use it in members
@@ -1434,12 +1798,70 @@ note 2:20: 'B.F' is declared here
 + class C : A, B { override func F(): Int = super<B>.F() }
   func Main() { Print(C().F()) }
 > 2
+=== 'is' for a number
+SILK2275 1:23: A value of type 'Int' can never be a 'Long'
+note 1:21: use 'ToLong()' to convert it instead of testing it
+- func F(n: Int) { if n is Long { Print(n) } }
++ func F(n: Int) { Print(n.ToLong()) }
+  func Main() { F(3) }
+> 3
+=== '!is' for an operation
+SILK2275 1:29: A value of type 'Int' can never be a 'Long'
+note 1:22: use '(n + 1).ToLong()' to convert it instead of testing it
+- func F(n: Int) { if (n + 1) !is Long { Print(n) } }
++ func F(n: Int) { Print((n + 1).ToLong()) }
+  func Main() { F(3) }
+> 4
+=== 'is' for a nullable number
+SILK2275 1:24: A value of type 'Int' can never be a 'Long'
+note 1:22: use '?.ToLong()' to convert it instead of testing it
+- func F(n: Int?) { if n is Long { Print(n) } }
++ func F(n: Int?) { Print(n?.ToLong()) }
+  func Main() { F(4) }
+> 4
+=== 'is' for a number in a 'when'
+SILK2275 1:27: A value of type 'Int' can never be a 'Long'
+note 1:23: use 'ToLong()' to convert it instead of testing it
+- func F(n: Int) { when n { is Long -> Print(1); else -> Print(2) } }
++ func F(n: Int) { Print(n.ToLong()) }
+  func Main() { F(3) }
+> 3
 === 'as' for a number
 SILK2277 1:26: 'as' does not convert numbers; use 'ToLong()' to convert 'Int' to 'Long'
 - func F(n: Int) { Print(n as Long) }
 + func F(n: Int) { Print(n.ToLong()) }
   func Main() { F(3) }
 > 3
+=== 'as' for a nullable number
+SILK2277 1:35: 'as' does not convert numbers; use '!!.ToLong()' to convert 'Int' to 'Long'
+- func F(n: Int?) { let l: Long = n as Long; Print(l) }
++ func F(n: Int?) { let l: Long = n!!.ToLong(); Print(l) }
+  func Main() { F(4) }
+> 4
+=== 'as' for a nullable type
+SILK2277 1:27: 'as' does not convert numbers; use '?.ToLong()' to convert 'Int' to 'Long'
+- func F(n: Int?) { Print(n as Long?) }
++ func F(n: Int?) { Print(n?.ToLong()) }
+  func Main() { F(4) }
+> 4
+=== 'as?' for a nullable number
+SILK2277 1:27: 'as?' does not convert numbers; use '?.ToLong()' to convert 'Int' to 'Long'
+- func F(n: Int?) { Print(n as? Long) }
++ func F(n: Int?) { Print(n?.ToLong()) }
+  func Main() { F(4) }
+> 4
+=== 'as' for an operation
+SILK2277 1:32: 'as' does not convert numbers; use '(n + 1).ToLong()' to convert 'Int' to 'Long'
+- func F(n: Int) { Print((n + 1) as Long) }
++ func F(n: Int) { Print((n + 1).ToLong()) }
+  func Main() { F(3) }
+> 4
+=== 'as' for a number with a sign
+SILK2277 1:27: 'as' does not convert numbers; use '(-n).ToLong()' to convert 'Int' to 'Long'
+- func F(n: Int) { Print(-n as Long) }
++ func F(n: Int) { Print((-n).ToLong()) }
+  func Main() { F(3) }
+> -3
 === a member after 'as'
 SILK2279 1:36: 'String' has no nested type 'Length'; use '(... as String).Length' to read the member
 - func F(a: Any) { Print(a as String.Length) }

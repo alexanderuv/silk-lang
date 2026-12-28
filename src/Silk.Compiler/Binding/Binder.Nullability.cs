@@ -174,11 +174,8 @@ internal sealed partial class Binder
     private DiagnosticNote NoteOnNullTarget(AssignmentStatement syntax, BinaryOperatorKind kind, BoundExpression left, string type, BoundExpression right)
     {
         var (present, value) = (OperatorTable.WithoutNull(left), TextOf(syntax.Value));
-        if (syntax.Value is not (LiteralExpression or InterpolatedStringExpression or IdentifierExpression or SelfExpression or MemberExpression
-            or IndexExpression or CallExpression or ParenthesizedExpression or UnaryExpression { Kind: UnaryOperatorKind.NotNull }))
-        {
+        if (!BindsAsTightAsCall(syntax.Value))
             value = $"({value})";
-        }
 
         var result = OperatorTable.ApplyBinary(syntax, kind, present, right).Expression;
         if (result is null)
@@ -202,8 +199,7 @@ internal sealed partial class Binder
     private DiagnosticNote NoteOnNullTarget(Expression target, string type, string? operation)
     {
         var text = TextOf(target);
-        var example = operation is null || IsOnSeveralLines(target) || Contains(target, static part => part is CallExpression || part is UnaryExpression unary && IsIncrement(unary))
-            ? "" : $", as in '{text} = {text}!! {operation}'";
+        var example = operation is null || !CanRepeat(target) ? "" : $", as in '{text} = {text}!! {operation}'";
         return new(target.Span, $"'{type}' may be null; use '=' with '??' or '!!' instead{example}");
     }
 

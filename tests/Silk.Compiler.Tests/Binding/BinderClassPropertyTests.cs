@@ -302,7 +302,7 @@ public sealed class BinderClassPropertyTests
     [InlineData("c.R += 1", "SILK2085 5:3: Cannot assign to 'C.R' because it has no setter")]
     [InlineData("++c.R", "SILK2085 5:5: Cannot assign to 'C.R' because it has no setter")]
     [InlineData("c.R = Missing", "SILK2085 5:3: Cannot assign to 'C.R' because it has no setter", "SILK2001 5:7: The name 'Missing' does not exist in the current context")]
-    [InlineData("c.B += 1", "SILK2026 5:1: Cannot implicitly convert type 'Int' to 'UInt8' because the conversion could lose data; use 'ToUInt8()' to convert it")]
+    [InlineData("c.B += 1", "SILK2026 5:1: Cannot implicitly convert type 'Int' to 'UInt8' because the conversion could lose data; write 'c.B = (c.B + 1).ToUInt8()'")]
     public void AssignmentThatAPropertyDoesNotAllow_IsAnError(string statement, params string[] errors)
         => AssertErrors(
             $"class C(let L: Int, var B: Byte) {{\nvar R: Int get() = 1 }}\nfunc Main() {{\nlet c = C(1, 2)\n{statement}\n}}",

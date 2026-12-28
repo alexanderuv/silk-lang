@@ -184,7 +184,7 @@ public sealed class BinderBrokenDeclarationTests
             "SILK2198 2:12: 'R' does not implement 'I.F(): Int'",
             "SILK2234 2:70: Cannot call 'I.F' with 'super' because it is abstract",
             "SILK2234 3:50: Cannot call 'I.F' with 'super' because it is abstract",
-            "SILK2009 3:75: Cannot convert type 'Int' to 'String'",
+            "SILK2009 3:75: Cannot convert type 'Int' to 'String'\n3:75: use a template to convert it, as in '\"${super.G()}\"'",
             "SILK2267 4:18: 'J' inherits 'H' from both 'A' and 'B'; override it to choose one\n1:66: 'A.H' is declared here\n1:96: 'B.H' is declared here",
             "SILK2269 4:39: 'super.H' could mean 'A.H' or 'B.H'; name one with 'super<T>'\n1:66: 'A.H' is declared here\n1:96: 'B.H' is declared here",
             "SILK2234 5:41: Cannot call 'I.F' with 'super' because it is abstract");
@@ -284,7 +284,7 @@ public sealed class BinderBrokenDeclarationTests
             "SILK2014 3:13: The type 'Nope' could not be found",
             "SILK2198 4:7: 'E' does not implement 'I.F(): Int'",
             "SILK2014 5:11: The type 'Nope' could not be found",
-            "SILK2009 5:65: Cannot convert type 'Int' to 'String'");
+            "SILK2009 5:65: Cannot convert type 'Int' to 'String'\n5:65: use a template to convert it, as in '\"${F()}\"'");
 
     // ---- A type nested in an interface ----
 
