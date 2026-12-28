@@ -14,8 +14,17 @@ namespace Silk.Compiler.Tests.Binding;
 public sealed partial class BinderNullNoteTableTests
 {
     private const string Declarations = """
-        class Page(let N: Int, let Id: String?, let Other: Page?) { func Get(n: Int): Page = self; func Run() { } }
+        class Page(let N: Int, let Id: String?, let Other: Page?, let Open: Bool) {
+            func Get(n: Int): Page = self; func Run() { }; func M(b: Bool) { }; func M(s: String) { }
+        }
         func T(b: Bool) { }
+        func O(b: Bool) { }
+        func O(s: String) { }
+        func O2(b: Bool, n: Int) { }
+        func O2(s: String, n: Int) { }
+        func Same(b: Bool) { }
+        func Same(b: Bool, n: Int) { }
+        func IsOpen(): Bool = true
 
         """;
 
@@ -92,8 +101,53 @@ public sealed partial class BinderNullNoteTableTests
         ]);
 
     /// <summary>
+    /// Where it is not known whether a <c>Bool</c> or the value of an operand is meant, no note is better than one that may lead nowhere.
+    /// An operand that is a <c>Bool?</c> gets its note all the same.
+    /// </summary>
+    [Fact]
+    public void LogicalOperatorWithAnUnclearUse_HasNoNote()
+    {
+        string[] expressions = ["ns || ni", "ns || s", "ns && b", "b || np", "np && np.Id", "np && np.N", "np && np.N > 0"];
+        AssertNoted(isNoted: false,
+        [
+            // A longer chain that is no condition.
+            .. from expression in (string[])
+               [
+                   "np && np.Id && np.Id.Length", "np && np.Id && np.Id.Length > 0", "ni || ns || s", "ni || ns || b", "b && ns || s", "b && (ns || s)", "b && b && np", "(np && np.Id) || s",
+               ]
+               select Attempt.Of(Value, expression),
+            // Overloads that take different types.
+            .. from use in (string[])["O({0})", "O(({0}))", "O2({0}, b ? 1 : 2)", "Console.WriteLine({0})", "p.M({0})"] from expression in expressions select Attempt.Of(use, expression),
+            // Something longer than a name beside '==' or '!='.
+            .. from use in (string[])["let t = ({0}) == IsOpen()", "let t = IsOpen() != ({0})", "let t = ({0}) == (s + s)", "let t = !b == ({0})"]
+               from expression in expressions
+               select Attempt.Of(use, expression),
+        ]);
+        AssertNoted(isNoted: true,
+        [
+            .. from use in (string[])["let t = {0}", "O({0})", "let t = ({0}) == IsOpen()"] from expression in (string[])["nb || b", "b && nb"] select Attempt.Of(use, expression),
+            Attempt.Of(Value, "b && nb && b"),
+            // These say what is meant.
+            .. from use in (string[])["T({0})", "Same({0})", "let t = ({0}) == p.Open", "let t = ({0}) == false", "let t: Bool = {0}", "let t = !({0})", Condition] select Attempt.Of(use, "ns || ni"),
+            .. from use in (string[])[Condition, "let t: Bool = {0}", "T({0})"] select Attempt.Of(use, "b && ns && np"),
+            Attempt.Of("let t = ({0}) == s", "ns || s"),
+            Attempt.Of("let t = ({0}) == \"x\"", "ns || s"),
+        ]);
+
+        static void AssertNoted(bool isNoted, List<Attempt> attempts)
+        {
+            var (errors, _) = Compile(attempts);
+            Assert.All(Enumerable.Range(0, attempts.Count), i =>
+            {
+                Assert.True(errors[i].Any(), attempts[i].Statement);
+                Assert.True(isNoted == errors[i].Any(static error => !error.Notes.IsEmpty), $"{attempts[i].Statement}: {string.Join(", ", errors[i].SelectMany(static error => error.Notes).Select(static note => note.Message))}");
+            });
+        }
+    }
+
+    /// <summary>
     /// Asserts that what the notes of each of <paramref name="attempts"/> suggest leads to a program without errors. All that are
-    /// still open are compiled together, each in a function of its own.
+    /// still open are compiled together.
     /// </summary>
     private static void AssertNotesLead(IEnumerable<Attempt> attempts)
     {
@@ -102,19 +156,7 @@ public sealed partial class BinderNullNoteTableTests
         var open = attempts.ToList();
         for (var round = 0; open.Count > 0 && round <= MaxRounds; round++)
         {
-            StringBuilder source = new(Declarations);
-            List<int> starts = [];
-            foreach (var attempt in open)
-            {
-                source.Append(CultureInfo.InvariantCulture, $"func F{starts.Count}({Parameters}) {{ ");
-                starts.Add(source.Length);
-                source.Append(attempt.Statement).Append(" }\n");
-            }
-
-            var (_, diagnostics, _) = Analyze(source.Append("func Main() { }").ToString());
-            var errors = diagnostics.Where(static diagnostic => diagnostic.Severity == DiagnosticSeverity.Error)
-                .ToLookup(error => starts.FindLastIndex(start => start <= error.Span.Start));
-
+            var (errors, starts) = Compile(open);
             List<Attempt> next = [];
             for (var i = 0; i < open.Count; i++)
             {
@@ -132,6 +174,25 @@ public sealed partial class BinderNullNoteTableTests
         }
 
         Assert.True(failures.Count == 0, $"{failures.Count}:\n{string.Join('\n', failures.Take(100))}");
+    }
+
+    /// <summary>
+    /// Compiles <paramref name="attempts"/> together, each in a function of its own, and gets the errors of each and where it starts.
+    /// </summary>
+    private static (ILookup<int, Diagnostic> Errors, List<int> Starts) Compile(List<Attempt> attempts)
+    {
+        StringBuilder source = new(Declarations);
+        List<int> starts = [];
+        foreach (var attempt in attempts)
+        {
+            source.Append(CultureInfo.InvariantCulture, $"func F{starts.Count}({Parameters}) {{ ");
+            starts.Add(source.Length);
+            source.Append(attempt.Statement).Append(" }\n");
+        }
+
+        var (_, diagnostics, _) = Analyze(source.Append("func Main() { }").ToString());
+        return (diagnostics.Where(static diagnostic => diagnostic.Severity == DiagnosticSeverity.Error)
+            .ToLookup(error => starts.FindLastIndex(start => start <= error.Span.Start)), starts);
     }
 
     /// <summary>

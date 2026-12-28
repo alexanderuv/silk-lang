@@ -193,7 +193,7 @@ internal sealed partial class Binder
     {
         if (!arguments.Any(IsFlexible))
         {
-            List<BoundExpression> boundFirst = BindInOrder(arguments, context, (argument, i, afterOthers) => BindArgument(argument, UseOfLogical(argument, i), afterOthers));
+            List<BoundExpression> boundFirst = BindInOrder(arguments, context, (argument, i, afterOthers) => BindArgument(argument, IsLogical(argument.Expression) ? UseOfLogical(i) : ExpressionUse.Value, afterOthers));
             return (boundFirst, ResolveOnEachType(candidates, onType => ResolveOverload(
                 onType, arguments, boundFirst, [.. boundFirst.Select(static argument => (IReadOnlyList<TypeSymbol>)[argument.Type])],
                 (i, type) => CanConvert(boundFirst[i], type), static _ => false)));
@@ -219,14 +219,17 @@ internal sealed partial class Binder
         List<BoundExpression> bound = BindInOrder(arguments, context, (argument, i, afterOthers) => BindArgument(argument, UseOf(argument, i), afterOthers));
         return (bound, resolution);
 
-        // What a '||' or '&&' is for only decides which notes its error gets.
-        ExpressionUse UseOfLogical(Argument argument, int i)
-            => IsLogical(argument.Expression)
-                && candidates.Levels.SelectMany(static level => level).Select(function => ArgumentUses(function, function, arguments)[i])
-                    .Where(static use => use.ExpectedType != TypeSymbol.Error).Distinct().ToList() is [var only] ? only : ExpressionUse.Value;
+        // What a '||' or '&&' is for only decides which notes its error gets. Several overloads must agree on that.
+        ExpressionUse UseOfLogical(int i)
+            => candidates.UnresolvedType is null
+                && candidates.OnOtherTypes.Select(static other => other.Candidates).Prepend(candidates).SelectMany(static onType => onType.Levels.SelectMany(static level => level))
+                    .Select(function => ArgumentUses(function, function, arguments)[i])
+                    .Where(static use => use.ExpectedType != TypeSymbol.Error).Distinct().ToList() is [var only] ? only : ExpressionUse.Unclear;
 
         ExpressionUse UseOf(Argument argument, int i)
-            => uses is null || (isAmbiguous && EndsInImplicitMember(argument.Expression)) ? ExpressionUse.Misplaced : uses[i];
+            => uses is null || (isAmbiguous && EndsInImplicitMember(argument.Expression)) ? ExpressionUse.Misplaced
+                : IsLogical(argument.Expression) && !uses[i].IsUnclear ? UseOfLogical(i)
+                : uses[i];
     }
 
     /// <summary>

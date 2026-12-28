@@ -156,26 +156,28 @@ internal sealed partial class Binder
     {
         if (EndsInImplicitMember(syntax.Left) && !EndsInImplicitMember(syntax.Right))
         {
-            var other = BindExpression(syntax.Right, context);
+            var other = BindExpression(syntax.Right, context, IsLogical(syntax.Right) ? ExpressionUse.Unclear : ExpressionUse.Value);
             return (BindExpression(syntax.Left, context, UseNextTo(other)), other);
         }
 
-        // What a '||' or '&&' is compared with only decides which notes its error gets.
-        var left = BindExpression(syntax.Left, context, IsLogical(syntax.Left) && IsNameOfBool(syntax.Right) ? ExpressionUse.Expecting(TypeSymbol.Bool) : ExpressionUse.Value);
+        var left = BindExpression(syntax.Left, context, IsLogical(syntax.Left) ? UseOfLogicalNextTo(syntax.Right, bound: null) : ExpressionUse.Value);
         return (left, BindExpression(syntax.Right, After(syntax.Left, context),
             EndsInImplicitMember(syntax.Right) ? UseNextTo(left)
-            : IsLogical(syntax.Right) && left.Type.NonNullable == TypeSymbol.Bool ? ExpressionUse.Expecting(TypeSymbol.Bool)
+            : IsLogical(syntax.Right) ? UseOfLogicalNextTo(syntax.Left, left)
             : ExpressionUse.Value));
 
-        // Nothing but a short name is bound twice.
-        bool IsNameOfBool(Expression operand)
+        // What a '||' or '&&' is compared with only decides which notes its error gets, so only a literal or a short name is looked at.
+        ExpressionUse UseOfLogicalNextTo(Expression operand, BoundExpression? bound)
         {
+            if (WithoutParentheses(operand) is LiteralExpression literal)
+                return literal.Value is bool ? ExpressionUse.Expecting(TypeSymbol.Bool) : ExpressionUse.Value;
             if (!IsShortName(operand))
-                return WithoutParentheses(operand) is LiteralExpression { Value: bool };
+                return ExpressionUse.Unclear;
 
-            var type = BindNameQuietly(operand, context).Type;
-            ForgetBinding(operand);
-            return type.NonNullable == TypeSymbol.Bool;
+            var type = (bound ?? BindNameQuietly(operand, context)).Type;
+            if (bound is null)
+                ForgetBinding(operand);
+            return type.NonNullable == TypeSymbol.Bool ? ExpressionUse.Expecting(TypeSymbol.Bool) : type == TypeSymbol.Error ? ExpressionUse.Unclear : ExpressionUse.Value;
         }
 
         // Where the other operand has no value, that is the only error.

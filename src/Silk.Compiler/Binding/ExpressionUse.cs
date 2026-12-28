@@ -52,6 +52,12 @@ internal readonly record struct ExpressionUse(bool IsValueUsed, TypeSymbol? Expe
     public bool IsCondition { get => field || ExpectedType?.NonNullable == TypeSymbol.Bool; init; }
 
     /// <summary>
+    /// Gets whether it is not known what a <c>||</c> or <c>&amp;&amp;</c> is meant to give here, so that an error of it gets no advice about
+    /// null: a <c>Bool</c>, or the value of an operand as in JavaScript. A condition is always clear.
+    /// </summary>
+    public bool IsUnclear { get => (field || MemberType == TypeSymbol.Error) && !IsCondition; init; }
+
+    /// <summary>
     /// Gets the use of an expression statement, whose value is discarded.
     /// </summary>
     public static ExpressionUse Discarded => new(IsValueUsed: false, ExpectedType: null);
@@ -65,6 +71,11 @@ internal readonly record struct ExpressionUse(bool IsValueUsed, TypeSymbol? Expe
     /// Gets the use of a condition, which takes its own type too.
     /// </summary>
     public static ExpressionUse Condition => Value with { IsCondition = true };
+
+    /// <summary>
+    /// Gets the use of a value that takes its own type, where it <see cref="IsUnclear"/> what that is meant to be.
+    /// </summary>
+    public static ExpressionUse Unclear => Value with { IsUnclear = true };
 
     /// <summary>
     /// Gets the use of the value that <c>Print</c> writes, which takes its own type. A

@@ -1263,6 +1263,11 @@ internal sealed partial class Binder
     private BoundExpression BindBinaryExpression(BinaryExpression syntax, BindingContext context, ExpressionUse use)
     {
         var kind = syntax.Operator.Kind;
+
+        // The value of any operand of a longer chain may be meant.
+        if (IsLogical(syntax) && (IsLogical(syntax.Left) || IsLogical(syntax.Right)))
+            use = use with { IsUnclear = true };
+
         var count = _diagnostics.Count;
         var around = _negated;
         if (FindComparedWithBool(syntax) is var (compared, isNegated))

@@ -22,7 +22,7 @@ internal sealed partial class Binder
     /// </summary>
     private ImmutableArray<DiagnosticNote> NotesOnLogicalOperands(BinaryExpression syntax, BoundExpression left, BoundExpression right, ExpressionUse use)
     {
-        if (left.Type == TypeSymbol.Error || right.Type == TypeSymbol.Error || left.Type == TypeSymbol.Null || right.Type == TypeSymbol.Null
+        if (use.IsUnclear || left.Type == TypeSymbol.Error || right.Type == TypeSymbol.Error || left.Type == TypeSymbol.Null || right.Type == TypeSymbol.Null
             || IsDefinedWithoutNull(syntax, syntax.Operator.Kind, left, right))
         {
             return [];
