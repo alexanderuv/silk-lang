@@ -169,6 +169,7 @@ public sealed class BinderExceptionTests
     [InlineData("return (throw return 5).Length", "2:9")]
     [InlineData("Print(throw return 5)", "2:7")]
     [InlineData("let x = throw return 5", "2:9")]
+    [InlineData("throw Environment.Exit(1)", "2:1")]
     [InlineData("let x: Int = throw throw FormatException()", "2:14")]
     [InlineData("let t = s ?? throw return 5; return t.Length + s.Length", "2:14")]
     [InlineData("s ?? throw throw FormatException(); return s.Length", "2:6")]
@@ -522,18 +523,6 @@ public sealed class BinderExceptionTests
 
     [Fact]
     public void EntryPointThatThrowsWithoutAnOperand_IsReportedOnce() => AssertSyntaxErrors(1, "func Main() = throw");
-
-    /// <summary>
-    /// A function whose type is inferred from a body that never gives a value returns <c>Nothing</c> (rule 3.4.2).
-    /// </summary>
-    [Theory]
-    [InlineData("func F() = throw FormatException()\nfunc Main() { F() }", "1:6")]
-    [InlineData("func F(c: Bool) = c ? throw FormatException() : throw TimeoutException()\nfunc Main() { let x = F(true) }", "1:6")]
-    [InlineData("class A { func F() = throw FormatException() }\nfunc Main() { }", "1:16")]
-    // Not the entry point, so this 'Main' is as any function.
-    [InlineData("func Main(n: Int) = throw FormatException()\nfunc Main() { Main(1) }", "1:6")]
-    public void FunctionInferredToReturnNothing_IsNotSupportedYet(string source, string position)
-        => AssertErrors(source, $"SILK2015 {position}: A function that returns 'Nothing' is not yet supported by the compiler");
 
     [Theory]
     [InlineData("func F(): Int = throw FormatException()\nfunc Main() { }")]

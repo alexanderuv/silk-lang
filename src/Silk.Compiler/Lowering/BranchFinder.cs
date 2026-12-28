@@ -8,7 +8,7 @@ namespace Silk.Compiler.Lowering;
 /// </summary>
 /// <remarks>
 /// A <c>return</c>, <c>throw</c>, <c>break</c> or <c>continue</c> alone is no such branch: it takes everything off
-/// the stack first, and nothing uses the address afterwards.
+/// the stack first, and nothing uses the address afterwards. Neither is a call that never returns, which a <c>throw</c> follows.
 /// </remarks>
 internal sealed class BranchFinder : BoundTreeWalker
 {

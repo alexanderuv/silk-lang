@@ -709,7 +709,21 @@ internal sealed partial class Binder
         var (actual, expected) = (TypeOf(member), TypeOf(implemented));
         var leavesOutNull = IsDotNet(member) ? IsDotNet(implemented) || !HasSetter(implemented)
             : IsDotNet(implemented) && !HasSetter(implemented) && (actual is not NullableTypeSymbol || expected is NullableTypeSymbol);
-        return leavesOutNull ? (actual.DotNetType, expected.DotNetType) : (actual, expected);
+        return leavesOutNull ? DotNetTypesOf(member, implemented) : (actual, expected);
+    }
+
+    /// <summary>
+    /// Gets the types that .NET has for those of <paramref name="member"/> and of <paramref name="implemented"/>, one of an interface.
+    /// <c>Nothing</c> counts only as itself (rule 3.4.2), except where a .NET class has the interface already: for .NET, it is only
+    /// an attribute on <c>void</c>.
+    /// </summary>
+    private static (TypeSymbol Actual, TypeSymbol Expected) DotNetTypesOf(ValueSymbol member, ValueSymbol implemented)
+    {
+        var (actual, expected) = (TypeOf(member), TypeOf(implemented));
+        return (actual == TypeSymbol.Nothing || expected == TypeSymbol.Nothing)
+                && !(member.ContainingType is MetadataTypeSymbol type && implemented.ContainingType is MetadataTypeSymbol @interface && type.Supertypes.Types.Contains(@interface))
+            ? (actual, expected)
+            : (actual.DotNetType, expected.DotNetType);
     }
 
     /// <summary>

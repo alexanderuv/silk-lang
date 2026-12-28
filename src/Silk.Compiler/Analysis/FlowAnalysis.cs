@@ -131,6 +131,9 @@ internal sealed class FlowAnalysis : LoweredTreeVisitor
     // Where what the walked code uses is recorded, or null if that is not needed.
     private EarlyReads.Code? _code;
 
+    // Whether the code is that of a function that returns 'Nothing', where a rejected call may be meant as the one that never returns.
+    private bool _neverCompletes;
+
     private FlowAnalysis(DiagnosticBag diagnostics, ImmutableArray<PropertySymbol> properties)
     {
         _diagnostics = diagnostics;
@@ -175,10 +178,10 @@ internal sealed class FlowAnalysis : LoweredTreeVisitor
 
         foreach (var function in program.Functions)
         {
-            // A function that returns a value must not be able to fall off its end.
+            // A function that returns a value or 'Nothing' must not be able to fall off its end.
             var symbol = function.Symbol;
             var returnType = symbol.ReturnType;
-            if (function.Body is { } body && Analyze(body, diagnostics, earlyReads?.CodeOf(symbol)) && returnType != TypeSymbol.Unit && returnType != TypeSymbol.Error)
+            if (function.Body is { } body && Analyze(body, diagnostics, earlyReads?.CodeOf(symbol), neverCompletes: returnType == TypeSymbol.Nothing) && returnType != TypeSymbol.Unit && returnType != TypeSymbol.Error)
             {
                 ImmutableArray<DiagnosticNote> notes = function.MissingReturn is { } value ? [new(value, "write 'return' here to return this value")] : [];
                 if (symbol is AccessorSymbol { Property.Name: var property, Syntax: { } accessor })
@@ -189,6 +192,12 @@ internal sealed class FlowAnalysis : LoweredTreeVisitor
 
                 var declaration = symbol.Declaration
                     ?? throw new UnreachableException($"Function '{symbol.Name}' has no declaration.");
+                if (returnType == TypeSymbol.Nothing)
+                {
+                    diagnostics.Report(DiagnosticDescriptors.Binder.FunctionMustNeverComplete, declaration.Name.Span, symbol.DisplayName);
+                    continue;
+                }
+
                 diagnostics.Report(DiagnosticDescriptors.Binder.MissingReturnValue, declaration.Name.Span, notes, symbol.DisplayName, returnType.Name);
             }
         }
@@ -204,9 +213,9 @@ internal sealed class FlowAnalysis : LoweredTreeVisitor
     /// function that returns a value with. The <c>return</c> that the lowerer ends a <c>Unit</c>
     /// function with makes the end of its body unreachable.
     /// </summary>
-    private static bool Analyze(BoundBlockStatement body, DiagnosticBag diagnostics, EarlyReads.Code? code)
+    private static bool Analyze(BoundBlockStatement body, DiagnosticBag diagnostics, EarlyReads.Code? code, bool neverCompletes)
     {
-        var analysis = new FlowAnalysis(diagnostics, properties: []) { _code = code };
+        var analysis = new FlowAnalysis(diagnostics, properties: []) { _code = code, _neverCompletes = neverCompletes };
         analysis.Visit(body);
         return analysis._reachesUnreachable || analysis._state.IsReachable;
     }
@@ -479,7 +488,7 @@ internal sealed class FlowAnalysis : LoweredTreeVisitor
     }
 
     /// <summary>
-    /// Records whether the end of a function that returns a value, which the lowerer
+    /// Records whether the end of a function that returns a value or <c>Nothing</c>, which the lowerer
     /// marks as unreachable, can be reached. Nothing runs after it.
     /// </summary>
     protected internal override void VisitUnreachableStatement(BoundUnreachableStatement node)
@@ -651,6 +660,13 @@ internal sealed class FlowAnalysis : LoweredTreeVisitor
             var isFirstAssignment = !ReadsInheritedProperty(node, self.Type) && CallMemberOfObject(node);
             if (!isFirstAssignment)
                 WarnIfOverridable(node);
+        }
+
+        // As after a 'throw', no code runs after it (rule 6.28).
+        if (node.NeverReturns)
+        {
+            _state = State.Unreachable();
+            return null;
         }
 
         if (tested is null)
@@ -959,7 +975,8 @@ internal sealed class FlowAnalysis : LoweredTreeVisitor
     /// the unknown outcome too. Two other paths end the same way, but cannot leave a loop: the one at
     /// an unknown condition, and the one where a <c>when</c> over a value of an unknown type matches
     /// no entry. A missing <c>else</c> may have assigned anything. Any other error leaves the path as it is, except
-    /// for what the conditionals and jumps in the rejected code do.
+    /// for what the conditionals and jumps in the rejected code do, and in a function that returns <c>Nothing</c>, where a rejected call may
+    /// be meant to never return.
     /// </summary>
     protected internal override void VisitErrorExpression(BoundErrorExpression node)
     {
@@ -970,6 +987,8 @@ internal sealed class FlowAnalysis : LoweredTreeVisitor
         {
             if (node.Syntax is { } syntax)
                 VisitRejected(syntax, node.Conditionals);
+            if (_neverCompletes && node.Syntax is CallExpression && _state.IsReachable)
+                _state = State.Unknown();
             return;
         }
 

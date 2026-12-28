@@ -173,12 +173,13 @@ internal sealed partial class Binder
     /// <summary>
     /// Makes <paramref name="access"/>, which uses a member or element of <paramref name="present"/>, a safe call on
     /// <paramref name="receiver"/>, unless it is an error. If both are the same value, nothing is tested, but the type is that of
-    /// a safe call all the same (rule 7.4).
+    /// a safe call all the same (rule 7.4), so the code after one that never returns counts as reachable.
     /// </summary>
     private static BoundExpression MakeSafe(Expression syntax, BoundExpression receiver, BoundExpression present, BoundExpression access)
         => access.Type == TypeSymbol.Error ? access
             : FindCopy(present) is { } variable ? new BoundSafeCallExpression(syntax, receiver, variable, access)
             : access.Type.HasValue && access.Type is not NullableTypeSymbol ? new BoundConversionExpression(access, MadeNullable(access.Type), syntax)
+            : access.Type == TypeSymbol.Nothing ? new BoundIfExpression(syntax, new BoundLiteralExpression(syntax, ConstantValue.Create(true)), access, @else: null, TypeSymbol.Unit)
             : access;
 
     /// <summary>

@@ -309,7 +309,7 @@ internal sealed partial class Binder
                     return BindConstructorCall(syntax, callee.MemberName.Span, nested, context, mayMeanUnknown);
                 break;
             case NamedType type:
-                return BindMethodCall(syntax, callee, type, receiver: null, context, mayMeanUnknown: mayMeanUnknown);
+                return OrUnknownEnd(BindMethodCall(syntax, callee, type, receiver: null, context, mayMeanUnknown: mayMeanUnknown), () => MethodsNamed(type, callee.Name, context.Scope));
             case ValueMeaning { Value: var nullable } when callee.IsSafeNavigation:
                 return BindSafeMethodCall(syntax, callee, nullable, context);
             // The name of a type that has been reported, or of a variable whose type is not known because of an error.
@@ -348,8 +348,17 @@ internal sealed partial class Binder
             NoteUnusedTest(count, receiver, value => CanUseMemberOfCopy(callee, value, (syntax, UseKind.Call), context));
         }
 
-        return call;
+        var nonNull = receiver.Type is NullableTypeSymbol ? NamedTypeOf(receiver.Type.NonNullable) : type;
+        return OrUnknownEnd(call, () => MethodsNamed(nonNull, callee.Name, context.Scope));
     }
+
+    /// <summary>
+    /// Gets the methods that a rejected call of <paramref name="name"/> on <paramref name="type"/> or a value of it may mean, also those
+    /// of the program that <paramref name="scope"/> cannot use. They are looked up as for the type itself, which infers no types.
+    /// </summary>
+    private IEnumerable<FunctionSymbol> MethodsNamed(NamedType type, string name, Scope scope)
+        => MethodsOf(type, name, isStatic: true, scope).SelectMany(static level => level)
+            .Concat(HierarchyOf(type).Select(static declaring => declaring.Type).OfType<DeclaredTypeSymbol>().SelectMany(declared => declared.FindMethods(name)));
 
     /// <summary>
     /// Reports why <paramref name="present"/>, a value that is not null, has no method that <paramref name="callee"/> can call, if that is

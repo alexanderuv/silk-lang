@@ -2292,6 +2292,20 @@ internal static class DiagnosticDescriptors
             title: "A jump cannot leave a 'finally' block",
             messageFormat: "'{0}' cannot leave a 'finally' block",
             severity: DiagnosticSeverity.Error);
+
+        /// <summary>A function that returns <c>Nothing</c> and can complete (rule 3.4.2). Argument: its name.</summary>
+        public static readonly DiagnosticDescriptor FunctionMustNeverComplete = new(
+            id: "SILK2373",
+            title: "Function that returns 'Nothing' can complete",
+            messageFormat: "Function '{0}' returns 'Nothing', so it must never complete",
+            severity: DiagnosticSeverity.Error);
+
+        /// <summary><c>Nothing</c> as a type of something else than what a function returns (rule 3.4.1).</summary>
+        public static readonly DiagnosticDescriptor NothingIsOnlyAReturnType = new(
+            id: "SILK2374",
+            title: "'Nothing' is only a return type",
+            messageFormat: "'Nothing' can be used only as the return type of a function",
+            severity: DiagnosticSeverity.Error);
     }
 
     /// <summary>

@@ -15,7 +15,7 @@ namespace Silk.Compiler.Emit;
 /// <param name="name">The method's name.</param>
 /// <param name="attributes">The method's attributes.</param>
 /// <param name="parameters">The method's parameters, in order.</param>
-/// <param name="returnType">The method's return type; <c>Unit</c> is <c>void</c>.</param>
+/// <param name="returnType">The method's return type; <c>Unit</c> and <c>Nothing</c> are <c>void</c>.</param>
 internal sealed class EmittedMethod(
     string name,
     MethodAttributes attributes,
@@ -31,8 +31,11 @@ internal sealed class EmittedMethod(
     /// <summary>The method's parameters, in order.</summary>
     public ImmutableArray<EmittedParameter> Parameters { get; } = parameters;
 
-    /// <summary>The method's return type; <c>Unit</c> is <c>void</c>.</summary>
+    /// <summary>The method's return type; <c>Unit</c> and <c>Nothing</c> are <c>void</c>.</summary>
     public TypeSymbol ReturnType { get; } = returnType;
+
+    /// <summary>Whether the method never returns, so that it has a <c>[DoesNotReturn]</c> (runtime semantics 10.5).</summary>
+    public bool NeverReturns => ReturnType == TypeSymbol.Nothing;
 
     /// <summary>What the method says about null for what it returns (see <see cref="NullabilityAnnotation"/>).</summary>
     public ImmutableArray<byte> ReturnAnnotation

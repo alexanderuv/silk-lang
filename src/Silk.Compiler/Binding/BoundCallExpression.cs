@@ -167,6 +167,11 @@ internal sealed class BoundCallExpression(
     public override TypeSymbol Type => InitializesReceiver ? TypeSymbol.Unit : Function.ReturnType;
 
     /// <summary>
+    /// Gets whether the function returns <c>Nothing</c>, so that no code after the call runs (rule 3.4.2).
+    /// </summary>
+    public bool NeverReturns => Type == TypeSymbol.Nothing;
+
+    /// <summary>
     /// Gets whether the method may change the value it is called on: it belongs to a struct, and
     /// neither it nor the struct says that it does not. A method that the struct inherits is
     /// assumed not to, and the primitive types, whose methods are not all marked, never change. For a

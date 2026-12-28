@@ -763,6 +763,10 @@ internal sealed class Lowerer : BoundTreeRewriter
         if (call.Type == TypeSymbol.Unit)
             return new BoundBlockExpression(syntax, [.. statements, new BoundExpressionStatement(syntax, call), .. copies.Stores], value: null);
 
+        // Nothing is stored back after a call that never returns.
+        if (call.NeverReturns)
+            return new BoundBlockExpression(syntax, statements, call);
+
         var value = new VariableSymbol("<value>", call.Type);
         return new BoundBlockExpression(
             syntax, [.. statements, new BoundVariableDeclaration(syntax, value, call), .. copies.Stores], new BoundVariableExpression(syntax, value));

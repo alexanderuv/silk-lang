@@ -913,6 +913,55 @@ public sealed class CompilationTests
 
             """
         },
+        // A call of a function that returns 'Nothing' does too, and no code after it runs.
+        {
+            "nothing-functions.silk",
+            """
+            42
+            given
+            one
+            12
+            no logger
+            0
+            0 0
+            1 1
+            refused 2 2
+            forwarded 3 3
+            first 4
+            other second 5
+            counted to 3 6
+            code 8 7
+            note 2
+            reason 2! 8
+            note 2
+            named 2? 9
+            always 10
+            error 11
+            no value 12
+            two 13
+            no number 14
+            note 1
+            argument 15
+            note 3
+            reordered 16
+            other s: logged 17
+            other s: aborted 18
+            other s: aborted 19
+            note 7
+            quit
+            s quit 8 20
+            other struct 21
+            other gave 1 22
+            other s: gave 2 23
+            other check 1 24
+            2
+            other overflow 2 25
+            1
+            other overflow 5 26
+            value -1
+
+            """
+        },
         // A jump on the right of a '??' leaves the function or loop for null, and 'Print' takes operands of any two types.
         {
             "leave-on-null.silk",
@@ -3305,7 +3354,19 @@ public sealed class CompilationTests
                 $"{Binder.ExpressionHasNoValue.Id} 12:13: An expression of type 'Nothing' does not produce a value",
                 $"{Binder.OnlyExceptionsCanBeThrown.Id} 16:27: Only an exception can be thrown; type 'String' does not convert to 'Exception'",
                 $"{Binder.OnlyExceptionsCanBeThrown.Id} 17:63: Only an exception can be thrown; type 'Nothing?' does not convert to 'Exception'",
-                $"{Binder.UnsupportedConstruct.Id} 20:6: A function that returns 'Nothing' is not yet supported by the compiler",
+            ]
+        },
+        {
+            "errors/nothing-functions.silk",
+            [
+                $"{Binder.FunctionMustNeverComplete.Id} 2:6: Function 'Falls' returns 'Nothing', so it must never complete",
+                $"{Binder.FunctionMustNeverComplete.Id} 8:9: Function 'Leaves' returns 'Nothing', so it must never complete",
+                $"{Binder.TypeMismatch.Id} 14:12: Cannot convert type 'Int' to 'Nothing'",
+                $"{Binder.NothingIsOnlyAReturnType.Id} 21:18: 'Nothing' can be used only as the return type of a function",
+                $"{Binder.NothingIsOnlyAReturnType.Id} 22:16: 'Nothing' can be used only as the return type of a function",
+                $"{Binder.OverrideReturnTypeMismatch.Id} 31:27: 'Stop' returns 'Unit', but 'Failing.Stop' returns 'Nothing'; an override returns the same type or a reference type that is a subtype of it",
+                $"{Binder.OverrideReturnTypeMismatch.Id} 34:19: 'Go' returns 'Nothing', but 'Failing.Go' returns 'Unit'; an override returns the same type or a reference type that is a subtype of it",
+                $"{Binder.MainInvalidReturnType.Id} 37:14: The entry point 'Main' must return 'Unit' or 'Int', not 'Nothing'",
             ]
         },
         {

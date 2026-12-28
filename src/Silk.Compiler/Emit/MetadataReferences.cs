@@ -168,6 +168,12 @@ internal sealed class MetadataReferences(MetadataBuilder metadata, CoreTypes cor
         => GetMethodReference(_core.CompilerGeneratedAttribute.GetRequiredMethod(MetadataMethod.ConstructorName, isStatic: false)).Method;
 
     /// <summary>
+    /// The constructor of <c>System.Diagnostics.CodeAnalysis.DoesNotReturnAttribute</c>.
+    /// </summary>
+    public EntityHandle GetDoesNotReturnConstructor()
+        => GetMethodReference(_core.DoesNotReturnAttribute.GetRequiredMethod(MetadataMethod.ConstructorName, isStatic: false)).Method;
+
+    /// <summary>
     /// The constructor of <c>System.Runtime.CompilerServices.IsReadOnlyAttribute</c>.
     /// </summary>
     public EntityHandle GetIsReadOnlyConstructor()

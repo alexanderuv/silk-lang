@@ -1000,7 +1000,7 @@ internal sealed partial class Binder
     /// </summary>
     private bool HasTypeOf(ValueSymbol own, ValueSymbol member, MetadataTypeSymbol baseClass)
         => OwnObstacleOf(own) is null
-            ? TypeOf(own).DotNetType == TypeOf(member).DotNetType
+            ? DotNetTypesOf(own, member) is var (actual, expected) && actual == expected
             : baseClass.IdentifyTypeOf(own) == (member.ContainingType is MetadataTypeSymbol dotNet ? dotNet.IdentifyTypeOf(member) : IdentityOf(TypeOf(member)));
 
     /// <summary>
@@ -1595,6 +1595,10 @@ internal sealed partial class Binder
         if (type == other || type == TypeSymbol.Error || other == TypeSymbol.Error)
             return true;
 
+        // No member returns both 'Nothing' and another type (rule 3.4.2).
+        if (type == TypeSymbol.Nothing || other == TypeSymbol.Nothing)
+            return false;
+
         var haveSetter = HasSetter(first) || HasSetter(second);
         // A 'T' fits a 'T?' too. For a property of another language, what its setter takes is compared apart.
         if (!haveSetter || IsOfOtherLanguage(first) || IsOfOtherLanguage(second))
@@ -1711,7 +1715,7 @@ internal sealed partial class Binder
 
             if (!unfitting.ContainsKey(member)
                     && (implemented.Contains(member)
-                        || IsImplementedByDotNet(type, member) && !IsLeftBesideKept(member)
+                        || IsImplementedByDotNet(type, member) && !IsLeftBesideKept(member) && !DiffersInNothing(member)
                         || FindImplementation(type, member) is not null)
                 || IsInConflict(type, member)
                 || HasMatchOfOtherKind(member)
@@ -1829,6 +1833,13 @@ internal sealed partial class Binder
             var fits = kept.IsEmpty ? !added.Contains(member) : added.All(other => kept.All(implementing => CanImplement(implementing, other)));
             return fits ? null : own;
         }
+
+        // .NET takes any 'void' method for the member, but one that returns 'Nothing' counts only as itself (rule 3.4.2).
+        bool DiffersInNothing(ValueSymbol member)
+            => member is MetadataMethod { DeclaringType: var @interface }
+                && dotNetBase?.Supertypes.Types.Contains(@interface) is not true
+                && FindMemberLike(type, member) is MetadataMethod own
+                && (own.ReturnType == TypeSymbol.Nothing) != (TypeOf(member) == TypeSymbol.Nothing);
 
         bool IsOfDotNetClass(ValueSymbol member) => dotNetMembers.Exists(leftOut => StandsFor(leftOut, member));
 

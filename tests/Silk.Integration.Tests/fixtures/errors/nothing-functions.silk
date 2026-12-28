@@ -1,0 +1,39 @@
+// A function that returns 'Nothing' never completes (rule 3.4.2), and nothing else has that type (rule 3.4.1).
+func Falls(): Nothing {
+    Print(1)
+}
+
+func Leaves(c: Bool): Nothing {
+    if c {
+        return
+    }
+    throw FormatException()
+}
+
+func Gives(): Nothing {
+    return 5
+}
+
+func Fail(message: String): Nothing {
+    throw FormatException(message)
+}
+
+func Take(value: Nothing) {
+    let inner: Nothing = Fail("inner")
+}
+
+interface Failing {
+    func Stop(): Nothing
+    func Go()
+}
+
+class Both : Failing {
+    override func Stop(): Unit {
+    }
+
+    override func Go() = throw FormatException()
+}
+
+func Main(): Nothing {
+    Fail("main")
+}
