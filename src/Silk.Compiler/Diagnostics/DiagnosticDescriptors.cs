@@ -974,12 +974,12 @@ internal static class DiagnosticDescriptors
 
         /// <summary>
         /// A use, in a member, of a parameter of the primary constructor that is no property (rule
-        /// 4.4.9). Argument: the parameter's name.
+        /// 4.4.9). Arguments: the parameter's name, and what it is and how to use it.
         /// </summary>
         public static readonly DiagnosticDescriptor ConstructorParameterUsedInMember = new(
             id: "SILK2100",
             title: "Constructor parameter used in a member",
-            messageFormat: "'{0}' is only a constructor parameter; declare it with 'let' or 'var' to use it in members",
+            messageFormat: "'{0}' is only a {1}",
             severity: DiagnosticSeverity.Error);
 
         /// <summary><c>self</c> in a top-level function.</summary>
@@ -1064,11 +1064,11 @@ internal static class DiagnosticDescriptors
             messageFormat: "A struct cannot contain the type '{0}'; only classes can have nested types",
             severity: DiagnosticSeverity.Error);
 
-        /// <summary>Constructor arguments or a <c>by</c> after a type that a struct lists.</summary>
+        /// <summary>Constructor arguments or a <c>by</c> after a type that a struct lists. Argument: advice, or nothing.</summary>
         public static readonly DiagnosticDescriptor StructListsOnlyInterfaces = new(
             id: "SILK2111",
             title: "Struct with a base type",
-            messageFormat: "A struct can list only interfaces after ':'",
+            messageFormat: "A struct can list only interfaces after ':'{0}",
             severity: DiagnosticSeverity.Error);
 
         /// <summary><c>protected</c> on anything but a member of a class (rule 4.5.4).</summary>
@@ -1327,11 +1327,11 @@ internal static class DiagnosticDescriptors
             messageFormat: "A constructor of '{0}' must call another one with ': self(...)' because '{0}' has a primary constructor; for code that always runs, write 'init {{ ... }}'",
             severity: DiagnosticSeverity.Error);
 
-        /// <summary>A call of a constructor on <c>self</c> or another value, or <c>self(...)</c> in the body of a constructor: only the header of one can call another (rule 4.6).</summary>
+        /// <summary>A call of a constructor on <c>self</c> or another value, or <c>self(...)</c> in the body of a constructor: only the header of one can call another (rule 4.6). Argument: where it is called, and advice.</summary>
         public static readonly DiagnosticDescriptor ConstructorCalledOutsideHeader = new(
             id: "SILK2150",
             title: "Constructor called outside a header",
-            messageFormat: "A constructor is called in the header of another one: 'init(...) : self(...)'",
+            messageFormat: "A constructor is called {0}",
             severity: DiagnosticSeverity.Error);
 
         /// <summary>A use of the object in the arguments of <c>self(...)</c> (rule 4.6). Argument: the member that is used, or <c>self</c>.</summary>
@@ -1396,11 +1396,11 @@ internal static class DiagnosticDescriptors
             messageFormat: "The getter of '{0}' cannot change the struct",
             severity: DiagnosticSeverity.Error);
 
-        /// <summary>An assignment of <c>self</c> in an initializer block, a constructor or a property initializer of a struct (rule 4.4.4).</summary>
+        /// <summary>An assignment of <c>self</c> in an initializer block, a constructor or a property initializer of a struct (rule 4.4.4). Argument: advice, or nothing.</summary>
         public static readonly DiagnosticDescriptor CannotAssignToSelfInConstruction = new(
             id: "SILK2166",
             title: "'self' assigned during construction",
-            messageFormat: "Cannot assign to 'self' during construction; assign its properties instead",
+            messageFormat: "Cannot assign to 'self' during construction{0}",
             severity: DiagnosticSeverity.Error);
 
         /// <summary>A top-level property with a backing field and no initializer (rule 4.22.7). Argument: its name.</summary>
@@ -1760,11 +1760,11 @@ internal static class DiagnosticDescriptors
             messageFormat: "'{0}' calls its base constructor with ': super(...)'; list '{1}' without parentheses",
             severity: DiagnosticSeverity.Error);
 
-        /// <summary>A <c>super.init(...)</c>, or a <c>super(...)</c> outside a header: only a header can call a base constructor (rule 4.7.2).</summary>
+        /// <summary>A <c>super.init(...)</c>, or a <c>super(...)</c> outside a header: only a header can call a base constructor (rule 4.7.2). Argument: where it is called, and advice.</summary>
         public static readonly DiagnosticDescriptor BaseCallOutsideHeader = new(
             id: "SILK2241",
             title: "Base constructor called outside a header",
-            messageFormat: "A base constructor is called in the header of a constructor: 'init(...) : super(...)'",
+            messageFormat: "A base constructor is called {0}",
             severity: DiagnosticSeverity.Error);
 
         /// <summary>A <c>: super(...)</c> in a class whose own header calls the base constructor (rule 4.7.2).</summary>
@@ -1783,12 +1783,12 @@ internal static class DiagnosticDescriptors
 
         /// <summary>
         /// A constructor without <c>: super(...)</c>, where the base class has none that could be called for it
-        /// (rule 4.7.2). Argument: the base class.
+        /// (rule 4.7.2). Arguments: what is wrong, the base class, and which constructor that does not have.
         /// </summary>
         public static readonly DiagnosticDescriptor BaseCallMissing = new(
             id: "SILK2244",
             title: "Missing ': super(...)'",
-            messageFormat: "The constructor must have ': super(...)' because '{0}' has no accessible constructor without arguments",
+            messageFormat: "The constructor {0} because '{1}' has no accessible constructor{2}",
             severity: DiagnosticSeverity.Error);
 
         /// <summary>
@@ -2066,12 +2066,12 @@ internal static class DiagnosticDescriptors
 
         /// <summary>
         /// A method that .NET would take for an accessor of an interface property, or an accessor that it would take for an
-        /// interface method (rule 4.10.7). Arguments: the member, the one of the interface, and what to do instead.
+        /// interface method (rule 4.10.7). Arguments: the member, the one of the interface, and advice or nothing.
         /// </summary>
         public static readonly DiagnosticDescriptor AccessorForMethod = new(
             id: "SILK2330",
             title: "Accessor for an interface method, or method for an accessor",
-            messageFormat: "The {0} cannot implement the {1}; {2}",
+            messageFormat: "The {0} cannot implement the {1}{2}",
             severity: DiagnosticSeverity.Error);
 
         /// <summary>

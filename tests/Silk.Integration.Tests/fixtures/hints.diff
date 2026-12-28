@@ -1227,6 +1227,55 @@ SILK2100 1:35: 'n' is only a constructor parameter; declare it with 'let' or 'va
 + class C(let n: Int) { func F(): Int = n }
   func Main() { Print(C(1).F()) }
 > 1
+=== a parameter that is assigned
+SILK2100 1:30: 'n' is only a constructor parameter; declare it with 'var' to use it in members
+- class C(n: Int) { func F() { n += 1 } }
++ class C(var n: Int) { func F() { n += 1 } }
+  func Main() { C(1).F(); Print(1) }
+> 1
+=== a parameter with the name of the class
+SILK2100 1:35: 'C' is only a constructor parameter; give it another name and declare it with 'let' or 'var' to use it in members
+- class C(C: Int) { func F(): Int = C }
++ class C(let N: Int) { func F(): Int = N }
+  func Main() { Print(C(1).F()) }
+> 1
+=== a parameter with a struct that a call changes
+SILK2100 2:28: 's' is only a constructor parameter; declare it with 'var' to use it in members
+  struct S { var N: Int = 1; mutating func Up() { N += 1; Print(N) } }
+- class C(s: S) { func F() { s.Up() } }
++ class C(var s: S) { func F() { s.Up() } }
+  func Main() { C(S()).F() }
+> 2
+=== a parameter with a struct in a struct that a call changes
+SILK2100 3:28: 't' is only a constructor parameter; declare it with 'var' to use it in members
+  struct S { var N: Int = 1; mutating func Up() { N += 1; Print(N) } }
+  struct T(var S: S)
+- class C(t: T) { func F() { t.S.Up() } }
++ class C(var t: T) { func F() { t.S.Up() } }
+  func Main() { C(T(S())).F() }
+> 2
+=== a parameter with a .NET struct that is changed
+SILK2100 2:32: 'p' is only a constructor parameter; declare it with 'var' to use it in members
+  import System.Drawing
+- class C(p: Point) { func F() { p.X = 2 } }
++ class C(var p: Point) { func F() { p.X = 2 } }
+  func Main() { C(Point(1, 1)).F(); Print(1) }
+> 1
+=== a parameter with a .NET struct whose element is assigned
+SILK2100 2:38: 'v' is only a constructor parameter; declare it with 'var' to use it in members
+  import System.Collections.Specialized
+- class C(v: BitVector32) { func F() { v[1] = true } }
++ class C(var v: BitVector32) { func F() { v[1] = true; Print(v.Data) } }
+  func Main() { C(BitVector32(0)).F() }
+> 1
+=== a parameter with a .NET struct in a struct whose element is assigned
+SILK2100 3:28: 'p' is only a constructor parameter; declare it with 'var' to use it in members
+  import System.Collections.Specialized
+  struct P(var V: BitVector32)
+- class C(p: P) { func F() { p.V[1] = true } }
++ class C(var p: P) { func F() { p.V[1] = true; Print(p.V.Data) } }
+  func Main() { C(P(BitVector32(0))).F() }
+> 1
 === a function without a body
 SILK2104 1:6: 'F' must have a body
 - func F()
@@ -1257,6 +1306,13 @@ SILK2108 1:14: Struct 'S' contains itself: S -> S; use a class for a recursive s
 + class S(let Next: S?)
   func Main() { Print(S(S(null)).Next != null) }
 > true
+=== an interface with parentheses
+SILK2111 2:13: A struct can list only interfaces after ':'; remove the parentheses
+  interface I
+- struct S : I() { func F() { Print(1) } }
++ struct S : I { func F() { Print(1) } }
+  func Main() { S().F() }
+> 1
 === a method
 SILK2122 2:22: 'F' must be marked 'override' because it overrides 'A.F'
 note 1:26: 'A.F' is declared here
@@ -1485,6 +1541,20 @@ SILK2150 1:56: A constructor is called in the header of another one: 'init(...) 
 + class C { let N: Int; init(n: Int) { N = n }; init() : self(3) { } }
   func Main() { Print(C().N) }
 > 3
+=== a call in a method
+SILK2150 1:45: A constructor is called only in the header of another one; create a new object with 'C(...)'
+- class C(let N: Int) { func F() { Print(self.init(3)) } }
++ class C(let N: Int) { func F() { Print(C(3).N) } }
+  func Main() { C(1).F() }
+> 3
+=== a call on another object
+SILK2150 2:20: A constructor is called only in the header of another one; create a new object with 'O.C(...)'
+  class O { class C { init() { Print(1) } } }
+- func F(c: O.C) { c.init() }
++ func F(c: O.C) { O.C() }
+  func Main() { F(O.C()) }
+> 1
+> 1
 === 'public' on the setter of a 'private' property
 SILK2161 1:34: The setter of 'N' cannot be less visible than the property, which is 'private'; remove 'public'
 - class C { private var N: Int = 3 public set; func F() { N = 4; Print(N) } }
@@ -1551,6 +1621,18 @@ SILK2164 2:60: The setter of 'I.N' changes the struct; mark it 'mutating'
 SILK2166 1:42: Cannot assign to 'self' during construction; assign its properties instead
 - struct S(var N: Int) { init(): self(0) { self = S(1) } }
 + struct S(var N: Int) { init(): self(0) { N = 1 } }
+  func Main() { Print(S().N) }
+> 1
+=== a 'let' that has its value from ': self(...)'
+SILK2166 1:43: Cannot assign to 'self' during construction; pass the values to 'self(...)' instead
+- struct S(let N: Int) { init() : self(0) { self = S(1) } }
++ struct S(let N: Int) { init() : self(1) { } }
+  func Main() { Print(S().N) }
+> 1
+=== a 'let' that has its value from a parameter
+SILK2166 1:55: Cannot assign to 'self' during construction; pass the values to 'self(...)' instead
+- struct S(n: Int) { let N: Int = n; init() : self(0) { self = S(1) } }
++ struct S(n: Int) { let N: Int = n; init() : self(1) { } }
   func Main() { Print(S().N) }
 > 1
 === a property without a value
@@ -1936,6 +2018,34 @@ SILK2241 2:24: A base constructor is called in the header of a constructor: 'ini
 + class B : A { init() : super(1) { } }
   func Main() { Print(B().N) }
 > 1
+=== the body of a constructor beside a primary one
+SILK2241 2:35: A base constructor is called in the header of the class: 'class B(...) : A(...)'; write ': self(...)' in the header of this constructor
+  open class A(let N: Int)
+- class B(n: Int) : A(n) { init() { super(3) } }
++ class B(n: Int) : A(n) { init() : self(3) { } }
+  func Main() { Print(B().N) }
+> 3
+=== an 'init' block
+SILK2241 2:25: A base constructor is called in the header of the class: 'class B : A(...)'
+  open class A(let N: Int)
+- class B : A(0) { init { super(3) } }
++ class B : A(3) { init { } }
+  func Main() { Print(B().N) }
+> 3
+=== a method
+SILK2241 2:37: A base constructor is called only in the header of a constructor or a class; write 'super.' and a member to use one of the base class
+  open class A { open func F() { Print(1) } }
+- class B : A() { override func F() { super() } }
++ class B : A() { override func F() { super.F() } }
+  func Main() { B().F() }
+> 1
+=== an 'init' block beside a constructor
+SILK2241 2:22: A base constructor is called in the header of a constructor: 'init(...) : super(...)'
+  open class A(let N: Int)
+- class B : A { init { super(3) }; init() : super(1) { } }
++ class B : A { init() : super(3) { } }
+  func Main() { Print(B().N) }
+> 3
 === a class with a primary constructor
 SILK2242 2:38: A class with a primary constructor calls its base constructor in the class header, not with ': super(...)'
   open class A(let N: Int)
@@ -2233,6 +2343,22 @@ SILK2318 2:30: 'I.N' must have an initializer or an accessor with a body, becaus
 - class A : I { override var I.N: Int }
 + class A : I { override var I.N: Int get() = 3 set(v) { } }
   func Main() { Print((A() as I).N) }
+> 3
+=== a property with the .NET name of a method
+SILK2330 2:19: The getter of 'C.N' cannot implement the method 'I.get_N'; implement it explicitly, as 'override func I.get_N'
+note 1:20: 'I.get_N' is declared here
+  interface I { func get_N(): Int }
+- class C : I { let N: Int = 1 }
++ class C : I { let N: Int = 1; override func I.get_N(): Int = 2 }
+  func Main() { let i: I = C(); Print(i.get_N()) }
+> 2
+=== a property with the .NET name of a method that the class cannot name
+SILK2330 2:23: The getter of 'C.N' cannot implement the method 'O.I.get_N'; give the property another name
+note 1:43: 'O.I.get_N' is declared here
+  open class O { private interface I { func get_N(): Int = 1 }; abstract class B : I }
+- class C : O.B() { let N: Int = 2; init { Print(3) } }
++ class C : O.B() { let M: Int = 2; init { Print(3) } }
+  func Main() { C() }
 > 3
 === a method
 SILK2340 3:16: 'A.F' cannot implement 'I.F' because it is protected; implement it explicitly, as 'override func I.F'

@@ -719,6 +719,61 @@ internal sealed partial class Binder
                 ? property.BackingField : property;
 
     /// <summary>
+    /// Gets what a message says about the use at <paramref name="context"/> of <paramref name="parameter"/>, one of the primary
+    /// constructor of <paramref name="type"/> that is no property: how to declare one, unless a property has no value there either.
+    /// </summary>
+    private string AdviceForParameter(ParameterSymbol parameter, DeclaredTypeSymbol type, BindingContext context)
+    {
+        // A property is no variable that '&' could pass either.
+        if (context.RunsBeforeObject || _use is { Kind: UseKind.Reference, Syntax: var passed } && WithoutParentheses(passed) is IdentifierExpression)
+            return "parameter of the primary constructor, which has no value here";
+
+        // A property cannot have the name of its type or of a nested one.
+        var rename = parameter.Name == type.Name || FindNestedType(NamedTypeOf(type), parameter.Name, context.Scope) is not null ? "give it another name and " : "";
+        return $"constructor parameter; {rename}declare it with {(IsChanged(parameter) ? "'var'" : "'let' or 'var'")} to use it in members";
+    }
+
+    /// <summary>
+    /// Gets whether the assignment or call that is being bound, if it begins with the name of <paramref name="parameter"/>,
+    /// needs it to be a <c>var</c>: it assigns the parameter, or changes a struct in it.
+    /// </summary>
+    private bool IsChanged(ParameterSymbol parameter)
+    {
+        if (_use is not { Kind: var kind } || PartUsed(_use) is not { } used)
+            return false;
+
+        Stack<string> members = [];
+        var element = kind == UseKind.Call ? null : WithoutParentheses(used) as IndexExpression;
+        var first = WithoutParentheses(element?.Target ?? used);
+        for (; first is MemberAccessExpression { Name: var name, Target: var target }; first = WithoutParentheses(target))
+            members.Push(name);
+        if (first is not IdentifierExpression identifier || identifier.Name != parameter.Name)
+            return false;
+        if (members.Count == 0 && element is null)
+            return kind != UseKind.Call;
+
+        // An object that a 'let' refers to can change.
+        var type = parameter.Type;
+        while (type.IsValueType)
+        {
+            // What is left is the element of a struct.
+            if (!members.TryPop(out var member))
+                return true;
+            if (members.Count == 0 && element is null)
+                return kind != UseKind.Call || type is StructSymbol called && called.Methods.Any(method => method.Name == member && method.IsMutating);
+
+            type = type switch
+            {
+                StructSymbol @struct when @struct.FindProperty(member) is { } property => TypeOf(property),
+                MetadataTypeSymbol dotNet when dotNet.FindValueMember(member) is { } value => value.Type,
+                _ => TypeSymbol.Error,
+            };
+        }
+
+        return false;
+    }
+
+    /// <summary>
     /// Reports why <paramref name="name"/>, which means no value or only a top-level function, is
     /// no member that the code in a type can use: it is only a parameter of the primary
     /// constructor (rule 4.4.9), or a member of a class around the type, which needs an object of that
@@ -730,9 +785,9 @@ internal sealed partial class Binder
         if (context.EnclosingType is not { } type)
             return false;
 
-        if (type.PrimaryConstructor?.Parameters.Any(parameter => parameter.Name == name) is true)
+        if (type.PrimaryConstructor?.Parameters.FirstOrDefault(parameter => parameter.Name == name) is { } parameter)
         {
-            _diagnostics.Report(DiagnosticDescriptors.Binder.ConstructorParameterUsedInMember, span, name);
+            _diagnostics.Report(DiagnosticDescriptors.Binder.ConstructorParameterUsedInMember, span, name, AdviceForParameter(parameter, type, context));
             return true;
         }
 

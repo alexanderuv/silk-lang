@@ -485,7 +485,7 @@ public sealed class ClassInitializationTests
         """,
         "SILK2054 2:5: Function 'C(Int)' is already declared; overloads must differ in parameter types",
         "SILK2150 3:41: A constructor is called in the header of another one: 'init(...) : self(...)'",
-        "SILK2150 4:21: A constructor is called in the header of another one: 'init(...) : self(...)'");
+        "SILK2150 4:21: A constructor is called only in the header of another one; create a new object with 'C(...)'");
 
     [Fact]
     public void CustomSetter_CannotRunBeforeEveryPropertyIsAssigned() => AssertDiagnostics("""
