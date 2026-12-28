@@ -176,6 +176,60 @@ public sealed class FlowAnalysisTests
             """, "before\n");
     }
 
+    /// <summary>
+    /// The first statement after a call that never returns, or after a <c>try</c> that cannot complete, never runs. The code in a
+    /// <c>finally</c> and in a <c>catch</c> that nothing leads to is not reported (rule 6.28).
+    /// </summary>
+    [Fact]
+    public async Task CodeAfterATryThatCannotComplete_IsAWarningAndTheProgramStillRuns()
+    {
+        const string Source = """
+            func Fail(): Nothing {
+                throw FormatException("failed")
+            }
+
+            func Leave(n: Int): Int {
+                try {
+                    if n == 0 {
+                        Fail()
+                        Print("after the call")
+                    }
+                    return n
+                } catch e: FormatException {
+                    throw TimeoutException(e.Message)
+                } finally {
+                    Print("finally ${n}")
+                }
+                Print("after the 'try'")
+                Print("not reported again")
+            }
+
+            func Main() {
+                try {
+                } catch {
+                    Print("nothing leads here")
+                }
+                Print(Leave(1))
+                try {
+                    Print(Leave(0))
+                } catch e: TimeoutException {
+                    Print(e.Message)
+                }
+                Environment.Exit(0)
+                Print("after the end")
+            }
+            """;
+        var text = SourceText.From(Source);
+        var diagnostics = new Compilation(text, "program").Compile(new InMemoryAssemblyOutput());
+
+        Assert.Equal(
+            [("SILK2032", (9, 13)), ("SILK2032", (17, 5)), ("SILK2032", (33, 5))],
+            diagnostics.Select(diagnostic => (diagnostic.Descriptor.Id, text.GetLineAndColumn(diagnostic.Span.Start))));
+
+        // The test process would end with the call.
+        await AssertRunsAsync(Source.Replace("Environment.Exit(0)", "return", StringComparison.Ordinal), "finally 1\n1\nfinally 0\nfailed\n");
+    }
+
     [Fact]
     public async Task ConstructorBodyAfterAnInitBlockThatNeverEnds_IsAWarningAndTheProgramStillRuns()
     {

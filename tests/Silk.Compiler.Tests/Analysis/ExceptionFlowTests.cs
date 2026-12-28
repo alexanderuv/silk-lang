@@ -31,11 +31,9 @@ public sealed class ExceptionFlowTests
     [InlineData("while true { try { return 1 } catch { } }")]
     [InlineData("try { return 1 } catch { Print(1) }", MissingReturn)]
     [InlineData("try { Print(1) } catch { return 1 }", MissingReturn)]
-    [InlineData("while true { try { throw FormatException() } catch { break } }", MissingReturn)]
     [InlineData("try { return 1 } finally { Print(1) }")]
     [InlineData("try { return 1 } catch { Print(1) } finally { throw FormatException() }")]
     [InlineData("try { return 1 } catch { Print(1) } finally { while true { } }")]
-    [InlineData("while true { try { break } finally { throw FormatException() } }")]
     [InlineData("try { return 1 } catch { Print(1) } finally { Print(2) }", MissingReturn)]
     [InlineData("while true { try { break } finally { Print(1) } }", MissingReturn)]
     [InlineData("while true { try { Print(1) } finally { while true { break } } }")]
@@ -57,6 +55,57 @@ public sealed class ExceptionFlowTests
         var (line, column) = text.GetLineAndColumn(warning.Span.Start);
         Assert.Equal(("SILK2032", position), (warning.Descriptor.Id, $"{line}:{column}"));
     }
+
+    /// <summary>
+    /// The first statement that cannot be reached is reported once per block, in the same way after each expression that never completes
+    /// (rule 6.28). A <c>catch</c> can always run, and so can a <c>finally</c> after blocks that jump (rule 6.22.5).
+    /// </summary>
+    [Theory]
+    [InlineData("{leave}\nPrint(1)\nPrint(2)", "3:1")]
+    [InlineData("if c {\n{leave}\nPrint(1)\n}\nreturn 1", "4:1")]
+    [InlineData("if c { {leave} } else { return 1 }\nPrint(1)", "3:1")]
+    [InlineData("try { {leave} } catch { {leave} }\nPrint(1)\nPrint(2)", "3:1")]
+    [InlineData("try { Print(1) } catch { Print(2) } finally { {leave} }\nPrint(3)", "3:1")]
+    [InlineData("try {\n{leave}\nPrint(1)\n} catch {\n{leave}\nPrint(2)\nPrint(3)\n}", "4:1", "7:1")]
+    [InlineData("while c {\ntry { {leave} } catch { continue }\nPrint(1)\n}\nreturn 1", "4:1")]
+    [InlineData("while true { try { Print(1) } catch { {leave} } }\nPrint(1)", "3:1")]
+    [InlineData("while true {\ntry { {leave} } finally { Print(1) }\nbreak\n}", "4:1")]
+    [InlineData("try { } catch { Print(1) }; return 1")]
+    [InlineData("try { {leave} } catch { Print(1) }; return 1")]
+    [InlineData("try { return 1 } catch { {leave} } finally { Print(1); Print(2) }")]
+    [InlineData("if c { try { {leave} } finally { Print(1) } }; return 1")]
+    [InlineData("while true { try { break } catch { {leave} } finally { Print(1) } }; return 1")]
+    public void CodeAfterAnyWayToLeave_IsReportedOncePerBlock(string statements, params string[] positions)
+    {
+        foreach (var source in WithEachWayToLeave(statements))
+        {
+            var (_, diagnostics, text) = Analyze(source);
+            Assert.All(diagnostics, static diagnostic => Assert.Equal("SILK2032", diagnostic.Descriptor.Id));
+            Assert.Equal(positions, diagnostics.Select(diagnostic => text.GetLineAndColumn(diagnostic.Span.Start)).Select(static start => $"{start.Line}:{start.Column}"));
+        }
+    }
+
+    /// <summary>
+    /// A loop without an end needs no <c>return</c> after it unless a <c>break</c>, also one in a <c>try</c>, leaves it (rule 3.11.1).
+    /// </summary>
+    [Theory]
+    [InlineData("while true { if c { {leave} }; if !c { return 1 } }")]
+    [InlineData("while true { try { {leave} } catch { while true { break } } }")]
+    [InlineData("while true { try { break } finally { {leave} } }")]
+    [InlineData("do { try { return 1 } catch { {leave} } } while true")]
+    [InlineData("try { while true { } } catch { {leave} }")]
+    [InlineData("while true { try { if c { break } } catch { {leave} } }", MissingReturn)]
+    [InlineData("while true { try { {leave} } catch { break } }", MissingReturn)]
+    [InlineData("outer@ while true { while c { try { {leave} } catch { break@outer } } }", MissingReturn)]
+    [InlineData("while c { {leave} }", MissingReturn)]
+    public void LoopWithoutAnEnd_IsLeftOnlyByABreakThatRuns(string statements, params string[] expected)
+    {
+        foreach (var source in WithEachWayToLeave(statements))
+            AssertErrors(source, expected);
+    }
+
+    private static IEnumerable<string> WithEachWayToLeave(string statements)
+        => WaysToLeave.Select(leave => $"func F(c: Bool): Int {{\n{statements.Replace("{leave}", leave, StringComparison.Ordinal)}\n}}\nfunc Fail(): Nothing {{ throw FormatException() }}\nfunc Main() {{ }}");
 
     [Theory]
     [InlineData("let x: Int; if c { x = 1 } else { throw FormatException() }; return x")]

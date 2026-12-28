@@ -57,6 +57,7 @@ public sealed class BinderNeverNullTests
     [InlineData("let x = 5 as Int?? 0", 17, "??", "Int", "Int")]
     [InlineData("let x = (n ?? 1) ?? 2", 18, "??", "Int", "Int")]
     [InlineData("let x: Int = (c ? 1 : 2) ?? 3", 26, "??", "Int", "Int")]
+    [InlineData("let x: Int = (try { 1 } catch { 2 }) ?? 3", 38, "??", "Int", "Int")]
     [InlineData("let x: Any? = (c ? 1 : 2L) ?? 3", 28, "??", "Any", "Any?")]
     [InlineData("let x = n!! ?? 1", 13, "??", "Int", "Int")]
     [InlineData("let x: DayOfWeek = d ?? .Monday", 22, "??", "DayOfWeek", "DayOfWeek")]

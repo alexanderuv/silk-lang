@@ -488,6 +488,47 @@ public sealed class CompilationTests
 
             """
         },
+        // An exception may come before a test, with null and without, and what a 'finally' proves holds after it.
+        {
+            "smart-casts-exceptions.silk",
+            """
+            4
+            0 4
+            0
+            0 -1
+            caught 4
+            4
+            0 4
+            0
+            0 -2
+            1 5
+            1 no number
+            1 4
+            1 -3
+            2 4
+            2 no name
+            2 boom
+            2 no name
+            3 text after 1
+            3 no name after 1
+            again
+            3 text after 2
+            again
+            3 no name after 2
+            4 4
+            4 nothing assigned
+            4 -4
+            4 -4
+            again
+            no next
+            2
+            gave up
+            parameter input
+            inner
+            no inner: other
+
+            """
+        },
         // After 'x!!', 'x as T' and 'x ?? return', and after a loop, what they prove holds.
         {
             "smart-casts-assertions.silk",
@@ -3445,6 +3486,19 @@ public sealed class CompilationTests
                 $"{Binder.MemberOfNullable.Id} 14:13: Cannot use 'Length' on a value of type 'String?' because it may be null; use '?.', '!!' or check for null first",
                 $"{Binder.MemberOfNullable.Id} 20:20: Cannot use 'Length' on a value of type 'String?' because it may be null; use '?.' or '!!'",
                 $"{Binder.UndefinedFunction.Id} 24:26: The function 'Missing' does not exist",
+            ]
+        },
+        {
+            "errors/smart-casts-exceptions.silk",
+            [
+                $"{Binder.MemberOfNullable.Id} 12:17: Cannot use 'Length' on a value of type 'String?' because it may be null; use '?.', '!!' or check for null first",
+                $"{Binder.MemberOfNullable.Id} 22:17: Cannot use 'Length' on a value of type 'String?' because it may be null; use '?.', '!!' or check for null first",
+                $"{Binder.MemberOfNullable.Id} 34:13: Cannot use 'Length' on a value of type 'String?' because it may be null; use '?.', '!!' or check for null first",
+                $"{Binder.MemberOfNullable.Id} 47:15: Cannot use 'Length' on a value of type 'String?' because it may be null; use '?.', '!!' or check for null first",
+                $"{Binder.MissingReturnValue.Id} 51:6: Function 'Search' must return a value of type 'Int'",
+                $"{Binder.MemberOfNullable.Id} 73:13: Cannot use 'Length' on a value of type 'String?' because it may be null; use '?.' or '!!'",
+                $"{Binder.MemberOfNullable.Id} 78:17: Cannot use 'Length' on a value of type 'String?' because it may be null; use '?.', '!!' or copy it into a 'let' local and check the copy",
+                $"{Binder.UnreachableCode.Id} 84:5: Unreachable code",
             ]
         },
         {
