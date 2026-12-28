@@ -392,7 +392,7 @@ public sealed class BinderWhenSubjectTests
             d =>
             {
                 Assert.Equal(DiagnosticDescriptors.Binder.UnreachableCode, d.Descriptor);
-                Assert.Equal((3, 9), text.GetLineAndColumn(d.Span.Start));
+                Assert.Equal((3, 14), text.GetLineAndColumn(d.Span.Start));
             });
     }
 

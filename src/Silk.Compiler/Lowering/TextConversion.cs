@@ -44,9 +44,9 @@ internal sealed class TextConversion(CoreTypes core)
                 return ToText(conversion.Operand, syntax);
             case BoundIfExpression { Else: { } @else } conditional when EndsInObjectConversion(conditional):
                 return new BoundIfExpression(
-                    syntax, conditional.Condition, ToText(conditional.Then, syntax), ToText(@else, syntax), TypeSymbol.String);
+                    conditional.Syntax, conditional.Condition, ToText(conditional.Then, conditional.Then.Syntax ?? syntax), ToText(@else, @else.Syntax ?? syntax), TypeSymbol.String);
             case BoundBlockExpression { Value: { } last } block when EndsInObjectConversion(block):
-                return new BoundBlockExpression(syntax, block.Statements, ToText(last, syntax));
+                return new BoundBlockExpression(block.Syntax, block.Statements, ToText(last, last.Syntax ?? syntax));
         }
 
         // Every value of 'Nothing?' is null.

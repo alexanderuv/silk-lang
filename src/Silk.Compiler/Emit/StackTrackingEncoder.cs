@@ -15,8 +15,8 @@ namespace Silk.Compiler.Emit;
 /// already targets; that label's depth is the depth recorded at the branch.
 /// </para>
 /// <para>
-/// The emitter still writes unreachable code (after a nested <c>return</c>, say), and
-/// <c>maxstack</c> must cover it too (ECMA-335 III.1.7.5): it starts from an empty stack,
+/// The emitter still writes unreachable code (after a nested <c>return</c>, say), unless the encoder
+/// omits it, and <c>maxstack</c> must cover it too (ECMA-335 III.1.7.5): it starts from an empty stack,
 /// or at a label from the deepest branch to it, and a pop from an empty stack leaves it
 /// empty, since such code may consume values that a reachable path would have pushed.
 /// </para>
@@ -33,7 +33,10 @@ namespace Silk.Compiler.Emit;
 /// <param name="returnsValue">
 /// Whether the method's <c>ret</c> leaves a return value on the stack.
 /// </param>
-internal sealed class StackTrackingEncoder(bool returnsValue)
+/// <param name="omitsUnreachable">
+/// Whether instructions and protected regions that can't be reached are left out.
+/// </param>
+internal sealed class StackTrackingEncoder(bool returnsValue, bool omitsUnreachable = false)
 {
     private readonly bool _returnsValue = returnsValue;
     private readonly Dictionary<LabelHandle, int> _labelDepths = new();
@@ -44,6 +47,11 @@ internal sealed class StackTrackingEncoder(bool returnsValue)
     private readonly Stack<int> _addresses = [];
 
     private readonly InstructionEncoder _encoder = new(new BlobBuilder(), new ControlFlowBuilder());
+
+    /// <summary>
+    /// Whether instructions and protected regions that can't be reached are left out.
+    /// </summary>
+    public bool OmitsUnreachable { get; } = omitsUnreachable;
 
     /// <summary>
     /// The offset of the next instruction.
@@ -69,10 +77,21 @@ internal sealed class StackTrackingEncoder(bool returnsValue)
     public bool IsReachable { get; private set; } = true;
 
     /// <summary>
+    /// Whether the last instruction that was written is unreachable.
+    /// </summary>
+    public bool EndsUnreachable { get; private set; }
+
+    // Whether the next instruction is left out
+    private bool IsOmitted => OmitsUnreachable && !IsReachable;
+
+    /// <summary>
     /// Writes an instruction without an operand.
     /// </summary>
     public void OpCode(ILOpCode code)
     {
+        if (!StartInstruction())
+            return;
+
         switch (code)
         {
             case ILOpCode.Ret:
@@ -135,13 +154,20 @@ internal sealed class StackTrackingEncoder(bool returnsValue)
     /// <summary>
     /// Writes the metadata token operand of the previous instruction.
     /// </summary>
-    public void Token(EntityHandle handle) => _encoder.Token(handle);
+    public void Token(EntityHandle handle)
+    {
+        if (!IsOmitted)
+            _encoder.Token(handle);
+    }
 
     /// <summary>
     /// Pushes a 32-bit integer constant.
     /// </summary>
     public void LoadConstantI4(int value)
     {
+        if (!StartInstruction())
+            return;
+
         Adjust(pop: 0, push: 1);
         _encoder.LoadConstantI4(value);
     }
@@ -151,6 +177,9 @@ internal sealed class StackTrackingEncoder(bool returnsValue)
     /// </summary>
     public void LoadConstantI8(long value)
     {
+        if (!StartInstruction())
+            return;
+
         Adjust(pop: 0, push: 1);
         _encoder.LoadConstantI8(value);
     }
@@ -160,6 +189,9 @@ internal sealed class StackTrackingEncoder(bool returnsValue)
     /// </summary>
     public void LoadConstantR4(float value)
     {
+        if (!StartInstruction())
+            return;
+
         Adjust(pop: 0, push: 1);
         _encoder.LoadConstantR4(value);
     }
@@ -169,6 +201,9 @@ internal sealed class StackTrackingEncoder(bool returnsValue)
     /// </summary>
     public void LoadConstantR8(double value)
     {
+        if (!StartInstruction())
+            return;
+
         Adjust(pop: 0, push: 1);
         _encoder.LoadConstantR8(value);
     }
@@ -178,6 +213,9 @@ internal sealed class StackTrackingEncoder(bool returnsValue)
     /// </summary>
     public void LoadString(UserStringHandle handle)
     {
+        if (!StartInstruction())
+            return;
+
         Adjust(pop: 0, push: 1);
         _encoder.LoadString(handle);
     }
@@ -188,6 +226,9 @@ internal sealed class StackTrackingEncoder(bool returnsValue)
     /// </summary>
     public void LoadLocal(int slot, bool isAddress = false)
     {
+        if (!StartInstruction())
+            return;
+
         if (isAddress)
             PushAddress(pop: 0);
         else
@@ -200,6 +241,9 @@ internal sealed class StackTrackingEncoder(bool returnsValue)
     /// </summary>
     public void StoreLocal(int slot)
     {
+        if (!StartInstruction())
+            return;
+
         Adjust(pop: 1, push: 0);
         _encoder.StoreLocal(slot);
     }
@@ -210,6 +254,9 @@ internal sealed class StackTrackingEncoder(bool returnsValue)
     /// </summary>
     public void LoadArgument(int index, bool isAddress = false)
     {
+        if (!StartInstruction())
+            return;
+
         if (isAddress)
             PushAddress(pop: 0);
         else
@@ -227,6 +274,9 @@ internal sealed class StackTrackingEncoder(bool returnsValue)
     /// </summary>
     public void StoreArgument(int index)
     {
+        if (!StartInstruction())
+            return;
+
         Adjust(pop: 1, push: 0);
         _encoder.StoreArgument(index);
     }
@@ -236,6 +286,9 @@ internal sealed class StackTrackingEncoder(bool returnsValue)
     /// </summary>
     public void LoadLocalAddress(int slot)
     {
+        if (!StartInstruction())
+            return;
+
         PushAddress(pop: 0);
         _encoder.LoadLocalAddress(slot);
     }
@@ -245,6 +298,9 @@ internal sealed class StackTrackingEncoder(bool returnsValue)
     /// </summary>
     public void LoadArgumentAddress(int index)
     {
+        if (!StartInstruction())
+            return;
+
         PushAddress(pop: 0);
         _encoder.LoadArgumentAddress(index);
     }
@@ -254,6 +310,9 @@ internal sealed class StackTrackingEncoder(bool returnsValue)
     /// </summary>
     public void Call(CallTarget target)
     {
+        if (!StartInstruction())
+            return;
+
         Adjust(pop: target.ParameterCount, push: target.ReturnsValue ? 1 : 0);
         _encoder.Call(target.Method);
     }
@@ -264,6 +323,9 @@ internal sealed class StackTrackingEncoder(bool returnsValue)
     /// </summary>
     public void CallVirtual(CallTarget target, EntityHandle constrainedType = default)
     {
+        if (!StartInstruction())
+            return;
+
         if (!constrainedType.IsNil)
         {
             _encoder.OpCode(ILOpCode.Constrained);
@@ -281,6 +343,9 @@ internal sealed class StackTrackingEncoder(bool returnsValue)
     /// </summary>
     public void NewObject(CallTarget target)
     {
+        if (!StartInstruction())
+            return;
+
         Adjust(pop: target.ParameterCount, push: target.ReturnsValue ? 1 : 0);
         _encoder.OpCode(ILOpCode.Newobj);
         _encoder.Token(target.Method);
@@ -297,6 +362,9 @@ internal sealed class StackTrackingEncoder(bool returnsValue)
     /// </summary>
     public void Branch(ILOpCode code, LabelHandle label)
     {
+        if (!StartInstruction())
+            return;
+
         var (pop, unconditional) = code switch
         {
             ILOpCode.Br => (0, true),
@@ -366,7 +434,8 @@ internal sealed class StackTrackingEncoder(bool returnsValue)
     {
         region.Handlers.Add((EndBlock(), exceptionType));
         IsReachable = region.IsReachable;
-        Adjust(pop: 0, push: 1);
+        if (!IsOmitted)
+            Adjust(pop: 0, push: 1);
     }
 
     /// <summary>
@@ -385,6 +454,9 @@ internal sealed class StackTrackingEncoder(bool returnsValue)
     public void EndTry(ProtectedRegion region)
     {
         var end = EndBlock();
+        if (OmitsUnreachable && !region.IsReachable)
+            return;
+
         for (var i = 0; i < region.Handlers.Count; i++)
         {
             var (start, exceptionType) = region.Handlers[i];
@@ -441,6 +513,18 @@ internal sealed class StackTrackingEncoder(bool returnsValue)
             maxStack: MaxDepth,
             localVariablesSignature: localVariablesSignature,
             attributes: MethodBodyAttributes.InitLocals);
+
+    /// <summary>
+    /// Records whether the next instruction can run, and returns whether to write it.
+    /// </summary>
+    private bool StartInstruction()
+    {
+        if (IsOmitted)
+            return false;
+
+        EndsUnreachable = !IsReachable;
+        return true;
+    }
 
     /// <summary>
     /// Marks the code after an instruction that never falls through as unreachable,

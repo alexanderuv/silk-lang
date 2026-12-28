@@ -22,7 +22,8 @@ namespace Silk.Compiler.Tests.Emit;
 /// <para>
 /// Emitter tests assert exact instructions only where the IL is the rule: the <c>.un</c>
 /// forms of unsigned operations, comparisons that stay false for NaN, the <c>ldnull; throw</c>
-/// that ends unreachable code, and the arguments a caller passes to a <c>$default</c> stub.
+/// after a call that never returns, the end of a body whose end can't be reached, and the
+/// arguments a caller passes to a <c>$default</c> stub.
 /// Elsewhere they assert properties (an instruction is used or absent, instructions come in an
 /// order), never the position of an instruction, and the integration tests run the programs
 /// for their behavior.
@@ -144,7 +145,8 @@ internal static class ILReader
 
     /// <summary>
     /// Returns the instructions of <c>Main</c> for a program whose Main body is
-    /// <paramref name="body"/>, without the trailing <c>ret</c>.
+    /// <paramref name="body"/>, without the trailing <c>ret</c>, if it has one: a body whose end
+    /// can't be reached may not.
     /// </summary>
     public static IReadOnlyList<string> MainBody(string body, CompilationOptions? options = null)
     {
@@ -153,8 +155,7 @@ internal static class ILReader
             {{body}}
             }
             """, options: options);
-        Assert.Equal("ret", instructions[^1]);
-        return [.. instructions.Take(instructions.Count - 1)];
+        return instructions is [.., "ret"] ? [.. instructions.SkipLast(1)] : instructions;
     }
 
     private static List<string> Decode(MetadataReader reader, ReadOnlySpan<byte> il)

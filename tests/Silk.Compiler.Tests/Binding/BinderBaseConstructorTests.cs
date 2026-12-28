@@ -238,6 +238,60 @@ public sealed class BinderBaseConstructorTests
             diagnostics.OrderBy(static diagnostic => diagnostic.Span.Start).Select(diagnostic => (text.GetLineAndColumn(diagnostic.Span.Start).Line, text.GetText(diagnostic.Span))));
     }
 
+    /// <summary>
+    /// The body of a constructor is not reported again after a statement in its header that can't be reached for the same reason, and
+    /// neither are the initializers, which are walked after the headers (rule 6.28).
+    /// </summary>
+    [Theory]
+    [InlineData("super")]
+    [InlineData("self")]
+    public void StatementInAHeaderBehindAConditionThatNeverEnds_IsReportedInsteadOfTheBody(string target)
+    {
+        var (_, diagnostics, text) = Analyze($$"""
+            func Fail(): Nothing {
+                throw Exception("x")
+            }
+            open class B(n: Int) {
+            }
+            class C : B {
+                let P: Int = 1
+                init {
+                    Print("initializer")
+                }
+                init(n: Int64) : super(1) {
+                    Fail()
+                }
+                init(s: String) : {{target}}(if Fail() {
+                    1
+                } else {
+                    2
+                }) {
+                    Print("body")
+                }
+            }
+            class D : B {
+                init {
+                    Print("initializer")
+                }
+                init() : super(if Fail() {
+                    1
+                } else {
+                    2
+                }) {
+                    Print("body")
+                }
+                init(s: String) : super(Int.Parse(Fail())) {
+                    Print("other body")
+                }
+            }
+            func Main() {
+            }
+            """);
+
+        Assert.All(diagnostics, static diagnostic => Assert.Equal(DiagnosticDescriptors.Binder.UnreachableCode, diagnostic.Descriptor));
+        Assert.Equal([(15, 9), (27, 9), (34, 9)], diagnostics.Select(diagnostic => text.GetLineAndColumn(diagnostic.Span.Start)).Order());
+    }
+
     // ---- Members that run an override during construction ----
 
     private const string Shape =

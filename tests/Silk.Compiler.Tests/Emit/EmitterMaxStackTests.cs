@@ -59,13 +59,15 @@ public sealed class EmitterMaxStackTests
     [Fact]
     public void UnreachableCode_IsCounted()
     {
-        // ldc.i4.1 ret | 1 2 3 4 5 call call stloc ldloc ret
+        // c brfalse 1 ret | 1 2 3 4 5 call call stloc | 2 ret
         Assert.Equal(5, ILReader.MaxStack("""
             func G(a: Int, b: Int, c: Int): Int = a
-            func F(): Int {
-                return 1
-                let x = G(1, 2, G(3, 4, 5))
-                return x
+            func F(c: Bool): Int {
+                if c {
+                    return 1
+                    let x = G(1, 2, G(3, 4, 5))
+                }
+                return 2
             }
             func Main() { }
             """, "F"));
