@@ -120,15 +120,6 @@ public sealed class ParserPropertyTests
     }
 
     [Theory]
-    [InlineData("var A: Int { get() = 1 }", "{", "SILK1022", "Property accessors are written without braces; remove the '{' and '}' around them")]
-    [InlineData("var A: Int = 0 { private set }", "{", "SILK1022", "Property accessors are written without braces; write 'private set' instead of '{ private set }'")]
-    [InlineData("var A: Int = 0 {\n  get; // reads\n  set;\n}", "{\n  g", "SILK1022", "A property has these accessors without writing them; remove '{ get; set; }'")]
-    [InlineData("var A: Int { get() = B.get; mutating set(v) { F(\"${v}\") } }", "{ g", "SILK1022", "Property accessors are written without braces; remove the '{' and '}' around them and the ';' between them")]
-    // Nothing says what is meant.
-    [InlineData("var A: Int { get, set }", "{", "SILK1022", "Property accessors are written without braces")]
-    [InlineData("var A: Int { get; init; }", "{", "SILK1022", "Property accessors are written without braces")]
-    [InlineData("var A: Int { private get; set; }", "{", "SILK1022", "A getter always has the visibility of its property")]
-    [InlineData("var A: Int { get { return 1 } set { } }", "{ g", "SILK1022", "Property accessors are written without braces; remove the '{' and '}' around them and write 'get()' and 'set(value)'")]
     [InlineData("var A: Int get() = 1 get() = 2", "get() = 2", "SILK1023", "A property can have only one 'get'")]
     [InlineData("var A: Int\nset(v) { }\nget() = 1\nset(w) { let x = 1 }", "set(w)", "SILK1023", "A property can have only one 'set'")]
     [InlineData("var A: Int get { return 1 }", "{", "SILK1001", "Expected '(', got '{'")]
@@ -149,5 +140,47 @@ public sealed class ParserPropertyTests
         var members = Assert.IsType<ClassDeclaration>(Assert.Single(unit.Declarations)).Members;
         Assert.Equal([typeof(ErrorNode), typeof(FunctionDeclaration), typeof(PropertyDeclaration)], members.Select(static member => member.GetType()));
         Assert.Equal("A", Assert.IsType<ErrorNode>(members[0]).Declaration?.Name?.Value);
+    }
+
+    /// <summary>
+    /// The error says to remove the braces only where it is sure that the program compiles without them.
+    /// </summary>
+    [Theory]
+    [InlineData("var A: Int { get() = 1 }", true)]
+    [InlineData("var A: Int { get() = F(1, B[2]) }; let D: Int = 1", true)]
+    [InlineData("var A: Int {\n  get() {\n    if B { return 1 }; return 2\n  }\n}", true)]
+    [InlineData("var A: Int { get() = 1 }\nprivate func G() { }", true)]
+    // More than the braces is wrong with these, or may be.
+    [InlineData("var A: Int { get; set; }", false)]
+    [InlineData("var A: Int = 0 { get, set }", false)]
+    [InlineData("var A: Int = 0 { private set }", false)]
+    [InlineData("var A: Int { get() = 1 } = 0", false)]
+    [InlineData("var A: Int { get() = 1 } func G() { }", false)]
+    [InlineData("var A: Int { get() = 1 }\nget() = 2", false)]
+    [InlineData("var A: Int { get() = 1 }\n= 0", false)]
+    [InlineData("var A: Int { get() = 1 }\n+ 3", false)]
+    [InlineData("var A: Int { get() = 1; set(v) { } }", false)]
+    [InlineData("var A: Int { get() { return 1 } set(v) { D = v } }", false)]
+    [InlineData("var A: Int { get { return 1 } }", false)]
+    [InlineData("var A: Int { get() => 1 }", false)]
+    [InlineData("var A: Int { get(x) = 1 }", false)]
+    [InlineData("var A: Int { get() = 1 get() = 2 }", false)]
+    [InlineData("var A: Int { get() = field }", false)]
+    [InlineData("var A: String { get() = \"$field\" }", false)]
+    [InlineData("var A: Int { get() { return 1 } init }", false)]
+    [InlineData("var A: Int { private get() = 1 }", false)]
+    [InlineData("abstract var A: Int { get() = 1 }", false)]
+    [InlineData("let A: Int { get() = 1 }", false)]
+    [InlineData("var A: Int = 0 { get() = 1 }", false)]
+    [InlineData("var A { get() = 1 }", false)]
+    public void AccessorsInBraces_AreAnErrorThatSaysToRemoveThemWhereThatIsEnough(string property, bool isEnough)
+    {
+        var source = $"class C {{\n{property}\n}}";
+
+        Assert.Equal(
+            [$"SILK1022 {source.IndexOf('{', "class C {".Length)}: Property accessors are written without braces{(isEnough ? "; remove the '{' and '}' around them" : "")}"],
+            Parse(source).Errors);
+        if (isEnough)
+            Assert.Empty(Parse(source.Remove(source.LastIndexOf('}', source.Length - 2), 1).Remove(source.IndexOf('{', "class C {".Length), 1)).Errors);
     }
 }

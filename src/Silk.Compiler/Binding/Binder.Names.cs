@@ -465,19 +465,16 @@ internal sealed partial class Binder
 
         return value is null && !IsInternalType(name) && _core.References.HasInternalNamespace(name)
             ? new NamespaceMeaning(name) { ReportUndefined = () => BindIdentifierExpression(syntax, context) }
-            : ReadValue(syntax, context, memberName);
+            : ReadValue(syntax, context);
     }
 
     /// <summary>
     /// Reads the value that <paramref name="syntax"/>, before a dot, names.
     /// </summary>
-    /// <param name="syntax">The name.</param>
-    /// <param name="context">The context of the expression.</param>
-    /// <param name="memberName">The name after the dot, for what to report if there may be no value.</param>
     /// <returns>The value, or <see langword="null"/> after reporting that there is none.</returns>
-    private ValueMeaning? ReadValue(IdentifierExpression syntax, BindingContext context, string? memberName = null)
+    private ValueMeaning? ReadValue(IdentifierExpression syntax, BindingContext context)
     {
-        var value = BindName(syntax, context, memberName);
+        var value = BindName(syntax, context);
         RecordRead(syntax, value, context);
         return AsMeaning(value);
     }
@@ -639,10 +636,7 @@ internal sealed partial class Binder
     /// <param name="span">Where the name is.</param>
     /// <param name="name">The name.</param>
     /// <param name="context">The context of the expression.</param>
-    /// <param name="keyword">The keyword that is meant by the name and works there, or <see langword="null"/>.</param>
-    /// <param name="fits">Whether the name can mean a type there that is not imported, or <see langword="null"/> if it can mean none.</param>
-    private void ReportUndefinedName(
-        DiagnosticDescriptor undefined, Expression syntax, TextSpan span, string name, BindingContext context, string? keyword = null, Func<NamedType, bool>? fits = null)
+    private void ReportUndefinedName(DiagnosticDescriptor undefined, Expression syntax, TextSpan span, string name, BindingContext context)
     {
         if (name is "this" && context is { IsConstruction: true, EnclosingType: { } constructed })
             _constructedWithUndefinedThis.Add(constructed);
@@ -662,33 +656,8 @@ internal sealed partial class Binder
 
         if (IsInternalType(name))
             ReportInternalType(span, name);
-        else if (keyword is not null)
-            _diagnostics.Report(DiagnosticDescriptors.Binder.UndefinedNameOfKeyword, span, name, keyword);
         else
-            _diagnostics.Report(undefined, span, fits is null ? [] : NotesOnImport(name, span, fits), name);
-    }
-
-    /// <summary>
-    /// Gets the keyword for what <paramref name="name"/> means in C#, <c>self</c> for <c>this</c> and <c>super</c> for
-    /// <c>base</c>, if it can be written instead at <paramref name="context"/>. That takes a member for <c>super</c>, and
-    /// outside a class it reaches only the defaults of interfaces (rule 5.5.9).
-    /// </summary>
-    /// <param name="name">The name.</param>
-    /// <param name="memberName">The name after the dot that follows, or <see langword="null"/> if there is none.</param>
-    /// <param name="context">The context of the name.</param>
-    private string? FindKeywordMeantBy(string name, string? memberName, BindingContext context)
-    {
-        if (context is not { EnclosingType: { } type, RunsBeforeObject: false })
-            return null;
-
-        return name switch
-        {
-            "this" => "self",
-            "base" when memberName is not null && context.DefaultOf is null && (type is ClassSymbol || HasDefault(memberName)) => "super",
-            _ => null,
-        };
-
-        bool HasDefault(string member) => EffectiveMembersOf(type, member, isSuper: true, new UseSite(context.Scope, type)).Exists(static found => !IsAbstract(found));
+            _diagnostics.Report(undefined, span, name);
     }
 
     /// <summary>
@@ -705,8 +674,7 @@ internal sealed partial class Binder
         _ = BindIdentifierExpression(syntax, context);
         var isUndefined = _diagnostics.Count == count
             ? MayInheritUnknownMember(syntax.Name, context)
-            : _diagnostics.Skip(count).Any(static diagnostic
-                => diagnostic.Descriptor == DiagnosticDescriptors.Binder.UndefinedIdentifier || diagnostic.Descriptor == DiagnosticDescriptors.Binder.UndefinedNameOfKeyword);
+            : _diagnostics.Skip(count).Any(static diagnostic => diagnostic.Descriptor == DiagnosticDescriptors.Binder.UndefinedIdentifier);
         _diagnostics.Truncate(count);
         return isUndefined;
     }
@@ -881,9 +849,8 @@ internal sealed partial class Binder
     /// The <c>is</c>, <c>!is</c>, <c>as</c> or <c>as?</c> before the type, after which a name may be meant as a member of the value, or
     /// <see langword="null"/> if there is none.
     /// </param>
-    /// <param name="fits">Whether a type can be used there, for the advice to import one, or <see langword="null"/> for any that has values.</param>
     /// <returns>The types, outermost first, or none after an error is reported, here or earlier.</returns>
-    private ImmutableArray<NamedType> FindNamedTypes(TypeSyntax syntax, IReadOnlyList<SimpleTypeSyntax> names, Scope scope, string? testOperator = null, Func<NamedType, bool>? fits = null)
+    private ImmutableArray<NamedType> FindNamedTypes(TypeSyntax syntax, IReadOnlyList<SimpleTypeSyntax> names, Scope scope, string? testOperator = null)
     {
         string[] parts = [.. names.Select(static name => name.Name.Value as string ?? "")];
 
@@ -968,15 +935,11 @@ internal sealed partial class Binder
             else if ((lookup is null && !HasNamespace(parts[0]) && IsInternalType(parts[0]) ? 0 : FindInternalType(parts)) is { } hidden)
                 ReportInternalType(names[hidden].Name.Span, parts[hidden]);
             else
-                _diagnostics.Report(DiagnosticDescriptors.Binder.UndefinedType, syntax.Span, isUnknownSimpleName ? NotesOnImport(parts[0], names[0].Span, LeadsToFitting) : [], string.Join('.', parts));
+                _diagnostics.Report(DiagnosticDescriptors.Binder.UndefinedType, syntax.Span, string.Join('.', parts));
             return [];
         }
 
         return types;
-
-        bool LeadsToFitting(NamedType first)
-            => parts.Skip(1).Aggregate((NamedType?)first, (outer, name) => outer is null ? null : FindNestedType(outer, name, scope)) is { } type
-                && (fits?.Invoke(type) ?? !IsWithoutValues(type));
     }
 
     /// <summary>

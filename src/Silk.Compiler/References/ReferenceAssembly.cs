@@ -119,11 +119,6 @@ internal sealed class ReferenceAssembly
         => _types.TryGetValue((@namespace, name), out type);
 
     /// <summary>
-    /// Gets the public types that this assembly declares itself. A generic type's name ends with its arity.
-    /// </summary>
-    public IEnumerable<(string Namespace, string Name)> PublicTypes => _types.Keys;
-
-    /// <summary>
     /// Finds the type that is not public and that this assembly declares as <paramref name="name"/> in
     /// <paramref name="namespace"/>, as <see cref="TryGetType"/> does a public one. No program can use it.
     /// </summary>

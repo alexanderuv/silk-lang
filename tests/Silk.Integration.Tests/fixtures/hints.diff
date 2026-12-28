@@ -3,7 +3,7 @@ SILK0008 1:22: Invalid Unicode escape sequence '\u41'; expected exactly four hex
 - func Main() { Print("\u41") }
 + func Main() { Print("\u0041") }
 > A
-=== braces, as in Swift
+=== braces
 SILK0008 1:22: Invalid Unicode escape sequence '\u'; expected exactly four hexadecimal digits
 - func Main() { Print("\u{41}") }
 + func Main() { Print("\u0041") }
@@ -41,7 +41,7 @@ SILK1001 2:23: Expected 'self' or 'super', got 'base'
 + class B : A { init(): super(3) { } }
   func Main() { Print(B().N) }
 > 3
-=== a getter without parentheses, as in Swift
+=== a getter without parentheses
 SILK1001 1:26: Expected '(', got '{'
 note 1:22: write 'get()'
 - class A { var N: Int get { return 3 } }
@@ -54,14 +54,6 @@ note 1:26: write 'set(value)'
 - class A { var N: Int = 3 set { field = value + 1 } }
 + class A { var N: Int = 3 set(value) { field = value + 1 } }
   func Main() { let a = A(); a.N = 4; Print(a.N) }
-> 5
-=== a setter without parentheses, before a method with a parameter 'newValue'
-SILK1001 1:30: Expected '(', got '{'
-note 1:26: write 'set(value)'
-- class A { var N: Int = 3 set { field = value + 1 }
-+ class A { var N: Int = 3 set(value) { field = value + 1 }
-      func Set(newValue: Int) { N = newValue } }
-  func Main() { let a = A(); a.Set(4); Print(a.N) }
 > 5
 === a parameter without a type
 SILK1003 1:11: Expected type, got ')'
@@ -196,84 +188,6 @@ SILK1022 1:22: Property accessors are written without braces; remove the '{' and
 + class A { var N: Int get() = 3 }
   func Main() { Print(A().N) }
 > 3
-=== the accessors of C#, with an initial value
-SILK1022 1:22: A property has these accessors without writing them; remove '{ get; set; }'
-- class A { var N: Int { get; set; } = 3 }
-+ class A { var N: Int = 3 }
-  func Main() { Print(A().N) }
-> 3
-=== the accessors of C# without an initial value
-SILK1022 1:22: A property has these accessors without writing them; remove '{ get; set; }'
-- class A { var N: Int { get; set; } }
-+ class A { var N: Int }
-  func Main() { Print(A().N) }
-SILK2138 1:15: Property 'N' must be assigned by an initializer or an 'init' block
-=== only the getter of C#
-SILK1022 1:22: A property with only a getter is declared with 'let'; write 'let' instead of 'var' and remove '{ get; }'
-- class A { var N: Int { get; } = 3 }
-+ class A { let N: Int = 3 }
-  func Main() { Print(A().N) }
-> 3
-=== only the getter of C#, with 'let'
-SILK1022 1:22: A property has these accessors without writing them; remove '{ get; }'
-- class A { let N: Int { get; } = 3 }
-+ class A { let N: Int = 3 }
-  func Main() { Print(A().N) }
-> 3
-=== a setter with 'let'
-SILK1022 1:22: A property with a setter is declared with 'var'; write 'var' instead of 'let' and remove '{ get; set; }'
-- class A { let N: Int { get; set; } = 3 }
-+ class A { var N: Int = 3 }
-  func Main() { Print(A().N) }
-> 3
-=== a private setter of C#
-SILK1022 1:22: Property accessors are written without braces; write 'private set' after the initial value instead of '{ get; private set; }'
-- class A { var N: Int { get; private set; } = 3 }
-+ class A { var N: Int = 3 private set }
-  func Main() { Print(A().N) }
-> 3
-=== a private setter with 'let'
-SILK1022 1:26: Property accessors are written without braces; declare the property with 'var' and write 'private set' instead of '{ get; private set; }'
-- class A { let N: Int = 3 { get; private set; } }
-+ class A { var N: Int = 3 private set }
-  func Main() { Print(A().N) }
-> 3
-=== a getter without parentheses
-SILK1022 1:22: Property accessors are written without braces; remove the '{' and '}' around them and write 'get()'
-- class A { var N: Int { get { return 3 } } }
-+ class A { var N: Int get() { return 3 } }
-  func Main() { Print(A().N) }
-> 3
-=== a getter and a setter of C#, with an initial value
-SILK1022 1:22: Property accessors are written without braces; remove the '{' and '}' around them and write 'get()' and 'set(value)', and put them after the initial value
-- class A { var N: Int { get { return field } set { field = value + 1 } } = 3 }
-+ class A { var N: Int = 3 get() { return field } set(value) { field = value + 1 } }
-  func Main() { let a = A(); a.N = 4; Print(a.N) }
-> 5
-=== a setter of Swift
-SILK1022 1:26: Property accessors are written without braces; remove the '{' and '}' around them and write 'get()' and 'set(newValue)'
-- class A { var N: Int = 3 { get { return field } set { field = newValue + 1 } } }
-+ class A { var N: Int = 3 get() { return field } set(newValue) { field = newValue + 1 } }
-  func Main() { let a = A(); a.N = 4; Print(a.N) }
-> 5
-=== a ';' between them
-SILK1022 1:26: Property accessors are written without braces; remove the '{' and '}' around them and the ';' between them, and write 'set(value)'
-- class A { var N: Int = 3 { get; set { field = value + 1 } } }
-+ class A { var N: Int = 3 get set(value) { field = value + 1 } }
-  func Main() { let a = A(); a.N = 4; Print(a.N) }
-> 5
-=== accessors with '=>', as in C#
-SILK1022 1:26: Property accessors are written without braces; remove the '{' and '}' around them and the ';' between them, and write 'get() =' and 'set(value) { ... }'
-- class A { var N: Int = 3 { get => field; set => field = value + 1; } }
-+ class A { var N: Int = 3 get() = field set(value) { field = value + 1 } }
-  func Main() { let a = A(); a.N = 4; Print(a.N) }
-> 5
-=== a getter with '=>' after its parentheses
-SILK1022 1:26: Property accessors are written without braces; remove the '{' and '}' around them and write 'get() ='
-- class A { var N: Int = 3 { get() => field } }
-+ class A { var N: Int = 3 get() = field }
-  func Main() { Print(A().N) }
-> 3
 === a variable
 SILK1024 1:19: 'out' is a keyword; write '`out`' to use it as a name
 - func Main() { let out = 3; Print(`out`) }
@@ -398,18 +312,6 @@ SILK1024 1:51: 'out' is a keyword; write '`out`' to use it as a name
 - func Main() { `out`@ while true { Print(3); break@out } }
 + func Main() { `out`@ while true { Print(3); break@`out` } }
 > 3
-=== a member of a type that is not imported
-SILK2001 1:23: The name 'Stopwatch' does not exist in the current context
-note 1:23: import 'System.Diagnostics.Stopwatch'
-+ import System.Diagnostics.Stopwatch
-  func Main() { let s = Stopwatch.StartNew(); Print(s.IsRunning) }
-> true
-=== a constructor of a type that is not imported
-SILK2002 1:21: The function 'StringBuilder' does not exist
-note 1:21: import 'System.Text.StringBuilder'
-+ import System.Text.StringBuilder
-  func Main() { Print(StringBuilder("a")) }
-> a
 === a function named 'main'
 SILK2004 1:1: Program does not contain a 'Main' function suitable for an entry point
 note 1:6: 'main' is not the entry point; name it 'Main'
@@ -674,28 +576,6 @@ note 1:49: write 'return' here to return this value
 + func F(b: Bool): Int { if b { return 3 } else { return 4 } }
   func Main() { Print(F(false)) }
 > 4
-=== the type of a parameter that is not imported
-SILK2014 1:11: The type 'StringBuilder' could not be found
-note 1:11: import 'System.Text.StringBuilder'
-+ import System.Text.StringBuilder
-  func F(s: StringBuilder) { Print(s) }
-- func Main() { }
-+ func Main() { F(StringBuilder("a")) }
-> a
-=== a type that two namespaces have
-SILK2014 1:11: The type 'Timer' could not be found
-note 1:11: import 'System.Threading.Timer' or 'System.Timers.Timer'
-+ import System.Timers.Timer
-  func F(t: Timer?) { Print(t?.Enabled) }
-  func Main() { F(null) }
-> null
-=== a base class that is not imported
-SILK2014 1:11: The type 'ArrayList' could not be found
-note 1:11: import 'System.Collections.ArrayList'
-+ import System.Collections.ArrayList
-  class A : ArrayList()
-  func Main() { Print(A().Count) }
-> 0
 === with a type
 SILK2017 1:19: Variable 'n' must have a type annotation or an initializer
 - func Main() { let n; n = 3; Print(n) }
@@ -2588,19 +2468,6 @@ SILK2230 2:50: 'super' must be followed by '.' and a member
 + class B : A() { override func F(): Int { return super.F() } }
   func Main() { Print(B().F()) }
 > 1
-=== 'this'
-SILK2237 1:40: The name 'this' does not exist in the current context; Silk calls it 'self'
-- class C(let N: Int) { func F() { Print(this.N) } }
-+ class C(let N: Int) { func F() { Print(self.N) } }
-  func Main() { C(1).F() }
-> 1
-=== 'base'
-SILK2237 2:37: The name 'base' does not exist in the current context; Silk calls it 'super'
-  open class A { open func F() { Print(3) } }
-- class B : A() { override func F() { base.F() } }
-+ class B : A() { override func F() { super.F() } }
-  func Main() { B().F() }
-> 3
 === a constructor without a call
 SILK2240 2:11: 'B' calls its base constructor with ': super(...)'; list 'A' without parentheses
   open class A(let N: Int)

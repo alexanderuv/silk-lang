@@ -1,6 +1,5 @@
 using System.Collections.Immutable;
 using Silk.Compiler.Diagnostics;
-using Silk.Compiler.References;
 using Silk.Compiler.Symbols;
 using Silk.Compiler.Syntax;
 using Silk.Compiler.Syntax.Nodes.Declarations;
@@ -186,30 +185,6 @@ internal sealed partial class Binder
         }
 
         return [new(span, $"To have {(count == 2 ? "both" : "all")}, implement them explicitly, as {string.Join(" and ", declarations)}")];
-    }
-
-    /// <summary>
-    /// Gets a note at <paramref name="span"/> with the imports that would give <paramref name="name"/>, which means nothing, a meaning: of
-    /// the public types of the references that <paramref name="fits"/> accepts for the use. There is none if they are too many to choose from, or if
-    /// the program has a nested type of the name, which may be meant.
-    /// </summary>
-    private ImmutableArray<DiagnosticNote> NotesOnImport(string name, TextSpan span, Func<NamedType, bool> fits)
-    {
-        const int MaxShown = 3;
-        string[] found =
-        [
-            .. _core.References.FindNamespacesWith(name)
-                .Select(@namespace => FindType(@namespace, name, isGeneric: false))
-                .OfType<NamedType>()
-                .Where(type => type.Definition is { Obstacle: null } definition
-                    && definition.UsageNotices.All(static notice => notice.Kind == UsageNoticeKind.Obsolete)
-                    && fits(type))
-                .Select(static type => $"'{TokenSpelling.InCode(type.FullName)}'")
-                .Order(StringComparer.Ordinal),
-        ];
-        return found.Length > MaxShown || _typesInOrder.Exists(type => type.Name == name) ? []
-            : found is [.. var others, var last] ? [new(span, $"import {(others.Length > 0 ? $"{string.Join(", ", others)} or " : "")}{last}")]
-            : [];
     }
 
     /// <summary>

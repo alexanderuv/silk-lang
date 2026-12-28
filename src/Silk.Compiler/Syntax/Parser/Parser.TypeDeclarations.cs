@@ -297,7 +297,16 @@ internal sealed partial class Parser
                 initializer = ParseExpressionCore((int)Precedence.None, ExpressionContext.Default);
             }
 
-            accessors = ParsePropertyAccessors(keyword, isLocal);
+            if (IsAtBracedAccessors())
+            {
+                if (isLocal)
+                    throw LocalAccessorsInBraces();
+
+                var advice = AreOnlyBracesWrong(modifiers, keyword, type is not null, initializer is not null) ? "; remove the '{' and '}' around them" : "";
+                throw Error(DiagnosticDescriptors.Parser.AccessorsInBraces, advice);
+            }
+
+            accessors = ParsePropertyAccessors(isLocal);
         }
 
         var depth = _nesting.Deepest - outer.Current + 1;
@@ -326,23 +335,11 @@ internal sealed partial class Parser
 
     /// <summary>
     /// Parses the accessors of a property, or returns <see langword="null"/> if it has none. They have no
-    /// braces around them (rule 4.22.8), and braces abandon the property.
+    /// braces around them (rule 4.22.8), which the caller has checked.
     /// </summary>
-    /// <param name="property">The <c>let</c> or <c>var</c> of the property.</param>
-    /// <param name="isLocal">Whether it is a local, which cannot have accessors yet, also not in braces or without parentheses.</param>
-    private PropertyAccessors? ParsePropertyAccessors(Token property, bool isLocal)
+    /// <param name="isLocal">Whether it is a local, which cannot have accessors yet, also not without parentheses.</param>
+    private PropertyAccessors? ParsePropertyAccessors(bool isLocal)
     {
-        if (IsAtBracedAccessors())
-        {
-            if (!isLocal)
-                throw AccessorsInBraces(property);
-
-            // The statement ends after the braces, also if they are on a new line.
-            var error = UnsupportedLocalAccessors(Current);
-            Advance();
-            throw error;
-        }
-
         // On a new line after a local, 'set.Clear()' or 'get = 1' may use a variable of that name.
         if (!IsAtAccessor() || (isLocal && IsAtStartOfLine() && (Peek(1).Kind != TokenKind.OpenParen || IsDeclaredKeyword(isType: false)) && IsAtKeywordOfValue()))
             return null;

@@ -3,35 +3,30 @@ using static Silk.Compiler.Tests.Binding.BinderTestHelper;
 namespace Silk.Compiler.Tests.Binding;
 
 /// <summary>
-/// <c>this</c> and <c>base</c>, the names that C# has for <c>self</c> and <c>super</c>. In Silk they are ordinary names, and
-/// the errors about them where nothing has them lead to the keywords.
+/// <c>this</c> and <c>base</c>. They are names like any other, and where nothing has them, that is the only error about what they are used for.
 /// </summary>
 public sealed class BinderThisAndBaseTests
 {
     private const string Main = "\nfunc Main() { }";
-    private const string DelegationOutsideHeader = "A constructor is called in the header of another one: 'init(...) : self(...)'";
-    private const string BaseCallOutsideHeader = "A base constructor is called in the header of a constructor: 'init(...) : super(...)'";
-    private const string ThisIsSelf = "The name 'this' does not exist in the current context; Silk calls it 'self'";
-    private const string BaseIsSuper = "The name 'base' does not exist in the current context; Silk calls it 'super'";
     private const string NoThis = "The name 'this' does not exist in the current context";
     private const string NoBase = "The name 'base' does not exist in the current context";
+    private const string NoThisFunction = "The function 'this' does not exist";
+    private const string NoBaseFunction = "The function 'base' does not exist";
     private const string MustDelegate = "A constructor of 'C' must call another one with ': self(...)' because 'C' has a primary constructor";
 
     /// <summary>
-    /// It is reported as <c>self(...)</c> is: only the call, and not that the header has none or that a property is unassigned.
+    /// Only the name is reported, and not that the header has no call or that a property is unassigned.
     /// </summary>
     [Theory]
     [InlineData("this(1)", 19)]
     [InlineData("this(A, Missing)", 19)]
     [InlineData("Print(s); this(1)", 29)]
     [InlineData("if s == \"\" { this(1) } else { this(2) }", 32, 49)]
-    [InlineData("(this)(1)", 20)]
     [InlineData("this(1) { 2 }", 19)]
     [InlineData("let n = this(1)", 27)]
-    [InlineData("this.init(1)", 24)]
-    public void ThisCalledInAConstructor_IsACallOfAnotherOne(string body, params int[] columns)
+    public void ThisCalledInAConstructor_IsOnlyAnUndefinedFunction(string body, params int[] columns)
     {
-        string[] errors = [.. columns.Select(static column => $"SILK2150 2:{column}: {DelegationOutsideHeader}")];
+        string[] errors = [.. columns.Select(static column => $"SILK2002 2:{column}: {NoThisFunction}")];
         AssertErrors($"class C(let A: Int) {{\ninit(s: String) {{ {body} }} }}{Main}", errors);
         AssertErrors($"struct C(let A: Int) {{\ninit(s: String) {{ {body} }} }}{Main}", errors);
         AssertErrors($"class C {{\ninit(s: String) {{ {body} }}\nlet A: Int\ninit(n: Int) {{ A = n }} }}{Main}", errors);
@@ -43,17 +38,11 @@ public sealed class BinderThisAndBaseTests
     [InlineData("class C : B { init(n: Int) { base(N, Missing) } }", 30)]
     [InlineData("class C : B { init(n: Int) { Print(n); base(n) } }", 40)]
     [InlineData("class C : B { init(n: Int) { if n > 1 { base(n) } else { base(1) } } }", 41, 58)]
-    [InlineData("class C : B { init(n: Int) { (base)(n) } }", 31)]
-    [InlineData("class C : B { init(n: Int) { base.init(n) } }", 35)]
     [InlineData("class C : B { init(n: Int) : super(n) { base(n) } }", 41)]
-    public void BaseCalledInAConstructor_IsACallOfTheBaseConstructor(string declaration, params int[] columns)
-        => AssertErrors($"open class B(let N: Int)\n{declaration}{Main}", [.. columns.Select(static column => $"SILK2241 2:{column}: {BaseCallOutsideHeader}")]);
-
-    [Theory]
-    [InlineData("class C(n: Int) : B(n) { init() { base(1) } }", "SILK2241 2:35: A base constructor is called in the header of the class: 'class C(...) : B(...)'; write ': self(...)' in the header of this constructor")]
-    [InlineData("class C { init() { base() } }", "SILK2243 2:20: 'C' has no base class whose constructor 'super(...)' could call")]
-    public void BaseCalledInAConstructorWithoutAPlaceForIt_IsReportedAsSuperIs(string declaration, string error)
-        => AssertErrors($"open class B(let N: Int)\n{declaration}{Main}", error);
+    [InlineData("class C(n: Int) : B(n) { init() { base(1) } }", 35)]
+    [InlineData("class C { init() { base() } }", 20)]
+    public void BaseCalledInAConstructor_IsOnlyAnUndefinedFunction(string declaration, params int[] columns)
+        => AssertErrors($"open class B(let N: Int)\n{declaration}{Main}", [.. columns.Select(static column => $"SILK2002 2:{column}: {NoBaseFunction}")]);
 
     /// <summary>
     /// The call of the base constructor assigns no property of the class itself.
@@ -63,17 +52,15 @@ public sealed class BinderThisAndBaseTests
         => AssertErrors(
             $"open class B(let N: Int)\nclass C : B {{ let A: Int; init(n: Int) {{ base(n) }} }}{Main}",
             "SILK2146 2:27: This constructor must assign property 'A' on every path",
-            $"SILK2241 2:42: {BaseCallOutsideHeader}");
+            $"SILK2002 2:42: {NoBaseFunction}");
 
-    /// <summary>
-    /// <c>.init(...)</c> always means a constructor, in every member (rule 4.6).
-    /// </summary>
-    [Fact]
-    public void InitOnThisOrBaseInAMethod_IsACallOfAConstructor()
-        => AssertErrors(
-            $"class C {{\nfunc F() {{ this.init(); base.init() }} }}{Main}",
-            "SILK2150 2:17: A constructor is called only in the header of another one; create a new object with 'C(...)'",
-            "SILK2241 2:30: A base constructor is called only in the header of a constructor or a class");
+    [Theory]
+    [InlineData("class C(let A: Int) { init() { this.init(1) } }", $"SILK2001 1:32: {NoThis}")]
+    [InlineData("class C(let A: Int) { init() { (this)(1) } }", $"SILK2001 1:33: {NoThis}")]
+    [InlineData("open class B(n: Int)\nclass C : B { init(n: Int) { (base)(n) } }", $"SILK2001 2:31: {NoBase}")]
+    [InlineData("open class B(n: Int)\nclass C : B { init(n: Int) { base.init(n) } }", $"SILK2001 2:30: {NoBase}")]
+    [InlineData("class C { func F() { this.init(); base.init() } }", $"SILK2001 1:22: {NoThis}", $"SILK2001 1:35: {NoBase}")]
+    public void InitOnThisOrBaseOrParentheses_ReportsOnlyTheName(string declarations, params string[] errors) => AssertErrors(declarations + Main, errors);
 
     /// <summary>
     /// What has the name, or an error that says more about it, is meant.
@@ -107,24 +94,24 @@ public sealed class BinderThisAndBaseTests
         => AssertErrors(declaration + Main, $"SILK2014 1:{declaration.IndexOf("Missing", StringComparison.Ordinal) + 1}: The type 'Missing' could not be found");
 
     [Theory]
-    [InlineData("func F() { this.F() }", $"SILK2237 2:12: {ThisIsSelf}")]
-    [InlineData("func F() { Print(this) }", $"SILK2237 2:18: {ThisIsSelf}")]
-    [InlineData("func F() { Print(\"${this.N}\") }", $"SILK2237 2:21: {ThisIsSelf}")]
-    [InlineData("func F(): C { return this }", $"SILK2237 2:22: {ThisIsSelf}")]
-    [InlineData("func F() { this.N = 1 }", $"SILK2237 2:12: {ThisIsSelf}")]
-    [InlineData("func F() { this.N += 1 }", $"SILK2237 2:12: {ThisIsSelf}")]
-    [InlineData("func F(n: Int = this.N) { }", $"SILK2237 2:17: {ThisIsSelf}")]
-    [InlineData("init { Print(this) }", $"SILK2237 2:14: {ThisIsSelf}")]
-    [InlineData("func F() { base.G() }", $"SILK2237 2:12: {BaseIsSuper}")]
-    [InlineData("func F() { Print(base.N) }", $"SILK2237 2:18: {BaseIsSuper}")]
-    [InlineData("func F() { base.N = 1 }", $"SILK2237 2:12: {BaseIsSuper}")]
-    [InlineData("override func ToString() = base.ToString()", $"SILK2237 2:28: {BaseIsSuper}")]
-    public void ThisOrBaseInAMember_IsAnErrorThatNamesTheKeyword(string member, string error)
+    [InlineData("func F() { this.F() }", $"SILK2001 2:12: {NoThis}")]
+    [InlineData("func F() { Print(this) }", $"SILK2001 2:18: {NoThis}")]
+    [InlineData("func F() { Print(\"${this.N}\") }", $"SILK2001 2:21: {NoThis}")]
+    [InlineData("func F(): C { return this }", $"SILK2001 2:22: {NoThis}")]
+    [InlineData("func F() { this.N = 1 }", $"SILK2001 2:12: {NoThis}")]
+    [InlineData("func F() { this.N += 1 }", $"SILK2001 2:12: {NoThis}")]
+    [InlineData("func F(n: Int = this.N) { }", $"SILK2001 2:17: {NoThis}")]
+    [InlineData("init { Print(this) }", $"SILK2001 2:14: {NoThis}")]
+    [InlineData("func F() { base.G() }", $"SILK2001 2:12: {NoBase}")]
+    [InlineData("func F() { Print(base.N) }", $"SILK2001 2:18: {NoBase}")]
+    [InlineData("func F() { base.N = 1 }", $"SILK2001 2:12: {NoBase}")]
+    [InlineData("override func ToString() = base.ToString()", $"SILK2001 2:28: {NoBase}")]
+    public void ThisOrBaseInAMember_IsAnUndefinedName(string member, string error)
         => AssertErrors($"class C : B() {{\n{member} }}\nopen class B {{ var N: Int = 1; func G() {{ }} }}{Main}", error);
 
     [Fact]
-    public void ThisOrBaseInAConstructor_IsAnErrorThatNamesTheKeyword()
-        => AssertErrors($"class C {{ init() {{ Print(this); base.ToString() }} }}{Main}", $"SILK2237 1:26: {ThisIsSelf}", $"SILK2237 1:33: {BaseIsSuper}");
+    public void ThisOrBaseInAConstructor_IsAnUndefinedName()
+        => AssertErrors($"class C {{ init() {{ Print(this); base.ToString() }} }}{Main}", $"SILK2001 1:26: {NoThis}", $"SILK2001 1:33: {NoBase}");
 
     /// <summary>
     /// A <c>this</c> that is meant as <c>self</c> may assign any property, so nothing is reported about properties that are not
@@ -141,7 +128,7 @@ public sealed class BinderThisAndBaseTests
     [InlineData("class C { let X: Int; init() { let y = this.X; X = y } }", 40)]
     [InlineData("class C { let X: Int; init() { (this).X = 2 } }", 33)]
     public void ThisInAConstructor_CausesNoErrorAboutUnassignedProperties(string declaration, params int[] columns)
-        => AssertErrors($"{declaration}\nopen class B(n: Int){Main}", [.. columns.Select(static column => $"SILK2237 1:{column}: {ThisIsSelf}")]);
+        => AssertErrors($"{declaration}\nopen class B(n: Int){Main}", [.. columns.Select(static column => $"SILK2001 1:{column}: {NoThis}")]);
 
     /// <summary>
     /// The arguments of a call that is wrong itself are not bound, and may have a call of a constructor.
@@ -154,31 +141,6 @@ public sealed class BinderThisAndBaseTests
     public void ThisOrBaseInACallOfAnUnknownFunction_ReportsOnlyThatFunction(string declaration, int column)
         => AssertErrors($"{declaration}\nopen class B(n: Int){Main}", $"SILK2002 1:{column}: The function 'Missing' does not exist");
 
-    /// <summary>
-    /// Outside a class, <c>super</c> reaches the defaults of interfaces (rule 5.5.9).
-    /// </summary>
-    [Theory]
-    [InlineData("struct S : I { override func A() { base.D() } }", $"SILK2237 1:36: {BaseIsSuper}")]
-    [InlineData("struct S : I { override func D(): Int = base.D() + 1; override func A() { } }", $"SILK2237 1:41: {BaseIsSuper}")]
-    [InlineData("interface S : I { func F() { Print(base.P) } }", $"SILK2237 1:36: {BaseIsSuper}")]
-    [InlineData("interface S : I { func F() { base.A() } }", $"SILK2001 1:30: {NoBase}")]
-    [InlineData("interface S : I { func F() { base.ToString() } }", $"SILK2001 1:30: {NoBase}")]
-    public void BaseOutsideAClass_NamesSuperForADefaultOfAnInterface(string declaration, string error)
-        => AssertErrors($"{declaration}\ninterface I {{ func A(); func D(): Int = 1; var P: Int get() = 1 }}{Main}", error);
-
-    /// <summary>
-    /// Only a struct that may change can be assigned as a whole (rule 4.4.4).
-    /// </summary>
-    [Theory]
-    [InlineData("struct S { mutating func F(s: S) { this = s } }", $"SILK2237 1:36: {ThisIsSelf}")]
-    [InlineData("struct S { func F(s: S) { this = s } }", $"SILK2001 1:27: {NoThis}")]
-    [InlineData("struct S { init(s: S) { this = s } }", $"SILK2001 1:25: {NoThis}")]
-    [InlineData("class S { func F(s: S) { this = s } }", $"SILK2001 1:26: {NoThis}")]
-    public void AssignmentToThis_NamesSelfWhereThatCanBeAssigned(string declaration, string error) => AssertErrors(declaration + Main, error);
-
-    /// <summary>
-    /// The error does not name a keyword that is an error there too.
-    /// </summary>
     [Theory]
     [InlineData("func F() { this.G() }", $"SILK2001 1:12: {NoThis}")]
     [InlineData("func F() { base.G() }", $"SILK2001 1:12: {NoBase}")]
@@ -192,5 +154,8 @@ public sealed class BinderThisAndBaseTests
     [InlineData("open class B(n: Int)\nclass C : B { init() : super(base.N) { } }", $"SILK2001 2:30: {NoBase}")]
     [InlineData("struct S { func F() { base.ToString() } }", $"SILK2001 1:23: {NoBase}")]
     [InlineData("interface I { func F() { base.ToString() } }", $"SILK2001 1:26: {NoBase}")]
-    public void ThisOrBaseWithoutAKeywordToUse_IsAnUndefinedName(string declarations, params string[] errors) => AssertErrors(declarations + Main, errors);
+    [InlineData("interface I { func D(): Int = 1 }\nstruct S : I { func F(): Int = base.D() }", $"SILK2001 2:32: {NoBase}")]
+    [InlineData("struct S { mutating func F(s: S) { this = s } }", $"SILK2001 1:36: {NoThis}")]
+    [InlineData("class S { func F(s: S) { this = s } }", $"SILK2001 1:26: {NoThis}")]
+    public void ThisOrBaseAnywhereElse_IsAnUndefinedName(string declarations, params string[] errors) => AssertErrors(declarations + Main, errors);
 }

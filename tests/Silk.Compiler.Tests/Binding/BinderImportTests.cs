@@ -75,19 +75,14 @@ public sealed class BinderImportTests
     }
 
     /// <summary>
-    /// A type is named in the error about an unknown name only if it can be used there: created, called through, extended or tested for.
+    /// A type that is not imported is a name like any other that does not exist.
     /// </summary>
     [Theory]
-    [InlineData("func F(n: Unheard) { }", "SILK2014 1:11: The type 'Unheard' could not be found")]
-    [InlineData("func F(n: Path) { }", "SILK2014 1:11: The type 'Path' could not be found")]
-    [InlineData("func F() { Path() }", "SILK2002 1:12: The function 'Path' does not exist")]
-    [InlineData("func F() { Print(StringBuilder) }", "SILK2001 1:18: The name 'StringBuilder' does not exist in the current context")]
-    [InlineData("class A : StringBuilder()", "SILK2014 1:11: The type 'StringBuilder' could not be found")]
-    [InlineData("interface A : ArrayList", "SILK2014 1:15: The type 'ArrayList' could not be found")]
-    [InlineData("class A { class Regex }\nfunc F(r: Regex) { }", "SILK2014 2:11: The type 'Regex' could not be found")]
-    // Five namespaces have one.
-    [InlineData("func F(e: Enumerator) { }", "SILK2014 1:11: The type 'Enumerator' could not be found")]
-    public void UnknownName_HasNoNoteIfNoTypeFitsTheUse(string declaration, string error) => AssertErrors($"{declaration}\nfunc Main() {{ }}", error);
+    [InlineData("func F(n: StringBuilder) { }", "SILK2014 1:11: The type 'StringBuilder' could not be found")]
+    [InlineData("class A : ArrayList()", "SILK2014 1:11: The type 'ArrayList' could not be found")]
+    [InlineData("func F() { StringBuilder(\"a\") }", "SILK2002 1:12: The function 'StringBuilder' does not exist")]
+    [InlineData("func F() { Stopwatch.StartNew() }", "SILK2001 1:12: The name 'Stopwatch' does not exist in the current context")]
+    public void TypeThatIsNotImported_IsAnUnknownName(string declaration, string error) => AssertErrors($"{declaration}\nfunc Main() {{ }}", error);
 
     [Theory]
     [InlineData("", "")]

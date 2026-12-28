@@ -19,7 +19,8 @@ namespace Silk.Compiler.Binding;
 /// </summary>
 internal sealed partial class Binder
 {
-    // The 'this' and 'base' in calls that call no constructor with 'self' or 'super' instead, or that something has as its name.
+    // The 'this' and 'base' in calls that cannot be meant as 'self' and 'super', because something has the name or because those would
+    // call no constructor there.
     private readonly HashSet<IdentifierExpression> _ordinaryNames = [];
     // The types with a 'this' in the code that creates their objects, where no usable value has that name (see
     // 'ReportUndefinedName'). It may be meant as 'self', and assign or read any property.
@@ -168,8 +169,8 @@ internal sealed partial class Binder
 
     /// <summary>
     /// Gets whether <paramref name="syntax"/> is a <typeparamref name="TKeyword"/>, a <see cref="SelfExpression"/> or
-    /// <see cref="SuperExpression"/>, or the name of the same in C#, unless <see cref="FindOtherNameInCall"/> found that it is
-    /// an ordinary name. In code that is not bound, because of another error, it may be meant.
+    /// <see cref="SuperExpression"/>, or a <c>this</c> or <c>base</c> that may be meant as one, so that its error stays the only
+    /// one: <see cref="IsCallOfUndefinedThisOrBase"/> did not find that it is an ordinary name, also because the code is not bound.
     /// </summary>
     private bool IsMeantAs<TKeyword>(Expression syntax)
         where TKeyword : Expression
@@ -179,23 +180,22 @@ internal sealed partial class Binder
                 && !_ordinaryNames.Contains(name);
 
     /// <summary>
-    /// Finds the <c>this</c> or <c>base</c> of <paramref name="syntax"/> if nothing in scope has that name and the call, with
+    /// Gets whether <paramref name="syntax"/> has a <c>this</c> or <c>base</c> that nothing in scope has as its name, and the call, with
     /// <c>self</c> or <c>super</c> instead, would be one of a constructor: <c>this(...)</c> in the body of a constructor, or
     /// <c>this.init(...)</c>. Any other one is remembered as an ordinary name.
     /// </summary>
-    /// <returns>The name, or <see langword="null"/> if the call is no such one.</returns>
-    private IdentifierExpression? FindOtherNameInCall(CallExpression syntax, BindingContext context)
+    private bool IsCallOfUndefinedThisOrBase(CallExpression syntax, BindingContext context)
     {
         var callee = WithoutParentheses(syntax.Callee);
         var ofInit = callee is MemberAccessExpression { MemberName.Kind: TokenKind.InitKeyword, Target: var target } ? WithoutParentheses(target) : null;
         if ((ofInit ?? callee) is not IdentifierExpression { Name: "this" or "base" } name)
-            return null;
+            return false;
 
         if ((ofInit is not null || context.IsInConstructorBody) && IsUndefined(name, context))
-            return name;
+            return true;
 
         _ordinaryNames.Add(name);
-        return null;
+        return false;
     }
 
     /// <summary>
