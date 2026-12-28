@@ -1,0 +1,157 @@
+// A struct that is changed in place keeps the changes made before an exception. A copy of one is stored back only when
+// nothing threw, so a property keeps its old value (rule 4.4.2.1).
+struct Counter(var Count: Int) {
+    init(count: Int, fails: Bool) : self(count) {
+        Count += 100
+        if fails {
+            throw FormatException("constructor")
+        }
+    }
+
+    mutating func Add(by: Int, fails: Bool) {
+        Count += by
+        if fails {
+            throw FormatException("method")
+        }
+        Count += by
+    }
+
+    mutating func AddTwice(by: Int) {
+        try {
+            Add(by, true)
+        } catch {
+            Count += 100
+            Add(by, true)
+        } finally {
+            Count += 1000
+        }
+    }
+
+    // 'self' keeps its value when the new one can't be made.
+    mutating func Replace(fails: Bool) {
+        try {
+            self = Counter(5, fails)
+        } finally {
+            Count++
+        }
+    }
+}
+
+struct Pair(var First: Counter, var Steps: Int) {
+    var Checked: Counter = Counter(7)
+        mutating set(value) {
+            Steps += 10
+            field = value.Count < 0 ? throw FormatException("setter") : value
+        }
+
+    // The body uses 'First' in place (rule 4.4.2.2).
+    mutating func Change() {
+        Steps++
+        First.Add(1, true)
+        Steps++
+    }
+
+    mutating func Recover() {
+        try {
+            Change()
+        } catch {
+            First.Add(First.Count, false)
+        }
+    }
+}
+
+class Box(var Item: Counter, var Pair: Pair) {
+    var Traced: Counter = Counter(0)
+        get() {
+            Print("get")
+            return field
+        }
+        set(value) {
+            Print("set ${value.Count}")
+            field = value
+        }
+}
+
+func Parse(): Int = Int.Parse("x")
+
+func Show(name: String, counter: Counter, pair: Pair) {
+    Print("$name: ${counter.Count}, ${pair.First.Count} ${pair.Steps} ${pair.Checked.Count}")
+}
+
+func ChangeLocals(kind: Int) {
+    var counter = Counter(0)
+    var pair = Pair(Counter(0), 0)
+    try {
+        when kind {
+            0 -> counter.Add(1, true)
+            1 -> counter.AddTwice(1)
+            2 -> counter.Replace(true)
+            3 -> counter.Replace(false)
+            4 -> {
+                counter = Counter(5, true)
+            }
+            5 -> {
+                counter.Count += Parse()
+            }
+            6 -> pair.Change()
+            7 -> pair.Recover()
+            8 -> pair.First.Add(1, true)
+            9 -> {
+                pair.Checked.Count = -1
+            }
+            else -> {
+                pair.Checked.Count += try {
+                    Parse()
+                } catch {
+                    3
+                }
+            }
+        }
+    } catch e: FormatException {
+        Print("caught")
+    }
+    Show("locals $kind", counter, pair)
+}
+
+func ChangeProperties(kind: Int, box: Box) {
+    try {
+        when kind {
+            0 -> box.Item.Add(1, true)
+            1 -> box.Item.Add(1, false)
+            2 -> {
+                box.Item = Counter(5, true)
+            }
+            3 -> box.Pair.Change()
+            4 -> box.Pair.First.Add(1, true)
+            5 -> {
+                box.Pair.Checked.Count = -1
+            }
+            6 -> box.Traced.Add(1, true)
+            7 -> {
+                box.Traced.Count += Parse()
+            }
+            8 -> {
+                box.Traced.Count = Parse()
+            }
+            // The copy is read after the arguments, so it has the change that the 'try' made.
+            else -> box.Traced.Add(try {
+                box.Traced.Count = 40
+                Parse()
+            } catch {
+                1
+            }, false)
+        }
+    } catch e: FormatException {
+        Print("caught")
+    }
+    Show("properties $kind", box.Item, box.Pair)
+}
+
+func Main() {
+    for kind in 0...10 {
+        ChangeLocals(kind)
+    }
+    for kind in 0...9 {
+        ChangeProperties(kind, Box(Counter(0), Pair(Counter(0), 0)))
+    }
+}

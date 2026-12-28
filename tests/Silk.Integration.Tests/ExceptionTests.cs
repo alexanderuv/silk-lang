@@ -217,6 +217,62 @@ public sealed class ExceptionTests
             }
             """, "5\nread\n-1\n11\n11\n");
 
+    /// <summary>
+    /// An explicit member and an override handle exceptions of the default member, or of the base class, that they call.
+    /// </summary>
+    [Fact]
+    public async Task Try_WorksInExplicitMembersAndOverrides()
+        => await AssertRunsAsync("""
+            interface Source {
+                func Read(n: Int): Int {
+                    return n > 0 ? n : throw FormatException("default member")
+                }
+            }
+
+            open class Gauge {
+                open var Level: Int = 1
+                    get() = field
+                    set(value) {
+                        field = value < 5 ? value : throw FormatException("base setter")
+                    }
+            }
+
+            class Meter : Gauge(), Source {
+                override func Source.Read(n: Int): Int {
+                    try {
+                        return super<Source>.Read(n)
+                    } catch e: FormatException {
+                        Print(e.Message)
+                        throw TimeoutException("explicit member")
+                    }
+                }
+
+                override var Level: Int
+                    get() = super.Level
+                    set(value) {
+                        try {
+                            super.Level = value
+                        } catch e: FormatException {
+                            Print(e.Message)
+                            super.Level = 4
+                        }
+                    }
+            }
+
+            func Main() {
+                let meter = Meter()
+                let source: Source = meter
+                Print(source.Read(2))
+                try {
+                    source.Read(0)
+                } catch e: TimeoutException {
+                    Print(e.Message)
+                }
+                meter.Level += 9
+                Print(meter.Level)
+            }
+            """, "2\ndefault member\nexplicit member\nbase setter\n4\n");
+
     [Fact]
     public async Task Try_WorksInTheBranchesOfAStatement()
         => await AssertRunsAsync("""

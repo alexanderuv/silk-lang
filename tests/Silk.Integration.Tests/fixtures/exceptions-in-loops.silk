@@ -1,0 +1,174 @@
+// 'try' inside each kind of loop, and loops inside 'try', with jumps from 'try' and 'catch' blocks (rules 6.20.2 and 6.22).
+// In a trace, 't', 'c' and 'f' are the blocks of a 'try', and 'a' is the code after it.
+func Fail(message: String) {
+    throw FormatException(message)
+}
+
+func ForLoop(from: UInt8, to: UInt8) {
+    var trace = ""
+    for i in from...to {
+        try {
+            if i == 251 {
+                continue
+            }
+            if i % 2 == 0 {
+                Fail("even")
+            }
+            trace += "t$i "
+        } catch {
+            trace += "c$i "
+            if i == 252 {
+                continue
+            }
+        } finally {
+            trace += "f$i "
+        }
+        trace += "a$i "
+    }
+    Print(trace.Trim())
+}
+
+func WhileLoop() {
+    var trace = ""
+    var i = 0
+    while try {
+        i < 5 ? true : throw TimeoutException()
+    } catch {
+        trace += "end"
+        false
+    } {
+        i++
+        try {
+            if i == 1 {
+                continue
+            }
+            if i == 2 {
+                Fail("two")
+            }
+            trace += "t$i "
+        } catch {
+            trace += "c$i "
+        } finally {
+            trace += "f$i "
+        }
+        trace += "a$i "
+    }
+    Print(trace.Trim())
+}
+
+// 'continue' tests the condition, so the loop still stops.
+func DoWhileLoop() {
+    var trace = ""
+    var i = 0
+    do {
+        i++
+        try {
+            if i == 1 {
+                Fail("one")
+            }
+            trace += "t$i "
+            continue
+        } catch {
+            trace += "c$i "
+            continue
+        } finally {
+            trace += "f$i "
+        }
+    } while i < 3
+    Print(trace.Trim())
+}
+
+func LoopsInTry() {
+    var trace = ""
+    var n = 0
+    try {
+        for i in 1...3 {
+            if i == 2 {
+                continue
+            }
+            trace += "$i "
+        }
+        while true {
+            n++
+            if n == 3 {
+                break
+            }
+        }
+        do {
+            n++
+            if n == 6 {
+                Fail("$n")
+            }
+        } while n < 10
+        trace += "not here"
+    } catch e: FormatException {
+        trace += "c${e.Message}"
+    }
+    Print(trace)
+}
+
+// 'F' and 'C' are the blocks of the outer 'try'.
+func Labels() {
+    var trace = ""
+    rows@ for i in 1...5 {
+        try {
+            var j = 0
+            do {
+                j++
+                try {
+                    if i == 1 && j == 2 {
+                        continue@rows
+                    }
+                    if i == 2 && j == 2 {
+                        Fail("inner")
+                    }
+                    if i == 3 {
+                        Fail("outer")
+                    }
+                    if i == 4 {
+                        break@rows
+                    }
+                    trace += "$i$j "
+                } catch e: FormatException {
+                    if e.Message == "outer" {
+                        throw TimeoutException()
+                    }
+                    trace += "c "
+                    break
+                } finally {
+                    trace += "f "
+                }
+            } while j < 3
+            trace += "end$i "
+        } catch e: TimeoutException {
+            trace += "C "
+            continue@rows
+        } finally {
+            trace += "F "
+        }
+        trace += "row$i "
+    }
+    Print(trace.Trim())
+}
+
+func CountCaught(): Int {
+    var count = 0
+    for i in 1...10000 {
+        try {
+            Fail("$i")
+        } catch e: FormatException {
+            count++
+        }
+    }
+    return count
+}
+
+func Main() {
+    // The variable reaches the last value of its type and does not go on from there.
+    ForLoop(251, 255)
+    WhileLoop()
+    DoWhileLoop()
+    LoopsInTry()
+    Labels()
+    Print(CountCaught())
+}

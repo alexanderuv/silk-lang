@@ -118,11 +118,15 @@ public sealed class BinderDefaultArgumentTests
         Assert.Contains("'Unit'", d.Message);
     }
 
-    [Fact]
-    public void ReturnInADefault_IsReported()
+    [Theory]
+    [InlineData("return 1")]
+    [InlineData("try { return 1 } catch { 2 }")]
+    [InlineData("try { 2 } catch { return 1 }")]
+    [InlineData("try { 2 } finally { return 1 }")]
+    public void ReturnInADefault_IsReported(string value)
     {
-        var d = AssertSingleError("""
-            func F(a: Int = return 1): Int = a
+        var d = AssertSingleError($$"""
+            func F(a: Int = {{value}}): Int = a
             func Main() { }
             """, DiagnosticDescriptors.Binder.ReturnInDefaultValue, "return 1");
 

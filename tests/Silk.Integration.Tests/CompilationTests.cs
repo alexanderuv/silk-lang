@@ -1165,6 +1165,200 @@ public sealed class CompilationTests
 
             """
         },
+        // A jump out of a 'try' in a loop goes where it goes without one, after the 'finally' blocks.
+        {
+            "exceptions-in-loops.silk",
+            """
+            f251 c252 f252 t253 f253 a253 c254 f254 a254 t255 f255 a255
+            f1 c2 f2 a2 t3 f3 a3 t4 f4 a4 t5 f5 a5 end
+            c1 f1 t2 f2 t3 f3
+            1 3 c6
+            11 f f F 21 f c f end2 F row2 f C F f F
+            10000
+
+            """
+        },
+        // Each kind of member throws to its caller for -1 and handles an exception for 0. For 1, nothing throws.
+        {
+            "exceptions-in-members.silk",
+            """
+            caught class method
+            class method handles
+            5
+            1
+            caught struct method
+            struct method handles
+            7
+            7
+            caught mutating method
+            mutating method handles
+            108
+            9
+            caught getter
+            getter handles
+            -1
+            100
+            caught setter
+            setter handles
+            set
+            setter 100
+            set
+            caught init block
+            init block handles
+            0
+            init block 100
+            1
+            caught constructor
+            constructor handles
+            0
+            100
+            caught initializer
+            initializer handles
+            -1
+            100
+            caught default method
+            default method handles
+            -1
+            100
+
+            """
+        },
+        // An exception that nothing handles ends the construction at the step where it is thrown, also in a header.
+        {
+            "exceptions-in-construction.silk",
+            """
+            -- 0
+            first 1
+            parse 4
+            finally
+            sum 5
+            base 1 4
+            half 2
+            level 1
+            kept 1
+            level 4
+            4
+            -- 1
+            first 1
+            parse x
+            finally
+            sum 0
+            base 1 -1
+            TimeoutException: half
+            -- 2
+            first 1
+            parse 1
+            finally
+            sum 2
+            ArgumentException: same
+            -- 3
+            first 1
+            parse 5
+            sum 6
+            base 1 5
+            super done own 5
+            5
+            -- 4
+            first 1
+            parse n
+            sum 3
+            base 1 2
+            super done own 2
+            self done
+            2
+            -- 5
+            first 1
+            TimeoutException: header
+            -- 6
+            height 3
+            parse x
+            Size(Width=9, Height=3)
+            -- 7
+            FormatException: before X
+            -- 8
+            FormatException: before Y
+            -- 9
+            FormatException: after Y
+            -- 10
+            11
+
+            """
+        },
+        // A default value that throws or has a 'try' runs only when its argument is left out.
+        {
+            "exceptions-in-defaults.silk",
+            """
+            3
+            7
+            1
+            finally of 5
+            5 2 4
+            finally of 0
+            0 -1 3
+            0 1 2
+            5
+            20
+            a unread
+            b unread
+            ArgumentException: no x
+            finally of 0
+            TimeoutException: no c
+            ArgumentException: no low
+            FormatException: no message
+            TimeoutException: given
+
+            """
+        },
+        // What a struct keeps when an exception ends its change: all of it in a variable, nothing in a property.
+        {
+            "exceptions-and-structs.silk",
+            """
+            caught
+            locals 0: 1, 0 0 7
+            caught
+            locals 1: 1102, 0 0 7
+            caught
+            locals 2: 1, 0 0 7
+            locals 3: 106, 0 0 7
+            caught
+            locals 4: 0, 0 0 7
+            caught
+            locals 5: 0, 0 0 7
+            caught
+            locals 6: 0, 1 1 7
+            locals 7: 0, 3 1 7
+            caught
+            locals 8: 0, 0 0 7
+            caught
+            locals 9: 0, 0 10 7
+            locals 10: 0, 0 10 10
+            caught
+            properties 0: 0, 0 0 7
+            properties 1: 2, 0 0 7
+            caught
+            properties 2: 0, 0 0 7
+            caught
+            properties 3: 0, 0 0 7
+            caught
+            properties 4: 0, 0 0 7
+            caught
+            properties 5: 0, 0 0 7
+            get
+            caught
+            properties 6: 0, 0 0 7
+            get
+            caught
+            properties 7: 0, 0 0 7
+            caught
+            properties 8: 0, 0 0 7
+            get
+            set 40
+            get
+            set 42
+            properties 9: 0, 0 0 7
+
+            """
+        },
         // A jump on the right of a '??' leaves the function or loop for null, and 'Print' takes operands of any two types.
         {
             "leave-on-null.silk",
