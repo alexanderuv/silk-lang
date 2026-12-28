@@ -70,25 +70,18 @@ public sealed class HintTests
         Parser.ExpectedDeclarationAfterModifiers, Parser.ExpectedMemberDeclaration, Parser.ExpectedLoopAfterLabel, Parser.ExpectedTernaryBranch,
         Parser.ImportAfterDeclaration, Parser.NamespaceNotFirst, Parser.AccessorsInBraces, MissingMainFunction, MissingReturnValue,
         MissingVariableType, MainHasParameters, MainInvalidReturnType, ReturnTypeCannotBeInferred, UnassignedVariable, MissingArgument,
-        ReturnTypeCannotBeInferredFromDefault, DuplicateOverload, MemberIsNotStatic, ImportedNameTaken, AmbiguousTypeName, CannotAssignToMember,
-        CannotReadMember, CannotChangeMember, CannotIndex, ArgumentNeedsReference, ArgumentIsNotAReference, ReferenceNeedsVariable,
-        ReferenceTypeMismatch, ReturnTypeInferenceTooDeep, ConstructorParameterUsedInMember, MissingBody, CannotCallMutatingMethod,
-        SelfNeedsPlainAssignment, StructContainsItself, MissingOverride, OverridesNoSignature, OverrideReturnTypeMismatch, MissingPropertyType,
-        PropertyTypeCannotBeInferred, PropertyTypeInferenceTooDeep, ComputedLet, LetWithSetter, CustomSetterWithoutInitializer,
-        PropertyNotInitialized, SetterParameterType, MissingValueOfGetter, PropertyUsedBeforeAssigned, ConstructorLeavesPropertyUnassigned,
-        ConstructorMustDelegate, ConstructorWithoutParametersMustDelegate, ConstructorCalledOutsideHeader, SetterNotLessVisible,
-        OverrideVisibilityMismatch, SetterMissingMutating, CannotAssignToSelfInConstruction, TopLevelPropertyWithoutInitializer,
-        TopLevelPropertyReadBeforeInitialized, MemberOfUnknownType, MemberOfOtherType, FinalClassExtended, BaseConstructorNotCalled,
+        ReturnTypeCannotBeInferredFromDefault, DuplicateOverload, MemberIsNotStatic, ImportedNameTaken, AmbiguousTypeName, CannotReadMember,
+        ReferenceTypeMismatch, ReturnTypeInferenceTooDeep, MissingBody, SelfNeedsPlainAssignment, StructContainsItself, MissingOverride,
+        OverridesNoSignature, OverrideReturnTypeMismatch, MissingPropertyType, PropertyTypeCannotBeInferred, PropertyTypeInferenceTooDeep,
+        ComputedLet, LetWithSetter, CustomSetterWithoutInitializer, PropertyNotInitialized, SetterParameterType, MissingValueOfGetter,
+        PropertyUsedBeforeAssigned, ConstructorLeavesPropertyUnassigned, ConstructorMustDelegate, ConstructorWithoutParametersMustDelegate,
+        SetterNotLessVisible, OverrideVisibilityMismatch, TopLevelPropertyWithoutInitializer, FinalClassExtended, BaseConstructorNotCalled,
         OpenMemberOfFinalClass, AbstractMemberOfConcreteClass, MethodMissingBody, CannotOverride, OverrideInferredReturnTypeMismatch,
         MembersNotImplemented, ConstructorPropertyHidesInherited, OverridesOtherParameters, OverridePropertyTypeMismatch, OverrideWithoutSetter,
-        OverrideSetterVisibilityMismatch, InterfaceWithParentheses, MissingOverrideOfInterfaceMember, AmbiguousInterfaceMember, SuperWithoutMember,
-        UndefinedNameOfKeyword, BaseConstructorCalledInHeader, BaseCallOutsideHeader, BaseCallWithPrimaryConstructor, BaseCallMissing,
-        UnknownMemberOfHidingValue, StaticMemberOfHidingValue, ProtectedMemberOfOtherReceiver, PrivateInterfaceMemberWithoutBody,
-        DefaultPropertyWithoutBody, SeveralDefaults, SeveralDefaultValues, AmbiguousSuperMember, CastBetweenNumbers, TestedTypeHasNoNestedType,
-        DefaultChangesCopy, DefaultValueChangesCopy, ExplicitMemberMissingOverride, ExplicitMemberUsedOnType, ExplicitPropertyInConstructor,
-        ExplicitPropertyWithoutValue, AccessorForMethod, ImplementationNotPublic, AmbiguousStaticMember, MemberOfNullable, SubscriptOfNullable,
-        NullToNonNullable, TypeInferredFromNull, NullWithoutType, SafeCallNeedsValue, EqualsWithoutHashCode, IncrementOfSafeCall,
-        CannotChangeNullable, UnneededNullOperator, OverloadsDifferOnlyInNull, CoalescingAfterRange, CoalescingBeforeRange,
+        OverrideSetterVisibilityMismatch, InterfaceWithParentheses, MissingOverrideOfInterfaceMember, BaseConstructorCalledInHeader, BaseCallMissing,
+        PrivateInterfaceMemberWithoutBody, DefaultPropertyWithoutBody, SeveralDefaults, SeveralDefaultValues, DefaultChangesCopy,
+        ExplicitMemberMissingOverride, ExplicitPropertyInConstructor, ExplicitPropertyWithoutValue, AccessorForMethod, ImplementationNotPublic,
+        NullWithoutType, EqualsWithoutHashCode, OverloadsDifferOnlyInNull,
     ];
 
     /// <summary>
@@ -125,7 +118,7 @@ public sealed class HintTests
         Assert.Empty(WithoutAdvice.Where(message => inCatalog.Contains(message.Id)).Select(static message => message.Id));
         Assert.Distinct(WithoutAdvice.Concat(NotCoveredYet).Select(static message => message.Id));
         // Lower this with every message that leaves the list.
-        Assert.Equal(127, NotCoveredYet.Length);
+        Assert.Equal(89, NotCoveredYet.Length);
     }
 
     /// <summary>
