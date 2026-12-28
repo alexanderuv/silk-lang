@@ -297,9 +297,6 @@ internal sealed partial class Binder
     /// </summary>
     private BindingContext InEachRunOf(Statement loop, BindingContext context)
     {
-        if (context.SmartCasts.UnusedTests.IsEmpty)
-            return context;
-
         var smartCasts = WithoutTestsOfChangedIn(loop, context.SmartCasts, onlyUnbound: false);
         return smartCasts == context.SmartCasts ? context : context with { SmartCasts = smartCasts };
     }
