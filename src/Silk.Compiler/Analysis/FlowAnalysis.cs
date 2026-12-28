@@ -790,12 +790,14 @@ internal sealed class FlowAnalysis : LoweredTreeVisitor
 
     /// <summary>
     /// Follows a <c>try</c> (rule 6.7.2). An exception may come before or after each assignment in its block. So in a <c>catch</c>, what
-    /// was not assigned before the <c>try</c> may be unassigned, and what the block assigns anywhere may be assigned.
+    /// was not assigned before the <c>try</c> may be unassigned, and what the block assigns anywhere may be assigned. The same holds in
+    /// <c>finally</c>, which comes after all blocks, and which every path out of them goes through, also one that jumps out of a loop.
     /// </summary>
     protected internal override void VisitTryExpression(BoundTryExpression node)
     {
         var start = _state.Clone();
         var around = _assignedInTry;
+        var jumpsBefore = node.Finally is null ? [] : CountJumps();
         _assignedInTry = [];
         Visit(node.Body);
         foreach (var value in _assignedInTry)
@@ -812,9 +814,51 @@ internal sealed class FlowAnalysis : LoweredTreeVisitor
         // After the 'try' too, an assignment counts that a jump follows.
         foreach (var value in _assignedInTry)
             end.MayAssign(value);
-        _state = end;
         around?.UnionWith(_assignedInTry);
+        if (node.Finally is not null)
+        {
+            var paths = TakeJumpsAfter(jumpsBefore);
+            foreach (var value in _assignedInTry)
+                start.MayAssign(value);
+            _state = start;
+            _assignedInTry = [];
+            Visit(node.Finally);
+
+            foreach (var (jumps, loop, path) in paths)
+                Record(jumps, loop, State.Through(path, _state, _assignedInTry));
+            end = State.Through(end, _state, _assignedInTry);
+            around?.UnionWith(_assignedInTry);
+        }
+
+        _state = end;
         _assignedInTry = around;
+    }
+
+    /// <summary>
+    /// Gets how many jumps to each of the enclosing loops have been recorded.
+    /// </summary>
+    private List<(Dictionary<LoopTarget, List<State>> Jumps, LoopTarget Loop, int Count)> CountJumps()
+        => [.. from loop in _enclosingLoops
+               from jumps in new[] { _breaks, _continues }
+               select (jumps, loop, jumps.GetValueOrDefault(loop)?.Count ?? 0)];
+
+    /// <summary>
+    /// Removes the jumps that have been recorded since <paramref name="before"/>, and returns them.
+    /// </summary>
+    private static List<(Dictionary<LoopTarget, List<State>> Jumps, LoopTarget Loop, State Path)> TakeJumpsAfter(
+        List<(Dictionary<LoopTarget, List<State>> Jumps, LoopTarget Loop, int Count)> before)
+    {
+        List<(Dictionary<LoopTarget, List<State>> Jumps, LoopTarget Loop, State Path)> taken = [];
+        foreach (var (jumps, loop, count) in before)
+        {
+            if (!jumps.TryGetValue(loop, out var states))
+                continue;
+
+            taken.AddRange(states.Skip(count).Select(path => (jumps, loop, path)));
+            states.RemoveRange(count, states.Count - count);
+        }
+
+        return taken;
     }
 
     /// <inheritdoc/>
@@ -1604,6 +1648,25 @@ internal sealed class FlowAnalysis : LoweredTreeVisitor
             }
 
             return joined;
+        }
+
+        /// <summary>
+        /// The state after <paramref name="path"/> has gone through a <c>finally</c> block, whose end is reached in <paramref name="end"/> and
+        /// which assigns <paramref name="assigned"/> anywhere. If the block does not complete, neither does the path.
+        /// </summary>
+        public static State Through(State path, State end, HashSet<ValueSymbol> assigned)
+        {
+            if (!path.IsReachable && !path.IsUnknown)
+                return path;
+            if (!path.IsReachable || !end.IsReachable)
+                return end.IsReachable || end.IsUnknown ? Unknown() : end;
+
+            // The block starts with everything unassigned that was before the 'try'.
+            var through = path.Clone();
+            through._maybeUnassigned.IntersectWith(end._maybeUnassigned);
+            foreach (var value in assigned)
+                through.MayAssign(value);
+            return through;
         }
 
         /// <summary>

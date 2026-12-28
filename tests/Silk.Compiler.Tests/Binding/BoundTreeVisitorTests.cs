@@ -46,6 +46,8 @@ public sealed class BoundTreeVisitorTests
                 throw System.FormatException()
             } catch error: System.Exception {
                 Print(error.Message)
+            } finally {
+                Print("last")
             }
             let label = when x {
                 in 1...3 -> "small $x"

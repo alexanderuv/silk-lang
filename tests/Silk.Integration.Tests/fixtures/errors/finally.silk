@@ -1,0 +1,61 @@
+// No jump leaves a 'finally' block (rule 6.22.3), and nothing that a 'try' does is certain there (rules 6.7.2 and 7.15.1).
+func Sum(text: String?): Int {
+    var sum = 0
+    let n: Int
+    outer@ for i in 1...3 {
+        try {
+            if text == null {
+                continue
+            }
+            sum += text.Length
+        } catch {
+            sum = 0
+        } finally {
+            Print(text.Length)
+            if sum == 0 {
+                break
+            }
+            for j in 1...3 {
+                try {
+                    if j == 1 {
+                        continue
+                    }
+                    continue@outer
+                } catch {
+                    return "a" - 1
+                }
+            }
+        }
+    }
+    try {
+        n = 1
+    } finally {
+        Print(n)
+    }
+    return n
+}
+
+func Clean() {
+    try {
+        Print(1)
+    } finally {
+        Print(2)
+    }
+    try {
+        Print(3)
+    } finally {
+        return
+    }
+    Print(4)
+}
+
+func Main() {
+    let e = 1
+    try {
+        Print(e)
+    } catch caught: Exception {
+        Print(e)
+    } finally {
+        Print(caught)
+    }
+}

@@ -2257,6 +2257,13 @@ internal static class DiagnosticDescriptors
             title: "Cannot assign to a catch variable",
             messageFormat: "Cannot assign to catch variable '{0}'; catch variables are immutable",
             severity: DiagnosticSeverity.Error);
+
+        /// <summary>A jump out of a <c>finally</c> block (rule 6.22.3). Argument: the keyword of the jump.</summary>
+        public static readonly DiagnosticDescriptor JumpOutOfFinally = new(
+            id: "SILK2372",
+            title: "A jump cannot leave a 'finally' block",
+            messageFormat: "'{0}' cannot leave a 'finally' block",
+            severity: DiagnosticSeverity.Error);
     }
 
     /// <summary>

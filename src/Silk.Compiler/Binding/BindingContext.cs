@@ -38,6 +38,12 @@ internal sealed record BindingContext(Scope Scope, FunctionSymbol Function, Immu
     public bool IsInValue { get; init; }
 
     /// <summary>
+    /// Gets the loops around the innermost <c>finally</c> block that this position is in, which no jump in the block can go to
+    /// (rule 6.22.3), or <see langword="null"/> outside one.
+    /// </summary>
+    public ImmutableStack<LoopTarget>? LoopsAroundFinally { get; private init; }
+
+    /// <summary>
     /// Gets the type whose members have a meaning by their names alone at this position, or
     /// <see langword="null"/> outside a type.
     /// </summary>
@@ -203,4 +209,9 @@ internal sealed record BindingContext(Scope Scope, FunctionSymbol Function, Immu
     /// </summary>
     /// <param name="loop">The jump target of the loop being entered.</param>
     public BindingContext InLoop(LoopTarget loop) => this with { Loops = Loops.Push(loop) };
+
+    /// <summary>
+    /// Creates the context of a <c>finally</c> block.
+    /// </summary>
+    public BindingContext InFinally() => this with { LoopsAroundFinally = Loops };
 }

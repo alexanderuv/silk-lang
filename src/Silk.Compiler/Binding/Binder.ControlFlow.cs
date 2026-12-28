@@ -534,18 +534,26 @@ internal sealed partial class Binder
     private BoundExpression BindBreakExpression(BreakExpression syntax, BindingContext context)
     {
         var target = ResolveJump(syntax, "break", syntax.Label, static jumps => jumps.Breaks, context);
-        return target is null ? new BoundErrorExpression(syntax) : new BoundBreakExpression(syntax, target);
+        return target is null ? RejectedJump(syntax, context) : new BoundBreakExpression(syntax, target);
     }
 
     private BoundExpression BindContinueExpression(ContinueExpression syntax, BindingContext context)
     {
         var target = ResolveJump(syntax, "continue", syntax.Label, static jumps => jumps.Continues, context);
-        return target is null ? new BoundErrorExpression(syntax) : new BoundContinueExpression(syntax, target);
+        return target is null ? RejectedJump(syntax, context) : new BoundContinueExpression(syntax, target);
     }
+
+    /// <summary>
+    /// Stands for a jump that has been reported. One out of a <c>finally</c> block may be meant to end the path, so the code after it is
+    /// not reported as code that cannot run, nor the end of the function as one without a value.
+    /// </summary>
+    private static BoundErrorExpression RejectedJump(Expression syntax, BindingContext context)
+        => new(syntax, context.LoopsAroundFinally is null ? BoundErrorKind.Rejected : BoundErrorKind.AbandonedStatement);
 
     /// <summary>
     /// Finds the loop a jump targets: the innermost enclosing loop, or the enclosing
     /// loop with the jump's label (rules 6.17–6.20). The path to the jump is added to <paramref name="jumpsOf"/> the loop.
+    /// A loop around a <c>finally</c> block that the jump is in cannot be its target (rule 6.22.3).
     /// </summary>
     private LoopTarget? ResolveJump(Expression syntax, string keyword, Token? label, Func<LoopJumps, Dictionary<SyntaxNode, PathEnd>> jumpsOf, BindingContext context)
     {
@@ -562,6 +570,12 @@ internal sealed partial class Binder
             target = context.Loops.FirstOrDefault(loop => loop.Name == name);
             if (target is null)
                 _diagnostics.Report(DiagnosticDescriptors.Binder.UnknownLoopLabel, labelToken.Span, name);
+        }
+
+        if (target is not null && context.LoopsAroundFinally?.Contains(target) == true)
+        {
+            _diagnostics.Report(DiagnosticDescriptors.Binder.JumpOutOfFinally, syntax.Span, keyword);
+            target = null;
         }
 
         // Any of the loops may be meant by a label that is not known.

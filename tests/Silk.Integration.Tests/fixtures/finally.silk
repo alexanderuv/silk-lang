@@ -1,0 +1,297 @@
+// 'finally' runs once whenever control leaves the 'try' and 'catch' blocks (rule 6.22).
+func Fail(message: String) {
+    throw FormatException(message)
+}
+
+func WithCatch(fails: Bool, type: String) {
+    try {
+        Print("try")
+        if fails {
+            Fail(type)
+        }
+        Print("completed")
+    } catch e: FormatException {
+        Print("catch ${e.Message}")
+        if type == "rethrown" {
+            throw TimeoutException("from the catch")
+        }
+    } catch e: TimeoutException {
+        Print("not here")
+    } finally {
+        Print("finally")
+    }
+    Print("after")
+}
+
+func WithoutCatch(fails: Bool) {
+    try {
+        Print("try")
+        if fails {
+            Fail("passes")
+        }
+    } finally {
+        Print("finally")
+    }
+    Print("after")
+}
+
+// The value is computed before the 'finally' block runs (rule 6.22.1).
+func ReturnFromTry(): Int {
+    var x = 1
+    try {
+        return x
+    } finally {
+        x = 2
+    }
+}
+
+func ReturnFromCatch(): String {
+    var text = "caught"
+    try {
+        Fail("x")
+    } catch {
+        return text
+    } finally {
+        text = "changed"
+        Print("finally")
+    }
+    return "not here"
+}
+
+func JumpFromBothBlocks() {
+    for i in 1...4 {
+        try {
+            if i == 1 {
+                continue
+            }
+            Fail("$i")
+        } catch e: FormatException {
+            if i == 2 {
+                continue
+            }
+            break
+        } finally {
+            Print("finally $i")
+        }
+        Print("not here")
+    }
+    var n = 0
+    do {
+        try {
+            n++
+            if n == 2 {
+                break
+            }
+        } finally {
+            Print("finally of $n")
+        }
+    } while n < 5
+}
+
+// The 'try' is the first code in each loop, where 'continue' goes.
+func ContinueToTheTry() {
+    var n = 0
+    outer@ while true {
+        try {
+            while true {
+                try {
+                    n++
+                    if n == 1 {
+                        continue
+                    }
+                    if n == 2 {
+                        Fail("$n")
+                    }
+                    if n == 3 {
+                        continue@outer
+                    }
+                    break@outer
+                } catch {
+                    continue
+                } finally {
+                    Print("inner of $n")
+                }
+            }
+        } finally {
+            Print("outer of $n")
+        }
+    }
+}
+
+// One jump leaves two 'try' statements and two loops, from the inside out.
+func LeaveAll(kind: String): Int {
+    outer@ for i in 1...2 {
+        try {
+            for j in 1...2 {
+                try {
+                    if kind == "break" {
+                        break@outer
+                    }
+                    if kind == "continue" {
+                        continue@outer
+                    }
+                    return 5
+                } finally {
+                    Print("inner $i $j")
+                }
+            }
+        } catch {
+            Print("not here")
+        } finally {
+            Print("outer $i")
+        }
+    }
+    return 0
+}
+
+// An exception thrown in 'finally' replaces a pending exception or 'return' (rule 6.22.2).
+func Replace(fails: Bool): Int {
+    try {
+        if fails {
+            Fail("replaced")
+        }
+        return 1
+    } finally {
+        throw TimeoutException("from the finally")
+    }
+}
+
+// The function never reaches its end, because the 'finally' block never does.
+func EndsInFinally(): Int {
+    try {
+        return 1
+    } catch e: FormatException {
+        Print(e.Message)
+    } finally {
+        throw TimeoutException("always")
+    }
+}
+
+func Work(label: String) {
+    for i in 1...5 {
+        if i == 2 {
+            continue
+        }
+        if i == 4 {
+            break
+        }
+        try {
+            if i == 3 {
+                Fail("$label $i")
+            }
+            Print("$label $i")
+        } catch e: FormatException {
+            Print("caught ${e.Message}")
+        } finally {
+            Print("done $i")
+        }
+    }
+}
+
+// Both blocks can hold loops, calls, another 'try' and a 'throw' (rule 6.22.3).
+func Nested() {
+    try {
+        try {
+            Fail("start")
+        } catch {
+            for i in 1...3 {
+                if i == 2 {
+                    break
+                }
+                try {
+                    continue
+                } finally {
+                    Print("in the catch")
+                }
+            }
+            Work("catch")
+            throw TimeoutException("second")
+        }
+    } finally {
+        var i = 0
+        while true {
+            i++
+            try {
+                if i == 1 {
+                    continue
+                }
+                break
+            } finally {
+                Print("in the finally")
+            }
+        }
+        Work("finally")
+        throw ArgumentException("last")
+    }
+}
+
+func CatchAll() {
+    try {
+        Fail("x")
+    } catch e: TimeoutException {
+        Print("not here")
+    } catch {
+        Print("any")
+    } finally {
+        Print("finally")
+    }
+}
+
+func CatchAnotherType() {
+    try {
+        Fail("not caught")
+    } catch e: TimeoutException {
+        Print("not here")
+    } finally {
+        Print("finally")
+    }
+    Print("not here")
+}
+
+func ShowThrown(kind: Int) {
+    try {
+        when kind {
+            0 -> WithCatch(true, "rethrown")
+            1 -> WithoutCatch(true)
+            2 -> Print(Replace(true))
+            3 -> Print(Replace(false))
+            4 -> Print(EndsInFinally())
+            5 -> CatchAnotherType()
+            else -> Nested()
+        }
+    } catch e: Exception {
+        Print("${e.GetType().Name}: ${e.Message}")
+    }
+}
+
+func Main() {
+    WithCatch(false, "")
+    WithCatch(true, "handled")
+    WithoutCatch(false)
+    CatchAll()
+
+    Print(ReturnFromTry())
+    Print(ReturnFromCatch())
+    JumpFromBothBlocks()
+    ContinueToTheTry()
+    Print(LeaveAll("break"))
+    Print(LeaveAll("continue"))
+    Print(LeaveAll("return"))
+
+    for kind in 0...6 {
+        Print("-- $kind")
+        ShowThrown(kind)
+    }
+
+    // Empty blocks do nothing, and an empty 'catch' swallows the exception.
+    try { } catch { }
+    try { } finally { }
+    try {
+        Fail("swallowed")
+    } catch {
+    }
+    try {
+        WithoutCatch(false)
+    } finally {
+    }
+}

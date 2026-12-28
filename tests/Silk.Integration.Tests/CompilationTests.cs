@@ -731,6 +731,84 @@ public sealed class CompilationTests
 
             """
         },
+        {
+            "finally.silk",
+            """
+            try
+            completed
+            finally
+            after
+            try
+            catch handled
+            finally
+            after
+            try
+            finally
+            after
+            any
+            finally
+            1
+            finally
+            caught
+            finally 1
+            finally 2
+            finally 3
+            finally of 1
+            finally of 2
+            inner of 1
+            inner of 2
+            inner of 3
+            outer of 3
+            inner of 4
+            outer of 4
+            inner 1 1
+            outer 1
+            0
+            inner 1 1
+            outer 1
+            inner 2 1
+            outer 2
+            0
+            inner 1 1
+            outer 1
+            5
+            -- 0
+            try
+            catch rethrown
+            finally
+            TimeoutException: from the catch
+            -- 1
+            try
+            finally
+            FormatException: passes
+            -- 2
+            TimeoutException: from the finally
+            -- 3
+            TimeoutException: from the finally
+            -- 4
+            TimeoutException: always
+            -- 5
+            finally
+            FormatException: not caught
+            -- 6
+            in the catch
+            catch 1
+            done 1
+            caught catch 3
+            done 3
+            in the finally
+            in the finally
+            finally 1
+            done 1
+            caught finally 3
+            done 3
+            ArgumentException: last
+            try
+            finally
+            after
+
+            """
+        },
         // A jump on the right of a '??' leaves the function or loop for null, and 'Print' takes operands of any two types.
         {
             "leave-on-null.silk",
@@ -3040,9 +3118,21 @@ public sealed class CompilationTests
                 $"{Binder.CannotAssignToCatchVariable.Id} 12:9: Cannot assign to catch variable 'e'; catch variables are immutable",
                 $"{Binder.MemberOfNullable.Id} 13:20: Cannot use 'Length' on a value of type 'String?' because it may be null; use '?.', '!!' or check for null first",
                 $"{Binder.UnassignedVariable.Id} 15:12: Variable 'n' must be assigned before it is used",
-                $"{Binder.UnsupportedConstruct.Id} 21:7: A 'finally' block is not yet supported by the compiler",
                 $"{Binder.TryWithoutHandler.Id} 24:5: 'try' must be followed by a 'catch' or 'finally' block",
                 $"{Binder.OnlyExceptionsCanBeThrown.Id} 30:11: Only an exception can be thrown; type 'Nothing?' does not convert to 'Exception'",
+            ]
+        },
+        {
+            "errors/finally.silk",
+            [
+                $"{Binder.MemberOfNullable.Id} 14:24: Cannot use 'Length' on a value of type 'String?' because it may be null; use '?.', '!!' or check for null first",
+                $"{Binder.JumpOutOfFinally.Id} 16:17: 'break' cannot leave a 'finally' block",
+                $"{Binder.JumpOutOfFinally.Id} 23:21: 'continue' cannot leave a 'finally' block",
+                $"{Binder.JumpOutOfFinally.Id} 25:21: 'return' cannot leave a 'finally' block",
+                $"{Binder.UndefinedBinaryOperator.Id} 25:32: Operator '-' cannot be applied to operands of type 'String' and 'Int'",
+                $"{Binder.UnassignedVariable.Id} 33:15: Variable 'n' must be assigned before it is used",
+                $"{Binder.JumpOutOfFinally.Id} 47:9: 'return' cannot leave a 'finally' block",
+                $"{Binder.UndefinedIdentifier.Id} 59:15: The name 'caught' does not exist in the current context",
             ]
         },
         {

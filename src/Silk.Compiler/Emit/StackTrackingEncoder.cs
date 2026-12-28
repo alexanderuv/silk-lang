@@ -10,7 +10,7 @@ namespace Silk.Compiler.Emit;
 /// </summary>
 /// <remarks>
 /// <para>
-/// After an instruction that never falls through (<c>br</c>, <c>leave</c>, <c>ret</c>, <c>throw</c>)
+/// After an instruction that never falls through (<c>br</c>, <c>leave</c>, <c>endfinally</c>, <c>ret</c>, <c>throw</c>)
 /// the code that follows is unreachable until a label that a branch from reachable code
 /// already targets; that label's depth is the depth recorded at the branch.
 /// </para>
@@ -84,6 +84,9 @@ internal sealed class StackTrackingEncoder(bool returnsValue)
                 Adjust(pop: 1, push: 0);
                 EndReachability();
                 break;
+            case ILOpCode.Endfinally:
+                EndReachability();
+                break;
             case ILOpCode.Ldnull or ILOpCode.Ldsfld:
                 Adjust(pop: 0, push: 1);
                 break;
@@ -105,7 +108,7 @@ internal sealed class StackTrackingEncoder(bool returnsValue)
             case ILOpCode.Stfld or ILOpCode.Stobj:
                 Adjust(pop: 2, push: 0);
                 break;
-            case ILOpCode.Volatile:
+            case ILOpCode.Volatile or ILOpCode.Nop:
                 break;
             case ILOpCode.Neg or ILOpCode.Newarr or ILOpCode.Box or ILOpCode.Unbox_any or ILOpCode.Isinst or ILOpCode.Castclass
                 or ILOpCode.Ldfld or ILOpCode.Ldobj
@@ -367,6 +370,15 @@ internal sealed class StackTrackingEncoder(bool returnsValue)
     }
 
     /// <summary>
+    /// Ends the <c>try</c> block of <paramref name="region"/>, which has no other handler, and starts its <c>finally</c> block.
+    /// </summary>
+    public void BeginFinally(ProtectedRegion region)
+    {
+        region.Handlers.Add((EndBlock(), null));
+        IsReachable = region.IsReachable;
+    }
+
+    /// <summary>
     /// Ends the last handler of <paramref name="region"/>. A region in another one ends before it, so inner ones are listed first,
     /// as the runtime needs them to be (ECMA-335 I.12.4.2).
     /// </summary>
@@ -376,13 +388,16 @@ internal sealed class StackTrackingEncoder(bool returnsValue)
         for (var i = 0; i < region.Handlers.Count; i++)
         {
             var (start, exceptionType) = region.Handlers[i];
-            _encoder.ControlFlowBuilder!.AddCatchRegion(
-                region.Start, region.Handlers[0].Start, start, i + 1 < region.Handlers.Count ? region.Handlers[i + 1].Start : end, exceptionType);
+            var handlerEnd = i + 1 < region.Handlers.Count ? region.Handlers[i + 1].Start : end;
+            if (exceptionType is { } caught)
+                _encoder.ControlFlowBuilder!.AddCatchRegion(region.Start, region.Handlers[0].Start, start, handlerEnd, caught);
+            else
+                _encoder.ControlFlowBuilder!.AddFinallyRegion(region.Start, region.Handlers[0].Start, start, handlerEnd);
         }
     }
 
     /// <summary>
-    /// Ends a block that control leaves only by <c>leave</c>, <c>throw</c> or a loop without an end.
+    /// Ends a block that control leaves only by <c>leave</c>, <c>endfinally</c>, <c>throw</c> or a loop without an end.
     /// </summary>
     private LabelHandle EndBlock()
     {
@@ -491,8 +506,9 @@ internal sealed class StackTrackingEncoder(bool returnsValue)
         public bool IsReachable { get; } = isReachable;
 
         /// <summary>
-        /// Gets the start of each handler, where the block before it ends, and the type of its exceptions.
+        /// Gets the start of each handler, where the block before it ends, and the type of its exceptions, or <see langword="null"/> for a
+        /// <c>finally</c> block.
         /// </summary>
-        public List<(LabelHandle Start, EntityHandle ExceptionType)> Handlers { get; } = [];
+        public List<(LabelHandle Start, EntityHandle? ExceptionType)> Handlers { get; } = [];
     }
 }

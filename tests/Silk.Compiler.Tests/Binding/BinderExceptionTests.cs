@@ -5,7 +5,7 @@ using static Silk.Compiler.Tests.Binding.BinderTestHelper;
 namespace Silk.Compiler.Tests.Binding;
 
 /// <summary>
-/// Binding of <c>try</c>, <c>catch</c> and <c>throw</c> (rules 6.21 to 6.23), and smart casts around them (rule 7.15.1).
+/// Binding of <c>try</c>, <c>catch</c>, <c>finally</c> and <c>throw</c> (rules 6.21 to 6.23), and smart casts around them (rule 7.15.1).
 /// </summary>
 public sealed class BinderExceptionTests
 {
@@ -34,11 +34,72 @@ public sealed class BinderExceptionTests
         Assert.Equal(TypeSymbol.Unit, attempt.Type);
         Assert.Equal(["FormatException", "Exception"], attempt.Catches.Select(static clause => clause.ExceptionType.Name));
         Assert.Equal(["first", null], attempt.Catches.Select(static clause => clause.Variable?.Name));
+        Assert.Null(attempt.Finally);
 
         var thrown = Assert.IsType<BoundThrowExpression>(Assert.IsType<BoundExpressionStatement>(Assert.IsType<BoundBlockExpression>(attempt.Body).Statements[0]).Expression);
         Assert.Equal(TypeSymbol.Nothing, thrown.Type);
         Assert.Equal("Exception", thrown.Exception.Type.Name);
     }
+
+    [Fact]
+    public void Finally_IsABlockWithoutACatch()
+    {
+        var statement = Assert.IsType<BoundExpressionStatement>(MainOf(AssertNoDiagnostics("""
+            func Main() {
+                try {
+                } finally {
+                    Print("last")
+                }
+            }
+            """)).Block.Statements[0]);
+
+        var attempt = Assert.IsType<BoundTryExpression>(statement.Expression);
+        Assert.Empty(attempt.Catches);
+        Assert.Single(Assert.IsType<BoundBlockExpression>(attempt.Finally).Statements);
+    }
+
+    /// <summary>
+    /// Rule 6.22.3. The jump may be meant to end the path, so nothing else is reported about the code after it.
+    /// </summary>
+    [Theory]
+    [InlineData("return", "return")]
+    [InlineData("return 1", "return")]
+    [InlineData("if c { return 1 }", "return")]
+    [InlineData("when { c -> return 1; else -> Print(2) }", "return")]
+    [InlineData("try { return 1 } catch { }", "return")]
+    [InlineData("try { } finally { return 1 }", "return")]
+    [InlineData("while true { return 1 }", "return")]
+    [InlineData("break", "break")]
+    [InlineData("continue", "continue")]
+    [InlineData("break@outer", "break")]
+    [InlineData("continue@outer", "continue")]
+    [InlineData("if c { break }", "break")]
+    [InlineData("while c { continue@outer }", "continue")]
+    [InlineData("for i in 1...2 { try { break@outer } catch { } }", "break")]
+    [InlineData("while c { try { } finally { break@outer } }", "break")]
+    public void JumpOutOfFinally_IsAnError(string jump, string keyword)
+    {
+        var statement = $"try {{ Print(1) }} finally {{ {jump} }}";
+        if (keyword != "return")
+            statement = $"outer@ while true {{ {statement}; Print(2) }}";
+        var error = $"SILK2372 2:{statement.LastIndexOf(keyword, StringComparison.Ordinal) + 1}: '{keyword}' cannot leave a 'finally' block";
+        AssertErrorsIn($"{statement}\nPrint(3)\nreturn 1", error);
+    }
+
+    /// <summary>
+    /// Nor is the end of the function, where the jump would end every path to it.
+    /// </summary>
+    [Theory]
+    [InlineData("try { Print(1) } finally { return 1 }", "SILK2372 2:28: 'return' cannot leave a 'finally' block")]
+    [InlineData("while true { try { Print(1) } finally { break } }", "SILK2372 2:41: 'break' cannot leave a 'finally' block")]
+    public void JumpOutOfFinally_MayBeMeantToEndTheFunction(string statements, string error) => AssertErrorsIn(statements, error);
+
+    [Theory]
+    [InlineData("while c { break }")]
+    [InlineData("inner@ while c { for i in 1...2 { try { continue@inner } catch { break } finally { } } }")]
+    [InlineData("throw FormatException()")]
+    public void JumpInsideFinally_IsAllowed(string statement)
+        => AssertErrorsIn($"while c {{ try {{ Print(1) }} finally {{ {statement} }} }}; return 1");
 
     [Theory]
     [InlineData("throw 5", "SILK2367 2:7: Only an exception can be thrown; type 'Int' does not convert to 'Exception'")]
@@ -53,6 +114,10 @@ public sealed class BinderExceptionTests
     [InlineData("try { return 1 } catch e: Missing { throw e }", "SILK2014 2:27: The type 'Missing' could not be found")]
     [InlineData("try { return 1 } catch e: Missing { return e.Wrong }", "SILK2014 2:27: The type 'Missing' could not be found")]
     [InlineData("try { return 1 } catch e: Exception { e = Exception(); return 2 }", "SILK2370 2:39: Cannot assign to catch variable 'e'; catch variables are immutable")]
+    [InlineData("try { return 1 } finally { return wrong }", "SILK2372 2:28: 'return' cannot leave a 'finally' block",
+        "SILK2001 2:35: The name 'wrong' does not exist in the current context")]
+    [InlineData("try { Print(1) } finally { break }; return 1", "SILK2039 2:28: 'break' can only be used inside a loop")]
+    [InlineData("try { return 1 } catch e: Exception { } finally { Print(e.HResult) }; return 1", "SILK2001 2:57: The name 'e' does not exist in the current context")]
     [InlineData("try { return 1 } catch e: Exception { }; return e.HResult", "SILK2001 2:49: The name 'e' does not exist in the current context")]
     public void Error_IsReportedOnce(string statements, params string[] expected) => AssertErrorsIn(statements, expected);
 
@@ -60,7 +125,6 @@ public sealed class BinderExceptionTests
     /// What later parts of the vertical add is reported in one place, without other errors.
     /// </summary>
     [Theory]
-    [InlineData("let x: Int; try { x = 1 } catch { return 2 } finally { Print(1) }; return x", "SILK2015 2:46: A 'finally' block is not yet supported by the compiler")]
     [InlineData("return try { 1 } catch { 2 }", "SILK2005 2:8: A 'try' expression is not yet supported by the compiler")]
     // The 'break' reaches the code after the loop, so there is no warning about it.
     [InlineData("while true { let a = try { if c { break }; 1 } catch { 2 } }; return 1", "SILK2005 2:22: A 'try' expression is not yet supported by the compiler")]
@@ -86,6 +150,12 @@ public sealed class BinderExceptionTests
     [InlineData("if s == null { return 1 }; try { Print(s) } catch { }; return s.Length")]
     [InlineData("try { if s == null { throw FormatException() } } catch { return 1 }; return s.Length")]
     [InlineData("while true { try { if s == null { break } } catch { continue }; return s.Length }; return 1")]
+    [InlineData("if s == null { return 1 }; try { Print(1) } finally { Print(s.Length) }; return s.Length")]
+    [InlineData("if s == null { try { return 1 } finally { } }; return s.Length")]
+    [InlineData("try { if s == null { return 1 } } catch { return 1 } finally { }; return s.Length")]
+    [InlineData("try { Print(1) } finally { if s == null { throw FormatException() } }; return s.Length")]
+    [InlineData("while true { try { if s != null { break } } finally { Print(1) } }; return s.Length")]
+    [InlineData("while true { try { if c { break } } finally { Print(s!!) } }; return s.Length")]
     [InlineData("try { Print(1) } catch e: Exception { if e is ArgumentException { return (e.ParamName ?? \"\").Length } }; return 1")]
     public void SmartCast_HoldsWhereItIsCertain(string statements) => AssertErrorsIn(statements);
 
@@ -93,6 +163,10 @@ public sealed class BinderExceptionTests
     [InlineData("try { if s == null { return 1 }; Print(s) } catch { return s.Length }; return 1", "2:62")]
     [InlineData("try { Print(s!!) } catch { }; return s.Length", "2:40")]
     [InlineData("try { Print(1) } catch { if s == null { return 1 } }; return s.Length", "2:64")]
+    [InlineData("try { if s == null { return 1 } } finally { Print(s.Length) }; return 1", "2:53")]
+    [InlineData("try { Print(1) } catch { if s == null { return 1 } } finally { Print(s.Length) }; return 1", "2:72")]
+    [InlineData("try { Print(s!!) } catch { Print(1) } finally { Print(2) }; return s.Length", "2:70")]
+    [InlineData("while true { try { break } finally { if s != null { Print(1) } } }; return s.Length", "2:78")]
     [InlineData("while true { try { if s == null { throw FormatException() } } catch { break }; return s.Length }; return s.Length", "2:108")]
     public void SmartCastMadeInOneBlock_DoesNotHoldInAnother(string statements, string position) => AssertErrorsIn(statements, MayBeNull(position));
 }
