@@ -72,7 +72,7 @@ public sealed class BinderOverrideTests
     [InlineData("open func F(): Long = 1L", "override func F(): Int = 1", "SILK2126 3:20: 'F' returns 'Int', but 'A.F' returns 'Long'; an override returns the same type or a reference type that is a subtype of it\n2:11: 'A.F' is declared here")]
     [InlineData("open func F(): Any = 1", "override func F(): Int = 1", "SILK2126 3:20: 'F' returns 'Int', but 'A.F' returns 'Any'; an override returns the same type or a reference type that is a subtype of it\n2:11: 'A.F' is declared here")]
     [InlineData("open func F(): B = B()", "override func F(): A = self", "SILK2126 3:20: 'F' returns 'A', but 'A.F' returns 'B'; an override returns the same type or a reference type that is a subtype of it\n2:11: 'A.F' is declared here")]
-    [InlineData("open func F(): Int = 1", "override func F() { }", "SILK2126 3:15: 'F' returns 'Unit', but 'A.F' returns 'Int'; an override returns the same type or a reference type that is a subtype of it\n2:11: 'A.F' is declared here")]
+    [InlineData("open func F(): Int = 1", "override func F() { }", "SILK2197 3:15: 'F' has no return type, but 'A.F' returns 'Int'; add the return type ': Int'\n2:11: 'A.F' is declared here")]
     [InlineData("open func F(): Double = 1.0", "override func F() = 1", "SILK2197 3:15: 'F' returns the inferred type 'Int', but 'A.F' returns 'Double'; add the return type ': Double'\n2:11: 'A.F' is declared here")]
     [InlineData("open func F() = 1.0", "override func F() = 1", "SILK2197 3:15: 'F' returns the inferred type 'Int', but 'A.F' returns 'Double'; add the return type ': Double'\n2:11: 'A.F' is declared here")]
     [InlineData("open func F(): UInt8 = 1", "override func F() = 1", "SILK2197 3:15: 'F' returns the inferred type 'Int', but 'A.F' returns 'UInt8'; add the return type ': UInt8'\n2:11: 'A.F' is declared here")]
@@ -84,9 +84,9 @@ public sealed class BinderOverrideTests
     [InlineData("open func F(n: Int) { }", "override func F(n: Int = 2) { }", "SILK2199 3:26: Parameter 'n' cannot have a default value in an override; the overridden member declares the defaults\n2:11: 'A.F' is declared here")]
     [InlineData("open func F(n: Int = 1) { }", "override func F(n: Int = 2) { }", "SILK2199 3:26: Parameter 'n' cannot have a default value in an override; the overridden member declares the defaults\n2:11: 'A.F' is declared here")]
     [InlineData("open func F() { }", "open override func F() { }", "SILK2162 3:6: 'open' and 'override' cannot be combined")]
-    [InlineData("open func F(n: Missing) { }", "override func F(n: Int) { }", "SILK2014 2:16: The type 'Missing' could not be found")]
-    [InlineData("open func F(): Missing = 1", "override func F(): Int = 1", "SILK2014 2:16: The type 'Missing' could not be found")]
-    [InlineData("open func F(n: Int) { }", "override func F(n: Missing) { }", "SILK2014 3:20: The type 'Missing' could not be found")]
+    [InlineData("open func F(n: Unknown) { }", "override func F(n: Int) { }", "SILK2014 2:16: The type 'Unknown' could not be found")]
+    [InlineData("open func F(): Unknown = 1", "override func F(): Int = 1", "SILK2014 2:16: The type 'Unknown' could not be found")]
+    [InlineData("open func F(n: Int) { }", "override func F(n: Unknown) { }", "SILK2014 3:20: The type 'Unknown' could not be found")]
     public void OverrideThatDoesNotFit_IsReportedOnce(string inBase, string inSubclass, string error)
         => AssertErrors($"open class A {{\n{inBase} }}; class B : A() {{\n{inSubclass} }}{Main}", error);
 
@@ -664,7 +664,7 @@ public sealed class BinderOverrideTests
     /// other error is about the name of the type, where it is written again.
     /// </summary>
     [Theory]
-    [InlineData("Missing", "SILK2014 1:16: The type 'Missing' could not be found", "SILK2014 11:12: The type 'Missing' could not be found")]
+    [InlineData("Unknown", "SILK2014 1:16: The type 'Unknown' could not be found", "SILK2014 11:12: The type 'Unknown' could not be found")]
     [InlineData("B", "SILK2189 1:16: The base types of 'C' lead back to 'C'", "SILK2189 9:16: The base types of 'B' lead back to 'B'")]
     [InlineData("C", "SILK2189 1:16: The base types of 'C' lead back to 'C'")]
     public void UnknownOrCyclicBaseClass_IsTheOnlyErrorOfAClassThatUsesIt(string baseClass, params string[] errors)

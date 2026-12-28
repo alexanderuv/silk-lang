@@ -233,7 +233,7 @@ public sealed class BinderImplicitMemberTests
     [Theory]
     [InlineData("missing = .Foo(gone)", "SILK2001 8:1: The name 'missing' does not exist in the current context", "SILK2001 8:16: The name 'gone' does not exist in the current context")]
     [InlineData("missing = .Monday", "SILK2001 8:1: The name 'missing' does not exist in the current context")]
-    [InlineData("let x: Missing = .Monday", "SILK2014 8:8: The type 'Missing' could not be found")]
+    [InlineData("let x: Unknown = .Monday", "SILK2014 8:8: The type 'Unknown' could not be found")]
     [InlineData("Print(missing == .Monday)", "SILK2001 8:7: The name 'missing' does not exist in the current context")]
     [InlineData("when missing { .Monday -> 1 }", "SILK2001 8:6: The name 'missing' does not exist in the current context")]
     [InlineData("Print(Nothing() == .Monday)", "SILK2016 8:7: An expression of type 'Unit' does not produce a value")]

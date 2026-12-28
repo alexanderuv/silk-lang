@@ -88,7 +88,7 @@ public sealed class BinderThisAndBaseTests
     [InlineData("class C : B {\ninit(s: String) { base(1) } }\nopen class B(n: Int)\nfunc base(n: Int) { }", "SILK2244 2:1: The constructor must have ': super(...)' because 'B' has no accessible constructor without arguments")]
     [InlineData("class C(let A: Int) {\ninit(s: String) { let this = 1; this(1) } }", $"SILK2148 2:1: {MustDelegate}", "SILK2058 2:33: 'this' is a variable of type 'Int' and cannot be called")]
     [InlineData("class C(let A: Int, this: Int) {\ninit(s: String) { this(1) } }", $"SILK2148 2:1: {MustDelegate}", "SILK2100 2:19: 'this' is only a constructor parameter; declare it with 'let' or 'var' to use it in members")]
-    [InlineData("func this(x: Missing) { }\nclass C { init(s: String) { this(1) }; init() { } }", "SILK2014 1:14: The type 'Missing' could not be found")]
+    [InlineData("func this(x: Unknown) { }\nclass C { init(s: String) { this(1) }; init() { } }", "SILK2014 1:14: The type 'Unknown' could not be found")]
     [InlineData("class C { init() { this.init(1) }\nlet this = Missing() }", "SILK2002 2:12: The function 'Missing' does not exist")]
     public void DeclaredThisOrBase_IsNoCallOfAConstructor(string declarations, params string[] errors) => AssertErrors(declarations + Main, errors);
 

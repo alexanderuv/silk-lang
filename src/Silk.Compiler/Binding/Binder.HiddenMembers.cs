@@ -78,6 +78,13 @@ internal sealed partial class Binder
         }
         else
         {
+            // An 'override' is meant to implement the member itself.
+            if (hidden is ValueSymbol { ContainingType.IsInterface: true } && !(member is ValueSymbol own && IsMarkedOverride(own)))
+            {
+                ValueSymbol[] all = [.. InheritedFromInterfaces(type, name).Where(inherited => IsHiddenInInterface(inherited, member))];
+                notes = [.. notes, .. NotesOnExplicitMembers(type, all, all.Length + 1, span)];
+            }
+
             _diagnostics.Report(DiagnosticDescriptors.Binder.HidesInheritedMember, span, notes, name, kind, owner);
         }
 

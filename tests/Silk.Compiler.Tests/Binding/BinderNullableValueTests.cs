@@ -279,7 +279,7 @@ public sealed class BinderNullableValueTests
         => AssertErrors(
             "interface I { func F(): Int? }\ninterface J { func F(): Int }\nclass A : I { override func F(): Int = 1 }\nclass B : I, J\nfunc Main() { }",
             "SILK2126 3:34: 'F' returns 'Int', but 'I.F' returns 'Int?'; an override returns the same type or a reference type that is a subtype of it\n1:20: 'I.F' is declared here",
-            "SILK2225 4:14: 'B' cannot inherit both 'I.F' and 'J.F' because no return type fits both\n1:20: 'I.F' is declared here\n2:20: 'J.F' is declared here");
+            "SILK2225 4:14: 'B' cannot inherit both 'I.F' and 'J.F' because no return type fits both\n1:20: 'I.F' is declared here\n2:20: 'J.F' is declared here\n4:14: To have both, implement them explicitly, as 'override func I.F()' and 'override func J.F()'");
 
     [Fact]
     public void InheritedMembersThatDifferByBoxing_AreLikeThoseWithoutNull()

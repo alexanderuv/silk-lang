@@ -594,6 +594,33 @@ public sealed class BinderFunctionDeclarationTests
             """, DiagnosticDescriptors.Binder.MainInvalidReturnType, 1, 6);
     }
 
+    [Theory]
+    [InlineData("func main() { }\nfunc MAIN() { }")]
+    [InlineData("class A { func Main() { } }\nclass B { func Main() { } }")]
+    [InlineData("class Main")]
+    public void MissingMain_HasNoNoteIfItIsNotClearWhatIsMeant(string declarations)
+        => AssertErrors(declarations, "SILK2004 1:1: Program does not contain a 'Main' function suitable for an entry point");
+
+    /// <summary>
+    /// No type fits every <c>return</c>, the type cannot be written, or the function that is called from outside cannot have it.
+    /// </summary>
+    [Theory]
+    [InlineData("func F(b: Bool) { if b { return }; return 1 }", 43, "Int")]
+    [InlineData("func F(b: Bool) { if b { return 1 }; return \"\" }", 33, "Int", 45, "String")]
+    [InlineData("func F() { return \"a,b\".Split(',') }", 19, "Array<String>")]
+    [InlineData("interface I { func F() }; class C : I { override func F() { return 1 } }", 68, "Int")]
+    [InlineData("func Main() { return \"\" }", 22, "String")]
+    public void ReturnOfAValueWithoutAReturnType_HasNoNoteIfNoneCanBeAdded(string declaration, int column, string type, int other = 0, string otherType = "")
+        => AssertErrors(
+            declaration.Contains("Main", StringComparison.Ordinal) ? declaration : $"{declaration}\nfunc Main() {{ }}",
+            [Error(column, type), .. other > 0 ? [Error(other, otherType)] : Array.Empty<string>()]);
+
+    [Fact]
+    public void MainThatAlsoReturnsNull_HasNoNote()
+        => AssertErrors("func Main() { if 1 > 2 { return null }; return 4 }", "SILK2353 1:33: 'null' cannot be converted to 'Unit'", Error(48, "Int"));
+
+    private static string Error(int column, string type) => $"SILK2009 1:{column}: Cannot convert type '{type}' to 'Unit'";
+
     [Fact]
     public void Main_ReturningInt_IsValid()
     {

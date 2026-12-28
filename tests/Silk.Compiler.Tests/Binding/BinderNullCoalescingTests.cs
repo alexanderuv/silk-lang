@@ -249,7 +249,7 @@ public sealed class BinderNullCoalescingTests
     [InlineData("let x = n ?? missing", "SILK2001 12:14: The name 'missing' does not exist in the current context")]
     [InlineData("let x = \"a\" ?? missing", "SILK2001 12:16: The name 'missing' does not exist in the current context")]
     [InlineData("let x = c ? null : missing", "SILK2001 12:20: The name 'missing' does not exist in the current context")]
-    [InlineData("let x: Missing = n ?? \"a\"", "SILK2014 12:8: The type 'Missing' could not be found")]
+    [InlineData("let x: Unknown = n ?? \"a\"", "SILK2014 12:8: The type 'Unknown' could not be found")]
     [InlineData("Missing(n ?? \"a\")", "SILK2002 12:1: The function 'Missing' does not exist")]
     [InlineData("Missing(n ?? (c ? 1 : \"a\"), c ? n : \"a\")", "SILK2002 12:1: The function 'Missing' does not exist")]
     public void EarlierError_IsTheOnlyOne(string statement, string error) => AssertErrorsIn(statement, error);

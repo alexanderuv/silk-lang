@@ -274,6 +274,30 @@ SILK1022 1:26: Property accessors are written without braces; remove the '{' and
 + class A { var N: Int = 3 get() = field }
   func Main() { Print(A().N) }
 > 3
+=== a member of a type that is not imported
+SILK2001 1:23: The name 'Stopwatch' does not exist in the current context
+note 1:23: import 'System.Diagnostics.Stopwatch'
++ import System.Diagnostics.Stopwatch
+  func Main() { let s = Stopwatch.StartNew(); Print(s.IsRunning) }
+> true
+=== a constructor of a type that is not imported
+SILK2002 1:21: The function 'StringBuilder' does not exist
+note 1:21: import 'System.Text.StringBuilder'
++ import System.Text.StringBuilder
+  func Main() { Print(StringBuilder("a")) }
+> a
+=== a function named 'main'
+SILK2004 1:1: Program does not contain a 'Main' function suitable for an entry point
+note 1:6: 'main' is not the entry point; name it 'Main'
+- func main() { Print(3) }
++ func Main() { Print(3) }
+> 3
+=== 'Main' in a class
+SILK2004 1:1: Program does not contain a 'Main' function suitable for an entry point
+note 1:18: 'App.Main' is a method; declare 'Main' at the top level
+- class App { func Main() { Print(3) } }
++ func Main() { Print(3) }
+> 3
 === a 'var' variable after 'is', as an argument
 SILK2007 4:21: Argument for parameter 'n' of 'G': cannot convert type 'Any' to 'Int'
 note 4:21: use 'as Int' to convert it
@@ -486,12 +510,68 @@ note 3:19: 'a.T' is not smart-cast because 'T' is declared with 'var'
 + class W(a: V) : Z(a.T != null ? a.T ?? "" : "")
   func Main() { Print(W(V()).S) }
 > ab
+=== a value of a function without a return type
+SILK2009 1:19: Cannot convert type 'Int' to 'Unit'
+note 1:6: 'F' has no return type; add ': Int'
+- func F() { return 4 }
++ func F(): Int { return 4 }
+- func Main() { F() }
++ func Main() { Print(F()) }
+> 4
+=== a method without a return type that also returns null
+SILK2009 3:33: Cannot convert type 'StringBuilder' to 'Unit'
+note 3:6: 'C.F' has no return type; add ': Text?'
+SILK2353 3:53: 'null' cannot be converted to 'Unit'
+  import System.Text.StringBuilder as Text
+  class C {
+- func F(b: Bool) { if b { return Text("a") }; return null }
++ func F(b: Bool): Text? { if b { return Text("a") }; return null }
+  }
+- func Main() { }
++ func Main() { Print(C().F(true)) }
+> a
 === 'return' alone
 SILK2010 1:17: Function 'F' must return a value of type 'Int'
 - func F(): Int { return }
 + func F(): Int { return 3 }
   func Main() { Print(F()) }
 > 3
+=== the branches of an 'if' at the end
+SILK2010 1:6: Function 'F' must return a value of type 'Int'
+note 1:24: write 'return' here to return this value
+- func F(b: Bool): Int { if b { 3 } else { 4 } }
++ func F(b: Bool): Int { return if b { 3 } else { 4 } }
+  func Main() { Print(F(true)) }
+> 3
+=== the only branch at the end that does not return
+SILK2010 1:6: Function 'F' must return a value of type 'Int'
+note 1:49: write 'return' here to return this value
+- func F(b: Bool): Int { if b { return 3 } else { 4 } }
++ func F(b: Bool): Int { if b { return 3 } else { return 4 } }
+  func Main() { Print(F(false)) }
+> 4
+=== the type of a parameter that is not imported
+SILK2014 1:11: The type 'StringBuilder' could not be found
+note 1:11: import 'System.Text.StringBuilder'
++ import System.Text.StringBuilder
+  func F(s: StringBuilder) { Print(s) }
+- func Main() { }
++ func Main() { F(StringBuilder("a")) }
+> a
+=== a type that two namespaces have
+SILK2014 1:11: The type 'Timer' could not be found
+note 1:11: import 'System.Threading.Timer' or 'System.Timers.Timer'
++ import System.Timers.Timer
+  func F(t: Timer?) { Print(t?.Enabled) }
+  func Main() { F(null) }
+> null
+=== a base class that is not imported
+SILK2014 1:11: The type 'ArrayList' could not be found
+note 1:11: import 'System.Collections.ArrayList'
++ import System.Collections.ArrayList
+  class A : ArrayList()
+  func Main() { Print(A().Count) }
+> 0
 === '&&' before a method without a value
 SILK2016 2:22: An expression of type 'Unit' does not produce a value
 note 2:17: use '?.' to use it only when it is not null, as in 'c?.K()'
@@ -1166,6 +1246,13 @@ note 1:6: Previous declaration of 'F(n: Int)'
 + func F(m: String) { Print("a") }
   func Main() { F("b") }
 > a
+=== a constructor without parameters beside the primary one
+SILK2054 1:13: Function 'A()' is already declared; overloads must differ in parameter types; for code that always runs, write 'init { ... }'
+note 1:7: Constructor 'A()'
+- class A() { init() { Print(3) } }
++ class A() { init { Print(3) } }
+  func Main() { A() }
+> 3
 === an argument of a function with overloads
 SILK2055 3:19: No overload of 'G' accepts these arguments
 note 1:6: Candidate: G(n: Int)
@@ -1479,6 +1566,13 @@ note 1:48: declare 'x' as 'Int'
 - func Main() { var x: Long; Int.TryParse("12", &x); Print(x) }
 + func Main() { var x: Int; Int.TryParse("12", &x); Print(x) }
 > 12
+=== a variable where the program has its own type 'Int'
+SILK2094 2:50: Parameter 'result' of 'Int.TryParse' needs a variable of type 'Int', not 'Long'
+note 2:50: declare 'x' as 'Int32'
+  class Int
+- func Main() { var x: Long; Int32.TryParse("12", &x); Print(x) }
++ func Main() { var x: Int32; Int32.TryParse("12", &x); Print(x) }
+> 12
 === a parameter of the constructor in a member
 SILK2100 1:35: 'n' is only a constructor parameter; declare it with 'let' or 'var' to use it in members
 - class C(n: Int) { func F(): Int = n }
@@ -1664,6 +1758,29 @@ SILK2126 1:37: 'ToString' returns 'Int', but 'Any.ToString' returns 'String'; an
 + class A { override func ToString(): String = "a" }
   func Main() { Print(A()) }
 > a
+=== a property beside a method of an interface
+SILK2129 2:19: 'F' would hide the inherited method 'I.F'
+note 1:20: 'I.F' is declared here
+note 2:19: To have both, implement 'I.F' explicitly, as 'override func I.F()'
+  interface I { func F() { } }
+- class C : I { let F: Int = 3 }
++ class C : I { let F: Int = 3; override func I.F() { Print(4) } }
+- func Main() { }
++ func Main() { let c = C(); Print(c.F); let i: I = c; i.F() }
+> 3
+> 4
+=== a property beside the defaults of two interfaces
+SILK2129 3:22: 'F' would hide the inherited method 'I.F'
+note 1:20: 'I.F' is declared here
+note 3:22: To have all, implement them explicitly, as 'override func I.F()' and 'override func J.F()'
+  interface I { func F() { } }
+  interface J { func F() { } }
+- class C : I, J { let F: Int = 3 }
++ class C : I, J { let F: Int = 3; override func I.F() { }; override func J.F() { Print(4) } }
+- func Main() { }
++ func Main() { let c = C(); Print(c.F); let j: J = c; j.F() }
+> 3
+> 4
 === a property that an 'init' block assigns
 SILK2130 1:15: Property 'N' must have a type annotation because it has no initializer
 - class A { let N; init { N = 3 } }
@@ -1920,6 +2037,15 @@ SILK2175 1:5: Top-level property 'n' must have an initializer
 + var n: Int = 3
   func Main() { Print(n) }
 > 3
+=== a later property
+SILK2176 1:9: 'Y' cannot be used in this initializer because it is not initialized yet
+note 2:5: declare 'Y' above 'X'
+- let X = Y + 1
+- let Y = 3
++ let Y = 3
++ let X = Y + 1
+  func Main() { Print(X) }
+> 4
 === no type is known
 SILK2183 2:13: Nothing here says which type '.Monday' is a member of; write the type before the '.'
   func Main() {
@@ -2116,6 +2242,22 @@ note 2:26: 'A.F' is declared here
 + class B : A() { override func F(): D? = D("a", "b") }
   func Main() { Print(B().F()?.Key) }
 > a
+=== a property
+SILK2197 2:30: 'X' returns the inferred type 'Int', but 'A.X' returns 'Long'; add the type ': Long'
+note 1:25: 'A.X' is declared here
+  open class A { open let X: Long = 3 }
+- class B : A() { override let X = 4 }
++ class B : A() { override let X: Long = 4 }
+  func Main() { Print(B().X) }
+> 4
+=== a body in braces
+SILK2197 2:31: 'F' has no return type, but 'A.F' returns 'Int'; add the return type ': Int'
+note 1:26: 'A.F' is declared here
+  open class A { open func F(): Int = 3 }
+- class B : A() { override func F() { return 4 } }
++ class B : A() { override func F(): Int { return 4 } }
+  func Main() { Print(B().F()) }
+> 4
 === a method that takes null, with a parameter named like a keyword
 SILK2198 1:7: 'A' does not implement 'IPacker.Pack(StringBuilder?, Int)'
 note 2:19: 'A.Pack(text: StringBuilder, object: Int)' takes no null for 'text'; implement the member explicitly, as 'override func Warehouse.IPacker.Pack(text: System.Text.StringBuilder?, `object`: Int)'
@@ -2134,6 +2276,14 @@ note 2:7: 'Crate.Label' may be null; implement the member explicitly, as 'overri
   }
   func Main() { Print((A() as Warehouse.ILabeled).Label) }
 > a
+=== a method of the class itself that differs in null
+SILK2198 2:7: 'C' does not implement 'I.F(String?)'
+note 2:20: 'C.F' takes 'String' for 's'
+  interface I { func F(s: String?) }
+- class C : I { func F(s: String) { Print(s) } }
++ class C : I { override func F(s: String?) { Print(s) } }
+  func Main() { C().F("b") }
+> b
 === 'let'
 SILK2200 2:13: Property 'N' would hide 'A.N'; write 'N: Int' without 'let' for a plain constructor parameter
 note 1:18: 'A.N' is declared here
@@ -2269,6 +2419,32 @@ note 1:20: 'I.F' is declared here
 + class A : I { func G(): String = "a" }
   func Main() { Print(A().F()) }
 > 1
+=== two interfaces with other types
+SILK2225 3:14: 'C' cannot inherit both 'I.X' and 'J.X' because no return type fits both
+note 1:19: 'I.X' is declared here
+note 2:19: 'J.X' is declared here
+note 3:14: To have both, implement them explicitly, as 'override let I.X: Int' and 'override let J.X: String'
+  interface I { let X: Int }
+  interface J { let X: String }
+- class C : I, J
++ class C : I, J { override let I.X: Int = 3; override let J.X: String = "a" }
+- func Main() { }
++ func Main() { let i: I = C(); Print(i.X); let j: J = C(); Print(j.X) }
+> 3
+> a
+=== a method that fits one of two interfaces
+SILK2225 3:14: 'C' cannot inherit both 'I.F' and 'J.F' because no return type fits both
+note 1:20: 'I.F' is declared here
+note 2:20: 'J.F' is declared here
+note 3:14: To have both, implement 'J.F' explicitly, as 'override func J.F(n: Int)'
+  interface I { func F(n: Int): Int }
+  interface J { func F(n: Int): String }
+- class C : I, J { override func F(n: Int): Int = n }
++ class C : I, J { override func F(n: Int): Int = n; override func J.F(n: Int) = "a" }
+- func Main() { }
++ func Main() { let c = C(); Print(c.F(3)); let j: J = c; Print(j.F(3)) }
+> 3
+> a
 === an interface of a library that takes null
 SILK2226 2:16: 'B' cannot implement 'ILabeler.Label' because .NET would then run 'A.Label' for 'ILabeler.Label', which differs in what is nullable; implement it explicitly, as 'override func ILabeler.Label'
   open class A { open func Label(text: String): String = text }
@@ -2581,6 +2757,14 @@ note 1:20: 'I.F' is declared here
 - class A : I { func I.F() { Print(3) } }
 + class A : I { override func I.F() { Print(3) } }
   func Main() { (A() as I).F() }
+> 3
+=== an explicit implementation with other parameters
+SILK2313 2:31: 'I' has no member that 'I.F' could implement; 'I' declares 'F(n: Int)'
+note 1:20: 'I.F' is declared here
+  interface I { func F(n: Int) }
+- class C : I { override func I.F(n: String) { Print(n) } }
++ class C : I { override func I.F(n: Int) { Print(n) } }
+  func Main() { let i: I = C(); i.F(3) }
 > 3
 === a member of a class
 SILK2315 5:13: 'C' implements 'A.F' only for 'A'; use it on '(c as A)'

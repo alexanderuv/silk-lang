@@ -215,7 +215,7 @@ internal sealed partial class Binder
         }
         else if (entryPoint is null && !isMainFailed && _topLevelScope.LookupLocalValueCandidates("Main").All(static value => value is PropertySymbol))
         {
-            _diagnostics.Report(DiagnosticDescriptors.Binder.MissingMainFunction, new Text.TextSpan(0, 0));
+            _diagnostics.Report(DiagnosticDescriptors.Binder.MissingMainFunction, new Text.TextSpan(0, 0), NotesOnMissingMain(unit));
         }
 
         RephraseOperatorsMeantForNull();
@@ -226,6 +226,7 @@ internal sealed partial class Binder
             mainFunction: mainFunction,
             conditionals: _conditionals,
             overridesOfUnassigned: _overridesOfUnassigned,
+            earlyUses: _earlyUses,
             diagnostics: _programDiagnostics,
             globalScope: _globalScope,
             @namespace: _namespace,
@@ -699,7 +700,12 @@ internal sealed partial class Binder
             ? null
             : BindFunctionBodyStatements(declaration, declaration.Body, BindingContext.ForFunction(symbol, DeclareParameters(symbol)), out bodyType);
 
-        return new BoundFunction(symbol, [.. symbol.Parameters], boundBody, defaults, ConstantsOf(defaults));
+        NoteMissingReturnType(symbol);
+        return new BoundFunction(symbol, [.. symbol.Parameters], boundBody, defaults, ConstantsOf(defaults))
+        {
+            // The return type of one with an expression as its body may still be being inferred.
+            MissingReturn = declaration.Body is BlockFunctionBody ? FindMissingReturn(boundBody, symbol.ReturnType) : null,
+        };
     }
 
     /// <summary>
@@ -916,12 +922,14 @@ internal sealed partial class Binder
                     _diagnostics.Report(DiagnosticDescriptors.Binder.MissingReturnValue, syntax.Span, function.DisplayName, function.ReturnType.Name);
             }
 
+            if (LacksReturnType(function))
+                BindReturnWithoutType(null, function);
             return new BoundReturnExpression(syntax, null);
         }
 
         var returnType = function.ReturnType;
-        var value = BindConversion(BindExpression(syntax.Value, context, ExpressionUse.Expecting(returnType)), returnType);
-        return new BoundReturnExpression(syntax, value);
+        var value = BindExpression(syntax.Value, context, ExpressionUse.Expecting(returnType));
+        return new BoundReturnExpression(syntax, LacksReturnType(function) ? BindReturnWithoutType(value, function) : BindConversion(value, returnType));
     }
 
     private BoundVariableDeclaration BindVariableDeclaration(LocalDeclarationStatement syntax, BindingContext context)
@@ -1587,7 +1595,8 @@ internal sealed partial class Binder
                 ReportNotAValue(meaning, syntax, context);
                 return new BoundErrorExpression(syntax);
             default:
-                ReportUndefinedName(DiagnosticDescriptors.Binder.UndefinedIdentifier, syntax, nameSpan, name, context, FindKeywordMeantBy(name, memberName, context));
+                ReportUndefinedName(DiagnosticDescriptors.Binder.UndefinedIdentifier, syntax, nameSpan, name, context, FindKeywordMeantBy(name, memberName, context),
+                    memberName is null ? null : type => IsUsedThroughType(type, memberName, context.Scope));
                 return new BoundErrorExpression(syntax);
         }
     }
@@ -1692,7 +1701,8 @@ internal sealed partial class Binder
                 _diagnostics.Report(DiagnosticDescriptors.Binder.NamespaceUsedAsValue, nameSpan, name);
                 break;
             default:
-                ReportUndefinedName(DiagnosticDescriptors.Binder.UndefinedFunction, identifier, nameSpan, name, context);
+                ReportUndefinedName(DiagnosticDescriptors.Binder.UndefinedFunction, identifier, nameSpan, name, context,
+                    fits: identifier.TypeArguments is null ? type => CanCreate(type, syntax.Arguments.Count) : null);
                 break;
         }
 

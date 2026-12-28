@@ -673,12 +673,16 @@ internal sealed partial class Binder
         if (isUnchecked)
             return false;
 
-        // The annotation helps only where it makes the value of the body fit. The message is about a return type, so a
-        // property gets the general one.
-        var fitsWithAnnotation = member is FunctionSymbol { IsReturnTypeInferred: true } method
-            && _boundFunctions.GetValueOrDefault(method) is { } inferred
-            && ReturnedValueOf(inferred) is { } value
-            && CanConvert(value, expected);
+        // The annotation helps only where it makes the value of the body or initializer fit. A body in braces needs one in any case.
+        var value = member switch
+        {
+            FunctionSymbol { IsReturnTypeInferred: true } method => _boundFunctions.GetValueOrDefault(method) is { } inferred ? ReturnedValueOf(inferred) : null,
+            PropertySymbol { IsTypeInferred: true } initialized => _boundInitializers.GetValueOrDefault(initialized),
+            _ => null,
+        };
+        var withoutReturnType = member is FunctionSymbol declared && LacksReturnType(declared) ? declared : null;
+        if (withoutReturnType is not null)
+            _overridesWithoutReturnType.Add(withoutReturnType);
 
         var syntax = member is FunctionSymbol function ? function.Declaration?.ReturnType : property?.TypeSyntax;
         if ((syntax?.Span ?? DeclaredAtOf(member)) is not { } span)
@@ -693,16 +697,16 @@ internal sealed partial class Binder
             return false;
         }
 
+        if ((withoutReturnType is not null || value is not null && CanConvert(value, expected)) && FindInCode(expected, _bodyScopes[type]) is { } written)
+        {
+            var found = withoutReturnType is not null ? "has no return type" : $"returns the inferred type '{names.Of(actual)}'";
+            var lacking = property is null ? "return type" : "type";
+            diagnostics.Report(DiagnosticDescriptors.Binder.OverrideNeedsType, span, notes, overridden.Name, found, names.Of(owner), names.Of(expected), lacking, written);
+            return false;
+        }
+
         diagnostics.Report(
-            fitsWithAnnotation ? DiagnosticDescriptors.Binder.OverrideInferredReturnTypeMismatch : DiagnosticDescriptors.Binder.OverrideReturnTypeMismatch,
-            span,
-            notes,
-            overridden.Name,
-            names.Of(actual),
-            names.Of(owner),
-            names.Of(expected),
-            // Only the first message shows the annotation to write.
-            InCode(expected, _bodyScopes[type]));
+            DiagnosticDescriptors.Binder.OverrideReturnTypeMismatch, span, notes, overridden.Name, names.Of(actual), names.Of(owner), names.Of(expected));
         return false;
     }
 
@@ -848,7 +852,7 @@ internal sealed partial class Binder
         _diagnostics.Report(
             DiagnosticDescriptors.Binder.MembersNotImplemented,
             reported,
-            notes ?? [.. missing.Select(member => NoteOnNull(member) ?? (toList is null ? NoteOnInheritedUnlike(type, member) : null)).OfType<DiagnosticNote>()],
+            notes ?? [.. missing.Select(member => NoteOnNull(member) ?? (toList is null ? NoteOnUnlike(type, member) : null)).OfType<DiagnosticNote>()],
             type.Name,
             Enumerate(missing.Select(member => $"{SignatureOf(member)}{(TypeOf(member) == TypeSymbol.Unit ? "" : $": {names.Of(TypeOf(member))}")}")),
             advice);
@@ -900,19 +904,25 @@ internal sealed partial class Binder
     }
 
     /// <summary>
-    /// Gets a note at the base class of <paramref name="type"/> if that has a member which would implement <paramref name="missing"/>, one
-    /// of an interface, but for a <c>?</c> in the types of its parameters or in its own type: what that member takes or returns instead.
+    /// Gets a note at the method of <paramref name="type"/>, or else at its base class if that has a member, which would implement
+    /// <paramref name="missing"/>, one of an interface, but for a <c>?</c> in the types of its parameters or in its own type: what that member
+    /// takes or returns instead.
     /// </summary>
-    private DiagnosticNote? NoteOnInheritedUnlike(DeclaredTypeSymbol type, ValueSymbol missing)
+    private DiagnosticNote? NoteOnUnlike(DeclaredTypeSymbol type, ValueSymbol missing)
     {
-        if (type is not ClassSymbol { BaseSpecifier.Type.Span: var span } || missing.ContainingType is not { IsInterface: true })
+        if (missing.ContainingType is not { IsInterface: true })
             return null;
 
         var method = missing as FunctionSymbol;
+        // One marked 'override' is that of another member.
+        var declared = method is null ? null : FindUnlike(type.Methods.Where(own => !IsMarkedOverride(own) && own.Name == missing.Name && HaveSameSignature(own, method, WithoutAnyNull)));
+        if ((declared is null ? (type as ClassSymbol)?.BaseSpecifier?.Type.Span : DeclaredAtOf(declared)) is not { } span)
+            return null;
+
         var inherited = method is null
             ? InheritedPropertiesOf(type, missing.Name)
             : InheritedMethodsOf(type, missing.Name).Where(own => !IsGeneric(own) && HaveSameSignature(own, method, WithoutAnyNull)).AsEnumerable<ValueSymbol>();
-        if (inherited.FirstOrDefault(own => IsPublicInstanceMember(own) && !IsAbstract(own) && WithoutAnyNull(TypeOf(own)) == WithoutAnyNull(TypeOf(missing))) is not { } found
+        if ((declared ?? FindUnlike(inherited)) is not { } found
             || HasSetter(missing) && !HasSetter(found))
         {
             return null;
@@ -933,6 +943,9 @@ internal sealed partial class Binder
         if (actual != expected && (HasSetter(missing) || !IsSubtypeForOverride(actual, expected)))
             differences.Add($"{(method is null ? "is of type" : "returns")} '{names.Of(actual)}'");
         return differences is [] ? null : new(span, $"'{names.Of(OwnerOf(found))}.{found.Name}' {string.Join(" and ", differences)}");
+
+        ValueSymbol? FindUnlike(IEnumerable<ValueSymbol> members)
+            => members.FirstOrDefault(member => IsPublicInstanceMember(member) && !IsAbstract(member) && WithoutAnyNull(TypeOf(member)) == WithoutAnyNull(TypeOf(missing)));
 
         static TypeSymbol WithoutAnyNull(TypeSymbol compared) => WithoutNulls(compared.NonNullable);
     }

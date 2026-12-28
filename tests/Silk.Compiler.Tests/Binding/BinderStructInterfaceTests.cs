@@ -34,7 +34,7 @@ public sealed class BinderStructInterfaceTests
     [InlineData("struct S(override let P: Int) : I { override func F(n: Int) { }; override func F(s: String) { } }", "SILK2125 2:80: 'F(String)' overrides nothing; 'I' declares 'F(Int)'\n1:20: 'I.F' is declared here")]
     [InlineData("struct S(override let P: Int, override let Q: Int) : I { override func F(n: Int) { } }", "SILK2124 2:44: 'Q' overrides nothing; no base type of 'S' has a member named 'Q'")]
     [InlineData("struct S { override var P: Int = 1 }", "SILK2124 2:25: 'P' overrides nothing; no base type of 'S' has a member named 'P'")]
-    [InlineData("struct S(override let P: Int, let F: Int) : I", "SILK2129 2:35: 'F' would hide the inherited method 'I.F'\n1:20: 'I.F' is declared here")]
+    [InlineData("struct S(override let P: Int, let F: Int) : I", "SILK2129 2:35: 'F' would hide the inherited method 'I.F'\n1:20: 'I.F' is declared here\n2:35: To have both, implement 'I.F' explicitly, as 'override func I.F(n: Int)'")]
     [InlineData("struct S(override let P: Int) : I { override private func F(n: Int) { } }", "SILK2163 2:46: 'F' must be 'public' like 'I.F'\n1:20: 'I.F' is declared here")]
     public void ImplementationThatDoesNotFit_IsReportedOnce(string declaration, string error)
         => AssertErrors($"interface I {{ func F(n: Int); let P: Int }}\n{declaration}{Main}", error);
@@ -117,7 +117,7 @@ public sealed class BinderStructInterfaceTests
     /// What the generated <c>Copy</c> takes is not known when the constructor has an error.
     /// </summary>
     [Theory]
-    [InlineData("let X: Missing", "SILK2014 2:17: The type 'Missing' could not be found")]
+    [InlineData("let X: Unknown", "SILK2014 2:17: The type 'Unknown' could not be found")]
     [InlineData("let X: Int, let X: Int", "SILK2003 2:26: A symbol named 'X' is already defined in this scope")]
     public void GeneratedCopyOfAConstructorWithAnError_IsNotReportedAsMissing(string parameters, string error)
         => AssertErrors($"interface I {{ func Copy(X: Int): S }}\nstruct S({parameters}) : I{Main}", error);

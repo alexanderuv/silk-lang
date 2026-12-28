@@ -101,7 +101,10 @@ internal sealed class Lowerer : BoundTreeRewriter
     }
 
     private BoundFunction LowerFunction(BoundFunction function)
-        => new(function.Symbol, function.Parameters, function.Body is { } body ? LowerBody(body, function.Symbol) : null, LowerDefaults(function), function.DefaultConstants);
+        => new(function.Symbol, function.Parameters, function.Body is { } body ? LowerBody(body, function.Symbol) : null, LowerDefaults(function), function.DefaultConstants)
+        {
+            MissingReturn = function.MissingReturn,
+        };
 
     private IReadOnlyList<BoundExpression?> LowerDefaults(BoundCallable callable)
         => [.. callable.Defaults.Select(value => value is null ? null : RewriteExpression(value))];
