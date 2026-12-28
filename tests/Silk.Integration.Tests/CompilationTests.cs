@@ -810,30 +810,18 @@ public sealed class CompilationTests
             """
         },
         {
-            "assignment-in-try.silk",
+            "catch-types.silk",
             """
-            42
-            -1
-            43
-            -1
-            value 5
-            format
-            other
-            completed
-            caught
-            failed
-            11
-            11
-            attempt 1
-            attempt 2
-            7
-            parsed 8080
-            8080 text
-            80 default
-            80 error
-            level 1
+            qualified end, false, false
+            alias file, false, false
+            derived net 7, true, true
+            base app, true, false
+            any, false, false
+            outer, true
+            first
+            same line
+            next line
             3
-            no width
 
             """
         },
@@ -984,6 +972,34 @@ public sealed class CompilationTests
             null
             none
             null
+
+            """
+        },
+        {
+            "assignment-in-try.silk",
+            """
+            42
+            -1
+            43
+            -1
+            value 5
+            format
+            other
+            completed
+            caught
+            failed
+            11
+            11
+            attempt 1
+            attempt 2
+            7
+            parsed 8080
+            8080 text
+            80 default
+            80 error
+            level 1
+            3
+            no width
 
             """
         },
@@ -2307,6 +2323,21 @@ public sealed class CompilationTests
                 $"{Parser.UnexpectedToken.Id} 17:22: Unexpected '='",
             ]
         },
+        {
+            "errors/assignment-in-try.silk",
+            [
+                $"{Binder.UnassignedVariable.Id} 9:15: Variable 'first' must be assigned before it is used",
+                $"{Binder.LetAlreadyAssigned.Id} 10:9: Cannot assign to 'first' because it is declared with 'let' and may already have been assigned",
+                $"{Binder.UnassignedVariable.Id} 15:15: Variable 'second' must be assigned before it is used",
+                $"{Binder.LetAlreadyAssigned.Id} 17:5: Cannot assign to 'first' because it is declared with 'let' and may already have been assigned",
+                $"{Binder.LetAlreadyAssigned.Id} 25:36: Cannot assign to 'n' because it is declared with 'let' and may already have been assigned",
+                $"{Binder.UnassignedVariable.Id} 34:12: Variable 'n' must be assigned before it is used",
+                $"{Binder.ConstructorLeavesPropertyUnassigned.Id} 45:17: This constructor must assign property 'Source' on every path",
+                $"{Binder.LetAlreadyAssigned.Id} 48:13: Cannot assign to 'Number' because it is declared with 'let' and may already have been assigned",
+                $"{Binder.PropertyUsedBeforeAssigned.Id} 63:19: Property 'Level' must be assigned before it is used",
+                $"{Binder.LetAlreadyAssigned.Id} 65:13: Cannot assign to 'Level' because it is declared with 'let' and may already have been assigned",
+            ]
+        },
         { "errors/local-type-mismatch.silk", [$"{Binder.TypeMismatch.Id} 2:18: Cannot convert type 'String' to 'Int'"] },
         { "errors/member-call.silk", [$"{Binder.UndefinedIdentifier.Id} 2:5: The name 'Nope' does not exist in the current context"] },
         // The abandoned 'let' leaves the '}' to its block: one error, no second one at the end of the file.
@@ -3151,21 +3182,6 @@ public sealed class CompilationTests
             ]
         },
         {
-            "errors/assignment-in-try.silk",
-            [
-                $"{Binder.UnassignedVariable.Id} 9:15: Variable 'first' must be assigned before it is used",
-                $"{Binder.LetAlreadyAssigned.Id} 10:9: Cannot assign to 'first' because it is declared with 'let' and may already have been assigned",
-                $"{Binder.UnassignedVariable.Id} 15:15: Variable 'second' must be assigned before it is used",
-                $"{Binder.LetAlreadyAssigned.Id} 17:5: Cannot assign to 'first' because it is declared with 'let' and may already have been assigned",
-                $"{Binder.LetAlreadyAssigned.Id} 25:36: Cannot assign to 'n' because it is declared with 'let' and may already have been assigned",
-                $"{Binder.UnassignedVariable.Id} 34:12: Variable 'n' must be assigned before it is used",
-                $"{Binder.ConstructorLeavesPropertyUnassigned.Id} 45:17: This constructor must assign property 'Source' on every path",
-                $"{Binder.LetAlreadyAssigned.Id} 48:13: Cannot assign to 'Number' because it is declared with 'let' and may already have been assigned",
-                $"{Binder.PropertyUsedBeforeAssigned.Id} 63:19: Property 'Level' must be assigned before it is used",
-                $"{Binder.LetAlreadyAssigned.Id} 65:13: Cannot assign to 'Level' because it is declared with 'let' and may already have been assigned",
-            ]
-        },
-        {
             "errors/finally.silk",
             [
                 $"{Binder.MemberOfNullable.Id} 14:24: Cannot use 'Length' on a value of type 'String?' because it may be null; use '?.', '!!' or check for null first",
@@ -3176,6 +3192,18 @@ public sealed class CompilationTests
                 $"{Binder.UnassignedVariable.Id} 33:15: Variable 'n' must be assigned before it is used",
                 $"{Binder.JumpOutOfFinally.Id} 47:9: 'return' cannot leave a 'finally' block",
                 $"{Binder.UndefinedIdentifier.Id} 59:15: The name 'caught' does not exist in the current context",
+            ]
+        },
+        {
+            "errors/catch-headers.silk",
+            [
+                $"{Parser.ExpectedToken.Id} 7:13: Expected '{{', got '('",
+                $"{Parser.ExpectedToken.Id} 12:26: Expected '{{', got 'when'",
+                $"{Parser.CatchAfterFinally.Id} 19:7: 'catch' must come before 'finally'",
+                $"{Binder.CaughtTypeMustBeException.Id} 24:16: The type of a 'catch' must be 'Exception' or a class derived from it, not 'Exception?'",
+                $"{Parser.ThrowWithoutException.Id} 27:9: 'throw' needs an exception",
+                $"{Binder.CatchNeverRuns.Id} 33:16: This 'catch' can never run because an earlier 'catch' handles 'Exception'",
+                $"{Binder.UndefinedIdentifier.Id} 34:15: The name 'missing' does not exist in the current context",
             ]
         },
         {

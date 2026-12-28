@@ -42,7 +42,9 @@ internal sealed partial class Binder
         List<BoundCatchClause> catches = [];
         foreach (var clause in syntax.CatchClauses)
         {
-            catches.Add(BindCatch(clause, afterThrow));
+            var bound = BindCatch(clause, afterThrow);
+            ReportIfNeverRuns(clause, bound.ExceptionType, catches);
+            catches.Add(bound);
             end = Join(end, EndOf(clause.Body, afterThrow));
         }
 
@@ -116,13 +118,27 @@ internal sealed partial class Binder
     }
 
     /// <summary>
+    /// Reports a <c>catch</c> of <paramref name="type"/> when one of the <paramref name="earlier"/> ones handles all its exceptions
+    /// (rule 6.21.6).
+    /// </summary>
+    private void ReportIfNeverRuns(CatchClause syntax, TypeSymbol type, List<BoundCatchClause> earlier)
+    {
+        if (type == TypeSymbol.Error || earlier.Find(clause => _core.IsSubtype(type, clause.ExceptionType)) is not { } handler)
+            return;
+
+        var (handled, _) = TypeNames.Of(handler.ExceptionType, type);
+        _diagnostics.Report(DiagnosticDescriptors.Binder.CatchNeverRuns, syntax.ExceptionType?.Span ?? syntax.CatchKeyword.Span, handled);
+    }
+
+    /// <summary>
     /// Binds a <c>throw</c> that is a statement. Its operand must convert to <c>Exception</c> (rule 6.23). One that does not has been
     /// reported, and the path ends all the same.
     /// </summary>
     private BoundExpression BindThrow(ThrowExpression syntax, BindingContext context, ExpressionUse use)
     {
+        // The parser has reported a missing operand.
         if (use.IsValueUsed)
-            return BindUnsupportedExpression(syntax);
+            return syntax.Expression is ErrorExpression ? new BoundErrorExpression(syntax) : BindUnsupportedExpression(syntax);
 
         var operand = BindExpression(syntax.Expression, context, ExpressionUse.Expecting(_core.Exception));
         if (operand.Type == TypeSymbol.Null)
