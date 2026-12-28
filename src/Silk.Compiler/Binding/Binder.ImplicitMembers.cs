@@ -221,6 +221,7 @@ internal sealed partial class Binder
         IfExpression conditional => EndsInImplicitMember(conditional.ThenBranch) || EndsInImplicitMember(conditional.ElseBranch),
         TernaryExpression ternary => EndsInImplicitMember(ternary.WhenTrue) || EndsInImplicitMember(ternary.WhenFalse),
         WhenExpression conditional => conditional.Entries.Any(static entry => EndsInImplicitMember(entry.Body)),
+        TryExpression attempt => EndsInImplicitMember(attempt.Body) || attempt.CatchClauses.Any(static clause => EndsInImplicitMember(clause.Body)),
         BinaryExpression { Operator.Kind: BinaryOperatorKind.NullCoalescing } binary => EndsInImplicitMember(binary.Left) || EndsInImplicitMember(binary.Right),
         Block { Statements: [.., ExpressionStatement { Expression: var value }] } => EndsInImplicitMember(value),
         _ => ImplicitMemberOf(syntax) is not null,

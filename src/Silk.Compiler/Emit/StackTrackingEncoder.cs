@@ -350,11 +350,16 @@ internal sealed class StackTrackingEncoder(bool returnsValue)
     }
 
     /// <summary>
+    /// Whether a <c>try</c> block can start at the next instruction: nothing is on the stack there, or it never runs.
+    /// </summary>
+    public bool CanBeginTry => !IsReachable || Depth == 0;
+
+    /// <summary>
     /// Starts a <c>try</c> block at the next instruction, where the stack must be empty (runtime semantics 10.1).
     /// </summary>
     public ProtectedRegion BeginTry()
     {
-        Check(!IsReachable || Depth == 0, $"The 'try' at IL offset {Offset} starts with {Depth} value(s) on the stack.");
+        Check(CanBeginTry, $"The 'try' at IL offset {Offset} starts with {Depth} value(s) on the stack.");
         return new ProtectedRegion(MarkBoundary(), IsReachable);
     }
 

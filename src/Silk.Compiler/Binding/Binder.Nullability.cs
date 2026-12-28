@@ -298,7 +298,7 @@ internal sealed partial class Binder
         if (IsOnSeveralLines(tested))
             return [];
 
-        var text = tested is TernaryExpression or IfExpression or WhenExpression ? $"({TextOf(tested)})" : TextOf(tested);
+        var text = tested is TernaryExpression or IfExpression or WhenExpression or TryExpression ? $"({TextOf(tested)})" : TextOf(tested);
         return [new(tested.Span, $"compare it with 'null', as in '{text} {(isTestForNull ? "==" : "!=")} null'")];
     }
 
@@ -399,7 +399,7 @@ internal sealed partial class Binder
         IEnumerable<(TypeSymbol, TextSpan?)> EndsOf(BoundExpression value) => WithoutConversion(value) switch
         {
             BoundBlockExpression block => block.Value is { } last ? EndsOf(last) : [],
-            BoundIfExpression or BoundWhenExpression => BranchesOf(value).SelectMany(EndsOf),
+            BoundIfExpression or BoundWhenExpression or BoundTryExpression => BranchesOf(value).SelectMany(EndsOf),
             var end => [(end.Type, end.Syntax is Expression syntax ? OperatorAtEndOf(syntax) : null)],
         };
 

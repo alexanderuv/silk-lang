@@ -842,6 +842,17 @@ internal sealed class FlowAnalysis : LoweredTreeVisitor
     /// <c>finally</c>, which comes after all blocks, and which every path out of them goes through, also one that jumps out of a loop.
     /// </summary>
     protected internal override void VisitTryExpression(BoundTryExpression node)
+        => _state = FollowTry(node, block =>
+        {
+            Visit(block);
+            return (_state.Clone(), _state);
+        }).First;
+
+    /// <summary>
+    /// Follows <paramref name="node"/> as <see cref="VisitTryExpression"/> says, and returns the states after it for two outcomes of its
+    /// value, which are not the same object. For those of each <c>try</c> and <c>catch</c> block, it calls <paramref name="follow"/>.
+    /// </summary>
+    private (State First, State Second) FollowTry(BoundTryExpression node, Func<BoundExpression, (State First, State Second)> follow)
     {
         var start = _state.Clone();
         var around = _assignedInTry;
@@ -851,21 +862,25 @@ internal sealed class FlowAnalysis : LoweredTreeVisitor
         if (node.Finally is not null)
             _returns = returns;
         _assignedInTry = [];
-        Visit(node.Body);
+        var (first, second) = follow(node.Body);
         foreach (var value in _assignedInTry)
             start.MayAssign(value);
 
-        var end = _state;
         foreach (var clause in node.Catches)
         {
             _state = start.Clone();
             Visit(clause);
-            end = State.Join(end, _state);
+            var ends = follow(clause.Body);
+            (first, second) = (State.Join(first, ends.First), State.Join(second, ends.Second));
         }
 
         // After the 'try' too, an assignment counts that a jump follows.
         foreach (var value in _assignedInTry)
-            end.MayAssign(value);
+        {
+            first.MayAssign(value);
+            second.MayAssign(value);
+        }
+
         around?.UnionWith(_assignedInTry);
         if (node.Finally is not null)
         {
@@ -886,12 +901,12 @@ internal sealed class FlowAnalysis : LoweredTreeVisitor
                 Return(syntax);
             }
 
-            end = State.Through(end, endOfFinally, _assignedInTry);
+            (first, second) = (State.Through(first, endOfFinally, _assignedInTry), State.Through(second, endOfFinally, _assignedInTry));
             around?.UnionWith(_assignedInTry);
         }
 
-        _state = end;
         _assignedInTry = around;
+        return (first, second);
     }
 
     /// <summary>
@@ -921,12 +936,13 @@ internal sealed class FlowAnalysis : LoweredTreeVisitor
         return taken;
     }
 
-    /// <inheritdoc/>
+    /// <summary>
+    /// Declares the variable of a <c>catch</c>, whose block <see cref="FollowTry"/> follows.
+    /// </summary>
     protected internal override void VisitCatchClause(BoundCatchClause node)
     {
         if (node.Variable is { } variable)
             _initialized.Add(variable);
-        Visit(node.Body);
     }
 
     /// <inheritdoc/>
@@ -1323,6 +1339,9 @@ internal sealed class FlowAnalysis : LoweredTreeVisitor
                 var otherwise = VisitCondition(@else);
                 return (State.Join(then.WhenTrue, otherwise.WhenTrue), State.Join(then.WhenFalse, otherwise.WhenFalse));
 
+            case BoundTryExpression attempt:
+                return FollowTry(attempt, VisitCondition);
+
             case BoundErrorExpression { Kind: BoundErrorKind.Rejected, Syntax: { } syntax } error:
                 return VisitRejectedCondition(syntax, error.Conditionals);
 
@@ -1436,6 +1455,17 @@ internal sealed class FlowAnalysis : LoweredTreeVisitor
                 var (thenNull, thenPresent) = then ?? (afterThen, afterThen);
                 var (otherNull, otherPresent) = otherwise ?? (_state, _state);
                 return (State.Join(thenNull, otherNull), State.Join(thenPresent, otherPresent));
+
+            case BoundTryExpression attempt:
+                var differ = false;
+                var ends = FollowTry(attempt, block =>
+                {
+                    var outcomes = VisitBranch(block);
+                    differ |= outcomes is not null;
+                    return Split(outcomes);
+                });
+                _state = ends.First;
+                return differ ? ends : null;
 
             case BoundErrorExpression { Kind: BoundErrorKind.Rejected, Syntax: { } syntax } error:
                 return VisitRejectedNullable(syntax, error.Conditionals);

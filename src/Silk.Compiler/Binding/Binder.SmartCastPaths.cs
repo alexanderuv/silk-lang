@@ -239,13 +239,10 @@ internal sealed partial class Binder
     {
         switch (syntax)
         {
-            case IfExpression or TernaryExpression or WhenExpression or BinaryExpression { Operator.Kind: BinaryOperatorKind.NullCoalescing }:
+            case IfExpression or TernaryExpression or WhenExpression or TryExpression or BinaryExpression { Operator.Kind: BinaryOperatorKind.NullCoalescing }:
                 return;
             case ReturnExpression or BreakExpression or ContinueExpression or ThrowExpression:
                 RecordEnd(syntax, EndOfParts(syntax, context) with { Kind = PathEndKind.Leaves }, context);
-                return;
-            // One that is bound has recorded how its blocks end.
-            case TryExpression when type != TypeSymbol.Error:
                 return;
         }
 
@@ -273,14 +270,14 @@ internal sealed partial class Binder
 
         if (type == TypeSymbol.Error)
         {
-            var names = NamesTestedIn(syntax, onlyAssertions: syntax is not TryExpression, context).ToList();
+            var names = NamesAssertedIn(syntax, context).ToList();
             ends = ends.Select(end => end with { SmartCasts = WithoutTestsOfChangedIn(syntax, end.SmartCasts.WithUnknown(names)) });
             if (syntax is CallExpression failed && MayMeanDotNetCall(failed, context))
                 ends = ends.Select(end => end with { SmartCasts = WithUnknownProofs(failed.Arguments, end.SmartCasts, context) });
 
-            // It may call a function that never returns. The code in a 'try' that is not supported yet is not bound. In a trial, a member
-            // of the expected type is an error only because that type is not known.
-            if (syntax is TryExpression || syntax is CallExpression call && !(_trialDepth > 0 && call.Callee is ImplicitMemberExpression))
+            // It may call a function that never returns. In a trial, a member of the expected type is an error only because that type is
+            // not known.
+            if (syntax is CallExpression call && !(_trialDepth > 0 && call.Callee is ImplicitMemberExpression))
                 ends = MayLeave(syntax, ends, context);
         }
 
@@ -402,8 +399,7 @@ internal sealed partial class Binder
     private void RecordConditional(Expression syntax, BindingContext context, PathEndKind start, params IEnumerable<ValueEnds> branches)
     {
         List<ValueEnds> all = [.. branches];
-        var ends = all.Aggregate((left, right) => !left.Differ && !right.Differ ? ValueEnds.Same(Join(left.End, right.End))
-            : new(Join(left.End, right.End), Join(left.WhenNull, right.WhenNull), Join(left.WhenPresent, right.WhenPresent)));
+        var ends = all.Aggregate(Join);
 
         // Where every branch arrives, it makes no difference what the conditions test.
         var conditions = ConditionsOf(syntax);
@@ -526,6 +522,13 @@ internal sealed partial class Binder
     }
 
     /// <summary>
+    /// Gets how the code after two branches of a conditional begins, for each value of that.
+    /// </summary>
+    private ValueEnds Join(ValueEnds left, ValueEnds right)
+        => !left.Differ && !right.Differ ? ValueEnds.Same(Join(left.End, right.End))
+            : new(Join(left.End, right.End), Join(left.WhenNull, right.WhenNull), Join(left.WhenPresent, right.WhenPresent));
+
+    /// <summary>
     /// Gets what is proved on one path where another one, of which it is not known whether it leaves, may arrive too: then only
     /// what is <paramref name="shared"/> holds. The type of a value for which that makes a difference is not known.
     /// </summary>
@@ -557,11 +560,10 @@ internal sealed partial class Binder
             : [];
 
     /// <summary>
-    /// Gets the names of the variables and properties that <paramref name="code"/> tests, or only of those about which it proves
-    /// something once it completes, without the parts that are bound and have recorded what they prove. A call of a .NET method
-    /// may prove something either way.
+    /// Gets the names of the variables and properties about which <paramref name="code"/> proves something once it completes, without
+    /// the parts that are bound and have recorded what they prove. A call of a .NET method may prove something.
     /// </summary>
-    private IEnumerable<string> NamesTestedIn(SyntaxNode code, bool onlyAssertions, BindingContext context)
+    private IEnumerable<string> NamesAssertedIn(SyntaxNode code, BindingContext context)
     {
         List<string> names = [];
         Stack<SyntaxNode> rest = new([code]);
@@ -575,10 +577,6 @@ internal sealed partial class Binder
                 UnaryExpression { Kind: UnaryOperatorKind.NotNull, Operand: var value } => value,
                 AsExpression { IsSafe: false, Expression: var value } => value,
                 BinaryExpression { Operator.Kind: BinaryOperatorKind.NullCoalescing, Left: var value } => value,
-                _ when onlyAssertions => null,
-                BinaryExpression { Left: LiteralExpression { Kind: LiteralKind.Null }, Right: var value } => value,
-                BinaryExpression { Right: LiteralExpression { Kind: LiteralKind.Null }, Left: var value } => value,
-                IsExpression { Expression: var value } => value,
                 _ => null,
             };
             var name = tested is null ? null : WithoutParentheses(tested) switch

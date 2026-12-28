@@ -103,7 +103,7 @@ internal sealed partial class Binder
                     return AddValues(value);
                 case BoundBlockExpression { Statements: [.., BoundExpressionStatement { Expression: var value }] }:
                     return AddValues(value);
-                case BoundIfExpression { Else: not null } or BoundWhenExpression { Else: not null } when statement.Type == TypeSymbol.Unit:
+                case BoundIfExpression { Else: not null } or BoundWhenExpression { Else: not null } or BoundTryExpression when statement.Type == TypeSymbol.Unit:
                     return BranchesOf(statement).All(AddValues);
                 // The value of '++' is not what it is written for.
                 case BoundErrorExpression or BoundIncrementExpression:

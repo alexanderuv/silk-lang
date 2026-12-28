@@ -9,6 +9,8 @@ namespace Silk.Compiler.Lowering;
 /// an element is on the evaluation stack, which the JIT of .NET 10 can compile wrongly (runtime
 /// semantics 11.5). A value or an argument that branches is stored in a local first, together with
 /// what is evaluated before it: <c>s.N = c ? 1 : 2</c> becomes <c>{ let v = c ? 1 : 2; s.N = v }</c>.
+/// So is a value or an argument with a <c>try</c>, also where no address is on the stack, because nothing can be there when that
+/// starts (runtime semantics 10.14). Operands of other expressions are not stored yet.
 /// </summary>
 /// <remarks>
 /// It runs after flow analysis, just before emitting, because it takes the address of a variable
@@ -18,6 +20,9 @@ namespace Silk.Compiler.Lowering;
 /// </remarks>
 internal sealed class BranchHoister : BoundTreeRewriter
 {
+    // How many have been visited, so that only code with one is searched for it
+    private int _tryCount;
+
     private BranchHoister()
     {
     }
@@ -28,17 +33,22 @@ internal sealed class BranchHoister : BoundTreeRewriter
     public static LoweredProgram Rewrite(LoweredProgram program) => program.RewriteWith(new BranchHoister());
 
     /// <summary>
-    /// Stores a value that branches in a local if the field is one of a struct.
+    /// Stores a value that branches in a local if the field is one of a struct, and one with a <c>try</c> also if it is one of an object.
     /// </summary>
     protected internal override BoundNode VisitFieldAssignmentStatement(BoundFieldAssignmentStatement node)
     {
+        var triesBefore = _tryCount;
         var assignment = (BoundFieldAssignmentStatement)base.VisitFieldAssignmentStatement(node);
-        if (assignment.Receiver is not { Type.IsValueType: true } receiver || !BranchFinder.Branches(assignment.Value))
+        if (assignment.Receiver is not { } receiver)
+            return assignment;
+
+        var isOfStruct = receiver.Type.IsValueType;
+        if (!(isOfStruct ? BranchFinder.Branches(assignment.Value) : _tryCount > triesBefore && TryFinder.ContainsTry(assignment.Value)))
             return assignment;
 
         var syntax = assignment.Syntax;
         List<BoundStatement> statements = [];
-        receiver = StoreAddress(syntax, receiver, statements);
+        receiver = isOfStruct ? StoreAddress(syntax, receiver, statements) : StoreValue(syntax, receiver, receiver.Type, statements);
         var value = StoreValue(syntax, assignment.Value, assignment.Field.Type, statements);
         return new BoundBlockStatement(syntax, [.. statements, new BoundFieldAssignmentStatement(syntax, assignment.Field, receiver, value)]);
     }
@@ -58,21 +68,31 @@ internal sealed class BranchHoister : BoundTreeRewriter
         return new BoundBlockStatement(syntax, [.. statements, new BoundSelfAssignmentStatement(syntax, assignment.Type, value)]);
     }
 
+    /// <inheritdoc/>
+    protected internal override BoundNode VisitTryExpression(BoundTryExpression node)
+    {
+        _tryCount++;
+        return base.VisitTryExpression(node);
+    }
+
     /// <summary>
     /// Stores the arguments up to the last one that branches, and the receiver, in locals if the
-    /// address of the receiver or of an argument before that one is passed.
+    /// address of the receiver or of an argument before that one is passed. Those up to the last one with a <c>try</c> are stored if
+    /// anything is evaluated before that.
     /// </summary>
     protected internal override BoundNode VisitCallExpression(BoundCallExpression node)
     {
+        var triesBefore = _tryCount;
         var call = (BoundCallExpression)base.VisitCallExpression(node);
+        var containsTry = _tryCount > triesBefore;
         var passesReceiverAddress = call.ReceiverPassing is ReceiverPassing.Address or ReceiverPassing.ConstrainedAddress;
         var firstAddress = passesReceiverAddress ? -1 : 0;
         while (firstAddress >= 0 && firstAddress < call.Arguments.Count && !PassesAddress(firstAddress))
             firstAddress++;
         var last = call.Arguments.Count - 1;
-        while (last > firstAddress && !BranchFinder.Branches(call.Arguments[last]))
+        while (last >= 0 && !IsStored(last))
             last--;
-        if (last <= firstAddress)
+        if (last < 0)
             return call;
 
         var syntax = call.Syntax;
@@ -94,6 +114,10 @@ internal sealed class BranchHoister : BoundTreeRewriter
         }
 
         return new BoundBlockExpression(syntax, statements, call.With(arguments, call.ParameterForArgument, receiver));
+
+        bool IsStored(int index)
+            => index > firstAddress && BranchFinder.Branches(call.Arguments[index])
+                || containsTry && (index > 0 || call.Receiver is not null) && TryFinder.ContainsTry(call.Arguments[index]);
 
         bool PassesAddress(int index) => call.ParameterOf(index).ReferenceKind != ReferenceKind.None;
     }

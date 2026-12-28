@@ -128,7 +128,7 @@ internal sealed partial class Binder
     /// </summary>
     private FlexibleBlock BindBlock(Block block, BindingContext context, ExpressionUse use)
     {
-        var scope = context.WithBlockScope() with { IsInValue = context.IsInValue || use.IsValueUsed };
+        var scope = context.WithBlockScope();
         var syntaxStatements = block.Statements;
         var valueSyntax = use.IsValueUsed && syntaxStatements is [.., ExpressionStatement { Expression: var trailing }] ? trailing : null;
 
@@ -347,7 +347,7 @@ internal sealed partial class Binder
         _ when IsAdaptableLiteral(value) => true,
         FlexibleBlock { Value: { } blockValue } => EndsInLiterals(blockValue),
         PresentValue present => EndsInLiterals(present.Nullable),
-        FlexibleIf or FlexibleWhen or FlexibleCoalesce when value.Type.HasValue
+        FlexibleIf or FlexibleWhen or FlexibleTry or FlexibleCoalesce when value.Type.HasValue
             => Branches(value).All(static branch => !branch.Type.HasValue || branch.Type == TypeSymbol.Null || EndsInLiterals(branch)),
         _ => false,
     };
@@ -377,13 +377,14 @@ internal sealed partial class Binder
 
     /// <summary>
     /// Gets the branches of a conditional: those of an <c>if</c> or ternary, the
-    /// bodies of a <c>when</c>, or the operands of a <c>??</c>.
+    /// bodies of a <c>when</c>, the <c>try</c> and <c>catch</c> blocks of a <c>try</c>, or the operands of a <c>??</c>.
     /// </summary>
     private static IEnumerable<FlexibleValue> Branches(FlexibleValue conditional) => conditional switch
     {
         FlexibleIf { Else: { } @else } ifValue => [ifValue.Then, @else],
         FlexibleWhen { Else: { } @else } whenValue => [.. whenValue.Entries.Select(entry => entry.Body), @else],
         FlexibleWhen whenValue => whenValue.Entries.Select(entry => entry.Body),
+        FlexibleTry attempt => [attempt.Body, .. attempt.Catches.Select(static clause => clause.Body)],
         FlexibleCoalesce coalesce => [coalesce.Left, coalesce.Right],
         _ => throw new UnreachableException($"'{conditional.GetType().Name}' is not a conditional."),
     };
@@ -408,7 +409,7 @@ internal sealed partial class Binder
             type = value.Type;
 
         // No value type converts to a String, which is reported at each branch.
-        if (value is FlexibleIf or FlexibleWhen or FlexibleCoalesce && value.Type.IsValueType && !type.IsValueType && type.NonNullable != TypeSymbol.String)
+        if (value is FlexibleIf or FlexibleWhen or FlexibleTry or FlexibleCoalesce && value.Type.IsValueType && !type.IsValueType && type.NonNullable != TypeSymbol.String)
             return BindConversion(Settle(value), type);
 
         BoundExpression bound;
@@ -431,13 +432,20 @@ internal sealed partial class Binder
                 bound = new BoundWhenExpression(whenValue.Syntax, whenValue.Subject, whenValue.SubjectVariable, entries, @else,
                     whenValue.IsExhaustive, TypeOfConditional([.. entries.Select(static entry => entry.Body), @else]));
                 break;
+            case FlexibleTry attempt:
+                var body = SettleOn(attempt.Body, type);
+                List<BoundCatchClause> catches =
+                    [.. attempt.Catches.Select(clause => new BoundCatchClause(clause.Syntax, clause.ExceptionType, clause.Variable, SettleOn(clause.Body, type)))];
+                bound = new BoundTryExpression(attempt.Syntax, body, catches, attempt.Finally,
+                    TypeOfConditional([body, .. catches.Select(static clause => clause.Body)]));
+                break;
             case FlexibleCoalesce coalesce:
                 return SettleCoalesce(coalesce, type);
             default:
                 throw new UnreachableException($"Unexpected flexible value '{value.GetType().Name}'.");
         }
 
-        if (value is FlexibleIf or FlexibleWhen)
+        if (value is FlexibleIf or FlexibleWhen or FlexibleTry)
             _conditionals[value.Syntax] = bound;
         return bound;
 
@@ -639,7 +647,7 @@ internal sealed partial class Binder
         // Nothing in the loop is bound.
         BoundExpressionStatement Reject()
         {
-            var smartCasts = context.SmartCasts.WithUnknown(NamesTestedIn(syntax.Iterable, onlyAssertions: true, context));
+            var smartCasts = context.SmartCasts.WithUnknown(NamesAssertedIn(syntax.Iterable, context));
             RecordEnd(syntax, new(WithoutTestsOfChangedIn(syntax, smartCasts), PathEndKind.Continues), context);
             return new BoundExpressionStatement(syntax, new BoundErrorExpression(syntax));
         }

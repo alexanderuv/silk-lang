@@ -1,5 +1,6 @@
 using System.Reflection.Metadata;
 using System.Reflection.PortableExecutable;
+using Silk.Testing;
 
 namespace Silk.Compiler.Tests.Emit;
 
@@ -224,6 +225,64 @@ public sealed class EmitterExceptionTests
     }
 
     /// <summary>
+    /// Each block converts its value to the type of the <c>try</c> and stores it in the one local that is read after the regions
+    /// (runtime semantics 10.1).
+    /// </summary>
+    [Fact]
+    public void Value_IsStoredInOneLocalByEachBlock()
+    {
+        var il = ILReader.Instructions("""
+            func F(n: Int): Long = try {
+                n
+            } catch e: FormatException {
+                2L
+            } catch {
+                return 3
+            } finally {
+                4
+            }
+            func Main() { }
+            """, "F");
+
+        ILReader.AssertContainsRun(il, "ldarg.0", "conv.i8", "stloc.0", "leave label");
+        ILReader.AssertContainsRun(il, "stloc.1", "ldc.i8 2", "stloc.0", "leave label");
+        ILReader.AssertContainsRun(il, "ldc.i4.4", "pop", "endfinally", "ldloc.0");
+    }
+
+    /// <summary>
+    /// What a call evaluates before an argument with a <c>try</c> is stored in locals first, and only that (runtime semantics 10.14).
+    /// </summary>
+    [Fact]
+    public void ArgumentsBeforeATry_AreStoredInLocals()
+    {
+        var il = ILReader.Instructions("""
+            func F(a: Int, b: Int, c: Int): Int = a + b + c
+            func G(a: Int, b: Int): Int = F(a, try {
+                1
+            } catch {
+                2
+            }, b)
+            func Main() { }
+            """, "G");
+
+        ILReader.AssertContainsRun(il, "ldarg.0", "stloc.0", "ldc.i4.1");
+        Assert.Equal(["ldarg.1", "call F", "ret"], il.TakeLast(3));
+    }
+
+    /// <summary>
+    /// The first <c>try</c> with something on the stack that is not stored yet is reported, whatever kind of expression it is part of.
+    /// </summary>
+    [Theory]
+    [InlineData("Print(1 + try { 2 } catch { 3 })", "2:11")]
+    [InlineData("Print(\"${c} ${try { 2 } catch { 3 }}\")", "2:15")]
+    [InlineData("var n = 1; n += try { 2 } catch { 3 }", "2:17")]
+    [InlineData("Print(1 + if c { try { Print(1) } catch { }; 2 } else { 3 })", "2:18")]
+    [InlineData("Print(1 + if c { while c { try { break } finally { } }; 2 } else { 3 })", "2:28")]
+    [InlineData("Print(try { 1 + try { 2 } catch { 3 } } catch { 4 })", "2:17")]
+    public void TryWithAnOperandOnTheStack_IsNotSupportedYet(string statements, string position)
+        => ProgramRunner.AssertDiagnostics($"func F(c: Bool) {{\n{statements}\n}}\nfunc Main() {{ }}", $"SILK2015 {position}: A 'try' in this position is not yet supported by the compiler");
+
+    /// <summary>
     /// No path falls through the call of a function that returns <c>Nothing</c>, also as a statement (runtime semantics 10.5).
     /// </summary>
     [Fact]
@@ -288,6 +347,23 @@ public sealed class EmitterExceptionTests
     [InlineData("try { let x = 1 + Add(2, c ? 3 : throw FormatException()) } finally { let y = 1 + (c ? 1 : throw FormatException()) }")]
     [InlineData("while c { try { let x = 1 + (c ? 2 : throw FormatException()) } catch { continue } finally { Print(1) } }")]
     [InlineData("try { let x: Int = throw FormatException() } catch { let x = 1 + (c ? 1 : throw TimeoutException()) }")]
+    [InlineData("let x = try { c ? 1 : throw FormatException() } catch { return } finally { Print(1) }")]
+    [InlineData("let x: Int = try { throw FormatException() } catch { throw TimeoutException() }")]
+    [InlineData("let x: IComparable = try { 1 } catch { \"a\" }")]
+    [InlineData("let x: Exception = try { FormatException() } catch e: TimeoutException { e } catch { TimeoutException() }")]
+    [InlineData("let x: Int? = try { 1 } catch { null }")]
+    [InlineData("let x: Int = try { while true { }; 1 } catch { 1 }")]
+    [InlineData("let x = try { 1 } finally { while true { } }")]
+    [InlineData("while true { let x = try { if c { break } else { continue } } catch { 1 } finally { Print(1) } }")]
+    [InlineData("while try { c } catch { return } { try { } catch { } }")]
+    [InlineData("Print(try { null } catch { null })")]
+    [InlineData("return; let x = 1 + try { 1 } catch { 2 }")]
+    [InlineData("let x = 1 + Add(throw FormatException(), try { 1 } catch { 2 })")]
+    [InlineData("Add(try { 1 } catch { 2 }, try { Add(3, try { 4 } catch { 5 }) } catch { 6 })")]
+    [InlineData("let x = c && try { c } catch { false } || try { c } catch { true }")]
+    [InlineData("let x = if c { try { Print(1) } catch { }; 1 } else { try { 2 } catch { 3 } }")]
+    [InlineData("let x = try { Fail() } catch { 1 }; let y = try { 1 } catch e: Exception { throw e }")]
+    [InlineData("let x: Int = try { Add(Fail(), try { Fail() } catch { 1 }) } catch { Fail() }")]
     [InlineData("let x = c ? 1 : Fail()")]
     [InlineData("let x: IComparable = c ? Fail() : 1")]
     [InlineData("Add(1, Fail())")]

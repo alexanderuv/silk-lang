@@ -119,6 +119,11 @@ public sealed class Compilation
             // Phase 5: Emission, to memory
             return (diagnostics, _emit(FirstAssignmentRewriter.Rewrite(loweredProgram, flow.FirstAssignments), core));
         }
+        catch (UnsupportedTryException exception)
+        {
+            exception.ReportTo(semanticDiagnostics);
+            return (DiagnosticBag.MergeInSourceOrder(parser.Diagnostics, semanticDiagnostics), default);
+        }
         catch (UnreadableReferenceException exception)
         {
             // The members of a type are read when they are first used, in binding, lowering or
