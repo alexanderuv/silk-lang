@@ -189,6 +189,9 @@ internal sealed partial class Parser
         Token? colon = null;
         TypeSyntax? exceptionType = null;
 
+        if (IsAtKeywordForName([TokenKind.Colon]))
+            DeclareKeyword();
+
         // Check for parameter: name: Type or just { for catch-all. Without the {, a name may start the body.
         if (IsAtIdentifier()
             && (Peek(1).Kind == TokenKind.Colon || !(IsAtStartOfLine() || Peek(1).Kind is TokenKind.OpenParen or TokenKind.Dot)))
@@ -212,7 +215,7 @@ internal sealed partial class Parser
         if (Check(TokenKind.At))
         {
             atToken = Advance();
-            label = ExpectIdentifier(DiagnosticDescriptors.Parser.ExpectedLabelName);
+            label = ExpectLabelName();
         }
 
         // The value is optional. A newline ends a bare `return`, like any other
@@ -245,7 +248,7 @@ internal sealed partial class Parser
         if (Check(TokenKind.At))
         {
             atToken = Advance();
-            label = ExpectIdentifier(DiagnosticDescriptors.Parser.ExpectedLabelName);
+            label = ExpectLabelName();
         }
 
         return new BreakExpression(breakKeyword, atToken, label);
@@ -262,7 +265,7 @@ internal sealed partial class Parser
         if (Check(TokenKind.At))
         {
             atToken = Advance();
-            label = ExpectIdentifier(DiagnosticDescriptors.Parser.ExpectedLabelName);
+            label = ExpectLabelName();
         }
 
         return new ContinueExpression(continueKeyword, atToken, label);
@@ -318,7 +321,7 @@ internal sealed partial class Parser
     /// Parses the <c>@T</c> after <c>self</c> or <c>super</c>, if there is one (rule 5.5.10).
     /// </summary>
     private (Token? AtToken, Token? Label) ParseTypeLabel()
-        => Check(TokenKind.At) ? (Advance(), ExpectIdentifier(DiagnosticDescriptors.Parser.ExpectedLabelName)) : (null, null);
+        => Check(TokenKind.At) ? (Advance(), ExpectLabelName()) : (null, null);
 
     private ObjectLiteralExpression ParseObjectLiteralExpression()
     {
@@ -400,6 +403,10 @@ internal sealed partial class Parser
 
     private bool IsLambdaStart()
     {
+        // The first parameter may be a keyword.
+        if (IsAtKeywordOfLambda())
+            DeclareKeyword();
+
         // Save position for lookahead
         var savedPos = _position;
 
@@ -494,7 +501,7 @@ internal sealed partial class Parser
 
     private LambdaParameter ParseLambdaParameter()
     {
-        var name = ExpectIdentifier(DiagnosticDescriptors.Parser.ExpectedName, "parameter");
+        var name = ExpectIdentifier([TokenKind.Comma, TokenKind.Colon, TokenKind.Minus], DiagnosticDescriptors.Parser.ExpectedName, "parameter");
 
         Token? colon = null;
         TypeSyntax? type = null;

@@ -159,7 +159,7 @@ public sealed class CompilationTests
 
             """
         },
-        { "escaped-identifiers.silk", "1\n$class 1\n3\n3\n7\n" },
+        { "escaped-identifiers.silk", "1\n$class 1\n3\n3\n7\n4\n5\n" },
         {
             "explicit-members.silk",
             """
@@ -3176,24 +3176,50 @@ public sealed class CompilationTests
                 $"{Parser.MissingSeparator.Id} 29:20: Consecutive statements on a line must be separated by ';' or a newline",
             ]
         },
-        // A keyword used as a name is one error, and starts no declaration. The members after it are bound.
+        // A keyword used as a name is one error, and is the name. Everything else is bound.
         {
             "errors/keyword-as-name.silk",
             [
                 $"{Parser.ExpectedName.Id} 3:10: Expected function name",
-                $"{Parser.ExpectedName.Id} 5:9: Expected property name",
-                $"{Parser.ExpectedName.Id} 6:9: Expected property name",
-                $"{Parser.ExpectedName.Id} 7:12: Expected parameter name",
-                $"{Parser.ExpectedName.Id} 10:9: Expected parameter name",
+                $"{Parser.KeywordAsName.Id} 5:9: 'class' is a keyword; write '`class`' to use it as a name",
+                $"{Parser.KeywordAsName.Id} 6:9: 'func' is a keyword; write '`func`' to use it as a name",
+                $"{Parser.KeywordAsName.Id} 7:12: 'func' is a keyword; write '`func`' to use it as a name",
+                $"{Parser.KeywordAsName.Id} 10:9: 'class' is a keyword; write '`class`' to use it as a name",
                 $"{Binder.TypeMismatch.Id} 12:18: Cannot convert type 'String' to 'Int'",
-                $"{Parser.ExpectedName.Id} 15:9: Expected property name",
+                $"{Parser.KeywordAsName.Id} 15:9: 'init' is a keyword; write '`init`' to use it as a name",
                 $"{Binder.ConstructorLeavesPropertyUnassigned.Id} 17:5: This constructor must assign property 'A' on every path",
-                $"{Parser.ExpectedName.Id} 19:6: Expected function name",
+                $"{Parser.KeywordAsName.Id} 19:6: 'let' is a keyword; write '`let`' to use it as a name",
                 $"{Parser.ExpectedName.Id} 20:5: Expected property name",
-                $"{Parser.ExpectedName.Id} 21:8: Expected parameter name",
+                $"{Parser.KeywordAsName.Id} 21:8: 'class' is a keyword; write '`class`' to use it as a name",
+                $"{Parser.KeywordAsName.Id} 21:20: 'init' is a keyword; write '`init`' to use it as a name",
+                $"{Binder.TypeMismatch.Id} 21:38: Cannot convert type 'String' to 'Int'",
                 $"{Binder.TypeMismatch.Id} 26:18: Cannot convert type 'String' to 'Int'",
                 $"{Parser.ExpectedName.Id} 30:10: Expected function name",
                 $"{Parser.ExpectedToken.Id} 31:14: Expected '(', got 'subscript'",
+            ]
+        },
+        // Its uses are part of the same error.
+        {
+            "errors/keyword-as-name-uses.silk",
+            [
+                $"{Parser.KeywordAsName.Id} 2:7: 'out' is a keyword; write '`out`' to use it as a name",
+                $"{Parser.KeywordAsName.Id} 3:9: 'in' is a keyword; write '`in`' to use it as a name",
+                $"{Parser.KeywordAsName.Id} 4:9: 'set' is a keyword; write '`set`' to use it as a name",
+                $"{Parser.KeywordAsName.Id} 6:10: 'get' is a keyword; write '`get`' to use it as a name",
+                $"{Parser.KeywordAsName.Id} 6:14: 'is' is a keyword; write '`is`' to use it as a name",
+                $"{Parser.KeywordAsName.Id} 9:16: 'self' is a keyword; write '`self`' to use it as a name",
+                $"{Parser.KeywordAsName.Id} 17:5: 'where' is a keyword; write '`where`' to use it as a name",
+                $"{Parser.KeywordAsName.Id} 18:5: 'self' is a keyword; write '`self`' to use it as a name",
+                $"{Parser.KeywordAsName.Id} 20:6: 'when' is a keyword; write '`when`' to use it as a name",
+                $"{Parser.KeywordAsName.Id} 20:11: 'object' is a keyword; write '`object`' to use it as a name",
+                $"{Parser.KeywordAsName.Id} 20:24: 'private' is a keyword; write '`private`' to use it as a name",
+                $"{Parser.KeywordAsName.Id} 21:9: 'if' is a keyword; write '`if`' to use it as a name",
+                $"{Parser.KeywordAsName.Id} 26:9: 'ref' is a keyword; write '`ref`' to use it as a name",
+                $"{Parser.KeywordAsName.Id} 28:9: 'as' is a keyword; write '`as`' to use it as a name",
+                $"{Parser.KeywordAsName.Id} 31:5: 'while' is a keyword; write '`while`' to use it as a name",
+                $"{Parser.KeywordAsName.Id} 34:9: 'open' is a keyword; write '`open`' to use it as a name",
+                $"{Parser.KeywordAsName.Id} 37:9: 'is' is a keyword; write '`is`' to use it as a name",
+                $"{Binder.TypeMismatch.Id} 44:18: Cannot convert type 'String' to 'Int'",
             ]
         },
         // A keyword after '.' is a member name, and starts no declaration. The members after it are bound.

@@ -93,6 +93,11 @@ internal sealed partial class Parser
 
     private Statement ParseStatementCore()
     {
+        if (IsAtKeywordAsLabel())
+            DeclareKeyword();
+        else if (IsAtKeywordOfValue())
+            UseKeyword();
+
         if (IsAtDeclarationStart())
             return ParseDeclarationStatement();
 
@@ -303,7 +308,7 @@ internal sealed partial class Parser
 
         // for name [: Type] in ... (a `let` or `var` is kept for the binder to reject)
         Token? bindingKeyword = Current.Kind is TokenKind.LetKeyword or TokenKind.VarKeyword ? Advance() : null;
-        var variableName = ExpectIdentifier(DiagnosticDescriptors.Parser.ExpectedName, "variable");
+        var variableName = ExpectIdentifier([TokenKind.InKeyword, TokenKind.Colon], DiagnosticDescriptors.Parser.ExpectedName, "variable");
 
         Token? colon = null;
         TypeSyntax? variableType = null;
@@ -325,11 +330,11 @@ internal sealed partial class Parser
         var openParen = Advance(); // (
         var names = ImmutableArray.CreateBuilder<Token>();
         var commas = ImmutableArray.CreateBuilder<Token>();
-        names.Add(ExpectIdentifier(DiagnosticDescriptors.Parser.ExpectedName, "variable"));
+        names.Add(ExpectIdentifier([TokenKind.Comma, TokenKind.CloseParen], DiagnosticDescriptors.Parser.ExpectedName, "variable"));
         while (Check(TokenKind.Comma))
         {
             commas.Add(Advance());
-            names.Add(ExpectIdentifier(DiagnosticDescriptors.Parser.ExpectedName, "variable"));
+            names.Add(ExpectIdentifier([TokenKind.Comma, TokenKind.CloseParen], DiagnosticDescriptors.Parser.ExpectedName, "variable"));
         }
 
         var closeParen = ExpectAfter(TokenKind.CloseParen, "destructured names");

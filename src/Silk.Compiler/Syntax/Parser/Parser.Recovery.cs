@@ -695,6 +695,8 @@ internal sealed partial class Parser
             && IsIdentifier(_tokens[firstToken - 1].Kind)
             && !_tokens[firstToken - 1].IsLastOnLineBefore(_tokens[firstToken]))
             declaration.HasUnknownModifier = true;
+        if (node is not ErrorNode)
+            _isAccessorDue = node is PropertyDeclaration { Initializer: null, DelegateTarget: null, Accessors: null };
 
         if (node is ErrorNode { SkippedTokens: [_, ..] skipped } error
             && declarations is [.., var previous]
@@ -706,8 +708,10 @@ internal sealed partial class Parser
                 semicolons.RemoveAt(semicolons.Count - 1);
             node = new ErrorNode(SpanFrom(start), error.Message, TokensFrom(start));
         }
-        else if (node is ErrorNode { SkippedTokens: [var start, ..] } broken && MayBeAccessor(broken, scope))
+        else if (node is ErrorNode { SkippedTokens: [_, ..] } broken ? MayBeAccessor(broken, scope) : IsFunctionLikeGetter(node))
         {
+            var start = _tokens[firstToken];
+
             // Text on its line before it, or annotations above it, may be an error node of its own.
             var last = declarations.Count - 1;
             while (last >= 0

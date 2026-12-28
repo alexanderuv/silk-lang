@@ -253,6 +253,13 @@ internal static class DiagnosticDescriptors
             title: "Repeated accessor",
             messageFormat: "A property can have only one '{0}'",
             severity: DiagnosticSeverity.Error);
+
+        /// <summary>A hard keyword is written where a name is due. Argument: the keyword.</summary>
+        public static readonly DiagnosticDescriptor KeywordAsName = new(
+            id: "SILK1024",
+            title: "Keyword as a name",
+            messageFormat: "'{0}' is a keyword; write '`{0}`' to use it as a name",
+            severity: DiagnosticSeverity.Error);
     }
 
     /// <summary>

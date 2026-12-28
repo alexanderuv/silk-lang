@@ -60,7 +60,6 @@ public sealed class ParserDirectiveTests
     [InlineData("import A.B as 1", "1")]
     [InlineData("import A.B as\nimport C", "import")]
     [InlineData("import A.B as\nfunc F() { }", "func")]
-    [InlineData("import A.B as if", "if")]
     public void AsWithoutAName_IsOneError(string source, string at)
         => Parse(source, $"SILK1007 {at}: Expected alias name");
 
@@ -162,11 +161,11 @@ public sealed class ParserDirectiveTests
         => Assert.Equal("N", Parse(source, "SILK1020 namespace: A file can have only one 'namespace'").NamespaceDirective?.Name.FullName);
 
     [Theory]
-    [InlineData("func F(import: Int) { }\nimport A", "SILK1007 import: Expected parameter name", ImportFirst)]
-    [InlineData("class C(public import: Int) { }", "SILK1007 import: Expected parameter name")]
-    [InlineData("let namespace = 3", "SILK1007 namespace: Expected property name")]
-    [InlineData("namespace My.namespace.X", "SILK1011 namespace: Expected identifier after '.'")]
-    [InlineData("import System.import.Foo\nimport A", "SILK1011 import: Expected identifier after '.'")]
+    [InlineData("func F(import: Int) { }\nimport A", "SILK1024 import: 'import' is a keyword; write '`import`' to use it as a name", ImportFirst)]
+    [InlineData("class C(public import: Int) { }", "SILK1024 import: 'import' is a keyword; write '`import`' to use it as a name")]
+    [InlineData("let namespace = 3", "SILK1024 namespace: 'namespace' is a keyword; write '`namespace`' to use it as a name")]
+    [InlineData("namespace My.namespace.X", "SILK1024 namespace: 'namespace' is a keyword; write '`namespace`' to use it as a name")]
+    [InlineData("import System.import.Foo\nimport A", "SILK1024 import: 'import' is a keyword; write '`import`' to use it as a name")]
     [InlineData("func F(a: ) = a.import\nfunc G() { }", "SILK1003 ): Expected type, got ')'")]
     public void DirectiveKeywordInsideAConstruct_IsPartOfItsError(string source, string expected, string? misplaced = null)
         => Parse(source, misplaced is null ? [expected] : [expected, $"SILK1018 import: {misplaced}"]);

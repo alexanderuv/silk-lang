@@ -83,6 +83,9 @@ internal sealed partial class Parser
 
     private TypeSyntax ParsePrimaryTypeSyntax()
     {
+        if (IsAtKeywordOfType())
+            UseKeyword(isType: true);
+
         // Function type: (params) -> return OR receiver.(params) -> return
         if (Check(TokenKind.OpenParen))
         {
@@ -260,9 +263,14 @@ internal sealed partial class Parser
     }
 
     private SimpleTypeSyntax ParseSimpleTypeName()
-        => IsAtIdentifier()
+    {
+        if (IsAtKeywordOfType())
+            UseKeyword(isType: true);
+
+        return IsAtIdentifier()
             ? new SimpleTypeSyntax(Advance(), null)
             : throw Error(DiagnosticDescriptors.Parser.ExpectedType, DescribeCurrent());
+    }
 
     private SeparatedList<TypeSyntax> ParseSeparatedTypeList()
     {
