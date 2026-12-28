@@ -1276,7 +1276,7 @@ public sealed class ClassInheritanceTests
             """,
             "SILK2015 2:15: A generic type is not yet supported by the compiler",
             "SILK2015 2:27: A generic type is not yet supported by the compiler",
-            "SILK2351 4:15: Cannot use 'Length' on a value of type 'String?' because it may be null; use '?.', '!!' or check for null first",
+            "SILK2351 4:15: Cannot use 'Length' on a value of type 'String?' because it may be null; use '?.', '!!' or copy it into a 'let' local and check the copy",
             "SILK2020 6:15: Operator '+=' cannot be applied to operands of type 'String?' and 'String'",
             "SILK2068 8:9: 'Awkward.Changed' needs events, which is not yet supported by the compiler",
             "SILK2068 9:9: 'Awkward.Generic' needs generic types, which is not yet supported by the compiler",

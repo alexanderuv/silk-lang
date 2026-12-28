@@ -29,6 +29,12 @@ public sealed class Diagnostic
     internal Diagnostic With(DiagnosticNote note) => new(Descriptor, Span, Notes.Add(note), _messageArgs);
 
     /// <summary>
+    /// Creates this diagnostic with <paramref name="value"/> as the argument at <paramref name="index"/> of its message.
+    /// </summary>
+    internal Diagnostic WithArgument(int index, object value)
+        => new(Descriptor, Span, Notes, [.. _messageArgs[..index], value, .. _messageArgs[(index + 1)..]]);
+
+    /// <summary>
     /// Gets the descriptor for this diagnostic.
     /// </summary>
     public DiagnosticDescriptor Descriptor { get; }

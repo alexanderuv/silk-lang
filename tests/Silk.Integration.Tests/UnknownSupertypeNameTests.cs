@@ -90,7 +90,7 @@ public sealed class UnknownSupertypeNameTests
 
     /// <summary>A local, a parameter and a member that the type itself declares come before what it inherits.</summary>
     [Theory]
-    [InlineData("argument = 1", "SILK2023 4:1: Cannot assign to parameter 'argument'; parameters are read-only")]
+    [InlineData("argument = 1", "SILK2023 4:1: Cannot assign to 'argument' because it is a parameter; copy it into a 'var' first")]
     [InlineData("argument.Other", "SILK2065 4:10: The type 'Int' has no member named 'Other'")]
     [InlineData("argument.Other = 1", "SILK2065 4:10: The type 'Int' has no member named 'Other'")]
     [InlineData("Own = 2", "SILK2022 4:1: Cannot assign to 'Own' because it is declared with 'let'; declare it with 'var' to allow changes")]

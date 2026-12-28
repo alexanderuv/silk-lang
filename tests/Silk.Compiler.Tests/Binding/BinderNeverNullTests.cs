@@ -67,6 +67,23 @@ public sealed class BinderNeverNullTests
         Assert.Equal(result, Assert.IsType<BoundVariableDeclaration>(Assert.Single(function.Block.Statements)).Variable.Type.Name);
     }
 
+    /// <summary>
+    /// Without the operator, a variable that gets a value that may be null later would have the wrong type.
+    /// </summary>
+    [Theory]
+    [InlineData("var x = s?.Length; x = null", 10, "?.", false)]
+    [InlineData("var x = s?[0]; x = maybe?[0]", 10, "?[", false)]
+    [InlineData("var x = (s ?? maybe); if c { x = maybe }", 12, "??", false)]
+    [InlineData("var x = s?.Length; x = 3", 10, "?.", true)]
+    [InlineData("var x: Int? = s?.Length; x = null", 16, "?.", true)]
+    public void OperatorForALaterNull_IsNotCalledUnneeded(string statements, int column, string @operator, bool isUnneeded)
+        => AssertReports(statements, isUnneeded ? NotNeeded(column, @operator, "String")
+            : NotNeeded(column, @operator, "String").Replace("is not needed", "only makes the type nullable", StringComparison.Ordinal));
+
+    [Fact]
+    public void OperatorThatDoesNotMakeTheTypeNullable_IsUnneeded()
+        => AssertReports("var x = s ?? \"b\"; x = null", NotNeeded(11, "??", "String"), "SILK2353 4:23: 'null' cannot be converted to 'String'; only a nullable type can hold it");
+
     [Theory]
     [InlineData("let x = s == null", 9, "false", "String")]
     [InlineData("let x = null != 5", 9, "true", "Int")]
@@ -138,7 +155,7 @@ public sealed class BinderNeverNullTests
         "SILK2001 4:40: The name 'missing' does not exist in the current context")]
     [InlineData("5 === null", "SILK2020 4:3: Operator '===' cannot be applied to operands of type 'Int' and 'Nothing?'")]
     [InlineData("s === null", "SILK2020 4:3: Operator '===' cannot be applied to operands of type 'String' and 'Nothing?'")]
-    [InlineData("null == null", "SILK2355 4:1: 'null' has no type here; use it where a nullable type is expected")]
+    [InlineData("null == null", "SILK2355 4:1: 'null' has no type; write a value here instead")]
     [InlineData("dog.Bark() == null", "SILK2016 4:1: An expression of type 'Unit' does not produce a value")]
     [InlineData("dog.Bark() ?? 1", "SILK2016 4:1: An expression of type 'Unit' does not produce a value")]
     public void OtherOperand_HasOnlyItsError(string statement, params string[] errors) => AssertReports(statement, errors);

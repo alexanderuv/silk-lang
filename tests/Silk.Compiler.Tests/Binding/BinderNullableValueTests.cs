@@ -149,9 +149,9 @@ public sealed class BinderNullableValueTests
     /// those about tests (rule 7.15.2). No operator helps at a literal <c>null</c>, so its note asks for another value.
     /// </summary>
     [Theory]
-    [InlineData("(p.A != null ? p.A : 0) + 1", "SILK2020 5:25: Operator '+' cannot be applied to operands of type 'Int?' and 'Int'", "16 null", "2 test")]
+    [InlineData("(p.A != null ? p.A : 0) + 1", "SILK2020 5:25: Operator '+' cannot be applied to operands of type 'Int?' and 'Int'", "16 tested", "2 test")]
     [InlineData("-(when { c -> n; !c -> { n }; else -> (n ?? (p.A)) })", "SILK2021 5:1: Operator '-' cannot be applied to an operand of type 'Int?'", "15 null", "26 null", "46 null")]
-    [InlineData("-(p.A != null ? (c ? p.A : n) : p.A ?? p.A)", "SILK2021 5:1: Operator '-' cannot be applied to an operand of type 'Int?'", "22 null", "28 null", "40 null", "3 test")]
+    [InlineData("-(p.A != null ? (c ? p.A : n) : p.A ?? p.A)", "SILK2021 5:1: Operator '-' cannot be applied to an operand of type 'Int?'", "22 tested", "28 null", "40 null", "3 test")]
     [InlineData("-(c ? null : n)", "SILK2021 5:1: Operator '-' cannot be applied to an operand of type 'Int?'", "7 literal", "14 null")]
     [InlineData("-(c ? null : 5)", "SILK2021 5:1: Operator '-' cannot be applied to an operand of type 'Int?'", "7 literal")]
     [InlineData("-(p.A ?? null)", "SILK2021 5:1: Operator '-' cannot be applied to an operand of type 'Int?'", "10 literal")]
@@ -179,6 +179,7 @@ public sealed class BinderNullableValueTests
         static string Kind(string message) => message switch
         {
             "'Int?' may be null; use '??', '!!' or check for null first" => "null",
+            "'Int?' may be null; use '??' or '!!'" => "tested",
             "'p.A' is not smart-cast because 'A' is declared with 'var'; copy it into a 'let' local and check the copy" => "test",
             "'p.X' is not smart-cast because 'X' is declared with 'var'; copy it into a 'let' local and check the copy" => "test",
             "'null' makes the type 'Int?'; write a value here instead" => "literal",

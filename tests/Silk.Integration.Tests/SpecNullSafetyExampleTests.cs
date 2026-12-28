@@ -143,7 +143,7 @@ public sealed class SpecNullSafetyExampleTests
 
     [Theory]
     [InlineData("let error: String = null", "SILK2353 5:21: 'null' cannot be converted to 'String'; only a nullable type can hold it")]
-    [InlineData("let city = person?.Address.City", "SILK2351 5:28: Cannot use 'City' on a value of type 'Address?' because it may be null; use '?.', '!!' or check for null first")]
+    [InlineData("let city = person?.Address.City", "SILK2351 5:28: Cannot use 'City' on a value of type 'Address?' because it may be null; use '?.', '!!' or copy it into a 'let' local and check the copy")]
     public void LineThatIsAnError(string statement, string error)
         => AssertDiagnostics($"{People}func F(person: Person?) {{\n{statement} }}\nfunc Main() {{ }}", error);
 

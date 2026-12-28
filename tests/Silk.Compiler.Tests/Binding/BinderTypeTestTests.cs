@@ -319,8 +319,8 @@ public sealed class BinderTypeTestTests
     [Theory]
     [InlineData("null as String", "Error SILK2353 3:1: 'null' cannot be converted to 'String'; only a nullable type can hold it")]
     [InlineData("null as Int", "Error SILK2353 3:1: 'null' cannot be converted to 'Int'; only a nullable type can hold it")]
-    [InlineData("null as? String", "Error SILK2355 3:1: 'null' has no type here; use it where a nullable type is expected")]
-    [InlineData("null is String?", "Error SILK2355 3:1: 'null' has no type here; use it where a nullable type is expected")]
+    [InlineData("null as? String", "Error SILK2355 3:1: 'null' has no type; write a value here instead")]
+    [InlineData("null is String?", "Error SILK2355 3:1: 'null' has no type; write a value here instead")]
     public void Null_HasNoTypeInATestOrAnotherCast(string expression, string expected)
         => Assert.Equal([expected], Diagnose(expression));
 

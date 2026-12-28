@@ -1547,7 +1547,7 @@ public sealed class LibraryInterfaceTests
         "SILK2227 1:49: 'Label' is ambiguous between 'IOptionalLabel.Label' and 'IFixedLabel.Label'; convert the value to one of these interfaces first")]
     // Both may be null.
     [InlineData("func F(labels: IOptionalLabels) { labels.Label = \"a\"; labels.Label = null; labels.Label.Length }",
-        "SILK2351 1:104: Cannot use 'Length' on a value of type 'String?' because it may be null; use '?.', '!!' or check for null first")]
+        "SILK2351 1:104: Cannot use 'Length' on a value of type 'String?' because it may be null; use '?.', '!!' or copy it into a 'let' local and check the copy")]
     public void PropertyThatMayBeNullInAnotherInterface_IsAmbiguousWithASetter(string program, params string[] expected)
         => AssertDiagnostics(TestReferences.WithLibrary, $"import System; {program}; func Main() {{ }}", expected);
 

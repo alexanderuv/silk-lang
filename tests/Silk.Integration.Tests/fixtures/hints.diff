@@ -218,9 +218,19 @@ note 2:20: use 'as Int' to convert it
 + func F(a: Any) { G(a as Int) }
   func Main() { F(5) }
 > 5
+=== a nullable property after a check, as an argument
+SILK2007 3:35: Argument for parameter 's' of 'G': cannot convert type 'String?' to 'String'
+note 3:35: 'String?' may be null; use '??' or '!!'
+note 3:19: 'c.S' is not smart-cast because 'S' is declared with 'var'; copy it into a 'let' local and check the copy
+  class C { var S: String? = "ab" }
+  func G(s: String) { Print(s) }
+- func F(c: C) { if c.S != null { G(c.S) } }
++ func F(c: C) { if c.S != null { G(c.S!!) } }
+  func Main() { F(C()) }
+> ab
 === a 'var' property in a 'when'
 SILK2009 2:71: Cannot convert type 'String?' to 'String'
-note 2:71: 'String?' may be null; use '??', '!!' or check for null first
+note 2:71: 'String?' may be null; use '??' or '!!'
 note 2:27: 'c.S' is not smart-cast because 'S' is declared with 'var'; copy it into a 'let' local and check the copy
   class C(var S: String?)
 - func F(c: C) { when c.S { null -> Print(0); else -> { let s: String = c.S; Print(s) } } }
@@ -351,6 +361,25 @@ note 1:29: write '\\' with single quotes
 - func Main() { let c: Char = """\"""; Print(c) }
 + func Main() { let c: Char = '\\'; Print(c) }
 > \
+=== a nullable property after a check in the arguments for a base class
+SILK2009 3:33: Cannot convert type 'String?' to 'String'
+note 3:33: 'String?' may be null; use '??' or '!!'
+note 3:19: 'a.T' is not smart-cast because 'T' is declared with 'var'
+  class V { var T: String? = "ab" }
+  open class Z(let S: String)
+- class W(a: V) : Z(a.T != null ? a.T : "")
++ class W(a: V) : Z(a.T != null ? a.T ?? "" : "")
+  func Main() { Print(W(V()).S) }
+> ab
+=== a nullable property after a check in a default value
+SILK2009 2:32: Cannot convert type 'String?' to 'String'
+note 2:32: 'String?' may be null; use '??' or '!!'
+note 2:20: 'T' is not smart-cast because 'T' is declared with 'var'
+  var T: String? = "ab"
+- func F(s: String = T != null ? T : "") { Print(s) }
++ func F(s: String = T != null ? T!! : "") { Print(s) }
+  func Main() { F() }
+> ab
 === 'return' alone
 SILK2010 1:17: Function 'F' must return a value of type 'Int'
 - func F(): Int { return }
@@ -365,6 +394,14 @@ note 2:17: use '?.' to use it only when it is not null, as in 'c?.K()'
 + func F(c: C?) { c?.K() }
   func Main() { F(C()) }
 > 1
+=== '&&' before a call without a value
+SILK2016 2:27: An expression of type 'Unit' does not produce a value
+note 2:22: write 'if s != null { ... }' instead
+  func G(s: String) { Print(s) }
+- func F(s: String?) { s && G(s) }
++ func F(s: String?) { if s != null { G(s) } }
+  func Main() { F(null); F("ab") }
+> ab
 === with a type
 SILK2017 1:19: Variable 'n' must have a type annotation or an initializer
 - func Main() { let n; n = 3; Print(n) }
@@ -574,6 +611,22 @@ note 1:35: a 'Char' is no number; use 'Convert.ToInt32(c)'
 + func F(c: Char) { var i = 3; i += Convert.ToInt32(c); Print(i) }
   func Main() { F('c') }
 > 102
+=== several '||' for a default value
+SILK2020 1:42: Operator '||' cannot be applied to operands of type 'String?' and 'String?'
+note 1:40: use '??' for a default value, as in 'a ?? b ?? "z"'
+- func F(a: String?, b: String?) { Print(a || b || "z") }
++ func F(a: String?, b: String?) { Print(a ?? b ?? "z") }
+  func Main() { F(null, "b"); F(null, null) }
+> b
+> z
+=== '&&' for a value that is not a member
+SILK2020 1:32: Operator '&&' cannot be applied to operands of type 'Int?' and 'Int'
+note 1:30: write 'n != null ? n + 1 : null' instead
+- func F(n: Int?) { let next = n && n + 1; Print(next ?? 0) }
++ func F(n: Int?) { let next = n != null ? n + 1 : null; Print(next ?? 0) }
+  func Main() { F(3); F(null) }
+> 4
+> 0
 === the operand of '-'
 SILK2021 1:25: Operator '-' cannot be applied to an operand of type 'Int?'
 note 1:26: 'Int?' may be null; use '(n ?? 0)', 'n!!' or check for null first
@@ -620,6 +673,17 @@ note 2:17: 'Int?' may be null; use '=' with '??' or '!!' instead, as in 'c?.N = 
 + func F(c: C?) { c?.N = c?.N!! + 1 }
   func Main() { let c = C(1); F(c); Print(c.N); F(null) }
 > 2
+=== the value of '++' on a nullable variable
+SILK2021 3:16: Operator '++' cannot be applied to an operand of type 'Int?'
+note 3:18: 'Int?' may be null; use '=' with '??' or '!!' in a statement of its own, as in 'n = n!! + 1'
+  func Main() {
+      var n: Int? = 1
+-     let next = ++n
++     n = n!! + 1
++     let next = n
+      Print(next)
+  }
+> 2
 === a local 'let'
 SILK2022 3:5: Cannot assign to 'n' because it is declared with 'let'; declare it with 'var' to allow changes
   func Main() {
@@ -656,6 +720,12 @@ SILK2022 2:15: Cannot assign to 'n' because it is declared with 'let'; declare i
 - let n = 3
 + var n = 3
   func Main() { n = 4; Print(n) }
+> 4
+=== a parameter
+SILK2023 1:18: Cannot assign to 'n' because it is a parameter; copy it into a 'var' first
+- func F(n: Int) { n += 1; Print(n) }
++ func F(n: Int) { var m = n; m += 1; Print(m) }
+  func Main() { F(3) }
 > 4
 === an initializer
 SILK2026 1:32: Cannot implicitly convert type 'Long' to 'Int' because the conversion could lose data; use 'ToInt()' to convert it
@@ -908,6 +978,15 @@ SILK2030 1:53: Variable 'n' must be assigned before it is used
 + func F(b: Bool) { let n: Int; if b { n = 3 } else { n = 4 }; Print(n) }
   func Main() { F(false) }
 > 4
+=== a property after ': self(...)'
+SILK2031 3:24: Cannot assign to 'M' because it is declared with 'let' and may already have been assigned; declare it with 'var' to allow changes
+  class C(let N: Int) {
+-     let M: Int = 0
++     var M: Int = 0
+      init() : self(1) { M = 2 }
+  }
+  func Main() { Print(C().M) }
+> 2
 === 'if' as a value
 SILK2033 1:27: 'if' must have an 'else' branch when its value is used
 - func F(b: Bool) { let n = if b { 1 }; Print(n) }
@@ -1058,6 +1137,34 @@ note 1:34: use '!!' to get the value, as in '(n ?? m)!!'
 + func F(n: Int?, m: Int?) { Print((n ?? m)!!) }
   func Main() { F(null, 3) }
 > 3
+=== 'Value' after a check
+SILK2065 1:42: The type 'Int' has no member named 'Value'
+note 1:40: use 'n' itself
+- func F(n: Int?) { if n != null { Print(n.Value) } }
++ func F(n: Int?) { if n != null { Print(n) } }
+  func Main() { F(3) }
+> 3
+=== an assignment to 'Value'
+SILK2065 1:37: The type 'Int' has no member named 'Value'
+note 1:35: assign to 'n' itself
+- func Main() { var n: Int? = null; n.Value = 4; Print(n) }
++ func Main() { var n: Int? = null; n = 4; Print(n) }
+> 4
+=== 'GetValueOrDefault'
+SILK2065 1:27: The type 'Int' has no member named 'GetValueOrDefault'
+note 1:25: use 'n ?? 0'
+- func F(n: Int?) { Print(n.GetValueOrDefault()) }
++ func F(n: Int?) { Print(n ?? 0) }
+  func Main() { F(3); F(null) }
+> 3
+> 0
+=== 'GetValueOrDefault' with a value, in an operand
+SILK2065 1:27: The type 'Int' has no member named 'GetValueOrDefault'
+note 1:25: use '(n ?? 3)'
+- func F(n: Int?) { Print(n.GetValueOrDefault(3) + 1) }
++ func F(n: Int?) { Print((n ?? 3) + 1) }
+  func Main() { F(null) }
+> 4
 === a 'var' variable after 'is'
 SILK2066 5:25: 'N' is private and cannot be used here
 note 5:8: 'a' is not smart-cast because 'a' is declared with 'var'; copy it into a 'let' local and check the copy
@@ -1189,6 +1296,24 @@ SILK2091 3:24: Parameter 'result' of 'Int.TryParse' is passed by reference; writ
       Print(n)
   }
 > 12
+=== a value
+SILK2091 1:47: Parameter 'result' of 'Int.TryParse' is passed by reference; pass a variable with '&'
+- func Main() { Print(Int.TryParse("5", result: 0)) }
++ func Main() { var n = 0; Print(Int.TryParse("5", result: &n)); Print(n) }
+> true
+> 5
+=== a property
+SILK2091 4:23: Parameter 'result' of 'Int.TryParse' is passed by reference; copy 'c.N' into a 'var', pass that with '&' and assign it back
+  class C { var N: Int = 0 }
+  func Main() {
+      let c = C()
+-     Int.TryParse("5", c.N)
++     var n = c.N
++     Int.TryParse("5", &n)
++     c.N = n
+      Print(c.N)
+  }
+> 5
 === '&' for a parameter without a reference
 SILK2092 3:11: Parameter 'value' of 'Print' is not passed by reference; remove '&'
   func Main() {
@@ -1481,6 +1606,12 @@ SILK2183 2:13: Nothing here says which type '.Monday' is a member of; write the 
       Print(d)
   }
 > Monday
+=== a new object of no known type
+SILK2183 2:23: Nothing here says which type '.init' is a member of; write the type instead, as in 'C(3)'
+  class C(let N: Int)
+- func Main() { let c = .init(3); Print(c.N) }
++ func Main() { let c = C(3); Print(c.N) }
+> 3
 === a member of another type after '.'
 SILK2184 2:22: 'Double.Sign' has type 'Int', and only a member of type 'Double' can be used here without its type; write the type before the '.'
   func Main() {
@@ -2126,7 +2257,7 @@ SILK2351 2:19: Cannot use 'N' on a value of type 'C?' because it may be null; us
   func Main() { F(C(1)) }
 > 3
 === a 'var' property
-SILK2351 2:43: Cannot use 'Length' on a value of type 'String?' because it may be null; use '?.', '!!' or check for null first
+SILK2351 2:43: Cannot use 'Length' on a value of type 'String?' because it may be null; use '?.' or '!!'
 note 2:19: 'c.S' is not smart-cast because 'S' is declared with 'var'; copy it into a 'let' local and check the copy
   class C(var S: String?)
 - func F(c: C) { if c.S != null { Print(c.S.Length) } }
@@ -2134,7 +2265,7 @@ note 2:19: 'c.S' is not smart-cast because 'S' is declared with 'var'; copy it i
   func Main() { F(C("ab")) }
 > 2
 === an 'open' property
-SILK2351 2:43: Cannot use 'Length' on a value of type 'String?' because it may be null; use '?.', '!!' or check for null first
+SILK2351 2:43: Cannot use 'Length' on a value of type 'String?' because it may be null; use '?.' or '!!'
 note 2:19: 'c.T' is not smart-cast because 'T' is 'open'; copy it into a 'let' local and check the copy
   open class C(let S: String?) { open let T: String? = "ab" }
 - func F(c: C) { if c.T != null { Print(c.T.Length) } }
@@ -2142,7 +2273,7 @@ note 2:19: 'c.T' is not smart-cast because 'T' is 'open'; copy it into a 'let' l
   func Main() { F(C("ab")) }
 > 2
 === a property of an interface
-SILK2351 3:43: Cannot use 'Length' on a value of type 'String?' because it may be null; use '?.', '!!' or check for null first
+SILK2351 3:43: Cannot use 'Length' on a value of type 'String?' because it may be null; use '?.' or '!!'
 note 3:19: 'c.S' is not smart-cast because 'S' is declared in an interface; copy it into a 'let' local and check the copy
   interface I { let S: String? }
   class C(override let S: String?) : I
@@ -2151,14 +2282,14 @@ note 3:19: 'c.S' is not smart-cast because 'S' is declared in an interface; copy
   func Main() { F(C("ab")) }
 > 2
 === a property of .NET
-SILK2351 1:84: Cannot use 'Message' on a value of type 'Exception?' because it may be null; use '?.', '!!' or check for null first
+SILK2351 1:84: Cannot use 'Message' on a value of type 'Exception?' because it may be null; use '?.' or '!!'
 note 1:34: 'e.InnerException' is not smart-cast because 'InnerException' is declared in another assembly; copy it into a 'let' local and check the copy
 - func F(e: System.Exception) { if e.InnerException != null { Print(e.InnerException.Message) } }
 + func F(e: System.Exception) { let i = e.InnerException; if i != null { Print(i.Message) } }
   func Main() { F(System.Exception("a", System.Exception("b"))) }
 > b
 === the result of a call
-SILK2351 2:47: Cannot use 'Length' on a value of type 'String?' because it may be null; use '?.', '!!' or check for null first
+SILK2351 2:47: Cannot use 'Length' on a value of type 'String?' because it may be null; use '?.' or '!!'
 note 2:19: 'c.M()' is not smart-cast because it is the result of a call; copy it into a 'let' local and check the copy
   class C { func M(): String? = "ab" }
 - func F(c: C) { if c.M() != null { Print(c.M().Length) } }
@@ -2166,7 +2297,7 @@ note 2:19: 'c.M()' is not smart-cast because it is the result of a call; copy it
   func Main() { F(C()) }
 > 2
 === a safe call
-SILK2351 2:46: Cannot use 'Length' on a value of type 'String?' because it may be null; use '?.', '!!' or check for null first
+SILK2351 2:46: Cannot use 'Length' on a value of type 'String?' because it may be null; use '?.' or '!!'
 note 2:20: 'c?.S' is not smart-cast because it is a safe call; copy it into a 'let' local and check the copy
   class C(let S: String?)
 - func F(c: C?) { if c?.S != null { Print(c?.S.Length) } }
@@ -2174,21 +2305,21 @@ note 2:20: 'c?.S' is not smart-cast because it is a safe call; copy it into a 'l
   func Main() { F(C("ab")) }
 > 2
 === an indexed value
-SILK2351 1:72: Cannot use 'ToString' on a value of type 'Any?' because it may be null; use '?.', '!!' or check for null first
+SILK2351 1:72: Cannot use 'ToString' on a value of type 'Any?' because it may be null; use '?.' or '!!'
 note 1:46: 'a[0]' is not smart-cast because it is an indexed value; copy it into a 'let' local and check the copy
 - func F(a: System.Collections.ArrayList) { if a[0] != null { Print(a[0].ToString()) } }
 + func F(a: System.Collections.ArrayList) { let o = a[0]; if o != null { Print(o.ToString()) } }
   func Main() { let a = System.Collections.ArrayList(); a.Add(3); F(a) }
 > 3
 === 'self' can change
-SILK2351 1:71: Cannot use 'Length' on a value of type 'String?' because it may be null; use '?.', '!!' or check for null first
+SILK2351 1:71: Cannot use 'Length' on a value of type 'String?' because it may be null; use '?.' or '!!'
 note 1:51: 'T' is not smart-cast because 'self' can change here; copy it into a 'let' local and check the copy
 - struct S(let T: String?) { mutating func G() { if T != null { Print(T.Length) } } }
 + struct S(let T: String?) { mutating func G() { let t = T; if t != null { Print(t.Length) } } }
   func Main() { var s = S("ab"); s.G() }
 > 2
 === a struct with a 'mutating' member behind an interface
-SILK2351 3:55: Cannot use 'Length' on a value of type 'String?' because it may be null; use '?.', '!!' or check for null first
+SILK2351 3:55: Cannot use 'Length' on a value of type 'String?' because it may be null; use '?.' or '!!'
 note 3:31: 'i.K' is not smart-cast because 'Q' has a 'mutating' member that can replace it; copy it into a 'let' local and check the copy
   interface I { func Rep(); let K: String? }
   struct Q(override let K: String?) : I { override mutating func Rep() { self = Q("b") } }
@@ -2197,7 +2328,7 @@ note 3:31: 'i.K' is not smart-cast because 'Q' has a 'mutating' member that can 
   func Main() { F(Q("abc")) }
 > 3
 === a 'var' property in a condition with '&&'
-SILK2351 2:38: Cannot use 'Length' on a value of type 'String?' because it may be null; use '?.', '!!' or check for null first
+SILK2351 2:38: Cannot use 'Length' on a value of type 'String?' because it may be null; use '?.' or '!!'
 note 2:19: 'c.S' is not smart-cast because 'S' is declared with 'var'; copy it into a 'let' local and check the copy
   class C(var S: String?)
 - func F(c: C) { if c.S != null && c.S.Length > 1 { Print(1) } }
@@ -2218,6 +2349,20 @@ note 1:26: compare it with 'null', as in 's != null'
 + func F(s: String?) { if s != null { Print(1) } }
   func Main() { F("a") }
 > 1
+=== a nullable property that another one can replace
+SILK2351 2:26: Cannot use 'Length' on a value of type 'String?' because it may be null; use '?.', '!!' or copy it into a 'let' local and check the copy
+  class C { var S: String? = "ab" }
+- func F(c: C) { Print(c.S.Length) }
++ func F(c: C) { let s = c.S; if s != null { Print(s.Length) } }
+  func Main() { F(C()) }
+> 2
+=== '++' on a member of a nullable value
+SILK2351 2:19: Cannot use 'N' on a value of type 'C?' because it may be null; use '!!' or check for null first
+  class C { var N: Int = 0 }
+- func F(c: C?) { c.N++ }
++ func F(c: C?) { if c != null { c.N++ } }
+  func Main() { let c = C(); F(c); Print(c.N) }
+> 1
 === a subscript, with '?['
 SILK2352 1:28: Cannot index a value of type 'String?' because it may be null; use '?[', '!!' or check for null first
 - func F(s: String?) { Print(s[0]) }
@@ -2237,12 +2382,19 @@ SILK2352 1:44: Cannot index a value of type 'ArrayList?' because it may be null;
   func Main() { let a = System.Collections.ArrayList(); a.Add(1); F(a) }
 > 3
 === a 'var' property
-SILK2352 2:39: Cannot index a value of type 'String?' because it may be null; use '?[', '!!' or check for null first
+SILK2352 2:39: Cannot index a value of type 'String?' because it may be null; use '?[' or '!!'
 note 2:19: 'c.S' is not smart-cast because 'S' is declared with 'var'; copy it into a 'let' local and check the copy
   class C(var S: String?)
 - func F(c: C) { if c.S != null { Print(c.S[0]) } }
 + func F(c: C) { let s = c.S; if s != null { Print(s[0]) } }
   func Main() { F(C("ab")) }
+> a
+=== a nullable property that another one can replace
+SILK2352 2:22: Cannot index a value of type 'String?' because it may be null; use '?[', '!!' or copy it into a 'let' local and check the copy
+  class C { var S: String? = "ab" }
+- func F(c: C) { Print(c.S[0]) }
++ func F(c: C) { let s = c.S; if s != null { Print(s[0]) } }
+  func Main() { F(C()) }
 > a
 === 'null' for a type that cannot hold it
 SILK2353 2:21: 'null' cannot be converted to 'String'; only a nullable type can hold it
@@ -2273,6 +2425,11 @@ SILK2354 1:19: The type of 'S' cannot be inferred from 'null'; add a type annota
 + class A { let S: String? = null }
   func Main() { Print(A().S ?? "none") }
 > none
+=== 'null' as an operand
+SILK2355 1:21: 'null' has no type; write a value here instead
+- func Main() { Print(null + 1) }
++ func Main() { Print(2 + 1) }
+> 3
 === '?.' after a type
 SILK2357 1:24: '?.' needs a value on its left, but 'Int' is a type
 - func Main() { Print(Int?.MaxValue) }

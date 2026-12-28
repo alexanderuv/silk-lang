@@ -452,6 +452,7 @@ internal sealed partial class Binder
         {
             if (property is { IsMutable: false, HasCustomAccessor: false })
                 property.NoteOnNull = NotesOnUnannotated(value).FirstOrDefault();
+            RecordInferred(property, DeclarationOf(property).Initializer!);
             CheckShownType(_programDiagnostics, property.Name, KnownVisibilityOf(property), property.DeclaringType, value.Type, property.DeclaredAt);
             return FitsOverridden(property, value.Type) ? value.Type : TypeSymbol.Error;
         }

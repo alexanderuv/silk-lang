@@ -89,6 +89,9 @@ internal sealed class FlowAnalysis : LoweredTreeVisitor
     // The constructor whose body is walked, or null anywhere else.
     private ConstructorSymbol? _constructor;
 
+    // Whether the body that is walked is that of a constructor with ': self(...)' in its header.
+    private bool _isAfterDelegation;
+
     // Off while a loop body is walked to find the state at the loop's head.
     private bool _reporting = true;
 
@@ -247,7 +250,7 @@ internal sealed class FlowAnalysis : LoweredTreeVisitor
                 // Every property counts as assigned from the start, so a 'self(...)' that is missing or
                 // failed, or a 'self.init(...)' in its place, causes no further errors. A 'let' counts as
                 // already assigned only once the call has run.
-                var delegating = new FlowAnalysis(diagnostics, type) { _code = earlyReads?.CodeOf(constructor.Symbol) };
+                var delegating = new FlowAnalysis(diagnostics, type) { _code = earlyReads?.CodeOf(constructor.Symbol), _isAfterDelegation = true };
                 delegating._state.AssumeAssigned(static _ => true);
                 delegating.VisitOptional(constructor.Call);
                 delegating.VisitBody(constructor);
@@ -1381,7 +1384,11 @@ internal sealed class FlowAnalysis : LoweredTreeVisitor
     {
         var isMutable = value is VariableSymbol { IsMutable: true } or PropertySymbol { IsMutable: true };
         if (_state.IsReachable && !isMutable && (_state.MayBeAssigned(value) || _initialized.Contains(value)))
-            Report(DiagnosticDescriptors.Binder.LetAlreadyAssigned, span, value.Name);
+        {
+            // Every other assignment of it may be the one to leave out.
+            Report(DiagnosticDescriptors.Binder.LetAlreadyAssigned, span, value.Name,
+                _isAfterDelegation && value is PropertySymbol ? "; declare it with 'var' to allow changes" : "");
+        }
 
         _state.Assign(value);
     }

@@ -39,7 +39,7 @@ public sealed class HintTests
         Lexer.InvalidCharacter, Lexer.UnterminatedString, Lexer.UnterminatedBlockComment, Lexer.NumericOverflow, Lexer.InvalidEscapeSequence,
         Lexer.InvalidCharacterLiteral, Lexer.InvalidNumericLiteral, Parser.UnexpectedToken, Parser.SecondNamespace, Parser.NestingTooDeep,
         Parser.RepeatedAccessor, UndefinedIdentifier, UndefinedFunction, DuplicateSymbol, UnsupportedExpression, TooManyArguments,
-        IntegerLiteralOutOfRange, UndefinedType, UnsupportedConstruct, CannotAssignToParameter, InvalidAssignmentTarget, LetAlreadyAssigned,
+        IntegerLiteralOutOfRange, UndefinedType, UnsupportedConstruct, InvalidAssignmentTarget,
         UnreachableCode, IncompatibleBranchTypes, LoopVariableKeyword, CannotAssignToLoopVariable, IncompatibleRangeBounds, JumpOutsideLoop,
         UnknownLoopLabel, DuplicateLoopLabel, DuplicateWhenValue, UnknownArgumentName, ParameterAlreadyGiven, PositionalArgumentAfterMisplacedNamed,
         ReturnInDefaultValue, DefaultRefersToLaterParameter, UnitParameter, NotCallableValue, MutatingOutsideStruct,
@@ -67,7 +67,6 @@ public sealed class HintTests
         SetterNotLessVisible, AccessorForMethod, // #854
         MembersNotImplemented, // #855
         MissingMainFunction, // #856
-        NullWithoutType, // #857
         // These need .NET or an assembly that is missing, broken or of another version.
         ReferenceAssembliesNotFound, UnreadableReference, TypeNotReferenced, TypeNotInReferencedVersion,
         // These need a program that is far too long for an entry.
@@ -109,7 +108,7 @@ public sealed class HintTests
         Assert.Empty(WithoutAdvice.Where(message => inCatalog.Contains(message.Id)).Select(static message => message.Id));
         Assert.Distinct(WithoutAdvice.Concat(NotCoveredYet).Select(static message => message.Id));
         // Lower this with every message that leaves the list.
-        Assert.Equal(11, NotCoveredYet.Length);
+        Assert.Equal(10, NotCoveredYet.Length);
     }
 
     /// <summary>

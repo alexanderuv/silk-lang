@@ -75,7 +75,7 @@ public sealed class BinderSafeAssignmentTests
     [InlineData("a?.Get = 1", "SILK2024 10:1: Only a variable, field, property, subscript or array element can be assigned, incremented or decremented")]
     [InlineData("a?.Get() = 1", "SILK2024 10:1: Only a variable, field, property, subscript or array element can be assigned, incremented or decremented")]
     [InlineData("a?.Missing = 1", "SILK2065 10:4: The type 'A' has no member named 'Missing'")]
-    [InlineData("a?.Next.Count = 1", "SILK2351 10:9: Cannot use 'Count' on a value of type 'A?' because it may be null; use '?.', '!!' or check for null first")]
+    [InlineData("a?.Next.Count = 1", "SILK2351 10:9: Cannot use 'Count' on a value of type 'A?' because it may be null; use '?.', '!!' or copy it into a 'let' local and check the copy")]
     [InlineData("a?[0] = 1", "SILK2090 10:2: A value of type 'A' cannot be indexed")]
     [InlineData("s?[0] = 'a'", "SILK2085 10:2: Cannot assign to 'String.subscript' because it has no setter")]
     [InlineData("missing?.Count = 1", "SILK2001 10:1: The name 'missing' does not exist in the current context")]

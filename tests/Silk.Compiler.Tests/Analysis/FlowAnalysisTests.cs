@@ -76,7 +76,7 @@ public sealed class FlowAnalysisTests
     [InlineData("init { Copy(); A = 1 }", "SILK2144 4:8: 'Copy' cannot be used until property 'A' is assigned")]
     [InlineData("init { Twice = 2; A = 1 }", "SILK2144 4:8: 'Twice' cannot be used until property 'A' is assigned")]
     [InlineData("init { P = 1; A = 1 }", "SILK2031 4:8: Cannot assign to 'P' because it is declared with 'let' and may already have been assigned")]
-    [InlineData("init { A = 1 }\ninit(b: Bool) : self(1) { P = 2 }", "SILK2031 5:27: Cannot assign to 'P' because it is declared with 'let' and may already have been assigned")]
+    [InlineData("init { A = 1 }\ninit(b: Bool) : self(1) { P = 2 }", "SILK2031 5:27: Cannot assign to 'P' because it is declared with 'let' and may already have been assigned; declare it with 'var' to allow changes")]
     [InlineData("init { In.N += P; A = In.N; Up(); Twice += A }")]
     public void PropertiesOfAStruct_AreAssignedBeforeItIsUsed(string members, params string[] errors)
         => AssertErrors($$"""
@@ -240,9 +240,9 @@ public sealed class FlowAnalysisTests
     /// </summary>
     [Theory]
     [InlineData("Show(); B = B + Computed; Take(self); B += A; if n > 1 { return }; Print(\"${self}\")")]
-    [InlineData("A = 1", "SILK2031 6:1: Cannot assign to 'A' because it is declared with 'let' and may already have been assigned")]
-    [InlineData("if n > 1 { self.D = 1 }", "SILK2031 6:17: Cannot assign to 'D' because it is declared with 'let' and may already have been assigned")]
-    [InlineData("while true { D = 1; break }", "SILK2031 6:14: Cannot assign to 'D' because it is declared with 'let' and may already have been assigned")]
+    [InlineData("A = 1", "SILK2031 6:1: Cannot assign to 'A' because it is declared with 'let' and may already have been assigned; declare it with 'var' to allow changes")]
+    [InlineData("if n > 1 { self.D = 1 }", "SILK2031 6:17: Cannot assign to 'D' because it is declared with 'let' and may already have been assigned; declare it with 'var' to allow changes")]
+    [InlineData("while true { D = 1; break }", "SILK2031 6:14: Cannot assign to 'D' because it is declared with 'let' and may already have been assigned; declare it with 'var' to allow changes")]
     [InlineData("let a: Int; Print(a)", "SILK2030 6:19: Variable 'a' must be assigned before it is used")]
     public void Delegation_AssignsEveryProperty(string statements, params string[] errors)
     {
@@ -584,7 +584,7 @@ public sealed class FlowAnalysisTests
     // With '?.' the end can be reached, and with '!!' or on a value that is never null it cannot, so neither is reported.
     [Theory]
     [InlineData("b.Count = if true { return 1 } else { return 2 }", "SILK2351 3:3: Cannot use 'Count' on a value of type 'Box?' because it may be null; use '?.', '!!' or check for null first")]
-    [InlineData("b?.Next.Count = if true { return 1 } else { return 2 }", "SILK2351 3:9: Cannot use 'Count' on a value of type 'Box?' because it may be null; use '?.', '!!' or check for null first")]
+    [InlineData("b?.Next.Count = if true { return 1 } else { return 2 }", "SILK2351 3:9: Cannot use 'Count' on a value of type 'Box?' because it may be null; use '?.', '!!' or copy it into a 'let' local and check the copy")]
     [InlineData("s[0] = if true { return 1 } else { return 2 }", "SILK2352 3:1: Cannot index a value of type 'StringBuilder?' because it may be null; use '?[', '!!' or check for null first")]
     [InlineData("missing?.Count = if true { return 1 } else { return 2 }", "SILK2001 3:1: The name 'missing' does not exist in the current context")]
     public void JumpInAnAssignmentThatMayLackAQuestionMark_LeavesOpenWhatIsReachable(string statement, string error)
@@ -1721,7 +1721,7 @@ public sealed class FlowAnalysisTests
     [InlineData("let y: Int = B() || (if B() { x = 5; true } else { x = 6; true })", "SILK2009 6:14: Cannot convert type 'Bool' to 'Int'", "SILK2030 7:7: Variable 'x' must be assigned before it is used")]
     [InlineData("let y: Int = (if B() { x = 5; true } else { x = 6; true }) && B()", "SILK2009 6:14: Cannot convert type 'Bool' to 'Int'")]
     [InlineData("let y: Int = B() && (if B() { return } else { return }); x = 1", "SILK2016 6:22: An expression of type 'Nothing' does not produce a value")]
-    [InlineData("let s = null ?? (if B() { x = 5; \"a\" } else { x = 6; \"b\" })", "SILK2355 6:9: 'null' has no type here; use it where a nullable type is expected", "SILK2030 7:7: Variable 'x' must be assigned before it is used")]
+    [InlineData("let s = null ?? (if B() { x = 5; \"a\" } else { x = 6; \"b\" })", "SILK2355 6:9: 'null' has no type; write a value here instead", "SILK2030 7:7: Variable 'x' must be assigned before it is used")]
     public void BranchesOfAConditionalWithoutAValue_AreFollowed(string statement, params string[] errors)
         => AssertErrors(BeforeUseOfX(statement), errors);
 

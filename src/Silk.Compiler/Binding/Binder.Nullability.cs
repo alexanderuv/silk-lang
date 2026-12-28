@@ -21,6 +21,15 @@ internal sealed partial class Binder
     // The operands of the operators that bind tighter than '??', without their parentheses, each with its operator (see OperatorAround).
     private Dictionary<Expression, Expression>? _tightOperands;
 
+    // The operand of the '++' or '--' that is being bound, or was last.
+    private Expression? _incremented;
+
+    // The '?.', '?[' or '??' that the initial value of each 'var' without a written type ends in, if any.
+    private readonly Dictionary<ValueSymbol, TextSpan> _initialNullOperators = [];
+
+    // Those of variables that are assigned a value that may be null.
+    private readonly HashSet<TextSpan> _operatorsMeantForNull = [];
+
     // The first expression of each body without its braces, for which the parser has reported an error.
     private readonly HashSet<Expression> _statementsWithoutBraces = [];
 
@@ -101,18 +110,13 @@ internal sealed partial class Binder
         var (coalesced, present) = ("'??'", "'!!'");
         if (syntax is Expression operand && OperatorAround(operand) is { } around)
         {
-            var other = value.Type.NonNullable switch
-            {
-                { IsNumeric: true } when !IsDivisor(operand, around) => "0",
-                var known when known == TypeSymbol.Bool => "false",
-                var known when known == TypeSymbol.String => "\"\"",
-                _ => null,
-            };
+            var other = IsDivisor(operand, around) ? null : DefaultOf(value.Type.NonNullable);
             var text = other is not null && IsShortName(operand) ? TextOf(operand) : null;
             (coalesced, present) = text is null ? ("'??' in parentheses", present) : ($"'({text} ?? {other})'", $"'{text}!!'");
         }
 
-        return new(syntax.Span, $"'{type}' may be null; use {coalesced}, {present} or check for null first");
+        // A test that is there already has no effect, which another note explains.
+        return new(syntax.Span, $"'{type}' may be null; use {(IsTestedWithoutEffect(value) ? $"{coalesced} or {present}" : $"{coalesced}, {present} or check for null first")}");
 
         // Zero would be a wrong example for a divisor, also for one with a sign.
         bool IsDivisor(Expression number, Expression? around)
@@ -121,6 +125,33 @@ internal sealed partial class Binder
                 (number, around) = (around, OperatorAround(around));
             return around is BinaryExpression { Operator.Kind: BinaryOperatorKind.Divide or BinaryOperatorKind.Modulo, Right: var right } && WithoutParentheses(right) == number;
         }
+    }
+
+    /// <summary>
+    /// Gets a value of <paramref name="type"/> for an example, or <see langword="null"/> if there is no obvious one.
+    /// </summary>
+    private static string? DefaultOf(TypeSymbol type)
+        => type.IsNumeric ? "0" : type == TypeSymbol.Bool ? "false" : type == TypeSymbol.String ? "\"\"" : null;
+
+    /// <summary>
+    /// Gets whether a test has ruled null out for <paramref name="value"/>, but smart casts do not apply to it (rule 7.15.2).
+    /// </summary>
+    private bool IsTestedWithoutEffect(BoundExpression value)
+        => FindUnusedTests(value) is { Tests: var tests } && tests.Any(static test => test.Proved.Type is not NullableTypeSymbol);
+
+    /// <summary>
+    /// Gets the ways to use <paramref name="syntax"/>, a member or element of <paramref name="receiver"/>, which may be null, as the end of the
+    /// error: with <paramref name="safeOperator"/>, except before a <c>++</c> or <c>--</c>, with <c>!!</c>, or after a check. Only a value
+    /// that smart casts apply to can be checked itself.
+    /// </summary>
+    private string WaysToUse(BoundExpression receiver, string safeOperator, Expression syntax, BindingContext context)
+    {
+        var operators = UseOf(syntax) == UseKind.Update && syntax == _incremented ? "'!!'" : $"'{safeOperator}', '!!'";
+        var check = IsTestedWithoutEffect(receiver) ? null
+            : FindStableValue(WithoutSmartCast(receiver), context) is not null ? "check for null first"
+            : context.CanDeclareLocal ? "copy it into a 'let' local and check the copy"
+            : null;
+        return check is not null ? $"{operators} or {check}" : operators.Replace(", ", " or ", StringComparison.Ordinal);
     }
 
     /// <summary>
@@ -154,6 +185,9 @@ internal sealed partial class Binder
                 {
                     UnaryExpression unary => [unary.Operand],
                     RangeExpression range => [range.Start, range.End],
+                    AsExpression cast => [cast.Expression],
+                    MemberAccessExpression member => [member.Target],
+                    IndexExpression index => [index.Target],
                     BinaryExpression binary when BinaryOperatorTable.ByKind[binary.Operator.Kind].Precedence > Precedence.NullCoalescing => [binary.Left, binary.Right],
                     _ => [],
                 };
@@ -181,26 +215,27 @@ internal sealed partial class Binder
         if (result is null)
             (result, value) = (OperatorTable.ApplyBinary(syntax, kind, present, OperatorTable.WithoutNull(right)).Expression, $"{value}!!");
         var fits = result is not null && IsImplicitConversion(result.Type, left.Type);
-        return NoteOnNullTarget(syntax.Target, type, fits && !IsOnSeveralLines(syntax.Value) ? $"{BinaryOperatorTable.ByKind[kind].Spelling} {value}" : null);
+        return NoteOnNullTarget(syntax.Target, type, fits && !IsOnSeveralLines(syntax.Value) ? $"{BinaryOperatorTable.ByKind[kind].Spelling} {value}" : null, "instead");
     }
 
     /// <summary>
     /// Gets the note for the operand of <paramref name="syntax"/>, a <c>++</c> or <c>--</c>, of the nullable type <paramref name="type"/>.
-    /// Where the value of that is used, no assignment can replace it.
+    /// Where the value of that is used, only an assignment before or after it can replace it.
     /// </summary>
-    private DiagnosticNote NoteOnNullTarget(UnaryExpression syntax, TypeSymbol type, ExpressionUse use)
-        => use.IsValueUsed ? new(syntax.Operand.Span, $"'{type.Name}' may be null")
-            : NoteOnNullTarget(syntax.Operand, type.Name, type.NonNullable.IsNarrowInteger ? null : $"{OperatorOfIncrement(syntax)} 1");
+    private DiagnosticNote NoteOnNullTarget(UnaryExpression syntax, TypeSymbol type, ExpressionUse use, BindingContext context)
+        => use.IsValueUsed && !context.CanDeclareLocal ? new(syntax.Operand.Span, $"'{type.Name}' may be null")
+            : NoteOnNullTarget(syntax.Operand, type.Name, type.NonNullable.IsNarrowInteger ? null : $"{OperatorOfIncrement(syntax)} 1",
+                use.IsValueUsed ? "in a statement of its own" : "instead");
 
     /// <summary>
     /// Gets the note for <paramref name="target"/>, with an example that applies <paramref name="operation"/>, an operator and its right
-    /// operand, unless there is none, or the target has an effect that would happen twice.
+    /// operand, unless there is none, or the target has an effect that would happen twice. It ends in <paramref name="place"/>.
     /// </summary>
-    private DiagnosticNote NoteOnNullTarget(Expression target, string type, string? operation)
+    private DiagnosticNote NoteOnNullTarget(Expression target, string type, string? operation, string place)
     {
         var text = TextOf(target);
         var example = operation is null || !CanRepeat(target) ? "" : $", as in '{text} = {text}!! {operation}'";
-        return new(target.Span, $"'{type}' may be null; use '=' with '??' or '!!' instead{example}");
+        return new(target.Span, $"'{type}' may be null; use '=' with '??' or '!!' {place}{example}");
     }
 
     private bool IsOnSeveralLines(Expression syntax) => _source.GetText(syntax.Span).AsSpan().ContainsAny('\r', '\n');
@@ -245,12 +280,24 @@ internal sealed partial class Binder
     /// <summary>
     /// Adds a note to the first error after <paramref name="count"/> diagnostics if <paramref name="syntax"/>, a member of
     /// <paramref name="receiver"/>, is an <c>x.Value</c>, which gets the value of a <c>T?</c> of a value type in C#: that <c>x!!</c> does.
-    /// There is no note where that cannot take its place, because the program changes <c>x.Value</c> or a part of it.
+    /// After a check for null, <c>x</c> alone does. To assign <c>x.Value</c> is to assign <c>x</c>. There is no note where neither can take
+    /// its place, because the program changes <c>x.Value</c> in another way, or a part of it.
     /// </summary>
     private void NoteValueOfNullable(int count, MemberAccessExpression syntax, BoundExpression receiver, BindingContext context)
     {
-        if (syntax.Name != "Value" || !IsMissingInValueType(syntax, receiver, context.Scope) || IsOnSeveralLines(syntax.Target))
+        var isChecked = receiver.Type is not NullableTypeSymbol;
+        if (syntax.Name != "Value" || !IsMissingInValueType(syntax, WithoutSmartCast(receiver), context.Scope) || IsOnSeveralLines(syntax.Target)
+            || !IsReportedAsMissing(syntax, count))
+        {
             return;
+        }
+
+        if (UseOf(syntax) == UseKind.Assignment)
+        {
+            if (WithoutReports(() => BindAssignmentTarget(syntax.Target, syntax.Span, context, isRead: false) is not null))
+                _diagnostics.AddNoteToErrorAfter(count, new(syntax.Target.Span, $"assign to '{TextOf(syntax.Target)}' itself"));
+            return;
+        }
 
         // The closest part of what is assigned, passed with '&' or called that is a member or an element of the value.
         Expression? around = null;
@@ -261,8 +308,88 @@ internal sealed partial class Binder
             part = ValueBefore(part is MemberAccessExpression { Target: var target } ? target : ((IndexExpression)part).Target);
         }
 
-        if (part != syntax || around is MemberAccessExpression member && Fits(value => CanUseMemberOfCopy(member, value, _use, context), new BoundNotNullExpression(syntax.Target, receiver)))
-            _diagnostics.AddNoteToErrorAfter(count, new(syntax.Target.Span, $"use '!!' to get the value, as in '{TextOf(syntax.Target)}!!'"));
+        var value = isChecked ? receiver : new BoundNotNullExpression(syntax.Target, receiver);
+        if (part != syntax || around is MemberAccessExpression member && Fits(value => CanUseMember(member, value, _use, isCopy: !isChecked, context), value))
+        {
+            _diagnostics.AddNoteToErrorAfter(count, new(syntax.Target.Span,
+                isChecked ? $"use '{TextOf(syntax.Target)}' itself" : $"use '!!' to get the value, as in '{TextOf(syntax.Target)}!!'"));
+        }
+    }
+
+    /// <summary>
+    /// Adds a note to the first error after <paramref name="count"/> diagnostics if <paramref name="syntax"/>, a call of
+    /// <paramref name="callee"/>, a member of <paramref name="receiver"/>, is an <c>x.GetValueOrDefault(y)</c>, as a <c>T?</c> of a value type
+    /// has in C#: <c>x ?? y</c> does the same.
+    /// </summary>
+    private void NoteDefaultOfNullable(int count, CallExpression syntax, MemberAccessExpression callee, BoundExpression receiver, BindingContext context)
+    {
+        if (callee.Name != "GetValueOrDefault" || syntax.Arguments.Count > 1 || !IsMissingInValueType(callee, receiver, context.Scope) || IsOnSeveralLines(syntax)
+            || !IsReportedAsMissing(callee, count))
+        {
+            return;
+        }
+
+        var type = receiver.Type.NonNullable;
+        var other = DefaultOf(type);
+        if (syntax.Arguments is [{ Ampersand: null, Expression: var argument }])
+        {
+            var isTight = BindsAsTightAsCall(argument) || argument is UnaryExpression
+                || argument is BinaryExpression { Operator.Kind: var kind } && BinaryOperatorTable.ByKind[kind].Precedence >= Precedence.NullCoalescing;
+            other = !CanConvert(BindNameQuietly(argument, context), type) ? null : isTight ? TextOf(argument) : $"({TextOf(argument)})";
+        }
+
+        if (other is null)
+            return;
+
+        var example = $"{TextOf(callee.Target)} ?? {other}";
+        _diagnostics.AddNoteToErrorAfter(count, new(callee.Target.Span, $"use '{(OperatorAround(syntax) is null ? example : $"({example})")}'"));
+    }
+
+    /// <summary>
+    /// Records that the type of <paramref name="variable"/> is inferred from <paramref name="initializer"/>, which has been bound.
+    /// </summary>
+    private void RecordInferred(ValueSymbol variable, Expression initializer)
+    {
+        var @operator = WithoutParentheses(initializer) switch
+        {
+            BinaryExpression { Operator: { Kind: BinaryOperatorKind.NullCoalescing, Span: var span } } => span,
+            CallExpression { Callee: MemberAccessExpression { IsSafeNavigation: true, OperatorToken.Span: var span } } => span,
+            MemberAccessExpression { IsSafeNavigation: true, OperatorToken.Span: var span } => span,
+            IndexExpression { IsSafeNavigation: true, OpenBracket.Span: var span } => span,
+            _ => default(TextSpan?),
+        };
+        if (@operator is { } found)
+            _initialNullOperators[variable] = found;
+    }
+
+    /// <summary>
+    /// Records that a value that may be null is assigned to <paramref name="target"/>, which takes one.
+    /// </summary>
+    private void RecordNullableAssigned(AssignmentTarget target)
+    {
+        ValueSymbol? variable = target switch
+        {
+            VariableTarget { Variable: var local } => local,
+            MemberTarget { Member: BackingFieldSymbol { Property: var property } } => property,
+            MemberTarget { Member: var member } => member,
+            _ => null,
+        };
+        if (variable is not null && _initialNullOperators.TryGetValue(variable, out var @operator))
+            _operatorsMeantForNull.Add(@operator);
+    }
+
+    /// <summary>
+    /// Changes each warning that an operator is not needed on a value that is never null, but gives a <c>var</c> the nullable type that a
+    /// later assignment needs: without the operator, that would be an error.
+    /// </summary>
+    private void RephraseOperatorsMeantForNull()
+    {
+        var warnings = _programDiagnostics
+            .Where(warning => warning.Descriptor == DiagnosticDescriptors.Binder.UnneededNullOperator && _operatorsMeantForNull.Contains(warning.Span))
+            .ToHashSet();
+        _programDiagnostics.Remove(warnings);
+        foreach (var warning in warnings)
+            _programDiagnostics.Add(warning.WithArgument(1, "only makes the type nullable"));
     }
 
     /// <summary>
@@ -378,7 +505,7 @@ internal sealed partial class Binder
     private void CheckNullOperator(TypeSymbol type, string @operator, TextSpan span)
     {
         if (type is not NullableTypeSymbol)
-            _diagnostics.Report(DiagnosticDescriptors.Binder.UnneededNullOperator, span, @operator, type.Name);
+            _diagnostics.Report(DiagnosticDescriptors.Binder.UnneededNullOperator, span, @operator, "is not needed", type.Name);
     }
 
     /// <summary>
@@ -453,17 +580,18 @@ internal sealed partial class Binder
     }
 
     /// <summary>
-    /// Checks that a member <paramref name="member"/>, named at <paramref name="name"/>, of <paramref name="receiver"/> can be
-    /// used, or reports that the receiver has no value or may be null (rule 7.3.1).
+    /// Checks that <paramref name="syntax"/>, a member of <paramref name="receiver"/>, can be used, or reports that the receiver has no value
+    /// or may be null (rule 7.3.1).
     /// </summary>
-    private bool CheckCanUseMember(BoundExpression receiver, string member, TextSpan name)
+    private bool CheckCanUseMember(BoundExpression receiver, MemberAccessExpression syntax, BindingContext context)
     {
         if (!CheckHasOwnType(receiver))
             return false;
         if (receiver.Type is not NullableTypeSymbol)
             return true;
 
-        _diagnostics.Report(DiagnosticDescriptors.Binder.MemberOfNullable, name, NotesOnUnannotated(receiver), member, receiver.Type.Name);
+        _diagnostics.Report(DiagnosticDescriptors.Binder.MemberOfNullable, syntax.MemberName.Span, NotesOnUnannotated(receiver), syntax.Name, receiver.Type.Name,
+            WaysToUse(receiver, "?.", syntax, context));
         return false;
     }
 

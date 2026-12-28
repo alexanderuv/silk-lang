@@ -17,15 +17,17 @@ public sealed class BinderBrokenNullTestTests
 
     /// <summary>
     /// Asserts that the errors of <paramref name="statements"/>, in line 4, are <paramref name="others"/>, written without their line, and
-    /// one for each <c>^</c>, which is before the <c>Length</c> of a value that may still be null.
+    /// one for each <c>^</c> or <c>~</c>, which is before the <c>Length</c> of a value that may still be null. A check of one with a <c>~</c>
+    /// would have no effect.
     /// </summary>
     private static void AssertMarkedErrors(string statements, params string[] others)
     {
         List<string> errors = [.. others.Select(static error => error.Replace("@", "4:", StringComparison.Ordinal))];
-        while (statements.IndexOf('^', StringComparison.Ordinal) is var mark and >= 0)
+        while (statements.AsSpan().IndexOfAny('^', '~') is var mark and >= 0)
         {
+            var check = statements[mark] == '^' ? "check for null first" : "copy it into a 'let' local and check the copy";
             statements = statements.Remove(mark, 1);
-            errors.Add($"SILK2351 4:{mark + 1}: Cannot use 'Length' on a value of type 'String?' because it may be null; use '?.', '!!' or check for null first");
+            errors.Add($"SILK2351 4:{mark + 1}: Cannot use 'Length' on a value of type 'String?' because it may be null; use '?.', '!!' or {check}");
         }
 
         AssertErrorsBesideWarnings($"{Declarations}\n{statements}\nreturn 0 }}\nfunc Main() {{ }}", [.. errors]);
@@ -53,6 +55,8 @@ public sealed class BinderBrokenNullTestTests
 
     private static string NoValue(int column, string value, int noteColumn, string type = "Int")
         => $"{Missing(column, "Value", type)}\n@{noteColumn}: use '!!' to get the value, as in '{value}!!'";
+
+    private static string NoValueAfterTest(int column, string value = "y", string type = "Int") => $"{Missing(column, "Value", type)}\n@{column - value.Length - 1}: use '{value}' itself";
 
     private static string NoPlus(int column, string value = "y") => NoOperator(column, "+", "Int?", "Int", MayBeNull(column - 2, "Int?", $"'({value} ?? 0)', '{value}!!'"));
 
@@ -146,6 +150,8 @@ public sealed class BinderBrokenNullTestTests
         AssertMarkedErrors("let l = q || 5", NoOperator(11, "||", "P?", "Int"));
         AssertMarkedErrors("let l = x || x.Length", NoOperator(11, "||", "String?", "Int"));
         AssertMarkedErrors("let l = x || z", NoOperator(11, "||", "String?", "String?", $"{Default}, as in 'x ?? z'"));
+        AssertMarkedErrors("let l = x || \"a\" || z; let m = x || z || c", NoOperator(11, "||", "String?", "String"), NoOperator(34, "||", "String?", "String?"));
+        AssertMarkedErrors("let l: Int = x || z || \"a\"; let m = y || z || \"a\"", NoOperator(16, "||", "String?", "String?"), NoOperator(39, "||", "Int?", "String?"));
         AssertMarkedErrors("let l: Bool = x || z", NoOperator(17, "||", "String?", "String?", Note("x != null", 15), Note("z != null", 20)));
         AssertMarkedErrors("if x || z { }", NoOperator(6, "||", "String?", "String?", Note("x != null", 4), Note("z != null", 9)));
         AssertMarkedErrors("S(x || z)", NoOperator(5, "||", "String?", "String?", "\n@3: use '??' for a default value, as in 'x ?? z'"));
@@ -158,8 +164,8 @@ public sealed class BinderBrokenNullTestTests
         AssertMarkedErrors("let l = x && x.Trim().Substring(1)", NoOperator(11, "&&", "String?", "String", $"{Safe}, as in 'x?.Trim()?.Substring(1)'"));
         AssertMarkedErrors("let l = x && x[0]", NoOperator(11, "&&", "String?", "Char", $"{Safe.Replace("?.", "?[", StringComparison.Ordinal)}, as in 'x?[0]'"));
         AssertMarkedErrors("let l = q && q.Id", NoOperator(11, "&&", "P?", "String?", $"{Safe}, as in 'q?.Id'"));
-        AssertMarkedErrors("let l = x && x.Length + 1", NoOperator(11, "&&", "String?", "Int"));
-        AssertMarkedErrors("let l = x && x.Substring(x.Length)", NoOperator(11, "&&", "String?", "String"));
+        AssertMarkedErrors("let l = x && x.Length + 1", NoOperator(11, "&&", "String?", "Int", "\n@9: write 'x != null ? x.Length + 1 : null' instead"));
+        AssertMarkedErrors("let l = x && x.Substring(x.Length)", NoOperator(11, "&&", "String?", "String", "\n@9: write 'x != null ? x.Substring(x.Length) : null' instead"));
         AssertMarkedErrors("let l = x && x.Length > 1", NoOperator(11, "&&", "String?", "Bool", Note("x != null", 9)));
         AssertMarkedErrors("let l = x && 5", NoOperator(11, "&&", "String?", "Int"));
         AssertMarkedErrors("let l = c && x", NoOperator(11, "&&", "Bool", "String?", Note("x != null", 14)));
@@ -173,7 +179,7 @@ public sealed class BinderBrokenNullTestTests
     {
         AssertMarkedErrors("let l = x && Math.Max(x.Length, wrong)", Unknown(33, "wrong"));
         AssertMarkedErrors("let l = x && S(z!!); z.^Length; x.^Length", NoOperator(11, "&&", "String?", "Bool", Note("x != null", 9)));
-        AssertMarkedErrors("let l = x && Math.Max(x.Length, y!!); y + 1; x.^Length", NoOperator(11, "&&", "String?", "Int"), NoPlus(41));
+        AssertMarkedErrors("let l = x && Math.Max(x.Length, y!!); y + 1; x.^Length", NoOperator(11, "&&", "String?", "Int", "\n@9: write 'x != null ? Math.Max(x.Length, y!!) : null' instead"), NoPlus(41));
     }
 
     /// <summary>
@@ -301,10 +307,10 @@ public sealed class BinderBrokenNullTestTests
     [Fact]
     public void ValueThatIsNeverSmartCast_MayStillBeNull()
     {
-        AssertMarkedErrors("if p.Name { p.Name.^Length }", NotABool(4, "String?", "p.Name != null"));
-        AssertMarkedErrors("if p.Name != nil { p.Name.^Length }", Unknown(14));
-        AssertMarkedErrors("var v = x; if v { v.^Length }", NotABool(15, "String?", "v != null"));
-        AssertMarkedErrors("var v = x; if v && v.^Length > 0 { v.^Length }");
+        AssertMarkedErrors("if p.Name { p.Name.~Length }", NotABool(4, "String?", "p.Name != null"));
+        AssertMarkedErrors("if p.Name != nil { p.Name.~Length }", Unknown(14));
+        AssertMarkedErrors("var v = x; if v { v.~Length }", NotABool(15, "String?", "v != null"));
+        AssertMarkedErrors("var v = x; if v && v.~Length > 0 { v.~Length }");
         AssertMarkedErrors("if p?.Name { S(p?.Name) }", NotABool(4, "String?", "p?.Name != null"), NotAString(16));
         AssertMarkedErrors("if !q?.Id { return 1 }; S(q?.Id)", NoNot(4, "String?", "q?.Id == null"), NotAString(27));
         AssertMarkedErrors("if q?.Id != nil { S(q?.Id) }", Unknown(13), NotAString(21));
@@ -358,9 +364,9 @@ public sealed class BinderBrokenNullTestTests
     [Fact]
     public void UseThatIsWrongAfterTheRightTest_IsStillAnError()
     {
-        AssertMarkedErrors("if y.HasValue { y.Value + 1 }", NoHasValue(6, "y != null", 4), Missing(19, "Value"));
-        AssertMarkedErrors("if y.HasValue && y.Value > 1 { y.GetValueOrDefault() }", NoHasValue(6, "y != null", 4), Missing(20, "Value"), Missing(34, "GetValueOrDefault"));
-        AssertMarkedErrors("let n = y.HasValue ? y.Value : 0", NoHasValue(11, "y != null", 9), Missing(24, "Value"));
+        AssertMarkedErrors("if y.HasValue { y.Value + 1 }", NoHasValue(6, "y != null", 4), NoValueAfterTest(19));
+        AssertMarkedErrors("if y.HasValue && y.Value > 1 { y.GetValueOrDefault() }", NoHasValue(6, "y != null", 4), NoValueAfterTest(20), Missing(34, "GetValueOrDefault"));
+        AssertMarkedErrors("let n = y.HasValue ? y.Value : 0", NoHasValue(11, "y != null", 9), NoValueAfterTest(24));
         AssertMarkedErrors("if y.HasValue { } else { y.Value }", NoHasValue(6, "y != null", 4), NoValue(28, "y", 26));
         AssertMarkedErrors("if y.HasValue { if !y.HasValue { } }", NoHasValue(6, "y != null", 4), Missing(23, "HasValue"));
         AssertMarkedErrors("if y.HasValue { S(y) }", NoHasValue(6, "y != null", 4), "SILK2007 @19: Argument for parameter 's' of 'S': cannot convert type 'Int' to 'String'\n@19: use a template to convert it, as in '\"${y}\"'");
@@ -475,6 +481,7 @@ public sealed class BinderBrokenNullTestTests
     public void ValueOfAValueType_HasANoteWhereAnAssertionCanTakeItsPlace()
     {
         AssertMarkedErrors("let n: Int = y.Value", NoValue(16, "y", 14));
+        AssertMarkedErrors("y.Value = 4; if y != null { y.Value = 4 }; var v = y; v.Value += 1", Missing(3, "Value"), Missing(31, "Value"), Missing(57, "Value"));
         AssertMarkedErrors("Print(-(y ?? null).Value)", NoValue(20, "(y ?? null)", 8));
         AssertMarkedErrors("Print(q?.Id?.Length.Value)", NoValue(21, "q?.Id?.Length", 7));
         AssertMarkedErrors("Print(y.Value.ToString())", NoValue(9, "y", 7));
@@ -513,7 +520,7 @@ public sealed class BinderBrokenNullTestTests
         AssertMarkedErrors("let none = p.Id.Equals(null)", NoEquals(17, "p.Id == null", 12));
         AssertMarkedErrors("if x.Equals(null) { x.^Length }", NoEquals(6, "x == null", 4));
         AssertMarkedErrors("if x.Equals(null) { }; x.^Length", NoEquals(6, "x == null", 4));
-        AssertMarkedErrors("var v = x; if v.Equals(null) { return 1 }; v.^Length", NoEquals(17, "v == null", 15));
+        AssertMarkedErrors("var v = x; if v.Equals(null) { return 1 }; v.~Length", NoEquals(17, "v == null", 15).Replace("check for null first", "copy it into a 'let' local and check the copy", StringComparison.Ordinal));
 
         static string NoEquals(int column, string example, int noteColumn, string type = "String?") => NoMember(column, "Equals", type) + Note(example, noteColumn);
     }
@@ -534,9 +541,9 @@ public sealed class BinderBrokenNullTestTests
         AssertMarkedErrors("if x != null && x.IsBlank() { return 1 }; x.^Length", Missing(19, "IsBlank", "String"));
         AssertMarkedErrors("if x != null { if x.IsBlank() { let i: Int = x } }", Missing(21, "IsBlank", "String"),
             "SILK2009 @46: Cannot convert type 'String' to 'Int'");
-        AssertMarkedErrors("if null.Equals(null) { }", "SILK2355 @4: 'null' has no type here; use it where a nullable type is expected");
-        AssertMarkedErrors("var v = x; if v.IsNull() { return 1 }; v.^Length", Missing(17, "IsNull", "String"));
-        AssertMarkedErrors("if q?.Id.IsNull() { return 1 }; q?.Id.^Length", Missing(10, "IsNull", "String"));
+        AssertMarkedErrors("if null.Equals(null) { }", "SILK2355 @4: 'null' has no type; write a value here instead");
+        AssertMarkedErrors("var v = x; if v.IsNull() { return 1 }; v.~Length", Missing(17, "IsNull", "String"));
+        AssertMarkedErrors("if q?.Id.IsNull() { return 1 }; q?.Id.~Length", Missing(10, "IsNull", "String"));
     }
 
     /// <summary>
@@ -571,13 +578,13 @@ public sealed class BinderBrokenNullTestTests
     {
         AssertErrors("class Room(let Size: Int?)\nfunc F(r: Room) { if r.Size.HasValue { r.Size + 1; r.Size.Value } }\nfunc Main() { }",
             NoHasValue(29, "r.Size != null", 22).Replace("@", "2:", StringComparison.Ordinal),
-            Missing(59, "Value").Replace("@", "2:", StringComparison.Ordinal));
+            NoValueAfterTest(59, "r.Size").Replace("@", "2:", StringComparison.Ordinal));
         AssertErrors("class K(let N: Int?, var M: Int?) { func F() { if N.HasValue { self.N + 1 }; if self.M.HasValue { M + 1 }; if N.HasValue { N.Value } } }\nfunc Main() { }",
             NoHasValue(53, "N != null", 51).Replace("@", "1:", StringComparison.Ordinal),
             NoHasValue(88, "self.M != null", 81).Replace("@", "1:", StringComparison.Ordinal),
             NoPlus(101, "M").Replace("@", "1:", StringComparison.Ordinal),
             NoHasValue(113, "N != null", 111).Replace("@", "1:", StringComparison.Ordinal),
-            Missing(126, "Value").Replace("@", "1:", StringComparison.Ordinal));
+            NoValueAfterTest(126, "N").Replace("@", "1:", StringComparison.Ordinal));
     }
 
     [Fact]

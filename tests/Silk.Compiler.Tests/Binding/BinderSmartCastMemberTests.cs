@@ -77,7 +77,7 @@ public sealed class BinderSmartCastMemberTests
             $"{Tested}func F(h: Holder, r: Lister, p: Counter?) {{ var c: Counted? = null; var a: Any = 1; var v: Counter? = null\nif {test} {{\n{use}\n}} }}\nfunc Main() {{ }}",
             expected);
 
-    private const string MayBeNull = "on a value of type 'Counted?' because it may be null; use '?.', '!!' or check for null first";
+    private const string MayBeNull = "on a value of type 'Counted?' because it may be null; use '?.' or '!!'";
     private const string Copy = "; copy it into a 'let' local and check the copy";
     private const string ChangesCopy = "would change a copy of 'Counter', because its 'N' is 'mutating'; convert it to 'Counted?' first and use that value, as in 'let c2: Counted? =";
     private const string NIsHere = "\n3:29: 'Counter.N' is declared here";
@@ -89,13 +89,13 @@ public sealed class BinderSmartCastMemberTests
     [InlineData("c is Counter", "c.Inc()", "SILK2351 9:3: Cannot use 'Inc' ", "8:4: 'c' is not smart-cast because 'c' is declared with 'var'")]
     [InlineData("c is Counter", "c.N = 5", "SILK2351 9:3: Cannot use 'N' ", "8:4: 'c' is not smart-cast because 'c' is declared with 'var'")]
     [InlineData("c is Counter", "c.N += 5", "SILK2351 9:3: Cannot use 'N' ", "8:4: 'c' is not smart-cast because 'c' is declared with 'var'")]
-    [InlineData("c is Counter", "c.N++", "SILK2351 9:3: Cannot use 'N' ", "8:4: 'c' is not smart-cast because 'c' is declared with 'var'")]
+    [InlineData("c is Counter", "c.N--", "SILK2351 9:3: Cannot use 'N' ", "8:4: 'c' is not smart-cast because 'c' is declared with 'var'", "'!!'")]
     [InlineData("c is Counter", "c.Twice()", "SILK2351 9:3: Cannot use 'Twice' ", "8:4: 'c' is not smart-cast because 'c' is declared with 'var'")]
     [InlineData("c is Counter", "c.Two = 1", "SILK2351 9:3: Cannot use 'Two' ", "8:4: 'c' is not smart-cast because 'c' is declared with 'var'")]
     [InlineData("h.C is Counter", "h.C.Inc()", "SILK2351 9:5: Cannot use 'Inc' ", "8:4: 'h.C' is not smart-cast because 'C' is declared with 'var'")]
     [InlineData("Get() is Counter", "Get().Inc()", "SILK2351 9:7: Cannot use 'Inc' ", "8:4: 'Get()' is not smart-cast because it is the result of a call")]
-    public void ChangeOfTheObject_HasTheNote(string test, string use, string error, string note)
-        => AssertInTest(test, use, $"{error}{MayBeNull}\n{note}{Copy}");
+    public void ChangeOfTheObject_HasTheNote(string test, string use, string error, string note, string ways = "'?.' or '!!'")
+        => AssertInTest(test, use, $"{error}{MayBeNull.Replace("'?.' or '!!'", ways, StringComparison.Ordinal)}\n{note}{Copy}");
 
     [Theory]
     [InlineData("a is Counted && a is Counter", "a.Inc()", "SILK2065 9:3: The type 'Any' has no member named 'Inc'", "8:4: 'a' is not smart-cast because 'a' is declared with 'var'")]
@@ -156,7 +156,7 @@ public sealed class BinderSmartCastMemberTests
     [InlineData("b.In.Two = 1", "9:3: Cannot use 'In'", "Box?", null)]
     public void MethodThatTheArgumentsMean_DecidesAboutTheNote(string use, string error, string type, string? noted)
         => AssertErrorsWithOverloads(use,
-            $"SILK2351 {error} on a value of type '{type}' because it may be null; use '?.', '!!' or check for null first"
+            $"SILK2351 {error} on a value of type '{type}' because it may be null; use '?.' or '!!'"
                 + (noted is null ? "" : $"\n8:{(noted == "s" ? 4 : 17)}: '{noted}' is not smart-cast because '{noted}' is declared with 'var'{Copy}"));
 
     private static void AssertErrorsWithOverloads(string use, string error)
@@ -203,7 +203,7 @@ public sealed class BinderSmartCastMemberTests
             """,
             $"SILK2351 4:3: {GoMayBeNull}",
             $"SILK2351 6:3: {GoMayBeNull}",
-            $"SILK2351 7:29: {GoMayBeNull}\n7:15: 'v' is not smart-cast because 'v' is declared with 'var'{Copy}",
+            $"SILK2351 7:29: {GoMayBeNull.Replace(", '!!' or check for null first", " or '!!'", StringComparison.Ordinal)}\n7:15: 'v' is not smart-cast because 'v' is declared with 'var'{Copy}",
             $"SILK2351 8:3: {GoMayBeNull}");
 
     [Fact]
