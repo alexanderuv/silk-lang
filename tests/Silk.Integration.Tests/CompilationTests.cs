@@ -755,6 +755,12 @@ public sealed class CompilationTests
             finally 3
             finally of 1
             finally of 2
+            inner of 1
+            inner of 2
+            inner of 3
+            outer of 3
+            inner of 4
+            outer of 4
             inner 1 1
             outer 1
             0
@@ -782,6 +788,9 @@ public sealed class CompilationTests
             -- 4
             TimeoutException: always
             -- 5
+            finally
+            FormatException: not caught
+            -- 6
             in the catch
             catch 1
             done 1

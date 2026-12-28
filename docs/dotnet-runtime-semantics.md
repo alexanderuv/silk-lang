@@ -366,7 +366,7 @@ Most C# features are compiler-only, and Silk can implement its equivalents on an
 - Every branch target and every conditional fall-through must land on an instruction, even in code that never runs. A non-`Unit` method whose end is unreachable (it ends in an `if` whose branches all return, or in `do { } while true`) still ends with `ldnull; throw`, so nothing can fall off the end of the method.
 - **The stack must be empty when entering a `try` block**, and only `leave` (not `br` or `ret`) can exit a protected region. Silk's `try` is an expression, so its value must be stored in a local inside each block and loaded after the `leave` target (see [Appendix A](#try-expression)). Section [10.14](#1014-try-inside-an-expression) covers a `try` inside a larger expression.
 - A `return` inside `try` becomes: store the value in a local, `leave` to a label outside the region, then load the local and `ret`.
-- A `finally` block ends in `endfinally`, even where its end cannot be reached. A `try` with both `catch` and `finally` blocks has the regions of its `catch` blocks inside that of the `finally`, and inner regions are listed first.
+- A `finally` block ends in `endfinally`, even where its end cannot be reached. A `try` with both `catch` and `finally` blocks has the regions of its `catch` blocks inside that of the `finally`, and inner regions are listed first. A `leave` to an instruction inside the region runs no `finally`, not even one to its first instruction, where a `continue` goes when the `try` is the first code in a `while true`. A `nop` before the region is there for the jump to land on.
 
 ### 10.2 Integer and Floating-Point Arithmetic
 

@@ -827,6 +827,9 @@ internal sealed partial class MethodBodyEmitter : LoweredTreeVisitor
         }
         else
         {
+            // A 'continue' may go to what is right before the 'try'. If that were its first instruction, the jump would stay
+            // inside the region, and the block would not run.
+            _il.OpCode(ILOpCode.Nop);
             var region = _il.BeginTry();
             EmitTryWithCatches(node, end);
             _il.BeginFinally(region);

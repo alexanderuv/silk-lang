@@ -88,6 +88,36 @@ func JumpFromBothBlocks() {
     } while n < 5
 }
 
+// The 'try' is the first code in each loop, where 'continue' goes.
+func ContinueToTheTry() {
+    var n = 0
+    outer@ while true {
+        try {
+            while true {
+                try {
+                    n++
+                    if n == 1 {
+                        continue
+                    }
+                    if n == 2 {
+                        Fail("$n")
+                    }
+                    if n == 3 {
+                        continue@outer
+                    }
+                    break@outer
+                } catch {
+                    continue
+                } finally {
+                    Print("inner of $n")
+                }
+            }
+        } finally {
+            Print("outer of $n")
+        }
+    }
+}
+
 // One jump leaves two 'try' statements and two loops, from the inside out.
 func LeaveAll(kind: String): Int {
     outer@ for i in 1...2 {
@@ -207,6 +237,17 @@ func CatchAll() {
     }
 }
 
+func CatchAnotherType() {
+    try {
+        Fail("not caught")
+    } catch e: TimeoutException {
+        Print("not here")
+    } finally {
+        Print("finally")
+    }
+    Print("not here")
+}
+
 func ShowThrown(kind: Int) {
     try {
         when kind {
@@ -215,6 +256,7 @@ func ShowThrown(kind: Int) {
             2 -> Print(Replace(true))
             3 -> Print(Replace(false))
             4 -> Print(EndsInFinally())
+            5 -> CatchAnotherType()
             else -> Nested()
         }
     } catch e: Exception {
@@ -231,11 +273,12 @@ func Main() {
     Print(ReturnFromTry())
     Print(ReturnFromCatch())
     JumpFromBothBlocks()
+    ContinueToTheTry()
     Print(LeaveAll("break"))
     Print(LeaveAll("continue"))
     Print(LeaveAll("return"))
 
-    for kind in 0...5 {
+    for kind in 0...6 {
         Print("-- $kind")
         ShowThrown(kind)
     }

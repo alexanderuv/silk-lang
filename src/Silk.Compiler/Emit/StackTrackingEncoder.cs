@@ -108,7 +108,7 @@ internal sealed class StackTrackingEncoder(bool returnsValue)
             case ILOpCode.Stfld or ILOpCode.Stobj:
                 Adjust(pop: 2, push: 0);
                 break;
-            case ILOpCode.Volatile:
+            case ILOpCode.Volatile or ILOpCode.Nop:
                 break;
             case ILOpCode.Neg or ILOpCode.Newarr or ILOpCode.Box or ILOpCode.Unbox_any or ILOpCode.Isinst or ILOpCode.Castclass
                 or ILOpCode.Ldfld or ILOpCode.Ldobj

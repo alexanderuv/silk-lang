@@ -65,6 +65,13 @@ public sealed class EmitterExceptionTests
         Assert.True(outer.Handler.Start.Value <= inner.Try.Start.Value && inner.Handler.End.Value < outer.Handler.End.Value);
     }
 
+    /// <summary>
+    /// A <c>continue</c> has to land outside the region, or the block does not run.
+    /// </summary>
+    [Fact]
+    public void Continue_HasAnInstructionBeforeTheRegionToLandOn()
+        => ILReader.AssertContainsRun(ILReader.MainBody("while true { try { continue } finally { } }"), "nop", "leave label", "leave label", "endfinally");
+
     [Fact]
     public void Finally_EndsInEndfinallyAlsoWhereItsEndIsNotReached()
     {
