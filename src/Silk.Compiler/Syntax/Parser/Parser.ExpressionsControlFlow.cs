@@ -291,11 +291,26 @@ internal sealed partial class Parser
             // A ')' or ',' that nothing around the 'throw' takes belongs to the same error.
             if (!IsAtBodyEnd && !IsAtStartOfLine())
                 _lastErrorStart = Current.Span.Start;
-            return new ThrowExpression(throwKeyword, new ErrorExpression(new TextSpan(throwKeyword.Span.End, 0), message, []));
+            return WithoutOperand(message);
         }
 
-        var expression = ParseJumpValue(ctx);
-        return new ThrowExpression(throwKeyword, expression);
+        if (!IsAtStartOfLine())
+            return new ThrowExpression(throwKeyword, ParseJumpValue(ctx));
+
+        var (start, isInStatements) = (_position, _body.Kind == BodyKind.Statements && !IsInBracketsOfStatement);
+        var expression = ParseExpressionCore((int)Precedence.None, ctx);
+        if (NextInfixOperator(ctx)?.Assignment is null)
+            return new ThrowExpression(throwKeyword, expression, isOperandOnLaterLine: true);
+
+        // The assignment is the next statement, not the exception.
+        var missing = Report(DiagnosticDescriptors.Parser.ThrowWithoutException, throwKeyword.Span);
+        if (!isInStatements)
+            throw new AbandonedSyntaxException(missing);
+        _position = start;
+        return WithoutOperand(missing);
+
+        ThrowExpression WithoutOperand(string error)
+            => new(throwKeyword, new ErrorExpression(new TextSpan(throwKeyword.Span.End, 0), error, []));
     }
 
     /// <summary>

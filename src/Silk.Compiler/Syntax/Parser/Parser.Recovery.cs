@@ -819,6 +819,43 @@ internal sealed partial class Parser
         _ => IsTypeWithoutBody(declaration) && text != TokenKind.CloseBrace,
     };
 
+    /// <summary>
+    /// Whether <paramref name="statement"/> ends in a name alone, and <paramref name="text"/>, which follows it on its line, starts
+    /// another expression, as in <c>return a F()</c>. Which of the two is wrong is unknown, so nothing else is reported about the name.
+    /// </summary>
+    private static bool IsNameBeforeExpression(Statement statement, TokenKind text)
+        => LastOperandOf(statement) is IdentifierExpression { TypeArguments: null } && (IsIdentifier(text) || IsExpressionStart(text));
+
+    /// <summary>
+    /// Gets the operand that <paramref name="statement"/> ends in, as the <c>c</c> in <c>x = a ?? throw c</c>, or
+    /// <see langword="null"/> for a loop or a declaration without a value.
+    /// </summary>
+    internal static Expression? LastOperandOf(Statement statement)
+    {
+        var last = statement switch
+        {
+            ExpressionStatement { Expression: var expression } => expression,
+            AssignmentStatement { Value: var value } => value,
+            LocalDeclarationStatement { Initializer: var initializer } => initializer,
+            _ => null,
+        };
+        while (true)
+        {
+            var operand = last switch
+            {
+                ReturnExpression { Value: var value } => value,
+                ThrowExpression { Expression: var thrown } => thrown,
+                BinaryExpression { Right: var right } => right,
+                UnaryExpression { IsPostfix: false, Operand: var negated } => negated,
+                TernaryExpression { WhenFalse: var whenFalse } => whenFalse,
+                _ => null,
+            };
+            if (operand is null)
+                return last;
+            last = operand;
+        }
+    }
+
     private static bool IsTypeWithoutBody(SyntaxNode declaration) => declaration is TypeDeclaration { OpenBrace: null }
         or ObjectDeclaration { OpenBrace: null };
 
@@ -828,7 +865,8 @@ internal sealed partial class Parser
     /// tokens. When they start no declaration and may be the rest of the one before them
     /// (<see cref="MayContinue"/>), are the broken value of a <c>return</c>
     /// (<see cref="_bareReturnEnd"/>), or are a declaration together with the word before them, as in <c>val x = 1</c>
-    /// (<see cref="AbandonedDeclaration.FromStatement"/>), the error statement holds the statement before them too. A body on the
+    /// (<see cref="AbandonedDeclaration.FromStatement"/>), or start another expression after a statement that ends in a name
+    /// (<see cref="IsNameBeforeExpression"/>), the error statement holds the statement before them too. A body on the
     /// next line belongs to it when either statement is the broken header of the body (<see cref="IsAtBody"/>).
     /// A declaration after stray tokens (<see cref="IsAtDeclarationAfterStrays"/>) is not skipped, except after
     /// the header of a function or type.
@@ -843,6 +881,7 @@ internal sealed partial class Parser
             && AbandonedDeclaration.FromStatement(TokensFrom(start)) is not null;
         var isRest = textStart == _bareReturnEnd
             || isDeclarationAfterWord
+            || IsNameBeforeExpression(statements[^1], text[0].Kind)
             || (StartsNoDeclaration(text, RecoveryScope.Statement) && MayContinue(statements[^1], text[0].Kind));
 
         // The body of a function or type is due before the text, so no braces from there on are it.

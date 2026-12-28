@@ -41,6 +41,40 @@ public sealed class ExceptionTests
         Assert.Equal(("ParseError", "too deep"), (result.Exception?.GetType().Name, result.Exception?.Message));
     }
 
+    /// <summary>
+    /// The operand may be on the next line, and a line that starts with a name after a complete <c>try</c> is a statement of its own.
+    /// </summary>
+    [Fact]
+    public async Task NextLine_IsTheOperandOfAThrowButNotPartOfATry()
+    {
+        var result = await RunAsync("""
+            func cacth(text: String) {
+                Print(text)
+            }
+
+            func Main() {
+                var finaly = 1
+                try {
+                    throw
+                    FormatException("thrown")
+                } catch e: FormatException {
+                    Print(e.Message)
+                }
+                cacth("called")
+                try {
+                    Print("tried")
+                } finally {
+                    Print("last")
+                }
+                finaly = 2
+                Print(finaly)
+            }
+            """);
+
+        Assert.Equal("thrown\ncalled\ntried\nlast\n2\n", result.Output);
+        Assert.Null(result.Exception);
+    }
+
     [Theory]
     [InlineData("Create()")]
     [InlineData("held")]

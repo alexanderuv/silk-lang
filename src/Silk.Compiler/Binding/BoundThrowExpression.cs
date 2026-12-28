@@ -7,7 +7,7 @@ namespace Silk.Compiler.Binding;
 /// <summary>
 /// <c>throw exception</c>. It never completes normally, so its type is <c>Nothing</c> (rule 5.14).
 /// </summary>
-internal sealed class BoundThrowExpression(SyntaxNode syntax, BoundExpression exception) : BoundExpression, ILoweredNode
+internal sealed class BoundThrowExpression(SyntaxNode syntax, BoundExpression exception, bool lacksException = false) : BoundExpression, ILoweredNode
 {
     public override SyntaxNode Syntax { get; } = syntax;
 
@@ -29,11 +29,17 @@ internal sealed class BoundThrowExpression(SyntaxNode syntax, BoundExpression ex
     public VariableSymbol? CaughtVariable => Exception is BoundVariableExpression { Variable: { IsCatchVariable: true } variable } ? variable : null;
 
     /// <summary>
-    /// Gets <c>Nothing</c>, or the error type if the operand is missing or can be no exception, because it is another <c>throw</c> or of
-    /// type <c>Nothing</c>. That has been reported, so nothing more is reported about the value. The jump still counts.
+    /// Gets whether the operand is a statement or a value that is no exception, written on a later line, and so was not meant to be thrown.
+    /// </summary>
+    public bool LacksException { get; } = lacksException;
+
+    /// <summary>
+    /// Gets <c>Nothing</c>, or the error type if the operand is missing or can be no exception, because it is another <c>throw</c>, of
+    /// type <c>Nothing</c> or not meant as one (<see cref="LacksException"/>). That has been reported, so nothing more is reported about the
+    /// value. The jump still counts.
     /// </summary>
     public override TypeSymbol Type
-        => Syntax is ThrowExpression { Expression: ErrorExpression } || Exception is BoundThrowExpression || Exception.Type == TypeSymbol.Nothing
+        => LacksException || Syntax is ThrowExpression { Expression: ErrorExpression } || Exception is BoundThrowExpression || Exception.Type == TypeSymbol.Nothing
             ? TypeSymbol.Error
             : TypeSymbol.Nothing;
 }

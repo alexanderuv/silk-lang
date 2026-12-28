@@ -373,27 +373,42 @@ public sealed class BinderWhenSubjectTests
             """, DiagnosticDescriptors.Binder.ExpressionHasNoValue, 2, 10);
     }
 
+    /// <summary>
+    /// The missing value is the only mistake, so there is no warning that the entries or the code after the <c>when</c> can't be reached.
+    /// </summary>
+    [Theory]
+    [InlineData("when (return 1) {\n1 -> Print(1)\n}\nPrint(2)", 7)]
+    [InlineData("when Fail() {\n1 -> Print(1)\nelse -> Print(2)\n}", 6)]
+    [InlineData("when Fail() {\nelse -> Print(2)\n}", 6)]
+    [InlineData("return when Fail() {\n1 -> 1\nelse -> 2\n}", 13)]
+    [InlineData("let x = when throw Exception() {\n1 -> 1\nelse -> 2\n}\nreturn x", 14)]
+    public void SubjectThatNeverCompletes_IsOneError(string statements, int column) => AssertErrors(
+        $"func F(): Int {{\n{statements}\n}}\nfunc Fail(): Nothing {{\nthrow Exception()\n}}\nfunc Main() {{ }}",
+        $"SILK2016 2:{column}: An expression of type 'Nothing' does not produce a value");
+
+    /// <summary>
+    /// The errors in the entries are still reported, and so is code that can't be reached for another reason.
+    /// </summary>
     [Fact]
-    public void SubjectThatNeverCompletes_MakesTheEntriesUnreachable()
+    public void SubjectThatNeverCompletes_HidesNoOtherMistake()
     {
         var (_, diagnostics, text) = Analyze("""
             func Main() {
+                when throw Exception() {
+                    1 -> missing
+                }
+            }
+            func G() {
+                return
                 when (return) {
                     1 -> Print(1)
                 }
             }
             """);
-        Assert.Collection(diagnostics,
-            d =>
-            {
-                Assert.Equal(DiagnosticDescriptors.Binder.ExpressionHasNoValue, d.Descriptor);
-                Assert.Equal((2, 11), text.GetLineAndColumn(d.Span.Start));
-            },
-            d =>
-            {
-                Assert.Equal(DiagnosticDescriptors.Binder.UnreachableCode, d.Descriptor);
-                Assert.Equal((3, 9), text.GetLineAndColumn(d.Span.Start));
-            });
+
+        Assert.Equal(["SILK2016 (2, 10)", "SILK2001 (3, 14)", "SILK2032 (8, 5)", "SILK2016 (8, 11)"],
+            diagnostics.OrderBy(static diagnostic => diagnostic.Span.Start)
+                .Select(diagnostic => $"{diagnostic.Descriptor.Id} {text.GetLineAndColumn(diagnostic.Span.Start)}"));
     }
 
     // ---- A subject whose type is not known, whose entries may cover every value ----

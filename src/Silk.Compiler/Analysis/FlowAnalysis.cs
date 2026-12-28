@@ -322,7 +322,7 @@ internal sealed class FlowAnalysis : LoweredTreeVisitor
         foreach (var statement in statements)
         {
             mayReport = ReportIfUnreachable(statement.Syntax, previous, mayReport);
-            var around = _hasLostStatement;
+            var (around, isReached) = (_hasLostStatement, _state.IsReachable);
             _hasLostStatement = false;
 
             // A local that the lowerer stores an operand in has the syntax of the construct that the block stands for. The
@@ -333,6 +333,15 @@ internal sealed class FlowAnalysis : LoweredTreeVisitor
                 StoreResult(returned, call);
             else
                 Visit(statement);
+
+            // A subject that never completes has been reported, so the entries are not reported as well. Nor is the code after a 'try' whose
+            // 'catch' is missing or broken, because that may complete.
+            if (isReached && !_state.IsReachable
+                && ((block?.Syntax is WhenExpression && statement is BoundVariableDeclaration)
+                    || (statement.Syntax is Statement ended && Parser.LastOperandOf(ended) is TryExpression { HasHandler: false })))
+            {
+                _state = State.Unknown();
+            }
 
             // A safe call on a receiver whose type is not nullable always runs (rule 6.7.1).
             if (statement is BoundVariableDeclaration { Variable: { IsCopyOfNullable: true } receiver, Initializer: { } value } && !MayBeNull(value))
@@ -930,9 +939,12 @@ internal sealed class FlowAnalysis : LoweredTreeVisitor
     /// <inheritdoc/>
     protected internal override void VisitThrowExpression(BoundThrowExpression node)
     {
+        var isReached = _state.IsReachable;
         Visit(node.Exception);
         _hasLostStatement |= node.Exception.Type == TypeSymbol.Nothing;
-        _state = State.Unreachable();
+
+        // Where the exception is missing, that has been reported, and the code after it is not reported as well.
+        _state = node.Type == TypeSymbol.Error && isReached ? State.Unknown() : State.Unreachable();
     }
 
     /// <inheritdoc/>

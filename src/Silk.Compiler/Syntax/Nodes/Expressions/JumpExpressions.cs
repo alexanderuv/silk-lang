@@ -82,10 +82,15 @@ internal sealed class ContinueExpression(Token continueKeyword, Token? atToken, 
 /// <summary>
 /// Represents a throw expression.
 /// </summary>
-internal sealed class ThrowExpression(Token throwKeyword, Expression expression) : Expression
+internal sealed class ThrowExpression(Token throwKeyword, Expression expression, bool isOperandOnLaterLine = false) : Expression
 {
     public Token ThrowKeyword { get; } = throwKeyword;
     public Expression Expression { get; } = expression;
+
+    /// <summary>
+    /// Gets whether the operand starts on a later line than the <c>throw</c>, so that it may be meant as the next statement.
+    /// </summary>
+    public bool IsOperandOnLaterLine { get; } = isOperandOnLaterLine;
 
     public override TextSpan Span => TextSpan.FromBounds(ThrowKeyword.Span.Start, Expression.Span.End);
 

@@ -820,14 +820,15 @@ internal sealed partial class Binder
     }
 
     /// <summary>
-    /// Binds <paramref name="statements"/> in the scope of <paramref name="context"/>.
+    /// Binds the first <paramref name="count"/> of <paramref name="statements"/>, or all, in the scope of <paramref name="context"/>.
     /// </summary>
     /// <returns>The bound statements, the context of the code after them, and whether that runs.</returns>
-    private (List<BoundStatement> Statements, BindingContext After, PathEndKind End) BindStatements(IEnumerable<Statement> statements, BindingContext context)
+    private (List<BoundStatement> Statements, BindingContext After, PathEndKind End) BindStatements(ImmutableArray<Statement> statements, BindingContext context, int? count = null)
     {
+        FindMisplacedHandlers(statements);
         List<BoundStatement> bound = [];
         var kind = PathEndKind.Continues;
-        foreach (var statement in statements)
+        foreach (var statement in statements.Take(count ?? statements.Length))
         {
             var around = _hasLostStatement;
             _hasLostStatement = false;

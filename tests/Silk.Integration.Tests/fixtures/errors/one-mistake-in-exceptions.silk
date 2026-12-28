@@ -1,0 +1,81 @@
+// Each mistake in a 'throw' or 'try' is one error, and the code after it is still checked.
+func Fail(): Nothing {
+    throw Exception("failed")
+}
+
+// A word before the exception.
+func Words(name: String?): Exception {
+    if name == null {
+        throw new Exception("no name")
+    }
+    var result = Exception("a")
+    if name == "b" {
+        result = result ?? new Exception("b")
+    }
+    if name == "c" {
+        return result
+    }
+    return wrapped Exception(name)
+}
+
+// A misspelled 'catch' or 'finally'.
+func Misspelled() {
+    try {
+        Print(1)
+    } cacth e: Exception {
+        Print(2)
+    }
+    try {
+        Print(3)
+    }
+    finaly {
+        Print(4)
+    }
+}
+
+// A 'throw' alone, before another statement.
+func Alone(text: String) {
+    var x = 1
+    try {
+        Print(text)
+    } catch e: FormatException {
+        throw
+        x = 5
+    }
+    try {
+        Print(x)
+    } catch e: Exception {
+        throw
+        Print(text)
+        Print(x)
+    }
+    try {
+        Print(x)
+    } catch {
+        throw
+        Excepton(text)
+    }
+}
+
+func Between() {
+    try {
+        Print(1)
+    }; catch e: Exception {
+        Print(2)
+    }
+    try {
+        Print(3)
+    }
+    Print(4)
+    finally {
+        Print(5)
+    }
+}
+
+func Main() {
+    when Fail() {
+        1 -> Print(1)
+        else -> Print(2)
+    }
+    Print(missing)
+}
