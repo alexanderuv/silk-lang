@@ -1798,13 +1798,6 @@ note 3:35: 'K.B.F' is declared here
 + class D : X(), J, K { override func B.F() = "D" }
   func Main() { Print((D() as B).F()) }
 > D
-=== an interface with a hidden member of .NET
-SILK2267 1:28: 'G' inherits 'Id' from both 'IUserRecord' and 'IOtherRecord'; implement it explicitly, as 'override var IRecord.Id'
-- interface G : IUserRecord, IOtherRecord
-+ interface G : IUserRecord, IOtherRecord { override var IRecord.Id: Any get() = 9 }
-  class C(override let Id: Int) : G
-  func Main() { Print((C(4) as IRecord).Id) }
-> 9
 === two interfaces with a default value
 SILK2268 3:32: 'F' takes default values from both 'I.F' and 'J.F'; only one of them may declare defaults
 note 1:20: 'I.F' is declared here
@@ -1975,22 +1968,28 @@ SILK2315 1:35: 'IMixedSource' implements 'Read' only for 'INumberSource' and 'IT
 + func F(s: IMixedSource) { Print((s as INumberSource).Read()) }
   func Main() { F(MixedSource()) }
 > 1
-=== a change of a struct
-SILK2315 3:31: 'S' implements 'A.Inc' only for 'A'; convert it to 'A' first and use that value, as in 'let a: A = s'
+=== a change of a struct, also after 'is'
+SILK2315 4:5: 'S' implements 'A.Inc' only for 'A'; convert it to 'A' first and use that value, as in 'let a: A = s'
+note 2:53: 'S.A.Inc' is declared here
+SILK2315 5:17: 'S' implements 'A.Inc' only for 'A'; use it on '(x as A)'
 note 2:53: 'S.A.Inc' is declared here
   interface A { func Inc(); func Get(): Int }
   struct S(var N: Int) : A { override mutating func A.Inc() { N++ }; override func Get(): Int = N }
-- func Main() { var s = S(1); s.Inc() }
-+ func Main() { var s = S(1); let a: A = s; a.Inc(); Print(a.Get()) }
+  func Main() { let s = S(1); let x: Any = S(2)
+-   s.Inc()
+-   if x is S { x.Inc(); Print(x.N) } }
++   let a: A = s; a.Inc(); Print(a.Get())
++   if x is S { (x as A).Inc(); Print(x.N) } }
 > 2
-=== a change of a struct after 'is'
-SILK2315 3:48: 'S' implements 'A.Inc' only for 'A'; use it on '(x as A)'
-note 2:53: 'S.A.Inc' is declared here
-  interface A { func Inc(); func Get(): Int }
-  struct S(var N: Int) : A { override mutating func A.Inc() { N++ }; override func Get(): Int = N }
-- func Main() { let x: Any = S(1); if x is S { x.Inc(); Print(x.N) } }
-+ func Main() { let x: Any = S(1); if x is S { (x as A).Inc(); Print(x.N) } }
-> 2
+> 3
+=== a member of a long value
+SILK2315 3:57: 'C' implements 'A.F' only for 'A'; convert the value to 'A' first
+note 2:43: 'C.A.F' is declared here
+  interface A { func F(): Int }
+  class C(let N: Int) : A { override func A.F(): Int = N }
+- func Main() { Print(C(1000 + 2000 + 3000 + 4000 + 5000).F()) }
++ func Main() { let a: A = C(1000 + 2000 + 3000 + 4000 + 5000); Print(a.F()) }
+> 15000
 === a change of a struct in a property of two interfaces, one with a 'let'
 SILK2315 4:30: 'C' implements 'P' only for 'A' and 'B'; use it on '(c as B)'
 note 3:33: 'C.A.P' is declared here

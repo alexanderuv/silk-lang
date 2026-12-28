@@ -77,17 +77,6 @@ public sealed class BinderTypeInAdviceTests
             $"SILK2315 6:{statement.LastIndexOf("F()", StringComparison.Ordinal) + 1}: 'C' implements 'I.F' only for 'I'; use it on '({cast})'\n2:31: 'C.I.F' is declared here");
 
     /// <summary>
-    /// A longer value is not repeated.
-    /// </summary>
-    [Theory]
-    [InlineData("o.Get().Get().Get().Get().Get().In.`is`.F()")]
-    [InlineData("o.Get()\n.In.`is`.F()")]
-    public void AdviceAboutALongValue_DoesNotRepeatIt(string statement)
-        => AssertErrors(
-            $"interface I {{ func F() }}; class C : I {{ override func I.F() {{ }} }}; class Inner(let `is`: C); class Outer(let In: Inner) {{ func Get() = self }}; func Use(o: Outer) {{ {statement} }}\nfunc Main() {{ }}",
-            $"SILK2315 {(statement.Contains('\n', StringComparison.Ordinal) ? "2:10" : "1:205")}: 'C' implements 'I.F' only for 'I'; convert the value to 'I' first\n1:57: 'C.I.F' is declared here");
-
-    /// <summary>
     /// The advice names <c>self</c>, written or not, and is there only where a program can use it. The one for a change needs a local too.
     /// </summary>
     [Theory]

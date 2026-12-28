@@ -539,6 +539,16 @@ public sealed class LibraryDefaultTests
         AssertDiagnostics(library.Options, Program, errors);
     }
 
+    [Fact]
+    public async Task ChangeOfALibraryStructInAnExplicitProperty_IsAdvisedThroughALocal()
+    {
+        using var library = new SilkLibrary("Lib", "public struct Q(var X: Int) { mutating func Up() { X += 1 } }; public struct R(var In: Q)\nfunc Main() { }");
+        const string Types = "interface A { let H: R }; interface B { var H: R }; struct S : A, B { override let A.H: R = R(Q(1)); override var B.H: R = R(Q(2)) }\n";
+        AssertDiagnostics(library.Options, $"{Types}func Main() {{ let s = S(); s.H.In.Up() }}",
+            "SILK2315 2:30: 'S' implements 'H' only for 'A' and 'B'; convert it to 'B' first and use that value, as in 'let b: B = s'");
+        await ProgramRunner.AssertRunsAsync($"{Types}func Main() {{ let s = S(); let b: B = s; b.H.In.Up(); Print(b.H.In.X) }}", "3\n", library.Options);
+    }
+
     /// <summary>
     /// A property whose body only a hidden interface of the library has is not abstract on <c>super</c>, and one whose body such
     /// an interface takes away is (rule 5.5.9).

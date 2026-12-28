@@ -1033,8 +1033,8 @@ internal sealed partial class Binder
     }
 
     /// <summary>
-    /// Gets whether the code that names <paramref name="member"/> at <paramref name="span"/>, a property or indexer, assigns it, or
-    /// changes a struct that it holds: assigns something in that, or calls a <c>mutating</c> method on it.
+    /// Gets whether the code that names <paramref name="member"/> at <paramref name="span"/>, a property or indexer, assigns it or something
+    /// in a struct that it holds, or calls a <c>mutating</c> method on that. A method of .NET runs on a copy anyway (rule 4.4.3).
     /// </summary>
     private bool ChangesProperty(ValueSymbol member, TextSpan span)
     {
@@ -1046,7 +1046,8 @@ internal sealed partial class Binder
         if (name == span)
             return !isCall;
         return target is not null && TypeOfPart(target) is { IsValueType: true } changed
-            && (!isCall || changed is StructSymbol type && type.FindMethods(((MemberAccessExpression)used).Name).Any(static method => method.IsMutating));
+            && (!isCall || used is MemberAccessExpression call && changed is not MetadataTypeSymbol { Assembly.IsSilk: false }
+                && MembersOf(changed).Any(own => own.Name == call.Name && own is FunctionSymbol method && Places.ChangesOwner(method, changed)));
 
         // Of the property, or of something in the structs that it holds. One that is not known yet counts as the struct that it is in.
         NamedTypeSymbol? TypeOfPart(Expression written)
@@ -1057,7 +1058,9 @@ internal sealed partial class Binder
                 return TypeOf(member) as NamedTypeSymbol;
             if (target is null || TypeOfPart(target) is not { IsValueType: true } holder)
                 return null;
-            return part is MemberAccessExpression access && (holder as StructSymbol)?.FindProperty(access.Name) is { IsTypeKnown: true } inner ? inner.Type as NamedTypeSymbol : holder;
+            return part is MemberAccessExpression access && MembersOf(holder).FirstOrDefault(own => own.Name == access.Name && own is ValueMemberSymbol) is { } inner && IsTypeKnown(inner)
+                ? TypeOf(inner) as NamedTypeSymbol
+                : holder;
         }
 
         static (TextSpan Name, Expression? Target) PlaceOf(Expression part) => part switch
