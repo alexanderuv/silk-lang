@@ -509,7 +509,17 @@ internal sealed partial class Binder
         if (ReturnedValueOf(function) is { } returned && !CheckCanInferFrom(returned, symbol.Name, _programDiagnostics))
             return TypeSymbol.Error;
         CheckShownType(_programDiagnostics, symbol.Name, KnownVisibilityOf(symbol, declaration.Modifiers), symbol.EnclosingType, bodyType, declaration.Name.Span);
-        return FitsOverridden(symbol, bodyType) ? bodyType : TypeSymbol.Error;
+        if (!FitsOverridden(symbol, bodyType))
+            return TypeSymbol.Error;
+
+        // A function returning Nothing needs IL that can never fall through a call. 'Main' has an error of its own.
+        if (bodyType == TypeSymbol.Nothing && symbol is not { Name: EntryPointName, EnclosingType: null })
+        {
+            _programDiagnostics.Report(DiagnosticDescriptors.Binder.UnsupportedConstruct, declaration.Name.Span, "A function that returns 'Nothing'");
+            return TypeSymbol.Error;
+        }
+
+        return bodyType;
     }
 
     /// <summary>
@@ -1163,7 +1173,7 @@ internal sealed partial class Binder
         BinaryExpression binary => BindBinaryExpression(binary, context, use),
         ReturnExpression returnExpression => BindReturnExpression(returnExpression, context),
         TryExpression attempt => BindTry(attempt, context, use),
-        ThrowExpression thrown => BindThrow(thrown, context, use),
+        ThrowExpression thrown => BindThrow(thrown, context),
         BreakExpression breakExpression => BindBreakExpression(breakExpression, context),
         ContinueExpression continueExpression => BindContinueExpression(continueExpression, context),
         RangeExpression range => BindRangeValue(range),

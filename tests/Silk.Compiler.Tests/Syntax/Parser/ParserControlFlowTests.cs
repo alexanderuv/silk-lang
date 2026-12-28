@@ -638,6 +638,42 @@ public sealed class ParserControlFlowTests
         Assert.IsType<CallExpression>(throwExpr.Expression);
     }
 
+    /// <summary>
+    /// The value of a jump ends at the '{' of the body too (rule 5.5.12), but not at one in parentheses.
+    /// </summary>
+    [Theory]
+    [InlineData("if a ?? throw E(1) { b }", "throw E(1)")]
+    [InlineData("while a ?? throw E(1) { b }", "throw E(1)")]
+    [InlineData("for i in 0...a ?? throw E(1) { b }", "throw E(1)")]
+    [InlineData("when a ?? throw E(1) { x -> b }", "throw E(1)")]
+    [InlineData("if a ?? throw e.Inner { b }", "throw e.Inner")]
+    [InlineData("if a ?? return F(1) { b }", "return F(1)")]
+    [InlineData("if a ?? (throw E(1) { c }) { b }", "throw E(1) { c }")]
+    public void ValueOfAJumpInACondition_EndsAtTheBody(string statement, string jump)
+    {
+        var found = Descendants(ParseStatement(statement)).Single(static node => node is ThrowExpression or ReturnExpression);
+        Assert.Equal(jump, statement.Substring(found.Span.Start - BodyStart, found.Span.Length));
+    }
+
+    /// <summary>
+    /// The operand extends as far as it can, also onto the next line.
+    /// </summary>
+    [Theory]
+    [InlineData("throw a ?? b", "throw a ?? b")]
+    [InlineData("throw c ? a : b", "throw c ? a : b")]
+    [InlineData("s ?? throw a ?? b", "throw a ?? b")]
+    [InlineData("c ? throw A() : 1", "throw A()")]
+    [InlineData("c ? 1 : throw a ?? b", "throw a ?? b")]
+    [InlineData("F(throw a ?? b, 1)", "throw a ?? b")]
+    [InlineData("(throw a) ?? b", "throw a")]
+    [InlineData("throw\nA()", "throw\nA()")]
+    public void OperandOfThrow_ExtendsAsFarAsPossible(string source, string thrown)
+    {
+        var expression = ParseExpression(source);
+        var found = Descendants(expression).Prepend(expression).OfType<ThrowExpression>().Single();
+        Assert.Equal(thrown, source.Substring(found.Span.Start, found.Span.Length));
+    }
+
     #endregion
 
     #region T159: Try/Catch/Finally Expression Tests
