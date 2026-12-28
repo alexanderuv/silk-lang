@@ -273,7 +273,7 @@ internal sealed class FlowAnalysis : LoweredTreeVisitor
         // If no base call ends, that is reported in the constructors.
         analysis._mayReportUnreachable = analysis._state.IsReachable;
         analysis._code = earlyReads?.CodeOf(type.Symbol);
-        analysis.Visit(type.Initializers);
+        var isReported = analysis.VisitSequence(type.Initializers.Statements, type.Initializers.Syntax);
         var initialized = analysis._state;
         foreach (var constructor in type.Constructors)
         {
@@ -292,9 +292,10 @@ internal sealed class FlowAnalysis : LoweredTreeVisitor
             // The initializers only run in this constructor if its own call of the base constructor ends.
             analysis._constructor = constructor.Symbol;
             analysis._code = earlyReads?.CodeOf(constructor.Symbol);
-            // If the initializers never end, that is reported in the body of each constructor (rule 6.28).
+            // If the initializers never end, that is reported in the body of each constructor, unless the one that does not end has
+            // a statement that is reported for it (rule 6.28).
             analysis._state = called.End.IsReachable ? initialized.Clone() : called.End;
-            analysis._mayReportUnreachable = called.MayReportUnreachable || called.End.IsReachable;
+            analysis._mayReportUnreachable = called.End.IsReachable ? !isReported : called.MayReportUnreachable;
             analysis.Visit(constructor.Body);
             analysis.CheckEveryPropertyIsAssigned(end: null);
         }
@@ -309,12 +310,18 @@ internal sealed class FlowAnalysis : LoweredTreeVisitor
     /// that can't be reached is reported once, if the source wrote it, and so is the value of <paramref name="block"/>, the
     /// block expression that they are in, if any. The caller visits the value, and then calls <see cref="LeaveBlock"/>.
     /// </summary>
-    private void VisitSequence(IReadOnlyList<BoundStatement> statements, SyntaxNode? syntax, BoundBlockExpression? block = null)
+    /// <returns>
+    /// Whether the first of the statements that never ends has a statement in it that is reported for that, as an <c>if</c> whose
+    /// condition never ends may have.
+    /// </returns>
+    private bool VisitSequence(IReadOnlyList<BoundStatement> statements, SyntaxNode? syntax, BoundBlockExpression? block = null)
     {
+        var isEndReported = false;
         var previous = (syntax as Block)?.OpenBrace?.Span;
         foreach (var statement in statements)
         {
             ReportIfUnreachable(statement.Syntax, StartsAfter(statement.Syntax, previous));
+            var isReached = _state.IsReachable;
             var around = _hasLostStatement;
             _hasLostStatement = false;
 
@@ -331,16 +338,19 @@ internal sealed class FlowAnalysis : LoweredTreeVisitor
             if (statement is BoundVariableDeclaration { Variable: { IsCopyOfNullable: true } receiver, Initializer: { } value } && !MayBeNull(value))
                 _storedOutcomes[receiver] = (State.Impossible(_state), _state.Clone());
             FollowLostStatement(around);
+            if (isReached)
+                isEndReported = IsReportedUnreachable(_state);
             previous = statement.Syntax?.Span ?? previous;
         }
 
         // The value of a block is its last statement, and that of a 'when' may be the body of its last entry.
         if (block?.Value is not { } result)
-            return;
+            return isEndReported;
         if (syntax is Block { Statements: [.., var last] })
             ReportIfUnreachable(last, isInSource: true);
         else
             ReportBranchIfUnreachable(result.Syntax, syntax is WhenEntry || StartsAfter(result.Syntax, previous));
+        return isEndReported;
 
         // Code that the lowerer adds for a construct has the construct's span, so code it adds before or after the code it
         // keeps does not start after the code before it. Statements the source wrote do.
@@ -424,9 +434,10 @@ internal sealed class FlowAnalysis : LoweredTreeVisitor
     }
 
     /// <summary>
-    /// Gets whether the branch just walked, which starts in <paramref name="start"/>, can't be reached and has been reported.
+    /// Gets whether no path gets to <paramref name="state"/>, which is at or before the current point, and a statement has been
+    /// reported for that.
     /// </summary>
-    private bool IsReportedUnreachable(State start) => !start.IsReachable && !_mayReportUnreachable;
+    private bool IsReportedUnreachable(State state) => state is { IsReachable: false, IsUnknown: false } && !_mayReportUnreachable;
 
     /// <summary>
     /// Ends the path at an expression that never completes. The first statement after it can't be reached.

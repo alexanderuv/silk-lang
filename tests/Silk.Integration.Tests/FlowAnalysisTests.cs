@@ -289,8 +289,13 @@ public sealed class FlowAnalysisTests
         var diagnostics = new Compilation(text, "program").Compile(new InMemoryAssemblyOutput());
 
         Assert.Equal(
-            [("SILK2032", (11, 17)), ("SILK2032", (17, 17)), ("SILK2032", (23, 33)), ("SILK2032", (29, 17))],
-            diagnostics.Select(diagnostic => (diagnostic.Descriptor.Id, text.GetLineAndColumn(diagnostic.Span.Start))));
+            [
+                ("SILK2032", "Unreachable code", (11, 17)),
+                ("SILK2032", "Unreachable code", (17, 17)),
+                ("SILK2032", "Unreachable code", (23, 33)),
+                ("SILK2032", "Unreachable code", (29, 17)),
+            ],
+            diagnostics.Select(diagnostic => (diagnostic.Descriptor.Id, diagnostic.Message, text.GetLineAndColumn(diagnostic.Span.Start))));
         await AssertRunsAsync(Source, "if\nwhile\nwhen\nfor\n");
     }
 

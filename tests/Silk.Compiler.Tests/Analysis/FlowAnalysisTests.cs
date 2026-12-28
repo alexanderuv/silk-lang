@@ -305,6 +305,38 @@ public sealed class FlowAnalysisTests
     }
 
     /// <summary>
+    /// The body of a constructor is not reported again after a statement in the initializer that never ends, but it is where there is
+    /// none (rule 6.28).
+    /// </summary>
+    [Theory]
+    [InlineData("""
+        if Fail() {
+            ^1
+        } else {
+            2
+        }
+        """, "")]
+    [InlineData("""
+        when {
+            Fail() -> ^1
+            else -> 2
+        }
+        """, "")]
+    [InlineData("Fail() ? 1 : 2", "^")]
+    public void InitializerBehindAConditionThatNeverEnds_IsReportedInsteadOfTheConstructors(string initializer, string mark)
+        => AssertMarkedUnreachable("", $$"""
+            class C {
+                let P: Int = {{initializer}}
+                init() {
+                    {{mark}}Print("body")
+                }
+                init(n: Int) {
+                    {{mark}}Print("other body")
+                }
+            }
+            """);
+
+    /// <summary>
     /// A property that is assigned with an error is not reported again.
     /// </summary>
     [Theory]
@@ -1296,7 +1328,7 @@ public sealed class FlowAnalysisTests
     /// <summary>
     /// Checks that exactly the statements marked with <c>^</c> are reported as unreachable.
     /// </summary>
-    private static void AssertMarkedUnreachable(string statements)
+    private static void AssertMarkedUnreachable(string statements, string declarations = "")
     {
         const string Start = """
             class Box(let X: Int) {
@@ -1311,7 +1343,7 @@ public sealed class FlowAnalysisTests
 
             """;
         List<string> expected = [];
-        var source = $"{Start}{statements}\n}}\nfunc Main() {{\n}}";
+        var source = $"{Start}{statements}\n}}\n{declarations}\nfunc Main() {{\n}}";
         while (source.IndexOf('^') is var mark and >= 0)
         {
             source = source.Remove(mark, 1);
@@ -1584,6 +1616,23 @@ public sealed class FlowAnalysisTests
     [InlineData("while c { 1 }")]
     public void ValueAtTheEnd_IsNotSaidToMissAReturn_IfThatWouldNotDo(string body)
         => AssertErrors($"func F(c: Bool): Int {{ {body} }}\nfunc Main() {{ }}", "SILK2010 1:6: Function 'F' must return a value of type 'Int'");
+
+    /// <summary>
+    /// What a subject assigns where it is not null can be read in the entries for that, also where the <c>when</c> is converted to text.
+    /// </summary>
+    [Fact]
+    public void SubjectOfAWhenInAString_AssignsInItsEntries()
+        => AssertNoDiagnostics("""
+            func F(s: String?, a: Any) {
+                let x: Int
+                Print("" + when s?.Substring(Int.TryParse("1", &x) ? 1 : 0) {
+                    null -> a
+                    else -> x
+                })
+            }
+            func Main() {
+            }
+            """);
 
     /// <summary>
     /// A jump in a condition ends only the paths that take it.
@@ -2452,6 +2501,35 @@ public sealed class FlowAnalysisTests
                 Print(2)
             }
             """);
+    }
+
+    /// <summary>
+    /// A body behind an abandoned statement may run, so it is not reported. The code after two branches that jump still is.
+    /// </summary>
+    [Fact]
+    public void CodeAfterABodyBehindAnAbandonedStatement_IsReportedUnreachable()
+    {
+        const string Source = """
+            func F(c: Bool) {
+                if c && (if c {
+                    let = 1
+                    true
+                } else {
+                    return
+                }) {
+                    return
+                } else {
+                    return
+                }
+                Print(1)
+            }
+            func Main() {
+            }
+            """;
+        var diagnostic = Assert.Single(AnalyzeWithSyntaxErrors(Source).Diagnostics);
+
+        Assert.Same(DiagnosticDescriptors.Binder.UnreachableCode, diagnostic.Descriptor);
+        Assert.Equal((12, 5), SourceText.From(Source).GetLineAndColumn(diagnostic.Span.Start));
     }
 
     [Fact]
