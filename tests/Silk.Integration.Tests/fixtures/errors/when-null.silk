@@ -1,7 +1,7 @@
 // A 'when' on a value that may be null: a value that no entry covers, conditions that need the value, and what is not proved.
-func Covers(b: Bool?): Int {
+func Covers(b: Bool?, c: Bool?): Int {
     let value = when b { true -> 1; false -> 2 }
-    when b { true -> return value; false -> return 0 }
+    when c { true -> return value; false -> return 0 }
 }
 
 func Conditions(n: Int?, s: String?, m: Int?) {

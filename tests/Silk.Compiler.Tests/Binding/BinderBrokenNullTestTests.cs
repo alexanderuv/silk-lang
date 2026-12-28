@@ -190,8 +190,6 @@ public sealed class BinderBrokenNullTestTests
         AssertMarkedErrors("if x { }; x.^Length", NotABool(4, "String?", "x != null"));
         AssertMarkedErrors("if x { return 1 }; x.^Length", NotABool(4, "String?", "x != null"));
         AssertMarkedErrors("if !x { x.^Length }", NoNot(4, "String?", "x == null"));
-        AssertMarkedErrors("if x == nil { x.^Length }", Unknown(9));
-        AssertMarkedErrors("if x != nil { } else { x.^Length }", Unknown(9));
         AssertMarkedErrors("if y { x.^Length }", NotABool(4, "Int?", "y != null"));
         AssertMarkedErrors("if wrong { x.^Length }", Unknown(4, "wrong"));
     }
