@@ -18,6 +18,9 @@ internal sealed partial class Binder
     // What 'CheckOverridesUnlikeInterfaces' reports at each class that it has looked at.
     private readonly Dictionary<ClassSymbol, List<(ValueSymbol Member, TextSpan Reported, string Note)>> _overridesUnlikeInterfaces = [];
 
+    // The operands of the operators that bind tighter than '??', without their parentheses, each with its operator (see OperatorAround).
+    private Dictionary<Expression, Expression>? _tightOperands;
+
     // The first expression of each body without its braces, for which the parser has reported an error.
     private readonly HashSet<Expression> _statementsWithoutBraces = [];
 
@@ -71,21 +74,85 @@ internal sealed partial class Binder
     /// Gets a note at each of <paramref name="values"/> that may be null, for an error that only null causes. Each comes with
     /// the name that the error has for its type.
     /// </summary>
-    private static ImmutableArray<DiagnosticNote> NotesOnNull(params ReadOnlySpan<(BoundExpression Value, string Type)> values)
+    private ImmutableArray<DiagnosticNote> NotesOnNull(params ReadOnlySpan<(BoundExpression Value, string Type)> values)
     {
         List<DiagnosticNote> notes = [];
         foreach (var (value, type) in values)
         {
             if (value.Type is NullableTypeSymbol)
-                notes.AddRange([NoteOnNull(value.Syntax!, type), .. NotesOnUnannotated(value)]);
+                notes.AddRange([NoteOnNull(value, type), .. NotesOnUnannotated(value)]);
         }
 
         // Both can come from one 'let'.
         return [.. notes.Distinct()];
     }
 
-    private static DiagnosticNote NoteOnNull(SyntaxNode value, string type)
-        => new(value.Span, $"'{type}' may be null; use '??', '!!' or check for null first");
+    /// <summary>
+    /// Gets the note that <paramref name="value"/>, whose type the error calls <paramref name="type"/>, may be null. As an operand of an
+    /// operator that binds tighter than <c>??</c>, it needs parentheses with that, so the note shows them.
+    /// </summary>
+    private DiagnosticNote NoteOnNull(BoundExpression value, string type)
+    {
+        var syntax = value.Syntax!;
+        var (coalesced, present) = ("'??'", "'!!'");
+        if (syntax is Expression operand && OperatorAround(operand) is { } around)
+        {
+            // Zero would be a wrong example for a divisor.
+            var isDivisor = around is BinaryExpression { Operator.Kind: BinaryOperatorKind.Divide or BinaryOperatorKind.Modulo, Right: var right } && WithoutParentheses(right) == operand;
+            var other = value.Type.NonNullable switch
+            {
+                { IsNumeric: true } when !isDivisor => "0",
+                var known when known == TypeSymbol.Bool => "false",
+                var known when known == TypeSymbol.String => "\"\"",
+                _ => null,
+            };
+            var text = other is not null && CountNames(operand) is > 0 and <= 3 ? TextOf(operand) : null;
+            (coalesced, present) = text is null ? ("'??' in parentheses", present) : ($"'({text} ?? {other})'", $"'{text}!!'");
+        }
+
+        return new(syntax.Span, $"'{type}' may be null; use {coalesced}, {present} or check for null first");
+
+        // Gets how many names a chain such as 'a.B' has, or a negative number if the expression is none.
+        static int CountNames(Expression expression)
+        {
+            var count = 1;
+            while (expression is MemberAccessExpression { Target: var target })
+                (expression, count) = (target, count + 1);
+            return expression is IdentifierExpression or SelfExpression ? count : -1;
+        }
+    }
+
+    /// <summary>
+    /// Gets the operator that has <paramref name="value"/>, possibly in parentheses, as an operand, if it binds tighter than <c>??</c>,
+    /// or <see langword="null"/>. The first use looks through the whole program, which only one that needs such a note pays for.
+    /// </summary>
+    private Expression? OperatorAround(Expression value)
+    {
+        _tightOperands ??= FindTightOperands(_unit!);
+        return _tightOperands.GetValueOrDefault(value);
+
+        static Dictionary<Expression, Expression> FindTightOperands(SyntaxNode root)
+        {
+            Dictionary<Expression, Expression> found = [];
+            Stack<SyntaxNode> pending = new([root]);
+            while (pending.TryPop(out var node))
+            {
+                Expression[] operands = node switch
+                {
+                    UnaryExpression unary => [unary.Operand],
+                    RangeExpression range => [range.Start, range.End],
+                    BinaryExpression binary when BinaryOperatorTable.ByKind[binary.Operator.Kind].Precedence > Precedence.NullCoalescing => [binary.Left, binary.Right],
+                    _ => [],
+                };
+                foreach (var operand in operands)
+                    found[WithoutParentheses(operand)] = (Expression)node;
+                foreach (var child in node.Children)
+                    pending.Push(child);
+            }
+
+            return found;
+        }
+    }
 
     /// <summary>
     /// Gets what <see cref="NoteOnNull"/> does for the target of <paramref name="syntax"/>, whose <paramref name="left"/> value may be null.

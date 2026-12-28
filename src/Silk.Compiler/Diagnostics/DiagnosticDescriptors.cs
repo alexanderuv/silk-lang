@@ -2197,6 +2197,26 @@ internal static class DiagnosticDescriptors
             title: "Overloads differ only in what is nullable",
             messageFormat: "Function '{0}' is already declared; overloads cannot differ only in whether a reference type is nullable",
             severity: DiagnosticSeverity.Error);
+
+        /// <summary>
+        /// A <c>??</c> after a range where only a range can stand, which is meant for its upper bound (rule 5.5.7.1). Arguments: the
+        /// range, and how to write what is meant.
+        /// </summary>
+        public static readonly DiagnosticDescriptor CoalescingAfterRange = new(
+            id: "SILK2365",
+            title: "'??' applies to a whole range",
+            messageFormat: "'??' applies to the whole range '{0}'; write '{1}'",
+            severity: DiagnosticSeverity.Error);
+
+        /// <summary>
+        /// A <c>??</c> before a range where only a range can stand, which is meant for its lower bound (rule 5.5.7.1). Arguments: the
+        /// range, and how to write what is meant.
+        /// </summary>
+        public static readonly DiagnosticDescriptor CoalescingBeforeRange = new(
+            id: "SILK2366",
+            title: "'??' takes a whole range as its right side",
+            messageFormat: "'??' takes the whole range '{0}' as its right side; write '{1}'",
+            severity: DiagnosticSeverity.Error);
     }
 
     /// <summary>

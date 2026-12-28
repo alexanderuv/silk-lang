@@ -24,7 +24,7 @@ public sealed class BinderNullableValueTests
     private static void AssertErrorsIn(string statements, params string[] expected)
         => AssertErrors($"{Declarations}func Main() {{ {statements} }}", expected);
 
-    private static string MayBeNull(int column, string type) => $"\n7:{column}: '{type}' may be null; use '??', '!!' or check for null first";
+    private static string MayBeNull(int column, string type, string coalesced = "'??'") => $"\n7:{column}: '{type}' may be null; use {coalesced}, '!!' or check for null first";
 
     [Theory]
     [InlineData("Int32?", "Int?")]
@@ -81,15 +81,56 @@ public sealed class BinderNullableValueTests
     [InlineData("N() >= 1", "SILK2020 7:19: Operator '>=' cannot be applied to operands of type 'Int?' and 'Int'", 15, "Int?")]
     [InlineData("false || B()", "SILK2020 7:21: Operator '||' cannot be applied to operands of type 'Bool' and 'Bool?'", 24, "Bool?")]
     [InlineData("B() && true", "SILK2020 7:19: Operator '&&' cannot be applied to operands of type 'Bool?' and 'Bool'", 15, "Bool?")]
-    [InlineData("!B()", "SILK2021 7:15: Operator '!' cannot be applied to an operand of type 'Bool?'", 16, "Bool?")]
     [InlineData("while B() { }", "SILK2029 7:21: A condition must be of type 'Bool', not 'Bool?'", 21, "Bool?")]
-    [InlineData("for i in 0...L() { }", "SILK2037 7:28: The bounds of a range must be integers, not 'Long?'", 28, "Long?")]
     public void NullWhereTheRestFits_IsNoted(string statement, string error, int column, string type)
     {
         if (statement.StartsWith("func", StringComparison.Ordinal))
             AssertErrors($"{Declarations}{new string(' ', 14)}{statement}\nfunc Main() {{ }}", error + MayBeNull(column, type));
         else
             AssertErrorsIn(statement, error + MayBeNull(column, type));
+    }
+
+    /// <summary>
+    /// An operand of an operator that binds tighter than <c>??</c> needs parentheses. The note shows them for a name or a short chain of
+    /// names, with a value of its type for null, but not zero for a divisor.
+    /// </summary>
+    [Theory]
+    [InlineData("n + 1", 1, "Int?", "n", "0")]
+    [InlineData("1 - n", 5, "Int?", "n", "0")]
+    [InlineData("n / 2", 1, "Int?", "n", "0")]
+    [InlineData("-(n)", 3, "Int?", "n", "0")]
+    [InlineData("!w.B == true", 2, "Bool?", "w.B", "false")]
+    [InlineData("\"a\" + 1 + (1.5 * w.D)", 18, "Double?", "w.D", "0")]
+    [InlineData("s + \"a\"", 1, "String?", "s", "\"\"")]
+    [InlineData("1 < -n", 6, "Int?", "n", "0")]
+    [InlineData("n + 1 ?? 2", 1, "Int?", "n", "0")]
+    [InlineData("Takes(n + 1)", 7, "Int?", "n", "0")]
+    [InlineData("Takes(1 + w.Next?.N)", 11, "Int?", "w.Next?.N", "0")]
+    [InlineData("for i in 0...n { }", 14, "Int?", "n", "0")]
+    [InlineData("for i: Long in n...5 { }", 16, "Int?", "n", "0")]
+    [InlineData("when 1 { in 0..<n -> { }; else -> { } }", 17, "Int?", "n", "0")]
+    [InlineData("1 + w.Next!!.Next!!.N", 5, "Int?")]
+    [InlineData("1 + w.Next?.Next?.N", 5, "Int?")]
+    [InlineData("1 + (n ?? n)", 6, "Int?")]
+    [InlineData("1 + (true ? n : 1)", 6, "Int?")]
+    [InlineData("-w.I()", 2, "Int?")]
+    [InlineData("1 / n", 5, "Int?")]
+    [InlineData("5 % (n)", 6, "Int?")]
+    [InlineData("n < 1", 1, "Int?", null, null, "'??'")]
+    [InlineData("1 + 1 < n", 9, "Int?", null, null, "'??'")]
+    [InlineData("w.B && true", 1, "Bool?", null, null, "'??'")]
+    [InlineData("Takes(n)", 7, "Int?", null, null, "'??'")]
+    [InlineData("let x: Int = (n)", 15, "Int?", null, null, "'??'")]
+    [InlineData("var x = 1; x += n", 17, "Int?", null, null, "'??'")]
+    public void NoteOnAnOperand_ShowsTheParenthesesItNeeds(string statement, int column, string type, string? value = null, string? other = null, string coalesced = "'??' in parentheses")
+    {
+        const string Program = "class W(let N: Int?, let B: Bool?, let D: Double?, let Next: W?) { func I(): Int? = N }\nfunc Takes(n: Int) { }\nfunc F(n: Int?, s: String?, w: W) {\n";
+        var advice = value is null ? $"{coalesced}, '!!'" : $"'({value} ?? {other})', '{value}!!'";
+        var (_, diagnostics, text) = Analyze($"{Program}{statement}\n}}\nfunc Main() {{ }}");
+        var note = Assert.Single(Assert.Single(diagnostics).Notes);
+
+        Assert.Equal((4, column), text.GetLineAndColumn(note.Span.Start));
+        Assert.Equal($"'{type}' may be null; use {advice} or check for null first", note.Message);
     }
 
     [Theory]
