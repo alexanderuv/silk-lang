@@ -1,0 +1,36 @@
+// Each header or block that is out of place is one error, and the code after it is still checked.
+func Run() { }
+
+func Main() {
+    try {
+        Run()
+    } catch (e: Exception) {
+        Print(e.Message)
+    }
+    try {
+        Run()
+    } catch e: Exception when e.HResult == 1 {
+        Print(e.Message)
+    }
+    try {
+        Run()
+    } finally {
+        Run()
+    } catch {
+        Run()
+    }
+    try {
+        Run()
+    } catch e: Exception? {
+        Print(e.Message)
+    } catch {
+        throw
+    }
+    try {
+        Run()
+    } catch {
+        Run()
+    } catch e: FormatException {
+        Print(missing)
+    }
+}

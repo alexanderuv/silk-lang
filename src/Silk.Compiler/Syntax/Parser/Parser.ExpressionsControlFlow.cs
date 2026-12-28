@@ -4,6 +4,7 @@ using Silk.Compiler.Lexer;
 using Silk.Compiler.Syntax.Nodes.Expressions;
 using Silk.Compiler.Syntax.Nodes.Statements;
 using Silk.Compiler.Syntax.Nodes.Types;
+using Silk.Compiler.Text;
 
 namespace Silk.Compiler.Syntax;
 
@@ -66,7 +67,7 @@ internal sealed partial class Parser
             if (Check(TokenKind.Semicolon))
                 semicolons.Add(Advance());
             else if (!IsAtBodyEnd && !IsAtStartOfLine())
-                throw Error(DiagnosticDescriptors.Parser.MissingSeparator, "'when' entries");
+                throw new AbandonedSyntaxException(ReportMissingSeparator(_position, "'when' entries"));
         }
 
         LeaveNested(outer);
@@ -179,6 +180,11 @@ internal sealed partial class Parser
             var finallyKeyword = Advance();
             var finallyBody = ParseBody(finallyKeyword);
             finallyClause = new FinallyClause(finallyKeyword, finallyBody);
+
+            if (Check(TokenKind.CatchKeyword))
+                throw Error(DiagnosticDescriptors.Parser.CatchAfterFinally);
+            if (Check(TokenKind.FinallyKeyword))
+                throw Error(DiagnosticDescriptors.Parser.RepeatedFinally);
         }
 
         return new TryExpression(tryKeyword, body, catchClauses.ToImmutable(), finallyClause);
@@ -201,7 +207,7 @@ internal sealed partial class Parser
         {
             name = Advance();
             colon = ExpectAfter(TokenKind.Colon, "'catch' parameter name");
-            exceptionType = ParseTypeSyntax();
+            exceptionType = ParseFullTypeSyntax();
         }
 
         var body = ParseBody(catchKeyword);
@@ -226,9 +232,7 @@ internal sealed partial class Parser
         // including the ':' after a ternary's first branch (`c ? return : 1`), but not
         // an `else` that was reported as the name of a value.
         Expression? value = null;
-        if (!IsAtBodyEnd && !CurrentIsSoftTerminator(ctx) &&
-            Current.Kind is not (TokenKind.Semicolon
-                or TokenKind.CloseParen or TokenKind.CloseBracket or TokenKind.Comma or TokenKind.Colon) &&
+        if (!IsAtEndOfJump && !CurrentIsSoftTerminator(ctx) &&
             (Current.Kind is not (TokenKind.ElseKeyword or TokenKind.CatchKeyword or TokenKind.FinallyKeyword) ||
                 (IsDeclaredKeyword(isType: false) && Peek(1).Kind != TokenKind.OpenBrace && IsAtKeywordOfValue())))
         {
@@ -279,9 +283,27 @@ internal sealed partial class Parser
     private ThrowExpression ParseThrowExpression()
     {
         var throwKeyword = Advance(); // throw
+        if (IsAtEndOfJump || (IsAtStartOfLine() && !CanStartExpression()))
+        {
+            // The jump is known all the same, so the code around it is still checked.
+            var message = Report(DiagnosticDescriptors.Parser.ThrowWithoutException, throwKeyword.Span);
+
+            // A ')' or ',' that nothing around the 'throw' takes belongs to the same error.
+            if (!IsAtBodyEnd && !IsAtStartOfLine())
+                _lastErrorStart = Current.Span.Start;
+            return new ThrowExpression(throwKeyword, new ErrorExpression(new TextSpan(throwKeyword.Span.End, 0), message, []));
+        }
+
         var expression = ParseJumpValue();
         return new ThrowExpression(throwKeyword, expression);
     }
+
+    /// <summary>
+    /// Whether the current token closes or separates what is around a <c>return</c> or <c>throw</c>, and starts no operand
+    /// of it. The <c>:</c> is that of a ternary, as in <c>c ? return : 1</c>.
+    /// </summary>
+    private bool IsAtEndOfJump => IsAtBodyEnd || Current.Kind is TokenKind.Semicolon
+        or TokenKind.CloseParen or TokenKind.CloseBracket or TokenKind.Comma or TokenKind.Colon;
 
     /// <summary>
     /// Parses the value of a <c>return</c> or <c>throw</c>. An assignment has no value (rule 6.9.1), so
