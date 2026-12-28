@@ -59,8 +59,8 @@ public sealed class BinderPropertyOverrideTests
     [InlineData("abstract var P: Int", "abstract override let P: Int", "SILK2211 3:23: Property 'P' must be declared with 'var' because 'A.P' has a setter\n2:14: 'A.P' is declared here")]
     [InlineData("open let P: Int = 1", "override let P: Long = 2L", $"SILK2126 3:17: 'P' returns 'Long', but 'A.P' returns 'Int'; {Returns}\n2:10: 'A.P' is declared here")]
     [InlineData("open let P: Any = 1", "override let P: Int = 2", $"SILK2126 3:17: 'P' returns 'Int', but 'A.P' returns 'Any'; {Returns}\n2:10: 'A.P' is declared here")]
-    [InlineData("open let P: Double = 1.0", "override let P = 2", $"SILK2126 3:14: 'P' returns 'Int', but 'A.P' returns 'Double'; {Returns}\n2:10: 'A.P' is declared here")]
-    [InlineData("open let P = 1.0", "override let P = 2", $"SILK2126 3:14: 'P' returns 'Int', but 'A.P' returns 'Double'; {Returns}\n2:10: 'A.P' is declared here")]
+    [InlineData("open let P: Double = 1.0", "override let P = 2", "SILK2197 3:14: 'P' returns the inferred type 'Int', but 'A.P' returns 'Double'; add the type ': Double'\n2:10: 'A.P' is declared here")]
+    [InlineData("open let P = 1.0", "override let P = 2", "SILK2197 3:14: 'P' returns the inferred type 'Int', but 'A.P' returns 'Double'; add the type ': Double'\n2:10: 'A.P' is declared here")]
     [InlineData("open let P = 1.0", "override let P: Int = 2", $"SILK2126 3:17: 'P' returns 'Int', but 'A.P' returns 'Double'; {Returns}\n2:10: 'A.P' is declared here")]
     [InlineData("abstract var P: A", "abstract override var P: B", "SILK2210 3:26: Property 'P' must have type 'A' like 'A.P', because it has a setter\n2:14: 'A.P' is declared here")]
     [InlineData("abstract let P: A", "abstract override var P: B", "SILK2210 3:26: Property 'P' must have type 'A' like 'A.P', because it has a setter\n2:14: 'A.P' is declared here")]
@@ -74,8 +74,8 @@ public sealed class BinderPropertyOverrideTests
     [InlineData("protected open var P: Int = 1", "override var P: Int = 2\ninternal set", "SILK2161 4:1: The setter of 'P' must be less visible than the property, which is 'protected', or have no visibility of its own; remove 'internal'")]
     [InlineData("open let P: Int = 1", "override var P: Int = 2\nprivate set", "SILK2212 4:1: 'override' property 'P' cannot have a 'private' setter")]
     [InlineData("open let P: Int = 1", "abstract override var P: Int\nprivate set", "SILK2212 4:1: 'abstract' property 'P' cannot have a 'private' setter")]
-    [InlineData("open let P: Missing = 1", "override let P: Int = 2", "SILK2014 2:13: The type 'Missing' could not be found")]
-    [InlineData("open let P: Int = 1", "override let P: Missing = 2", "SILK2014 3:17: The type 'Missing' could not be found")]
+    [InlineData("open let P: Unknown = 1", "override let P: Int = 2", "SILK2014 2:13: The type 'Unknown' could not be found")]
+    [InlineData("open let P: Int = 1", "override let P: Unknown = 2", "SILK2014 3:17: The type 'Unknown' could not be found")]
     public void OverrideThatDoesNotFit_IsReportedOnce(string inBase, string inSubclass, string error)
         => AssertErrors($"abstract class A {{\n{inBase} }}; abstract class B : A() {{\n{inSubclass} }}{Main}", error);
 
@@ -178,7 +178,7 @@ public sealed class BinderPropertyOverrideTests
                 abstract func G()
                 abstract var Q: A
                 abstract let R: Int
-                abstract let Wrong: Missing
+                abstract let Wrong: Unknown
             }
             abstract class M : A() { override let P: Int = 1
                 abstract override var Q: A }
@@ -191,7 +191,7 @@ public sealed class BinderPropertyOverrideTests
             func Main() { O().P }
             """,
             "SILK2198 1:7: 'B' does not implement 'A.F()', 'A.P: Int', 'A.G()', 'A.Q: A' and 'A.R: Int'",
-            "SILK2014 8:25: The type 'Missing' could not be found",
+            "SILK2014 8:25: The type 'Unknown' could not be found",
             "SILK2198 12:7: 'N' does not implement 'A.G()' and 'M.Q: A'");
 
     /// <summary>

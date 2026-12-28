@@ -114,13 +114,13 @@ public sealed class BinderNullableTypeTests
     [InlineData("func F() { null as Nothing? }", "SILK2356 8:20: 'Nothing' cannot be made nullable")]
     [InlineData("func F(u: (Unit)?) { }", "SILK2356 8:11: 'Unit' cannot be made nullable")]
     [InlineData("func F(u: (Unit?)?) { }", "SILK2356 8:12: 'Unit' cannot be made nullable")]
-    [InlineData("func F(u: (Missing?)?) { }", "SILK2014 8:12: The type 'Missing' could not be found")]
+    [InlineData("func F(u: (Unknown?)?) { }", "SILK2014 8:12: The type 'Unknown' could not be found")]
     [InlineData("func F(f: ((Int) -> Int)?) { }", "SILK2015 8:12: A function type is not yet supported by the compiler")]
     [InlineData("func F(n: Int?) { }\nfunc F(n: (Int?)?) { }", "SILK2054 9:6: Function 'F(Int?)' is already declared; overloads must differ in parameter types\n8:6: Previous declaration of 'F(n: Int?)'")]
     [InlineData("class K { override func Equals(other: (Any?)): Bool = true }", "SILK2358 8:25: 'K' overrides 'Equals' but not 'GetHashCode'; equal values must have equal hash codes")]
     [InlineData("struct V(let A: (V?)?)", "SILK2108 8:14: Struct 'V' contains itself: V -> V; use a class for a recursive structure")]
     [InlineData("class K : (Square) { }", "SILK2187 8:11: Cannot extend '(Square)' because the type is in parentheses")]
-    [InlineData("func F(u: Missing?) { }", "SILK2014 8:11: The type 'Missing' could not be found")]
+    [InlineData("func F(u: Unknown?) { }", "SILK2014 8:11: The type 'Unknown' could not be found")]
     [InlineData("struct V(let A: V?)", "SILK2108 8:14: Struct 'V' contains itself: V -> V; use a class for a recursive structure")]
     [InlineData("class K : Shape? { }", "SILK2187 8:11: Cannot extend 'Shape?' because no type can extend or implement a nullable type")]
     [InlineData("struct V : Square? { func F(): Square = self }", "SILK2187 8:12: Cannot extend 'Square?' because no type can extend or implement a nullable type")]
@@ -132,7 +132,7 @@ public sealed class BinderNullableTypeTests
     [InlineData("interface I : (Shape)? { }", "SILK2187 8:15: Cannot extend 'Shape?' because no type can extend or implement a nullable type")]
     [InlineData("class K : Any? { }", "SILK2187 8:11: Cannot extend 'Any?' because no type can extend or implement a nullable type")]
     [InlineData("class K : Square?(null) { func F() = Tag }", "SILK2187 8:11: Cannot extend 'Square?' because no type can extend or implement a nullable type")]
-    [InlineData("class K : Missing? { }", "SILK2014 8:11: The type 'Missing' could not be found")]
+    [InlineData("class K : Unknown? { }", "SILK2014 8:11: The type 'Unknown' could not be found")]
     public void WrongDeclaration_IsOneError(string declaration, string error)
         => AssertErrors($"{Declarations}{declaration}\nfunc Main() {{ }}", error);
 
@@ -226,7 +226,7 @@ public sealed class BinderNullableTypeTests
     [Fact]
     public void DiscardedNullInsteadOfAReturn_IsAnErrorBesideTheMissingOne()
         => AssertErrors($"{Declarations}func R(): String? {{ null }}\nfunc Main() {{ }}",
-            "SILK2010 8:6: Function 'R' must return a value of type 'String?'",
+            "SILK2010 8:6: Function 'R' must return a value of type 'String?'\n8:21: write 'return' here to return this value",
             "SILK2355 8:21: 'null' has no type; write a value here instead");
 
     [Fact]
@@ -396,8 +396,8 @@ public sealed class BinderNullableTypeTests
             """,
             "SILK2227 4:18: 'F' is ambiguous between 'I.F' and 'J.F'; convert the value to one of these interfaces first\n1:20: 'I.F' is declared here\n2:20: 'J.F' is declared here",
             "SILK2227 4:25: 'P' is ambiguous between 'J.P' and 'I.P'; convert the value to one of these interfaces first\n2:38: 'J.P' is declared here\n1:38: 'I.P' is declared here",
-            "SILK2225 5:14: 'C' cannot inherit both 'I.F' and 'J.F' because no return type fits both\n1:20: 'I.F' is declared here\n2:20: 'J.F' is declared here",
-            "SILK2225 5:14: 'C' cannot inherit both 'I.P' and 'J.P' because no return type fits both\n1:38: 'I.P' is declared here\n2:38: 'J.P' is declared here",
+            "SILK2225 5:14: 'C' cannot inherit both 'I.F' and 'J.F' because no return type fits both\n1:20: 'I.F' is declared here\n2:20: 'J.F' is declared here\n5:14: To have both, implement them explicitly, as 'override func I.F()' and 'override func J.F()'",
+            "SILK2225 5:14: 'C' cannot inherit both 'I.P' and 'J.P' because no return type fits both\n1:38: 'I.P' is declared here\n2:38: 'J.P' is declared here\n5:14: To have both, implement them explicitly, as 'override var I.P: String?' and 'override var J.P: String'",
             "SILK2225 7:16: 'B' cannot inherit both 'A.P' and 'I.P' because no return type fits both\n6:46: 'A.P' is declared here\n1:38: 'I.P' is declared here");
 
     /// <summary>

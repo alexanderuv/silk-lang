@@ -37,9 +37,9 @@ public sealed class HintTests
     private static readonly DiagnosticDescriptor[] WithoutAdvice =
     [
         Lexer.InvalidCharacter, Lexer.UnterminatedString, Lexer.UnterminatedBlockComment, Lexer.NumericOverflow, Lexer.InvalidEscapeSequence,
-        Lexer.InvalidCharacterLiteral, Lexer.InvalidNumericLiteral, Parser.UnexpectedToken, Parser.SecondNamespace, Parser.NestingTooDeep,
-        Parser.RepeatedAccessor, UndefinedIdentifier, UndefinedFunction, DuplicateSymbol, UnsupportedExpression, TooManyArguments,
-        IntegerLiteralOutOfRange, UndefinedType, UnsupportedConstruct, InvalidAssignmentTarget,
+        Lexer.InvalidCharacterLiteral, Lexer.InvalidNumericLiteral, Parser.SecondNamespace, Parser.NestingTooDeep,
+        Parser.RepeatedAccessor, DuplicateSymbol, UnsupportedExpression, TooManyArguments,
+        IntegerLiteralOutOfRange, UnsupportedConstruct, InvalidAssignmentTarget,
         UnreachableCode, IncompatibleBranchTypes, LoopVariableKeyword, CannotAssignToLoopVariable, IncompatibleRangeBounds, JumpOutsideLoop,
         UnknownLoopLabel, DuplicateLoopLabel, DuplicateWhenValue, UnknownArgumentName, ParameterAlreadyGiven, PositionalArgumentAfterMisplacedNamed,
         ReturnInDefaultValue, DefaultRefersToLaterParameter, UnitParameter, NotCallableValue, MutatingOutsideStruct,
@@ -48,14 +48,14 @@ public sealed class HintTests
         NamespaceAlias, ValueDoesNotFit, UnexpectedTypeArguments, UnitVariable, TypeNamedProgram, SelfOutsideMember, MemberNamedLikeItsType,
         MethodClashesWithAccessor, RepeatedModifier, ModifierDoesNotApply, TypeInStruct, ProtectedOutsideClass,
         SelfInConstructorDefault, PropertyNamedLikeCommonMember, CommonMemberDeclared, OverridesNoMember, MutatingOverride, CannotAssignToSelf,
-        HidesInheritedMember, UnitProperty, InitializerWithoutBackingField, FieldDeclared, CannotAssignToFieldOfLet, UsedBeforeObjectAssigned,
+        UnitProperty, InitializerWithoutBackingField, FieldDeclared, CannotAssignToFieldOfLet, UsedBeforeObjectAssigned,
         ReturnNotAllowed, ConstructorReturnsValue, SelfInDelegation, DelegationCycle, ShowsLessVisibleType, ModifiersCannotBeCombined,
-        GetterChangesStruct, TopLevelPropertyUsedBeforeInitialized, CannotExtendType, SeveralBaseClasses, BaseTypeCycle, SelfInBaseArguments,
+        GetterChangesStruct, CannotExtendType, SeveralBaseClasses, BaseTypeCycle, SelfInBaseArguments,
         AbstractMemberWithPart, DefaultValueInOverride, PrivateSetterOfOverridableProperty, InterfaceListedTwice, ListsOnlyInterfaces,
-        InterfaceCannotHave, NoCommonReturnType, OverridesOtherParameters, SuperOutsideMember, SuperInDefaultValue, SuperTypeNotListed, AbstractMemberOfSuper,
+        InterfaceCannotHave, OverridesOtherParameters, SuperOutsideMember, SuperInDefaultValue, SuperTypeNotListed, AbstractMemberOfSuper,
         UnknownTypeLabel, TypeLabelWithoutObject, BaseCallWithoutBaseClass, OverridableMemberInConstruction,
         TypeTestAlwaysSame, TestedTypeHasNoValues, SuperOutsideClassReachesOnlyDefaults, InterfaceNotListed, ExplicitInterfaceExpected,
-        ExplicitMemberImplementsNothing, ModifierOfExplicitMember, ExplicitPropertyWithSetter, OverridesExplicitImplementation,
+        ModifierOfExplicitMember, ExplicitPropertyWithSetter, OverridesExplicitImplementation,
         ImplementedExplicitlyTwice, TypeCannotBeNullable, NullComparisonAlwaysSame, DiagnosticDescriptors.Internal.InternalCompilerError,
     ];
 
@@ -64,7 +64,6 @@ public sealed class HintTests
     /// </summary>
     private static readonly DiagnosticDescriptor[] NotCoveredYet =
     [
-        MissingMainFunction, // #856
         // These need .NET or an assembly that is missing, broken or of another version.
         ReferenceAssembliesNotFound, UnreadableReference, TypeNotReferenced, TypeNotInReferencedVersion,
         // These need a program that is far too long for an entry.
@@ -106,7 +105,7 @@ public sealed class HintTests
         Assert.Empty(WithoutAdvice.Where(message => inCatalog.Contains(message.Id)).Select(static message => message.Id));
         Assert.Distinct(WithoutAdvice.Concat(NotCoveredYet).Select(static message => message.Id));
         // Lower this with every message that leaves the list.
-        Assert.Equal(7, NotCoveredYet.Length);
+        Assert.Equal(6, NotCoveredYet.Length);
     }
 
     /// <summary>

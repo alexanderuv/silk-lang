@@ -240,7 +240,7 @@ public sealed class BinderStructTests
     public void ErroneousParameter_IsReportedOnlyWhereItIsDeclared()
         => AssertErrors(
             """
-            struct S(let A: Missing, let B: Unit, let A: Int)
+            struct S(let A: Unknown, let B: Unit, let A: Int)
             func Main() {
                 let s = S(1, 2, 3)
                 Print(s.A)
@@ -248,7 +248,7 @@ public sealed class BinderStructTests
                 s.B.Length
             }
             """,
-            "SILK2014 1:17: The type 'Missing' could not be found",
+            "SILK2014 1:17: The type 'Unknown' could not be found",
             "SILK2059 1:33: Parameter 'B' cannot have type 'Unit'",
             "SILK2003 1:43: A symbol named 'A' is already defined in this scope");
 
@@ -406,12 +406,12 @@ public sealed class BinderStructTests
     public void DefaultOfAConstructorParameter_IsCheckedOnce_AsAnInitializerIs()
         => AssertErrors(
             """
-            struct S(let A: Int = "", let B: Int = return 1, let C: Int = Missing, let D: Missing = 1, let E: Int = Get)
+            struct S(let A: Int = "", let B: Int = return 1, let C: Int = Missing, let D: Unknown = 1, let E: Int = Get)
             { func Get(): Int = 1 }
             func Main() { S(); S(1); S(1, 2) }
             """,
             "SILK2001 1:63: The name 'Missing' does not exist in the current context",
-            "SILK2014 1:79: The type 'Missing' could not be found",
+            "SILK2014 1:79: The type 'Unknown' could not be found",
             "SILK2051 1:23: Default value of parameter 'A' of 'S': cannot convert type 'String' to 'Int'",
             "SILK2052 1:40: 'return' is not allowed in a default value",
             "SILK2084 1:105: 'S.Get' is a method and must be called");

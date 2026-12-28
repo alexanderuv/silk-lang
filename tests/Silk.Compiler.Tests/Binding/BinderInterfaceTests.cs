@@ -138,7 +138,7 @@ public sealed class BinderInterfaceTests
     [InlineData("let P: Int = 1", "SILK2224 2:14: An interface cannot have a property initializer")]
     [InlineData("let P = 1", "SILK2224 2:9: An interface cannot have a property initializer")]
     [InlineData("var P: Int get() = field", "SILK2224 2:20: An interface cannot have a backing field")]
-    [InlineData("let P: Missing", "SILK2014 2:8: The type 'Missing' could not be found")]
+    [InlineData("let P: Unknown", "SILK2014 2:8: The type 'Unknown' could not be found")]
     [InlineData("var P: Int get() = 1 set", "SILK2266 2:5: Default property 'P' needs a body for every accessor")]
     public void MemberWithAWrongPart_IsNotReportedAtItsUses(string member, string error)
         => AssertErrors($"interface I {{\n{member} }}\nfunc Use(i: I): Int = i.P{Main}", error);
@@ -257,11 +257,11 @@ public sealed class BinderInterfaceTests
     [InlineData("let P: Int", "override let P = \"\"", $"SILK2126 4:14: 'P' returns 'String', but 'I.P' returns 'Int'; {Returns}\n2:5: 'I.P' is declared here")]
     [InlineData("var P: Any", "override var P: String = \"\"", "SILK2210 4:17: Property 'P' must have type 'Any' like 'I.P', because it has a setter\n2:5: 'I.P' is declared here")]
     [InlineData("func F(n: Int)", "override func F(n: Int = 1) { }", "SILK2199 4:26: Parameter 'n' cannot have a default value in an override; the overridden member declares the defaults\n2:6: 'I.F' is declared here")]
-    [InlineData("func F()", "let F: Int = 1", "SILK2129 4:5: 'F' would hide the inherited method 'I.F'\n2:6: 'I.F' is declared here")]
+    [InlineData("func F()", "let F: Int = 1", "SILK2129 4:5: 'F' would hide the inherited method 'I.F'\n2:6: 'I.F' is declared here\n4:5: To have both, implement 'I.F' explicitly, as 'override func I.F()'")]
     [InlineData("func F()", "override let F: Int = 1", "SILK2129 4:14: 'F' would hide the inherited method 'I.F'\n2:6: 'I.F' is declared here")]
-    [InlineData("let P: Int", "func P(): Int = 1", "SILK2129 4:6: 'P' would hide the inherited property 'I.P'\n2:5: 'I.P' is declared here")]
-    [InlineData("func F()", "class F", "SILK2129 4:7: 'F' would hide the inherited method 'I.F'\n2:6: 'I.F' is declared here")]
-    [InlineData("func F(m: Missing)", "override func F(m: Int) { }", "SILK2014 2:11: The type 'Missing' could not be found")]
+    [InlineData("let P: Int", "func P(): Int = 1", "SILK2129 4:6: 'P' would hide the inherited property 'I.P'\n2:5: 'I.P' is declared here\n4:6: To have both, implement 'I.P' explicitly, as 'override let I.P: Int'")]
+    [InlineData("func F()", "class F", "SILK2129 4:7: 'F' would hide the inherited method 'I.F'\n2:6: 'I.F' is declared here\n4:7: To have both, implement 'I.F' explicitly, as 'override func I.F()'")]
+    [InlineData("func F(m: Unknown)", "override func F(m: Int) { }", "SILK2014 2:11: The type 'Unknown' could not be found")]
     public void MemberThatDoesNotFit_IsReportedOnce(string ofInterface, string inClass, params string[] errors)
         => AssertErrors($"interface I {{\n{ofInterface} }}\nclass C : I {{\n{inClass} }}{Main}", errors);
 
@@ -319,7 +319,7 @@ public sealed class BinderInterfaceTests
     [InlineData("let F = 1", "let F: Int")]
     [InlineData("func F(n: Int = 1) { }", "func F(n: Int)")]
     [InlineData("func F() = Missing()", "func F(): Int", "SILK2002 3:30: The function 'Missing' does not exist")]
-    [InlineData("func F(n: Missing) { }", "func F(n: Int)", "SILK2014 3:29: The type 'Missing' could not be found")]
+    [InlineData("func F(n: Unknown) { }", "func F(n: Int)", "SILK2014 3:29: The type 'Unknown' could not be found")]
     [InlineData("internal func F(): Int = 1", "func F(): Int", "SILK2340 1:19: 'Base.F' cannot implement 'I.F' because it is internal; implement it explicitly, as 'override func I.F'\n3:33: 'Base.F' is declared here")]
     [InlineData("protected func F(): Int = 1", "func F(): Int", "SILK2340 1:19: 'Base.F' cannot implement 'I.F' because it is protected; implement it explicitly, as 'override func I.F'\n3:34: 'Base.F' is declared here")]
     [InlineData("protected func F(): String = \"\"", "func F(): Int", "SILK2340 1:19: 'Base.F' cannot implement 'I.F' because it is protected; implement it explicitly, as 'override func I.F'\n3:34: 'Base.F' is declared here")]
@@ -379,12 +379,12 @@ public sealed class BinderInterfaceTests
     /// both, which is allowed (rule 4.9.1).
     /// </summary>
     [Theory]
-    [InlineData("func F(): String", "func F(): Int", "SILK2225 3:14: 'C' cannot inherit both 'I.F' and 'J.F' because no return type fits both\n1:19: 'I.F' is declared here\n2:19: 'J.F' is declared here")]
-    [InlineData("func F(): Version", "func F(): Random", "SILK2225 3:14: 'C' cannot inherit both 'I.F' and 'J.F' because no return type fits both\n1:19: 'I.F' is declared here\n2:19: 'J.F' is declared here")]
-    [InlineData("func F(): Int", "func F()", "SILK2225 3:14: 'C' cannot inherit both 'I.F' and 'J.F' because no return type fits both\n1:19: 'I.F' is declared here\n2:19: 'J.F' is declared here")]
+    [InlineData("func F(): String", "func F(): Int", "SILK2225 3:14: 'C' cannot inherit both 'I.F' and 'J.F' because no return type fits both\n1:19: 'I.F' is declared here\n2:19: 'J.F' is declared here\n3:14: To have both, implement them explicitly, as 'override func I.F()' and 'override func J.F()'")]
+    [InlineData("func F(): Version", "func F(): Random", "SILK2225 3:14: 'C' cannot inherit both 'I.F' and 'J.F' because no return type fits both\n1:19: 'I.F' is declared here\n2:19: 'J.F' is declared here\n3:14: To have both, implement them explicitly, as 'override func I.F()' and 'override func J.F()'")]
+    [InlineData("func F(): Int", "func F()", "SILK2225 3:14: 'C' cannot inherit both 'I.F' and 'J.F' because no return type fits both\n1:19: 'I.F' is declared here\n2:19: 'J.F' is declared here\n3:14: To have both, implement them explicitly, as 'override func I.F()' and 'override func J.F()'")]
     [InlineData("func F(): Int", "func F(): Any", "SILK2226 3:14: 'C' cannot implement 'J.F' because its type and the type of 'I.F' differ by boxing, which is not yet supported\n1:19: 'I.F' is declared here\n2:19: 'J.F' is declared here")]
     [InlineData("func F(): Any", "func F(): Int", "SILK2226 3:14: 'C' cannot implement 'I.F' because its type and the type of 'J.F' differ by boxing, which is not yet supported\n1:19: 'I.F' is declared here\n2:19: 'J.F' is declared here")]
-    [InlineData("var  F: Any", "var  F: String", "SILK2225 3:14: 'C' cannot inherit both 'I.F' and 'J.F' because no return type fits both\n1:19: 'I.F' is declared here\n2:19: 'J.F' is declared here")]
+    [InlineData("var  F: Any", "var  F: String", "SILK2225 3:14: 'C' cannot inherit both 'I.F' and 'J.F' because no return type fits both\n1:19: 'I.F' is declared here\n2:19: 'J.F' is declared here\n3:14: To have both, implement them explicitly, as 'override var I.F: Any' and 'override var J.F: String'")]
     public void InterfacesWhoseMembersNoneCanImplement_CannotBeListedByOneClass(string first, string second, string error)
     {
         var interfaces = $"interface I{{ {first} }}\ninterface J{{ {second} }}";
@@ -505,7 +505,7 @@ public sealed class BinderInterfaceTests
     public void ConflictWithABaseMember_IsReportedOnce(string member)
         => AssertErrors(
             $"interface I {{ func F(): String }}\ninterface J {{ func F(): Int }}\nopen class A : I {{ override func F(): String = \"\" }}\nclass B : A(), J {{ {member} }}{Main}",
-            "SILK2225 4:16: 'B' cannot inherit both 'I.F' and 'J.F' because no return type fits both\n1:20: 'I.F' is declared here\n2:20: 'J.F' is declared here");
+            "SILK2225 4:16: 'B' cannot inherit both 'I.F' and 'J.F' because no return type fits both\n1:20: 'I.F' is declared here\n2:20: 'J.F' is declared here\n4:16: To have both, implement 'J.F' explicitly, as 'override func J.F()'");
 
     [Theory]
     [InlineData("override let F: Int = 1")]
@@ -513,7 +513,7 @@ public sealed class BinderInterfaceTests
     public void ConflictWithABaseProperty_IsReportedOnce(string member)
         => AssertErrors(
             $"interface I {{ let F: String }}\ninterface J {{ let F: Int }}\nopen class A : I {{ override let F: String = \"\" }}\nclass B : A(), J {{ {member} }}{Main}",
-            "SILK2225 4:16: 'B' cannot inherit both 'I.F' and 'J.F' because no return type fits both\n1:19: 'I.F' is declared here\n2:19: 'J.F' is declared here");
+            "SILK2225 4:16: 'B' cannot inherit both 'I.F' and 'J.F' because no return type fits both\n1:19: 'I.F' is declared here\n2:19: 'J.F' is declared here\n4:16: To have both, implement 'J.F' explicitly, as 'override let J.F: Int'");
 
     /// <summary>
     /// Only two interface members can differ by boxing. No method returning <c>Int</c> overrides one of a class returning
@@ -729,6 +729,10 @@ public sealed class BinderInterfaceTests
         "SILK2340 2:48: 'CollectionBase.InnerList' cannot implement 'I.InnerList' because it is protected; implement it explicitly, as 'override let I.InnerList'")]
     public void ProtectedDotNetMember_CannotImplementOneOfAnInterface(string declaration, string member, string error)
         => AssertErrors($"interface I {{ {member} }}\n{declaration}{Main}", error);
+
+    [Fact]
+    public void MethodThatImplementsAnotherMember_IsNotSaidToDifferInNull()
+        => AssertErrors($"interface I {{ func F(n: Int?); func F(n: Int) }}\nclass C : I {{ override func F(n: Int) {{ }} }}{Main}", "SILK2198 2:7: 'C' does not implement 'I.F(Int?)'");
 
     /// <summary>
     /// A class that is not abstract is reported for what it leaves out, and its subclasses are not.
@@ -1196,10 +1200,21 @@ public sealed class BinderInterfaceTests
     public void ConflictOfAClass_IsNotReportedAtTheUsesOfItsMembers()
         => AssertErrors(
             $"interface I {{ func F(): Int; let P: Int }}\ninterface J {{ func F(): String; let P: String }}\ninterface Both : I, J\nabstract class C : Both {{ func G() {{ F(); P; self.F(); self.P\nsuper.F()\nsuper<Both>.P }} }}{Main}",
-            "SILK2225 4:20: 'C' cannot inherit both 'I.F' and 'J.F' because no return type fits both\n1:20: 'I.F' is declared here\n2:20: 'J.F' is declared here",
-            "SILK2225 4:20: 'C' cannot inherit both 'I.P' and 'J.P' because no return type fits both\n1:34: 'I.P' is declared here\n2:37: 'J.P' is declared here",
+            "SILK2225 4:20: 'C' cannot inherit both 'I.F' and 'J.F' because no return type fits both\n1:20: 'I.F' is declared here\n2:20: 'J.F' is declared here\n4:20: To have both, implement them explicitly, as 'override func I.F()' and 'override func J.F()'",
+            "SILK2225 4:20: 'C' cannot inherit both 'I.P' and 'J.P' because no return type fits both\n1:34: 'I.P' is declared here\n2:37: 'J.P' is declared here\n4:20: To have both, implement them explicitly, as 'override let I.P: Int' and 'override let J.P: String'",
             "SILK2234 5:7: Cannot call 'I.F' with 'super' because it is abstract",
             "SILK2234 6:13: Cannot call 'I.P' with 'super' because it is abstract");
+
+    /// <summary>
+    /// Which of the two members the override is meant for is not known, so neither is the one that is left to implement.
+    /// </summary>
+    [Theory]
+    [InlineData("override func F() = \"\"")]
+    [InlineData("override func F(): Bool = true")]
+    public void ConflictOfAClassWithAnUnclearOverride_HasNoAdvice(string member)
+        => AssertErrors(
+            $"interface I {{ func F(): Int }}\ninterface J {{ func F(): String }}\nclass C : I, J {{ {member} }}{Main}",
+            "SILK2225 3:14: 'C' cannot inherit both 'I.F' and 'J.F' because no return type fits both\n1:20: 'I.F' is declared here\n2:20: 'J.F' is declared here");
 
     /// <summary>
     /// Which of the two members is meant is not known, so neither is the type of the use.
@@ -1234,14 +1249,15 @@ public sealed class BinderInterfaceTests
                 c.P = true
             }
             """ + Main,
-            Conflict("F", 20, 20),
-            Conflict("P", 34, 37),
-            Conflict("A", 46, 52));
+            Conflict("F", 20, 20, "func I.F()", "func J.F()"),
+            Conflict("P", 34, 37, "let I.P: Int", "let J.P: String"),
+            Conflict("A", 46, 52, "let I.A: Bool", "let J.A: A"));
 
-        string Conflict(string name, int columnInI, int columnInJ)
+        string Conflict(string name, int columnInI, int columnInJ, string ofI, string ofJ)
         {
+            var (ofFirst, ofSecond) = first == "I" ? (ofI, ofJ) : (ofJ, ofI);
             var (column, otherColumn) = first == "I" ? (columnInI, columnInJ) : (columnInJ, columnInI);
-            return $"SILK2225 5:23: 'C' cannot inherit both '{first}.{name}' and '{second}.{name}' because no return type fits both\n{line}:{column}: '{first}.{name}' is declared here\n{other}:{otherColumn}: '{second}.{name}' is declared here";
+            return $"SILK2225 5:23: 'C' cannot inherit both '{first}.{name}' and '{second}.{name}' because no return type fits both\n{line}:{column}: '{first}.{name}' is declared here\n{other}:{otherColumn}: '{second}.{name}' is declared here\n5:23: To have both, implement them explicitly, as 'override {ofFirst}' and 'override {ofSecond}'";
         }
     }
 
@@ -1270,11 +1286,12 @@ public sealed class BinderInterfaceTests
                 abstract class C : {{order}} { func G() { let a: Bool = F(); let b: Bool = P; self.P.Missing; self.F().Missing() } }
                 abstract class D : C(), K { func H() { let a: Bool = F(); let b: Bool = P } }
                 """ + Main,
-                Conflict("F", 0, 20),
-                Conflict("P", 1, 5));
+                Conflict("func", "F", 0, 20, static _ => "()"),
+                Conflict("let", "P", 1, 5, type => $": {(type is "I" ? typeInI : type is "J" ? typeInJ : typeInK)}"));
 
-            string Conflict(string name, int line, int nameColumn)
-                => $"SILK2225 7:{column}: 'C' cannot inherit both '{first}.{name}' and '{second}.{name}' because no return type fits both\n{LineOf(first) + line}:{nameColumn}: '{first}.{name}' is declared here\n{LineOf(second) + line}:{nameColumn}: '{second}.{name}' is declared here";
+            string Conflict(string keyword, string name, int line, int nameColumn, Func<string, string> rest)
+                => $"SILK2225 7:{column}: 'C' cannot inherit both '{first}.{name}' and '{second}.{name}' because no return type fits both\n{LineOf(first) + line}:{nameColumn}: '{first}.{name}' is declared here\n{LineOf(second) + line}:{nameColumn}: '{second}.{name}' is declared here"
+                    + $"\n7:{column}: To have both, implement them explicitly, as 'override {keyword} {first}.{name}{rest(first)}' and 'override {keyword} {second}.{name}{rest(second)}'";
         });
 
         static int LineOf(string type) => 1 + 2 * (type[0] - 'I');
@@ -1385,8 +1402,8 @@ public sealed class BinderInterfaceTests
                 }
             }
             """ + Main,
-            "SILK2225 4:28: 'C' cannot inherit both 'I.F' and 'J.F' because no return type fits both\n1:20: 'I.F' is declared here\n2:20: 'J.F' is declared here",
-            "SILK2225 4:28: 'C' cannot inherit both 'I.P' and 'J.P' because no return type fits both\n1:55: 'I.P' is declared here\n2:37: 'J.P' is declared here",
+            "SILK2225 4:28: 'C' cannot inherit both 'I.F' and 'J.F' because no return type fits both\n1:20: 'I.F' is declared here\n2:20: 'J.F' is declared here\n4:28: To have both, implement them explicitly, as 'override func I.F()' and 'override func J.F()'",
+            "SILK2225 4:28: 'C' cannot inherit both 'I.P' and 'J.P' because no return type fits both\n1:55: 'I.P' is declared here\n2:37: 'J.P' is declared here\n4:28: To have both, implement them explicitly, as 'override let I.P: Int' and 'override let J.P: String'",
             "SILK2009 7:23: Cannot convert type 'Int' to 'Bool'",
             "SILK2009 8:23: Cannot convert type 'Int' to 'Bool'");
 
@@ -1402,7 +1419,7 @@ public sealed class BinderInterfaceTests
     [Theory]
     [InlineData("interface I { func F(): Int }\ninterface J : I { func F(): String }", "SILK2122 2:24: 'F' must be marked 'override' because it overrides 'I.F'\n1:20: 'I.F' is declared here")]
     [InlineData("interface X : Missing; interface I { func F(): X }\ninterface J { func F(): IFormattable }", "SILK2014 1:15: The type 'Missing' could not be found")]
-    [InlineData("interface I { func F(): Missing }\ninterface J { func F(): String }", "SILK2014 1:25: The type 'Missing' could not be found")]
+    [InlineData("interface I { func F(): Unknown }\ninterface J { func F(): String }", "SILK2014 1:25: The type 'Unknown' could not be found")]
     [InlineData("interface I { func F(): List<Int> }\ninterface J { func F(): String }", "SILK2015 1:25: A generic type is not yet supported by the compiler")]
     public void MemberWithAnError_IsNotAmbiguous(string interfaces, string error)
     {
@@ -1416,9 +1433,9 @@ public sealed class BinderInterfaceTests
     [InlineData("var")]
     public void PropertyWithAnUnknownType_IsNotAmbiguous(string keyword)
         => AssertErrors(
-            $"interface I {{ func F(): Missing; {keyword} P: Missing }}\ninterface J {{ func F(): String; {keyword} P: String }}\ninterface Both : I, J\nabstract class C : I, J {{ func G() {{ F(); P; self.P }} }}\nfunc Use(b: Both) {{ b.F(); b.P }}{Main}",
-            "SILK2014 1:25: The type 'Missing' could not be found",
-            "SILK2014 1:41: The type 'Missing' could not be found");
+            $"interface I {{ func F(): Unknown; {keyword} P: Unknown }}\ninterface J {{ func F(): String; {keyword} P: String }}\ninterface Both : I, J\nabstract class C : I, J {{ func G() {{ F(); P; self.P }} }}\nfunc Use(b: Both) {{ b.F(); b.P }}{Main}",
+            "SILK2014 1:25: The type 'Unknown' could not be found",
+            "SILK2014 1:41: The type 'Unknown' could not be found");
 
     /// <summary>
     /// A property used through the type needs a value first, and the one of the base class comes before those of interfaces.
@@ -1562,7 +1579,7 @@ public sealed class BinderInterfaceTests
     public void ParameterNamesOfMethodsInConflict_AreNotReported()
         => AssertErrors(
             $"interface A {{ func F(x: Int): Int }}\ninterface B {{ func F(y: Int): String }}\nabstract class C : A, B\nfunc Use(c: C) {{ c.F(x: 1); c.F(y: 1) }}{Main}",
-            "SILK2225 3:23: 'C' cannot inherit both 'A.F' and 'B.F' because no return type fits both\n1:20: 'A.F' is declared here\n2:20: 'B.F' is declared here");
+            "SILK2225 3:23: 'C' cannot inherit both 'A.F' and 'B.F' because no return type fits both\n1:20: 'A.F' is declared here\n2:20: 'B.F' is declared here\n3:23: To have both, implement them explicitly, as 'override func A.F(x: Int)' and 'override func B.F(y: Int)'");
 
     /// <summary>
     /// A name that the declarations have in different places does not say which parameter is meant, unless only one of the places
@@ -1646,8 +1663,8 @@ public sealed class BinderInterfaceTests
     [Fact]
     public void OverloadOfAnExtendingInterfaceWithAnUnknownType_DoesNotDecideTheCall()
         => AssertErrors(
-            $"interface I {{ func F(x: Int): Int = 1 }}\ninterface L : I {{ func F(x: Missing): String = \"L\" }}\nclass C : L\nfunc Use() {{ let n: Int = C().F(1) }}{Main}",
-            "SILK2014 2:29: The type 'Missing' could not be found");
+            $"interface I {{ func F(x: Int): Int = 1 }}\ninterface L : I {{ func F(x: Unknown): String = \"L\" }}\nclass C : L\nfunc Use() {{ let n: Int = C().F(1) }}{Main}",
+            "SILK2014 2:29: The type 'Unknown' could not be found");
 
     /// <summary>
     /// Two defaults with the same parameters are ambiguous on <c>super</c>, also where an interface that extends one of them has

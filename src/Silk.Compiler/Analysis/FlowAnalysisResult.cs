@@ -13,19 +13,26 @@ namespace Silk.Compiler.Analysis;
 /// not yet assigned on every path. They store in the backing field instead of running the override (rule 4.22.4).
 /// </param>
 /// <param name="UnassignedProperties">The properties that it reports as not assigned where they are read or where a constructor ends.</param>
+/// <param name="EarlyReads">What the initializers at the top level use, or <see langword="null"/> if there are none.</param>
 internal sealed record FlowAnalysisResult(
-    DiagnosticBag Diagnostics, IReadOnlySet<BoundCallExpression> FirstAssignments, IReadOnlySet<PropertySymbol> UnassignedProperties)
+    DiagnosticBag Diagnostics, IReadOnlySet<BoundCallExpression> FirstAssignments, IReadOnlySet<PropertySymbol> UnassignedProperties, EarlyReads? EarlyReads)
 {
     /// <summary>
     /// Gets the diagnostics of <paramref name="program"/>, the one that was analyzed, followed by <see cref="Diagnostics"/>.
     /// The errors in <see cref="BoundProgram.OverridesOfUnassigned"/> for one of <see cref="UnassignedProperties"/> are left
-    /// out, since that one may be meant to be <c>abstract</c>.
+    /// out, since that one may be meant to be <c>abstract</c>, and those in <see cref="BoundProgram.EarlyUses"/> say what to declare first.
     /// </summary>
     public DiagnosticBag DiagnosticsWith(BoundProgram program)
     {
         var following = program.OverridesOfUnassigned.Where(entry => UnassignedProperties.Contains(entry.Property)).Select(static entry => entry.Error).ToHashSet();
         DiagnosticBag diagnostics = [];
         diagnostics.AddRangeExcept(program.Diagnostics, following);
+        foreach (var (used, initialized, error) in program.EarlyUses)
+        {
+            if (EarlyReads?.CanDeclareAbove(used, initialized) is true)
+                diagnostics.AddNote(error, new(used.DeclaredAt, $"declare '{used.Name}' above '{initialized.Name}'"));
+        }
+
         diagnostics.AddRange(Diagnostics);
         return diagnostics;
     }

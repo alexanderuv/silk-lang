@@ -202,7 +202,7 @@ internal sealed partial class Binder
             && parameter.NumericKind == local.Type.NumericKind
             && IsImplicitConversion(parameter, local.Type)
             && (!local.HasInitializer || _initialNumbers.TryGetValue(local, out var initial) && CanConvert(initial, parameter))
-                ? [new(variable.Syntax!.Span, $"declare '{local.Name}' as '{parameter.Name}'")]
+                ? [new(variable.Syntax!.Span, $"declare '{local.Name}' as '{InCode(parameter, TypeScopeAt(variable.Syntax.Span))}'")]
                 : [];
 
     /// <summary>

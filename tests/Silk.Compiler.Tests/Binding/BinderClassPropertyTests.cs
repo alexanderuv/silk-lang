@@ -249,14 +249,14 @@ public sealed class BinderClassPropertyTests
         => AssertErrors(
             """
             class C {
-                var A: Missing = 1
+                var A: Unknown = 1
                 var B get() = 1
                 var D: Int = A + B + self.A
                 func F(): Int = A + self.B
             }
             func Main() { let c = C(); c.A = 1; c.A.X = 2; c.A++; c.B.X; c.B() }
             """,
-            "SILK2014 2:12: The type 'Missing' could not be found",
+            "SILK2014 2:12: The type 'Unknown' could not be found",
             "SILK2130 3:9: Property 'B' must have a type annotation because it has no initializer");
 
     [Theory]

@@ -170,20 +170,21 @@ internal sealed class FlowAnalysis : LoweredTreeVisitor
             var returnType = symbol.ReturnType;
             if (function.Body is { } body && Analyze(body, diagnostics, earlyReads?.CodeOf(symbol)) && returnType != TypeSymbol.Unit && returnType != TypeSymbol.Error)
             {
+                ImmutableArray<DiagnosticNote> notes = function.MissingReturn is { } value ? [new(value, "write 'return' here to return this value")] : [];
                 if (symbol is AccessorSymbol { Property.Name: var property, Syntax: { } accessor })
                 {
-                    diagnostics.Report(DiagnosticDescriptors.Binder.MissingValueOfGetter, accessor.Keyword.Span, property, returnType.Name);
+                    diagnostics.Report(DiagnosticDescriptors.Binder.MissingValueOfGetter, accessor.Keyword.Span, notes, property, returnType.Name);
                     continue;
                 }
 
                 var declaration = symbol.Declaration
                     ?? throw new UnreachableException($"Function '{symbol.Name}' has no declaration.");
-                diagnostics.Report(DiagnosticDescriptors.Binder.MissingReturnValue, declaration.Name.Span, symbol.DisplayName, returnType.Name);
+                diagnostics.Report(DiagnosticDescriptors.Binder.MissingReturnValue, declaration.Name.Span, notes, symbol.DisplayName, returnType.Name);
             }
         }
 
         earlyReads?.Report(diagnostics);
-        return new FlowAnalysisResult(diagnostics, firstAssignments, unassigned);
+        return new FlowAnalysisResult(diagnostics, firstAssignments, unassigned, earlyReads);
     }
 
     /// <summary>

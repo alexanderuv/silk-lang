@@ -515,10 +515,13 @@ internal sealed partial class Binder
         return CreateFunction(accessor, body);
     }
 
-    private static BoundFunction CreateFunction(AccessorSymbol accessor, BoundBlockStatement? body)
+    private BoundFunction CreateFunction(AccessorSymbol accessor, BoundBlockStatement? body)
     {
         var parameters = accessor.Parameters;
-        return new BoundFunction(accessor, parameters, body, new BoundExpression?[parameters.Count], new ConstantValue?[parameters.Count]);
+        return new BoundFunction(accessor, parameters, body, new BoundExpression?[parameters.Count], new ConstantValue?[parameters.Count])
+        {
+            MissingReturn = FindMissingReturn(body, accessor.ReturnType),
+        };
     }
 
     /// <summary>
@@ -566,7 +569,7 @@ internal sealed partial class Binder
             return true;
         }
 
-        _diagnostics.Report(DiagnosticDescriptors.Binder.TopLevelPropertyUsedBeforeInitialized, syntax.Identifier.Span, property.Name);
+        _earlyUses.Add((property, initialized, _diagnostics.Report(DiagnosticDescriptors.Binder.TopLevelPropertyUsedBeforeInitialized, syntax.Identifier.Span, property.Name)));
         return false;
     }
 

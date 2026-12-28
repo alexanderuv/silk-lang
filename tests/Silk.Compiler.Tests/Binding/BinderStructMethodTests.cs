@@ -394,5 +394,5 @@ public sealed class BinderStructMethodTests
     public void MethodNamedMain_IsNotTheEntryPoint()
         => AssertErrors(
             "struct S { func Main(n: Int): String = \"\" }",
-            "SILK2004 1:1: Program does not contain a 'Main' function suitable for an entry point");
+            "SILK2004 1:1: Program does not contain a 'Main' function suitable for an entry point\n1:17: 'S.Main' is a method; declare 'Main' at the top level");
 }

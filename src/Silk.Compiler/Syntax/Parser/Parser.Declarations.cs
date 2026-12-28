@@ -149,6 +149,9 @@ internal sealed partial class Parser
     {
         var namespaceKeyword = Advance(); // namespace
         var name = ParseQualifiedName();
+        // A second one is an error itself.
+        if (_afterNamespace < 0)
+            _afterNamespace = _position;
         return new NamespaceDirective(namespaceKeyword, name);
     }
 
@@ -272,6 +275,7 @@ internal sealed partial class Parser
         var openParen = Expect(TokenKind.OpenParen);
         var parameters = ParseParameterList();
         var closeParen = Expect(TokenKind.CloseParen);
+        _afterParameters = _position;
 
         // Return type
         Token? colon = null;

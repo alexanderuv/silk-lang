@@ -125,17 +125,19 @@ public sealed class BinderTopLevelPropertyTests
 
     [Theory]
     [InlineData("let A: Int = A", "1:14", "A")]
-    [InlineData("let A = B\nlet B = 1", "1:9", "B")]
-    [InlineData("let A = \"$B\"\nlet B = 1", "1:10", "B")]
-    [InlineData("let A = B.Length\nlet B = \"b\"", "1:9", "B")]
-    [InlineData("let A = if true { 1 } else { B }\nlet B = 1", "1:30", "B")]
-    [InlineData("let A = if true { B = 2; 1 } else { 2 }\nvar B = 1", "1:19", "B")]
-    [InlineData("let A = B\nvar B: Int = 1\nget() = field + 1", "1:9", "B")]
-    [InlineData("let A = F(B)\nfunc F(n: Int): Int = n\nfunc F(n: Long): Long = n\nlet B = 1", "1:11", "B")]
-    public void InitializerThatNamesItselfOrALaterStoredProperty_IsReportedAtTheName(string declarations, string position, string name)
+    [InlineData("let A = B\nlet B = 1", "1:9", "B", "2:5")]
+    [InlineData("let A = B\nlet B: Int = A", "1:9", "B")]
+    [InlineData("let A = B\nlet C = A\nlet B: Int = F()\nfunc F(): Int = C", "1:9", "B")]
+    [InlineData("let A = \"$B\"\nlet B = 1", "1:10", "B", "2:5")]
+    [InlineData("let A = B.Length\nlet B = \"b\"", "1:9", "B", "2:5")]
+    [InlineData("let A = if true { 1 } else { B }\nlet B = 1", "1:30", "B", "2:5")]
+    [InlineData("let A = if true { B = 2; 1 } else { 2 }\nvar B = 1", "1:19", "B", "2:5")]
+    [InlineData("let A = B\nvar B: Int = 1\nget() = field + 1", "1:9", "B", "2:5")]
+    [InlineData("let A = F(B)\nfunc F(n: Int): Int = n\nfunc F(n: Long): Long = n\nlet B = 1", "1:11", "B", "4:5")]
+    public void InitializerThatNamesItselfOrALaterStoredProperty_IsReportedAtTheName(string declarations, string position, string name, string? advice = null)
         => AssertErrors(
             $"{declarations}\nfunc Main() {{ let n = A }}",
-            $"SILK2176 {position}: '{name}' cannot be used in this initializer because it is not initialized yet");
+            $"SILK2176 {position}: '{name}' cannot be used in this initializer because it is not initialized yet{(advice is null ? "" : $"\n{advice}: declare 'B' above 'A'")}");
 
     [Theory]
     [InlineData("let B = 1\nlet A = B")]

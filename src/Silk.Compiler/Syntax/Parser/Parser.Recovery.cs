@@ -139,7 +139,7 @@ internal sealed partial class Parser
         if (isReported)
             return new Diagnostic(descriptor, span, [], args).Message;
 
-        return _diagnostics.Report(descriptor, span, args).Message;
+        return _diagnostics.Report(descriptor, span, NotesOnForeignWord(descriptor, span.Start), args).Message;
     }
 
     /// <summary>

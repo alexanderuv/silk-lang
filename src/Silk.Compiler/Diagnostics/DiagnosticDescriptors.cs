@@ -617,11 +617,11 @@ internal static class DiagnosticDescriptors
             messageFormat: "The return type of '{0}' cannot be inferred because a default value depends on it; add a return type annotation",
             severity: DiagnosticSeverity.Error);
 
-        /// <summary>Overload with the same parameter types as an earlier declaration.</summary>
+        /// <summary>Overload with the same parameter types as an earlier declaration. Arguments: the overload, and what to write instead, or nothing.</summary>
         public static readonly DiagnosticDescriptor DuplicateOverload = new(
             id: "SILK2054",
             title: "Duplicate overload",
-            messageFormat: "Function '{0}' is already declared; overloads must differ in parameter types",
+            messageFormat: "Function '{0}' is already declared; overloads must differ in parameter types{1}",
             severity: DiagnosticSeverity.Error);
 
         /// <summary>No overload accepts the arguments of a call.</summary>
@@ -1542,14 +1542,14 @@ internal static class DiagnosticDescriptors
             severity: DiagnosticSeverity.Error);
 
         /// <summary>
-        /// An override whose inferred return type is not that of the member it overrides, where the annotation would
-        /// make its body fit (rule 4.9.1). Arguments: the name, the inferred type, the type that declares the member, and
-        /// the return type there, by its name and in code.
+        /// An override without a type that needs that of the member it overrides (rule 4.9.1): the one inferred from its body or
+        /// initializer is another, although that would fit, or it has a body in braces. Arguments: the name, that it has no type or
+        /// which one is inferred, the type that declares the member, the type there, what the override lacks, and the type in code.
         /// </summary>
-        public static readonly DiagnosticDescriptor OverrideInferredReturnTypeMismatch = new(
+        public static readonly DiagnosticDescriptor OverrideNeedsType = new(
             id: "SILK2197",
-            title: "'override' with another inferred return type",
-            messageFormat: "'{0}' returns the inferred type '{1}', but '{2}.{0}' returns '{3}'; add the return type ': {4}'",
+            title: "'override' needs a type",
+            messageFormat: "'{0}' {1}, but '{2}.{0}' returns '{3}'; add the {4} ': {5}'",
             severity: DiagnosticSeverity.Error);
 
         /// <summary>
@@ -1995,12 +1995,12 @@ internal static class DiagnosticDescriptors
 
         /// <summary>
         /// An explicit implementation of a member that the interface does not declare itself (rule 4.10.6). Arguments:
-        /// the interface, and the member with the interface.
+        /// the interface, the member with the interface, and the member of the name that it has, or nothing if there are several.
         /// </summary>
         public static readonly DiagnosticDescriptor ExplicitMemberImplementsNothing = new(
             id: "SILK2313",
             title: "Explicit implementation of no member",
-            messageFormat: "'{0}' has no member that '{1}' could implement",
+            messageFormat: "'{0}' has no member that '{1}' could implement{2}",
             severity: DiagnosticSeverity.Error);
 
         /// <summary>
