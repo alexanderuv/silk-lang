@@ -48,7 +48,7 @@ The parser and `grammar/silk.ebnf` disagreed in five places. Each is assigned to
 - **Lexer and parser:** broad coverage of the grammar. Each parse gap is listed in the vertical that needs it.
 - **Binder and emitter:** V1 (core primitives, operators and functions) and V2 (control flow) are complete:
   - Top-level functions with parameters, `let`/`var` locals, return-type inference for expression bodies, and a validated `Main` (`Unit` or `Int` exit code).
-  - All primitive types: `Int8`…`UInt64` (with `Int`/`Long`/`Byte`), `Float`, `Double`, `Bool`, `Char`, `String`, `Unit`, and the bottom type `Nothing` (not yet writable in annotations).
+  - All primitive types: `Int8`…`UInt64` (with `Int`/`Long`/`Byte`), `Float`, `Double`, `Bool`, `Char`, `String`, `Unit`, and the bottom type `Nothing`, which can be written only as the return type of a function.
   - Unary, arithmetic, comparison, equality and short-circuit logical operators through one type-driven operator table; exact-only implicit widening.
   - Assignment, compound assignment and `++`/`--` on `var` locals; a `let` without an initializer may be assigned once per path.
   - String templates (including raw strings), `String + value` concatenation, and one culture-invariant value-to-string conversion shared with `Print`.

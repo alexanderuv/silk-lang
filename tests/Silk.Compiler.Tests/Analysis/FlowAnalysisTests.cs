@@ -498,10 +498,12 @@ public sealed class FlowAnalysisTests
     }
 
     [Fact]
-    public void EnvironmentExit_IsAnOrdinaryCall()
+    public void EnvironmentExit_NeverReturns()
     {
-        AssertNoDiagnostics("func Main() {\nEnvironment.Exit(1)\nPrint(1)\n}");
-        AssertSingleError("func F(): Int { Environment.Exit(1) }\nfunc Main() { }", DiagnosticDescriptors.Binder.MissingReturnValue, 1, 6);
+        var (_, diagnostics, text) = Analyze("func Main() {\nEnvironment.Exit(1)\nPrint(1)\nPrint(2)\n}");
+        var diagnostic = Assert.Single(diagnostics);
+        Assert.Equal((DiagnosticDescriptors.Binder.UnreachableCode, (3, 1)), (diagnostic.Descriptor, text.GetLineAndColumn(diagnostic.Span.Start)));
+        AssertNoDiagnostics("func F(c: Bool): Int { if c { return 1 }; Environment.Exit(3) }\nfunc Main() { }");
     }
 
     // ---- Receivers ----

@@ -26,6 +26,7 @@ internal sealed class CoreTypes
         ("System", "Nullable`1"),
         ("System", "ValueType"),
         ("System.Collections.Generic", "EqualityComparer`1"),
+        ("System.Diagnostics.CodeAnalysis", "DoesNotReturnAttribute"),
         ("System.Globalization", "CultureInfo"),
         ("System.Reflection", "AssemblyMetadataAttribute"),
         ("System.Runtime.CompilerServices", "CompilerGeneratedAttribute"),
@@ -127,6 +128,9 @@ internal sealed class CoreTypes
 
     /// <summary>Gets the definition of <c>System.Collections.Generic.EqualityComparer&lt;T&gt;</c>.</summary>
     public MetadataTypeSymbol EqualityComparer => _types[("System.Collections.Generic", "EqualityComparer`1")];
+
+    /// <summary>Gets <c>System.Diagnostics.CodeAnalysis.DoesNotReturnAttribute</c>.</summary>
+    public MetadataTypeSymbol DoesNotReturnAttribute => _types[("System.Diagnostics.CodeAnalysis", "DoesNotReturnAttribute")];
 
     /// <summary>Gets <c>System.Globalization.CultureInfo</c>.</summary>
     public MetadataTypeSymbol CultureInfo => _types[("System.Globalization", "CultureInfo")];

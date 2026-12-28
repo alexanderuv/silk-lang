@@ -375,18 +375,6 @@ public sealed class BinderExceptionTests
     [Fact]
     public void EntryPointThatThrowsWithoutAnOperand_IsReportedOnce() => AssertSyntaxErrors(1, "func Main() = throw");
 
-    /// <summary>
-    /// A function whose type is inferred from a body that never gives a value returns <c>Nothing</c> (rule 3.4.2).
-    /// </summary>
-    [Theory]
-    [InlineData("func F() = throw FormatException()\nfunc Main() { F() }", "1:6")]
-    [InlineData("func F(c: Bool) = c ? throw FormatException() : throw TimeoutException()\nfunc Main() { let x = F(true) }", "1:6")]
-    [InlineData("class A { func F() = throw FormatException() }\nfunc Main() { }", "1:16")]
-    // Not the entry point, so this 'Main' is as any function.
-    [InlineData("func Main(n: Int) = throw FormatException()\nfunc Main() { Main(1) }", "1:6")]
-    public void FunctionInferredToReturnNothing_IsNotSupportedYet(string source, string position)
-        => AssertErrors(source, $"SILK2015 {position}: A function that returns 'Nothing' is not yet supported by the compiler");
-
     [Theory]
     [InlineData("func F(): Int = throw FormatException()\nfunc Main() { }")]
     [InlineData("func F(s: String?) = s ?? throw FormatException()\nfunc Main() { Print(F(null).Length) }")]

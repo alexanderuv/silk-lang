@@ -1,4 +1,5 @@
 using System.Reflection.Metadata;
+using System.Reflection.PortableExecutable;
 
 namespace Silk.Compiler.Tests.Emit;
 
@@ -140,6 +141,46 @@ public sealed class EmitterExceptionTests
     }
 
     /// <summary>
+    /// No path falls through the call of a function that returns <c>Nothing</c>, also as a statement (runtime semantics 10.5).
+    /// </summary>
+    [Fact]
+    public void CallThatNeverReturns_IsFollowedByAThrow()
+    {
+        const string Fail = "\nfunc Fail(n: Int = 1): Nothing { throw FormatException() }\nfunc Main() { }";
+        Assert.Equal(["ldc.i4.2", "call Fail", "ldnull", "throw"], ILReader.Instructions($"func F(): Int {{ Fail(2) }}{Fail}", "F").Take(4));
+        ILReader.AssertContainsRun(ILReader.Instructions($"func F(s: String?): String = s ?? Fail(){Fail}", "F"), "call Fail$default", "ldnull", "throw");
+        ILReader.AssertContainsRun(ILReader.Instructions($"func F() = Fail(){Fail}", "Fail$default"), "call Fail", "ldnull", "throw");
+        ILReader.AssertContainsRun(ILReader.MainBody("Environment.Exit(1)"), "call Environment::Exit", "ldnull", "throw");
+    }
+
+    /// <summary>
+    /// The static <c>F$default</c> of a method that can be overridden only computes the defaults, so it returns.
+    /// </summary>
+    [Fact]
+    public void FunctionThatReturnsNothing_IsMarked()
+    {
+        using var pe = new PEReader(new MemoryStream(ILReader.CompileToBytes("""
+            func Fail(n: Int = 1): Nothing { throw FormatException() }
+            func Infer() = Fail()
+            open class A {
+                open func Stop(n: Int = 1): Nothing { Fail(n) }
+                func Run() { }
+            }
+            struct S { func Stop(): Nothing { Fail() } }
+            func Main() { }
+            """)));
+        var reader = pe.GetMetadataReader();
+
+        Assert.Equal(
+            ["Fail DoesNotReturnAttribute", "Fail$default CompilerGeneratedAttribute DoesNotReturnAttribute", "Infer DoesNotReturnAttribute",
+                "Stop DoesNotReturnAttribute", "Stop$default CompilerGeneratedAttribute", "Run ", "Stop IsReadOnlyAttribute DoesNotReturnAttribute"],
+            reader.MethodDefinitions.Select(reader.GetMethodDefinition)
+                .Select(method => (Name: reader.GetString(method.Name), Method: method))
+                .Where(static method => method.Name.Split('$')[0] is "Fail" or "Infer" or "Stop" or "Run")
+                .Select(method => $"{method.Name} {MetadataTestHelper.AttributesOf(reader, method.Method.GetCustomAttributes())}"));
+    }
+
+    /// <summary>
     /// Every program here passes ILVerify: no path falls out of a block, and every label is at an instruction inside its block.
     /// </summary>
     [Theory]
@@ -165,5 +206,15 @@ public sealed class EmitterExceptionTests
     [InlineData("try { let x = 1 + Add(2, c ? 3 : throw FormatException()) } finally { let y = 1 + (c ? 1 : throw FormatException()) }")]
     [InlineData("while c { try { let x = 1 + (c ? 2 : throw FormatException()) } catch { continue } finally { Print(1) } }")]
     [InlineData("try { let x: Int = throw FormatException() } catch { let x = 1 + (c ? 1 : throw TimeoutException()) }")]
-    public void Program_Verifies(string statements) => ILReader.CompileToBytes($"func F(c: Bool) {{ {statements} }}\nfunc Add(a: Int, b: Int): Int = a + b\nfunc Main() {{ }}");
+    [InlineData("let x = c ? 1 : Fail()")]
+    [InlineData("let x: IComparable = c ? Fail() : 1")]
+    [InlineData("Add(1, Fail())")]
+    [InlineData("Add(b: Fail(), a: 1)")]
+    [InlineData("return Fail()")]
+    [InlineData("throw Fail()")]
+    [InlineData("while Fail() { }")]
+    [InlineData("while c { try { let x = 1 + (c ? 2 : Fail()) } catch { Fail() } finally { Print(1) } }")]
+    [InlineData("try { return Fail() } finally { Fail() }")]
+    public void Program_Verifies(string statements)
+        => ILReader.CompileToBytes($"func F(c: Bool) {{ {statements} }}\nfunc Add(a: Int, b: Int): Int = a + b\nfunc Fail(): Nothing {{ throw FormatException() }}\nfunc Main() {{ }}");
 }

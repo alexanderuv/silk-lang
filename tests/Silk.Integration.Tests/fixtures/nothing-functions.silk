@@ -1,0 +1,227 @@
+// A function that returns 'Nothing' never completes, so a call of it fits wherever 'throw' does (rules 3.4.1 and 3.4.2).
+func Fail(message: String): Nothing {
+    throw ArgumentException(message)
+}
+
+// The return type of these is inferred (rule 3.4.2).
+func Reject(message: String) = throw ArgumentException(message)
+
+func Refuse(message: String) = Reject("refused ${message}")
+
+func Forward(message: String): Nothing {
+    return Fail("forwarded ${message}")
+}
+
+func Either(first: Bool): Nothing {
+    if first {
+        Fail("first")
+    } else {
+        throw TimeoutException("second")
+    }
+}
+
+func Count(limit: Int): Nothing {
+    var i = 0
+    while true {
+        if i == limit {
+            Fail("counted to ${i}")
+        }
+        i += 1
+    }
+}
+
+func Forever(): Nothing {
+    while true {
+    }
+}
+
+// Overloads, named arguments and defaults.
+func Stop(code: Int): Nothing {
+    Fail("code ${code}")
+}
+
+func Stop(reason: String, times: Int = Note(2), suffix: String = "!"): Nothing {
+    Fail("${reason} ${times}${suffix}")
+}
+
+func Note(n: Int): Int {
+    Print("note ${n}")
+    return n
+}
+
+func Add(a: Int, b: Int, c: Int): Int {
+    Print("add")
+    return a + b + c
+}
+
+// No 'return' is missing after the call (rule 3.11.1).
+func Always(): Int {
+    Fail("always")
+}
+
+func Choose(c: Bool): Int {
+    let x: Int = c ? 42 : Fail("error")
+    return x
+}
+
+func Required(s: String?): String = s ?? Fail("no value")
+
+func Describe(n: Int): String = when n {
+    1 -> "one"
+    2 -> Fail("two")
+    else -> Forward("${n}")
+}
+
+func Sign(n: Int): Int {
+    let sign = if n > 0 {
+        1
+    } else {
+        Fail("no sign")
+    }
+    return sign
+}
+
+func Parse(s: String): Int {
+    try {
+        return Int.Parse(s)
+    } catch {
+        Fail("no number")
+    }
+}
+
+interface Logger {
+    func Fail(message: String): Nothing
+
+    func Give(n: Int = 1): Nothing {
+        Fail("gave ${n}")
+    }
+}
+
+abstract class Base(let Name: String) {
+    abstract func Abort(): Nothing
+
+    open func Quit(code: Int = Note(7)): Nothing {
+        Fail("${Name} quit ${code}")
+    }
+}
+
+class Service(name: String) : Base(name), Logger {
+    override func Fail(message: String): Nothing {
+        throw InvalidOperationException("${Name}: ${message}")
+    }
+
+    override func Abort() = Fail("aborted")
+
+    override func Quit(code: Int): Nothing {
+        Print("quit")
+        super.Quit(code + 1)
+    }
+}
+
+struct Counter(var Value: Int) : Logger {
+    func Check(): Nothing {
+        Fail("check ${Value}")
+    }
+
+    mutating func Overflow(by: Int = 1): Nothing {
+        Value += by
+        Fail("overflow ${Value}")
+    }
+
+    override func Fail(message: String): Nothing {
+        throw NotSupportedException(message)
+    }
+}
+
+class Holder() {
+    var Item: Counter = Counter(1)
+        set(value) {
+            Print("set ${value.Value}")
+            Item = value
+        }
+}
+
+func Log(logger: Logger?): Int {
+    logger?.Fail("logged")
+    Print("no logger")
+    return 0
+}
+
+func Show(name: String, n: Int) {
+    Print("${name} ${n}")
+}
+
+func Pick(n: Int): Int {
+    when n {
+        0 -> Fail("0")
+        1 -> Reject("1")
+        2 -> Refuse("2")
+        3 -> Forward("3")
+        4 -> Either(true)
+        5 -> Either(false)
+        6 -> Count(3)
+        7 -> Stop(8)
+        8 -> Stop("reason")
+        9 -> Stop(suffix: "?", reason: "named")
+        10 -> return Always()
+        11 -> return Choose(false)
+        12 -> return Required(null).Length
+        13 -> return Describe(2).Length
+        14 -> return Sign(0)
+        15 -> return Parse("x")
+        16 -> return Add(Note(1), Fail("argument"), Note(3))
+        17 -> return Add(c: Note(3), b: Fail("reordered"), a: Note(1))
+        18 -> return Log(Service("s"))
+        else -> return Members(n)
+    }
+}
+
+func Members(n: Int): Int {
+    let service = Service("s")
+    let base: Base = service
+    let logger: Logger = Counter(5)
+    var counter = Counter(1)
+    let holder = Holder()
+    when n {
+        19 -> service.Abort()
+        20 -> base.Abort()
+        21 -> base.Quit()
+        22 -> logger.Fail("struct")
+        23 -> logger.Give()
+        24 -> service.Give(2)
+        25 -> counter.Check()
+        26 -> {
+            try {
+                counter.Overflow()
+            } finally {
+                Print(counter.Value)
+            }
+        }
+        27 -> {
+            try {
+                holder.Item.Overflow(by: 4)
+            } finally {
+                Print(holder.Item.Value)
+            }
+        }
+        else -> return -1
+    }
+}
+
+func Main() {
+    Print(Choose(true))
+    Print(Required("given"))
+    Print(Describe(1))
+    Print(Sign(5))
+    Print(Parse("12"))
+    Print(Log(null))
+    for n in 0...28 {
+        try {
+            Show("value", Pick(n))
+        } catch e: ArgumentException {
+            Show(e.Message, n)
+        } catch e: Exception {
+            Show("other ${e.Message}", n)
+        }
+    }
+}

@@ -56,7 +56,7 @@ public sealed class HintTests
         UnknownTypeLabel, TypeLabelWithoutObject, BaseCallWithoutBaseClass, OverridableMemberInConstruction,
         TypeTestAlwaysSame, TestedTypeHasNoValues, SuperOutsideClassReachesOnlyDefaults, InterfaceNotListed, ExplicitInterfaceExpected,
         ModifierOfExplicitMember, ExplicitPropertyWithSetter, OverridesExplicitImplementation,
-        ImplementedExplicitlyTwice, TypeCannotBeNullable, NullComparisonAlwaysSame, CannotAssignToCatchVariable, CatchNeverRuns, JumpOutOfFinally,
+        ImplementedExplicitlyTwice, TypeCannotBeNullable, FunctionMustNeverComplete, NothingIsOnlyAReturnType, NullComparisonAlwaysSame, CannotAssignToCatchVariable, CatchNeverRuns, JumpOutOfFinally,
         Parser.RepeatedFinally, DiagnosticDescriptors.Internal.InternalCompilerError,
     ];
 

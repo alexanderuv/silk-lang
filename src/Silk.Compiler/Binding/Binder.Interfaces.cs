@@ -1000,7 +1000,7 @@ internal sealed partial class Binder
     /// </summary>
     private bool HasTypeOf(ValueSymbol own, ValueSymbol member, MetadataTypeSymbol baseClass)
         => OwnObstacleOf(own) is null
-            ? TypeOf(own).DotNetType == TypeOf(member).DotNetType
+            ? DotNetTypesOf(own, member) is var (actual, expected) && actual == expected
             : baseClass.IdentifyTypeOf(own) == (member.ContainingType is MetadataTypeSymbol dotNet ? dotNet.IdentifyTypeOf(member) : IdentityOf(TypeOf(member)));
 
     /// <summary>
@@ -1594,6 +1594,10 @@ internal sealed partial class Binder
         var (type, other) = (TypeOf(first), TypeOf(second));
         if (type == other || type == TypeSymbol.Error || other == TypeSymbol.Error)
             return true;
+
+        // No member returns both 'Nothing' and another type (rule 3.4.2).
+        if (type == TypeSymbol.Nothing || other == TypeSymbol.Nothing)
+            return false;
 
         var haveSetter = HasSetter(first) || HasSetter(second);
         // A 'T' fits a 'T?' too. For a property of another language, what its setter takes is compared apart.

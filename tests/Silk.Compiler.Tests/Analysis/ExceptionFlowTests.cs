@@ -222,6 +222,37 @@ public sealed class ExceptionFlowTests
         Assert.Equal(["SILK2001", "SILK2032", "SILK2032"], diagnostics.Select(static diagnostic => diagnostic.Descriptor.Id).Order());
     }
 
+    /// <summary>
+    /// A call that never returns ends its path as a <c>throw</c> does.
+    /// </summary>
+    [Theory]
+    [InlineData("Fail(1)")]
+    [InlineData("if c { return 1 }; Fail(1)")]
+    [InlineData("return Fail(1)")]
+    [InlineData("let x: Int = Fail(1)")]
+    [InlineData("Math.Sqrt(Fail(1))")]
+    [InlineData("try { return 1 } catch { Fail(1) }")]
+    [InlineData("try { return 1 } catch { } finally { Fail(1) }")]
+    [InlineData("let x: Int; if c { x = 1 } else { Fail(1) }; return x")]
+    [InlineData("while true { try { Fail(1) } catch { break } }", MissingReturn)]
+    [InlineData("c || Fail(1) == 1; return 1", "SILK2016 2:6: An expression of type 'Nothing' does not produce a value")]
+    [InlineData("G(missing, Fail(1))", "SILK2001 2:3: The name 'missing' does not exist in the current context")]
+    public void CallThatNeverReturns_EndsThePath(string statements, params string[] expected) => AssertWithFail(statements, expected);
+
+    /// <summary>
+    /// Nothing is reported for the path after a call that was only rejected for its arguments.
+    /// </summary>
+    [Theory]
+    [InlineData("Fail(c)", 6)]
+    [InlineData("if c { return 1 } else { Fail(c) }", 31)]
+    [InlineData("let x: Int; if c { x = 1 } else { Fail(c) }; return x", 40)]
+    [InlineData("while true { Fail(c) }; return 1", 19)]
+    public void RejectedCallOfAFunctionThatNeverReturns_MayEndThePath(string statements, int argument)
+        => AssertWithFail(statements, $"SILK2007 2:{argument}: Argument for parameter 'n' of 'Fail': cannot convert type 'Bool' to 'Int'");
+
+    private static void AssertWithFail(string statements, params string[] expected)
+        => AssertErrors($"func F(c: Bool): Int {{\n{statements}\n}}\nfunc Fail(n: Int): Nothing {{ throw FormatException() }}\nfunc G(a: Int, b: Int): Bool = a < b\nfunc Main() {{ }}", expected);
+
     [Theory]
     [InlineData("while true { G(missing, break) }", 16)]
     [InlineData("G(missing, c ? 1 : return 1)", 3)]

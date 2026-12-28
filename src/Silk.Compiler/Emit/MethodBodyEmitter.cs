@@ -83,8 +83,7 @@ internal sealed partial class MethodBodyEmitter : LoweredTreeVisitor
         }
         else
         {
-            emitter._il.OpCode(ILOpCode.Ldnull);
-            emitter._il.OpCode(ILOpCode.Throw);
+            emitter.EmitUnreachable();
         }
 
         return emitter.AddMethodBody();
@@ -109,7 +108,10 @@ internal sealed partial class MethodBodyEmitter : LoweredTreeVisitor
             il.CallVirtual(context.Functions[function.Symbol]);
         else
             il.Call(context.Functions[function.Symbol]);
-        il.OpCode(ILOpCode.Ret);
+        if (function.Symbol.ReturnType == TypeSymbol.Nothing)
+            emitter.EmitUnreachable();
+        else
+            il.OpCode(ILOpCode.Ret);
         return emitter.AddMethodBody();
     }
 
@@ -466,9 +468,14 @@ internal sealed partial class MethodBodyEmitter : LoweredTreeVisitor
     }
 
     /// <inheritdoc/>
-    protected internal override void VisitUnreachableStatement(BoundUnreachableStatement node)
+    protected internal override void VisitUnreachableStatement(BoundUnreachableStatement node) => EmitUnreachable();
+
+    /// <summary>
+    /// Emits instructions that never run, for branches to land on and so that no path falls through a call of a function
+    /// that returns <c>Nothing</c> (runtime semantics 10.5).
+    /// </summary>
+    private void EmitUnreachable()
     {
-        // An instruction for branches and fall-throughs to land on; it never runs.
         _il.OpCode(ILOpCode.Ldnull);
         _il.OpCode(ILOpCode.Throw);
     }
@@ -560,7 +567,12 @@ internal sealed partial class MethodBodyEmitter : LoweredTreeVisitor
     }
 
     /// <inheritdoc/>
-    protected internal override void VisitCallExpression(BoundCallExpression node) => EmitCall(node);
+    protected internal override void VisitCallExpression(BoundCallExpression node)
+    {
+        EmitCall(node);
+        if (node.NeverReturns)
+            EmitUnreachable();
+    }
 
     /// <inheritdoc/>
     protected internal override void VisitUnaryExpression(BoundUnaryExpression node)

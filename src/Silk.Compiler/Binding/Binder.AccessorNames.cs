@@ -290,7 +290,7 @@ internal sealed partial class Binder
 
         string? ReturnIdentityOf(FunctionSymbol function)
             => function is MetadataMethod dotNet ? dotNet.IdentifySignature(extended?.LookupLevels.TypeArgumentsOf(dotNet.DeclaringType) ?? []).ReturnType
-                : function.ReturnType == TypeSymbol.Unit ? nameof(PrimitiveTypeCode.Void)
+                : function.ReturnType.DotNetType == TypeSymbol.Unit ? nameof(PrimitiveTypeCode.Void)
                 : IdentityOf(function.ReturnType);
     }
 

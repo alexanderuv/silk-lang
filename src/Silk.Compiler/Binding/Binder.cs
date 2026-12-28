@@ -33,7 +33,7 @@ internal sealed partial class Binder
     // the same wherever it is bound from, so nested calls do not repeat their trials for
     // every trial of the calls around them.
     private Dictionary<(Argument Argument, ExpressionUse Use), ArgumentTrial> _argumentTrials = [];
-    // The conditionals, the receivers of safe calls and the jumps bound so far (see BoundProgram.Conditionals). What a trial bound is replaced by the binding after it.
+    // The conditionals, the receivers of safe calls, the jumps and the calls that never return bound so far (see BoundProgram.Conditionals). What a trial bound is replaced by the binding after it.
     private readonly Dictionary<SyntaxNode, BoundExpression> _conditionals = [];
     private readonly GlobalScope _globalScope;
     private readonly TopLevelScope _topLevelScope;
@@ -417,8 +417,21 @@ internal sealed partial class Binder
         return TypeSymbol.Error;
     }
 
+    /// <summary>
+    /// Binds the return type of a function, the only place where <c>Nothing</c> can be written (rule 3.4.1). Without one it is <c>Unit</c>.
+    /// </summary>
     private TypeSymbol BindReturnType(Syntax.Nodes.Types.TypeSyntax? typeSyntax, Scope scope)
-        => typeSyntax is null ? TypeSymbol.Unit : BindType(typeSyntax, scope);
+    {
+        if (typeSyntax is null)
+            return TypeSymbol.Unit;
+
+        var syntax = WithoutParentheses(typeSyntax);
+        if (NamesOf(syntax) is not { } names)
+            return BindType(syntax, scope);
+
+        var types = FindNamedTypes(syntax, names, scope);
+        return types is [.., { Type: var type }] && type == TypeSymbol.Nothing ? type : UseNamedType(syntax, names, types);
+    }
 
     /// <summary>
     /// Binds a type annotation written in <paramref name="scope"/>. Returns <see cref="TypeSymbol.Error"/> only after
@@ -509,17 +522,7 @@ internal sealed partial class Binder
         if (ReturnedValueOf(function) is { } returned && !CheckCanInferFrom(returned, symbol.Name, _programDiagnostics))
             return TypeSymbol.Error;
         CheckShownType(_programDiagnostics, symbol.Name, KnownVisibilityOf(symbol, declaration.Modifiers), symbol.EnclosingType, bodyType, declaration.Name.Span);
-        if (!FitsOverridden(symbol, bodyType))
-            return TypeSymbol.Error;
-
-        // A function returning Nothing needs IL that can never fall through a call. The entry point has an error of its own.
-        if (bodyType == TypeSymbol.Nothing && symbol is not { Name: EntryPointName, EnclosingType: null, Parameters.Count: 0 })
-        {
-            _programDiagnostics.Report(DiagnosticDescriptors.Binder.UnsupportedConstruct, declaration.Name.Span, "A function that returns 'Nothing'");
-            return TypeSymbol.Error;
-        }
-
-        return bodyType;
+        return FitsOverridden(symbol, bodyType) ? bodyType : TypeSymbol.Error;
     }
 
     /// <summary>
@@ -788,7 +791,8 @@ internal sealed partial class Binder
             var expression = BindExpression(exprBody.Expression, context, use);
             bodyType = expression.Type;
 
-            if (!symbol.IsReturnTypeInferred)
+            // One of type 'Unit' completes, which flow analysis reports for a function that returns 'Nothing'.
+            if (!symbol.IsReturnTypeInferred && !(symbol.ReturnType == TypeSymbol.Nothing && expression.Type == TypeSymbol.Unit))
                 expression = BindConversion(expression, symbol.ReturnType);
 
             // `func F() = expr` is `func F() { return expr }`, or `{ expr }` when the
@@ -935,7 +939,9 @@ internal sealed partial class Binder
         {
             if (function.ReturnType != TypeSymbol.Unit && function.ReturnType != TypeSymbol.Error)
             {
-                if (function is AccessorSymbol { Property.Name: var property })
+                if (function.ReturnType == TypeSymbol.Nothing)
+                    _diagnostics.Report(DiagnosticDescriptors.Binder.FunctionMustNeverComplete, syntax.Span, function.DisplayName);
+                else if (function is AccessorSymbol { Property.Name: var property })
                     _diagnostics.Report(DiagnosticDescriptors.Binder.MissingValueOfGetter, syntax.Span, property, function.ReturnType.Name);
                 else
                     _diagnostics.Report(DiagnosticDescriptors.Binder.MissingReturnValue, syntax.Span, function.DisplayName, function.ReturnType.Name);
@@ -1151,7 +1157,7 @@ internal sealed partial class Binder
             RecordRead(syntax, read, context);
 
         // Where the code around a jump is rejected, the jump still ends the path, and may leave a loop.
-        if (value is SettledValue { Expression: (BoundReturnExpression or BoundThrowExpression or BoundBreakExpression or BoundContinueExpression) and var jump })
+        if (value is SettledValue { Expression: (BoundReturnExpression or BoundThrowExpression or BoundBreakExpression or BoundContinueExpression or BoundCallExpression { NeverReturns: true }) and var jump })
             _conditionals[syntax] = jump;
         _nestingDepth--;
         return value;
@@ -1868,6 +1874,20 @@ internal sealed partial class Binder
     /// <param name="context">The context at the call.</param>
     /// <returns>The function and its arguments, or <see langword="null"/> after reporting why there are none.</returns>
     private ChosenCall? BindArguments(ArgumentList list, Candidates candidates, BindingContext context)
+    {
+        if (ChooseCall(list, candidates, context) is { } chosen)
+            return chosen;
+
+        // The call may be meant to never return, so what follows is not reported for it.
+        if (candidates.Levels.Any(static level => level.Any(static function => function.IsReturnTypeKnown && function.ReturnType == TypeSymbol.Nothing)))
+            _conditionals[list.Syntax] = new BoundErrorExpression(list.Syntax, BoundErrorKind.AbandonedStatement);
+        return null;
+    }
+
+    /// <summary>
+    /// Does what <see cref="BindArguments"/> does.
+    /// </summary>
+    private ChosenCall? ChooseCall(ArgumentList list, Candidates candidates, BindingContext context)
     {
         var name = list.Name;
         if (candidates.Levels.Any(level => level.Any(HasErrorInDeclaration))

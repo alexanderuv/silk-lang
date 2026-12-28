@@ -462,6 +462,9 @@ internal sealed class MetadataMethod : MetadataFunction
         if (isConstructor || !definition.Attributes.HasFlag(MethodAttributes.Static) && types is [] && IsMemberOfAny(name, signature.ReturnType.Type))
             returned = returned with { Nullability = ValueNullability.NotNull };
 
+        // An accessor returns no value either, but only a call of a method can be the end of a path (rule 10.8.1).
+        var neverReturns = returned.Type == TypeSymbol.Unit && !isConstructor && !isAccessor && MetadataAttributes.HasDoesNotReturn(reader, definition.GetCustomAttributes());
+
         return new MetadataMethod(
             declaringType,
             handle,
@@ -472,7 +475,7 @@ internal sealed class MetadataMethod : MetadataFunction
             declaringType.IsReadOnly || MetadataAttributes.HasReadOnly(reader, definition.GetCustomAttributes()),
             parameters.MoveToImmutable(),
             [.. types.Select(static type => type.Type)],
-            isConstructor ? declaringType.SilkType : returned.Type,
+            isConstructor ? declaringType.SilkType : neverReturns ? TypeSymbol.Nothing : returned.Type,
             returned.Nullability,
             isAccessor && signature.ReturnType.Type == TypeSymbol.Unit && last is not null ? last : returned,
             annotatedParameters.MoveToImmutable(),

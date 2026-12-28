@@ -67,6 +67,12 @@ internal static class MetadataAttributes
         => Has(reader, attributes, CompilerServices, "IsReadOnlyAttribute");
 
     /// <summary>
+    /// Gets whether <paramref name="attributes"/> marks a method that never returns.
+    /// </summary>
+    public static bool HasDoesNotReturn(MetadataReader reader, CustomAttributeHandleCollection attributes)
+        => Has(reader, attributes, "System.Diagnostics.CodeAnalysis", "DoesNotReturnAttribute");
+
+    /// <summary>
     /// Gets whether <paramref name="attributes"/> marks a field that is a C# <c>fixed</c> buffer.
     /// </summary>
     public static bool HasFixedBuffer(MetadataReader reader, CustomAttributeHandleCollection attributes)
