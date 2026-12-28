@@ -77,16 +77,16 @@ internal sealed class BranchHoister : BoundTreeRewriter
     {
         var triesBefore = _tryCount;
         var assignment = (BoundElementAssignmentStatement)base.VisitElementAssignmentStatement(node);
-        var elementType = ((ArrayTypeSymbol)assignment.Array.Type).ElementValueType;
-        List<BoundStatement> statements = [];
-        if (_tryCount == triesBefore
-            || StoreOperands(assignment.Syntax, [(assignment.Array, assignment.Array.Type), (assignment.Index, TypeSymbol.Int), (assignment.Value, elementType)], statements)
-                is not [var array, var index, var value])
-        {
+        if (_tryCount == triesBefore)
             return assignment;
-        }
 
-        return new BoundBlockStatement(assignment.Syntax, [.. statements, new BoundElementAssignmentStatement(assignment.Syntax, array, index, value)]);
+        var syntax = assignment.Syntax;
+        var arrayType = (ArrayTypeSymbol)assignment.Array.Type;
+        List<BoundStatement> statements = [];
+        return StoreOperands(syntax, [(assignment.Array, arrayType), (assignment.Index, TypeSymbol.Int), (assignment.Value, arrayType.ElementValueType)], statements)
+            is [var array, var index, var value]
+                ? new BoundBlockStatement(syntax, [.. statements, new BoundElementAssignmentStatement(syntax, array, index, value)])
+                : assignment;
     }
 
     /// <summary>
@@ -97,8 +97,11 @@ internal sealed class BranchHoister : BoundTreeRewriter
     {
         var triesBefore = _tryCount;
         var element = (BoundElementExpression)base.VisitElementExpression(node);
+        if (_tryCount == triesBefore)
+            return element;
+
         List<BoundStatement> statements = [];
-        return _tryCount > triesBefore && StoreOperands(element.Syntax, [(element.Array, element.Array.Type), (element.Index, TypeSymbol.Int)], statements) is [var array, var index]
+        return StoreOperands(element.Syntax, [(element.Array, element.Array.Type), (element.Index, TypeSymbol.Int)], statements) is [var array, var index]
             ? new BoundElementExpression(element.Syntax, new BoundBlockExpression(element.Syntax, statements, array), index)
             : element;
     }
@@ -112,11 +115,12 @@ internal sealed class BranchHoister : BoundTreeRewriter
         var triesBefore = _tryCount;
         var binary = (BoundBinaryExpression)base.VisitBinaryExpression(node);
         var @operator = binary.Operator;
+        if (_tryCount == triesBefore || @operator.Kind is BoundBinaryOperatorKind.LogicalAnd or BoundBinaryOperatorKind.LogicalOr)
+            return binary;
+
         List<BoundStatement> statements = [];
-        return _tryCount > triesBefore
-            && @operator.Kind is not (BoundBinaryOperatorKind.LogicalAnd or BoundBinaryOperatorKind.LogicalOr)
-            && StoreOperands(binary.Syntax, [(binary.Left, @operator.LeftType), (binary.Right, @operator.RightType)], statements, isAboveOther: @operator.IL.ComparedType is not null)
-                is [var left, var right]
+        return StoreOperands(binary.Syntax, [(binary.Left, @operator.LeftType), (binary.Right, @operator.RightType)], statements, isAboveOther: @operator.IL.ComparedType is not null)
+            is [var left, var right]
                 ? new BoundBlockExpression(binary.Syntax, statements, new BoundBinaryExpression(binary.Syntax, left, @operator, right))
                 : binary;
     }
@@ -128,12 +132,14 @@ internal sealed class BranchHoister : BoundTreeRewriter
     {
         var triesBefore = _tryCount;
         var concatenation = (BoundConcatenationExpression)base.VisitConcatenationExpression(node);
+        if (_tryCount == triesBefore)
+            return concatenation;
+
         List<BoundStatement> statements = [];
-        return _tryCount > triesBefore
-            && StoreOperands(concatenation.Syntax, [.. concatenation.Operands.Select(static operand => (operand, TypeSymbol.String))], statements, isAboveOther: concatenation.NeedsArray)
-                is { } operands
-            ? new BoundBlockExpression(concatenation.Syntax, statements, new BoundConcatenationExpression(concatenation.Syntax, [.. operands]))
-            : concatenation;
+        return StoreOperands(concatenation.Syntax, [.. concatenation.Operands.Select(static operand => (operand, TypeSymbol.String))], statements, isAboveOther: concatenation.NeedsArray)
+            is { } operands
+                ? new BoundBlockExpression(concatenation.Syntax, statements, new BoundConcatenationExpression(concatenation.Syntax, [.. operands]))
+                : concatenation;
     }
 
     /// <inheritdoc/>

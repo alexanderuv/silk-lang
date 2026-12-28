@@ -1,4 +1,4 @@
-// What is before a 'try' is evaluated first and once, and keeps its value from then (rules 4.17 and 4.19.3). Every case
+// What is before a 'try' is evaluated first and once, and keeps its value from then (rules 4.17 and 4.19.3). Every case in 'Run'
 // runs without the exception and with it, and prints the letters of what ran and its result.
 import System.Threading
 
@@ -107,7 +107,7 @@ func Operands(fails: Bool) {
     Show(Derived(fails).Sum)
 }
 
-// Each 'try' block changes what was read before it.
+// The 'try' blocks change what was read before them, unless the 'try' is the first operand.
 func Variables(fails: Bool) {
     var i = 1
     Show(i + try {
