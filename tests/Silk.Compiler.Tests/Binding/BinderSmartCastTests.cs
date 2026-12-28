@@ -207,6 +207,108 @@ public sealed class BinderSmartCastTests
     public void EarlyExit_ProvesTheOppositeAfterIt(string statements, string variable, string type)
         => Assert.Equal(type, TypeAfter(statements, variable));
 
+    /// <summary>
+    /// The literals <c>true</c> and <c>false</c> never have the other value, so a path that needs it proves nothing and takes nothing
+    /// away (rules 6.7.1 and 7.12.1).
+    /// </summary>
+    [Theory]
+    [InlineData("if s != null || false { } else { return }", "String")]
+    [InlineData("if s == null && true { return }", "String")]
+    [InlineData("if true && s == null { return }", "String")]
+    [InlineData("if false || (s == null) { return }", "String")]
+    [InlineData("if s == null && !false { return }", "String")]
+    [InlineData("if s == null && !(c && false) { return }", "String")]
+    [InlineData("if true { if s == null { return } }", "String")]
+    [InlineData("if (true) { s!! }", "String")]
+    [InlineData("if false { } else { s!! }", "String")]
+    [InlineData("if c || true { s!! }", "String")]
+    [InlineData("if s == null { if true { return } }", "String")]
+    [InlineData("if s == null { if !true { } else { return } }", "String")]
+    [InlineData("if c { if true { return } } else { s!! }", "String")]
+    [InlineData("if c { if tile?.Copy(Side: n!!) == (true ? return : Tile(1)) { } } else { s!! }", "String")]
+    [InlineData("var w = s; if c { if true { return }; if w == null { } } else { s!! }", "String")]
+    [InlineData("let x = true ? s!! : \"\"", "String")]
+    [InlineData("let x = s == null ? (false ? 1 : return) : 2", "String")]
+    [InlineData("let x = true && s!!.Length > 1", "String")]
+    [InlineData("let x = false || s!!.Length > 1", "String")]
+    [InlineData("when { true -> s!!; else -> { } }", "String")]
+    [InlineData("when { s == null -> { if true { return } }; true -> { } }", "String")]
+    [InlineData("when { false, s != null -> { }; else -> return }", "String")]
+    [InlineData("while s == null && true { }", "String")]
+    [InlineData("while c || true { if s != null { break } }", "String")]
+    [InlineData("while true { if false { break }; if s != null { break } }", "String")]
+    [InlineData("do { s!! } while false", "String")]
+    [InlineData("do { } while s == null || false", "String")]
+    [InlineData("if s == null { do { if false { break }; return } while c }", "String")]
+    // The value can still be null where no literal rules it out.
+    [InlineData("if s != null || true { } else { return }", "String?")]
+    [InlineData("if s == null && false { return }", "String?")]
+    [InlineData("if false && s == null { return }", "String?")]
+    [InlineData("if true || s == null { } else { return }", "String?")]
+    [InlineData("if false { if s == null { return } }", "String?")]
+    [InlineData("if true { } else { s!! }", "String?")]
+    [InlineData("if c && true { s!! }", "String?")]
+    [InlineData("if s == null { if false { return } }", "String?")]
+    [InlineData("if s == null { if c || false { return } }", "String?")]
+    [InlineData("let x = false ? s!! : \"\"", "String?")]
+    [InlineData("let x = true || s!!.Length > 1", "String?")]
+    [InlineData("let x = false && s!!.Length > 1", "String?")]
+    [InlineData("when { false -> s!!; else -> { } }", "String?")]
+    [InlineData("when { c -> { }; true -> s!! }", "String?")]
+    [InlineData("when { true, s != null -> { }; else -> return }", "String?")]
+    [InlineData("if (c ? c as Bool? : null) ?? true { s!! }", "String?")]
+    [InlineData("while false { s!! }", "String?")]
+    [InlineData("while s == null && false { }", "String?")]
+    [InlineData("while true { if true { break }; if s != null { break } }", "String?")]
+    [InlineData("do { if c { continue }; s!! } while false", "String?")]
+    // Only the literals count, and not other conditions that always have one value.
+    [InlineData("let yes = true; if yes { s!! }", "String?")]
+    [InlineData("if 1 > 0 { s!! }", "String?")]
+    [InlineData("if true == true { s!! }", "String?")]
+    [InlineData("if true as Bool { s!! }", "String?")]
+    [InlineData("if true!! { s!! }", "String?")]
+    [InlineData("if (c ? true : true) { s!! }", "String?")]
+    // The code that a literal rules out is checked like any other.
+    [InlineData("if true { return }", "String?")]
+    [InlineData("if true { return }; if s == null { return }", "String")]
+    [InlineData("if true { return }; if s == null && true { return }", "String")]
+    [InlineData("if true { return }; if s == null && false { return }", "String?")]
+    [InlineData("if true { return }; if c { s!! }", "String?")]
+    public void LiteralCondition_NeverHasTheOtherValue(string statements, string type) => Assert.Equal(type, TypeAfter(statements, "s"));
+
+    /// <summary>
+    /// The code that a literal rules out has the errors and warnings of any other.
+    /// </summary>
+    [Fact]
+    public void CodeThatALiteralRulesOut_IsChecked()
+    {
+        AssertErrorsIn("if false { s.Length }", MayBeNull(14, "Length", "String?"));
+        AssertErrorsIn("if true || s.Length > 1 { }", MayBeNull(14, "Length", "String?"));
+        AssertErrorsIn("if s != null || true { } else { s.Length }", MayBeNull(35, "Length", "String?"));
+        AssertErrorsIn("if false { if s != null || false { s.Length } else { s.Length } }", MayBeNull(56, "Length", "String?"));
+        AssertErrorsIn("while true { if false { if s == null { continue }; s.Length }; s.Length }", MayBeNull(66, "Length", "String?"));
+    }
+
+    /// <summary>
+    /// Code with an error in a branch that always runs may have been meant to leave, and then no path goes on.
+    /// </summary>
+    [Fact]
+    public void ErrorInABranchThatAlwaysRuns_CausesNoOthers()
+    {
+        const string Error = "SILK2001 7:{0}: The name 'retrun' does not exist in the current context";
+        AssertErrorsIn("if s == null || true { retrun }; s.Length", string.Format(null, Error, 24));
+        AssertErrorsIn("if true { retrun; s!! }; s.Length", string.Format(null, Error, 11));
+        AssertErrorsIn("if s == null { if true { retrun } }; s.Length", string.Format(null, Error, 26));
+        AssertErrorsIn("if false { retrun } else { s!! }; s.Length; s.Wrong", string.Format(null, Error, 12), "SILK2065 7:47: The type 'String' has no member named 'Wrong'");
+    }
+
+    /// <summary>
+    /// What a literal helps to prove counts as any other test does, so an operator for null is not needed after it.
+    /// </summary>
+    [Fact]
+    public void OperatorForNull_IsNotNeededWhereALiteralHelpsToProveThat()
+        => Assert.Equal(["SILK2361"], Analyze($"{Declarations}\nif s == null && true {{ return }}; Print(s?.Length) }}\nfunc Main() {{ }}").Diagnostics.Select(static diagnostic => diagnostic.Descriptor.Id));
+
     [Theory]
     [InlineData("if s == null { break }", "String")]
     [InlineData("if s == null { continue }", "String")]
@@ -533,10 +635,10 @@ public sealed class BinderSmartCastTests
         var program = AssertNoDiagnostics("""
             func G(a: Any?): Int = 1
             func G(a: Int): Long = 2L
-            func F(a: Any?) { let x = a is Int ? G(a) : 0L; let y = a is String ? G(a) : 0 }
+            func F(a: Any?) { let x = a is Int ? G(a) : 0L; let y = a is String ? G(a) : 0; let z = a is Int || false ? G(a) : 0L }
             func Main() { }
             """);
         var statements = program.Functions.Single(static function => function.Symbol.Name == "F").Block.Statements;
-        Assert.Equal(["Long", "Int"], statements.Cast<BoundVariableDeclaration>().Select(static statement => statement.Variable.Type.Name));
+        Assert.Equal(["Long", "Int", "Long"], statements.Cast<BoundVariableDeclaration>().Select(static statement => statement.Variable.Type.Name));
     }
 }

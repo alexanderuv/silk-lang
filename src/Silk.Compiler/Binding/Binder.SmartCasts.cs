@@ -14,7 +14,7 @@ namespace Silk.Compiler.Binding;
 /// </summary>
 internal sealed partial class Binder
 {
-    // What holds after each condition bound so far that tests such a value. It is kept by the syntax, so that a test still counts
+    // What holds after each condition bound so far that tests such a value or is a literal. It is kept by the syntax, so that a test still counts
     // where another part of the condition has an error.
     private readonly Dictionary<SyntaxNode, ConditionOutcomes> _conditionOutcomes = [];
 
@@ -59,6 +59,16 @@ internal sealed partial class Binder
         => _conditionOutcomes.TryGetValue(condition is Expression expression ? WithoutParentheses(expression) : condition, out var outcomes)
             ? context with { SmartCasts = outcome ? outcomes.WhenTrue : outcomes.WhenFalse }
             : After(condition, context);
+
+    /// <summary>
+    /// Records that <paramref name="literal"/>, a <c>true</c> or <c>false</c> in <paramref name="context"/>, never has another value than
+    /// <paramref name="value"/> (rule 6.7.1).
+    /// </summary>
+    private void RecordLiteral(LiteralExpression literal, bool value, BindingContext context)
+    {
+        var (always, never) = (context.SmartCasts, context.SmartCasts.WithLiteralsAgainst(context.SmartCasts.LiteralsAgainst + 1));
+        _conditionOutcomes[literal] = value ? new(always, never) : new(never, always);
+    }
 
     /// <summary>
     /// Records that <paramref name="negation"/>, the <c>!</c> of <paramref name="operand"/>, proves the opposite.
@@ -697,12 +707,14 @@ internal sealed partial class Binder
     /// Gets what is proved where the code that proved <paramref name="left"/> or the code that proved <paramref name="right"/>
     /// ran: the types that a test on one path names, or that the value has if it is not null, as far as both prove them (rule 7.12.1).
     /// If the type is not known on one of the paths, it is not known after them, unless nothing is proved for the value on the other.
-    /// A test for a type on one of the paths does not make it the one tested last.
+    /// A test for a type on one of the paths does not make it the one tested last. A path that a literal rules out never arrives.
     /// </summary>
     private SmartCasts Join(SmartCasts left, SmartCasts right)
     {
         if (left == right)
             return left;
+        if (left.LiteralsAgainst != right.LiteralsAgainst)
+            return left.LiteralsAgainst < right.LiteralsAgainst ? left : right;
 
         var joined = left.WithUnknown(right.UnknownNames);
         foreach (var value in left.Values)
@@ -752,7 +764,8 @@ internal sealed partial class Binder
             : right == before ? left
             : right.Values.Aggregate(left.WithUnknown(right.UnknownNames), (both, value) => both.With(value, [.. left.TypesOf(value).Concat(right.TypesOf(value))
                 .GroupBy(static proved => proved.Type, static (_, same) => same.MaxBy(static proved => proved.Order))]))
-                .WithUnusedTests(TestsAfterBoth(left.UnusedTests, right.UnusedTests, before.UnusedTests));
+                .WithUnusedTests(TestsAfterBoth(left.UnusedTests, right.UnusedTests, before.UnusedTests))
+                .WithLiteralsAgainst(Math.Max(left.LiteralsAgainst, right.LiteralsAgainst));
 
     /// <summary>
     /// Returns <paramref name="read"/> as a value of the type that is proved for what it reads, if that cannot change.

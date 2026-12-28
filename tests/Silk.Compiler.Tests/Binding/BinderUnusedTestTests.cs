@@ -65,6 +65,8 @@ public sealed class BinderUnusedTestTests
     [InlineData("if x != null && x.Length > 1 { }", "19 <- 4 " + XIsVar)]
     [InlineData("if x == null || x.Length > 1 { }", "19 <- 4 " + XIsVar)]
     [InlineData("if x == null || c { return 1 }; x.Length", "35 <- 4 " + XIsVar)]
+    [InlineData("if x == null && true { return 1 }; x.Length", "38 <- 4 " + XIsVar)]
+    [InlineData("if x != null || true { x.Length }", "26")]
     [InlineData("if a is Dog { a.Bark(1) }", "17 <- 4 " + AIsVar)]
     [InlineData("if a !is Dog { return 1 }; a.Bark(1)", "30 <- 4 " + AIsVar)]
     [InlineData("if x !is String? { } else { x.Length }", "31")]

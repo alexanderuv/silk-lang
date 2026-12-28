@@ -284,7 +284,7 @@ class Example {
 > - `x is T` or `x !is T`. Where `x is T?` is false, `x` is not null.
 > - a call described in [rule 10.1.1](10-interoperability.md#reading-net-nullability-annotations)
 >
-> `x` is narrowed wherever every path that reaches the code has passed a test that proves the narrower type: in the right operand of `&&` and `||`, in the branches of `if`, ternaries and `when`, in later `when` entries, in loop bodies, and after a branch or loop that the other paths leave with `return`, `break`, `continue` or `throw`.
+> `x` is narrowed wherever every path that reaches the code has passed a test that proves the narrower type: in the right operand of `&&` and `||`, in the branches of `if`, ternaries and `when`, in later `when` entries, in loop bodies, and after a branch or loop that the other paths leave with `return`, `break`, `continue` or `throw`. The literals `true` and `false`, as a condition or an operand of `!`, `&&` or `||` in one, never have the other value ([rule 6.7.1](06-statements.md#var-declarations-mutable-binding)), so no path needs the test there: `x` is not null where `x == null && true` is false, and what a test, a jump or `x!!` proves in the body of an `if true` holds after it too. Only the literals themselves count, not `true == true`, `true as Bool`, `true!!`, or a conditional with literals as its branches.
 >
 > A test proves the type that it names, and that is all that counts where several paths meet: no common base type is looked for. With `x: Any?`, `x is Shape || x is Square` narrows `x` to `Shape`, but `x is Square || x is Circle` only to `Any`, because both tests prove that `x` is not null.
 >

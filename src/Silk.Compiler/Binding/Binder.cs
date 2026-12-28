@@ -1133,7 +1133,7 @@ internal sealed partial class Binder
     /// </summary>
     private BoundExpression BindSettledExpression(Expression syntax, BindingContext context, ExpressionUse use) => syntax switch
     {
-        LiteralExpression literal => BindLiteralExpression(literal),
+        LiteralExpression literal => BindLiteralExpression(literal, context),
         InterpolatedStringExpression template => BindStringTemplate(template, context),
         IdentifierExpression identifier => BindName(identifier, context),
         SelfExpression self => SmartCast(self, BindSelfExpression(self, context), context),
@@ -1168,7 +1168,7 @@ internal sealed partial class Binder
         return new BoundErrorExpression(syntax);
     }
 
-    private BoundExpression BindLiteralExpression(LiteralExpression syntax)
+    private BoundExpression BindLiteralExpression(LiteralExpression syntax, BindingContext context)
     {
         switch (syntax.Kind)
         {
@@ -1199,11 +1199,10 @@ internal sealed partial class Binder
             case LiteralKind.String or LiteralKind.RawString when syntax.Value is string stringValue:
                 return new BoundLiteralExpression(syntax, ConstantValue.Create(stringValue));
 
-            case LiteralKind.True:
-                return new BoundLiteralExpression(syntax, ConstantValue.Create(true));
-
-            case LiteralKind.False:
-                return new BoundLiteralExpression(syntax, ConstantValue.Create(false));
+            case LiteralKind.True or LiteralKind.False:
+                var isTrue = syntax.Kind == LiteralKind.True;
+                RecordLiteral(syntax, isTrue, context);
+                return new BoundLiteralExpression(syntax, ConstantValue.Create(isTrue));
 
             case LiteralKind.Null:
                 return new BoundTypedConstantExpression(syntax, value: null, TypeSymbol.Null);
