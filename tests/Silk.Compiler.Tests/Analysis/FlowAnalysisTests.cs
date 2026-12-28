@@ -818,6 +818,516 @@ public sealed class FlowAnalysisTests
         Assert.Equal((3, 5), text.GetLineAndColumn(d.Span.Start));
     }
 
+    /// <summary>
+    /// A body that only runs after a condition that never ends can't be reached, and is reported at its first statement, which <c>^</c> marks.
+    /// The code after the conditional or loop is not reported again (rule 6.28).
+    /// </summary>
+    [Theory]
+    [InlineData("""
+        if Fail() {
+            ^Print(1)
+            Print(2)
+        }
+        """)]
+    [InlineData("""
+        if (return) {
+            ^Print(1)
+        }
+        Print(2)
+        """)]
+    [InlineData("""
+        if throw Exception("x") {
+            ^let x = 1
+        }
+        """)]
+    [InlineData("""
+        if Fail() {
+        } else {
+            ^Print(1)
+        }
+        Print(2)
+        """)]
+    [InlineData("""
+        if Fail() {
+            ^Print(1)
+        } else {
+            Print(2)
+        }
+        Print(3)
+        """)]
+    [InlineData("""
+        if Fail() {
+        } else ^if c {
+            Print(1)
+        }
+        """)]
+    [InlineData("""
+        if Fail() {
+            ^if c {
+                Print(1)
+            }
+            Print(2)
+        }
+        """)]
+    [InlineData("""
+        while Fail() {
+            ^Print(1)
+        }
+        Print(2)
+        """)]
+    [InlineData("""
+        while (return) {
+            ^break
+        }
+        Print(1)
+        """)]
+    [InlineData("""
+        while true {
+            while (break) {
+                ^Print(1)
+            }
+            Print(2)
+        }
+        """)]
+    [InlineData("""
+        for i in Sum(1, Fail())...3 {
+            ^Print(i)
+        }
+        Print(1)
+        """)]
+    [InlineData("""
+        for i in 1..<Sum(return, 1) {
+            ^Print(i)
+        }
+        """)]
+    [InlineData("""
+        let x = if Fail() {
+            ^1
+        } else {
+            2
+        }
+        Print(x)
+        """)]
+    [InlineData("""
+        Print("" + if Fail() {
+            ^Print(1)
+            "a"
+        } else {
+            "b"
+        })
+        Print(2)
+        """)]
+    [InlineData("""
+        do {
+            Print(1)
+        } while Fail()
+        ^Print(2)
+        """)]
+    [InlineData("""
+        if c {
+            Print(1)
+        } else if Fail() {
+            ^Print(2)
+        } else {
+            Print(3)
+        }
+        Print(4)
+        """)]
+    public void BodyBehindAConditionThatNeverEnds_IsUnreachable(string statements) => AssertMarkedUnreachable(statements);
+
+    /// <summary>
+    /// The body of an entry is reported, not its conditions, also where the subject never ends (rule 6.28).
+    /// </summary>
+    [Theory]
+    [InlineData("""
+        when {
+            Fail() -> ^Print(1)
+            c -> Print(2)
+        }
+        Print(3)
+        """)]
+    [InlineData("""
+        when {
+            (return) -> {
+                ^Print(1)
+            }
+            else -> Print(2)
+        }
+        """)]
+    [InlineData("""
+        when {
+            Fail() -> {
+            }
+            c -> ^n = 1
+        }
+        """)]
+    [InlineData("""
+        when {
+            Fail() -> {
+            }
+            else -> ^Print(1)
+        }
+        Print(2)
+        """)]
+    [InlineData("""
+        when {
+            c -> Print(1)
+            Fail() -> ^Print(2)
+            else -> Print(3)
+        }
+        Print(4)
+        """)]
+    [InlineData("""
+        when Sum(1, Fail()) {
+            1 -> ^Print(1)
+            2 -> Print(2)
+        }
+        Print(3)
+        """)]
+    [InlineData("""
+        when Sum(1, Fail()) {
+            1 -> {
+            }
+            else -> {
+                ^Print(1)
+            }
+        }
+        Print(2)
+        """)]
+    [InlineData("""
+        when Sum(1, Fail()) {
+            else -> ^Print(1)
+        }
+        Print(2)
+        """)]
+    [InlineData("""
+        when n {
+            Sum(1, Fail()) -> ^Print(1)
+            2 -> Print(2)
+        }
+        """)]
+    [InlineData("""
+        when c {
+            false -> Print(1)
+            Same(Fail()), true -> ^Print(2)
+        }
+        Print(3)
+        """)]
+    [InlineData("""
+        let x = when {
+            Fail() -> ^1
+            else -> 2
+        }
+        Print(x)
+        """)]
+    [InlineData("""
+        Print("" + when {
+            Fail() -> ^c
+            else -> !c
+        })
+        """)]
+    [InlineData("""
+        Print("" + when {
+            Fail() -> ^there
+            else -> there
+        })
+        """)]
+    public void BodyOfAnEntryBehindAConditionThatNeverEnds_IsUnreachable(string statements) => AssertMarkedUnreachable(statements);
+
+    /// <summary>
+    /// An empty body and the branch of a ternary have no statement to report, so that is the next one.
+    /// </summary>
+    [Theory]
+    [InlineData("""
+        if Fail() {
+        }
+        ^Print(1)
+        Print(2)
+        """)]
+    [InlineData("""
+        if Fail() {
+        } else {
+        }
+        ^Print(1)
+        """)]
+    [InlineData("""
+        while Fail() {
+        }
+        ^Print(1)
+        """)]
+    [InlineData("""
+        for i in 1...Sum(1, Fail()) {
+        }
+        ^Print(1)
+        """)]
+    [InlineData("""
+        when {
+            Fail() -> {
+            }
+        }
+        ^Print(1)
+        """)]
+    [InlineData("""
+        when Sum(return, 1) {
+            1 -> {
+            }
+        }
+        ^Print(1)
+        """)]
+    [InlineData("""
+        let x = Fail() ? 1 : 2
+        ^Print(x)
+        """)]
+    [InlineData("""
+        let x = Same(Fail()) && c
+        ^Print(x)
+        """)]
+    public void StatementAfterAConditionThatNeverEnds_IsUnreachable_IfNoBodyHasOne(string statements) => AssertMarkedUnreachable(statements);
+
+    /// <summary>
+    /// Each expression that never ends makes the first statement that only runs after it unreachable, and a block that can be entered has
+    /// a first one of its own.
+    /// </summary>
+    [Theory]
+    [InlineData("""
+        if c && Same(Fail()) {
+            ^Print(1)
+        }
+        Print(2)
+        """)]
+    [InlineData("""
+        if c && Same(Fail()) {
+            ^Print(1)
+        }
+        return
+        ^Print(2)
+        """)]
+    [InlineData("""
+        if c || Same(Fail()) {
+            Print(1)
+        } else {
+            ^Print(2)
+        }
+        """)]
+    [InlineData("""
+        if c && Same(Fail()) {
+            ^Print(1)
+        } else {
+            return
+        }
+        Print(2)
+        """)]
+    [InlineData("""
+        if c && Same(Fail()) {
+            ^Print(1)
+        } else {
+            return
+            ^Print(2)
+        }
+        Print(3)
+        """)]
+    [InlineData("""
+        if c {
+            return
+            ^Print(1)
+        } else {
+            return
+        }
+        ^Print(2)
+        """)]
+    [InlineData("""
+        if c {
+            return
+            ^Print(1)
+        } else {
+            return
+            ^Print(2)
+        }
+        ^Print(3)
+        """)]
+    [InlineData("""
+        when {
+            c && Same(Fail()) -> ^Print(1)
+            n == 1 && Same(Fail()) -> ^Print(2)
+            else -> Print(3)
+        }
+        Print(4)
+        """)]
+    [InlineData("""
+        Sum(if c && Same(Fail()) {
+            ^1
+        } else {
+            2
+        }, return)
+        ^Print(3)
+        """)]
+    [InlineData("""
+        while true {
+            if Fail() {
+                ^Print(1)
+            }
+            Print(2)
+        }
+        ^Print(3)
+        """)]
+    [InlineData("""
+        while c {
+            if n == 1 && Same(Fail()) {
+                ^Print(1)
+            }
+        }
+        Print(2)
+        """)]
+    [InlineData("""
+        return
+        ^if Fail() {
+            Print(1)
+        }
+        Print(2)
+        """)]
+    [InlineData("""
+        return
+        ^while c {
+            if c {
+                Print(1)
+            }
+        }
+        """)]
+    [InlineData("""
+        let x = Same(Fail()) && (if c {
+            ^Print(1)
+            true
+        } else {
+            false
+        })
+        Print(2)
+        """)]
+    [InlineData("""
+        Sum(return, if c {
+            ^Print(1)
+            1
+        } else {
+            2
+        })
+        Print(2)
+        """)]
+    [InlineData("""
+        try {
+            if Fail() {
+                ^Print(1)
+            }
+        } catch {
+            while Fail() {
+                ^Print(2)
+            }
+        } finally {
+            if (throw Exception("x")) {
+                ^Print(3)
+            }
+        }
+        ^Print(4)
+        """)]
+    public void UnreachableBodies_AreReportedOncePerMistake(string statements) => AssertMarkedUnreachable(statements);
+
+    /// <summary>
+    /// Only what no path reaches is reported, and a constant condition does not count as one that ends the path.
+    /// </summary>
+    [Theory]
+    [InlineData("""
+        if false {
+            Print(1)
+        }
+        """)]
+    [InlineData("""
+        while c || true {
+        }
+        Print(1)
+        """)]
+    [InlineData("""
+        if true {
+            return
+        } else {
+            Print(1)
+        }
+        Print(2)
+        """)]
+    [InlineData("""
+        while false {
+            Print(1)
+        }
+        """)]
+    [InlineData("""
+        if c || Same(Fail()) {
+            Print(1)
+        }
+        Print(2)
+        """)]
+    [InlineData("""
+        while s == null || Same(return) {
+            Print(1)
+        }
+        """)]
+    [InlineData("""
+        if Fail() {
+        }
+        """)]
+    [InlineData("""
+        when Sum(return, 1) {
+            1 -> {
+            }
+            else -> {
+            }
+        }
+        """)]
+    [InlineData("""
+        Print("" + when {
+            c -> true
+            else -> false
+        })
+        """)]
+    [InlineData("""
+        Print("" + when {
+            c -> Same(return)
+            else -> Same(return)
+        })
+        """)]
+    public void BodyThatMayRunOrHasNoStatement_IsNotReportedUnreachable(string statements) => AssertMarkedUnreachable(statements);
+
+    /// <summary>
+    /// Checks that exactly the statements marked with <c>^</c> are reported as unreachable.
+    /// </summary>
+    private static void AssertMarkedUnreachable(string statements)
+    {
+        const string Start = """
+            class Box(let X: Int) {
+            }
+            func Fail(): Nothing {
+                throw Exception("x")
+            }
+            func Same(b: Bool): Bool = b
+            func Sum(a: Int, b: Int): Int = a + b
+            func F(c: Bool, s: String?, there: Box) {
+            var n = 1
+
+            """;
+        List<string> expected = [];
+        var source = $"{Start}{statements}\n}}\nfunc Main() {{\n}}";
+        while (source.IndexOf('^') is var mark and >= 0)
+        {
+            source = source.Remove(mark, 1);
+            var (line, column) = SourceText.From(source).GetLineAndColumn(mark);
+            expected.Add($"SILK2032 {line}:{column}: Unreachable code");
+        }
+
+        var (_, diagnostics, text) = Analyze(source);
+        Assert.All(diagnostics, static diagnostic => Assert.Equal(DiagnosticSeverity.Warning, diagnostic.Severity));
+        Assert.Equal(expected, diagnostics.Select(diagnostic =>
+        {
+            var (line, column) = text.GetLineAndColumn(diagnostic.Span.Start);
+            return $"{diagnostic.Descriptor.Id} {line}:{column}: {diagnostic.Message}";
+        }));
+    }
+
     // ---- Definite assignment ----
 
     [Fact]
@@ -1535,7 +2045,7 @@ public sealed class FlowAnalysisTests
     }
 
     [Fact]
-    public void WhenConditionThatNeverCompletesFirst_MakesTheCodeAfterUnreachable()
+    public void WhenConditionThatNeverCompletesFirst_MakesTheBodyUnreachable()
     {
         var (_, diagnostics, text) = Analyze("""
             func F(x: Bool) {
@@ -1548,7 +2058,7 @@ public sealed class FlowAnalysisTests
             """);
         var d = Assert.Single(diagnostics);
         Assert.Equal(DiagnosticDescriptors.Binder.UnreachableCode, d.Descriptor);
-        Assert.Equal((5, 5), text.GetLineAndColumn(d.Span.Start));
+        Assert.Equal((3, 24), text.GetLineAndColumn(d.Span.Start));
     }
 
     [Theory]
