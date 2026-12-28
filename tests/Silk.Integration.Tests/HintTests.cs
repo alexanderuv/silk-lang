@@ -42,8 +42,8 @@ public sealed class HintTests
         IntegerLiteralOutOfRange, UndefinedType, UnsupportedConstruct, CannotAssignToParameter, InvalidAssignmentTarget, LetAlreadyAssigned,
         UnreachableCode, IncompatibleBranchTypes, LoopVariableKeyword, CannotAssignToLoopVariable, IncompatibleRangeBounds, JumpOutsideLoop,
         UnknownLoopLabel, DuplicateLoopLabel, DuplicateWhenValue, UnknownArgumentName, ParameterAlreadyGiven, PositionalArgumentAfterMisplacedNamed,
-        ReturnInDefaultValue, DefaultRefersToLaterParameter, UnitParameter, NotCallableValue, MutatingOutsideStruct, ReferenceAssembliesNotFound,
-        UnreadableReference, TypeUsedAsValue, MemberNeedsUnsupportedFeature, UnusableMember, TypeNotReferenced, TypeNotInReferencedVersion,
+        ReturnInDefaultValue, DefaultRefersToLaterParameter, UnitParameter, NotCallableValue, MutatingOutsideStruct,
+        TypeUsedAsValue, MemberNeedsUnsupportedFeature, UnusableMember,
         UndefinedTypeInNamespace, NamespaceUsedAsValue, CannotCreateType, Obsolete, ObsoleteAsError, Experimental, ImportNotFound, ImportOfMember,
         NamespaceAlias, ValueDoesNotFit, UnexpectedTypeArguments, UnitVariable, TypeNamedProgram, SelfOutsideMember, MemberNamedLikeItsType,
         MethodClashesWithAccessor, RepeatedModifier, ModifierDoesNotApply, TypeInStruct, StructListsOnlyInterfaces, ProtectedOutsideClass,
@@ -52,7 +52,7 @@ public sealed class HintTests
         ReturnNotAllowed, ConstructorReturnsValue, SelfInDelegation, DelegationCycle, ShowsLessVisibleType, ModifiersCannotBeCombined,
         GetterChangesStruct, TopLevelPropertyUsedBeforeInitialized, CannotExtendType, SeveralBaseClasses, BaseTypeCycle, SelfInBaseArguments,
         AbstractMemberWithPart, DefaultValueInOverride, PrivateSetterOfOverridableProperty, InterfaceListedTwice, ListsOnlyInterfaces,
-        InterfaceCannotHave, NoCommonReturnType, CannotImplement, SuperOutsideMember, SuperInDefaultValue, SuperTypeNotListed, AbstractMemberOfSuper,
+        InterfaceCannotHave, NoCommonReturnType, OverridesOtherParameters, SuperOutsideMember, SuperInDefaultValue, SuperTypeNotListed, AbstractMemberOfSuper,
         UnknownTypeLabel, TypeLabelWithoutObject, BaseCallWithoutBaseClass, OverridableMemberInConstruction, TypeTestNeverSucceeds,
         TypeTestAlwaysSame, TestedTypeHasNoValues, SuperOutsideClassReachesOnlyDefaults, InterfaceNotListed, ExplicitInterfaceExpected,
         ExplicitMemberImplementsNothing, ModifierOfExplicitMember, ExplicitPropertyWithSetter, OverridesExplicitImplementation,
@@ -60,28 +60,20 @@ public sealed class HintTests
     ];
 
     /// <summary>
-    /// The messages with advice that has no entry in the catalog yet. A new message never belongs here.
+    /// The messages with advice that has no entry in the catalog. A new message never belongs here.
     /// </summary>
     private static readonly DiagnosticDescriptor[] NotCoveredYet =
     [
-        Lexer.InvalidUnicodeEscape, Lexer.UnterminatedEscapedIdentifier, Lexer.InvalidEscapedIdentifier, Parser.ExpectedToken, Parser.ExpectedType,
-        Parser.ExpectedFunctionTypeArrow, Parser.ExpectedArrow, Parser.MissingSeparator, Parser.ExpectedName, Parser.ExpectedLabelName,
-        Parser.ExpectedKeyPathMember, Parser.ExpectedIdentifier, Parser.ExpectedIdentifierAfterDot, Parser.ExpectedTokenAfter,
-        Parser.ExpectedDeclarationAfterModifiers, Parser.ExpectedMemberDeclaration, Parser.ExpectedLoopAfterLabel, Parser.ExpectedTernaryBranch,
-        Parser.ImportAfterDeclaration, Parser.NamespaceNotFirst, Parser.AccessorsInBraces, MissingMainFunction, MissingReturnValue,
-        MissingVariableType, MainHasParameters, MainInvalidReturnType, ReturnTypeCannotBeInferred, UnassignedVariable, MissingArgument,
-        ReturnTypeCannotBeInferredFromDefault, DuplicateOverload, MemberIsNotStatic, ImportedNameTaken, AmbiguousTypeName, CannotReadMember,
-        ReferenceTypeMismatch, ReturnTypeInferenceTooDeep, MissingBody, SelfNeedsPlainAssignment, StructContainsItself, MissingOverride,
-        OverridesNoSignature, OverrideReturnTypeMismatch, MissingPropertyType, PropertyTypeCannotBeInferred, PropertyTypeInferenceTooDeep,
-        ComputedLet, LetWithSetter, CustomSetterWithoutInitializer, PropertyNotInitialized, SetterParameterType, MissingValueOfGetter,
-        PropertyUsedBeforeAssigned, ConstructorLeavesPropertyUnassigned, ConstructorMustDelegate, ConstructorWithoutParametersMustDelegate,
-        SetterNotLessVisible, OverrideVisibilityMismatch, TopLevelPropertyWithoutInitializer, FinalClassExtended, BaseConstructorNotCalled,
-        OpenMemberOfFinalClass, AbstractMemberOfConcreteClass, MethodMissingBody, CannotOverride, OverrideInferredReturnTypeMismatch,
-        MembersNotImplemented, ConstructorPropertyHidesInherited, OverridesOtherParameters, OverridePropertyTypeMismatch, OverrideWithoutSetter,
-        OverrideSetterVisibilityMismatch, InterfaceWithParentheses, MissingOverrideOfInterfaceMember, BaseConstructorCalledInHeader, BaseCallMissing,
-        PrivateInterfaceMemberWithoutBody, DefaultPropertyWithoutBody, SeveralDefaults, SeveralDefaultValues, DefaultChangesCopy,
-        ExplicitMemberMissingOverride, ExplicitPropertyInConstructor, ExplicitPropertyWithoutValue, AccessorForMethod, ImplementationNotPublic,
-        NullWithoutType, EqualsWithoutHashCode, OverloadsDifferOnlyInNull,
+        ReferenceTypeMismatch, // #852
+        SeveralDefaults, DefaultChangesCopy, // #853
+        SetterNotLessVisible, AccessorForMethod, // #854
+        MembersNotImplemented, // #855
+        MissingMainFunction, // #856
+        NullWithoutType, // #857
+        // These need .NET or an assembly that is missing, broken or of another version.
+        ReferenceAssembliesNotFound, UnreadableReference, TypeNotReferenced, TypeNotInReferencedVersion,
+        // These need a program that is far too long for an entry.
+        ReturnTypeInferenceTooDeep, PropertyTypeInferenceTooDeep,
     ];
 
     /// <summary>
@@ -95,10 +87,11 @@ public sealed class HintTests
     {
         var hint = Catalog[name];
 
-        Assert.Equal(hint.Messages, MessagesFor(hint.Program));
-        Assert.Equal(hint.MessagesAfter, MessagesFor(hint.ProgramAfter));
-        if (hint.MessagesAfter is "")
-            await ProgramRunner.AssertRunsAsync(hint.ProgramAfter, hint.Output, TestReferences.WithLibrary);
+        Assert.Equal(hint.Messages, Compile(hint.Program).Messages);
+        var (messages, assembly) = Compile(hint.ProgramAfter);
+        Assert.Equal(hint.MessagesAfter, messages);
+        if (messages is "")
+            ProgramRunner.AssertRan(await ProgramRunner.RunImageAsync(assembly.Image, TestReferences.WithLibrary), hint.Output);
         else
             Assert.Empty(hint.Output);
     }
@@ -118,19 +111,20 @@ public sealed class HintTests
         Assert.Empty(WithoutAdvice.Where(message => inCatalog.Contains(message.Id)).Select(static message => message.Id));
         Assert.Distinct(WithoutAdvice.Concat(NotCoveredYet).Select(static message => message.Id));
         // Lower this with every message that leaves the list.
-        Assert.Equal(89, NotCoveredYet.Length);
+        Assert.Equal(14, NotCoveredYet.Length);
     }
 
     /// <summary>
     /// Compiles <paramref name="program"/> and returns each message as a line <c>id line:column: message</c>, followed by its notes.
     /// </summary>
-    private static string MessagesFor(string program)
+    private static (string Messages, InMemoryAssemblyOutput Assembly) Compile(string program)
     {
         var source = SourceText.From(program);
-        var diagnostics = new Compilation(source, "program", TestReferences.WithLibrary).Compile(new InMemoryAssemblyOutput());
-        return string.Concat(diagnostics.SelectMany(diagnostic => diagnostic.Notes
+        var assembly = new InMemoryAssemblyOutput();
+        var messages = new Compilation(source, "program", TestReferences.WithLibrary).Compile(assembly).SelectMany(diagnostic => diagnostic.Notes
             .Select(note => Format("note", note.Span, note.Message))
-            .Prepend(Format(diagnostic.Descriptor.Id, diagnostic.Span, diagnostic.Message))));
+            .Prepend(Format(diagnostic.Descriptor.Id, diagnostic.Span, diagnostic.Message)));
+        return (string.Concat(messages), assembly);
 
         string Format(string id, TextSpan span, string message)
         {

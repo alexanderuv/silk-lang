@@ -1,3 +1,179 @@
+=== too few digits
+SILK0008 1:22: Invalid Unicode escape sequence '\u41'; expected exactly four hexadecimal digits
+- func Main() { Print("\u41") }
++ func Main() { Print("\u0041") }
+> A
+=== braces, as in Swift
+SILK0008 1:22: Invalid Unicode escape sequence '\u'; expected exactly four hexadecimal digits
+- func Main() { Print("\u{41}") }
++ func Main() { Print("\u0041") }
+> A
+=== a name without its last backtick
+SILK0009 1:5: Escaped identifier is missing its closing '`'
+- let `class = 3
++ let `class` = 3
+  func Main() { Print(`class`) }
+> 3
+=== two backticks alone
+SILK0010 1:5: Escaped identifier must contain a name
+SILK2001 2:21: The name 'class' does not exist in the current context
+- let `` = 3
++ let `class` = 3
+  func Main() { Print(`class`) }
+> 3
+=== a missing parenthesis
+SILK1001 1:23: Expected ')', got '}'
+- func Main() { Print(3 }
++ func Main() { Print(3) }
+> 3
+=== 'this' after the header of a constructor
+SILK1001 2:13: Expected 'self' or 'super', got 'this'
+  class A(let N: Int) {
+-     init(): this(3) { }
++     init(): self(3) { }
+  }
+  func Main() { Print(A().N) }
+> 3
+=== 'base' after the header of a constructor
+SILK1001 2:23: Expected 'self' or 'super', got 'base'
+  open class A(let N: Int)
+- class B : A { init(): base(3) { } }
++ class B : A { init(): super(3) { } }
+  func Main() { Print(B().N) }
+> 3
+=== a parameter without a type
+SILK1003 1:11: Expected type, got ')'
+- func F(n: ) { Print(n) }
++ func F(n: Int) { Print(n) }
+  func Main() { F(3) }
+> 3
+=== a function type without its result, which is not supported yet
+SILK1004 1:21: Expected '->' for function type
+- func F(f: (Int, Int)) { }
++ func F(f: (Int, Int) -> Int) { }
+  func Main() { }
+SILK2015 1:11: A function type is not yet supported by the compiler
+=== an entry of 'when'
+SILK1005 1:29: Expected '->'
+- func F(n: Int) { when n { 1 Print(2); else -> Print(3) } }
++ func F(n: Int) { when n { 1 -> Print(2); else -> Print(3) } }
+  func Main() { F(1) }
+> 2
+=== members
+SILK1006 1:26: Consecutive members on a line must be separated by ';' or a newline
+- class A { let M: Int = 3 let N: Int = 4 }
++ class A { let M: Int = 3; let N: Int = 4 }
+  func Main() { Print(A().N) }
+> 4
+=== functions
+SILK1006 1:23: Consecutive declarations on a line must be separated by ';' or a newline
+- func F() { Print(3) } func Main() { F() }
++ func F() { Print(3) }; func Main() { F() }
+> 3
+=== directives
+SILK1006 1:13: Consecutive directives on a line must be separated by ';' or a newline
+- namespace A import System.Text
++ namespace A
++ import System.Text
+  func Main() { Print(StringBuilder("a")) }
+> a
+=== statements
+SILK1006 1:25: Consecutive statements on a line must be separated by ';' or a newline
+- func Main() { let a = 3 Print(a) }
++ func Main() { let a = 3; Print(a) }
+> 3
+=== a parameter after the last comma
+SILK1007 1:15: Expected parameter name
+- func F(n: Int,) { Print(n) }
++ func F(n: Int, m: Int) { Print(n) }
+  func Main() { F(3, 4) }
+> 3
+=== 'self' of an outer type
+SILK1008 1:49: Expected label name after '@'
+- class C { let N: Int = 3; func F() { Print(self@.N) } }
++ class C { let N: Int = 3; func F() { Print(self@C.N) } }
+  func Main() { C().F() }
+> 3
+=== a key path, which is not supported yet
+SILK1009 2:27: Expected member name after '.' in key path
+  class C { let N: Int = 3 }
+- func Main() { let k = \C. }
++ func Main() { let k = \C.N }
+SILK2005 2:23: A key path is not yet supported by the compiler
+=== an import without a name
+SILK1010 1:8: Expected identifier
+SILK2002 2:21: The function 'StringBuilder' does not exist
+- import 1
++ import System.Text
+  func Main() { Print(StringBuilder("a")) }
+> a
+=== an import of everything
+SILK1011 1:20: Expected identifier after '.'
+SILK2002 2:21: The function 'StringBuilder' does not exist
+- import System.Text.*
++ import System.Text.StringBuilder
+  func Main() { Print(StringBuilder("a")) }
+> a
+=== a parameter without a colon
+SILK1012 1:15: Expected ':' after parameter name
+- class A(let N Int)
++ class A(let N: Int)
+  func Main() { Print(A(3).N) }
+> 3
+=== a modifier without a declaration
+SILK1013 1:8: Expected declaration after modifiers
+SILK2002 2:21: The function 'F' does not exist
+- public 3
++ public func F() = 3
+  func Main() { Print(F()) }
+> 3
+=== a statement in a class
+SILK1014 1:11: Expected member declaration
+- class A { 3; let N: Int = 4 }
++ class A { let M: Int = 3; let N: Int = 4 }
+  func Main() { Print(A().N) }
+> 4
+=== a label before a block
+SILK1015 1:18: Expected 'for', 'while', or 'do' after label, got '{'
+- func Main() { a@ { Print(3) } }
++ func Main() { a@ while true { Print(3); break@a } }
+> 3
+=== an unfinished ternary
+SILK1017 1:27: Expected an expression after ':' in a ternary
+- func F(b: Bool) = b ? 3 : ;
++ func F(b: Bool) = b ? 3 : 4;
+  func Main() { Print(F(false)) }
+> 4
+=== an import after a class
+SILK1018 2:1: An import must come before every other declaration
+- class A
+- import System.Text
++ import System.Text
++ class A
+  func Main() { Print(StringBuilder("a")) }
+> a
+=== after an import
+SILK1019 2:1: 'namespace' must come before every import and declaration
+- import System.Text
+- namespace N
++ namespace N
++ import System.Text
+  func Main() { Print(StringBuilder("a")) }
+> a
+=== after a declaration
+SILK1019 2:1: 'namespace' must come before every import and declaration
+- class A
+- namespace N
++ namespace N
++ class A
+  func Main() { Print(A()) }
+> N.A
+=== around an accessor
+SILK1022 1:22: Property accessors are written without braces; remove the '{' and '}' around them
+- class A { var N: Int { get() = 3 } }
++ class A { var N: Int get() = 3 }
+  func Main() { Print(A().N) }
+> 3
 === a 'var' variable after 'is', as an argument
 SILK2007 4:21: Argument for parameter 'n' of 'G': cannot convert type 'Any' to 'Int'
 note 4:8: 'x' is not smart-cast because 'x' is declared with 'var'; copy it into a 'let' local and check the copy
@@ -50,6 +226,12 @@ note 2:21: the .NET member 'Legacy.Something' says nothing about null
       Print(s)
   }
 > something
+=== 'return' alone
+SILK2010 1:17: Function 'F' must return a value of type 'Int'
+- func F(): Int { return }
++ func F(): Int { return 3 }
+  func Main() { Print(F()) }
+> 3
 === '&&' before a method without a value
 SILK2016 2:22: An expression of type 'Unit' does not produce a value
 note 2:17: use '?.' to use it only when it is not null, as in 'c?.K()'
@@ -58,6 +240,27 @@ note 2:17: use '?.' to use it only when it is not null, as in 'c?.K()'
 + func F(c: C?) { c?.K() }
   func Main() { F(C()) }
 > 1
+=== with a type
+SILK2017 1:19: Variable 'n' must have a type annotation or an initializer
+- func Main() { let n; n = 3; Print(n) }
++ func Main() { let n: Int; n = 3; Print(n) }
+> 3
+=== with an initializer
+SILK2017 1:19: Variable 'n' must have a type annotation or an initializer
+SILK2030 1:28: Variable 'n' must be assigned before it is used
+- func Main() { let n; Print(n) }
++ func Main() { let n = 3; Print(n) }
+> 3
+=== the arguments of the program
+SILK2018 1:11: The entry point 'Main' must not declare parameters
+- func Main(args: Int) { Print(3) }
++ func Main() { Print(3) }
+> 3
+=== a text as the result
+SILK2019 1:14: The entry point 'Main' must return 'Unit' or 'Int', not 'String'
+- func Main(): String { Print(3); return "" }
++ func Main(): Int { Print(3); return 0 }
+> 3
 === a 'var' variable after 'is', as an operand
 SILK2020 3:27: Operator '+' cannot be applied to operands of type 'Any' and 'Int'
 note 3:8: 'x' is not smart-cast because 'x' is declared with 'var'; copy it into a 'let' local and check the copy
@@ -246,6 +449,19 @@ SILK2022 3:18: Cannot assign to 'N' because it is declared with 'let'; declare i
   func F(i: I) { i.N = 2; Print(i.N) }
   func Main() { F(C(1)) }
 > 2
+=== a 'let' property of the base class
+SILK2022 2:24: Cannot assign to 'N' because it is declared with 'let'; declare it with 'var' to allow changes
+- open class A { let N: Int = 3 }
++ open class A { var N: Int = 3 }
+  class B : A() { init { N = 4 } }
+  func Main() { Print(B().N) }
+> 4
+=== a top-level 'let'
+SILK2022 2:15: Cannot assign to 'n' because it is declared with 'let'; declare it with 'var' to allow changes
+- let n = 3
++ var n = 3
+  func Main() { n = 4; Print(n) }
+> 4
 === an initializer
 SILK2026 1:32: Cannot implicitly convert type 'Long' to 'Int' because the conversion could lose data; use 'ToInt()' to convert it
 - func F(l: Long) { let i: Int = l; Print(i) }
@@ -303,6 +519,24 @@ SILK2027 1:37: Operator '+' cannot be applied to operands of type 'Int' and 'UIn
 + func F(n: Int, u: UInt64) { Print(n + u.ToInt()) }
   func Main() { F(1, 2) }
 > 3
+=== a function that calls itself
+SILK2028 1:6: The return type of 'F' cannot be inferred because its body depends on it; add a return type annotation
+note 1:41: 'F' calls 'F' here
+- func F(n: Int) = if n == 0 { 1 } else { F(n - 1) }
++ func F(n: Int): Int = if n == 0 { 1 } else { F(n - 1) }
+  func Main() { Print(F(3)) }
+> 1
+=== two functions that call each other
+SILK2028 1:6: The return type of 'F' cannot be inferred because its body depends on it; add a return type annotation
+note 1:31: 'F' calls 'G' here
+SILK2028 2:6: The return type of 'G' cannot be inferred because its body depends on it; add a return type annotation
+note 2:18: 'G' calls 'F' here
+- func F(n: Int) = n == 0 ? 1 : G(n)
+- func G(n: Int) = F(n - 1)
++ func F(n: Int): Int = n == 0 ? 1 : G(n)
++ func G(n: Int): Int = F(n - 1)
+  func Main() { Print(F(3)) }
+> 1
 === a condition
 SILK2029 1:25: A condition must be of type 'Bool', not 'String?'
 note 1:25: compare it with 'null', as in 's != null'
@@ -324,6 +558,12 @@ note 1:28: compare it with 'null', as in 's != null'
 + func F(s: String?) { Print(s != null ? 1 : 2) }
   func Main() { F("a") }
 > 1
+=== a variable that some paths leave without a value
+SILK2030 1:53: Variable 'n' must be assigned before it is used
+- func F(b: Bool) { let n: Int; if b { n = 3 }; Print(n) }
++ func F(b: Bool) { let n: Int; if b { n = 3 } else { n = 4 }; Print(n) }
+  func Main() { F(false) }
+> 4
 === 'if' as a value
 SILK2033 1:27: 'if' must have an 'else' branch when its value is used
 - func F(b: Bool) { let n = if b { 1 }; Print(n) }
@@ -363,6 +603,12 @@ note 1:24: 'Int?' may be null; handle 'null' in an earlier entry
 + func F(n: Int?) { when n { null -> Print(0); in 0...3 -> Print(1); else -> Print(2) } }
   func Main() { F(3) }
 > 1
+=== a call without the argument
+SILK2050 2:17: No argument for parameter 'n' of 'F'
+  func F(n: Int) { Print(n) }
+- func Main() { F() }
++ func Main() { F(3) }
+> 3
 === the value of another parameter
 SILK2051 1:26: Default value of parameter 'b' of 'F': cannot convert type 'Int?' to 'Int'
 note 1:26: 'Int?' may be null; use '??', '!!' or check for null first
@@ -370,6 +616,21 @@ note 1:26: 'Int?' may be null; use '??', '!!' or check for null first
 + func F(a: Int?, b: Int = a ?? 0) { Print(b) }
   func Main() { F(3) }
 > 3
+=== a default value that calls its function
+SILK2053 1:6: The return type of 'F' cannot be inferred because a default value depends on it; add a return type annotation
+note 1:17: 'F' calls 'F' here
+- func F(n: Int = F(3)) = n
++ func F(n: Int = F(3)): Int = n
+  func Main() { Print(F()) }
+> 3
+=== two functions with the same parameter types
+SILK2054 2:6: Function 'F(Int)' is already declared; overloads must differ in parameter types
+note 1:6: Previous declaration of 'F(n: Int)'
+  func F(n: Int) { Print(n) }
+- func F(m: Int) { Print("a") }
++ func F(m: String) { Print("a") }
+  func Main() { F("b") }
+> a
 === an argument of a function with overloads
 SILK2055 3:19: No overload of 'G' accepts these arguments
 note 1:6: Candidate: G(n: Int)
@@ -458,6 +719,12 @@ note 5:8: 'a' is not smart-cast because 'a' is declared with 'var'; copy it into
 +     if b is B { Print(b.N) }
   }
 > 2
+=== a member on the name of its type
+SILK2067 2:23: 'A.N' is not static; use it through a value of type 'A'
+  class A { let N: Int = 3 }
+- func Main() { Print(A.N) }
++ func Main() { Print(A().N) }
+> 3
 === a static member on a value
 SILK2072 3:13: 'DateTime.UnixEpoch' is static; use it through the type 'DateTime'
   func Main() {
@@ -472,6 +739,27 @@ SILK2072 1:55: 'System.Globalization.CultureInfo.InvariantCulture' is static; us
 + func F(c: System.Globalization.CultureInfo) { Print(System.Globalization.CultureInfo.InvariantCulture.Name.Length) }
   func Main() { F(System.Globalization.CultureInfo.InvariantCulture) }
 > 0
+=== after a safe call
+SILK2072 1:28: 'Int.MaxValue' is static; use it through the type 'Int'
+- func F(n: Int?) { Print(n?.MaxValue) }
++ func F(n: Int?) { Print(Int.MaxValue) }
+  func Main() { F(3) }
+> 2147483647
+=== two types with the same name
+SILK2082 2:22: The name 'Timer' is already imported for 'System.Threading.Timer'; use 'as' to give one of them another name
+SILK2002 3:21: The function 'T' does not exist
+  import System.Threading.Timer
+- import System.Timers.Timer
++ import System.Timers.Timer as T
+  func Main() { Print(T(3.0).Interval) }
+> 3
+=== a type of two imported namespaces
+SILK2083 3:21: The type name 'Timer' is ambiguous between 'System.Threading.Timer' and 'System.Timers.Timer'; write the full name
+  import System.Threading
+  import System.Timers
+- func Main() { Print(Timer(3.0).Interval) }
++ func Main() { Print(System.Timers.Timer(3.0).Interval) }
+> 3
 === a method without a call
 SILK2084 2:25: 'C.M' is a method and must be called
   class C { func M(): Int = 1 }
@@ -493,6 +781,12 @@ SILK2085 4:34: Cannot assign to 'A.N' because its setter is protected; in 'B' it
 + class B : A() { func F(a: B) { a.N = 2; Print(a.N) } }
   func Main() { B().F(B()) }
 > 2
+=== a protected getter through its base class
+SILK2086 1:50: Cannot read 'Partly.Read' because its getter is protected; in 'B' it needs a receiver of type 'B'
+- class B : Partly() { func F(d: Partly) { Print(d.Read) } }
++ class B : Partly() { func F(d: B) { Print(d.Read) } }
+  func Main() { B().F(B()) }
+> 1
 === a struct in a 'let'
 SILK2087 4:7: Cannot change 'N' because 's' is declared with 'let'; declare it with 'var' to allow changes
   struct S(var N: Int)
@@ -561,6 +855,12 @@ SILK2100 1:35: 'n' is only a constructor parameter; declare it with 'let' or 'va
 + class C(let n: Int) { func F(): Int = n }
   func Main() { Print(C(1).F()) }
 > 1
+=== a function without a body
+SILK2104 1:6: 'F' must have a body
+- func F()
++ func F() { Print(3) }
+  func Main() { F() }
+> 3
 === a 'mutating' method on a 'let'
 SILK2105 4:7: Cannot call 'mutating' method 'S.Up' because 's' is declared with 'let'; declare it with 'var' to allow changes
   struct S(var N: Int) { mutating func Up() { N++ } }
@@ -571,11 +871,202 @@ SILK2105 4:7: Cannot call 'mutating' method 'S.Up' because 's' is declared with 
       Print(s.N)
   }
 > 2
+=== '+=' on 'self'
+SILK2106 2:30: 'self' can only be assigned with '='
+  struct S(var N: Int) {
+-     mutating func F() { self += S(1) }
++     mutating func F() { self = S(1) }
+  }
+  func Main() { var s = S(3); s.F(); Print(s.N) }
+> 1
+=== a struct in itself
+SILK2108 1:14: Struct 'S' contains itself: S -> S; use a class for a recursive structure
+- struct S(let Next: S?)
++ class S(let Next: S?)
+  func Main() { Print(S(S(null)).Next != null) }
+> true
+=== a method
+SILK2122 2:22: 'F' must be marked 'override' because it overrides 'A.F'
+note 1:26: 'A.F' is declared here
+  open class A { open func F() { Print(3) } }
+- class B : A() { func F() { Print(4) } }
++ class B : A() { override func F() { Print(4) } }
+  func Main() { B().F() }
+> 4
+=== a property in the header of a class
+SILK2122 2:13: 'N' must be marked 'override' because it overrides 'A.N'
+note 1:23: 'A.N' is declared here
+  open class A(open let N: Int)
+- class B(let N: Int) : A(N)
++ class B(override let N: Int) : A(N)
+  func Main() { Print(B(3).N) }
+> 3
+=== a method with a default value, which is the next error
+SILK2122 2:22: 'F' must be marked 'override' because it overrides 'A.F'
+note 1:26: 'A.F' is declared here
+  open class A { open func F(n: Int = 3) { Print(n) } }
+- class B : A() { func F(n: Int = 4) { } }
++ class B : A() { override func F(n: Int = 4) { } }
+  func Main() { B().F() }
+SILK2199 2:42: Parameter 'n' cannot have a default value in an override; the overridden member declares the defaults
+note 1:26: 'A.F' is declared here
+=== a method with another parameter
+SILK2125 2:31: 'F(String)' overrides nothing; 'A' declares 'F(Int)'
+note 1:26: 'A.F' is declared here
+  open class A { open func F(n: Int) { Print(3) } }
+- class B : A() { override func F(n: String) { Print(4) } }
++ class B : A() { override func F(n: Int) { Print(4) } }
+  func Main() { B().F(1) }
+> 4
+=== a method with another type
+SILK2126 1:37: 'ToString' returns 'Int', but 'Any.ToString' returns 'String'; an override returns the same type or a reference type that is a subtype of it
+- class A { override func ToString(): Int = 3 }
++ class A { override func ToString(): String = "a" }
+  func Main() { Print(A()) }
+> a
+=== a property that an 'init' block assigns
+SILK2130 1:15: Property 'N' must have a type annotation because it has no initializer
+- class A { let N; init { N = 3 } }
++ class A { let N: Int; init { N = 3 } }
+  func Main() { Print(A().N) }
+> 3
+=== a computed property
+SILK2130 1:15: Property 'N' must have a type annotation because it has no initializer
+- class A { var N get() = 3 }
++ class A { var N: Int get() = 3 }
+  func Main() { Print(A().N) }
+> 3
+=== a property that uses itself, which is the next error
+SILK2131 1:15: The type of 'N' cannot be inferred because its initializer depends on it; add a type annotation
+note 1:19: 'N' calls 'A.F' here
+SILK2028 1:29: The return type of 'A.F' cannot be inferred because its body depends on it; add a return type annotation
+note 1:35: 'A.F' uses 'N' here
+- class A { let N = F(); func F() = N }
++ class A { let N: Int = F(); func F(): Int = N }
+  func Main() { }
+SILK2144 1:24: 'F' cannot be used until property 'N' is assigned
+=== a property of a class
+SILK2134 1:11: Property 'N' is computed and must be declared with 'var'
+- class A { let N: Int get() = 3 }
++ class A { var N: Int get() = 3 }
+  func Main() { Print(A().N) }
+> 3
+=== a property of an interface
+SILK2134 1:15: Property 'N' is computed and must be declared with 'var'
+- interface I { let N: Int get() = 3 }
++ interface I { var N: Int get() = 3 }
+  class A : I
+  func Main() { Print(A().N) }
+> 3
+=== an override of a 'let'
+SILK2134 2:26: Property 'N' is computed and must be declared with 'var'
+  open class A { open let N: Int = 3 }
+- class B : A() { override let N: Int get() = 4 }
++ class B : A() { override var N: Int get() = 4 }
+  func Main() { Print(B().N) }
+> 4
+=== an explicit implementation of a 'let'
+SILK2134 2:24: Property 'N' is computed and must be declared with 'var'
+  interface I { let N: Int }
+- class A : I { override let I.N: Int get() = 4 }
++ class A : I { override var I.N: Int get() = 4 }
+  func Main() { Print((A() as I).N) }
+> 4
+=== a property with a setter
+SILK2135 1:40: A 'let' property cannot have a setter; declare 'N' with 'var'
+- class A { let N: Int = 3 get() = field set(v) { field = v } }
++ class A { var N: Int = 3 get() = field set(v) { field = v } }
+  func Main() { let a = A(); a.N = 4; Print(a.N) }
+> 4
+=== a property with a setter
+SILK2137 1:15: Property 'N' must have an initializer because it has a backing field and a custom setter
+- class A { var N: Int set(v) { field = v } }
++ class A { var N: Int = 3 set(v) { field = v } }
+  func Main() { Print(A().N) }
+> 3
+=== an initializer
+SILK2138 1:15: Property 'N' must be assigned by an initializer or an 'init' block
+- class A { let N: Int }
++ class A { let N: Int = 3 }
+  func Main() { Print(A().N) }
+> 3
+=== an 'init' block
+SILK2138 1:15: Property 'N' must be assigned by an initializer or an 'init' block
+- class A { let N: Int }
++ class A { let N: Int; init { N = 3 } }
+  func Main() { Print(A().N) }
+> 3
+=== 'abstract'
+SILK2138 1:24: Property 'N' must be assigned by an initializer or an 'init' block, or be marked 'abstract'
+- abstract class A { let N: Int }
++ abstract class A { abstract let N: Int }
+  class B(override let N: Int) : A()
+  func Main() { Print(B(3).N) }
+> 3
+=== a parameter with another type
+SILK2139 1:33: The setter's parameter must have the property's type 'Int'
+- class A { var N: Int = 3 set(v: Long) { field = 4 } }
++ class A { var N: Int = 3 set(v: Int) { field = 4 } }
+  func Main() { let a = A(); a.N = 5; Print(a.N) }
+> 4
+=== a path without a value
+SILK2142 1:35: The getter of 'N' must return a value of type 'Int'
+- class A(let B: Bool) { var N: Int get() { if B { return 3 } } }
++ class A(let B: Bool) { var N: Int get() { if B { return 3 }; return 4 } }
+  func Main() { Print(A(false).N) }
+> 4
+=== a property that is read first
+SILK2143 1:38: Property 'N' must be assigned before it is used
+- class A { let N: Int; init() { Print(N); N = 3 } }
++ class A { let N: Int; init() { N = 3; Print(N) } }
+  func Main() { A() }
+> 3
+=== a path without a value
+SILK2146 1:23: This constructor must assign property 'N' on every path
+- class A { let N: Int; init(b: Bool) { if b { N = 3 } } }
++ class A { let N: Int; init(b: Bool) { if b { N = 3 } else { N = 4 } } }
+  func Main() { Print(A(false).N) }
+> 4
+=== ': self(...)'
+SILK2148 1:23: A constructor of 'A' must call another one with ': self(...)' because 'A' has a primary constructor
+- class A(let N: Int) { init(s: String) { } }
++ class A(let N: Int) { init(s: String) : self(3) { } }
+  func Main() { Print(A("").N) }
+> 3
+=== 'init { ... }'
+SILK2149 1:23: A constructor of 'A' must call another one with ': self(...)' because 'A' has a primary constructor; for code that always runs, write 'init { ... }'
+- class A(let N: Int) { init() { Print("a") } }
++ class A(let N: Int) { init { Print("a") } }
+  func Main() { A(3) }
+> a
+=== ': self(...)'
+SILK2149 1:23: A constructor of 'A' must call another one with ': self(...)' because 'A' has a primary constructor; for code that always runs, write 'init { ... }'
+- class A(let N: Int) { init() { Print("a") } }
++ class A(let N: Int) { init() : self(3) { Print("a") } }
+  func Main() { Print(A(4).N); A() }
+> 4
+> a
 === in the body of a constructor
 SILK2150 1:56: A constructor is called in the header of another one: 'init(...) : self(...)'
 - class C { let N: Int; init(n: Int) { N = n }; init() { self(3) } }
 + class C { let N: Int; init(n: Int) { N = n }; init() : self(3) { } }
   func Main() { Print(C().N) }
+> 3
+=== a protected method
+SILK2163 2:17: 'F' must be 'protected' like 'A.F'
+note 1:36: 'A.F' is declared here
+  open class A { protected open func F() { Print(3) }; func G() { F() } }
+- class B : A() { public override func F() { Print(4) } }
++ class B : A() { protected override func F() { Print(4) } }
+  func Main() { B().G() }
+> 4
+=== a method of an interface
+SILK2163 2:15: 'F' must be 'public' like 'I.F'
+note 1:20: 'I.F' is declared here
+  interface I { func F() }
+- class A : I { internal override func F() { Print(3) } }
++ class A : I { public override func F() { Print(3) } }
+  func Main() { A().F() }
 > 3
 === a setter that changes the struct
 SILK2164 3:3: The setter of 'P' changes the struct; mark it 'mutating'
@@ -585,12 +1076,31 @@ SILK2164 3:3: The setter of 'P' changes the struct; mark it 'mutating'
 +   mutating set(value) { N = value } }
   func Main() { var s = S(1); s.P = 3; Print(s.N) }
 > 3
+=== a private setter
+SILK2164 1:35: The setter of 'N' changes the struct; mark it 'mutating'
+- struct S { var N: Int = 3 private set(v) { field = v }; mutating func F() { N = 4 } }
++ struct S { var N: Int = 3 mutating private set(v) { field = v }; mutating func F() { N = 4 } }
+  func Main() { var s = S(); s.F(); Print(s.N) }
+> 4
+=== a setter that implements an interface explicitly
+SILK2164 2:60: The setter of 'I.N' changes the struct; mark it 'mutating'
+  interface I { var N: Int }
+- struct S(var M: Int) : I { override var I.N: Int get() = M set(v) { M = v } }
++ struct S(var M: Int) : I { override var I.N: Int get() = M mutating set(v) { M = v } }
+  func Main() { let i: I = S(3); i.N = 4; Print(i.N) }
+> 4
 === a 'var' property
 SILK2166 1:42: Cannot assign to 'self' during construction; assign its properties instead
 - struct S(var N: Int) { init(): self(0) { self = S(1) } }
 + struct S(var N: Int) { init(): self(0) { N = 1 } }
   func Main() { Print(S().N) }
 > 1
+=== a property without a value
+SILK2175 1:5: Top-level property 'n' must have an initializer
+- var n: Int
++ var n: Int = 3
+  func Main() { Print(n) }
+> 3
 === no type is known
 SILK2183 2:13: Nothing here says which type '.Monday' is a member of; write the type before the '.'
   func Main() {
@@ -607,6 +1117,187 @@ SILK2184 2:22: 'Double.Sign' has type 'Int', and only a member of type 'Double' 
       Print(x)
   }
 > 1
+=== a class that another one extends
+SILK2186 2:11: Class 'A' is final and cannot be extended; declare it 'open' to allow subclasses
+- class A(let N: Int)
++ open class A(let N: Int)
+  class B : A(3)
+  func Main() { Print(B().N) }
+> 3
+=== without arguments
+SILK2190 2:11: Base class 'A' must be called with parentheses: 'A(...)'
+  open class A { let N: Int = 3 }
+- class B : A
++ class B : A()
+  func Main() { Print(B().N) }
+> 3
+=== with arguments
+SILK2190 2:11: Base class 'A' must be called with parentheses: 'A(...)'
+  open class A(let N: Int)
+- class B : A
++ class B : A(3)
+  func Main() { Print(B().N) }
+> 3
+=== a type that is not imported
+SILK2190 1:11: Base class 'IOException' must be called with parentheses: 'System.IO.IOException(...)'
+- class B : System.IO.IOException
++ class B : System.IO.IOException("a")
+  func Main() { Print(B().Message) }
+> a
+=== a type with an alias
+SILK2190 2:11: Base class 'Exception' must be called with parentheses: 'E(...)'
+  import System.Exception as E
+- class B : E
++ class B : E("a")
+  func Main() { Print(B().Message) }
+> a
+=== a nested type that is named like a keyword
+SILK2190 2:11: Base class 'in' must be called with parentheses: 'A.`in`(...)'
+  open class A { open class `in`(let N: Int) }
+- class B : A.`in`
++ class B : A.`in`(3)
+  func Main() { Print(B().N) }
+> 3
+=== 'open'
+SILK2192 1:11: 'F' is 'open', but class 'A' cannot be extended; declare the class 'open' or 'abstract'
+- class A { open func F() { Print(3) } }
++ open class A { open func F() { Print(3) } }
+  func Main() { A().F() }
+> 3
+=== 'abstract'
+SILK2192 1:11: 'F' is 'open', but class 'A' cannot be extended; declare the class 'open' or 'abstract'
+- class A { open func F() { Print(3) } }
++ abstract class A { open func F() { Print(3) } }
+  func Main() { Print(4) }
+> 4
+=== a class that is not abstract
+SILK2193 1:11: 'F' is 'abstract', but class 'A' is not; declare the class 'abstract'
+- class A { abstract func F() }
++ abstract class A { abstract func F() }
+  class B : A() { override func F() { Print(3) } }
+  func Main() { B().F() }
+> 3
+=== a body
+SILK2195 1:25: Method 'F' must have a body or be marked 'abstract'
+- abstract class A { func F() }
++ abstract class A { func F() { Print(3) } }
+  class B : A()
+  func Main() { B().F() }
+> 3
+=== 'abstract'
+SILK2195 1:25: Method 'F' must have a body or be marked 'abstract'
+- abstract class A { func F(): Int }
++ abstract class A { abstract func F(): Int }
+  class B : A() { override func F(): Int = 3 }
+  func Main() { Print(B().F()) }
+> 3
+=== a method of an interface that is like one of 'Any'
+SILK2196 4:19: Cannot override 'Any.MemberwiseClone' because it is not virtual in .NET
+note 4:19: to implement 'IIdentity.MemberwiseClone', write 'override func IIdentity.MemberwiseClone(...)'
+  class A : IIdentity {
+      override func IIdentity.Equals(first: Any, second: Any): Bool = true
+      override func IIdentity.ReferenceEquals(first: Any, second: Any): Bool = true
+-     override func MemberwiseClone(): Any = 3
++     override func IIdentity.MemberwiseClone(): Any = 3
+  }
+  func Main() { Print((A() as IIdentity).MemberwiseClone()) }
+> 3
+=== a number
+SILK2197 2:31: 'F' returns the inferred type 'Int', but 'A.F' returns 'Long'; add the return type ': Long'
+note 1:26: 'A.F' is declared here
+  open class A { open func F(): Long = 3 }
+- class B : A() { override func F() = 4 }
++ class B : A() { override func F(): Long = 4 }
+  func Main() { Print(B().F()) }
+> 4
+=== a type that is named like a keyword
+SILK2197 3:31: 'F' returns the inferred type 'in', but 'A.F' returns 'in?'; add the return type ': `in`?'
+note 2:26: 'A.F' is declared here
+  struct `in`(let N: Int)
+  open class A { open func F(): `in`? = null }
+- class B : A() { override func F() = `in`(3) }
++ class B : A() { override func F(): `in`? = `in`(3) }
+  func Main() { Print(B().F()?.N) }
+> 3
+=== 'let'
+SILK2200 2:13: Property 'N' would hide 'A.N'; write 'N: Int' without 'let' for a plain constructor parameter
+note 1:18: 'A.N' is declared here
+  open class A(let N: Int)
+- class B(let N: Int) : A(N)
++ class B(N: Int) : A(N)
+  func Main() { Print(B(3).N) }
+> 3
+=== 'var' with a name like a keyword
+SILK2200 2:13: Property 'in' would hide 'A.in'; write '`in`: Int' without 'var' for a plain constructor parameter
+note 1:18: 'A.in' is declared here
+  open class A(var `in`: Int)
+- class B(var `in`: Int) : A(`in`)
++ class B(`in`: Int) : A(`in`)
+  func Main() { Print(B(3).`in`) }
+> 3
+=== another type than that of a 'var'
+SILK2210 2:33: Property 'N' must have type 'Any' like 'A.N', because it has a setter
+note 1:25: 'A.N' is declared here
+  open class A { open var N: Any = 3 }
+- class B : A() { override var N: Int = 4 }
++ class B : A() { override var N: Any = 4 }
+  func Main() { Print(B().N) }
+> 4
+=== a computed property
+SILK2211 2:30: Property 'N' must have a setter because 'A.N' has one
+note 1:25: 'A.N' is declared here
+  open class A { open var N: Int = 3 }
+- class B : A() { override var N: Int get() = 4 }
++ class B : A() { override var N: Int get() = 4 set(v) { } }
+  func Main() { Print(B().N) }
+> 4
+=== a protected setter
+SILK2213 2:41: The setter of 'N' must be 'protected' like that of 'A.N'
+note 1:25: 'A.N' is declared here
+  open class A { open var N: Int = 3 protected set }
+- class B : A() { override var N: Int = 4 private set }
++ class B : A() { override var N: Int = 4 protected set }
+  func Main() { Print(B().N) }
+> 4
+=== an interface that a class lists
+SILK2222 2:12: Interface 'I' has no constructor; remove the parentheses
+  interface I
+- class A : I()
++ class A : I
+  func Main() { Print(A()) }
+> A
+=== a method
+SILK2223 2:20: 'F' must be marked 'override' because it implements 'I.F'
+note 1:20: 'I.F' is declared here
+  interface I { func F() }
+- class A : I { func F() { Print(3) } }
++ class A : I { override func F() { Print(3) } }
+  func Main() { A().F() }
+> 3
+=== a property in the header of a struct
+SILK2223 2:14: 'N' must be marked 'override' because it implements 'I.N'
+note 1:19: 'I.N' is declared here
+  interface I { let N: Int }
+- struct S(let N: Int) : I
++ struct S(override let N: Int) : I
+  func Main() { Print(S(3).N) }
+> 3
+=== a private method, which is the next error
+SILK2223 2:28: 'F' must be marked 'override' because it implements 'I.F'
+note 1:20: 'I.F' is declared here
+  interface I { func F() }
+- class A : I { private func F() { } }
++ class A : I { private override func F() { } }
+  func Main() { }
+SILK2163 2:15: 'F' must be 'public' like 'I.F'
+note 1:20: 'I.F' is declared here
+=== an interface of a library that takes null
+SILK2226 2:16: 'B' cannot implement 'ILabeler.Label' because .NET would then run 'A.Label' for 'ILabeler.Label', which differs in what is nullable; implement it explicitly, as 'override func ILabeler.Label'
+  open class A { open func Label(text: String): String = text }
+- class B : A(), ILoudLabeler
++ class B : A(), ILoudLabeler { override func ILabeler.Label(text: String?): String = "b" }
+  func Main() { Print((B() as ILabeler).Label(null)) }
+> b
 === a method of two interfaces
 SILK2227 5:24: 'F' is ambiguous between 'A.F' and 'B.F'; convert the value to one of these interfaces first
 note 1:20: 'A.F' is declared here
@@ -655,6 +1346,27 @@ SILK2237 1:40: The name 'this' does not exist in the current context; Silk calls
 + class C(let N: Int) { func F() { Print(self.N) } }
   func Main() { C(1).F() }
 > 1
+=== 'base'
+SILK2237 2:37: The name 'base' does not exist in the current context; Silk calls it 'super'
+  open class A { open func F() { Print(3) } }
+- class B : A() { override func F() { base.F() } }
++ class B : A() { override func F() { super.F() } }
+  func Main() { B().F() }
+> 3
+=== a constructor without a call
+SILK2240 2:11: 'B' calls its base constructor with ': super(...)'; list 'A' without parentheses
+  open class A(let N: Int)
+- class B : A(3) { init(n: Int) { } }
++ class B : A { init(n: Int) : super(3) { } }
+  func Main() { Print(B(4).N) }
+> 3
+=== a constructor with a call
+SILK2240 2:11: 'B' calls its base constructor with ': super(...)'; list 'A' without parentheses
+  open class A(let N: Int)
+- class B : A(3) { init(n: Int) : super(n) { } }
++ class B : A { init(n: Int) : super(n) { } }
+  func Main() { Print(B(4).N) }
+> 4
 === in the body of a constructor
 SILK2241 2:24: A base constructor is called in the header of a constructor: 'init(...) : super(...)'
   open class A(let N: Int)
@@ -669,6 +1381,13 @@ SILK2242 2:38: A class with a primary constructor calls its base constructor in 
 + class B(let M: Int) : A(1) { init(): self(1) { } }
   func Main() { Print(B().N) }
 > 1
+=== a base class that needs an argument
+SILK2244 2:15: The constructor must have ': super(...)' because 'A' has no accessible constructor without arguments
+  open class A(let N: Int)
+- class B : A { init() { } }
++ class B : A { init() : super(3) { } }
+  func Main() { Print(B().N) }
+> 3
 === a value with the name of a type
 SILK2250 1:35: The type 'String' has no member named 'WriteLine'; 'Console' is a value here, not a type
 - func F(Console: String) { Console.WriteLine("a") }
@@ -688,6 +1407,30 @@ SILK2255 2:40: 'A.N' is protected; in 'B' it needs a receiver of type 'B'
 + class B : A() { func F(a: B) { Print(a.N) } }
   func Main() { B().F(B()) }
 > 1
+=== a private method
+SILK2265 1:28: A 'private' interface member must have a body
+- interface I { private func F(): Int; func G(): Int = F() }
++ interface I { private func F(): Int = 3; func G(): Int = F() }
+  class A : I
+  func Main() { Print(A().G()) }
+> 3
+=== a setter without a body
+SILK2266 1:19: Default property 'N' needs a body for every accessor
+- interface I { var N: Int get() = 3 set }
++ interface I { var N: Int get() = 3 set(v) { } }
+  class A : I
+  func Main() { Print(A().N) }
+> 3
+=== two interfaces with a default value
+SILK2268 3:32: 'F' takes default values from both 'I.F' and 'J.F'; only one of them may declare defaults
+note 1:20: 'I.F' is declared here
+note 2:20: 'J.F' is declared here
+  interface I { func F(n: Int = 3) }
+- interface J { func F(n: Int = 4) }
++ interface J { func F(n: Int) }
+  class A : I, J { override func F(n: Int) { Print(n) } }
+  func Main() { A().F() }
+> 3
 === two interfaces with the same default
 SILK2269 3:49: 'super.F' could mean 'A.F' or 'B.F'; name one with 'super<T>'
 note 1:20: 'A.F' is declared here
@@ -734,6 +1477,14 @@ note 2:98: 'P.Next' is declared here
       Print(p.N)
   }
 > 2
+=== a method
+SILK2310 2:22: 'I.F' must be marked 'override' because it implements an interface member
+note 1:20: 'I.F' is declared here
+  interface I { func F() }
+- class A : I { func I.F() { Print(3) } }
++ class A : I { override func I.F() { Print(3) } }
+  func Main() { (A() as I).F() }
+> 3
 === a member of a class
 SILK2315 5:13: 'C' implements 'A.F' only for 'A'; use it on '(c as A)'
 note 2:31: 'C.A.F' is declared here
@@ -769,12 +1520,84 @@ SILK2315 1:35: 'IMixedSource' implements 'INumberSource.Read' only for 'INumberS
 + func F(s: IMixedSource) { Print((s as INumberSource).Read()) }
   func Main() { F(MixedSource()) }
 > 1
+=== a property in the header of a class
+SILK2317 2:24: 'I.N' cannot be declared in a primary constructor; declare it in the body of 'A'
+  interface I { let N: Int }
+- class A(override let I.N: Int) : I
++ class A(n: Int) : I { override let I.N: Int = n }
+  func Main() { Print((A(3) as I).N) }
+> 3
+=== an initializer
+SILK2318 2:30: 'I.N' must have an initializer or an accessor with a body, because no other code can give it a value
+  interface I { let N: Int }
+- class A : I { override let I.N: Int }
++ class A : I { override let I.N: Int = 3 }
+  func Main() { Print((A() as I).N) }
+> 3
+=== an accessor
+SILK2318 2:30: 'I.N' must have an initializer or an accessor with a body, because no other code can give it a value
+  interface I { var N: Int }
+- class A : I { override var I.N: Int }
++ class A : I { override var I.N: Int get() = 3 set(v) { } }
+  func Main() { Print((A() as I).N) }
+> 3
+=== a method
+SILK2340 3:16: 'A.F' cannot implement 'I.F' because it is protected; implement it explicitly, as 'override func I.F'
+note 2:31: 'A.F' is declared here
+  interface I { func F() }
+  open class A { protected func F() { } }
+- class B : A(), I
++ class B : A(), I { override func I.F() { Print(3) } }
+  func Main() { (B() as I).F() }
+> 3
+=== a property
+SILK2340 3:16: 'A.N' cannot implement 'I.N' because it is protected; implement it explicitly, as 'override var I.N'
+note 2:30: 'A.N' is declared here
+  interface I { var N: Int }
+  open class A { protected var N: Int = 3 }
+- class B : A(), I
++ class B : A(), I { override var I.N: Int = 4 }
+  func Main() { Print((B() as I).N) }
+> 4
+=== a method that is named like a keyword
+SILK2340 3:16: 'A.in' cannot implement 'I.in' because it is protected; implement it explicitly, as 'override func I.`in`'
+note 2:31: 'A.in' is declared here
+  interface I { func `in`() }
+  open class A { protected func `in`() { } }
+- class B : A(), I
++ class B : A(), I { override func I.`in`() { Print(3) } }
+  func Main() { (B() as I).`in`() }
+> 3
+=== the generated 'Copy' of a struct
+SILK2340 2:32: 'S.Copy' cannot implement 'I.Copy' because it is private; implement it explicitly, as 'override func I.Copy'
+  interface I { func Copy(N: Int): S }
+- struct S(private let N: Int) : I
++ struct S(private let N: Int) : I { override func I.Copy(N: Int): S { Print(N); return self } }
+  func Main() { (S(3) as I).Copy(4) }
+> 4
+=== an interface that only the base class lists
+SILK2340 4:7: 'A.F' cannot implement 'I.F' because it is protected; list 'I' and implement it explicitly, as 'override func I.F'
+note 2:31: 'A.F' is declared here
+  interface I { func F() }
+  open class A { protected func F() { } }
+  abstract class B : A(), I
+- class C : B()
++ class C : B(), I { override func I.F() { Print(3) } }
+  func Main() { (C() as I).F() }
+> 3
 === a static property of two interfaces
 SILK2350 2:23: 'Count' is ambiguous between 'IStaticDeck.Count' and 'IStaticPile.Count'; use it through one of these interfaces
   interface D : IStaticDeck, IStaticPile { }
 - func Main() { Print(D.Count) }
 + func Main() { Print(IStaticDeck.Count) }
 > 52
+=== a nested type of two interfaces
+SILK2350 2:13: 'Drawer' is ambiguous between 'ICupboard.Drawer' and 'IBureau.Drawer'; use it through one of these interfaces
+  interface I : ICupboard, IBureau
+- func F(d: I.Drawer?) { Print(d == null) }
++ func F(d: IBureau.Drawer?) { Print(d == null) }
+  func Main() { F(null) }
+> true
 === a member, with '?.'
 SILK2351 1:30: Cannot use 'Length' on a value of type 'String?' because it may be null; use '?.', '!!' or check for null first
 - func F(s: String?) { Print(s.Length) }
@@ -942,11 +1765,35 @@ SILK2354 2:13: The type of 's' cannot be inferred from 'null'; add a type annota
       Print(s ?? "none")
   }
 > none
+=== a function
+SILK2354 1:12: The type of 'F' cannot be inferred from 'null'; add a type annotation
+- func F() = null
++ func F(): String? = null
+  func Main() { Print(F() ?? "none") }
+> none
+=== a property
+SILK2354 1:19: The type of 'S' cannot be inferred from 'null'; add a type annotation
+- class A { let S = null }
++ class A { let S: String? = null }
+  func Main() { Print(A().S ?? "none") }
+> none
 === '?.' after a type
 SILK2357 1:24: '?.' needs a value on its left, but 'Int' is a type
 - func Main() { Print(Int?.MaxValue) }
 + func Main() { Print(Int.MaxValue) }
 > 2147483647
+=== a class
+SILK2358 1:37: 'A' overrides 'Equals' but not 'GetHashCode'; equal values must have equal hash codes
+- class A(let N: Int) { override func Equals(o: Any?): Bool = true }
++ class A(let N: Int) { override func Equals(o: Any?): Bool = true; override func GetHashCode(): Int = 0 }
+  func Main() { Print(A(3) == A(4)) }
+> true
+=== a struct
+SILK2358 1:38: 'S' overrides 'Equals' but not 'GetHashCode'; equal values must have equal hash codes
+- struct S(let N: Int) { override func Equals(o: Any?): Bool = true }
++ struct S(let N: Int) { override func Equals(o: Any?): Bool = true; override func GetHashCode(): Int = 0 }
+  func Main() { Print(S(3) == S(4)) }
+> true
 === '++' after '?.'
 SILK2359 2:21: '++' cannot be applied to a safe call; write 'c?.N += 1'
   class C(var N: Int)
@@ -995,6 +1842,27 @@ SILK2361 1:45: '!!' is not needed because a value of type 'String' is never null
   func Main() { F("ab") }
 > ab
 > ab
+=== an interface that takes null
+SILK2363 2:20: Function 'I.F' is already declared; overloads cannot differ only in whether a reference type is nullable
+note 1:20: Previous declaration of 'I.F(s: String?)'
+note 2:20: To have both, implement 'I.F(s: String?)' explicitly, as 'override func I.F'
+  interface I { func F(s: String?) { Print(3) } }
+- class A : I { func F(s: String) { Print(4) } }
++ class A : I { func F(s: String) { Print(4) }; override func I.F(s: String?) { Print(5) } }
+  func Main() { A().F(""); (A() as I).F(null) }
+> 4
+> 5
+=== a base class that takes null
+SILK2363 3:34: Function 'A.F' is already declared; overloads cannot differ only in whether a reference type is nullable
+note 2:21: Previous declaration of 'A.F(s: String?)'
+note 3:34: To have both, implement 'I.F(s: String)' explicitly, as 'override func I.F'
+  interface I { func F(s: String) }
+  open class A { func F(s: String?) { Print(3) } }
+- class B : A(), I { override func F(s: String) { Print(4) } }
++ class B : A(), I { override func I.F(s: String) { Print(4) } }
+  func Main() { B().F(null); (B() as I).F("") }
+> 3
+> 4
 === a function in an initializer
 SILK2364 1:14: 'F' reads 'b' before it is initialized; declare 'b' above 'a'
 + let b: Int = 3
@@ -1003,6 +1871,16 @@ SILK2364 1:14: 'F' reads 'b' before it is initialized; declare 'b' above 'a'
   func F(): Int = b
   func Main() { Print(a) }
 > 3
+=== a function that reads two properties
+SILK2364 2:14: 'F' reads 'b' before it is initialized; declare 'b' above 'a'
+SILK2364 2:14: 'F' reads 'c' before it is initialized
+  func F() = b + c
+- let a: Int = F()
+  let b: Int = 3
+  let c: Int = b
++ let a: Int = F()
+  func Main() { Print(a) }
+> 6
 === '??' after a range
 SILK2365 1:34: '??' applies to the whole range '0..<n'; write '0..<(n ?? 2)'
 - func F(n: Int?) { for i in 0..<n ?? 2 { Print(i) } }
