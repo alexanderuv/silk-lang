@@ -522,10 +522,17 @@ public sealed class BinderSmartCastTests
     [InlineData("while true { if s != null { break }; if c { return; break } }", "String")]
     [InlineData("while true { if c { break }; if n == 1 { return; while true { if s != null { break } }; break } }", "String?")]
     [InlineData("if c { return; while true { if s != null { break } } }", "String?")]
-    // What the end of such a loop proves without its jumps still counts.
-    [InlineData("return; do { if c { break }; return } while s == null", "String")]
-    [InlineData("return; if c { while true { break } } else if s == null { return }", "String")]
-    [InlineData("return; if c { while true { break } } else { s!!; return }", "String")]
+    // Another way out counts too, in whatever order the branches are.
+    [InlineData("return; while s == null { if c { break } }", "String?")]
+    [InlineData("return; do { if c { break }; return } while s == null", "String?")]
+    [InlineData("return; do { if s != null { break }; while true { if c { break } } } while c", "String?")]
+    [InlineData("return; do { if s != null { break }; if c { continue }; return } while c", "String?")]
+    [InlineData("return; if c { do { if n != null { break }; return } while c } else { s!!; return }", "String?")]
+    [InlineData("return; if c { while true { break } } else if s == null { return }", "String?")]
+    [InlineData("return; if c { while true { break } } else { do { s!!; if c { break }; return } while c }", "String?")]
+    [InlineData("return; when { c -> { while true { break } }; n == 1 -> { s!!; return }; else -> { while true { break } } }", "String?")]
+    [InlineData("return; when { c -> { while true { break } }; n == 1 -> { while true { break } }; else -> { s!!; return } }", "String?")]
+    [InlineData("return; if c { while true { if false { break } } } else { while true { s!!; break } }", "String")]
     public void LoopInUnreachableCode_ProvesWhatItWouldInOtherCode(string statements, string type) => Assert.Equal(type, TypeAfter(statements, "s"));
 
     /// <summary>

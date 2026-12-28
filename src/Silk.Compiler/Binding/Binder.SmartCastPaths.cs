@@ -38,14 +38,10 @@ internal sealed partial class Binder
     /// Gets the context of code that runs after code in <paramref name="context"/> that ends in <paramref name="end"/>. Code
     /// after a jump never runs, and is bound as if it did.
     /// </summary>
-    private static BindingContext After(PathEnd end, BindingContext context) => end.Kind switch
-    {
-        PathEndKind.Leaves => context with { SmartCasts = end.SmartCasts, ExitsBefore = context.ExitsBefore + 1 },
-
-        // A jump leads here, and not the condition of the loop, which a literal may rule out.
-        PathEndKind.Unreached => context with { SmartCasts = end.SmartCasts.WithLiteralsAgainst(context.SmartCasts.LiteralsAgainst) },
-        _ => end.SmartCasts == context.SmartCasts ? context : context with { SmartCasts = end.SmartCasts },
-    };
+    private static BindingContext After(PathEnd end, BindingContext context)
+        => end.Kind == PathEndKind.Leaves ? context with { SmartCasts = end.SmartCasts, ExitsBefore = context.ExitsBefore + 1 }
+            : end.SmartCasts == context.SmartCasts ? context
+            : context with { SmartCasts = end.SmartCasts };
 
     /// <summary>
     /// Gets how <paramref name="syntax"/>, bound in <paramref name="context"/>, ends.
@@ -423,35 +419,24 @@ internal sealed partial class Binder
         => jumps.Unknown[syntax] = new(context.SmartCasts.WithUnusedTests(SmartCasts.None.UnusedTests), KindOfJump(jumps, context, PathEndKind.Unknown));
 
     /// <summary>
-    /// Gets the kind of path that a jump in <paramref name="context"/> to the loop of <paramref name="jumps"/> is, which is
-    /// <paramref name="reached"/> if it may run.
+    /// Gets the kind of path that a jump in <paramref name="context"/> to the loop of <paramref name="jumps"/> is: <paramref name="reached"/>,
+    /// unless the code between the start of the loop and the jump always leaves. Whether the loop itself may run makes no difference.
     /// </summary>
     private static PathEndKind KindOfJump(LoopJumps jumps, BindingContext context, PathEndKind reached)
-        => context.IsReachable ? reached : context.ExitsBefore == jumps.ExitsBefore ? PathEndKind.Unreached : PathEndKind.Leaves;
+        => context.ExitsBefore == jumps.ExitsBefore ? reached : PathEndKind.Leaves;
 
     /// <summary>
     /// Gets how the code begins that runs after <paramref name="end"/> and after each of <paramref name="jumps"/>, which belong to
     /// <paramref name="loop"/>, one in <paramref name="context"/>. If nothing leads there, code with an error in the loop may have been
-    /// meant to. If nothing does even then, the code never runs, and what the jumps in unreachable code prove holds there too.
+    /// meant to.
     /// </summary>
     private PathEnd WithJumps(PathEnd end, Dictionary<SyntaxNode, PathEnd> jumps, LoopTarget loop, BindingContext context)
     {
-        var unknown = _loopJumps[loop].Unknown;
-        end = jumps.Values.Where(IsReached).Aggregate(end, Join);
-        if (!NeverArrives(end))
-            return end;
+        // Where a literal rules the end out, a jump that never runs leads there just as little, and says more.
+        var joined = jumps.Values.Aggregate(jumps.Count > 0 && IsRuledOut(end) ? end with { Kind = PathEndKind.Leaves } : end, Join);
+        return joined.Kind == PathEndKind.Leaves || IsRuledOut(joined) ? _loopJumps[loop].Unknown.Values.Aggregate(joined, Join) : joined;
 
-        end = unknown.Values.Where(IsReached).Aggregate(end, Join);
-        if (!NeverArrives(end) || (jumps.Count > 0 ? jumps : unknown) is not { Count: > 0 } unreached)
-            return end;
-
-        var jump = unreached.Values.Aggregate(Join);
-        return WithProved(end, jump.SmartCasts) with { Kind = jump.Kind == PathEndKind.Unreached ? jump.Kind : end.Kind };
-
-        static bool IsReached(PathEnd jump) => jump.Kind < PathEndKind.Unreached;
-
-        // A literal condition can also be what rules it out.
-        bool NeverArrives(PathEnd end) => !IsReached(end) || end.SmartCasts.LiteralsAgainst > context.SmartCasts.LiteralsAgainst;
+        bool IsRuledOut(PathEnd end) => end.SmartCasts.LiteralsAgainst > context.SmartCasts.LiteralsAgainst;
     }
 
     /// <summary>
@@ -465,12 +450,8 @@ internal sealed partial class Binder
     /// </summary>
     private PathEnd Join(PathEnd left, PathEnd right)
     {
-        if (left.Kind != right.Kind && (left.Kind >= PathEndKind.Unreached || right.Kind >= PathEndKind.Unreached))
-        {
-            // Where neither path arrives, what the one that leaves proves takes nothing away from the other.
-            var (arrives, leaves) = left.Kind < right.Kind ? (left, right) : (right, left);
-            return arrives.Kind == PathEndKind.Unreached ? WithProved(arrives, leaves.SmartCasts) : arrives;
-        }
+        if (left.Kind != right.Kind && (left.Kind == PathEndKind.Leaves || right.Kind == PathEndKind.Leaves))
+            return left.Kind == PathEndKind.Leaves ? right : left;
 
         var joined = Join(left.SmartCasts, right.SmartCasts);
         if (left.Kind == right.Kind)
@@ -681,12 +662,6 @@ internal sealed partial class Binder
 
         /// <summary>This is not known, because of an error that has been reported.</summary>
         Unknown,
-
-        /// <summary>
-        /// It never runs, because it comes after a loop in unreachable code, but a jump out of the loop would lead there. It leaves as far as
-        /// a path that may run is concerned.
-        /// </summary>
-        Unreached,
 
         /// <summary>It never runs, because every path ends in a jump or in a loop without an end.</summary>
         Leaves,
