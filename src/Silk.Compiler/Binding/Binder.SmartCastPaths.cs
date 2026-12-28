@@ -72,7 +72,7 @@ internal sealed partial class Binder
                 if (right.Kind == PathEndKind.Continues && right.SmartCasts == beforeRight.SmartCasts)
                     return left;
 
-                return WithoutTestsIn([logical.Left], Join(
+                return WithoutTestsIn([logical.Left], context, Join(
                     left with { SmartCasts = After(logical.Left, !isAnd, context).SmartCasts },
                     right with { Kind = Last(left.Kind, right.Kind) }));
             case UnaryExpression { Kind: UnaryOperatorKind.NotNull, Operand: var asserted }:
@@ -373,7 +373,7 @@ internal sealed partial class Binder
         var present = ofLeft.WhenPresent;
         var mayLeave = other.End.Kind == PathEndKind.Leaves || !HasOnlyErrorsAboutNull(syntax.Right, []);
         if (left.Type == TypeSymbol.Error && mayLeave && TestsMissingName(syntax.Left, context))
-            present = WithUnknownTest(present, new(syntax.Left, Value: null));
+            present = WithUnknownTest(present, syntax.Left);
         if (left is SettledValue { Expression: { Type: NullableTypeSymbol } value } && FindTested(syntax, syntax.Left, value, After(present, context)) is { } tested)
             present = present with { SmartCasts = Proved(tested, value.Type.NonNullable, isTested: false) };
         RecordEnds(syntax, new(Join(present, other.End), other.WhenNull, Join(present, other.WhenPresent)), context);
@@ -406,7 +406,7 @@ internal sealed partial class Binder
             && (all.TrueForAll(static branch => branch.End.Kind == PathEndKind.Continues)
                 || all.TrueForAll(static branch => branch.End.Kind != PathEndKind.Leaves) && HasOnlyErrorsAboutNull(syntax, conditions)))
         {
-            ends = ends.Select(end => WithoutTestsIn(conditions, end));
+            ends = ends.Select(end => WithoutTestsIn(conditions, context, end));
         }
 
         RecordEnds(syntax, start == PathEndKind.Continues ? ends : ends.Select(end => end with { Kind = start }), context);
@@ -435,20 +435,23 @@ internal sealed partial class Binder
     private static bool Contains(SyntaxNode code, Diagnostic error) => code.Span.Start <= error.Span.Start && error.Span.End <= code.Span.End;
 
     /// <summary>
-    /// Returns <paramref name="end"/> with <paramref name="test"/> among the <see cref="SmartCasts.UnknownTests"/>.
+    /// Returns <paramref name="end"/> with what <see cref="SmartCasts.WithUnknownTest"/> adds.
     /// </summary>
-    private static PathEnd WithUnknownTest(PathEnd end, UnknownTest test)
-        => end with { SmartCasts = end.SmartCasts.WithUnknownTests(end.SmartCasts.UnknownTests.Add(test)) };
+    private static PathEnd WithUnknownTest(PathEnd end, SyntaxNode test, StableValue? value = null)
+        => end with { SmartCasts = end.SmartCasts.WithUnknownTest(test, value) };
 
     /// <summary>
-    /// Returns <paramref name="end"/> without the <see cref="SmartCasts.UnknownTests"/> in <paramref name="code"/>.
+    /// Returns <paramref name="end"/> without the <see cref="SmartCasts.UnknownTests"/> in <paramref name="code"/>, the first of which is bound in
+    /// <paramref name="context"/>.
     /// </summary>
-    private static PathEnd WithoutTestsIn(List<SyntaxNode> code, PathEnd end)
-        => end with
-        {
-            SmartCasts = end.SmartCasts.WithUnknownTests([.. end.SmartCasts.UnknownTests.Where(test
-                => !code.Exists(part => part.Span.Start <= test.Syntax.Span.Start && test.Syntax.Span.End <= part.Span.End))]),
-        };
+    private static PathEnd WithoutTestsIn(List<SyntaxNode> code, BindingContext context, PathEnd end)
+    {
+        var (ofAny, ofOne) = end.SmartCasts.UnknownTests;
+        UnknownTests others = new(IsInCode(ofAny) ? 0 : ofAny, ofOne.RemoveRange(ofOne.Where(test => IsInCode(test.Value)).Select(static test => test.Key)));
+        return end with { SmartCasts = end.SmartCasts.WithUnknownTests(others.With(context.SmartCasts.UnknownTests)) };
+
+        bool IsInCode(int test) => code.Exists(part => part.Span.Start <= test && test < part.Span.End);
+    }
 
     /// <summary>
     /// Gets how a branch in <paramref name="context"/> ends that the program does not have: it does nothing, unless the
@@ -513,7 +516,7 @@ internal sealed partial class Binder
         => proved.Values
             .Where(value => proved.TypesOf(value).Any(known => !Contains(shared.TypesOf(value), known.Type)))
             .Aggregate(shared, (casts, value) => casts.With(value, proved.TypesOf(value).Add(new(TypeSymbol.Error, ProvedType.Declared))))
-            .WithUnknownTests(shared.UnknownTests.Union(proved.UnknownTests));
+            .WithUnknownTests(shared.UnknownTests.With(proved.UnknownTests));
 
     /// <summary>
     /// Gets how <paramref name="error"/>, code in <paramref name="context"/> that the parser skipped, ends. What a condition in it tests is not known.
@@ -522,7 +525,7 @@ internal sealed partial class Binder
     {
         PathEnd end = new(context.SmartCasts.WithUnknown(NamesSkippedIn(error)), PathEndKind.Unknown);
         return error.SkippedTokens.Any(static token => token.Kind is TokenKind.IfKeyword or TokenKind.WhileKeyword or TokenKind.WhenKeyword)
-            ? WithUnknownTest(end, new(error, Value: null))
+            ? WithUnknownTest(end, error)
             : end;
     }
 

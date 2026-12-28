@@ -1009,7 +1009,7 @@ internal sealed partial class Binder
         // A copy of a value that may have been tested is one too.
         _ends.Remove(syntax);
         if (!isMutable && declaredType is null && boundInitializer is not null && IsNullOnlyIfUntested(boundInitializer))
-            RecordEnd(syntax, WithUnknownTest(EndOf(syntax, context), new(syntax, new(variable))), context);
+            RecordEnd(syntax, WithUnknownTest(EndOf(syntax, context), syntax, new(variable)), context);
 
         if (!TryDeclareLocal(syntax.Name, variable, context))
         {

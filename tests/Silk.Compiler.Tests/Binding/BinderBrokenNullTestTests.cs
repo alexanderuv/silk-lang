@@ -420,6 +420,16 @@ public sealed class BinderBrokenNullTestTests
     }
 
     /// <summary>
+    /// The branch begins where the condition ends, so what it tests is not part of that.
+    /// </summary>
+    [Fact]
+    public void TestRightAfterACondition_IsNotPartOfIt()
+    {
+        var (_, diagnostics) = AnalyzeWithSyntaxErrors($"{Declarations}\nlet v = if (c)wrong ?? return 1 else wrong ?? return 1\nx.Length\nreturn 0 }}\nfunc Main() {{ }}");
+        Assert.Equal(Enumerable.Repeat("The name 'wrong' does not exist in the current context", 2), diagnostics.Select(static diagnostic => diagnostic.Message));
+    }
+
+    /// <summary>
     /// The value may still be null on a path that the test does not decide, and so may one that it cannot have narrowed.
     /// </summary>
     [Fact]
@@ -448,6 +458,100 @@ public sealed class BinderBrokenNullTestTests
         // Of a call, only the arguments can be narrowed, whatever the name of the function is.
         AssertMarkedErrors("if Wrong() { return 1 }; x.^Length", NoFunction(4, "Wrong"));
         AssertMarkedErrors("if p.Wrong() { return 1 }; p.Id.^Length", Missing(6, "Wrong", "P"));
+    }
+
+    /// <summary>
+    /// A missing name hides nothing where no value that may be null could be tested in its place: next to an operator that does not take null, as an
+    /// index, in a template, or as a member of a type.
+    /// </summary>
+    [Theory]
+    [InlineData("1 > wrong", 5)]
+    [InlineData("(wrong) <= 1", 2)]
+    [InlineData("1 + wrong == 2", 5)]
+    [InlineData("-wrong == 2", 2)]
+    [InlineData("x == null && 1 > wrong", 18)]
+    [InlineData("\"abc\"[wrong] == 'b'", 7)]
+    [InlineData("Math.Abs(1 + wrong) == 1", 14)]
+    [InlineData("\"${wrong}\" == \"a\"", 4)]
+    [InlineData("1 > p.Wrong", 7, "P")]
+    [InlineData("d == System.DayOfWeek.Wrong", 23, "DayOfWeek")]
+    [InlineData("d == .Wrong", 7, "DayOfWeek")]
+    [InlineData("P.Wrong == null", 3, "P")]
+    public void MissingNameThatCannotBeNull_HidesNothing(string condition, int column, string? type = null)
+    {
+        AssertHidesNothing("if @ { return 1 }; x.^Length");
+        AssertHidesNothing("while @ { return 1 }; x.^Length");
+        AssertHidesNothing("when { @ -> return 1; else -> x.^Length }");
+
+        void AssertHidesNothing(string statements)
+        {
+            var start = statements.IndexOf('@', StringComparison.Ordinal);
+            AssertMarkedErrors($"let d = System.DayOfWeek.Monday; {statements.Replace("@", condition, StringComparison.Ordinal)}",
+                type is null ? Unknown(33 + start + column, "wrong") : Missing(33 + start + column, "Wrong", type));
+        }
+    }
+
+    [Fact]
+    public void MissingNameThatCannotBeNull_HidesNothingInASubjectAnEntryOrACoalescing()
+    {
+        AssertMarkedErrors("when 1 + wrong { 2 -> return 1; else -> x.^Length }", Unknown(10, "wrong"));
+        AssertMarkedErrors("when x { \"a\" + wrong -> return 1; else -> x.^Length }", Unknown(16, "wrong"));
+        AssertMarkedErrors("when x { P.Wrong -> return 1; else -> x.^Length }", Missing(12, "Wrong", "P"));
+        AssertMarkedErrors("when System.DayOfWeek.Monday { .Wrong -> return 1; else -> x.^Length }", Missing(33, "Wrong", "DayOfWeek"));
+        AssertMarkedErrors("let l = P.Wrong ?? return 1; x.^Length", Missing(11, "Wrong", "P"));
+    }
+
+    /// <summary>
+    /// The place of the name itself counts, not the operator around that.
+    /// </summary>
+    [Theory]
+    [InlineData("1 > wrong.Id", 5)]
+    [InlineData("1 > (wrong ?? 2)", 6)]
+    [InlineData("1 + Math.Abs(wrong) == 1", 14)]
+    [InlineData("wrong[0] == 'b'", 1)]
+    [InlineData("\"abc\"[wrong.Id] == 'b'", 7)]
+    [InlineData("\"${wrong.Id}\" == \"a\"", 4)]
+    [InlineData("wrong.Monday == System.DayOfWeek.Monday", 1)]
+    [InlineData("System.DayOfWeek.Monday == wrong", 28)]
+    [InlineData("!wrong", 2)]
+    public void MissingNameThatMayBeNull_IsTheOnlyError(string condition, int column)
+        => AssertMarkedErrors($"if {condition} {{ return 1 }}; x.Length", Unknown(3 + column, "wrong"));
+
+    /// <summary>
+    /// Where paths meet, a value counts as tested if each of them may have tested it, whether that hides the same name or not.
+    /// </summary>
+    [Fact]
+    public void ValueThatEachPathMayHaveTested_HasNoErrorAboutNull()
+    {
+        AssertMarkedErrors("if c { if x == null { return 1 } } else { if wrong == null { return 1 } }; x.Length + z.^Length", Unknown(46, "wrong"));
+        AssertMarkedErrors("if wrong == null { return 1 }; let l = z; if c { if l == null { return 1 } } else { if wrong { return 1 } }; l.Length", Unknown(4, "wrong"), Unknown(88, "wrong"));
+
+        // On the path through the first branch, 'x' is null.
+        AssertMarkedErrors("if x == null && wrong { c } else if x == null && wrong { return 1 }; x.^Length", Unknown(17, "wrong"), Unknown(50, "wrong"));
+    }
+
+    /// <summary>
+    /// What is kept about the conditions does not grow with their number. If it does, this takes several minutes instead of about a second.
+    /// </summary>
+    [Fact]
+    public async Task MissingNameInManyConditions_TakesNoLongerThanAnyOther()
+    {
+        const int Count = 300;
+        var blocks = Enumerable.Range(0, Count).Select(static i => string.Create(CultureInfo.InvariantCulture, $$"""
+            let a{{i}} = Read()
+            if a{{i}} == null {
+                return 0
+            }
+            if wrong.Strict && a{{i}}.Length > 5 || wrong.Short && a{{i}}.Length > 9 {
+                return 0
+            }
+            """));
+        var source = $"func Read(): String? = null\nfunc F(): Int {{\n{string.Join('\n', blocks)}\nreturn 0\n}}\nfunc Main() {{ }}";
+
+        var (_, diagnostics, _) = await Task.Run(() => Analyze(source)).WaitAsync(TimeSpan.FromSeconds(60));
+
+        Assert.Equal(2 * Count, diagnostics.Count);
+        Assert.All(diagnostics, static error => Assert.Equal(DiagnosticDescriptors.Binder.UndefinedIdentifier, error.Descriptor));
     }
 
     /// <summary>
