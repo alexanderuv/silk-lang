@@ -482,7 +482,7 @@ internal sealed partial class Binder
             _diagnostics.Report(DiagnosticDescriptors.Binder.DuplicateLoopLabel, label!.Value.Span, name);
 
         var target = new LoopTarget(name);
-        _loopJumps.Add(target, new());
+        _loopJumps.Add(target, new(context.ExitsBefore));
         return target;
     }
 
@@ -543,10 +543,9 @@ internal sealed partial class Binder
 
     /// <summary>
     /// Finds the loop a jump targets: the innermost enclosing loop, or the enclosing
-    /// loop with the jump's label (rules 6.17–6.20). If the jump can be reached, what is proved there is added
-    /// to <paramref name="jumpsOf"/> the loop.
+    /// loop with the jump's label (rules 6.17–6.20). The path to the jump is added to <paramref name="jumpsOf"/> the loop.
     /// </summary>
-    private LoopTarget? ResolveJump(Expression syntax, string keyword, Token? label, Func<LoopJumps, Dictionary<SyntaxNode, SmartCasts>> jumpsOf, BindingContext context)
+    private LoopTarget? ResolveJump(Expression syntax, string keyword, Token? label, Func<LoopJumps, Dictionary<SyntaxNode, PathEnd>> jumpsOf, BindingContext context)
     {
         if (context.Loops.IsEmpty)
         {
@@ -563,14 +562,11 @@ internal sealed partial class Binder
                 _diagnostics.Report(DiagnosticDescriptors.Binder.UnknownLoopLabel, labelToken.Span, name);
         }
 
-        if (context.IsReachable)
-        {
-            // Any of the loops may be meant by a label that is not known.
-            foreach (var loop in target is null ? context.Loops : [])
-                _loopJumps[loop].Unknown[syntax] = context.SmartCasts;
-            if (target is not null)
-                jumpsOf(_loopJumps[target])[syntax] = context.SmartCasts;
-        }
+        // Any of the loops may be meant by a label that is not known.
+        foreach (var loop in target is null ? context.Loops : [])
+            RecordUnknownJump(syntax, _loopJumps[loop], context);
+        if (target is not null && _loopJumps[target] is var jumps)
+            jumpsOf(jumps)[syntax] = new(context.SmartCasts, KindOfJump(jumps, context, PathEndKind.Continues));
 
         return target;
     }
@@ -741,7 +737,7 @@ internal sealed partial class Binder
         // The body's scope closes before the condition, as for every other block.
         var target = DeclareLoop(syntax.Label, context);
         var body = BindLoopBody(syntax.Body, context.InLoop(target));
-        var bodyEnd = WithJumps(EndOf(syntax.Body, context), _loopJumps[target].Continues, target);
+        var bodyEnd = WithJumps(EndOf(syntax.Body, context), _loopJumps[target].Continues, target, context);
         var afterBody = After(bodyEnd, context);
         var condition = BindCondition(syntax.Condition, afterBody);
         var end = EndWhereFalse(syntax.Condition, condition, afterBody);

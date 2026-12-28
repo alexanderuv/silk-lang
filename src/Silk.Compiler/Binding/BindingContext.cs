@@ -21,9 +21,15 @@ internal sealed record BindingContext(Scope Scope, FunctionSymbol Function, Immu
     public SmartCasts SmartCasts { get; init; } = SmartCasts.None;
 
     /// <summary>
-    /// Gets whether the code at this position may run: no statement before it always ends in a jump.
+    /// Gets how many times the code before this position always leaves, by a jump or a loop without an end. The program never gets here if
+    /// it does. The code here is bound all the same, as if it did.
     /// </summary>
-    public bool IsReachable { get; init; } = true;
+    public int ExitsBefore { get; init; }
+
+    /// <summary>
+    /// Gets whether the code at this position may run.
+    /// </summary>
+    public bool IsReachable => ExitsBefore == 0;
 
     /// <summary>
     /// Gets whether this position is inside an argument, which may be bound in trials before the type that it is for is known.

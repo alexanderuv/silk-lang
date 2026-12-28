@@ -488,6 +488,90 @@ public sealed class BinderSmartCastTests
         => Assert.Equal("String", TypeAfter("return\nif s == null { return }", "s"));
 
     /// <summary>
+    /// In unreachable code, a loop proves what it would if the code could be reached: what each way out of it does.
+    /// </summary>
+    [Theory]
+    [InlineData("return; while true { if s != null { break } }", "String")]
+    [InlineData("return; while c || true { if s != null { break } }", "String")]
+    [InlineData("return; a@ while true { while true { if s != null { break@a } } }", "String")]
+    [InlineData("return; while true { while true { if s != null { break } }; break }", "String")]
+    [InlineData("return; while true { if s != null { break }; return; break }", "String")]
+    [InlineData("return; while true { while c { return; break }; if s != null { break } }", "String")]
+    [InlineData("return; do { if s != null { continue }; return } while c", "String")]
+    [InlineData("return; do { if s != null { break }; return } while c", "String")]
+    [InlineData("return; if c { while true { if s != null { break } } } else { return }", "String")]
+    [InlineData("return; if c { return } else { while true { if s != null { break } } }", "String")]
+    [InlineData("return; when { c -> return; else -> { while true { if s != null { break } } } }", "String")]
+    [InlineData("return; if s == null { while true { return; break } }", "String")]
+    [InlineData("if c { return; while true { if s != null { break } } } else { s!! }", "String")]
+    [InlineData("while true { return; if s != null { break } }", "String")]
+    [InlineData("while c || true { return; if s != null { break } }", "String")]
+    [InlineData("while true { return; while true { if s != null { break } }; break }", "String")]
+    // A way out proves nothing.
+    [InlineData("return; while true { if c { break } }", "String?")]
+    [InlineData("return; while true { if s != null { break }; if c { break } }", "String?")]
+    [InlineData("return; a@ while true { while true { if s != null { break }; if c { break@a } }; break }", "String?")]
+    [InlineData("return; while true { while true { if c { break } }; if s != null { break }; while true { if c { break } }; break }", "String?")]
+    [InlineData("return; while true { while c || true { if c { break } }; if s != null { break }; while !false { if c { break } }; break }", "String?")]
+    [InlineData("return; while c { if s != null { break } }", "String?")]
+    [InlineData("return; while c { return; if s != null { break } }", "String?")]
+    [InlineData("return; do { if s != null { continue }; if c { continue }; return } while c", "String?")]
+    [InlineData("return; if c { while true { if s != null { break } } }", "String?")]
+    [InlineData("return; if c { while true { if s != null { break } } } else { while true { break } }", "String?")]
+    // A jump that is never reached is no way out of a loop that is.
+    [InlineData("while true { if s != null { break }; if c { return; break } }", "String")]
+    [InlineData("while true { if c { break }; if n == 1 { return; while true { if s != null { break } }; break } }", "String?")]
+    [InlineData("if c { return; while true { if s != null { break } } }", "String?")]
+    // What the end of such a loop proves without its jumps still counts.
+    [InlineData("return; do { if c { break }; return } while s == null", "String")]
+    [InlineData("return; if c { while true { break } } else if s == null { return }", "String")]
+    [InlineData("return; if c { while true { break } } else { s!!; return }", "String")]
+    public void LoopInUnreachableCode_ProvesWhatItWouldInOtherCode(string statements, string type) => Assert.Equal(type, TypeAfter(statements, "s"));
+
+    /// <summary>
+    /// After <c>x ?? e</c> with an <c>e</c> that leaves, <c>x</c> is not null, also in the right operand of another <c>??</c>, which never
+    /// runs (rule 7.12.1).
+    /// </summary>
+    [Theory]
+    [InlineData("let x = (n ?? return) ?? n + 1")]
+    [InlineData("let x = ((n ?? return)) ?? (n + 1)")]
+    [InlineData("while c { let x = (n ?? break) ?? n + 1 }")]
+    [InlineData("while c { let x = (n ?? continue) ?? n + 1 }")]
+    [InlineData("let x = (n ?? (c ? return : return)) ?? n + 1")]
+    [InlineData("let x = (n ?? if c { return } else { return }) ?? n + 1")]
+    [InlineData("let x = (n ?? s?.Length ?? return) ?? (s?.Length ?? 1)")]
+    [InlineData("let x = ((n ?? return) ?? n + 1) ?? n + 2")]
+    [InlineData("let x = ((n ?? return) ?? return) ?? n + 1")]
+    [InlineData("let x = ((n ?? return) as? Int) ?? n + 1")]
+    [InlineData("let x = (c ? n ?? return : return) ?? n + 1")]
+    [InlineData("let x = (if c { n ?? return } else { n!! }) ?? n + 1")]
+    [InlineData("let x = (n ?? return) + n")]
+    [InlineData("let x = (n ?? return).CompareTo(n + 1)")]
+    [InlineData("let x = ((n ?? return) ?? 1) + n")]
+    [InlineData("let x = \"${n ?? return}${n + 1}\"")]
+    [InlineData("if (n ?? return) == null { n + 1 }; n + 1")]
+    [InlineData("when (n ?? return) { 1 -> n + 1; else -> n + 2 }")]
+    public void CoalesceWithAJump_ProvesItsLeftOperandInEverythingAfterIt(string statements)
+        => Assert.DoesNotContain(Analyze($"{Declarations}\n{statements} }}\nfunc Main() {{ }}").Diagnostics, static diagnostic => diagnostic.Severity == DiagnosticSeverity.Error);
+
+    [Fact]
+    public void CoalesceAfterOneWithAJump_IsNotNeeded()
+        => Assert.Equal(["SILK2361"], Analyze($"{Declarations}\nlet x = (n ?? return) ?? n + 1 }}\nfunc Main() {{ }}").Diagnostics.Select(static diagnostic => diagnostic.Descriptor.Id));
+
+    /// <summary>
+    /// The left operand of a <c>??</c> may still be null in and after another one where the right one can give a value.
+    /// </summary>
+    [Theory]
+    [InlineData("let x = (n ?? s?.Length) ?? n + 1", 31)]
+    [InlineData("let x = (n ?? (c ? return : null as Int?)) ?? n + 1", 49)]
+    [InlineData("let x = (c ? n ?? return : 1) ?? n + 1", 36)]
+    [InlineData("let x = (c ? n ?? return : null as Int?) ?? n + 1", 47)]
+    [InlineData("let x = (n ?? n + 1) ?? 1", 17)]
+    [InlineData("let x = (n ?? s?.Length ?? return) ?? n + 1", 41)]
+    public void CoalesceWithoutAJump_ProvesNothing(string statements, int column)
+        => AssertErrorsIn(statements, $"SILK2020 7:{column}: Operator '+' cannot be applied to operands of type 'Int?' and 'Int'\n7:{column - 2}: 'Int?' may be null; use '(n ?? 0)', 'n!!' or check for null first");
+
+    /// <summary>
     /// It is not known what a branch with an error in its exit does, so a variable that it may prove something about causes no
     /// more errors.
     /// </summary>
@@ -532,6 +616,11 @@ public sealed class BinderSmartCastTests
     [InlineData("while true { if s != null { break@a } }; s.Length")]
     [InlineData("while true { let x = s != null ? brek : 1 }; s.Length")]
     [InlineData("while true { let x = if s != null { brek } else { 1 } }; s.Length")]
+    [InlineData("while !false { if s != null { brek } }; s.Length")]
+    [InlineData("while c || true { if s != null { brek } }; s.Length")]
+    [InlineData("do { if s != null { brek } } while true || c; s.Length")]
+    [InlineData("return; while true { if s != null { brek } }; s.Length")]
+    [InlineData("return; while true { if s != null { break@a } }; s.Length")]
     public void ErrorInTheOnlyWayOutOfALoop_IsTheOnlyOne(string statements)
         => Assert.Single(Analyze($"{Declarations}\n{statements} }}\nfunc Main() {{ }}").Diagnostics, static diagnostic => diagnostic.Severity == DiagnosticSeverity.Error);
 
