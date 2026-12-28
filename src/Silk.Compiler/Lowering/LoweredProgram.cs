@@ -79,7 +79,10 @@ internal sealed class LoweredProgram(
             Properties with { Initializers = rewriter.RewriteBlock(Properties.Initializers) },
             functions,
             main,
-            Namespace);
+            Namespace)
+        {
+            NonexistentNames = NonexistentNames,
+        };
 
         IReadOnlyList<BoundExpression?> RewriteDefaults(BoundCallable callable)
             => [.. callable.Defaults.Select(value => value is null ? null : rewriter.RewriteExpression(value))];

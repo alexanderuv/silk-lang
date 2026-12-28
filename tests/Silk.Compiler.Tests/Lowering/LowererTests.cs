@@ -67,6 +67,24 @@ public sealed class LowererTests
         Assert.Equal([null, null, 1L], constructor.DefaultConstants.Select(static constant => constant?.BoxedValue));
     }
 
+    /// <summary>
+    /// Only the errors about a function or member that does not exist say where flow analysis may end a path.
+    /// </summary>
+    [Theory]
+    [InlineData("Fial(1)", "Fial")]
+    [InlineData("Environment.Exitt(1)", "Exitt")]
+    [InlineData("Fial(1); Environment.Exitt(1)", "Fial", "Exitt")]
+    [InlineData("missing + 1; Environment.Exit(true)")]
+    [InlineData("Environment.Exit(1)")]
+    public void NonexistentNames_AreThoseOfTheErrors(string statements, params string[] expected)
+    {
+        var (bound, source) = Bind(InMain(statements));
+
+        var lowered = Lowerer.Lower(bound);
+
+        Assert.Equal(expected, lowered.NonexistentNames.OrderBy(static name => name.Start).Select(source.GetText));
+    }
+
     [Fact]
     public void LoweredTree_SharesNoNode()
     {

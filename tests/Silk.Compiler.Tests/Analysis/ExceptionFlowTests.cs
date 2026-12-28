@@ -1,4 +1,3 @@
-using Silk.Compiler.Diagnostics;
 using static Silk.Compiler.Tests.Binding.BinderTestHelper;
 
 namespace Silk.Compiler.Tests.Analysis;
@@ -360,43 +359,53 @@ public sealed class ExceptionFlowTests
         => AssertIn(statements, [$"SILK2002 {call}: The function 'Fial' does not exist", .. others]);
 
     [Theory]
-    [InlineData("if c { return 1 }; Environment.Exitt(1)", "SILK2065 7:32: The type 'Environment' has no member named 'Exitt'")]
-    [InlineData("if c { return 1 }; e.Dei()", "SILK2065 7:22: The type 'E' has no member named 'Dei'")]
-    [InlineData("if c { return 1 }; E().Dei()", "SILK2065 7:24: The type 'E' has no member named 'Dei'")]
-    [InlineData("let x: Int; if c { x = 1 } else { e.Dei() }; return x", "SILK2065 7:37: The type 'E' has no member named 'Dei'")]
-    [InlineData("return n ?? e.Dei()", "SILK2065 7:15: The type 'E' has no member named 'Dei'")]
-    [InlineData("if c { return 1 }; let Environment = 1; Environment.Exit(1)", "SILK2250 7:53: The type 'Int' has no member named 'Exit'; 'Environment' is a value here, not a type")]
+    [InlineData("if c { return 1 }; Environment.Exitt(1)", "SILK2065 2:32: The type 'Environment' has no member named 'Exitt'")]
+    [InlineData("if c { return 1 }; e.Dei()", "SILK2065 2:22: The type 'E' has no member named 'Dei'")]
+    [InlineData("if c { return 1 }; E().Dei()", "SILK2065 2:24: The type 'E' has no member named 'Dei'")]
+    [InlineData("let x: Int; if c { x = 1 } else { e.Dei() }; return x", "SILK2065 2:37: The type 'E' has no member named 'Dei'")]
+    [InlineData("return n ?? e.Dei()", "SILK2065 2:15: The type 'E' has no member named 'Dei'")]
+    [InlineData("if c { return 1 }; let Environment = 1; Environment.Exit(1)", "SILK2250 2:53: The type 'Int' has no member named 'Exit'; 'Environment' is a value here, not a type")]
     public void CallOfANonexistentMember_MayEndThePath(string statements, params string[] expected) => AssertWithMembers(statements, expected);
 
     /// <summary>
     /// What a path without the call causes stays, and so does what follows a safe call, which may not run, and a name that is not called.
     /// </summary>
     [Theory]
-    [InlineData("if c { e.Dei() }", "SILK2010 6:6: Function 'F' must return a value of type 'Int'", "SILK2065 7:10: The type 'E' has no member named 'Dei'")]
-    [InlineData("let x: Int; if c { e.Dei() }; return x", "SILK2030 7:38: Variable 'x' must be assigned before it is used", "SILK2065 7:22: The type 'E' has no member named 'Dei'")]
-    [InlineData("let x: Int; x; e.Dei(); return 1", "SILK2030 7:13: Variable 'x' must be assigned before it is used", "SILK2065 7:18: The type 'E' has no member named 'Dei'")]
+    [InlineData("if c { e.Dei() }", MissingReturn, "SILK2065 2:10: The type 'E' has no member named 'Dei'")]
+    [InlineData("let x: Int; if c { e.Dei() }; return x", "SILK2030 2:38: Variable 'x' must be assigned before it is used", "SILK2065 2:22: The type 'E' has no member named 'Dei'")]
+    [InlineData("let x: Int; x; e.Dei(); return 1", "SILK2030 2:13: Variable 'x' must be assigned before it is used", "SILK2065 2:18: The type 'E' has no member named 'Dei'")]
     [InlineData("let x: Int; if c { x = 1 }; x = 2; e.Dei(); return 1",
-        "SILK2031 7:29: Cannot assign to 'x' because it is declared with 'let' and may already have been assigned", "SILK2065 7:38: The type 'E' has no member named 'Dei'")]
-    [InlineData("while c { e.Dei() }", "SILK2010 6:6: Function 'F' must return a value of type 'Int'", "SILK2065 7:13: The type 'E' has no member named 'Dei'")]
-    [InlineData("try { e.Dei() } catch { }", "SILK2010 6:6: Function 'F' must return a value of type 'Int'", "SILK2065 7:9: The type 'E' has no member named 'Dei'")]
-    [InlineData("maybe?.Dei()", "SILK2010 6:6: Function 'F' must return a value of type 'Int'", "SILK2065 7:8: The type 'E' has no member named 'Dei'")]
-    [InlineData("n ?? e.Dei()", "SILK2010 6:6: Function 'F' must return a value of type 'Int'", "SILK2065 7:8: The type 'E' has no member named 'Dei'")]
-    [InlineData("e.Dei", "SILK2010 6:6: Function 'F' must return a value of type 'Int'", "SILK2065 7:3: The type 'E' has no member named 'Dei'")]
-    [InlineData("missing", "SILK2010 6:6: Function 'F' must return a value of type 'Int'", "SILK2001 7:1: The name 'missing' does not exist in the current context")]
-    [InlineData("e.Die(missing())", "SILK2002 7:7: The function 'missing' does not exist")]
-    [InlineData("Again(e.Dei)", "SILK2010 6:6: Function 'F' must return a value of type 'Int'", "SILK2065 7:9: The type 'E' has no member named 'Dei'")]
+        "SILK2031 2:29: Cannot assign to 'x' because it is declared with 'let' and may already have been assigned", "SILK2065 2:38: The type 'E' has no member named 'Dei'")]
+    [InlineData("if maybe?.Dei() == 1 { return 1 }", MissingReturn, "SILK2065 2:11: The type 'E' has no member named 'Dei'")]
+    [InlineData("if maybe?.Dei() { return 1 }", MissingReturn, "SILK2065 2:11: The type 'E' has no member named 'Dei'")]
+    [InlineData("let x: Int; if maybe?.Dei() == 1 { x = 1 }; return x", "SILK2030 2:52: Variable 'x' must be assigned before it is used", "SILK2065 2:23: The type 'E' has no member named 'Dei'")]
+    [InlineData("let y = 1 + maybe?.Dei()", MissingReturn, "SILK2065 2:20: The type 'E' has no member named 'Dei'")]
+    [InlineData("Math.Sqrt(maybe?.Dei())", MissingReturn, "SILK2065 2:18: The type 'E' has no member named 'Dei'")]
+    [InlineData("maybe?.Dei()!!", "SILK2065 2:8: The type 'E' has no member named 'Dei'")]
+    [InlineData("let y: E = .init(5)", MissingReturn, "SILK2065 2:13: The type 'E' has no member named 'init'")]
+    [InlineData("while c { e.Dei() }", MissingReturn, "SILK2065 2:13: The type 'E' has no member named 'Dei'")]
+    [InlineData("try { e.Dei() } catch { }", MissingReturn, "SILK2065 2:9: The type 'E' has no member named 'Dei'")]
+    [InlineData("maybe?.Dei()", MissingReturn, "SILK2065 2:8: The type 'E' has no member named 'Dei'")]
+    [InlineData("n ?? e.Dei()", MissingReturn, "SILK2065 2:8: The type 'E' has no member named 'Dei'")]
+    [InlineData("e.Dei", MissingReturn, "SILK2065 2:3: The type 'E' has no member named 'Dei'")]
+    [InlineData("missing", MissingReturn, "SILK2001 2:1: The name 'missing' does not exist in the current context")]
+    [InlineData("e.Die(missing())", "SILK2002 2:7: The function 'missing' does not exist")]
+    [InlineData("Again(e.Dei)", MissingReturn, "SILK2065 2:9: The type 'E' has no member named 'Dei'")]
     public void ErrorOnAPathWithoutTheNonexistentCall_IsReported(string statements, params string[] expected) => AssertWithMembers(statements, expected);
 
     private static void AssertWithMembers(string statements, string[] expected)
         => AssertErrorsBesideWarnings($$"""
-            class E {
-                func Die(n: Int): Nothing { throw FormatException() }
-            }
-            func Again(n: Int) { }
-
             func F(c: Bool, e: E, maybe: E?, n: Int?): Int {
             {{statements}}
             }
+
+            class E {
+                func Die(n: Int): Nothing {
+                    throw FormatException()
+                }
+            }
+
+            func Again(n: Int) { }
             func Main() { }
             """, expected);
 
@@ -404,19 +413,18 @@ public sealed class ExceptionFlowTests
     /// The code after the call counts as reachable, for each warning.
     /// </summary>
     [Theory]
-    [InlineData("Fial(1); Print(1); return 1")]
-    [InlineData("Fial(1); return 1; Print(1)", "SILK2032 2:20: Unreachable code")]
-    [InlineData("while true { Fial(1) }; return 1", "SILK2032 2:25: Unreachable code")]
-    [InlineData("return 1; Fial(1)", "SILK2032 2:11: Unreachable code")]
-    public void CallOfANonexistentFunction_ChangesNoWarning(string statements, params string[] warnings)
+    [InlineData("Fial(1); Print(1); return 1", 1)]
+    [InlineData("Fial(1); return 1; Print(1)", 1, "SILK2032 2:20: Unreachable code")]
+    [InlineData("while true { Fial(1) }; return 1", 14, "SILK2032 2:25: Unreachable code")]
+    [InlineData("return 1; Fial(1)", 11, "SILK2032 2:11: Unreachable code")]
+    public void CallOfANonexistentFunction_ChangesNoWarning(string statements, int call, params string[] warnings)
     {
         var (_, diagnostics, text) = Analyze($"func F(): Int {{\n{statements}\n}}\nfunc Main() {{ }}");
-        Assert.Equal(warnings, diagnostics.Where(static diagnostic => diagnostic.Severity == DiagnosticSeverity.Warning).Select(warning =>
+        Assert.Equal([$"SILK2002 2:{call}: The function 'Fial' does not exist", .. warnings], diagnostics.Select(diagnostic =>
         {
-            var (line, column) = text.GetLineAndColumn(warning.Span.Start);
-            return $"{warning.Descriptor.Id} {line}:{column}: {warning.Message}";
+            var (line, column) = text.GetLineAndColumn(diagnostic.Span.Start);
+            return $"{diagnostic.Descriptor.Id} {line}:{column}: {diagnostic.Message}";
         }));
-        Assert.Equal("SILK2002", Assert.Single(diagnostics, static diagnostic => diagnostic.Severity == DiagnosticSeverity.Error).Descriptor.Id);
     }
 
     /// <summary>
