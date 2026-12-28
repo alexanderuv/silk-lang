@@ -216,6 +216,63 @@ public sealed class StackTrackingEncoderTests
     }
 
     [Fact]
+    public void EndsUnreachable_SaysWhetherTheLastInstructionCanRun()
+    {
+        var il = new StackTrackingEncoder(returnsValue: false);
+        var label = il.DefineLabel();
+        il.LoadConstantI4(1);
+        il.Branch(ILOpCode.Brtrue, label);
+        il.OpCode(ILOpCode.Ret);
+        Assert.False(il.EndsUnreachable);
+
+        il.OpCode(ILOpCode.Ret);
+        Assert.True(il.EndsUnreachable);
+
+        il.MarkLabel(label);
+        il.OpCode(ILOpCode.Ret);
+        Assert.False(il.EndsUnreachable);
+    }
+
+    [Fact]
+    public void OmittedUnreachableCode_IsNotWrittenOrCounted()
+    {
+        var il = new StackTrackingEncoder(returnsValue: false, omitsUnreachable: true);
+        var skipped = il.DefineLabel();
+        il.OpCode(ILOpCode.Ldnull);
+        il.OpCode(ILOpCode.Throw);
+        var end = il.Offset;
+
+        var region = il.BeginTry();
+        il.LoadConstantI4(1);
+        il.LoadConstantI8(1);
+        il.LoadConstantR4(1);
+        il.LoadConstantR8(1);
+        il.LoadString(default);
+        il.LoadLocal(0);
+        il.LoadLocalAddress(0);
+        il.StoreLocal(0);
+        il.LoadArgument(0);
+        il.LoadArgumentAddress(0);
+        il.StoreArgument(0);
+        var target = new CallTarget(default(MethodDefinitionHandle), ParameterCount: 0, ReturnsValue: true);
+        il.Call(target);
+        il.CallVirtual(target, constrainedType: default(TypeReferenceHandle));
+        il.NewObject(target);
+        il.OpCode(ILOpCode.Ldsfld);
+        il.Token(default(FieldDefinitionHandle));
+        il.Branch(ILOpCode.Leave, skipped);
+        il.BeginCatch(region, MetadataTokens.TypeReferenceHandle(1));
+        il.OpCode(ILOpCode.Throw);
+        il.EndTry(region);
+        il.MarkLabel(skipped);
+        il.OpCode(ILOpCode.Ret);
+
+        Assert.Equal((end, 0, 1), (il.Offset, il.Depth, il.MaxDepth));
+        Assert.False(il.IsReachable);
+        Assert.False(il.EndsUnreachable);
+    }
+
+    [Fact]
     public void PoppingAnEmptyStack_Throws()
     {
         var il = new StackTrackingEncoder(returnsValue: false);
