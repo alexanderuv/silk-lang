@@ -534,7 +534,7 @@ internal sealed partial class Binder
     /// </remarks>
     private T BindToInfer<T>(ValueSymbol symbol, Func<T> bind)
     {
-        var (diagnostics, trialDepth) = (_diagnostics, _trialDepth);
+        var (diagnostics, trialDepth, hasLostStatement) = (_diagnostics, _trialDepth, _hasLostStatement);
         var held = trialDepth > 0 ? new DiagnosticBag() : null;
         _diagnostics = held ?? diagnostics;
         _trialDepth = 0;
@@ -542,7 +542,7 @@ internal sealed partial class Binder
         _beingInferred.Add(symbol);
         var bound = bind();
         _beingInferred.RemoveAt(_beingInferred.Count - 1);
-        (_diagnostics, _trialDepth) = (diagnostics, trialDepth);
+        (_diagnostics, _trialDepth, _hasLostStatement) = (diagnostics, trialDepth, hasLostStatement);
         if (held is not null)
             _heldInferenceDiagnostics.Add(symbol, held);
         return bound;

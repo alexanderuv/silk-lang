@@ -218,6 +218,29 @@ public sealed class BinderExceptionTests
     }
 
     /// <summary>
+    /// The type of a function can be inferred while a statement of another one is bound, whose path goes on as usual.
+    /// </summary>
+    [Theory]
+    [InlineData("func J(c: Bool) = (throw throw Exception()) ? 1 : 2", 20)]
+    [InlineData("func J(c: Bool, n: Int = throw throw Exception()) = 1", 26)]
+    public void LostStatementInAnInferredFunction_ChangesNothingInItsCaller(string callee, int column)
+    {
+        const string Caller = """
+            func K(s: String?, c: Bool) = if c {
+                if s == null {
+                    Print(J(true))
+                }
+                s.Length
+            } else {
+                0
+            }
+            """;
+
+        AssertErrors($"{Caller}\n{callee}\nfunc Main() {{ }}", MayBeNull("5:7"), $"SILK1027 9:{column}: 'throw' needs an exception");
+        AssertErrors($"{callee}\n{Caller}\nfunc Main() {{ }}", $"SILK1027 1:{column}: 'throw' needs an exception", MayBeNull("6:7"));
+    }
+
+    /// <summary>
     /// Only the path of the lost statement is unknown.
     /// </summary>
     [Theory]
