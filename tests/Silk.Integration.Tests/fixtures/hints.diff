@@ -386,6 +386,130 @@ SILK1022 1:26: Property accessors are written without braces; remove the '{' and
 + class A { var N: Int = 3 get() = field }
   func Main() { Print(A().N) }
 > 3
+=== a variable
+SILK1024 1:19: 'out' is a keyword; write '`out`' to use it as a name
+- func Main() { let out = 3; Print(`out`) }
++ func Main() { let `out` = 3; Print(`out`) }
+> 3
+=== a variable whose uses have no backticks either
+SILK1024 1:19: 'out' is a keyword; write '`out`' to use it as a name
+- func Main() { let out = 3; Print(out) }
++ func Main() { let `out` = 3; Print(out) }
+SILK1024 1:36: 'out' is a keyword; write '`out`' to use it as a name
+=== the use of a variable
+SILK1024 1:36: 'out' is a keyword; write '`out`' to use it as a name
+- func Main() { let `out` = 3; Print(out) }
++ func Main() { let `out` = 3; Print(`out`) }
+> 3
+=== an assignment
+SILK1024 1:30: 'ref' is a keyword; write '`ref`' to use it as a name
+- func Main() { var `ref` = 3; ref = 4; Print(`ref`) }
++ func Main() { var `ref` = 3; `ref` = 4; Print(`ref`) }
+> 4
+=== a parameter
+SILK1024 1:8: 'in' is a keyword; write '`in`' to use it as a name
+- func F(in: Int) { Print(`in`) }
++ func F(`in`: Int) { Print(`in`) }
+  func Main() { F(3) }
+> 3
+=== the name of an argument
+SILK1024 2:17: 'object' is a keyword; write '`object`' to use it as a name
+  func F(`object`: Int) { Print(`object`) }
+- func Main() { F(object: 3) }
++ func Main() { F(`object`: 3) }
+> 3
+=== a function
+SILK1024 1:6: 'get' is a keyword; write '`get`' to use it as a name
+- func get(n: Int): Int = n
++ func `get`(n: Int): Int = n
+  func Main() { Print(`get`(3)) }
+> 3
+=== a method
+SILK1024 2:10: 'get' is a keyword; write '`get`' to use it as a name
+  class A { let N: Int = 3
+-     func get(): Int = N }
++     func `get`(): Int = N }
+  func Main() { Print(A().get()) }
+> 3
+=== a property
+SILK1024 1:15: 'class' is a keyword; write '`class`' to use it as a name
+- class A { let class: Int = 3 }
++ class A { let `class`: Int = 3 }
+  func Main() { Print(A().class) }
+> 3
+=== a property in the header of a class
+SILK1024 1:13: 'public' is a keyword; write '`public`' to use it as a name
+- class A(let public: Int)
++ class A(let `public`: Int)
+  func Main() { Print(A(3).public) }
+> 3
+=== a parameter of a constructor that is a modifier elsewhere
+SILK1024 1:9: 'open' is a keyword; write '`open`' to use it as a name
+- class A(open: Int) { let N: Int = `open` }
++ class A(`open`: Int) { let N: Int = `open` }
+  func Main() { Print(A(3).N) }
+> 3
+=== the parameter of a setter
+SILK1024 2:9: 'in' is a keyword; write '`in`' to use it as a name
+  class A { var N: Int = 3
+-     set(in) { field = `in` + 1 } }
++     set(`in`) { field = `in` + 1 } }
+  func Main() { let a = A(); a.N = 4; Print(a.N) }
+> 5
+=== a class
+SILK1024 1:7: 'object' is a keyword; write '`object`' to use it as a name
+- class object { let N: Int = 3 }
++ class `object` { let N: Int = 3 }
+  func Main() { Print(`object`().N) }
+> 3
+=== a struct
+SILK1024 1:8: 'enum' is a keyword; write '`enum`' to use it as a name
+- struct enum(let N: Int)
++ struct `enum`(let N: Int)
+  func Main() { Print(`enum`(3).N) }
+> 3
+=== an interface
+SILK1024 1:11: 'internal' is a keyword; write '`internal`' to use it as a name
+- interface internal { let N: Int }
++ interface `internal` { let N: Int }
+  class A : `internal` { override let N: Int = 3 }
+  func Main() { let a: `internal` = A(); Print(a.N) }
+> 3
+=== the use of a type
+SILK1024 2:11: 'object' is a keyword; write '`object`' to use it as a name
+  class `object` { let N: Int = 3 }
+- func F(o: object) { Print(o.N) }
++ func F(o: `object`) { Print(o.N) }
+  func Main() { F(`object`()) }
+> 3
+=== another name for an import
+SILK1024 1:37: 'ref' is a keyword; write '`ref`' to use it as a name
+- import System.Text.StringBuilder as ref
++ import System.Text.StringBuilder as `ref`
+  func Main() { Print(`ref`("a")) }
+> a
+=== a namespace
+SILK1024 1:14: 'internal' is a keyword; write '`internal`' to use it as a name
+- namespace My.internal
++ namespace My.`internal`
+  func Main() { Print(3) }
+> 3
+=== a loop variable
+SILK1024 1:19: 'as' is a keyword; write '`as`' to use it as a name
+- func Main() { for as in 1...2 { Print(`as`) } }
++ func Main() { for `as` in 1...2 { Print(`as`) } }
+> 1
+> 2
+=== a label
+SILK1024 1:15: 'out' is a keyword; write '`out`' to use it as a name
+- func Main() { out@ while true { Print(3); break@`out` } }
++ func Main() { `out`@ while true { Print(3); break@`out` } }
+> 3
+=== the use of a label
+SILK1024 1:51: 'out' is a keyword; write '`out`' to use it as a name
+- func Main() { `out`@ while true { Print(3); break@out } }
++ func Main() { `out`@ while true { Print(3); break@`out` } }
+> 3
 === a member of a type that is not imported
 SILK2001 1:23: The name 'Stopwatch' does not exist in the current context
 note 1:23: import 'System.Diagnostics.Stopwatch'

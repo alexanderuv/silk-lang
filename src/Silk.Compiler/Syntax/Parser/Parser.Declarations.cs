@@ -32,6 +32,7 @@ internal sealed partial class Parser
             _topLevelStart = start;
             _takenCloseBraces.Clear();
             _missingOpenBraces.Clear();
+            ForgetKeywordsOfValues(isInType: false);
             _body = new EnclosingBody(BodyKind.Members, null, start, start);
             var keyword = Current.Span;
             SyntaxNode node;
@@ -165,7 +166,7 @@ internal sealed partial class Parser
             return new ImportDirective(importKeyword, name, null, null);
 
         var asKeyword = Advance(); // as
-        var alias = ExpectIdentifier(DiagnosticDescriptors.Parser.ExpectedName, "alias");
+        var alias = ExpectIdentifier([TokenKind.EndOfFile], DiagnosticDescriptors.Parser.ExpectedName, "alias");
         return new ImportDirective(importKeyword, name, asKeyword, alias);
     }
 
@@ -174,12 +175,12 @@ internal sealed partial class Parser
         var parts = ImmutableArray.CreateBuilder<Token>();
         var separators = ImmutableArray.CreateBuilder<Token>();
 
-        parts.Add(ExpectIdentifier(DiagnosticDescriptors.Parser.ExpectedIdentifier));
+        parts.Add(ExpectIdentifier(AfterNamePart, DiagnosticDescriptors.Parser.ExpectedIdentifier));
 
         while (Check(TokenKind.Dot))
         {
             separators.Add(Advance()); // .
-            parts.Add(ExpectIdentifier(DiagnosticDescriptors.Parser.ExpectedIdentifierAfterDot));
+            parts.Add(ExpectIdentifier(AfterNamePart, DiagnosticDescriptors.Parser.ExpectedIdentifierAfterDot));
         }
 
         return new QualifiedName(parts.ToImmutable(), separators.ToImmutable());
@@ -208,14 +209,14 @@ internal sealed partial class Parser
     }
 
     /// <summary>
-    /// Parses the modifiers at the current token. Those of a parameter end before an
-    /// <c>infix</c> with a <c>:</c> after it, which is the parameter's name.
+    /// Parses the modifiers at the current token. Those of a parameter end before a
+    /// modifier with a <c>:</c> after it, which is the parameter's name.
     /// </summary>
     private ImmutableArray<Modifier> ParseModifiers(bool ofParameter = false)
     {
         var modifiers = ImmutableArray.CreateBuilder<Modifier>();
 
-        while (!(ofParameter && Check(TokenKind.InfixKeyword) && Peek(1).Kind == TokenKind.Colon)
+        while (!(ofParameter && Peek(1).Kind == TokenKind.Colon)
             && TryParseModifier(out var modifier))
         {
             modifiers.Add(modifier);
@@ -264,7 +265,8 @@ internal sealed partial class Parser
         var outer = EnterNested("function");
         var funcKeyword = Advance(); // func
         var explicitInterface = isMember ? ParseExplicitInterface() : null;
-        var name = ExpectNameAfter(explicitInterface, "function");
+        var name = ExpectNameAfter(
+            explicitInterface, "function", IsAtOtherMember(explicitInterface) ? [] : [TokenKind.OpenParen, TokenKind.LessThan]);
 
         // Type parameters
         var typeParameters = Check(TokenKind.LessThan) ? ParseTypeParameterList() : null;
@@ -324,6 +326,9 @@ internal sealed partial class Parser
     /// </summary>
     private ExplicitInterface? ParseExplicitInterface()
     {
+        if (Peek(1).Kind == TokenKind.Dot && IsAtKeywordOfType())
+            UseKeyword(isType: true);
+
         if (!IsAtInterfaceName())
             return null;
 
@@ -364,10 +369,10 @@ internal sealed partial class Parser
     /// <summary>
     /// Takes the name of a member after <paramref name="explicitInterface"/>, or reports that there is none.
     /// </summary>
-    private Token ExpectNameAfter(ExplicitInterface? explicitInterface, string kind)
+    private Token ExpectNameAfter(ExplicitInterface? explicitInterface, string kind, ReadOnlySpan<TokenKind> next)
         => explicitInterface is null
-            ? ExpectIdentifier(DiagnosticDescriptors.Parser.ExpectedName, kind)
-            : ExpectIdentifier(DiagnosticDescriptors.Parser.ExpectedIdentifierAfterDot);
+            ? ExpectIdentifier(next, DiagnosticDescriptors.Parser.ExpectedName, kind)
+            : ExpectIdentifier(next, DiagnosticDescriptors.Parser.ExpectedIdentifierAfterDot);
 
     private TypeParameterList ParseTypeParameterList()
     {
@@ -391,7 +396,7 @@ internal sealed partial class Parser
         else if (Check(TokenKind.OutKeyword))
             outKeyword = Advance();
 
-        var name = ExpectIdentifier(DiagnosticDescriptors.Parser.ExpectedName, "type parameter");
+        var name = ExpectIdentifier([TokenKind.Comma, TokenKind.GreaterThan], DiagnosticDescriptors.Parser.ExpectedName, "type parameter");
         return new TypeParameter(inKeyword, outKeyword, name);
     }
 
@@ -442,7 +447,7 @@ internal sealed partial class Parser
     private Token ExpectParameterName()
         => IsAtVarargModifier()
             ? throw Error(DiagnosticDescriptors.Parser.ExpectedName, "parameter")
-            : ExpectIdentifier(DiagnosticDescriptors.Parser.ExpectedName, "parameter");
+            : ExpectIdentifier([TokenKind.Colon], DiagnosticDescriptors.Parser.ExpectedName, "parameter");
 
     /// <summary>
     /// Parses a parameter's type. A <c>vararg</c> with a type after it is a modifier in the
@@ -488,7 +493,7 @@ internal sealed partial class Parser
     /// </summary>
     private TypeConstraint ParseTypeConstraint()
     {
-        var typeParameter = ExpectIdentifier(DiagnosticDescriptors.Parser.ExpectedName, "type parameter");
+        var typeParameter = ExpectIdentifier([TokenKind.Colon], DiagnosticDescriptors.Parser.ExpectedName, "type parameter");
         var colon = ExpectAfter(TokenKind.Colon, "type parameter");
 
         // Check for class/struct constraints

@@ -1010,7 +1010,6 @@ public sealed class ParserErrorRecoveryTests
     // A missing comma.
     [InlineData("struct A(\nlet X: Int\nlet Y: Int\n)", "SILK1001", "Expected ')', got 'let'", "let", 21)]
     // A keyword where the name is due.
-    [InlineData("struct A(let class: Int, let object: Int, let Z: Int)", "SILK1007", "Expected parameter name", "class", 13)]
     [InlineData("struct A(let class Int, let Y: Int)", "SILK1007", "Expected parameter name", "class", 13)]
     [InlineData("struct A(let X: Int, struct Y: Int, let Z: Int)", "SILK1007", "Expected parameter name", "struct", 21)]
     [InlineData("struct A(let X: Int, func Sum(): Int = X + Y)", "SILK1007", "Expected parameter name", "func", 21)]
@@ -2330,19 +2329,9 @@ public sealed class ParserErrorRecoveryTests
     }
 
     [Theory]
-    [InlineData("let init: Int = 1", "property", "init", "init")]
-    [InlineData("let class: Int = 1", "property", "class", "class")]
-    [InlineData("var func = 1", "property", "func", "func")]
-    [InlineData("func init() { }", "function", "init", "init")]
-    [InlineData("func let(a: Int): Int {\nreturn a\n}", "function", "let", "let")]
-    [InlineData("class struct(let X: Int) { func F() { } }", "class", "struct", "struct")]
-    [InlineData("struct enum { }", "struct", "enum", "enum")]
-    [InlineData("func F(func: Int) { }", "parameter", "func", "F")]
-    [InlineData("func F(a: Int, class: Int, init: Int): Int = a", "parameter", "class", "F")]
-    [InlineData("func F(\nclass: Int,\nprivate var: Int\n) { }", "parameter", "class", "F")]
     [InlineData("let private X: Int = 1", "property", "private", "X")]
     [InlineData("func override X() { }", "function", "override", "X")]
-    public void KeywordAsAName_IsOneError_AndStartsNoDeclaration(string declaration, string kind, string keyword, string name)
+    public void KeywordBeforeAName_IsOneError_AndStartsNoDeclaration(string declaration, string kind, string keyword, string name)
     {
         var at = declaration.IndexOf(keyword, declaration.IndexOfAny([' ', '(']), StringComparison.Ordinal);
 

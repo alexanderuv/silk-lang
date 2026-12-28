@@ -487,7 +487,7 @@ public sealed class ImportTests
 
     [Fact]
     public void KeywordAsAnArgumentName_NeedsBackticks() => AssertErrors(
-        "import Lib.Keywords", "Print(Keywords.Show(object: 1))", "SILK1003 3:29: Expected type, got '1'");
+        "import Lib.Keywords", "Print(Keywords.Show(object: 1))", "SILK1024 3:21: 'object' is a keyword; write '`object`' to use it as a name");
 
     [Fact]
     public Task MembersOfAnImportedType_AreReadAndAssigned() => AssertRunsWithLibraryAsync("""
