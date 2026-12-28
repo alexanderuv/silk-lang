@@ -1,0 +1,85 @@
+// An exception may come before the test in a 'try', and a 'catch' that completes leads to the code after it (rule 7.15.1).
+func Fail(): Nothing {
+    throw TimeoutException()
+}
+
+func Caught(s: String?) {
+    try {
+        if s == null {
+            Fail()
+        }
+    } catch {
+        Print(s.Length)
+    }
+}
+
+func Passed(s: String?) {
+    try {
+        if s == null {
+            Environment.Exit(1)
+        }
+    } finally {
+        Print(s.Length)
+    }
+}
+
+func After(s: String?) {
+    try {
+        if s == null {
+            throw TimeoutException()
+        }
+    } catch {
+        Print("swallowed")
+    }
+    Print(s.Length)
+}
+
+// The 'continue' of the 'catch' leads to the condition without a test.
+func Repeat(s: String?) {
+    do {
+        try {
+            if s == null {
+                Fail()
+            }
+        } catch {
+            continue
+        }
+    } while s.Length > 3
+}
+
+// The 'break' leads to the end of the function.
+func Search(s: String?): Int {
+    while true {
+        try {
+            return s!!.Length
+        } catch {
+            if s == null {
+                break
+            }
+        }
+    }
+}
+
+// The note gives the reason where a test would count, but not where an exception may have come after the change.
+func Change(first: String?) {
+    var s = first
+    try {
+        if s == null {
+            return
+        }
+    } catch {
+        return
+    }
+    Print(s.Length)
+    try {
+        s = null
+        Fail()
+    } catch {
+        Print(s.Length)
+    }
+}
+
+func Main() {
+    Environment.Exit(1)
+    Print("unreachable")
+}

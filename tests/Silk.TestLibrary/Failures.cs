@@ -56,3 +56,25 @@ public class QuietBase
 /// <summary>Has the interface and inherits the method.</summary>
 public class QuieterFailing : QuietBase, IFailing;
 #pragma warning restore CS8770
+
+/// <summary>Has a method that may return.</summary>
+public interface IClosing
+{
+    /// <summary>May return.</summary>
+    void Close();
+}
+
+/// <summary>Never returns from its methods, and says so.</summary>
+public class LoudFailing
+{
+    /// <summary>Always throws.</summary>
+    [DoesNotReturn]
+    public virtual void Fail() => throw new InvalidOperationException("loud");
+
+    /// <summary>Always throws.</summary>
+    [DoesNotReturn]
+    public void Close() => throw new InvalidOperationException("closed");
+}
+
+/// <summary>Has the interface and inherits the method that never returns.</summary>
+public class LoudClosing : LoudFailing, IClosing;

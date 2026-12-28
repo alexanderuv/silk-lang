@@ -284,7 +284,7 @@ class Example {
 > - `x is T` or `x !is T`. Where `x is T?` is false, `x` is not null.
 > - a call described in [rule 10.1.1](10-interoperability.md#reading-net-nullability-annotations)
 >
-> `x` is narrowed wherever every path that reaches the code has passed a test that proves the narrower type: in the right operand of `&&` and `||`, in the branches of `if`, ternaries and `when`, in later `when` entries, in loop bodies, and after a branch or loop that the other paths leave with `return`, `break`, `continue` or `throw`. The literals `true` and `false`, as a condition or an operand of `!`, `&&` or `||` in one, never have the other value ([rule 6.7.1](06-statements.md#var-declarations-mutable-binding)), so no path needs the test there: `x` is not null where `x == null && true` is false, and what a test, a jump or `x!!` proves in the body of an `if true` holds after it too. Only the literals themselves count, not `true == true`, `true as Bool`, `true!!`, or a conditional with literals as its branches.
+> `x` is narrowed wherever every path that reaches the code has passed a test that proves the narrower type: in the right operand of `&&` and `||`, in the branches of `if`, ternaries and `when`, in later `when` entries, in loop bodies, and after a branch or loop where every other path ends in an expression of type `Nothing` (`return`, `break`, `continue`, `throw`, or a call of a function that returns `Nothing`) or in a loop that never exits. The literals `true` and `false`, as a condition or an operand of `!`, `&&` or `||` in one, never have the other value ([rule 6.7.1](06-statements.md#var-declarations-mutable-binding)), so no path needs the test there: `x` is not null where `x == null && true` is false, and what a test, a jump or `x!!` proves in the body of an `if true` holds after it too. Only the literals themselves count, not `true == true`, `true as Bool`, `true!!`, or a conditional with literals as its branches.
 >
 > A test proves the type that it names, and that is all that counts where several paths meet: no common base type is looked for. With `x: Any?`, `x is Shape || x is Square` narrows `x` to `Shape`, but `x is Square || x is Circle` only to `Any`, because both tests prove that `x` is not null.
 >
@@ -324,7 +324,22 @@ func Use(c: Counted) {
 
 > **Rule 7.15:** Smart casts do NOT apply to properties that are `open`, `abstract` or `override`, or that an interface declares (another type may compute them).
 
-> **Rule 7.15.1:** A smart cast from before a `try` holds in all its blocks and after it. One made inside the `try` block does not hold in a `catch` or `finally` block, because the exception may have come before the check. After the `try` it holds only if it holds at the end of every `try` and `catch` block that can complete. The variable of a `catch` is smart-cast like a `let` local.
+> **Rule 7.15.1:** A smart cast from before a `try` holds in all its blocks and after it. One made inside the `try` block does not hold in a `catch` or `finally` block, because the exception may have come before the check. After the `try` it holds only if it holds at the end of every `try` and `catch` block that can complete. One that holds at the end of the `finally` block holds after the `try` too. The variable of a `catch` is smart-cast like a `let` local.
+
+```silk
+func Measure(text: String?): Int {
+    try {
+        if text == null {
+            throw ArgumentNullException("text")
+        }
+        Log(text)
+    } catch e: IOException {
+        Print(text.Length)    // ERROR: the exception may have come before the check
+        return -1
+    }
+    return text.Length        // the 'catch' does not get here
+}
+```
 
 > **Rule 7.15.2:** Where a test would have made a use valid if smart casts applied to the value, the error of the use does not advise a check, but says at the test why they do not: `'person.Name' is not smart-cast because 'Name' is declared with 'var'; copy it into a 'let' local and check the copy`. In a property initializer, a default value and the arguments of another constructor, where no local can be declared, it ends after the reason. For a value that is reached through `?.` or `?[`, as in `person?.Name` and `person?.Address!!.City`, the reason is always `it is a safe call`, because a safe call is never smart-cast. An error of a conditional or a `??` has these notes for each branch, or right operand, that it may give, as if that value stood there alone.
 
