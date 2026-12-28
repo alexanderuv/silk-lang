@@ -26,7 +26,7 @@ internal sealed class BoundErrorExpression(
 
     /// <summary>
     /// Gets the conditionals in the code that the error stands for by their syntax, without those inside another one,
-    /// so that flow analysis can still follow their branches, and the receivers of safe calls (see
+    /// so that flow analysis can still follow their branches, the jumps, and the receivers of safe calls (see
     /// <see cref="BoundProgram.Conditionals"/>). There are none before lowering.
     /// </summary>
     public IReadOnlyDictionary<SyntaxNode, BoundExpression> Conditionals { get; } = conditionals ?? ReadOnlyDictionary<SyntaxNode, BoundExpression>.Empty;

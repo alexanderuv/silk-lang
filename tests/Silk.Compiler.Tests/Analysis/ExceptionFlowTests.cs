@@ -175,6 +175,25 @@ public sealed class ExceptionFlowTests
     public void JumpInRejectedCode_EndsThePath(string statements, int missing)
         => AssertIn(statements, $"SILK2001 2:{missing}: The name 'missing' does not exist in the current context");
 
+    [Fact]
+    public void RejectedCodeAfterAJump_KeepsTheCodeAfterItUnreachable()
+    {
+        var (_, diagnostics, _) = Analyze("""
+            func F(c: Bool): Int {
+                if c {
+                    return 1
+                    G(missing, return 2)
+                } else {
+                    return 3
+                }
+                Print(3)
+            }
+            func G(a: Int, b: Int): Int = a + b
+            func Main() { }
+            """);
+        Assert.Equal(["SILK2001", "SILK2032", "SILK2032"], diagnostics.Select(static diagnostic => diagnostic.Descriptor.Id).Order());
+    }
+
     [Theory]
     [InlineData("while true { G(missing, break) }", 16)]
     [InlineData("G(missing, c ? 1 : return 1)", 3)]

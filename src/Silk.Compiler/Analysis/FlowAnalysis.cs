@@ -899,7 +899,7 @@ internal sealed class FlowAnalysis : LoweredTreeVisitor
     /// the unknown outcome too. Two other paths end the same way, but cannot leave a loop: the one at
     /// an unknown condition, and the one where a <c>when</c> over a value of an unknown type matches
     /// no entry. A missing <c>else</c> may have assigned anything. Any other error leaves the path as it is, except
-    /// for what the conditionals in the rejected code do.
+    /// for what the conditionals and jumps in the rejected code do.
     /// </summary>
     protected internal override void VisitErrorExpression(BoundErrorExpression node)
     {
@@ -932,8 +932,8 @@ internal sealed class FlowAnalysis : LoweredTreeVisitor
     }
 
     /// <summary>
-    /// Follows <paramref name="syntax"/>, code that did not bind: the branches of its <paramref name="conditionals"/>, and
-    /// the operators that may not run their right operand. Every local and every property of <c>self</c> that is an
+    /// Follows <paramref name="syntax"/>, code that did not bind: the branches of its <paramref name="conditionals"/>, the jumps
+    /// among them, and the operators that may not run their right operand. Every local and every property of <c>self</c> that is an
     /// argument outside the conditionals counts as assigned from there on: a call might have
     /// assigned it if it is marked with <c>&amp;</c> or lacks the mark, or else would itself have been
     /// reported for reading it. Only the name in <c>a</c> is known, so everything of that name counts,
@@ -943,8 +943,9 @@ internal sealed class FlowAnalysis : LoweredTreeVisitor
     {
         if (conditionals.TryGetValue(syntax, out var conditional))
         {
+            var before = _state;
             Visit(conditional);
-            _state = AfterRejected(_state);
+            _state = AfterRejected(before, _state);
             return;
         }
 
@@ -992,10 +993,12 @@ internal sealed class FlowAnalysis : LoweredTreeVisitor
     }
 
     /// <summary>
-    /// Returns the state after a conditional or jump in code that did not bind, which ends in <paramref name="state"/>. The code after
-    /// one that always jumps is not reported as unreachable beside the error.
+    /// Returns the state after a conditional or jump in code that did not bind, which starts in <paramref name="before"/> and ends in
+    /// <paramref name="state"/>. The code after one that always jumps is not reported as unreachable beside the error, unless a jump
+    /// before it has made it so.
     /// </summary>
-    private static State AfterRejected(State state) => state.IsReachable ? state : State.Unknown();
+    private static State AfterRejected(State before, State state)
+        => state.IsReachable || before is { IsReachable: false, IsUnknown: false } ? state : State.Unknown();
 
     /// <summary>
     /// Gets the parts of <paramref name="syntax"/> as <see cref="Binder.PartsOfSafeCall"/> does. Any other assignment to a member or
@@ -1015,8 +1018,9 @@ internal sealed class FlowAnalysis : LoweredTreeVisitor
     {
         if (conditionals.TryGetValue(syntax, out var conditional))
         {
+            var before = _state;
             var (whenTrue, whenFalse) = VisitCondition(conditional);
-            return (AfterRejected(whenTrue), AfterRejected(whenFalse));
+            return (AfterRejected(before, whenTrue), AfterRejected(before, whenFalse));
         }
 
         switch (syntax)
@@ -1088,9 +1092,10 @@ internal sealed class FlowAnalysis : LoweredTreeVisitor
     {
         if (conditionals.TryGetValue(syntax, out var conditional))
         {
+            var before = _state;
             var outcomes = VisitNullable(conditional);
-            _state = AfterRejected(_state);
-            return outcomes is var (whenNull, whenPresent) ? (AfterRejected(whenNull), AfterRejected(whenPresent)) : null;
+            _state = AfterRejected(before, _state);
+            return outcomes is var (whenNull, whenPresent) ? (AfterRejected(before, whenNull), AfterRejected(before, whenPresent)) : null;
         }
 
         if (syntax is ParenthesizedExpression parenthesized)
