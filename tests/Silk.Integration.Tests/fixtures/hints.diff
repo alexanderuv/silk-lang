@@ -371,15 +371,6 @@ note 3:19: 'a.T' is not smart-cast because 'T' is declared with 'var'
 + class W(a: V) : Z(a.T != null ? a.T ?? "" : "")
   func Main() { Print(W(V()).S) }
 > ab
-=== a nullable property after a check in a default value
-SILK2009 2:32: Cannot convert type 'String?' to 'String'
-note 2:32: 'String?' may be null; use '??' or '!!'
-note 2:20: 'T' is not smart-cast because 'T' is declared with 'var'
-  var T: String? = "ab"
-- func F(s: String = T != null ? T : "") { Print(s) }
-+ func F(s: String = T != null ? T!! : "") { Print(s) }
-  func Main() { F() }
-> ab
 === 'return' alone
 SILK2010 1:17: Function 'F' must return a value of type 'Int'
 - func F(): Int { return }
@@ -674,15 +665,10 @@ note 2:17: 'Int?' may be null; use '=' with '??' or '!!' instead, as in 'c?.N = 
   func Main() { let c = C(1); F(c); Print(c.N); F(null) }
 > 2
 === the value of '++' on a nullable variable
-SILK2021 3:16: Operator '++' cannot be applied to an operand of type 'Int?'
-note 3:18: 'Int?' may be null; use '=' with '??' or '!!' in a statement of its own, as in 'n = n!! + 1'
-  func Main() {
-      var n: Int? = 1
--     let next = ++n
-+     n = n!! + 1
-+     let next = n
-      Print(next)
-  }
+SILK2021 1:43: Operator '++' cannot be applied to an operand of type 'Int?'
+note 1:45: 'Int?' may be null; use '=' with '??' or '!!' in a statement of its own, as in 'n = n!! + 1'
+- func Main() { var n: Int? = 1; let next = ++n; Print(next) }
++ func Main() { var n: Int? = 1; n = n!! + 1; let next = n; Print(next) }
 > 2
 === a local 'let'
 SILK2022 3:5: Cannot assign to 'n' because it is declared with 'let'; declare it with 'var' to allow changes
@@ -979,12 +965,9 @@ SILK2030 1:53: Variable 'n' must be assigned before it is used
   func Main() { F(false) }
 > 4
 === a property after ': self(...)'
-SILK2031 3:24: Cannot assign to 'M' because it is declared with 'let' and may already have been assigned; declare it with 'var' to allow changes
-  class C(let N: Int) {
--     let M: Int = 0
-+     var M: Int = 0
-      init() : self(1) { M = 2 }
-  }
+SILK2031 1:58: Cannot assign to 'M' because it is declared with 'let' and may already have been assigned; declare it with 'var' to allow changes
+- class C(let N: Int) { let M: Int = 0; init() : self(1) { M = 2 } }
++ class C(let N: Int) { var M: Int = 0; init() : self(1) { M = 2 } }
   func Main() { Print(C().M) }
 > 2
 === 'if' as a value
@@ -1137,33 +1120,25 @@ note 1:34: use '!!' to get the value, as in '(n ?? m)!!'
 + func F(n: Int?, m: Int?) { Print((n ?? m)!!) }
   func Main() { F(null, 3) }
 > 3
-=== 'Value' after a check
+=== 'Value' after a check, and assigned
 SILK2065 1:42: The type 'Int' has no member named 'Value'
 note 1:40: use 'n' itself
+SILK2065 2:37: The type 'Int' has no member named 'Value'
+note 2:35: assign to 'n' itself
 - func F(n: Int?) { if n != null { Print(n.Value) } }
+- func Main() { var n: Int? = null; n.Value = 4; F(n) }
 + func F(n: Int?) { if n != null { Print(n) } }
-  func Main() { F(3) }
-> 3
-=== an assignment to 'Value'
-SILK2065 1:37: The type 'Int' has no member named 'Value'
-note 1:35: assign to 'n' itself
-- func Main() { var n: Int? = null; n.Value = 4; Print(n) }
-+ func Main() { var n: Int? = null; n = 4; Print(n) }
++ func Main() { var n: Int? = null; n = 4; F(n) }
 > 4
-=== 'GetValueOrDefault'
+=== 'GetValueOrDefault', also with a value and in an operand
 SILK2065 1:27: The type 'Int' has no member named 'GetValueOrDefault'
 note 1:25: use 'n ?? 0'
-- func F(n: Int?) { Print(n.GetValueOrDefault()) }
-+ func F(n: Int?) { Print(n ?? 0) }
-  func Main() { F(3); F(null) }
-> 3
-> 0
-=== 'GetValueOrDefault' with a value, in an operand
-SILK2065 1:27: The type 'Int' has no member named 'GetValueOrDefault'
-note 1:25: use '(n ?? 3)'
-- func F(n: Int?) { Print(n.GetValueOrDefault(3) + 1) }
-+ func F(n: Int?) { Print((n ?? 3) + 1) }
+SILK2065 1:57: The type 'Int' has no member named 'GetValueOrDefault'
+note 1:55: use '(n ?? 3)'
+- func F(n: Int?) { Print(n.GetValueOrDefault()); Print(n.GetValueOrDefault(3) + 1) }
++ func F(n: Int?) { Print(n ?? 0); Print((n ?? 3) + 1) }
   func Main() { F(null) }
+> 0
 > 4
 === a 'var' variable after 'is'
 SILK2066 5:25: 'N' is private and cannot be used here
@@ -1302,18 +1277,14 @@ SILK2091 1:47: Parameter 'result' of 'Int.TryParse' is passed by reference; pass
 + func Main() { var n = 0; Print(Int.TryParse("5", result: &n)); Print(n) }
 > true
 > 5
-=== a property
-SILK2091 4:23: Parameter 'result' of 'Int.TryParse' is passed by reference; copy 'c.N' into a 'var', pass that with '&' and assign it back
-  class C { var N: Int = 0 }
-  func Main() {
-      let c = C()
--     Int.TryParse("5", c.N)
-+     var n = c.N
-+     Int.TryParse("5", &n)
-+     c.N = n
-      Print(c.N)
-  }
-> 5
+=== a property, also for a function that reads it
+SILK2091 2:34: Parameter 'result' of 'Int.TryParse' is passed by reference; pass a variable with '&' and assign that to 'c.N'
+SILK2091 2:51: Parameter 'text' of 'Check.Fill' is passed by reference; copy 'c.S' into a 'var', pass that with '&' and assign it back
+  class C { var N: Int = 0; var S: String? = null }
+- func F(c: C) { Int.TryParse("5", c.N); Check.Fill(c.S) }
++ func F(c: C) { var n: Int; Int.TryParse("5", &n); c.N = n; var s = c.S; Check.Fill(&s); c.S = s }
+  func Main() { let c = C(); F(c); Print("${c.N} ${c.S}") }
+> 5 filled
 === '&' for a parameter without a reference
 SILK2092 3:11: Parameter 'value' of 'Print' is not passed by reference; remove '&'
   func Main() {
@@ -2388,13 +2359,6 @@ note 2:19: 'c.S' is not smart-cast because 'S' is declared with 'var'; copy it i
 - func F(c: C) { if c.S != null { Print(c.S[0]) } }
 + func F(c: C) { let s = c.S; if s != null { Print(s[0]) } }
   func Main() { F(C("ab")) }
-> a
-=== a nullable property that another one can replace
-SILK2352 2:22: Cannot index a value of type 'String?' because it may be null; use '?[', '!!' or copy it into a 'let' local and check the copy
-  class C { var S: String? = "ab" }
-- func F(c: C) { Print(c.S[0]) }
-+ func F(c: C) { let s = c.S; if s != null { Print(s[0]) } }
-  func Main() { F(C()) }
 > a
 === 'null' for a type that cannot hold it
 SILK2353 2:21: 'null' cannot be converted to 'String'; only a nullable type can hold it

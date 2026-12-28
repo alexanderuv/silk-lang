@@ -108,7 +108,7 @@ internal sealed partial class Binder
             return null;
 
         var (tested, used) = (WithoutParentheses(syntax.Left), WithoutParentheses(syntax.Right));
-        var isValue = right.Type.HasValue && Uses(used, tested) && !IsWrittenLike(used, tested)
+        var isValue = !use.IsCondition && OperatorAround(syntax) is null && right.Type.HasValue && Uses(used, tested) && !IsWrittenLike(used, tested)
             && (use.ExpectedType is null || use.ExpectedType is NullableTypeSymbol expected && CanConvert(right, expected));
         return !use.IsValueUsed ? new(syntax.Span, $"write 'if {TextOf(tested)} != null {{ ... }}' instead")
             : isValue ? new(syntax.Span, $"write '{TextOf(tested)} != null ? {TextOf(syntax.Right)} : null' instead")

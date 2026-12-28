@@ -74,15 +74,16 @@ public sealed class BinderNeverNullTests
     [InlineData("var x = s?.Length; x = null", 10, "?.", false)]
     [InlineData("var x = s?[0]; x = maybe?[0]", 10, "?[", false)]
     [InlineData("var x = (s ?? maybe); if c { x = maybe }", 12, "??", false)]
+    [InlineData("var x = c ? s?.Length : 3; x = null", 14, "?.", false)]
+    [InlineData("var x = if c { s?.Length } else { null }; x = null", 17, "?.", true)]
     [InlineData("var x = s?.Length; x = 3", 10, "?.", true)]
     [InlineData("var x: Int? = s?.Length; x = null", 16, "?.", true)]
     public void OperatorForALaterNull_IsNotCalledUnneeded(string statements, int column, string @operator, bool isUnneeded)
-        => AssertReports(statements, isUnneeded ? NotNeeded(column, @operator, "String")
+    {
+        AssertReports(statements, isUnneeded ? NotNeeded(column, @operator, "String")
             : NotNeeded(column, @operator, "String").Replace("is not needed", "only makes the type nullable", StringComparison.Ordinal));
-
-    [Fact]
-    public void OperatorThatDoesNotMakeTheTypeNullable_IsUnneeded()
-        => AssertReports("var x = s ?? \"b\"; x = null", NotNeeded(11, "??", "String"), "SILK2353 4:23: 'null' cannot be converted to 'String'; only a nullable type can hold it");
+        AssertReports("var x = s ?? \"b\"; x = null", NotNeeded(11, "??", "String"), "SILK2353 4:23: 'null' cannot be converted to 'String'; only a nullable type can hold it");
+    }
 
     [Theory]
     [InlineData("let x = s == null", 9, "false", "String")]

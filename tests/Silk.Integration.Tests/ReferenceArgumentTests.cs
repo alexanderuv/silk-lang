@@ -260,6 +260,8 @@ public sealed class ReferenceArgumentTests
     // A missing '&', and one that does not belong.
     [InlineData("var n = 1; Int.TryParse(\"5\", n)", "SILK2091 2:30: Parameter 'result' of 'Int.TryParse' is passed by reference; write '&' before the argument")]
     [InlineData("Int.TryParse(\"5\", result: 1)", "SILK2091 2:27: Parameter 'result' of 'Int.TryParse' is passed by reference; pass a variable with '&'")]
+    [InlineData("let n = 1; Int.TryParse(\"5\", n)", "SILK2091 2:30: Parameter 'result' of 'Int.TryParse' is passed by reference; pass a variable with '&'")]
+    [InlineData("var n = 1; Double.TryParse(\"5\", n)", "SILK2091 2:33: Parameter 'result' of 'Double.TryParse' is passed by reference; pass a variable with '&'")]
     [InlineData("var n: Int; Int.TryParse(\"5\", n); Print(n)", "SILK2091 2:31: Parameter 'result' of 'Int.TryParse' is passed by reference; write '&' before the argument")]
     [InlineData("var n = 1; Print(&n)", "SILK2092 2:18: Parameter 'value' of 'Print' is not passed by reference; remove '&'")]
     [InlineData("Print(&1)", "SILK2092 2:7: Parameter 'value' of 'Print' is not passed by reference; remove '&'")]

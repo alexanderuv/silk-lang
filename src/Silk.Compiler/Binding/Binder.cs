@@ -988,8 +988,8 @@ internal sealed partial class Binder
 
         if (initialNumber is not null)
             _initialNumbers.Add(variable, initialNumber);
-        if (declaredType is null && syntax.Initializer is not null)
-            RecordInferred(variable, syntax.Initializer);
+        if (declaredType is null && boundInitializer is not null)
+            RecordInferred(variable, boundInitializer);
 
         if (!TryDeclareLocal(syntax.Name, variable, context))
         {

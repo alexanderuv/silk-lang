@@ -21,11 +21,12 @@ internal sealed partial class Binder
     // The operands of the operators that bind tighter than '??', without their parentheses, each with its operator (see OperatorAround).
     private Dictionary<Expression, Expression>? _tightOperands;
 
-    // The operand of the '++' or '--' that is being bound, or was last.
+    // The operand of the '++' or '--' that is being bound.
     private Expression? _incremented;
 
-    // The '?.', '?[' or '??' that the initial value of each 'var' without a written type ends in, if any.
-    private readonly Dictionary<ValueSymbol, TextSpan> _initialNullOperators = [];
+    // The '?.', '?[' or '??' at the end of the initial value of each variable without a written type, or of its branches, if they alone
+    // make the type nullable.
+    private readonly Dictionary<ValueSymbol, ImmutableArray<TextSpan>> _initialNullOperators = [];
 
     // Those of variables that are assigned a value that may be null.
     private readonly HashSet<TextSpan> _operatorsMeantForNull = [];
@@ -141,17 +142,27 @@ internal sealed partial class Binder
 
     /// <summary>
     /// Gets the ways to use <paramref name="syntax"/>, a member or element of <paramref name="receiver"/>, which may be null, as the end of the
-    /// error: with <paramref name="safeOperator"/>, except before a <c>++</c> or <c>--</c>, with <c>!!</c>, or after a check. Only a value
+    /// error: with <paramref name="safeOperator"/>, except in the operand of a <c>++</c> or <c>--</c>, with <c>!!</c>, or after a check. Only a value
     /// that smart casts apply to can be checked itself.
     /// </summary>
     private string WaysToUse(BoundExpression receiver, string safeOperator, Expression syntax, BindingContext context)
     {
-        var operators = UseOf(syntax) == UseKind.Update && syntax == _incremented ? "'!!'" : $"'{safeOperator}', '!!'";
+        var operators = IsPartOf(_incremented) ? "'!!'" : $"'{safeOperator}', '!!'";
         var check = IsTestedWithoutEffect(receiver) ? null
             : FindStableValue(WithoutSmartCast(receiver), context) is not null ? "check for null first"
             : context.CanDeclareLocal ? "copy it into a 'let' local and check the copy"
             : null;
         return check is not null ? $"{operators} or {check}" : operators.Replace(", ", " or ", StringComparison.Ordinal);
+
+        // Arguments and subscripts are values of their own, and '!!' ends a safe call.
+        bool IsPartOf(Expression? target) => target is not null && (target == syntax || IsPartOf(target switch
+        {
+            ParenthesizedExpression parenthesized => parenthesized.Expression,
+            MemberAccessExpression member => member.Target,
+            IndexExpression index => index.Target,
+            CallExpression call => call.Callee,
+            _ => null,
+        }));
     }
 
     /// <summary>
@@ -333,9 +344,9 @@ internal sealed partial class Binder
         var other = DefaultOf(type);
         if (syntax.Arguments is [{ Ampersand: null, Expression: var argument }])
         {
-            var isTight = BindsAsTightAsCall(argument) || argument is UnaryExpression
-                || argument is BinaryExpression { Operator.Kind: var kind } && BinaryOperatorTable.ByKind[kind].Precedence >= Precedence.NullCoalescing;
-            other = !CanConvert(BindNameQuietly(argument, context), type) ? null : isTight ? TextOf(argument) : $"({TextOf(argument)})";
+            // Nothing else binds the arguments of a method that does not exist, so another value would leave traces.
+            var isLiteral = argument is LiteralExpression or UnaryExpression { Kind: UnaryOperatorKind.Minus, Operand: LiteralExpression };
+            other = isLiteral && CanConvert(BindNameQuietly(argument, context), type) ? TextOf(argument) : null;
         }
 
         if (other is null)
@@ -346,20 +357,29 @@ internal sealed partial class Binder
     }
 
     /// <summary>
-    /// Records that the type of <paramref name="variable"/> is inferred from <paramref name="initializer"/>, which has been bound.
+    /// Records that the type of <paramref name="variable"/> is inferred from <paramref name="initializer"/>.
     /// </summary>
-    private void RecordInferred(ValueSymbol variable, Expression initializer)
+    private void RecordInferred(ValueSymbol variable, BoundExpression initializer)
     {
-        var @operator = WithoutParentheses(initializer) switch
+        List<(TypeSymbol Type, TextSpan? Operator)> results = [.. EndsOf(initializer)];
+        if (results.TrueForAll(static result => result.Operator is not null || result.Type is not NullableTypeSymbol))
+            _initialNullOperators[variable] = [.. results.Select(static result => result.Operator).OfType<TextSpan>()];
+
+        IEnumerable<(TypeSymbol, TextSpan?)> EndsOf(BoundExpression value) => WithoutConversion(value) switch
+        {
+            BoundBlockExpression block => block.Value is { } last ? EndsOf(last) : [],
+            BoundIfExpression or BoundWhenExpression => BranchesOf(value).SelectMany(EndsOf),
+            var end => [(end.Type, end.Syntax is Expression syntax ? OperatorAtEndOf(syntax) : null)],
+        };
+
+        static TextSpan? OperatorAtEndOf(Expression syntax) => WithoutParentheses(syntax) switch
         {
             BinaryExpression { Operator: { Kind: BinaryOperatorKind.NullCoalescing, Span: var span } } => span,
             CallExpression { Callee: MemberAccessExpression { IsSafeNavigation: true, OperatorToken.Span: var span } } => span,
             MemberAccessExpression { IsSafeNavigation: true, OperatorToken.Span: var span } => span,
             IndexExpression { IsSafeNavigation: true, OpenBracket.Span: var span } => span,
-            _ => default(TextSpan?),
+            _ => null,
         };
-        if (@operator is { } found)
-            _initialNullOperators[variable] = found;
     }
 
     /// <summary>
@@ -374,8 +394,8 @@ internal sealed partial class Binder
             MemberTarget { Member: var member } => member,
             _ => null,
         };
-        if (variable is not null && _initialNullOperators.TryGetValue(variable, out var @operator))
-            _operatorsMeantForNull.Add(@operator);
+        if (variable is not null && _initialNullOperators.TryGetValue(variable, out var operators))
+            _operatorsMeantForNull.UnionWith(operators);
     }
 
     /// <summary>

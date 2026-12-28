@@ -187,6 +187,17 @@ public sealed class BinderNullableValueTests
         };
     }
 
+    /// <summary>
+    /// The argument of a <c>GetValueOrDefault</c> that is no literal has no note, because binding it would leave traces.
+    /// </summary>
+    [Fact]
+    public void DefaultThatIsNoLiteral_IsNotBound()
+        => AssertErrors(
+            "func F(n: Int?, m: Int?) { n.GetValueOrDefault(m!!); n.GetValueOrDefault(Foo()); let k = m ?? 2 }\nfunc Foo() = 1 + nope\nfunc Main() { }",
+            "SILK2065 1:30: The type 'Int' has no member named 'GetValueOrDefault'",
+            "SILK2065 1:56: The type 'Int' has no member named 'GetValueOrDefault'",
+            "SILK2001 2:18: The name 'nope' does not exist in the current context");
+
     [Theory]
     [InlineData("-B()", "SILK2021 7:15: Operator '-' cannot be applied to an operand of type 'Bool?'")]
     [InlineData("N() + true", "SILK2020 7:19: Operator '+' cannot be applied to operands of type 'Int?' and 'Bool'")]

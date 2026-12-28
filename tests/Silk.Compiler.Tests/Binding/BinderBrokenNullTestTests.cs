@@ -150,6 +150,8 @@ public sealed class BinderBrokenNullTestTests
         AssertMarkedErrors("let l = q || 5", NoOperator(11, "||", "P?", "Int"));
         AssertMarkedErrors("let l = x || x.Length", NoOperator(11, "||", "String?", "Int"));
         AssertMarkedErrors("let l = x || z", NoOperator(11, "||", "String?", "String?", $"{Default}, as in 'x ?? z'"));
+        AssertMarkedErrors("let l = x || z || p.Name", NoOperator(11, "||", "String?", "String?", "\n@9: use '??' for a default value, as in 'x ?? z ?? p.Name'"));
+        AssertMarkedErrors("if x && x.Length + 1 { }; let l = 1 + (x && x.Length + 1)", NoOperator(6, "&&", "String?", "Int"), NoOperator(42, "&&", "String?", "Int"));
         AssertMarkedErrors("let l = x || \"a\" || z; let m = x || z || c", NoOperator(11, "||", "String?", "String"), NoOperator(34, "||", "String?", "String?"));
         AssertMarkedErrors("let l: Int = x || z || \"a\"; let m = y || z || \"a\"", NoOperator(16, "||", "String?", "String?"), NoOperator(39, "||", "Int?", "String?"));
         AssertMarkedErrors("let l: Bool = x || z", NoOperator(17, "||", "String?", "String?", Note("x != null", 15), Note("z != null", 20)));

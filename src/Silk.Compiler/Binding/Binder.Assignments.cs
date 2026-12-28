@@ -89,8 +89,10 @@ internal sealed partial class Binder
     /// </summary>
     private BoundExpression BindIncrementExpression(UnaryExpression syntax, BindingContext context, ExpressionUse use)
     {
+        var around = _incremented;
         _incremented = syntax.Operand;
         var target = BindAssignmentTarget(syntax.Operand, SpanOf(syntax.OperatorTokens), context, isRead: true);
+        _incremented = around;
         if (target is null || target.ReadType == TypeSymbol.Error)
             return new BoundErrorExpression(syntax);
 
