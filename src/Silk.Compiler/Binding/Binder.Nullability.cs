@@ -89,11 +89,15 @@ internal sealed partial class Binder
 
     /// <summary>
     /// Gets the note that <paramref name="value"/>, whose type the error calls <paramref name="type"/>, may be null. As an operand of an
-    /// operator that binds tighter than <c>??</c>, it needs parentheses with that, so the note shows them.
+    /// operator that binds tighter than <c>??</c>, it needs parentheses with that, so the note shows them. No operator makes a literal
+    /// <c>null</c>, as in a branch, another value.
     /// </summary>
     private DiagnosticNote NoteOnNull(BoundExpression value, string type)
     {
         var syntax = value.Syntax!;
+        if (IsNull(value))
+            return new(syntax.Span, $"'null' makes the type '{type}'; write a value here instead");
+
         var (coalesced, present) = ("'??'", "'!!'");
         if (syntax is Expression operand && OperatorAround(operand) is { } around)
         {

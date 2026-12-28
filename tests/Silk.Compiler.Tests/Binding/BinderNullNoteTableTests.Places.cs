@@ -51,12 +51,13 @@ public sealed partial class BinderNullNoteTableTests
     private static readonly string[] Untested =
     [
         "{0}", "(b ? {0} : {1})", "(if b {{ {0} }} else {{ {1} }})", "(when {{ b -> {0}; else -> {1} }})", "({2} ?? {0})", "(b ? {1} : ({2} ?? (b ? {0} : {2})))",
+        "(b ? null : {0})", "(b ? null : {1})", "({0} ?? null)",
     ];
 
     private static readonly string[] Tested =
     [
         "({0} != null ? {0} : {1})", "({0} == null ? {1} : {0})", "(if {0} != null {{ {0} }} else {{ {1} }})", "(when {{ {0} != null -> {0}; else -> {1} }})",
-        "({2} ?? ({0} != null ? {0} : {1}))", "({0} != null ? {0} : {2})", "({0} != null ? (b ? {1} : {0}) : {1})",
+        "({2} ?? ({0} != null ? {0} : {1}))", "({0} != null ? {0} : {2})", "({0} != null ? (b ? {1} : {0}) : {1})", "({0} != null ? {0} : null)",
     ];
 
     [Fact]

@@ -146,17 +146,22 @@ public sealed class BinderNullableValueTests
 
     /// <summary>
     /// The notes of a conditional or a <c>??</c> are at each value that it may give and that may be null, first those about null and then
-    /// those about tests (rule 7.15.2). A literal <c>null</c> has none, because no operator helps there.
+    /// those about tests (rule 7.15.2). No operator helps at a literal <c>null</c>, so its note asks for another value.
     /// </summary>
     [Theory]
     [InlineData("(p.A != null ? p.A : 0) + 1", "SILK2020 5:25: Operator '+' cannot be applied to operands of type 'Int?' and 'Int'", "16 null", "2 test")]
     [InlineData("-(when { c -> n; !c -> { n }; else -> (n ?? (p.A)) })", "SILK2021 5:1: Operator '-' cannot be applied to an operand of type 'Int?'", "15 null", "26 null", "46 null")]
     [InlineData("-(p.A != null ? (c ? p.A : n) : p.A ?? p.A)", "SILK2021 5:1: Operator '-' cannot be applied to an operand of type 'Int?'", "22 null", "28 null", "40 null", "3 test")]
-    [InlineData("-(c ? null : n)", "SILK2021 5:1: Operator '-' cannot be applied to an operand of type 'Int?'", "14 null")]
-    [InlineData("-(c ? null : 5)", "SILK2021 5:1: Operator '-' cannot be applied to an operand of type 'Int?'")]
+    [InlineData("-(c ? null : n)", "SILK2021 5:1: Operator '-' cannot be applied to an operand of type 'Int?'", "7 literal", "14 null")]
+    [InlineData("-(c ? null : 5)", "SILK2021 5:1: Operator '-' cannot be applied to an operand of type 'Int?'", "7 literal")]
+    [InlineData("-(p.A ?? null)", "SILK2021 5:1: Operator '-' cannot be applied to an operand of type 'Int?'", "10 literal")]
+    [InlineData("-(null as Int?)", "SILK2021 5:1: Operator '-' cannot be applied to an operand of type 'Int?'", "3 literal")]
     [InlineData("-(c ? p?.N : 5)", "SILK2021 5:1: Operator '-' cannot be applied to an operand of type 'Int?'", "7 null")]
     [InlineData("(p.X is Int ? p.X : 0) + 1", "SILK2020 5:24: Operator '+' cannot be applied to operands of type 'Any?' and 'Int'", "2 test")]
     [InlineData("(p.X is String ? p.X : \"\").Length", "SILK2065 5:28: The type 'Any' has no member named 'Length'", "2 test")]
+    [InlineData("(p.X is String ? p.X : \"\")?.Length", "SILK2065 5:29: The type 'Any' has no member named 'Length'", "2 test")]
+    [InlineData("(p.X is String ? p.X : \"\")!!.Length", "SILK2065 5:30: The type 'Any' has no member named 'Length'", "2 test")]
+    [InlineData("(p.X != null ? p.X : \"\")?.Length", "SILK2065 5:27: The type 'Any' has no member named 'Length'")]
     [InlineData("if (p.X is Bool ? p.X : c) { }", "SILK2029 5:4: A condition must be of type 'Bool', not 'Any?'", "5 test")]
     [InlineData("if (c ? n : 1) { }", "SILK2029 5:4: A condition must be of type 'Bool', not 'Int?'", "5 compare it with 'null', as in '(c ? n : 1) != null'")]
     public void NotesOnAConditional_AreAtItsBranches(string statement, string error, params string[] notes)
@@ -172,6 +177,7 @@ public sealed class BinderNullableValueTests
             "'Int?' may be null; use '??', '!!' or check for null first" => "null",
             "'p.A' is not smart-cast because 'A' is declared with 'var'; copy it into a 'let' local and check the copy" => "test",
             "'p.X' is not smart-cast because 'X' is declared with 'var'; copy it into a 'let' local and check the copy" => "test",
+            "'null' makes the type 'Int?'; write a value here instead" => "literal",
             _ => message,
         };
     }

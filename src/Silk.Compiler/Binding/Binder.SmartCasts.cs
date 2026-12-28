@@ -85,14 +85,22 @@ internal sealed partial class Binder
         var operandUse = use.IsUnclear ? ExpressionUse.Unclear : isAnd || use.IsCondition ? ExpressionUse.Condition : ExpressionUse.Value;
         var readsBefore = _unknownReads.Count;
         var left = BindExpression(syntax.Left, context, operandUse);
-        RecordRejectedCondition(syntax.Left, left, context, isTestForNull: IsTestForNull(syntax, left, isLeft: true));
+        var isLeftTestForNull = IsTestForNull(syntax, left, isLeft: true);
+        RecordRejectedCondition(syntax.Left, left, context, isLeftTestForNull);
         var afterLeft = After(syntax.Left, isAnd, context);
         var readsInLeft = _unknownReads.Count;
         (BoundExpression Value, bool MayHaveErrors)? ofPresent = left.Type is NullableTypeSymbol && left.Type != TypeSymbol.Null && _trialDepth == 0
             ? BindWherePresent(syntax.Right, syntax.Left, left, operandUse, context)
             : null;
+
+        // Only where the type of the left one would not be known does the right one need to be bound as if that were not null.
+        var isBoundWherePresent = !use.IsCondition && (isAnd || isLeftTestForNull) && ofPresent is { MayHaveErrors: true };
         var count = _diagnostics.Count;
-        var right = BindExpression(syntax.Right, !use.IsCondition && ofPresent is { MayHaveErrors: true } ? WherePresent(syntax.Left, left, context) : afterLeft, operandUse);
+        var right = BindExpression(syntax.Right, isBoundWherePresent ? WherePresent(syntax.Left, left, context) : afterLeft, operandUse);
+
+        // The left operand of a '||' may be null where the right one runs, so a '?.' or '!!' on it is needed there.
+        if (isBoundWherePresent && !isAnd)
+            _diagnostics.Remove(_diagnostics.Skip(count).Where(static diagnostic => diagnostic.Descriptor == DiagnosticDescriptors.Binder.UnneededNullOperator).ToHashSet());
         var isRightRejected = !use.IsCondition && left.Type != TypeSymbol.Bool && left.Type != TypeSymbol.Error && _diagnostics.HasErrorsAfter(count);
         RecordRejectedCondition(syntax.Right, right, afterLeft, isTestForNull: IsTestForNull(syntax, right, isLeft: false));
 

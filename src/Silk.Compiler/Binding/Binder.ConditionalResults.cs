@@ -1,4 +1,5 @@
 using Silk.Compiler.Symbols;
+using Silk.Compiler.Syntax.Nodes.Expressions;
 
 namespace Silk.Compiler.Binding;
 
@@ -9,12 +10,11 @@ internal sealed partial class Binder
 {
     /// <summary>
     /// Gets the values that <paramref name="value"/> may give, in the order of the source: those of each branch of a conditional and of the
-    /// right operand of a <c>??</c>, also of nested ones, or only itself if it is neither. A literal <c>null</c> is left out, because no
-    /// operator or check makes it another value. The left operand of a <c>??</c> is too, because it is not null where it is the result.
+    /// right operand of a <c>??</c>, also of nested ones, or only itself if it is neither. The left operand of a <c>??</c> is left out,
+    /// because it is not null where it is the result.
     /// </summary>
     private IEnumerable<BoundExpression> ResultsOf(BoundExpression value) => WithoutConversion(value) switch
     {
-        BoundTypedConstantExpression { Value: null } => [],
         BoundBlockExpression block => block.Value is { } last ? ResultsOf(last) : [],
         BoundNullCoalescingExpression coalesce => ResultsOf(coalesce.Right),
         BoundIfExpression or BoundWhenExpression => BranchesOf(value).SelectMany(ResultsOf),
@@ -24,21 +24,20 @@ internal sealed partial class Binder
 
     /// <summary>
     /// Returns a value that stands for <paramref name="value"/> if each of its <see cref="ResultsOf"/> were what <paramref name="replace"/>
-    /// gives for it, or <paramref name="value"/> itself if these have no common type. Only its type is meant to be used.
+    /// gives for it, or <paramref name="value"/> itself if these have no common type. A literal <c>null</c> among them does not count. Only
+    /// the type of the value is meant to be used.
     /// </summary>
     private BoundExpression WithResults(BoundExpression value, Func<BoundExpression, BoundExpression> replace)
     {
         switch (WithoutConversion(value))
         {
-            case BoundTypedConstantExpression { Value: null }:
-                return value;
             case BoundBlockExpression block:
                 return block.Value is { } last ? WithResults(last, replace) : value;
             case BoundNullCoalescingExpression or BoundIfExpression or BoundWhenExpression:
                 List<SettledValue> results =
                 [
                     .. BranchesOf(value)
-                        .Where(branch => branch.Type != TypeSymbol.Error && WithoutConversion(branch) is not BoundTypedConstantExpression { Value: null })
+                        .Where(branch => branch.Type != TypeSymbol.Error && !IsNull(branch))
                         .Select(branch => new SettledValue(WithResults(branch, replace))),
                 ];
                 return (CommonType(results) ?? CommonOtherType(results)) is { } type ? OfType(type) : value;
@@ -50,6 +49,26 @@ internal sealed partial class Binder
 
         BoundVariableExpression OfType(TypeSymbol type) => new(value.Syntax!, new VariableSymbol("result", type));
     }
+
+    /// <summary>
+    /// Gets the conditional or <c>??</c> that <paramref name="value"/> is without its null, as the receiver of a safe call or the result of an
+    /// <c>!!</c>, or <see langword="null"/> if it is anything else.
+    /// </summary>
+    private BoundExpression? FindConditionalOfPresent(BoundExpression value)
+    {
+        var nullable = value switch
+        {
+            BoundNotNullExpression { Operand: var operand } => operand,
+            BoundVariableExpression { Variable: var present } => _nullableReceivers.GetValueOrDefault(present),
+            _ => null,
+        };
+        return nullable is not null && WithoutConversion(nullable) is BoundIfExpression or BoundWhenExpression or BoundNullCoalescingExpression ? nullable : null;
+    }
+
+    /// <summary>
+    /// Gets whether <paramref name="value"/> is a literal <c>null</c>, also one that has been converted to a nullable type.
+    /// </summary>
+    private static bool IsNull(BoundExpression value) => value.Syntax is LiteralExpression { Kind: LiteralKind.Null };
 
     /// <summary>
     /// Gets the branches of <paramref name="conditional"/>, or the operands of a <c>??</c>, the left one as the value that it is when it is

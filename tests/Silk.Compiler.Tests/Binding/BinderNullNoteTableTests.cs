@@ -40,7 +40,7 @@ public sealed partial class BinderNullNoteTableTests
 
     // These errors need no note, because their messages have the advice.
     private static readonly DiagnosticDescriptor[] SayWhatToWrite =
-        [DiagnosticDescriptors.Binder.ExplicitConversionRequired, DiagnosticDescriptors.Binder.MemberOfNullable, DiagnosticDescriptors.Binder.SubscriptOfNullable];
+        [DiagnosticDescriptors.Binder.ExplicitConversionRequired, DiagnosticDescriptors.Binder.NullToNonNullable, DiagnosticDescriptors.Binder.MemberOfNullable, DiagnosticDescriptors.Binder.SubscriptOfNullable];
 
     private const string Value = "let t = {0}";
     private const string Condition = "if {0} {{ }}";
@@ -285,6 +285,10 @@ public sealed partial class BinderNullNoteTableTests
                 if (IsInBody)
                     yield return Then($"let copy = {tested}; {Regex.Replace(Statement, $@"\b{Regex.Escape(tested)}\b", "copy")}");
             }
+            else if (Null().Match(note) is { Success: true, Groups: var @null })
+            {
+                yield return With(Array.Find(Types, type => type.Type == @null["type"].Value).Name);
+            }
             else if (Subject().IsMatch(note))
             {
                 yield return Then(Statement.Replace("{ in 1", "{ null -> { }; in 1", StringComparison.Ordinal));
@@ -321,6 +325,9 @@ public sealed partial class BinderNullNoteTableTests
 
         [GeneratedRegex(@"^'(?<value>.+)' is not smart-cast because '\w+' is declared with 'var'(; copy it into a 'let' local and check the copy)?$")]
         private static partial Regex Unused();
+
+        [GeneratedRegex(@"^'null' makes the type '(?<type>\w+)\?'; write a value here instead$")]
+        private static partial Regex Null();
 
         [GeneratedRegex(@"^'\w+\?' may be null; handle 'null' in an earlier entry$")]
         private static partial Regex Subject();

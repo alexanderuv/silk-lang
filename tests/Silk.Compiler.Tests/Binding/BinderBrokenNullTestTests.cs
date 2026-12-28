@@ -1,3 +1,4 @@
+using Silk.Compiler.Diagnostics;
 using static Silk.Compiler.Tests.Binding.BinderTestHelper;
 
 namespace Silk.Compiler.Tests.Binding;
@@ -196,6 +197,14 @@ public sealed class BinderBrokenNullTestTests
         AssertMarkedErrors("let l = q && q.Id.^Length; x.^Length; q.Id", NoMember(39, "Id", "P?"));
         AssertMarkedErrors("let l = 5 && x.^Length");
         AssertMarkedErrors("let l = 5 && (if wrong { 1 } else { 2 })", Unknown(18, "wrong"));
+
+        // What is known afterwards does not depend on the mistake, and no '?.' is called unneeded where the value is null.
+        AssertMarkedErrors("let l = x || wrong; x.^Length", Unknown(14, "wrong"));
+        AssertMarkedErrors("let l = x || x.Lenght; x.^Length", Missing(16, "Lenght", "String"));
+        AssertMarkedErrors("Print(x || (y + 1)); x.^Length", NoPlus(15));
+        AssertMarkedErrors("let l = x && wrong; x.^Length", Unknown(14, "wrong"));
+        Assert.All(Analyze($"{Declarations}\nlet l = q || q?.Nope\nreturn 0 }}\nfunc Main() {{ }}").Diagnostics,
+            static diagnostic => Assert.NotEqual(DiagnosticDescriptors.Binder.UnneededNullOperator, diagnostic.Descriptor));
 
         // The type of the other operand is not known, so nothing else is reported.
         AssertMarkedErrors("if x { let l = q && x.Lenght }", NotABool(4, "String?", "x != null"), NoOperator(18, "&&", "P?", "Bool", Note("q != null", 16)));

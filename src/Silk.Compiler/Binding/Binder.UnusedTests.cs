@@ -396,8 +396,16 @@ internal sealed partial class Binder
         if (_testedReads.Count == 0 || _trialDepth > 0 || !_diagnostics.HasErrorsAfter(count))
             return;
 
+        var ofPresent = FindConditionalOfPresent(used);
+        used = ofPresent ?? used;
         foreach (var result in ResultsOf(used))
-            NoteUnusedTestOf(count, result, value => fits(WithResults(used, other => other == result ? value : OperatorTable.WithoutNull(AsIfSmartCast(other)))));
+        {
+            NoteUnusedTestOf(count, result, proved =>
+            {
+                var value = WithResults(used, other => other == result ? proved : OperatorTable.WithoutNull(AsIfSmartCast(other)));
+                return fits(ofPresent is null ? value : OperatorTable.WithoutNull(value));
+            });
+        }
     }
 
     /// <summary>
