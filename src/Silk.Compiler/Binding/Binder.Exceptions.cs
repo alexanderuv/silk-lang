@@ -139,7 +139,7 @@ internal sealed partial class Binder
         }
 
         // It is thrown again as the exception that was caught, whatever a smart cast says about it (rule 6.23.1).
-        var thrown = operand is BoundCastExpression { Kind: CastKind.Known, Operand: var smartCast } ? smartCast : operand;
+        var thrown = WithoutSmartCast(operand);
         if (thrown is BoundVariableExpression { Variable.IsCatchVariable: true })
             return new BoundThrowExpression(syntax, thrown);
 
