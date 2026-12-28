@@ -39,7 +39,6 @@ namespace Silk.Compiler.Emit;
 internal sealed class StackTrackingEncoder(bool returnsValue, bool omitsUnreachable = false)
 {
     private readonly bool _returnsValue = returnsValue;
-    private readonly bool _omitsUnreachable = omitsUnreachable;
     private readonly Dictionary<LabelHandle, int> _labelDepths = new();
     private readonly Dictionary<LabelHandle, int> _unreachableLabelDepths = new();
     private readonly HashSet<LabelHandle> _markedLabels = [];
@@ -48,6 +47,11 @@ internal sealed class StackTrackingEncoder(bool returnsValue, bool omitsUnreacha
     private readonly Stack<int> _addresses = [];
 
     private readonly InstructionEncoder _encoder = new(new BlobBuilder(), new ControlFlowBuilder());
+
+    /// <summary>
+    /// Whether instructions and protected regions that can't be reached are left out.
+    /// </summary>
+    public bool OmitsUnreachable { get; } = omitsUnreachable;
 
     /// <summary>
     /// The offset of the next instruction.
@@ -78,7 +82,7 @@ internal sealed class StackTrackingEncoder(bool returnsValue, bool omitsUnreacha
     public bool EndsUnreachable { get; private set; }
 
     // Whether the next instruction is left out
-    private bool IsOmitted => _omitsUnreachable && !IsReachable;
+    private bool IsOmitted => OmitsUnreachable && !IsReachable;
 
     /// <summary>
     /// Writes an instruction without an operand.
@@ -450,7 +454,7 @@ internal sealed class StackTrackingEncoder(bool returnsValue, bool omitsUnreacha
     public void EndTry(ProtectedRegion region)
     {
         var end = EndBlock();
-        if (_omitsUnreachable && !region.IsReachable)
+        if (OmitsUnreachable && !region.IsReachable)
             return;
 
         for (var i = 0; i < region.Handlers.Count; i++)

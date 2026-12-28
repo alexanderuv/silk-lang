@@ -22,7 +22,8 @@ namespace Silk.Compiler.Tests.Emit;
 /// <para>
 /// Emitter tests assert exact instructions only where the IL is the rule: the <c>.un</c>
 /// forms of unsigned operations, comparisons that stay false for NaN, the <c>ldnull; throw</c>
-/// after a call that never returns, the end of a body that is never reached, and the arguments a caller passes to a <c>$default</c> stub.
+/// after a call that never returns, the end of a body whose end can't be reached, and the
+/// arguments a caller passes to a <c>$default</c> stub.
 /// Elsewhere they assert properties (an instruction is used or absent, instructions come in an
 /// order), never the position of an instruction, and the integration tests run the programs
 /// for their behavior.
@@ -144,7 +145,8 @@ internal static class ILReader
 
     /// <summary>
     /// Returns the instructions of <c>Main</c> for a program whose Main body is
-    /// <paramref name="body"/>, without the trailing <c>ret</c>, which one whose end can't be reached may lack.
+    /// <paramref name="body"/>, without the trailing <c>ret</c>, if it has one: a body whose end
+    /// can't be reached may not.
     /// </summary>
     public static IReadOnlyList<string> MainBody(string body, CompilationOptions? options = null)
     {

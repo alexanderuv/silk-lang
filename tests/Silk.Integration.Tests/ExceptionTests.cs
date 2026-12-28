@@ -14,8 +14,8 @@ namespace Silk.Integration.Tests;
 public sealed class ExceptionTests
 {
     /// <summary>
-    /// Rule 6.23.1: the stack trace of an exception starts at the member that threw it. The JIT inlines no member that it sees
-    /// never returns. With tiered compilation it would optimize only what has run often, so it is off.
+    /// The stack trace of an exception starts at the member that threw it, if that is all the member does: the JIT inlines no member
+    /// that it sees never returns (runtime semantics 10.8). With tiered compilation it would optimize only what has run often, so it is off.
     /// </summary>
     [Fact]
     public async Task StackTrace_StartsAtTheMemberThatThrew_WhenTheProcessOptimizesEverything()
@@ -38,6 +38,13 @@ public sealed class ExceptionTests
 
             func Refuse(): Nothing {
                 throw FormatException()
+            }
+
+            func SaveInATry() {
+                try {
+                    throw FormatException()
+                } finally {
+                }
             }
 
             class Meter {
@@ -85,20 +92,21 @@ public sealed class ExceptionTests
                     1 -> SaveAsExpression()
                     2 -> SaveWithCodeAfterIt()
                     3 -> SaveThroughACall()
-                    4 -> Print(meter.Low)
-                    5 -> meter.Low = 1
-                    6 -> Print(meter.High)
-                    7 -> meter.High = 1
-                    8 -> meter.Read()
-                    9 -> counter.Add()
-                    10 -> Print(Made())
+                    4 -> SaveInATry()
+                    5 -> Print(meter.Low)
+                    6 -> meter.Low = 1
+                    7 -> Print(meter.High)
+                    8 -> meter.High = 1
+                    9 -> meter.Read()
+                    10 -> counter.Add()
+                    11 -> Print(Made())
                     else -> Print(Block())
                 }
             }
 
             func Main() {
                 let meter = Meter()
-                for form in 0...11 {
+                for form in 0...12 {
                     try {
                         Run(form, meter)
                     } catch e: FormatException {
@@ -122,6 +130,7 @@ public sealed class ExceptionTests
             at Program.SaveWithCodeAfterIt()
             at Program.Refuse()
             at Program.SaveThroughACall()
+            at Program.SaveInATry()
             at Meter.get_Low()
             at Meter.set_Low(Int32 value)
             at Meter.get_High()

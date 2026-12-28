@@ -72,8 +72,11 @@ public sealed class EmitterExceptionTests
     /// </summary>
     [Fact]
     public void Continue_HasAnInstructionBeforeTheRegionToLandOn()
-        => ILReader.AssertContainsRun(ILReader.MainBody("while true { try { continue } finally { } }"), "nop", "leave label", "endfinally");
+        => ILReader.AssertContainsRun(ILReader.MainBody("while true { try { continue } finally { GC.Collect() } }"), "nop", "leave label", "call GC::Collect", "endfinally");
 
+    /// <summary>
+    /// The end of each of these bodies can be reached, so they keep the code that never runs (runtime semantics 10.1).
+    /// </summary>
     [Fact]
     public void Finally_EndsInEndfinallyAlsoWhereItsEndIsNotReached()
     {
@@ -143,12 +146,17 @@ public sealed class EmitterExceptionTests
         => Assert.Equal([.. start, "newobj FormatException::.ctor", "throw"], ILReader.Instructions($"{declaration}\nfunc Main() {{ }}", method));
 
     /// <summary>
-    /// The blocks of a <c>try</c> end without a <c>leave</c> too where nothing comes after it.
+    /// In a body whose end can't be reached, a block of a <c>try</c> that never completes has no <c>leave</c> or <c>endfinally</c>,
+    /// and an empty <c>finally</c> has no region.
     /// </summary>
     [Theory]
     [InlineData("try { throw FormatException() } catch { throw TimeoutException() }", "newobj FormatException::.ctor", "throw", "pop", "newobj TimeoutException::.ctor", "throw")]
     [InlineData("try { throw FormatException() } catch e: Exception { throw e }", "newobj FormatException::.ctor", "throw", "stloc.0", "rethrow")]
-    [InlineData("try { throw FormatException() } finally { }", "nop", "newobj FormatException::.ctor", "throw", "endfinally")]
+    [InlineData("try { throw FormatException() } finally { GC.Collect() }", "nop", "newobj FormatException::.ctor", "throw", "call GC::Collect", "endfinally")]
+    [InlineData("try { throw FormatException() } finally { }", "newobj FormatException::.ctor", "throw")]
+    [InlineData("try { return } finally { }", "ret")]
+    [InlineData("let n = try { 1 } finally { }; throw FormatException()", "ldc.i4.1", "stloc.0", "newobj FormatException::.ctor", "throw")]
+    [InlineData("try { throw FormatException() } catch { throw TimeoutException() } finally { }", "newobj FormatException::.ctor", "throw", "pop", "newobj TimeoutException::.ctor", "throw")]
     [InlineData("try { throw FormatException() } finally { throw TimeoutException() }", "nop", "newobj FormatException::.ctor", "throw", "newobj TimeoutException::.ctor", "throw")]
     [InlineData("throw FormatException(); try { } catch { }", "newobj FormatException::.ctor", "throw")]
     [InlineData("try { return } catch { throw FormatException() }", "leave label", "pop", "newobj FormatException::.ctor", "throw", "ret")]
