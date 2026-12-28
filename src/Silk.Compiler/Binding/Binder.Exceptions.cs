@@ -2,6 +2,7 @@ using Silk.Compiler.Diagnostics;
 using Silk.Compiler.Symbols;
 using Silk.Compiler.Syntax;
 using Silk.Compiler.Syntax.Nodes.Expressions;
+using Silk.Compiler.Syntax.Nodes.Types;
 
 namespace Silk.Compiler.Binding;
 
@@ -34,12 +35,6 @@ internal sealed partial class Binder
             return Reject();
         }
 
-        if (syntax.CatchClauses.FirstOrDefault(static clause => clause.Name is not null) is { } typed)
-        {
-            ReportUnsupported(typed.CatchKeyword.Span, "A 'catch' with a type");
-            return Reject();
-        }
-
         // The parser has reported a body without its braces, after which it may not have found the 'catch'.
         if (syntax is { CatchClauses: [], Body: { OpenBrace: not null, CloseBrace: not null } })
             _diagnostics.Report(DiagnosticDescriptors.Binder.TryWithoutHandler, syntax.TryKeyword.Span);
@@ -53,7 +48,7 @@ internal sealed partial class Binder
         List<BoundCatchClause> catches = [];
         foreach (var clause in syntax.CatchClauses)
         {
-            catches.Add(new BoundCatchClause(clause, _core.Exception, Settle(BindBlock(clause.Body, afterThrow, ExpressionUse.Discarded))));
+            catches.Add(BindCatch(clause, afterThrow));
             end = Join(end, EndOf(clause.Body, afterThrow));
         }
 
@@ -62,6 +57,50 @@ internal sealed partial class Binder
 
         // What the code would do is as unknown as what an abandoned statement does.
         BoundErrorExpression Reject() => new(syntax, BoundErrorKind.AbandonedStatement);
+    }
+
+    /// <summary>
+    /// Binds a <c>catch</c>. Its variable is in a scope around that of the block, which may shadow it (rule 6.21.5).
+    /// </summary>
+    private BoundCatchClause BindCatch(CatchClause syntax, BindingContext context)
+    {
+        var type = syntax.Name is null ? _core.Exception : BindCaughtType(syntax.ExceptionType, context);
+        VariableSymbol? variable = null;
+        var scope = context.WithBlockScope();
+        if (syntax.Name is { } name)
+        {
+            variable = new VariableSymbol(name.Value as string ?? "", type)
+            {
+                IsCatchVariable = true,
+                DeclarationEnd = syntax.Body.Span.Start,
+            };
+            TryDeclareLocal(name, variable, scope);
+        }
+
+        // How the block ends is recorded for the context that the caller has.
+        return new BoundCatchClause(syntax, type, variable, Settle(BindBlock(syntax.Body, scope, ExpressionUse.Discarded)));
+    }
+
+    /// <summary>
+    /// Binds the type of a <c>catch</c>, or reports that it is not <c>Exception</c> or a class derived from it (rule 6.21.4).
+    /// </summary>
+    private TypeSymbol BindCaughtType(TypeSyntax? syntax, BindingContext context)
+    {
+        var type = BindType(syntax, context.Scope);
+        if (syntax is null || type == TypeSymbol.Error || IsImplicitConversion(type, _core.Exception))
+            return type;
+
+        if (_core.FindMissingSupertype(type.NonNullable, _core.Exception) is { } missing)
+        {
+            ReportMissingType(syntax.Span, missing);
+        }
+        else
+        {
+            var (needed, actual) = TypeNames.Of(_core.Exception, type);
+            _diagnostics.Report(DiagnosticDescriptors.Binder.CaughtTypeMustBeException, syntax.Span, needed, actual);
+        }
+
+        return TypeSymbol.Error;
     }
 
     /// <summary>
@@ -77,6 +116,14 @@ internal sealed partial class Binder
         if (operand.Type == TypeSymbol.Null)
         {
             ReportNotThrowable();
+            return new BoundThrowExpression(syntax, new BoundErrorExpression(syntax.Expression));
+        }
+
+        // A new throw would replace the stack trace, which has to stay (rule 6.23.1).
+        var thrown = operand is BoundCastExpression { Kind: CastKind.Known, Operand: var smartCast } ? smartCast : operand;
+        if (thrown is BoundVariableExpression { Variable.IsCatchVariable: true })
+        {
+            ReportUnsupported(syntax.Expression.Span, "Throwing the variable of a 'catch' again");
             return new BoundThrowExpression(syntax, new BoundErrorExpression(syntax.Expression));
         }
 

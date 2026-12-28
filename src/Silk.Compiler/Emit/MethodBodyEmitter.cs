@@ -840,7 +840,16 @@ internal sealed partial class MethodBodyEmitter : LoweredTreeVisitor
     /// </summary>
     protected internal override void VisitCatchClause(BoundCatchClause node)
     {
-        _il.OpCode(ILOpCode.Pop);
+        if (node.Variable is { } variable)
+        {
+            DeclareLocal(variable);
+            _il.StoreLocal(SlotOf(variable));
+        }
+        else
+        {
+            _il.OpCode(ILOpCode.Pop);
+        }
+
         Visit(node.Body);
     }
 

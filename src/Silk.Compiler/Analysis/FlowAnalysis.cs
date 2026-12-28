@@ -818,7 +818,12 @@ internal sealed class FlowAnalysis : LoweredTreeVisitor
     }
 
     /// <inheritdoc/>
-    protected internal override void VisitCatchClause(BoundCatchClause node) => Visit(node.Body);
+    protected internal override void VisitCatchClause(BoundCatchClause node)
+    {
+        if (node.Variable is { } variable)
+            _initialized.Add(variable);
+        Visit(node.Body);
+    }
 
     /// <inheritdoc/>
     protected internal override void VisitThrowExpression(BoundThrowExpression node)

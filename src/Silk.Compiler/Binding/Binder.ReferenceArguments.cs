@@ -139,7 +139,7 @@ internal sealed partial class Binder
     private bool CheckCanReference(Expression operand, BoundExpression variable, ParameterSymbol parameter, BindingContext context) => (operand, variable) switch
     {
         // Whether a 'let' is assigned already is a question of flow.
-        (_, BoundVariableExpression { Variable.IsLoopVariable: false }) when parameter.IsOut => true,
+        (_, BoundVariableExpression { Variable: { IsLoopVariable: false, IsCatchVariable: false } }) when parameter.IsOut => true,
         (_, BoundParameterExpression { Parameter.IsRef: true }) => true,
         (IdentifierExpression identifier, _) => BindNameTarget(identifier, context, isRead: true) is not null,
         (MemberAccessExpression member, BoundFieldExpression { Field: MetadataField field, Receiver: var receiver })

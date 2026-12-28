@@ -3244,3 +3244,8 @@ SILK2368 1:15: 'try' must be followed by a 'catch' or 'finally' block
 - func Main() { try { Print(1) } }
 + func Main() { try { Print(1) } catch { } }
 > 1
+=== the type of a 'catch' that is no exception
+SILK2369 1:41: The type of a 'catch' must be 'Exception' or a class derived from it, not 'IDisposable'
+- func Main() { try { Print(1) } catch e: IDisposable { } }
++ func Main() { try { Print(1) } catch e: Exception { } }
+> 1

@@ -714,6 +714,23 @@ public sealed class CompilationTests
 
             """
         },
+        {
+            "exceptions.silk",
+            """
+            first format
+            second input
+            third io
+            7: too deep
+            1
+            outer
+            2
+            1
+            306
+            from a catch
+            input
+
+            """
+        },
         // A jump on the right of a '??' leaves the function or loop for null, and 'Print' takes operands of any two types.
         {
             "leave-on-null.silk",
@@ -3012,6 +3029,20 @@ public sealed class CompilationTests
                 $"{Binder.MemberOfNullable.Id} 15:41: Cannot use 'Length' on a value of type 'String?' because it may be null; use '?.', '!!' or check for null first",
                 $"{Binder.MemberOfNullable.Id} 16:55: Cannot use 'Length' on a value of type 'String?' because it may be null; use '?.', '!!' or check for null first",
                 $"{Binder.MemberOfNullable.Id} 18:60: Cannot use 'Length' on a value of type 'String?' because it may be null; use '?.' or '!!'",
+            ]
+        },
+        {
+            "errors/exceptions.silk",
+            [
+                $"{Binder.OnlyExceptionsCanBeThrown.Id} 6:19: Only an exception can be thrown; type 'String' does not convert to 'Exception'",
+                $"{Binder.CaughtTypeMustBeException.Id} 9:16: The type of a 'catch' must be 'Exception' or a class derived from it, not 'Int'",
+                $"{Binder.LetAlreadyAssigned.Id} 10:9: Cannot assign to 'n' because it is declared with 'let' and may already have been assigned",
+                $"{Binder.CannotAssignToCatchVariable.Id} 12:9: Cannot assign to catch variable 'e'; catch variables are immutable",
+                $"{Binder.MemberOfNullable.Id} 13:20: Cannot use 'Length' on a value of type 'String?' because it may be null; use '?.', '!!' or check for null first",
+                $"{Binder.UnassignedVariable.Id} 15:12: Variable 'n' must be assigned before it is used",
+                $"{Binder.UnsupportedConstruct.Id} 21:7: A 'finally' block is not yet supported by the compiler",
+                $"{Binder.TryWithoutHandler.Id} 24:5: 'try' must be followed by a 'catch' or 'finally' block",
+                $"{Binder.OnlyExceptionsCanBeThrown.Id} 30:11: Only an exception can be thrown; type 'Nothing?' does not convert to 'Exception'",
             ]
         },
         {

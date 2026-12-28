@@ -8,26 +8,30 @@ namespace Silk.Compiler.Tests.Emit;
 public sealed class EmitterExceptionTests
 {
     [Fact]
-    public void Regions_AreCatchesWithTheInnerOnesFirst()
+    public void Regions_AreTypedCatchesWithTheInnerOnesFirst()
     {
         var regions = ILReader.ExceptionRegions("""
             func Main() {
                 try {
                     try {
                         Print(1)
-                    } catch {
+                    } catch a: FormatException {
                         Print(2)
+                    } catch b: ArgumentException {
+                        Print(3)
                     }
                 } catch {
-                    Print(3)
+                    Print(4)
                 }
             }
             """);
 
         Assert.All(regions, static region => Assert.Equal(ExceptionRegionKind.Catch, region.Kind));
-        Assert.Equal(["Exception", "Exception"], regions.Select(static region => region.CaughtType));
+        Assert.Equal(["FormatException", "ArgumentException", "Exception"], regions.Select(static region => region.CaughtType));
+        Assert.Equal(regions[0].Try, regions[1].Try);
         Assert.Equal(regions[0].Try.End, regions[0].Handler.Start);
-        Assert.True(regions[1].Try.Start.Value <= regions[0].Try.Start.Value && regions[0].Handler.End.Value < regions[1].Try.End.Value);
+        Assert.Equal(regions[0].Handler.End, regions[1].Handler.Start);
+        Assert.True(regions[2].Try.Start.Value <= regions[0].Try.Start.Value && regions[1].Handler.End.Value < regions[2].Try.End.Value);
     }
 
     [Fact]
@@ -70,6 +74,7 @@ public sealed class EmitterExceptionTests
     {
         // The two blocks push nothing themselves.
         Assert.Equal(1, ILReader.MaxStack("func Main() { try { } catch { } }"));
+        ILReader.AssertContainsRun(ILReader.MainBody("try { } catch e: Exception { }"), "leave label", "stloc.0", "leave label");
         ILReader.AssertContainsRun(ILReader.MainBody("try { } catch { }"), "leave label", "pop", "leave label");
     }
 

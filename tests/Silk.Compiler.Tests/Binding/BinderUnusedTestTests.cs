@@ -233,7 +233,7 @@ public sealed class BinderUnusedTestTests
     [InlineData("if list[0] is Dog { while c { list[0].Bark(1); list[0] = 1 } }", "39")]
     [InlineData("var all = list.ToArray(); if all[0] is Dog { all[1] = 1; all[0].Bark(1) }", "65")]
     [InlineData("if x != null { for e in h { x = null }; x.Length }", "25", "43")]
-    [InlineData("if x != null { try { x = null } catch e: System.Exception { }; x.Length }", "33", "66")]
+    [InlineData("if x != null { try { x = null } catch e: System.Exception { }; x.Length }", "66")]
     [InlineData("if x != null { try { One(\"\"); x = null } catch { x.Length } }", "52")]
     [InlineData("if x != null { try { One(\"\"); y = null } catch { x.Length } }", "52 <- 4 " + XIsVar)]
     [InlineData("if x != null { func G() { x = null }; x.Length }", "16", "41")]

@@ -2241,6 +2241,22 @@ internal static class DiagnosticDescriptors
             title: "'try' without 'catch' or 'finally'",
             messageFormat: "'try' must be followed by a 'catch' or 'finally' block",
             severity: DiagnosticSeverity.Error);
+
+        /// <summary>
+        /// A <c>catch</c> of something that is no exception (rule 6.21.4). Arguments: the name of <c>Exception</c>, and the type.
+        /// </summary>
+        public static readonly DiagnosticDescriptor CaughtTypeMustBeException = new(
+            id: "SILK2369",
+            title: "The type of a 'catch' must be an exception",
+            messageFormat: "The type of a 'catch' must be '{0}' or a class derived from it, not '{1}'",
+            severity: DiagnosticSeverity.Error);
+
+        /// <summary>Cannot assign to the variable of a <c>catch</c> (rule 6.21.5). Argument: its name.</summary>
+        public static readonly DiagnosticDescriptor CannotAssignToCatchVariable = new(
+            id: "SILK2370",
+            title: "Cannot assign to a catch variable",
+            messageFormat: "Cannot assign to catch variable '{0}'; catch variables are immutable",
+            severity: DiagnosticSeverity.Error);
     }
 
     /// <summary>
