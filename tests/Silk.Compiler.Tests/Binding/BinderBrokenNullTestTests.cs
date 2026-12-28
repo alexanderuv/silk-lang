@@ -207,6 +207,11 @@ public sealed class BinderBrokenNullTestTests
             Assert.Empty(WarningsOf($"let l = q || {right}"));
         Assert.Equal(["'!!' is not needed because a value of type 'P' is never null"], WarningsOf("let l = q || (p!!.T(\"\") && q.Nope)"));
         Assert.Equal(["This comparison is always 'false' because a value of type 'P' is never null"], WarningsOf("let l = q || (p == null || q.Nope)"));
+        Assert.Empty(WarningsOf("let l = q?.Id || (q == null || q?.Id?.Nope)"));
+        Assert.Single(WarningsOf("let l = p.Id || (p == null || p.Id.Nope)"));
+        Assert.Single(WarningsOf("let l = p.Id || (p is P && p.Id.Nope)"));
+        Assert.Single(WarningsOf("let l = p.Id || (p?.T(\"\") == c || p.Id.Nope)"));
+        Assert.Single(WarningsOf("let l = x || (x.Length == null || x.Nope)"));
 
         // The type of the other operand is not known, so nothing else is reported.
         AssertMarkedErrors("if x { let l = q && x.Lenght }", NotABool(4, "String?", "x != null"), NoOperator(18, "&&", "P?", "Bool", Note("q != null", 16)));
