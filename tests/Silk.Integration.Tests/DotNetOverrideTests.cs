@@ -253,7 +253,7 @@ public sealed class DotNetOverrideTests
             WithLibrary,
             "import System\nclass A : FixedLamp()\nclass B : FixedLamp() { override let Light: Int = 1 }\nfunc Main() { }",
             "SILK2198 2:7: 'A' does not implement 'Lamp.Light: Int'",
-            "SILK2211 3:38: Property 'Light' must have a setter because 'FixedLamp.Light' has one");
+            "SILK2211 3:38: Property 'Light' must be declared with 'var' because 'FixedLamp.Light' has a setter");
 
     /// <summary>
     /// An override of a .NET member follows the same rules as one of a Silk member.
@@ -264,7 +264,7 @@ public sealed class DotNetOverrideTests
     [InlineData("func Copy(): Recorder = self", "SILK2122 2:38: 'Copy' must be marked 'override' because it overrides 'Recorder.Copy'")]
     [InlineData("let Source: String = \"\"", "SILK2122 2:37: 'Source' must be marked 'override' because it overrides 'Recorder.Source'")]
     [InlineData("override public func Mark(): String = \"\"", "SILK2163 2:42: 'Mark' must be 'protected' like 'Recorder.Mark'")]
-    [InlineData("override let Volume: Int = 1", "SILK2211 2:46: Property 'Volume' must have a setter because 'Recorder.Volume' has one")]
+    [InlineData("override let Volume: Int = 1", "SILK2211 2:46: Property 'Volume' must be declared with 'var' because 'Recorder.Volume' has a setter")]
     [InlineData("override var Volume: Int = 1\ninternal set", "SILK2213 3:1: The setter of 'Volume' must be 'protected' like that of 'Recorder.Volume'")]
     [InlineData("override func Copy(deep: Bool = true): Recorder = self", "SILK2125 2:47: 'Copy(Bool)' overrides nothing; 'Recorder' declares 'Copy()'")]
     [InlineData("override func Record(a: Int = 1, b: String, c: DayOfWeek, d: Char, e: Double): String = \"\"", "SILK2199 2:63: Parameter 'a' cannot have a default value in an override; the overridden member declares the defaults")]

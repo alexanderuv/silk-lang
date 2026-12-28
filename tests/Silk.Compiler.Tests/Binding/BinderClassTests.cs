@@ -178,7 +178,7 @@ public sealed class BinderClassTests
     public void MethodWithoutABody_IsReportedOnce()
         => AssertErrors(
             "class C {\nfunc F(): Int }\nfunc Main() { let n: Int = C().F() }",
-            "SILK2195 2:6: Method 'F' must have a body or be marked 'abstract'");
+            "SILK2195 2:6: Method 'F' must have a body");
 
     [Theory]
     [InlineData("func Broken(x Int): Int = x")]

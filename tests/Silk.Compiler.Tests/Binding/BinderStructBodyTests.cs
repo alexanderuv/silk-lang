@@ -217,7 +217,8 @@ public sealed class BinderStructBodyTests
     public void AssignmentOfSelf_DuringConstruction_IsAnError(string member, string error)
         => AssertErrors(
             $"struct S(var X: Int) {{\n{member} }}\nfunc Main() {{ }}",
-            $"{error}: Cannot assign to 'self' during construction; assign its properties instead");
+            // 'Y' has its value from this very initializer.
+            $"{error}: Cannot assign to 'self' during construction{(member.StartsWith("let", StringComparison.Ordinal) ? "" : "; assign its properties instead")}");
 
     [Fact]
     public void Construction_MayChangeTheStruct()

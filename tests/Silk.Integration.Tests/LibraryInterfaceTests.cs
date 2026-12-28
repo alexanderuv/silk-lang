@@ -685,7 +685,7 @@ public sealed class LibraryInterfaceTests
     // Overrides that do not fit the more specific type or the setter of the library's override.
     [InlineData("class C : M { override let P: Any = 5; override let N: Int = 1 }",
         "SILK2126 1:31: 'P' returns 'Any', but 'M.P' returns 'String'; an override returns the same type or a reference type that is a subtype of it",
-        "SILK2211 1:53: Property 'N' must have a setter because 'M.N' has one")]
+        "SILK2211 1:53: Property 'N' must be declared with 'var' because 'M.N' has a setter")]
     [InlineData("class C : M { }", "SILK2198 1:7: 'C' does not implement 'M.P: String' and 'M.N: Int'")]
     // The explicit implementation is no member.
     [InlineData("class C : E; func G(e: E, c: C) { e.F(); c.F() }",
@@ -699,7 +699,7 @@ public sealed class LibraryInterfaceTests
         "SILK2126 1:36: 'P' returns 'Any', but 'M.P' returns 'String'; an override returns the same type or a reference type that is a subtype of it")]
     [InlineData("class C : B(), T { override let T.P: Any = 5; override let T.N: Int = 1 }",
         "SILK2126 1:38: 'P' returns 'Any', but 'M.P' returns 'String'; an override returns the same type or a reference type that is a subtype of it",
-        "SILK2211 1:62: Property 'N' must have a setter because 'M.N' has one")]
+        "SILK2211 1:62: Property 'N' must be declared with 'var' because 'M.N' has a setter")]
     // A member that only the interface of the base class implements explicitly.
     [InlineData("class C : Bound(), D; func G(c: C) { c.F() }",
         "SILK2315 1:40: 'E' implements 'D.F' only for 'D'; use it on '(c as D)'")]
@@ -1402,7 +1402,7 @@ public sealed class LibraryInterfaceTests
     [Theory]
     [InlineData("OpenWorker", "interface B { func Work(hours: Int): String }; interface N : IWorker, B { override func Work(hours: Int) = Nope() }", "SILK2002 2:108: The function 'Nope' does not exist")]
     [InlineData("OpenWorker", "interface B { func Work(hours: Int): Nope }; interface N : IWorker, B { override func Work(hours: Int): String }", "SILK2014 2:38: The type 'Nope' could not be found")]
-    [InlineData("Muffler", "interface B { let Volume: Int }; interface N : IVolume, B { override let Volume: Int }", "SILK2211 2:74: Property 'Volume' must have a setter because 'IVolume.Volume' has one")]
+    [InlineData("Muffler", "interface B { let Volume: Int }; interface N : IVolume, B { override let Volume: Int }", "SILK2211 2:74: Property 'Volume' must be declared with 'var' because 'IVolume.Volume' has a setter")]
     public void JoinedMemberWithAnError_IsNotReportedAsMissing(string baseClass, string interfaces, string error) => AssertDiagnostics(
         TestReferences.WithLibrary,
         $$"""
@@ -1752,8 +1752,8 @@ public sealed class LibraryInterfaceTests
         AssertDiagnostics(
             library.Options,
             "open class C : Leaves() { open func F(): String = \"f\"; open func G(): Any = 1 }; func Main() { }",
-            "SILK2223 1:37: 'F' must be marked 'override' because it implements 'M.F'",
-            "SILK2223 1:66: 'G' must be marked 'override' because it implements 'M.G'");
+            "SILK2223 1:37: 'F' must be marked 'override' instead of 'open' because it implements 'M.F'",
+            "SILK2223 1:66: 'G' must be marked 'override' instead of 'open' because it implements 'M.G'");
     }
 
     /// <summary>

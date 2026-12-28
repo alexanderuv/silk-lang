@@ -1540,7 +1540,7 @@ public sealed class CompilationTests
                 $"{Binder.AbstractMemberOfConcreteClass.Id} 49:5: 'Listen' is 'abstract', but class 'Concrete' is not; declare the class 'abstract'",
                 $"{Binder.MembersNotImplemented.Id} 54:7: 'Page' does not implement 'Printed.ToString(): String'",
                 $"{Binder.OverrideReturnTypeMismatch.Id} 56:28: 'Flush' returns 'Int', but 'TextWriter.Flush' returns 'Unit'; an override returns the same type or a reference type that is a subtype of it",
-                $"{Binder.MissingOverride.Id} 68:10: 'Next' must be marked 'override' because it overrides 'Counter.Next'",
+                $"{Binder.MissingOverride.Id} 68:10: 'Next' would hide 'Counter.Next'; give it another name",
             ]
         },
         {
@@ -1555,7 +1555,7 @@ public sealed class CompilationTests
                 $"{Binder.MembersNotImplemented.Id} 39:7: 'Round' does not implement 'Figure.Area(): Double'",
                 $"{Binder.MembersNotImplemented.Id} 46:7: 'Tagged' does not implement 'Named.Name: String'",
                 $"{Binder.MembersNotImplemented.Id} 52:13: 'Closed' does not implement 'Figure.Area(): Double'",
-                $"{Binder.FinalClassExtended.Id} 53:16: Class 'Closed' is final and cannot be extended; declare it 'open' to allow subclasses",
+                $"{Binder.FinalClassExtended.Id} 53:16: Class 'Closed' is final and cannot be extended; declare it 'open' instead of 'final' to allow subclasses",
             ]
         },
         {
@@ -1589,7 +1589,7 @@ public sealed class CompilationTests
                 $"{Binder.MembersNotImplemented.Id} 23:7: 'Square' does not implement 'Shape.Area: Double', 'Shape.Scale: Int' and 'Shape.Draw()'",
                 $"{Binder.OverrideReturnTypeMismatch.Id} 26:24: 'Area' returns 'Int', but 'Shape.Area' returns 'Double'; an override returns the same type or a reference type that is a subtype of it",
                 $"{Binder.MissingOverride.Id} 27:9: 'Sides' must be marked 'override' because it overrides 'Shape.Sides'",
-                $"{Binder.OverrideWithoutSetter.Id} 28:18: Property 'Tag' must have a setter because 'Shape.Tag' has one",
+                $"{Binder.OverrideWithoutSetter.Id} 28:18: Property 'Tag' must be declared with 'var' because 'Shape.Tag' has a setter",
                 $"{Binder.OverridePropertyTypeMismatch.Id} 29:25: Property 'Owner' must have type 'Animal' like 'Shape.Owner', because it has a setter",
                 $"{Binder.CannotOverride.Id} 30:18: Cannot override 'Shape.Id' because it is not 'open'",
                 $"{Binder.OverrideSetterVisibilityMismatch.Id} 32:9: The setter of 'Scale' must be 'protected' like that of 'Shape.Scale'",
@@ -1600,7 +1600,7 @@ public sealed class CompilationTests
                 $"{Binder.OverrideReturnTypeMismatch.Id} 51:27: 'Message' returns 'Int', but 'Exception.Message' returns 'String'; an override returns the same type or a reference type that is a subtype of it",
                 $"{Binder.CannotAssignToLet.Id} 58:10: Cannot assign to 'Value' because it is declared with 'let'; declare it with 'var' to allow changes",
                 $"{Binder.CannotCreateType.Id} 59:11: Cannot create 'Shape' because it is an abstract class",
-                $"{Binder.MissingOverride.Id} 66:9: 'Next' must be marked 'override' because it overrides 'Counter.Next'",
+                $"{Binder.MissingOverride.Id} 66:9: 'Next' would hide 'Counter.Next'; give it another name",
             ]
         },
         // The property takes the lambda of its delegate, so only the feature is reported, once for each property.
@@ -1681,11 +1681,11 @@ public sealed class CompilationTests
                 $"{Binder.ReturnNotAllowed.Id} 14:34: 'return' is not allowed in the arguments of 'self(...)'",
                 $"{Binder.CannotAssignToLet.Id} 16:15: Cannot assign to 'X' because it is declared with 'let'; declare it with 'var' to allow changes",
                 $"{Binder.ConstructorCalledOutsideHeader.Id} 17:14: A constructor is called in the header of another one: 'init(...) : self(...)'",
-                $"{Binder.ConstructorParameterUsedInMember.Id} 19:30: 'scale' is only a constructor parameter; declare it with 'let' or 'var' to use it in members",
+                $"{Binder.ConstructorParameterUsedInMember.Id} 19:30: 'scale' is only a parameter of the primary constructor, which has no value here",
                 $"{Binder.SelfInDelegation.Id} 19:44: 'self' cannot be used in the arguments of 'self(...)', which run before the object exists",
-                $"{Binder.ConstructorCalledOutsideHeader.Id} 20:17: A constructor is called in the header of another one: 'init(...) : self(...)'",
+                $"{Binder.ConstructorCalledOutsideHeader.Id} 20:17: A constructor is called only in the header of another one",
                 $"{Binder.ConstructorParameterUsedInMember.Id} 21:27: 'scale' is only a constructor parameter; declare it with 'let' or 'var' to use it in members",
-                $"{Binder.ConstructorCalledOutsideHeader.Id} 24:18: A constructor is called in the header of another one: 'init(...) : self(...)'",
+                $"{Binder.ConstructorCalledOutsideHeader.Id} 24:18: A constructor is called only in the header of another one; create a new object with 'Point(...)'",
                 $"{Binder.ConstructorParameterUsedInMember.Id} 25:20: 'scale' is only a constructor parameter; declare it with 'let' or 'var' to use it in members",
                 $"{Binder.DelegationCycle.Id} 30:23: The constructors of 'Loop' delegate to each other in a cycle",
                 $"{Binder.DelegationCycle.Id} 31:21: The constructors of 'Loop' delegate to each other in a cycle",
@@ -1695,7 +1695,7 @@ public sealed class CompilationTests
                 $"{Binder.UndefinedNameOfKeyword.Id} 47:20: The name 'this' does not exist in the current context; Silk calls it 'self'",
                 $"{Binder.ConstructorCalledOutsideHeader.Id} 48:14: A constructor is called in the header of another one: 'init(...) : self(...)'",
                 $"{Binder.UndefinedNameOfKeyword.Id} 49:25: The name 'this' does not exist in the current context; Silk calls it 'self'",
-                $"{Binder.ConstructorCalledOutsideHeader.Id} 53:14: A constructor is called in the header of another one: 'init(...) : self(...)'",
+                $"{Binder.ConstructorCalledOutsideHeader.Id} 53:14: A constructor is called only in the header of another one; create a new object with 'Point(...)'",
             ]
         },
         // A broken member leaves the others bound, and its uses report nothing.
@@ -1703,7 +1703,7 @@ public sealed class CompilationTests
             "errors/class-invalid-members.silk",
             [
                 $"{Parser.ExpectedTokenAfter.Id} 2:25: Expected ':' after parameter name",
-                $"{Binder.MethodMissingBody.Id} 3:10: Method 'Withdraw' must have a body or be marked 'abstract'",
+                $"{Binder.MethodMissingBody.Id} 3:10: Method 'Withdraw' must have a body",
                 $"{Parser.ExpectedMemberDeclaration.Id} 4:5: Expected member declaration",
                 $"{Binder.TypeMismatch.Id} 5:26: Cannot convert type 'String' to 'Int'",
                 $"{Parser.ExpectedTokenAfter.Id} 6:28: Expected ':' after parameter name",
@@ -2052,9 +2052,9 @@ public sealed class CompilationTests
                 $"{Binder.MissingOverrideOfInterfaceMember.Id} 31:30: 'Name' must be marked 'override' because it implements 'Named.Name'",
                 $"{Binder.OverrideVisibilityMismatch.Id} 33:5: 'Area' must be 'public' like 'Shape.Area'",
                 $"{Binder.OverrideReturnTypeMismatch.Id} 34:24: 'Name' returns 'Int', but 'Shape.Name' returns 'String'; an override returns the same type or a reference type that is a subtype of it",
-                $"{Binder.OverrideWithoutSetter.Id} 35:18: Property 'Scale' must have a setter because 'Shape.Scale' has one",
+                $"{Binder.OverrideWithoutSetter.Id} 35:18: Property 'Scale' must be declared with 'var' because 'Shape.Scale' has a setter",
                 $"{Binder.OverridesNoSignature.Id} 38:19: 'Area(Double)' overrides nothing; 'Shape' declares 'Area()'",
-                $"{Binder.OverrideSetterVisibilityMismatch.Id} 41:9: The setter of 'Scale' must be 'public' like that of 'Shape.Scale'",
+                $"{Binder.OverrideSetterVisibilityMismatch.Id} 41:9: The setter of 'Scale' must be 'public' like that of 'Shape.Scale'; remove 'private'",
                 $"{Binder.HidesInheritedMember.Id} 43:29: 'Name' would hide the inherited property 'Named.Name'",
                 $"{Binder.NoCommonReturnType.Id} 48:29: 'TextAndNumber' cannot inherit both 'Text.Get' and 'Number.Get' because no return type fits both",
                 $"{Binder.CannotImplement.Id} 49:32: 'NumberAndValue' cannot implement 'Value.Get' because its type and the type of 'Number.Get' differ by boxing, which is not yet supported",
@@ -2577,7 +2577,7 @@ public sealed class CompilationTests
                 $"{Binder.UnsupportedConstruct.Id} 13:9: An array property in a struct body is not yet supported by the compiler",
                 $"{Binder.PropertyNotInitialized.Id} 14:9: Property 'Late' must be assigned by an initializer or an 'init' block",
                 $"{Binder.UsedBeforeObjectAssigned.Id} 16:9: 'Report' cannot be used until property 'Late' is assigned",
-                $"{Binder.CannotAssignToSelfInConstruction.Id} 17:9: Cannot assign to 'self' during construction; assign its properties instead",
+                $"{Binder.CannotAssignToSelfInConstruction.Id} 17:9: Cannot assign to 'self' during construction",
                 $"{Binder.ConstructorMustDelegate.Id} 19:5: A constructor of 'Meter' must call another one with ': self(...)' because 'Meter' has a primary constructor",
                 $"{Binder.CannotChangeMember.Id} 21:20: Cannot change 'Half' because 'Meter.Reset' is not 'mutating'; mark it 'mutating' to allow changes",
                 $"{Binder.StructContainsItself.Id} 24:21: Struct 'Nested' contains itself: Nested -> Nested; use a class for a recursive structure",
@@ -2774,7 +2774,7 @@ public sealed class CompilationTests
             [
                 $"{Binder.BaseConstructorCalledInHeader.Id} 3:27: 'ArgumentsInHeader' calls its base constructor with ': super(...)'; list 'Base' without parentheses",
                 $"{Binder.BaseCallOutsideHeader.Id} 4:53: A base constructor is called in the header of a constructor: 'init(...) : super(...)'",
-                $"{Binder.BaseCallOutsideHeader.Id} 5:44: A base constructor is called in the header of a constructor: 'init(...) : super(...)'",
+                $"{Binder.BaseCallOutsideHeader.Id} 5:44: A base constructor is called only in the header of a constructor or a class; write 'super.' and a member to use one of the base class",
                 $"{Binder.BaseCallOutsideHeader.Id} 6:39: A base constructor is called in the header of a constructor: 'init(...) : super(...)'",
                 $"{Binder.BaseCallWithPrimaryConstructor.Id} 7:48: A class with a primary constructor calls its base constructor in the class header, not with ': super(...)'",
                 $"{Binder.BaseCallWithoutBaseClass.Id} 8:30: 'WithoutBase' has no base class whose constructor 'super(...)' could call",
@@ -3055,7 +3055,7 @@ public sealed class CompilationTests
                 $"{Binder.ProtectedOutsideClass.Id} 15:1: 'protected' applies only to members of a class",
                 $"{Binder.UnsupportedConstruct.Id} 16:1: The modifier 'const' is not yet supported by the compiler",
                 $"{Binder.MutatingOutsideStruct.Id} 17:1: 'mutating' applies only to struct members",
-                $"{Binder.SetterNotLessVisible.Id} 19:5: The setter of 'Shown' must be less visible than the property, which is 'internal'",
+                $"{Binder.SetterNotLessVisible.Id} 19:5: The setter of 'Shown' must be less visible than the property, which is 'internal', or have no visibility of its own; remove 'internal'",
                 $"{Binder.ShowsLessVisibleType.Id} 21:12: 'Open' is 'public' but shows the type 'Hidden', which is 'internal'",
                 $"{Binder.CannotAssignToMember.Id} 24:5: Cannot assign to 'Double' because it has no setter",
                 $"{Binder.CannotAssignToLet.Id} 25:5: Cannot assign to 'Named' because it is declared with 'let'; declare it with 'var' to allow changes",

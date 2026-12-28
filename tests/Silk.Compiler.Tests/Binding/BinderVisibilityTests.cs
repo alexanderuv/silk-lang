@@ -75,18 +75,18 @@ public sealed class BinderVisibilityTests
     // ---- Modifiers that are errors ----
 
     [Theory]
-    [InlineData("public var P: Int = 1 public set", "2:23", "public")]
-    [InlineData("var P: Int = 1 public set", "2:16", "public")]
-    [InlineData("internal var P: Int = 1 public set", "2:25", "internal")]
-    [InlineData("internal var P: Int = 1 internal set", "2:25", "internal")]
-    [InlineData("internal var P: Int = 1 protected set", "2:25", "internal")]
-    [InlineData("protected var P: Int = 1 internal set", "2:26", "protected")]
-    [InlineData("private var P: Int = 1 public set", "2:24", "private")]
-    [InlineData("private var P: Int = 1 private set", "2:24", "private")]
-    public void SetterThatIsNotLessVisible_IsAnError(string declaration, string position, string visibility)
+    [InlineData("public var P: Int = 1 public set", "2:23", "must be", "public", ", or have no visibility of its own; remove 'public'")]
+    [InlineData("var P: Int = 1 public set", "2:16", "must be", "public", ", or have no visibility of its own; remove 'public'")]
+    [InlineData("internal var P: Int = 1 public set", "2:25", "must be", "internal", ", or have no visibility of its own; remove 'public'")]
+    [InlineData("internal var P: Int = 1 internal set", "2:25", "must be", "internal", ", or have no visibility of its own; remove 'internal'")]
+    [InlineData("internal var P: Int = 1 protected set", "2:25", "must be", "internal", "")]
+    [InlineData("protected var P: Int = 1 internal set", "2:26", "must be", "protected", "")]
+    [InlineData("private var P: Int = 1 public set", "2:24", "cannot be", "private", "; remove 'public'")]
+    [InlineData("private var P: Int = 1 private set", "2:24", "cannot be", "private", "; remove 'private'")]
+    public void SetterThatIsNotLessVisible_IsAnError(string declaration, string position, string relation, string visibility, string advice)
         => AssertErrors(
             $"class C {{\n{declaration} }}\nfunc Main() {{ }}",
-            $"SILK2161 {position}: The setter of 'P' must be less visible than the property, which is '{visibility}'");
+            $"SILK2161 {position}: The setter of 'P' {relation} less visible than the property, which is '{visibility}'{advice}");
 
     /// <summary>
     /// A declaration with two of them has the default, and so does what is protected where nothing can

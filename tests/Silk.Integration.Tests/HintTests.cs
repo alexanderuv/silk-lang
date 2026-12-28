@@ -46,7 +46,7 @@ public sealed class HintTests
         TypeUsedAsValue, MemberNeedsUnsupportedFeature, UnusableMember,
         UndefinedTypeInNamespace, NamespaceUsedAsValue, CannotCreateType, Obsolete, ObsoleteAsError, Experimental, ImportNotFound, ImportOfMember,
         NamespaceAlias, ValueDoesNotFit, UnexpectedTypeArguments, UnitVariable, TypeNamedProgram, SelfOutsideMember, MemberNamedLikeItsType,
-        MethodClashesWithAccessor, RepeatedModifier, ModifierDoesNotApply, TypeInStruct, StructListsOnlyInterfaces, ProtectedOutsideClass,
+        MethodClashesWithAccessor, RepeatedModifier, ModifierDoesNotApply, TypeInStruct, ProtectedOutsideClass,
         SelfInConstructorDefault, PropertyNamedLikeCommonMember, CommonMemberDeclared, OverridesNoMember, MutatingOverride, CannotAssignToSelf,
         HidesInheritedMember, UnitProperty, InitializerWithoutBackingField, FieldDeclared, CannotAssignToFieldOfLet, UsedBeforeObjectAssigned,
         ReturnNotAllowed, ConstructorReturnsValue, SelfInDelegation, DelegationCycle, ShowsLessVisibleType, ModifiersCannotBeCombined,
@@ -64,7 +64,6 @@ public sealed class HintTests
     /// </summary>
     private static readonly DiagnosticDescriptor[] NotCoveredYet =
     [
-        SetterNotLessVisible, AccessorForMethod, // #854
         MembersNotImplemented, // #855
         MissingMainFunction, // #856
         // These need .NET or an assembly that is missing, broken or of another version.
@@ -108,7 +107,7 @@ public sealed class HintTests
         Assert.Empty(WithoutAdvice.Where(message => inCatalog.Contains(message.Id)).Select(static message => message.Id));
         Assert.Distinct(WithoutAdvice.Concat(NotCoveredYet).Select(static message => message.Id));
         // Lower this with every message that leaves the list.
-        Assert.Equal(10, NotCoveredYet.Length);
+        Assert.Equal(8, NotCoveredYet.Length);
     }
 
     /// <summary>

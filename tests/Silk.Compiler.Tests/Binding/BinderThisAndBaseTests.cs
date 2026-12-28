@@ -46,10 +46,14 @@ public sealed class BinderThisAndBaseTests
     [InlineData("class C : B { init(n: Int) { (base)(n) } }", 31)]
     [InlineData("class C : B { init(n: Int) { base.init(n) } }", 35)]
     [InlineData("class C : B { init(n: Int) : super(n) { base(n) } }", 41)]
-    [InlineData("class C(n: Int) : B(n) { init() { base(1) } }", 35)]
-    [InlineData("class C { init() { base() } }", 20)]
     public void BaseCalledInAConstructor_IsACallOfTheBaseConstructor(string declaration, params int[] columns)
         => AssertErrors($"open class B(let N: Int)\n{declaration}{Main}", [.. columns.Select(static column => $"SILK2241 2:{column}: {BaseCallOutsideHeader}")]);
+
+    [Theory]
+    [InlineData("class C(n: Int) : B(n) { init() { base(1) } }", "SILK2241 2:35: A base constructor is called in the header of the class: 'class C(...) : B(...)'; write ': self(...)' in the header of this constructor")]
+    [InlineData("class C { init() { base() } }", "SILK2243 2:20: 'C' has no base class whose constructor 'super(...)' could call")]
+    public void BaseCalledInAConstructorWithoutAPlaceForIt_IsReportedAsSuperIs(string declaration, string error)
+        => AssertErrors($"open class B(let N: Int)\n{declaration}{Main}", error);
 
     /// <summary>
     /// The call of the base constructor assigns no property of the class itself.
@@ -68,8 +72,8 @@ public sealed class BinderThisAndBaseTests
     public void InitOnThisOrBaseInAMethod_IsACallOfAConstructor()
         => AssertErrors(
             $"class C {{\nfunc F() {{ this.init(); base.init() }} }}{Main}",
-            $"SILK2150 2:17: {DelegationOutsideHeader}",
-            $"SILK2241 2:30: {BaseCallOutsideHeader}");
+            "SILK2150 2:17: A constructor is called only in the header of another one; create a new object with 'C(...)'",
+            "SILK2241 2:30: A base constructor is called only in the header of a constructor or a class");
 
     /// <summary>
     /// What has the name, or an error that says more about it, is meant.

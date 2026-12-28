@@ -974,12 +974,12 @@ internal static class DiagnosticDescriptors
 
         /// <summary>
         /// A use, in a member, of a parameter of the primary constructor that is no property (rule
-        /// 4.4.9). Argument: the parameter's name.
+        /// 4.4.9). Arguments: the parameter's name, and what it is and how to use it.
         /// </summary>
         public static readonly DiagnosticDescriptor ConstructorParameterUsedInMember = new(
             id: "SILK2100",
             title: "Constructor parameter used in a member",
-            messageFormat: "'{0}' is only a constructor parameter; declare it with 'let' or 'var' to use it in members",
+            messageFormat: "'{0}' is only a {1}",
             severity: DiagnosticSeverity.Error);
 
         /// <summary><c>self</c> in a top-level function.</summary>
@@ -1064,11 +1064,11 @@ internal static class DiagnosticDescriptors
             messageFormat: "A struct cannot contain the type '{0}'; only classes can have nested types",
             severity: DiagnosticSeverity.Error);
 
-        /// <summary>Constructor arguments or a <c>by</c> after a type that a struct lists.</summary>
+        /// <summary>Constructor arguments or a <c>by</c> after a type that a struct lists. Argument: advice, or nothing.</summary>
         public static readonly DiagnosticDescriptor StructListsOnlyInterfaces = new(
             id: "SILK2111",
             title: "Struct with a base type",
-            messageFormat: "A struct can list only interfaces after ':'",
+            messageFormat: "A struct can list only interfaces after ':'{0}",
             severity: DiagnosticSeverity.Error);
 
         /// <summary><c>protected</c> on anything but a member of a class (rule 4.5.4).</summary>
@@ -1099,13 +1099,14 @@ internal static class DiagnosticDescriptors
             severity: DiagnosticSeverity.Error);
 
         /// <summary>
-        /// A method that overrides another without saying so (rules 4.4.6 and 4.9.6). Arguments: the
-        /// method's name and the type that declares the other.
+        /// A member that overrides another without saying so (rules 4.4.6 and 4.9.6), or that has its name but a type that none
+        /// of its overrides can have. Arguments: the member's name, what is wrong, the type that declares the other, and advice
+        /// or nothing.
         /// </summary>
         public static readonly DiagnosticDescriptor MissingOverride = new(
             id: "SILK2122",
             title: "Missing 'override'",
-            messageFormat: "'{0}' must be marked 'override' because it overrides '{1}.{0}'",
+            messageFormat: "'{0}' {1} '{2}.{0}'{3}",
             severity: DiagnosticSeverity.Error);
 
         /// <summary>
@@ -1326,11 +1327,11 @@ internal static class DiagnosticDescriptors
             messageFormat: "A constructor of '{0}' must call another one with ': self(...)' because '{0}' has a primary constructor; for code that always runs, write 'init {{ ... }}'",
             severity: DiagnosticSeverity.Error);
 
-        /// <summary>A call of a constructor on <c>self</c> or another value, or <c>self(...)</c> in the body of a constructor: only the header of one can call another (rule 4.6).</summary>
+        /// <summary>A call of a constructor on <c>self</c> or another value, or <c>self(...)</c> in the body of a constructor: only the header of one can call another (rule 4.6). Argument: where it is called, and advice.</summary>
         public static readonly DiagnosticDescriptor ConstructorCalledOutsideHeader = new(
             id: "SILK2150",
             title: "Constructor called outside a header",
-            messageFormat: "A constructor is called in the header of another one: 'init(...) : self(...)'",
+            messageFormat: "A constructor is called {0}",
             severity: DiagnosticSeverity.Error);
 
         /// <summary>A use of the object in the arguments of <c>self(...)</c> (rule 4.6). Argument: the member that is used, or <c>self</c>.</summary>
@@ -1357,11 +1358,11 @@ internal static class DiagnosticDescriptors
             messageFormat: "'{0}' is '{1}' but shows the type '{2}', which is '{3}'",
             severity: DiagnosticSeverity.Error);
 
-        /// <summary>A visibility modifier on a setter that restricts nothing (rule 4.22.6). Arguments: the property and its visibility.</summary>
+        /// <summary>A visibility modifier on a setter that restricts nothing (rule 4.22.6). Arguments: the property, whether the setter must or cannot be less visible, the visibility of the property, and advice or nothing.</summary>
         public static readonly DiagnosticDescriptor SetterNotLessVisible = new(
             id: "SILK2161",
             title: "Setter is not less visible than its property",
-            messageFormat: "The setter of '{0}' must be less visible than the property, which is '{1}'",
+            messageFormat: "The setter of '{0}' {1} less visible than the property, which is '{2}'{3}",
             severity: DiagnosticSeverity.Error);
 
         /// <summary>Two modifiers of which a declaration has at most one (rule 4.5.5). Arguments: the modifiers.</summary>
@@ -1395,11 +1396,11 @@ internal static class DiagnosticDescriptors
             messageFormat: "The getter of '{0}' cannot change the struct",
             severity: DiagnosticSeverity.Error);
 
-        /// <summary>An assignment of <c>self</c> in an initializer block, a constructor or a property initializer of a struct (rule 4.4.4).</summary>
+        /// <summary>An assignment of <c>self</c> in an initializer block, a constructor or a property initializer of a struct (rule 4.4.4). Argument: advice, or nothing.</summary>
         public static readonly DiagnosticDescriptor CannotAssignToSelfInConstruction = new(
             id: "SILK2166",
             title: "'self' assigned during construction",
-            messageFormat: "Cannot assign to 'self' during construction; assign its properties instead",
+            messageFormat: "Cannot assign to 'self' during construction{0}",
             severity: DiagnosticSeverity.Error);
 
         /// <summary>A top-level property with a backing field and no initializer (rule 4.22.7). Argument: its name.</summary>
@@ -1447,11 +1448,11 @@ internal static class DiagnosticDescriptors
             messageFormat: "'{0}.{1}' has type '{2}', and only a member of type '{0}' can be used here without its type; write the type before the '.'",
             severity: DiagnosticSeverity.Error);
 
-        /// <summary>A class that extends one of the program that is neither <c>open</c> nor <c>abstract</c> (rule 4.7). Argument: that class.</summary>
+        /// <summary>A class that extends one of the program that is neither <c>open</c> nor <c>abstract</c> (rule 4.7). Arguments: that class, and the modifier that <c>open</c> replaces or nothing.</summary>
         public static readonly DiagnosticDescriptor FinalClassExtended = new(
             id: "SILK2186",
             title: "Final class extended",
-            messageFormat: "Class '{0}' is final and cannot be extended; declare it 'open' to allow subclasses",
+            messageFormat: "Class '{0}' is final and cannot be extended; declare it 'open'{1} to allow subclasses",
             severity: DiagnosticSeverity.Error);
 
         /// <summary>A type that no class can extend, or not the one that lists it (rule 4.7.1). Arguments: the type and the reason.</summary>
@@ -1492,18 +1493,18 @@ internal static class DiagnosticDescriptors
             messageFormat: "'{0}' cannot be used in the arguments of the base constructor, which run before the object exists",
             severity: DiagnosticSeverity.Error);
 
-        /// <summary>An <c>open</c> member of a class that no other can extend (rule 4.8.1). Arguments: the member and the class.</summary>
+        /// <summary>An <c>open</c> member of a class that no other can extend (rule 4.8.1). Arguments: the member, the class, and how to declare that.</summary>
         public static readonly DiagnosticDescriptor OpenMemberOfFinalClass = new(
             id: "SILK2192",
             title: "'open' member of a final class",
-            messageFormat: "'{0}' is 'open', but class '{1}' cannot be extended; declare the class 'open' or 'abstract'",
+            messageFormat: "'{0}' is 'open', but class '{1}' cannot be extended; declare the class {2}",
             severity: DiagnosticSeverity.Error);
 
-        /// <summary>An <c>abstract</c> member of a class that is not <c>abstract</c> (rule 4.8.1). Arguments: the member and the class.</summary>
+        /// <summary>An <c>abstract</c> member of a class that is not <c>abstract</c> (rule 4.8.1). Arguments: the member, the class, and the modifier that <c>abstract</c> replaces or nothing.</summary>
         public static readonly DiagnosticDescriptor AbstractMemberOfConcreteClass = new(
             id: "SILK2193",
             title: "'abstract' member of a class that is not",
-            messageFormat: "'{0}' is 'abstract', but class '{1}' is not; declare the class 'abstract'",
+            messageFormat: "'{0}' is 'abstract', but class '{1}' is not; declare the class 'abstract'{2}",
             severity: DiagnosticSeverity.Error);
 
         /// <summary>An <c>abstract</c> member with something that only its overrides can have. Arguments: the member and the part.</summary>
@@ -1513,11 +1514,11 @@ internal static class DiagnosticDescriptors
             messageFormat: "Abstract member '{0}' cannot have {1}",
             severity: DiagnosticSeverity.Error);
 
-        /// <summary>A method of a class without a body that is not <c>abstract</c>. Argument: its name.</summary>
+        /// <summary>A method of a class without a body that is not <c>abstract</c>. Arguments: its name, and the advice to mark it or nothing.</summary>
         public static readonly DiagnosticDescriptor MethodMissingBody = new(
             id: "SILK2195",
             title: "Missing body of a method",
-            messageFormat: "Method '{0}' must have a body or be marked 'abstract'",
+            messageFormat: "Method '{0}' must have a body{1}",
             severity: DiagnosticSeverity.Error);
 
         /// <summary>
@@ -1560,7 +1561,7 @@ internal static class DiagnosticDescriptors
 
         /// <summary>
         /// A <c>let</c> or <c>var</c> in a primary constructor that would hide an inherited property (rule 4.9.4). Arguments:
-        /// the name, the type that declares the inherited property, the code of the parameter, and the keyword.
+        /// the name, the type that declares the inherited property, the code of the parameter, and what is before that, which makes it a property.
         /// </summary>
         public static readonly DiagnosticDescriptor ConstructorPropertyHidesInherited = new(
             id: "SILK2200",
@@ -1589,13 +1590,13 @@ internal static class DiagnosticDescriptors
             severity: DiagnosticSeverity.Error);
 
         /// <summary>
-        /// A property without a setter that overrides one with a setter (rule 4.9.5). Arguments: the name, and the type
-        /// that declares the overridden property.
+        /// A property without a setter that overrides one with a setter (rule 4.9.5). Arguments: the name, what it needs, the type
+        /// that declares the overridden property, and what that one has.
         /// </summary>
         public static readonly DiagnosticDescriptor OverrideWithoutSetter = new(
             id: "SILK2211",
             title: "'override' without a setter",
-            messageFormat: "Property '{0}' must have a setter because '{1}.{0}' has one",
+            messageFormat: "Property '{0}' must {1} because '{2}.{0}' has {3}",
             severity: DiagnosticSeverity.Error);
 
         /// <summary>A <c>private</c> setter that no subclass could override (rule 4.9.5). Arguments: the modifier of the property and its name.</summary>
@@ -1607,12 +1608,12 @@ internal static class DiagnosticDescriptors
 
         /// <summary>
         /// A setter with another visibility than the one it overrides (rule 4.9.5). Arguments: the property, the
-        /// visibility of the overridden setter, and the type that declares it.
+        /// visibility of the overridden setter, the type that declares it, and advice or nothing.
         /// </summary>
         public static readonly DiagnosticDescriptor OverrideSetterVisibilityMismatch = new(
             id: "SILK2213",
             title: "Setter of an 'override' with another visibility",
-            messageFormat: "The setter of '{0}' must be '{1}' like that of '{2}.{0}'",
+            messageFormat: "The setter of '{0}' must be '{1}' like that of '{2}.{0}'{3}",
             severity: DiagnosticSeverity.Error);
 
         /// <summary>An interface that a header lists again (rule 4.7.1). Argument: the interface.</summary>
@@ -1640,13 +1641,14 @@ internal static class DiagnosticDescriptors
             severity: DiagnosticSeverity.Error);
 
         /// <summary>
-        /// A member that implements one of an interface without saying so (rule 4.9). Arguments: the member's name and the
-        /// interface.
+        /// A member that implements one of an interface without saying so (rule 4.9), or that has the name of one with a body but
+        /// a type that none of its implementations can have. Arguments: the member's name, what is wrong, the interface, and advice
+        /// or nothing.
         /// </summary>
         public static readonly DiagnosticDescriptor MissingOverrideOfInterfaceMember = new(
             id: "SILK2223",
             title: "Missing 'override'",
-            messageFormat: "'{0}' must be marked 'override' because it implements '{1}.{0}'",
+            messageFormat: "'{0}' {1} '{2}.{0}'{3}",
             severity: DiagnosticSeverity.Error);
 
         /// <summary>Something in an interface that only other types have (rule 4.10.2). Argument: what it is.</summary>
@@ -1758,11 +1760,11 @@ internal static class DiagnosticDescriptors
             messageFormat: "'{0}' calls its base constructor with ': super(...)'; list '{1}' without parentheses",
             severity: DiagnosticSeverity.Error);
 
-        /// <summary>A <c>super.init(...)</c>, or a <c>super(...)</c> outside a header: only a header can call a base constructor (rule 4.7.2).</summary>
+        /// <summary>A <c>super.init(...)</c>, or a <c>super(...)</c> outside a header: only a header can call a base constructor (rule 4.7.2). Argument: where it is called, and advice.</summary>
         public static readonly DiagnosticDescriptor BaseCallOutsideHeader = new(
             id: "SILK2241",
             title: "Base constructor called outside a header",
-            messageFormat: "A base constructor is called in the header of a constructor: 'init(...) : super(...)'",
+            messageFormat: "A base constructor is called {0}",
             severity: DiagnosticSeverity.Error);
 
         /// <summary>A <c>: super(...)</c> in a class whose own header calls the base constructor (rule 4.7.2).</summary>
@@ -1781,12 +1783,12 @@ internal static class DiagnosticDescriptors
 
         /// <summary>
         /// A constructor without <c>: super(...)</c>, where the base class has none that could be called for it
-        /// (rule 4.7.2). Argument: the base class.
+        /// (rule 4.7.2). Arguments: what is wrong, the base class, and which constructor that does not have.
         /// </summary>
         public static readonly DiagnosticDescriptor BaseCallMissing = new(
             id: "SILK2244",
             title: "Missing ': super(...)'",
-            messageFormat: "The constructor must have ': super(...)' because '{0}' has no accessible constructor without arguments",
+            messageFormat: "The constructor {0} because '{1}' has no accessible constructor{2}",
             severity: DiagnosticSeverity.Error);
 
         /// <summary>
@@ -2064,12 +2066,12 @@ internal static class DiagnosticDescriptors
 
         /// <summary>
         /// A method that .NET would take for an accessor of an interface property, or an accessor that it would take for an
-        /// interface method (rule 4.10.7). Arguments: the member, the one of the interface, and what to do instead.
+        /// interface method (rule 4.10.7). Arguments: the member, the one of the interface, and advice or nothing.
         /// </summary>
         public static readonly DiagnosticDescriptor AccessorForMethod = new(
             id: "SILK2330",
             title: "Accessor for an interface method, or method for an accessor",
-            messageFormat: "The {0} cannot implement the {1}; {2}",
+            messageFormat: "The {0} cannot implement the {1}{2}",
             severity: DiagnosticSeverity.Error);
 
         /// <summary>
