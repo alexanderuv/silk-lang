@@ -110,7 +110,7 @@ public sealed class BinderPropertyOverrideTests
     [InlineData("open var P: Int = 1\nprivate set", "SILK2212 3:1: 'open' property 'P' cannot have a 'private' setter")]
     [InlineData("protected open var P: Int = 1\nprivate set", "SILK2212 3:1: 'open' property 'P' cannot have a 'private' setter")]
     [InlineData("open let P: Int = 1\nprivate set", "SILK2135 3:9: A 'let' property cannot have a setter; declare 'P' with 'var'")]
-    [InlineData("private open var P: Int = 1\nprivate set", "SILK2161 3:1: The setter of 'P' must be less visible than the property, which is 'private', or have no visibility of its own; remove 'private'", "SILK2162 2:9: 'private' and 'open' cannot be combined")]
+    [InlineData("private open var P: Int = 1\nprivate set", "SILK2161 3:1: The setter of 'P' cannot be less visible than the property, which is 'private'; remove 'private'", "SILK2162 2:9: 'private' and 'open' cannot be combined")]
     [InlineData("abstract final var P: Int", "SILK2162 2:10: 'abstract' and 'final' cannot be combined")]
     public void OpenOrAbstractPropertyWithAWrongPart_IsReportedOnce(string property, params string[] errors)
         => AssertErrors($"abstract class A {{\n{property}\nfunc F(a: A) {{ a.P }} }}{Main}", errors);

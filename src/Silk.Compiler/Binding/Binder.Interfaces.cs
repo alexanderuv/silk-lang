@@ -1942,7 +1942,6 @@ internal sealed partial class Binder
     private static bool HasOtherVisibilityThanWritten(ValueSymbol member)
         => Visibility.FindModifier(ModifiersOf(member), DeclaringTypeOfMember(member)) is { Kind.Visibility: var written } && written != VisibilityOf(member);
 
-    /// <summary>
     private static IReadOnlyList<Modifier> ModifiersOf(ValueSymbol member) => member switch
     {
         MethodSymbol method => method.Declaration?.Modifiers ?? [],
@@ -1950,6 +1949,7 @@ internal sealed partial class Binder
         _ => [],
     };
 
+    /// <summary>
     /// Gets whether <paramref name="member"/> is one of an interface that the .NET base class of <paramref name="type"/> has,
     /// and that class leaves it to its subclasses (see <see cref="MetadataTypeSymbol.Implements"/>), or has one that says
     /// something else about null, which comes before a default (rule 4.11). For an override in a Silk interface, that is so if it
@@ -1970,17 +1970,17 @@ internal sealed partial class Binder
     /// </summary>
     private void ReportMissingOverride(ValueSymbol member, ValueSymbol inherited, DeclaredTypeSymbol type)
     {
-        var (span, notes, owner) = (DeclaredAtOf(member)!.Value, NotesAt(inherited, type), OwnerNameOf(inherited, type));
-        if (inherited.ContainingType is { IsInterface: true } && type is not InterfaceSymbol)
-            _diagnostics.Report(DiagnosticDescriptors.Binder.MissingOverrideOfInterfaceMember, span, notes, member.Name, InsteadOfOverride(member, inherited), owner);
-        else if (IsAbstract(inherited) || MayHaveTypeOf(member, inherited))
-            _diagnostics.Report(DiagnosticDescriptors.Binder.MissingOverride, span, notes, member.Name, MustOverride(member, inherited), owner, "");
-        else
-            _diagnostics.Report(DiagnosticDescriptors.Binder.MissingOverride, span, notes, member.Name, "would hide", owner, "; give it another name");
+        var isImplementation = inherited.ContainingType is { IsInterface: true } && type is not InterfaceSymbol;
+        var isOverride = IsAbstract(inherited) || ImplementedBy(member).Any(IsAbstract) || MayHaveTypeOf(member, inherited);
+        _diagnostics.Report(
+            isImplementation ? DiagnosticDescriptors.Binder.MissingOverrideOfInterfaceMember : DiagnosticDescriptors.Binder.MissingOverride,
+            DeclaredAtOf(member)!.Value,
+            NotesAt(inherited, type),
+            member.Name,
+            isOverride ? $"must be marked 'override'{InsteadOfOverride(member, inherited)} because it {(isImplementation ? "implements" : "overrides")}" : "would hide",
+            OwnerNameOf(inherited, type),
+            isOverride ? "" : "; give it another name");
     }
-
-    private static string MustOverride(ValueSymbol member, ValueSymbol inherited)
-        => $"must be marked 'override'{InsteadOfOverride(member, inherited)} because it overrides";
 
     private static string InsteadOfOverride(ValueSymbol member, ValueSymbol inherited)
         => ModifierAdvice.InsteadOfOverride(ModifiersOf(member), VisibilityOf(inherited));

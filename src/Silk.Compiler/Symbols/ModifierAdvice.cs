@@ -4,8 +4,8 @@ using Silk.Compiler.Syntax.Nodes.Other;
 namespace Silk.Compiler.Symbols;
 
 /// <summary>
-/// Which modifiers of a class or of one of its members exclude each other (rules 4.8.1 and 4.9.2), and what a message that
-/// advises to add one says about those that cannot stay beside it.
+/// Which modifiers of a class or of one of its members exclude each other (rules 4.8.1 and 4.9.2), and what the messages
+/// advise to add, replace or remove because of that.
 /// </summary>
 internal static class ModifierAdvice
 {
@@ -44,20 +44,46 @@ internal static class ModifierAdvice
 
     /// <summary>
     /// Gets the advice, for an error that a member of <paramref name="type"/> with <paramref name="modifiers"/> has no body or
-    /// value, to mark it <c>abstract</c>, or nothing where that cannot be meant: the type is not an <c>abstract</c> class, or
-    /// the member is <c>private</c> or <c>final</c>.
+    /// value, to mark it <c>abstract</c>, or <see langword="null"/> where that cannot be meant: the type is not an
+    /// <c>abstract</c> class, or the member is <c>private</c> or <c>final</c>.
     /// </summary>
-    public static string OrMarkAbstract(DeclaredTypeSymbol? type, IReadOnlyList<Modifier> modifiers)
+    public static string? ToMarkAbstract(DeclaredTypeSymbol? type, IReadOnlyList<Modifier> modifiers)
     {
         var excluded = modifiers.Where(static modifier => ExcludeEachOther(modifier.Kind, ModifierKind.Abstract, isOnClass: false)).ToList();
         return type is ClassSymbol { IsAbstract: true } && excluded.TrueForAll(static modifier => modifier.Kind == ModifierKind.Open)
-            ? $" or be marked 'abstract'{InsteadOf(excluded)}"
-            : "";
+            ? $"be marked 'abstract'{InsteadOf(excluded)}"
+            : null;
     }
+
+    /// <summary>
+    /// Gets the same advice for <paramref name="property"/>, whose accessors can rule it out too (rules 4.9.5 and 4.10.1).
+    /// </summary>
+    public static string? ToMarkAbstract(PropertySymbol property)
+        => property.HasCustomAccessor || property.SetterVisibility == Visibility.Private ? null : ToMarkAbstract(property.DeclaringType, property.Modifiers);
+
+    /// <summary>
+    /// Gets the advice to remove <paramref name="written"/>, the visibility of the setter of <paramref name="property"/>, or
+    /// nothing if another one may be meant: <paramref name="required"/>, that of the setter it overrides, or one that is less
+    /// than that of the property. The setter of an override has the right one without a modifier (rules 4.9.5 and 4.22.6).
+    /// </summary>
+    public static string RemoveFromSetter(PropertySymbol property, Visibility written, Visibility? required = null)
+    {
+        var isMeantToBeLess = required is { } inherited
+            ? inherited != property.Visibility
+            : !property.IsOverride && written != property.Visibility && written != Visibility.Public && property.Visibility != Visibility.Private;
+        return isMeantToBeLess ? "" : $"; remove '{written.Keyword}'";
+    }
+
+    /// <summary>
+    /// Gets what to remove from the constructor parameter that declares <paramref name="property"/> to make it a plain one.
+    /// </summary>
+    public static string RemoveFromParameter(PropertySymbol property) => $"{WordsOf(property.Modifiers)} {(property.IsMutable ? "var" : "let")}".TrimStart();
 
     private static string InsteadOf(IEnumerable<Modifier> replaced)
     {
-        var words = string.Join(' ', replaced.Select(static modifier => modifier.Kind.ToString().ToLowerInvariant()).Distinct());
+        var words = WordsOf(replaced);
         return words.Length == 0 ? "" : $" instead of '{words}'";
     }
+
+    private static string WordsOf(IEnumerable<Modifier> modifiers) => string.Join(' ', modifiers.Select(static modifier => modifier.Kind.ToString().ToLowerInvariant()).Distinct());
 }

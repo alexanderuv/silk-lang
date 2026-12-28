@@ -532,7 +532,7 @@ internal sealed partial class Binder
             else if (replaced is null)
                 return !ReportHidingMember(type, method, span);
             else
-                _diagnostics.Report(DiagnosticDescriptors.Binder.MissingOverride, span, method.Name, MustOverride(method, replaced), TypeSymbol.Any.Name, "");
+                ReportMissingOverride(method, replaced, type);
         }
         else if (replaced is not null)
         {

@@ -165,7 +165,7 @@ internal sealed partial class Binder
             property.Name,
             overridden.SetterVisibility.Keyword,
             OwnerNameOf(overridden, type),
-            overridden.SetterVisibility == property.Visibility ? $"; remove '{_source.GetText(modifier.Span)}'" : "");
+            ModifierAdvice.RemoveFromSetter(property, modifier.Kind.Visibility!.Value, overridden.SetterVisibility));
         return false;
     }
 

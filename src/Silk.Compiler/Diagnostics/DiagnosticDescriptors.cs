@@ -1358,11 +1358,11 @@ internal static class DiagnosticDescriptors
             messageFormat: "'{0}' is '{1}' but shows the type '{2}', which is '{3}'",
             severity: DiagnosticSeverity.Error);
 
-        /// <summary>A visibility modifier on a setter that restricts nothing (rule 4.22.6). Arguments: the property, its visibility, and advice or nothing.</summary>
+        /// <summary>A visibility modifier on a setter that restricts nothing (rule 4.22.6). Arguments: the property, whether the setter must or cannot be less visible, the visibility of the property, and advice or nothing.</summary>
         public static readonly DiagnosticDescriptor SetterNotLessVisible = new(
             id: "SILK2161",
             title: "Setter is not less visible than its property",
-            messageFormat: "The setter of '{0}' must be less visible than the property, which is '{1}'{2}",
+            messageFormat: "The setter of '{0}' {1} less visible than the property, which is '{2}'{3}",
             severity: DiagnosticSeverity.Error);
 
         /// <summary>Two modifiers of which a declaration has at most one (rule 4.5.5). Arguments: the modifiers.</summary>
@@ -1641,13 +1641,14 @@ internal static class DiagnosticDescriptors
             severity: DiagnosticSeverity.Error);
 
         /// <summary>
-        /// A member that implements one of an interface without saying so (rule 4.9). Arguments: the member's name, the
-        /// modifiers that <c>override</c> replaces or nothing, and the interface.
+        /// A member that implements one of an interface without saying so (rule 4.9), or that has the name of one with a body but
+        /// a type that none of its implementations can have. Arguments: the member's name, what is wrong, the interface, and advice
+        /// or nothing.
         /// </summary>
         public static readonly DiagnosticDescriptor MissingOverrideOfInterfaceMember = new(
             id: "SILK2223",
             title: "Missing 'override'",
-            messageFormat: "'{0}' must be marked 'override'{1} because it implements '{2}.{0}'",
+            messageFormat: "'{0}' {1} '{2}.{0}'{3}",
             severity: DiagnosticSeverity.Error);
 
         /// <summary>Something in an interface that only other types have (rule 4.10.2). Argument: what it is.</summary>

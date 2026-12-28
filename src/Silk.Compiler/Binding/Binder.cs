@@ -316,7 +316,7 @@ internal sealed partial class Binder
         if (declaration is { Body: null, HasUnknownModifier: false } && !isAbstractMethod && (declaringType is not InterfaceSymbol || explicitName is not null))
         {
             if (declaringType is ClassSymbol && explicitName is null)
-                _diagnostics.Report(DiagnosticDescriptors.Binder.MethodMissingBody, declaration.Name.Span, name, ModifierAdvice.OrMarkAbstract(declaringType, declaration.Modifiers));
+                _diagnostics.Report(DiagnosticDescriptors.Binder.MethodMissingBody, declaration.Name.Span, name, ModifierAdvice.ToMarkAbstract(declaringType, declaration.Modifiers) is { } advice ? $" or {advice}" : "");
             else
                 _diagnostics.Report(DiagnosticDescriptors.Binder.MissingBody, declaration.Name.Span, name);
         }

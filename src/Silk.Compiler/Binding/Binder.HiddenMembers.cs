@@ -74,7 +74,7 @@ internal sealed partial class Binder
                 name,
                 owner,
                 $"{TokenSpelling.InCode(name)}: {_source.GetText(parameterType.Span)}",
-                string.Join(' ', property.Modifiers.Select(modifier => _source.GetText(modifier.Span)).Append(property.IsMutable ? "var" : "let")));
+                ModifierAdvice.RemoveFromParameter(property));
         }
         else
         {

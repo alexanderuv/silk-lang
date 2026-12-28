@@ -244,13 +244,6 @@ internal sealed class PropertySymbol : ValueMemberSymbol
     public bool CanBeOverridden
         => (IsOpen || IsAbstract || IsOverride || Overridden is not null || !Implemented.IsEmpty || IsPublicInInterface) && !IsFinal;
 
-    /// <summary>
-    /// Gets the advice to mark the property <c>abstract</c> instead of giving it a value (see
-    /// <see cref="ModifierAdvice.OrMarkAbstract"/>), or nothing if its accessors rule that out (rules 4.9.5 and 4.10.1).
-    /// </summary>
-    public string AdviceToMarkAbstract
-        => HasCustomAccessor || SetterVisibility == Visibility.Private ? "" : ModifierAdvice.OrMarkAbstract(DeclaringType, Modifiers);
-
     // Only the interface itself uses a 'private' one (rule 4.10.2).
     private bool IsPublicInInterface => DeclaringType is InterfaceSymbol && Visibility != Visibility.Private;
 

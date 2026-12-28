@@ -11,7 +11,7 @@ public sealed class BinderStructOverrideTests
     [Theory]
     [InlineData("func ToString(): String = \"\"", "SILK2122 2:6: 'ToString' must be marked 'override' because it overrides 'Any.ToString'")]
     [InlineData("func GetHashCode(): Int = 1", "SILK2122 2:6: 'GetHashCode' must be marked 'override' because it overrides 'Any.GetHashCode'")]
-    [InlineData("mutating func ToString(): Int = 1", "SILK2122 2:15: 'ToString' must be marked 'override' because it overrides 'Any.ToString'")]
+    [InlineData("mutating func ToString(): Int = 1", "SILK2122 2:15: 'ToString' would hide 'Any.ToString'; give it another name")]
     [InlineData("func Equals(other: S): Bool = true", "SILK2123 2:6: 'Equals(S)' is defined for every struct and cannot be declared")]
     [InlineData("func Equals(other: Any): Bool = true", "SILK2125 2:6: 'Equals(Any)' overrides nothing; 'Any' declares 'Equals(Any?)'")]
     [InlineData("func Copy(a: Int, b: String): S = self", "SILK2123 2:6: 'Copy(Int, String)' is defined for every struct and cannot be declared")]
