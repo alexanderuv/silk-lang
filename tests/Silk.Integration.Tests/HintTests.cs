@@ -60,7 +60,7 @@ public sealed class HintTests
     ];
 
     /// <summary>
-    /// The messages with advice that has no entry in the catalog. A new message never belongs here.
+    /// The messages without an entry in the catalog that give advice, or that no entry can cause. A new message never belongs here.
     /// </summary>
     private static readonly DiagnosticDescriptor[] NotCoveredYet =
     [
@@ -115,7 +115,8 @@ public sealed class HintTests
     }
 
     /// <summary>
-    /// Compiles <paramref name="program"/> and returns each message as a line <c>id line:column: message</c>, followed by its notes.
+    /// Compiles <paramref name="program"/> and returns each message as a line <c>id line:column: message</c>, followed by its notes, and
+    /// the assembly, which is not written if there are errors.
     /// </summary>
     private static (string Messages, InMemoryAssemblyOutput Assembly) Compile(string program)
     {

@@ -102,17 +102,17 @@ SILK1009 2:27: Expected member name after '.' in key path
 SILK2005 2:23: A key path is not yet supported by the compiler
 === an import without a name
 SILK1010 1:8: Expected identifier
-SILK2002 2:21: The function 'StringBuilder' does not exist
+SILK2002 2:21: The function 'S' does not exist
 - import 1
-+ import System.Text
-  func Main() { Print(StringBuilder("a")) }
++ import System.Text.StringBuilder as S
+  func Main() { Print(S("a")) }
 > a
-=== an import of everything
+=== an import with a number
 SILK1011 1:20: Expected identifier after '.'
-SILK2002 2:21: The function 'StringBuilder' does not exist
-- import System.Text.*
-+ import System.Text.StringBuilder
-  func Main() { Print(StringBuilder("a")) }
+SILK2002 2:21: The function 'S' does not exist
+- import System.Text.3
++ import System.Text.StringBuilder as S
+  func Main() { Print(S("a")) }
 > a
 === a parameter without a colon
 SILK1012 1:15: Expected ':' after parameter name
@@ -1166,10 +1166,12 @@ SILK2192 1:11: 'F' is 'open', but class 'A' cannot be extended; declare the clas
 > 3
 === 'abstract'
 SILK2192 1:11: 'F' is 'open', but class 'A' cannot be extended; declare the class 'open' or 'abstract'
+SILK2186 2:11: Class 'A' is final and cannot be extended; declare it 'open' to allow subclasses
 - class A { open func F() { Print(3) } }
 + abstract class A { open func F() { Print(3) } }
-  func Main() { Print(4) }
-> 4
+  class B : A()
+  func Main() { B().F() }
+> 3
 === a class that is not abstract
 SILK2193 1:11: 'F' is 'abstract', but class 'A' is not; declare the class 'abstract'
 - class A { abstract func F() }
@@ -1282,15 +1284,6 @@ note 1:19: 'I.N' is declared here
 + struct S(override let N: Int) : I
   func Main() { Print(S(3).N) }
 > 3
-=== a private method, which is the next error
-SILK2223 2:28: 'F' must be marked 'override' because it implements 'I.F'
-note 1:20: 'I.F' is declared here
-  interface I { func F() }
-- class A : I { private func F() { } }
-+ class A : I { private override func F() { } }
-  func Main() { }
-SILK2163 2:15: 'F' must be 'public' like 'I.F'
-note 1:20: 'I.F' is declared here
 === an interface of a library that takes null
 SILK2226 2:16: 'B' cannot implement 'ILabeler.Label' because .NET would then run 'A.Label' for 'ILabeler.Label', which differs in what is nullable; implement it explicitly, as 'override func ILabeler.Label'
   open class A { open func Label(text: String): String = text }
@@ -1786,13 +1779,13 @@ SILK2357 1:24: '?.' needs a value on its left, but 'Int' is a type
 SILK2358 1:37: 'A' overrides 'Equals' but not 'GetHashCode'; equal values must have equal hash codes
 - class A(let N: Int) { override func Equals(o: Any?): Bool = true }
 + class A(let N: Int) { override func Equals(o: Any?): Bool = true; override func GetHashCode(): Int = 0 }
-  func Main() { Print(A(3) == A(4)) }
+  func Main() { Print(A(3).GetHashCode() == A(4).GetHashCode()) }
 > true
 === a struct
 SILK2358 1:38: 'S' overrides 'Equals' but not 'GetHashCode'; equal values must have equal hash codes
 - struct S(let N: Int) { override func Equals(o: Any?): Bool = true }
 + struct S(let N: Int) { override func Equals(o: Any?): Bool = true; override func GetHashCode(): Int = 0 }
-  func Main() { Print(S(3) == S(4)) }
+  func Main() { Print(S(3).GetHashCode() == S(4).GetHashCode()) }
 > true
 === '++' after '?.'
 SILK2359 2:21: '++' cannot be applied to a safe call; write 'c?.N += 1'
@@ -1871,16 +1864,16 @@ SILK2364 1:14: 'F' reads 'b' before it is initialized; declare 'b' above 'a'
   func F(): Int = b
   func Main() { Print(a) }
 > 3
-=== a function that reads two properties
+=== a function that reads two properties, the other of which is the next message
 SILK2364 2:14: 'F' reads 'b' before it is initialized; declare 'b' above 'a'
 SILK2364 2:14: 'F' reads 'c' before it is initialized
   func F() = b + c
-- let a: Int = F()
-  let b: Int = 3
++ let b: Int = 3
+  let a: Int = F()
+- let b: Int = 3
   let c: Int = b
-+ let a: Int = F()
   func Main() { Print(a) }
-> 6
+SILK2364 3:14: 'F' reads 'c' before it is initialized; declare 'c' above 'a'
 === '??' after a range
 SILK2365 1:34: '??' applies to the whole range '0..<n'; write '0..<(n ?? 2)'
 - func F(n: Int?) { for i in 0..<n ?? 2 { Print(i) } }

@@ -92,7 +92,7 @@ internal static class ProgramRunner
     public static Task<RunResult> RunImageAsync(ImmutableArray<byte> image, CompilationOptions? options = null)
     {
         byte[] assembly = [.. image];
-        var referencePaths = (options ?? CompilationOptions.Default).ReferencePaths;
+        var referencePaths = options?.ReferencePaths ?? [];
         IlVerifier.AssertVerifies(assembly, referencePaths);
         return RunVerifiedAsync(assembly, culture: null, referencePaths);
     }
