@@ -53,7 +53,7 @@ public sealed class HintTests
         GetterChangesStruct, TopLevelPropertyUsedBeforeInitialized, CannotExtendType, SeveralBaseClasses, BaseTypeCycle, SelfInBaseArguments,
         AbstractMemberWithPart, DefaultValueInOverride, PrivateSetterOfOverridableProperty, InterfaceListedTwice, ListsOnlyInterfaces,
         InterfaceCannotHave, NoCommonReturnType, CannotImplement, SuperOutsideMember, SuperInDefaultValue, SuperTypeNotListed, AbstractMemberOfSuper,
-        UnknownTypeLabel, TypeLabelWithoutObject, BaseCallWithoutBaseClass, OverridableMemberInConstruction, TypeTestNeverSucceeds,
+        UnknownTypeLabel, TypeLabelWithoutObject, BaseCallWithoutBaseClass, OverridableMemberInConstruction,
         TypeTestAlwaysSame, TestedTypeHasNoValues, SuperOutsideClassReachesOnlyDefaults, InterfaceNotListed, ExplicitInterfaceExpected,
         ExplicitMemberImplementsNothing, ModifierOfExplicitMember, ExplicitPropertyWithSetter, OverridesExplicitImplementation,
         ImplementedExplicitlyTwice, TypeCannotBeNullable, NullComparisonAlwaysSame, DiagnosticDescriptors.Internal.InternalCompilerError,
@@ -71,7 +71,7 @@ public sealed class HintTests
         Parser.ImportAfterDeclaration, Parser.NamespaceNotFirst, Parser.AccessorsInBraces, MissingMainFunction, MissingReturnValue,
         MissingVariableType, MainHasParameters, MainInvalidReturnType, ReturnTypeCannotBeInferred, UnassignedVariable, MissingArgument,
         ReturnTypeCannotBeInferredFromDefault, DuplicateOverload, MemberIsNotStatic, ImportedNameTaken, AmbiguousTypeName, CannotReadMember,
-        ReferenceTypeMismatch, ReturnTypeInferenceTooDeep, MissingBody, SelfNeedsPlainAssignment, StructContainsItself, MissingOverride,
+        ReturnTypeInferenceTooDeep, MissingBody, SelfNeedsPlainAssignment, StructContainsItself, MissingOverride,
         OverridesNoSignature, OverrideReturnTypeMismatch, MissingPropertyType, PropertyTypeCannotBeInferred, PropertyTypeInferenceTooDeep,
         ComputedLet, LetWithSetter, CustomSetterWithoutInitializer, PropertyNotInitialized, SetterParameterType, MissingValueOfGetter,
         PropertyUsedBeforeAssigned, ConstructorLeavesPropertyUnassigned, ConstructorMustDelegate, ConstructorWithoutParametersMustDelegate,
@@ -118,7 +118,7 @@ public sealed class HintTests
         Assert.Empty(WithoutAdvice.Where(message => inCatalog.Contains(message.Id)).Select(static message => message.Id));
         Assert.Distinct(WithoutAdvice.Concat(NotCoveredYet).Select(static message => message.Id));
         // Lower this with every message that leaves the list.
-        Assert.Equal(89, NotCoveredYet.Length);
+        Assert.Equal(88, NotCoveredYet.Length);
     }
 
     /// <summary>

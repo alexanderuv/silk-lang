@@ -68,7 +68,7 @@ public sealed class BinderSafeAssignmentTests
     [InlineData("a?.Count = n", "SILK2009 10:12: Cannot convert type 'Int?' to 'Int'\n10:12: 'Int?' may be null; use '??', '!!' or check for null first")]
     [InlineData("a?.Count = null", "SILK2353 10:12: 'null' cannot be converted to 'Int'; only a nullable type can hold it")]
     [InlineData("a?.Small = 300", "SILK2012 10:12: Integer literal '300' is out of range for type 'UInt8'")]
-    [InlineData("a?.Count += 1.5", "SILK2026 10:1: Cannot implicitly convert type 'Double' to 'Int' because the conversion could lose data; use 'ToInt()' to convert it")]
+    [InlineData("a?.Count += 1.5", "SILK2026 10:1: Cannot implicitly convert type 'Double' to 'Int' because the conversion could lose data; convert the result explicitly")]
     [InlineData("a?.Fixed = 1", "SILK2022 10:4: Cannot assign to 'Fixed' because it is declared with 'let'; declare it with 'var' to allow changes")]
     [InlineData("a?.Closed = 1", "SILK2085 10:4: Cannot assign to 'A.Closed' because its setter is private")]
     [InlineData("a?.Computed = 1", "SILK2085 10:4: Cannot assign to 'A.Computed' because it has no setter")]

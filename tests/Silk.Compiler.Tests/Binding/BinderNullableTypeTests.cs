@@ -96,7 +96,7 @@ public sealed class BinderNullableTypeTests
 
     [Theory]
     [InlineData("let a: Shape? = S()", "SILK2009 8:31: Cannot convert type 'String?' to 'Shape?'")]
-    [InlineData("let a: Any? = 5; let b: Int = a", "SILK2009 8:45: Cannot convert type 'Any?' to 'Int'")]
+    [InlineData("let a: Any? = 5; let b: Int = a", "SILK2009 8:45: Cannot convert type 'Any?' to 'Int'\n8:45: use 'as Int' to convert it")]
     [InlineData("let a: Int = null", "SILK2353 8:28: 'null' cannot be converted to 'Int'; only a nullable type can hold it")]
     [InlineData("if null { }", "SILK2353 8:18: 'null' cannot be converted to 'Bool'; only a nullable type can hold it")]
     public void NullableValue_ConvertsToNoOtherType(string statement, string error) => AssertErrorsIn(statement, error);

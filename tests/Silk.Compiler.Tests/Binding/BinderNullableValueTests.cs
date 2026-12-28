@@ -62,7 +62,7 @@ public sealed class BinderNullableValueTests
     [InlineData("let a: UInt8? = 300", "SILK2012 7:31: Integer literal '300' is out of range for type 'UInt8?'")]
     [InlineData("let a: Int? = L()", "SILK2026 7:29: Cannot implicitly convert type 'Long?' to 'Int?' because the conversion could lose data; use '?.ToInt()' to convert it")]
     [InlineData("let a: Int? = 5L", "SILK2026 7:29: Cannot implicitly convert type 'Long' to 'Int?' because the conversion could lose data; use 'ToInt()' to convert it")]
-    [InlineData("let a: Int = L()", "SILK2009 7:28: Cannot convert type 'Long?' to 'Int'")]
+    [InlineData("let a: Int = L()", "SILK2009 7:28: Cannot convert type 'Long?' to 'Int'\n7:28: 'Long?' may be null; use '!!.ToInt()', or '?.ToInt()' with '??'")]
     [InlineData("let a: Point? = N()", "SILK2009 7:31: Cannot convert type 'Int?' to 'Point?'")]
     [InlineData("let a: Point = null", "SILK2353 7:30: 'null' cannot be converted to 'Point'; only a nullable type can hold it")]
     public void OtherValue_DoesNotConvert(string statement, string error) => AssertErrorsIn(statement, error);

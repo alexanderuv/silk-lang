@@ -408,7 +408,7 @@ public sealed class BinderSmartCastTests
     /// </summary>
     [Theory]
     [InlineData("n!! = 5; n + 1", "SILK2024 7:1: Only a variable, field, property, subscript or array element can be assigned, incremented or decremented")]
-    [InlineData("let l = n as Long; n + 1", "SILK2277 7:11: 'as' does not convert numbers; use '?.ToLong()' to convert 'Int' to 'Long'")]
+    [InlineData("let l = n as Long; n + 1", "SILK2277 7:11: 'as' does not convert numbers; use '!!.ToLong()' to convert 'Int' to 'Long'")]
     [InlineData("let x = c ? s!! : retrun; s.Length", "SILK2001 7:19: The name 'retrun' does not exist in the current context")]
     [InlineData("when { c -> s!!; else -> retrun }; s.Length", "SILK2001 7:26: The name 'retrun' does not exist in the current context")]
     [InlineData("s as Int; s.X", "SILK2275 7:3: A value of type 'String' can never be a 'Int'")]
@@ -509,7 +509,7 @@ public sealed class BinderSmartCastTests
     [InlineData("if tile != null { tile.Grow() }", "SILK2105 7:24: Cannot call 'mutating' method 'Tile.Grow' because 'tile' is a parameter; copy it into a 'var' first")]
     [InlineData("let t = tile; if t != null { t.Side += 1 }", "SILK2087 7:32: Cannot change 'Side' because 't' is declared with 'let'; copy it into a 'var' first")]
     [InlineData("if s != null { s = \"a\" }", "SILK2023 7:16: Cannot assign to parameter 's'; parameters are read-only")]
-    [InlineData("if n != null { let a: String = n; n() }", "SILK2009 7:32: Cannot convert type 'Int' to 'String'", "SILK2058 7:35: 'n' is a parameter of type 'Int' and cannot be called")]
+    [InlineData("if n != null { let a: String = n; n() }", "SILK2009 7:32: Cannot convert type 'Int' to 'String'\n7:32: use a template to convert it, as in '\"${n}\"'", "SILK2058 7:35: 'n' is a parameter of type 'Int' and cannot be called")]
     public void Misuse_NamesTheProvedType(string statements, params string[] errors) => AssertErrorsIn(statements, errors);
 
     /// <summary>

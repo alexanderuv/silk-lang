@@ -135,7 +135,7 @@ public sealed class NullableTypeTestTests
                 lines.Add($"{name} {@operator} {target}");
                 var isTest = @operator.EndsWith("is", StringComparison.Ordinal);
                 var error = (from, to) is ("Int", "Long") or ("Long", "Int") && !isTest
-                    ? $"SILK2277 '{@operator}' does not convert numbers; use '{(fromNullable ? "?." : "")}To{to}()' to convert '{from}' to '{to}'"
+                    ? $"SILK2277 '{@operator}' does not convert numbers; use '{(!fromNullable ? "" : @operator == "as" && !toNullable ? "!!." : "?.")}To{to}()' to convert '{from}' to '{to}'"
                     : !CanBeBoth(from, to) ? $"SILK2275 A value of type '{from}' can never be a '{to}'"
                     : isTest && IsSubtype(from, to) && (toNullable || !fromNullable) ? $"SILK2276 The result of this test is always '{(@operator == "is" ? "true" : "false")}'"
                     : null;

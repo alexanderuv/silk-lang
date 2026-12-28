@@ -77,7 +77,7 @@ public sealed class BinderStructOverrideTests
         => AssertErrors(
             "struct S {\nfunc ToString(): String = 1\nfunc F(a: Int): Int = 1 }\nfunc Main() { F(S().ToString() ? 1 : 2) }\nfunc F(a: Int) { }",
             "SILK2122 2:6: 'ToString' must be marked 'override' because it overrides 'Any.ToString'",
-            "SILK2009 2:27: Cannot convert type 'Int' to 'String'");
+            "SILK2009 2:27: Cannot convert type 'Int' to 'String'\n2:27: use a template to convert it, as in '\"${1}\"'");
 
     [Fact]
     public void WrongInferredReturnType_FoundWhileChoosingAnOverload_IsReportedOnce()
