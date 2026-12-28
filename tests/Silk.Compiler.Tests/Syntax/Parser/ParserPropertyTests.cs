@@ -149,6 +149,7 @@ public sealed class ParserPropertyTests
     [InlineData("var A: Int { get() = 1 }", true)]
     [InlineData("var A: Int { get() = F(1, B[2]) }; let D: Int = 1", true)]
     [InlineData("var A: Int {\n  get() {\n    if B { return 1 }; return 2\n  }\n}", true)]
+    [InlineData("var A: Int { get() = 1 }\nprivate func G() { }", true)]
     // More than the braces is wrong with these, or may be.
     [InlineData("var A: Int { get; set; }", false)]
     [InlineData("var A: Int = 0 { get, set }", false)]
@@ -156,6 +157,8 @@ public sealed class ParserPropertyTests
     [InlineData("var A: Int { get() = 1 } = 0", false)]
     [InlineData("var A: Int { get() = 1 } func G() { }", false)]
     [InlineData("var A: Int { get() = 1 }\nget() = 2", false)]
+    [InlineData("var A: Int { get() = 1 }\n= 0", false)]
+    [InlineData("var A: Int { get() = 1 }\n+ 3", false)]
     [InlineData("var A: Int { get() = 1; set(v) { } }", false)]
     [InlineData("var A: Int { get() { return 1 } set(v) { D = v } }", false)]
     [InlineData("var A: Int { get { return 1 } }", false)]

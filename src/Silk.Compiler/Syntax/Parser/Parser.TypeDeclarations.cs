@@ -299,8 +299,11 @@ internal sealed partial class Parser
 
             if (IsAtBracedAccessors())
             {
+                if (isLocal)
+                    throw LocalAccessorsInBraces();
+
                 var advice = AreOnlyBracesWrong(modifiers, keyword, type is not null, initializer is not null) ? "; remove the '{' and '}' around them" : "";
-                throw isLocal ? LocalAccessorsInBraces() : Error(DiagnosticDescriptors.Parser.AccessorsInBraces, advice);
+                throw Error(DiagnosticDescriptors.Parser.AccessorsInBraces, advice);
             }
 
             accessors = ParsePropertyAccessors(isLocal);

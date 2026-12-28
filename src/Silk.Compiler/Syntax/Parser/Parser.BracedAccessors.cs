@@ -49,7 +49,7 @@ internal sealed partial class Parser
         {
             var token = Peek(end);
             var isAfterBody = depth == 0 && (token.Kind is TokenKind.Semicolon or TokenKind.Comma || isBlock && end > BodyStart || IsAccessorAt(end));
-            // With a 'field', the property would need an initial value (rule 4.22.4).
+            // With a 'field', the property must also be assigned, which is not known here.
             if (isAfterBody || token.Kind is TokenKind.EndOfFile or TokenKind.FieldKeyword || token is { Kind: TokenKind.InterpolatedIdentifier, Value: "field" })
                 return false;
 
@@ -62,7 +62,8 @@ internal sealed partial class Parser
         }
 
         var next = end + 1;
-        return Peek(next).Kind is TokenKind.Semicolon or TokenKind.CloseBrace or TokenKind.EndOfFile || IsAtStartOfLine(next) && !IsAccessorAt(next);
+        return Peek(next).Kind is TokenKind.Semicolon or TokenKind.CloseBrace or TokenKind.EndOfFile
+            || IsAtStartOfLine(next) && IsMemberKeyword(Peek(OffsetPastModifiers(next)).Kind);
     }
 
     /// <summary>
