@@ -61,14 +61,25 @@ public sealed class EmitterTests
         using var pe = new PEReader(new MemoryStream(ILReader.CompileToBytes(source)));
         var reader = pe.GetMetadataReader();
 
-        var attribute = reader.GetCustomAttribute(Assert.Single(reader.GetAssemblyDefinition().GetCustomAttributes()));
-        var type = reader.GetTypeReference((TypeReferenceHandle)reader.GetMemberReference((MemberReferenceHandle)attribute.Constructor).Parent);
-        Assert.Equal(("System.Reflection", "AssemblyMetadataAttribute"), (reader.GetString(type.Namespace), reader.GetString(type.Name)));
-
-        var value = reader.GetBlobReader(attribute.Value);
+        var value = GetValueOfAssemblyAttribute(reader, "System.Reflection", "AssemblyMetadataAttribute");
         Assert.Equal(1, value.ReadUInt16()); // The prolog
         Assert.Equal(("Silk.MetadataVersion", "1"), (value.ReadSerializedString(), value.ReadSerializedString()));
         Assert.Equal(0, value.ReadUInt16()); // No named arguments
+        Assert.Equal(0, value.RemainingBytes);
+    }
+
+    // Runtime semantics 10.8: a 'catch' also gets a thrown object that is no exception.
+    [Fact]
+    public void Assembly_WrapsThrownObjectsThatAreNoExceptions()
+    {
+        using var pe = new PEReader(new MemoryStream(ILReader.CompileToBytes("func Main() { }")));
+        var reader = pe.GetMetadataReader();
+
+        var value = GetValueOfAssemblyAttribute(reader, "System.Runtime.CompilerServices", "RuntimeCompatibilityAttribute");
+        Assert.Equal(1, value.ReadUInt16()); // The prolog
+        Assert.Equal(1, value.ReadUInt16()); // One named argument
+        Assert.Equal((CustomAttributeNamedArgumentKind.Property, SerializationTypeCode.Boolean), ((CustomAttributeNamedArgumentKind)value.ReadByte(), value.ReadSerializationTypeCode()));
+        Assert.Equal(("WrapNonExceptionThrows", true), (value.ReadSerializedString(), value.ReadBoolean()));
         Assert.Equal(0, value.RemainingBytes);
     }
 
@@ -124,4 +135,16 @@ public sealed class EmitterTests
             () => new Emitter(program, "test", TestReferences.LoadCore(CompilationOptions.Default)).Emit());
         Assert.Equal(message, exception.Message);
     }
+
+    /// <summary>
+    /// Gets the value of the only attribute of the assembly whose type is <paramref name="name"/> in <paramref name="namespace"/>.
+    /// </summary>
+    private static BlobReader GetValueOfAssemblyAttribute(MetadataReader reader, string @namespace, string name)
+        => reader.GetBlobReader(Assert.Single(
+            reader.GetAssemblyDefinition().GetCustomAttributes().Select(reader.GetCustomAttribute),
+            attribute =>
+            {
+                var type = reader.GetTypeReference((TypeReferenceHandle)reader.GetMemberReference((MemberReferenceHandle)attribute.Constructor).Parent);
+                return (reader.GetString(type.Namespace), reader.GetString(type.Name)) == (@namespace, name);
+            }).Value);
 }
