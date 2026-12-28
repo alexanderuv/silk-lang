@@ -996,10 +996,7 @@ internal sealed partial class Binder
             // The implementation is for what the member overrides, if it does.
             var @interface = SlotsOf(member).First().ContainingType!;
             var names = new TypeNames([type, implementing.SilkType, @interface]);
-            return new(member, @interface, names.Of(implementing.SilkType), $"{names.Of(@interface)}.{member.Name}", names.Of(@interface))
-            {
-                IsInDotNetClass = true,
-            };
+            return new(member, @interface, names.Of(implementing.SilkType), $"{names.Of(@interface)}.{member.Name}", names.Of(@interface)) { IsInDotNetClass = true };
         }
 
         return FindSettlingInterface(type, member, includesOwn) is { } settling ? OfSettled(settling, member, type) : null;
@@ -1009,17 +1006,16 @@ internal sealed partial class Binder
         ValueSymbol implementation, ValueSymbol member, NamedTypeSymbol type, string owner, ImmutableArray<DiagnosticNote> notes, TextSpan span)
     {
         var name = ExplicitNameOf(implementation)!;
-        var changesStruct = implementation switch
-        {
-            { ContainingType: { IsInterface: true } declaring } => FindChangeFrom(type, declaring) is not null,
-            ValueMemberSymbol { SetMethod.IsMutating: true } => UseOfProperty(implementation, span).MayChange,
-            _ => implementation is FunctionSymbol { IsMutating: true },
-        };
         return new(member, type.AllInterfaces.First(@interface => @interface.FullName == name.FullInterface), owner, implementation.Name, name.Interface)
         {
             Notes = notes,
             Implementation = implementation,
-            ChangesStruct = changesStruct,
+            ChangesStruct = implementation switch
+            {
+                { ContainingType: { IsInterface: true } declaring } => FindChangeFrom(type, declaring) is not null,
+                ValueMemberSymbol { SetMethod.IsMutating: true } => ChangesProperty(implementation, span),
+                _ => implementation is FunctionSymbol { IsMutating: true },
+            },
         };
     }
 
@@ -1037,31 +1033,39 @@ internal sealed partial class Binder
     }
 
     /// <summary>
-    /// Gets whether the code that names <paramref name="member"/> at <paramref name="span"/>, a property or indexer, assigns it or
-    /// something in a struct that it holds, and whether it does or may do so, as a call on the struct may.
+    /// Gets whether the code that names <paramref name="member"/> at <paramref name="span"/>, a property or indexer, assigns it, or
+    /// changes a struct that it holds: assigns something in that, or calls a <c>mutating</c> method on it.
     /// </summary>
-    private (bool Assigns, bool MayChange) UseOfProperty(ValueSymbol member, TextSpan span)
+    private bool ChangesProperty(ValueSymbol member, TextSpan span)
     {
-        var isAssignment = _use is { Kind: UseKind.Assignment or UseKind.Update };
-        var isItself = true;
-        for (var part = PartUsed(_use); part is not null; isItself = false)
-        {
-            var (name, target) = part switch
-            {
-                MemberAccessExpression access => (access.MemberName.Span, access.Target),
-                IndexExpression index => (index.OpenBracket.Span, index.Target),
-                _ => (part.Span, null),
-            };
-            if (name == span)
-            {
-                var reachesMember = isItself || TypeOf(member) is NamedTypeSymbol { IsValueType: true };
-                return (reachesMember && isAssignment, reachesMember && (isAssignment || !isItself));
-            }
+        if (PartUsed(_use) is not { } used)
+            return false;
 
-            part = target is null ? null : ValueBefore(target);
+        var isCall = _use is { Kind: UseKind.Call };
+        var (name, target) = PlaceOf(used);
+        if (name == span)
+            return !isCall;
+        return target is not null && TypeOfPart(target) is { IsValueType: true } changed
+            && (!isCall || changed is StructSymbol type && type.FindMethods(((MemberAccessExpression)used).Name).Any(static method => method.IsMutating));
+
+        // Of the property, or of something in the structs that it holds. One that is not known yet counts as the struct that it is in.
+        NamedTypeSymbol? TypeOfPart(Expression written)
+        {
+            var part = ValueBefore(written);
+            var (name, target) = PlaceOf(part);
+            if (name == span)
+                return TypeOf(member) as NamedTypeSymbol;
+            if (target is null || TypeOfPart(target) is not { IsValueType: true } holder)
+                return null;
+            return part is MemberAccessExpression access && (holder as StructSymbol)?.FindProperty(access.Name) is { IsTypeKnown: true } inner ? inner.Type as NamedTypeSymbol : holder;
         }
 
-        return default;
+        static (TextSpan Name, Expression? Target) PlaceOf(Expression part) => part switch
+        {
+            MemberAccessExpression access => (access.MemberName.Span, access.Target),
+            IndexExpression index => (index.OpenBracket.Span, index.Target),
+            _ => (part.Span, null),
+        };
     }
 
     /// <summary>
@@ -1082,15 +1086,12 @@ internal sealed partial class Binder
             return true;
         }
 
-        var meant = found
-            .Where(other => other.Member is FunctionSymbol == first.Member is FunctionSymbol && !(isSuper && other.IsSettled))
-            .DistinctBy(static other => other.Interface)
-            .ToList();
-        // One that cannot be assigned does not help where the code does that.
-        var usable = meant.FindAll(other => HasSetter(other.Member) || !UseOfProperty(other.Member, span).Assigns);
+        var meant = found.FindAll(other => other.Member is FunctionSymbol == first.Member is FunctionSymbol && !(isSuper && other.IsSettled));
+        ImmutableArray<NamedTypeSymbol> usable = [.. meant.Select(FindUsable).OfType<NamedTypeSymbol>().Distinct()];
+        meant = [.. meant.DistinctBy(static other => other.Interface)];
         var advice = isSuper && receiver is { Type: DeclaredTypeSymbol self } && !meant.TrueForAll(other => IsRunThrough(self, other))
             ? ", so 'super' cannot reach it"
-            : AdviceToUseThrough([.. usable.Select(static other => other.Interface)], receiver, usable.Exists(static other => other.ChangesStruct), context);
+            : AdviceToUseThrough(usable, receiver, meant.Exists(static other => other.ChangesStruct), context);
         if (meant.Count == 1)
         {
             _diagnostics.Report(DiagnosticDescriptors.Binder.ExplicitMemberUsedOnType, span, first.Notes, first.Owner, first.Name, $"'{first.InterfaceName}'", advice);
@@ -1107,6 +1108,12 @@ internal sealed partial class Binder
             ListOf([.. meant.Select(other => $"'{names.Of(other.Interface)}'")], "and"),
             advice);
         return true;
+
+        // One without a setter does not help where the code changes the property. The one that adds the setter does.
+        NamedTypeSymbol? FindUsable(MemberOfInterface other)
+            => !ChangesProperty(other.Member, span) || PublicMembersOf(other.Interface).Any(own => own.Name == other.Member.Name && HasSetter(own)) ? other.Interface
+                : HasSetter(other.Member) ? other.Member.ContainingType
+                : null;
     }
 
     /// <summary>
