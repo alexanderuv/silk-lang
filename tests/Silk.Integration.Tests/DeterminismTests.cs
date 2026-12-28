@@ -169,11 +169,13 @@ public sealed class DeterminismTests
     }
 
     /// <summary>
-    /// The done-when program of V7.
+    /// The done-when programs of V7 and V9.
     /// </summary>
-    [Fact]
-    public void Shapes_ProduceByteIdenticalAssemblies()
-        => SameSource_ProducesByteIdenticalAssemblies(CompilationTests.ReadFixture("shapes.silk"));
+    [Theory]
+    [InlineData("shapes.silk")]
+    [InlineData("error-handling.silk")]
+    public void SameFixture_ProducesByteIdenticalAssemblies(string fixture)
+        => SameSource_ProducesByteIdenticalAssemblies(CompilationTests.ReadFixture(fixture));
 
     [Fact]
     public void DifferentSources_HaveDifferentMvids()

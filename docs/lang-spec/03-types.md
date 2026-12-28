@@ -97,10 +97,9 @@ let d: Any = 42               // OK: boxed
 
 `Nothing` is the *bottom type* with no instances. It is a subtype of all types.
 
-`Nothing` is the return type of:
-- Functions that never return normally (infinite loops)
-- Functions that always throw exceptions
-- The `throw` expression
+`Nothing` is the type of:
+- `throw`, `return`, `break` and `continue`
+- A call of a function that never returns, because it always throws, loops forever or ends the program
 
 ```silk
 func Fail(message: String): Nothing {

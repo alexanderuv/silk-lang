@@ -755,6 +755,8 @@ public sealed class CompilationTests
 
             """
         },
+        // The done-when program of V9.
+        { "error-handling.silk", "5\n-1\nboom\ndone\n" },
         {
             "exceptions.silk",
             """

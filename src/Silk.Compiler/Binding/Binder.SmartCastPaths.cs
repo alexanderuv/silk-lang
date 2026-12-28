@@ -30,6 +30,10 @@ internal sealed partial class Binder
     // The jumps out of, and to the condition of, each loop bound so far.
     private readonly Dictionary<LoopTarget, LoopJumps> _loopJumps = [];
 
+    // Those bound so far in the 'try' and 'catch' blocks of the innermost 'try' with a 'finally', or null outside one. Each is a key of
+    // the jumps of its loop, unless only a trial binding found it.
+    private HashSet<(LoopTarget Loop, Dictionary<SyntaxNode, PathEnd> JumpsOfLoop, SyntaxNode Jump)>? _jumpsInTry;
+
     /// <summary>
     /// Gets the context of code that runs after <paramref name="syntax"/>, bound in <paramref name="context"/>.
     /// </summary>
@@ -476,20 +480,10 @@ internal sealed partial class Binder
     private void RecordJump(SyntaxNode syntax, LoopTarget loop, Func<LoopJumps, Dictionary<SyntaxNode, PathEnd>> jumpsOf, PathEndKind kind, BindingContext context)
     {
         var jumps = _loopJumps[loop];
-        jumpsOf(jumps)[syntax] = new(context.SmartCasts, context.ExitsBefore == jumps.ExitsBefore ? kind : PathEndKind.Leaves);
+        var jumpsOfLoop = jumpsOf(jumps);
+        jumpsOfLoop[syntax] = new(context.SmartCasts, context.ExitsBefore == jumps.ExitsBefore ? kind : PathEndKind.Leaves);
+        _jumpsInTry?.Add((loop, jumpsOfLoop, syntax));
     }
-
-    /// <summary>
-    /// Gets each jump in <paramref name="code"/>, which is in <paramref name="context"/>, to a loop around that, with how the path to it ends
-    /// and where that is recorded.
-    /// </summary>
-    private List<(Dictionary<SyntaxNode, PathEnd> JumpsOfLoop, SyntaxNode Jump, PathEnd Path)> JumpsIn(SyntaxNode code, BindingContext context)
-        => [.. from loop in context.Loops
-               let jumps = _loopJumps[loop]
-               from ofLoop in new[] { jumps.Breaks, jumps.Continues, jumps.Unknown }
-               from jump in ofLoop
-               where code.Span.Start <= jump.Key.Span.Start && jump.Key.Span.End <= code.Span.End
-               select (ofLoop, jump.Key, jump.Value)];
 
     /// <summary>
     /// Gets how the code begins that runs after <paramref name="end"/> and after each of <paramref name="jumps"/>, which belong to

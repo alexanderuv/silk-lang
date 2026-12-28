@@ -568,7 +568,9 @@ continue@label     // Skip in labeled loop
 ```silk
 outer@ for i in 1...10 {
     for j in 1...10 {
-        if condition { break@outer }
+        if condition {
+            break@outer
+        }
     }
 }
 ```

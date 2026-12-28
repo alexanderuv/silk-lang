@@ -43,7 +43,7 @@ The parser and `grammar/silk.ebnf` disagreed in five places. Each is assigned to
 | Subscript return-type syntax | V15 |
 | `stackalloc` syntax | V18 |
 
-## Current State (2026-12-27)
+## Current State (2026-12-28)
 
 - **Lexer and parser:** broad coverage of the grammar. Each parse gap is listed in the vertical that needs it.
 - **Binder and emitter:** V1 (core primitives, operators and functions) and V2 (control flow) are complete:
@@ -154,8 +154,16 @@ The parser and `grammar/silk.ebnf` disagreed in five places. Each is assigned to
   - C# callers see every `?`, and that a type without one is never null, in functions, constructors, properties and generated members. So does a program that uses a Silk library: it calls, overrides and implements the members of the library with the types that they were declared with.
   - `?.`, `?[`, `??` and `!!` on a value that is never null, and a comparison of it with `null`, are a warning each, also after a smart cast. They keep their meaning: `name?.Length` is an `Int?`.
   - An override or implementation can return a `String` for a `String?`, and one member can implement an `F(): Any` and an `F(): String?`. Its parameters keep their `?`, and `Int` and `Int?` stay different types.
+- **V9 (error handling)** is complete; its done-when program runs.
+  - `try` has any number of `catch` blocks and a `finally`, or one of the two. The first `catch` whose type fits handles the exception, `catch e: FormatException { ... }`, and `catch { ... }` handles every one. The type is `Exception` or a class derived from it, also one of the program: `open class AppError(message: String) : Exception(message)`. A `catch` that can never run because an earlier one handles its exceptions is a warning.
+  - `finally` runs on every way out: at the end of the blocks, for an exception that passes through, and on `return`, `break` and `continue`, from the inside out. No jump leaves a `finally` block itself, but `throw` may.
+  - `throw` takes any expression that converts to `Exception`, so none that may be null. It fits where a value is expected: `name ?? throw ArgumentException("name")`, `c ? 1 : throw TimeoutException()`. `throw e` with the variable of a `catch` keeps the original stack trace, also from a nested block.
+  - A `try` is an expression. Its blocks unify like the branches of an `if`: `let n = try { Int.Parse(s) } catch { -1 }`. It works in every position, also among operands and arguments, which are still evaluated from left to right.
+  - A function can return `Nothing`: `func Fail(m: String): Nothing { throw ArgumentException(m) }`, or without the type, `func Fail(m: String) = throw ArgumentException(m)`. It must never complete, and a call of it fits wherever `throw` does. A .NET `void` method marked `[DoesNotReturn]`, such as `Environment.Exit`, is one too, and C# sees the attribute on those of Silk.
+  - Flow analysis and smart casts follow exceptions: what a `try` block assigns or tests is not certain in its `catch` and `finally` blocks, and holds after the `try` if every block that completes agrees, or if the `finally` block does it.
+  - An exception that nothing handles ends the program with .NET's message and an exit code that is not 0.
 - **Diagnostics:** report real `line:col` positions. Anything else is rejected with a "not yet supported" error instead of producing a broken assembly.
-- **Next:** V9 (error handling). Bitwise operators were deferred out of V1; ranges become values with the standard library (V14).
+- **Next:** V10 (generics). Bitwise operators were deferred out of V1; ranges become values with the standard library (V14).
 
 ## Architecture
 

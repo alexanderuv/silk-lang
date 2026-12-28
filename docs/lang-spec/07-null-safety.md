@@ -327,6 +327,8 @@ func Use(c: Counted) {
 > **Rule 7.15.1:** A smart cast from before a `try` holds in all its blocks and after it. One made inside the `try` block does not hold in a `catch` or `finally` block, because the exception may have come before the check. After the `try` it holds only if it holds at the end of every `try` and `catch` block that can complete. One that holds at the end of the `finally` block holds after the `try` too. The variable of a `catch` is smart-cast like a `let` local.
 
 ```silk
+import System.IO.IOException
+
 func Measure(text: String?): Int {
     try {
         if text == null {

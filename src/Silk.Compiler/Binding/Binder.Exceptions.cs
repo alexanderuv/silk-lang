@@ -25,6 +25,13 @@ internal sealed partial class Binder
         if (syntax is { CatchClauses: [], FinallyClause: null, Body: { OpenBrace: not null, CloseBrace: not null } })
             _diagnostics.Report(DiagnosticDescriptors.Binder.TryWithoutHandler, syntax.TryKeyword.Span);
 
+        // The parts of a 'try' are searched after it has been bound, so those in each other would each be searched again.
+        SearchForChanges(syntax);
+
+        var jumpsAround = _jumpsInTry;
+        HashSet<(LoopTarget Loop, Dictionary<SyntaxNode, PathEnd> JumpsOfLoop, SyntaxNode Jump)> jumps = [];
+        if (syntax.FinallyClause is not null)
+            _jumpsInTry = jumps;
         var body = BindBlock(syntax.Body, context, use);
         var ends = EndsOfBranch(syntax.Body, body, context);
 
@@ -48,14 +55,19 @@ internal sealed partial class Binder
                 SmartCasts = syntax.CatchClauses.Aggregate(
                     afterThrow.SmartCasts, (casts, clause) => WithoutTestsOfChangedIn(clause.Body, casts, onlyUnbound: false)),
             };
-            var jumps = JumpsIn(syntax, context);
+            _jumpsInTry = jumpsAround;
             last = Settle(BindBlock(clauseOfFinally.Body, beforeFinally, ExpressionUse.Discarded));
-            foreach (var (jumpsOfLoop, jump, path) in jumps)
-                jumpsOfLoop[jump] = ThroughFinally(path);
+            var endOfFinally = EndOf(clauseOfFinally.Body, beforeFinally);
+            foreach (var jump in jumps.Where(jump => context.Loops.Contains(jump.Loop)))
+            {
+                if (jump.JumpsOfLoop.TryGetValue(jump.Jump, out var path))
+                    jump.JumpsOfLoop[jump.Jump] = ThroughFinally(path);
+                jumpsAround?.Add(jump);
+            }
+
             ends = ends.Select(ThroughFinally);
 
-            PathEnd ThroughFinally(PathEnd path)
-                => ThenOperand(path, clauseOfFinally.Body, EndOf(clauseOfFinally.Body, beforeFinally), beforeFinally);
+            PathEnd ThroughFinally(PathEnd path) => ThenOperand(path, clauseOfFinally.Body, endOfFinally, beforeFinally);
         }
 
         RecordEnds(syntax, ends, context);

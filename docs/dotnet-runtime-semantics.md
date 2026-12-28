@@ -430,7 +430,7 @@ C# and VB recognize an indexer only when the declaring type has `[DefaultMember(
 ### 10.8 Exceptions and Assembly-Level Attributes
 
 - The CLR allows throwing objects that do not derive from `Exception`. Emit `[assembly: RuntimeCompatibility(WrapNonExceptionThrows = true)]`, as C# does, so that `catch e: Exception` also catches them, wrapped in `RuntimeWrappedException`.
-- IL also supports `filter` and `fault` handlers. Silk has no catch conditions, so it emits neither.
+- IL also supports `filter` and `fault` handlers. Nothing in Silk needs them, so the compiler emits neither.
 - `throw e` on a catch variable (rule 6.23.1) compiles to `rethrow` when `e` belongs to the innermost handler around it. A `try` block is no handler, so that includes a `try` nested in the `catch`. Inside a nested `catch` or `finally`, where `rethrow` would refer to another exception or is not allowed, it compiles to a call of `ExceptionDispatchInfo.Throw(e)`, followed by `ldnull; throw`. A plain `throw` instruction would reset the stack trace.
 
 ### 10.9 Deterministic Output

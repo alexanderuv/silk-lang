@@ -95,6 +95,35 @@ public sealed class BinderExceptionTests
     [InlineData("while true { try { Print(1) } finally { break } }", "SILK2372 2:41: 'break' cannot leave a 'finally' block")]
     public void JumpOutOfFinally_MayBeMeantToEndTheFunction(string statements, string error) => AssertErrorsIn(statements, error);
 
+    /// <summary>
+    /// While an overload is chosen, the jump is bound too. What was known there does not replace what is known afterwards.
+    /// </summary>
+    [Theory]
+    [InlineData("")]
+    [InlineData("func Two(x: Int, y: String?): String = \"\"")]
+    public void JumpOutOfFinally_IsTheSameInAnOverloadedCall(string overload)
+        => AssertErrors(
+            $$"""
+            {{overload}}
+            func Two(x: Int, y: Int = 1): Int = x
+            func Main() { }
+            func F(s: String?) {
+                var n = 0
+                var t = s
+                do {
+                    Two(1, try {
+                        n
+                    } finally {
+                        break
+                    })
+                    t = "x"
+                } while t == null
+                Print(t.Length)
+            }
+            """,
+            "SILK2372 11:13: 'break' cannot leave a 'finally' block",
+            "SILK2351 15:13: Cannot use 'Length' on a value of type 'String?' because it may be null; use '?.' or '!!'\n14:13: 't' is not smart-cast because 't' is declared with 'var'; copy it into a 'let' local and check the copy");
+
     [Theory]
     [InlineData("while c { break }")]
     [InlineData("inner@ while c { for i in 1...2 { try { continue@inner } catch { break } finally { } } }")]
