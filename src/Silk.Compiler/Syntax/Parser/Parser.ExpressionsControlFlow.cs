@@ -232,7 +232,7 @@ internal sealed partial class Parser
         // including the ':' after a ternary's first branch (`c ? return : 1`), but not
         // an `else` that was reported as the name of a value.
         Expression? value = null;
-        if (!IsAfterOperandOfJump && !CurrentIsSoftTerminator(ctx) &&
+        if (!IsAtEndOfJump && !CurrentIsSoftTerminator(ctx) &&
             (Current.Kind is not (TokenKind.ElseKeyword or TokenKind.CatchKeyword or TokenKind.FinallyKeyword) ||
                 (IsDeclaredKeyword(isType: false) && Peek(1).Kind != TokenKind.OpenBrace && IsAtKeywordOfValue())))
         {
@@ -283,7 +283,7 @@ internal sealed partial class Parser
     private ThrowExpression ParseThrowExpression()
     {
         var throwKeyword = Advance(); // throw
-        if (IsAfterOperandOfJump || (IsAtStartOfLine() && !CanStartExpression()))
+        if (IsAtEndOfJump || (IsAtStartOfLine() && !CanStartExpression()))
         {
             // The jump is known all the same, so the code around it is still checked.
             var message = Report(DiagnosticDescriptors.Parser.ThrowWithoutException, throwKeyword.Span);
@@ -302,7 +302,7 @@ internal sealed partial class Parser
     /// Whether the current token closes or separates what is around a <c>return</c> or <c>throw</c>, and starts no operand
     /// of it. The <c>:</c> is that of a ternary, as in <c>c ? return : 1</c>.
     /// </summary>
-    private bool IsAfterOperandOfJump => IsAtBodyEnd || Current.Kind is TokenKind.Semicolon
+    private bool IsAtEndOfJump => IsAtBodyEnd || Current.Kind is TokenKind.Semicolon
         or TokenKind.CloseParen or TokenKind.CloseBracket or TokenKind.Comma or TokenKind.Colon;
 
     /// <summary>

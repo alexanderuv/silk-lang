@@ -176,7 +176,8 @@ public sealed class BinderExceptionTests
     }
 
     /// <summary>
-    /// Where the type of a <c>catch</c>, or a base class of it, is not known, nothing is said about which exceptions it handles.
+    /// No warning is given for a <c>catch</c> of an unknown type, or where only an unknown base class decides whether an earlier one
+    /// handles its exceptions.
     /// </summary>
     [Theory]
     [InlineData("catch a: Missing { } catch b: Missing { }", "SILK2014 2:18: The type 'Missing' could not be found", "SILK2014 2:39: The type 'Missing' could not be found")]
@@ -185,6 +186,31 @@ public sealed class BinderExceptionTests
     [InlineData("catch a: Exception { } catch b: Broken { }")]
     public void CatchOfAnUnknownType_IsNoWarning(string catches, params string[] expected)
         => AssertErrors($"func Main() {{\ntry {{ }} {catches}\n}}\nclass Broken : Unknown()", [.. expected, "SILK2014 4:16: The type 'Unknown' could not be found"]);
+
+    [Fact]
+    public void SameTypeTwice_IsAWarningAlsoWithAnUnknownBaseClass()
+    {
+        var (_, diagnostics, _) = Analyze("""
+            func Main() {
+                try { } catch a: Broken { } catch b: Broken { }
+            }
+            class Broken : Unknown()
+            """);
+
+        Assert.Equal(["SILK2014", "SILK2371"], diagnostics.Select(static diagnostic => diagnostic.Descriptor.Id).Order(StringComparer.Ordinal));
+    }
+
+    /// <summary>
+    /// The parser reports a <c>throw</c> without an operand. It still ends its path, so no <c>return</c> is missing.
+    /// </summary>
+    [Theory]
+    [InlineData("throw")]
+    [InlineData("try { return 1 } catch { throw }")]
+    [InlineData("return throw")]
+    [InlineData("return c ? throw : 1")]
+    [InlineData("let text = \"${throw}\"; return 1")]
+    public void ThrowWithoutOperand_CausesNoOtherError(string statements)
+        => AssertSyntaxErrors(1, $"func F(c: Bool): Int {{\n{statements}\n}}\nfunc Main() {{ }}");
 
     /// <summary>
     /// What later parts of the vertical add is reported in one place, without other errors.

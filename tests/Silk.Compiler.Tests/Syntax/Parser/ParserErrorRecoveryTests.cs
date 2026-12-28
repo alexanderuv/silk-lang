@@ -158,8 +158,8 @@ public sealed class ParserErrorRecoveryTests
     }
 
     /// <summary>
-    /// A part of a <c>try</c> or <c>throw</c> that is missing, out of place or of another language is one error at its
-    /// <paramref name="column"/>, and the statement after it is parsed (rules 6.21.1, 6.21.2 and 6.23.1).
+    /// A part of a <c>try</c> or <c>throw</c> that is missing or out of place is one error at its <paramref name="column"/>, and
+    /// the statement after it is parsed (rules 6.21.1, 6.21.2 and 6.23.1).
     /// </summary>
     [Theory]
     [InlineData("try { F() } catch X { F() }", 21, "SILK1012", "Expected ':' after 'catch' parameter name")]

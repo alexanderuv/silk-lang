@@ -136,8 +136,9 @@ internal sealed partial class Binder
     /// </summary>
     private BoundExpression BindThrow(ThrowExpression syntax, BindingContext context, ExpressionUse use)
     {
+        // The parser has reported a missing operand.
         if (use.IsValueUsed)
-            return BindUnsupportedExpression(syntax);
+            return syntax.Expression is ErrorExpression ? new BoundErrorExpression(syntax) : BindUnsupportedExpression(syntax);
 
         var operand = BindExpression(syntax.Expression, context, ExpressionUse.Expecting(_core.Exception));
         if (operand.Type == TypeSymbol.Null)
