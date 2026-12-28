@@ -185,6 +185,7 @@ public sealed class ParserErrorRecoveryTests
     [InlineData("throw", 1, "SILK1027", "'throw' needs an exception")]
     [InlineData("throw; F()", 1, "SILK1027", "'throw' needs an exception")]
     [InlineData("throw )", 1, "SILK1027", "'throw' needs an exception")]
+    [InlineData("if a ?? throw { }", 9, "SILK1027", "'throw' needs an exception")]
     [InlineData("F(throw, 1)", 3, "SILK1027", "'throw' needs an exception")]
     [InlineData("let x = c ? throw : 1", 13, "SILK1027", "'throw' needs an exception")]
     public void BrokenPartOfTryOrThrow_IsOneError(string statement, int column, string id, string message)

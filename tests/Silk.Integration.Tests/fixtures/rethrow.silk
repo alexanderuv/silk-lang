@@ -141,6 +141,70 @@ func FromAnotherVariable() {
     }
 }
 
+func Add(a: Int, b: Int, c: Int): Int = a + b + c
+
+func AsAValue(form: Int, text: String?): Int {
+    try {
+        ThrowFirst("as a value ${form}")
+    } catch e: Exception {
+        when form {
+            0 -> return text?.Length ?? throw e
+            1 -> return text != null ? 1 : throw e
+            2 -> return 100 + Add(1, text?.Length ?? throw e, 3)
+            3 -> return if text != null {
+                1
+            } else {
+                throw e
+            }
+            4 -> Print("${form} ${text ?? throw e}")
+            else -> return e is FormatException ? throw e : 1
+        }
+    }
+    return 0
+}
+
+// The operands before the 'throw' are on the stack in each of these.
+func AsAValueInNestedTry(text: String?): Int {
+    try {
+        ThrowFirst("as a value in 'try'")
+    } catch e: Exception {
+        try {
+            return 100 + Add(1, text?.Length ?? throw e, 3)
+        } catch other: ArgumentException {
+            Print("not here")
+        } finally {
+            Print("finally of the nested 'try'")
+        }
+    }
+    return 0
+}
+
+func AsAValueInNestedCatch(text: String?): Int {
+    try {
+        ThrowFirst("as a value in 'catch'")
+    } catch e: Exception {
+        try {
+            Int.Parse("x")
+        } catch other: Exception {
+            return 100 + Add(1, text?.Length ?? throw e, 3)
+        }
+    }
+    return 0
+}
+
+func AsAValueInNestedFinally(text: String?): Int {
+    try {
+        ThrowFirst("as a value in 'finally'")
+    } catch e: Exception {
+        try {
+            throw TimeoutException("replaced")
+        } finally {
+            Print(100 + Add(1, text?.Length ?? throw e, 3))
+        }
+    }
+    return 0
+}
+
 func Run(form: Int) {
     when form {
         0 -> Directly()
@@ -153,12 +217,16 @@ func Run(form: Int) {
         7 -> AfterANestedCatch()
         8 -> InALoop()
         9 -> ThroughSeveralCalls(2)
-        else -> FromAnotherVariable()
+        10 -> FromAnotherVariable()
+        11 -> Print(AsAValueInNestedTry(null))
+        12 -> Print(AsAValueInNestedCatch(null))
+        13 -> Print(AsAValueInNestedFinally(null))
+        else -> Print(AsAValue(form - 14, null))
     }
 }
 
 func Main() {
-    for form in 0...10 {
+    for form in 0...19 {
         try {
             Run(form)
             Print("not here")
@@ -167,6 +235,7 @@ func Main() {
             Print("${e.Message}: ${e === Thrown} ${trace.Contains("ThrowFirst")}")
         }
     }
+    Print(AsAValue(2, "ab"))
 
     try {
         try {

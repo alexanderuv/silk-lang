@@ -748,6 +748,17 @@ public sealed class CompilationTests
             attempt 3: true true
             through several calls: true true
             from another variable: true false
+            finally of the nested 'try'
+            as a value in 'try': true true
+            as a value in 'catch': true true
+            as a value in 'finally': true true
+            as a value 0: true true
+            as a value 1: true true
+            as a value 2: true true
+            as a value 3: true true
+            as a value 4: true true
+            as a value 5: true true
+            106
             outer: true
 
             """
@@ -843,6 +854,62 @@ public sealed class CompilationTests
             same line
             next line
             3
+
+            """
+        },
+        // 'throw' stands for a value of any type, and what is written before it has run.
+        {
+            "throw-as-value.silk",
+            """
+            Ann
+            run 1: no name
+            run 2: never
+            two
+            run 4: no name for 3
+            1 -1
+            run 6: no sign
+            2
+            run 8: odd
+            run 9: negative
+            4
+            run 11: no cause
+            run 12: cause
+            note 1
+            note 3
+            add
+            6
+            note 1
+            run 14: argument
+            note 2
+            run 15: named
+            5
+            run 17: receiver
+            run 18: change
+            42
+            run 20: reference
+            3
+            run 22: condition
+            1 2
+            run 24: subject
+            2
+            run 26: only 5
+            run 27: no owner
+            run 28: no sides
+            note 1
+            finally 0
+            in try
+            total 1
+            in catch
+            caught
+            in finally
+            note 1
+            add
+            finally 1
+            102
+            total 2
+            2
+            caught
+            10
 
             """
         },
@@ -993,6 +1060,34 @@ public sealed class CompilationTests
             null
             none
             null
+
+            """
+        },
+        {
+            "assignment-in-try.silk",
+            """
+            42
+            -1
+            43
+            -1
+            value 5
+            format
+            other
+            completed
+            caught
+            failed
+            11
+            11
+            attempt 1
+            attempt 2
+            7
+            parsed 8080
+            8080 text
+            80 default
+            80 error
+            level 1
+            3
+            no width
 
             """
         },
@@ -2316,6 +2411,21 @@ public sealed class CompilationTests
                 $"{Parser.UnexpectedToken.Id} 17:22: Unexpected '='",
             ]
         },
+        {
+            "errors/assignment-in-try.silk",
+            [
+                $"{Binder.UnassignedVariable.Id} 9:15: Variable 'first' must be assigned before it is used",
+                $"{Binder.LetAlreadyAssigned.Id} 10:9: Cannot assign to 'first' because it is declared with 'let' and may already have been assigned",
+                $"{Binder.UnassignedVariable.Id} 15:15: Variable 'second' must be assigned before it is used",
+                $"{Binder.LetAlreadyAssigned.Id} 17:5: Cannot assign to 'first' because it is declared with 'let' and may already have been assigned",
+                $"{Binder.LetAlreadyAssigned.Id} 25:36: Cannot assign to 'n' because it is declared with 'let' and may already have been assigned",
+                $"{Binder.UnassignedVariable.Id} 34:12: Variable 'n' must be assigned before it is used",
+                $"{Binder.ConstructorLeavesPropertyUnassigned.Id} 45:17: This constructor must assign property 'Source' on every path",
+                $"{Binder.LetAlreadyAssigned.Id} 48:13: Cannot assign to 'Number' because it is declared with 'let' and may already have been assigned",
+                $"{Binder.PropertyUsedBeforeAssigned.Id} 63:19: Property 'Level' must be assigned before it is used",
+                $"{Binder.LetAlreadyAssigned.Id} 65:13: Cannot assign to 'Level' because it is declared with 'let' and may already have been assigned",
+            ]
+        },
         { "errors/local-type-mismatch.silk", [$"{Binder.TypeMismatch.Id} 2:18: Cannot convert type 'String' to 'Int'"] },
         { "errors/member-call.silk", [$"{Binder.UndefinedIdentifier.Id} 2:5: The name 'Nope' does not exist in the current context"] },
         // The abandoned 'let' leaves the '}' to its block: one error, no second one at the end of the file.
@@ -3183,6 +3293,19 @@ public sealed class CompilationTests
                 $"{Parser.ThrowWithoutException.Id} 27:9: 'throw' needs an exception",
                 $"{Binder.CatchNeverRuns.Id} 33:16: This 'catch' can never run because an earlier 'catch' handles 'Exception'",
                 $"{Binder.UndefinedIdentifier.Id} 34:15: The name 'missing' does not exist in the current context",
+            ]
+        },
+        {
+            "errors/throw-as-value.silk",
+            [
+                $"{Binder.ExpressionHasNoValue.Id} 5:19: An expression of type 'Nothing' does not produce a value",
+                $"{Binder.ExpressionHasNoValue.Id} 6:10: An expression of type 'Nothing' does not produce a value",
+                $"{Binder.ExpressionHasNoValue.Id} 7:14: An expression of type 'Nothing' does not produce a value",
+                $"{Binder.ExpressionHasNoValue.Id} 8:11: An expression of type 'Nothing' does not produce a value",
+                $"{Binder.ExpressionHasNoValue.Id} 12:13: An expression of type 'Nothing' does not produce a value",
+                $"{Binder.OnlyExceptionsCanBeThrown.Id} 16:27: Only an exception can be thrown; type 'String' does not convert to 'Exception'",
+                $"{Binder.OnlyExceptionsCanBeThrown.Id} 17:63: Only an exception can be thrown; type 'Nothing?' does not convert to 'Exception'",
+                $"{Binder.UnsupportedConstruct.Id} 20:6: A function that returns 'Nothing' is not yet supported by the compiler",
             ]
         },
         {

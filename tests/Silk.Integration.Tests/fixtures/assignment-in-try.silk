@@ -1,0 +1,176 @@
+// What each block of a 'try' assigns counts after it as rule 6.7.2 says, for locals and for properties.
+func Parse(text: String): Int {
+    let n: Int
+    try {
+        n = Int.Parse(text)
+    } catch {
+        return -1
+    }
+    return n
+}
+
+func ParseWithArgument(text: String): Int {
+    let n: Int
+    try {
+        if !Int.TryParse(text, &n) {
+            throw FormatException()
+        }
+    } catch {
+        return -1
+    }
+    return n
+}
+
+// The 'try' block never assigns 'kind', so each 'catch' may.
+func Describe(text: String): String {
+    let kind: String
+    try {
+        return "value ${Int.Parse(text)}"
+    } catch e: FormatException {
+        kind = "format"
+    } catch {
+        kind = "other"
+    }
+    return kind
+}
+
+func AssignInFinally(fails: Bool): String {
+    let state: String
+    try {
+        if fails {
+            throw TimeoutException()
+        }
+    } catch {
+        Print("caught")
+    } finally {
+        state = fails ? "failed" : "completed"
+    }
+    return state
+}
+
+// Each jump goes through both 'finally' blocks before it arrives at the condition or the end of the outer loop.
+func JumpThroughFinally(continues: Bool): Int {
+    var inner: Int
+    var outer: Int
+    outer@ do {
+        try {
+            while true {
+                try {
+                    if continues {
+                        continue@outer
+                    }
+                    break@outer
+                } finally {
+                    inner = 1
+                }
+            }
+        } finally {
+            outer = 10
+        }
+    } while inner + outer < 11
+    return inner + outer
+}
+
+func Retry(): Int {
+    var attempts = 0
+    var result: Int
+    while true {
+        try {
+            attempts++
+            result = Int.Parse(attempts < 3 ? "x" : "7")
+            break
+        } catch {
+            Print("attempt $attempts")
+        }
+    }
+    return result
+}
+
+class Port {
+    let Number: Int
+    let Source: String
+
+    // The properties are assigned when the 'return' ends the constructor, not yet where it is written.
+    init(text: String) {
+        var number = 80
+        var source = "default"
+        try {
+            if text == "" {
+                return
+            }
+            number = Int.Parse(text)
+            source = "text"
+        } catch {
+            source = "error"
+            return
+        } finally {
+            Number = number
+            Source = source
+        }
+        Print("parsed $Number")
+    }
+}
+
+class Settings {
+    let Level: Int
+    let Name: String
+
+    init {
+        try {
+            throw FormatException("level")
+        } catch e: FormatException {
+            Level = 1
+        } catch {
+            Level = 2
+        }
+        try {
+            Name = "level $Level"
+        } catch {
+            throw TimeoutException()
+        }
+    }
+}
+
+struct Size {
+    let Width: Int
+
+    init(text: String) {
+        try {
+            Width = Int.Parse(text)
+        } catch {
+            throw ArgumentException("no width")
+        }
+    }
+}
+
+func ShowPort(text: String) {
+    let port = Port(text)
+    Print("${port.Number} ${port.Source}")
+}
+
+func Main() {
+    Print(Parse("42"))
+    Print(Parse("x"))
+    Print(ParseWithArgument("43"))
+    Print(ParseWithArgument("x"))
+    Print(Describe("5"))
+    Print(Describe("x"))
+    Print(Describe("99999999999"))
+    Print(AssignInFinally(false))
+    Print(AssignInFinally(true))
+    Print(JumpThroughFinally(false))
+    Print(JumpThroughFinally(true))
+    Print(Retry())
+
+    ShowPort("8080")
+    ShowPort("")
+    ShowPort("x")
+    let settings = Settings()
+    Print(settings.Name)
+    Print(Size("3").Width)
+    try {
+        Print(Size("x").Width)
+    } catch e: ArgumentException {
+        Print(e.Message)
+    }
+}

@@ -142,8 +142,8 @@ public sealed class BinderExceptionTests
     public void Error_IsReportedOnce(string statements, params string[] expected) => AssertErrorsIn(statements, expected);
 
     /// <summary>
-    /// An operand that never gives a value would run and lose the exception (rule 6.23). The jump still counts, so nothing else is
-    /// reported about the code around it.
+    /// An operand of type <c>Nothing</c> would run and lose the exception (rule 6.23). The jump still counts, so nothing else is
+    /// reported about the code around it, nor about the value of the <c>throw</c>.
     /// </summary>
     [Theory]
     [InlineData("throw\nreturn 5", "2:1")]
@@ -153,14 +153,45 @@ public sealed class BinderExceptionTests
     [InlineData("while true { throw break }; return 1", "2:14")]
     [InlineData("while c { throw\ncontinue }; return 1", "2:11")]
     [InlineData("try { return 1 } catch { throw\nreturn 5 }", "2:26")]
-    public void OperandOfThrowThatNeverGivesAValue_IsAnError(string statements, string position)
+    [InlineData("throw throw FormatException()", "2:1")]
+    [InlineData("throw throw return 5", "2:7")]
+    [InlineData("throw c ? throw FormatException() : return 1", "2:1")]
+    [InlineData("return throw return 5", "2:8")]
+    [InlineData("return s?.Length ?? throw return 5", "2:21")]
+    [InlineData("return c ? 1 : throw throw FormatException()", "2:16")]
+    [InlineData("return c ? throw return 5 : return 1", "2:12")]
+    [InlineData("return when { c -> 1; else -> throw return 5 }", "2:31")]
+    [InlineData("return 1 + throw return 5", "2:12")]
+    [InlineData("return \"${throw return 5}\".Length", "2:11")]
+    [InlineData("return Math.Max(1, throw return 5)", "2:20")]
+    [InlineData("return (throw return 5).Length", "2:9")]
+    [InlineData("Print(throw return 5)", "2:7")]
+    [InlineData("let x = throw return 5", "2:9")]
+    [InlineData("let x: Int = throw throw FormatException()", "2:14")]
+    [InlineData("let t = s ?? throw return 5; return t.Length + s.Length", "2:14")]
+    [InlineData("s ?? throw throw FormatException(); return s.Length", "2:6")]
+    [InlineData("let x: Int; if c { x = 1 } else { Print(throw return 5) }; return x", "2:41")]
+    [InlineData("let x: Int; if c { x = 1 } else { Int.Parse(throw throw FormatException()) }; return x", "2:45")]
+    [InlineData("while true { Print(throw break) }; return 1", "2:20")]
+    [InlineData("try { return 1 } catch e: Exception { return c ? 1 : throw throw e }", "2:54")]
+    public void OperandOfThrowOfTypeNothing_IsAnError(string statements, string position)
         => AssertErrorsIn(statements, $"SILK1027 {position}: 'throw' needs an exception");
+
+    [Theory]
+    [InlineData("func F() = throw throw FormatException()\nfunc Main() { let x = F() }", "1:12")]
+    [InlineData("class A { let P = throw throw FormatException() }\nfunc Main() { Print(A().P) }", "1:19")]
+    [InlineData("func Main() = throw throw FormatException()", "1:15")]
+    [InlineData("class A { init(n: Int) { }\ninit(s: String) { } }\nfunc Main() { A(throw throw FormatException()) }", "3:17")]
+    public void OperandOfThrowOfTypeNothing_GivesNoType(string source, string position)
+        => AssertErrors(source, $"SILK1027 {position}: 'throw' needs an exception");
 
     [Theory]
     [InlineData("throw e", true)]
     [InlineData("throw (e)", true)]
     [InlineData("if e is FormatException { throw e }", true)]
     [InlineData("try { Print(1) } catch f: Exception { throw e }", true)]
+    [InlineData("let n = c ? 1 : throw e", true)]
+    [InlineData("Print(e.InnerException?.Message ?? throw e)", true)]
     [InlineData("throw e.InnerException!!", false)]
     [InlineData("throw c ? e : FormatException()", false)]
     [InlineData("let e = FormatException(); throw e", false)]
@@ -264,7 +295,6 @@ public sealed class BinderExceptionTests
     [InlineData("return try { 1 } catch { 2 }", "SILK2005 2:8: A 'try' expression is not yet supported by the compiler")]
     // The 'break' reaches the code after the loop, so there is no warning about it.
     [InlineData("while true { let a = try { if c { break }; 1 } catch { 2 } }; return 1", "SILK2005 2:22: A 'try' expression is not yet supported by the compiler")]
-    [InlineData("return s?.Length ?? throw FormatException()", "SILK2005 2:21: A 'throw' expression is not yet supported by the compiler")]
     [InlineData("let x: Int; let y = 1 + if c { try { x = 1 } catch { return 3 }; 1 } else { x = 2; 2 }; return x + y",
         "SILK2015 2:32: A 'try' in a block that gives a value is not yet supported by the compiler")]
     [InlineData("return if c { while c { if c { try { } catch { } } }; 1 } else { 2 }",
@@ -289,6 +319,15 @@ public sealed class BinderExceptionTests
     [InlineData("try { Print(1) } finally { if s == null { throw FormatException() } }; return s.Length")]
     [InlineData("while true { try { if s != null { break } } finally { Print(1) } }; return s.Length")]
     [InlineData("while true { try { if c { break } } finally { Print(s!!) } }; return s.Length")]
+    [InlineData("let t = s ?? throw FormatException(); return t.Length + s.Length")]
+    [InlineData("let t = s ?? throw FormatException(); try { Print(t) } finally { Print(s.Length) }; return s.Length")]
+    [InlineData("try { s ?? throw FormatException() } finally { Print(1) }; return s.Length")]
+    [InlineData("try { s ?? throw FormatException() } catch { return 1 }; return s.Length")]
+    [InlineData("try { Print(1) } finally { s ?? throw FormatException() }; return s.Length")]
+    [InlineData("s ?? throw FormatException(); return s.Length")]
+    [InlineData("let n = s != null ? 1 : throw FormatException(); return s.Length")]
+    [InlineData("let n = s == null ? throw FormatException() : 1; return s.Length + n")]
+    [InlineData("if c && (s ?? throw FormatException()) == \"\" { return s.Length }; return 1")]
     [InlineData("try { Print(1) } catch e: Exception { if e is ArgumentException { return (e.ParamName ?? \"\").Length } }; return 1")]
     public void SmartCast_HoldsWhereItIsCertain(string statements) => AssertErrorsIn(statements);
 
@@ -301,5 +340,127 @@ public sealed class BinderExceptionTests
     [InlineData("try { Print(s!!) } catch { Print(1) } finally { Print(2) }; return s.Length", "2:70")]
     [InlineData("while true { try { break } finally { if s != null { Print(1) } } }; return s.Length", "2:78")]
     [InlineData("while true { try { if s == null { throw FormatException() } } catch { break }; return s.Length }; return s.Length", "2:108")]
+    [InlineData("try { s ?? throw FormatException() } catch { Print(1) }; return s.Length", "2:67")]
+    [InlineData("try { s ?? throw FormatException() } finally { Print(s.Length) }; return 1", "2:56")]
+    [InlineData("let t = c ? \"\" : s ?? throw FormatException(); return s.Length", "2:57")]
+    [InlineData("let n = c || (s ?? throw FormatException()) == \"\"; return s.Length", "2:61")]
     public void SmartCastMadeInOneBlock_DoesNotHoldInAnother(string statements, string position) => AssertErrorsIn(statements, MayBeNull(position));
+
+    /// <summary>
+    /// <c>throw</c> fits where a value of any type does (rule 5.14).
+    /// </summary>
+    [Theory]
+    [InlineData("return s?.Length ?? throw FormatException()")]
+    [InlineData("return c ? 1 : throw FormatException()")]
+    [InlineData("return c ? throw FormatException() : 1")]
+    [InlineData("return if c { 1 } else { throw FormatException() }")]
+    [InlineData("return when s { null -> throw FormatException(); else -> s.Length }")]
+    [InlineData("let x: Int = throw FormatException()")]
+    [InlineData("return throw FormatException()")]
+    [InlineData("return G(1, throw FormatException())")]
+    [InlineData("let x = s ?? throw c ? FormatException() : TimeoutException(); return x.Length")]
+    public void Throw_FitsAnyType(string statements)
+    {
+        var (_, diagnostics, _) = Analyze($"func F(s: String?, c: Bool): Int {{\n{statements}\n}}\nfunc G(a: Int, b: Int): Int = a + b\nfunc Main() {{ }}");
+        Assert.Empty(diagnostics);
+    }
+
+    /// <summary>
+    /// Where only the value gives the type, a <c>throw</c> gives none (rule 3.4.1).
+    /// </summary>
+    [Theory]
+    [InlineData("return 1 + throw FormatException()", "2:12")]
+    [InlineData("return -throw FormatException()", "2:9")]
+    [InlineData("let b = c || throw FormatException(); return 1", "2:14")]
+    [InlineData("return \"${throw FormatException()}\".Length", "2:11")]
+    [InlineData("Print(throw FormatException()); return 1", "2:7")]
+    [InlineData("let x = throw FormatException()", "2:9")]
+    [InlineData("let x = c ? throw FormatException() : throw TimeoutException()", "2:9")]
+    [InlineData("return (throw FormatException()).Length", "2:9")]
+    public void Throw_IsNoValueOfItsOwn(string statements, string position)
+        => AssertErrorsIn(statements, $"SILK2016 {position}: An expression of type 'Nothing' does not produce a value");
+
+    /// <summary>
+    /// A property without a type is as a local without one, wherever it is, and its uses report nothing more.
+    /// </summary>
+    [Theory]
+    [InlineData("class A { let P = throw FormatException() }\nfunc Main() { Print(A().P) }", "1:19")]
+    [InlineData("struct A { let P = throw FormatException() }\nfunc Main() { Print(\"${A().P}\") }", "1:20")]
+    [InlineData("class A { private var P = true ? throw FormatException() : throw TimeoutException() }\nfunc Main() { }", "1:27")]
+    [InlineData("let P = throw FormatException()\nfunc Main() { }", "1:9")]
+    public void Throw_GivesNoTypeToAProperty(string source, string position)
+        => AssertErrors(source, $"SILK2016 {position}: An expression of type 'Nothing' does not produce a value");
+
+    /// <summary>
+    /// The operand is checked as that of a statement is, and the value beside it keeps its type.
+    /// </summary>
+    [Theory]
+    [InlineData("let x = s ?? throw 5; return x.Wrong", "SILK2367 2:20: Only an exception can be thrown; type 'Int' does not convert to 'Exception'", "SILK2065 2:32: The type 'String' has no member named 'Wrong'")]
+    [InlineData("return c ? 1 : throw s", "SILK2367 2:22: Only an exception can be thrown; type 'String?' does not convert to 'Exception'")]
+    [InlineData("return s?.Length ?? throw FormatException", "SILK2064 2:27: 'FormatException' is a type and cannot be used as a value")]
+    public void OperandOfAThrowThatIsAValue_IsChecked(string statements, params string[] expected) => AssertErrorsIn(statements, expected);
+
+    /// <summary>
+    /// Only the missing operand is reported, and the jump still counts.
+    /// </summary>
+    [Theory]
+    [InlineData("func F(s: String?): Int { let t = s ?? throw; return t.Length + s.Length }")]
+    [InlineData("func F(c: Bool): Int = c ? throw : 1")]
+    [InlineData("func F(c: Bool?) { if c ?? throw { Print(1) } }")]
+    [InlineData("func F() { let x = throw }")]
+    [InlineData("func F() { let x: Int = throw }")]
+    [InlineData("func F() { let x = 1 + throw }")]
+    [InlineData("func F() { Print(\"${throw}\") }")]
+    [InlineData("func F(c: Bool) { let x = c ? throw : throw }", 2)]
+    [InlineData("func F() = throw")]
+    [InlineData("class A { let P = throw }")]
+    [InlineData("class A { let P = true ? throw : throw }", 2)]
+    [InlineData("func F() { Math.Abs(throw); Math.Max(1, throw) }", 2)]
+    [InlineData("class A { init(n: Int) { }\ninit(s: String) { } }\nfunc F() { A(throw) }")]
+    [InlineData("func F(s: String?): Int { s ?? throw; return s.Length }")]
+    [InlineData("func F(s: String?): Int { let n = s == null ? throw : 1; return s.Length }")]
+    [InlineData("func F(s: String?): Int { if s == null { throw }; return s.Length }")]
+    [InlineData("func F(c: Bool): Int { let x: Int; if c { x = 1 } else { Print(throw) }; return x }")]
+    [InlineData("func F(c: Bool): Int { let n = c ? throw : throw }", 2)]
+    [InlineData("func F(): Int { Int.Parse(throw) }")]
+    [InlineData("func F(c: Bool): Int { let x: Int; if c { x = 1 } else { Int.Parse(throw) }; return x }")]
+    [InlineData("func F(c: Bool) { let x: Int; if c { x = 1; Int.Parse(throw) }; x = 2 }")]
+    [InlineData("func F(): Int { try { Int.Parse(throw) } finally { Print(1) } }")]
+    public void ThrowWithoutAnOperand_IsReportedOnce(string declaration, int count = 1)
+        => AssertSyntaxErrors(count, $"{declaration}\nfunc Main() {{ }}");
+
+    /// <summary>
+    /// An error that no operand would change is still reported.
+    /// </summary>
+    [Theory]
+    [InlineData("let x = Print(s ?? throw)", "Unit")]
+    [InlineData("let x = throw FormatException(s ?? throw)", "Nothing")]
+    public void ErrorBesideAThrowWithoutAnOperand_IsReported(string statement, string type)
+    {
+        var diagnostic = Assert.Single(AnalyzeWithSyntaxErrors($"func F(s: String?) {{ {statement} }}\nfunc Main() {{ }}").Diagnostics);
+        Assert.Equal($"An expression of type '{type}' does not produce a value", diagnostic.Message);
+    }
+
+    [Fact]
+    public void EntryPointThatThrowsWithoutAnOperand_IsReportedOnce() => AssertSyntaxErrors(1, "func Main() = throw");
+
+    /// <summary>
+    /// A function whose type is inferred from a body that never gives a value returns <c>Nothing</c> (rule 3.4.2).
+    /// </summary>
+    [Theory]
+    [InlineData("func F() = throw FormatException()\nfunc Main() { F() }", "1:6")]
+    [InlineData("func F(c: Bool) = c ? throw FormatException() : throw TimeoutException()\nfunc Main() { let x = F(true) }", "1:6")]
+    [InlineData("class A { func F() = throw FormatException() }\nfunc Main() { }", "1:16")]
+    // Not the entry point, so this 'Main' is as any function.
+    [InlineData("func Main(n: Int) = throw FormatException()\nfunc Main() { Main(1) }", "1:6")]
+    public void FunctionInferredToReturnNothing_IsNotSupportedYet(string source, string position)
+        => AssertErrors(source, $"SILK2015 {position}: A function that returns 'Nothing' is not yet supported by the compiler");
+
+    [Theory]
+    [InlineData("func F(): Int = throw FormatException()\nfunc Main() { }")]
+    [InlineData("func F(s: String?) = s ?? throw FormatException()\nfunc Main() { Print(F(null).Length) }")]
+    [InlineData("open class A { open func F(): Int = 1 }\nclass B : A() { override func F() = throw FormatException() }\nfunc Main() { }",
+        "SILK2126 2:31: 'F' returns 'Nothing', but 'A.F' returns 'Int'; an override returns the same type or a reference type that is a subtype of it\n1:26: 'A.F' is declared here")]
+    [InlineData("func Main() = throw FormatException()", "SILK2019 1:6: The entry point 'Main' must return 'Unit' or 'Int', not 'Nothing'")]
+    public void ExpressionBody_CanThrow(string source, params string[] expected) => AssertErrors(source, expected);
 }

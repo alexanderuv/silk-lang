@@ -124,6 +124,8 @@ public sealed class EmitterExceptionTests
     [InlineData("throw (e)")]
     [InlineData("if e is FormatException { throw e }")]
     [InlineData("while true { throw e }")]
+    [InlineData("let n = 1 == 2 ? 1 : throw e")]
+    [InlineData("try { let n = 1 == 2 ? 1 : throw e } catch { }")]
     [InlineData("try { throw e } catch { }")]
     [InlineData("try { throw e } finally { }")]
     [InlineData("try { } catch f: Exception { throw f }")]
@@ -144,6 +146,8 @@ public sealed class EmitterExceptionTests
     [InlineData("try { } catch f: Exception { throw e }")]
     [InlineData("try { } catch f: Exception { try { throw e } catch { } }")]
     [InlineData("try { } finally { throw e }")]
+    [InlineData("try { } catch { let n = 1 == 2 ? 1 : throw e }")]
+    [InlineData("try { } finally { let n = 1 == 2 ? 1 : throw e }")]
     [InlineData("try { } finally { try { throw e } catch { } }")]
     [InlineData("try { } finally { try { } catch { }; throw e }")]
     public void ThrowOfAnOuterCatchVariable_KeepsTheStackTraceWithACall(string statements)
@@ -180,6 +184,35 @@ public sealed class EmitterExceptionTests
         Assert.Equal(1, ILReader.MaxStack("func Main() { try { } catch e: Exception { throw e } finally { } }"));
     }
 
+    /// <summary>
+    /// <c>throw</c> needs no stack without other values, so the operands before it stay there.
+    /// </summary>
+    [Fact]
+    public void Throw_LeavesTheOperandsBeforeItOnTheStack()
+    {
+        var il = ILReader.Instructions("""
+            func F(n: Int?): Int = 100 + (n ?? throw FormatException())
+            func Main() { }
+            """, "F");
+
+        ILReader.AssertContainsRun(il, "newobj FormatException::.ctor", "throw");
+        Assert.DoesNotContain("pop", il);
+    }
+
+    /// <summary>
+    /// Nor does <c>rethrow</c>, or the method that throws the exception of an outer <c>catch</c>.
+    /// </summary>
+    [Theory]
+    [InlineData("return 100 + (n ?? throw e)", "rethrow")]
+    [InlineData("try { return 1 } finally { Print(100 + (n ?? throw e)) }", "call ExceptionDispatchInfo::Throw", "ldnull", "throw")]
+    public void ThrowOfACatchVariable_LeavesTheOperandsBeforeItOnTheStack(string statements, params string[] expected)
+    {
+        var il = ILReader.Instructions($"func F(n: Int?): Int {{ try {{ return 1 }} catch e: Exception {{ {statements} }} }}\nfunc Main() {{ }}", "F");
+
+        ILReader.AssertContainsRun(il, expected);
+        Assert.DoesNotContain("pop", il);
+    }
+
     [Fact]
     public void Catch_StartsWithTheExceptionOnTheStack()
     {
@@ -204,5 +237,15 @@ public sealed class EmitterExceptionTests
     [InlineData("try { return } catch { return } finally { if c { throw FormatException() } }")]
     [InlineData("while c { try { try { break } finally { } } catch { continue } finally { try { } catch { } } }")]
     [InlineData("when { c -> try { return } catch { }; else -> throw FormatException() }")]
-    public void Program_Verifies(string statements) => ILReader.CompileToBytes($"func F(c: Bool) {{ {statements} }}\nfunc Main() {{ }}");
+    [InlineData("let x = c ? 1 : throw FormatException()")]
+    [InlineData("let x = c ? throw FormatException() : 1")]
+    [InlineData("let x: Int = throw FormatException()")]
+    [InlineData("let x: IComparable = c ? 1 : throw FormatException()")]
+    [InlineData("Add(1, throw FormatException())")]
+    [InlineData("Add(throw FormatException(), 1)")]
+    [InlineData("while c ? true : throw FormatException() { }")]
+    [InlineData("try { let x = 1 + Add(2, c ? 3 : throw FormatException()) } finally { let y = 1 + (c ? 1 : throw FormatException()) }")]
+    [InlineData("while c { try { let x = 1 + (c ? 2 : throw FormatException()) } catch { continue } finally { Print(1) } }")]
+    [InlineData("try { let x: Int = throw FormatException() } catch { let x = 1 + (c ? 1 : throw TimeoutException()) }")]
+    public void Program_Verifies(string statements) => ILReader.CompileToBytes($"func F(c: Bool) {{ {statements} }}\nfunc Add(a: Int, b: Int): Int = a + b\nfunc Main() {{ }}");
 }

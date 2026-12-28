@@ -1,5 +1,6 @@
 using Silk.Compiler.Symbols;
 using Silk.Compiler.Syntax;
+using Silk.Compiler.Syntax.Nodes.Expressions;
 
 namespace Silk.Compiler.Binding;
 
@@ -27,6 +28,10 @@ internal sealed class BoundThrowExpression(SyntaxNode syntax, BoundExpression ex
     /// </summary>
     public VariableSymbol? CaughtVariable => Exception is BoundVariableExpression { Variable: { IsCatchVariable: true } variable } ? variable : null;
 
-    /// <inheritdoc/>
-    public override TypeSymbol Type => TypeSymbol.Nothing;
+    /// <summary>
+    /// Gets <c>Nothing</c>, or the error type if the operand is missing or never gives an exception, because it is of type <c>Nothing</c>
+    /// itself. That has been reported, so nothing more is reported about the value. The jump still counts.
+    /// </summary>
+    public override TypeSymbol Type
+        => Syntax is ThrowExpression { Expression: ErrorExpression } || Exception.Type == TypeSymbol.Nothing ? TypeSymbol.Error : TypeSymbol.Nothing;
 }

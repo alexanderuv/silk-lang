@@ -82,11 +82,12 @@ func ParseOrZero(s: String?): Int {
 }
 ```
 
-> **Rule 6.7.2:** Assignments in a `try` count as follows. The same rules apply to the properties that a type's own initializers assign (rule 4.6.3).
+> **Rule 6.7.2:** Assignments in a `try` count as follows. The same rules apply to the properties that construction code assigns (rule 4.6.3).
 >
 > - At the start of a `catch` or `finally` block, only variables assigned before the `try` are assigned.
 > - After the `try`, a variable is assigned if every `try` and `catch` block that can complete assigned it, or if the `finally` block did.
 > - For rule 6.3.1, a variable assigned anywhere in the `try` block may already have been assigned in every `catch` block. One assigned anywhere in the `try` block or a `catch` block may already have been assigned in the `finally` block and after the `try`.
+> - A `return`, `break` or `continue` that leaves the `try` first runs the `finally` block, so what that block assigns is assigned where the jump arrives. In a constructor, a `return` in the `try` need not come after the assignment of a property that the `finally` block assigns.
 
 ```silk
 let port: Int
