@@ -351,7 +351,7 @@ internal sealed partial class Parser
         // On a new line after a local, 'set.Clear()' or 'get = 1' may use a variable of that name.
         bool IsAtVariable()
             => (IsDeclaredKeyword(isType: false)
-                    || !(IsAtStartOfLine(1) || Peek(1).Kind is TokenKind.OpenParen or TokenKind.Semicolon or TokenKind.CloseBrace))
+                    || !(IsAtStartOfLine(1) || Peek(1).Kind is TokenKind.OpenParen or TokenKind.OpenBrace or TokenKind.Semicolon or TokenKind.CloseBrace))
                 && IsAtKeywordOfValue();
     }
 

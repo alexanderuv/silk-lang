@@ -232,13 +232,12 @@ internal sealed partial class Parser
             return true;
 
         var hasOperand = IsExpressionStart(kind) && kind != TokenKind.ObjectKeyword;
-        var startsSomething = hasOperand || IsModifier(kind) || IsMemberKeyword(kind);
         return Peek(1).Kind switch
         {
-            TokenKind.OpenParen or TokenKind.OpenBracket or TokenKind.OpenBrace => startsSomething,
+            TokenKind.OpenParen or TokenKind.OpenBracket or TokenKind.OpenBrace => hasOperand || IsMemberKeyword(kind),
             TokenKind.Dot or TokenKind.Plus or TokenKind.Minus or TokenKind.Bang => hasOperand,
             TokenKind.Colon => kind == TokenKind.ObjectKeyword,
-            var next => startsSomething && !CanFollowValue(next),
+            var next => (hasOperand || IsMemberKeyword(kind) || IsModifier(kind)) && !CanFollowValue(next),
         };
     }
 

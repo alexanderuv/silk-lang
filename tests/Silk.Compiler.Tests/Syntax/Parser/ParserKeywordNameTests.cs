@@ -124,6 +124,9 @@ public sealed class ParserKeywordNameTests
         Parse("func F(`in`: Int): Int = in + in", "in", "in");
         Parse("class `out` { }\nclass A : out { let A: out? = out() }", "out", "out", "out");
         Parse("func F() { Print(out) }\nlet `out` = 1", "out");
+        Parse("func F(`open`: Int) { open(1); while open { } }", "open", "open");
+        Parse("func F(`set`: Int) { var a: Int\nset.Clear() }", "set");
+        Parse("func F(`get`: Int) { var a: Int\nget = 1 }", "get");
     }
 
     [Theory]
@@ -164,7 +167,13 @@ public sealed class ParserKeywordNameTests
     [InlineData("get", "let c: Int\nget; G()")]
     [InlineData("set", "var c: Int\nset(v) { }")]
     [InlineData("set", "var c: Int\nset\nG()")]
+    [InlineData("get", "let c: Int\nget { 1 }", "A local variable with accessors is not yet supported by the compiler")]
     [InlineData("init", "class C { init(a: Int) { } }")]
+    [InlineData("self", "G(self); self[0]; self(1); class C { init(a: Int) : self(a) { } }")]
+    [InlineData("super", "super.A(); super[0]; class C { init(a: Int) : super(a) { } }")]
+    [InlineData("true", "G(true)")]
+    [InlineData("false", "G(false)")]
+    [InlineData("null", "G(null)")]
     [InlineData("subscript", "class C { subscript(a: Int): Int { get() = 1 } }")]
     public void KeywordThatIsAlsoANameInBackticks_LeavesTheErrorAsItIs(string keyword, string statements, params string[] messages)
     {
