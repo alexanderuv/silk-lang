@@ -362,30 +362,6 @@ internal sealed partial class Binder
     }
 
     /// <summary>
-    /// Reports each argument that a call left out for the default value of an interface method which the called one turns out
-    /// not to implement, because its type does not fit. The types were not known when the call was bound, and neither
-    /// were the errors because of which nothing is reported about a call (see <see cref="BindArguments"/>).
-    /// </summary>
-    /// <remarks>
-    /// A known limit: another overload that fits without the argument is not tried again. The call is then reported here or as
-    /// ambiguous. As part of an argument, it can also make the call around it mean another overload than it does when the types
-    /// are written. This is rare, and writing the return types avoids it.
-    /// </remarks>
-    private void CheckAssumedDefaults()
-    {
-        foreach (var (close, function, omitted, defaults, type) in _assumedDefaults)
-        {
-            if (!HasErrorInDeclaration(function)
-                && !_unknownMembers.MayMeanFailed(type, function.Name)
-                && !HasUnfittingMember(type, function.Name)
-                && !DefaultsInInterfacesOf(type, function.Name).Contains(defaults))
-            {
-                _diagnostics.Report(DiagnosticDescriptors.Binder.MissingArgument, close, omitted.Name, function.DisplayName);
-            }
-        }
-    }
-
-    /// <summary>
     /// Gets the interface methods <paramref name="name"/> that <paramref name="type"/> has and that can run on <c>super</c>.
     /// One without a body does not count beside one that has a body and the same parameters.
     /// </summary>
@@ -393,65 +369,6 @@ internal sealed partial class Binder
     {
         List<FunctionSymbol> methods = [.. EffectiveMembersOf(type, name, isSuper: true, site).OfType<FunctionSymbol>()];
         return methods.FindAll(method => !method.IsAbstract || !methods.Exists(other => !other.IsAbstract && MemberSignatures.AreSame(method, other)));
-    }
-
-    /// <summary>
-    /// Finds the override that runs where the code at <paramref name="site"/> names <paramref name="function"/> on
-    /// <paramref name="super"/> because it cannot see the interface of the override (see <see cref="NamedOnSuper"/>).
-    /// </summary>
-    /// <returns>The override, or <see langword="null"/> if <paramref name="function"/> itself runs.</returns>
-    private FunctionSymbol? FindHiddenOverride(FunctionSymbol function, BoundSelfExpression super, UseSite site)
-        => function.ContainingType is { IsInterface: true } && InterfacesOnSuperOf(super) is { } type
-            ? RunningOnSuper(type, function.Name, site).Find(running => running != function && NamedOnSuper(running, site) == function)
-            : null;
-
-    /// <summary>
-    /// Gets the type whose interfaces the members of <paramref name="super"/> come from (see
-    /// <see cref="BoundSelfExpression.InheritingType"/>), also if it is a class of a library.
-    /// </summary>
-    private static NamedTypeSymbol? InterfacesOnSuperOf(BoundSelfExpression super)
-        => super.InheritingType ?? (NamedTypeSymbol?)(super.SuperType as MetadataTypeSymbol);
-
-    /// <summary>
-    /// Checks that <paramref name="member"/>, used at <paramref name="name"/>, does not lose a change if it is a default
-    /// interface member and <paramref name="receiver"/> is a struct, or reports that it may: it runs on a copy
-    /// of the struct, and can call a <c>mutating</c> member of it (see <see cref="FindChangeFrom"/>).
-    /// </summary>
-    /// <param name="member">The method or property.</param>
-    /// <param name="receiver">The value that it is used on, or <see langword="null"/> if there is none.</param>
-    /// <param name="name">Where the program names the member.</param>
-    /// <param name="context">The context of the use.</param>
-    private bool CheckDefaultOnStruct(ValueSymbol member, BoundExpression? receiver, TextSpan name, BindingContext context)
-    {
-        if (receiver?.Type is not NamedTypeSymbol { IsValueType: true } type || member.ContainingType is not { IsInterface: true } named)
-            return true;
-
-        // On 'super' the member itself runs, because a struct sees every interface that it lists. An abstract one is no default,
-        // which is reported where its accessors or the method are checked.
-        var isOnSuper = receiver is BoundSelfExpression { SuperType: not null };
-        if (isOnSuper && IsAbstract(member))
-            return true;
-
-        var ofInterface = FindRunningDefault(type, member);
-        if ((isOnSuper ? member : ofInterface) is not { } running
-            || FindChangeFrom(type, running.ContainingType!) is not { } mutating)
-        {
-            return true;
-        }
-
-        // For a default that 'super' reaches, a call through the interface may run a member of the struct or of another interface.
-        var isSameThroughInterface = running == ofInterface && !HasMemberLike(type, member);
-        var names = new TypeNames([named, type]);
-        _diagnostics.Report(
-            DiagnosticDescriptors.Binder.DefaultChangesCopy,
-            name,
-            NotesAt(DeclaredAtOf(mutating), names.Of(type), mutating.Name),
-            names.Of(named),
-            member.Name,
-            names.Of(type),
-            mutating.Name,
-            isSameThroughInterface ? AdviceToUseThrough([named], receiver, changesStruct: true, context) : "");
-        return false;
     }
 
     /// <summary>
@@ -473,45 +390,6 @@ internal sealed partial class Binder
         => FindExplicitImplementation(type, member)
             ?? (FindSettlingInterface(type, member) is not null ? member
                 : HasMemberLike(type, member) ? MembersOf(type).FirstOrDefault(own => ImplementedIn(type, own).Contains(member)) : FindRunningDefault(type, member));
-
-    /// <summary>
-    /// Finds the first member of <paramref name="type"/> that changes the struct and that a default in
-    /// <paramref name="start"/> may call: a <c>mutating</c> implementation of a member of that interface, of one
-    /// that it extends, or of one with a default that overrides a member of these and runs on the struct.
-    /// </summary>
-    /// <returns>The method or property, or <see langword="null"/> if there is none.</returns>
-    private ValueSymbol? FindChangeFrom(NamedTypeSymbol type, NamedTypeSymbol start)
-    {
-        List<ValueSymbol> changing = [.. ChangingImplementationsOf(type)];
-        if (changing.Count == 0)
-            return null;
-
-        HashSet<NamedTypeSymbol> reached = [];
-        Stack<NamedTypeSymbol> pending = new([start]);
-        while (pending.TryPop(out var next))
-        {
-            if (!reached.Add(next))
-                continue;
-
-            foreach (var extended in next.AllInterfaces)
-                pending.Push(extended);
-            foreach (var member in PublicMembersOf(next))
-            {
-                if (FindRunningMember(type, member) is not { ContainingType: { IsInterface: true } declaring })
-                    continue;
-
-                pending.Push(declaring);
-                foreach (var method in MethodsOf(member).OfType<MetadataMethod>())
-                {
-                    foreach (var (overriding, _) in OverridesInInterfacesOf(type, method))
-                        pending.Push(overriding);
-                }
-            }
-        }
-
-        return changing.Find(member => ImplementedIn(type, member)
-            .Any(implemented => implemented is not ValueMemberSymbol { HasSetter: false } && reached.Contains(implemented.ContainingType!)));
-    }
 
     /// <summary>
     /// Gets the one of <paramref name="methods"/> that a call which gives every argument means, if they are members of

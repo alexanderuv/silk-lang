@@ -88,60 +88,6 @@ internal sealed partial class Binder
                     && !alike.Any(member => MethodsOf(member)
                         .Any(method => method.CalledThrough.Contains(slot) && DiffersInNull(type, slot, member.ContainingType!, method.IsNeverNull))));
 
-    /// <summary>
-    /// Finds the methods and accessors of interfaces that <paramref name="isIncluded"/> is true for and that run a default in the
-    /// objects of <paramref name="type"/>.
-    /// </summary>
-    private IEnumerable<(FunctionSymbol Slot, InterfaceDefault Default)> DefaultsWhere(ClassSymbol type, Func<FunctionSymbol, bool> isIncluded)
-        => type.InterfacesOfDotNetBase.Union(type.AllInterfaces)
-            .SelectMany(static inherited => inherited is MetadataTypeSymbol dotNet ? dotNet.InterfaceSlots : PublicMembersOf(inherited).SelectMany(MethodsOf).Where(static slot => slot.CalledThrough.IsEmpty))
-            .Where(isIncluded)
-            .Select(slot => (slot, Default: FindDefault(type, slot)))
-            .Where(static found => found.Default is not null)
-            .Select(static found => (found.slot, found.Default!));
-
-    /// <summary>
-    /// Gets whether .NET matches <paramref name="slot"/>, a method or accessor of an interface, with <paramref name="own"/>, one of
-    /// <paramref name="type"/>, by their names and signatures.
-    /// </summary>
-    private bool IsMatched(ClassSymbol type, FunctionSymbol own, FunctionSymbol slot) => MemberSignatures.HaveSameSlot(own, slot, type.DotNetBaseClass?.LookupLevels);
-
-    /// <summary>
-    /// Gets what <see cref="IsMatched"/> does, if only one of the two is an accessor.
-    /// </summary>
-    private bool IsMatchedOfOtherKind(ClassSymbol type, FunctionSymbol own, FunctionSymbol slot) => own.IsSpecialName != slot.IsSpecialName && IsMatched(type, own, slot);
-
-    /// <summary>
-    /// Finds the default that runs for <paramref name="slot"/>, a method or accessor of an interface, in the objects of
-    /// <paramref name="type"/>, or returns <see langword="null"/> if a class implements it or nothing does.
-    /// </summary>
-    private InterfaceDefault? FindDefault(ClassSymbol type, FunctionSymbol slot)
-    {
-        var declaring = slot.ContainingType!;
-        var dotNet = slot as MetadataMethod;
-        var member = dotNet is not null ? FindNamedMember(dotNet.DeclaringType, dotNet) : slot.AccessedMember;
-        if (dotNet is not null && IsImplementedByDotNet(type, dotNet)
-            || member is not null && type.AllInterfaces.Contains(declaring)
-                && (FindImplementation(type, member) is not null || FindExplicitImplementation(type, member) is { ContainingType.IsInterface: false }))
-        {
-            return null;
-        }
-
-        // No program can name the body that an interface of C# gives to the member of another.
-        if (dotNet is not null && OverridesInInterfacesOf(type, dotNet).Find(static other => !other.IsAbstract).Interface is { IsFromSilk: false } settling)
-            return new InterfaceDefault(settling, Body: null);
-        if (member is null)
-            return slot.IsAbstract ? null : new InterfaceDefault(declaring, Body: null);
-
-        ImmutableArray<NamedTypeSymbol> interfaces = [.. type.InterfacesOfDotNetBase.Union(type.AllInterfaces)];
-        var running = type.AllInterfaces.Contains(declaring) ? FindDefaultAmong(interfaces, member) : FindDefaultApart(interfaces, member);
-        if (running is null
-            || MethodsToMatch(member, running).FirstOrDefault(pair => pair.Member == slot).Implementation is not { } body)
-            return null;
-
-        return new InterfaceDefault(running.ContainingType!, declaring.CanBeNamed && running.ContainingType!.CanBeNamed ? body : null);
-    }
-
     /// <summary>The body in an interface that runs for a method or accessor of an interface.</summary>
     /// <param name="Declaring">The interface that has the body.</param>
     /// <param name="Body">What a bridge calls to run it, or <see langword="null"/> if no program can name that.</param>
