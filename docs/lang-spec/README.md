@@ -24,7 +24,7 @@ The specification gives direction: it says what was decided about the language, 
 
 | Appendix | Title | Description |
 |----------|-------|-------------|
-| [A](appendix-a-precedence.md) | Operator Precedence | Complete precedence table |
+| [A](appendix-a-precedence.md) | Operator Precedence | All operators, from the tightest to the loosest |
 | [B](appendix-b-keywords.md) | Keywords | Reserved and soft keywords |
 | [C](appendix-c-stdlib.md) | Standard Library | Core types and functions |
 
