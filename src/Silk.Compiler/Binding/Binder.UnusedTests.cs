@@ -477,8 +477,8 @@ internal sealed partial class Binder
         if (_trialDepth > 0)
             return;
 
-        var untyped = FindContextsOfUntyped(arguments, context);
-        if (bound.Where((argument, i) => argument.Type == TypeSymbol.Error && untyped[i] is null).Any())
+        // Branches that do not unify have an error of their own here, which may only follow from this one, so this one does not wait for it.
+        if (FindContextsOfUntyped(arguments, context).Where((untyped, i) => untyped is not null && !EndsInImplicitMember(arguments[i].Expression)).Any())
             return;
 
         // The variable after a '&' can only be used as it is.
@@ -497,15 +497,17 @@ internal sealed partial class Binder
 
     /// <summary>
     /// Gets whether a call with <paramref name="given"/> as the values of <paramref name="arguments"/>, whose first one is in
-    /// <paramref name="context"/>, means one of <paramref name="candidates"/>.
+    /// <paramref name="context"/>, means one of <paramref name="candidates"/>, or would without the errors in the arguments, so that it has
+    /// no error itself.
     /// </summary>
     private bool AcceptsOne(Candidates candidates, SeparatedList<Argument> arguments, List<BoundExpression> given, BindingContext context)
     {
         var untyped = FindContextsOfUntyped(arguments, context);
-        return ResolveOnEachType(candidates, onType => ResolveOverload(
+        var resolution = ResolveOnEachType(candidates, onType => ResolveOverload(
             onType, arguments, given, [.. given.Select(static argument => (IReadOnlyList<TypeSymbol>)[argument.Type])],
             (i, type) => untyped[i] is { } own ? ConvertsInTrial(arguments[i], type, keepsOperands: false, own) : CanConvert(given[i], type),
-            i => untyped[i] is not null)).Function is not null;
+            i => untyped[i] is not null));
+        return resolution is { Function: not null } or { FollowsFromErrors: true } or { DependsOnUnknownTypes: true };
     }
 
     /// <summary>

@@ -23,7 +23,8 @@ public sealed class BinderOverloadTests
     /// <summary>
     /// If a candidate would accept the arguments that may be null without null, that is why the call fails. Only those that have to be
     /// changed are noted, and none where another argument, or an ambiguity, would still be in the way. A member of the expected type has no type
-    /// until an overload is chosen, which is no error.
+    /// until an overload is chosen, which is no error. An argument with an error fits every parameter, unlike branches that do not unify, whose
+    /// error may only follow from that of the call.
     /// </summary>
     [Theory]
     [InlineData("F(n, 1)", "4:3 Int?")]
@@ -37,7 +38,10 @@ public sealed class BinderOverloadTests
     [InlineData("F(p, 1)")]
     [InlineData("G(p)")]
     [InlineData("F(&k, 1)")]
-    [InlineData("F(n, missing)")]
+    [InlineData("F(n, missing)", "4:3 Int?")]
+    [InlineData("F(n, s.Length)", "4:3 Int?")]
+    [InlineData("F(-n, m)", "4:7 Int?")]
+    [InlineData("F(missing, true)")]
     [InlineData("D(.Monday, n)", "4:12 Int?")]
     [InlineData("D((.Monday), n)", "4:14 Int?")]
     [InlineData("D(true ? .Monday : .Friday, n)", "4:29 Int?")]
@@ -45,7 +49,7 @@ public sealed class BinderOverloadTests
     [InlineData("D(.Monday, true)")]
     [InlineData("D(.Monday, null)")]
     [InlineData("D(.Mondey, n)")]
-    [InlineData("D(true ? .Monday : missing, n)")]
+    [InlineData("D(true ? .Monday : missing, n)", "4:29 Int?")]
     [InlineData("D(true ? 1 : true, n)")]
     public void Call_NoOverloadFitsBecauseOfNull_NotesTheArguments(string call, params string[] notes)
     {
