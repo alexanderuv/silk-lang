@@ -15,8 +15,8 @@ These parts are not built yet:
 | extension methods, such as those of LINQ | [V13](https://github.com/alexanderuv/silk-lang/issues/14) |
 | `params` | [V14](https://github.com/alexanderuv/silk-lang/issues/15) |
 | operators that a .NET type defines, such as `+` of `Decimal` | [V15](https://github.com/alexanderuv/silk-lang/issues/16) |
-| attributes, `async` and `await` | [V17](https://github.com/alexanderuv/silk-lang/issues/18) |
-| `Span<T>` and other `ref struct` types, members that return a reference, arithmetic on `NInt` and `NUInt` | [V18](https://github.com/alexanderuv/silk-lang/issues/19) |
+| attributes, `async` and `await`, a library without a `Main` function | [V17](https://github.com/alexanderuv/silk-lang/issues/18) |
+| `Span<T>` and other `ref struct` types, members that return a reference, arithmetic and `<` on `NInt` and `NUInt` | [V18](https://github.com/alexanderuv/silk-lang/issues/19) |
 | projects, NuGet packages and references to other assemblies | [V19](https://github.com/alexanderuv/silk-lang/issues/20) |
 
 ## 10.2 Importing .NET Types
@@ -133,6 +133,8 @@ ann.Age = 31;
 string text = Program.Greet(ann);    // "Hello, Ann!"
 ```
 
+For now, the Silk file also needs a `Main` function, because a library can't be compiled without one yet ([V17](https://github.com/alexanderuv/silk-lang/issues/18)).
+
 ### Top-Level Functions and Properties
 
 These are static members of a class `Program` in the namespace of the file, because C# has none outside a type. `Program` is only `public` if one of them is.
@@ -143,7 +145,7 @@ These are static members of a class `Program` in the namespace of the file, beca
 
 ### Default Parameters
 
-C# can leave out an argument if the default is a literal, such as `"Hello"`, `-1` or `null`. Any other default is invisible to C#, which has to pass the argument.
+C# can leave out an argument if the default is a literal, such as `"Hello"`, `-1` or `null`. Any other default is invisible to C#, which has to pass the argument. So is a literal other than `null` for an `Any` or an interface, because C# allows no such default.
 
 C# writes the default into its own code. A changed default reaches a C# caller only when that is compiled again.
 
@@ -277,9 +279,9 @@ Silk can't express `struct`, `unmanaged`, `new()` and `allows ref struct`, but c
 
 ## 10.12 Value Types
 
-.NET structs and enums work like those of C#. A struct that declares no constructor without parameters can still be created without arguments, and is then zero: `Guid() == Guid.Empty`.
+.NET structs work like those of C#. A struct that declares no constructor without parameters can still be created without arguments, and is then zero: `Guid() == Guid.Empty`.
 
-An enum doesn't convert to a number, nor a number to an enum. Unlike in C#, a cast doesn't do it either. `Convert.ToInt32(day)` gives the number.
+An enum doesn't convert to a number, nor a number to an enum. Unlike in C#, a cast doesn't do it either. `Convert.ToInt32(day)` gives the number. Combining flags is not built yet ([V15](https://github.com/alexanderuv/silk-lang/issues/16)). Neither do `<` and `+` work on enums.
 
 A `when` expression over a .NET enum needs an `else`, even if it lists every member, because the value can be a number that has no name.
 
