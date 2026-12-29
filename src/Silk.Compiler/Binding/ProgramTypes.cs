@@ -16,8 +16,7 @@ namespace Silk.Compiler.Binding;
 /// <param name="declarations">The types by themselves.</param>
 /// <param name="topLevelScope">The scope of the program outside of its types.</param>
 /// <param name="core">The .NET types of the program's references.</param>
-/// <param name="members">What the types have beside other types.</param>
-internal sealed class ProgramTypes(TypeDeclarations declarations, TopLevelScope topLevelScope, CoreTypes core, IMembersOfTypes members)
+internal sealed class ProgramTypes(TypeDeclarations declarations, TopLevelScope topLevelScope, CoreTypes core)
 {
     // The types imported by name or alias, by that name. The name of an import that failed is
     // here too, as an erroneous type, so that its uses report nothing more.
@@ -31,6 +30,12 @@ internal sealed class ProgramTypes(TypeDeclarations declarations, TopLevelScope 
     private ResolvedNames _resolved;
     // The imports that failed, which are reported once every header is known.
     private readonly List<FailedImport> _failedImports = [];
+    // What the types have beside other types, set before any name is looked up.
+    private IMembersOfTypes _members
+    {
+        get => field ?? throw new UnreachableException("No name is looked up before the types are resolved.");
+        set;
+    }
     // The names in headers and imports that are being looked up, each because the one before may mean something that depends on it.
     private readonly Stack<PendingName> _pendingNames = [];
     // The types whose supertypes lead back to them, each with the first type in its header that shows it.
@@ -64,8 +69,11 @@ internal sealed class ProgramTypes(TypeDeclarations declarations, TopLevelScope 
     /// except those that are named like a type. The binder calls it once, as soon as it holds the types: nothing else can be asked before,
     /// except by the <see cref="IMembersOfTypes"/> that answer meanwhile.
     /// </summary>
-    public void Resolve(IEnumerable<ImportDirective> imports)
+    /// <param name="imports">The imports, in source order.</param>
+    /// <param name="members">What the types have beside other types.</param>
+    public void Resolve(IEnumerable<ImportDirective> imports, IMembersOfTypes members)
     {
+        _members = members;
         BindImports(imports);
 
         ImmutableArray<ClassSymbol> classes = [.. InOrder.OfType<ClassSymbol>()];
@@ -144,7 +152,7 @@ internal sealed class ProgramTypes(TypeDeclarations declarations, TopLevelScope 
         var baseClass = (type as ClassSymbol)?.DotNetBaseClass;
         foreach (var dotNet in type.AllInterfaces.Prepend(baseClass).OfType<MetadataTypeSymbol>())
         {
-            if (members.FindMember(NamedTypeOf(dotNet), name, site) is not { IsUsable: true, Declaring: var declaring, Member.Kind: var kind })
+            if (_members.FindMember(NamedTypeOf(dotNet), name, site) is not { IsUsable: true, Declaring: var declaring, Member.Kind: var kind })
                 continue;
 
             if (kind == MetadataMemberKind.Event)
@@ -298,7 +306,7 @@ internal sealed class ProgramTypes(TypeDeclarations declarations, TopLevelScope 
             type,
             known,
             isMember,
-            declared is null ? null : members.FindHiddenMember(declared, names[known], new UseSite(topLevelScope, Receiver: null)),
+            declared is null ? null : _members.FindHiddenMember(declared, names[known], new UseSite(topLevelScope, Receiver: null)),
             declared is null ? null : FindUnusableInheritedMember(declared, names[known], topLevelScope));
     }
 
@@ -311,7 +319,7 @@ internal sealed class ProgramTypes(TypeDeclarations declarations, TopLevelScope 
             || type.Type is StructSymbol && name == "Copy"
             || HierarchyOf(type).Any(declaring => declaring.Type is DeclaredTypeSymbol declared
                 ? declared.Declaration.NamesOfMembers.Contains(name)
-                : members.FindMember(declaring, name) is { IsUsable: true });
+                : _members.FindMember(declaring, name) is { IsUsable: true });
 
     /// <summary>
     /// Finds the public types whose full name <paramref name="names"/> are, separated by dots.
@@ -634,7 +642,7 @@ internal sealed class ProgramTypes(TypeDeclarations declarations, TopLevelScope 
     {
         var name = parts[next];
         var hidden = types is [.., { Type: var last }]
-            ? last is DeclaredTypeSymbol declaring ? members.FindHiddenMember(declaring, name, new UseSite(scope, Receiver: null)) : null
+            ? last is DeclaredTypeSymbol declaring ? _members.FindHiddenMember(declaring, name, new UseSite(scope, Receiver: null)) : null
             : isFirstMissing ? FindHiddenInheritedType(name, scope) : null;
         ImmutableArray<NamedType> outers =
         [
@@ -642,7 +650,7 @@ internal sealed class ProgramTypes(TypeDeclarations declarations, TopLevelScope 
                 .SelectMany(outer => outer.Type is InterfaceSymbol extending ? extending.AllInterfaces.Select(NamedTypeOf) : [HierarchyOf(outer).Last()]),
         ];
         var member = outers
-            .Select(outer => members.FindMember(outer, name, UseSite.Of(outer, isStatic: true, scope)))
+            .Select(outer => _members.FindMember(outer, name, UseSite.Of(outer, isStatic: true, scope)))
             .FirstOrDefault(static member => member is { Member.Kind: MetadataMemberKind.NestedType or MetadataMemberKind.GenericNestedType });
         return new(
             types,
@@ -660,11 +668,11 @@ internal sealed class ProgramTypes(TypeDeclarations declarations, TopLevelScope 
     {
         var inheriting = scope.TypesWithNestedAround
             .FirstOrDefault(type => (type is InterfaceSymbol ? type.AllInterfaces.Select(NamedTypeOf) : HierarchyOf(NamedTypeOf(type)).Skip(1)).Any(IsHiddenHere));
-        return inheriting is null ? null : members.FindHiddenMember(inheriting, name, new UseSite(scope, Receiver: null));
+        return inheriting is null ? null : _members.FindHiddenMember(inheriting, name, new UseSite(scope, Receiver: null));
 
         bool IsHiddenHere(NamedType declaring) => declaring.Type is DeclaredTypeSymbol declared
             ? BodyOf(declared).LookupLocalType(name) is DeclaredTypeSymbol
-            : members.FindMember(declaring, name, new UseSite(scope, Receiver: null)) is { IsUsable: false, Member.Kind: MetadataMemberKind.NestedType or MetadataMemberKind.GenericNestedType };
+            : _members.FindMember(declaring, name, new UseSite(scope, Receiver: null)) is { IsUsable: false, Member.Kind: MetadataMemberKind.NestedType or MetadataMemberKind.GenericNestedType };
     }
 
     /// <summary>
@@ -866,7 +874,7 @@ internal sealed class ProgramTypes(TypeDeclarations declarations, TopLevelScope 
         {
             if (FindOwnNestedType(declaring, name, scope) is { } nested)
                 return nested;
-            if (members.DeclaresMember(declaring, name, UseSite.Of(declaring, isStatic: true, scope)))
+            if (_members.DeclaresMember(declaring, name, UseSite.Of(declaring, isStatic: true, scope)))
                 return null;
         }
 
@@ -882,7 +890,7 @@ internal sealed class ProgramTypes(TypeDeclarations declarations, TopLevelScope 
         => outer.Type.IsInterface ? NestedTypesOfInterface(outer, name, scope).FirstOrDefault()
             : outer.Type is DeclaredTypeSymbol declared
             ? BodyOf(declared).LookupLocalType(name) is { } own && (own is not DeclaredTypeSymbol nested || IsVisible(nested, scope)) ? NamedTypeOf(own) : null
-            : members.FindMember(outer, name, UseSite.Of(outer, isStatic: true, scope)) is { IsUsable: true, Declaring: var declaring, Member.Kind: MetadataMemberKind.NestedType }
+            : _members.FindMember(outer, name, UseSite.Of(outer, isStatic: true, scope)) is { IsUsable: true, Declaring: var declaring, Member.Kind: MetadataMemberKind.NestedType }
             && declaring.FindNestedType(name) is { } type
                 ? NamedTypeOf(type)
                 : null;
@@ -922,7 +930,7 @@ internal sealed class ProgramTypes(TypeDeclarations declarations, TopLevelScope 
             ? InterfacesWith(DotNetInterfacesOf(outer, name, withGeneric: true), name, scope)
                 .Select(declaring => declaring.FindGenericNestedType(name))
                 .FirstOrDefault(static generic => generic is not null)
-            : members.FindMember(outer, name) is
+            : _members.FindMember(outer, name) is
                 { IsUsable: true, Declaring: var declaring, Member.Kind: MetadataMemberKind.NestedType or MetadataMemberKind.GenericNestedType }
                 ? declaring.FindGenericNestedType(name)
                 : null;

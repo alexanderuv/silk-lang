@@ -6,6 +6,7 @@ using Silk.Compiler.References;
 using Silk.Compiler.Symbols;
 using Silk.Compiler.Tests.Helpers;
 using Binder = Silk.Compiler.Binding.Binder;
+using MembersOfTypes = Silk.Compiler.Binding.MembersOfTypes;
 using ProgramTypes = Silk.Compiler.Binding.ProgramTypes;
 using UnknownMembers = Silk.Compiler.Binding.UnknownMembers;
 
@@ -22,7 +23,7 @@ public sealed class BinderDesignTests
 {
     private const int PlacesThatRemoveErrors = 6;
     private const int PlacesThatSwapCollectedErrors = 0;
-    private const int PlacesThatAskForMetadata = 181;
+    private const int PlacesThatAskForMetadata = 177;
     private const int FieldsOfBinder = 45;
 
     /// <summary>
@@ -108,6 +109,7 @@ public sealed class BinderDesignTests
     [Theory]
     [InlineData(typeof(ProgramTypes))]
     [InlineData(typeof(UnknownMembers))]
+    [InlineData(typeof(MembersOfTypes))]
     public void ClassThatLooksUpNames_ReportsNothing(Type lookup)
         => Assert.DoesNotContain(Binding, instruction =>
             (instruction.Method.DeclaringType == lookup || instruction.Method.DeclaringType!.DeclaringType == lookup)

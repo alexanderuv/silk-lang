@@ -563,7 +563,7 @@ internal sealed partial class Binder
             value = WithMember(value, member.Name, context.Scope, isCalled);
             if (isCalled)
             {
-                var methods = MethodsOf(NamedTypeOf(value.Type), member.Name, isStatic: false, context.Scope)
+                var methods = _members.MethodsOf(NamedTypeOf(value.Type), member.Name, isStatic: false, context.Scope)
                     .SelectMany(static level => level)
                     .Where(method => !method.IsStatic && method.Obstacle is null && !IsHiddenFromCalls(method)
                         && (member.TypeArguments is null || method.Arity > 0))

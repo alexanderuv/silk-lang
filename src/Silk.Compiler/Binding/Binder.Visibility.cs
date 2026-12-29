@@ -38,18 +38,11 @@ internal sealed partial class Binder
 
         // The parameters have the types of those of the overridden member.
         static IEnumerable<DeclaredTypeSymbol> ShownByOverrides(InterfaceSymbol type)
-            => type.Methods.Where(IsOverrideInInterface).Select(static method => method.ReturnType)
+            => type.Methods.Where(static method => method.IsOverrideInInterface).Select(static method => method.ReturnType)
                 .Concat(type.Properties.Where(static property => !property.Implemented.IsEmpty).Select(static property => property.Type))
                 .Select(WithoutArrays)
                 .OfType<DeclaredTypeSymbol>();
     }
-
-    /// <summary>
-    /// Gets the first of <paramref name="hidden"/>, members that the code at <paramref name="site"/> cannot use, that it
-    /// could use on another object, which says more than one that it cannot use at all. If there is none, it is the first.
-    /// </summary>
-    private static HiddenMember? ClosestToUsable(IEnumerable<HiddenMember> hidden, UseSite site)
-        => hidden.OrderByDescending(member => FindClassOfReceiver(member, site) is not null).FirstOrDefault();
 
     /// <summary>
     /// Says why the code at <paramref name="site"/> cannot use an accessor: its visibility, with the receiver that it needs

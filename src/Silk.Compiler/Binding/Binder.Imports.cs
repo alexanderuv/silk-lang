@@ -77,7 +77,7 @@ internal sealed partial class Binder
         }
         else if (type is { Type: not DeclaredTypeSymbol })
         {
-            var member = FindMember(type, names[known]);
+            var member = _members.FindMember(type, names[known]);
             if (member is { IsUsable: false, Member: { Kind: MetadataMemberKind.NestedType or MetadataMemberKind.GenericNestedType } nested })
             {
                 _diagnostics.Report(DiagnosticDescriptors.Binder.InaccessibleMember, parts[known].Span, nested.Name, nested.Visibility);

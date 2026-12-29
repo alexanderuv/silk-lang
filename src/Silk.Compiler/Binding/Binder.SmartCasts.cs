@@ -789,10 +789,10 @@ internal sealed partial class Binder
         foreach (var typed in AsEachType(value))
         {
             var type = NamedTypeOf(typed.Type.NonNullable);
-            var hasMember = HasMemberOfObject(type, name, scope);
+            var hasMember = _members.HasMemberOfObject(type, name, scope);
 
             // One that the type may have from a supertype that is not known has been reported.
-            if (hasMember ? HasMethodOfObject(type, name, scope) == isCall : MayUseUnknownMember(type, name, isStatic: false, scope))
+            if (hasMember ? _members.HasMethodOfObject(type, name, scope) == isCall : _members.MayUseUnknownMember(type, name, isStatic: false, scope))
                 return typed;
             if (hasMember)
                 withOther ??= typed;

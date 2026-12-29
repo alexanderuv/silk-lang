@@ -66,7 +66,7 @@ internal sealed partial class Binder
 
         if (call is not null)
         {
-            var methods = MethodsOf(type, syntax.Name, isStatic: true, context.Scope).SelectMany(static level => level).Where(static method => method.IsStatic).ToList();
+            var methods = _members.MethodsOf(type, syntax.Name, isStatic: true, context.Scope).SelectMany(static level => level).Where(static method => method.IsStatic).ToList();
             var mayMeanUnknown = expected is DeclaredTypeSymbol declared && _unknownMembers.MayCall(declared, syntax.Name, isStatic: true);
             if (methods.Count == 0 || mayMeanUnknown || methods.Exists(method => MayGive(method, expected)))
                 return BindMethodCall(call, syntax, type, receiver: null, context, method => MayGive(method, expected));
@@ -168,10 +168,10 @@ internal sealed partial class Binder
         if (isCalled)
         {
             return _types.FindNestedType(named, syntax.Name, scope) is null
-                && MethodsOf(named, syntax.Name, isStatic: true, scope).Any(level => level.Any(method => method.IsStatic && method.ReturnType == type));
+                && _members.MethodsOf(named, syntax.Name, isStatic: true, scope).Any(level => level.Any(method => method.IsStatic && method.ReturnType == type));
         }
 
-        return FindMember(named, syntax.Name, UseSite.Of(named, isStatic: true, scope)) is { IsUsable: true, Declaring: var declaring, Member.Kind: MetadataMemberKind.PropertyOrField }
+        return _members.FindMember(named, syntax.Name, UseSite.Of(named, isStatic: true, scope)) is { IsUsable: true, Declaring: var declaring, Member.Kind: MetadataMemberKind.PropertyOrField }
             && declaring.FindValueMember(syntax.Name) is { IsStatic: true } value
             && value.Type == type;
     }

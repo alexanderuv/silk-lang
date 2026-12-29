@@ -83,7 +83,7 @@ internal sealed partial class Binder
         var others = member is MetadataIndexer
             ? InterfacesOf(type).SelectMany(IndexersOf)
             : InterfacesOf(type).SelectMany(PublicMembersOf).Where(other => other.Name == member.Name);
-        return others.Any(other => (other is FunctionSymbol != member is FunctionSymbol || AreSameMember(other, member)) && !shared.Contains(other)) ? settling : null;
+        return others.Any(other => (other is FunctionSymbol != member is FunctionSymbol || MemberSignatures.AreSameMember(other, member)) && !shared.Contains(other)) ? settling : null;
     }
 
     /// <summary>

@@ -17,7 +17,7 @@ namespace Silk.Compiler.Binding;
 /// <summary>
 /// Performs semantic analysis on the syntax tree to produce a bound tree.
 /// </summary>
-internal sealed partial class Binder : IMembersOfTypes
+internal sealed partial class Binder : IMembersFromInterfaces
 {
     // The diagnostics of the program that are not in _bodies: those about declarations.
     private readonly DiagnosticBag _programDiagnostics = new();
@@ -42,16 +42,27 @@ internal sealed partial class Binder : IMembersOfTypes
     // The .NET types the program can name.
     private readonly CoreTypes _core;
 
-    // The text of the program, set when binding starts.
-    private SourceText _source = SourceText.From("");
-
     // The program, set when binding starts.
-    private CompilationUnit? _unit;
+    private CompilationUnit _unit
+    {
+        get => field ?? throw new UnreachableException("Nothing is bound before there is a program.");
+        set;
+    }
+
+    // The text of the program.
+    private SourceText _source => _unit.Source;
 
     // The types that the program declares, set when binding starts.
     private ProgramTypes _types
     {
         get => field ?? throw new UnreachableException("The types are declared before anything looks for them.");
+        set;
+    }
+
+    // The members of the types, by their names, set with the types.
+    private MembersOfTypes _members
+    {
+        get => field ?? throw new UnreachableException("Members are not looked up before the types are declared.");
         set;
     }
 
@@ -104,15 +115,16 @@ internal sealed partial class Binder : IMembersOfTypes
     /// </exception>
     public BoundProgram Bind(CompilationUnit unit)
     {
-        (_unit, _source, _broken) = (unit, unit.Source, BrokenNodes.In(unit));
+        (_unit, _broken) = (unit, BrokenNodes.In(unit));
 
         // Pass 1: Collect the names of types, which imports and signatures may refer to.
         var declarations = new TypeDeclarations(unit, _topLevelScope, _core);
         CheckTypeNames(declarations);
-        _types = new ProgramTypes(declarations, _topLevelScope, _core, this);
+        _types = new ProgramTypes(declarations, _topLevelScope, _core);
         _unknownMembers = new UnknownMembers(_types, _core);
+        _members = new MembersOfTypes(_types, _unknownMembers, this, _core, _topLevelScope);
         DeclareMembersNamedLikeTypes();
-        _types.Resolve(unit.Imports);
+        _types.Resolve(unit.Imports, _members);
         CheckImports();
         CheckSupertypes();
 

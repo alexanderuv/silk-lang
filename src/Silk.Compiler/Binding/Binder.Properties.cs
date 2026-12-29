@@ -336,7 +336,7 @@ internal sealed partial class Binder
             PropertySymbol { DeclaringType: null } => _unknownMembers.MayMean(syntax.Name, context),
             ValueMemberSymbol or FunctionSymbol { ContainingType: not null } => MayMeanFailed(context.EnclosingType)
                 || MayMeanFailed(DeclaringTypeOfMember(value))
-                || context.EnclosingType is { } user && MayUseUnknownMember(NamedTypeOf(user), syntax.Name, isStatic: context.RunsBeforeObject, context.Scope),
+                || context.EnclosingType is { } user && _members.MayUseUnknownMember(NamedTypeOf(user), syntax.Name, isStatic: context.RunsBeforeObject, context.Scope),
             _ => false,
         };
         return isUnknown ? VariableSymbol.OfFailedDeclaration(syntax.Name) : value;
@@ -350,7 +350,7 @@ internal sealed partial class Binder
     /// </summary>
     private ValueSymbol? LookUpName(string name, BindingContext context)
         => LookUpLocal(name, context.Scope)
-            ?? (context.EnclosingType is { } type ? LookUpMember(type, name, context.Scope) : null)
+            ?? (context.EnclosingType is { } type ? _members.LookUpMember(type, name, context.Scope) : null)
             ?? _topLevelScope.LookupValue(name);
 
     /// <summary>

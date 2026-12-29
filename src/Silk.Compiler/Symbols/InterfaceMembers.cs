@@ -36,6 +36,11 @@ internal static class InterfaceMembers
     };
 
     /// <summary>
+    /// Gets whether <paramref name="member"/> is one of an interface that a .NET class leaves out (see <see cref="MetadataMethod.IsLeftOut"/>).
+    /// </summary>
+    public static bool IsLeftOut(ValueSymbol? member) => member is MetadataMethod { IsLeftOut: true } or MetadataProperty { IsLeftOut: true };
+
+    /// <summary>
     /// Gets the property that <paramref name="member"/> is if it is an indexer, or the member itself.
     /// </summary>
     public static ValueSymbol PropertyOf(ValueSymbol member) => member is MetadataIndexer { Property: var property } ? property : member;
