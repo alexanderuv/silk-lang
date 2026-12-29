@@ -156,7 +156,7 @@ internal sealed partial class Binder
         const string Method = "method";
         const string Type = "type";
         var name = member.Name;
-        foreach (var declaring in HierarchyOf(NamedTypeOf(type)).Skip(1))
+        foreach (var declaring in _types.HierarchyOf(NamedTypeOf(type)).Skip(1))
         {
             if (declaring.Type is DeclaredTypeSymbol declared)
             {
@@ -203,7 +203,7 @@ internal sealed partial class Binder
             return (@static.ContainingType!, @static, @static is FunctionSymbol ? Method : ((ValueMemberSymbol)@static).KindName);
 
         if (type is InterfaceSymbol
-            && InterfacesWith(type.AllInterfaces, name, _types.MembersOf(type)).FirstOrDefault(
+            && ProgramTypes.InterfacesWith(type.AllInterfaces, name, _types.MembersOf(type)).FirstOrDefault(
                 inherited => inherited.FindOtherMember(name) is { Kind: MetadataMemberKind.NestedType or MetadataMemberKind.GenericNestedType }) is { } around)
         {
             return (around, null, Type);

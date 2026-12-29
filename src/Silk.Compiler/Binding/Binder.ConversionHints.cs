@@ -148,7 +148,7 @@ internal sealed partial class Binder
             || isLeftChar && isRightChar && kind != BinaryOperatorKind.Subtract
             || OperatorTable.ApplyBinary(syntax, kind, AsNumber(left), AsNumber(right)).Expression is not { } result
             || syntax is AssignmentStatement && !IsImplicitConversion(result.Type, left.Type)
-            || FindType("System", "Convert") is not { } convert
+            || _types.FindType("System", "Convert") is not { } convert
             || FindNameBeforeDot(convert, context) is not { } name)
         {
             return [];

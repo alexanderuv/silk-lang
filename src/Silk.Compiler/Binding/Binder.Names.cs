@@ -1,13 +1,10 @@
 using System.Collections.Immutable;
 using System.Diagnostics;
 using Silk.Compiler.Diagnostics;
-using Silk.Compiler.Lexer;
 using Silk.Compiler.References;
 using Silk.Compiler.Symbols;
 using Silk.Compiler.Syntax;
-using Silk.Compiler.Syntax.Nodes.Declarations;
 using Silk.Compiler.Syntax.Nodes.Expressions;
-using Silk.Compiler.Syntax.Nodes.Other;
 using Silk.Compiler.Syntax.Nodes.Types;
 using Silk.Compiler.Text;
 using static Silk.Compiler.Binding.VisibilityRules;
@@ -24,17 +21,10 @@ internal sealed partial class Binder
     /// Finds a type, or else the namespace, that the simple name <paramref name="name"/> refers to.
     /// </summary>
     private Meaning? FindTypeOrNamespace(string name, Scope scope)
-        => LookUpType(name, scope)?.Types[0] ?? (HasNamespace(name) ? new NamespaceMeaning(name) : (Meaning?)null);
+        => _types.LookUpType(name, scope)?.Types[0] ?? (_types.HasNamespace(name) ? new NamespaceMeaning(name) : (Meaning?)null);
 
-    /// <summary>
-    /// Finds the innermost member <paramref name="name"/> of <paramref name="type"/> that the code at
-    /// <paramref name="site"/> can use, or, if there is none, the innermost one that it cannot use, which hides nothing.
-    /// One that it could use on another object comes before the others. Without a <paramref name="site"/>, only the
-    /// public members can be used. An interface can have a property and a method of the name from two others. It is the
-    /// property then, because a call finds the method itself. Of a static member, or a nested type, and one that
-    /// is not static, from two unrelated interfaces, it is the one that the use at <paramref name="site"/> can mean.
-    /// </summary>
-    private FoundMember? FindMember(NamedType type, string name, UseSite? site = null)
+    /// <inheritdoc/>
+    public FoundMember? FindMember(NamedType type, string name, UseSite? site = null)
     {
         if (type.Definition is { } definition && NumericConversion.Find(type.Type, name) is not null)
             return new FoundMember(definition, Member: null, IsUsable: true);
@@ -143,7 +133,7 @@ internal sealed partial class Binder
         ImmutableArray<FunctionSymbol> leftOut = [];
         // For each overridden method, the override of it that a call names.
         Dictionary<FunctionSymbol, FunctionSymbol> overrides = [];
-        foreach (var declaring in HierarchyOf(type))
+        foreach (var declaring in _types.HierarchyOf(type))
         {
             if (declaring.Type is DeclaredTypeSymbol declared)
             {
@@ -250,10 +240,10 @@ internal sealed partial class Binder
     /// <paramref name="site"/> can use.
     /// </summary>
     private bool HasVisibleMember(NamedType type, string name, UseSite site)
-        => HierarchyOf(type).Any(declaring => DeclaresMember(declaring, name, site))
+        => _types.HierarchyOf(type).Any(declaring => DeclaresMember(declaring, name, site))
             || InheritingTypeOf(type) is { } inheriting && FindInterfaceWith(inheriting, name, type.IsSuper, site) is not null
             || FindInterfaceWithStatic(type, name, site) is not null
-            || type.Type is InterfaceSymbol && FindOwnNestedType(type, name, site.Scope) is not null
+            || type.Type is InterfaceSymbol && _types.FindOwnNestedType(type, name, site.Scope) is not null
             || type.Type is DeclaredTypeSymbol declared && declared.FindMethods(name).Any(method => IsVisible(method, site));
 
     /// <summary>
@@ -342,7 +332,7 @@ internal sealed partial class Binder
         var value = LookUpValue(syntax, context);
         if (syntax.TypeArguments is not null)
         {
-            if (!ReportTypeArguments(syntax, functions: [], LookUpType(name, context.Scope)) && BindIdentifierExpression(syntax, context).Type != TypeSymbol.Error)
+            if (!ReportTypeArguments(syntax, functions: [], _types.LookUpType(name, context.Scope)) && BindIdentifierExpression(syntax, context).Type != TypeSymbol.Error)
             {
                 _diagnostics.Report(
                     DiagnosticDescriptors.Binder.UnexpectedTypeArguments,
@@ -370,8 +360,8 @@ internal sealed partial class Binder
             ValueMemberSymbol member => member.Type,
             _ => null,
         };
-        var lookup = LookUpType(name, context.Scope);
-        var isNamespace = HasNamespace(name);
+        var lookup = _types.LookUpType(name, context.Scope);
+        var isNamespace = _types.HasNamespace(name);
 
         // Where the name can mean several inherited properties, it does not mean a type as well, whatever type the first one
         // has. Reading it reports the ambiguity, unless the class has been reported for it.
@@ -445,7 +435,7 @@ internal sealed partial class Binder
     private bool IsUsedThroughType(NamedType type, string name, Scope scope)
     {
         // An instance member of an interface comes before a type nested in an unrelated one.
-        var isNested = FindNestedType(type, name, scope) is not null;
+        var isNested = _types.FindNestedType(type, name, scope) is not null;
         if (isNested && !type.Type.IsInterface)
             return true;
 
@@ -526,7 +516,7 @@ internal sealed partial class Binder
                 return null;
             case NamespaceMeaning @namespace:
                 return ResolveInNamespace(@namespace, syntax, memberName, context);
-            case NamedType type when FindNestedType(type, syntax.Name, context.Scope) is { } nested:
+            case NamedType type when _types.FindNestedType(type, syntax.Name, context.Scope) is { } nested:
                 return nested.Type == TypeSymbol.Error || !CheckTypeIsNotGeneric(syntax) || ReportAmbiguousNestedType(type, nested, syntax.MemberName.Span, context.Scope, context) ? null
                     : memberName is null ? nested
                     : UseType(nested, syntax.MemberName.Span);
@@ -548,8 +538,8 @@ internal sealed partial class Binder
     private Meaning? ResolveInNamespace(NamespaceMeaning @namespace, MemberAccessExpression syntax, string? memberName, BindingContext context)
     {
         var fullName = $"{@namespace.Name}.{syntax.Name}";
-        var isNamespace = HasNamespace(fullName);
-        if (FindType(@namespace.Name, syntax.Name) is { } type
+        var isNamespace = _types.HasNamespace(fullName);
+        if (_types.FindType(@namespace.Name, syntax.Name) is { } type
             && (syntax.TypeArguments is not null || memberName is null || IsTypeKeyword(memberName) || HasVisibleMember(type, memberName, new UseSite(context.Scope, Receiver: null)) || !isNamespace || !NamespaceHas(fullName, memberName)))
         {
             // A declaration that failed has been reported.
@@ -591,7 +581,7 @@ internal sealed partial class Binder
         if (context.EnclosingType is { } type
             && (ReportExplicitMember(type, name, isSuper: false, isCall: undefined == DiagnosticDescriptors.Binder.UndefinedFunction, SelfAt(syntax, type, context), span, new UseSite(context.Scope, type), context)
                 || ReportHiddenMember(type, name, span, new UseSite(context.Scope, type))
-                || ReportHidden(FindHiddenInheritedType(name, context.Scope), name, span, new UseSite(context.Scope, Receiver: null))
+                || ReportHidden(_types.FindHiddenInheritedType(name, context.Scope), name, span, new UseSite(context.Scope, Receiver: null))
                 || context.Scope.TypesWithNestedAround.Prepend(type).Any(around => ReportUnusableInheritedMember(around, name, span, context.Scope))
                 || ReportInaccessibleMemberOfAny(name, span)))
         {
@@ -622,12 +612,12 @@ internal sealed partial class Binder
 
     /// <summary>
     /// Reports that <paramref name="name"/> is that of a .NET member that <paramref name="type"/> inherits and that no program can use yet
-    /// (see <see cref="FindUnusableInheritedMember"/>).
+    /// (see <see cref="ProgramTypes.FindUnusableInheritedMember"/>).
     /// </summary>
     /// <returns>Whether that is so; otherwise nothing is reported.</returns>
     private bool ReportUnusableInheritedMember(DeclaredTypeSymbol type, string name, TextSpan span, Scope scope)
     {
-        if (FindUnusableInheritedMember(type, name, scope) is not var (declaring, obstacle))
+        if (_types.FindUnusableInheritedMember(type, name, scope) is not var (declaring, obstacle))
             return false;
 
         ReportObstacle(span, declaring, name, obstacle);
@@ -643,7 +633,7 @@ internal sealed partial class Binder
     /// in <c>System</c>.
     /// </summary>
     private bool IsInternalType(string name)
-        => _importedNamespaces.Append(_types.Namespace).Append("System").Any(@namespace => _core.References.HasInternalType(@namespace, name));
+        => _types.OpenNamespaces.Any(@namespace => _core.References.HasInternalType(@namespace, name));
 
     /// <summary>
     /// Finds the first of <paramref name="names"/>, a full name that leads to no type, that names
@@ -657,12 +647,12 @@ internal sealed partial class Binder
         {
             // There is nothing inside a namespace that does not exist.
             var @namespace = string.Join('.', names[..i]);
-            if (i > 0 && !HasNamespace(@namespace) && !_core.References.HasInternalNamespace(@namespace))
+            if (i > 0 && !_types.HasNamespace(@namespace) && !_core.References.HasInternalNamespace(@namespace))
                 return null;
 
             if (_core.References.HasInternalType(@namespace, names[i])
-                && FindType(@namespace, names[i]) is null
-                && !HasNamespace(string.Join('.', names[..(i + 1)])))
+                && _types.FindType(@namespace, names[i]) is null
+                && !_types.HasNamespace(string.Join('.', names[..(i + 1)])))
             {
                 return i;
             }
@@ -688,7 +678,7 @@ internal sealed partial class Binder
     /// Gets whether <paramref name="namespace"/> has a type or namespace named <paramref name="name"/>.
     /// </summary>
     private bool NamespaceHas(string @namespace, string name)
-        => FindType(@namespace, name) is not null || HasNamespace($"{@namespace}.{name}");
+        => _types.FindType(@namespace, name) is not null || _types.HasNamespace($"{@namespace}.{name}");
 
     private static ValueMeaning? AsMeaning(BoundExpression value) => value.Type == TypeSymbol.Error ? null : new ValueMeaning(value);
 
@@ -784,7 +774,7 @@ internal sealed partial class Binder
     /// <returns>The types, outermost first, or none after an error is reported, here or earlier.</returns>
     private ImmutableArray<NamedType> FindNamedTypes(TypeSyntax syntax, IReadOnlyList<SimpleTypeSyntax> names, Scope scope, string? testOperator = null)
     {
-        var lookup = LookUpTypeName(syntax, names, scope);
+        var lookup = _types.LookUpTypeName(syntax, names, scope);
         if (lookup is TypeNameLookup.Found { Types: var types })
             return types;
 
@@ -793,7 +783,7 @@ internal sealed partial class Binder
     }
 
     /// <summary>
-    /// Reports why <paramref name="lookup"/>, the result of <see cref="LookUpTypeName"/> for the other parameters, found no type, unless
+    /// Reports why <paramref name="lookup"/>, the result of <see cref="ProgramTypes.LookUpTypeName"/> for the other parameters, found no type, unless
     /// that is unknown. <paramref name="testOperator"/> is that of <see cref="FindNamedTypes"/>.
     /// </summary>
     private void ReportTypeName(TypeNameLookup lookup, TypeSyntax syntax, IReadOnlyList<SimpleTypeSyntax> names, Scope scope, string? testOperator = null)

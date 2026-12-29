@@ -6,6 +6,7 @@ using Silk.Compiler.References;
 using Silk.Compiler.Symbols;
 using Silk.Compiler.Tests.Helpers;
 using Binder = Silk.Compiler.Binding.Binder;
+using ProgramTypes = Silk.Compiler.Binding.ProgramTypes;
 
 namespace Silk.Compiler.Tests.Design;
 
@@ -21,7 +22,7 @@ public sealed class BinderDesignTests
     private const int PlacesThatRemoveErrors = 8;
     private const int PlacesThatSwapCollectedErrors = 0;
     private const int PlacesThatAskForMetadata = 181;
-    private const int FieldsOfBinder = 56;
+    private const int FieldsOfBinder = 47;
 
     /// <summary>
     /// The methods that take errors out of the list, or leave them out when they copy it.
@@ -99,6 +100,15 @@ public sealed class BinderDesignTests
 
         AssertOnlyFalls(FieldsOfBinder, nameof(FieldsOfBinder), "fields are in Binder", count);
     }
+
+    /// <summary>
+    /// What a type name means can be asked anywhere, also where the code is only tried out, so finding it reports nothing.
+    /// </summary>
+    [Fact]
+    public void ProgramTypes_ReportsNothing()
+        => Assert.DoesNotContain(Binding, static instruction =>
+            (instruction.Method.DeclaringType == typeof(ProgramTypes) || instruction.Method.DeclaringType!.DeclaringType == typeof(ProgramTypes))
+            && (instruction.Operand as Type ?? instruction.Operand.DeclaringType) == typeof(DiagnosticBag));
 
     private static bool IsSetterOfErrors(MemberInfo member)
         => member is MethodInfo { IsSpecialName: true } method

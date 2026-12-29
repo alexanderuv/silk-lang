@@ -182,7 +182,7 @@ internal sealed partial class Binder
         }
 
         // A subscript of the program may be meant, and has been reported.
-        if (receiver.Type is DeclaredTypeSymbol declared && (declared.HasUnknownSupertypes || SelfAndSupertypesOf(declared).Any(DeclaresSubscript)))
+        if (receiver.Type is DeclaredTypeSymbol declared && (declared.HasUnknownSupertypes || _types.SelfAndSupertypesOf(declared).Any(DeclaresSubscript)))
             return null;
 
         var (type, site, candidates) = IndexersOf(receiver, context.Scope);

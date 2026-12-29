@@ -20,14 +20,14 @@ namespace Silk.Compiler.Binding;
 internal sealed partial class Binder
 {
     /// <summary>
-    /// Reports the types that are generic, which is not supported, or have a name that no type can have where they are declared.
+    /// Reports those of the <paramref name="declarations"/> that are generic, which is not supported, or have a name that no type can have where they are declared.
     /// </summary>
-    private void CheckTypeNames()
+    private void CheckTypeNames(TypeDeclarations declarations)
     {
         // Types with the same name and a different number of type parameters are different types.
         HashSet<(ClassSymbol? DeclaringType, string Name, int Arity)> seen = [];
         Dictionary<ClassSymbol, Dictionary<string, int>> positions = [];
-        foreach (var type in _types.InOrder)
+        foreach (var type in declarations.InOrder)
         {
             var declaration = type.Declaration;
             if (declaration.TypeParameters is { Span: var span })
@@ -48,12 +48,12 @@ internal sealed partial class Binder
     /// <summary>
     /// Declares the members that have the name of a type nested beside them as failed, because what such a name means is not known.
     /// </summary>
-    private void DeclareMembersNamedLikeTypes()
+    private void DeclareMembersNamedLikeTypes(TypeDeclarations declarations)
     {
-        foreach (var type in _types.InOrder.OfType<ClassSymbol>())
+        foreach (var type in declarations.InOrder.OfType<ClassSymbol>())
         {
             foreach (var name in type.Declaration.NamesOfMembers.Intersect(type.NestedTypes.Select(static nested => nested.Name)))
-                DeclareFailedMember(type, name);
+                AddFailedMember(type, name, declarations.MembersOf(type));
         }
     }
 
@@ -565,7 +565,7 @@ internal sealed partial class Binder
             return "parameter of the primary constructor, which has no value here";
 
         // A property cannot have the name of its type or of a nested one.
-        var rename = parameter.Name == type.Name || FindNestedType(NamedTypeOf(type), parameter.Name, context.Scope) is not null ? "give it another name and " : "";
+        var rename = parameter.Name == type.Name || _types.FindNestedType(NamedTypeOf(type), parameter.Name, context.Scope) is not null ? "give it another name and " : "";
         return $"constructor parameter; {rename}declare it with {(IsChanged(parameter, context.Use) ? "'var'" : "'let' or 'var'")} to use it in members";
     }
 
@@ -631,7 +631,7 @@ internal sealed partial class Binder
         for (var inner = type; inner.DeclaringType is { } outer && !MayInheritUnknownMember(inner, name, isStatic: false); inner = outer)
         {
             var site = new UseSite(context.Scope, outer);
-            DeclaredTypeSymbol[] declaring = [.. SelfAndSupertypesOf(outer)];
+            DeclaredTypeSymbol[] declaring = [.. _types.SelfAndSupertypesOf(outer)];
             if (declaring.Any(declared => HasFailedMember(declared, name)))
                 return true;
 
@@ -696,7 +696,7 @@ internal sealed partial class Binder
     private bool MayHaveOperators(TypeSymbol type)
         => type is DeclaredTypeSymbol declared
             && (type is not StructSymbol && declared.HasUnknownSupertypes
-                || SelfAndSupertypesOf(declared)
+                || _types.SelfAndSupertypesOf(declared)
                     .SelectMany(static declaring => declaring.Declaration.Members)
                     .OfType<FunctionDeclaration>()
                     .Any(static method => method.Modifiers.Any(static modifier => modifier.Kind == ModifierKind.Operator)));

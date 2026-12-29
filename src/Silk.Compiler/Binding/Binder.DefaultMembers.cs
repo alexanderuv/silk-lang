@@ -849,7 +849,7 @@ internal sealed partial class Binder
     /// member of a .NET interface that no program can name, because several interfaces give it a body.
     /// </summary>
     private bool HasSeveralBodies(DeclaredTypeSymbol type, AbstractMember unnamed)
-        => SelfAndSupertypesOf(type).Any(inherited => _conflictingUnnamed.Contains((inherited, (unnamed.DeclaringType, unnamed.Name))));
+        => _types.SelfAndSupertypesOf(type).Any(inherited => _conflictingUnnamed.Contains((inherited, (unnamed.DeclaringType, unnamed.Name))));
 
     /// <summary>
     /// Reports the members of .NET interfaces that <paramref name="type"/> must override, because several of its interfaces give
@@ -1093,6 +1093,6 @@ internal sealed partial class Binder
     /// </summary>
     private TextSpan SpanOfListed(DeclaredTypeSymbol type, TypeSymbol inherited)
         => type.Interfaces.LastOrDefault(listed => _core.IsSubtype(listed, inherited)) is { } listed
-            ? WhereListed(type, listed).Span
+            ? _types.WhereListed(type, listed).Span
             : type.Declaration.Name.Span;
 }

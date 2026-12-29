@@ -53,7 +53,7 @@ internal sealed partial class Binder
         }
 
         // In a struct or an interface it reaches only the defaults of interfaces, one of which may not be known.
-        var baseType = type is ClassSymbol @class ? BaseTypeOf(@class) : type.HasUnknownSupertypes ? TypeSymbol.Error : TypeSymbol.Any;
+        var baseType = type is ClassSymbol @class ? _types.BaseTypeOf(@class) : type.HasUnknownSupertypes ? TypeSymbol.Error : TypeSymbol.Any;
         if (syntax.BaseType is { } listed)
         {
             var named = BindType(listed, context.Scope);
@@ -153,7 +153,7 @@ internal sealed partial class Binder
     private NamedTypeSymbol? FindListedWith(DeclaredTypeSymbol type, ValueSymbol @default, UseSite site)
     {
         List<NamedTypeSymbol> listed = [.. type.Interfaces];
-        if (type is ClassSymbol { BaseSpecifier: not null } @class && BaseTypeOf(@class) is NamedTypeSymbol baseClass)
+        if (type is ClassSymbol { BaseSpecifier: not null } @class && _types.BaseTypeOf(@class) is NamedTypeSymbol baseClass)
             listed.Add(baseClass);
         return listed.Find(other => other == @default.ContainingType) ?? listed.Find(HasOnlyDefault);
 

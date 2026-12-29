@@ -35,6 +35,10 @@ internal abstract record ListedType(DelegationSpecifier Specifier)
     /// <param name="Lookup">What was found instead.</param>
     public sealed record NotFound(DelegationSpecifier Specifier, TypeSyntax Name, TypeNameLookup Lookup) : ListedType(Specifier);
 
+    /// <summary>A name that could lead to a type only if the type with the header inherited it from itself.</summary>
+    /// <param name="Specifier">Where the header lists it.</param>
+    public sealed record LeadsBack(DelegationSpecifier Specifier) : ListedType(Specifier);
+
     /// <summary>A type that is written as something else than a name.</summary>
     /// <param name="Specifier">Where the header lists it.</param>
     public sealed record NoName(DelegationSpecifier Specifier) : ListedType(Specifier);
@@ -54,7 +58,13 @@ internal abstract record ListedType(DelegationSpecifier Specifier)
     /// <param name="Specifier">Where the header lists it.</param>
     /// <param name="Type">The type.</param>
     /// <param name="Reason">Why.</param>
-    public sealed record NotExtendable(DelegationSpecifier Specifier, NamedType Type, string Reason) : ListedType(Specifier);
+    public sealed record NotExtendable(DelegationSpecifier Specifier, NamedType Type, ReasonNotToExtend Reason) : ListedType(Specifier);
+
+    /// <summary>A .NET class with an abstract member that is not accessible, so that no subclass can implement it.</summary>
+    /// <param name="Specifier">Where the header lists it.</param>
+    /// <param name="Type">The class.</param>
+    /// <param name="Member">The member.</param>
+    public sealed record WithInaccessibleMember(DelegationSpecifier Specifier, NamedType Type, AbstractMember Member) : ListedType(Specifier);
 
     /// <summary>A .NET type that Silk does not support, or that needs one which is not referenced.</summary>
     /// <param name="Specifier">Where the header lists it.</param>

@@ -292,7 +292,7 @@ internal sealed partial class Binder
     /// </summary>
     private IEnumerable<FunctionSymbol> InheritedMethodsOf(DeclaredTypeSymbol type, string name)
     {
-        var bases = HierarchyOf(NamedTypeOf(type)).Skip(1);
+        var bases = _types.HierarchyOf(NamedTypeOf(type)).Skip(1);
         // A .NET class is there with those that it extends itself.
         if (type is not ClassSymbol { DotNetBaseClass: not null })
             bases = bases.Append(NamedTypeOf(TypeSymbol.Any));
@@ -437,7 +437,7 @@ internal sealed partial class Binder
 
         // The closest one with the same parameter types is the one that is meant, or else the closest of all.
         var site = new UseSite(_types.MembersOf(type), type);
-        if (HierarchyOf(NamedTypeOf(type)).Skip(1).SelectMany(declaring => FindHiddenMembers(declaring, name, site)).Concat(FindHiddenInInterfaces(type, name, site))
+        if (_types.HierarchyOf(NamedTypeOf(type)).Skip(1).SelectMany(declaring => FindHiddenMembers(declaring, name, site)).Concat(FindHiddenInInterfaces(type, name, site))
             .MinBy(hidden => hidden.Member is FunctionSymbol method && member is FunctionSymbol overriding && MemberSignatures.AreSame(method, overriding) ? 0 : 1) is { } inaccessible)
         {
             var notes = NotesAt(DeclaredAtOf(inaccessible.Member), TypeNames.Of(type, inaccessible.Declaring).Second, name);
@@ -609,10 +609,10 @@ internal sealed partial class Binder
     /// <summary>
     /// Gets whether a member of type <paramref name="actual"/> can override one of the supertype <paramref name="expected"/>:
     /// a value of it is already one of the other, without boxing or a <c>Nullable</c>. A struct that
-    /// <see cref="ListsClass"/> may be meant to be a class.
+    /// <see cref="ProgramTypes.ListsClass"/> may be meant to be a class.
     /// </summary>
     private bool IsSubtypeForOverride(TypeSymbol actual, TypeSymbol expected)
-        => actual.HasValue && (!actual.IsValueType || ListsClass(actual.NonNullable)) && (IsSubtypeWithNull(actual, expected) || MayDeriveFrom(actual, expected));
+        => actual.HasValue && (!actual.IsValueType || _types.ListsClass(actual.NonNullable)) && (IsSubtypeWithNull(actual, expected) || MayDeriveFrom(actual, expected));
 
     /// <summary>
     /// Infers the types of the overridden and implemented members before those that override or implement them, and compares

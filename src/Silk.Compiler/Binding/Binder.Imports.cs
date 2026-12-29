@@ -1,44 +1,23 @@
-using System.Collections.Immutable;
 using System.Diagnostics;
 using Silk.Compiler.Diagnostics;
-using Silk.Compiler.Lexer;
 using Silk.Compiler.References;
 using Silk.Compiler.Symbols;
 using Silk.Compiler.Syntax;
-using Silk.Compiler.Syntax.Nodes.Declarations;
-using Silk.Compiler.Syntax.Nodes.Expressions;
-using Silk.Compiler.Syntax.Nodes.Other;
-using Silk.Compiler.Syntax.Nodes.Types;
 using Silk.Compiler.Text;
-using static Silk.Compiler.Binding.VisibilityRules;
 
 namespace Silk.Compiler.Binding;
 
 /// <summary>
-/// The namespace of the file, its imports, and the types that a simple name refers to because
-/// of them.
+/// The checks of the imports, and of a type name that means several types.
 /// </summary>
 internal sealed partial class Binder
 {
-    // The types imported by name or alias, by that name. The name of an import that failed is
-    // here too, as an erroneous type, so that its uses report nothing more.
-    private readonly Dictionary<string, ImportedType> _importedTypes = new(StringComparer.Ordinal);
-    // The imported namespaces, in source order.
-    private readonly List<string> _importedNamespaces = [];
-    // The imports whose types a class or interface may inherit, by the names that they declare. What it extends is
-    // known only after the imports, so each is bound when a header needs it, or else after the others.
-    private readonly Dictionary<string, List<ImportDirective>> _postponedImports = new(StringComparer.Ordinal);
-    // Which names of the program are resolved, as far as no other name is needed for them.
-    private ResolvedNames _resolved;
-    // The imports that failed, which are reported once every header is known.
-    private readonly List<FailedImport> _failedImports = [];
-
     /// <summary>
     /// Reports the imports that failed.
     /// </summary>
     private void CheckImports()
     {
-        foreach (var failed in _failedImports)
+        foreach (var failed in _types.FailedImports)
         {
             var import = failed.Import;
             var token = import.DeclaredName;
