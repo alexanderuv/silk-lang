@@ -628,8 +628,8 @@ internal sealed partial class Binder
             {
                 var methods = MethodsOf(NamedTypeOf(value.Type), member.Name, isStatic: false, context.Scope)
                     .SelectMany(static level => level)
-                    .Where(method => !IsStatic(method) && method is not MetadataFunction { Obstacle: not null } && !IsHiddenFromCalls(method)
-                        && (member.TypeArguments is null || IsGeneric(method)))
+                    .Where(method => !method.IsStatic && method is not MetadataFunction { Obstacle: not null } && !IsHiddenFromCalls(method)
+                        && (member.TypeArguments is null || method.Arity > 0))
                     .ToList();
                 if (methods is [MetadataMethod first, ..]
                     && methods.TrueForAll(static method => method is MetadataMethod dotNet && dotNet.UsageNotices.Any(static notice => notice.Kind == UsageNoticeKind.ObsoleteAsError)))

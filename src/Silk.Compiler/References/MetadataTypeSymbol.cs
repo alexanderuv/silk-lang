@@ -767,7 +767,7 @@ internal sealed class MetadataTypeSymbol : NamedTypeSymbol
     /// </summary>
     private bool HasSilkMemberFor(MetadataMethod method)
     {
-        var property = method.DeclaringType.FindPropertyWith(method);
+        var property = method.Property;
         // Its subclasses keep what it implements the interface member with.
         var first = SilkClasses.LastOrDefault(declaring => declaring.HasInterfaceOf(method));
         return first?.SilkClasses.Any(HasMemberLike) is true;
@@ -1260,7 +1260,7 @@ internal sealed class MetadataTypeSymbol : NamedTypeSymbol
     /// </returns>
     public MetadataMethod? FindMatchFor(MetadataMethod method)
     {
-        var property = method.DeclaringType.FindPropertyWith(method);
+        var property = method.Property;
         foreach (var declaring in LookupLevels.Types.SelectMany(static level => level))
         {
             var typeArguments = LookupLevels.TypeArgumentsOf(declaring);

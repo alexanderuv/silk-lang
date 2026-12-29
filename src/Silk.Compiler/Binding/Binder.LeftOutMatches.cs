@@ -95,7 +95,7 @@ internal sealed partial class Binder
         // What overrides the abstract method runs, and is what the program can see. An explicit implementation is no override of it.
         FunctionSymbol FindOverrideOf(FunctionSymbol abstractMethod)
         {
-            var leftOutMember = MemberWith(abstractMethod);
+            var leftOutMember = abstractMethod.AccessedMember;
             var overriding = leftOutMember is FunctionSymbol method
                 ? type.Methods.Where(own => own.Name == method.Name)
                     .Concat(InheritedMethodsOf(type, method.Name))
@@ -107,7 +107,7 @@ internal sealed partial class Binder
 
         IEnumerable<MetadataMethod> WithoutBridge(ClassSymbol current)
             => DefaultsWhere(current, slot => Array.Exists(leftOut, own => IsMatched(current, own, slot)
-                    && (IsAccessor(own) != IsAccessor(slot) || slot is MetadataMethod method && FindNamedMember(method.DeclaringType, method) is null)))
+                    && (own.IsSpecialName != slot.IsSpecialName || slot is MetadataMethod method && FindNamedMember(method.DeclaringType, method) is null)))
                 .Where(other => other.Default.Body is null && !HasDotNetInterface(current, other.Default.Declaring))
                 .Select(static other => (MetadataMethod)other.Slot);
     }
@@ -176,7 +176,7 @@ internal sealed partial class Binder
     /// <summary>
     /// Gets what <see cref="IsMatched"/> does, if only one of the two is an accessor.
     /// </summary>
-    private bool IsMatchedOfOtherKind(ClassSymbol type, FunctionSymbol own, FunctionSymbol slot) => IsAccessor(own) != IsAccessor(slot) && IsMatched(type, own, slot);
+    private bool IsMatchedOfOtherKind(ClassSymbol type, FunctionSymbol own, FunctionSymbol slot) => own.IsSpecialName != slot.IsSpecialName && IsMatched(type, own, slot);
 
     /// <summary>
     /// Finds the default that runs for <paramref name="slot"/>, a method or accessor of an interface, in the objects of
@@ -186,7 +186,7 @@ internal sealed partial class Binder
     {
         var declaring = slot.ContainingType!;
         var dotNet = slot as MetadataMethod;
-        var member = dotNet is not null ? FindNamedMember(dotNet.DeclaringType, dotNet) : MemberWith(slot);
+        var member = dotNet is not null ? FindNamedMember(dotNet.DeclaringType, dotNet) : slot.AccessedMember;
         if (dotNet is not null && IsImplementedByDotNet(type, dotNet)
             || member is not null && type.AllInterfaces.Contains(declaring)
                 && (FindImplementation(type, member) is not null || FindExplicitImplementation(type, member) is { ContainingType.IsInterface: false }))

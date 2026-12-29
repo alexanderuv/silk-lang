@@ -361,7 +361,7 @@ internal sealed class PropertyCopies
     }
 
     private static bool IsPublic(BoundCallExpression read)
-        => read.Function is AccessorSymbol { Visibility: Visibility.Public } or MetadataMethod { IsProtected: false };
+        => read.Function.Visibility == Visibility.Public;
 
     private static bool IsOfInterface(BoundCallExpression read) => PropertyOf(read).ContainingType is { IsInterface: true };
 
@@ -430,7 +430,7 @@ internal sealed class PropertyCopies
                 return false;
 
             return IsSameProperty(left, right)
-                ? onSuper is { Receiver.Type: ClassSymbol { CanBeExtended: true }, Function: AccessorSymbol { Property.CanBeOverridden: true } or MetadataMethod { IsVirtual: true, IsFinal: false } }
+                ? onSuper is { Receiver.Type: ClassSymbol { CanBeExtended: true }, Function.CanBeOverridden: true }
                 : Implements(left, right) is not false && Implements(right, left) is not false && CanBeSameProperty(left, right);
         }
 

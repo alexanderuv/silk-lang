@@ -56,7 +56,7 @@ internal sealed class BoundCallExpression(
     /// Gets whether this is a call of a constructor that initializes the object that is being created,
     /// instead of creating one: <c>self(...)</c> in the header of a constructor or the call of a base constructor.
     /// </summary>
-    public bool InitializesReceiver => Receiver is not null && Function is ConstructorSymbol or MetadataMethod { IsConstructor: true };
+    public bool InitializesReceiver => Receiver is not null && Function.IsConstructor;
 
     /// <summary>
     /// Gets whether this is the <c>self(...)</c> in the header of a constructor, which leaves every property of the type assigned.
@@ -203,11 +203,10 @@ internal sealed class BoundCallExpression(
             // 'super' does not dispatch, so it needs an object.
             { ContainingType.IsInterface: true } when receiver is BoundSelfExpression { SuperType: not null } => ReceiverPassing.Boxed,
             { EnclosingType: InterfaceSymbol } => ReceiverPassing.ConstrainedAddress,
-            AccessorSymbol or MethodSymbol or ConstructorSymbol => ReceiverPassing.Address,
-            MetadataMethod { DeclaringType.IsValueType: true } => ReceiverPassing.Address,
-            MetadataMethod { IsVirtual: true } => ReceiverPassing.ConstrainedAddress,
-            MetadataMethod => ReceiverPassing.Boxed,
-            _ => ReceiverPassing.Reference,
+            { ContainingType: null } => ReceiverPassing.Reference,
+            { ContainingType.IsValueType: true } => ReceiverPassing.Address,
+            { IsVirtual: true } => ReceiverPassing.ConstrainedAddress,
+            _ => ReceiverPassing.Boxed,
         };
     }
 

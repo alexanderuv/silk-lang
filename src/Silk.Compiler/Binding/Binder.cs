@@ -1665,7 +1665,7 @@ internal sealed partial class Binder
             return new BoundErrorExpression(syntax);
         if (typeOrValue is not null)
         {
-            if (IsStatic(call.Function))
+            if (call.Function.IsStatic)
                 UseType(typeOrValue.Type, typeOrValue.Syntax.Span);
             else if (ReadValue(typeOrValue.Syntax, context) is { Value: var value })
                 receiver = value;
@@ -1788,7 +1788,7 @@ internal sealed partial class Binder
                 ReportObstacle(name, blocked.DeclaringType, blocked.MemberName, obstacle);
             else if (resolution.Hider is { } hider)
             {
-                ReportWrongKind(hider.Name, name, NamedTypeOf(OwnerOf(hider)), isStatic: !IsStatic(hider), context);
+                ReportWrongKind(hider.Name, name, NamedTypeOf(OwnerOf(hider)), isStatic: !hider.IsStatic, context);
             }
             else if (!resolution.FollowsFromErrors)
             {
@@ -1878,7 +1878,7 @@ internal sealed partial class Binder
     /// </summary>
     private static bool RefersToAType(OverloadResolution resolution, TypeLookup type)
         => (resolution.Function ?? resolution.Best.FirstOrDefault()) is { } function
-            ? !resolution.IsApplicable || IsConstructor(function)
+            ? !resolution.IsApplicable || function.IsConstructor
             : type.IsErroneous || !resolution.FollowsFromErrors;
 
     /// <summary>
@@ -1889,7 +1889,7 @@ internal sealed partial class Binder
     private static bool MayReferToUnknownFunction(OverloadResolution resolution, Candidates candidates)
         => resolution is { Function: null } or { IsApplicable: false }
             && (candidates.MayMissInherited
-                || candidates.MayMissConstructors && (!resolution.IsApplicable || resolution.Best.IsEmpty || resolution.Best.Any(IsConstructor)));
+                || candidates.MayMissConstructors && (!resolution.IsApplicable || resolution.Best.IsEmpty || resolution.Best.Any(static function => function.IsConstructor)));
 
     /// <summary>
     /// Reports what <paramref name="function"/>, called by the name at <paramref name="name"/>,

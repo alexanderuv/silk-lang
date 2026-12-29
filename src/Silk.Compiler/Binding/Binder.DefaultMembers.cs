@@ -176,7 +176,7 @@ internal sealed partial class Binder
     {
         ImmutableArray<FunctionSymbol> members = [.. candidates.Levels
             .SelectMany(static level => level)
-            .Where(static member => member is MetadataFunction { DeclaringType.IsInterface: true, Hiders.IsEmpty: true } && !IsStatic(member))];
+            .Where(static member => member is MetadataFunction { DeclaringType.IsInterface: true, Hiders.IsEmpty: true } && !member.IsStatic)];
         return members.Length < 2 ? candidates : candidates with
         {
             Levels = [.. candidates.Levels.Select(level => WithoutRepeated([.. level], AreDistinct).ToImmutableArray())],
@@ -540,7 +540,7 @@ internal sealed partial class Binder
     /// methods of interfaces are separate ones.
     /// </summary>
     private bool AreOfSeveralInterfaces(ImmutableArray<FunctionSymbol> methods)
-        => methods.All(method => method.ContainingType is { IsInterface: true } && !IsStatic(method) && MemberSignatures.AreSame(method, methods[0]));
+        => methods.All(method => method.ContainingType is { IsInterface: true } && !method.IsStatic && MemberSignatures.AreSame(method, methods[0]));
 
     /// <summary>
     /// Reports the use at <paramref name="span"/> of <paramref name="property"/> on <c>super</c>, whose members are those of

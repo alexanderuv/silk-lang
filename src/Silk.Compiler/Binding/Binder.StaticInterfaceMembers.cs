@@ -150,7 +150,7 @@ internal sealed partial class Binder
         ImmutableArray<MetadataTypeSymbol> extended = [.. type.AllInterfaces.OfType<MetadataTypeSymbol>().Where(inherited => IsVisible(inherited, scope))];
         return new LookupLevels([[], extended], TypeArguments: [], Missing: null)
             .FindMembers(declaring => declaring.Methods.Where(method => IsNamed(method, name)))[LookupLevels.ExtendedInterfaces]
-            .Where(IsStatic);
+            .Where(static method => method.IsStatic);
     }
 
     /// <summary>

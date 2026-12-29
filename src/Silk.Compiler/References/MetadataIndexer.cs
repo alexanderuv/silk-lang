@@ -32,14 +32,11 @@ internal sealed class MetadataIndexer : MetadataFunction
         NamedBy = declaration;
     }
 
-    /// <summary>Gets the property in metadata.</summary>
-    public MetadataProperty Property { get; }
+    /// <inheritdoc/>
+    public override MetadataProperty Property { get; }
 
     /// <inheritdoc/>
     public override string MemberName => SilkName;
-
-    /// <inheritdoc/>
-    public override int Arity => 0;
 
     /// <inheritdoc/>
     public override bool IsOverride => _accessor.IsOverride;

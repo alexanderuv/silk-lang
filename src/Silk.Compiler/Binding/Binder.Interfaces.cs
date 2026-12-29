@@ -421,7 +421,7 @@ internal sealed partial class Binder
     {
         if (type is not ClassSymbol { DotNetBaseClass: { } baseClass } derived
             || baseClass.FindDifferingInNull(called, promising, isNeverNull) is not { } differing
-            || MayMeanFailedMember(type, differing.DeclaringType.FindPropertyWith(differing)?.Name ?? differing.Name))
+            || MayMeanFailedMember(type, differing.Property?.Name ?? differing.Name))
         {
             return false;
         }
@@ -1007,7 +1007,7 @@ internal sealed partial class Binder
     private static bool IsDotNet(ValueSymbol member) => member is MetadataFunction or MetadataValueMember;
 
     private static bool IsPublicInstanceMember(ValueSymbol member)
-        => member is FunctionSymbol { Visibility: Visibility.Public } and not MetadataMethod { IsStatic: true } or ValueMemberSymbol { Visibility: Visibility.Public, IsStatic: false };
+        => member is FunctionSymbol { Visibility: Visibility.Public, IsStatic: false } or ValueMemberSymbol { Visibility: Visibility.Public, IsStatic: false };
 
     /// <summary>
     /// Finds the member of <paramref name="type"/>, its own or one that it inherits from its base classes, that implements
@@ -1212,7 +1212,7 @@ internal sealed partial class Binder
     }
 
     private void ReportNeedForHidden(DeclaredTypeSymbol type, FunctionSymbol needed)
-        => ReportUnsupported(type.Declaration.Name.Span, $"Having '{(IsAccessor(needed) ? needed.Name[4..] : needed.Name)}' in '{type.Name}' beside the one of an interface that it cannot use");
+        => ReportUnsupported(type.Declaration.Name.Span, $"Having '{(needed.IsSpecialName ? needed.Name[4..] : needed.Name)}' in '{type.Name}' beside the one of an interface that it cannot use");
 
     /// <summary>
     /// Finds what .NET would not match with <paramref name="implementation"/>, the public member of the class or struct

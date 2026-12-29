@@ -163,14 +163,14 @@ internal sealed class MetadataMethod : MetadataFunction
     /// <remarks>A <c>protected internal</c> one is <c>protected</c> to another assembly.</remarks>
     public override Visibility Visibility => IsProtected ? Visibility.Protected : Visibility.Public;
 
-    /// <summary>Gets whether the method is called without an instance.</summary>
-    public bool IsStatic { get; }
+    /// <inheritdoc/>
+    public override bool IsStatic { get; }
 
     /// <inheritdoc/>
     public override int Arity { get; }
 
-    /// <summary>Gets the names of the type parameters of the method itself, <see cref="Arity"/> of them.</summary>
-    public ImmutableArray<string> TypeParameterNames => DeclaringType.Assembly.Read(reader => ImmutableArray.CreateRange(
+    /// <inheritdoc/>
+    public override ImmutableArray<string> TypeParameterNames => DeclaringType.Assembly.Read(reader => ImmutableArray.CreateRange(
         reader.GetMethodDefinition(Handle).GetGenericParameters()
             .Select(handle => reader.GetString(reader.GetGenericParameter(handle).Name))));
 
@@ -199,6 +199,9 @@ internal sealed class MetadataMethod : MetadataFunction
     public bool IsFinal { get; }
 
     /// <inheritdoc/>
+    public override bool CanBeOverridden => IsVirtual && !IsFinal && !IsStatic;
+
+    /// <inheritdoc/>
     public override bool IsOverride { get; }
 
     /// <summary>
@@ -220,11 +223,8 @@ internal sealed class MetadataMethod : MetadataFunction
     public override bool IsMutating
         => DeclaringType is { Kind: MetadataTypeKind.Struct, Assembly.IsSilk: true } && !IsReadOnly && !IsStatic && !IsConstructor;
 
-    /// <summary>
-    /// Gets whether this is a constructor. Its <see cref="FunctionSymbol.ReturnType"/> is the
-    /// type it creates.
-    /// </summary>
-    public bool IsConstructor => Name == ConstructorName;
+    /// <inheritdoc/>
+    public override bool IsConstructor => Name == ConstructorName;
 
     /// <summary>Gets the name of the member in Silk, which is <c>init</c> for a constructor.</summary>
     public override string MemberName => IsConstructor ? "init" : Name;
@@ -284,7 +284,7 @@ internal sealed class MetadataMethod : MetadataFunction
         if (member.Obstacle is not null || member.IsInitOnly)
             return false;
 
-        var isSetter = member.IsSpecialName && member.DeclaringType.FindPropertyWith(member)?.SetMethod == member;
+        var isSetter = member.Property?.SetMethod == member;
         foreach (var (i, expected) in member.AnnotatedParameters.Index())
         {
             var kind = member.Parameters[i].ReferenceKind;
@@ -314,7 +314,7 @@ internal sealed class MetadataMethod : MetadataFunction
 
         // The getter decides, which can have an attribute or belong to a property that this one overrides. Without one, the type does.
         bool IsNeverNull(AnnotatedType assigned)
-            => (DeclaringType.FindPropertyWith(this)?.Getter?.Method is { } getter
+            => (Property?.Getter?.Method is { } getter
                 ? getter.AnnotatedValueType.WithNullsOf(getter.DeclaringType == DeclaringType ? typeArguments : []).Nullability
                 : assigned.Declared) == ValueNullability.NotNull;
     }
@@ -344,11 +344,11 @@ internal sealed class MetadataMethod : MetadataFunction
         }
     }
 
-    /// <summary>
-    /// Gets whether the method implements a constructor, an operator, or an accessor of a
-    /// property or event, and so is not called by its name.
-    /// </summary>
-    public bool IsSpecialName { get; }
+    /// <inheritdoc/>
+    public override bool IsSpecialName { get; }
+
+    /// <inheritdoc/>
+    public override MetadataProperty? Property => IsSpecialName ? DeclaringType.FindPropertyWith(this) : null;
 
     /// <summary>
     /// Gets whether this is a setter that runs only while the object is created, an <c>init</c> one in C#.
