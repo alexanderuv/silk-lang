@@ -45,12 +45,6 @@ internal sealed partial class Parser
     private bool IsAtStartOfLine(int offset = 0) => Peek(offset - 1).IsLastOnLineBefore(Peek(offset));
 
     /// <summary>
-    /// True if the token <paramref name="offset"/> places after the current one, and those between them, are on
-    /// the line of the current token.
-    /// </summary>
-    private bool IsOnLineUpTo(int offset) => !Enumerable.Range(1, offset).Any(IsAtStartOfLine);
-
-    /// <summary>
     /// True if the current token acts as a soft statement terminator: it begins a
     /// new line and the surrounding expression context does not suppress the rule
     /// (e.g. inside <c>(</c> or <c>[</c> so multi-line argument lists / array
@@ -87,14 +81,6 @@ internal sealed partial class Parser
             return Advance();
 
         throw Error(DiagnosticDescriptors.Parser.ExpectedToken, TokenSpelling.Of(kind), DescribeCurrent());
-    }
-
-    private Token Expect(TokenKind kind, DiagnosticDescriptor descriptor, params ReadOnlySpan<object> args)
-    {
-        if (Check(kind))
-            return Advance();
-
-        throw Error(descriptor, args);
     }
 
     /// <summary>
