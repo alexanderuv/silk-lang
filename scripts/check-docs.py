@@ -19,7 +19,6 @@ NOT_REWRITTEN = {
     "docs/lang-spec/01-lexical-structure.md": 2587,
     "docs/lang-spec/02-grammar.md": 2622,
     "docs/lang-spec/04-declarations.md": 19825,
-    "docs/lang-spec/05-expressions.md": 6892,
     "docs/lang-spec/08-generics.md": 3322,
     "docs/lang-spec/09-operator-overloading.md": 1621,
     "docs/lang-spec/appendix-a-precedence.md": 1044,

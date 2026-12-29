@@ -71,7 +71,7 @@ An interface counts as a reference type, as in .NET, although the object behind 
 
 `Byte` is unsigned, as in C#.
 
-**Literals.** An integer literal takes the type that is expected where it stands, if its value fits. Otherwise it is an `Int`, or a `Long` when it is too large for that ([5.1](05-expressions.md#numeric-literals)).
+**Literals.** An integer literal takes the type that is expected where it stands, if its value fits. Otherwise it is an `Int`, or a `Long` when it is too large for that ([5.1](05-expressions.md#51-literals)).
 
 ```silk
 let b: Byte = 255     // OK

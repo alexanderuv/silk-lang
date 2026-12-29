@@ -14,6 +14,7 @@ public sealed class ArithmeticTests
     [InlineData("+3", "3")]
     [InlineData("10 - 2 - 3", "5")]
     [InlineData("100 / 10 / 5", "2")]
+    [InlineData("2147483647 + 1", "-2147483648")]
     public async Task IntExpression_PrintsExpectedValue(string expression, string expected)
     {
         await AssertRunsAsync($$"""

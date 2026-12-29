@@ -124,6 +124,11 @@ public sealed class BinderImplicitMemberTests
             $"SILK2184 {position}: '{member}' has type '{type}', and only a member of type '{member[..member.IndexOf('.', StringComparison.Ordinal)]}' can be used here without its type; write the type before the '.'");
 
     [Fact]
+    public void MemberThatMayBeNull_AsksForTheType() => AssertErrors(
+        "import System.Reflection.Assembly\nfunc Main() { let x: Assembly? = .GetEntryAssembly() }",
+        "SILK2184 2:35: 'Assembly.GetEntryAssembly' has type 'Assembly?', and only a member of type 'Assembly' can be used here without its type; write the type before the '.'");
+
+    [Fact]
     public void MemberOfAnotherType_HasNoAdviceWhereParametersHideTheType() => AssertErrors(
         "func F(Double: Int, System: Int) { let x: Double = .Sign(1.5) }\nfunc Main() { }",
         "SILK2184 1:53: 'Double.Sign' has type 'Int', and only a member of type 'Double' can be used here without its type");
