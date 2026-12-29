@@ -389,8 +389,9 @@ internal sealed partial class Binder
     /// were the errors because of which nothing is reported about a call (see <see cref="BindArguments"/>).
     /// </summary>
     /// <remarks>
-    /// A known limit: another overload that fits without the argument is not tried again. The call is then an error, or means
-    /// another overload than it does when the types are written. This is rare, and writing the return types avoids it.
+    /// A known limit: another overload that fits without the argument is not tried again. The call is then reported here or as
+    /// ambiguous. As part of an argument, it can also make the call around it mean another overload than it does when the types
+    /// are written. This is rare, and writing the return types avoids it.
     /// </remarks>
     private void CheckAssumedDefaults()
     {

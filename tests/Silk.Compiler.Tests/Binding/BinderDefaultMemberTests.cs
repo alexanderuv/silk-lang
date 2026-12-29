@@ -329,6 +329,28 @@ public sealed class BinderDefaultMemberTests
             errors);
 
     /// <summary>
+    /// The same limit where the class has another overload that fits without an argument.
+    /// </summary>
+    [Theory]
+    [InlineData("", "SILK2056 8:47: The call to 'Base.Name' is ambiguous between 2 overloads\n5:10: Candidate: Base.Name(n: Int)\n6:10: Candidate: Base.Name(s: String)")]
+    [InlineData(": Any")]
+    public void CallWithoutAnArgument_WhileTheTypeOfAnOverloadIsUnknown_IsAmbiguous(string type, params string[] errors)
+        => AssertErrors(
+            $$"""
+            interface Named { func Id(n: Int = 1): String; func Name(n: Int = 1): String }
+            interface Fixed : Named { override func Named.Id(n: Int) = "fixed"; override func Named.Name(n: Int) = "fixed" }
+            open class Base {
+                func Id(n: Int) = Tag().Label()
+                func Name(n: Int){{type}} = Boxed(n)
+                func Name(s: String = "a") = "plain"
+            }
+            class Tag : Base(), Fixed { func Label() = "${Name()}" }
+            func Boxed(n: Int): Any = n
+            func Main() { }
+            """,
+            errors);
+
+    /// <summary>
     /// A chain of interfaces that override one method is checked in a time that does not double with each of them.
     /// </summary>
     [Fact]

@@ -1043,4 +1043,27 @@ public sealed class DefaultMemberTests
             true
 
             """);
+
+    /// <summary>
+    /// A known limit: while the type of <c>X.G</c> is being inferred, <c>self.G()</c> counts as a call of it with the default value
+    /// of <c>B.G</c>. It returns an <c>Any</c>, so the call around it means <c>Id(Any)</c>. With a written type, <c>V.G</c> is
+    /// called, which returns a <c>String</c>.
+    /// </summary>
+    [Theory]
+    [InlineData("", "one")]
+    [InlineData(": Any", "two")]
+    public Task ArgumentWithoutAKnownType_CanMakeTheCallMeanAnotherOverload(string type, string expected)
+        => AssertRunsAsync(
+            $$"""
+            interface B { func F(n: Int = 8): String; func G(n: Int = 8): String }
+            interface J : B { override func B.F(n: Int) = "J"; override func B.G(n: Int) = "J" }
+            open class V { func G() = "none" }
+            open class X : V() { func F(n: Int) = "${D().T()}"; func G(n: Int){{type}} = Make(n) }
+            func Make(n: Int): Any = n
+            class D : X(), J { func T() = Id(true ? self.G() : "x") }
+            func Id(s: Any) = "one"
+            func Id(s: String) = "two"
+            func Main() { Print(D().T()) }
+            """,
+            $"{expected}\n");
 }
