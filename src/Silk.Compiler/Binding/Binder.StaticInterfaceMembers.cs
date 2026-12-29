@@ -22,40 +22,6 @@ namespace Silk.Compiler.Binding;
 internal sealed partial class Binder
 {
     /// <summary>
-    /// Finds which of the .NET interfaces that <paramref name="type"/> extends the static member <paramref name="name"/> is
-    /// one of, for an interface of the program that does not declare the name itself. Where one has a method and another a
-    /// property, it is the property, because a call finds the method itself (see <see cref="StaticMethodsOfInterfaces"/>).
-    /// </summary>
-    /// <returns>The interface, or <see langword="null"/> if there is none or if <paramref name="type"/> is any other type.</returns>
-    private MetadataTypeSymbol? FindInterfaceWithStatic(NamedType type, string name, UseSite site)
-    {
-        if (type.Type is not InterfaceSymbol extending)
-            return null;
-
-        return StaticValuesOf(extending.AllInterfaces, name, site.Scope) is [var value, ..]
-            ? value.DeclaringType
-            : StaticMethodsOfInterfaces(extending, name, site.Scope).FirstOrDefault()?.DeclaringType;
-    }
-
-    /// <summary>
-    /// Gets the static properties, fields and constants <paramref name="name"/> of <paramref name="interfaces"/> that the code
-    /// in <paramref name="scope"/> can use, without those that a member of an interface which extends theirs hides. Those that
-    /// no program can use are there only if there is no other.
-    /// </summary>
-    private List<MetadataValueMember> StaticValuesOf(IEnumerable<NamedTypeSymbol> interfaces, string name, Scope scope)
-    {
-        List<MetadataValueMember> values =
-        [
-            .. ProgramTypes.InterfacesWith(interfaces, name, scope)
-                .Where(type => type.FindOtherMember(name) is { IsPublic: true, Kind: MetadataMemberKind.PropertyOrField })
-                .Select(type => type.FindValueMember(name))
-                .OfType<MetadataValueMember>()
-                .Where(static value => value.IsStatic),
-        ];
-        return values.FindAll(static value => value.Obstacle is null) is { Count: > 0 } usable ? usable : values;
-    }
-
-    /// <summary>
     /// Reports the use at <paramref name="span"/> of <paramref name="nested"/>, a type nested in <paramref name="outer"/>, if
     /// it can mean another one as well (see <see cref="ProgramTypes.FindAmbiguousNestedType"/>).
     /// </summary>
@@ -96,30 +62,6 @@ internal sealed partial class Binder
     }
 
     /// <summary>
-    /// Gets the static methods <paramref name="name"/> of the .NET interfaces that <paramref name="type"/> extends and that the
-    /// code in <paramref name="scope"/> can use. One that another hides, also one that is not static, has that among its
-    /// <see cref="MetadataFunction.Hiders"/>.
-    /// </summary>
-    private static IEnumerable<MetadataMethod> StaticMethodsOfInterfaces(InterfaceSymbol type, string name, Scope scope)
-    {
-        ImmutableArray<MetadataTypeSymbol> extended = [.. type.AllInterfaces.OfType<MetadataTypeSymbol>().Where(inherited => IsVisible(inherited, scope))];
-        return new LookupLevels([[], extended], TypeArguments: [], Missing: null)
-            .FindMembers(declaring => declaring.Methods.Where(method => method.IsNamed(name)))[LookupLevels.ExtendedInterfaces]
-            .Where(static method => method.IsStatic);
-    }
-
-    /// <summary>
-    /// Gets whether a use of <paramref name="value"/>, one that <paramref name="type"/> declares or inherits, does not mean it
-    /// because it is static and the type is an interface of another assembly: another one of its interfaces hides it, or no
-    /// program can use it and another one has a static member of the name that can be used (see <see cref="StaticValuesOf"/>).
-    /// </summary>
-    private bool IsPassedOverStatic(MetadataTypeSymbol type, MetadataValueMember? value, Scope scope)
-        => type.IsInterface
-            && value is { IsStatic: true }
-            && value.DeclaringType != type
-            && !StaticValuesOf(type.AllInterfaces.Prepend(type), value.Name, scope).Contains(value);
-
-    /// <summary>
     /// Gets whether <paramref name="type"/> is an interface that does not have <paramref name="member"/>, one of the interfaces
     /// that it extends, because a member of a .NET interface between the two hides it: a static one or a type, or a method or
     /// event if it is a property. A class or struct still has it, and <c>super</c> still runs it, since an explicit
@@ -152,18 +94,4 @@ internal sealed partial class Binder
             : StaticMethodsOfInterfaces(extending, member.Name, scope)
                 .FirstOrDefault(hidden => hidden.Hiders.IsEmpty && (member is not FunctionSymbol method || MemberSignatures.AreSame(hidden, method, LevelsOf(type))));
     }
-
-    /// <summary>
-    /// Finds <paramref name="member"/>, a static property, field or constant that <paramref name="type"/> has from an interface, unless
-    /// it also has another one from an unrelated interface.
-    /// </summary>
-    private MemberLookup UnlessAmbiguousStatic(NamedTypeSymbol type, MetadataValueMember member, Scope scope)
-        => FindAmbiguousStaticMember(type, member, scope) is { } other ? new MemberLookup.Ambiguous([member, other]) : new MemberLookup.Found(member);
-
-    /// <summary>
-    /// Finds the static member that a use of <paramref name="member"/> in <paramref name="type"/> can mean as well (see
-    /// <see cref="UnlessAmbiguousStatic"/>), or returns <see langword="null"/> if there is none.
-    /// </summary>
-    private MetadataValueMember? FindAmbiguousStaticMember(NamedTypeSymbol type, MetadataValueMember member, Scope scope)
-        => type.IsInterface ? StaticValuesOf(type.AllInterfaces.Prepend(type), member.Name, scope).Find(value => value != member) : null;
 }
