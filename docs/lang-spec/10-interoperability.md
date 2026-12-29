@@ -266,7 +266,7 @@ Not built yet. Subscribing works as in C#, with `+=` and `-=` ([V11](https://git
 
 ## 10.11 Generics Interop
 
-Not built yet ([V10](https://github.com/alexanderuv/silk-lang/issues/11)). Generic types and their variance are those of .NET, as [section 8.7](08-generics.md#86-net-generics-at-runtime) shows. The bounds of a type parameter correspond to the constraints of C#:
+Not built yet ([V10](https://github.com/alexanderuv/silk-lang/issues/11)). Generic types and their variance are those of .NET, as [section 8.6](08-generics.md#86-net-generics-at-runtime) shows. The bounds of a type parameter correspond to the constraints of C#:
 
 | Silk | C# |
 |------|----|
