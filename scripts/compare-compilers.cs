@@ -531,6 +531,7 @@ internal static class Images
             };
         }
 
+        yield return "(end)";
         yield return $"locals {string.Join(", ", body.LocalVariables)}";
         yield return $"targets {string.Join(' ', targets)}";
         foreach (var clause in body.ExceptionHandlingClauses)
