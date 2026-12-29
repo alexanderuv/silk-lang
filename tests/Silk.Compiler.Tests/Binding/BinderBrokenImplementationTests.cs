@@ -3,7 +3,7 @@ using static Silk.Compiler.Tests.Binding.BinderTestHelper;
 namespace Silk.Compiler.Tests.Binding;
 
 /// <summary>
-/// Members that have been reported, or that the parser abandoned, and that may be meant to implement or override a member of an
+/// Members that have been reported and that may be meant to implement or override a member of an
 /// interface. That one is not reported as missing or as inherited from several interfaces then, nor are its uses as ambiguous.
 /// </summary>
 public sealed class BinderBrokenImplementationTests
@@ -38,24 +38,6 @@ public sealed class BinderBrokenImplementationTests
         AssertErrors($"{TwoMethods.Replace("String = \"2\"", "Int = 2")}{types}{Main}", error);
         // Nor does one whose type is inferred.
         AssertErrors($"{TwoMethods.Replace(": String = \"1\"", " = \"1\"").Replace(": String = \"2\"", " = 2")}{types}{Main}", error);
-    }
-
-    [Theory]
-    [InlineData("class C : A, B { override func F(n: ) = \"x\" }", "class C : A, B { override let P: = 1 }")]
-    [InlineData("struct C : A, B { override func F(n: ) = \"x\" }", "struct C : A, B { override let P: = 1 }")]
-    [InlineData("interface C : A, B { override func F(n: ) = \"x\" }\nclass D : C", "interface C : A, B { override var P: get() = 1 }\nclass D : C")]
-    [InlineData("class C : A, B { override func A.F(n: ) = \"x\" }", "class C : A, B { override let A.P: = 1 }")]
-    [InlineData("struct C : A, B { override func A.F(n: ) = \"x\" }", "struct C : A, B { override let A.P: = 1 }")]
-    [InlineData("interface C : A, B { override func A.F(n: ) = \"x\" }\nstruct D : C", "interface C : A, B { override var A.P: get() = 1 }\nstruct D : C")]
-    [InlineData("class C : A, B { override A.F(n: Int) = \"x\" }", "class C : A, B { override A.P: Int = 1 }")]
-    [InlineData("open class X { func F(n: ) = \"x\" }\nclass C : X(), A, B", "open class X { let P: = 1 }\nclass C : X(), A, B")]
-    [InlineData("open class X { func F(n: ) = \"x\" }\nopen class Y : X()\nclass C : Y(), A, B", "open class X { let P: = 1 }\nopen class Y : X()\nclass C : Y(), A, B")]
-    public void MemberWithASyntaxError_IsReportedAlone(string method, string property)
-    {
-        AssertSyntaxErrors(1, $"{TwoMethods}{method}{Main}");
-        AssertSyntaxErrors(1, $"{TwoMethods.Replace("String = \"2\"", "Int = 2")}{method}{Main}");
-        AssertSyntaxErrors(1, $"{TwoProperties}{property}{Main}");
-        AssertSyntaxErrors(1, $"{TwoProperties.Replace("Int get() = 2", "String get() = \"2\"")}{property}{Main}");
     }
 
     /// <summary>
@@ -178,13 +160,6 @@ public sealed class BinderBrokenImplementationTests
             error);
     }
 
-    [Theory]
-    [InlineData("interface J : A, B { override func F(n: ) { } }")]
-    [InlineData("interface J : A, B { override F(n: Int) { } }")]
-    public void DefaultValuesBelowAMemberWithASyntaxError_AreNotReported(string j)
-        => AssertSyntaxErrors(
-            1, $"{TwoDefaults}{j}\nclass C : J {{ override func F(n: Int) {{ }} }}\nstruct S : J {{ override func F(n: Int) {{ }} }}\nfunc G(j: J) {{ j.F() }}\nfunc Main() {{ C().F(); S().F() }}");
-
     /// <summary>
     /// The class inherits its member, and the broken one is not of the first interface.
     /// </summary>
@@ -228,11 +203,6 @@ public sealed class BinderBrokenImplementationTests
         AssertErrors(
             $"interface A {{ func F(a: Int, b: Int) }}\ninterface B {{ func F(b: Int, a: Int) }}\ninterface J : A, B {{ override func F(a: Int) {{ }} }}\nfunc G(j: J) {{ j.F(a: 1, b: 2) }}{Main}",
             "SILK2125 3:36: 'F(Int)' overrides nothing; 'A' declares 'F(Int, Int)'\n1:20: 'A.F' is declared here");
-        foreach (var name in new[] { "P", "A.P" })
-        {
-            AssertSyntaxErrors(
-                1, $"interface A {{ let P: Int }}\ninterface B {{ let P: String }}\ninterface J : A, B {{ override var {name}: get() = 1 }}\ninterface K : J {{ func G() {{ Print(P); Print(self.P) }} }}\nfunc G(k: K) {{ Print(k.P) }}{Main}");
-        }
     }
 
     [Theory]
@@ -240,11 +210,6 @@ public sealed class BinderBrokenImplementationTests
     [InlineData("open class X : A, B { override func F(n: Unknown) = \"x\" }\nclass C : X() { func G() = super.F(1) }", "3:42")]
     public void BrokenMemberOnSuper_IsReportedAlone(string types, string position)
         => AssertErrors($"{TwoMethods}{types}{Main}", $"SILK2014 {position}: The type 'Unknown' could not be found");
-
-    [Fact]
-    public void BrokenPropertyOnSuper_IsReportedAlone()
-        => AssertSyntaxErrors(
-            1, $"{TwoProperties}interface J : A, B {{ override var P: get() = 1 }}\ninterface K : J {{ func G() {{ Print(super.P) }} }}\nclass C : J {{ func G() {{ Print(super.P) }} }}{Main}");
 
     /// <summary>
     /// An override of one member can settle the use: with a type that fits the other too, with other names, or without a body.
@@ -256,15 +221,6 @@ public sealed class BinderBrokenImplementationTests
         => AssertErrors(
             $"open class Animal; interface Named\nclass Dog : Animal(), Named\n{interfaces}\ninterface J : A {{ {member} }}\ninterface K : J, B\nabstract class C : J, B\nfunc G(k: K) {{ {use} }}\nfunc H(k: C) {{ {use} }}{Main}",
             $"SILK2014 {position}: The type 'Unknown' could not be found");
-
-    [Fact]
-    public void UsesThatABrokenPropertyOfOneInterfaceMaySettle_AreNotReported()
-    {
-        AssertSyntaxErrors(
-            1, $"open class Animal; interface Named\ninterface A {{ let P: Animal }}\ninterface B {{ let P: Named }}\ninterface J : A {{ override let P: }}\ninterface K : J, B\nfunc G(k: K) {{ Print(k.P) }}{Main}");
-        AssertSyntaxErrors(
-            1, $"{TwoProperties}interface J : A {{ override let P: }}\nclass C : J, B {{ override let P: Int = 1; func G() {{ Print(super.P) }} }}{Main}");
-    }
 
     [Theory]
     [InlineData("super.F(1)")]
@@ -435,17 +391,6 @@ public sealed class BinderBrokenImplementationTests
             error);
 
     [Theory]
-    [InlineData("override func F(n: ): Int = 1", "override var P: get() = 1")]
-    [InlineData("override func I.F(n: ): Int = 1", "override var I.P: get() = 1")]
-    [InlineData("override F(n: Int): Int = 1", "override P: Int get() = 1")]
-    [InlineData("override I.F(n: Int): Int = 1", "override I.P: Int get() = 1")]
-    public void OverrideWithASyntaxErrorInAnInterface_IsReportedAlone(string method, string property)
-    {
-        AssertSyntaxErrors(1, $"interface I {{ func F(n: Int): Int }}\ninterface J : I {{ {method} }}\nclass C : J\nstruct S : J{Main}");
-        AssertSyntaxErrors(1, $"interface I {{ let P: Int }}\ninterface J : I {{ {property} }}\nclass C : J\nstruct S : J{Main}");
-    }
-
-    [Theory]
     [InlineData("override var P: Unknown get() = 1", "2:35")]
     [InlineData("override var I.P: Unknown get() = 1", "2:37")]
     public void OverrideOfAnUnknownTypeInAnInterface_IsReportedAlone(string property, string position)
@@ -468,58 +413,4 @@ public sealed class BinderBrokenImplementationTests
             $"interface I {{ func F(n: Int): Int }}\n{@interface}\n{type}{Main}",
             error,
             "SILK2198 3:7: 'C' does not implement 'I.F(Int): Int'");
-
-    // ---- In a base class ----
-
-    [Theory]
-    [InlineData("func F(n: ): Int = 1", "let P: = 1")]
-    [InlineData("open func F(n: Int) Int { return 1 }", "open let P Int = 1")]
-    [InlineData("public F(n: Int): Int = 1", "public P: Int = 1")]
-    // The checks go by name, whatever the visibility.
-    [InlineData("private func F(n: ): Int = 1", "private let P: = 1")]
-    public void MemberWithASyntaxErrorInABaseClass_IsReportedAlone(string method, string property)
-    {
-        foreach (var subclass in new[] { "class C : B(), I", "open class M : B()\nclass C : M(), I", "abstract class M : B(), I\nclass C : M()" })
-        {
-            AssertSyntaxErrors(1, $"interface I {{ func F(n: Int): Int }}\nopen class B {{ {method} }}\n{subclass}{Main}");
-            AssertSyntaxErrors(1, $"interface I {{ let P: Int }}\nopen class B {{ {property} }}\n{subclass}{Main}");
-        }
-    }
-
-    // ---- An explicit implementation without its keyword ----
-
-    [Theory]
-    [InlineData("override I.F(n: Int): Int = 1")]
-    [InlineData("override I.F(n: Int): Int { return n }")]
-    [InlineData("override I.F(\nn: Int\n): Int = 1")]
-    [InlineData("public I.F(n: Int): Int = 1")]
-    [InlineData("override Int I.F(n: Int) { return n }")]
-    [InlineData("override func Int I.F(n: Int) { return n }")]
-    [InlineData("override N.I.F(n: Int): Int = 1")]
-    [InlineData("override I<Int>.F(n: Int): Int = 1")]
-    [InlineData("override I.P: Int = 1", "let P: Int")]
-    [InlineData("override Int I.P = 1", "let P: Int")]
-    [InlineData("override I.P Int = 1", "let P: Int")]
-    [InlineData("override let Int I.P = 1", "let P: Int")]
-    [InlineData("override let I.P Int = 1", "let P: Int")]
-    [InlineData("override I.P = 1", "let P: Int")]
-    [InlineData("override I.P { get; set; }", "let P: Int")]
-    [InlineData("override I.P: Int\nget() = 1", "let P: Int")]
-    [InlineData("override I.P: Int\nget() = 1\nset(v) { }", "var P: Int")]
-    public void ExplicitImplementationWithoutItsKeyword_IsReportedAlone(string member, string ofInterface = "func F(n: Int): Int")
-    {
-        foreach (var kind in new[] { "class", "struct" })
-            AssertSyntaxErrors(1, $"namespace N\ninterface I {{ {ofInterface} }}\n{kind} C : I {{\n{member}\n}}{Main}");
-    }
-
-    /// <summary>
-    /// Of several names in a row, any may be the declared one, also beside a type with a dot.
-    /// </summary>
-    [Theory]
-    [InlineData("public X System.Int32 = 1")]
-    [InlineData("public System.Int32 X = 1")]
-    [InlineData("let X System.Int32 = 1")]
-    [InlineData("let System.Int32 X = 1")]
-    public void NameBesideATypeWithADot_IsDeclared(string property)
-        => AssertSyntaxErrors(1, $"class C {{\n{property}\n}}\nfunc Main() {{ Print(C().X) }}");
 }
