@@ -534,22 +534,22 @@ internal sealed partial class Binder
         => methods.All(method => method.ContainingType is { IsInterface: true } && !method.IsStatic && MemberSignatures.AreSame(method, methods[0]));
 
     /// <summary>
-    /// Finds <paramref name="property"/>, used at <paramref name="span"/> on <c>super</c>, whose members are those of
-    /// <paramref name="type"/>, unless it is a default property and the type inherits another one. It is unknown which is meant if
-    /// the type may inherit one that settles it (see <see cref="IsUnchecked"/>).
+    /// Finds <paramref name="property"/>, used on <c>super</c>, whose members are those of <paramref name="type"/>, unless it is a
+    /// default property and the type inherits another one. It is unknown which is meant if the type may inherit one that settles it
+    /// (see <see cref="IsUnchecked"/>).
     /// </summary>
-    private MemberLookup UnlessAmbiguousOnSuper(NamedType type, ValueMemberSymbol property, TextSpan span, UseSite site)
+    private MemberLookup UnlessAmbiguousOnSuper(NamedType type, ValueMemberSymbol property, UseSite site)
     {
         if (property.ContainingType is not { IsInterface: true } || InheritingTypeOf(type) is not { } inheriting)
             return new MemberLookup.Found(property);
 
-        ValueSymbol[] defaults = [.. EffectiveMembersOf(inheriting, property.Name, isSuper: true, site)
+        ImmutableArray<ValueSymbol> defaults = [.. EffectiveMembersOf(inheriting, property.Name, isSuper: true, site)
             .Where(static member => member is ValueMemberSymbol { IsAbstract: false })
             .Select(member => NamedOnSuper(member, site))
             .Distinct()];
         return defaults.Length < 2 ? new MemberLookup.Found(property)
             : inheriting is DeclaredTypeSymbol declared && IsUnchecked(declared, property.Name) ? new MemberLookup.Unknown()
-            : new MemberLookup.Ambiguous(AmbiguousSuperError(type, property.Name, defaults, span, site));
+            : new MemberLookup.Ambiguous(defaults);
     }
 
     /// <summary>

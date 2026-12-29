@@ -1,10 +1,14 @@
 using System.Collections.Immutable;
 using System.Diagnostics;
 using Silk.Compiler.Diagnostics;
+using Silk.Compiler.Lexer;
 using Silk.Compiler.References;
 using Silk.Compiler.Symbols;
+using Silk.Compiler.Syntax;
+using Silk.Compiler.Syntax.Nodes.Declarations;
 using Silk.Compiler.Syntax.Nodes.Expressions;
 using Silk.Compiler.Syntax.Nodes.Other;
+using Silk.Compiler.Syntax.Nodes.Statements;
 using Silk.Compiler.Syntax.Nodes.Types;
 using Silk.Compiler.Text;
 using static Silk.Compiler.Binding.VisibilityRules;
@@ -319,11 +323,12 @@ internal sealed partial class Binder
             return null;
         }
 
+        var use = new MemberUse(NamedTypeOf(context.EnclosingType!), member.Name, span, member.IsStatic, context);
         if (member.IsStatic)
-            return CheckNotAmbiguous(UnlessAmbiguousStatic(context.EnclosingType!, member, span, context)) ? new ValueMemberMeaning(member, null) : null;
+            return CheckNotAmbiguous(UnlessAmbiguousStatic(context.EnclosingType!, member, context.Scope), use) ? new ValueMemberMeaning(member, null) : null;
 
         return BindSelfExpression(syntax, context, usedByName: member) is BoundSelfExpression { Type: DeclaredTypeSymbol type } self
-            && CheckNotAmbiguous(UnlessAmbiguous(type, member, span, new UseSite(context.Scope, type)))
+            && CheckNotAmbiguous(UnlessAmbiguous(type, member, new UseSite(context.Scope, type)), use)
             && CheckDefaultOnStruct(member, self, span, context)
                 ? new ValueMemberMeaning(member, self)
                 : null;

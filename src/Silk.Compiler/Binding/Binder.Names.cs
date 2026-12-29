@@ -1,10 +1,14 @@
 using System.Collections.Immutable;
 using System.Diagnostics;
 using Silk.Compiler.Diagnostics;
+using Silk.Compiler.Lexer;
 using Silk.Compiler.References;
 using Silk.Compiler.Symbols;
 using Silk.Compiler.Syntax;
+using Silk.Compiler.Syntax.Nodes.Declarations;
 using Silk.Compiler.Syntax.Nodes.Expressions;
+using Silk.Compiler.Syntax.Nodes.Other;
+using Silk.Compiler.Syntax.Nodes.Statements;
 using Silk.Compiler.Syntax.Nodes.Types;
 using Silk.Compiler.Text;
 using static Silk.Compiler.Binding.VisibilityRules;
@@ -213,13 +217,11 @@ internal sealed partial class Binder
         => method is MethodSymbol { Overridden: { } overridden } && !IsLeftOut(overridden) || IsOverrideInInterface(method);
 
     /// <summary>
-    /// Gets the error that <paramref name="name"/>, of which a type of the program has no member that can be
-    /// used, is that of a member of <c>Any</c> that is not public, or <see langword="null"/> if it is not.
+    /// Finds the member <paramref name="name"/> of <c>Any</c> if it is not public, so that the code in <paramref name="scope"/> cannot use it
+    /// on a type of the program that has no other one of the name, or returns <see langword="null"/>. Another receiver would not help.
     /// </summary>
-    private Diagnostic? InaccessibleMemberOfAnyError(string name, TextSpan span)
-        => FindMember(NamedTypeOf(_core.Object), name) is { IsUsable: false, Member: { } member }
-            ? new(DiagnosticDescriptors.Binder.InaccessibleMember, span, notes: [], member.Name, member.Visibility)
-            : null;
+    private MissingMember? FindInaccessibleOfAny(string name, Scope scope)
+        => FindMember(NamedTypeOf(_core.Object), name) is { IsUsable: false } found ? new MissingMember.Inaccessible(found.AsHidden(), new UseSite(scope, Receiver: null)) : null;
 
     /// <summary>
     /// Gets whether the innermost member <paramref name="name"/> of <paramref name="owner"/>, a result of
@@ -574,13 +576,9 @@ internal sealed partial class Binder
             return;
 
         if (context.EnclosingType is { } type
-            && (LookUpExplicitMember(type, name, isSuper: false, isCall: undefined == DiagnosticDescriptors.Binder.UndefinedFunction, SelfAt(syntax, type, context), span, new UseSite(context.Scope, type), context)
-                ?? MemberLookup.MissingIf(HiddenMemberError(type, name, span, new UseSite(context.Scope, type))
-                    ?? HiddenError(_types.FindHiddenInheritedType(name, context.Scope), name, span, new UseSite(context.Scope, Receiver: null))
-                    ?? context.Scope.TypesWithNestedAround.Prepend(type).Select(around => UnusableInheritedMemberError(around, name, span, context.Scope)).FirstOrDefault(static error => error is not null)
-                    ?? InaccessibleMemberOfAnyError(name, span))) is { } lookup)
+            && LookUpUnusableName(type, name, isCall: undefined == DiagnosticDescriptors.Binder.UndefinedFunction, context.Scope) is { } lookup)
         {
-            _ = Report(lookup);
+            _ = Report(lookup, new MemberUse(NamedTypeOf(type) with { Receiver = SelfAt(syntax, type, context) }, name, span, IsStatic: false, context));
             return;
         }
 
@@ -589,6 +587,17 @@ internal sealed partial class Binder
         else
             _diagnostics.Report(undefined, span, name);
     }
+
+    /// <summary>
+    /// Looks up the member or nested type that <paramref name="name"/> alone means in <paramref name="type"/>, whose code is in
+    /// <paramref name="scope"/>, but that this code cannot use so, or returns <see langword="null"/> if there is none.
+    /// </summary>
+    private MemberLookup? LookUpUnusableName(DeclaredTypeSymbol type, string name, bool isCall, Scope scope)
+        => LookUpExplicitMember(type, name, isSuper: false, isCall, new UseSite(scope, type))
+            ?? MemberLookup.MissingIf(FindInaccessible(type, name, new UseSite(scope, type))
+                ?? (_types.FindHiddenInheritedType(name, scope) is { } hidden ? new MissingMember.Inaccessible(hidden, new UseSite(scope, Receiver: null)) : null)
+                ?? scope.TypesWithNestedAround.Prepend(type).Select(around => FindUnusable(around, name, scope)).FirstOrDefault(static reason => reason is not null)
+                ?? FindInaccessibleOfAny(name, scope));
 
     /// <summary>
     /// Gets whether nothing has the name <paramref name="syntax"/> at <paramref name="context"/>, neither what can be used
@@ -607,11 +616,11 @@ internal sealed partial class Binder
     }
 
     /// <summary>
-    /// Gets the error that <paramref name="name"/> is that of a .NET member that <paramref name="type"/> inherits and that no program can
-    /// use yet (see <see cref="ProgramTypes.FindUnusableInheritedMember"/>), or <see langword="null"/> if it is not.
+    /// Finds the .NET member <paramref name="name"/> that <paramref name="type"/> inherits and that no program can use yet (see
+    /// <see cref="ProgramTypes.FindUnusableInheritedMember"/>), or returns <see langword="null"/> if there is none.
     /// </summary>
-    private Diagnostic? UnusableInheritedMemberError(DeclaredTypeSymbol type, string name, TextSpan span, Scope scope)
-        => _types.FindUnusableInheritedMember(type, name, scope) is var (declaring, obstacle) ? ObstacleError(span, declaring, name, obstacle) : null;
+    private MissingMember? FindUnusable(DeclaredTypeSymbol type, string name, Scope scope)
+        => _types.FindUnusableInheritedMember(type, name, scope) is var (declaring, obstacle) ? new MissingMember.Unusable(declaring, name, obstacle) : null;
 
     private void ReportInternalType(TextSpan span, string name)
         => _diagnostics.Report(DiagnosticDescriptors.Binder.InaccessibleMember, span, name, "internal");

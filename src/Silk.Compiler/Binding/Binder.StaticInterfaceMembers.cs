@@ -1,8 +1,15 @@
 using System.Collections.Immutable;
+using System.Diagnostics;
 using Silk.Compiler.Diagnostics;
+using Silk.Compiler.Lexer;
 using Silk.Compiler.References;
 using Silk.Compiler.Symbols;
 using Silk.Compiler.Syntax;
+using Silk.Compiler.Syntax.Nodes.Declarations;
+using Silk.Compiler.Syntax.Nodes.Expressions;
+using Silk.Compiler.Syntax.Nodes.Other;
+using Silk.Compiler.Syntax.Nodes.Statements;
+using Silk.Compiler.Syntax.Nodes.Types;
 using Silk.Compiler.Text;
 using static Silk.Compiler.Binding.VisibilityRules;
 
@@ -75,7 +82,7 @@ internal sealed partial class Binder
     /// Gets the error that <paramref name="name"/>, used at <paramref name="span"/>, can mean a member or type of <paramref name="first"/> or of
     /// <paramref name="second"/>. <paramref name="findName"/> finds the name that leads to each of them there.
     /// </summary>
-    private static Diagnostic AmbiguousStaticError(string name, TextSpan span, MetadataTypeSymbol first, MetadataTypeSymbol second, Func<MetadataTypeSymbol, string?> findName)
+    private static Diagnostic AmbiguousStaticError(string name, TextSpan span, NamedTypeSymbol first, NamedTypeSymbol second, Func<NamedTypeSymbol, string?> findName)
     {
         var (firstName, secondName) = (findName(first), findName(second));
         return new(
@@ -147,15 +154,11 @@ internal sealed partial class Binder
     }
 
     /// <summary>
-    /// Finds <paramref name="member"/>, used at <paramref name="span"/>, a static property, field or constant that
-    /// <paramref name="type"/> has from an interface, unless it also has another one from an unrelated interface.
+    /// Finds <paramref name="member"/>, a static property, field or constant that <paramref name="type"/> has from an interface, unless
+    /// it also has another one from an unrelated interface.
     /// </summary>
-    private MemberLookup UnlessAmbiguousStatic(NamedTypeSymbol type, MetadataValueMember member, TextSpan span, BindingContext context)
-    {
-        return FindAmbiguousStaticMember(type, member, context.Scope) is { } other
-            ? new MemberLookup.Ambiguous(AmbiguousStaticError(member.Name, span, member.DeclaringType, other.DeclaringType, declaring => FindNameIn(declaring.SilkType, context.Scope, context)))
-            : new MemberLookup.Found(member);
-    }
+    private MemberLookup UnlessAmbiguousStatic(NamedTypeSymbol type, MetadataValueMember member, Scope scope)
+        => FindAmbiguousStaticMember(type, member, scope) is { } other ? new MemberLookup.Ambiguous([member, other]) : new MemberLookup.Found(member);
 
     /// <summary>
     /// Finds the static member that a use of <paramref name="member"/> in <paramref name="type"/> can mean as well (see

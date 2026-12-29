@@ -9,7 +9,9 @@ using Silk.Compiler.Syntax.Nodes.Declarations;
 using Silk.Compiler.Syntax.Nodes.Expressions;
 using Silk.Compiler.Syntax.Nodes.Other;
 using Silk.Compiler.Syntax.Nodes.Statements;
+using Silk.Compiler.Syntax.Nodes.Types;
 using Silk.Compiler.Text;
+using static Silk.Compiler.Binding.VisibilityRules;
 
 namespace Silk.Compiler.Binding;
 
@@ -571,7 +573,7 @@ internal sealed partial class Binder
         {
             owner = BindSelfExpression(syntax, context, usedByName: property) as BoundSelfExpression;
             return owner is { Type: DeclaredTypeSymbol type }
-                && CheckNotAmbiguous(UnlessAmbiguous(type, property, syntax.Identifier.Span, new UseSite(context.Scope, type)))
+                && CheckNotAmbiguous(UnlessAmbiguous(type, property, new UseSite(context.Scope, type)), new MemberUse(NamedTypeOf(type), property.Name, syntax.Identifier.Span, IsStatic: false, context))
                 && CheckDefaultOnStruct(property, owner, syntax.Identifier.Span, context);
         }
 
