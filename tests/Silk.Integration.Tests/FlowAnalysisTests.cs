@@ -165,162 +165,252 @@ public sealed class FlowAnalysisTests
     }
 
     [Fact]
-    public async Task UnreachableCode_IsAWarningAndTheProgramStillRuns()
-    {
-        await AssertRunsAsync("""
-            func Main() {
-                Print("before")
-                return
-                Print("after")
-            }
-            """, "before\n");
-    }
+    public void UnreachableCode_ProducesNoAssembly() => AssertDiagnostics("""
+        func Main() {
+            Print("before")
+            return
+            Print("after")
+            Print("not reported again")
+        }
+        """,
+        "SILK2032 4:5: Unreachable code");
 
     /// <summary>
     /// The first statement after a call that never returns, or after a <c>try</c> that cannot complete, never runs. The code in a
     /// <c>finally</c> and in a <c>catch</c> that nothing leads to is not reported (rule 6.28).
     /// </summary>
     [Fact]
-    public async Task CodeAfterATryThatCannotComplete_IsAWarningAndTheProgramStillRuns()
-    {
-        const string Source = """
-            func Fail(): Nothing {
-                throw FormatException("failed")
-            }
+    public void CodeAfterATryThatCannotComplete_ProducesNoAssembly() => AssertDiagnostics("""
+        func Fail(): Nothing {
+            throw FormatException("failed")
+        }
 
-            func Leave(n: Int): Int {
-                try {
-                    if n == 0 {
-                        Fail()
-                        Print("after the call")
-                    }
-                    return n
-                } catch e: FormatException {
-                    throw TimeoutException(e.Message)
-                } finally {
-                    Print("finally ${n}")
+        func Leave(n: Int): Int {
+            try {
+                if n == 0 {
+                    Fail()
+                    Print("after the call")
                 }
-                Print("after the 'try'")
-                Print("not reported again")
+                return n
+            } catch e: FormatException {
+                throw TimeoutException(e.Message)
+            } finally {
+                Print("finally ${n}")
             }
+            Print("after the 'try'")
+            Print("not reported again")
+        }
 
-            func Main() {
-                try {
-                } catch {
-                    Print("nothing leads here")
-                }
-                Print(Leave(1))
-                try {
-                    Print(Leave(0))
-                } catch e: TimeoutException {
-                    Print(e.Message)
-                }
-                Environment.Exit(0)
-                Print("after the end")
+        func Main() {
+            try {
+            } catch {
+                Print("nothing leads here")
             }
-            """;
-        var text = SourceText.From(Source);
-        var diagnostics = new Compilation(text, "program").Compile(new InMemoryAssemblyOutput());
+            Environment.Exit(Leave(1))
+            Print("after the end")
+        }
+        """,
+        "SILK2032 9:13: Unreachable code",
+        "SILK2032 17:5: Unreachable code",
+        "SILK2032 27:5: Unreachable code");
 
-        Assert.Equal(
-            [("SILK2032", (9, 13)), ("SILK2032", (17, 5)), ("SILK2032", (33, 5))],
-            diagnostics.Select(diagnostic => (diagnostic.Descriptor.Id, text.GetLineAndColumn(diagnostic.Span.Start))));
+    [Fact]
+    public async Task TryThatCannotComplete_EndsTheFunction() => await AssertRunsAsync("""
+        func Fail(): Nothing {
+            throw FormatException("failed")
+        }
 
-        // The test process would end with the call.
-        await AssertRunsAsync(Source.Replace("Environment.Exit(0)", "return", StringComparison.Ordinal), "finally 1\n1\nfinally 0\nfailed\n");
-    }
+        func Leave(n: Int): Int {
+            try {
+                if n == 0 {
+                    Fail()
+                }
+                return n
+            } catch e: FormatException {
+                throw TimeoutException(e.Message)
+            } finally {
+                Print("finally ${n}")
+            }
+        }
+
+        func Main() {
+            try {
+            } catch {
+                Print("nothing leads here")
+            }
+            Print(Leave(1))
+            try {
+                Print(Leave(0))
+            } catch e: TimeoutException {
+                Print(e.Message)
+            }
+        }
+        """, "finally 1\n1\nfinally 0\nfailed\n");
 
     /// <summary>
     /// A body that only runs after a condition that never ends is reported once, at its first statement, and the code after it is not
     /// reported again (rule 6.28).
     /// </summary>
     [Fact]
-    public async Task BodyBehindAConditionThatNeverEnds_IsAWarningAndTheProgramStillRuns()
-    {
-        const string Source = """
-            func Fail(name: String): Nothing {
-                throw Exception(name)
-            }
+    public void BodyBehindAConditionThatNeverEnds_ProducesNoAssembly() => AssertDiagnostics("""
+        func Fail(name: String): Nothing {
+            throw Exception(name)
+        }
 
-            func Last(n: Int): Int = n
+        func Last(n: Int): Int = n
 
-            func Enter(construct: Int) {
-                when construct {
-                    1 -> {
-                        if Fail("if") {
-                            Print("a")
-                        }
-                        Print("not reported again")
+        func Enter(construct: Int) {
+            when construct {
+                1 -> {
+                    if Fail("if") {
+                        Print("a")
                     }
-                    2 -> {
-                        while Fail("while") {
-                            Print("b")
-                            Print("c")
-                        }
+                    Print("not reported again")
+                }
+                2 -> {
+                    while Fail("while") {
+                        Print("b")
+                        Print("c")
                     }
-                    3 -> {
-                        when {
-                            Fail("when") -> Print("d")
-                            else -> Print("e")
-                        }
+                }
+                3 -> {
+                    when {
+                        Fail("when") -> Print("d")
+                        else -> Print("e")
                     }
-                    else -> {
-                        for i in 1...Last(Fail("for")) {
-                            Print(i)
-                        }
+                }
+                else -> {
+                    for i in 1...Last(Fail("for")) {
+                        Print(i)
                     }
                 }
             }
+        }
 
-            func Main() {
-                for i in 1...4 {
-                    try {
-                        Enter(i)
-                    } catch e: Exception {
-                        Print(e.Message)
+        func Main() {
+        }
+        """,
+        "SILK2032 11:17: Unreachable code",
+        "SILK2032 17:17: Unreachable code",
+        "SILK2032 23:33: Unreachable code",
+        "SILK2032 29:17: Unreachable code");
+
+    /// <summary>
+    /// A condition that never ends is no mistake without code behind it, and neither is a body behind one that is always false.
+    /// </summary>
+    [Fact]
+    public async Task ConditionThatNeverEnds_EndsTheFunction() => await AssertRunsAsync("""
+        func Fail(name: String): Nothing {
+            throw Exception(name)
+        }
+
+        func Last(n: Int): Int = n
+
+        func Enter(construct: Int) {
+            when construct {
+                1 -> {
+                    if Fail("if") {
                     }
                 }
-                if false {
-                    Print("a constant condition is not reported")
+                2 -> {
+                    while Fail("while") {
+                    }
+                }
+                3 -> {
+                    when {
+                        Fail("when") -> {
+                        }
+                    }
+                }
+                else -> {
+                    for i in 1...Last(Fail("for")) {
+                    }
                 }
             }
-            """;
-        var text = SourceText.From(Source);
-        var diagnostics = new Compilation(text, "program").Compile(new InMemoryAssemblyOutput());
+        }
 
-        Assert.Equal(
-            [
-                ("SILK2032", "Unreachable code", (11, 17)),
-                ("SILK2032", "Unreachable code", (17, 17)),
-                ("SILK2032", "Unreachable code", (23, 33)),
-                ("SILK2032", "Unreachable code", (29, 17)),
-            ],
-            diagnostics.Select(diagnostic => (diagnostic.Descriptor.Id, diagnostic.Message, text.GetLineAndColumn(diagnostic.Span.Start))));
-        await AssertRunsAsync(Source, "if\nwhile\nwhen\nfor\n");
-    }
+        func Main() {
+            for i in 1...4 {
+                try {
+                    Enter(i)
+                } catch e: Exception {
+                    Print(e.Message)
+                }
+            }
+            if false {
+                Print("a constant condition is not reported")
+            }
+        }
+        """, "if\nwhile\nwhen\nfor\n");
 
     [Fact]
-    public async Task ConstructorBodyAfterAnInitBlockThatNeverEnds_IsAWarningAndTheProgramStillRuns()
-    {
-        const string Source = """
-            class A {
-                init { while true { } }
-                init(n: Int) { Print("never") }
+    public void ConstructorBodyAfterAnInitBlockThatNeverEnds_ProducesNoAssembly() => AssertDiagnostics("""
+        class A {
+            init {
+                while true {
+                }
             }
-            struct B {
-                init { while true { } }
-                init(n: Int) { Print("never") }
+            init(n: Int) {
+                Print("never")
             }
-            func Main() { Print("done") }
-            """;
-        var text = SourceText.From(Source);
-        var diagnostics = new Compilation(text, "program").Compile(new InMemoryAssemblyOutput());
+        }
+        struct B {
+            init {
+                while true {
+                }
+            }
+            init(n: Int) {
+                Print("never")
+            }
+        }
+        func Main() {
+        }
+        """,
+        "SILK2032 7:9: Unreachable code",
+        "SILK2032 16:9: Unreachable code");
 
-        Assert.Equal(
-            [("SILK2032", "Unreachable code", (3, 20)), ("SILK2032", "Unreachable code", (7, 20))],
-            diagnostics.Select(diagnostic => (diagnostic.Descriptor.Id, diagnostic.Message, text.GetLineAndColumn(diagnostic.Span.Start))));
-        await AssertRunsAsync(Source, "done\n");
-    }
+    /// <summary>
+    /// Unreachable code is reported only where the function has no other error, whichever phase finds that (rule 6.28).
+    /// </summary>
+    [Fact]
+    public void UnreachableCode_IsReportedOnlyInAFunctionWithoutAnotherError() => AssertDiagnostics("""
+        func Syntax() {
+            outer@ while true {
+                while true {
+                    break outer
+                }
+            }
+            Print("reached once the label has its '@'")
+        }
+
+        func Binding() {
+            while true {
+                brek
+            }
+            Print("reached once it is 'break'")
+        }
+
+        func Flow(stop: Bool): Int {
+            if stop {
+                return 1
+                Print("reported once the last 'return' is there")
+            }
+        }
+
+        func Log(text: String): Nothing {
+            Print(text)
+        }
+
+        func Main() {
+            Log("taken at its word")
+            Print("never")
+        }
+        """,
+        "SILK1006 4:19: Consecutive statements on a line must be separated by ';' or a newline",
+        "SILK2001 12:9: The name 'brek' does not exist in the current context",
+        "SILK2010 17:6: Function 'Flow' must return a value of type 'Int'",
+        "SILK2373 24:6: Function 'Log' returns 'Nothing', so it must never complete",
+        "SILK2032 30:5: Unreachable code");
 
     [Fact]
     public void UseBeforeAssignment_ProducesNoAssembly()
@@ -371,9 +461,13 @@ public sealed class FlowAnalysisTests
         await AssertRunsAsync("""
             func F(x: Bool) {
                 when {
-                    (return), x -> Print("matched")
+                    (return), Test(x) -> {
+                    }
                 }
-                Print("after")
+            }
+            func Test(x: Bool): Bool {
+                Print("tested")
+                return x
             }
             func Main() {
                 F(true)

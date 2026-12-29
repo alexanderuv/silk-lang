@@ -1,3 +1,4 @@
+using Silk.Compiler.Diagnostics;
 using static Silk.Compiler.Tests.Binding.BinderTestHelper;
 
 namespace Silk.Compiler.Tests.Analysis;
@@ -51,9 +52,9 @@ public sealed class ExceptionFlowTests
     public void CodeAfterAJump_IsReportedAsUnreachable(string statements, string position)
     {
         var (_, diagnostics, text) = Analyze($"func F(): Int {{\n{statements}\n}}\nfunc Main() {{ }}");
-        var warning = Assert.Single(diagnostics);
-        var (line, column) = text.GetLineAndColumn(warning.Span.Start);
-        Assert.Equal(("SILK2032", position), (warning.Descriptor.Id, $"{line}:{column}"));
+        var error = Assert.Single(diagnostics);
+        var (line, column) = text.GetLineAndColumn(error.Span.Start);
+        Assert.Equal(("SILK2032", position), (error.Descriptor.Id, $"{line}:{column}"));
     }
 
     /// <summary>
@@ -267,10 +268,12 @@ public sealed class ExceptionFlowTests
     public void JumpInRejectedCode_EndsThePath(string statements, int missing)
         => AssertIn(statements, $"SILK2001 2:{missing}: The name 'missing' does not exist in the current context");
 
+    /// <summary>
+    /// The function needs no <c>return</c> at its end, which no path gets to.
+    /// </summary>
     [Fact]
     public void RejectedCodeAfterAJump_KeepsTheCodeAfterItUnreachable()
-    {
-        var (_, diagnostics, _) = Analyze("""
+        => AssertErrors("""
             func F(c: Bool): Int {
                 if c {
                     return 1
@@ -282,9 +285,8 @@ public sealed class ExceptionFlowTests
             }
             func G(a: Int, b: Int): Int = a + b
             func Main() { }
-            """);
-        Assert.Equal(["SILK2001", "SILK2032", "SILK2032"], diagnostics.Select(static diagnostic => diagnostic.Descriptor.Id).Order());
-    }
+            """,
+            "SILK2001 4:11: The name 'missing' does not exist in the current context");
 
     /// <summary>
     /// A call that never returns ends its path as a <c>throw</c> does.
@@ -446,22 +448,25 @@ public sealed class ExceptionFlowTests
             """, expected);
 
     /// <summary>
-    /// The code after the call counts as reachable, for each warning.
+    /// Unreachable code is not reported beside another error in the function (rule 6.28).
     /// </summary>
     [Theory]
     [InlineData("Fial(1); Print(1); return 1", 1)]
-    [InlineData("Fial(1); return 1; Print(1)", 1, "SILK2032 2:20: Unreachable code")]
-    [InlineData("while true { Fial(1) }; return 1", 14, "SILK2032 2:25: Unreachable code")]
-    [InlineData("return 1; Fial(1)", 11, "SILK2032 2:11: Unreachable code")]
-    public void CallOfANonexistentFunction_ChangesNoWarning(string statements, int call, params string[] warnings)
-    {
-        var (_, diagnostics, text) = Analyze($"func F(): Int {{\n{statements}\n}}\nfunc Main() {{ }}");
-        Assert.Equal([$"SILK2002 2:{call}: The function 'Fial' does not exist", .. warnings], diagnostics.Select(diagnostic =>
-        {
-            var (line, column) = text.GetLineAndColumn(diagnostic.Span.Start);
-            return $"{diagnostic.Descriptor.Id} {line}:{column}: {diagnostic.Message}";
-        }));
-    }
+    [InlineData("Fial(1); return 1; Print(1)", 1)]
+    [InlineData("while true { Fial(1) }; return 1", 14)]
+    [InlineData("return 1; Fial(1)", 11)]
+    public void CallOfANonexistentFunction_IsTheOnlyError(string statements, int call)
+        => AssertErrors($"func F(): Int {{\n{statements}\n}}\nfunc Main() {{ }}", $"SILK2002 2:{call}: The function 'Fial' does not exist");
+
+    /// <summary>
+    /// A <c>throw</c> ends the path wherever it stands alone. Outside a <c>catch</c> it lacks its exception, which is the only error.
+    /// </summary>
+    [Theory]
+    [InlineData("try {\nPrint(1)\n} catch {\nthrow\nPrint(2)\n}", "SILK2032 6:1: Unreachable code")]
+    [InlineData("try {\nPrint(1)\n} catch {\nthrow\nFormatException()\n}", "SILK2032 6:1: Unreachable code")]
+    [InlineData("throw\nPrint(1)", "SILK2375 2:1: 'throw' needs an exception")]
+    public void CodeAfterAThrowWithoutAnOperand_IsReportedOnlyInACatch(string statements, string error)
+        => AssertErrors($"func F() {{\n{statements}\n}}\nfunc Main() {{\n}}", error);
 
     /// <summary>
     /// The errors that a getter, a function that returns <c>Nothing</c> and a constructor have at their end depend on the path too.

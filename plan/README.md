@@ -53,7 +53,7 @@ The parser and `grammar/silk.ebnf` disagreed in five places. Each is assigned to
   - Assignment, compound assignment and `++`/`--` on `var` locals; a `let` without an initializer may be assigned once per path.
   - String templates (including raw strings), `String + value` concatenation, and one culture-invariant value-to-string conversion shared with `Print`.
   - `if`/`else` and `when` (with or without a subject; values, `in`/`!in` ranges, `Bool` exhaustiveness) as statements and as expressions, with branch-type unification; `while`, `do-while`, overflow-safe `for` over integer ranges, and labeled `break`/`continue`. Each block is a scope.
-  - Flow analysis: reachability (missing returns, unreachable-code warnings), definite assignment, and single assignment of `let`.
+  - Flow analysis: reachability (missing returns, unreachable code), definite assignment, and single assignment of `let`.
 - **V3 (functions)** is complete; its done-when program runs.
   - Parameters are `name: Type`; there are no external labels, so a label before the name is an ordinary syntax error. Calls take positional arguments, then named ones in any order, evaluated in source order.
   - Default arguments may be any expression, including earlier parameters. Each function with defaults gets a `$default` stub that computes them, so changing a default reaches callers without recompiling them. Constant defaults are also optional parameters C# can omit.

@@ -28,7 +28,9 @@ public sealed class ExceptionTests
             func SaveAsExpression() = throw FormatException()
 
             func SaveWithCodeAfterIt() {
-                throw FormatException()
+                if true {
+                    throw FormatException()
+                }
                 Print("not here")
             }
 
@@ -79,7 +81,9 @@ public sealed class ExceptionTests
 
             class Block {
                 init {
-                    throw FormatException()
+                    if true {
+                        throw FormatException()
+                    }
                 }
 
                 let Count: Int = 1
@@ -240,7 +244,7 @@ public sealed class ExceptionTests
     /// Where .NET code, an operator or a cast throws, the type of the exception is the one that the spec names.
     /// </summary>
     [Theory]
-    [InlineData("throw FormatException()", "FormatException")]
+    [InlineData("Print(zero == 0 ? throw FormatException() : 1)", "FormatException")]
     [InlineData("Int.Parse(\"abc\")", "FormatException")]
     [InlineData("Print(1 / zero)", "DivideByZeroException")]
     [InlineData("Print(Int.MinValue / minusOne)", "OverflowException")]

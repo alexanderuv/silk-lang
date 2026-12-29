@@ -64,7 +64,9 @@ public sealed class EmitterMaxStackTests
             func G(a: Int, b: Int, c: Int): Int = a
             func F(c: Bool): Int {
                 if c {
-                    return 1
+                    if true {
+                        return 1
+                    }
                     let x = G(1, 2, G(3, 4, 5))
                 }
                 return 2

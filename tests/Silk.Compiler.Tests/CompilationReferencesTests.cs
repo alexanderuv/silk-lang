@@ -585,9 +585,9 @@ public sealed class CompilationReferencesTests : IDisposable
             ],
         }.Build());
 
-        var errors = CompileWithErrors("func Main() { let s = \"a\" + \"b\"; return; Print(\"c\") }", Isolated);
+        var errors = CompileWithErrors("func Main() { let s = \"a\" + \"b\"; let t = s!! }", Isolated);
 
-        Assert.Equal(["SILK2063", "SILK2032"], errors.Select(error => error[..8]));
+        Assert.Equal(["SILK2063", "SILK2361"], errors.Select(error => error[..8]));
     }
 
     [Fact]

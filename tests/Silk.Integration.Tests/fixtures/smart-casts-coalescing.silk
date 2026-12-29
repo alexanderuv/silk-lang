@@ -23,7 +23,9 @@ func InALoop(count: Int?): Int {
 
 // The loop never runs, but what its 'break' proves holds after it.
 func Unreachable(text: String?): Int {
-    return 0
+    if true {
+        return 0
+    }
     while true {
         if text != null {
             break

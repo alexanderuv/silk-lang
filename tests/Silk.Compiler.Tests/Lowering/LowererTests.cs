@@ -1269,7 +1269,7 @@ public sealed class LowererTests
             let c = true
             when { {{conditions}} -> Print(1) }
             """));
-        Assert.All(diagnostics, d => Assert.Equal(DiagnosticSeverity.Warning, d.Severity));
+        Assert.All(diagnostics, d => Assert.Equal(DiagnosticDescriptors.Binder.UnreachableCode, d.Descriptor));
 
         var entry = Assert.IsType<BoundIfExpression>(Assert.IsType<BoundExpressionStatement>(LoweredMainOf(bound)[1]).Expression);
         var alternatives = Assert.IsType<BoundBinaryExpression>(entry.Condition);

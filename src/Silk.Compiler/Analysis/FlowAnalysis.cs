@@ -26,7 +26,7 @@ namespace Silk.Compiler.Analysis;
 /// <item>using a member of such an object that a subclass can override, as a warning (rule 4.7.4);</item>
 /// <item>using a function in an initializer at the top level that reads the property being
 /// initialized or a later one, as a warning (rule 4.22.7, see <see cref="EarlyReads"/>);</item>
-/// <item>unreachable statements, as a warning (rule 6.28);</item>
+/// <item>unreachable statements (rule 6.28);</item>
 /// <item>a function that returns a value whose end is reachable.</item>
 /// </list>
 /// </summary>
@@ -416,7 +416,7 @@ internal sealed class FlowAnalysis : LoweredTreeVisitor
         }
 
         // The walks of a loop that do not report leave the statement to the one that does.
-        if (!_mayReportUnreachable || !_reporting || !IsCode(syntax))
+        if (!_mayReportUnreachable || !_reporting)
             return;
 
         // Past an abandoned statement or an unmatched 'when', whether the code runs is unknown.
@@ -482,13 +482,6 @@ internal sealed class FlowAnalysis : LoweredTreeVisitor
         _mayReportUnreachable = false;
         _state = State.Unknown();
     }
-
-    /// <summary>
-    /// Whether <paramref name="syntax"/> is code, and not text that the parser skipped and that cannot
-    /// start a statement.
-    /// </summary>
-    private static bool IsCode(SyntaxNode? syntax)
-        => (syntax is ExpressionStatement statement ? statement.Expression : syntax) is not ErrorExpression { StartsStatement: false };
 
     /// <inheritdoc/>
     protected internal override void VisitBlockStatement(BoundBlockStatement node)
