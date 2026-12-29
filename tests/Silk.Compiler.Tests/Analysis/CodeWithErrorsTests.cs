@@ -257,30 +257,12 @@ public sealed class CodeWithErrorsTests
         => Assert.All(Reported($"{code}\nfunc G(): Int {{\n}}{Main}"), static error => Assert.StartsWith("SILK1", error, StringComparison.Ordinal));
 
     /// <summary>
-    /// A name before a declaration, on its line, is no modifier of it, but may be meant as one.
-    /// </summary>
-    [Theory]
-    [InlineData("func F(): class Int func G(): Int {\n}", "SILK1003 1:11")]
-    [InlineData("let A: class Int func G(): Int {\n}", "SILK1003 1:8")]
-    public void DeclarationAfterATypeWhereATypeIsDue_WaitsForTheError(string code, string error) => AssertReported(code, error);
-
-    /// <summary>
-    /// So does a type with one, where another type is due.
-    /// </summary>
-    [Theory]
-    [InlineData("let A: class Int = 1 }")]
-    [InlineData("func A(x: class Int }")]
-    public void TypeWithABraceTooManyWhereATypeIsDue_CountsForTheWholeFile(string code)
-        => Assert.All(Reported($"func F(): Int {{\n}}\n{code}\nfunc G(): Int {{\n}}{Main}"), static error => Assert.StartsWith("SILK1", error, StringComparison.Ordinal));
-
-    /// <summary>
     /// In a type, the <c>}</c> may belong to any code of the type, also if the text looks like a constructor.
     /// </summary>
     [Theory]
     [InlineData("func Next(isFar: Bool): C {\nif isFar {\n}\n}\nnew C(2)\nreturn C(1)\n}")]
     [InlineData("func A(n: Int\nPrint(1)\n}")]
     [InlineData("init(n: Int\nPrint(1)\n}")]
-    [InlineData("let A: class Int = 1\n}")]
     public void BrokenMemberWithABraceTooMany_CountsForTheWholeType(string member)
         => Assert.All(Reported($"class C {{\nlet P: Int\n{member}\nfunc Size(): Int {{\n}}\n}}{Main}"), static error => Assert.StartsWith("SILK1", error, StringComparison.Ordinal));
 
@@ -319,8 +301,7 @@ public sealed class CodeWithErrorsTests
             """, "SILK1014 5:5", "SILK2010 15:6");
 
     /// <summary>
-    /// A broken declaration that has a name is one of its own, also when the error is found at the declaration after it. One of a property
-    /// or constructor belongs to the code that creates an object.
+    /// A broken declaration that has a name is no text of the code around it, also when the error is found at the declaration after it.
     /// </summary>
     [Theory]
     [InlineData("let A: Int =\nfunc F(): Int {\n}", "SILK2010 2:6")]
@@ -338,101 +319,35 @@ public sealed class CodeWithErrorsTests
     }
 
     /// <summary>
-    /// The code that creates an object has the declarations of its properties in it, whether the parser understands them or not.
+    /// What a broken member was meant to be is not known, so it may assign the properties. The functions of the type are still checked.
     /// </summary>
     [Theory]
-    [InlineData("let A: Int = 1 +* 2")]
-    [InlineData("let A: Int = Int.Parse(1 +* 2)")]
-    [InlineData("let A: Int = 1 + get(1 +* 2)")]
     [InlineData("let A: Int = try {\nP = 1\n2\n} catch (e: FormatException) {\nthrow\n}")]
-    [InlineData("let A: Int =")]
+    [InlineData("let A: Int = 1 +* 2")]
     [InlineData("let A Int = 1")]
-    [InlineData("let A Int")]
-    [InlineData("var A Int\nget() = 1")]
-    [InlineData("let A: Int by get(1 +* 2)")]
-    [InlineData("let A get = 1")]
-    [InlineData("let A set Int = 1")]
-    [InlineData("let A: = 1")]
-    [InlineData("let A: class Int = 1")]
-    [InlineData("public Int A = 1")]
-    [InlineData("private A")]
-    [InlineData("A: Int = 1")]
     [InlineData("val A: Int = 1")]
-    [InlineData("val A: Int = 1\nfun G() {\n}")]
-    [InlineData("fun G() {\n}\nval A: Int = 1")]
-    [InlineData("var A: Int\nget( {\n}\nval B: Int = 1")]
-    [InlineData("func G(x: class Int) {\n}\nval A: Int = 1")]
-    public void BrokenProperty_CountsForTheCodeThatCreatesAnObject(string property) => AssertHoldsBackTheCreation(property);
-
-    /// <summary>
-    /// So does a constructor that the parser takes into the broken text of the member before it.
-    /// </summary>
-    [Theory]
-    [InlineData("var A: Int\nget( {\n}\nconstructor(n: Int) {\nP = n\n}")]
-    [InlineData("var A: Int\nget() = 1 +* 2\n(n: Int) {\nP = n\n}")]
-    [InlineData("var A: Int\nget( init(n: Int) {\nP = n\n}")]
-    [InlineData("var A: Int\nset(v: class Int) {\n}\nconstructor(n: Int) {\nP = n\n}")]
+    [InlineData("let A: class Int = 1")]
+    [InlineData("let A: Int =\nfunc G( {\n}")]
+    [InlineData("var A: Int\nget( {\nreturn 1\n}")]
+    [InlineData("var A: Int\nget( {\nreturn 1\n}\nconstructor(n: Int) {\nP = n\n}")]
+    [InlineData("func G( {\n}")]
     [InlineData("func G(x: class Int) {\n}\nconstructor(n: Int) {\nP = n\n}")]
-    [InlineData("func G(): class Int\n(n: Int) {\nP = n\n}")]
-    public void ConstructorInABrokenMember_CountsForTheCodeThatCreatesAnObject(string member) => AssertHoldsBackTheCreation(member);
-
-    /// <summary>
-    /// Asserts that <paramref name="member"/>, which has a syntax error, holds back the error about the property before it, but not that
-    /// about the function after it.
-    /// </summary>
-    private static void AssertHoldsBackTheCreation(string member)
+    [InlineData("class D( {\n}")]
+    public void BrokenMember_CountsForTheCodeThatCreatesAnObject(string member)
     {
-        foreach (var type in (ReadOnlySpan<string>)["class", "struct"])
+        foreach (var type in new[] { "class", "struct" })
         {
-            var errors = Reported($"{type} C {{\nlet P: Int\n{member}\nfunc F(): Int {{\n}}\n}}{Main}").ToList();
+            var errors = Reported($"{type} C {{\nlet P: Int\n{member}\nfunc F(): Int {{\n}}\n}}{Main}").Where(static error => !error.StartsWith("SILK1", StringComparison.Ordinal));
 
-            Assert.Equal(2, errors.Count);
-            Assert.Single(errors, static error => error.StartsWith("SILK1", StringComparison.Ordinal));
-            Assert.Single(errors, static error => error.StartsWith("SILK2010", StringComparison.Ordinal));
+            Assert.StartsWith("SILK2010", Assert.Single(errors), StringComparison.Ordinal);
         }
     }
 
-    /// <summary>
-    /// Any other broken member counts by itself, and so does the accessor of a property.
-    /// </summary>
-    [Theory]
-    [InlineData("func F( {\n}")]
-    [InlineData("func F(\nn: Int\n{\n}")]
-    [InlineData("func F(\nm: Int = (1),\nn: Int\n{\n}")]
-    [InlineData("func F(\nm: Int = if true {\n1\n} else {\n2\n},\nn: Int\n{\n}")]
-    [InlineData("func F(): Int = 1 +* 2")]
-    [InlineData("[A] public F( {\n}")]
-    [InlineData("func F(x: class Int) {\n}")]
-    [InlineData("func F(\nx: class Int,\ny: Int\n) {\n}")]
-    [InlineData("public Int F() {\n}")]
-    [InlineData("class D( {\n}")]
-    [InlineData("subscript( {\n}")]
-    [InlineData("var A: Int\nget( {\nreturn 1\n}")]
-    [InlineData("var A: Int get( {\nreturn 1\n}")]
-    [InlineData("var A: Int = 1 get( {\nreturn 1\n}")]
-    [InlineData("var A: Int\nget( {\n}\nfun G() {\n}")]
-    [InlineData("var A: Int\nget {\nreturn 1\n}")]
-    [InlineData("var A: Int\nget() = 1 +* 2")]
-    [InlineData("var A: Int\nget() =")]
-    [InlineData("var A: Int\nget() {\nreturn 1\n}\nprivate set(v {\n}")]
-    [InlineData("var A: Int\nget() {\nlet = 1\nreturn 1\n}")]
-    public void BrokenMemberThatCreatesNothing_LeavesTheCodeThatCreatesAnObjectChecked(string member)
-    {
-        var errors = Reported($"class C {{\nlet P: Int\n{member}\n}}{Main}").ToList();
-
-        Assert.Equal(2, errors.Count);
-        Assert.Equal("SILK2138 2:5", errors[0]);
-        Assert.StartsWith("SILK1", errors[1], StringComparison.Ordinal);
-    }
-
-    /// <summary>
-    /// The type around the one with the broken property creates its own objects, and each property at the top level has its own initializer.
-    /// </summary>
     [Theory]
     [InlineData("class C {\nlet P: Int\nclass D {\nlet Q: Int\nlet A: Int = 1 +* 2\n}\n}", "SILK2138 2:5")]
     [InlineData("let P: Int\nlet A: Int = 1 +* 2", "SILK2175 1:5")]
     [InlineData("interface I {\nlet P: Int\nlet A: = 1\nfunc F(): Int {\n}\n}", "SILK2010 4:6")]
-    public void BrokenProperty_CountsForNoOtherCode(string code, string other)
+    public void BrokenMember_CountsForNoCodeOutsideItsType(string code, string other)
         => Assert.Equal([other], Reported($"{code}{Main}").Where(static error => !error.StartsWith("SILK1", StringComparison.Ordinal)));
 
     [Theory]

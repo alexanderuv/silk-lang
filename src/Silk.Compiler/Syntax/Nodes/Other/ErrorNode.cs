@@ -45,7 +45,7 @@ internal sealed class ErrorNode(
     /// each creation of a type asks for those of all its broken members.
     /// </summary>
     public ImmutableArray<AbandonedDeclaration> Members => field.IsDefault
-        ? field = [.. AbandonedDeclaration.MembersIn(SkippedTokens, isInParameters: IsAtType).Select(member => member with { IsAssignable = member.IsAssignable || IsAfterVar })]
+        ? field = [.. AbandonedDeclaration.MembersIn(SkippedTokens).Select(member => member with { IsAssignable = member.IsAssignable || IsAfterVar })]
         : field;
 
     /// <summary>
@@ -62,21 +62,6 @@ internal sealed class ErrorNode(
         => !CountBraces().HasStrayClose
             && (Members.Any(member => inType || member.Keyword is not (TokenKind.InitKeyword or TokenKind.SubscriptKeyword))
                 || AbandonedDeclaration.DeclaresName(SkippedTokens, inType));
-
-    /// <summary>
-    /// Gets whether the construct, a declaration (<see cref="IsDeclaration"/>), declares a property, possibly after another member. One
-    /// that has only a name, as in <c>private Y</c>, does too.
-    /// </summary>
-    public bool DeclaresProperty => Members.IsEmpty
-        ? AbandonedDeclaration.FromAfterText(SkippedTokens) is null or { IsProperty: true }
-        : Members.Any(static member => member.IsProperty);
-
-    /// <summary>
-    /// Gets whether <paramref name="position"/>, one in the construct or after it, is in the accessors of the only property that it
-    /// declares.
-    /// </summary>
-    public bool HasAccessorAt(int position)
-        => Members is [{ AccessorsStart: { } start }, .. var others] && start <= position && !others.Any(static member => member.IsProperty);
 
     private (int Unclosed, bool HasStrayClose) CountBraces()
     {

@@ -53,11 +53,6 @@ internal sealed class CodeWithErrors
                 found._code.Add(code);
             else if (error.Descriptor != DiagnosticDescriptors.Parser.MissingSeparator)
                 found._bodies.Add(bodies[^1]);
-
-            // What is where a type is due may start text of its own, as in 'let A: class Int = 1'. The error is about the declaration
-            // before it too.
-            if (error.Descriptor == DiagnosticDescriptors.Parser.ExpectedType && found.CodeAt(error.Span.Start - 1).Code is { } before)
-                found._code.Add(before);
         }
 
         // A missing 'Main' is in no code. Whether an override of a property without a value is an error is known only after this, so
@@ -148,49 +143,25 @@ internal sealed class CodeWithErrors
 
     /// <summary>
     /// Gets the code at <paramref name="position"/> in <paramref name="member"/>, a member of <paramref name="type"/> or a declaration at
-    /// the top level. Broken text that is no declaration (<see cref="ErrorNode.IsDeclaration"/>) belongs to none.
+    /// the top level. A broken one is a declaration only if <see cref="ErrorNode.IsDeclaration"/>. What it was meant to be is not known, so
+    /// in a type it may take part in creating the objects.
     /// </summary>
     private static SyntaxNode? CodeOf(SyntaxNode? member, TypeDeclaration? type, int position)
     {
-        if (member is ErrorNode error && !error.IsDeclaration(inType: type is not null))
-            return null;
-
-        return PartAt(member, type, position) ?? (type is not null && CreatesObjectsOf(type, member) ? type : member);
-    }
-
-    /// <summary>
-    /// Gets the default value or accessor at <paramref name="position"/> in <paramref name="member"/>, which counts by itself, or
-    /// <see langword="null"/> if there is none. A broken property stands for its accessors, which have no syntax of their own, unless the
-    /// broken text goes on with something that creates an object of <paramref name="type"/>.
-    /// </summary>
-    private static SyntaxNode? PartAt(SyntaxNode? member, TypeDeclaration? type, int position)
-    {
         return member switch
         {
-            FunctionDeclaration function => At(function.Parameters.Select(static parameter => parameter.DefaultValue)),
-            ConstructorDeclaration constructor => At(constructor.Parameters.Select(static parameter => parameter.DefaultValue)),
-            TypeDeclaration { PrimaryConstructor: { } constructor } => At(constructor.Parameters.Select(static parameter => parameter.DefaultValue)),
-            PropertyDeclaration property => At(property.Accessors?.Accessors),
-            ErrorNode broken when broken.HasAccessorAt(position) && !MayDeclareConstructor(broken, type) => broken,
-            _ => null,
+            ErrorNode error when !error.IsDeclaration(inType: type is not null) => null,
+            ErrorNode => type ?? member,
+            FunctionDeclaration function => At(function.Parameters.Select(static parameter => parameter.DefaultValue)) ?? function,
+            ConstructorDeclaration constructor => At(constructor.Parameters.Select(static parameter => parameter.DefaultValue)) ?? type,
+            TypeDeclaration { PrimaryConstructor: { } constructor } => At(constructor.Parameters.Select(static parameter => parameter.DefaultValue)) ?? member,
+            PropertyDeclaration property => At(property.Accessors?.Accessors) ?? type ?? member,
+            InitializerBlock => type,
+            _ => member,
         };
 
         SyntaxNode? At(IEnumerable<SyntaxNode?>? nodes) => nodes?.FirstOrDefault(node => node?.Span.Start <= position && position < node.Span.End);
     }
-
-    /// <summary>
-    /// Gets whether <paramref name="member"/>, broken or not, is one of those that create the objects of <paramref name="type"/> together:
-    /// its properties, <c>init</c> blocks and constructors. Any other member counts by itself.
-    /// </summary>
-    private static bool CreatesObjectsOf(TypeDeclaration type, SyntaxNode? member) => member switch
-    {
-        PropertyDeclaration or InitializerBlock or ConstructorDeclaration => true,
-        ErrorNode broken => broken.DeclaresProperty || MayDeclareConstructor(broken, type),
-        _ => false,
-    };
-
-    private static bool MayDeclareConstructor(ErrorNode broken, TypeDeclaration? type)
-        => type is not null && broken.MayDeclareConstructorOf(type.Name.Value as string ?? "");
 
     /// <summary>
     /// Finds the index of the one of <paramref name="members"/>, which are in source order, that has <paramref name="position"/>, or

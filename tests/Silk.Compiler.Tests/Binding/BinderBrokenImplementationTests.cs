@@ -541,8 +541,7 @@ public sealed class BinderBrokenImplementationTests
     /// It is no accessor of the property before it, whose errors are still reported.
     /// </summary>
     [Theory]
-    [InlineData("let X: Int\noverride I.F(n: Int): Int = 1", "SILK2138 3:5: Property 'X' must be assigned by an initializer or an 'init' block")]
-    [InlineData("let X: Int; override I.F(n: Int): Int = 1", "SILK2138 3:5: Property 'X' must be assigned by an initializer or an 'init' block")]
+    [InlineData("let X: Int = 1; override I.F(n: Int): Int = 1\nfunc G() { X = 2 }", "SILK2022 4:12: Cannot assign to 'X' because it is declared with 'let'; declare it with 'var' to allow changes")]
     [InlineData("let X: Int = 1\noverride I.F(n: Int): Int = 1\nfunc G() { X = 2 }", "SILK2022 5:12: Cannot assign to 'X' because it is declared with 'let'; declare it with 'var' to allow changes")]
     public void ExplicitImplementationWithoutItsKeyword_IsNoAccessor(string members, string error)
         => AssertErrorBesideSyntaxErrors($"interface I {{ func F(n: Int): Int }}\nclass C : I {{\n{members}\n}}{Main}", error);

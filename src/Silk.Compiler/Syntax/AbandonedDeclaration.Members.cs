@@ -20,9 +20,7 @@ internal readonly partial record struct AbandonedDeclaration
     /// Skipping does not stop at the latter, so an error node may have several, each at the start of a line or after a
     /// <c>;</c>.
     /// </summary>
-    /// <param name="tokens">The tokens of the error node.</param>
-    /// <param name="isInParameters">Whether they may start among the parameters of a declaration before them.</param>
-    public static IEnumerable<AbandonedDeclaration> MembersIn(ImmutableArray<Token> tokens, bool isInParameters)
+    public static IEnumerable<AbandonedDeclaration> MembersIn(ImmutableArray<Token> tokens)
     {
         var first = FromErrorNode(tokens);
         if (first is { } declaration)
@@ -31,18 +29,11 @@ internal readonly partial record struct AbandonedDeclaration
         var ends = EndsOfBrackets(tokens.AsSpan());
         for (var i = 0; i < tokens.Length; i = ends[i] ?? i + 1)
         {
-            // The braces of a default value, as in 'a: Int = if b { 1 } else { 2 },', do not end the parameters.
-            if (tokens[i].Kind == TokenKind.OpenBrace)
-                isInParameters &= ends[i] is { } end && end < tokens.Length
-                    && tokens[end].Kind is TokenKind.Comma or TokenKind.ElseKeyword or TokenKind.CatchKeyword or TokenKind.FinallyKeyword;
-            else if (tokens[i].Kind == TokenKind.OpenParen && ends[i] is null)
-                isInParameters = true;
-
             var mayStart = i == 0
                 ? first is null
                 : tokens[i - 1].Kind == TokenKind.Semicolon || tokens[i - 1].IsLastOnLineBefore(tokens[i]);
             if (mayStart && WithoutSilkKeyword(tokens.AsSpan(), i, isClosed: ends[i] is not null) is { } member)
-                yield return member with { MayBeParameter = isInParameters };
+                yield return member;
         }
     }
 

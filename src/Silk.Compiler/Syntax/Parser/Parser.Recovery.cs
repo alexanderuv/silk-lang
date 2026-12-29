@@ -610,17 +610,11 @@ internal sealed partial class Parser
     /// Whether a part of a header, or an expression, may end with the token <paramref name="offset"/> places
     /// after the current one, so that what follows it is not the name or the type that is due after it.
     /// </summary>
-    private bool MayEndHeaderPart(int offset)
-        => _position + offset is >= 0 and var index && index < _tokens.Count && MayEndHeaderPart(CollectionsMarshal.AsSpan(_tokens), index);
-
-    /// <summary>
-    /// Whether a part of a header, or an expression, may end with the one of <paramref name="tokens"/> at <paramref name="index"/>.
-    /// </summary>
-    internal static bool MayEndHeaderPart(ReadOnlySpan<Token> tokens, int index) => tokens[index].Kind switch
+    private bool MayEndHeaderPart(int offset) => Peek(offset).Kind switch
     {
         TokenKind.ByKeyword or TokenKind.ExtensionKeyword => false,
-        TokenKind.GreaterThan => index == 0 || tokens[index - 1].Kind != TokenKind.Minus, // Not the '->' of a function type.
-        TokenKind.QuestionQuestion => index > 0 && tokens[index - 1].IsJoinedTo(tokens[index]), // Meant as part of a type, as in 'Int??'.
+        TokenKind.GreaterThan => Peek(offset - 1).Kind != TokenKind.Minus, // Not the '->' of a function type.
+        TokenKind.QuestionQuestion => IsAttachedToPrevious(offset), // Meant as part of a type, as in 'Int??'.
         TokenKind.CloseParen or TokenKind.CloseBracket or TokenKind.CloseBrace or TokenKind.Question
             or TokenKind.InitKeyword or TokenKind.SubscriptKeyword or TokenKind.GetKeyword or TokenKind.SetKeyword
             or TokenKind.TrueKeyword or TokenKind.FalseKeyword or TokenKind.NullKeyword or TokenKind.SelfKeyword

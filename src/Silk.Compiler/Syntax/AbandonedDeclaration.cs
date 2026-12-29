@@ -25,7 +25,7 @@ namespace Silk.Compiler.Syntax;
 /// </param>
 /// <param name="IsAssignable">
 /// Whether an assignment to its name may be right: it is anything but a <c>let</c> with a value
-/// (<see cref="ReadAfterName"/>). A <c>func</c> may have been meant as a <c>var</c>, and with both <c>let</c> and
+/// (<see cref="HasValue"/>). A <c>func</c> may have been meant as a <c>var</c>, and with both <c>let</c> and
 /// <c>var</c>, which one is right is not known. A list is assignable when one of its variables has no value.
 /// </param>
 internal readonly partial record struct AbandonedDeclaration(
@@ -44,23 +44,6 @@ internal readonly partial record struct AbandonedDeclaration(
     /// <see cref="NamesAfterDot"/>.
     /// </summary>
     public bool IsExplicit { get; private init; }
-
-    /// <summary>
-    /// Gets where the first accessor of a <c>let</c> or <c>var</c> starts, or <see langword="null"/> if it has none or the declaration
-    /// has neither keyword, as <c>public static Int Count</c>. The error is then before any accessor.
-    /// </summary>
-    public int? AccessorsStart { get; private init; }
-
-    /// <summary>
-    /// Gets whether the declaration may be a parameter of one before it: no <c>{</c> of a body comes before it, but a <c>(</c> that nothing
-    /// closes, or the start of text that may be among parameters itself, as the <c>class Int, m: Int)</c> of <c>func F(n: class Int, m: Int)</c>.
-    /// </summary>
-    public bool MayBeParameter { get; private init; }
-
-    /// <summary>
-    /// Gets whether the declaration is a <c>let</c> or <c>var</c>, and no parameter.
-    /// </summary>
-    public bool IsProperty => Keyword is TokenKind.LetKeyword or TokenKind.VarKeyword && !MayBeParameter;
 
     /// <summary>
     /// A name in the row of names where the declared one is due.
@@ -217,12 +200,6 @@ internal readonly partial record struct AbandonedDeclaration(
             start = stray + 1;
         return From(tokens[start..]);
     }
-
-    /// <summary>
-    /// Reads the declaration that <paramref name="tokens"/> start after annotations and stray tokens (<see cref="PastText"/>), as in
-    /// <c>[A] public F(</c>, or returns <see langword="null"/> when there is none.
-    /// </summary>
-    public static AbandonedDeclaration? FromAfterText(ImmutableArray<Token> tokens) => From(tokens[PastText(tokens.AsSpan())..]);
 
     /// <summary>
     /// Gets whether a token of <paramref name="kind"/> before the keyword of a declaration abandons the declaration
@@ -655,38 +632,26 @@ internal readonly partial record struct AbandonedDeclaration(
             || Parser.IsIdentifier(kind);
 
     /// <summary>
-    /// Reads what follows the name at <paramref name="name"/> in <paramref name="tokens"/>, those of a <c>let</c> or <c>var</c>:
-    /// <list type="bullet">
-    /// <item>Whether it has a value: a <c>=</c> outside any brackets and before the accessors. A later one, or one inside brackets,
-    /// belongs to an accessor or a parameter. After a <c>by</c> that starts a line, the <c>=</c> assigns to a variable of that
-    /// name.</item>
-    /// <item>Where its first accessor starts, if it has one: a <c>get</c> or <c>set</c> outside any brackets. Without a <c>(</c>, it is
-    /// none where the type is due, as in <c>let X get = 1</c>. In a value, it is a name unless an expression may end before it, and
-    /// after a <c>by</c> it always is.</item>
-    /// </list>
+    /// Gets whether <paramref name="tokens"/>, those of a <c>let</c> whose name is at <paramref name="name"/>,
+    /// give it a value: a <c>=</c> outside any brackets and before the accessors. A later one, or one inside
+    /// brackets, belongs to an accessor or a parameter. A <c>get</c> or <c>set</c> without a <c>(</c> is an
+    /// accessor too, unless it is where the type is due, as in <c>let X get = 1</c>. After a <c>by</c> that starts a
+    /// line, the <c>=</c> assigns to a variable of that name.
     /// </summary>
-    private static (bool HasValue, int? AccessorsStart) ReadAfterName(ImmutableArray<Token> tokens, int name)
+    private static bool HasValue(ImmutableArray<Token> tokens, int name)
     {
         var depth = 0;
-        bool? hasValue = null;
         for (var i = name + 1; i < tokens.Length; i++)
         {
             switch (tokens[i].Kind)
             {
-                // What the property delegates to, as in 'let X: Int by get(1)'.
-                case TokenKind.GetKeyword or TokenKind.SetKeyword when depth == 0 && i > name + 1 && tokens[i - 1].Kind == TokenKind.ByKeyword:
-                    hasValue ??= false;
-                    break;
                 case TokenKind.GetKeyword or TokenKind.SetKeyword
                     when depth == 0
-                        && (hasValue is true
-                            ? Parser.IsModifier(tokens[i - 1].Kind) || Parser.MayEndHeaderPart(tokens.AsSpan(), i - 1)
-                            : i > name + 1 && tokens[i - 1].Kind != TokenKind.Colon
-                                || i + 1 < tokens.Length && tokens[i + 1].Kind == TokenKind.OpenParen):
-                    return (hasValue is true, tokens[i].Span.Start);
+                        && (i > name + 1 && tokens[i - 1].Kind != TokenKind.Colon
+                            || i + 1 < tokens.Length && tokens[i + 1].Kind == TokenKind.OpenParen):
+                    return false;
                 case TokenKind.ByKeyword when depth == 0 && tokens[i - 1].IsLastOnLineBefore(tokens[i]):
-                    hasValue ??= false;
-                    break;
+                    return false;
                 case TokenKind.OpenParen or TokenKind.OpenBracket or TokenKind.OpenBrace:
                     depth++;
                     break;
@@ -695,12 +660,11 @@ internal readonly partial record struct AbandonedDeclaration(
                     depth--;
                     break;
                 case TokenKind.Equals when depth == 0:
-                    hasValue ??= true;
-                    break;
+                    return true;
             }
         }
 
-        return (hasValue is true, null);
+        return false;
     }
 
     /// <summary>
