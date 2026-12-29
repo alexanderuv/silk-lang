@@ -1,6 +1,6 @@
 # Chapter 4a: Inheritance and Interfaces
 
-A class has at most one base class and any number of interfaces, as in C# and Kotlin. A struct can only implement interfaces. [Chapter 4](04-declarations.md) is about classes and structs themselves.
+A class has at most one base class and any number of interfaces, as in C#. A struct can only implement interfaces. [Chapter 4](04-declarations.md) is about classes and structs themselves.
 
 ## 4a.1 Class Inheritance
 
@@ -14,7 +14,7 @@ class Dog(name: String) : Animal(name) {
 }
 ```
 
-As in Kotlin, classes and members are final unless they are marked `open`. An `override` can be overridden again, unless it is marked `final` too.
+Classes and members are final unless they are marked `open`. In C#, only members are. An `override` can be overridden again, unless it is marked `final` too.
 
 An `abstract` class can't be created. It can leave out members, and every subclass that isn't `abstract` has to supply them. An abstract class can always be extended:
 
@@ -47,7 +47,7 @@ class Cat : Animal {
 
 `: super(...)` can be left out when the base constructor needs no arguments.
 
-The properties of the primary constructor are assigned first, before the base class is constructed. After it come the initializers and `init` blocks of the class, and last the body of an `init(...)`. These can read what the base class has set up. They can't assign its `let` properties, but the `init` blocks and bodies can assign those that C# declares with `init`, as in a C# subclass.
+The properties of the primary constructor are assigned first, before the base class is constructed. After it come the initializers and `init` blocks of the class, and last the body of an `init(...)`. These can read what the base class has set up. In C#, initializers run before the base class and can't. They can't assign its `let` properties, but the `init` blocks and bodies can assign those that C# declares with `init`, as in a C# subclass.
 
 A base class that calls an open member while it is constructed runs the override of a class whose own initializers have not run yet. The override then sees zero or `null` in those properties. Such a call is a warning:
 
@@ -65,7 +65,7 @@ class Report : Page() {
 
 ### Overriding Members
 
-`override` is required, both for a member of a base class and for one of an interface. Hiding an inherited member is an error, so there is no `new` as in C#. A member that the class can't use, such as a `private` one, doesn't count.
+`override` is required, both for a member of a base class and, unlike in C#, for one of an interface. Hiding an inherited member is an error, so there is no `new` as in C#. A member that the class can't use, such as a `private` one, doesn't count.
 
 An override has the same parameter types and the same visibility as what it overrides. It can return a more specific type:
 
@@ -76,9 +76,9 @@ class Leaf : Node() { override func Clone(): Leaf = Leaf() }
 
 Nullability is part of the type. So `Clone()` can return a `Node` where the base class returns a `Node?`, but not the reverse, and a `String?` parameter doesn't override a `String` one.
 
-An override declares no default values. It has those of the member that it overrides, so a call uses the same ones whatever the static type of the object is. An override can rename its parameters, and a named argument uses the names that the static type has.
+An override declares no default values. It has those of the member that it overrides, so a call uses the same ones whatever the static type of the object is. In C#, an override can declare others. An override can rename its parameters, and a named argument uses the names that the static type has.
 
-Properties are overridden like methods. A stored property can override a computed one and the reverse, and an override can add a setter. A stored override has a field of its own.
+Properties are overridden like methods. A stored property can override a computed one and the reverse, and, unlike in C#, an override can add a setter. A stored override has a field of its own.
 
 Every class can override `ToString`, `GetHashCode` and `Equals`. One that overrides `Equals` must override `GetHashCode` too.
 
@@ -107,7 +107,7 @@ let user = User("Ann", "A.")
 user.Greeting()    // "Hi, Ann"
 ```
 
-Defaults are members of the class, as in Kotlin. In C# they can be called only through the interface. A default still comes last: a method of the class or its base classes that fits the call is chosen first.
+Defaults are members of the class. In C# they can be called only through the interface. A default still comes last: a method of the class or its base classes that fits the call is chosen first.
 
 An inherited member can implement an interface member without a new declaration, also one of a .NET class. Whatever implements an interface member is `public`, or explicit as below.
 
@@ -115,7 +115,7 @@ An `abstract` class can leave members of its interfaces to its subclasses. These
 
 Static members of a .NET interface are not inherited, as in C#: write `I.F()`, not `C.F()`.
 
-A Silk method that takes no null never implements a member that does. This also holds when it overrides a C# method `F(string x)` that implements an `F(string? x)`, which C# only warns about. The class then has to implement the interface member itself. Between two members of C#, Silk is as lenient as C#.
+A Silk method that takes no null never implements a member that does. This also holds when it overrides a C# method `F(string x)` that implements an `F(string? x)`, which C# only warns about. The class then has to implement the interface member itself. For the parameters of two C# methods, Silk is as lenient as C#. It is stricter about what they return: a C# method that may return null doesn't implement one that never does.
 
 Not built yet ([V10](https://github.com/alexanderuv/silk-lang/issues/11)): when two interfaces differ only in that one member returns an `Int` and the other an `Any`, as `IEnumerator<Int>` and `IEnumerator` do, a class declares only the `Int` one.
 
@@ -189,7 +189,7 @@ A struct can't be a case of a sealed class, because a .NET value type has no bas
 
 ### Enum Classes
 
-Not built yet ([V12](https://github.com/alexanderuv/silk-lang/issues/13)). As in Kotlin, the entries of an enum can have data and members:
+Not built yet ([V12](https://github.com/alexanderuv/silk-lang/issues/13)). Unlike in C#, the entries of an enum can have data and members:
 
 ```silk
 enum class Color(let Rgb: Int) {
@@ -203,4 +203,4 @@ Color.Red.Name       // "Red"
 Color.Red.Ordinal    // 0
 ```
 
-The issue lists what is open: the exact syntax, and whether an enum is a .NET class or a value type.
+The issue lists what is open: the exact syntax, whether an enum is a .NET class or a value type, and how far it follows the enums of C#.

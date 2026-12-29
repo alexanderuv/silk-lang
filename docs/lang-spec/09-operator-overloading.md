@@ -132,7 +132,7 @@ let range = NumberRange(1, 10)
 
 ## 9.4 Indexed Access Operators
 
-Indexed access is defined using the `subscript` keyword (see Chapter 4.9 for full details):
+Indexed access is defined using the `subscript` keyword (see Chapter 4.6 for full details):
 
 ```silk
 class Matrix(let Rows: Int, let Cols: Int) {

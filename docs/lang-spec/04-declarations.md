@@ -1,6 +1,6 @@
 # Chapter 4: Declarations
 
-This chapter is about files, structs, classes and properties. [Chapter 4a](04a-inheritance.md) is about inheritance and interfaces, and [chapter 4b](04b-functions.md) about functions and extensions. Declarations look as in Kotlin and mostly work as in C#. The chapters explain the differences.
+This chapter is about files, structs, classes and properties. [Chapter 4a](04a-inheritance.md) is about inheritance and interfaces, and [chapter 4b](04b-functions.md) about functions and extensions. Declarations have the syntax of Kotlin and mostly work as in C#. The chapters explain the differences.
 
 ## 4.1 Namespaces and Imports
 
@@ -24,7 +24,7 @@ No top-level type can be named `Program`: that is the .NET class that holds the 
 
 ### Separating Declarations
 
-Declarations and members end at a line break or a `;`, like [statements](06-statements.md#67-statement-termination). The header of a declaration goes on over line breaks until its body opens, so `:`, `where`, `=` or `{` can start a line.
+Declarations and members end at a line break or a `;`, like [statements](06-statements.md#67-statement-termination). The header of a declaration goes on over line breaks until its body opens, so `:`, `,`, `=` or `{` can start a line.
 
 ## 4.2 Structs
 
@@ -34,7 +34,7 @@ Properties and constructors work as in a [class](#43-classes). A struct can't co
 
 ### The `mutating` Keyword
 
-A method or setter that changes its struct is marked `mutating`, as in Swift. Because of the mark, the compiler knows which calls change a struct. It refuses them where the change would be lost:
+A method or setter that changes its struct is marked `mutating`. C# has it the other way around, and marks the methods that change nothing. Because of the mark, the compiler knows which calls change a struct. It refuses them where the change would be lost:
 
 ```silk
 struct Counter(var Count: Int) {
@@ -48,9 +48,9 @@ let fixed = counter
 fixed.Increment()    // ERROR: 'fixed' is declared with 'let'
 ```
 
-A struct can change in a `var`, a [`ref` parameter](04b-functions.md#the-ref-parameter-modifier) or an array element, and in a property that can be assigned. It can't change in a `let`, in an ordinary parameter or as the result of a call.
+A struct can change in a `var`, in an array element, and in a property that can be assigned. It can't change in a `let`, in a parameter or as the result of a call. In a [`ref` parameter](04b-functions.md#the-ref-parameter-modifier), once Silk has them, it can.
 
-`mutating` is only for structs. For a class it would promise something that the compiler can't check, because .NET doesn't record which methods of a class change an object. To show that a function doesn't change a collection, use a [read-only type](03-types.md#310-collection-types) such as `List<Int>`, not `MutableList<Int>`.
+`mutating` is only for structs. For a class it would promise something that the compiler can't check, because .NET doesn't record which methods of a class change an object. To show that a function doesn't change a collection, use a [read-only type](03-types.md#310-collection-types) such as `List<Int>`, not `MutableList<Int>`. Generic types are not built yet ([V10](https://github.com/alexanderuv/silk-lang/issues/11)).
 
 ### Replacing a Whole Struct
 
@@ -58,7 +58,7 @@ A `mutating` member can assign `self`, as in `self = Counter(0)`. That replaces 
 
 ### Structs Inside Properties and Subscripts
 
-A property returns a copy of the struct that it holds. Where the property can be assigned, Silk changes that copy and stores it back through the setter, as Swift does. C# reports an error for the assignment, and loses the change of the method call:
+A property returns a copy of the struct that it holds. Where the property can be assigned, Silk changes that copy and stores it back through the setter. C# reports an error for the assignment, and loses the change of the method call:
 
 ```silk
 class Box(var Item: Counter)
@@ -118,7 +118,7 @@ Two values are equal when all their stored properties are, including those in th
 
 A struct can override `Equals`, `GetHashCode` and `ToString`, and Silk then uses the override everywhere, also for `==`. One that overrides `Equals` must override `GetHashCode` too, because equal values need equal hash codes.
 
-Not built yet: comparing [collections by their contents](05-expressions.md#53-operators), so a struct can't have an array as a property either ([V10](https://github.com/alexanderuv/silk-lang/issues/11)), and [destructuring](06-statements.md#62-variable-declarations) ([V15](https://github.com/alexanderuv/silk-lang/issues/16)).
+Not built yet: a property with an array type ([V10](https://github.com/alexanderuv/silk-lang/issues/11)), and [destructuring](06-statements.md#62-variable-declarations) ([V15](https://github.com/alexanderuv/silk-lang/issues/16)).
 
 ### Recursion, Zero Values and `readonly`
 
@@ -161,7 +161,7 @@ class Person(
 )
 ```
 
-As in Kotlin, a parameter without `let` or `var` is not a member. It exists only while the object is created.
+A parameter without `let` or `var` is not a member. It exists only while the object is created, so methods can't use it. In C# they can.
 
 ### Initializer Blocks and Additional Constructors
 
@@ -182,7 +182,7 @@ Where there is a primary constructor, every other one must call it with `: self(
 
 First the properties of the primary constructor are assigned. Then the property initializers and `init` blocks run together, in source order. The body of an `init(...)` comes last. [Chapter 4a](04a-inheritance.md#calling-the-base-constructor) says when the base class is constructed.
 
-Every stored property must be assigned by then, `var` as well as `let`. Until all of them are, code can only assign them and read those that are assigned, and not use `self` in any other way. So no method of the class runs on an object that isn't finished:
+Every stored property must be assigned by then, `var` as well as `let`. Until all of them are, code can only assign them and read those that are assigned, and not use `self` in any other way. So a class can't call its own methods on an object that isn't finished, as it can in C#. Only a [base class](04a-inheritance.md#calling-the-base-constructor) can still do that:
 
 ```silk
 class Page(let Title: String) {
@@ -202,7 +202,7 @@ There are no finalizers. A class that owns a resource implements `IDisposable`.
 
 ### Nested Types
 
-A type in a class is a member of the class: `Outer.Inner` outside, `Inner` inside. As in C#, its objects don't belong to an object of the outer class. Silk has no `inner` classes like Kotlin, so give the nested object the outer one if it needs it.
+A type in a class is a member of the class: `Outer.Inner` outside, `Inner` inside. As in C#, its objects don't belong to an object of the outer class, so give them one if they need it.
 
 Subclasses inherit nested types. Interfaces can't declare any. The header of a class is outside its body, and needs the full `Outer.Inner`.
 
@@ -234,11 +234,11 @@ let Name = "Ann"
 func Build(): String = "Hi " + Name
 ```
 
-A top-level property has an initializer or is computed. The initializers of a file run once, in source order, before `Main` and before anything else at its top level is used. An initializer can't name a property that is declared after it. If a function that it calls reads one, it sees zero or `null`, and the compiler warns.
+A top-level property has an initializer or is computed. The initializers of a file run once, in source order, before `Main` and before anything else at its top level is used. An initializer can't name a stored property that is declared after it, as it can in C#. If a function that it calls reads one, it sees zero or `null`, and the compiler warns.
 
 ### Delegated Properties
 
-Not built yet ([V16](https://github.com/alexanderuv/silk-lang/issues/17)). As in Kotlin, `by` hands the accessors of a property to another object, as in `let Config: String by lazy { Load() }`. After a base type or a property's type, `by` always means delegation.
+Not built yet ([V16](https://github.com/alexanderuv/silk-lang/issues/17)). `by` hands the accessors of a property to another object, as in `let Config: String by lazy { Load() }`. After a base type or a property's type, `by` always means delegation.
 
 ## 4.5 Objects
 
@@ -254,7 +254,7 @@ It can have a base class and interfaces, but no subclasses.
 
 ## 4.6 Subscripts
 
-Not built yet ([V15](https://github.com/alexanderuv/silk-lang/issues/16)). A type can be indexed with `[...]` if it declares a subscript, as in Swift. It has accessors like a property and can be overloaded like a method:
+Not built yet ([V15](https://github.com/alexanderuv/silk-lang/issues/16)). A type can be indexed with `[...]` if it declares a subscript, which is an indexer in C#. It has accessors like a property and can be overloaded like a method:
 
 ```silk
 subscript(row: Int, col: Int) -> Int {

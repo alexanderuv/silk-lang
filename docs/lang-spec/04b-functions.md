@@ -1,6 +1,6 @@
 # Chapter 4b: Functions
 
-Functions are declared as in Kotlin and are ordinary .NET methods. Methods and constructors follow the same rules.
+Functions have the syntax of Kotlin and are ordinary .NET methods. Methods and constructors follow the same rules.
 
 ## 4b.1 Function Declaration
 
@@ -21,7 +21,7 @@ A program starts at the top-level function `Main`. It has no parameters and retu
 
 ### Parameters
 
-A parameter has one name, which the body and the callers use. Silk has no separate labels as Swift does: a parameter of .NET has a single name too, so a label would differ from what C# sees.
+A parameter has one name, which the body and the callers use. There are no separate labels for callers: a parameter of .NET has a single name too, so a label would differ from what C# sees.
 
 A parameter can't have the type `Unit`.
 
@@ -34,7 +34,7 @@ Range(5)        // "5..15"
 Range(5, 6)     // "5..6"
 ```
 
-As in Kotlin, a default is computed anew for every call that omits the argument, after the arguments that are given. It can use the parameters before it. In a method it can also read `self`, but not change it.
+Unlike in C#, a default can be any expression. It is computed anew for every call that omits the argument, after the arguments that are given. It can use the parameters before it. In a method it can also read `self`, but not change it.
 
 ### Named Arguments
 
@@ -56,9 +56,10 @@ Functions can share a name if their parameter types differ. Another return type 
 A call considers the overloads that its arguments fit, by number, names and types. Among them it chooses much as C# does:
 
 1. The overload whose parameter types are closer to the arguments wins. The same type is closest, and `Stream` is closer than `Any`.
-2. Then one without a `vararg` parameter wins.
-3. Then one that needs no default value wins.
-4. If nothing decides, the call is ambiguous, which is an error. Silk never picks one by the order in the source.
+2. Then one that needs no default value wins.
+3. If nothing decides, the call is ambiguous, which is an error. Silk never picks one by the order in the source.
+
+Once there are [`vararg` parameters](#vararg-parameters), one without them wins before the defaults count.
 
 ```silk
 func Show(value: Int): String = "Int"
@@ -72,7 +73,7 @@ Show("a")    // "Any"
 
 ### Levelled Lookup
 
-As in Kotlin, a name is looked up from the inside out: first the members of the type, then the functions of the program, then the built-in ones. An inner level is only chosen if the call fits one of its functions. So your own overload doesn't take away the others:
+A name is looked up from the inside out: first the members of the type, then the functions of the program, then the built-in ones. An inner level is only chosen if the call fits one of its functions. In C#, the innermost function hides the others even if it doesn't fit. In Silk, your own overload doesn't take them away:
 
 ```silk
 func Print(value: Int) { Print("int: $value") }    // calls the built-in one
@@ -81,7 +82,7 @@ Print(1)         // "int: 1"
 Print("text")    // "text"
 ```
 
-A variable hides a function of its name only if its value can be called. `self.Name` means the member where a local has the same name.
+A variable whose value can't be called hides no function of its name, as it would in C#. Values that can be called are not built yet ([V11](https://github.com/alexanderuv/silk-lang/issues/12)). `self.Name` means the member where a local has the same name.
 
 ### Members and Base Classes
 
@@ -101,7 +102,7 @@ Derived().M("hi")    // "Derived"
 
 An override counts where the member was first declared. The members of interfaces come after those of the classes, and those of an interface before those of the ones it extends.
 
-If several interfaces declare the same method, it is one method in Silk. A call can use the parameter names of each. In C#, such a call is often ambiguous.
+If several interfaces declare the same method, it is one method in Silk. A call can use the parameter names of each. In C#, such a call is ambiguous unless the names decide.
 
 ### Generic Overloads
 
@@ -128,6 +129,8 @@ Sum(*list.ToArray())     // a list is copied, and the call shows it
 `*` passes the array itself and copies nothing, so it takes only an array, and is the only argument for the parameter. Without `*`, an array is one argument. The call shows which is meant, also where the parameter takes `Any?`.
 
 Parameters after a `vararg` one are passed by name.
+
+Calling a .NET `params` method with separate arguments or `*` is not built yet either.
 
 ### The ref Parameter Modifier
 
@@ -163,7 +166,7 @@ Not built yet ([V13](https://github.com/alexanderuv/silk-lang/issues/14)).
 
 ### Extension Functions
 
-As in Kotlin, a function or computed property can be added to an existing type from outside. It is compiled to a static method and chosen by the static type of the value, so it can't be overridden:
+A function or computed property can be added to an existing type from outside. As in C#, it is a static method and is chosen by the static type of the value, so it can't be overridden:
 
 ```silk
 func String.Shout(): String = self.ToUpper() + "!"
@@ -179,7 +182,7 @@ It can't use `private` members of the type, and an extension property can't be s
 
 ### Extension Blocks
 
-An extension block is part of the type itself, as an extension in Swift or a partial class in C#. It spreads the members of a type over several places. It can use and declare `private` members, and can add an interface:
+An extension block is part of the type itself, like a partial class in C#. It spreads the members of a type over several places. It can use and declare `private` members, and can add an interface:
 
 ```silk
 class Person(let Name: String)
