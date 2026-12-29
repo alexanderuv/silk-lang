@@ -53,6 +53,7 @@ Also:
 
 - Compiler code passes static analysis without suppressions.
 - Public APIs have XML documentation.
+- Comments give the reason themselves and don't cite the spec or the runtime document.
 - Performance-critical paths have benchmarks.
 - Breaking changes follow semantic versioning.
 - Commit messages follow Conventional Commits.

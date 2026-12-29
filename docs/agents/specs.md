@@ -15,7 +15,7 @@ These rules are about the language specification, `docs/dotnet-runtime-semantics
 - **How the compiler works:** the steps of an algorithm, the IL it emits, or how it recovers from an error. A reason that somebody who changes the code needs is a comment in the code. The runtime document says which .NET construct stands for each Silk construct, and why, and no more.
 - **Corner cases.** Each one is a test. A fix for one changes no doc, unless it changes a decision.
 - **Copies** of the grammar, of the lexer's tables or of another doc. Link to them.
-- **Rule numbers.** They invite a rule for every case, and make the code point to the docs for its meaning. Code and tests don't cite the docs.
+- **Rule numbers.** They invite a rule for every case, and make the code point to the docs for its meaning.
 - **The details of what isn't built.** They are in the issue of its vertical, which is closed when the code exists. The doc has the decision, marked "Not built yet".
 
 A review finding never asks for a corner case in a doc. It asks for a test.

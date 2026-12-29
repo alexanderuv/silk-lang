@@ -14,8 +14,7 @@ Moving code and changing code never share a pull request. One that only moves me
 scripts/move-only.py origin/<the pull request's base branch>
 ```
 
-- **What may move:** whole methods, between files of the same class or struct that are in one project and have the same `using` lines.
-- **Files:** the file they go to may be new, with the class declared exactly as in another file and no comment on it, and the one they leave may go when nothing but such a declaration is left in it. A file without a partial type may also get another name or folder within its project. Nothing else may differ, comments included.
+- **What counts as a move** is in the header of the script.
 - **The proof** is the line `MOVE ONLY: ...` with the two commits. Put it in the pull request. Whoever merges runs the script again on the exact head, and CI has to be green as well.
 - **`NOT PROVEN`** means a review like any other. That also happens to some real moves, such as those of fields, whose order can matter.
 - **A method that goes to another class is a change,** since its callers and what it can use change. Do the plain moves first, in a pull request of their own, so that the reviewed one shows only the change.
