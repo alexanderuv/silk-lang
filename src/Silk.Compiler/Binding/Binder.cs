@@ -1911,8 +1911,8 @@ internal sealed partial class Binder
                 var count = _diagnostics.Count;
                 ReportOverloadResolutionFailure(name, candidates, resolution, context.Scope);
                 if (resolution.Best.IsEmpty)
-                    NoteNullArguments(count, list.Arguments, boundArguments, candidates);
-                NoteUnusedTestsOfArguments(count, list.Arguments, boundArguments, candidates);
+                    NoteNullArguments(count, list.Arguments, boundArguments, candidates, context);
+                NoteUnusedTestsOfArguments(count, list.Arguments, boundArguments, candidates, context);
             }
 
             return null;

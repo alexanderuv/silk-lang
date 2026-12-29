@@ -458,12 +458,12 @@ internal sealed partial class Binder
     /// Adds the notes of <see cref="NoteUnusedTest"/> for a call that none of <paramref name="candidates"/>, or more than one, accepts with
     /// <paramref name="bound"/>, the values of <paramref name="arguments"/>.
     /// </summary>
-    private void NoteUnusedTestsOfArguments(int count, SeparatedList<Argument> arguments, List<BoundExpression> bound, Candidates candidates)
+    private void NoteUnusedTestsOfArguments(int count, SeparatedList<Argument> arguments, List<BoundExpression> bound, Candidates candidates, BindingContext context)
     {
         List<BoundExpression> tried = [.. bound.Select(AsIfSmartCast)];
         for (var i = 0; i < bound.Count; i++)
         {
-            NoteUnusedTest(count, bound[i], value => AcceptsOne(candidates, arguments, [.. tried[..i], value, .. tried[(i + 1)..]]));
+            NoteUnusedTest(count, bound[i], value => AcceptsOne(candidates, arguments, [.. tried[..i], value, .. tried[(i + 1)..]], context));
         }
     }
 
@@ -472,9 +472,13 @@ internal sealed partial class Binder
     /// <paramref name="bound"/>, the values of <paramref name="arguments"/>, a note at each argument that would only have to be not null
     /// for one to be chosen, or, if that is so for no single one, at each of several that would.
     /// </summary>
-    private void NoteNullArguments(int count, SeparatedList<Argument> arguments, List<BoundExpression> bound, Candidates candidates)
+    private void NoteNullArguments(int count, SeparatedList<Argument> arguments, List<BoundExpression> bound, Candidates candidates, BindingContext context)
     {
-        if (_trialDepth > 0 || bound.Exists(static argument => argument.Type == TypeSymbol.Error))
+        if (_trialDepth > 0)
+            return;
+
+        var untyped = FindContextsOfUntyped(arguments, context);
+        if (bound.Where((argument, i) => argument.Type == TypeSymbol.Error && untyped[i] is null).Any())
             return;
 
         // The variable after a '&' can only be used as it is.
@@ -488,16 +492,21 @@ internal sealed partial class Binder
             MarkCausedByNull(count, noted.Select(i => bound[i]));
 
         bool AcceptsWithoutNull(List<int> checkedOnes)
-            => AcceptsOne(candidates, arguments, [.. bound.Select((value, i) => checkedOnes.Contains(i) ? new BoundNotNullExpression(value.Syntax!, value) : value)]);
+            => AcceptsOne(candidates, arguments, [.. bound.Select((value, i) => checkedOnes.Contains(i) ? new BoundNotNullExpression(value.Syntax!, value) : value)], context);
     }
 
     /// <summary>
-    /// Gets whether a call with <paramref name="given"/> as the values of <paramref name="arguments"/> means one of <paramref name="candidates"/>.
+    /// Gets whether a call with <paramref name="given"/> as the values of <paramref name="arguments"/>, whose first one is in
+    /// <paramref name="context"/>, means one of <paramref name="candidates"/>.
     /// </summary>
-    private bool AcceptsOne(Candidates candidates, SeparatedList<Argument> arguments, List<BoundExpression> given)
-        => ResolveOnEachType(candidates, onType => ResolveOverload(
+    private bool AcceptsOne(Candidates candidates, SeparatedList<Argument> arguments, List<BoundExpression> given, BindingContext context)
+    {
+        var untyped = FindContextsOfUntyped(arguments, context);
+        return ResolveOnEachType(candidates, onType => ResolveOverload(
             onType, arguments, given, [.. given.Select(static argument => (IReadOnlyList<TypeSymbol>)[argument.Type])],
-            (argument, type) => CanConvert(given[argument], type), static _ => false)).Function is not null;
+            (i, type) => untyped[i] is { } own ? ConvertsInTrial(arguments[i], type, keepsOperands: false, own) : CanConvert(given[i], type),
+            i => untyped[i] is not null)).Function is not null;
+    }
 
     /// <summary>
     /// Finds the tests that would have proved something about <paramref name="used"/>, or what it asserts with <c>!!</c>, where it is

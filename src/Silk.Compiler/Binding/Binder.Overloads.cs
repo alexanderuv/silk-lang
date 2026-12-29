@@ -302,24 +302,32 @@ internal sealed partial class Binder
         });
         List<BoundExpression> boundWithOwnTypes = [.. ownTypeTrials.Select(static trial => trial.Bound)];
 
-        bool ArgumentConvertsTo(int argument, TypeSymbol type)
-        {
-            if (!IsFlexible(arguments[argument]))
-                return CanConvert(boundWithOwnTypes[argument], type);
-
-            // Bound against a type, a conditional takes it, and converts each branch to it;
-            // the candidate fits only when every branch converts. A conditional that fails
-            // to bind for another reason fits every candidate, as an erroneous argument does. One that
-            // is, or ends in, a member of the expected type fits only a type that has the member.
-            var trial = BindInTrial(arguments[argument], ExpressionUse.Expecting(type) with { KeepsOperands = keepsOperands }, contexts[argument]).Value;
-            return !LacksImplicitMember(trial, type, context.Scope) && (trial.Type == TypeSymbol.Error || CanSettle(trial, type));
-        }
-
         return ResolveOverload(
             candidates, arguments, boundWithOwnTypes, [.. ownTypeTrials.Select(static trial => (IReadOnlyList<TypeSymbol>)[.. ValueTypes(trial.Value)])],
-            ArgumentConvertsTo,
+            (i, type) => IsFlexible(arguments[i]) ? ConvertsInTrial(arguments[i], type, keepsOperands, contexts[i]) : CanConvert(boundWithOwnTypes[i], type),
             argument => HasNoTypeOfItsOwn(ownTypeTrials[argument].Value));
     }
+
+    /// <summary>
+    /// Gets whether <paramref name="argument"/>, a flexible one in <paramref name="context"/>, converts to <paramref name="type"/>. Bound
+    /// against a type, a conditional takes it, and converts each branch to it; the type fits only when every branch converts. A conditional
+    /// that fails to bind for another reason fits every type, as an erroneous argument does. One that is, or ends in, a member of the
+    /// expected type fits only a type that has the member. If <paramref name="keepsOperands"/>, no operand of a <c>??</c> becomes text.
+    /// </summary>
+    private bool ConvertsInTrial(Argument argument, TypeSymbol type, bool keepsOperands, BindingContext context)
+    {
+        var trial = BindInTrial(argument, ExpressionUse.Expecting(type) with { KeepsOperands = keepsOperands }, context).Value;
+        return !LacksImplicitMember(trial, type, context.Scope) && (trial.Type == TypeSymbol.Error || CanSettle(trial, type));
+    }
+
+    /// <summary>
+    /// Finds which of <paramref name="arguments"/>, whose first one is in <paramref name="context"/>, have no type only because it is not known
+    /// what type they are, or end in, a member of, and gets the context of each of those, and <see langword="null"/> for any other. Branches
+    /// that do not unify have no type either, but that is an error where nothing says which type they convert to.
+    /// </summary>
+    private List<BindingContext?> FindContextsOfUntyped(SeparatedList<Argument> arguments, BindingContext context)
+        => BindInOrder(arguments, context, (argument, _, afterOthers) => argument.Ampersand is null && EndsInImplicitMember(argument.Expression)
+            && HasNoTypeOfItsOwn(BindInTrial(argument, ExpressionUse.Value, afterOthers).Value) ? afterOthers : null);
 
     /// <summary>
     /// Gets whether an argument, bound with its own type, has none only because it is a member of

@@ -20,7 +20,7 @@ public sealed class BinderUnusedTestTests
         interface Aging { var Years: Int }; interface Aged { let Years: Int }
         class Wine : Aging, Aged { override var Years: Int = 1 }; func Store(w: Aging) { }; func Store(w: Aged) { }
         func Over(s: String) { }; func Over(n: Int) { }
-        func Both(c: System.ICloneable, a: Animal) { }; func Pick(a: Animal, n: Int) { }; func Pick(c: System.ICloneable) { }
+        func Both(c: System.ICloneable, a: Animal) { }; func Pick(a: Animal, n: Int) { }; func Pick(c: System.ICloneable) { }; func On(d: System.DayOfWeek, s: String) { }; func On(d: Int, s: String) { }
         func Td(a: Animal, b: String) { }; func Td(a: String, b: Int) { }
         struct Bits(var C: System.Collections.Specialized.BitVector32) { }; class Bitty(var C: System.Collections.Specialized.BitVector32, let T: String) { }
         func Two(a: String, b: String) { }; func Two(a: Int, b: Int) { }
@@ -202,6 +202,7 @@ public sealed class BinderUnusedTestTests
     [InlineData("if c { if x == null { return 1 } } else { if x == null { return 2 } }; x.Length", "74 <- 46 " + XIsVar)]
     [InlineData("if c { if x == null { return 1 } }; x.Length", "39")]
     [InlineData("if a is Dog || a is Animal { let z: Animal = a; a.Bark(1) }", "46 <- 16 " + AIsVar, "51")]
+    [InlineData("if x != null { On(.Monday, x) }", "16 <- 4 " + XIsVar)]
     [InlineData("if x != null { if c { let x: String? = null; x.Length } }", "48")]
     public void ClosestTest_IsNoted(string statements, params string[] expected) => AssertNotes(statements, expected);
 
