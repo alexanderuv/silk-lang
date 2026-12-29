@@ -119,7 +119,7 @@ internal sealed partial class Binder
     /// </summary>
     private ImmutableArray<DiagnosticNote> NotesOnMissingMain(CompilationUnit unit)
     {
-        if (_topLevelScope.LookupLocalValueCandidates(EntryPointName).Any() || _declaredTypes.ContainsKey(EntryPointName))
+        if (_topLevelScope.LookupLocalValueCandidates(EntryPointName).Any() || _types.Find(EntryPointName) is not null)
             return [];
 
         FunctionDeclaration[] functions = [.. unit.Declarations.OfType<FunctionDeclaration>().Where(static function => function.TypeParameters is null && IsLikeMain(function.Name.Value))];
@@ -130,7 +130,7 @@ internal sealed partial class Binder
                 : [];
         }
 
-        MethodSymbol[] methods = [.. _typesInOrder.SelectMany(static type => type.Methods).Where(static method => method.Declaration is not null && IsLikeMain(method.Name))];
+        MethodSymbol[] methods = [.. _types.InOrder.SelectMany(static type => type.Methods).Where(static method => method.Declaration is not null && IsLikeMain(method.Name))];
         return FindOnly(methods, static method => method.Parameters.Count == 0) is { DeclaredAt: { } declaredAt } found
             ? [new(declaredAt, $"'{found.DeclaringType.Name}.{found.Name}' is a method; declare '{EntryPointName}' at the top level")]
             : [];

@@ -94,7 +94,7 @@ internal sealed partial class Binder
             return constructor.DeclaringType.Constructors;
 
         var declared = ScopeOf(function).LookupLocalValueCandidates(function.Name).OfType<FunctionSymbol>();
-        return function is not MethodSymbol && _declaredTypes.GetValueOrDefault(function.Name) is DeclaredTypeSymbol type
+        return function is not MethodSymbol && _types.Find(function.Name) is DeclaredTypeSymbol type
             ? type.Constructors.Concat(declared)
             : declared;
     }
@@ -115,7 +115,7 @@ internal sealed partial class Binder
         List<FunctionLevel> levels = [];
         if (context.EnclosingType is { } type)
         {
-            var own = FunctionsOf(_memberScopes[type]).ToLookup(type.IsMethodOfAny);
+            var own = FunctionsOf(_types.MembersOf(type)).ToLookup(type.IsMethodOfAny);
             levels.Add(new(new(LookupLevel.Member), own[false].Where(static method => !IsAtLevelOfOverridden(method))));
 
             // The first level is that of the type itself, and the last that of `Any`, whose methods are those

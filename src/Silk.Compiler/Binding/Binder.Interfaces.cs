@@ -34,7 +34,7 @@ internal sealed partial class Binder
     /// </summary>
     private void BindInterfaceHeaders()
     {
-        ImmutableArray<InterfaceSymbol> interfaces = [.. _typesInOrder.OfType<InterfaceSymbol>()];
+        ImmutableArray<InterfaceSymbol> interfaces = [.. _types.InOrder.OfType<InterfaceSymbol>()];
         foreach (var type in interfaces)
             BindHeaderOnce(type);
         _areInterfaceHeadersBound = true;
@@ -117,7 +117,7 @@ internal sealed partial class Binder
     /// </summary>
     private void BindStructHeaders()
     {
-        foreach (var type in _typesInOrder.OfType<StructSymbol>())
+        foreach (var type in _types.InOrder.OfType<StructSymbol>())
         {
             List<NamedTypeSymbol> listed = [];
             var listsUnknownTypes = false;
@@ -1118,7 +1118,7 @@ internal sealed partial class Binder
     private void DefineBridges()
     {
         Dictionary<FunctionSymbol, MethodSymbol> forwarders = [];
-        foreach (var type in _typesInOrder.OfType<InterfaceSymbol>())
+        foreach (var type in _types.InOrder.OfType<InterfaceSymbol>())
         {
             var accessors = type.AllProperties.SelectMany(static property => new[] { property.Getter, property.Setter }).OfType<AccessorSymbol>();
             type.Bridges =
@@ -1129,7 +1129,7 @@ internal sealed partial class Binder
         }
 
         // Another assembly may need one, and finds the explicit implementations of an interface by them.
-        foreach (var type in _typesInOrder.Where(static type => type is InterfaceSymbol or ClassSymbol { CanBeExtended: true }))
+        foreach (var type in _types.InOrder.Where(static type => type is InterfaceSymbol or ClassSymbol { CanBeExtended: true }))
         {
             foreach (var own in type.ExplicitMembers.SelectMany(MethodsOf).Where(static own => !own.ExplicitlyImplemented.IsEmpty))
                 _ = ForwarderTo(own, forwarders);
@@ -1137,7 +1137,7 @@ internal sealed partial class Binder
 
         // What a member with an error is meant for may not be known.
         var hasErrors = HasErrors;
-        foreach (var type in _typesInOrder.Where(static type => type is not InterfaceSymbol))
+        foreach (var type in _types.InOrder.Where(static type => type is not InterfaceSymbol))
         {
             if (type is ClassSymbol @class)
                 @class.InterfacesLeftToLibrary = FindInterfacesLeftToLibrary(@class);
@@ -1341,7 +1341,7 @@ internal sealed partial class Binder
     /// </summary>
     private void CheckInterfaces()
     {
-        ImmutableArray<InterfaceSymbol> interfaces = [.. _typesInOrder.OfType<InterfaceSymbol>()];
+        ImmutableArray<InterfaceSymbol> interfaces = [.. _types.InOrder.OfType<InterfaceSymbol>()];
         var order = StronglyConnectedComponents<InterfaceSymbol>.Find(interfaces, static type => type.Interfaces.OfType<InterfaceSymbol>());
         foreach (var type in interfaces.OrderBy(type => order[type]))
             CheckInterfaceMembers(type);
@@ -1495,7 +1495,7 @@ internal sealed partial class Binder
         {
             // The first may have an implementation in a base class, and the type itself one of either, which it keeps. One that fits neither,
             // or whose type is not known yet, is meant for something else.
-            var own = _memberScopes[type].LookupLocalValueCandidates(first.Name).FirstOrDefault(member => AreSameMember(member, first));
+            var own = _types.MembersOf(type).LookupLocalValueCandidates(first.Name).FirstOrDefault(member => AreSameMember(member, first));
             ValueSymbol[] toImplement = InterfacesOfBaseClass(type).Contains(first.ContainingType) ? [second]
                 : own is null ? [first, second]
                 : IsTypeInferred(own) ? []
@@ -1852,7 +1852,7 @@ internal sealed partial class Binder
             // The type may be unable to use an interface that its base class lists. Then it can implement none of them.
             if (InheritsWrongImplementation(type, member)
                 || FindMemberLikeThatIsNotPublic(type, member) is not { } own
-                || shared.Any(other => FindNameIn(other.ContainingType!, _bodyScopes[type]) is null)
+                || shared.Any(other => FindNameIn(other.ContainingType!, _types.BodyOf(type)) is null)
                 || AdviceToImplementExplicitly(type, named, "it") is not { } advice)
             {
                 others.Add(member);
@@ -1873,7 +1873,7 @@ internal sealed partial class Binder
             own = overridden;
 
         var owner = TypeNames.Of(OwnerOf(own), OwnerOf(member)).First;
-        var @interface = NameIn(member.ContainingType!, _bodyScopes[type]);
+        var @interface = NameIn(member.ContainingType!, _types.BodyOf(type));
         // The name alone is not enough where the type has several methods of the name.
         var parameters = member is FunctionSymbol method
             && type.AllInterfaces.SelectMany(PublicMembersOf)

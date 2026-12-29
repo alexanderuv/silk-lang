@@ -26,8 +26,6 @@ internal sealed partial class Binder
     private bool _areImportsBound;
     // Whether the import that is being bound depends on what a class or interface inherits.
     private bool _importNeedsBaseTypes;
-    // The namespace of the file, empty for the root one.
-    private string _namespace = "";
 
     /// <summary>
     /// Reads the imports of <paramref name="unit"/>, which decide, with its namespace and the types
@@ -105,7 +103,7 @@ internal sealed partial class Binder
 
         if (imported is { } type)
         {
-            if (_declaredTypes.TryGetValue(name, out var declared) && type.Any.Type != declared)
+            if (_types.Find(name) is { } declared && type.Any.Type != declared)
             {
                 _diagnostics.Report(DiagnosticDescriptors.Binder.DuplicateSymbol, nameToken.Span, name);
                 return true;
@@ -201,7 +199,7 @@ internal sealed partial class Binder
         {
             // Its members are not bound yet, and the generated 'Copy' of a struct is not there either.
             var name = names[known];
-            if (IsNameOfMethodOfAny(name) || declared is StructSymbol && name == "Copy" || HierarchyOf(type).Any(declaring => HasMember(declaring, name)))
+            if (_core.IsNameOfMethodOfAny(name) || declared is StructSymbol && name == "Copy" || HierarchyOf(type).Any(declaring => HasMember(declaring, name)))
             {
                 if (known == names.Length - 1)
                 {
@@ -251,7 +249,7 @@ internal sealed partial class Binder
             DiagnosticDescriptors.Binder.ImportNotFound, parts[known].Span, import.Name.FullName, string.Join('.', names[..(known + 1)]));
 
         bool HasMember(NamedType declaring, string name) => declaring.Type is DeclaredTypeSymbol declared
-            ? NamesOfMembers(declared.Declaration).Contains(name)
+            ? declared.Declaration.NamesOfMembers.Contains(name)
             : FindMember(declaring, name) is { IsUsable: true };
     }
 
@@ -313,7 +311,7 @@ internal sealed partial class Binder
 
     private TypeLookup? LookUpType(string name, bool isGeneric)
     {
-        if (FindType(_namespace, name, isGeneric) is { } own)
+        if (FindType(_types.Namespace, name, isGeneric) is { } own)
             return new TypeLookup(name, new(LookupLevel.Program), [own]);
 
         var areImportsBound = BindPostponedImports(name);
@@ -369,8 +367,8 @@ internal sealed partial class Binder
     /// </summary>
     private bool HasNamespace(string @namespace)
         => _core.References.HasNamespace(@namespace)
-            || _namespace == @namespace
-            || (_namespace.StartsWith(@namespace, StringComparison.Ordinal) && _namespace[@namespace.Length] == '.');
+            || _types.Namespace == @namespace
+            || (_types.Namespace.StartsWith(@namespace, StringComparison.Ordinal) && _types.Namespace[@namespace.Length] == '.');
 
     /// <summary>
     /// The levels in which a type name, and the name of a call, are looked up, innermost first.

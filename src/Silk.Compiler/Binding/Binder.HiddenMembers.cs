@@ -34,7 +34,7 @@ internal sealed partial class Binder
         {
             // A nested type with the name of the class or of a method of 'Any' has been reported.
             if (member.Name != type.Name
-                && !IsNameOfMethodOfAny(member.Name)
+                && !_core.IsNameOfMethodOfAny(member.Name)
                 && (IsUnchecked(type, member.Name) ? FindMemberHiddenBy(type, member) is not null : ReportHidingMember(type, member, span)))
             {
                 failed.Add(member.Name);
@@ -169,7 +169,7 @@ internal sealed partial class Binder
 
                 if (declared.Methods.FirstOrDefault(method => method.Name == name && IsInherited(method, type) && Hides(method)) is { } hidden)
                     return (declared, hidden, Method);
-                if (member is not TypeSymbol && _bodyScopes[declared].LookupLocalType(name) is DeclaredTypeSymbol nested && IsInherited(nested.Visibility, declared, type))
+                if (member is not TypeSymbol && _types.BodyOf(declared).LookupLocalType(name) is DeclaredTypeSymbol nested && IsInherited(nested.Visibility, declared, type))
                     return (declared, nested, Type);
                 continue;
             }
@@ -203,7 +203,7 @@ internal sealed partial class Binder
             return (@static.ContainingType!, @static, @static is FunctionSymbol ? Method : ((ValueMemberSymbol)@static).KindName);
 
         if (type is InterfaceSymbol
-            && InterfacesWith(type.AllInterfaces, name, _memberScopes[type]).FirstOrDefault(
+            && InterfacesWith(type.AllInterfaces, name, _types.MembersOf(type)).FirstOrDefault(
                 inherited => inherited.FindOtherMember(name) is { Kind: MetadataMemberKind.NestedType or MetadataMemberKind.GenericNestedType }) is { } around)
         {
             return (around, null, Type);
@@ -238,7 +238,7 @@ internal sealed partial class Binder
     /// Another class ignores it, and may have a member of the same name.
     /// </summary>
     private bool IsInherited(Visibility visibility, DeclaredTypeSymbol declaring, DeclaredTypeSymbol type)
-        => visibility != Visibility.Private || IsVisibleWithoutInheritance(visibility, declaring, _memberScopes[type]);
+        => visibility != Visibility.Private || IsVisibleWithoutInheritance(visibility, declaring, _types.MembersOf(type));
 
     /// <summary>
     /// Gets whether <paramref name="type"/> can use <paramref name="method"/>, one of a base class.

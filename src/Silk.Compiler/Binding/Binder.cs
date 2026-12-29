@@ -48,6 +48,13 @@ internal sealed partial class Binder
     // The program, set when binding starts.
     private CompilationUnit? _unit;
 
+    // The types that the program declares, set when binding starts.
+    private TypeDeclarations _types
+    {
+        get => field ?? throw new UnreachableException("The types are declared before anything looks for them.");
+        set;
+    }
+
     // The code with a syntax error in it, which is not checked, set when binding starts.
     private BrokenNodes _broken = new();
 
@@ -91,16 +98,17 @@ internal sealed partial class Binder
     public BoundProgram Bind(CompilationUnit unit)
     {
         (_unit, _source, _broken) = (unit, unit.Source, BrokenNodes.In(unit));
-        _namespace = unit.NamespaceDirective?.Name.FullName ?? "";
 
         // Pass 1: Collect the names of types, which imports and signatures may refer to.
-        DeclareTypeNames(unit.Declarations, _declaredTypes, declaringType: null);
+        _types = new TypeDeclarations(unit, _topLevelScope, _core);
+        CheckTypeNames();
+        DeclareMembersNamedLikeTypes();
         BindImports(unit);
         BindBaseTypes();
 
         // Pass 2: Collect the members of types and the function declarations. A generic function
         // is reported here, and declared after them (see DeclareGenericFunction).
-        foreach (var type in _typesInOrder)
+        foreach (var type in _types.InOrder)
             BindTypeMembers(type);
         CheckInterfaces();
         BindOverrides();
@@ -132,7 +140,7 @@ internal sealed partial class Binder
         InferMembersBesideExplicit();
         CheckInheritedDefaults();
         InferOverriddenTypes();
-        foreach (var type in _typesInOrder.Where(static type => type is not InterfaceSymbol))
+        foreach (var type in _types.InOrder.Where(static type => type is not InterfaceSymbol))
         {
             CheckMembersOfOtherKind(type);
             CheckDefaultsLikeLeftOut(type);
@@ -148,7 +156,7 @@ internal sealed partial class Binder
         foreach (var errors in _overridesOfNothing.Values)
             _diagnostics.AddRange(errors);
         ReportSetterClashes();
-        foreach (var (property, path) in StructCycles.Find([.. _typesInOrder.OfType<StructSymbol>()]))
+        foreach (var (property, path) in StructCycles.Find([.. _types.InOrder.OfType<StructSymbol>()]))
         {
             var names = new TypeNames(path);
             _diagnostics.Report(
@@ -160,11 +168,11 @@ internal sealed partial class Binder
 
         // Pass 3: Bind the constructors, the accessors and the function bodies, in declaration order.
         // A body or an initializer may already have been bound to infer its type for an earlier use.
-        var types = _typesInOrder.ConvertAll(BindConstruction);
+        List<BoundDeclaredType> types = [.. _types.InOrder.Select(BindConstruction)];
         var properties = BindTopLevelInitializers();
         List<BoundFunction> boundFunctions =
         [
-            .. _typesInOrder.SelectMany(BindAccessors),
+            .. _types.InOrder.SelectMany(BindAccessors),
             .. BindAccessors(type: null),
             .. _declaredFunctions.Select(GetOrBindFunction),
         ];
@@ -206,7 +214,7 @@ internal sealed partial class Binder
             usesOfInferred: _unknownUses.OfInferred,
             diagnostics: diagnostics,
             globalScope: _globalScope,
-            @namespace: _namespace,
+            @namespace: _types.Namespace,
             core: _core);
     }
 
@@ -595,20 +603,20 @@ internal sealed partial class Binder
     /// or the top level.
     /// </summary>
     private Scope ScopeOf(FunctionSymbol function)
-        => function.EnclosingType is { } type ? _memberScopes[type] : _topLevelScope;
+        => function.EnclosingType is { } type ? _types.MembersOf(type) : _topLevelScope;
 
     /// <summary>
     /// Gets the scope that the declarations in the body of <paramref name="type"/> are written in, or those
     /// of the top level if it is <see langword="null"/>.
     /// </summary>
-    private Scope BodyScopeOf(DeclaredTypeSymbol? type) => type is null ? _topLevelScope : _bodyScopes[type];
+    private Scope BodyScopeOf(DeclaredTypeSymbol? type) => type is null ? _topLevelScope : _types.BodyOf(type);
 
     /// <summary>
     /// Gets the scope whose names the code of <paramref name="function"/> sees outside its own. The
     /// default values of a primary constructor are in the header of the type, and so outside its body.
     /// </summary>
     private Scope CodeScopeOf(FunctionSymbol function)
-        => function is not ConstructorSymbol { Syntax: null } && function.EnclosingType is { } type ? _bodyScopes[type] : ScopeOf(function);
+        => function is not ConstructorSymbol { Syntax: null } && function.EnclosingType is { } type ? _types.BodyOf(type) : ScopeOf(function);
 
     /// <summary>
     /// Binds the defaults and body of <paramref name="symbol"/>. For an expression body without a syntax error,
@@ -754,10 +762,10 @@ internal sealed partial class Binder
     /// <summary>
     /// Declares the types that the statements of <paramref name="block"/> declare in the scope of
     /// <paramref name="context"/>, so that their uses, wherever they are in the block, report nothing
-    /// more (see <see cref="DeclareFailedTypes"/>).
+    /// more (see <see cref="TypeDeclarations.DeclareFailed"/>).
     /// </summary>
     private void DeclareTypesOf(Block block, BindingContext context)
-        => DeclareFailedTypes(context.Scope, block.Statements.Select(static statement => statement switch
+        => TypeDeclarations.DeclareFailed(context.Scope, block.Statements.Select(static statement => statement switch
         {
             DeclarationStatement declaration => declaration.Declaration,
             _ => (SyntaxNode)statement,

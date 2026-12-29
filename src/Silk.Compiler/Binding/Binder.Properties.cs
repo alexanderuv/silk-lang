@@ -111,7 +111,7 @@ internal sealed partial class Binder
 
         CheckPropertyName(property, type);
         type.AddProperty(property);
-        _memberScopes[type].AddValueCandidate(property);
+        _types.MembersOf(type).AddValueCandidate(property);
     }
 
     /// <summary>
@@ -252,7 +252,7 @@ internal sealed partial class Binder
 
         if (IsNameOfCommonMember(property.Name, type))
             _diagnostics.Report(DiagnosticDescriptors.Binder.PropertyNamedLikeCommonMember, property.DeclaredAt, property.Name, type.KindName);
-        else if (IsNameOfMethodOfAny(property.Name))
+        else if (_core.IsNameOfMethodOfAny(property.Name))
             _diagnostics.Report(DiagnosticDescriptors.Binder.HidesInheritedMember, property.DeclaredAt, property.Name, "method", TypeSymbol.Any.Name);
     }
 

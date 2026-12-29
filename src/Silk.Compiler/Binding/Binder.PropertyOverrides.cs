@@ -200,7 +200,7 @@ internal sealed partial class Binder
             {
                 yield return leftOut;
             }
-            else if (FindMember(declaring, name, new UseSite(_memberScopes[type], type)) is { Declaring: var owner, Member.Kind: MetadataMemberKind.PropertyOrField }
+            else if (FindMember(declaring, name, new UseSite(_types.MembersOf(type), type)) is { Declaring: var owner, Member.Kind: MetadataMemberKind.PropertyOrField }
                 && owner.FindValueMember(name) is MetadataProperty { IsVisibleToDerivedTypes: true } dotNet)
             {
                 yield return dotNet;

@@ -89,7 +89,7 @@ internal sealed partial class Binder
     /// Gets the scope that a type at <paramref name="span"/> is looked up in: that of the body of the innermost type around it.
     /// </summary>
     private Scope TypeScopeAt(TextSpan span)
-        => BodyScopeOf(_typesInOrder.FindLast(type => type.Declaration.OpenBrace is { Span.End: var start } && start <= span.Start && span.End <= type.Declaration.Span.End));
+        => BodyScopeOf(_types.InOrder.LastOrDefault(type => type.Declaration.OpenBrace is { Span.End: var start } && start <= span.Start && span.End <= type.Declaration.Span.End));
 
     /// <summary>
     /// Gets the parameters of <paramref name="member"/>, a method, or the type of a property, as code in the body of
@@ -97,7 +97,7 @@ internal sealed partial class Binder
     /// </summary>
     private string ParametersOrTypeInCode(ValueSymbol member, DeclaredTypeSymbol type)
     {
-        var scope = _bodyScopes[type];
+        var scope = _types.BodyOf(type);
         return member is FunctionSymbol method
             ? $"({string.Join(", ", method.Parameters.Select(p => $"{VarargPrefix(p)}{TokenSpelling.InCode(p.Name)}: {ReferencePrefix(p)}{InCode(p.Type, scope)}"))})"
             : $": {InCode(TypeOf(member), scope)}";

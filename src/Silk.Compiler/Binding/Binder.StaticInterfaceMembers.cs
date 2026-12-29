@@ -192,7 +192,7 @@ internal sealed partial class Binder
         if (type is not InterfaceSymbol extending)
             return null;
 
-        var scope = _memberScopes[type];
+        var scope = _types.MembersOf(type);
         return StaticValuesOf(type.AllInterfaces, member.Name, scope) is [var value, ..]
             ? value
             : StaticMethodsOfInterfaces(extending, member.Name, scope)

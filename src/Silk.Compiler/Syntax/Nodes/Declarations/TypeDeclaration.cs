@@ -45,6 +45,22 @@ internal abstract class TypeDeclaration(
     public bool HasBrokenMember => Members.Any(static member => member is ErrorNode);
 
     /// <summary>
+    /// Gets the names that the declaration gives its properties and methods, also those that are not supported. One that implements a
+    /// member of an interface explicitly has no name of its own.
+    /// </summary>
+    public IEnumerable<string> NamesOfMembers
+        => (PrimaryConstructor?.Parameters ?? [])
+            .Where(static parameter => parameter.IsProperty)
+            .Select(static parameter => parameter.Name.Value)
+            .Concat(Members.Select(static member => member switch
+            {
+                FunctionDeclaration { ExplicitInterface: null } method => method.Name.Value,
+                PropertyDeclaration { ExplicitInterface: null } property => property.Name.Value,
+                _ => null,
+            }))
+            .OfType<string>();
+
+    /// <summary>
     /// Gets the <c>;</c> written after the members, in source order.
     /// </summary>
     public ImmutableArray<Token> Semicolons { get; } = semicolons;

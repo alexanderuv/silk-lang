@@ -264,7 +264,7 @@ internal sealed partial class Binder
             return;
 
         Dictionary<ClassSymbol, ImmutableArray<LeftOutMember>> known = [];
-        foreach (var type in _typesInOrder.OfType<ClassSymbol>())
+        foreach (var type in _types.InOrder.OfType<ClassSymbol>())
         {
             Stack<ClassSymbol> pending = [];
             for (var current = type; current is not null && !known.ContainsKey(current); current = BaseClassOf(current))
@@ -636,7 +636,7 @@ internal sealed partial class Binder
     {
         overridden = null;
         IEnumerable<TypeSymbol> shown = main is FunctionSymbol { Parameters: var parameters } ? parameters.Select(static parameter => parameter.Type).Append(TypeOf(main)) : [TypeOf(main)];
-        if (main is not FunctionSymbol && IsNameOfMethodOfAny(main.Name)
+        if (main is not FunctionSymbol && _core.IsNameOfMethodOfAny(main.Name)
             || shown.Any(shown => WithoutArrays(shown) is NamedTypeSymbol named && FindLessVisible(named, Visibility.Public, type) is not null)
             || type.FindProperty(main.Name) is not null
             || type.Methods.Any(method => method.Name == main.Name && (main is not FunctionSymbol || AreSameMember(method, main)))
@@ -662,7 +662,7 @@ internal sealed partial class Binder
 
         // .NET runs an abstract member of a class before a body that only an interface of C# has, which no method can call. It
         // also takes the abstract member for another one that has such a body, in the class or in a subclass.
-        return !IsRunForUnnamed(type, main, alike) && !_typesInOrder.OfType<ClassSymbol>().Any(other => other.IsOrExtends(type)
+        return !IsRunForUnnamed(type, main, alike) && !_types.InOrder.OfType<ClassSymbol>().Any(other => other.IsOrExtends(type)
             && (alike.Any(member => member.ContainingType is MetadataTypeSymbol && HasOnlyUnnamedBody(other, member)) || IsTakenForSettled(other, main)));
 
         bool CanOverride(ValueSymbol inherited)

@@ -26,7 +26,7 @@ internal sealed partial class Binder
     private void BindConstructorDeclaration(ConstructorDeclaration syntax, DeclaredTypeSymbol type)
     {
         CheckModifiers(syntax.Modifiers, ModifierTarget.Constructor, type);
-        var parameters = BindParameters(syntax.Parameters, _bodyScopes[type]);
+        var parameters = BindParameters(syntax.Parameters, _types.BodyOf(type));
         var constructor = new ConstructorSymbol(type, parameters, [.. parameters.Select(static _ => (PropertySymbol?)null)], syntax);
         CheckShownTypes(constructor, syntax.Modifiers, syntax.Parameters.Select(static parameter => parameter.Type), returnType: null);
         if (FindDuplicate(constructor) is { } earlier)
@@ -346,7 +346,7 @@ internal sealed partial class Binder
     /// </summary>
     private BindingContext CreateInitializerContext(DeclaredTypeSymbol type, string place, PropertySymbol? property)
     {
-        var scope = new FunctionScope(_bodyScopes[type]);
+        var scope = new FunctionScope(_types.BodyOf(type));
         if (type.PrimaryConstructor is { } constructor)
         {
             foreach (var (parameter, declared) in constructor.Parameters.Zip(constructor.Properties))
