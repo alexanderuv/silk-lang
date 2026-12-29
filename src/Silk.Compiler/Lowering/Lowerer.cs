@@ -40,14 +40,13 @@ namespace Silk.Compiler.Lowering;
 /// </list>
 /// Every rewrite evaluates the operands it keeps exactly once, in source order.
 /// <para>
-/// A program that bound with errors is lowered too, so that flow analysis runs on it.
+/// A program that bound with errors is lowered too, so that flow analysis runs on the code in it that has none.
 /// An operator the lowerer would build for an operand of type <c>Error</c> becomes an
-/// error expression, except <c>&amp;&amp;</c> and <c>||</c>, whose flow it keeps. That error has
+/// error expression, except <c>&amp;&amp;</c> and <c>||</c>, which take any operands. That error has
 /// no syntax, since it takes the place of no code that the program has. The
 /// binder makes a template or <c>String + value</c> with a part that has no text an
 /// error expression; the lowerer passes an error argument of <c>Print</c> on
-/// unconverted. The error for rejected code gets the conditionals in that code, lowered, since
-/// what their branches do still counts.
+/// unconverted.
 /// </para>
 /// </remarks>
 internal sealed class Lowerer : BoundTreeRewriter

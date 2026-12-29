@@ -145,6 +145,7 @@ public sealed class CodeWithErrorsTests
 
         AssertReported(Source.Replace("@", "missing", StringComparison.Ordinal), "SILK2001 4:9");
         AssertReported(Source.Replace("@", "Size = 1", StringComparison.Ordinal), "SILK2196 8:18");
+        AssertReported(Source.Replace("init {", "init( {", StringComparison.Ordinal).Replace("@", "", StringComparison.Ordinal), "SILK1007 3:11");
     }
 
     /// <summary>

@@ -78,15 +78,13 @@ internal sealed partial class Binder
             CheckHeaderCallsNoConstructor(@class);
         var initializers = BindInitializers(type);
 
-        // Flow analysis leaves out this code if there is an error in it. One in an accessor, a base class or another declaration may say
-        // too that it is not known how a property gets its value. An assignment to the name of a member that failed is not bound, and may
-        // mean the property of that name.
+        // Flow analysis leaves out this code if there is an error in it. One in an accessor or in a type that it inherits from may say too
+        // that it is not known how a property gets its value.
         ImmutableArray<PropertySymbol> propertiesToAssign =
         [
             .. type.AllProperties.Where(property => property.HasBackingField
                 && property.Type != TypeSymbol.Error
-                && !_propertiesWithUnknownValues.Contains(property)
-                && !(MayMeanFailedMember(type, property.Name) && MayAssignInConstruction(type, property.Name))),
+                && !_propertiesWithUnknownValues.Contains(property)),
         ];
         return new BoundDeclaredType(type, constructors, initializers, propertiesToAssign);
     }
