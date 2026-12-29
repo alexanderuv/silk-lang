@@ -549,6 +549,13 @@ internal sealed partial class Binder
                 : (!isStatic || type is InterfaceSymbol) && (source.ListsUnknownTypes || source != type && HasFailedMember(source, name)));
 
     /// <summary>
+    /// Gets whether a call of <paramref name="name"/> on <paramref name="type"/>, that of a value or before a dot, may mean a method that is
+    /// inherited and not known.
+    /// </summary>
+    private bool MayCallUnknownMethod(NamedType type, string name, bool isStatic)
+        => InheritingTypeOf(type) is DeclaredTypeSymbol inheriting && MayCallUnknownMethod(inheriting, name, isStatic);
+
+    /// <summary>
     /// Gets whether <paramref name="type"/> may inherit a method <paramref name="name"/> from it or a supertype of the program
     /// that <paramref name="mayGive"/> accepts, because no type that also has it from there hides it.
     /// </summary>

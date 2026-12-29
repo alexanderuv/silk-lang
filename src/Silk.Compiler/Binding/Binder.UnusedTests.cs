@@ -354,7 +354,8 @@ internal sealed partial class Binder
     /// </summary>
     private void NoteUnusedTest(int count, BoundExpression used, Func<BoundExpression, bool> fits)
     {
-        if (!_body.HasTestedReads || _trialDepth > 0 || !_diagnostics.HasErrorsAfter(count))
+        // Nobody reads the notes of a trial, and to find them takes more trials, which would multiply with each one around them.
+        if (!_body.HasTestedReads || _body.IsTrial || !_diagnostics.HasErrorsAfter(count))
             return;
 
         var ofPresent = FindConditionalOfPresent(used);
@@ -395,14 +396,7 @@ internal sealed partial class Binder
     /// <summary>
     /// Gets whether <paramref name="value"/> <paramref name="fits"/>, without reporting why it does not.
     /// </summary>
-    private bool Fits(Func<BoundExpression, bool> fits, BoundExpression value)
-    {
-        var diagnostics = _diagnostics;
-        (_diagnostics, _trialDepth) = (new DiagnosticBag(), _trialDepth + 1);
-        var result = fits(value);
-        (_diagnostics, _trialDepth) = (diagnostics, _trialDepth - 1);
-        return result;
-    }
+    private bool Fits(Func<BoundExpression, bool> fits, BoundExpression value) => _body.Try(() => fits(value)).Value;
 
     /// <summary>
     /// Adds the notes of <see cref="NoteUnusedTest"/> for a call that none of <paramref name="candidates"/>, or more than one, accepts with
@@ -424,7 +418,8 @@ internal sealed partial class Binder
     /// </summary>
     private void NoteNullArguments(int count, SeparatedList<Argument> arguments, List<BoundExpression> bound, Candidates candidates, BindingContext context)
     {
-        if (_trialDepth > 0)
+        // As in 'NoteUnusedTest', nobody reads the notes of a trial, and to find them takes more trials.
+        if (_body.IsTrial)
             return;
 
         // Branches that do not unify have an error of their own here, which may only follow from this one, so this one does not wait for it.

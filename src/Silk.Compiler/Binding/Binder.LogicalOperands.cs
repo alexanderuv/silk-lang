@@ -38,21 +38,10 @@ internal sealed partial class Binder
 
     /// <summary>
     /// Binds <paramref name="operand"/>, the right one of a <c>||</c> or <c>&amp;&amp;</c>, as if a test had proved that <paramref name="value"/>,
-    /// which its left one, <paramref name="tested"/>, is bound to and which may be null, is not. Only its type, and whether the operand may have
-    /// errors then, are meant to be used, and the operand is bound again after this, so nothing that is recorded about it is kept.
+    /// which its left one, <paramref name="tested"/>, is bound to and which may be null, is not.
     /// </summary>
-    private (BoundExpression Value, bool MayHaveErrors) BindWherePresent(Expression operand, Expression tested, BoundExpression value, ExpressionUse use, BindingContext context)
-    {
-        var (diagnostics, trials, reads) = (_diagnostics, _argumentTrials, _body.UnknownReads.Count);
-        (_diagnostics, _argumentTrials, _trialDepth) = (new DiagnosticBag(), [], _trialDepth + 1);
-        var bound = BindExpression(operand, WherePresent(tested, value, context), use);
-        // The errors of an argument are not among the diagnostics of a trial.
-        var mayHaveErrors = _diagnostics.HasErrors || _argumentTrials.Values.Any(static trial => trial.Bound.Type == TypeSymbol.Error);
-        (_diagnostics, _argumentTrials, _trialDepth) = (diagnostics, trials, _trialDepth - 1);
-        _body.ForgetUnknownReadsAfter(reads);
-        ForgetBinding(operand, context);
-        return (bound, mayHaveErrors);
-    }
+    private Trial<BoundExpression> BindWherePresent(Expression operand, Expression tested, BoundExpression value, ExpressionUse use, BindingContext context)
+        => _body.Try(() => BindExpression(operand, WherePresent(tested, value, context), use));
 
     /// <summary>
     /// Gets the context after <paramref name="tested"/>, which is bound to <paramref name="value"/> in <paramref name="context"/> and may be
@@ -64,13 +53,13 @@ internal sealed partial class Binder
         var end = EndsOf(tested, context).WhenPresent;
         if (FindTested(tested, tested, value, After(end, context)) is { } found)
             end = end with { SmartCasts = Proved(found, value.Type.NonNullable, isTested: false) };
-        return After(end, context);
+        return After(end, context) with { AssumedPresent = tested };
     }
 
     /// <summary>
-    /// Gets whether <paramref name="warning"/>, one in the right operand of <paramref name="syntax"/>, a <c>||</c>, says that an operator or a
-    /// test for null has no effect on the left one, or on what a safe call in that is used on. These may be null where the right one runs, so
-    /// the warning is wrong.
+    /// Gets whether <paramref name="warning"/>, one in the right operand of <paramref name="syntax"/>, a <c>||</c> or <c>&amp;&amp;</c>, says that an
+    /// operator or a test for null has no effect on the left one, or on what a safe call in that is used on. These may be null: no test rules
+    /// that out yet, and the error that says so is only reported once those of the right one are corrected.
     /// </summary>
     private bool IsWarningAboutLeft(Diagnostic warning, BinaryExpression syntax)
     {
@@ -87,19 +76,5 @@ internal sealed partial class Binder
 
         bool MayBeNull(Expression operand)
             => IsWrittenLike(operand, syntax.Left) || Contains(syntax.Left, part => PartsOfSafeCall(part) is var (target, _) && IsWrittenLike(operand, target));
-    }
-
-    /// <summary>
-    /// Removes what binding <paramref name="code"/> in <paramref name="context"/> has recorded about its parts.
-    /// </summary>
-    private void ForgetBinding(SyntaxNode code, BindingContext context)
-    {
-        Stack<SyntaxNode> rest = new([code]);
-        while (rest.TryPop(out var part))
-        {
-            _body.Forget(part, context);
-            foreach (var child in part.Children)
-                rest.Push(child);
-        }
     }
 }

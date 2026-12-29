@@ -909,6 +909,25 @@ public sealed class BinderOverloadTests
         await Task.Run(() => AssertNoDiagnostics(source)).WaitAsync(TimeSpan.FromSeconds(60));
     }
 
+    /// <summary>
+    /// Whether <c>x</c> has the method at all is asked first, in a trial that is not kept, so that one must not bind the arguments.
+    /// </summary>
+    [Theory]
+    [InlineData("class C : Missing { }", 11)]
+    [InlineData("class C { let F: Missing = 1 }", 18)]
+    [InlineData("class C { func F(n: Missing): Int = 1 }", 21)]
+    public async Task CallOfAnUnknownMethodOnANullableValue_BindsDeeplyNestedArgumentsWithinATimeBound(string type, int column)
+    {
+        var call = "0";
+        for (var i = 0; i < 25; i++)
+            call = $"P(c ? x.F({call}) : 0)";
+
+        await Task.Run(() => AssertErrors(
+            $"{type}\nfunc P(n: Int): Int = n\nfunc P(n: Long): Int = 1\nfunc G(x: C?, c: Bool) {{ let v = {call} }}\nfunc Main() {{ }}",
+            $"SILK2014 1:{column}: The type 'Missing' could not be found",
+            "SILK2351 4:42: Cannot use 'F' on a value of type 'C?' because it may be null; use '?.', '!!' or check for null first")).WaitAsync(TimeSpan.FromSeconds(60));
+    }
+
     [Fact]
     public void Call_TestingCandidatesForAConditionalArgument_ReportsItsDiagnosticsOnce()
     {

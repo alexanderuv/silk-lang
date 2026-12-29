@@ -305,7 +305,7 @@ internal sealed partial class Binder
 
         if (UseOf(syntax, context) == UseKind.Assignment)
         {
-            if (WithoutReports(() => BindAssignmentTarget(syntax.Target, syntax.Span, context, isRead: false) is not null))
+            if (_body.Try(() => BindAssignmentTarget(syntax.Target, syntax.Span, context, isRead: false)) is { Value: not null, Diagnostics.HasErrors: false })
                 _diagnostics.AddNoteToErrorAfter(count, new(syntax.Target.Span, $"assign to '{TextOf(syntax.Target)}' itself"));
             return;
         }
@@ -623,14 +623,15 @@ internal sealed partial class Binder
         if (receiver.Type is not NullableTypeSymbol || receiver.Type == TypeSymbol.Null)
             return false;
 
-        var diagnostics = _diagnostics;
-        var trial = new DiagnosticBag();
-        (_diagnostics, _trialDepth) = (trial, _trialDepth + 1);
-        check(PresentOf(receiver, target));
-        (_diagnostics, _trialDepth) = (diagnostics, _trialDepth - 1);
+        var trial = _body.Try(() =>
+        {
+            var present = PresentOf(receiver, target);
+            check(present);
+            return present;
+        });
 
         // An error that is further right, such as one about a member of the member, is another question.
-        if (trial.FirstOrDefault(error => error.Severity == DiagnosticSeverity.Error
+        if (trial.Diagnostics.FirstOrDefault(error => error.Severity == DiagnosticSeverity.Error
                 && error.Span.End <= (error.Descriptor == DiagnosticDescriptors.Binder.CannotChangeNullable ? target : use).Span.End) is not { } error)
         {
             return false;

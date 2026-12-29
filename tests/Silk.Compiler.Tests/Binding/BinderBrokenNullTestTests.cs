@@ -584,6 +584,9 @@ public sealed class BinderBrokenNullTestTests
         AssertMarkedErrors("y.Value++", Missing(3, "Value"));
         AssertMarkedErrors("Math.DivRem(7, 2, &y.Value)", Missing(22, "Value"));
         AssertMarkedErrors("Print(y?.Value)", Missing(10, "Value"));
+        // An error in an argument does not change that the property can be assigned.
+        AssertErrors("class A { var P: Int? = 1 }\nfunc Get(n: Int): A = A()\nfunc F() {\nGet(1 ? 2 : 3).P.Value = 3 }\nfunc Main() { }",
+            "SILK2029 4:5: A condition must be of type 'Bool', not 'Int'", Missing(18, "Value").Replace("@", "4:", StringComparison.Ordinal) + "\n4:1: assign to 'Get(1 ? 2 : 3).P' itself");
 
         AssertInStruct("s.Value.N", NoValue(3, "s", 1, "S"));
         AssertInStruct("s.Value.Get()", NoValue(3, "s", 1, "S"));
@@ -696,4 +699,23 @@ public sealed class BinderBrokenNullTestTests
         AssertMarkedErrors("var v = a; if v is Bool && v { }",
             $"{NoOperator(25, "&&", "Bool", "Any?")}\n@15: 'v' is not smart-cast because 'v' is declared with 'var'; copy it into a 'let' local and check the copy");
     }
+
+    /// <summary>
+    /// The right operand is tried as if the left one were not null, to say what its type is then. Its argument has been tried before
+    /// without that, to choose the overload of the call around the operator, and had no known type there. An argument that has no type of
+    /// its own is no error, but once was taken for one, and the operator was not reported at all.
+    /// </summary>
+    [Theory]
+    [InlineData("P(b)")]
+    [InlineData("P(c ? b : b)")]
+    public void OperandWithOverloads_IsTriedAgainWhereTheOtherOneIsNotNull(string right)
+        => AssertErrorsBesideWarnings(
+            $$"""
+            func O(x: Int): Int = x; func O(x: Bool): Bool = x
+            func P(x: Bool): String = "a"; func P(x: Int): Int = x
+            func F(b: Bool?, c: Bool) {
+            let r = O(c ? (b && {{right}}) : c) }
+            func Main() { }
+            """,
+            "SILK2020 4:18: Operator '&&' cannot be applied to operands of type 'Bool?' and 'String'");
 }

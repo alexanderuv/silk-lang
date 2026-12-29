@@ -75,16 +75,18 @@ internal sealed partial class Binder
         RecordRejectedCondition(syntax.Left, left, context, isLeftTestForNull);
         var afterLeft = After(syntax.Left, isAnd, context);
         var readsInLeft = _body.UnknownReads.Count;
-        (BoundExpression Value, bool MayHaveErrors)? ofPresent = left.Type is NullableTypeSymbol && left.Type != TypeSymbol.Null && _trialDepth == 0
+
+        // It only improves the error of the operator, which nobody reads in a trial, and would bind the operand twice for each trial around it.
+        var ofPresent = left.Type is NullableTypeSymbol && left.Type != TypeSymbol.Null && !_body.IsTrial
             ? BindWherePresent(syntax.Right, syntax.Left, left, operandUse, context)
             : null;
 
         // Only where the type of the left one would not be known does the right one need to be bound as if that were not null.
-        var isBoundWherePresent = !use.IsCondition && (isAnd || isLeftTestForNull) && ofPresent is { MayHaveErrors: true };
+        var isBoundWherePresent = !use.IsCondition && (isAnd || isLeftTestForNull) && ofPresent is { HasErrorsInArguments: true } or { Diagnostics.HasErrors: true };
         var count = _diagnostics.Count;
         var right = BindExpression(syntax.Right, isBoundWherePresent ? WherePresent(syntax.Left, left, context) : afterLeft, operandUse);
 
-        if (isBoundWherePresent && !isAnd)
+        if (isBoundWherePresent)
             _diagnostics.Remove(_diagnostics.Skip(count).Where(diagnostic => IsWarningAboutLeft(diagnostic, syntax)).ToHashSet());
         var isRightRejected = !use.IsCondition && left.Type != TypeSymbol.Bool && left.Type != TypeSymbol.Error && _diagnostics.HasErrorsAfter(count);
         RecordRejectedCondition(syntax.Right, right, afterLeft, isTestForNull: IsTestForNull(syntax, right, isLeft: false));
@@ -99,7 +101,7 @@ internal sealed partial class Binder
 
         return (right.Type is NullableTypeSymbol && left.Type == TypeSymbol.Error && readsInLeft > readsBefore ? WithoutError(syntax.Left, _body.UnknownReads[readsInLeft - 1]) : left,
             left.Type is NullableTypeSymbol && right.Type == TypeSymbol.Error && _body.UnknownReads.Count > readsInLeft
-                ? ofPresent is var (value, _) && value.Type != TypeSymbol.Error ? value : WithoutError(syntax.Right, _body.UnknownReads[^1])
+                ? ofPresent is { Value: { Type: var type } value } && type != TypeSymbol.Error ? value : WithoutError(syntax.Right, _body.UnknownReads[^1])
                 : right);
 
         // The type of anything but the value itself is not known either, but is meant to be a 'Bool'.
@@ -308,25 +310,7 @@ internal sealed partial class Binder
     /// Binds <paramref name="syntax"/>, a name or a member, only to know its type, and reports nothing.
     /// </summary>
     private BoundExpression BindNameQuietly(Expression syntax, BindingContext context)
-    {
-        BoundExpression? value = null;
-        _ = WithoutReports(() => (value = BindExpression(syntax, context)).Type != TypeSymbol.Error);
-        return value!;
-    }
-
-    /// <summary>
-    /// Gets whether <paramref name="binds"/>, which binds code that is also bound elsewhere, returns <see langword="true"/> and has no
-    /// error. Nothing is reported.
-    /// </summary>
-    private bool WithoutReports(Func<bool> binds)
-    {
-        var (diagnostics, reads) = (_diagnostics, _body.UnknownReads.Count);
-        (_diagnostics, _trialDepth) = (new DiagnosticBag(), _trialDepth + 1);
-        var result = binds() && !_diagnostics.HasErrors;
-        (_diagnostics, _trialDepth) = (diagnostics, _trialDepth - 1);
-        _body.ForgetUnknownReadsAfter(reads);
-        return result;
-    }
+        => _body.Try(() => BindExpression(syntax, context)).Value;
 
     /// <summary>
     /// Gets whether an error after the first <paramref name="count"/> diagnostics says that what <paramref name="use"/>, a call or a

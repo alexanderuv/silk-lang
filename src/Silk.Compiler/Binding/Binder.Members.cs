@@ -354,9 +354,13 @@ internal sealed partial class Binder
         if (CanUseMember(callee, present, new(syntax, UseKind.Call), isCopy: false, context) || _diagnostics.HasErrorsAfter(count))
             return;
 
-        // Without a method to choose, the arguments are bound only if the call may mean one that is not known.
-        var value = WithMember(present, callee.Name, context.Scope, isCall: true);
-        BindMethodCall(syntax, callee, TypeOfMembers(new ValueMeaning(value) { Hidden = hidden }), value, context, static method => !IsHiddenFromCalls(method));
+        var type = TypeOfMembers(new ValueMeaning(WithMember(present, callee.Name, context.Scope, isCall: true)) { Hidden = hidden });
+        if (!MayMeanFailedMember(type, callee.Name))
+        {
+            _ = CheckCandidates(
+                syntax, callee, type, isStatic: false, context, static method => !IsHiddenFromCalls(method), isTypeOrValue: false,
+                MayCallUnknownMethod(type, callee.Name, isStatic: false));
+        }
     }
 
     /// <summary>
@@ -399,11 +403,39 @@ internal sealed partial class Binder
         if (MayMeanFailedMember(type, callee.Name, syntax.Span))
             return BindCallOfFailed(syntax, context);
 
-        var site = UseSite.Of(type, isStatic, context.Scope);
-
         // Where the name before the dot is also a value, an instance method may be meant.
-        mayMeanUnknown |= InheritingTypeOf(type) is DeclaredTypeSymbol inheriting
-            && MayCallUnknownMethod(inheriting, callee.Name, isStatic && typeOrValue is null);
+        mayMeanUnknown |= MayCallUnknownMethod(type, callee.Name, isStatic && typeOrValue is null);
+        if (CheckCandidates(syntax, callee, type, isStatic, context, isCandidate, isTypeOrValue: typeOrValue is not null, mayMeanUnknown) is not var (candidates, methods))
+            return new BoundErrorExpression(syntax);
+
+        var onOtherTypes = receiver is null ? [] : MethodsOnOtherTypes(receiver, callee, methods, context.Scope, ref mayMeanUnknown);
+        return BindCallOfCandidates(
+            syntax, callee.MemberName.Span, candidates with { MayMissInherited = mayMeanUnknown, OnOtherTypes = onOtherTypes }, receiver, context, typeOrValue);
+    }
+
+    /// <summary>
+    /// Checks that a call has candidates (see <see cref="BindMethodCall"/>), and gets these and all methods of the name. If it has none, reports
+    /// why and returns <see langword="null"/>. No argument is bound, so a trial of this check alone costs the same however deep calls are nested.
+    /// </summary>
+    /// <param name="syntax">The call.</param>
+    /// <param name="callee">The method and what is before its dot.</param>
+    /// <param name="type">The type of the receiver, or the type that is before the dot.</param>
+    /// <param name="isStatic">Whether there is no receiver.</param>
+    /// <param name="context">The context at the call.</param>
+    /// <param name="isCandidate">Gets whether a method can be a candidate, or <see langword="null"/> if all can.</param>
+    /// <param name="isTypeOrValue">Whether what is before the dot is both a type and a value of it, so that methods of either kind are candidates.</param>
+    /// <param name="mayMeanUnknown">Whether the call may mean a method that is not known, so that there may be no candidates.</param>
+    private (Candidates Candidates, List<ImmutableArray<FunctionSymbol>> Methods)? CheckCandidates(
+        CallExpression syntax,
+        MemberExpression callee,
+        NamedType type,
+        bool isStatic,
+        BindingContext context,
+        Func<FunctionSymbol, bool>? isCandidate,
+        bool isTypeOrValue,
+        bool mayMeanUnknown)
+    {
+        var site = UseSite.Of(type, isStatic, context.Scope);
 
         // On a value, 'init' may be a member of that name, also one that the class inherits from a type that is
         // not known.
@@ -414,27 +446,20 @@ internal sealed partial class Binder
             && !FindHiddenMembers(type, callee.Name, site).Any())
         {
             _diagnostics.Report(DiagnosticDescriptors.Binder.ConstructorCalledOutsideHeader, callee.MemberName.Span, AdviceToCreate(created, context));
-            return new BoundErrorExpression(syntax);
+            return null;
         }
 
-        var methods = MethodsOf(type, callee.Name, typeOrValue is null ? isStatic : null, context.Scope);
-        var ofKind = methods.ConvertAll(level => level.Where(method => (typeOrValue is not null || method.IsStatic == isStatic) && isCandidate?.Invoke(method) != false));
+        var methods = MethodsOf(type, callee.Name, isTypeOrValue ? null : isStatic, context.Scope);
+        var ofKind = methods.ConvertAll(level => level.Where(method => (isTypeOrValue || method.IsStatic == isStatic) && isCandidate?.Invoke(method) != false));
         var candidates = SplitCandidates(callee.TypeArguments is null ? ofKind : ofKind.Select(static level => level.Where(static method => method.Arity > 0)));
         if (candidates is { Levels.IsEmpty: true, Unusable.IsEmpty: true } && ofKind.Exists(static level => level.Any()))
         {
             ReportUnsupported(callee.MemberName.Span, "A generic method");
-            return new BoundErrorExpression(syntax);
+            return null;
         }
 
         if (!candidates.Levels.IsEmpty || mayMeanUnknown)
-        {
-            var onOtherTypes = receiver is null ? [] : MethodsOnOtherTypes(receiver, callee, methods, context.Scope, ref mayMeanUnknown);
-            return BindCallOfCandidates(syntax, callee.MemberName.Span, CandidatesOn(type, candidates, callee.Name, isStatic && typeOrValue is null, site) with
-            {
-                MayMissInherited = mayMeanUnknown,
-                OnOtherTypes = onOtherTypes,
-            }, receiver, context, typeOrValue);
-        }
+            return (CandidatesOn(type, candidates, callee.Name, isStatic && !isTypeOrValue, site), methods);
 
         if (!candidates.Unusable.IsEmpty)
             ReportUnusableCandidates(ArgumentList.Of(syntax, callee.MemberName.Span), candidates.Unusable);
@@ -443,7 +468,7 @@ internal sealed partial class Binder
         else if (FindValueMember(type, FindOwner(type, callee.Name, site), callee.Name, callee.MemberName.Span, isStatic, context, isCall: true) is { } member && member.Type != TypeSymbol.Error)
             _diagnostics.Report(DiagnosticDescriptors.Binder.NotCallable, callee.MemberName.Span, member.Name, member.KindName, member.Type.Name);
 
-        return new BoundErrorExpression(syntax);
+        return null;
     }
 
     /// <summary>

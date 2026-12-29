@@ -265,6 +265,15 @@ public sealed class CodeWithErrorsTests
     public void OtherDiagnosticThatMentionsNull_DoesNotWait(string statement, string diagnostic)
         => AssertReported($"func F(x: String?, n: Int?, l: Long?) {{\nmissing\n{statement}\n}}", "SILK2001 2:1", diagnostic);
 
+    /// <summary>
+    /// The value before the dot may be null whatever the arguments are, also if it is not known what the call means.
+    /// </summary>
+    [Theory]
+    [InlineData("class C : Missing { }", 11)]
+    [InlineData("class C { let F: Missing = 1 }", 18)]
+    public void ErrorAboutNullBeforeACall_DoesNotWaitForUnknownArguments(string type, int column)
+        => AssertReported($"{type}\nfunc G(x: C?, y: C) {{\nx.F(y.F(1))\n}}", $"SILK2014 1:{column}", "SILK2351 3:3");
+
     [Theory]
     [InlineData("func F() {\nmissing\n}\nfunc G(x: String?) {\nx.Length\n}", "SILK2351 5:3")]
     [InlineData("func F(n: Int = missing, m: Int = null) {\n}", "SILK2353 1:35")]

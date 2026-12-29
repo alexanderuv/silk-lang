@@ -267,7 +267,7 @@ internal sealed partial class Binder
         var ownTypeTrials = BindInOrder(arguments, context, (argument, _, afterOthers) =>
         {
             contexts.Add(afterOthers);
-            return BindInTrial(argument, ExpressionUse.Value with { KeepsOperands = keepsOperands && IsFlexible(argument) }, afterOthers);
+            return BindInTrial(argument, ExpressionUse.Value with { KeepsOperands = keepsOperands && IsFlexible(argument) }, afterOthers).Value;
         });
         List<BoundExpression> boundWithOwnTypes = [.. ownTypeTrials.Select(static trial => trial.Bound)];
 
@@ -285,7 +285,7 @@ internal sealed partial class Binder
     /// </summary>
     private bool ConvertsInTrial(Argument argument, TypeSymbol type, bool keepsOperands, BindingContext context)
     {
-        var trial = BindInTrial(argument, ExpressionUse.Expecting(type) with { KeepsOperands = keepsOperands }, context).Value;
+        var trial = BindInTrial(argument, ExpressionUse.Expecting(type) with { KeepsOperands = keepsOperands }, context).Value.Value;
         return !LacksImplicitMember(trial, type, context.Scope) && (trial.Type == TypeSymbol.Error || CanSettle(trial, type));
     }
 
@@ -294,7 +294,7 @@ internal sealed partial class Binder
     /// <see cref="HasNoTypeOfItsOwn(FlexibleValue)"/>).
     /// </summary>
     private bool HasNoTypeOfItsOwn(Argument argument, BindingContext context)
-        => IsFlexible(argument) && HasNoTypeOfItsOwn(BindInTrial(argument, ExpressionUse.Value, context).Value);
+        => IsFlexible(argument) && HasNoTypeOfItsOwn(BindInTrial(argument, ExpressionUse.Value, context).Value.Value);
 
     /// <summary>
     /// Gets whether an argument, bound with its own type, has none only because it is a member of
@@ -363,9 +363,11 @@ internal sealed partial class Binder
     /// in arguments are not bound again for every trial of the calls around them.
     /// </summary>
     private BoundExpression BindArgument(Argument argument, ExpressionUse use, BindingContext context)
-        => _trialDepth == 0
-            ? Settle(BindFlexibleArgument(argument, use, context))
-            : BindInTrial(argument, IsFlexible(argument) ? use : ExpressionUse.Value, context).Bound;
+    {
+        var useInTrial = IsFlexible(argument) ? use : ExpressionUse.Value;
+        return _body.BindArgumentInTrial(argument, useInTrial, context.AssumedPresent, () => BindAndSettle(argument, useInTrial, context)) is { } tried
+            ? tried.Bound : BindAndSettle(argument, use, context).Bound;
+    }
 
     /// <summary>
     /// Binds the value of an argument, without settling its type, or the variable after its <c>&amp;</c>.
@@ -385,24 +387,18 @@ internal sealed partial class Binder
                 || EndsInImplicitMember(argument.Expression));
 
     /// <summary>
-    /// Binds an argument in a trial, used as <paramref name="use"/> says, once per argument
-    /// and use: an argument binds the same wherever it is bound from, because those before it prove the same in a trial, where
-    /// one may have no type yet, as in the binding that is kept.
+    /// Binds <paramref name="argument"/> in <paramref name="context"/> in a trial, used as <paramref name="use"/> says.
     /// </summary>
-    private ArgumentTrial BindInTrial(Argument argument, ExpressionUse use, BindingContext context)
+    private Trial<TriedArgument> BindInTrial(Argument argument, ExpressionUse use, BindingContext context)
+        => _body.TryArgument(argument, use, context.AssumedPresent, () => BindAndSettle(argument, use, context));
+
+    /// <summary>
+    /// Binds <paramref name="argument"/> in <paramref name="context"/>, used as <paramref name="use"/> says, and settles its type.
+    /// </summary>
+    private TriedArgument BindAndSettle(Argument argument, ExpressionUse use, BindingContext context)
     {
-        if (_argumentTrials.TryGetValue((argument, use), out var trial))
-            return trial;
-
-        // Only the trial's own diagnostics are discarded, and not those of a body that it binds to infer a type.
-        var diagnostics = _diagnostics;
-        (_diagnostics, _trialDepth) = (new DiagnosticBag(), _trialDepth + 1);
         var value = BindFlexibleArgument(argument, use, context);
-        trial = new ArgumentTrial(value, Settle(value));
-        (_diagnostics, _trialDepth) = (diagnostics, _trialDepth - 1);
-
-        _argumentTrials.Add((argument, use), trial);
-        return trial;
+        return new(value, Settle(value));
     }
 
     /// <summary>
@@ -1329,7 +1325,7 @@ internal sealed partial class Binder
     /// </summary>
     /// <param name="Value">The argument before it settles, whose branches, for a conditional, can each be tested against a type.</param>
     /// <param name="Bound">The argument settled on its type.</param>
-    private readonly record struct ArgumentTrial(FlexibleValue Value, BoundExpression Bound);
+    private readonly record struct TriedArgument(FlexibleValue Value, BoundExpression Bound);
 
     /// <summary>
     /// A candidate whose parameters a call's arguments fill, with the way they fill them.

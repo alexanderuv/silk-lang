@@ -36,7 +36,7 @@ internal sealed partial class Binder
                 _diagnostics.Report(DiagnosticDescriptors.Binder.MemberOfUnknownType, syntax.Span, syntax.Name, AdviceOnUnknownType(syntax, call));
 
             // What the arguments prove holds for those that an overload is chosen by.
-            if (_trialDepth > 0)
+            if (_body.IsTrial)
                 BindArgumentsOfUnknown();
             return error;
         }
@@ -201,8 +201,6 @@ internal sealed partial class Binder
                 return ExpressionUse.Unclear;
 
             var type = (bound ?? BindNameQuietly(operand, context)).Type;
-            if (bound is null)
-                ForgetBinding(operand, context);
             return ExpressionUse.Expecting(type);
         }
 

@@ -324,6 +324,15 @@ public sealed class ReferenceArgumentTests
     [InlineData("ByReference.Optional()", "SILK2050 2:22: No argument for parameter 'value' of 'ByReference.Optional'")]
     public void CallWithoutAMatchingOverload_IsAnError(string statement, params string[] expected) => AssertErrors(statement, expected);
 
+    /// <summary>
+    /// An error in the index does not change that the element is a variable.
+    /// </summary>
+    [Fact]
+    public void ElementWithAnErrorInItsIndex_NeedsAnAmpersand() => AssertErrors(
+        "let a = Decimal.GetBits(Decimal(1)); Int.TryParse(\"5\", a[1 ? 0 : 1])",
+        "SILK2091 2:56: Parameter 'result' of 'Int.TryParse' is passed by reference; write '&' before the argument",
+        "SILK2029 2:58: A condition must be of type 'Bool', not 'Int'");
+
     [Theory]
     // A missing '&', and one that does not belong.
     [InlineData("var n = 1; Int.TryParse(\"5\", n)", "SILK2091 2:30: Parameter 'result' of 'Int.TryParse' is passed by reference; write '&' before the argument")]
