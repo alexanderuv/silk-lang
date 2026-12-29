@@ -184,8 +184,6 @@ Silk reads and writes the same attributes as the C# compiler, so each language s
 
 For structs and objects, `==` calls `EqualityComparer<T>.Default`, where `T` is the wider type of the two operands. It handles null, uses `IEquatable<T>` where the type has it, and doesn't box a struct. A `==` operator that a .NET type defines isn't used. Numbers, enums and `String` are compared directly, so `NaN` doesn't equal itself.
 
-For structs and objects this will change: `==` will be the operator of the type, and compare references for a class without one. Not built yet ([#975](https://github.com/alexanderuv/silk-lang/issues/975)).
-
 The text of a value in a template or in `Print` doesn't depend on the language of the machine. For a .NET type that is what `IFormattable` gives with the invariant culture, and otherwise `ToString()`, which may use the language of the machine.
 
 ## 7. Special Types
@@ -204,7 +202,7 @@ Classes of their own would have to wrap or copy every list that comes from .NET.
 
 The mutable types are the classes and not interfaces such as `IList<T>`, because in .NET 10 `IList<T>` doesn't extend `IReadOnlyList<T>`. A mutable list couldn't be passed as a read-only one. The price is that an `IList<T>` from a library has to be cast or copied to get a `MutableList<T>`.
 
-`==` compares references, and so does .NET's own `Equals`. A list as a key of a map is therefore found only by itself.
+`==` compares contents, with code that the compiler adds to the assembly. .NET's own `Equals` compares references, and `==` would then say the same as `===`. A list as a key of a map is still found only by itself, because the map calls `Equals`.
 
 ## 9. Assemblies
 

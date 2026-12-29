@@ -145,9 +145,16 @@ a === b     // false
 1 == "1"    // ERROR
 ```
 
-Numbers and characters are compared by their value, after a conversion to a common type ([3.3](03-types.md#33-type-compatibility)). For all other types `==` calls `Equals`, and null equals only null. The type of one operand must be a subtype of the other's, so comparing unrelated types is an error. Arrays can't be compared with `==` yet ([V10](https://github.com/alexanderuv/silk-lang/issues/11)).
+Numbers and characters are compared by their value, after a conversion to a common type ([3.3](03-types.md#33-type-compatibility)). For all other types `==` calls `Equals`, and null equals only null. The type of one operand must be a subtype of the other's, so comparing unrelated types is an error. In C#, `==` uses the operator that a type declares, and otherwise compares references.
 
-This differs from C#. `==` will work as it does there. Not built yet ([#975](https://github.com/alexanderuv/silk-lang/issues/975)).
+Lists, sets, maps and arrays are compared by their contents, although their `Equals` in .NET compares references. Somebody who wants to know whether two lists are the same object has `===`. Not built yet ([V10](https://github.com/alexanderuv/silk-lang/issues/11)):
+
+```silk
+let a = [1, 2]
+let b = [1, 2]
+a == b      // true
+a === b     // false
+```
 
 `===` compares classes, interfaces, collections and arrays. It is an error for numbers, structs and `Any`. It is also an error for strings, because .NET may or may not use one object for two equal strings.
 
