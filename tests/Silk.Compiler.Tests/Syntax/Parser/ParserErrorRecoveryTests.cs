@@ -250,6 +250,101 @@ public sealed class ParserErrorRecoveryTests
     }
 
     /// <summary>
+    /// The conditions of an entry on the line after a <c>throw</c> are no operand of it, so the entry is kept.
+    /// </summary>
+    [Theory]
+    [InlineData("throw", "2")]
+    [InlineData("throw", "-2")]
+    [InlineData("throw", "(2)")]
+    [InlineData("throw", "2, 3")]
+    [InlineData("throw", "2,\n3")]
+    [InlineData("throw", "2\n")]
+    [InlineData("throw", "\"a\"")]
+    [InlineData("throw", "\"a${b}\"")]
+    [InlineData("throw", ".Friday")]
+    [InlineData("throw", "x")]
+    [InlineData("throw", "n == 2")]
+    [InlineData("throw", "(n == 2) && x")]
+    [InlineData("throw", "!x")]
+    [InlineData("throw", "x is Int")]
+    [InlineData("throw", "is Int")]
+    [InlineData("throw", "!is Int")]
+    [InlineData("throw", "in 2...3")]
+    [InlineData("throw", "!in 2...3")]
+    [InlineData("throw", "when x {\ntrue -> 1\nelse -> 2\n}")]
+    [InlineData("s ?? throw", "2")]
+    [InlineData("return throw", "2")]
+    [InlineData("throw\nthrow", "2")]
+    public void EntryAfterAThrowWithoutOperand_IsTheNextEntry(string body, string conditions)
+    {
+        var source = $"func Main() {{\nwhen n {{\n1 -> {body}\n{conditions} -> F()\nelse -> G()\n}}\n}}\n";
+        var unit = ParseWithOneError(source, "SILK1027", "'throw' needs an exception", "throw", source.LastIndexOf("throw", StringComparison.Ordinal));
+
+        var entries = Assert.IsType<WhenExpression>(Assert.IsType<ExpressionStatement>(Assert.Single(BodyOf(Assert.Single(unit.Declarations)).Statements)).Expression).Entries;
+        Assert.Equal(3, entries.Length);
+        Assert.Equal(conditions.TrimEnd(), source[entries[1].Conditions[0].Span.Start..entries[1].Conditions[^1].Span.End]);
+    }
+
+    /// <summary>
+    /// An error in the entry after a <c>throw</c> is reported once, and so is each <c>throw</c> without an exception.
+    /// </summary>
+    [Theory]
+    [InlineData("2 -> throw\n3 -> F()", "4:6 'throw' needs an exception")]
+    [InlineData("F(throw) -> F()", "4:3 'throw' needs an exception")]
+    [InlineData("F(try { let q = ; 1 } catch { 2 }) -> F()", "4:17 Unexpected ';'")]
+    [InlineData("when x {\n1 -> throw\n2 -> 3\n} -> F()", "5:6 'throw' needs an exception")]
+    public void ErrorInAnEntryAfterAThrow_IsReportedOnce(string entry, string expected)
+    {
+        var text = SourceText.From($"func Main() {{\nwhen n {{\n1 -> throw\n{entry}\n}}\n}}\n");
+        var parser = new Silk.Compiler.Syntax.Parser(new Silk.Compiler.Lexer.Lexer(text));
+
+        parser.Parse();
+
+        Assert.Equal(["3:6 'throw' needs an exception", expected], parser.Diagnostics.Select(error =>
+        {
+            var (line, column) = text.GetLineAndColumn(error.Span.Start);
+            return $"{line}:{column} {error.Message}";
+        }));
+    }
+
+    /// <summary>
+    /// What follows each <c>throw</c> is parsed again as what it is, but not once more for each <c>throw</c> around it, which would take
+    /// more than a million times as long here.
+    /// </summary>
+    [Theory]
+    [InlineData("when n {\n1 -> throw\n", "2", " -> 3\n}")]
+    [InlineData("throw\na[if c {\n", "1", "\n} else {\n2\n}] = 5")]
+    public void ThrowsWithoutOperandInEachOther_AreEachReportedOnce(string before, string innermost, string after)
+    {
+        const int depth = 30;
+        var nested = string.Concat(Enumerable.Repeat(before, depth)) + innermost + string.Concat(Enumerable.Repeat(after, depth));
+        var parser = new Silk.Compiler.Syntax.Parser(new Silk.Compiler.Lexer.Lexer(SourceText.From($"func Main() {{\n{nested}\n}}\n")));
+
+        parser.Parse();
+
+        Assert.Equal(depth, parser.Diagnostics.Count(static error => error.Message == "'throw' needs an exception"));
+        Assert.Equal(depth, parser.Diagnostics.Count());
+    }
+
+    /// <summary>
+    /// An operand on the next line of an entry has no <c>-></c> after it, though it may hold one.
+    /// </summary>
+    [Theory]
+    [InlineData("Exception(\"a\")")]
+    [InlineData("x is () -> Int ? A() : B()")]
+    [InlineData("if x {\nA()\n} else {\nB()\n}")]
+    [InlineData("when x {\ntrue -> A()\nelse -> B()\n}")]
+    public void OperandOnTheNextLineOfAnEntry_IsParsed(string operand)
+    {
+        var source = $"func Main() {{\nwhen n {{\n1 -> throw\n{operand}\n2 -> F()\nelse -> G()\n}}\n}}\n";
+        var entries = Assert.IsType<WhenExpression>(Assert.IsType<ExpressionStatement>(Assert.Single(BodyOf(Assert.Single(Parse(source).Declarations)).Statements)).Expression).Entries;
+
+        Assert.Equal(3, entries.Length);
+        var thrown = Assert.IsType<ThrowExpression>(entries[0].Body).Expression;
+        Assert.Equal(operand, source[thrown.Span.Start..thrown.Span.End]);
+    }
+
+    /// <summary>
     /// A name with another expression after it on its line belongs to the same mistake, so the statement that ends in it is abandoned with it.
     /// Any other statement is kept.
     /// </summary>

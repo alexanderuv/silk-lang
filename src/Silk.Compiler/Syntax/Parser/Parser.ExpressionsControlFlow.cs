@@ -284,7 +284,8 @@ internal sealed partial class Parser
     {
         var throwKeyword = Advance(); // throw
         var isAtLoop = IsLoopKeyword(Current.Kind) || (IsAtLabel() && IsLoopKeyword(Peek(2).Kind));
-        if (IsAtEndOfJump(ctx) || (IsAtStartOfLine() && (isAtLoop || !CanStartExpression())))
+        if (IsAtEndOfJump(ctx)
+            || (IsAtStartOfLine() && (isAtLoop || !CanStartExpression() || IsAtNegatedTestOfEntry() || _throwsWithoutOperand.Contains(_position))))
         {
             // The jump is known all the same, so the code around it is still checked.
             var message = Report(DiagnosticDescriptors.Parser.ThrowWithoutException, throwKeyword.Span);
@@ -300,15 +301,18 @@ internal sealed partial class Parser
 
         var (start, errors, isInStatements) = (_position, _diagnostics.Count, _body.Kind == BodyKind.Statements && !IsInBracketsOfStatement);
         var expression = ParseExpressionCore((int)Precedence.None, ctx);
-        if (NextInfixOperator(ctx)?.Assignment is null)
+        var isAssignment = NextInfixOperator(ctx)?.Assignment is not null;
+        if (!isAssignment && !IsAfterConditionOfEntry(start))
             return new ThrowExpression(throwKeyword, expression, isOperandOnLaterLine: true);
 
-        // The assignment is the next statement, not the exception. It is parsed again as that, with the errors in it.
-        if (!isInStatements)
+        // The assignment is the next statement, or the condition starts the next entry, and is not the exception. It is parsed again as
+        // that, with the errors in it.
+        if (isAssignment && !isInStatements)
             throw new AbandonedSyntaxException(Report(DiagnosticDescriptors.Parser.ThrowWithoutException, throwKeyword.Span));
         _diagnostics.Truncate(errors);
         _takenCloseBraces.RemoveWhere(position => position >= start);
         _position = start;
+        _throwsWithoutOperand.Add(start);
         return WithoutOperand(Report(DiagnosticDescriptors.Parser.ThrowWithoutException, throwKeyword.Span));
 
         ThrowExpression WithoutOperand(string error)

@@ -3758,6 +3758,13 @@ public sealed class CompilationTests
                 $"{Parser.UnexpectedToken.Id} 70:5: Unexpected 'finally'",
                 $"{Binder.ExpressionHasNoValue.Id} 76:10: An expression of type 'Nothing' does not produce a value",
                 $"{Binder.UndefinedIdentifier.Id} 80:11: The name 'missing' does not exist in the current context",
+                $"{Parser.ThrowWithoutException.Id} 86:14: 'throw' needs an exception",
+                $"{Binder.UndefinedIdentifier.Id} 88:24: The name 'missing' does not exist in the current context",
+                $"{Parser.ThrowWithoutException.Id} 92:16: 'throw' needs an exception",
+                $"{Parser.ThrowWithoutException.Id} 94:17: 'throw' needs an exception",
+                $"{Parser.ThrowWithoutException.Id} 97:19: 'throw' needs an exception",
+                $"{Parser.ThrowWithoutException.Id} 104:25: 'throw' needs an exception",
+                $"{Parser.ThrowWithoutException.Id} 106:21: 'throw' needs an exception",
             ]
         },
         {

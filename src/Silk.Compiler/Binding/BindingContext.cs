@@ -32,6 +32,12 @@ internal sealed record BindingContext(Scope Scope, FunctionSymbol Function, Immu
     public bool IsInArgument { get; init; }
 
     /// <summary>
+    /// Gets the local whose value this position is in, with the position where that value ends, or <see langword="null"/> outside one. The
+    /// local is not declared yet, except for a statement that is found to be after the value (<c>Binder.BindThrow</c>).
+    /// </summary>
+    public (VariableSymbol Local, int End)? Initialized { get; init; }
+
+    /// <summary>
     /// Gets the loops around the innermost <c>finally</c> block that this position is in, which no jump in the block can go to
     /// (rule 6.22.3), or <see langword="null"/> outside one.
     /// </summary>

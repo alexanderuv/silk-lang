@@ -989,7 +989,8 @@ internal sealed partial class Binder
         if (syntax.Initializer is not null)
         {
             var use = declaredType is null ? ExpressionUse.Value with { IsInitializer = IsLogical(syntax.Initializer) } : ExpressionUse.Expecting(declaredType);
-            boundInitializer = BindExpression(syntax.Initializer, context, use);
+            var local = new VariableSymbol(name, declaredType ?? TypeSymbol.Error, isMutable, hasInitializer: true) { DeclarationEnd = syntax.Span.End };
+            boundInitializer = BindExpression(syntax.Initializer, context with { Initialized = (local, syntax.Initializer.Span.End) }, use);
             initialNumber = isMutable && boundInitializer.Type.IsNumeric ? boundInitializer : null;
 
             if (declaredType is not null)

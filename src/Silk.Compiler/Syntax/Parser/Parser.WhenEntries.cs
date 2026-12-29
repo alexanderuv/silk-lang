@@ -24,6 +24,12 @@ internal sealed partial class Parser
     private (int Start, int End, int Depth, bool LeadsToArrow) _entryScan;
 
     /// <summary>
+    /// The positions after each <c>throw</c> that was found to have the next statement or entry as its operand. What is around it may be
+    /// parsed again, and then its operand is not, so that the time does not double with each <c>throw</c> around another.
+    /// </summary>
+    private readonly HashSet<int> _throwsWithoutOperand = [];
+
+    /// <summary>
     /// The number of brackets, braces, strings and interpolations open before the current token.
     /// </summary>
     private int BracketDepth => BracketDepthAt(_position);
@@ -94,7 +100,25 @@ internal sealed partial class Parser
     /// <c>-></c> starts the next.
     /// </summary>
     private bool IsAtEntryWithLeadingDot()
-        => Check(TokenKind.Dot) && _entryBodyDepth is { } depth && depth == BracketDepth && IsAtStartOfLine() && LeadsToArrow(_position);
+        => Check(TokenKind.Dot) && IsInEntryBody && IsAtStartOfLine() && LeadsToArrow(_position);
+
+    /// <summary>
+    /// Whether the current token is directly in the body of an entry, where the next line may start another entry.
+    /// </summary>
+    private bool IsInEntryBody => _entryBodyDepth is { } depth && depth == BracketDepth;
+
+    /// <summary>
+    /// Whether the current token is the <c>!</c> of a <c>!is</c> or <c>!in</c> that starts the next <c>when</c> entry.
+    /// </summary>
+    private bool IsAtNegatedTestOfEntry()
+        => IsInEntryBody && MatchInfixOperator() is { Tokens: [TokenKind.Bang, TokenKind.IsKeyword or TokenKind.InKeyword] };
+
+    /// <summary>
+    /// Whether the expression from token <paramref name="start"/> to the current token, on a line after the body of an entry, is a condition
+    /// of the next entry: a <c>-></c> follows it, or a <c>,</c> with more conditions that lead to one. After an operand, both are errors.
+    /// </summary>
+    private bool IsAfterConditionOfEntry(int start)
+        => IsInEntryBody && (IsArrowNext() || (Check(TokenKind.Comma) && LeadsToArrow(start)));
 
     /// <summary>
     /// Whether the line of the token at <paramref name="start"/> leads from it to a <c>-></c> outside any brackets

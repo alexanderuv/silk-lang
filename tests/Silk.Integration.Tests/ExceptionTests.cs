@@ -207,6 +207,59 @@ public sealed class ExceptionTests
         Assert.Null(result.Exception);
     }
 
+    /// <summary>
+    /// The operand may also be on the line after a <c>throw</c> in an entry of a <c>when</c>, before the next entry, or in the value of a local.
+    /// </summary>
+    [Fact]
+    public async Task NextLine_IsTheOperandOfAThrowInAnEntryOrALocal()
+    {
+        var result = await RunAsync("""
+            class Named {
+                let name: String? = null
+
+                func Read(text: String?): String {
+                    let name = text ?? throw
+                    FormatException(name ?? "no name")
+                    return name
+                }
+            }
+
+            func Check(n: Int) {
+                when n {
+                    1 -> throw
+                    FormatException("one")
+                    2 -> Print("two")
+                    else -> throw
+                    Exception("other")
+                }
+            }
+
+            func Try(action: Int) {
+                try {
+                    if action == 0 {
+                        Print(Named().Read("read"))
+                        Print(Named().Read(null))
+                    }
+                    Check(action)
+                } catch e: FormatException {
+                    Print("format: ${e.Message}")
+                } catch e: Exception {
+                    Print(e.Message)
+                }
+            }
+
+            func Main() {
+                Try(0)
+                Try(1)
+                Try(2)
+                Try(3)
+            }
+            """);
+
+        Assert.Equal("read\nformat: no name\nformat: one\ntwo\nother\n", result.Output);
+        Assert.Null(result.Exception);
+    }
+
     [Theory]
     [InlineData("Create()")]
     [InlineData("held")]

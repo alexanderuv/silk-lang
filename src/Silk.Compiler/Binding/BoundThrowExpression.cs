@@ -34,6 +34,12 @@ internal sealed class BoundThrowExpression(SyntaxNode syntax, BoundExpression ex
     public bool LacksException { get; } = lacksException;
 
     /// <summary>
+    /// Gets whether the operand never completes, or is a rejected call of a function that may never return. It was probably meant to be the
+    /// next statement, which would have ended the path.
+    /// </summary>
+    public bool LosesJump => Exception.Type == TypeSymbol.Nothing || Exception is BoundErrorExpression { Kind: BoundErrorKind.AbandonedStatement };
+
+    /// <summary>
     /// Gets <c>Nothing</c>, or the error type if the operand is missing or can be no exception, because it is another <c>throw</c>, of
     /// type <c>Nothing</c> or not meant as one (<see cref="LacksException"/>). That has been reported, so nothing more is reported about the
     /// value. The jump still counts.

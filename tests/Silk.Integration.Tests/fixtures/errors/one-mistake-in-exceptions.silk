@@ -79,3 +79,30 @@ func Main() {
     }
     Print(missing)
 }
+
+// A 'throw' alone, before the next entry of a 'when'.
+func InEntries(n: Int, text: String) {
+    when n {
+        1 -> throw
+        2 -> Print(2)
+        -3, 3 -> Print(missing)
+        else -> Print(3)
+    }
+    when text {
+        "a" -> throw
+        "b" -> Print(2)
+        else -> throw
+    }
+    when {
+        n == 1 -> throw
+        n == 2 -> Print(2)
+    }
+}
+
+// A 'throw' alone at the end of a local's value, before a statement that uses the local.
+func InLocals(text: String?, c: Bool): Int {
+    let known = text ?? throw
+    Print(known)
+    let n = c ? 1 : throw
+    return n + known.Length
+}

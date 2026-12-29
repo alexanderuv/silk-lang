@@ -317,6 +317,68 @@ public sealed class BinderExceptionTests
     public void ExceptionOnALaterLine_IsTheOperand(string statements) => AssertErrorsIn(statements);
 
     /// <summary>
+    /// The statement after a <c>throw</c> that a local's value ends in may use the local, also one that shadows a property.
+    /// </summary>
+    [Theory]
+    [InlineData("let x = s ?? throw\nreturn x.Length", "2:14")]
+    [InlineData("var x = s ?? throw\nreturn x.Length", "2:14")]
+    [InlineData("let x: String = s ?? throw\nreturn x.Length", "2:22")]
+    [InlineData("let n = c ? 1 : throw\nreturn n", "2:17")]
+    [InlineData("let e = throw\nreturn e", "2:9")]
+    [InlineData("let x = s ?? throw\nPrint(x)\nreturn x.Length", "2:14")]
+    [InlineData("let x = s ?? throw\nPrint(\"${x}\")\nreturn x.Length", "2:14")]
+    [InlineData("let x = s ?? throw\nx.Trim()\nreturn x.Length", "2:14")]
+    [InlineData("var n = c ? 1 : throw\nn++\nreturn n", "2:17")]
+    [InlineData("let x = s ?? throw\nthrow Exception(x)", "2:14")]
+    [InlineData("let x = s ?? throw\nFail(x)", "2:14")]
+    [InlineData("let x = s ?? throw\nif c {\nPrint(x)\n}\nreturn x.Length", "2:14")]
+    [InlineData("let x = s ?? throw\nif c {\nlet y = s ?? throw\nPrint(x + y)\n}\nreturn 1", "2:14", "4:14")]
+    [InlineData("let x = s ?? throw\nthrow\nPrint(x)\nreturn 1", "3:1")]
+    [InlineData("let name = name ?? throw\nreturn name.Length", "2:20")]
+    [InlineData("let name = name ?? throw\nPrint(name.Length)\nreturn 1", "2:20")]
+    [InlineData("let name = name ?? throw\nname.Trim()\nreturn 1", "2:20")]
+    public void StatementAfterAThrowInTheValueOfALocal_MayUseTheLocal(string statements, params string[] positions)
+        => AssertErrorsInMethod(statements, [.. positions.Select(static position => $"SILK1027 {position}: 'throw' needs an exception")]);
+
+    /// <summary>
+    /// Another mistake in that statement is reported too, and the local is still unknown in its own value.
+    /// </summary>
+    [Theory]
+    [InlineData("let x = s ?? throw\nreturn x.Length + missing",
+        "SILK1027 2:14: 'throw' needs an exception", "SILK2001 3:19: The name 'missing' does not exist in the current context")]
+    [InlineData("let x: String = s ?? throw\nreturn x.Lenght",
+        "SILK1027 2:22: 'throw' needs an exception", "SILK2065 3:10: The type 'String' has no member named 'Lenght'")]
+    [InlineData("let x = s ?? throw\nPritn(x)\nreturn 1", "SILK2002 3:1: The function 'Pritn' does not exist")]
+    [InlineData("let x = s ?? throw\nException(x)\nreturn 1", "SILK2001 3:11: The name 'x' does not exist in the current context")]
+    [InlineData("let x: String = s ?? throw\nException(x)\nreturn 1", "SILK2001 3:11: The name 'x' does not exist in the current context")]
+    [InlineData("let x = s ?? throw\nMake(x)\nreturn 1", "SILK2001 3:6: The name 'x' does not exist in the current context")]
+    [InlineData("let x = s ?? throw Exception(x)\nreturn 1", "SILK2001 2:30: The name 'x' does not exist in the current context")]
+    [InlineData("let x = if c {\n1\n} else {\nthrow\nPrint(x)\n}\nreturn 1",
+        "SILK1027 5:1: 'throw' needs an exception", "SILK2001 6:7: The name 'x' does not exist in the current context")]
+    [InlineData("let x = Same(c ? 1 : throw\nx)\nreturn 1", "SILK2001 3:1: The name 'x' does not exist in the current context")]
+    public void MistakeBesideAThrowInTheValueOfALocal_IsReported(string statements, params string[] expected) => AssertErrorsInMethod(statements, expected);
+
+    /// <summary>
+    /// A local that shadows a property has the property in its own value, so an exception made from that stays the operand.
+    /// </summary>
+    [Fact]
+    public void ExceptionMadeFromAShadowedProperty_IsTheOperand()
+        => AssertErrorsInMethod("let name = s ?? throw\nException(name ?? \"\")\nreturn name.Length");
+
+    private static void AssertErrorsInMethod(string statements, params string[] expected) => AssertErrors($$"""
+        class C { let name: String? = null; func F(s: String?, c: Bool): Int {
+        {{statements}}
+        }
+        func Fail(text: String): Nothing {
+            throw Exception(text)
+        }
+        func Make(text: String): Exception = Exception(text)
+        func Same(n: Int): Int = n
+        }
+        func Main() { }
+        """, expected);
+
+    /// <summary>
     /// The operand was meant to be the next statement, which would have ended the path, so nothing is reported about the code after it.
     /// </summary>
     [Theory]

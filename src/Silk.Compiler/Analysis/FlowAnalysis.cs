@@ -1074,7 +1074,7 @@ internal sealed class FlowAnalysis : LoweredTreeVisitor
         if (lacksException && node.Syntax is ThrowExpression { IsOperandOnLaterLine: true })
             LosePath();
         Visit(node.Exception);
-        _hasLostStatement |= node.Exception.Type == TypeSymbol.Nothing;
+        _hasLostStatement |= node.LosesJump;
         if (lacksException)
             LosePath();
         else

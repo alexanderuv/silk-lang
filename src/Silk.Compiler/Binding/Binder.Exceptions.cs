@@ -207,11 +207,31 @@ internal sealed partial class Binder
     /// </summary>
     private BoundThrowExpression BindThrow(ThrowExpression syntax, BindingContext context)
     {
+        var thrown = BindThrowOrStatement(syntax, context);
+        _hasLostStatement |= thrown.LosesJump;
+        return thrown;
+    }
+
+    /// <summary>
+    /// Binds a <c>throw</c> as <see cref="BindThrow"/> says. An operand on a later line may turn out to be the next statement.
+    /// </summary>
+    private BoundThrowExpression BindThrowOrStatement(ThrowExpression syntax, BindingContext context)
+    {
         var operand = syntax.Expression;
+
+        // The statement after a local is in its scope, and the value of the local is not.
+        var afterThrow = context;
+        if (syntax.IsOperandOnLaterLine && context.Initialized is var (local, end) && end == syntax.Span.End
+            && Contains(operand, node => node is IdentifierExpression { Name: var name } && name == local.Name))
+        {
+            afterThrow = context.WithBlockScope();
+            afterThrow.Scope.TryDeclareValue(local);
+        }
+
         if (_throwsWithoutException.Contains(syntax))
         {
             _diagnostics.Report(DiagnosticDescriptors.Parser.ThrowWithoutException, syntax.ThrowKeyword.Span);
-            return new BoundThrowExpression(syntax, BindExpression(operand, context, ExpressionUse.Discarded), lacksException: true);
+            return new BoundThrowExpression(syntax, BindExpression(operand, afterThrow, ExpressionUse.Discarded), lacksException: true);
         }
 
         var count = _diagnostics.Count;
@@ -219,14 +239,15 @@ internal sealed partial class Binder
         var thrown = Throw(syntax, value);
 
         // A trial only asks whether there are errors.
-        if (!syntax.IsOperandOnLaterLine || thrown.Type == TypeSymbol.Error || _trialDepth > 0 || _isInOperandAsStatement
-            || !_diagnostics.HasErrorsAfter(count, operand.Span) || BindAsStatement(operand, value, context, count) is not var (statement, found))
+        var usesLocal = afterThrow != context;
+        if (!syntax.IsOperandOnLaterLine || (thrown.Type == TypeSymbol.Error && !usesLocal) || _trialDepth > 0 || _isInOperandAsStatement
+            || !_diagnostics.HasErrorsAfter(count, operand.Span) || BindAsStatement(operand, value, afterThrow, usesLocal, count) is not var (statement, found))
         {
             return thrown;
         }
 
         _throwsWithoutException.Add(syntax);
-        _diagnostics.RemoveIn(operand.Span, count);
+        _diagnostics.RemoveIn(syntax.Span, count);
         _diagnostics.Report(DiagnosticDescriptors.Parser.ThrowWithoutException, syntax.ThrowKeyword.Span);
         _diagnostics.AddRange(found);
         return new BoundThrowExpression(syntax, statement, lacksException: true);
@@ -234,13 +255,14 @@ internal sealed partial class Binder
 
     /// <summary>
     /// Binds <paramref name="operand"/>, which is on a line after its <c>throw</c>, as the next statement. As the operand, it is bound to
-    /// <paramref name="value"/> and has the errors after <paramref name="count"/> diagnostics.
+    /// <paramref name="value"/> and has the errors after <paramref name="count"/> diagnostics. If it <paramref name="usesLocal"/> that the
+    /// value before it is for, it was not meant as part of that value, even if its type is unknown or it has other errors as a statement.
     /// </summary>
     /// <returns>
     /// What it is bound to, with its own diagnostics, or <see langword="null"/> if it is meant to be thrown: because it has the same errors
     /// as a statement, or others, or because one of its results may be an exception.
     /// </returns>
-    private (BoundExpression Statement, DiagnosticBag Found)? BindAsStatement(Expression operand, BoundExpression value, BindingContext context, int count)
+    private (BoundExpression Statement, DiagnosticBag Found)? BindAsStatement(Expression operand, BoundExpression value, BindingContext context, bool usesLocal, int count)
     {
         // Only those found before are bound as statements in it as well, so that the time does not double with each 'throw' around another.
         var (diagnostics, found) = (_diagnostics, new DiagnosticBag());
@@ -248,14 +270,22 @@ internal sealed partial class Binder
         var bound = BindExpression(operand, context, ExpressionUse.Discarded);
         (_diagnostics, _isInOperandAsStatement) = (diagnostics, false);
 
-        var hasFewerErrors = ErrorsIn(found).IsProperSubsetOf(ErrorsIn(diagnostics.Skip(count)));
-        return hasFewerErrors && !ResultsOf(bound).Concat(ResultsOf(value)).Append(bound).Any(result => MayBeException(result.Type.NonNullable)) ? (bound, found) : null;
+        var (asStatement, asOperand) = (ErrorsIn(found), ErrorsIn(diagnostics.Skip(count)));
+        var hasFewerErrors = usesLocal ? !asOperand.IsSubsetOf(asStatement) : asStatement.IsProperSubsetOf(asOperand);
+        return hasFewerErrors && !ResultsOf(bound).Concat(ResultsOf(value)).Append(bound).Any(MayBeThrown) ? (bound, found) : null;
 
         HashSet<(DiagnosticDescriptor, TextSpan)> ErrorsIn(IEnumerable<Diagnostic> reported) =>
         [
             .. reported.Where(error => error.Severity == DiagnosticSeverity.Error && error.Span.Start >= operand.Span.Start && error.Span.End <= operand.Span.End)
                 .Select(static error => (error.Descriptor, error.Span)),
         ];
+
+        // The type of the local may be unknown, and then so is that of a call that takes it.
+        bool MayBeThrown(BoundExpression result) => usesLocal && result.Type == TypeSymbol.Error
+            ? result.Syntax is CallExpression { Callee: IdentifierExpression { Name: var name } }
+                && (LookUpType(name, context.Scope) is { } types && types.Types.Any(type => MayBeException(type.Type))
+                    || LookupFunctionLevels(name, context).Exists(level => level.Functions.Any(function => function.IsReturnTypeKnown && MayBeException(function.ReturnType))))
+            : MayBeException(result.Type.NonNullable);
 
         bool MayBeException(TypeSymbol type) => type.HasValue
             && (IsImplicitConversion(type, _core.Exception) || IsImplicitConversion(_core.Exception, type) || _core.FindMissingSupertype(type, _core.Exception) is not null);
@@ -276,7 +306,6 @@ internal sealed partial class Binder
         if (operand.Type == TypeSymbol.Nothing)
         {
             _diagnostics.Report(DiagnosticDescriptors.Parser.ThrowWithoutException, syntax.ThrowKeyword.Span);
-            _hasLostStatement = true;
             return new BoundThrowExpression(syntax, operand);
         }
 
