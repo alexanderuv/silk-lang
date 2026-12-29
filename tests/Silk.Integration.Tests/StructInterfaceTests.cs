@@ -325,6 +325,27 @@ public sealed class StructInterfaceTests
 
             """);
 
+    /// <summary>
+    /// A default that casts <c>self</c> to another interface can reach a <c>mutating</c> member that the compiler does not
+    /// follow. It runs on a copy too, so its change is lost without an error.
+    /// </summary>
+    [Fact]
+    public Task DefaultThatCastsSelfToAnotherInterface_LosesTheChange()
+        => AssertRunsAsync(
+            """
+            interface Steps { func Step() }
+            interface Walk { func Go() { (self as Steps).Step() } }
+            struct Counter(var N: Int) : Walk, Steps {
+                override mutating func Step() { N += 1; Print("step $N") }
+            }
+            func Main() {
+                var c = Counter(0)
+                c.Go()
+                Print(c.N)
+            }
+            """,
+            "step 1\n0\n");
+
     private const string Calculators =
         """
         class Log(var Last: Int)

@@ -20,7 +20,7 @@ A nullable value has no members of its own, not even `ToString()` or those of .N
 Silk trusts what .NET code says about null, and a function doesn't check its arguments ([10.6](10-interoperability.md#emitting-nullability)). So a value whose type has no `?` can still be null:
 
 - **.NET code breaks its promise.** A member returns null although its annotations say that it doesn't, or a method such as `System.Array.Clear(words)` puts nulls into an `Array<String>`.
-- **A value is used before it is complete.** .NET can create a struct with [every field zero](04-declarations.md#recursion-zero-values-and-readonly), and code can read a property [before its initializer has run](04-declarations.md#calling-the-base-constructor).
+- **A value is used before it is complete.** .NET can create a struct with [every field zero](04-declarations.md#recursion-zero-values-and-readonly), and code can read a property [before its initializer has run](04a-inheritance.md#calling-the-base-constructor).
 - **A struct is replaced while one of its members runs.** Smart casts in a member that is not `mutating` assume that this doesn't happen.
 
 ## 7.2 Null Safety Operators
