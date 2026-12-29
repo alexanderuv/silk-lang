@@ -63,6 +63,19 @@ internal sealed class ErrorNode(
             && (Members.Any(member => inType || member.Keyword is not (TokenKind.InitKeyword or TokenKind.SubscriptKeyword))
                 || AbandonedDeclaration.DeclaresName(SkippedTokens, inType));
 
+    /// <summary>
+    /// Gets whether the construct, a declaration (<see cref="IsDeclaration"/>), started as that of a property. One that has only a name,
+    /// as in <c>private Y</c>, did too.
+    /// </summary>
+    public bool IsProperty
+        => (Members is [var first, ..] ? first : AbandonedDeclaration.FromAfterText(SkippedTokens)) is null or { Keyword: TokenKind.LetKeyword or TokenKind.VarKeyword };
+
+    /// <summary>
+    /// Gets where the accessors of the construct, a property (<see cref="IsProperty"/>), start, or <see langword="null"/> if it has none.
+    /// </summary>
+    public int? FirstAccessorStart
+        => AbandonedDeclaration.FirstAccessor(SkippedTokens.AsSpan()) is { } accessor ? SkippedTokens[accessor].Span.Start : null;
+
     private (int Unclosed, bool HasStrayClose) CountBraces()
     {
         var (depth, hasStrayClose) = (0, false);

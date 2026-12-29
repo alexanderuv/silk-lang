@@ -1112,19 +1112,19 @@ public sealed class BinderErrorSyntaxTests
 
     [Theory]
     [InlineData("public B Create(Int n) { return B(n) }")]
-    [InlineData("public B: Int = 1")]
+    [InlineData("public B: Int = 1", false)]
     [InlineData("public Create(n: Int): B { return B(n) }")]
     [InlineData("fun F2(\nn: Int\n) { }")]
     [InlineData("B(n: Int, m: Int) { }", false)]
     [InlineData("(", false)]
-    public void MemberThatIsNoConstructor_LeavesCreationsAndAssignmentsToBeChecked(string declaration, bool declaresName = true)
+    public void MemberThatIsNoConstructor_LeavesCreationsAndAssignmentsToBeChecked(string declaration, bool isBesideTheCreation = true)
     {
         // Right after 'N', text without a name of its own might be an accessor of it.
         var (_, diagnostics) = AnalyzeWithSyntaxErrors($"class B {{\nlet N: Int\nfunc F() {{ }}\n{declaration}\n}}\nfunc Main() {{ B(1) }}");
 
-        // Text that declares nothing may belong to the code that assigns the property (rule 6.29).
+        // A property, and text that declares nothing, may belong to the code that assigns 'N' (rule 6.29).
         Assert.Equal(
-            declaresName ? ["SILK2006", "SILK2138"] : ["SILK2006"],
+            isBesideTheCreation ? ["SILK2006", "SILK2138"] : ["SILK2006"],
             diagnostics.Select(static diagnostic => diagnostic.Descriptor.Id).Order(StringComparer.Ordinal));
     }
 
@@ -2003,27 +2003,27 @@ public sealed class BinderErrorSyntaxTests
     }
 
     [Theory]
-    [InlineData("private Y: Int")]
-    [InlineData("Y: Int = 5")]
-    [InlineData("static Y: Int = 5")]
-    [InlineData("private Y = 5")]
-    [InlineData("private Y")]
-    [InlineData("private Y\nget() = 1")]
+    [InlineData("private Y: Int", true, false)]
+    [InlineData("Y: Int = 5", true, false)]
+    [InlineData("static Y: Int = 5", true, false)]
+    [InlineData("private Y = 5", true, false)]
+    [InlineData("private Y", true, false)]
+    [InlineData("private Y\nget() = 1", true, false)]
     [InlineData("public Y() = 1")]
     [InlineData("@Inline\nlet Y: Int = 1", true, false)]
-    [InlineData("[A]\n@Inline(1)\nprivate Y: Int")]
-    [InlineData("- private Y: Int")]
-    [InlineData("5 private Y: Int")]
+    [InlineData("[A]\n@Inline(1)\nprivate Y: Int", true, false)]
+    [InlineData("- private Y: Int", true, false)]
+    [InlineData("5 private Y: Int", true, false)]
     [InlineData("{ } private Y: Int", true, false)]
-    [InlineData("[A private Y: Int")]
-    [InlineData("@Inline(1 private Y: Int")]
-    [InlineData("public static Int Count")]
-    [InlineData("public static Int Count\nget() = 1")]
+    [InlineData("[A private Y: Int", true, false)]
+    [InlineData("@Inline(1 private Y: Int", true, false)]
+    [InlineData("public static Int Count", true, false)]
+    [InlineData("public static Int Count\nget() = 1", true, false)]
     [InlineData("public Int F() = 1")]
-    [InlineData("[A] private Y: Int")]
+    [InlineData("[A] private Y: Int", true, false)]
     [InlineData("[A] let Y: Int = 1", true, false)]
     [InlineData(";; let Y: Int = 1", true, false)]
-    [InlineData("let let Y: Int = 1")]
+    [InlineData("let let Y: Int = 1", true, false)]
     [InlineData("let Y get() = = 1")]
     [InlineData("func F( = 1")]
     [InlineData("func String.F( = 1")]

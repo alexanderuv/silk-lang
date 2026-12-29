@@ -202,6 +202,12 @@ internal readonly partial record struct AbandonedDeclaration(
     }
 
     /// <summary>
+    /// Reads the declaration that <paramref name="tokens"/> start after annotations and stray tokens (<see cref="PastText"/>), as in
+    /// <c>[A] public F(</c>, or returns <see langword="null"/> when there is none.
+    /// </summary>
+    public static AbandonedDeclaration? FromAfterText(ImmutableArray<Token> tokens) => From(tokens[PastText(tokens.AsSpan())..]);
+
+    /// <summary>
     /// Gets whether a token of <paramref name="kind"/> before the keyword of a declaration abandons the declaration
     /// too: a bracket may hold parameters, and the keyword after a dot may be the name of a member.
     /// </summary>
@@ -246,6 +252,25 @@ internal readonly partial record struct AbandonedDeclaration(
         }
 
         return false;
+    }
+
+    /// <summary>
+    /// Gets the index of the first <c>get</c> or <c>set</c> in <paramref name="tokens"/>, those of a property, that is an accessor of it,
+    /// or <see langword="null"/> if there is none: it is outside any brackets that close and comes after the type or the initializer, on
+    /// the same line or on a later one (rule 4.22.8). With a <c>:</c> after it, it is a name.
+    /// </summary>
+    public static int? FirstAccessor(ReadOnlySpan<Token> tokens)
+    {
+        var ends = EndsOfBrackets(tokens);
+        for (var i = 1; i < tokens.Length; i = ends[i] ?? i + 1)
+        {
+            if (tokens[i].Kind is TokenKind.GetKeyword or TokenKind.SetKeyword
+                && (Parser.IsModifier(tokens[i - 1].Kind) || tokens[i - 1].IsLastOnLineBefore(tokens[i]) || Parser.MayEndHeaderPart(tokens, i - 1))
+                && !(i + 1 < tokens.Length && tokens[i + 1].Kind == TokenKind.Colon))
+                return i;
+        }
+
+        return null;
     }
 
     /// <summary>

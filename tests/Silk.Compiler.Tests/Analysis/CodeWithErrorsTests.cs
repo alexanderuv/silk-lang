@@ -301,14 +301,15 @@ public sealed class CodeWithErrorsTests
             """, "SILK1014 5:5", "SILK2010 15:6");
 
     /// <summary>
-    /// A broken declaration that has a name is one of its own, also when the error is found at the declaration after it.
+    /// A broken declaration that has a name is one of its own, also when the error is found at the declaration after it. One of a property
+    /// or constructor belongs to the code that creates an object.
     /// </summary>
     [Theory]
     [InlineData("let A: Int =\nfunc F(): Int {\n}", "SILK2010 2:6")]
     [InlineData("func A( {\n}\nfunc F(): Int {\n}", "SILK2010 3:6")]
     [InlineData("func F(): Int {\n}\nfunc A() {", "SILK2010 1:6")]
     [InlineData("class C {\nlet A: Int =\nfunc F(): Int {\n}\n}", "SILK2010 3:6")]
-    [InlineData("class C {\nlet P: Int\nfunc F(): Int {\n}\nlet A: Int =\n}", "SILK2010 3:6", "SILK2138 2:5")]
+    [InlineData("class C {\nlet P: Int\nfunc F(): Int {\n}\nlet A: Int =\n}", "SILK2010 3:6")]
     [InlineData("class C {\nlet P: Int\nfunc F(): Int {\n}\ninit( {\n}\n}", "SILK2010 3:6")]
     public void BrokenDeclaration_IsOneOfItsOwn(string code, params string[] others)
     {
@@ -317,6 +318,73 @@ public sealed class CodeWithErrorsTests
         Assert.Single(errors, static error => error.StartsWith("SILK1", StringComparison.Ordinal));
         Assert.Equal(others, errors.Where(static error => error.StartsWith("SILK2", StringComparison.Ordinal) && !error.StartsWith("SILK2004", StringComparison.Ordinal)).Order(StringComparer.Ordinal));
     }
+
+    /// <summary>
+    /// The code that creates an object has the declarations of its properties in it, whether the parser understands them or not.
+    /// </summary>
+    [Theory]
+    [InlineData("let A: Int = 1 +* 2")]
+    [InlineData("let A: Int = Int.Parse(1 +* 2)")]
+    [InlineData("let A: Int = 1 + get(1 +* 2)")]
+    [InlineData("let A: Int =")]
+    [InlineData("let A Int = 1")]
+    [InlineData("let A Int")]
+    [InlineData("var A Int\nget() = 1")]
+    [InlineData("let A: = 1")]
+    [InlineData("let A: class Int = 1")]
+    [InlineData("public Int A = 1")]
+    [InlineData("private A")]
+    [InlineData("A: Int = 1")]
+    [InlineData("val A: Int = 1")]
+    public void BrokenProperty_CountsForTheCodeThatCreatesAnObject(string property)
+    {
+        foreach (var type in (ReadOnlySpan<string>)["class", "struct"])
+        {
+            var errors = Reported($"{type} C {{\nlet P: Int\n{property}\nfunc F(): Int {{\n}}\n}}{Main}").ToList();
+
+            Assert.Equal(2, errors.Count);
+            Assert.Single(errors, static error => error.StartsWith("SILK1", StringComparison.Ordinal));
+            Assert.Single(errors, static error => error.StartsWith("SILK2010", StringComparison.Ordinal));
+        }
+    }
+
+    /// <summary>
+    /// Any other broken member counts by itself, and so does the accessor of a property.
+    /// </summary>
+    [Theory]
+    [InlineData("func F( {\n}")]
+    [InlineData("func F(\nn: Int\n{\n}")]
+    [InlineData("func F(): Int = 1 +* 2")]
+    [InlineData("[A] public F( {\n}")]
+    [InlineData("func F(x: class Int) {\n}")]
+    [InlineData("public Int F() {\n}")]
+    [InlineData("class D( {\n}")]
+    [InlineData("subscript( {\n}")]
+    [InlineData("var A: Int\nget( {\nreturn 1\n}")]
+    [InlineData("var A: Int get( {\nreturn 1\n}")]
+    [InlineData("var A: Int\nget {\nreturn 1\n}")]
+    [InlineData("var A: Int\nget() = 1 +* 2")]
+    [InlineData("var A: Int\nget() =")]
+    [InlineData("var A: Int\nget() {\nreturn 1\n}\nprivate set(v {\n}")]
+    [InlineData("var A: Int\nget() {\nlet = 1\nreturn 1\n}")]
+    public void BrokenMemberThatCreatesNothing_LeavesTheCodeThatCreatesAnObjectChecked(string member)
+    {
+        var errors = Reported($"class C {{\nlet P: Int\n{member}\n}}{Main}").ToList();
+
+        Assert.Equal(2, errors.Count);
+        Assert.Equal("SILK2138 2:5", errors[0]);
+        Assert.StartsWith("SILK1", errors[1], StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    /// The type around the one with the broken property creates its own objects, and each property at the top level has its own initializer.
+    /// </summary>
+    [Theory]
+    [InlineData("class C {\nlet P: Int\nclass D {\nlet Q: Int\nlet A: Int = 1 +* 2\n}\n}", "SILK2138 2:5")]
+    [InlineData("let P: Int\nlet A: Int = 1 +* 2", "SILK2175 1:5")]
+    [InlineData("interface I {\nlet P: Int\nlet A: = 1\nfunc F(): Int {\n}\n}", "SILK2010 4:6")]
+    public void BrokenProperty_CountsForNoOtherCode(string code, string other)
+        => Assert.Equal([other], Reported($"{code}{Main}").Where(static error => !error.StartsWith("SILK1", StringComparison.Ordinal)));
 
     [Theory]
     [InlineData("[A]")]

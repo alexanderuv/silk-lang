@@ -112,7 +112,8 @@ internal sealed class CodeWithErrors
     /// </summary>
     /// <param name="position">The position.</param>
     /// <param name="isSyntaxError">
-    /// Whether a syntax error starts there. One at the first token of a declaration, or after a broken one, is about the text before it.
+    /// Whether a syntax error starts there. One at the first token of a declaration, or after a broken one, is about the text before it, as
+    /// is one at a declaration where a type is due.
     /// </param>
     private (SyntaxNode? Code, List<SyntaxNode> Bodies) CodeAt(int position, bool isSyntaxError = false)
     {
@@ -143,24 +144,45 @@ internal sealed class CodeWithErrors
 
     /// <summary>
     /// Gets the code at <paramref name="position"/> in <paramref name="member"/>, a member of <paramref name="type"/> or a declaration at
-    /// the top level. A broken one is a declaration of its own only if <see cref="ErrorNode.IsDeclaration"/>.
+    /// the top level. Broken text that is no declaration (<see cref="ErrorNode.IsDeclaration"/>) belongs to none.
     /// </summary>
     private static SyntaxNode? CodeOf(SyntaxNode? member, TypeDeclaration? type, int position)
     {
+        if (member is ErrorNode error && !error.IsDeclaration(inType: type is not null))
+            return null;
+
+        return PartAt(member, position) ?? (type is not null && CreatesObjectsOf(type, member) ? type : member);
+    }
+
+    /// <summary>
+    /// Gets the default value or accessor at <paramref name="position"/> in <paramref name="member"/>, which counts by itself, or
+    /// <see langword="null"/> if there is none. A broken property stands for its accessors, which have no syntax of their own.
+    /// </summary>
+    private static SyntaxNode? PartAt(SyntaxNode? member, int position)
+    {
         return member switch
         {
-            ErrorNode error when !error.IsDeclaration(inType: type is not null) => null,
-            ErrorNode error when type is not null && error.MayDeclareConstructorOf(type.Name.Value as string ?? "") => type,
-            FunctionDeclaration function => At(function.Parameters.Select(static parameter => parameter.DefaultValue)) ?? function,
-            ConstructorDeclaration constructor => At(constructor.Parameters.Select(static parameter => parameter.DefaultValue)) ?? type,
-            TypeDeclaration { PrimaryConstructor: { } constructor } => At(constructor.Parameters.Select(static parameter => parameter.DefaultValue)) ?? member,
-            PropertyDeclaration property => At(property.Accessors?.Accessors) ?? type ?? member,
-            InitializerBlock => type,
-            _ => member,
+            FunctionDeclaration function => At(function.Parameters.Select(static parameter => parameter.DefaultValue)),
+            ConstructorDeclaration constructor => At(constructor.Parameters.Select(static parameter => parameter.DefaultValue)),
+            TypeDeclaration { PrimaryConstructor: { } constructor } => At(constructor.Parameters.Select(static parameter => parameter.DefaultValue)),
+            PropertyDeclaration property => At(property.Accessors?.Accessors),
+            ErrorNode { IsProperty: true } broken when broken.FirstAccessorStart <= position => broken,
+            _ => null,
         };
 
         SyntaxNode? At(IEnumerable<SyntaxNode?>? nodes) => nodes?.FirstOrDefault(node => node?.Span.Start <= position && position < node.Span.End);
     }
+
+    /// <summary>
+    /// Gets whether <paramref name="member"/>, broken or not, is one of those that create the objects of <paramref name="type"/> together:
+    /// its properties, <c>init</c> blocks and constructors. Any other member counts by itself.
+    /// </summary>
+    private static bool CreatesObjectsOf(TypeDeclaration type, SyntaxNode? member) => member switch
+    {
+        PropertyDeclaration or InitializerBlock or ConstructorDeclaration => true,
+        ErrorNode broken => broken.IsProperty || broken.MayDeclareConstructorOf(type.Name.Value as string ?? ""),
+        _ => false,
+    };
 
     /// <summary>
     /// Finds the index of the one of <paramref name="members"/>, which are in source order, that has <paramref name="position"/>, or
@@ -173,7 +195,7 @@ internal sealed class CodeWithErrors
         {
             var middle = (first + end) / 2;
             var start = members[middle].Span.Start;
-            if (start < position || (start == position && (!isSyntaxError || members[middle] is ErrorNode)))
+            if (start < position || (start == position && (!isSyntaxError || members[middle] is ErrorNode { IsAtType: false })))
                 first = middle + 1;
             else
                 end = middle;
