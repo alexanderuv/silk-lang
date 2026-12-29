@@ -7,7 +7,7 @@ using Silk.Compiler.Syntax;
 namespace Silk.Compiler.Lowering;
 
 /// <summary>
-/// Turns values into their text forms (spec section 3.8) with calls of .NET methods. <c>Print</c>,
+/// Turns values into their text forms with calls of .NET methods. <c>Print</c>,
 /// string templates and <c>String + value</c> all go through here, so they always agree.
 /// </summary>
 /// <param name="core">The .NET types whose methods it calls.</param>

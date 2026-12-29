@@ -7,7 +7,7 @@ namespace Silk.Compiler.Lowering;
 /// <summary>
 /// Rewrites the first assignment of a property that a subclass can override, in the code that creates the object: it
 /// stores in the backing field, where a call of the setter would run the override before the subclass has its own
-/// properties (rule 4.22.4). Any other setter does the same as the store, so its calls stay.
+/// properties. Any other setter does the same as the store, so its calls stay.
 /// </summary>
 /// <remarks>
 /// It runs after flow analysis, which finds the assignments.

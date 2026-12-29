@@ -126,7 +126,7 @@ internal sealed class Lowerer : BoundTreeRewriter
     /// <summary>
     /// Lowers <c>when</c> to <c>{ let subject = s; if c1 || c2 { a } else if c3 { b } else { e } }</c>.
     /// The last entry of an exhaustive <c>when</c> becomes the final <c>else</c>. Its conditions are only evaluated if they are
-    /// more than comparisons with literals (rule 5.10.1).
+    /// more than comparisons with literals.
     /// </summary>
     protected internal override BoundNode VisitWhenExpression(BoundWhenExpression node)
     {
@@ -474,7 +474,7 @@ internal sealed class Lowerer : BoundTreeRewriter
     }
 
     /// <summary>
-    /// Lowers <c>x is T?</c> to <c>{ let v = x; v !is Any || v is T }</c>, because null is a value of that type (rule 3.15.1).
+    /// Lowers <c>x is T?</c> to <c>{ let v = x; v !is Any || v is T }</c>, because null is a value of that type.
     /// </summary>
     protected internal override BoundNode VisitTypeTestExpression(BoundTypeTestExpression node)
     {
@@ -665,7 +665,7 @@ internal sealed class Lowerer : BoundTreeRewriter
     }
 
     /// <summary>
-    /// Gets whether <paramref name="call"/> calls <c>ToString()</c>, which never gives null (section 3.1), on a value with an
+    /// Gets whether <paramref name="call"/> calls <c>ToString()</c>, which never gives null, on a value with an
     /// override that may return null. Those of the primitive types, of enums and of structs without one of their own do not.
     /// </summary>
     private static bool MayReturnNullText(BoundCallExpression call)
@@ -680,7 +680,7 @@ internal sealed class Lowerer : BoundTreeRewriter
     /// the copies back: <c>p.A.F(x())</c> becomes
     /// <c>{ let n = x(); var copy = p.A; let value = copy.F(n); p.A = copy; value }</c>, and
     /// <c>F(&amp;p.A.X)</c> becomes <c>{ var copy = p.A; let value = F(&amp;copy.X); p.A = copy; value }</c>.
-    /// The arguments run before a copy is read (rule 4.4.2.1).
+    /// The arguments run before a copy is read.
     /// </summary>
     private static BoundBlockExpression CallOnCopies(BoundCallExpression node)
     {
@@ -839,7 +839,7 @@ internal sealed class Lowerer : BoundTreeRewriter
     /// <summary>
     /// Returns <paramref name="call"/>, one of a default interface member on a struct, with the arguments that could change
     /// the struct read from locals, whose declarations are added to <paramref name="declarations"/>. The member runs on a
-    /// copy, which is made after the arguments run (rule 4.4.2.1). When they are evaluated in place, the JIT of .NET 10 makes
+    /// copy, which is made after the arguments run. When they are evaluated in place, the JIT of .NET 10 makes
     /// the copy of a <c>constrained.</c> call before them, unless it optimizes.
     /// </summary>
     private static BoundCallExpression StoreArguments(BoundCallExpression call, List<BoundStatement> declarations)
@@ -869,8 +869,7 @@ internal sealed class Lowerer : BoundTreeRewriter
 
     /// <summary>
     /// Returns <paramref name="call"/>, whose arguments are in parameter order, with each one of
-    /// an <c>in</c> parameter that has no address to pass stored in a local when its turn comes
-    /// (rule 10.4.2).
+    /// an <c>in</c> parameter that has no address to pass stored in a local when its turn comes.
     /// </summary>
     private static BoundCallExpression StoreReferencedValues(BoundCallExpression call)
     {

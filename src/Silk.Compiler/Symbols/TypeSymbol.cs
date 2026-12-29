@@ -22,7 +22,7 @@ namespace Silk.Compiler.Symbols;
 internal abstract class TypeSymbol : Symbol, IEquatable<TypeSymbol>
 {
     /// <summary>
-    /// The root type, <c>System.Object</c>: every value converts to it (rule 3.5).
+    /// The root type, <c>System.Object</c>: every value converts to it.
     /// </summary>
     public static readonly PrimitiveTypeSymbol Any = new(SpecialType.Any, ToStringConversion.OwnMethod, NumericKind.None, 0);
 
@@ -68,7 +68,7 @@ internal abstract class TypeSymbol : Symbol, IEquatable<TypeSymbol>
 
     /// <summary>
     /// The signed integer type as wide as a pointer, <c>System.IntPtr</c>. It is not numeric: it
-    /// has no literals and no implicit numeric conversions (rule 3.1.6).
+    /// has no literals and no implicit numeric conversions.
     /// </summary>
     public static readonly PrimitiveTypeSymbol NInt = new(SpecialType.NInt, ToStringConversion.NativeInteger, NumericKind.None, 0);
 
@@ -111,13 +111,13 @@ internal abstract class TypeSymbol : Symbol, IEquatable<TypeSymbol>
 
     /// <summary>
     /// The bottom type: it has no values, and converts to every type. Expressions
-    /// that never complete normally, such as <c>return</c>, have this type (rule 3.4).
-    /// It can be written only as the return type of a function (rule 3.4.1).
+    /// that never complete normally, such as <c>return</c>, have this type.
+    /// It can be written only as the return type of a function.
     /// </summary>
     public static readonly PrimitiveTypeSymbol Nothing = new(SpecialType.Nothing, ToStringConversion.None, NumericKind.None, 0);
 
     /// <summary>
-    /// The type <c>Nothing?</c> of <c>null</c> where nothing gives it another one (rule 5.5). It converts to every
+    /// The type <c>Nothing?</c> of <c>null</c> where nothing gives it another one. It converts to every
     /// nullable type and to no other. No annotation can name it, and no variable has it.
     /// </summary>
     public static readonly NullableTypeSymbol Null = new(Nothing);

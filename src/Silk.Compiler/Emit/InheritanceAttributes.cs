@@ -5,7 +5,7 @@ using Silk.Compiler.Symbols;
 namespace Silk.Compiler.Emit;
 
 /// <summary>
-/// The attributes that say what a method overrides or implements and which subclass can override it (runtime semantics 10.13).
+/// The attributes that say what a method overrides or implements and which subclass can override it.
 /// </summary>
 internal static class InheritanceAttributes
 {

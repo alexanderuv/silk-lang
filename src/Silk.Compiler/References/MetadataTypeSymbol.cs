@@ -125,7 +125,7 @@ internal sealed class MetadataTypeSymbol : NamedTypeSymbol
     public MemberObstacle? UnknownFeatureObstacle { get; private init; }
 
     /// <summary>
-    /// Gets the annotation of the types in the signatures of the members that have none of their own (rule 10.1).
+    /// Gets the annotation of the types in the signatures of the members that have none of their own.
     /// </summary>
     public Lazy<byte?> NullableContext => field ??= new(() => Assembly.Read(reader => NullableAnnotations.FindContext(reader, _handle)));
 
@@ -176,8 +176,8 @@ internal sealed class MetadataTypeSymbol : NamedTypeSymbol
         => field ??= IsSilkInterface ? InterfaceOverrides.Find(this, [.. DeclaredMethods, .. InaccessibleMethods]) : InterfaceOverrides.None;
 
     /// <summary>
-    /// Gets the methods and properties of a type of a Silk assembly that implement those of interfaces explicitly (rule
-    /// 4.10.6). They are not among its other members.
+    /// Gets the methods and properties of a type of a Silk assembly that implement those of interfaces explicitly.
+    /// They are not among its other members.
     /// </summary>
     public ImmutableArray<ValueSymbol> ExplicitMembers
     {
@@ -257,7 +257,7 @@ internal sealed class MetadataTypeSymbol : NamedTypeSymbol
 
     /// <summary>
     /// Gets the methods and constructors of the type that only the subclasses in another assembly can call:
-    /// the <c>protected</c> ones, in metadata order (rule 4.5.6).
+    /// the <c>protected</c> ones, in metadata order.
     /// </summary>
     public ImmutableArray<MetadataMethod> ProtectedMethods
     {
@@ -414,7 +414,7 @@ internal sealed class MetadataTypeSymbol : NamedTypeSymbol
     /// <inheritdoc/>
     /// <remarks>
     /// Those of a class or struct are the ones that it and its base classes list, with all that these extend, up to the first
-    /// class that is not from Silk, because C# lets no type inherit the members (rule 4.10.3). Those that other assemblies
+    /// class that is not from Silk, because C# lets no type inherit the members. Those that other assemblies
     /// cannot use are there too (see <see cref="IsVisibleToSubclasses"/>), because they can override members of the others.
     /// <see cref="Supertypes"/> has all.
     /// </remarks>
@@ -742,11 +742,11 @@ internal sealed class MetadataTypeSymbol : NamedTypeSymbol
     /// <summary>
     /// Gets whether no class implements <paramref name="method"/>, an abstract method or accessor of an interface that this
     /// one has and for which no class has an explicit implementation. C# makes an abstract class declare such a member. Silk
-    /// does not (rule 4.10), but adds one itself where it can (see <see cref="MetadataMethod.IsLeftOut"/>).
+    /// does not, but adds one itself where it can (see <see cref="MetadataMethod.IsLeftOut"/>).
     /// </summary>
     private bool LeavesOut(MetadataMethod method)
     {
-        // A class of Silk cannot have an interface that requires a member which Silk cannot declare (rule 10.5.4). The runtime
+        // A class of Silk cannot have an interface that requires a member which Silk cannot declare. The runtime
         // also takes a public virtual method of a class that does not list the interface, if it is below an abstract one, but
         // none whose signature needs the type arguments of its class.
         return Kind == MetadataTypeKind.AbstractClass
@@ -763,7 +763,7 @@ internal sealed class MetadataTypeSymbol : NamedTypeSymbol
     /// <summary>
     /// Gets whether the first class of Silk that lists the interface of <paramref name="method"/> has a member like
     /// <paramref name="method"/>, or the property that it is an accessor of, or inherits one from another class of Silk. That
-    /// comes before those of the classes that are not from Silk, also if it does not implement the interface member (rule 4.11).
+    /// comes before those of the classes that are not from Silk, also if it does not implement the interface member.
     /// </summary>
     private bool HasSilkMemberFor(MetadataMethod method)
     {
@@ -782,7 +782,7 @@ internal sealed class MetadataTypeSymbol : NamedTypeSymbol
     /// <summary>
     /// Gets whether a public member of <paramref name="declaring"/>, this class or one that it extends, does not implement
     /// <paramref name="method"/>, one of an interface, in this class although it has the signature: a Silk interface overrides the
-    /// method with a more specific type, such as one that is never null, and one member implements both (rule 4.10.3). One of a
+    /// method with a more specific type, such as one that is never null, and one member implements both. One of a
     /// class that is not from Silk implements both all the same if another compiler has checked that (see
     /// <see cref="IsCheckedOutsideSilk"/>).
     /// </summary>
@@ -806,7 +806,7 @@ internal sealed class MetadataTypeSymbol : NamedTypeSymbol
     /// interface of <paramref name="method"/> itself or one that overrides that method. The runtime runs it for
     /// <paramref name="method"/> on an object of this class: a public method, an explicit implementation, or the method that this
     /// only calls. It says that it may return null although the member <paramref name="isNeverNull"/>, something else about the
-    /// elements of an array, or something else about a variable that it sets (rules 4.10.3 and 10.1.4, see
+    /// elements of an array, or something else about a variable that it sets (see
     /// <see cref="MetadataMethod.DiffersInVariables"/>). A class that is not from Silk and has <paramref name="promising"/> itself
     /// implements the member all the same.
     /// </summary>
@@ -1250,8 +1250,8 @@ internal sealed class MetadataTypeSymbol : NamedTypeSymbol
     /// Finds the method that implements <paramref name="method"/>, a method or accessor of an interface that this class does
     /// not have, on an object of a class that extends this one and has it, and that the runtime finds itself: a public virtual
     /// one of exactly the same signature. The runtime also takes one that a closer class hides, with a public member that is
-    /// not virtual or with a property that lacks the accessor, but that one does not implement it (rule 4.10.3). Neither does
-    /// one with a <c>ref</c> parameter for an <c>out</c> one, or a method that it takes for an accessor (rule 4.10.7), or the
+    /// not virtual or with a property that lacks the accessor, but that one does not implement it. Neither does
+    /// one with a <c>ref</c> parameter for an <c>out</c> one, or a method that it takes for an accessor, or the
     /// reverse of either.
     /// </summary>
     /// <returns>
@@ -1346,7 +1346,7 @@ internal sealed class MetadataTypeSymbol : NamedTypeSymbol
 
     /// <summary>
     /// Gets <paramref name="method"/>, a method or accessor of this class or of one that it extends, and those that it
-    /// overrides, the closest first. An accessor overrides no method that is named like it, nor the reverse (rule 4.10.7).
+    /// overrides, the closest first. An accessor overrides no method that is named like it, nor the reverse.
     /// </summary>
     public IEnumerable<MetadataMethod> WithOverridden(MetadataMethod method)
     {
@@ -1736,7 +1736,7 @@ internal sealed class MetadataTypeSymbol : NamedTypeSymbol
             return false;
 
         // An override without a body takes the default away, and a subclass must also override the member if another one has a
-        // body (rule 4.11).
+        // body.
         List<(MetadataTypeSymbol Type, bool IsAbstract)> overriding =
         [
             .. Supertypes.Types
