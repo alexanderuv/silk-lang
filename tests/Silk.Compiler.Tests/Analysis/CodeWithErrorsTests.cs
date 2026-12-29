@@ -291,6 +291,9 @@ public sealed class CodeWithErrorsTests
     [InlineData("func F(x: String?) {\nPrint(P)\nx.Length\n}\nlet P = Q\nlet Q = missing", "SILK2001 6:9")]
     // The body of what it uses has two errors, one of them about null.
     [InlineData("let P = (null ?? 1) + missing\nfunc F(x: String?) {\nPrint(P)\nx.Length\n}", "SILK2001 1:23")]
+    // Without null, the other argument would be the only error of the call.
+    [InlineData("func F(n: Int?) {\nSystem.Math.Max(missing, n)\n}", "SILK2001 2:17")]
+    [InlineData("func Set(d: System.DayOfWeek, n: Int) {\n}\nfunc Set(d: String, n: Int) {\n}\nfunc F(n: Int?) {\nSet(true ? .Monday : missing, n)\n}", "SILK2001 6:22")]
     public void ErrorAboutNullBesideAnUnknownType_WaitsForItsDeclaration(string code, string error) => AssertReported(code, error);
 
     /// <summary>
@@ -301,6 +304,10 @@ public sealed class CodeWithErrorsTests
     [InlineData("func F() {\nvar y = null\ny.Go()\ny = 1\nnull.Go()\n}\nfunc G() {\nmissing\n}", "SILK2354 2:9", "SILK2355 5:1", "SILK2001 8:1")]
     // What '.Monday' is a member of is not known without an overload, but it is no error.
     [InlineData("func Set(d: System.DayOfWeek, n: Int) {\n}\nfunc Set(d: String, n: Int) {\n}\nfunc F(x: String?, n: Int?) {\nSet(.Monday, n)\nx.Length\n}", "SILK2055 6:1", "SILK2351 7:3")]
+    // An argument has an error about null too.
+    [InlineData("func F(x: String?, n: Int?) {\nSystem.Math.Max(x.Length, n)\nx.Trim()\n}", "SILK2055 2:13", "SILK2351 2:19", "SILK2351 3:3")]
+    [InlineData("func F(x: String?, n: Int?) {\nSystem.Math.Max(n, -n)\nx.Trim()\n}", "SILK2055 2:13", "SILK2021 2:20", "SILK2351 3:3")]
+    [InlineData("func F(x: String?, n: Int?) {\nSystem.Math.Max(System.Math.Max(n, 1), n)\nx.Trim()\n}", "SILK2055 2:13", "SILK2055 2:29", "SILK2351 3:3")]
     // Each class uses a property of the other one whose type is unknown.
     [InlineData("class C {\nlet P = null\ninit {\nPrint(D().Q)\n}\n}\nclass D {\nlet Q = null\ninit {\nPrint(C().P)\n}\n}", "SILK2354 2:9", "SILK2354 8:9")]
     [InlineData("let P = null\nfunc F(x: String?) {\nPrint(P)\nx.Length\n}", "SILK2354 1:9", "SILK2351 4:3")]

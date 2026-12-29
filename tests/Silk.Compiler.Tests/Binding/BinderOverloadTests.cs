@@ -38,7 +38,6 @@ public sealed class BinderOverloadTests
     [InlineData("F(p, 1)")]
     [InlineData("G(p)")]
     [InlineData("F(&k, 1)")]
-    [InlineData("F(n, missing)", "4:3 Int?")]
     [InlineData("F(n, s.Length)", "4:3 Int?")]
     [InlineData("F(-n, m)", "4:7 Int?")]
     [InlineData("F(missing, true)")]
@@ -49,7 +48,6 @@ public sealed class BinderOverloadTests
     [InlineData("D(.Monday, true)")]
     [InlineData("D(.Monday, null)")]
     [InlineData("D(.Mondey, n)")]
-    [InlineData("D(true ? .Monday : missing, n)", "4:29 Int?")]
     [InlineData("V(true ? .Monday : s.Length, l)")]
     [InlineData("D(true ? 1 : true, n)")]
     public void Call_NoOverloadFitsBecauseOfNull_NotesTheArguments(string call, params string[] notes)
