@@ -84,6 +84,50 @@ public sealed class BinderImportTests
     [InlineData("func F() { Stopwatch.StartNew() }", "SILK2001 1:12: The name 'Stopwatch' does not exist in the current context")]
     public void TypeThatIsNotImported_IsAnUnknownName(string declaration, string error) => AssertErrors($"{declaration}\nfunc Main() {{ }}", error);
 
+    /// <summary>
+    /// A class inherits no types from its interfaces, and an interface none from itself, so what is wrong with one says nothing about the
+    /// import.
+    /// </summary>
+    [Theory]
+    [InlineData("open class T : I\ninterface I : Nope", "SILK2014 3:15: The type 'Nope' could not be found")]
+    [InlineData(
+        "interface T : J\ninterface J : T",
+        "SILK2189 2:15: The base types of 'T' lead back to 'T'",
+        "SILK2189 3:15: The base types of 'J' lead back to 'J'")]
+    public void ImportThatNoUnknownTypeExplains_IsReported(string types, params string[] errors)
+        => AssertErrors(
+            $"import T.X\n{types}\nfunc Main() {{ }}",
+            ["SILK2079 1:10: Cannot import 'T.X': 'T.X' does not exist", .. errors]);
+
+    /// <summary>
+    /// The import of a type from one interface finds out what that one lists, which says nothing about a class that has it.
+    /// </summary>
+    [Theory]
+    [InlineData("import I.Q\nimport T.X", "2:10")]
+    [InlineData("import T.X\nimport I.Q", "1:10")]
+    public void ImportBesideThatOfABrokenInterface_IsReported(string imports, string position)
+        => AssertErrors(
+            $"{imports}\nopen class T : I\ninterface I : Nope\nfunc Main() {{ }}",
+            $"SILK2079 {position}: Cannot import 'T.X': 'T.X' does not exist",
+            "SILK2014 4:15: The type 'Nope' could not be found");
+
+    /// <summary>
+    /// What a class on a cycle of base classes inherits is known when its import is resolved, and not any more afterwards.
+    /// </summary>
+    [Fact]
+    public void ImportOfAMemberInheritedOnACycle_SaysThatItIsAMember()
+        => AssertErrors(
+            "import A.Foo\nopen class A : B()\nopen class B : A() { func Foo() { } }\nfunc Main() { }",
+            "SILK2080 1:10: Cannot import 'A.Foo': it is a member of the type 'A', and only types and namespaces can be imported",
+            "SILK2189 2:16: The base types of 'A' lead back to 'A'",
+            "SILK2189 3:16: The base types of 'B' lead back to 'B'");
+
+    [Theory]
+    [InlineData("open class T : Nope", "SILK2014 2:16: The type 'Nope' could not be found")]
+    [InlineData("interface T : Nope", "SILK2014 2:15: The type 'Nope' could not be found")]
+    public void ImportOfATypeThatMayBeInherited_IsNotReported(string type, string error)
+        => AssertErrors($"import T.X\n{type}\nfunc Main() {{ }}", error);
+
     [Theory]
     [InlineData("", "")]
     [InlineData("namespace A.b", "A.b")]

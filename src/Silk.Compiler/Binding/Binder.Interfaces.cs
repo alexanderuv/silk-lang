@@ -16,8 +16,6 @@ namespace Silk.Compiler.Binding;
 /// </summary>
 internal sealed partial class Binder
 {
-    // Whether the headers of all interfaces are bound.
-    private bool _areInterfaceHeadersBound;
     // The methods and properties whose types are inferred and must then fit the interface members that they implement.
     private readonly HashSet<ValueSymbol> _inferredImplementations = [];
     // One of the interface members that cannot be inherited together, by the type that inherits them and has been reported.
@@ -34,7 +32,7 @@ internal sealed partial class Binder
         ImmutableArray<InterfaceSymbol> interfaces = [.. _types.InOrder.OfType<InterfaceSymbol>()];
         foreach (var type in interfaces)
             BindHeaderOnce(type);
-        _areInterfaceHeadersBound = true;
+        _resolved = ResolvedNames.Headers;
 
         var components = StronglyConnectedComponents<InterfaceSymbol>.Find(interfaces, static type => type.Interfaces.OfType<InterfaceSymbol>());
         var cycles = interfaces
@@ -68,10 +66,10 @@ internal sealed partial class Binder
     /// </summary>
     private IEnumerable<NamedTypeSymbol> InterfacesExtendedBy(InterfaceSymbol type)
     {
-        if (_areInterfaceHeadersBound)
+        if (_resolved == ResolvedNames.Headers)
             return type.AllInterfaces;
 
-        if (!_areImportsBound)
+        if (_resolved < ResolvedNames.Imports)
         {
             NoteNeededHeader();
             return [];

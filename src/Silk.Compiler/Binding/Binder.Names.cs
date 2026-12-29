@@ -671,12 +671,24 @@ internal sealed partial class Binder
     }
 
     /// <summary>
-    /// Reports that <paramref name="name"/> is that of a .NET member that <paramref name="type"/> inherits
-    /// and that is neither a value nor a method: an event or a generic type, which no program can use yet. Only an interface
-    /// has the types of its interfaces.
+    /// Reports that <paramref name="name"/> is that of a .NET member that <paramref name="type"/> inherits and that no program can use yet
+    /// (see <see cref="FindUnusableInheritedMember"/>).
     /// </summary>
     /// <returns>Whether that is so; otherwise nothing is reported.</returns>
     private bool ReportUnusableInheritedMember(DeclaredTypeSymbol type, string name, TextSpan span, Scope scope)
+    {
+        if (FindUnusableInheritedMember(type, name, scope) is not var (declaring, obstacle))
+            return false;
+
+        ReportObstacle(span, declaring, name, obstacle);
+        return true;
+    }
+
+    /// <summary>
+    /// Finds the .NET member <paramref name="name"/> that <paramref name="type"/> inherits and that is neither a value nor a method: an
+    /// event or a generic type, which no program can use yet. Only an interface has the types of its interfaces.
+    /// </summary>
+    private (NamedTypeSymbol Declaring, MemberObstacle Obstacle)? FindUnusableInheritedMember(DeclaredTypeSymbol type, string name, Scope scope)
     {
         var site = new UseSite(scope, type);
         var baseClass = (type as ClassSymbol)?.DotNetBaseClass;
@@ -686,15 +698,12 @@ internal sealed partial class Binder
                 continue;
 
             if (kind == MetadataMemberKind.Event)
-                ReportObstacle(span, declaring, name, MemberObstacle.Events);
-            else if (kind == MetadataMemberKind.GenericNestedType && (dotNet == baseClass || type is InterfaceSymbol))
-                ReportObstacle(span, declaring, name, MemberObstacle.GenericTypes);
-            else
-                continue;
-            return true;
+                return (declaring, MemberObstacle.Events);
+            if (kind == MetadataMemberKind.GenericNestedType && (dotNet == baseClass || type is InterfaceSymbol))
+                return (declaring, MemberObstacle.GenericTypes);
         }
 
-        return false;
+        return null;
     }
 
     private void ReportInternalType(TextSpan span, string name)
@@ -887,8 +896,8 @@ internal sealed partial class Binder
     /// <paramref name="scope"/>.
     /// </summary>
     /// <remarks>
-    /// It can resolve an import or a header that was put off. What is wrong with a header is reported later (see
-    /// <see cref="CheckHeader"/>), but what is wrong with an import, right then.
+    /// It reports nothing. It can resolve an import or a header that was put off, and what is wrong with that one is reported by
+    /// <see cref="CheckImports"/> or <see cref="CheckHeader"/>.
     /// </remarks>
     private TypeNameLookup LookUpTypeName(TypeSyntax syntax, IReadOnlyList<SimpleTypeSyntax> names, Scope scope)
     {
