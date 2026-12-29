@@ -6,12 +6,13 @@ using Silk.Compiler.Syntax.Nodes.Declarations;
 using Silk.Compiler.Syntax.Nodes.Other;
 using Silk.Compiler.Syntax.Nodes.Types;
 using Silk.Compiler.Text;
+using static Silk.Compiler.Binding.VisibilityRules;
 
 namespace Silk.Compiler.Binding;
 
 /// <summary>
-/// Visibility: which declarations of the program and members of .NET types the code at a place can use, and which types
-/// a declaration may show.
+/// What is reported because of the <see cref="VisibilityRules"/>: the members that code cannot use, and the types that a declaration
+/// may not show. It also finds the types that the assembly must show although the program hides them.
 /// </summary>
 internal sealed partial class Binder
 {
@@ -26,7 +27,7 @@ internal sealed partial class Binder
         foreach (var type in _typesInOrder.Where(static type => type is not InterfaceSymbol))
         {
             var hidden = type.AllInterfaces.OfType<InterfaceSymbol>().SelectMany(static inherited => ShownByOverrides(inherited).Prepend(inherited));
-            foreach (var around in hidden.SelectMany(TypesAround))
+            foreach (var around in hidden.SelectMany(static shown => shown.SelfAndTypesAround))
                 around.IsNeededInAssembly |= !IsLimitedBy(around.Visibility, around.DeclaringType, type.Visibility, type.DeclaringType);
         }
 
@@ -273,51 +274,5 @@ internal sealed partial class Binder
     {
         if (property.Declaration is { Type.Span: var span })
             CheckShownType(_diagnostics, property.Name, KnownVisibilityOf(property), property.DeclaringType, property.Type, span);
-    }
-
-    /// <summary>
-    /// The use of a member, which decides together with the visibility of the member whether the code can use it.
-    /// </summary>
-    /// <param name="Scope">The scope of the code.</param>
-    /// <param name="Receiver">
-    /// The type of the object that the member is used on, or <see langword="null"/> if a subclass can use a
-    /// <c>protected</c> member whatever that is: on <c>super</c>, and where the member needs no object because it is
-    /// static or a type.
-    /// </param>
-    private readonly record struct UseSite(Scope Scope, TypeSymbol? Receiver)
-    {
-        /// <summary>
-        /// Gets whether the use is known to be through the type itself, so that it means no instance member. Without a
-        /// <see cref="Receiver"/>, it can also be on <c>super</c>.
-        /// </summary>
-        public bool IsThroughType { get; private init; }
-
-        /// <summary>
-        /// Gets the use in <paramref name="scope"/> of a member of <paramref name="type"/>: through the type itself if
-        /// <paramref name="isStatic"/>, and otherwise on a value of it.
-        /// </summary>
-        public static UseSite Of(NamedType type, bool isStatic, Scope scope) => new(scope, isStatic || type.IsSuper ? null : type.Type) { IsThroughType = isStatic };
-
-        /// <summary>
-        /// Gets the use in <paramref name="scope"/> of a member of <paramref name="receiver"/>, or of a static one or one of
-        /// the top level if that is <see langword="null"/>.
-        /// </summary>
-        public static UseSite Of(BoundExpression? receiver, Scope scope)
-            => new(scope, receiver is BoundSelfExpression { SuperType: not null } ? null : receiver?.Type);
-
-        /// <summary>Gets the same use of a member that needs no object if <paramref name="isStatic"/>.</summary>
-        public UseSite ForMember(bool isStatic) => isStatic ? this with { Receiver = null } : this;
-    }
-
-    /// <summary>
-    /// A member that some code cannot use.
-    /// </summary>
-    /// <param name="Declaring">The type that declares it.</param>
-    /// <param name="Visibility">Its visibility as Silk writes it.</param>
-    /// <param name="Member">The member itself, or <see langword="null"/> if it is one of .NET.</param>
-    private sealed record HiddenMember(TypeSymbol Declaring, string Visibility, Symbol? Member)
-    {
-        /// <summary>Gets where the program declares it, or <see langword="null"/> if it does not.</summary>
-        public TextSpan? DeclaredAt => Member is DeclaredTypeSymbol type ? type.Declaration.Name.Span : Member is ValueSymbol value ? DeclaredAtOf(value) : null;
     }
 }

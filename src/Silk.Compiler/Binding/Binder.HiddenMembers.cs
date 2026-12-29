@@ -3,6 +3,7 @@ using Silk.Compiler.References;
 using Silk.Compiler.Symbols;
 using Silk.Compiler.Syntax;
 using Silk.Compiler.Text;
+using static Silk.Compiler.Binding.VisibilityRules;
 
 namespace Silk.Compiler.Binding;
 
@@ -49,7 +50,7 @@ internal sealed partial class Binder
     /// <returns>Whether that is so; otherwise nothing is reported.</returns>
     private bool ReportHidingMember(DeclaredTypeSymbol type, Symbol member, TextSpan span)
     {
-        if (FindMemberHiddenBy(type, member) is not var (declaring, hidden, kind, declaredAt))
+        if (FindMemberHiddenBy(type, member) is not var (declaring, hidden, kind))
         {
             if (!_areAllDeclared && InterfaceMembersOf(type, member.Name).Any(inherited => !IsTypeKnown(inherited) && IsHiddenInInterface(inherited, member) && IsApartInDotNet(type, inherited)))
                 _membersBesideInferred.TryAdd(member, (type, span));
@@ -64,7 +65,7 @@ internal sealed partial class Binder
 
         var name = member.Name;
         var owner = TypeNames.Of(type, declaring).Second;
-        var notes = NotesAt(declaredAt, owner, name);
+        var notes = NotesAt(DeclaredAtOf(hidden), owner, name);
         if (hidden is ValueMemberSymbol and not IFieldSymbol && member is PropertySymbol { Declaration: null, TypeSyntax: { } parameterType } property)
         {
             _diagnostics.Report(
@@ -147,10 +148,10 @@ internal sealed partial class Binder
     /// inherited one has been reported.
     /// </summary>
     /// <returns>
-    /// The type that declares the member, the member itself if it is a method or property, or a nested type of the program, its kind,
-    /// and where the program declares it, or <see langword="null"/> if there is none.
+    /// The type that declares the member, the member itself if it is a method or property, or a nested type of the program, and its
+    /// kind, or <see langword="null"/> if there is none.
     /// </returns>
-    private (TypeSymbol Declaring, Symbol? Member, string Kind, TextSpan? DeclaredAt)? FindMemberHiddenBy(DeclaredTypeSymbol type, Symbol member)
+    private (TypeSymbol Declaring, Symbol? Member, string Kind)? FindMemberHiddenBy(DeclaredTypeSymbol type, Symbol member)
     {
         const string Method = "method";
         const string Type = "type";
@@ -163,31 +164,31 @@ internal sealed partial class Binder
                 {
                     return member is PropertySymbol && CanProgramOverride(property)
                         ? null
-                        : (declared, property, property.KindName, property.DeclaredAt);
+                        : (declared, property, property.KindName);
                 }
 
                 if (declared.Methods.FirstOrDefault(method => method.Name == name && IsInherited(method, type) && Hides(method)) is { } hidden)
-                    return (declared, hidden, Method, hidden.DeclaredAt);
+                    return (declared, hidden, Method);
                 if (member is not TypeSymbol && _bodyScopes[declared].LookupLocalType(name) is DeclaredTypeSymbol nested && IsInherited(nested.Visibility, declared, type))
-                    return (declared, nested, Type, nested.Declaration.Name.Span);
+                    return (declared, nested, Type);
                 continue;
             }
 
             foreach (var owner in declaring.Levels.SelectMany(static level => level))
             {
                 if (owner.Methods.Concat(owner.ProtectedMethods).FirstOrDefault(method => IsNamed(method, name) && Hides(method) && IsInheritedIfLeftOut(declaring, method)) is { } hiddenInDotNet)
-                    return (owner.SilkType, hiddenInDotNet, Method, null);
+                    return (owner.SilkType, hiddenInDotNet, Method);
                 if (owner.FindOtherMember(name) is not { Kind: not MetadataMemberKind.Method } other || !other.IsPublic && other.Visibility != Visibility.Protected.Keyword)
                     continue;
 
                 switch (other.Kind)
                 {
                     case MetadataMemberKind.Event:
-                        return (owner.SilkType, null, EventKindName, null);
+                        return (owner.SilkType, null, EventKindName);
                     case MetadataMemberKind.PropertyOrField when owner.FindValueMember(name) is { } value && IsInheritedIfLeftOut(declaring, value):
-                        return member is PropertySymbol && CanProgramOverride(value) ? null : (owner.SilkType, value, value.KindName, null);
+                        return member is PropertySymbol && CanProgramOverride(value) ? null : (owner.SilkType, value, value.KindName);
                     case MetadataMemberKind.NestedType or MetadataMemberKind.GenericNestedType when member is not TypeSymbol:
-                        return (owner.SilkType, null, Type, null);
+                        return (owner.SilkType, null, Type);
                 }
             }
         }
@@ -195,22 +196,22 @@ internal sealed partial class Binder
         if (type.AllInterfaces.OfType<MetadataTypeSymbol>()
             .FirstOrDefault(inherited => inherited.FindOtherMember(name) is { Kind: MetadataMemberKind.Event, IsPublic: true }) is { } withEvent)
         {
-            return (withEvent, null, EventKindName, null);
+            return (withEvent, null, EventKindName);
         }
 
         if (FindStaticHiddenBy(type, member) is { } @static)
-            return (@static.ContainingType!, @static, @static is FunctionSymbol ? Method : ((ValueMemberSymbol)@static).KindName, null);
+            return (@static.ContainingType!, @static, @static is FunctionSymbol ? Method : ((ValueMemberSymbol)@static).KindName);
 
         if (type is InterfaceSymbol
             && InterfacesWith(type.AllInterfaces, name, _memberScopes[type]).FirstOrDefault(
                 inherited => inherited.FindOtherMember(name) is { Kind: MetadataMemberKind.NestedType or MetadataMemberKind.GenericNestedType }) is { } around)
         {
-            return (around, null, Type, null);
+            return (around, null, Type);
         }
 
         List<ValueSymbol> ofInterfaces = [.. InheritedFromInterfaces(type, name).Where(inherited => !IsHiddenInDotNet(type, inherited))];
         var ofInterface = ofInterfaces.Find(inherited => IsHiddenInInterface(inherited, member)) ?? WithoutOverridden(ofInterfaces).Find(IsLikeButForNull);
-        return ofInterface is null ? null : (OwnerOf(ofInterface), ofInterface, ofInterface is FunctionSymbol ? Method : "property", DeclaredAtOf(ofInterface));
+        return ofInterface is null ? null : (OwnerOf(ofInterface), ofInterface, ofInterface is FunctionSymbol ? Method : "property");
 
         bool Hides(FunctionSymbol inherited)
             => member is not FunctionSymbol method || MemberSignatures.HaveSameParameters(inherited, method, LevelsOf(type));

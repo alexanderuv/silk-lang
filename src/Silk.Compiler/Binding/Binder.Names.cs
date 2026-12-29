@@ -7,6 +7,7 @@ using Silk.Compiler.Syntax;
 using Silk.Compiler.Syntax.Nodes.Expressions;
 using Silk.Compiler.Syntax.Nodes.Types;
 using Silk.Compiler.Text;
+using static Silk.Compiler.Binding.VisibilityRules;
 
 namespace Silk.Compiler.Binding;
 
@@ -63,7 +64,7 @@ internal sealed partial class Binder
     private NamedType? FindOwnNestedType(NamedType outer, string name, Scope scope)
         => outer.Type.IsInterface ? NestedTypesOfInterface(outer, name, scope).FirstOrDefault()
             : outer.Type is DeclaredTypeSymbol declared
-            ? _bodyScopes[declared].LookupLocalType(name) is { } own && IsVisible(own, scope) ? NamedTypeOf(own) : null
+            ? _bodyScopes[declared].LookupLocalType(name) is { } own && (own is not DeclaredTypeSymbol nested || IsVisible(nested, scope)) ? NamedTypeOf(own) : null
             : FindMember(outer, name, UseSite.Of(outer, isStatic: true, scope)) is { IsUsable: true, Declaring: var declaring, Member.Kind: MetadataMemberKind.NestedType }
             && declaring.FindNestedType(name) is { } type
                 ? NamedTypeOf(type)
@@ -947,19 +948,7 @@ internal sealed partial class Binder
     /// Gets the classes and interfaces, which can have or inherit nested types, whose bodies are around
     /// <paramref name="scope"/>, innermost first.
     /// </summary>
-    private static IEnumerable<DeclaredTypeSymbol> TypesWithNestedAround(Scope scope) => TypesAround(scope).Where(static type => type is not StructSymbol);
-
-    /// <summary>
-    /// Gets the types whose bodies are around <paramref name="scope"/>, innermost first.
-    /// </summary>
-    private static IEnumerable<DeclaredTypeSymbol> TypesAround(Scope scope)
-    {
-        for (var current = scope; current is not null; current = current.Parent)
-        {
-            if (current is TypeBodyScope { Type: var type })
-                yield return type;
-        }
-    }
+    private static IEnumerable<DeclaredTypeSymbol> TypesWithNestedAround(Scope scope) => scope.TypesAround.Where(static type => type is not StructSymbol);
 
     /// <summary>
     /// Reports that the simple type name <paramref name="name"/>, which means no type in
@@ -1081,124 +1070,5 @@ internal sealed partial class Binder
                     throw new UnreachableException($"Unexpected notice '{notice.Kind}'.");
             }
         }
-    }
-
-    /// <summary>
-    /// What an expression before a dot, or the callee of a call, refers to.
-    /// </summary>
-    private abstract record Meaning;
-
-    /// <summary>A value.</summary>
-    /// <param name="Value">The bound expression, which is not erroneous.</param>
-    private sealed record ValueMeaning(BoundExpression Value) : Meaning
-    {
-        /// <summary>
-        /// Gets the type or namespace that the name of the value hides and that has the member after the dot, or
-        /// <see langword="null"/> if there is none.
-        /// </summary>
-        public HiddenMeaning? Hidden { get; init; }
-    }
-
-    /// <summary>
-    /// A name that means both a value and the type of that value, between which the member after the dot decides
-    /// (see <see cref="ChooseByMember"/>).
-    /// </summary>
-    /// <param name="Syntax">The name.</param>
-    /// <param name="Type">The type.</param>
-    private sealed record ValueOrTypeMeaning(IdentifierExpression Syntax, NamedType Type) : Meaning;
-
-    /// <summary>What a value hides because it has the same name.</summary>
-    /// <param name="Name">The name.</param>
-    /// <param name="Kind">What is hidden, in words: a type or a namespace.</param>
-    private sealed record HiddenMeaning(string Name, string Kind);
-
-    /// <summary>A namespace.</summary>
-    /// <param name="Name">Its full name.</param>
-    private sealed record NamespaceMeaning(string Name) : Meaning
-    {
-        /// <summary>
-        /// Gets what reports the first name that means nothing, if none of the types in the
-        /// namespace is public. A program cannot name such a namespace, but when the names after it
-        /// lead to one of the types, the error is about that type instead.
-        /// </summary>
-        public Action? ReportUndefined { get; init; }
-    }
-
-    /// <summary>A property, field or constant, which is not a value before it is read.</summary>
-    /// <param name="Member">The member.</param>
-    /// <param name="Receiver">The value whose member it is, or <see langword="null"/> for a static one.</param>
-    private sealed record ValueMemberMeaning(ValueMemberSymbol Member, BoundExpression? Receiver) : Meaning;
-
-    /// <summary>
-    /// A member of a .NET type that some code names.
-    /// </summary>
-    /// <param name="Declaring">The type that declares it.</param>
-    /// <param name="Member">What it is, or <see langword="null"/> for a method that can be used.</param>
-    /// <param name="IsUsable">Whether the code can use it, as far as its visibility is concerned.</param>
-    private sealed record FoundMember(MetadataTypeSymbol Declaring, MetadataMember? Member, bool IsUsable)
-    {
-        /// <summary>Gets the member, which cannot be used, for an error.</summary>
-        public HiddenMember AsHidden()
-            => new(Declaring.SilkType, Member?.Visibility ?? throw new UnreachableException("Only a method that can be used has no description."), Member: null);
-    }
-
-    /// <summary>The methods of a name, which can only be called.</summary>
-    /// <param name="Method">The first of them.</param>
-    /// <param name="Receiver">The value whose methods they are, or <see langword="null"/> for static ones.</param>
-    private sealed record MethodMeaning(FunctionSymbol Method, BoundExpression? Receiver) : Meaning;
-
-    /// <summary>
-    /// A type.
-    /// </summary>
-    /// <param name="Type">The type in Silk.</param>
-    /// <param name="Definition">
-    /// The .NET type that has its members, or <see langword="null"/> for a type without any,
-    /// such as <c>Unit</c>, and for one that the program declares.
-    /// </param>
-    private sealed record NamedType(TypeSymbol Type, MetadataTypeSymbol? Definition) : Meaning
-    {
-        /// <summary>Gets the name the type has in Silk, whatever name the program used.</summary>
-        public string Name => Type.Name;
-
-        /// <summary>Gets the name with the namespace and the types around it.</summary>
-        public string FullName => (Definition ?? Type as NamedTypeSymbol)?.FullName ?? Name;
-
-        /// <summary>
-        /// Gets whether the members of the type are used on <c>super</c>: the type is the base class of the one that the
-        /// code is in.
-        /// </summary>
-        public bool IsSuper { get; init; }
-
-        /// <summary>
-        /// Gets the class that the code is in, if the type is the base class that a <c>super</c> without a type in angle
-        /// brackets means. The member can then also be one of an interface that the class has. It is
-        /// <see langword="null"/> for any other type.
-        /// </summary>
-        public DeclaredTypeSymbol? PlainSuperOf { get; init; }
-
-        /// <summary>
-        /// Gets the class of the program whose members are used, if the type is one that it extends (see <see cref="HierarchyOf"/>),
-        /// and otherwise <see langword="null"/>.
-        /// </summary>
-        public ClassSymbol? InheritedBy { get; init; }
-
-        /// <summary>
-        /// Gets what the value whose members are used hides (see <see cref="ValueMeaning.Hidden"/>), or
-        /// <see langword="null"/> if it hides nothing with the member.
-        /// </summary>
-        public HiddenMeaning? HiddenByValue { get; init; }
-
-        /// <summary>
-        /// Gets the value whose members are used, or <see langword="null"/> if the type is not that of a value.
-        /// </summary>
-        public BoundExpression? Receiver { get; init; }
-
-        /// <summary>Gets the lookup levels of the members of the type, innermost first.</summary>
-        public ImmutableArray<ImmutableArray<MetadataTypeSymbol>> Levels => Definition?.LookupLevels.Types ?? [];
-
-        /// <inheritdoc cref="LookupLevels.FindMembers"/>
-        public IEnumerable<ImmutableArray<FunctionSymbol>> FindMembers<TMember>(Func<MetadataTypeSymbol, IEnumerable<TMember>> declaredBy)
-            where TMember : MetadataFunction
-            => Definition?.LookupLevels.FindMembers(declaredBy).Select(ImmutableArray<FunctionSymbol>.CastUp) ?? [];
     }
 }

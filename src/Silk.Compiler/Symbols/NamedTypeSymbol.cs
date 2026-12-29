@@ -111,8 +111,8 @@ internal abstract class NamedTypeSymbol : TypeSymbol
     public abstract ValueMemberSymbol? FindProperty(string name);
 
     /// <summary>
-    /// Gets whether the code in the type can use <paramref name="other"/>, an interface that it has. For a type of a library,
-    /// that is whether any code of the program can.
+    /// Gets whether the code in the declaration of the type, the header included, can use <paramref name="other"/>. For a type of a
+    /// library, that is whether any code of the program can.
     /// </summary>
     public abstract bool CanUse(NamedTypeSymbol other);
 
