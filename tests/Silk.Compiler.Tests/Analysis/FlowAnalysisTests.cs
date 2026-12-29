@@ -282,7 +282,7 @@ public sealed class FlowAnalysisTests
     }
 
     /// <summary>
-    /// The initializers run before the body of each constructor that does not delegate (rule 4.6.2), so
+    /// The initializers run before the body of each constructor that does not delegate, so
     /// when they never end, no body can be reached. The first code after the end is reported, which is in a body only if no
     /// initializer comes after it.
     /// </summary>
