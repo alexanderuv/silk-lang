@@ -6,7 +6,7 @@ The specification gives direction: it says what was decided about the language, 
 
 | Chapter | Title | Description |
 |---------|-------|-------------|
-| [00](00-introduction.md) | Introduction | Goals, philosophy, notation conventions |
+| [00](00-introduction.md) | Introduction | What the chapters are about, and how to read the examples |
 | [01](01-lexical-structure.md) | Lexical Structure | Tokens, keywords, literals, comments |
 | [02](02-grammar.md) | Grammar | Where the grammar is, and how to read it |
 | [03](03-types.md) | Types | Type system, primitives, type inference |

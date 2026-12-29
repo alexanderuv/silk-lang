@@ -1,6 +1,6 @@
 # Language Principles
 
-Every design decision must align with these. The language specification expands on them in `docs/lang-spec/00-introduction.md`.
+Every design decision must align with these.
 
 1. **Readability first**: syntax favors human readability over brevity or cleverness. Code should be self-explanatory, operators and keywords behave consistently and predictably, and the language design keeps nesting shallow. The hints in error messages say what Silk does and needs at that place. They never guess that somebody has another language in mind, and they recognize no words or syntax of one.
 2. **.NET interoperability**: Silk compiles to valid IL. Every .NET type is usable from Silk without wrappers, Silk types are consumable from C#/F#, and standard tooling (NuGet, MSBuild, `dotnet`) works.
