@@ -612,14 +612,15 @@ internal sealed partial class Binder
             if (FittingByArityAndNames([.. methods], ArgumentNames(call.Arguments)) is { Count: > 0 } fitting)
                 methods = fitting.ConvertAll(static fit => fit.Function);
 
-            var count = _diagnostics.Count;
-            var unusable = methods.FindAll(method => !CanCall(method, called, owner));
+            var unusable = methods.ConvertAll(method => (Method: method, Trial: _body.Try(() => CanCall(method, called, owner)))).FindAll(static tried => !tried.Trial.Value);
             var canCallAny = unusable.Count < methods.Count;
-            if (!canCallAny && _diagnostics.Skip(count).DistinctBy(static reason => reason.Message).Count() <= 1)
+            if (!canCallAny && unusable.SelectMany(static tried => tried.Trial.Diagnostics).DistinctBy(static reason => reason.Message).Count() <= 1)
+            {
+                unusable.ForEach(tried => _diagnostics.AddRange(tried.Trial.Diagnostics));
                 return false;
+            }
 
-            _diagnostics.Truncate(count);
-            return !isCopy || canCallAny && !unusable.Exists(static method => method.IsMutating);
+            return !isCopy || canCallAny && !unusable.Exists(static tried => tried.Method.IsMutating);
         }
 
         // A method that would change a copy of a struct cannot be called, whether it is one of the struct or a default.

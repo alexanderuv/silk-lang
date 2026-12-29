@@ -123,10 +123,10 @@ internal sealed partial class Binder
             ?? (type.Definition is { IsInterface: false } dotNet && dotNet.AllInterfaces.Any() ? dotNet : (NamedTypeSymbol?)null);
 
     /// <summary>
-    /// Reports the use at <paramref name="span"/> of a member <paramref name="name"/> on <c>super</c>, which can mean each of
+    /// Gets the error of the use at <paramref name="span"/> of a member <paramref name="name"/> on <c>super</c>, which can mean each of
     /// <paramref name="defaults"/>. The <c>super</c> has the members of <paramref name="type"/>.
     /// </summary>
-    private void ReportAmbiguousSuper(NamedType type, string name, IReadOnlyList<ValueSymbol> defaults, TextSpan span, UseSite site)
+    private Diagnostic AmbiguousSuperError(NamedType type, string name, IReadOnlyList<ValueSymbol> defaults, TextSpan span, UseSite site)
     {
         var names = new TypeNames(defaults.Select(OwnerOf));
         string[] members = [.. defaults.Select(member => $"'{names.Of(OwnerOf(member))}.{name}'")];
@@ -136,7 +136,7 @@ internal sealed partial class Binder
                 .OfType<NamedTypeSymbol>()
                 .Select(listed => $"'super<{TokenSpelling.InCode(NameIn(listed, site.Scope))}>'")]
             : [];
-        _diagnostics.Report(
+        return new(
             DiagnosticDescriptors.Binder.AmbiguousSuperMember,
             span,
             [.. defaults.SelectMany(member => NotesAt(DeclaredAtOf(member), names.Of(OwnerOf(member)), name))],

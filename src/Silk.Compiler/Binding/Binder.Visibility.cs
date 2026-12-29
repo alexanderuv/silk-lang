@@ -40,22 +40,15 @@ internal sealed partial class Binder
     }
 
     /// <summary>
-    /// Reports that <paramref name="name"/>, of which <paramref name="type"/> has no member that the code
+    /// Gets the error that <paramref name="name"/>, of which <paramref name="type"/> has no member that the code
     /// at <paramref name="site"/> can use, is that of a member, its own or an inherited one, that is not
-    /// visible there.
+    /// visible there, or <see langword="null"/> if there is none.
     /// </summary>
-    /// <returns>Whether that is so; otherwise nothing is reported.</returns>
-    private bool ReportHiddenMember(DeclaredTypeSymbol type, string name, TextSpan span, UseSite site)
-        => ReportHidden(FindHiddenMember(type, name, site), name, span, site);
+    private Diagnostic? HiddenMemberError(DeclaredTypeSymbol type, string name, TextSpan span, UseSite site)
+        => HiddenError(FindHiddenMember(type, name, site), name, span, site);
 
-    private bool ReportHidden(HiddenMember? hidden, string name, TextSpan span, UseSite site)
-    {
-        if (hidden is null)
-            return false;
-
-        ReportInaccessible(span, name, hidden, site);
-        return true;
-    }
+    private Diagnostic? HiddenError(HiddenMember? hidden, string name, TextSpan span, UseSite site)
+        => hidden is null ? null : InaccessibleError(span, name, hidden, site);
 
     /// <inheritdoc/>
     public HiddenMember? FindHiddenMember(DeclaredTypeSymbol type, string name, UseSite site)
@@ -136,20 +129,16 @@ internal sealed partial class Binder
     }
 
     /// <summary>
-    /// Reports that the code at <paramref name="site"/> cannot use the member <paramref name="name"/>, named at
+    /// Gets the error that the code at <paramref name="site"/> cannot use the member <paramref name="name"/>, named at
     /// <paramref name="span"/>, which <paramref name="member"/> describes.
     /// </summary>
-    private void ReportInaccessible(TextSpan span, string name, HiddenMember member, UseSite site)
+    private static Diagnostic InaccessibleError(TextSpan span, string name, HiddenMember member, UseSite site)
     {
-        if (FindClassOfReceiver(member, site) is { } needed)
-        {
-            var (declaring, @class) = TypeNames.Of(member.Declaring, needed);
-            _diagnostics.Report(DiagnosticDescriptors.Binder.ProtectedMemberOfOtherReceiver, span, declaring, name, @class);
-        }
-        else
-        {
-            _diagnostics.Report(DiagnosticDescriptors.Binder.InaccessibleMember, span, name, member.Visibility);
-        }
+        if (FindClassOfReceiver(member, site) is not { } needed)
+            return new(DiagnosticDescriptors.Binder.InaccessibleMember, span, notes: [], name, member.Visibility);
+
+        var (declaring, @class) = TypeNames.Of(member.Declaring, needed);
+        return new(DiagnosticDescriptors.Binder.ProtectedMemberOfOtherReceiver, span, notes: [], declaring, name, @class);
     }
 
     private void ReportInaccessible(TextSpan span, string name, Visibility visibility)

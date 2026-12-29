@@ -133,27 +133,31 @@ internal sealed partial class Binder
         if (use == UseKind.Reference)
             return false;
 
-        var count = _diagnostics.Count;
-        if (!IndexersOnEachType(value, context.Scope).Any(found => CanUse(found.Value, found.Indexer)))
-            return false;
+        List<Trial<bool>> unusable = [];
+        foreach (var (typed, indexer) in IndexersOnEachType(value, context.Scope))
+        {
+            var trial = _body.Try(() => CanUse(typed, indexer));
+            if (trial is { Value: true, Diagnostics.HasErrors: false })
+                return true;
+            unusable.Add(trial);
+        }
 
-        // What prevents the use of another one says nothing.
-        _diagnostics.Truncate(count);
-        return true;
+        unusable.ForEach(trial => _diagnostics.AddRange(trial.Diagnostics));
+        return false;
 
         bool CanUse(BoundExpression typed, FunctionSymbol indexer)
         {
             if (indexer is not MetadataIndexer { Property: var property })
                 return use is null;
 
-            var (bracket, before) = (syntax.OpenBracket.Span, _diagnostics.Count);
+            var bracket = syntax.OpenBracket.Span;
             if (use is not null)
-                return CheckCanAssign(bracket, syntax, property, OnObjectToSet(indexer, typed, isRead: use == UseKind.Update), isRead: use == UseKind.Update, context) && !_diagnostics.HasErrorsAfter(before);
+                return CheckCanAssign(bracket, syntax, property, OnObjectToSet(indexer, typed, isRead: use == UseKind.Update), isRead: use == UseKind.Update, context);
             if (!CheckCanRead(bracket, property, typed, context))
                 return false;
 
             ReportUsageNotices(property, bracket, isRead: true, isAssigned: false);
-            return !_diagnostics.HasErrorsAfter(before);
+            return true;
         }
     }
 
@@ -211,7 +215,7 @@ internal sealed partial class Binder
         if (!candidates.Unusable.IsEmpty)
             ReportUnusableCandidates(list, candidates.Unusable);
         else if (FindHiddenIndexer(type, site) is { } hidden)
-            ReportInaccessible(list.Name, MetadataIndexer.SilkName, hidden, site);
+            _diagnostics.Add(InaccessibleError(list.Name, MetadataIndexer.SilkName, hidden, site));
         else if (type.Definition is { LookupLevels.Missing: { } missing } definition)
             ReportObstacle(list.Name, definition, MetadataIndexer.SilkName, missing);
         else if (type.Definition is not { } dotNetType || !ReportSettledIndexer(dotNetType, receiver, list.Name, context))

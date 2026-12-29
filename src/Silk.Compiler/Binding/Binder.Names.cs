@@ -213,18 +213,13 @@ internal sealed partial class Binder
         => method is MethodSymbol { Overridden: { } overridden } && !IsLeftOut(overridden) || IsOverrideInInterface(method);
 
     /// <summary>
-    /// Reports that <paramref name="name"/>, of which a type of the program has no member that can be
-    /// used, is that of a member of <c>Any</c> that is not public.
+    /// Gets the error that <paramref name="name"/>, of which a type of the program has no member that can be
+    /// used, is that of a member of <c>Any</c> that is not public, or <see langword="null"/> if it is not.
     /// </summary>
-    /// <returns>Whether that is so; otherwise nothing is reported.</returns>
-    private bool ReportInaccessibleMemberOfAny(string name, TextSpan span)
-    {
-        if (FindMember(NamedTypeOf(_core.Object), name) is not { IsUsable: false, Member: { } member })
-            return false;
-
-        _diagnostics.Report(DiagnosticDescriptors.Binder.InaccessibleMember, span, member.Name, member.Visibility);
-        return true;
-    }
+    private Diagnostic? InaccessibleMemberOfAnyError(string name, TextSpan span)
+        => FindMember(NamedTypeOf(_core.Object), name) is { IsUsable: false, Member: { } member }
+            ? new(DiagnosticDescriptors.Binder.InaccessibleMember, span, notes: [], member.Name, member.Visibility)
+            : null;
 
     /// <summary>
     /// Gets whether the innermost member <paramref name="name"/> of <paramref name="owner"/>, a result of
@@ -579,12 +574,13 @@ internal sealed partial class Binder
             return;
 
         if (context.EnclosingType is { } type
-            && (ReportExplicitMember(type, name, isSuper: false, isCall: undefined == DiagnosticDescriptors.Binder.UndefinedFunction, SelfAt(syntax, type, context), span, new UseSite(context.Scope, type), context)
-                || ReportHiddenMember(type, name, span, new UseSite(context.Scope, type))
-                || ReportHidden(_types.FindHiddenInheritedType(name, context.Scope), name, span, new UseSite(context.Scope, Receiver: null))
-                || context.Scope.TypesWithNestedAround.Prepend(type).Any(around => ReportUnusableInheritedMember(around, name, span, context.Scope))
-                || ReportInaccessibleMemberOfAny(name, span)))
+            && (LookUpExplicitMember(type, name, isSuper: false, isCall: undefined == DiagnosticDescriptors.Binder.UndefinedFunction, SelfAt(syntax, type, context), span, new UseSite(context.Scope, type), context)
+                ?? MemberLookup.MissingIf(HiddenMemberError(type, name, span, new UseSite(context.Scope, type))
+                    ?? HiddenError(_types.FindHiddenInheritedType(name, context.Scope), name, span, new UseSite(context.Scope, Receiver: null))
+                    ?? context.Scope.TypesWithNestedAround.Prepend(type).Select(around => UnusableInheritedMemberError(around, name, span, context.Scope)).FirstOrDefault(static error => error is not null)
+                    ?? InaccessibleMemberOfAnyError(name, span))) is { } lookup)
         {
+            _ = Report(lookup);
             return;
         }
 
@@ -611,18 +607,11 @@ internal sealed partial class Binder
     }
 
     /// <summary>
-    /// Reports that <paramref name="name"/> is that of a .NET member that <paramref name="type"/> inherits and that no program can use yet
-    /// (see <see cref="ProgramTypes.FindUnusableInheritedMember"/>).
+    /// Gets the error that <paramref name="name"/> is that of a .NET member that <paramref name="type"/> inherits and that no program can
+    /// use yet (see <see cref="ProgramTypes.FindUnusableInheritedMember"/>), or <see langword="null"/> if it is not.
     /// </summary>
-    /// <returns>Whether that is so; otherwise nothing is reported.</returns>
-    private bool ReportUnusableInheritedMember(DeclaredTypeSymbol type, string name, TextSpan span, Scope scope)
-    {
-        if (_types.FindUnusableInheritedMember(type, name, scope) is not var (declaring, obstacle))
-            return false;
-
-        ReportObstacle(span, declaring, name, obstacle);
-        return true;
-    }
+    private Diagnostic? UnusableInheritedMemberError(DeclaredTypeSymbol type, string name, TextSpan span, Scope scope)
+        => _types.FindUnusableInheritedMember(type, name, scope) is var (declaring, obstacle) ? ObstacleError(span, declaring, name, obstacle) : null;
 
     private void ReportInternalType(TextSpan span, string name)
         => _diagnostics.Report(DiagnosticDescriptors.Binder.InaccessibleMember, span, name, "internal");
@@ -832,7 +821,7 @@ internal sealed partial class Binder
         }
 
         if (hidden is not null)
-            ReportInaccessible(names[next].Span, parts[next], hidden, new UseSite(scope, Receiver: null));
+            _diagnostics.Add(InaccessibleError(names[next].Span, parts[next], hidden, new UseSite(scope, Receiver: null)));
         else if (isGeneric && next == parts.Length - 1)
             ReportUnsupported(syntax.Span, DescribeType(MemberObstacle.GenericTypes));
         else if ((isFirstMissing && IsInternalType(parts[0]) ? 0 : FindInternalType(parts)) is { } index)

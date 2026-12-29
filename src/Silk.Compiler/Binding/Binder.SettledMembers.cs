@@ -128,9 +128,9 @@ internal sealed partial class Binder
         => MethodsOf(own).Any(method => MethodsOf(member).Any(slot => MemberSignatures.HaveSameSlot(method, slot)));
 
     /// <summary>
-    /// Reports the subscript at <paramref name="span"/> on <paramref name="receiver"/>, a value of <paramref name="type"/>, as
-    /// <see cref="ReportExplicitMember"/> does a member, if the type is an interface of another assembly that has an indexer only through
-    /// an interface that it extends.
+    /// Reports the subscript at <paramref name="span"/> on <paramref name="receiver"/>, a value of <paramref name="type"/>, if the type is
+    /// an interface of another assembly that has an indexer only through an interface that it extends. The error is that of a member that
+    /// <see cref="LookUpExplicitMember"/> finds only there.
     /// </summary>
     /// <returns>Whether that is so; otherwise nothing is reported.</returns>
     private bool ReportSettledIndexer(MetadataTypeSymbol type, BoundExpression? receiver, TextSpan span, BindingContext context)
@@ -141,7 +141,7 @@ internal sealed partial class Binder
         var found = type.AllInterfaces.SelectMany(IndexersOf)
             .Select(indexer => FindBodyBesideAnother(type, indexer) is { } settling ? OfSettled(settling, indexer, type) : null)
             .OfType<MemberOfInterface>();
-        return ReportOnlyInInterfaces([.. found], type, MetadataIndexer.SilkName, isSuper: false, receiver, span, context);
+        return Report(OnlyInInterfacesError([.. found], type, MetadataIndexer.SilkName, isSuper: false, receiver, span, context));
     }
 
     /// <summary>

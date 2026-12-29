@@ -644,12 +644,12 @@ internal sealed partial class Binder
 
             // An object of the class would not help with a private member of a base class, unless the class inherits another one.
             if (!declaring.Any(declared => DeclaresMember(NamedTypeOf(declared), name, site))
-                && (MayInheritUnknownMember(outer, name, isStatic: false) || ReportHiddenMember(outer, name, span, site)))
+                && (MayInheritUnknownMember(outer, name, isStatic: false) || Report(HiddenMemberError(outer, name, span, site))))
             {
                 return true;
             }
 
-            ReportWrongKind(name, span, NamedTypeOf(outer), isStatic: true, context);
+            _diagnostics.Add(WrongKindError(name, span, NamedTypeOf(outer), isStatic: true, context));
             return true;
         }
 
@@ -671,14 +671,14 @@ internal sealed partial class Binder
         if (!found.IsUsable)
         {
             if (!MayInheritUnknownMember(outer, name, isStatic: false))
-                ReportInaccessible(span, name, found.AsHidden(), site);
+                _diagnostics.Add(InaccessibleError(span, name, found.AsHidden(), site));
             return true;
         }
 
         var isStatic = found.Member is not null
             ? declaring.FindValueMember(name) is { IsStatic: true }
             : declaring.Methods.Concat(declaring.ProtectedMethods).Where(method => method.IsNamed(name)).All(static method => method.IsStatic);
-        ReportWrongKind(name, span, NamedTypeOf(outer), isStatic: !isStatic, context);
+        _diagnostics.Add(WrongKindError(name, span, NamedTypeOf(outer), isStatic: !isStatic, context));
         return true;
     }
 
@@ -920,34 +920,30 @@ internal sealed partial class Binder
     }
 
     /// <summary>
-    /// Finds the property <paramref name="name"/> of <paramref name="type"/>, which is used at
-    /// <paramref name="span"/> in <paramref name="context"/> and which <paramref name="owner"/> declares, or reports that there is
-    /// none that the code at <paramref name="site"/> can use. It is used through the type itself if <paramref name="isStatic"/>.
+    /// Looks up the property <paramref name="name"/> of <paramref name="type"/>, which is used at
+    /// <paramref name="span"/> in <paramref name="context"/> and which <paramref name="owner"/> declares, if
+    /// the code at <paramref name="site"/> can use it. It is used through the type itself if <paramref name="isStatic"/>.
     /// On <c>super</c>, its own accessors run. A method may be meant if <paramref name="isCall"/>.
     /// </summary>
-    private PropertySymbol? FindProperty(NamedType type, DeclaredTypeSymbol owner, string name, TextSpan span, bool isStatic, UseSite site, bool isCall, BindingContext context)
+    private MemberLookup LookUpProperty(NamedType type, DeclaredTypeSymbol owner, string name, TextSpan span, bool isStatic, UseSite site, bool isCall, BindingContext context)
     {
         if (owner.FindProperty(name) is { } property && IsVisible(property, site))
         {
-            if (type.IsSuper ? ReportAmbiguousSuperProperty(type, property, span, site) : !isStatic && ReportAmbiguousProperty((DeclaredTypeSymbol)type.Type, property, span, site))
-                return null;
-
-            var usable = type.IsSuper ? property : WithVisibleSetter(property, site);
-            _ = TypeOf(usable, span, context);
-            return usable;
+            var found = type.IsSuper ? UnlessAmbiguousOnSuper(type, property, span, site)
+                : isStatic ? new MemberLookup.Found(property)
+                : UnlessAmbiguous((DeclaredTypeSymbol)type.Type, property, span, site);
+            return found is MemberLookup.Found && !type.IsSuper ? new MemberLookup.Found(WithVisibleSetter(property, site)) : found;
         }
 
         var declared = InheritingTypeOf(type) as DeclaredTypeSymbol ?? throw new UnreachableException($"'{type.Name}' is a type of the program.");
-        if (!MayInheritUnknownMember(declared, name, isStatic)
-            && (isStatic || !ReportExplicitMember(declared, name, type.IsSuper, isCall, type.Receiver, span, site, context))
-            && !ReportHiddenMember(declared, name, span, site)
-            && !ReportUnusableInheritedMember(declared, name, span, site.Scope)
-            && !ReportInaccessibleMemberOfAny(name, span))
-        {
-            ReportUnknownMember(type, name, span);
-        }
+        if (MayInheritUnknownMember(declared, name, isStatic))
+            return new MemberLookup.Unknown();
 
-        return null;
+        return (isStatic ? null : LookUpExplicitMember(declared, name, type.IsSuper, isCall, type.Receiver, span, site, context))
+            ?? new MemberLookup.Missing(HiddenMemberError(declared, name, span, site)
+                ?? UnusableInheritedMemberError(declared, name, span, site.Scope)
+                ?? InaccessibleMemberOfAnyError(name, span)
+                ?? UnknownMemberError(type, name, span));
     }
 
     /// <summary>
