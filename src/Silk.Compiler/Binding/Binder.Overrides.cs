@@ -603,13 +603,13 @@ internal sealed partial class Binder
 
     /// <summary>
     /// Gets whether <paramref name="type"/>, just inferred for <paramref name="member"/>, fits what the member
-    /// overrides, or reports that it does not. It counts as fitting while the type of the overridden member is not known.
+    /// overrides, or reports to <paramref name="diagnostics"/> that it does not. It counts as fitting while the type of the overridden member is not known.
     /// </summary>
-    private bool FitsOverridden(ValueSymbol member, TypeSymbol type)
+    private bool FitsOverridden(ValueSymbol member, TypeSymbol type, DiagnosticBag diagnostics)
         => (!_overrides.TryGetValue(member, out var overridden)
                 || !TryCheckOverridesUpTo(overridden)
-                || CheckOverrideType(member, type, overridden, _programDiagnostics))
-            && (!_inferredImplementations.Contains(member) || FitsImplemented(member, type, _programDiagnostics));
+                || CheckOverrideType(member, type, overridden, diagnostics))
+            && (!_inferredImplementations.Contains(member) || FitsImplemented(member, type, diagnostics));
 
     /// <summary>
     /// Gets the return type of a method, or the type of a property.

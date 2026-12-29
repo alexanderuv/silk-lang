@@ -405,17 +405,18 @@ internal sealed partial class Binder
     }
 
     /// <summary>
-    /// Changes each warning that an operator is not needed on a value that is never null, but gives a <c>var</c> the nullable type that a
-    /// later assignment needs: without the operator, that would be an error. One in a branch does not if another branch may be null.
+    /// Changes each warning in <paramref name="diagnostics"/> that an operator is not needed on a value that is never null, but gives a
+    /// <c>var</c> the nullable type that a later assignment needs: without the operator, that would be an error. One in a branch does not if
+    /// another branch may be null.
     /// </summary>
-    private void RephraseOperatorsMeantForNull()
+    private void RephraseOperatorsMeantForNull(DiagnosticBag diagnostics)
     {
-        var unneeded = _programDiagnostics.Where(static warning => warning.Descriptor == DiagnosticDescriptors.Binder.UnneededNullOperator).ToLookup(static warning => warning.Span);
+        var unneeded = diagnostics.Where(static warning => warning.Descriptor == DiagnosticDescriptors.Binder.UnneededNullOperator).ToLookup(static warning => warning.Span);
         var warnings = _operatorsMeantForNull.Where(operators => operators.All(unneeded.Contains)).SelectMany(static operators => operators)
             .SelectMany(@operator => unneeded[@operator]).ToHashSet();
-        _programDiagnostics.Remove(warnings);
+        diagnostics.Remove(warnings);
         foreach (var warning in warnings)
-            _programDiagnostics.Add(warning.WithArgument(1, "only makes the type nullable"));
+            diagnostics.Add(warning.WithArgument(1, "only makes the type nullable"));
     }
 
     /// <summary>

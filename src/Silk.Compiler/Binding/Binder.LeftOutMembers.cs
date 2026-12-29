@@ -259,7 +259,7 @@ internal sealed partial class Binder
     private void DefineLeftOutMembers(Dictionary<FunctionSymbol, MethodSymbol> forwarders)
     {
         // Nothing is emitted for a program with an error, whose members may not fit together.
-        if (_programDiagnostics.HasErrors)
+        if (HasErrors)
             return;
 
         Dictionary<ClassSymbol, ImmutableArray<LeftOutMember>> known = [];

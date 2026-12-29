@@ -964,7 +964,7 @@ public sealed class BinderOverloadTests
     }
 
     [Fact]
-    public void Call_ReportsTheDiagnosticsOfAFunctionATrialInfersBeforeThoseOfLaterArguments()
+    public void Call_ReportsTheDiagnosticsOfAFunctionATrialInfersInSourceOrder()
     {
         var (program, source) = Bind("""
             func Show(value: Int, other: Int) { }
@@ -977,15 +977,14 @@ public sealed class BinderOverloadTests
             """);
 
         Assert.Equal(
-            [(7, 12), (5, 35)],
+            [(5, 35), (7, 12)],
             program.Diagnostics.Select(d => LineAndColumn(source, d.Span)));
     }
 
     [Fact]
-    public void Call_WithoutAConditionalArgument_ReportsFunctionDiagnosticsWhereTheyAreFirstRead()
+    public void Call_WithoutAConditionalArgument_ReportsFunctionDiagnosticsInSourceOrder()
     {
-        // No argument is a conditional, so the arguments are bound once, before the overload
-        // is chosen, and H's body is bound where the first argument reads its return type.
+        // H's body is bound where the first argument reads its return type, before the rest of Main and G.
         var (program, source) = Bind("""
             func Show(a: Int, b: Int) { }
             func Show(a: String, b: String) { }
@@ -997,7 +996,7 @@ public sealed class BinderOverloadTests
             """);
 
         Assert.Equal(
-            [(7, 12), (4, 15), (6, 18)],
+            [(4, 15), (6, 18), (7, 12)],
             program.Diagnostics.Select(d => LineAndColumn(source, d.Span)));
     }
 
@@ -1305,9 +1304,8 @@ public sealed class BinderOverloadTests
     }
 
     [Fact]
-    public void SelfRecursiveCall_WithAnErroneousArgument_ReportsTheArgumentFirst()
+    public void SelfRecursiveCall_WithAnErroneousArgument_ReportsBoth()
     {
-        // Arguments are bound before the callee's inferred return type is needed.
         var (program, source) = Bind("""
             func F(n: Int) = F(missing)
             func Main() { }
@@ -1315,8 +1313,8 @@ public sealed class BinderOverloadTests
 
         Assert.Equal(
             [
-                (DiagnosticDescriptors.Binder.UndefinedIdentifier, (1, 20)),
                 (DiagnosticDescriptors.Binder.ReturnTypeCannotBeInferred, (1, 6)),
+                (DiagnosticDescriptors.Binder.UndefinedIdentifier, (1, 20)),
             ],
             program.Diagnostics.Select(d => (d.Descriptor, LineAndColumn(source, d.Span))));
     }

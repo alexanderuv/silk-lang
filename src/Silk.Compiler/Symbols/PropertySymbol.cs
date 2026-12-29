@@ -59,18 +59,16 @@ internal sealed class PropertySymbol : ValueMemberSymbol
     /// <param name="declaringType">The type that declares the property, or <see langword="null"/> at the top level.</param>
     /// <param name="declaration">The declaration.</param>
     /// <param name="shape">Which parts it has.</param>
-    /// <param name="inferType">Binds the property's initializer and returns its type; called once.</param>
-    /// <param name="recordCycle">Records a cycle: a read of the type while it is being inferred.</param>
+    /// <param name="inferType">Infers the type (see <see cref="InferredType"/>).</param>
     /// <param name="explicitName">The name of a property that implements one of an interface explicitly, or <see langword="null"/>.</param>
     public PropertySymbol(
         DeclaredTypeSymbol? declaringType,
         PropertyDeclaration declaration,
         PropertyShape shape,
-        Func<PropertySymbol, TypeSymbol> inferType,
-        Action<PropertySymbol> recordCycle,
+        Func<PropertySymbol, TypeSymbol?> inferType,
         ExplicitName? explicitName = null)
         : this(declaringType, declaration, shape, explicitName)
-        => _inferredType = new InferredType(() => inferType(this), () => recordCycle(this));
+        => _inferredType = new InferredType(() => inferType(this));
 
     private PropertySymbol(DeclaredTypeSymbol? declaringType, PropertyDeclaration declaration, PropertyShape shape, ExplicitName? explicitName)
         : this(declaringType, declaration.Name, declaration.Modifiers, shape, explicitName)

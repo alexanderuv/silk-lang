@@ -427,9 +427,7 @@ internal sealed partial class Binder
         if (_argumentTrials.TryGetValue((argument, use), out var trial))
             return trial;
 
-        // A trial's diagnostics are discarded. A function body it binds to infer a return
-        // type is bound once, so that body's diagnostics are held instead (see
-        // ReportHeldInferenceDiagnostics).
+        // Only the trial's own diagnostics are discarded, and not those of a body that it binds to infer a type.
         var diagnostics = _diagnostics;
         (_diagnostics, _trialDepth) = (new DiagnosticBag(), _trialDepth + 1);
         var value = BindFlexibleArgument(argument, use, context);
@@ -438,17 +436,6 @@ internal sealed partial class Binder
 
         _argumentTrials.Add((argument, use), trial);
         return trial;
-    }
-
-    /// <summary>
-    /// Reports the diagnostics held from binding the body or initializer of <paramref name="symbol"/>
-    /// in a trial, at the first use of it outside a trial, where they would have been
-    /// reported without trials.
-    /// </summary>
-    private void ReportHeldInferenceDiagnostics(ValueSymbol symbol)
-    {
-        if (_trialDepth == 0 && _heldInferenceDiagnostics.Remove(symbol, out var held))
-            _diagnostics.AddRange(held);
     }
 
     /// <summary>
