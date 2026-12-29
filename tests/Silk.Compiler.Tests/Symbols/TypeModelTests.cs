@@ -23,6 +23,7 @@ public sealed class TypeModelTests
         new NullableTypeSymbol(TypeSymbol.Int),
         new FunctionTypeSymbol([TypeSymbol.Int], TypeSymbol.Unit),
         new ArrayTypeSymbol(TypeSymbol.Int),
+        SignatureType.Unrepresentable,
     ];
 
     private static readonly TypeSymbol[] TypesWithoutAValue = [TypeSymbol.Unit, TypeSymbol.Nothing, TypeSymbol.Error];
