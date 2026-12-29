@@ -367,7 +367,7 @@ internal sealed partial class Binder
             : closest;
 
         bool CanHaveIt(NamedTypeSymbol inherited)
-            => ((inherited is MetadataTypeSymbol dotNet ? dotNet.DeclaresInstanceMember(name) && IsVisible(dotNet, site.Scope) : _members.DeclaresMember(NamedTypeOf(inherited), name, site))
+            => ((inherited is MetadataTypeSymbol dotNet ? dotNet.DeclaresInstanceMember(name) && IsVisible(dotNet, site.Scope) : MembersOfTypes.DeclaresOwnMember((InterfaceSymbol)inherited, name, site, _unknownMembers))
                     || isSuper && inherited.FindProperty(name) is { } property && IsNamedOnSuper(property, site))
                 && (!PublicMembersOf(inherited).Any(member => member.Name == name)
                     || members.Exists(member => OwnerOf(member) == inherited));
@@ -626,7 +626,7 @@ internal sealed partial class Binder
     /// when another member hides them.
     /// </summary>
     private IEnumerable<ValueMemberSymbol> PropertiesToInheritOf(DeclaredTypeSymbol type, string name)
-        => InheritedPropertiesOf(type, name).OfType<PropertySymbol>()
+        => InheritedPropertiesOfProgram(type, name)
             .Concat<ValueMemberSymbol>(type is ClassSymbol { DotNetBaseClass: { } baseClass } ? baseClass.FindProperties(name).Where(static property => !property.IsLeftOut) : []);
 
     /// <summary>

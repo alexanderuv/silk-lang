@@ -541,7 +541,7 @@ internal sealed partial class Binder
         [
             .. WithoutOverridden(type.ExtendedInterfaces.Prepend(type).Select(other => other.FindProperty(name)).OfType<ValueSymbol>())
                 .Where(member => !IsOnlyInInterfaceOfLibrary(type, member)
-                    && !type.ExtendedInterfaces.Prepend(type).Any(other => other.ExtendedInterfaces.Contains(member.ContainingType) && _members.HasMethodInLibrary(type, other, name)))
+                    && !type.ExtendedInterfaces.Prepend(type).Any(other => other.ExtendedInterfaces.Contains(member.ContainingType) && other.MethodsNamed(name).Any(method => !IsOnlyInInterfaceOfLibrary(type, method))))
                 .Cast<ValueMemberSymbol>(),
         ];
 
@@ -812,6 +812,14 @@ internal sealed partial class Binder
     }
 
     /// <summary>
+    /// Gets the interface members that <paramref name="method"/> would implement again if it were marked <c>override</c> and fits them
+    /// (see <see cref="FindMembersToImplementAgain"/>). Only a method that the program declares without it can lack it: a constructor or a
+    /// generated method, which can have the same signature, never does.
+    /// </summary>
+    private ImmutableArray<ImmutableArray<ValueSymbol>> FindMembersToOverrideAgain(FunctionSymbol method)
+        => method is MethodSymbol { IsGenerated: false, IsOverride: false, DeclaringType: var type } ? FindMembersToImplementAgain(method, type) : [];
+
+    /// <summary>
     /// Reports the members that have the parameters and the type of one that is implemented explicitly, and that their type
     /// would implement again if they were marked <c>override</c>, once the types of all can be inferred. Where a
     /// type has an error, the member may be meant to be apart. Those that the runtime would take for another one are reported
@@ -834,9 +842,7 @@ internal sealed partial class Binder
     /// <c>override</c>. That is not known while the types cannot be compared.
     /// </summary>
     private bool WillBeReportedWithoutOverride(FunctionSymbol method)
-        => !IsMarkedOverride(method)
-            && method.ContainingType is DeclaredTypeSymbol type
-            && FindMembersToImplementAgain(method, type).Any(shared => _inference.CanCompare([method, .. shared]) && _inference.TypeOf(method) != TypeSymbol.Error && FitsAllOf(method, shared));
+        => FindMembersToOverrideAgain(method).Any(shared => _inference.CanCompare([method, .. shared]) && _inference.TypeOf(method) != TypeSymbol.Error && FitsAllOf(method, shared));
 
     private bool FitsAllOf(ValueSymbol member, ImmutableArray<ValueSymbol> shared)
         => shared.All(other => other.DeclarationObstacle is null && _inference.TypeOf(other) != TypeSymbol.Error && FitsAsDeclared(member, other));

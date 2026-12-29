@@ -1250,6 +1250,12 @@ internal sealed class MetadataTypeSymbol : NamedTypeSymbol
     });
 
     /// <summary>
+    /// Gets the <see cref="Methods"/> that a use of <paramref name="name"/> can mean. Those that the type leaves out for an interface are used
+    /// through that.
+    /// </summary>
+    public IEnumerable<MetadataMethod> MethodsNamed(string name) => Methods.Where(method => method.IsNamed(name) && !method.IsLeftOut);
+
+    /// <summary>
     /// Finds the property, field or constant <paramref name="name"/> that this type declares; an
     /// indexer is not found by its name. Whether it is public is <see cref="FindOtherMember"/>'s to say.
     /// </summary>
