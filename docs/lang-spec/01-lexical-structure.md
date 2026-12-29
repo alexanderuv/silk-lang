@@ -75,7 +75,7 @@ let size = x is Int ? 4 : 8                   // 'x is Int?' would test for a nu
 
 There are no suffixes for the other integer types. A literal without a suffix takes the type that is expected of it, if it fits ([5.1](05-expressions.md#51-literals)).
 
-An underscore can only be between digits.
+Underscores can separate digits, but a number can't end in one.
 
 ### Floating-Point Literals
 
@@ -89,7 +89,7 @@ A decimal point has a digit on both sides. `.5` is not a number, unlike in C#.
 
 ### Character Literals
 
-A character such as `'a'` is one UTF-16 code unit, as in C#. An emoji is two, so it only fits into a string.
+A character such as `'a'` is one UTF-16 code unit, as in C#. An emoji such as 😀 is two, so it only fits into a string.
 
 Characters and strings have the usual escapes, such as `\n`, `\t`, `\\` and `\"`. `\u0041` gives a character by its code, always with four digits. `\$` is a dollar sign.
 
