@@ -93,12 +93,12 @@ public sealed class MemberFitTests
     public void TypeThatSilkDoesNotHave_IsUnknown()
     {
         var library = TestReferences.LoadCore(TestReferences.WithLibrary).References.FindType("System", "UnusableText") ?? throw new InvalidOperationException("The library has no 'UnusableText'.");
-        var done = library.Properties.Single(static property => property.Name == "Done");
+        var lines = library.Properties.Single(static property => property.Name == "Lines");
         var name = library.Properties.Single(static property => property.Name == "Name");
 
-        Assert.Equal(SignatureType.Unrepresentable, done.Type);
-        Assert.True(Find(done, name).HasFlag(Misfits.Unknown));
-        Assert.True(Find(name, done).HasFlag(Misfits.Unknown));
+        Assert.Equal(SignatureType.Unrepresentable, lines.Type);
+        Assert.True(Find(lines, name).HasFlag(Misfits.Unknown));
+        Assert.True(Find(name, lines).HasFlag(Misfits.Unknown));
     }
 
     private static Misfits Find(ValueSymbol member, ValueSymbol other)
