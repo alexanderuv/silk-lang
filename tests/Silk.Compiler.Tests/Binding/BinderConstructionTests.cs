@@ -77,6 +77,10 @@ public sealed class BinderConstructionTests
         Assert.Equal(expected, Assert.IsType<BoundVariableDeclaration>(Assert.Single(block.Statements)).Initializer?.GetType().Name);
     }
 
+    [Fact]
+    public void LocalInABlock_MayHaveTheNameOfAPropertyInTheHeader()
+        => AssertNoDiagnostics("class C(let P: Int) {\ninit { let P = \"local\"; Print(P.Length) } }\nfunc Main() { }");
+
     [Theory]
     [InlineData("class C(x: Int) {\ninit { x = 2 } }", "SILK2023 2:8: Cannot assign to 'x' because it is a parameter; copy it into a 'var' first")]
     [InlineData("class C(x: Int) {\ninit { let x = 1 } }", "SILK2003 2:12: A symbol named 'x' is already defined in this scope")]

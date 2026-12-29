@@ -160,6 +160,18 @@ public sealed class SharedNameTests
         }
         """, "4\n7\n5\n");
 
+    /// <summary>
+    /// The first part of a name is a namespace where the type of that name has no member with the next part.
+    /// </summary>
+    [Fact]
+    public Task TypeWithTheNameOfANamespace_LeavesTheNamespaceUsable() => AssertRunsAsync("""
+        class System { let Name: String = "type" }
+        func Main() {
+            System.Console.WriteLine("namespace")
+            Print(System().Name)
+        }
+        """, "namespace\ntype\n");
+
     [Fact]
     public Task ArgumentsOfSuper_CanUseAParameterOrATypeOfOneName() => AssertRunsAsync("""
         open class Base(let Number: Int)

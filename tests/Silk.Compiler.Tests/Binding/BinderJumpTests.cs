@@ -56,6 +56,16 @@ public sealed class BinderJumpTests
         Assert.Equal(message, d.Message);
     }
 
+    /// <summary>
+    /// The condition of a loop and the bounds of a <c>for</c> are outside its body, so a jump there does not mean that loop.
+    /// </summary>
+    [Theory]
+    [InlineData("while (break) { }", 8)]
+    [InlineData("do { } while (continue)", 15)]
+    [InlineData("for i in 1...(break) { }", 15)]
+    public void JumpInTheHeaderOfALoop_IsOutsideThatLoop(string loop, int column)
+        => AssertSingleError($"func Main() {{\n{loop}\n}}", DiagnosticDescriptors.Binder.JumpOutsideLoop, 2, column);
+
     [Fact]
     public void UnknownLabel_IsAnError()
     {

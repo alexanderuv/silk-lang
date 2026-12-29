@@ -1521,6 +1521,7 @@ public sealed class FlowAnalysisTests
     [InlineData("if (c && Try(&n)) == true { return n }")]
     [InlineData("if false != (c && Try(&n)) { return n }")]
     [InlineData("if (c && Try(&n)) != true { return 0 }; Print(n)")]
+    [InlineData("if (c && Try(&n)) as Bool { return n }")]
     // What is assigned only where the condition has the other value, or only on some of the paths, is not.
     [InlineData("if c || Try(&n) { return ^n }")]
     [InlineData("if c && Try(&n) { return 0 }; Print(^n)")]
@@ -1665,6 +1666,8 @@ public sealed class FlowAnalysisTests
     [InlineData("if b?.Q(Try(&n) ? 1 : 2) != true { return ^n }")]
     [InlineData("if b?.I(Try(&n) ? 1 : 2) == i { return ^n }")]
     [InlineData("if b?.W(Try(&n) ? 1 : 2) != \"a\" { return ^n }")]
+    [InlineData("if b?.W(Try(&n) ? 1 : 2) == \"$c\" { return ^n }")]
+    [InlineData("if b?.O(Try(&n) ? 1 : 2) is Int? { return ^n } else { return n }")]
     [InlineData("if b?.O(Try(&n) ? 1 : 2) == 5 { return n }")]
     [InlineData("if \"a\" != b?.O(Try(&n) ? 1 : 2) { return ^n }")]
     [InlineData("if b?.O(Try(&n) ? 1 : 2) == (5 as Int) { return n }")]
