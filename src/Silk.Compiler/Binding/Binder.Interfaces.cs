@@ -206,7 +206,7 @@ internal sealed partial class Binder
 
         var isInterfaceOfBase = type.HasDotNetInterface(member.ContainingType);
         return MethodsOf(member).All(method => method.CalledThrough is { IsEmpty: false } overridden
-            ? overridden.All(other => other is MetadataMethod dotNet && (isInterfaceOfBase || method.ReturnType == TypeSymbol.Error || other.ReturnType.DotNetType == method.ReturnType.DotNetType) && IsRunByDotNet(dotNet, method))
+            ? overridden.All(other => other is MetadataMethod dotNet && (isInterfaceOfBase || _inference.TypeOf(method) == TypeSymbol.Error || _inference.TypeOf(other).DotNetType == _inference.TypeOf(method).DotNetType) && IsRunByDotNet(dotNet, method))
             : method is MetadataMethod dotNet && IsRunByDotNet(dotNet, method));
 
         // One of a class of a library does not if the library has the interface, and so settled what implements it.
@@ -217,7 +217,7 @@ internal sealed partial class Binder
 
         bool IsRunByDotNet(MetadataMethod called, FunctionSymbol method)
             => IsImplementedByDotNet(type, called)
-                && !(method.ReturnType != TypeSymbol.Error && DiffersInNull(type, called, member.ContainingType!, method.IsNeverNull))
+                && !(_inference.TypeOf(method) != TypeSymbol.Error && DiffersInNull(type, called, member.ContainingType!, method.IsNeverNull))
                 && !(FindImplementationOf(method) is { } implementation && HidesMatch(type, called, implementation));
 
         FunctionSymbol? FindImplementationOf(FunctionSymbol method)
@@ -246,7 +246,7 @@ internal sealed partial class Binder
         for (var current = derived; current is not null; current = current.BaseClass)
         {
             if (current.Methods.Concat(current.Properties.SelectMany(MethodsOf)).FirstOrDefault(own => Overrides(derived, own, differing)) is { } overriding)
-                return overriding.ReturnType is NullableTypeSymbol;
+                return _inference.TypeOf(overriding) is NullableTypeSymbol;
         }
 
         return true;
@@ -307,8 +307,8 @@ internal sealed partial class Binder
         // An inferred type is not known before everything is declared that the body can use. It counts as the same until then,
         // and 'CheckMembersBesideInferred' asks again. A type with an error, which has been reported, always counts as the same.
         bool HasMoreSpecificTypeThanOverridden()
-            => (_areAllDeclared || IsTypeKnown(member))
-                && MethodsOf(member).Any(static method => method.ReturnType != TypeSymbol.Error && method.CalledThrough.Any(slot => slot.ReturnType != method.ReturnType));
+            => (_inference.CanInfer || IsTypeKnown(member))
+                && MethodsOf(member).Any(method => _inference.TypeOf(method) != TypeSymbol.Error && method.CalledThrough.Any(slot => _inference.TypeOf(slot) != _inference.TypeOf(method)));
 
         bool IsUnrelated(ValueSymbol own) => IsUnrelatedInDotNet(type, member, own);
     }
@@ -422,7 +422,7 @@ internal sealed partial class Binder
     /// </summary>
     private bool HaveAmbiguousTypes(ValueSymbol first, ValueSymbol second)
     {
-        var (one, other) = (TypeOf(first), TypeOf(second));
+        var (one, other) = (_inference.TypeOf(first), _inference.TypeOf(second));
         if (one == TypeSymbol.Error || other == TypeSymbol.Error || DifferByBoxing(first, second) || DifferByBoxing(second, first))
             return false;
 
@@ -479,8 +479,8 @@ internal sealed partial class Binder
     /// Gets whether <paramref name="member"/> has a more specific type than <paramref name="other"/>, as far as both are known.
     /// </summary>
     private bool HasMoreSpecificType(ValueSymbol member, ValueSymbol other)
-        => IsTypeKnown(member) && IsTypeKnown(other) && TypeOf(member) != TypeOf(other)
-            && (IsSubtypeWithNull(TypeOf(member), TypeOf(other)) || DifferByBoxing(member, other));
+        => IsTypeKnown(member) && IsTypeKnown(other) && _inference.TypeOf(member) != _inference.TypeOf(other)
+            && (IsSubtypeWithNull(_inference.TypeOf(member), _inference.TypeOf(other)) || DifferByBoxing(member, other));
 
     /// <summary>
     /// Gets whether only <paramref name="member"/> can have the more specific type of it and <paramref name="other"/>, because
@@ -489,8 +489,8 @@ internal sealed partial class Binder
     private bool MayHaveMoreSpecificType(ValueSymbol member, ValueSymbol other)
         => IsTypeKnown(member)
             && IsTypeKnown(other)
-            && MayDeriveFrom(TypeOf(member), TypeOf(other))
-            && !MayDeriveFrom(TypeOf(other), TypeOf(member));
+            && MayDeriveFrom(_inference.TypeOf(member), _inference.TypeOf(other))
+            && !MayDeriveFrom(_inference.TypeOf(other), _inference.TypeOf(member));
 
     /// <summary>
     /// Gets the methods and properties that <paramref name="type"/> has from its interfaces, without the <c>private</c> ones
@@ -750,8 +750,8 @@ internal sealed partial class Binder
     /// </summary>
     private bool HasTypeOf(ValueSymbol own, ValueSymbol member, MetadataTypeSymbol baseClass)
         => OwnObstacleOf(own) is null
-            ? MemberFit.DotNetTypesOf(own, TypeOf(own), member) is var (actual, expected) && actual == expected
-            : baseClass.IdentifyTypeOf(own) == (member.ContainingType is MetadataTypeSymbol dotNet ? dotNet.IdentifyTypeOf(member) : baseClass.IdentityProvider.Identify(TypeOf(member)));
+            ? MemberFit.DotNetTypesOf(own, _inference.TypeOf(own), member, _inference.TypeOf(member)) is var (actual, expected) && actual == expected
+            : baseClass.IdentifyTypeOf(own) == (member.ContainingType is MetadataTypeSymbol dotNet ? dotNet.IdentifyTypeOf(member) : baseClass.IdentityProvider.Identify(_inference.TypeOf(member)));
 
     /// <summary>
     /// Finds the member of <paramref name="type"/>, its own or one that it inherits from its base classes, that implements
@@ -774,7 +774,7 @@ internal sealed partial class Binder
     /// <summary>
     /// Finds what keeps <paramref name="member"/> from fitting <paramref name="other"/>, one that it overrides or may implement.
     /// </summary>
-    private Misfits MisfitsOf(ValueSymbol member, ValueSymbol other) => MemberFit.Find(member, TypeOf(member), other, IsSubtypeForOverride);
+    private Misfits MisfitsOf(ValueSymbol member, ValueSymbol other) => MemberFit.Find(member, _inference.TypeOf(member), other, _inference.TypeOf(other), IsSubtypeForOverride);
 
     /// <summary>
     /// Gets whether the type and the accessors of <paramref name="found"/>, a member like <paramref name="member"/>, one of an
@@ -799,7 +799,7 @@ internal sealed partial class Binder
             : IsFromLibrary(found)
                 && HasSetter(found)
                 && IsOfOtherLanguage(member)
-                && TypeOf(found) != TypeOf(member)
+                && _inference.TypeOf(found) != _inference.TypeOf(member)
                 && (MisfitsOf(found, member) & (Misfits.Null | Misfits.SetterNull)) != Misfits.None;
 
     /// <summary>
@@ -960,8 +960,8 @@ internal sealed partial class Binder
     /// </summary>
     private IEnumerable<(FunctionSymbol Member, FunctionSymbol Implementation)> BridgesToKept(DeclaredTypeSymbol type, ValueSymbol member)
         => FindMemberLike(type, member) is { } own
-            && TypeOf(own).DotNetType is ArrayTypeSymbol actual
-            && TypeOf(member).DotNetType is ArrayTypeSymbol expected
+            && _inference.TypeOf(own).DotNetType is ArrayTypeSymbol actual
+            && _inference.TypeOf(member).DotNetType is ArrayTypeSymbol expected
             && !expected.Accepts(actual)
             && FindKeptImplementations(type, member) is [var kept]
             ? MethodsToMatch(member, kept)
@@ -1255,7 +1255,7 @@ internal sealed partial class Binder
     /// </summary>
     private bool CanHaveOneImplementation(ValueSymbol first, ValueSymbol second)
     {
-        var (type, other) = (TypeOf(first), TypeOf(second));
+        var (type, other) = (_inference.TypeOf(first), _inference.TypeOf(second));
         if (type == other || type == TypeSymbol.Error || other == TypeSymbol.Error)
             return true;
 
@@ -1285,8 +1285,8 @@ internal sealed partial class Binder
         => specific.ContainingType is { IsInterface: true }
             && general.ContainingType is { IsInterface: true }
             && !HasSetter(general)
-            && TypeOf(specific) is { IsValueType: true } type
-            && TypeOf(general) is { IsValueType: false } reference
+            && _inference.TypeOf(specific) is { IsValueType: true } type
+            && _inference.TypeOf(general) is { IsValueType: false } reference
             && IsImplicitConversion(type, reference);
 
     /// <summary>
@@ -1504,7 +1504,7 @@ internal sealed partial class Binder
             => member is MetadataMethod { DeclaringType: var @interface }
                 && dotNetBase?.HasSupertype(@interface) is not true
                 && FindMemberLike(type, member) is MetadataMethod own
-                && (own.ReturnType == TypeSymbol.Nothing) != (TypeOf(member) == TypeSymbol.Nothing);
+                && (_inference.TypeOf(own) == TypeSymbol.Nothing) != (_inference.TypeOf(member) == TypeSymbol.Nothing);
 
         bool IsOfDotNetClass(ValueSymbol member) => dotNetMembers.Exists(leftOut => StandsFor(leftOut, member));
 

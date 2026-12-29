@@ -689,7 +689,7 @@ internal sealed partial class Binder
             .SelectMany(static declaring => declaring.Methods)
             .FirstOrDefault(own => own == inherited
                 || own is { IsStatic: false, IsLeftOut: false } && own.Name == member.Name && IsLike(own)
-                    && (own.DeclaringType.Assembly.IsSilk || own.ReturnType.DotNetType == inherited.ReturnType.DotNetType || baseClass.RunTheSame(inherited, own)))
+                    && (own.DeclaringType.Assembly.IsSilk || _inference.TypeOf(own).DotNetType == _inference.TypeOf(inherited).DotNetType || baseClass.RunTheSame(inherited, own)))
             ?? inherited;
 
         bool IsLike(FunctionSymbol own)
@@ -726,8 +726,8 @@ internal sealed partial class Binder
     /// Gets whether <paramref name="own"/> may return null where <paramref name="implemented"/>, a method or accessor of an interface,
     /// never does.
     /// </summary>
-    private static bool MayReturnNullUnlike(FunctionSymbol own, MetadataMethod implemented)
-        => own.ReturnType.MayBeNullReference && implemented.IsNeverNull;
+    private bool MayReturnNullUnlike(FunctionSymbol own, MetadataMethod implemented)
+        => _inference.TypeOf(own).MayBeNullReference && implemented.IsNeverNull;
 
     /// <summary>
     /// Gets what a message says about <paramref name="own"/>, which says something else about null than <paramref name="implemented"/>.
@@ -807,9 +807,9 @@ internal sealed partial class Binder
                 && type.ReimplementedInterfaces.Contains(slot.DeclaringType)
                 && MemberSignatures.HaveSameSlot(own, slot);
 
-        static IEnumerable<FunctionSymbol> WithTypeInferred(ValueSymbol own)
+        IEnumerable<FunctionSymbol> WithTypeInferred(ValueSymbol own)
         {
-            _ = TypeOf(own);
+            _ = _inference.TypeOf(own);
             return MethodsOf(own);
         }
 

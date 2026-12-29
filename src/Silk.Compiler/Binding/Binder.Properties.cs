@@ -483,7 +483,7 @@ internal sealed partial class Binder
         foreach (var property in BodyPropertiesOf(type).Where(static property => property.HasCustomAccessor || property.IsAbstract))
         {
             // The accessors have the type of the property.
-            _ = property.Type;
+            _ = _inference.TypeOf(property);
             foreach (var accessor in new[] { property.Getter, property.Setter })
             {
                 if (accessor?.Syntax is { } syntax)
