@@ -257,6 +257,16 @@ public sealed class CodeWithErrorsTests
         => Assert.All(Reported($"{code}\nfunc G(): Int {{\n}}{Main}"), static error => Assert.StartsWith("SILK1", error, StringComparison.Ordinal));
 
     /// <summary>
+    /// In a type, the <c>}</c> may belong to any code of the type, also if the text looks like a constructor.
+    /// </summary>
+    [Theory]
+    [InlineData("func Next(isFar: Bool): C {\nif isFar {\n}\n}\nnew C(2)\nreturn C(1)\n}")]
+    [InlineData("func A(n: Int\nPrint(1)\n}")]
+    [InlineData("init(n: Int\nPrint(1)\n}")]
+    public void BrokenMemberWithABraceTooMany_CountsForTheWholeType(string member)
+        => Assert.All(Reported($"class C {{\nlet P: Int\n{member}\nfunc Size(): Int {{\n}}\n}}{Main}"), static error => Assert.StartsWith("SILK1", error, StringComparison.Ordinal));
+
+    /// <summary>
     /// The declarations beside a missing separator are complete.
     /// </summary>
     [Theory]
