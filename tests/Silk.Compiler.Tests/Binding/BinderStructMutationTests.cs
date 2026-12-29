@@ -202,11 +202,10 @@ public sealed class BinderStructMutationTests
         => AssertError($"var c: Counter\n{statement}", "SILK2030 7:1: Variable 'c' must be assigned before it is used");
 
     [Fact]
-    public void DeferredLet_IsAssignedOnce_AndDoesNotChange()
+    public void DeferredLet_DoesNotChange()
         => AssertErrors(
-            $"{Counter}\nfunc Main() {{\nlet c: Counter\nc = Counter(1, 2)\nc = Counter(1, 2)\nc.Count = 2 }}",
-            "SILK2031 7:1: Cannot assign to 'c' because it is declared with 'let' and may already have been assigned",
-            $"SILK2087 8:3: Cannot change 'Count' because 'c' {LetReason}");
+            $"{Counter}\nfunc Main() {{\nlet c: Counter\nc = Counter(1, 2)\nc.Count = 2 }}",
+            $"SILK2087 7:3: Cannot change 'Count' because 'c' {LetReason}");
 
     [Theory]
     [InlineData("public public struct S", "SILK2107 1:8: The modifier 'public' is repeated")]

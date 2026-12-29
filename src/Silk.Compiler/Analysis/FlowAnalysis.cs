@@ -57,7 +57,7 @@ namespace Silk.Compiler.Analysis;
 /// </para>
 /// <para>
 /// A path goes on after a call that names something that does not exist, as after other rejected calls, so the call does not make the
-/// code after it unreachable. But an error that is there only because of that is left out (see <see cref="Analyze(LoweredProgram)"/>).
+/// code after it unreachable. But an error that is there only because of that is left out (see <see cref="Analyze(LoweredProgram, CodeWithErrors)"/>).
 /// </para>
 /// </remarks>
 internal sealed class FlowAnalysis : LoweredTreeVisitor
@@ -143,9 +143,6 @@ internal sealed class FlowAnalysis : LoweredTreeVisitor
     // The loops whose bodies enclose the code being walked, innermost on top.
     private readonly Stack<LoopTarget> _enclosingLoops = new();
 
-    // Where the initializers at the top level are recorded, while they are walked.
-    private EarlyReads? _initializers;
-
     // Where what the walked code uses is recorded, or null if that is not needed.
     private EarlyReads.Code? _code;
 
@@ -170,20 +167,20 @@ internal sealed class FlowAnalysis : LoweredTreeVisitor
     /// <summary>
     /// Analyzes the parameter defaults and the body of every constructor and function of
     /// <paramref name="program"/>, and the initializers of its types and of its top-level properties.
-    /// The program may have bound with errors: its flow diagnostics are reported with the binder's.
+    /// The code that has one of the <paramref name="errors"/> of the parser and the binder is left out (rule 6.29).
     /// </summary>
     /// <remarks>
     /// A call that names a function, or anything before the dot, that does not exist may be meant to never return, so an error that needs the
     /// path to go on after one is left out. A second walk, in which no path does, finds the errors that do not need that. All else is as in
     /// the first walk, where such a call is like any other that is rejected.
     /// </remarks>
-    public static FlowAnalysisResult Analyze(LoweredProgram program)
+    public static FlowAnalysisResult Analyze(LoweredProgram program, CodeWithErrors errors)
     {
-        var result = Analyze(program, namesThatEndPaths: FrozenSet<TextSpan>.Empty);
+        var result = Analyze(program, errors, namesThatEndPaths: FrozenSet<TextSpan>.Empty);
         if (program.NonexistentNames.Count == 0 || !result.Diagnostics.HasErrors)
             return result;
 
-        var certain = Analyze(program, program.NonexistentNames).Diagnostics.Select(KeyOf).ToHashSet();
+        var certain = Analyze(program, errors, program.NonexistentNames).Diagnostics.Select(KeyOf).ToHashSet();
         result.Diagnostics.Remove(result.Diagnostics.Where(error => error.Severity == DiagnosticSeverity.Error && !certain.Contains(KeyOf(error))).ToHashSet());
         return result;
 
@@ -192,7 +189,7 @@ internal sealed class FlowAnalysis : LoweredTreeVisitor
             => (diagnostic.Descriptor, diagnostic.Span, diagnostic.Descriptor == DiagnosticDescriptors.Binder.ConstructorLeavesPropertyUnassigned ? diagnostic.Message : null);
     }
 
-    private static FlowAnalysisResult Analyze(LoweredProgram program, IReadOnlySet<TextSpan> namesThatEndPaths)
+    private static FlowAnalysisResult Analyze(LoweredProgram program, CodeWithErrors errors, IReadOnlySet<TextSpan> namesThatEndPaths)
     {
         var diagnostics = new DiagnosticBag();
         HashSet<BoundCallExpression> firstAssignments = [];
@@ -201,48 +198,117 @@ internal sealed class FlowAnalysis : LoweredTreeVisitor
         var constructors = program.Types.SelectMany(static type => type.Constructors);
         foreach (var (parameter, value) in constructors.Concat<BoundCallable>(program.Functions).SelectMany(static callable => callable.Parameters.Zip(callable.Defaults)))
         {
-            if (value is not null)
-                new FlowAnalysis(diagnostics, namesThatEndPaths, properties: []) { _code = earlyReads?.CodeOf(parameter) }.Visit(value);
+            var code = earlyReads?.CodeOf(parameter);
+            if (value is null)
+                continue;
+            if (errors.Has(value))
+            {
+                code?.HasError = true;
+                continue;
+            }
+
+            DiagnosticBag found = [];
+            new FlowAnalysis(found, namesThatEndPaths, properties: []) { _code = code }.Visit(value);
+            AddFound(found);
         }
 
-        // An initializer that names a top-level property too early is reported by the binder (rule 4.22.7).
-        new FlowAnalysis(diagnostics, namesThatEndPaths, properties: []) { _initializers = earlyReads }.Visit(program.Properties.Initializers);
+        // An initializer that names a top-level property too early is reported by the binder (rule 4.22.7). After one that never ends, the
+        // next one can't be reached. One of a property whose type is unknown is no assignment. The first one that
+        // can't be reached may be one that is left out; the ones after it are then not reported.
+        FlowAnalysis? before = null;
+        foreach (var store in program.Properties.Initializers.Statements.OfType<BoundFieldAssignmentStatement>())
+        {
+            var code = earlyReads?.AddInitializer(((BackingFieldSymbol)store.Field).Property);
+            if (errors.Has(store.Value))
+            {
+                code?.HasError = true;
+                before?._mayReportUnreachable = false;
+                continue;
+            }
+
+            DiagnosticBag found = [];
+            var initializer = new FlowAnalysis(found, namesThatEndPaths, properties: []) { _code = code };
+            if (before is not null)
+                (initializer._state, initializer._mayReportUnreachable) = (before._state, before._mayReportUnreachable);
+            initializer.ReportIfUnreachable(store.Syntax, isInSource: true);
+            initializer.Visit(store.Value);
+            AddFound(found);
+            before = initializer;
+        }
 
         foreach (var type in program.Types)
         {
-            var construction = AnalyzeConstruction(type, diagnostics, namesThatEndPaths, earlyReads);
+            if (errors.Has(type))
+            {
+                earlyReads?.CodeOf(type.Symbol).HasError = true;
+                foreach (var constructor in type.Constructors)
+                    earlyReads?.CodeOf(constructor.Symbol).HasError = true;
+                // Any of them may be one that is not assigned.
+                unassigned.UnionWith(type.PropertiesToAssign);
+                continue;
+            }
+
+            DiagnosticBag found = [];
+            var construction = AnalyzeConstruction(type, found, namesThatEndPaths, earlyReads);
+            AddFound(found);
             firstAssignments.UnionWith(construction._firstAssignments);
             unassigned.UnionWith(construction._unassigned);
         }
 
         foreach (var function in program.Functions)
         {
-            // A function that returns a value or 'Nothing' must not be able to fall off its end.
             var symbol = function.Symbol;
-            var returnType = symbol.ReturnType;
-            if (function.Body is { } body && Analyze(body, diagnostics, namesThatEndPaths, earlyReads?.CodeOf(symbol), neverCompletes: returnType == TypeSymbol.Nothing) && returnType != TypeSymbol.Unit && returnType != TypeSymbol.Error)
+            var code = earlyReads?.CodeOf(symbol);
+            if (function.Body is not { } body)
+                continue;
+            if (errors.Has(function))
             {
-                ImmutableArray<DiagnosticNote> notes = function.MissingReturn is { } value ? [new(value, "write 'return' here to return this value")] : [];
-                if (symbol is AccessorSymbol { Property.Name: var property, Syntax: { } accessor })
-                {
-                    diagnostics.Report(DiagnosticDescriptors.Binder.MissingValueOfGetter, accessor.Keyword.Span, notes, property, returnType.Name);
-                    continue;
-                }
-
-                var declaration = symbol.Declaration
-                    ?? throw new UnreachableException($"Function '{symbol.Name}' has no declaration.");
-                if (returnType == TypeSymbol.Nothing)
-                {
-                    diagnostics.Report(DiagnosticDescriptors.Binder.FunctionMustNeverComplete, declaration.Name.Span, symbol.DisplayName);
-                    continue;
-                }
-
-                diagnostics.Report(DiagnosticDescriptors.Binder.MissingReturnValue, declaration.Name.Span, notes, symbol.DisplayName, returnType.Name);
+                code?.HasError = true;
+                continue;
             }
+
+            // A function that returns a value or 'Nothing' must not be able to fall off its end.
+            var returnType = symbol.ReturnType;
+            DiagnosticBag found = [];
+            var completes = Analyze(body, found, namesThatEndPaths, code, neverCompletes: returnType == TypeSymbol.Nothing);
+            if (completes && returnType != TypeSymbol.Unit)
+                ReportEnd(function, found);
+            AddFound(found);
         }
 
         earlyReads?.Report(diagnostics);
         return new FlowAnalysisResult(diagnostics, firstAssignments, unassigned, earlyReads);
+
+        // Unreachable code is left out beside another error, which may be the reason that no path gets there (rule 6.28).
+        void AddFound(DiagnosticBag found)
+        {
+            var isAlone = found.All(static diagnostic => diagnostic.Severity != DiagnosticSeverity.Error || IsUnreachableCode(diagnostic));
+            diagnostics.AddRangeExcept(found, isAlone ? FrozenSet<Diagnostic>.Empty : found.Where(IsUnreachableCode).ToHashSet());
+        }
+
+        static bool IsUnreachableCode(Diagnostic diagnostic) => diagnostic.Descriptor == DiagnosticDescriptors.Binder.UnreachableCode;
+    }
+
+    /// <summary>
+    /// Reports that the end of <paramref name="function"/>, which returns a value or <c>Nothing</c>, can be reached.
+    /// </summary>
+    private static void ReportEnd(BoundFunction function, DiagnosticBag diagnostics)
+    {
+        var symbol = function.Symbol;
+        var returnType = symbol.ReturnType;
+        ImmutableArray<DiagnosticNote> notes = function.MissingReturn is { } value ? [new(value, "write 'return' here to return this value")] : [];
+        if (symbol is AccessorSymbol { Property.Name: var property, Syntax: { } accessor })
+        {
+            diagnostics.Report(DiagnosticDescriptors.Binder.MissingValueOfGetter, accessor.Keyword.Span, notes, property, returnType.Name);
+            return;
+        }
+
+        var declaration = symbol.Declaration
+            ?? throw new UnreachableException($"Function '{symbol.Name}' has no declaration.");
+        if (returnType == TypeSymbol.Nothing)
+            diagnostics.Report(DiagnosticDescriptors.Binder.FunctionMustNeverComplete, declaration.Name.Span, symbol.DisplayName);
+        else
+            diagnostics.Report(DiagnosticDescriptors.Binder.MissingReturnValue, declaration.Name.Span, notes, symbol.DisplayName, returnType.Name);
     }
 
     /// <summary>
@@ -525,16 +591,9 @@ internal sealed class FlowAnalysis : LoweredTreeVisitor
             return;
         }
 
-        // At the top level, only what stores an initializer assigns a field, and elsewhere only a setter does.
+        // Of a property at the top level, only a setter gets here.
         if (node.Field is BackingFieldSymbol { IsStatic: true, Property: var stored })
-        {
             _code?.Writes.Add(stored);
-            var around = _code;
-            _code = _initializers?.AddInitializer(stored) ?? around;
-            Visit(node.Value);
-            _code = around;
-            return;
-        }
 
         // The field of an unassigned struct does not assign the struct, so its variable is read. The other
         // fields of 'self' are inherited ones, which the base constructor has left assigned.

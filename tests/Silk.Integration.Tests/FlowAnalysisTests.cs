@@ -556,13 +556,8 @@ public sealed class FlowAnalysisTests
                 Print(y)
             }
             """);
-        // In source order: the missing return at F's name comes before the binding error in its body.
+        // The missing return of F waits for the binding error in its body (rule 6.29).
         Assert.Collection(diagnostics,
-            d =>
-            {
-                Assert.Equal(DiagnosticDescriptors.Binder.MissingReturnValue.Id, d.Descriptor.Id);
-                Assert.Equal((1, 6), text.GetLineAndColumn(d.Span.Start));
-            },
             d => Assert.Equal(DiagnosticDescriptors.Binder.UndefinedBinaryOperator.Id, d.Descriptor.Id),
             d =>
             {

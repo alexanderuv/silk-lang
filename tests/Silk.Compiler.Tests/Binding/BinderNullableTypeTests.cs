@@ -221,12 +221,12 @@ public sealed class BinderNullableTypeTests
         => AssertSyntaxErrors(1, $"{Declarations}func Main() {{ {statement} }}");
 
     /// <summary>
-    /// The last statement of a block is not what its function returns, so without the <c>return</c> its value is discarded.
+    /// The last statement of a block is not what its function returns, so without the <c>return</c> its value is discarded. The missing
+    /// value is reported once that is fixed (rule 6.29).
     /// </summary>
     [Fact]
-    public void DiscardedNullInsteadOfAReturn_IsAnErrorBesideTheMissingOne()
+    public void DiscardedNullInsteadOfAReturn_IsAnError()
         => AssertErrors($"{Declarations}func R(): String? {{ null }}\nfunc Main() {{ }}",
-            "SILK2010 8:6: Function 'R' must return a value of type 'String?'\n8:21: write 'return' here to return this value",
             "SILK2355 8:21: 'null' has no type; write a value here instead");
 
     [Fact]

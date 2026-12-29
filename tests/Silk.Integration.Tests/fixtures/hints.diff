@@ -583,7 +583,6 @@ SILK2017 1:19: Variable 'n' must have a type annotation or an initializer
 > 3
 === with an initializer
 SILK2017 1:19: Variable 'n' must have a type annotation or an initializer
-SILK2030 1:28: Variable 'n' must be assigned before it is used
 - func Main() { let n; Print(n) }
 + func Main() { let n = 3; Print(n) }
 > 3

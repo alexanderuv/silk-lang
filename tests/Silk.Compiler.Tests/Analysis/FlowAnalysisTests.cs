@@ -31,7 +31,7 @@ public sealed class FlowAnalysisTests
         var program = NodeReplacer.Lower(bound, forIf: static conditional => new BoundCoalesceExpression(
             conditional.Syntax, conditional.Then, conditional.Else ?? throw new InvalidOperationException("The conditional has two branches.")));
 
-        var diagnostics = FlowAnalysis.Analyze(program).Diagnostics.ToList();
+        var diagnostics = FlowAnalysis.Analyze(program, CodeWithErrors.None).Diagnostics.ToList();
 
         // y is read in the operand, and what the operand assigns to x is not certain after it.
         Assert.All(diagnostics, static diagnostic => Assert.Equal(DiagnosticDescriptors.Binder.UnassignedVariable.Id, diagnostic.Descriptor.Id));
@@ -607,21 +607,17 @@ public sealed class FlowAnalysisTests
     [InlineData("b?.Count += if true { n = 1; 1 } else { n = 2; 2 }")]
     [InlineData("b?.Next = Int.TryParse(\"1\", &n) ? b : null")]
     [InlineData("s?[if true { n = 1; 1 } else { n = 2; 2 }] = 'a'")]
-    [InlineData("b?.Missing = if true { n = 1; 1 } else { n = 2; 2 }", "SILK2065 4:4: The type 'Box' has no member named 'Missing'")]
-    public void AssignmentInASafeAssignment_MayNotHappen(string statement, params string[] errors)
+    public void AssignmentInASafeAssignment_MayNotHappen(string statement)
         => AssertErrors(
             $"class Box(var Count: Int, var Next: Box?)\nfunc F(b: Box?, s: System.Text.StringBuilder?) {{\nlet n: Int\n{statement}\nPrint(n) }}\nfunc Main() {{ }}",
-            [.. errors, "SILK2030 5:7: Variable 'n' must be assigned before it is used"]);
+            "SILK2030 5:7: Variable 'n' must be assigned before it is used");
 
-    // The right operand of '??' runs only for null (rule 7.7), also in rejected code.
-    [Theory]
-    [InlineData("let x = s ?? (if true { n = 1; \"a\" } else { n = 2; \"b\" })")]
-    [InlineData("F(s ?? (if true { n = 1; \"a\" } else { n = 2; \"b\" }), 1)", "SILK2006 2:54: Too many arguments for 'F': it takes 1")]
-    [InlineData("let x = 5 + (s ?? (if true { n = 1; \"a\" } else { n = 2; \"b\" }))", "SILK2020 2:11: Operator '+' cannot be applied to operands of type 'Int' and 'String'")]
-    public void ValueForNull_MayNotBeEvaluated(string statement, params string[] errors)
+    // The right operand of '??' runs only for null (rule 7.7).
+    [Fact]
+    public void ValueForNull_MayNotBeEvaluated()
         => AssertErrors(
-            $"func F(s: String?) {{ let n: Int\n{statement}\nPrint(n) }}\nfunc Main() {{ }}",
-            [.. errors, "SILK2030 3:7: Variable 'n' must be assigned before it is used"]);
+            "func F(s: String?) { let n: Int\nlet x = s ?? (if true { n = 1; \"a\" } else { n = 2; \"b\" })\nPrint(n) }\nfunc Main() { }",
+            "SILK2030 3:7: Variable 'n' must be assigned before it is used");
 
     // A jump on the right leaves only for null, so the code after it runs with what is assigned before it.
     [Theory]
@@ -814,17 +810,17 @@ public sealed class FlowAnalysisTests
     }
 
     /// <summary>
-    /// The error counts only for the function, accessor, constructor or initializer that it is in. <c>@</c> stands for a name
-    /// that does not exist.
+    /// The error counts only for the function, accessor or default value that it is in, or for all the code that creates the objects of a
+    /// type (rule 6.29). <c>@</c> stands for a name that does not exist.
     /// </summary>
     [Theory]
     [InlineData("func F() {\n@\n}\nfunc G() {\nreturn\nPrint(1)\n}", true)]
-    [InlineData("func F(n: Int = @) {\nreturn\nPrint(1)\n}", false)]
+    [InlineData("func F(n: Int = @) {\nreturn\nPrint(1)\n}", true)]
     [InlineData("class C {\nvar P: Int\nget() {\nreturn 1\nPrint(1)\n}\nset(value) {\n@\n}\n}", true)]
     [InlineData("class C {\nvar P: Int\nget() {\nreturn 1\n@\n}\nset(value) {\n}\n}", false)]
-    [InlineData("class C {\ninit() {\nreturn\nPrint(1)\n}\ninit(n: Int) {\n@\n}\n}", true)]
+    [InlineData("class C {\ninit() {\nreturn\nPrint(1)\n}\ninit(n: Int) {\n@\n}\n}", false)]
     [InlineData("class C {\ninit() {\nreturn\n@\n}\n}", false)]
-    [InlineData("class C {\nlet A: Int = missing\ninit {\nwhile true {\n}\nPrint(1)\n}\n}", true)]
+    [InlineData("class C {\nlet A: Int = @\ninit {\nwhile true {\n}\nPrint(1)\n}\n}", false)]
     [InlineData("class C {\ninit {\nwhile true {\n}\n@\n}\n}", false)]
     [InlineData("class C(let A: Int = if true {\nwhile true {\n}\n1\n} else {\n2\n}) {\nfunc F() {\n@\n}\n}", true)]
     [InlineData("class C(let A: Int = if true {\nwhile true {\n}\n1\n} else {\n@\n}) {\n}", false)]

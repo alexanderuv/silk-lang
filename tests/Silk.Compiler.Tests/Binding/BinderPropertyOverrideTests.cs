@@ -502,7 +502,7 @@ public sealed class BinderPropertyOverrideTests
         Assert.Empty(program.Diagnostics);
 
         // Each of the other assignments runs the override of a subclass, which is a warning (rule 4.7.4).
-        var flow = FlowAnalysis.Analyze(Lowerer.Lower(program));
+        var flow = FlowAnalysis.Analyze(Lowerer.Lower(program), CodeWithErrors.None);
         Assert.All(flow.Diagnostics, static diagnostic => Assert.Equal("SILK2245", diagnostic.Descriptor.Id));
         Assert.Equal(expected, flow.FirstAssignments.Count);
     }

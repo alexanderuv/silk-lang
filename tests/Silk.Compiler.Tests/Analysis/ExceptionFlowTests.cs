@@ -466,12 +466,9 @@ public sealed class ExceptionFlowTests
             }
             func Main() { }
             """,
-            "SILK2373 1:6: Function 'Stop' returns 'Nothing', so it must never complete",
             "SILK2002 2:10: The function 'Fial' does not exist",
-            "SILK2373 4:6: Function 'StopHalf' returns 'Nothing', so it must never complete",
             "SILK2002 5:18: The function 'Fial' does not exist",
             "SILK2002 12:13: The function 'Fial' does not exist",
-            "SILK2146 14:5: This constructor must assign property 'Q' on every path",
             "SILK2002 18:13: The function 'Fial' does not exist",
             "SILK2002 23:9: The function 'Fial' does not exist");
 
