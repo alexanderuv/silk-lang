@@ -24,7 +24,7 @@ internal sealed partial class Binder
     /// </summary>
     private void FindTypesNeededInAssembly()
     {
-        foreach (var type in _typesInOrder.Where(static type => type is not InterfaceSymbol))
+        foreach (var type in _types.InOrder.Where(static type => type is not InterfaceSymbol))
         {
             var hidden = type.AllInterfaces.OfType<InterfaceSymbol>().SelectMany(static inherited => ShownByOverrides(inherited).Prepend(inherited));
             foreach (var around in hidden.SelectMany(static shown => shown.SelfAndTypesAround))
@@ -72,7 +72,7 @@ internal sealed partial class Binder
                 .Select(member => new HiddenMember(declared, around.Visibility.Keyword, member));
         }
 
-        if (_bodyScopes[declared].LookupLocalType(name) is DeclaredTypeSymbol nested && !IsVisible(nested, site.Scope))
+        if (_types.BodyOf(declared).LookupLocalType(name) is DeclaredTypeSymbol nested && !IsVisible(nested, site.Scope))
             return [new HiddenMember(declared, nested.Visibility.Keyword, nested)];
         if (property is not null && !IsVisible(property, site))
             return [new HiddenMember(declared, property.Visibility.Keyword, property)];

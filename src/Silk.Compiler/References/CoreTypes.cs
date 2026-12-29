@@ -126,6 +126,17 @@ internal sealed class CoreTypes
         }
     }
 
+    /// <summary>
+    /// Gets whether every type inherits a method <paramref name="name"/> from <c>Any</c>, a static or a protected one included.
+    /// </summary>
+    public bool IsNameOfMethodOfAny(string name) => MethodsOfAny.Any(method => method.Name == name) || IsProtectedMethodOfAny(name);
+
+    /// <summary>
+    /// Gets whether every type inherits a protected method <paramref name="name"/> from <c>Any</c>.
+    /// </summary>
+    public bool IsProtectedMethodOfAny(string name)
+        => Object.FindOtherMember(name) is { Kind: MetadataMemberKind.Method, Visibility: "protected" };
+
     /// <summary>Gets the definition of <c>System.Collections.Generic.EqualityComparer&lt;T&gt;</c>.</summary>
     public MetadataTypeSymbol EqualityComparer => _types[("System.Collections.Generic", "EqualityComparer`1")];
 

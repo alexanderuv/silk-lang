@@ -49,7 +49,7 @@ internal sealed partial class Binder
         var isOverride = modifiers.Any(static modifier => modifier.Kind == ModifierKind.Override);
         var written = WrittenName(syntax.Type);
         var explicitName = new ExplicitName(written, written, member);
-        var named = BindType(syntax.Type, _bodyScopes[type]);
+        var named = BindType(syntax.Type, _types.BodyOf(type));
         if (named is NamedTypeSymbol { IsInterface: true } @interface && type.Interfaces.Any(listed => listed.AllInterfaces.Prepend(listed).Contains(@interface)))
             return new ExplicitTarget(new ExplicitName(written, @interface.FullName, member), @interface);
 
@@ -258,7 +258,7 @@ internal sealed partial class Binder
     /// </summary>
     private (string List, string Code)? FindExplicitDeclaration(DeclaredTypeSymbol type, ValueSymbol member, string parameters)
     {
-        if (FindNameIn(member.ContainingType!, _bodyScopes[type]) is not { } @interface)
+        if (FindNameIn(member.ContainingType!, _types.BodyOf(type)) is not { } @interface)
             return null;
 
         var list = "";

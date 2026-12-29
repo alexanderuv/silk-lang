@@ -44,7 +44,7 @@ internal sealed partial class Binder
     private void BindOverrides()
     {
         HashSet<DeclaredTypeSymbol> bound = [];
-        foreach (var type in _typesInOrder.Where(static type => type is not InterfaceSymbol))
+        foreach (var type in _types.InOrder.Where(static type => type is not InterfaceSymbol))
         {
             Stack<DeclaredTypeSymbol> pending = [];
             for (var current = type; current is not null && bound.Add(current); current = BaseClassOf(current))
@@ -440,7 +440,7 @@ internal sealed partial class Binder
         }
 
         // The closest one with the same parameter types is the one that is meant, or else the closest of all.
-        var site = new UseSite(_memberScopes[type], type);
+        var site = new UseSite(_types.MembersOf(type), type);
         if (HierarchyOf(NamedTypeOf(type)).Skip(1).SelectMany(declaring => FindHiddenMembers(declaring, name, site)).Concat(FindHiddenInInterfaces(type, name, site))
             .MinBy(hidden => hidden.Member is FunctionSymbol method && member is FunctionSymbol overriding && MemberSignatures.AreSame(method, overriding) ? 0 : 1) is { } inaccessible)
         {
@@ -593,11 +593,11 @@ internal sealed partial class Binder
         var notes = NotesAt(DeclaredAtOf(overridden), names.Of(owner), overridden.Name);
         if (HasSetter(member) || HasSetter(overridden))
         {
-            diagnostics.Report(DiagnosticDescriptors.Binder.OverridePropertyTypeMismatch, span, notes, overridden.Name, InCode(expected, _bodyScopes[type]), names.Of(owner));
+            diagnostics.Report(DiagnosticDescriptors.Binder.OverridePropertyTypeMismatch, span, notes, overridden.Name, InCode(expected, _types.BodyOf(type)), names.Of(owner));
             return false;
         }
 
-        if ((withoutReturnType is not null || value is not null && CanConvert(value, expected)) && FindInCode(expected, _bodyScopes[type]) is { } written)
+        if ((withoutReturnType is not null || value is not null && CanConvert(value, expected)) && FindInCode(expected, _types.BodyOf(type)) is { } written)
         {
             var found = withoutReturnType is not null ? "has no return type" : $"returns the inferred type '{names.Of(actual)}'";
             var lacking = property is null ? "return type" : "type";

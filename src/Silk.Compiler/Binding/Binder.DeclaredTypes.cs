@@ -8,121 +8,45 @@ using Silk.Compiler.Syntax;
 using Silk.Compiler.Syntax.Nodes.Declarations;
 using Silk.Compiler.Syntax.Nodes.Expressions;
 using Silk.Compiler.Syntax.Nodes.Other;
-using Silk.Compiler.Syntax.Nodes.Types;
 using Silk.Compiler.Text;
 using static Silk.Compiler.Binding.VisibilityRules;
 
 namespace Silk.Compiler.Binding;
 
 /// <summary>
-/// The classes, structs and interfaces that the program declares. Their names are declared
-/// first and their members next, before any function body is bound, so a type can be used before its
-/// declaration.
+/// The members of the classes, structs and interfaces that the program declares, and the names of the types themselves. They are
+/// declared before any function body is bound, so a type can be used before its declaration.
 /// </summary>
 internal sealed partial class Binder
 {
-    // The types that the program declares at the top level, by name. The name of one whose declaration
-    // failed, or that is declared twice, is here as an erroneous type, so that its uses report nothing more.
-    private readonly Dictionary<string, TypeSymbol> _declaredTypes = new(StringComparer.Ordinal);
-    // The classes, structs and interfaces in source order, each before those nested in it, also those whose name is declared twice.
-    private readonly List<DeclaredTypeSymbol> _typesInOrder = [];
-    // The names that the members of each type have in its declaration.
-    private readonly Dictionary<DeclaredTypeSymbol, TypeScope> _memberScopes = [];
-    // The scope of the body of each type, with the types nested in it. One that failed is
-    // there as an erroneous type, as in _declaredTypes.
-    private readonly Dictionary<DeclaredTypeSymbol, TypeBodyScope> _bodyScopes = [];
-
     /// <summary>
-    /// Declares in <paramref name="types"/> the names of the types among <paramref name="declarations"/>,
-    /// and those nested in each class. Types with the same name and a different number of
-    /// type parameters are different types. Any other type, which is not supported, is declared
-    /// by its name alone, and so is one with a broken member, because it may declare any name.
+    /// Reports the types that are generic, which is not supported, or have a name that no type can have where they are declared.
     /// </summary>
-    /// <param name="declarations">The declarations of the file or of the body of a class.</param>
-    /// <param name="types">The types by name.</param>
-    /// <param name="declaringType">The class, or <see langword="null"/> at the top level.</param>
-    private void DeclareTypeNames(IEnumerable<SyntaxNode> declarations, Dictionary<string, TypeSymbol> types, ClassSymbol? declaringType)
+    private void CheckTypeNames()
     {
-        Scope enclosing = declaringType is null ? _topLevelScope : _bodyScopes[declaringType];
-        var memberPositions = declaringType is null ? [] : PositionsOfMembers(declaringType);
-        HashSet<(string Name, int Arity)> seen = [];
-        foreach (var syntax in declarations)
+        // Types with the same name and a different number of type parameters are different types.
+        HashSet<(ClassSymbol? DeclaringType, string Name, int Arity)> seen = [];
+        Dictionary<ClassSymbol, Dictionary<string, int>> positions = [];
+        foreach (var type in _types.InOrder)
         {
-            if (syntax is not TypeDeclaration { HasBrokenMember: false } declaration)
+            var declaration = type.Declaration;
+            if (declaration.TypeParameters is { Span: var span })
+                ReportUnsupported(span, $"A generic {type.KindName}");
+
+            var isDuplicate = !seen.Add((type.DeclaringType, type.Name, declaration.TypeParameters?.Parameters.Count ?? 0));
+            if (type.DeclaringType is { } outer)
             {
-                if (NameOfType(syntax)?.Value is string failed)
-                    types[failed] = TypeSymbol.Error;
-                continue;
+                if (!positions.TryGetValue(outer, out var members))
+                    positions.Add(outer, members = PositionsOfMembers(outer));
+                isDuplicate |= members.TryGetValue(type.Name, out var member) && member < declaration.Name.Span.Start;
+
+                // What the name means is not known.
+                if (outer.Declaration.NamesOfMembers.Contains(type.Name))
+                    DeclareFailedMember(outer, type.Name);
             }
 
-            var name = declaration.Name.Value as string ?? "";
-            DeclaredTypeSymbol declared = declaration switch
-            {
-                ClassDeclaration @class => new ClassSymbol(_namespace, declaringType, name, @class, _core.MethodsOfAny),
-                StructDeclaration @struct => new StructSymbol(_namespace, declaringType, name, @struct, _core.MethodsInheritedByStructs),
-                InterfaceDeclaration @interface => new InterfaceSymbol(_namespace, declaringType, name, @interface, _core.MethodsOfAny),
-                _ => throw new UnreachableException($"Unexpected {declaration.Description}."),
-            };
-            var members = new TypeScope(declared, enclosing, _topLevelScope);
-            var body = new TypeBodyScope(declared, members);
-            _typesInOrder.Add(declared);
-            _memberScopes.Add(declared, members);
-            _bodyScopes.Add(declared, body);
-            declaringType?.AddNestedType(declared);
-
-            // The members of a generic type are still checked, as far as they do not depend on its
-            // type parameters.
-            TypeSymbol type = declared;
-            if (declaration.TypeParameters is { } typeParameters)
-            {
-                ReportUnsupported(typeParameters.Span, $"A generic {declared.KindName}");
-                foreach (var typeParameter in typeParameters.Parameters)
-                    members.TryDeclareType(typeParameter.Name.Value as string ?? "", TypeSymbol.Error);
-                type = TypeSymbol.Error;
-            }
-
-            var isDuplicate = !seen.Add((name, declaration.TypeParameters?.Parameters.Count ?? 0))
-                || memberPositions.TryGetValue(name, out var member) && member < declaration.Name.Span.Start;
-            CheckTypeName(declared, isDuplicate);
-            if (declared is ClassSymbol outer)
-            {
-                DeclareNestedTypes(outer);
-            }
-            else
-            {
-                // No name leads to a type in a struct or an interface, so the header does not report its uses either.
-                DeclareFailedTypes(members, declaration.Members);
-                DeclareFailedTypes(body, declaration.Members);
-            }
-
-            // Which of several declarations a use of their name means is not known: they are
-            // duplicates, or one of them is generic, which is not supported.
-            if (!types.TryAdd(name, type))
-                types[name] = TypeSymbol.Error;
+            CheckTypeName(type, isDuplicate);
         }
-    }
-
-    /// <summary>
-    /// Declares the types in the body of <paramref name="type"/>, which it reports when their names are
-    /// taken. What such a name means is not known, whatever has it.
-    /// </summary>
-    private void DeclareNestedTypes(ClassSymbol type)
-    {
-        Dictionary<string, TypeSymbol> types = new(StringComparer.Ordinal);
-        DeclareTypeNames(type.Declaration.Members, types, type);
-
-        var memberNames = NamesOfMembers(type.Declaration).ToHashSet(StringComparer.Ordinal);
-        foreach (var name in type.NestedTypes.Select(static nested => nested.Name).Distinct())
-        {
-            var isMember = memberNames.Contains(name);
-            if (isMember)
-                DeclareFailedMember(type, name);
-            if (isMember || name == type.Name || IsNameOfMethodOfAny(name))
-                types[name] = TypeSymbol.Error;
-        }
-
-        foreach (var (name, nested) in types)
-            _bodyScopes[type].TryDeclareType(name, nested);
     }
 
     /// <summary>
@@ -149,7 +73,7 @@ internal sealed partial class Binder
         {
             _diagnostics.Report(DiagnosticDescriptors.Binder.MemberNamedLikeItsType, span, name);
         }
-        else if (IsNameOfMethodOfAny(name))
+        else if (_core.IsNameOfMethodOfAny(name))
         {
             _diagnostics.Report(DiagnosticDescriptors.Binder.HidesInheritedMember, span, name, "method", TypeSymbol.Any.Name);
         }
@@ -183,17 +107,6 @@ internal sealed partial class Binder
     }
 
     /// <summary>
-    /// Gets the names that <paramref name="declaration"/> gives its properties and methods, also those
-    /// that have been reported.
-    /// </summary>
-    private static IEnumerable<string> NamesOfMembers(TypeDeclaration declaration)
-        => (declaration.PrimaryConstructor?.Parameters ?? [])
-            .Where(static parameter => parameter.IsProperty)
-            .Select(static parameter => parameter.Name.Value as string)
-            .Concat(declaration.Members.Select(NameOfMember))
-            .OfType<string>();
-
-    /// <summary>
     /// Gets whether the body of <paramref name="type"/> declares a type with the name
     /// <paramref name="member"/>, that of a property or method, before it.
     /// </summary>
@@ -201,31 +114,6 @@ internal sealed partial class Binder
         => type is ClassSymbol @class
             && @class.FindNestedType(member.Value as string ?? "") is { Declaration.Name.Span: var nested }
             && nested.Start < member.Span.Start;
-
-    /// <summary>
-    /// Declares in <paramref name="scope"/>, that of a struct, an interface or a block, the types among
-    /// <paramref name="declarations"/>. No type can be declared there yet, and each is reported once,
-    /// so they are declared by their names alone and their uses report nothing more.
-    /// </summary>
-    private void DeclareFailedTypes(Scope scope, IEnumerable<SyntaxNode> declarations)
-    {
-        foreach (var declaration in declarations)
-        {
-            if (NameOfType(declaration)?.Value is string name)
-                scope.TryDeclareType(name, TypeSymbol.Error);
-        }
-    }
-
-    /// <summary>
-    /// Gets the name of the type that <paramref name="syntax"/> declares, or <see langword="null"/> if it declares none.
-    /// </summary>
-    private static Token? NameOfType(SyntaxNode syntax) => syntax switch
-    {
-        TypeDeclaration type => type.Name,
-        ObjectDeclaration type => type.Name,
-        EnumDeclaration type => type.Name,
-        _ => null,
-    };
 
     /// <summary>
     /// Declares the members of <paramref name="type"/>: its primary constructor, if it has one, whose
@@ -240,7 +128,7 @@ internal sealed partial class Binder
         List<ParameterSymbol> parameters = [];
         var properties = ImmutableArray.CreateBuilder<PropertySymbol?>();
         HashSet<string> seen = [];
-        var scope = _memberScopes[type];
+        var scope = _types.MembersOf(type);
         if (type is InterfaceSymbol && declaration.PrimaryConstructor is { } primaryConstructor)
         {
             ReportNotInInterface(primaryConstructor.Span, "a primary constructor");
@@ -289,7 +177,7 @@ internal sealed partial class Binder
         // Members that failed are declared first, so that their names mean them before any other.
         foreach (var member in declaration.Members.Where(member => !IsSupported(member)))
         {
-            var nested = NameOfType(member);
+            var nested = TypeDeclarations.NameOf(member);
             if (nested is not null || member is ExtensionDeclaration)
             {
                 // It has members of its own, which are bound like those of any other type.
@@ -313,7 +201,8 @@ internal sealed partial class Binder
                 ReportUnsupported(span, description);
             }
 
-            if ((NameOfMember(member) ?? ExplicitNameOfMember(member)) is { } name)
+            // One that implements a member of an interface explicitly fails by its name too.
+            if (((member as FunctionDeclaration)?.Name.Value ?? (member as PropertyDeclaration)?.Name.Value) is string name)
                 DeclareFailedMember(type, name);
         }
 
@@ -359,7 +248,7 @@ internal sealed partial class Binder
         foreach (var method in type.CommonMethods.Concat(type.StaticMethodsOfAny))
         {
             if (!IsNameOfCommonMember(method.Name, type) || type.FindProperty(method.Name) is null)
-                _memberScopes[type].AddValueCandidate(method);
+                _types.MembersOf(type).AddValueCandidate(method);
         }
     }
 
@@ -518,17 +407,7 @@ internal sealed partial class Binder
     /// </summary>
     private bool HidesMethodOfAny(MethodSymbol method)
         => _core.MethodsOfAny.Any(inherited => !inherited.IsVirtual && inherited.Name == method.Name && MemberSignatures.HaveSameParameters(inherited, method))
-            || method.Parameters.Count == 0 && IsProtectedMethodOfAny(method.Name);
-
-    /// <summary>
-    /// Gets whether every type inherits a method <paramref name="name"/> from <c>Any</c>, a static or a
-    /// protected one included.
-    /// </summary>
-    private bool IsNameOfMethodOfAny(string name)
-        => _core.MethodsOfAny.Any(method => method.Name == name) || IsProtectedMethodOfAny(name);
-
-    private bool IsProtectedMethodOfAny(string name)
-        => FindMember(NamedTypeOf(_core.Object), name)?.Member is { Kind: MetadataMemberKind.Method, Visibility: "protected" };
+            || method.Parameters.Count == 0 && _core.IsProtectedMethodOfAny(method.Name);
 
     /// <summary>
     /// Gets whether <paramref name="method"/> has the .NET name and parameters of the generated
@@ -1073,25 +952,4 @@ internal sealed partial class Binder
 
         return property;
     }
-
-    /// <summary>
-    /// Gets the name that a member in the body of a type declares, if any. A member that implements one of
-    /// an interface explicitly has no name of its own (see <see cref="ExplicitNameOfMember"/>).
-    /// </summary>
-    private static string? NameOfMember(SyntaxNode member) => member switch
-    {
-        FunctionDeclaration { ExplicitInterface: null, Name.Value: string name } => name,
-        PropertyDeclaration { ExplicitInterface: null, Name.Value: string name } => name,
-        _ => null,
-    };
-
-    /// <summary>
-    /// Gets the name of the interface member that a member in the body of a type implements explicitly, if any.
-    /// </summary>
-    private static string? ExplicitNameOfMember(SyntaxNode member) => member switch
-    {
-        FunctionDeclaration { ExplicitInterface: not null, Name.Value: string name } => name,
-        PropertyDeclaration { ExplicitInterface: not null, Name.Value: string name } => name,
-        _ => null,
-    };
 }

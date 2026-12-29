@@ -39,7 +39,7 @@ internal sealed partial class Binder
     /// </summary>
     private void BindBaseTypes()
     {
-        ImmutableArray<ClassSymbol> classes = [.. _typesInOrder.OfType<ClassSymbol>()];
+        ImmutableArray<ClassSymbol> classes = [.. _types.InOrder.OfType<ClassSymbol>()];
         foreach (var type in classes)
             BaseTypeOf(type);
 
@@ -68,7 +68,7 @@ internal sealed partial class Binder
             CheckBaseClass(type);
         BindInterfaceHeaders();
         BindStructHeaders();
-        foreach (var type in _typesInOrder)
+        foreach (var type in _types.InOrder)
             CheckRequiredDotNetMembers(type);
     }
 
@@ -235,7 +235,7 @@ internal sealed partial class Binder
 
     private NamedTypeSymbol? FindListedType(TypeSyntax syntax, DeclaredTypeSymbol type)
     {
-        var scope = _memberScopes[type];
+        var scope = _types.MembersOf(type);
         var inner = WithoutParentheses(syntax);
         if (inner != syntax)
         {
@@ -451,7 +451,7 @@ internal sealed partial class Binder
     private ValueSymbol? LookUpMember(DeclaredTypeSymbol type, string name, Scope scope)
     {
         var site = new UseSite(scope, type);
-        var own = _memberScopes[type].LookupLocalValueCandidates(name);
+        var own = _types.MembersOf(type).LookupLocalValueCandidates(name);
         return own.FirstOrDefault(member => member is not FunctionSymbol method || !type.IsMethodOfAny(method))
             ?? HierarchyOf(NamedTypeOf(type)).Skip(1).Select(FindValue).FirstOrDefault(static member => member is not null)
             ?? FindValueOfInterfaces()
@@ -472,7 +472,7 @@ internal sealed partial class Binder
         {
             if (declaring.Type is DeclaredTypeSymbol declared)
             {
-                return _memberScopes[declared].LookupLocalValueCandidates(name).FirstOrDefault(member => member switch
+                return _types.MembersOf(declared).LookupLocalValueCandidates(name).FirstOrDefault(member => member switch
                 {
                     FunctionSymbol method => !declared.IsMethodOfAny(method) && IsVisible(method, site),
                     PropertySymbol property => IsVisible(property.Visibility, declared, site),
@@ -536,7 +536,7 @@ internal sealed partial class Binder
     /// be. It has been reported, so its uses report nothing more, also those in a class, which would not inherit it.
     /// </summary>
     private bool MayMeanTypeInInterface(DeclaredTypeSymbol type, string name)
-        => SelfAndSupertypesOf(type).Any(declaring => declaring is InterfaceSymbol && _bodyScopes[declaring].LookupLocalType(name) is not null);
+        => SelfAndSupertypesOf(type).Any(declaring => declaring is InterfaceSymbol && _types.BodyOf(declaring).LookupLocalType(name) is not null);
 
     /// <summary>
     /// Gets whether a call of <paramref name="name"/> on <paramref name="type"/>, or on a value of it, may mean a method that
@@ -645,7 +645,7 @@ internal sealed partial class Binder
         if (HasFailedMember(type, name))
             return false;
         if (type.FindProperty(name) is not { } property)
-            return _bodyScopes[type].LookupLocalType(name) is DeclaredTypeSymbol;
+            return _types.BodyOf(type).LookupLocalType(name) is DeclaredTypeSymbol;
 
         return !property.IsOverride
             || type is not InterfaceSymbol

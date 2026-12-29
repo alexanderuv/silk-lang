@@ -45,7 +45,7 @@ internal sealed partial class Binder
             return null;
         }
 
-        var scope = new FunctionScope(_memberScopes[type]);
+        var scope = new FunctionScope(_types.MembersOf(type));
         foreach (var parameter in primary.Parameters)
             scope.TryDeclareValue(parameter);
 

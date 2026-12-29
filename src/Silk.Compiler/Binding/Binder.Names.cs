@@ -26,7 +26,7 @@ internal sealed partial class Binder
         => FindType(@namespace, name, isGeneric: false) ?? FindType(@namespace, name, isGeneric: true);
 
     private NamedType? FindType(string @namespace, string name, bool isGeneric)
-        => !isGeneric && @namespace == _namespace && _declaredTypes.TryGetValue(name, out var declared) ? NamedTypeOf(declared)
+        => !isGeneric && @namespace == _types.Namespace && _types.Find(name) is { } declared ? NamedTypeOf(declared)
             : (isGeneric ? _core.References.FindGenericType(@namespace, name) : _core.References.FindType(@namespace, name)) is { } type
             ? NamedTypeOf(type)
             : null;
@@ -64,7 +64,7 @@ internal sealed partial class Binder
     private NamedType? FindOwnNestedType(NamedType outer, string name, Scope scope)
         => outer.Type.IsInterface ? NestedTypesOfInterface(outer, name, scope).FirstOrDefault()
             : outer.Type is DeclaredTypeSymbol declared
-            ? _bodyScopes[declared].LookupLocalType(name) is { } own && (own is not DeclaredTypeSymbol nested || IsVisible(nested, scope)) ? NamedTypeOf(own) : null
+            ? _types.BodyOf(declared).LookupLocalType(name) is { } own && (own is not DeclaredTypeSymbol nested || IsVisible(nested, scope)) ? NamedTypeOf(own) : null
             : FindMember(outer, name, UseSite.Of(outer, isStatic: true, scope)) is { IsUsable: true, Declaring: var declaring, Member.Kind: MetadataMemberKind.NestedType }
             && declaring.FindNestedType(name) is { } type
                 ? NamedTypeOf(type)
@@ -713,7 +713,7 @@ internal sealed partial class Binder
     /// in <c>System</c>.
     /// </summary>
     private bool IsInternalType(string name)
-        => _importedNamespaces.Append(_namespace).Append("System").Any(@namespace => _core.References.HasInternalType(@namespace, name));
+        => _importedNamespaces.Append(_types.Namespace).Append("System").Any(@namespace => _core.References.HasInternalType(@namespace, name));
 
     /// <summary>
     /// Finds the first of <paramref name="names"/>, a full name that leads to no type, that names
@@ -962,7 +962,7 @@ internal sealed partial class Binder
         return inheriting is not null && ReportHiddenMember(inheriting, name, span, new UseSite(scope, Receiver: null));
 
         bool IsHiddenHere(NamedType declaring) => declaring.Type is DeclaredTypeSymbol declared
-            ? _bodyScopes[declared].LookupLocalType(name) is DeclaredTypeSymbol
+            ? _types.BodyOf(declared).LookupLocalType(name) is DeclaredTypeSymbol
             : FindMember(declaring, name, new UseSite(scope, Receiver: null)) is { IsUsable: false, Member.Kind: MetadataMemberKind.NestedType or MetadataMemberKind.GenericNestedType };
     }
 

@@ -146,7 +146,7 @@ internal sealed partial class Binder
     /// the members that the abstract one stands for.
     /// </summary>
     private bool IsRunForUnnamed(ClassSymbol type, ValueSymbol main, ImmutableArray<ValueSymbol> alike)
-        => _typesInOrder.OfType<ClassSymbol>().Any(other => other.IsOrExtends(type)
+        => _types.InOrder.OfType<ClassSymbol>().Any(other => other.IsOrExtends(type)
                 && DefaultsWhere(other, slot => MethodsOf(main).Any(own => IsMatched(other, own, slot))).Any(static found => found.Default.Body is null))
             || type.ReimplementedInterfaces.OfType<MetadataTypeSymbol>()
                 .SelectMany(SlotsOf)

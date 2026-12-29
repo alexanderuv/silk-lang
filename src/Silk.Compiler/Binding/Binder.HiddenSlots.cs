@@ -21,7 +21,7 @@ internal sealed partial class Binder
             return;
 
         Dictionary<ClassSymbol, ImmutableArray<HiddenSlot>> known = [];
-        foreach (var type in _typesInOrder.OfType<ClassSymbol>().Where(static type => type.DotNetBaseClass is not null))
+        foreach (var type in _types.InOrder.OfType<ClassSymbol>().Where(static type => type.DotNetBaseClass is not null))
         {
             Stack<ClassSymbol> pending = [];
             for (var current = type; current is not null && !known.ContainsKey(current); current = BaseClassOf(current))

@@ -278,7 +278,7 @@ internal sealed partial class Binder
             return;
 
         var owner = TypeNames.Of(OwnerOf(own), OwnerOf(ofInterface)).First;
-        var @interface = NameIn(slot.ContainingType!, _bodyScopes[type]);
+        var @interface = NameIn(slot.ContainingType!, _types.BodyOf(type));
         var isDeclaredHere = OwnerOf(own) == type;
         var advice = (member is null ? null : AdviceToImplementExplicitly(type, member, member is FunctionSymbol ? "it" : "the property"))
             // Under another name, a class that must have the member would only be reported because it has none.

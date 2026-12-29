@@ -54,7 +54,7 @@ internal sealed partial class Binder
     private void DeclareFailedMember(DeclaredTypeSymbol type, string name)
     {
         if (_failedMembers.Add((type, name)))
-            _memberScopes[type].AddValueCandidate(VariableSymbol.OfFailedDeclaration(name));
+            _types.MembersOf(type).AddValueCandidate(VariableSymbol.OfFailedDeclaration(name));
     }
 
     /// <summary>

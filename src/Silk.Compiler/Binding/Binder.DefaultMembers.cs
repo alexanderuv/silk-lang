@@ -737,7 +737,7 @@ internal sealed partial class Binder
     /// </summary>
     private void InferMembersBesideExplicit()
     {
-        foreach (var type in _typesInOrder.Where(static type => type is not InterfaceSymbol && !type.HasUnknownSupertypes))
+        foreach (var type in _types.InOrder.Where(static type => type is not InterfaceSymbol && !type.HasUnknownSupertypes))
         {
             foreach (var method in type.AllInterfaces.SelectMany(PublicMembersOf).Where(member => member is FunctionSymbol { HasDefaults: true } && HasExplicitMember(type, member.Name)))
             {
@@ -755,7 +755,7 @@ internal sealed partial class Binder
     private void CheckInheritedDefaults()
     {
         HashSet<DeclaredTypeSymbol> seen = [];
-        Stack<(DeclaredTypeSymbol Type, bool AreSupertypesChecked)> pending = new(_typesInOrder.AsEnumerable().Reverse().Select(static type => (type, false)));
+        Stack<(DeclaredTypeSymbol Type, bool AreSupertypesChecked)> pending = new(_types.InOrder.AsEnumerable().Reverse().Select(static type => (type, false)));
         while (pending.TryPop(out var next))
         {
             var (type, areSupertypesChecked) = next;
@@ -1037,7 +1037,7 @@ internal sealed partial class Binder
     {
         var isTaken = HasMemberLike(type, member)
             || (member is FunctionSymbol ? type.FindProperty(member.Name) is not null : type.Methods.Any(own => own.Name == member.Name))
-            || _bodyScopes[type].LookupLocalType(member.Name) is not null
+            || _types.BodyOf(type).LookupLocalType(member.Name) is not null
             || FindMemberHiddenBy(type, member) is not null
             || InterfaceMembersLike(member, type).Any(inherited => IsHiddenInDotNet(type, inherited) || !CanHaveOneImplementation(inherited, member));
         if (!isTaken)

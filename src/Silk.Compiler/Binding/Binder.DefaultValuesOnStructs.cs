@@ -20,7 +20,7 @@ internal sealed partial class Binder
     /// <param name="functions">The functions, methods and accessors.</param>
     private void CheckDefaultValuesOnStructs(IReadOnlyList<BoundDeclaredType> types, BoundTopLevelProperties properties, IReadOnlyList<BoundFunction> functions)
     {
-        if (!_typesInOrder.OfType<StructSymbol>().Any(static type => ChangingImplementationsOf(type).Any()))
+        if (!_types.InOrder.OfType<StructSymbol>().Any(static type => ChangingImplementationsOf(type).Any()))
             return;
 
         new DefaultValueOnStructChecker(this, functions).Check(types, properties);
