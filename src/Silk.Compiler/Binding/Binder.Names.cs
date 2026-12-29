@@ -474,9 +474,8 @@ internal sealed partial class Binder
     /// <returns>The value, or <see langword="null"/> after reporting that there is none.</returns>
     private ValueMeaning? ReadValue(IdentifierExpression syntax, BindingContext context)
     {
-        var (count, unknown) = (_diagnostics.Count, _unknownUses.Unknown);
         var value = BindName(syntax, context);
-        RecordUnknown(syntax, value.Type, count, unknown, context);
+        RecordUnknown(syntax, value.Type, context);
         RecordRead(syntax, value, context);
         return AsMeaning(value);
     }
@@ -796,9 +795,8 @@ internal sealed partial class Binder
     /// <param name="scope">The scope that the type is written in.</param>
     private TypeSymbol BindTypeName(TypeSyntax syntax, IReadOnlyList<SimpleTypeSyntax> names, Scope scope)
     {
-        var (count, unknown) = (_diagnostics.Count, _unknownUses.Unknown);
         var type = UseNamedType(syntax, names, FindNamedTypes(syntax, names, scope));
-        RecordUnknown(syntax, type, count, unknown);
+        RecordUnknown(syntax, type);
         return type;
     }
 

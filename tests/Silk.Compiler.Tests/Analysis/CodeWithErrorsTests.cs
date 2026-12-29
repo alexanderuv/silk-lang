@@ -241,6 +241,7 @@ public sealed class CodeWithErrorsTests
     [InlineData("throw null")]
     [InlineData("for i in 0...n {\n}")]
     [InlineData("when n {\nin 0...3 -> 1\nelse -> 2\n}")]
+    [InlineData("let m = when b {\ntrue -> 1\nfalse -> 2\n}")]
     [InlineData("while b {\n}")]
     public void ErrorAboutNull_WaitsForTheOthersOfItsCode(string statements)
     {
@@ -256,6 +257,7 @@ public sealed class CodeWithErrorsTests
     /// </summary>
     [Theory]
     [InlineData("let m: Int = l", "SILK2009 3:14")]
+    [InlineData("if l == 0 {\nreturn null\n}", "SILK2353 4:8")]
     [InlineData("if x {\n}", "SILK2029 3:4")]
     [InlineData("n.HasValue", "SILK2065 3:3")]
     [InlineData("\"\"!!.Length", "SILK2361 3:3")]
@@ -282,6 +284,13 @@ public sealed class CodeWithErrorsTests
     [InlineData("class C {\nvar P: Wrong\n}\nfunc F(c: C, x: String?) {\nc.P = 1\nx.Length\n}", "SILK2014 2:8")]
     [InlineData("class C {\nvar P: Wrong\n}\nfunc F(c: C, x: String?) {\nc.P.Go()\nx.Length\n}", "SILK2014 2:8")]
     [InlineData("class C : Wrong {\n}\nfunc F(c: C, x: String?) {\nc.Go()\nx.Length\n}", "SILK2014 1:11")]
+    [InlineData("func F(x: String?) {\nlet n = Get()\nx.Length\n}\nfunc Get() = missing", "SILK2001 5:14")]
+    [InlineData("func F(x: String?) = x.Length + Get()\nfunc Get() = missing", "SILK2001 2:14")]
+    [InlineData("func F(x: String?) {\nGet()\nx.Length\n}\nfunc Get() = Other()\nfunc Other(): Wrong {\n}", "SILK2014 6:15")]
+    [InlineData("func Other(): Wrong {\n}\nfunc Get() = Other()\nfunc F(x: String?) {\nGet()\nx.Length\n}", "SILK2014 1:15")]
+    [InlineData("func F(x: String?) {\nPrint(P)\nx.Length\n}\nlet P = Q\nlet Q = missing", "SILK2001 6:9")]
+    // The body of what it uses has two errors, one of them about null.
+    [InlineData("let P = (null ?? 1) + missing\nfunc F(x: String?) {\nPrint(P)\nx.Length\n}", "SILK2001 1:23")]
     public void ErrorAboutNullBesideAnUnknownType_WaitsForItsDeclaration(string code, string error) => AssertReported(code, error);
 
     /// <summary>
@@ -293,6 +302,12 @@ public sealed class CodeWithErrorsTests
     // Each class uses a property of the other one whose type is unknown.
     [InlineData("class C {\nlet P = null\ninit {\nPrint(D().Q)\n}\n}\nclass D {\nlet Q = null\ninit {\nPrint(C().P)\n}\n}", "SILK2354 2:9", "SILK2354 8:9")]
     [InlineData("let P = null\nfunc F(x: String?) {\nPrint(P)\nx.Length\n}", "SILK2354 1:9", "SILK2351 4:3")]
+    // The error in 'G' has nothing to do with the others.
+    [InlineData("class C {\nlet P = null\ninit {\nPrint(P)\n}\n}\nfunc G() {\nmissing\n}", "SILK2354 2:9", "SILK2001 8:1")]
+    [InlineData("class C(let X: String?) {\nlet P = X.Length\ninit {\nPrint(P)\n}\n}\nfunc G() {\nmissing\n}", "SILK2351 2:11", "SILK2001 8:1")]
+    [InlineData("class C {\nlet P = null\ninit {\nPrint(D().Q)\n}\n}\nclass D {\nlet Q = null\ninit {\nPrint(C().P)\n}\n}\nfunc G() {\nmissing\n}", "SILK2354 2:9", "SILK2354 8:9", "SILK2001 14:1")]
+    [InlineData("let P = null\nfunc F(x: String?) {\nPrint(P)\nP.Go()\nx.Length\n}\nfunc G() {\nmissing\n}", "SILK2354 1:9", "SILK2351 5:3", "SILK2001 8:1")]
+    [InlineData("func F(x: String?) {\nPrint(Get() + 1)\nx.Length\n}\nfunc Get() = Other()\nfunc Other() = null\nfunc G() {\nmissing\n}", "SILK2351 3:3", "SILK2354 6:16", "SILK2001 8:1")]
     public void ErrorsThatAreAllAboutNull_AreAllReported(string code, params string[] errors) => AssertReported(code, errors);
 
     // ---- Syntax errors outside a declaration ----

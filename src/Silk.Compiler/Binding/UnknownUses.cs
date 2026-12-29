@@ -7,31 +7,44 @@ namespace Silk.Compiler.Binding;
 /// </summary>
 internal sealed class UnknownUses
 {
+    // Where all code without a known type starts, whatever the reason is.
+    private readonly SortedSet<int> _unknown = [];
     private readonly HashSet<int> _starts = [];
+    private readonly HashSet<(int Use, int Declaration)> _ofInferred = [];
 
     /// <summary>
-    /// Gets where these uses start in the source.
+    /// Gets where the uses start that only an error can explain which is not about null: one in the type or name that a declaration states.
     /// </summary>
     public IReadOnlySet<int> Starts => _starts;
 
     /// <summary>
-    /// Gets how much code without a known type has been bound, whatever the reason is.
+    /// Gets where the uses of functions and properties without a type annotation start, and where those are declared. Their own code has the error,
+    /// or a use of the declaration that has it.
     /// </summary>
-    public int Unknown { get; private set; }
+    public IReadOnlySet<(int Use, int Declaration)> OfInferred => _ofInferred;
 
     /// <summary>
-    /// Adds <paramref name="code"/>, whose type is not known, unless a part of it is the reason: one that was bound after the first
-    /// <paramref name="unknown"/> of <see cref="Unknown"/>.
+    /// Adds <paramref name="code"/>, whose type is not known, unless that is so because of a part of it, which was added before.
     /// </summary>
-    public void Add(SyntaxNode code, int unknown)
+    public void Add(SyntaxNode code)
     {
-        if (Unknown == unknown)
-            _starts.Add(code.Span.Start);
-        Unknown++;
+        var (start, end) = (code.Span.Start, code.Span.End);
+        if (!_unknown.GetViewBetween(start, Math.Max(start, end - 1)).Any())
+            _starts.Add(start);
+        _unknown.Add(start);
     }
 
     /// <summary>
-    /// Counts code whose type is not known because of an error in the code around it.
+    /// Adds the use at <paramref name="use"/> of what is declared at <paramref name="declaration"/>, whose type cannot be inferred.
     /// </summary>
-    public void Skip() => Unknown++;
+    public void AddOfInferred(int use, int declaration)
+    {
+        _ofInferred.Add((use, declaration));
+        _unknown.Add(use);
+    }
+
+    /// <summary>
+    /// Adds <paramref name="code"/>, whose type is not known because of an error in the code around it, so that it explains what it is a part of.
+    /// </summary>
+    public void AddExplained(SyntaxNode code) => _unknown.Add(code.Span.Start);
 }

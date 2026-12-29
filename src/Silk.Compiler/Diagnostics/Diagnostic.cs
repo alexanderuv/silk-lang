@@ -26,19 +26,24 @@ public sealed class Diagnostic
     /// <summary>
     /// Creates this diagnostic with <paramref name="note"/> after its other notes.
     /// </summary>
-    internal Diagnostic With(DiagnosticNote note) => new(Descriptor, Span, Notes.Add(note), _messageArgs);
+    internal Diagnostic With(DiagnosticNote note) => new(Descriptor, Span, Notes.Add(note), _messageArgs) { IsMarkedAboutNull = IsMarkedAboutNull };
 
     /// <summary>
     /// Creates this diagnostic with <paramref name="value"/> as the argument at <paramref name="index"/> of its message.
     /// </summary>
     internal Diagnostic WithArgument(int index, object value)
-        => new(Descriptor, Span, Notes, [.. _messageArgs[..index], value, .. _messageArgs[(index + 1)..]]);
+        => new(Descriptor, Span, Notes, [.. _messageArgs[..index], value, .. _messageArgs[(index + 1)..]]) { IsMarkedAboutNull = IsMarkedAboutNull };
 
     /// <summary>
-    /// Gets whether this is an error about null: there would be none if a value were not null. Its descriptor says so, or one of its notes
-    /// where the same descriptor also has other reasons.
+    /// Gets whether this is an error about null: there would be none if a value were not null. It was reported as one, or one of its notes
+    /// says so.
     /// </summary>
-    internal bool IsAboutNull => Descriptor.IsAboutNull || Notes.Any(static note => note.IsAboutNull);
+    internal bool IsAboutNull => IsMarkedAboutNull || Notes.Any(static note => note.IsAboutNull);
+
+    /// <summary>
+    /// Gets whether this was reported by <see cref="DiagnosticBag.ReportAboutNull"/>.
+    /// </summary>
+    internal bool IsMarkedAboutNull { get; init; }
 
     /// <summary>
     /// Gets the descriptor for this diagnostic.

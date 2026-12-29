@@ -14,7 +14,7 @@ internal sealed class BoundProgram(
     BoundFunction? mainFunction,
     IReadOnlyList<(PropertySymbol Property, Diagnostic Error)> overridesOfUnassigned,
     IReadOnlyList<(PropertySymbol Used, PropertySymbol Initialized, Diagnostic Error)> earlyUses,
-    IReadOnlySet<int> unknownUses,
+    UnknownUses unknownUses,
     DiagnosticBag diagnostics,
     GlobalScope globalScope,
     string @namespace,
@@ -76,7 +76,7 @@ internal sealed class BoundProgram(
     /// <summary>
     /// Gets where code uses a declaration whose type is not known because of an error elsewhere.
     /// </summary>
-    public IReadOnlySet<int> UnknownUses { get; } = unknownUses;
+    public UnknownUses UnknownUses { get; } = unknownUses;
 
     /// <summary>
     /// Gets the diagnostics generated during binding.

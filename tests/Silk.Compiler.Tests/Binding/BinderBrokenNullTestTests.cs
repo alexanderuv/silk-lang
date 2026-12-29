@@ -311,7 +311,7 @@ public sealed class BinderBrokenNullTestTests
         AssertAfterTest("let l: Int = x", "SILK2009 @14: Cannot convert type 'String?' to 'Int'");
         AssertAfterTest("if x { }", NotABool(4, "String?", "x != null"));
         AssertAfterTest("-x", "SILK2021 @1: Operator '-' cannot be applied to an operand of type 'String?'");
-        AssertAfterTest("let l = when b { true -> 1; false -> 2 }", "SILK2042 @9: 'when' must have an 'else' branch when its value is used, unless its entries cover every value");
+        AssertAfterTest("let l = when b { true -> 1; null -> 2 }", "SILK2042 @9: 'when' must have an 'else' branch when its value is used, unless its entries cover every value");
 
         // What is made of the value has the same mistakes.
         AssertAfterTest("let l = x; l.Lenght", Missing(14, "Lenght", "String"));
@@ -364,7 +364,7 @@ public sealed class BinderBrokenNullTestTests
         foreach (var statements in (string[])
             [
                 "x[0]", "S(x)", "S(c ? x : \"a\")", "let l: String = x", "let l: Int = y", "-y", "y + 1", "let l: String = x + p.Name", "y + y > 2", "\"a\" + x == x + \"a\"", "if b { }", "if !b { }", "while c && b { }",
-                "for i in 0...y { }", "when y { in 0...3 -> 1; else -> 2 }", "Math.Abs(y)", "p.Id.Trim().Length",
+                "for i in 0...y { }", "when y { in 0...3 -> 1; else -> 2 }", "let l = when b { true -> 1; false -> 2 }", "Math.Abs(y)", "p.Id.Trim().Length",
             ])
         {
             AssertErrors($"{Declarations}\nif wrong == null {{ return 1 }}; {statements}\nreturn 0 }}\nfunc Main() {{ }}", "SILK2001 4:4: The name 'wrong' does not exist in the current context");

@@ -41,9 +41,4 @@ public sealed class DiagnosticDescriptor
     /// Gets the severity of this diagnostic type.
     /// </summary>
     public DiagnosticSeverity Severity { get; }
-
-    /// <summary>
-    /// Gets whether every diagnostic of this type <see cref="Diagnostic.IsAboutNull"/>.
-    /// </summary>
-    internal bool IsAboutNull { get; init; }
 }

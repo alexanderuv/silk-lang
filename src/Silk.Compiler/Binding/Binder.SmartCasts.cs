@@ -903,7 +903,7 @@ internal sealed partial class Binder
             return AsOneOf(types, syntax, read);
 
         _unknownReads.Add(read);
-        _unknownUses.Skip();
+        _unknownUses.AddExplained(syntax);
         return new BoundErrorExpression(syntax);
     }
 

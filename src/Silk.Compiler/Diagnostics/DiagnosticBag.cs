@@ -62,6 +62,20 @@ public sealed class DiagnosticBag : IEnumerable<Diagnostic>
     }
 
     /// <summary>
+    /// Reports an error that <see cref="Diagnostic.IsAboutNull"/> and has no note that says so.
+    /// </summary>
+    /// <param name="descriptor">The kind of diagnostic to report.</param>
+    /// <param name="span">The source span the diagnostic applies to.</param>
+    /// <param name="notes">The secondary locations the diagnostic refers to.</param>
+    /// <param name="args">Arguments for the descriptor's message format.</param>
+    internal void ReportAboutNull(
+        DiagnosticDescriptor descriptor,
+        TextSpan span,
+        ImmutableArray<DiagnosticNote> notes,
+        params ReadOnlySpan<object> args)
+        => _diagnostics.Add(new Diagnostic(descriptor, span, notes, args) { IsMarkedAboutNull = true });
+
+    /// <summary>
     /// Adds <paramref name="note"/> to the first error after the first <paramref name="count"/> diagnostics, if there is one and it does not
     /// have the note yet.
     /// </summary>

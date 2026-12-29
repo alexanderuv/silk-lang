@@ -68,15 +68,29 @@ internal sealed class CodeWithErrors
         var undecided = program.OverridesOfUnassigned.Select(static entry => entry.Error).ToHashSet();
         var errors = program.Diagnostics.Where(diagnostic => diagnostic.Severity == DiagnosticSeverity.Error
             && diagnostic.Descriptor != DiagnosticDescriptors.Binder.MissingMainFunction && !undecided.Contains(diagnostic)).ToLookup(static error => error.IsAboutNull);
-        found.AddCodeAt([.. errors[false].Select(static error => error.Span.Start), .. program.UnknownUses]);
-        // Two declarations with only errors about null may use each other, so if there are no others, none of them waits for another.
-        if (syntaxDiagnostics.HasErrors || errors.Contains(false))
-            found._waitingErrors.UnionWith(errors[true].Where(error => found.HasErrorAround(error.Span.Start)));
+        found.AddCodeAt([.. errors[false].Select(static error => error.Span.Start), .. program.UnknownUses.Starts]);
+        found.AddUsersOf(program.UnknownUses.OfInferred);
+        found._waitingErrors.UnionWith(errors[true].Where(error => found.HasErrorAround(error.Span.Start)));
         found.AddCodeAt(errors[true].Select(static error => error.Span.Start));
         return found;
     }
 
     private void AddCodeAt(IEnumerable<int> positions) => _code.UnionWith(positions.Select(position => CodeAt(position).Code).OfType<SyntaxNode>());
+
+    /// <summary>
+    /// Adds the code with one of <paramref name="uses"/> whose declaration is in code that has an error, or uses such a declaration itself.
+    /// </summary>
+    private void AddUsersOf(IReadOnlySet<(int Use, int Declaration)> uses)
+    {
+        AddCodeAt(uses.Where(use => HasErrorAround(use.Declaration)).Select(static use => use.Use));
+        var usersOf = uses.ToLookup(use => CodeAt(use.Declaration).Code, use => CodeAt(use.Use).Code);
+        Stack<SyntaxNode> rest = new(_code);
+        while (rest.TryPop(out var code))
+        {
+            foreach (var user in usersOf[code].OfType<SyntaxNode>().Where(_code.Add))
+                rest.Push(user);
+        }
+    }
 
     private bool HasErrorAround(int position)
         => CodeAt(position) is var (code, bodies) && (code is not null && _code.Contains(code) || bodies.Exists(_bodies.Contains));

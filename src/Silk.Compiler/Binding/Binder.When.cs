@@ -105,7 +105,10 @@ internal sealed partial class Binder
             if (elseBody is null && !isExhaustive && !mayBeExhaustive)
             {
                 // Only an exhaustive subject can do without else.
-                _diagnostics.Report(DiagnosticDescriptors.Binder.WhenExpressionMissingElse, syntax.WhenKeyword.Span);
+                if (isBool && unmatched is NullableTypeSymbol && uncovered - 1 <= covered.UnknownValues)
+                    _diagnostics.ReportAboutNull(DiagnosticDescriptors.Binder.WhenExpressionMissingElse, syntax.WhenKeyword.Span, notes: []);
+                else
+                    _diagnostics.Report(DiagnosticDescriptors.Binder.WhenExpressionMissingElse, syntax.WhenKeyword.Span);
                 return new FlexibleWhen(syntax, subjectValue, subjectVariable, tests, MissingElse(syntax), isExhaustive, TypeSymbol.Error);
             }
 

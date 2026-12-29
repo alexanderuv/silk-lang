@@ -157,10 +157,9 @@ internal sealed partial class Binder
     {
         var around = _use;
         _use = (target, isRead ? UseKind.Update : UseKind.Assignment);
-        var (count, unknown) = (_diagnostics.Count, _unknownUses.Unknown);
         var bound = BindAssignmentTargetCore(target, @operator, context, isRead);
         _use = around;
-        RecordUnknown(target, bound?.Type ?? TypeSymbol.Error, count, unknown, context);
+        RecordUnknown(target, bound?.Type ?? TypeSymbol.Error, context);
         RecordEnd(target, bound?.Type ?? TypeSymbol.Error, context);
         return bound;
     }

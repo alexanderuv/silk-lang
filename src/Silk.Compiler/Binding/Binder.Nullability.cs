@@ -496,8 +496,11 @@ internal sealed partial class Binder
                 ? new BoundTypedConstantExpression(literal.Syntax, value: null, targetType)
                 : new BoundConversionExpression(@null, targetType);
 
-        _diagnostics.Report(DiagnosticDescriptors.Binder.NullToNonNullable, @null.Syntax!.Span, targetType.Name,
-            targetType.HasValue ? "; only a nullable type can hold it" : "");
+        // A type without a value takes nothing else either.
+        if (targetType.HasValue)
+            _diagnostics.ReportAboutNull(DiagnosticDescriptors.Binder.NullToNonNullable, @null.Syntax!.Span, notes: [], targetType.Name, "; only a nullable type can hold it");
+        else
+            _diagnostics.Report(DiagnosticDescriptors.Binder.NullToNonNullable, @null.Syntax!.Span, targetType.Name, "");
         return new BoundErrorExpression(@null.Syntax);
     }
 
@@ -570,7 +573,7 @@ internal sealed partial class Binder
         if (value.Type != TypeSymbol.Null)
             return CheckHasValue(value);
 
-        _diagnostics.Report(DiagnosticDescriptors.Binder.NullWithoutType, value.Syntax!.Span);
+        _diagnostics.ReportAboutNull(DiagnosticDescriptors.Binder.NullWithoutType, value.Syntax!.Span, notes: []);
         return false;
     }
 
@@ -596,7 +599,7 @@ internal sealed partial class Binder
         if (value.Type != TypeSymbol.Null)
             return true;
 
-        diagnostics.Report(DiagnosticDescriptors.Binder.TypeInferredFromNull, value.Syntax!.Span, name);
+        diagnostics.ReportAboutNull(DiagnosticDescriptors.Binder.TypeInferredFromNull, value.Syntax!.Span, notes: [], name);
         return false;
     }
 
@@ -611,7 +614,7 @@ internal sealed partial class Binder
         if (receiver.Type is not NullableTypeSymbol)
             return true;
 
-        _diagnostics.Report(DiagnosticDescriptors.Binder.MemberOfNullable, syntax.MemberName.Span, NotesOnUnannotated(receiver), syntax.Name, receiver.Type.Name,
+        _diagnostics.ReportAboutNull(DiagnosticDescriptors.Binder.MemberOfNullable, syntax.MemberName.Span, NotesOnUnannotated(receiver), syntax.Name, receiver.Type.Name,
             WaysToUse(receiver, "?.", syntax, context));
         return false;
     }

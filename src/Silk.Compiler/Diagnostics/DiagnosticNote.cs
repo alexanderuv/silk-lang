@@ -14,4 +14,14 @@ public sealed record DiagnosticNote(TextSpan Span, string Message)
     /// Gets whether this says that a value may be null, which is all that is wrong (see <see cref="Diagnostic.IsAboutNull"/>).
     /// </summary>
     internal bool IsAboutNull { get; init; }
+
+    /// <summary>
+    /// Gets whether <paramref name="other"/> says the same at the same location.
+    /// </summary>
+    /// <param name="other">The note to compare with.</param>
+    /// <returns><see langword="true"/> if both notes have the same span and message.</returns>
+    public bool Equals(DiagnosticNote? other) => other is not null && Span == other.Span && Message == other.Message;
+
+    /// <inheritdoc/>
+    public override int GetHashCode() => HashCode.Combine(Span, Message);
 }

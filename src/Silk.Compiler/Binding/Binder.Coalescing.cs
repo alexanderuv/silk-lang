@@ -83,7 +83,7 @@ internal sealed partial class Binder
         List<TypeSymbol> types = [.. ValueTypes(left).Where(static type => type.HasValue)];
         if (types.TrueForAll(static type => type == TypeSymbol.Null))
         {
-            _diagnostics.Report(DiagnosticDescriptors.Binder.NullWithoutType, left.Syntax.Span);
+            _diagnostics.ReportAboutNull(DiagnosticDescriptors.Binder.NullWithoutType, left.Syntax.Span, notes: []);
             return false;
         }
 

@@ -417,6 +417,8 @@ internal sealed partial class Binder
         if (property.IsTypeInferred)
             RecordInferenceUse(use, property);
         var type = property.Type;
+        if (property.IsTypeInferred && type == TypeSymbol.Error)
+            _unknownUses.AddOfInferred(use.Start, NameSpanOf(property).Start);
         ReportHeldInferenceDiagnostics(property);
         return type;
     }
