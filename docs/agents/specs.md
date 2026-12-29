@@ -2,7 +2,7 @@
 
 The code and its tests say what Silk does. The docs give direction: what was decided, and why. They are for people to read, and nobody should need them to know what the compiler does in a corner case.
 
-These rules are about the language specification, `docs/dotnet-runtime-semantics.md`, `CONTEXT.md` and `plan/README.md`. The [limits](#limits) hold for every other doc as well.
+These rules are about the language specification, `docs/dotnet-runtime-semantics.md`, `CONTEXT.md` and `plan/README.md`. The [limits](#limits) hold for everything else in `docs/` and for `grammar/README.md` as well.
 
 ## What goes into a doc
 
