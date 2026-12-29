@@ -204,15 +204,15 @@ public sealed class SharedAnswersTests : IDisposable
         var library = TypeOf(_library.Options, "", "Base");
         foreach (var (method, property) in new (ValueSymbol, ValueSymbol)[] { (FunctionOf("Base", "Open"), DeclaredType("Base").Properties[0]), (library.Methods.Single(static method => method.Name == "Open"), library.Properties[0]) })
         {
-            Assert.Same(method, Assert.Single(InterfaceMembers.MethodsOf(method)));
-            Assert.Equal(["get_Size", "set_Size"], InterfaceMembers.MethodsOf(property).Select(static accessor => accessor.Name));
-            Assert.True(InterfaceMembers.HasGetter(property));
-            Assert.False(InterfaceMembers.HasGetter(method));
+            Assert.Same(method, Assert.Single(MemberQuestions.MethodsOf(method)));
+            Assert.Equal(["get_Size", "set_Size"], MemberQuestions.MethodsOf(property).Select(static accessor => accessor.Name));
+            Assert.True(MemberQuestions.HasGetter(property));
+            Assert.False(MemberQuestions.HasGetter(method));
         }
 
         var indexer = Assert.Single(TypeOf(TestReferences.WithLibrary, "System", "Signatures").Indexers);
-        Assert.Same(indexer.Property, InterfaceMembers.PropertyOf(indexer));
-        Assert.Equal("get_Item", InterfaceMembers.MethodsOf(indexer).First().Name);
+        Assert.Same(indexer.Property, MemberQuestions.PropertyOf(indexer));
+        Assert.Equal("get_Item", MemberQuestions.MethodsOf(indexer).First().Name);
     }
 
     /// <summary>
@@ -393,7 +393,7 @@ public sealed class SharedAnswersTests : IDisposable
 
     private static string DescribeNull(ValueSymbol member)
     {
-        var (isNeverNull, mayBeNull) = (InterfaceMembers.IsNeverNull(member), InterfaceMembers.MayBeNull(member, InterfaceMembers.TypeOf(member)));
+        var (isNeverNull, mayBeNull) = (MemberQuestions.IsNeverNull(member), MemberQuestions.MayBeNull(member, MemberQuestions.TypeOf(member)));
         Assert.False(isNeverNull && mayBeNull);
         return isNeverNull ? "never null" : mayBeNull ? "may be null" : "";
     }

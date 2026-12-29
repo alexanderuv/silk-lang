@@ -10,7 +10,7 @@ namespace Silk.Compiler.Symbols;
 /// What methods and properties have in common, and how those of interfaces belong together, whether the program or another
 /// assembly declares them.
 /// </summary>
-internal static class InterfaceMembers
+internal static class MemberQuestions
 {
     /// <summary>
     /// Gets the methods and properties that <paramref name="type"/>, an interface, itself declares for those that have it.
