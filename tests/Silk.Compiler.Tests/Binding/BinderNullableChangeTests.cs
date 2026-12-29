@@ -121,7 +121,7 @@ public sealed class BinderNullableChangeTests
             + $"copy its value to a 'var' with '!!'{(isAssignedBack ? ", change the copy and assign it back" : isChecked ? " or after a null check, and change the copy" : ", and change the copy")}");
 
     /// <summary>
-    /// A safe call is never smart-cast (rule 7.15.2), also where its <c>?</c> is not needed.
+    /// A safe call is never smart-cast, also where its <c>?</c> is not needed.
     /// </summary>
     [Fact]
     public void SafeCallThatIsNotNeeded_IsNotCheckedForNull()

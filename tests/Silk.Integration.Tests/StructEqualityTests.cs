@@ -6,7 +6,7 @@ namespace Silk.Integration.Tests;
 
 /// <summary>
 /// Structs that the program declares are compared by their properties: by <c>==</c> and
-/// <c>!=</c>, by <c>Equals</c> and when they are boxed, with hash codes that agree (rule 4.4.5).
+/// <c>!=</c>, by <c>Equals</c> and when they are boxed, with hash codes that agree.
 /// </summary>
 public sealed class StructEqualityTests
 {

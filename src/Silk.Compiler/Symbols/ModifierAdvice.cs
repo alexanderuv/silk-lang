@@ -4,7 +4,7 @@ using Silk.Compiler.Syntax.Nodes.Other;
 namespace Silk.Compiler.Symbols;
 
 /// <summary>
-/// Which modifiers of a class or of one of its members exclude each other (rules 4.8.1 and 4.9.2), and what the messages
+/// Which modifiers of a class or of one of its members exclude each other, and what the messages
 /// advise to add, replace or remove because of that.
 /// </summary>
 internal static class ModifierAdvice
@@ -56,7 +56,7 @@ internal static class ModifierAdvice
     }
 
     /// <summary>
-    /// Gets the same advice for <paramref name="property"/>, whose accessors can rule it out too (rules 4.9.5 and 4.10.1).
+    /// Gets the same advice for <paramref name="property"/>, whose accessors can rule it out too.
     /// </summary>
     public static string? ToMarkAbstract(PropertySymbol property)
         => property.HasCustomAccessor || property.SetterVisibility == Visibility.Private ? null : ToMarkAbstract(property.DeclaringType, property.Modifiers);
@@ -64,7 +64,7 @@ internal static class ModifierAdvice
     /// <summary>
     /// Gets the advice to remove <paramref name="written"/>, the visibility of the setter of <paramref name="property"/>, or
     /// nothing if another one may be meant: <paramref name="required"/>, that of the setter it overrides, or one that is less
-    /// than that of the property. The setter of an override has the right one without a modifier (rules 4.9.5 and 4.22.6).
+    /// than that of the property. The setter of an override has the right one without a modifier.
     /// </summary>
     public static string RemoveFromSetter(PropertySymbol property, Visibility written, Visibility? required = null)
     {

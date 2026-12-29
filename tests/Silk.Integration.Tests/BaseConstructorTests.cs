@@ -7,13 +7,13 @@ using static Silk.Testing.TestReferences;
 namespace Silk.Integration.Tests;
 
 /// <summary>
-/// Constructors that call the one of the base class with <c>super(...)</c> or leave the call out (rule 4.7.2), the
-/// order in which the parts of an object are constructed (rule 4.7.3), and the overrides that run meanwhile (rule 4.7.4).
+/// Constructors that call the one of the base class with <c>super(...)</c> or leave the call out, the
+/// order in which the parts of an object are constructed, and the overrides that run meanwhile.
 /// </summary>
 public sealed class BaseConstructorTests
 {
     /// <summary>
-    /// The example under "Calling the Base Constructor" in chapter 4 of the specification.
+    /// The example of the language specification that calls the base constructor.
     /// </summary>
     [Fact]
     public Task SpecExample() => AssertRunsAsync(
@@ -192,7 +192,7 @@ public sealed class BaseConstructorTests
     }
 
     /// <summary>
-    /// Using a property named <c>init</c> (rule 5.5.8) does not keep a constructor from doing its own work.
+    /// Using a property named <c>init</c> does not keep a constructor from doing its own work.
     /// </summary>
     [Fact]
     public Task PropertyNamedInit_LeavesTheConstructionAsItIs() => AssertRunsAsync("""
@@ -239,7 +239,7 @@ public sealed class BaseConstructorTests
         """, "base Rex\nthis 2\nnone 3\n");
 
     /// <summary>
-    /// A property named like a type may have that type if its own is not known (rule 6.26.3), so a static member of the type can
+    /// A property named like a type may have that type if its own is not known, so a static member of the type can
     /// be meant where there is no object yet.
     /// </summary>
     [Fact]

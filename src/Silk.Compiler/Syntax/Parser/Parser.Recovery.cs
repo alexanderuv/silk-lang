@@ -588,7 +588,7 @@ internal sealed partial class Parser
     /// <summary>
     /// Whether the token <paramref name="offset"/> places after the current one, in a broken member, starts a
     /// line that is more likely a statement than more of the header: it starts an expression, after a token
-    /// that a header can end with, or after a <c>.</c>, if it is no name (rule 5.5.8). These continue the
+    /// that a header can end with, or after a <c>.</c>, if it is no name. These continue the
     /// header: a <c>(</c>, a <c>.</c>, a <c>by</c>, a <c>+</c> or <c>-</c>, also that of a <c>-></c>, a name with a
     /// <c>{</c>, <c>?</c>, <c>,</c> or <c>></c> after it, which may be a type, and a parameter, which is a name
     /// with a <c>:</c> after it or, <paramref name="inBrackets"/>, with another name.
@@ -1384,7 +1384,7 @@ internal sealed partial class Parser
 
     /// <summary>
     /// Whether the current token follows a <c>.</c> or <c>?.</c> on its line, with nothing but modifiers
-    /// between them. The keyword after the dot is a member name (rule 5.5.8), as in <c>a.init(1)</c>, and
+    /// between them. The keyword after the dot is a member name, as in <c>a.init(1)</c>, and
     /// what follows a modifier there, as in <c>a.private let X</c>, belongs to the same broken text. On the
     /// line after a dot, as after the incomplete <c>import System.</c>, a hard keyword is no member name by the
     /// same rule, and may start a declaration.
@@ -1522,8 +1522,8 @@ internal sealed partial class Parser
                 || _tokens[start.._position].TrueForAll(static token => IsModifier(token.Kind)));
 
     /// <summary>
-    /// Whether the current token, at the start of a line, continues the statement before it
-    /// (rule 6.27): it continues an expression, or is the <c>:</c> of a ternary or the next
+    /// Whether the current token, at the start of a line, continues the statement before it:
+    /// it continues an expression, or is the <c>:</c> of a ternary or the next
     /// part of an <c>if</c> or <c>try</c>.
     /// </summary>
     private bool IsAtStatementContinuation() => IsAtLineContinuation() || Current.Kind is

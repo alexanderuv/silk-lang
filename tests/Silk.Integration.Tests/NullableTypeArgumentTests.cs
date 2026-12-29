@@ -6,7 +6,7 @@ namespace Silk.Integration.Tests;
 
 /// <summary>
 /// What the type argument of a generic C# base class says about null counts for each inherited member that has the type
-/// parameter, so it decides whether that implements a member of an interface (rules 4.10.3 and 10.1).
+/// parameter, so it decides whether that implements a member of an interface.
 /// </summary>
 public sealed class NullableTypeArgumentTests
 {

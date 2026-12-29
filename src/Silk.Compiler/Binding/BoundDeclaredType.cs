@@ -5,7 +5,7 @@ namespace Silk.Compiler.Binding;
 
 /// <summary>
 /// How the objects of a type of the program are created: its constructors, and what each
-/// of them runs that does not leave this to another one (rule 4.6.2).
+/// of them runs that does not leave this to another one.
 /// </summary>
 /// <param name="symbol">The type.</param>
 /// <param name="constructors">Its constructors, the primary one first.</param>
@@ -21,7 +21,7 @@ internal sealed class BoundDeclaredType(
     public DeclaredTypeSymbol Symbol { get; } = symbol;
 
     /// <summary>
-    /// Gets the constructors: the primary one, which a type that declares none has too (rule 4.4.10),
+    /// Gets the constructors: the primary one, which a type that declares none has too,
     /// and then the additional ones, in source order.
     /// </summary>
     public IReadOnlyList<BoundConstructor> Constructors { get; } = constructors;
@@ -34,8 +34,8 @@ internal sealed class BoundDeclaredType(
     public BoundBlockStatement Initializers { get; } = initializers;
 
     /// <summary>
-    /// Gets the properties with a backing field, which must be assigned by the end of construction
-    /// (rule 4.6.3), in source order. One is left out when an error that has been reported hides how
+    /// Gets the properties with a backing field, which must be assigned by the end of construction,
+    /// in source order. One is left out when an error that has been reported hides how
     /// it gets its value.
     /// </summary>
     public ImmutableArray<PropertySymbol> PropertiesToAssign { get; } = propertiesToAssign;

@@ -20,7 +20,7 @@ internal sealed class BoundProgram(
     CoreTypes core)
 {
     /// <summary>
-    /// The name of the .NET class that holds the top-level functions and properties (rule 4.3.6).
+    /// The name of the .NET class that holds the top-level functions and properties.
     /// </summary>
     public const string ClassName = "Program";
 

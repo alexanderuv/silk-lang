@@ -3,7 +3,7 @@ using static Silk.Testing.ProgramRunner;
 namespace Silk.Integration.Tests;
 
 /// <summary>
-/// Interfaces of the program and the classes that implement them (rules 4.7.1, 4.9 to 4.10.3).
+/// Interfaces of the program and the classes that implement them.
 /// </summary>
 public sealed class InterfaceTests
 {
@@ -476,7 +476,7 @@ public sealed class InterfaceTests
             "Ann has 3 legs\nRex has 5 legs\ntrue\nTom has 4 legs\n");
 
     /// <summary>
-    /// A property of an interface can have the name of its own type or of another one (rule 6.26.3).
+    /// A property of an interface can have the name of its own type or of another one.
     /// </summary>
     [Fact]
     public Task PropertyWithTheNameOfAType_IsUsedBesideTheType()
@@ -510,7 +510,7 @@ public sealed class InterfaceTests
 
     /// <summary>
     /// A method that several interfaces declare is one method, whose parameters a call names as any of them does, in
-    /// whatever order they are listed (rule 4.17.6).
+    /// whatever order they are listed.
     /// </summary>
     [Theory]
     [InlineData("A, B")]
@@ -534,7 +534,7 @@ public sealed class InterfaceTests
 
     /// <summary>
     /// A call that names a parameter is one of the first declaration that has the name and whose type fits all the others, which
-    /// shows where a class implements each explicitly (rules 4.10.6 and 4.17.6).
+    /// shows where a class implements each explicitly.
     /// </summary>
     [Fact]
     public Task ParameterName_ChoosesTheDeclarationThatHasIt()
@@ -562,7 +562,7 @@ public sealed class InterfaceTests
 
     /// <summary>
     /// The names also choose between two overrides that share a default value and a declaration without one. An omitted argument
-    /// has the default value whichever names the call uses (rules 4.9.3 and 4.17.6).
+    /// has the default value whichever names the call uses.
     /// </summary>
     [Fact]
     public Task ParameterName_ChoosesBesideDeclarationsWithADefaultValue()
@@ -587,7 +587,7 @@ public sealed class InterfaceTests
 
     /// <summary>
     /// A call that gives every argument is one of the first declaration that has the names, also when that one has default values
-    /// that the others lack (rule 4.17.6).
+    /// that the others lack.
     /// </summary>
     [Theory]
     [InlineData("Dog")]
@@ -615,8 +615,7 @@ public sealed class InterfaceTests
             "x 1 2, y 1 2, y 2 1\ny 1 5, y 1 5, y 1 5\n");
 
     /// <summary>
-    /// A call has the most specific type of the method also when another declaration gives the default value that it uses
-    /// (rules 4.9.1, 4.9.3 and 4.17.6).
+    /// A call has the most specific type of the method also when another declaration gives the default value that it uses.
     /// </summary>
     [Theory]
     [InlineData("A, B, C")]

@@ -6,7 +6,7 @@ namespace Silk.Integration.Tests;
 
 /// <summary>
 /// <c>?.</c>, <c>??</c>, <c>!!</c>, a jump on the right of <c>??</c> and reads of smart-cast values, each nested in each other
-/// one, in every place whose IL differs (runtime semantics 10.1). The harness verifies the IL.
+/// one, in every place whose IL differs. The harness verifies the IL.
 /// </summary>
 public sealed class NullOperatorTests
 {

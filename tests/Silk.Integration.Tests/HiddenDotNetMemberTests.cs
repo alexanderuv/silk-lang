@@ -7,7 +7,7 @@ namespace Silk.Integration.Tests;
 
 /// <summary>
 /// Classes of a program that have an interface of .NET, and inherit from a .NET class without it members that hide others with
-/// <c>new</c> (rules 4.10 and 4.10.3).
+/// <c>new</c>.
 /// </summary>
 public sealed class HiddenDotNetMemberTests
 {
@@ -336,8 +336,8 @@ public sealed class HiddenDotNetMemberTests
 
     /// <summary>
     /// The default of a member that Silk cannot declare would also run instead of a public member of the base class that is not
-    /// virtual and hides nothing, or whose base class has the interface already, although a member of the class wins over it
-    /// (rule 4.11). One that C# does not match either leaves the default alone, and so does a class that does not list the
+    /// virtual and hides nothing, or whose base class has the interface already, although a member of the class wins over it.
+    /// One that C# does not match either leaves the default alone, and so does a class that does not list the
     /// interface again.
     /// </summary>
     [Fact]
@@ -368,7 +368,7 @@ public sealed class HiddenDotNetMemberTests
             "SILK2226 10:27: 'H' cannot implement 'IDefaultExtras.subscript' because Silk cannot declare indexers yet");
 
     /// <summary>
-    /// A member that the class implements explicitly (rule 4.10.6) runs instead of the hidden and the hiding one, also where an
+    /// A member that the class implements explicitly runs instead of the hidden and the hiding one, also where an
     /// interface overrides the member with a more specific type. An explicit one of an interface comes after both.
     /// </summary>
     [Fact]
@@ -409,7 +409,7 @@ public sealed class HiddenDotNetMemberTests
             WithLibrary);
 
     /// <summary>
-    /// A property that a field hides still wins over the default members of the interfaces (rule 4.11).
+    /// A property that a field hides still wins over the default members of the interfaces.
     /// </summary>
     [Fact]
     public Task PropertyThatAFieldHides_ComesBeforeDefaultMembers()
@@ -435,7 +435,7 @@ public sealed class HiddenDotNetMemberTests
             WithLibrary);
 
     /// <summary>
-    /// A hidden member does not get the default value of the interface member for a call on the class (rule 4.9.3).
+    /// A hidden member does not get the default value of the interface member for a call on the class.
     /// </summary>
     [Fact]
     public void HiddenMembers_DoNotGetTheDefaultValuesOfTheInterface()
@@ -489,7 +489,7 @@ public sealed class HiddenDotNetMemberTests
 
     /// <summary>
     /// A class keeps what its .NET base class implements, even where that has another public member that fits an interface of Silk
-    /// which overrides the member with a more specific type (rule 4.10.3). What does not fit must be implemented again.
+    /// which overrides the member with a more specific type. What does not fit must be implemented again.
     /// </summary>
     [Fact]
     public void ImplementationOfTheDotNetClassThatDoesNotFitAnOverride_IsReported()
@@ -791,7 +791,7 @@ public sealed class HiddenDotNetMemberTests
 
     /// <summary>
     /// The override also comes first if it does not fit the interface member or is not <c>public</c>, and the hidden member would
-    /// implement that. So a class that is not abstract must implement the interface member itself (rule 4.11).
+    /// implement that. So a class that is not abstract must implement the interface member itself.
     /// </summary>
     [Theory]
     [InlineData("class A : Fixed(), P", "SILK2225 1:20: 'A' cannot inherit both 'Fixed.Origin' and 'P.Origin' because no return type fits both")]
@@ -880,7 +880,7 @@ public sealed class HiddenDotNetMemberTests
             WithLibrary);
 
     /// <summary>
-    /// An explicit default in an interface runs beside an override that cannot implement the interface member (rule 4.11), and
+    /// An explicit default in an interface runs beside an override that cannot implement the interface member, and
     /// not the hidden member, also below an abstract class of a library that has one of the interfaces.
     /// </summary>
     [Fact]
@@ -921,7 +921,7 @@ public sealed class HiddenDotNetMemberTests
 
     /// <summary>
     /// A use from outside passes over a <c>protected</c> override, which replaces only the <c>protected</c> member that it
-    /// overrides, and not the <c>public</c> one which that hides (rule 4.5.7). Other classes can be between them, and the use
+    /// overrides, and not the <c>public</c> one which that hides. Other classes can be between them, and the use
     /// can be in a class that has the same base class.
     /// </summary>
     [Fact]
@@ -982,7 +982,7 @@ public sealed class HiddenDotNetMemberTests
 
     /// <summary>
     /// A base class can use the <c>protected</c> member of C# on an object of a subclass, whose override it cannot use itself
-    /// but which then runs (rule 4.5.6).
+    /// but which then runs.
     /// </summary>
     [Fact]
     public Task ProtectedOverrideOfAMemberThatHidesAPublicOne_RunsForItsBaseClass()
@@ -1018,7 +1018,7 @@ public sealed class HiddenDotNetMemberTests
 
     /// <summary>
     /// A <c>protected</c> member that a C# class overrides hides a <c>public</c> one, which that override leaves as it is. So the
-    /// <c>public</c> one implements the interface of a subclass (rule 4.10.3), and comes before a default.
+    /// <c>public</c> one implements the interface of a subclass, and comes before a default.
     /// </summary>
     [Fact]
     public Task MemberBehindAProtectedOverrideOfDotNet_ImplementsAnInterface()
@@ -1048,7 +1048,7 @@ public sealed class HiddenDotNetMemberTests
 
     /// <summary>
     /// A hidden member stays a candidate at its own level, but a call leaves it out where the override of the one that hides it
-    /// fits, with the parameter names of the override (rule 4.17.6). It is chosen over a less specific overload beside it.
+    /// fits, with the parameter names of the override. It is chosen over a less specific overload beside it.
     /// </summary>
     [Fact]
     public Task OverrideOfAMemberThatHidesAnother_LeavesTheHiddenOneToCallsThatDoNotFitIt()

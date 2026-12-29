@@ -8,7 +8,7 @@ namespace Silk.Compiler.Tests.Binding;
 /// <summary>
 /// The parameter modifiers <c>ref</c> and <c>vararg</c>, which are not yet supported: each
 /// is reported once, at the modifier, and causes no other error. A <c>ref</c> parameter
-/// already takes an argument marked with <c>&amp;</c>, and no other (rule 4.19.3).
+/// already takes an argument marked with <c>&amp;</c>, and no other.
 /// </summary>
 public sealed class BinderParameterModifierTests
 {
@@ -79,7 +79,7 @@ public sealed class BinderParameterModifierTests
         AssertReportsOnlyModifiers($"{function}\nfunc Main() {{ }}", message, "Cannot convert type 'Int' to 'String'");
     }
 
-    // The function may assign its 'ref' parameter (rule 6.9.2), unlike any other.
+    // The function may assign its 'ref' parameter, unlike any other.
     [Theory]
     [InlineData("a = 1")]
     [InlineData("a = 3000000000")]

@@ -10,7 +10,7 @@ using Silk.Compiler.Text;
 namespace Silk.Compiler.Binding;
 
 /// <summary>
-/// Type tests with <c>is</c> and <c>!is</c>, also in a <c>when</c>, and casts with <c>as</c> and <c>as?</c> (section 3.7).
+/// Type tests with <c>is</c> and <c>!is</c>, also in a <c>when</c>, and casts with <c>as</c> and <c>as?</c>.
 /// </summary>
 internal sealed partial class Binder
 {
@@ -19,7 +19,7 @@ internal sealed partial class Binder
 
     /// <summary>
     /// Binds the test of <paramref name="value"/> for a type: an <c>is</c> or <c>!is</c> expression, or such a
-    /// condition of a <c>when</c>. Reports one that can never succeed, or that always has the same result (rule 3.15.2).
+    /// condition of a <c>when</c>. Reports one that can never succeed, or that always has the same result.
     /// </summary>
     /// <param name="syntax">The expression or condition.</param>
     /// <param name="value">The value.</param>
@@ -61,7 +61,7 @@ internal sealed partial class Binder
             coveredTypes?.Add(type);
 
         // A test that always has the same result is done all the same. The value may be null where .NET code breaks what
-        // it says, and null is of no type (rule 3.15.1).
+        // it says, and null is of no type.
         BoundExpression test = new BoundTypeTestExpression(syntax, ToObject(value), type);
         return isNegated && OperatorTable.ApplyUnary(syntax, UnaryOperatorKind.Not, test) is { } negated ? negated : test;
 
@@ -72,14 +72,14 @@ internal sealed partial class Binder
     }
 
     /// <summary>
-    /// Binds <c>x as T</c>, or <c>x as? T</c>, whose type is <c>T?</c> (rule 7.10).
+    /// Binds <c>x as T</c>, or <c>x as? T</c>, whose type is <c>T?</c>.
     /// </summary>
     private BoundExpression BindAsExpression(AsExpression syntax, BindingContext context)
     {
         var @operator = syntax.IsSafe ? "as?" : "as";
         var value = BindExpression(syntax.Expression, context);
 
-        // Only 'as T?' gives null a type (rule 5.5).
+        // Only 'as T?' gives null a type.
         var hasValue = syntax.IsSafe ? CheckHasOwnType(value) : CheckHasValue(value);
         var type = BindTestedType(syntax.Type, @operator, context.Scope);
         var operatorSpan = syntax.AsKeyword.Span;
@@ -154,7 +154,7 @@ internal sealed partial class Binder
 
     /// <summary>
     /// Binds the type after <paramref name="operator"/>, which is <c>is</c>, <c>!is</c>, <c>as</c> or <c>as?</c>. It must be
-    /// one that has values (rule 3.15.2).
+    /// one that has values.
     /// </summary>
     /// <param name="syntax">The type.</param>
     /// <param name="operator">The operator.</param>
@@ -172,7 +172,7 @@ internal sealed partial class Binder
         var types = FindNamedTypes(syntax, names, scope, @operator);
         if (types is [.., var type] && IsWithoutValues(type))
         {
-            // 'Unit' and 'Nothing' cannot be nullable anywhere (rule 3.7.1).
+            // 'Unit' and 'Nothing' cannot be nullable anywhere.
             if (nullable is not null && (type.Type == TypeSymbol.Unit || type.Type == TypeSymbol.Nothing))
                 _diagnostics.Report(DiagnosticDescriptors.Binder.TypeCannotBeNullable, nullable.Span, type.Type.Name);
             else
@@ -197,8 +197,7 @@ internal sealed partial class Binder
 
     /// <summary>
     /// Checks that <paramref name="value"/>, as one of type <paramref name="from"/>, can be one of <paramref name="to"/>, both without their <c>?</c>,
-    /// or reports at <paramref name="operatorSpan"/> that it never is, or that this depends on a type that is not referenced
-    /// (rule 3.15.2).
+    /// or reports at <paramref name="operatorSpan"/> that it never is, or that this depends on a type that is not referenced.
     /// </summary>
     private bool CheckMayBe(BoundExpression value, TypeSymbol from, TypeSymbol to, TextSpan operatorSpan)
     {

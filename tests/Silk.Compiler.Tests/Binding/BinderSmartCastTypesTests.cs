@@ -4,7 +4,7 @@ using static Silk.Compiler.Tests.Binding.BinderTestHelper;
 namespace Silk.Compiler.Tests.Binding;
 
 /// <summary>
-/// A smart-cast value has all the types that tests have proved for it, and the one it is declared with (rules 5.9.2 and 7.12.2).
+/// A smart-cast value has all the types that tests have proved for it, and the one it is declared with.
 /// </summary>
 public sealed class BinderSmartCastTypesTests
 {
@@ -64,7 +64,7 @@ public sealed class BinderSmartCastTypesTests
 
     /// <summary>
     /// The first of its types chooses before a nullable type is compared with a supertype, so <c>Any</c>, which takes that one,
-    /// is chosen when the nullable type takes only a later one (rule 4.17.2).
+    /// is chosen when the nullable type takes only a later one.
     /// </summary>
     [Theory]
     [InlineData("v as Shape; let s: String = Near(v)")]
@@ -77,7 +77,7 @@ public sealed class BinderSmartCastTypesTests
 
     /// <summary>
     /// The type that converts to the other and the first type of the value choose different overloads, so of three with one
-    /// parameter, none is more specific than both others (rule 4.17.2).
+    /// parameter, none is more specific than both others.
     /// </summary>
     [Theory]
     [InlineData("Star", "x is Animal", "F(x: Pet); F(x: Named?); F(x: Any)", 2)]
@@ -104,7 +104,7 @@ public sealed class BinderSmartCastTypesTests
     }
 
     /// <summary>
-    /// Where the branches have no common type, those that a smart-cast one has besides count, most derived first (rule 5.9.2).
+    /// Where the branches have no common type, those that a smart-cast one has besides count, most derived first.
     /// </summary>
     [Theory]
     [InlineData("let b = animal is Dog ? animal : Cat()", "Animal")]

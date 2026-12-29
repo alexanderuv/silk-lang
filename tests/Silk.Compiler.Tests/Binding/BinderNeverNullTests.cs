@@ -5,7 +5,7 @@ using static Silk.Compiler.Tests.Binding.BinderTestHelper;
 namespace Silk.Compiler.Tests.Binding;
 
 /// <summary>
-/// The operators for null and comparisons with <c>null</c> on a value that is never null (rule 7.11.1).
+/// The operators for null and comparisons with <c>null</c> on a value that is never null.
 /// </summary>
 public sealed class BinderNeverNullTests
 {
@@ -116,7 +116,7 @@ public sealed class BinderNeverNullTests
     }
 
     /// <summary>
-    /// A member that an object of the proved type has only for an interface is found through the declared type (rule 7.12.2).
+    /// A member that an object of the proved type has only for an interface is found through the declared type.
     /// </summary>
     [Fact]
     public void MemberOfTheDeclaredType_CanStillBeUsed()
@@ -124,7 +124,7 @@ public sealed class BinderNeverNullTests
             NotNeeded(31, "?.", "Array"), NotNeeded(46, "!!", "Array"));
 
     /// <summary>
-    /// A test of <c>x!!</c> is none of <c>x</c> (rule 7.12.1).
+    /// A test of <c>x!!</c> is none of <c>x</c>.
     /// </summary>
     [Fact]
     public void TestOfNotNull_NarrowsNothing()

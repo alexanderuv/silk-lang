@@ -7,7 +7,7 @@ namespace Silk.Compiler.Tests.Binding;
 
 /// <summary>
 /// The symbols of the properties that the body of a class declares, what <c>field</c> and the names in
-/// their accessors and initializers mean, and the errors about them (section 4.8).
+/// their accessors and initializers mean, and the errors about them.
 /// </summary>
 public sealed class BinderClassPropertyTests
 {
@@ -18,7 +18,8 @@ public sealed class BinderClassPropertyTests
     }
 
     /// <summary>
-    /// The table of rule 4.22.3, and what the forms without a row follow from.
+    /// A property has a backing field when one of its accessors uses <c>field</c>, as a generated one does. A <c>var</c> is
+    /// read-only only if it has a getter that does not use the field, and no setter.
     /// </summary>
     [Theory]
     [InlineData("var A: Int = 0", true, true, true)]
@@ -41,7 +42,7 @@ public sealed class BinderClassPropertyTests
     }
 
     /// <summary>
-    /// A call that is told the name of its caller gets that of the property, as in C# (rule 10.4.4).
+    /// A call that is told the name of its caller gets that of the property, as in C#.
     /// </summary>
     [Fact]
     public void CallerMemberName_IsThePropertyInItsAccessorsAndInitializer_AndTheConstructorInAnInitBlock()
@@ -64,7 +65,7 @@ public sealed class BinderClassPropertyTests
     }
 
     /// <summary>
-    /// In a member that implements one of an interface explicitly, that is the name of the interface's member (rule 10.4.4).
+    /// In a member that implements one of an interface explicitly, that is the name of the interface's member.
     /// </summary>
     [Fact]
     public void CallerMemberName_InAnExplicitMember_HasNoInterfaceBeforeIt()
@@ -140,7 +141,7 @@ public sealed class BinderClassPropertyTests
         => AssertErrors($"class C {{\n{property}\nfunc F(): Int = P }}\nfunc Main() {{ let n: Int = C().P }}", error);
 
     /// <summary>
-    /// Each form that a property cannot have is reported once, at what is wrong with it (rules 4.22 to 4.22.9).
+    /// Each form that a property cannot have is reported once, at what is wrong with it.
     /// </summary>
     [Theory]
     [InlineData("var P get() = 1", "SILK2130 2:5: Property 'P' must have a type annotation because it has no initializer")]
@@ -276,7 +277,7 @@ public sealed class BinderClassPropertyTests
             $"SILK2093 3:{call.IndexOf('&', StringComparison.Ordinal) + 2}: '&' needs a variable, and {description} is not one");
 
     /// <summary>
-    /// The value is converted before the call, as one assigned to a local is (rule 6.9.2), and a
+    /// The value is converted before the call, as one assigned to a local is, and a
     /// conditional takes the property's type, so its branches convert.
     /// </summary>
     [Theory]

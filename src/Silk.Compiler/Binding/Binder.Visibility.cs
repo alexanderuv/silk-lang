@@ -11,20 +11,20 @@ namespace Silk.Compiler.Binding;
 
 /// <summary>
 /// Visibility: which declarations of the program and members of .NET types the code at a place can use, and which types
-/// a declaration may show (rules 4.5.1 to 4.5.7).
+/// a declaration may show.
 /// </summary>
 internal sealed partial class Binder
 {
     /// <summary>
     /// Gets whether the code in <paramref name="scope"/> can use a declaration of the program, apart from what a
-    /// subclass can use of a base class. The program is one file, so it can use every top-level declaration (rule 4.5.2).
+    /// subclass can use of a base class. The program is one file, so it can use every top-level declaration.
     /// </summary>
     /// <param name="visibility">The visibility of the declaration.</param>
     /// <param name="declaringType">The type that it is a member of, or <see langword="null"/> at the top level.</param>
     /// <param name="scope">The scope of the code.</param>
     private static bool IsVisibleWithoutInheritance(Visibility visibility, DeclaredTypeSymbol? declaringType, Scope scope)
     {
-        // A class can list an interface that is less visible than itself, whose members are no more visible (rule 4.5.1).
+        // A class can list an interface that is less visible than itself, whose members are no more visible.
         if (declaringType is InterfaceSymbol && FindHiddenAround(declaringType, scope) is not null)
             return false;
         return declaringType is null || visibility is Visibility.Public or Visibility.Internal || IsIn(declaringType, scope);
@@ -46,7 +46,7 @@ internal sealed partial class Binder
 
     /// <summary>
     /// Gets whether the code at <paramref name="site"/> can use a member of the program that is not a constructor: it is
-    /// visible there, or it is a <c>protected</c> one that the code can use as that of a subclass (rule 4.5.6).
+    /// visible there, or it is a <c>protected</c> one that the code can use as that of a subclass.
     /// </summary>
     /// <param name="visibility">The visibility of the member.</param>
     /// <param name="declaringType">The type that declares it, or <see langword="null"/> at the top level.</param>
@@ -61,7 +61,7 @@ internal sealed partial class Binder
 
     /// <summary>
     /// Gets whether the code in <paramref name="scope"/> can create an object with <paramref name="constructor"/>. A
-    /// subclass can call a <c>protected</c> one only for the base part of its objects (rule 4.5.6).
+    /// subclass can call a <c>protected</c> one only for the base part of its objects.
     /// </summary>
     private static bool IsConstructorVisible(FunctionSymbol constructor, Scope scope)
         => IsVisibleWithoutInheritance(constructor.Visibility, constructor.EnclosingType, scope);
@@ -96,7 +96,7 @@ internal sealed partial class Binder
 
     /// <summary>
     /// Gets whether the code at <paramref name="site"/> is in a subclass of <paramref name="declaring"/> and can use
-    /// the <c>protected</c> members of that class there (rule 4.5.6): it needs none of its objects, or it uses one that is
+    /// the <c>protected</c> members of that class there: it needs none of its objects, or it uses one that is
     /// of the subclass.
     /// </summary>
     private static bool IsUsableInSubclass(TypeSymbol declaring, UseSite site)
@@ -155,7 +155,7 @@ internal sealed partial class Binder
     /// <summary>
     /// Reports that <paramref name="name"/>, of which <paramref name="type"/> has no member that the code
     /// at <paramref name="site"/> can use, is that of a member, its own or an inherited one, that is not
-    /// visible there (rule 4.5.7).
+    /// visible there.
     /// </summary>
     /// <returns>Whether that is so; otherwise nothing is reported.</returns>
     private bool ReportHiddenMember(DeclaredTypeSymbol type, string name, TextSpan span, UseSite site)
@@ -195,7 +195,7 @@ internal sealed partial class Binder
 
     /// <summary>
     /// Finds the members <paramref name="name"/> of the interfaces that <paramref name="type"/> has, as
-    /// <see cref="FindHiddenMembers"/> does. Only an interface inherits those that are static or types (rule 4.10.3).
+    /// <see cref="FindHiddenMembers"/> does. Only an interface inherits those that are static or types.
     /// </summary>
     private IEnumerable<HiddenMember> FindHiddenInInterfaces(DeclaredTypeSymbol type, string name, UseSite site)
         => type.AllInterfaces.Select(NamedTypeOf)
@@ -322,7 +322,7 @@ internal sealed partial class Binder
 
     /// <summary>
     /// Checks that <paramref name="shown"/>, a type that a declaration shows, is visible everywhere the
-    /// declaration can be used, or reports to <paramref name="diagnostics"/> that it is not (rule 4.5.3).
+    /// declaration can be used, or reports to <paramref name="diagnostics"/> that it is not.
     /// Nothing is reported for a visibility that is not known, because its modifiers are errors.
     /// </summary>
     /// <param name="diagnostics">Where the error is reported.</param>
@@ -425,7 +425,7 @@ internal sealed partial class Binder
 
     /// <summary>
     /// Checks that the visibility that the program writes on the setter of <paramref name="property"/> is
-    /// less than that of the property (rule 4.22.6), or reports that it is not.
+    /// less than that of the property, or reports that it is not.
     /// </summary>
     private bool CheckSetterVisibility(PropertySymbol property)
     {

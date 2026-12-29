@@ -1,4 +1,4 @@
-// A function that returns 'Nothing' never completes (rule 3.4.2), and nothing else has that type (rule 3.4.1).
+// A function that returns 'Nothing' never completes, and nothing else has that type.
 func Falls(): Nothing {
     Print(1)
 }

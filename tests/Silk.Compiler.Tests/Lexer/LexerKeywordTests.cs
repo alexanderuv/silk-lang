@@ -108,6 +108,9 @@ public sealed class LexerKeywordTests
     }
 
     [Theory]
+    [InlineData("async")]
+    [InlineData("await")]
+    [InlineData("yield")]
     [InlineData("myVar")]
     [InlineData("_private")]
     [InlineData("camelCase")]
@@ -117,6 +120,9 @@ public sealed class LexerKeywordTests
     [InlineData("x1")]
     [InlineData("_")]
     [InlineData("__test__")]
+    [InlineData("日本語")]
+    [InlineData("Class")]
+    [InlineData("TRUE")]
     public void ValidIdentifier_IsRecognized(string identifier)
     {
         var tokens = Tokenize(identifier);

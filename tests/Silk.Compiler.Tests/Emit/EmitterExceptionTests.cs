@@ -5,7 +5,7 @@ using Silk.Testing;
 namespace Silk.Compiler.Tests.Emit;
 
 /// <summary>
-/// The exception regions of <c>try</c> and the ways out of them (runtime semantics 10.1).
+/// The exception regions of <c>try</c> and the ways out of them.
 /// </summary>
 public sealed class EmitterExceptionTests
 {
@@ -75,7 +75,7 @@ public sealed class EmitterExceptionTests
         => ILReader.AssertContainsRun(ILReader.MainBody("while true { try { continue } finally { GC.Collect() } }"), "nop", "leave label", "call GC::Collect", "endfinally");
 
     /// <summary>
-    /// The end of each of these bodies counts as reached, so they keep the code that never runs (runtime semantics 10.1).
+    /// The end of each of these bodies counts as reached, so they keep the code that never runs.
     /// </summary>
     [Fact]
     public void Finally_EndsInEndfinallyAlsoWhereItsEndIsNotReached()
@@ -121,8 +121,8 @@ public sealed class EmitterExceptionTests
         => ILReader.AssertContainsRun(ILReader.MainBody("throw FormatException()"), "newobj FormatException::.ctor", "throw");
 
     /// <summary>
-    /// The JIT inlines a method that always throws, which hides it from stack traces, unless it sees that the method never returns
-    /// (runtime semantics 10.8). So the body of every kind of member ends with the <c>throw</c>.
+    /// The JIT inlines a method that always throws, which hides it from stack traces, unless it sees that the method never returns.
+    /// So the body of every kind of member ends with the <c>throw</c>.
     /// </summary>
     [Theory]
     [InlineData("func F() { throw FormatException() }", "F")]
@@ -258,8 +258,7 @@ public sealed class EmitterExceptionTests
     }
 
     /// <summary>
-    /// Each block converts its value to the type of the <c>try</c> and stores it in the one local that is read after the regions
-    /// (runtime semantics 10.1).
+    /// Each block converts its value to the type of the <c>try</c> and stores it in the one local that is read after the regions.
     /// </summary>
     [Fact]
     public void Value_IsStoredInOneLocalByEachBlock()
@@ -283,7 +282,7 @@ public sealed class EmitterExceptionTests
     }
 
     /// <summary>
-    /// What a call evaluates before an argument with a <c>try</c> is stored in locals first, and only that (runtime semantics 10.14).
+    /// What a call evaluates before an argument with a <c>try</c> is stored in locals first, and only that.
     /// </summary>
     [Fact]
     public void ArgumentsBeforeATry_AreStoredInLocals()
@@ -372,7 +371,7 @@ public sealed class EmitterExceptionTests
     }
 
     /// <summary>
-    /// No path falls through the call of a function that returns <c>Nothing</c>, also as a statement (runtime semantics 10.5).
+    /// No path falls through the call of a function that returns <c>Nothing</c>, also as a statement.
     /// </summary>
     [Fact]
     public void CallThatNeverReturns_IsFollowedByAThrow()

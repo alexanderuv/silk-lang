@@ -8,8 +8,8 @@ using Silk.Compiler.Syntax.Nodes.Statements;
 namespace Silk.Compiler.Binding;
 
 /// <summary>
-/// Safe calls <c>a?.b</c> and <c>a?[i]</c> (rules 7.4 and 7.5), which use a member or an element of a value that may be null as
-/// <c>.</c> and <c>[</c> do one of a value that is not. They can also be assigned (rule 6.9.3.1).
+/// Safe calls <c>a?.b</c> and <c>a?[i]</c>, which use a member or an element of a value that may be null as
+/// <c>.</c> and <c>[</c> do one of a value that is not. They can also be assigned.
 /// </summary>
 internal sealed partial class Binder
 {
@@ -48,7 +48,7 @@ internal sealed partial class Binder
 
     /// <summary>
     /// Replaces the error, after the first <paramref name="count"/> diagnostics, that the name <paramref name="target"/>
-    /// before <paramref name="operator"/> is that of a type or namespace with one that says what the operator needs (rule 5.5.8).
+    /// before <paramref name="operator"/> is that of a type or namespace with one that says what the operator needs.
     /// </summary>
     private void ReportNameBeforeSafeCall(Expression target, Token @operator, int count)
     {
@@ -170,7 +170,7 @@ internal sealed partial class Binder
     /// <summary>
     /// Makes <paramref name="access"/>, which uses a member or element of <paramref name="present"/>, a safe call on
     /// <paramref name="receiver"/>, unless it is an error. If both are the same value, nothing is tested, but the type is that of
-    /// a safe call all the same (rule 7.4), so the code after one that never returns counts as reachable.
+    /// a safe call all the same, so the code after one that never returns counts as reachable.
     /// </summary>
     private static BoundExpression MakeSafe(Expression syntax, BoundExpression receiver, BoundExpression present, BoundExpression access)
         => access.Type == TypeSymbol.Error ? access

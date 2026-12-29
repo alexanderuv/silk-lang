@@ -16,7 +16,7 @@ namespace Silk.Compiler.Binding;
 /// <item>that of an <c>NInt</c> or <c>NUInt</c> to the 64-bit integer whose text it has, which
 /// only the lowerer makes;</item>
 /// <item>that of a number to any numeric type, its own included, by a member such as
-/// <c>ToInt()</c> (rule 3.8.3), which only the lowerer makes. No other conversion loses information.</item>
+/// <c>ToInt()</c>, which only the lowerer makes. No other conversion loses information.</item>
 /// </list>
 /// </summary>
 /// <param name="operand">The expression being converted.</param>

@@ -14,9 +14,9 @@ namespace Silk.Compiler.Binding;
 
 /// <summary>
 /// Assignments, compound assignments, and <c>++</c> and <c>--</c>: what can be assigned, and the
-/// order in which a member and the value for it are evaluated (rule 6.9.5). A struct that a
-/// property holds is changed in a copy, which is then stored back (rule 4.4.2). An assignment to a safe
-/// call happens only if there is a receiver (rule 6.9.3.1).
+/// order in which a member and the value for it are evaluated. A struct that a
+/// property holds is changed in a copy, which is then stored back. An assignment to a safe
+/// call happens only if there is a receiver.
 /// </summary>
 internal sealed partial class Binder
 {
@@ -224,7 +224,7 @@ internal sealed partial class Binder
 
     /// <summary>
     /// Creates the target <paramref name="member"/> of <paramref name="receiver"/>. A property that several interfaces of the
-    /// receiver declare takes null only if each of them does (rule 10.1.1), whichever is used. On <c>super</c>, only the one
+    /// receiver declare takes null only if each of them does, whichever is used. On <c>super</c>, only the one
     /// that runs counts.
     /// </summary>
     private MemberTarget TargetOf(ValueMemberSymbol member, BoundExpression? receiver, BindingContext context)
@@ -261,7 +261,7 @@ internal sealed partial class Binder
 
     /// <summary>
     /// Binds the target <c>self</c>, which only <c>=</c> assigns, in a <c>mutating</c> member, or
-    /// reports why it cannot be (rule 4.4.4).
+    /// reports why it cannot be.
     /// </summary>
     private SelfTarget? BindSelfTarget(SelfExpression syntax, TextSpan @operator, BindingContext context, bool isRead)
     {
@@ -309,9 +309,8 @@ internal sealed partial class Binder
     /// <summary>
     /// Binds the target <paramref name="property"/> of <paramref name="receiver"/>, or reports why it
     /// cannot be assigned: it is a <c>let</c>, it has no setter that is visible, the struct may not
-    /// change (rule 4.4), or a default value would change <c>self</c> (rule 4.16.4). The code that
-    /// creates an object assigns the <c>let</c> properties that its class or struct declares through their
-    /// backing fields, and flow analysis checks that it does so only once (rules 4.6.3 and 4.7.3).
+    /// change, or a default value would change <c>self</c>. The code that creates an object assigns the <c>let</c> properties that
+    /// its class or struct declares through their backing fields, and flow analysis checks that it does so only once.
     /// </summary>
     /// <param name="name">Where the property is named.</param>
     /// <param name="syntax">The use of the property.</param>
@@ -322,7 +321,7 @@ internal sealed partial class Binder
     private MemberTarget? BindPropertyTarget(
         TextSpan name, Expression syntax, PropertySymbol property, BoundExpression? receiver, bool isRead, BindingContext context)
     {
-        // An abstract 'let' has no backing field (rule 4.10.1).
+        // An abstract 'let' has no backing field.
         var isInitialized = property is { IsMutable: false, HasBackingField: true }
             && !isRead
             && IsSelf(receiver)
@@ -390,7 +389,7 @@ internal sealed partial class Binder
             case VariableSymbol variable:
                 _diagnostics.Report(DiagnosticDescriptors.Binder.CannotAssignToLet, identifier.Span, variable.Name);
                 return null;
-            // It can be assigned (rule 6.9.2), but was reported at its declaration as not yet supported.
+            // It can be assigned, but was reported at its declaration as not yet supported.
             case ParameterSymbol { IsRef: true }:
                 return null;
             case ParameterSymbol parameter:
@@ -447,7 +446,7 @@ internal sealed partial class Binder
 
     /// <summary>
     /// Checks that <paramref name="member"/> of <paramref name="receiver"/> can be assigned, and
-    /// read too if <paramref name="isRead"/>, or reports why not (rules 6.9.2 and 4.4).
+    /// read too if <paramref name="isRead"/>, or reports why not.
     /// </summary>
     /// <param name="name">Where the member is named, or the bracket of an indexer, which has no name.</param>
     /// <param name="syntax">The use of the member.</param>
@@ -491,7 +490,7 @@ internal sealed partial class Binder
 
     /// <summary>
     /// Checks that <paramref name="value"/>, a struct or <c>self</c>, may change where it is, or reports
-    /// why it may not (rules 4.4 and 4.16.4), or that the change is not yet supported. Why it may not is not
+    /// why it may not, or that the change is not yet supported. Why it may not is not
     /// reported if it may be in a member that is not known. It also reports what the setters that store a
     /// changed copy back tell a program that uses them.
     /// </summary>
@@ -623,7 +622,7 @@ internal sealed partial class Binder
     {
         var site = UseSite.Of(receiver, context.Scope);
         var subject = !isNamed ? "it" : member is MetadataProperty { IsIndexer: false } ? $"property '{member.Name}'" : $"'{member.MemberName}'";
-        // As in C#, one that comes from an interface is not a property of the object that is created (rule 4.7.3).
+        // As in C#, one that comes from an interface is not a property of the object that is created.
         var isCreated = IsSelf(receiver) && context.CanSetInitProperties && !member.DeclaringType.IsInterface;
         return member switch
         {
@@ -639,8 +638,8 @@ internal sealed partial class Binder
 
     /// <summary>
     /// Gets why <paramref name="value"/>, a struct or <c>self</c>, cannot change, or <see langword="null"/> if it
-    /// is in a place where it may (rule 4.4), which an object always is, or is a copy that could be stored back through a
-    /// property or an indexer (rule 4.4.2). Of several reasons, it is the first from the left.
+    /// is in a place where it may, which an object always is, or is a copy that could be stored back through a
+    /// property or an indexer. Of several reasons, it is the first from the left.
     /// </summary>
     private Unchangeable? FindReasonNotToChange(BoundExpression value, BindingContext context) => value switch
     {
@@ -717,7 +716,7 @@ internal sealed partial class Binder
     /// Gets why the code at <paramref name="context"/> cannot change <c>self</c>, or
     /// <see langword="null"/> if it creates the value, or is in the body of a member that is <c>mutating</c>, or may be
     /// because it has an unknown modifier, or of any member of a class or an interface. One that overrides a method of <c>Any</c>
-    /// cannot be <c>mutating</c> (rule 4.4.6).
+    /// cannot be <c>mutating</c>.
     /// </summary>
     private Unchangeable? FindReasonNotToChangeSelf(BindingContext context) => context switch
     {
@@ -738,9 +737,9 @@ internal sealed partial class Binder
 
     /// <summary>
     /// Gets whether a member of <paramref name="receiver"/> can be assigned, through
-    /// <paramref name="setter"/> if it has one, only if the receiver may change (rule 4.4). A struct
+    /// <paramref name="setter"/> if it has one, only if the receiver may change. A struct
     /// must, unless the setter does not change it. An object or a type need not, except that
-    /// <c>self</c> does not change in a default value (rule 4.16.4).
+    /// <c>self</c> does not change in a default value.
     /// </summary>
     private static bool MustChange([NotNullWhen(true)] BoundExpression? receiver, FunctionSymbol? setter)
         => receiver is { Type: { IsValueType: true } type } ? setter is null || Places.ChangesOwner(setter, type) : IsSelf(receiver);
@@ -878,7 +877,7 @@ internal sealed partial class Binder
 
     /// <summary>
     /// Why a struct or <c>self</c> cannot change: what a message says after "because", an accessor
-    /// that is not <c>mutating</c>, which has errors of its own (rule 4.22.2), or a nullable value that the struct is in.
+    /// that is not <c>mutating</c>, which has errors of its own, or a nullable value that the struct is in.
     /// </summary>
     private sealed record Unchangeable
     {
@@ -916,10 +915,10 @@ internal sealed partial class Binder
     /// <param name="Type">The type of the values that can be assigned to it.</param>
     private abstract record AssignmentTarget(TypeSymbol Type)
     {
-        /// <summary>Gets the type of the values that are read from it, which differs for some .NET members (rule 10.1.1).</summary>
+        /// <summary>Gets the type of the values that are read from it, which differs for some .NET members.</summary>
         public virtual TypeSymbol ReadType => Type;
 
-        /// <summary>Gets the type that an assigned value converts to: <see cref="Type"/>, but a .NET member takes more arrays (rule 10.1.4).</summary>
+        /// <summary>Gets the type that an assigned value converts to: <see cref="Type"/>, but a .NET member takes more arrays.</summary>
         public virtual TypeSymbol ConvertedType => Type;
     }
 

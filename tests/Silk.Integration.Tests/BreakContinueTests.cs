@@ -130,6 +130,24 @@ public sealed class BreakContinueTests
     }
 
     [Fact]
+    public async Task JumpInTheHeaderOfALoop_IsForTheLoopAroundIt()
+    {
+        await AssertRunsAsync("""
+            func Main() {
+                for i in 1...3 {
+                    for j in 1...(i == 2 ? break : 2) { Print("$i,$j") }
+                }
+                var n = 0
+                while n < 3 {
+                    n++
+                    do { } while n == 2 ? continue : false
+                    Print(n)
+                }
+            }
+            """, "1,1\n1,2\n1\n3\n");
+    }
+
+    [Fact]
     public async Task LabeledBreak_AcrossTwoLevels()
     {
         await AssertRunsAsync("""

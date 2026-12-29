@@ -8,7 +8,7 @@ The specification gives direction: it says what was decided about the language, 
 |---------|-------|-------------|
 | [00](00-introduction.md) | Introduction | Goals, philosophy, notation conventions |
 | [01](01-lexical-structure.md) | Lexical Structure | Tokens, keywords, literals, comments |
-| [02](02-grammar.md) | Grammar | Formal EBNF grammar |
+| [02](02-grammar.md) | Grammar | Where the grammar is, and how to read it |
 | [03](03-types.md) | Types | Type system, primitives, type inference |
 | [04](04-declarations.md) | Declarations | Classes, functions, properties, interfaces |
 | [05](05-expressions.md) | Expressions | All expression forms |
@@ -32,7 +32,7 @@ The specification gives direction: it says what was decided about the language, 
 
 This specification uses the following conventions:
 
-- **EBNF notation** for grammar rules (see [Chapter 2](02-grammar.md))
+- **EBNF notation** for grammar rules, explained at the top of the [grammar](../../grammar/silk.ebnf)
 - **Code examples** in Silk syntax with comments
 - `monospace` for code, keywords, and identifiers
 - *italics* for technical terms on first use

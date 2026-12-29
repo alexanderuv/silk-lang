@@ -12,7 +12,7 @@ namespace Silk.Compiler.Binding;
 
 /// <summary>
 /// The methods that those of a class or struct override, the types of the overriding methods and properties, and the abstract
-/// members that a class or struct leaves out (rules 4.8 to 4.9.6 and 4.24). The other rules for properties are in
+/// members that a class or struct leaves out. The other rules for properties are in
 /// <c>Binder.PropertyOverrides.cs</c>.
 /// </summary>
 internal sealed partial class Binder
@@ -39,7 +39,7 @@ internal sealed partial class Binder
     /// <summary>
     /// Finds what the properties and methods of every class and struct override, and adds the methods to their types, once
     /// the members of all types are declared. A base class comes before its subclasses, because an override can have its
-    /// visibility from there (rule 4.9.2), and because nothing is compared with a member that has been reported there.
+    /// visibility from there, and because nothing is compared with a member that has been reported there.
     /// </summary>
     private void BindOverrides()
     {
@@ -79,7 +79,7 @@ internal sealed partial class Binder
 
     /// <summary>
     /// Checks that <paramref name="type"/> overrides <c>GetHashCode</c> itself if it overrides <c>Equals</c> of <c>Any</c>, or
-    /// reports that it does not (rules 4.4.6 and 4.9.6). One that has been reported counts, since it is there, and an abstract
+    /// reports that it does not. One that has been reported counts, since it is there, and an abstract
     /// one that the type must implement is reported as such (see <see cref="CheckAbstractMembers"/>).
     /// </summary>
     private void CheckHashCode(DeclaredTypeSymbol type)
@@ -123,7 +123,7 @@ internal sealed partial class Binder
         if (inherited is not null && DifferOnlyInNull(inherited, method, type))
             overridden = null;
 
-        // One that inherits another visibility from its base class implements nothing (rule 4.9.2).
+        // One that inherits another visibility from its base class implements nothing.
         ImmutableArray<ValueSymbol> toImplement = overridden is null or { Visibility: Visibility.Public } ? FindMembersToImplement(method, type, overridden) : [];
         // An 'Equals(Any)' is no implementation, because every class has an 'Equals(Any?)'.
         if (overridden is null && method.IsOverride && HasSignatureOfAny(method))
@@ -263,7 +263,7 @@ internal sealed partial class Binder
 
     /// <summary>
     /// Reports the default values that <paramref name="declaration"/>, an override in <paramref name="type"/>, declares
-    /// instead of leaving them to <paramref name="overridden"/>, what it overrides or implements (rule 4.9.3).
+    /// instead of leaving them to <paramref name="overridden"/>, what it overrides or implements.
     /// </summary>
     /// <returns>Whether it declares any.</returns>
     private bool ReportDefaultValues(FunctionDeclaration declaration, ValueSymbol overridden, DeclaredTypeSymbol type)
@@ -292,7 +292,7 @@ internal sealed partial class Binder
     /// <summary>
     /// Gets whether <paramref name="first"/> and <paramref name="second"/>, two methods of the same name, have the same
     /// parameter types, as <see cref="HasParametersOf"/> compares them. Null fits both or neither, except between
-    /// two .NET methods, for which their own language only warns (rule 4.10.3).
+    /// two .NET methods, for which their own language only warns.
     /// </summary>
     /// <param name="first">A method.</param>
     /// <param name="second">Another one.</param>
@@ -392,7 +392,7 @@ internal sealed partial class Binder
     }
 
     /// <summary>
-    /// Gets why no class can override <paramref name="inherited"/> (rules 4.8, 4.9.6 and 10.5.4), or <see langword="null"/>
+    /// Gets why no class can override <paramref name="inherited"/>, or <see langword="null"/>
     /// if one can.
     /// </summary>
     private static string? FindReasonNotToOverride(FunctionSymbol inherited) => inherited switch
@@ -412,7 +412,7 @@ internal sealed partial class Binder
     /// <summary>
     /// Gets a note for the error that <paramref name="method"/>, an <c>override</c> named at <paramref name="span"/>, cannot override
     /// <paramref name="overridden"/>, if that is a method of <c>Any</c> and a listed interface has a member like it, which is meant then. Only
-    /// an explicit implementation can be one of that (rule 4.10.6).
+    /// an explicit implementation can be one of that.
     /// </summary>
     private ImmutableArray<DiagnosticNote> NotesOnMemberLikeOfAny(MethodSymbol method, FunctionSymbol overridden, TextSpan span)
     {
@@ -501,7 +501,7 @@ internal sealed partial class Binder
     /// </summary>
     private void ReportNothingToOverride(ValueSymbol member, DeclaredTypeSymbol type, TextSpan span)
     {
-        // A .NET event cannot be overridden yet, by any kind of member (rule 10.5.4).
+        // A .NET event cannot be overridden yet, by any kind of member.
         if (FindMemberHiddenBy(type, member) is { Kind: EventKindName, Declaring: var declaring })
         {
             _diagnostics.Report(DiagnosticDescriptors.Binder.CannotOverride, span, TypeNames.Of(type, declaring).Second, member.Name, UndeclarableMember.Event);
@@ -532,7 +532,7 @@ internal sealed partial class Binder
             .FirstOrDefault(inherited => inherited is MetadataTypeSymbol { IsPublicType: true }
                 && PublicMembersOf(inherited).Any(other => other.Name == name && (!type.IsOrImplements(inherited) || IsKeptFromLibrary(type, other)))) is { } unlisted)
         {
-            // Only a class that lists the interface itself implements its members (rule 4.10.3). It can list no hidden one.
+            // Only a class that lists the interface itself implements its members. It can list no hidden one.
             var (implementing, owner) = TypeNames.Of(type, unlisted);
             HeldErrorsOf(member).Report(DiagnosticDescriptors.Binder.InterfaceNotListed, span, implementing, owner, $"{owner}.{name}");
         }
@@ -556,7 +556,7 @@ internal sealed partial class Binder
     /// <summary>
     /// Checks that a visibility that <paramref name="modifiers"/>, those of a method or property of
     /// <paramref name="type"/>, give it is <paramref name="expected"/>, that of <paramref name="overridden"/>, or reports
-    /// that it is not (rule 4.9.2). Several modifiers, and <c>protected</c> in a struct, have been reported.
+    /// that it is not. Several modifiers, and <c>protected</c> in a struct, have been reported.
     /// </summary>
     private bool CheckOverrideVisibility(IReadOnlyList<Modifier> modifiers, ValueSymbol overridden, Visibility expected, DeclaredTypeSymbol type)
     {
@@ -645,8 +645,8 @@ internal sealed partial class Binder
 
     /// <summary>
     /// Checks that <paramref name="actual"/>, written in the declaration of <paramref name="member"/> or inferred
-    /// from its body or initializer, is that of <paramref name="overridden"/> or a reference type that is a subtype of it
-    /// (rule 4.9.1), or reports to <paramref name="diagnostics"/> that it is not. Where a property has a setter, only the
+    /// from its body or initializer, is that of <paramref name="overridden"/> or a reference type that is a subtype of it,
+    /// or reports to <paramref name="diagnostics"/> that it is not. Where a property has a setter, only the
     /// same type fits. If the name <see cref="IsUnchecked"/>, nothing is reported, but the name fails all the same, so that the
     /// uses of the member report nothing either.
     /// </summary>
@@ -711,8 +711,8 @@ internal sealed partial class Binder
     }
 
     /// <summary>
-    /// Gets whether a member of type <paramref name="actual"/> can override one of the supertype <paramref name="expected"/>
-    /// (rule 4.9.1): a value of it is already one of the other, without boxing or a <c>Nullable</c>. A struct that
+    /// Gets whether a member of type <paramref name="actual"/> can override one of the supertype <paramref name="expected"/>:
+    /// a value of it is already one of the other, without boxing or a <c>Nullable</c>. A struct that
     /// <see cref="ListsClass"/> may be meant to be a class.
     /// </summary>
     private bool IsSubtypeForOverride(TypeSymbol actual, TypeSymbol expected)
@@ -767,7 +767,7 @@ internal sealed partial class Binder
 
     /// <summary>
     /// Checks that <paramref name="type"/>, unless it is <c>abstract</c>, overrides every abstract member that it
-    /// inherits from its base classes and interfaces, or reports those that it leaves out (rules 4.10 and 4.24). A base
+    /// inherits from its base classes and interfaces, or reports those that it leaves out. A base
     /// class that is not <c>abstract</c> itself has been checked, and so have the .NET members that Silk cannot declare
     /// (see <see cref="CheckRequiredDotNetMembers"/>).
     /// </summary>

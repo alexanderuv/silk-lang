@@ -5,7 +5,7 @@ using static Silk.Compiler.Tests.Emit.MetadataTestHelper;
 namespace Silk.Compiler.Tests.Emit;
 
 /// <summary>
-/// What the visibility of a declaration becomes in .NET (rules 10.5.2 and 10.5.5).
+/// What the visibility of a declaration becomes in .NET.
 /// </summary>
 public sealed class EmitterVisibilityTests
 {

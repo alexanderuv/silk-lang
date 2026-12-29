@@ -104,7 +104,7 @@ internal sealed partial class Binder
         {
             if (elseBody is null && !isExhaustive && !mayBeExhaustive)
             {
-                // Only an exhaustive subject can do without else (rule 5.10.6).
+                // Only an exhaustive subject can do without else.
                 _diagnostics.Report(DiagnosticDescriptors.Binder.WhenExpressionMissingElse, syntax.WhenKeyword.Span);
                 return new FlexibleWhen(syntax, subjectValue, subjectVariable, tests, MissingElse(syntax), isExhaustive, TypeSymbol.Error);
             }
@@ -129,7 +129,7 @@ internal sealed partial class Binder
     /// </param>
     /// <param name="covered">What earlier conditions tested the subject for.</param>
     /// <param name="context">The context at the entry, and then the one where none of its conditions holds.</param>
-    /// <param name="bodyContext">The context of the body, where only what each of the conditions proves holds (rule 7.12.1).</param>
+    /// <param name="bodyContext">The context of the body, where only what each of the conditions proves holds.</param>
     private List<BoundExpression> BindWhenConditions(
         WhenEntry entry, BoundVariableExpression? subject, WhenCoverage covered, ref BindingContext context, out BindingContext bodyContext)
     {
@@ -151,7 +151,7 @@ internal sealed partial class Binder
 
     /// <summary>
     /// Reads the local of <paramref name="subject"/> as the type that the conditions before <paramref name="context"/> prove for
-    /// it. It cannot change, whatever the subject is (rule 5.10.5).
+    /// it. It cannot change, whatever the subject is.
     /// </summary>
     private BoundExpression ReadSubject(BoundVariableExpression subject, BindingContext context)
         => SmartCast(subject.Syntax!, new BoundVariableExpression(subject.Syntax, subject.Variable), context);
@@ -244,7 +244,7 @@ internal sealed partial class Binder
 
     /// <summary>
     /// Binds the condition <c>null</c>, and warns if the subject is never null there: because an earlier condition covers null, if
-    /// the subject <paramref name="wasNullable"/> before the first one (rule 5.10.6), or because of its type (rule 7.11.1).
+    /// the subject <paramref name="wasNullable"/> before the first one, or because of its type.
     /// </summary>
     private BoundExpression BindNullCondition(ExpressionWhenCondition condition, BoundExpression subject, BoundExpression @null, bool wasNullable, BindingContext context)
     {

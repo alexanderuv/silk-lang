@@ -51,6 +51,25 @@ public sealed class IfExpressionTests
             """, "even\n");
     }
 
+    /// <summary>
+    /// What follows the last block belongs to the whole <c>if</c> or <c>when</c>, and not to its last branch.
+    /// </summary>
+    [Fact]
+    public Task WhatFollowsTheLastBlock_AppliesToTheWholeExpression()
+        => AssertRunsAsync(
+            """
+            func Sum(c: Bool): Int = if c { 1 } else { 2 } + 5
+            func Length(c: Bool): Int = if c { "one" } else { "three" }
+                .Length
+            func Doubled(n: Int): Int = when n { 1 -> 10; else -> 20 } * 2
+            func Main() {
+                Print("${Sum(true)} ${Sum(false)}")
+                Print("${Length(true)} ${Length(false)}")
+                Print("${Doubled(1)} ${Doubled(2)}")
+            }
+            """,
+            "6 7\n3 5\n20 40\n");
+
     [Fact]
     public async Task NestedElseIfChain_PicksTheRightValue()
     {

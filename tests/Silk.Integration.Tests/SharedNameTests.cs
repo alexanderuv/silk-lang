@@ -4,7 +4,7 @@ using static Silk.Testing.TestReferences;
 namespace Silk.Integration.Tests;
 
 /// <summary>
-/// Values that have the name of a type (rules 6.26.1 and 6.26.3): the member after the dot decides between the
+/// Values that have the name of a type: the member after the dot decides between the
 /// value and its own type, and a value hides any other type or namespace.
 /// </summary>
 public sealed class SharedNameTests
@@ -159,6 +159,18 @@ public sealed class SharedNameTests
             Print(Later(System.Version(3, 0)).Number)
         }
         """, "4\n7\n5\n");
+
+    /// <summary>
+    /// The first part of a name is a namespace where the type of that name has no member with the next part.
+    /// </summary>
+    [Fact]
+    public Task TypeWithTheNameOfANamespace_LeavesTheNamespaceUsable() => AssertRunsAsync("""
+        class System { let Name: String = "type" }
+        func Main() {
+            System.Console.WriteLine("namespace")
+            Print(System().Name)
+        }
+        """, "namespace\ntype\n");
 
     [Fact]
     public Task ArgumentsOfSuper_CanUseAParameterOrATypeOfOneName() => AssertRunsAsync("""

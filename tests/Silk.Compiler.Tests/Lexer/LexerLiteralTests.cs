@@ -90,6 +90,8 @@ public sealed class LexerLiteralTests
     [InlineData("3.14f", 3.14f)]
     [InlineData("0.5F", 0.5f)]
     [InlineData("123.456f", 123.456f)]
+    [InlineData("1f", 1f)]
+    [InlineData("2.5E+6f", 2.5E+6f)]
     public void FloatLiteral_IsParsedCorrectly(string text, float expected)
     {
         var tokens = Tokenize(text);
@@ -117,7 +119,7 @@ public sealed class LexerLiteralTests
     [Fact]
     public void UnsuffixedIntegerAboveIntRange_IsIntegerLiteralWithLongValue()
     {
-        // The binder types it as Long (rule 5.1); the token records that it had no suffix.
+        // The binder types it as Long; the token records that it had no suffix.
         var tokens = Tokenize("3000000000");
 
         Assert.Equal(2, tokens.Count);
@@ -222,6 +224,14 @@ public sealed class LexerLiteralTests
         Assert.Equal(2, tokens[1].Value);
         Assert.Equal(TokenKind.IntegerLiteral, tokens[2].Kind);
         Assert.Equal(3, tokens[2].Value);
+    }
+
+    [Fact]
+    public void DotBeforeADigit_StartsNoNumber()
+    {
+        var tokens = Tokenize(".5");
+
+        Assert.Equal([TokenKind.Dot, TokenKind.IntegerLiteral, TokenKind.EndOfFile], tokens.Select(t => t.Kind));
     }
 
     [Fact]

@@ -6,7 +6,7 @@ namespace Silk.Integration.Tests;
 
 /// <summary>
 /// What the members of a smart-cast value of a struct run on: one that the value had before the test runs on the object, with the
-/// same effect as without the test, and one that only the struct has runs on a copy (rule 7.12.2).
+/// same effect as without the test, and one that only the struct has runs on a copy.
 /// </summary>
 public sealed class SmartCastMemberTests
 {
@@ -286,7 +286,7 @@ public sealed class SmartCastMemberTests
             """, "1 2 1 2\n", WithLibrary);
 
     /// <summary>
-    /// The static types still decide which overload is chosen, and how numbers are compared (rule 5.5.4).
+    /// The static types still decide which overload is chosen, and how numbers are compared.
     /// </summary>
     [Fact]
     public Task Test_ChangesWhatTheTypeDecides()

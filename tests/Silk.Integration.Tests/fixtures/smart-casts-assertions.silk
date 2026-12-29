@@ -1,5 +1,4 @@
-// 'x!!', 'x as T' and 'x ?? return' prove a type for everything that runs after them, and a loop what each way out of it proves
-// (section 7.3).
+// 'x!!', 'x as T' and 'x ?? return' prove a type for everything that runs after them, and a loop what each way out of it proves.
 interface Shape { func Area(): Int }
 struct Tile(var Side: Int, let Note: String?) : Shape { override func Area(): Int = Side * Side; func Scale(by: Int): Int = Side * by }
 class Square(let Side: Int) : Shape { override func Area(): Int = Side * Side }

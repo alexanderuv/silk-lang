@@ -7,7 +7,7 @@ using Silk.Compiler.Text;
 namespace Silk.Compiler.Syntax.Nodes.Declarations;
 
 /// <summary>
-/// Represents an additional constructor, <c>init(...) { ... }</c>, in the body of a type (rule 4.6.1), which may
+/// Represents an additional constructor, <c>init(...) { ... }</c>, in the body of a type, which may
 /// call another constructor in its header, as in <c>init(...) : self(...) { ... }</c>.
 /// </summary>
 internal sealed class ConstructorDeclaration(

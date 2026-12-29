@@ -137,6 +137,21 @@ public sealed class BinderIfAndLoopTests
     }
 
     [Fact]
+    public void InnerDeclaration_MayShadowAParameter()
+    {
+        AssertNoDiagnostics("""
+            func F(x: Int): Int {
+                if true {
+                    let x = "inner"
+                    Print(x.Length)
+                }
+                return x + 1
+            }
+            func Main() { }
+            """);
+    }
+
+    [Fact]
     public void SameNameInSiblingBlocks_IsAllowed()
     {
         AssertNoDiagnostics("""

@@ -5,8 +5,8 @@ using static Silk.Compiler.Tests.Binding.BinderTestHelper;
 namespace Silk.Compiler.Tests.Binding;
 
 /// <summary>
-/// Properties, <c>init</c> blocks and constructors in the body of a struct: what they may change
-/// (rules 4.4 and 4.22.2), and how code uses the properties (rule 4.4.2.2).
+/// Properties, <c>init</c> blocks and constructors in the body of a struct: what they may change,
+/// and how code uses the properties.
 /// </summary>
 public sealed class BinderStructBodyTests
 {
@@ -84,7 +84,7 @@ public sealed class BinderStructBodyTests
 
     /// <summary>
     /// In the body of the struct a property without custom accessors is its backing field, on every
-    /// value of the struct (rule 4.4.2.2).
+    /// value of the struct.
     /// </summary>
     [Theory]
     [InlineData("Y", nameof(BackingFieldSymbol))]

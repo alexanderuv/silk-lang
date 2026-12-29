@@ -121,7 +121,7 @@ public sealed class NullAdviceTests
     }
 
     /// <summary>
-    /// What the error on a <c>??</c> beside a range says to write can take the place of the whole range (rule 5.5.7.1).
+    /// What the error on a <c>??</c> beside a range says to write can take the place of the whole range.
     /// </summary>
     [Theory]
     [InlineData("3...n ?? 3", "3\n", "3\n4\n")]
@@ -142,7 +142,7 @@ public sealed class NullAdviceTests
     }
 
     /// <summary>
-    /// The error is the same on a value that is not null (rule 7.3.1).
+    /// The error is the same on a value that is not null.
     /// </summary>
     [Theory]
     [InlineData("Traced", "o.WriteOnly += 1", "SILK2086 2:3: Cannot read 'Traced.WriteOnly' because it has no getter")]
@@ -202,7 +202,7 @@ public sealed class NullAdviceTests
         """;
 
     /// <summary>
-    /// The object that a <c>let</c> copy holds is the same one, so a use that changes it does what it was meant to (rule 7.15.2).
+    /// The object that a <c>let</c> copy holds is the same one, so a use that changes it does what it was meant to.
     /// </summary>
     [Theory]
     [InlineData("c", "copy.Inc()", "2\n")]
@@ -221,7 +221,7 @@ public sealed class NullAdviceTests
     }
 
     /// <summary>
-    /// A default that would change a copy can be called on an object that holds the struct (rule 4.4.1.2).
+    /// A default that would change a copy can be called on an object that holds the struct.
     /// </summary>
     [Theory]
     [InlineData("k.Twice()", "6:3", "k")]
