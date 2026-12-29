@@ -112,7 +112,7 @@ public sealed class EmitterControlFlowTests
     [InlineData("func F(c: Bool): Int { if c { return 1 } else { return 2 } }", "ldarg.0", "brfalse label", "ldc.i4.1", "ret", "ldc.i4.2", "ret")]
     [InlineData("func F() { while true { } }", "br label")]
     [InlineData("func F(c: Bool): Int { while true { if c { return 1 } } }", "ldarg.0", "brfalse label", "ldc.i4.1", "ret", "br label")]
-    [InlineData("func F() { return; Print(1) }", "ret")]
+    [InlineData("func F() { if true { return }; Print(1) }", "ret")]
     public void BodyWhoseEndIsNotReached_HasNoCodeThatNeverRuns(string function, params string[] expected)
         => Assert.Equal(expected, ILReader.Instructions($"{function}\nfunc Main() {{ }}", "F"));
 

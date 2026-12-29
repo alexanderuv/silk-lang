@@ -451,7 +451,7 @@ public sealed class CompilationTests
 
             """
         },
-        // After 'x ?? return', 'x' is not null in the right operand of another '??' either. The loop in unreachable code only has to compile.
+        // After 'x ?? return', 'x' is not null in the right operand of another '??' either.
         {
             "smart-casts-coalescing.silk",
             """
@@ -459,7 +459,6 @@ public sealed class CompilationTests
             5 -1
             6 -2
             7 0
-            0
 
             """
         },

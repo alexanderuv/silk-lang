@@ -488,7 +488,7 @@ internal static class DiagnosticDescriptors
             id: "SILK2032",
             title: "Unreachable code",
             messageFormat: "Unreachable code",
-            severity: DiagnosticSeverity.Warning);
+            severity: DiagnosticSeverity.Error);
 
         /// <summary>'if' expression without 'else'.</summary>
         public static readonly DiagnosticDescriptor IfExpressionMissingElse = new(

@@ -898,7 +898,7 @@ internal sealed partial class Parser
             statements.RemoveAt(statements.Count - 1);
 
         var errorStart = isRest ? start : textStart;
-        statements.Add(new ExpressionStatement(new ErrorExpression(SpanFrom(errorStart), message, TokensFrom(errorStart)), null));
+        statements.Add(new ExpressionStatement(new ErrorExpression(SpanFrom(errorStart), message, TokensFrom(errorStart), followsStatement: !isRest), null));
     }
 
     /// <summary>

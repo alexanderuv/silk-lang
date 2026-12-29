@@ -516,11 +516,11 @@ public sealed class FlowAnalysisTests
     [Fact]
     public void JumpInAnArgumentOrAnAssignedValue_MakesTheCodeAfterItUnreachable()
     {
-        AssertWarnsUnreachable("Math.Sqrt(return)\nPrint(1)", 3);
-        AssertWarnsUnreachable("var v = System.Numerics.Vector2(); v.X = return\nPrint(1)", 3);
-        AssertWarnsUnreachable("Environment.ExitCode = return\nPrint(1)", 3);
+        AssertUnreachable("Math.Sqrt(return)\nPrint(1)", 3);
+        AssertUnreachable("var v = System.Numerics.Vector2(); v.X = return\nPrint(1)", 3);
+        AssertUnreachable("Environment.ExitCode = return\nPrint(1)", 3);
 
-        static void AssertWarnsUnreachable(string body, int line)
+        static void AssertUnreachable(string body, int line)
         {
             var (_, diagnostics, text) = Analyze($"func Main() {{\n{body}\n}}");
             var diagnostic = Assert.Single(diagnostics);
@@ -805,7 +805,7 @@ public sealed class FlowAnalysisTests
     // ---- Unreachable code ----
 
     [Fact]
-    public void StatementAfterReturn_IsReportedAsUnreachableWarning()
+    public void StatementAfterReturn_IsAnError()
     {
         var (_, diagnostics, text) = Analyze("""
             func Main() {
@@ -816,7 +816,7 @@ public sealed class FlowAnalysisTests
             """);
         var d = Assert.Single(diagnostics);
         Assert.Equal(DiagnosticDescriptors.Binder.UnreachableCode, d.Descriptor);
-        Assert.Equal(DiagnosticSeverity.Warning, d.Severity);
+        Assert.Equal(DiagnosticSeverity.Error, d.Severity);
         Assert.Equal("Unreachable code", d.Message);
         Assert.Equal((3, 5), text.GetLineAndColumn(d.Span.Start));
     }
@@ -1352,7 +1352,6 @@ public sealed class FlowAnalysisTests
         }
 
         var (_, diagnostics, text) = Analyze(source);
-        Assert.All(diagnostics, static diagnostic => Assert.Equal(DiagnosticSeverity.Warning, diagnostic.Severity));
         Assert.Equal(expected, diagnostics.Select(diagnostic =>
         {
             var (line, column) = text.GetLineAndColumn(diagnostic.Span.Start);
@@ -2468,7 +2467,6 @@ public sealed class FlowAnalysisTests
 
     [Theory]
     [InlineData("return 1 )\nPrint(1)", 2, 1)]
-    [InlineData("return 1 Print(1)", 1, 26)]
     [InlineData("return 1; let = 1", 1, 27)]
     [InlineData("return 1; private let = 1", 1, 27)]
     public void FirstStatementAfterAJump_IsReportedUnreachable(string body, int line, int column)
@@ -2478,6 +2476,27 @@ public sealed class FlowAnalysisTests
 
         Assert.Same(DiagnosticDescriptors.Binder.UnreachableCode, diagnostic.Descriptor);
         Assert.Equal((line, column), SourceText.From(source).GetLineAndColumn(diagnostic.Span.Start));
+    }
+
+    /// <summary>
+    /// The text after a jump on its line may be meant as a part of the jump, and a <c>break</c> then as one out of another loop. The code
+    /// after a statement on the next line is still reported.
+    /// </summary>
+    [Theory]
+    [InlineData("return 1 Print(1)")]
+    [InlineData("return 1 Print(1)\nPrint(2)")]
+    [InlineData("Environment.Exit(1) Print(1)")]
+    [InlineData("while c {\nbreak if c {\nPrint(1)\n}\n}\nreturn 1")]
+    [InlineData("while c {\ncontinue outer\n}\nreturn 1")]
+    [InlineData("outer@ while true {\nwhile true {\nbreak outer\n}\n}\nreturn 1")]
+    [InlineData("while true {\nreturn 1 Print(1)\n}\n^return 1")]
+    [InlineData("return 1\n^Print(1) Print(2)\nPrint(3)")]
+    public void TextAfterAJumpOnItsLine_IsNotReportedUnreachable(string body)
+    {
+        var mark = body.IndexOf('^', StringComparison.Ordinal);
+        var (diagnostics, start) = (AnalyzeWithSyntaxErrors($"func F(c: Bool): Int {{\n{body.Replace("^", "", StringComparison.Ordinal)}\n}}\nfunc Main() {{\n}}").Diagnostics, "func F(c: Bool): Int {\n".Length);
+
+        Assert.Equal(mark < 0 ? [] : [(DiagnosticDescriptors.Binder.UnreachableCode, start + mark)], diagnostics.Select(static diagnostic => (diagnostic.Descriptor, diagnostic.Span.Start)));
     }
 
     [Fact]
@@ -2692,8 +2711,8 @@ public sealed class FlowAnalysisTests
     {
         var (_, diagnostics, text) = Analyze("let P = if true {\nwhile true { }\n1 } else { 2 }\nfunc Main() { }");
 
-        var warning = Assert.Single(diagnostics);
-        Assert.Equal(DiagnosticDescriptors.Binder.UnreachableCode.Id, warning.Descriptor.Id);
-        Assert.Equal((3, 1), text.GetLineAndColumn(warning.Span.Start));
+        var error = Assert.Single(diagnostics);
+        Assert.Equal(DiagnosticDescriptors.Binder.UnreachableCode.Id, error.Descriptor.Id);
+        Assert.Equal((3, 1), text.GetLineAndColumn(error.Span.Start));
     }
 }

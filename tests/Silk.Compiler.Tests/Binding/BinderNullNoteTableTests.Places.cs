@@ -30,7 +30,7 @@ public sealed partial class BinderNullNoteTableTests
     [
         ("i", "One({0})"), ("i", "Two({0})"), ("s", "Two({0})"), ("p", "Two({0})"), ("i", "Math.Max({0}, 3)"), ("i", "Print(Math.Max(3, {0}))"),
         ("i", "let t = Base({0})"), ("i", "let t = Bases({0})"),
-        ("i", "return {0}"), ("i", "let t: Int = {0}"), ("i", "let t: Double = {0}"), ("s", "let t: String = {0}"), ("i", "var t = 1; t = {0}"), ("i", "var t = 1; t += {0}"), ("i", "o.N = {0}"),
+        ("i", "if b {{ return {0} }}"), ("i", "let t: Int = {0}"), ("i", "let t: Double = {0}"), ("s", "let t: String = {0}"), ("i", "var t = 1; t = {0}"), ("i", "var t = 1; t += {0}"), ("i", "o.N = {0}"),
         ("i", "let t = s.ToCharArray()[{0}]"), ("i", "let t = s[{0}]"),
         ("i", "let t = {0}.ToLong()"), ("s", "let t = {0}.Length"), ("s", "let t = {0}.Trim()"), ("p", "let t = {0}.Get(1).N"), ("s", "let t = {0}[0]"),
         ("b", "if {0} {{ }}"), ("s", "if {0} {{ }}"), ("b", "while {0} {{ }}"), ("b", "do {{ }} while {0}"), ("b", "let t = {0} ? 1 : 2"), ("b", "when {{ {0} -> {{ }}; else -> {{ }} }}"),

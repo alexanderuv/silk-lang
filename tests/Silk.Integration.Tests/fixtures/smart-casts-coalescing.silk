@@ -21,21 +21,9 @@ func InALoop(count: Int?): Int {
     return sum
 }
 
-// The loop never runs, but what its 'break' proves holds after it.
-func Unreachable(text: String?): Int {
-    return 0
-    while true {
-        if text != null {
-            break
-        }
-    }
-    return text.Length
-}
-
 func Main() {
     Print("${Twice(4)} ${Twice(null)}")
     Print("${AfterIt(4)} ${AfterIt(null)}")
     Print("${Nested(4, null)} ${Nested(null, 1)}")
     Print("${InALoop(4)} ${InALoop(null)}")
-    Print(Unreachable(null))
 }

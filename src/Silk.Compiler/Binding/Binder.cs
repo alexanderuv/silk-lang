@@ -943,7 +943,8 @@ internal sealed partial class Binder
 
         if (syntax.Value is null)
         {
-            if (function.ReturnType != TypeSymbol.Unit && function.ReturnType != TypeSymbol.Error)
+            var lacksValue = function.ReturnType != TypeSymbol.Unit && function.ReturnType != TypeSymbol.Error;
+            if (lacksValue)
             {
                 if (function.ReturnType == TypeSymbol.Nothing)
                     _diagnostics.Report(DiagnosticDescriptors.Binder.FunctionMustNeverComplete, syntax.Span, function.DisplayName);
@@ -955,7 +956,7 @@ internal sealed partial class Binder
 
             if (LacksReturnType(function))
                 BindReturnWithoutType(null, function);
-            return new BoundReturnExpression(syntax, null);
+            return new BoundReturnExpression(syntax, null) { LacksValue = lacksValue };
         }
 
         var returnType = function.ReturnType;

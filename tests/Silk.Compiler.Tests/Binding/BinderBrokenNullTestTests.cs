@@ -562,7 +562,7 @@ public sealed class BinderBrokenNullTestTests
     {
         AssertMarkedErrors("if x == nil { return 1 }; z.^Length", Unknown(9));
         AssertMarkedErrors("if x == nil { return 1 }; if x == nil { return 1 }; z.^Length", Unknown(9), Unknown(35));
-        AssertMarkedErrors("if x == nil { return 1 }; when x { nil -> return 1; else -> return z.^Length }", Unknown(9), Unknown(36));
+        AssertMarkedErrors("if x == nil { return 1 }; when x { nil -> return 1; else -> z.^Length }", Unknown(9), Unknown(36));
         AssertMarkedErrors("if wrong == null { return 1 }; let l: String? = \"a\"; if x == nil { return 1 }; l.^Length", Unknown(4, "wrong"), Unknown(62));
         AssertMarkedErrors("if wrong == null { return 1 }; let l: String? = \"a\"; when x { nil -> return 1; else -> 0 }; l.^Length", Unknown(4, "wrong"), Unknown(63));
         AssertMarkedErrors("if x == null { return 1 }; when x { wrong -> return 1; else -> z.^Length }", Unknown(37, "wrong"));
@@ -606,7 +606,7 @@ public sealed class BinderBrokenNullTestTests
         AssertAfterTest("if x != null { c }; x.Lenght", Missing(23, "Lenght", "String"));
         AssertAfterTest("if x == null && c { return 1 }; x.Lenght", Missing(35, "Lenght", "String"));
         AssertAfterTest("if a is String { c }; a.Lenght", Missing(25, "Lenght", "Any"));
-        AssertAfterTest("if x != null { c }; when x { null -> return 1; else -> return x.Lenght }", Missing(65, "Lenght", "String"));
+        AssertAfterTest("if x != null { c }; when x { null -> return 1; else -> x.Lenght }", Missing(58, "Lenght", "String"));
         AssertMarkedErrors("if x == null { return 1 }; if wrong == null { return 1 }; x.Lenght", Unknown(31, "wrong"), Missing(61, "Lenght", "String"));
 
         // The errors are written with their columns after the test.

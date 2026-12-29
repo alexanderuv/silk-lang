@@ -374,7 +374,7 @@ public sealed class BinderWhenSubjectTests
     }
 
     /// <summary>
-    /// The missing value is the only mistake, so there is no warning that the entries or the code after the <c>when</c> can't be reached.
+    /// The missing value is the only mistake, so no error says that the entries or the code after the <c>when</c> can't be reached.
     /// </summary>
     [Theory]
     [InlineData("when (return 1) {\n1 -> Print(1)\n}\nPrint(2)", 7)]
@@ -389,7 +389,7 @@ public sealed class BinderWhenSubjectTests
         $"SILK2016 2:{column}: An expression of type 'Nothing' does not produce a value");
 
     /// <summary>
-    /// A subject that has a type but never completes gives no error, so the body of the first entry is a warning (rule 6.28).
+    /// A subject that has a type but never completes is no mistake itself, so the body of the first entry is reported (rule 6.28).
     /// </summary>
     [Theory]
     [InlineData("throw Exception()")]
@@ -398,8 +398,8 @@ public sealed class BinderWhenSubjectTests
     {
         var (_, diagnostics, text) = Analyze($"func Main() {{\nwhen Id({operand}) {{\n1 -> Print(1)\nelse -> Print(2)\n}}\nPrint(3)\n}}\nfunc Id(n: Int): Int = n");
 
-        var warning = Assert.Single(diagnostics);
-        Assert.Equal((DiagnosticDescriptors.Binder.UnreachableCode, (3, 6)), (warning.Descriptor, text.GetLineAndColumn(warning.Span.Start)));
+        var error = Assert.Single(diagnostics);
+        Assert.Equal((DiagnosticDescriptors.Binder.UnreachableCode, (3, 6)), (error.Descriptor, text.GetLineAndColumn(error.Span.Start)));
     }
 
     /// <summary>

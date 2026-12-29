@@ -11,7 +11,7 @@ namespace Silk.Compiler.Syntax.Nodes.Expressions;
 /// for a condition, or what a loop iterates over, that is unknown because other text follows it
 /// where a <c>{</c> is missing, as in <c>if a and b</c>.
 /// </summary>
-internal sealed class ErrorExpression(TextSpan span, string message, ImmutableArray<Token> skippedTokens) : Expression
+internal sealed class ErrorExpression(TextSpan span, string message, ImmutableArray<Token> skippedTokens, bool followsStatement = false) : Expression
 {
     public override TextSpan Span { get; } = span;
     public string Message { get; } = message;
@@ -20,6 +20,11 @@ internal sealed class ErrorExpression(TextSpan span, string message, ImmutableAr
     /// Gets the tokens the abandoned construct consumed and skipped.
     /// </summary>
     public ImmutableArray<Token> SkippedTokens { get; } = skippedTokens;
+
+    /// <summary>
+    /// Gets whether this is the text after a statement on its line, without a separator, which may be meant as a part of that statement.
+    /// </summary>
+    public bool FollowsStatement { get; } = followsStatement;
 
     /// <summary>
     /// Gets the declaration the abandoned statement started, also in brackets or without a keyword of Silk, if it started one.

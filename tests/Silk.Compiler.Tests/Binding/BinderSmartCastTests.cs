@@ -161,7 +161,7 @@ public sealed class BinderSmartCastTests
     {
         var body = $"{statements}\nlet after = {variable}";
         var (program, diagnostics, _) = Analyze($"{Declarations}\n{(isInLoop ? $"outer@ while c {{ while c {{\n{body} }} }}" : body)} }}\nfunc Main() {{ }}");
-        Assert.DoesNotContain(diagnostics, static diagnostic => diagnostic.Severity == DiagnosticSeverity.Error);
+        Assert.DoesNotContain(diagnostics, static diagnostic => diagnostic.Severity == DiagnosticSeverity.Error && diagnostic.Descriptor != DiagnosticDescriptors.Binder.UnreachableCode);
         IEnumerable<BoundStatement> bound = program.Functions.Single(static function => function.Symbol.Name == "F").Block.Statements;
         while (bound.Last() is BoundWhileStatement { Body: BoundBlockStatement { Statements: var inner } })
             bound = inner;
@@ -617,7 +617,7 @@ public sealed class BinderSmartCastTests
     public void ErrorInAnAssertion_IsReportedOnce(string statements, string error) => AssertErrorsIn(statements, error);
 
     /// <summary>
-    /// The code after a loop without a way out never runs, which is a warning. That the way out has an error causes no other error there.
+    /// The code after a loop without a way out never runs, which is an error. That the way out has a mistake causes no error there.
     /// </summary>
     [Theory]
     [InlineData("while true { if s != null { brek } }; s.Length")]
@@ -627,10 +627,14 @@ public sealed class BinderSmartCastTests
     [InlineData("while !false { if s != null { brek } }; s.Length")]
     [InlineData("while c || true { if s != null { brek } }; s.Length")]
     [InlineData("do { if s != null { brek } } while true || c; s.Length")]
-    [InlineData("return; while true { if s != null { brek } }; s.Length")]
-    [InlineData("return; while true { if s != null { break@a } }; s.Length")]
     public void ErrorInTheOnlyWayOutOfALoop_IsTheOnlyOne(string statements)
         => Assert.Single(Analyze($"{Declarations}\n{statements} }}\nfunc Main() {{ }}").Diagnostics, static diagnostic => diagnostic.Severity == DiagnosticSeverity.Error);
+
+    [Theory]
+    [InlineData("return; while true { if s != null { brek } }; s.Length", "SILK2001 7:37: The name 'brek' does not exist in the current context")]
+    [InlineData("return; while true { if s != null { break@a } }; s.Length", "SILK2040 7:43: There is no enclosing loop labeled 'a'")]
+    public void ErrorInTheOnlyWayOutOfALoopInUnreachableCode_CausesNoOther(string statements, string error)
+        => AssertErrorsIn(statements, "SILK2032 7:9: Unreachable code", error);
 
     /// <summary>
     /// The end of each operand is found once. Twice for each level would never finish.
