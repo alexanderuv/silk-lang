@@ -18,6 +18,8 @@
 
 using System.Collections;
 using System.Collections.Concurrent;
+using System.Collections.Frozen;
+using System.Collections.Immutable;
 using System.Diagnostics;
 using System.Globalization;
 using System.Reflection;
@@ -65,14 +67,16 @@ try
         {
             var input = inputs[i];
             var (before, after) = Compile(input);
+            var differences = Differences.Between(before, after);
             // Much in the tests of the compiler has no 'Main', and would never be emitted without one.
-            if ((before.Findings, after.Findings) is ([{ Id: "SILK2004" }], [{ Id: "SILK2004" }]))
+            if (differences.Count == 0 && after.LacksOnlyMain)
             {
                 input = input with { Text = input.Text + "\nfunc Main() { }\n" };
                 (before, after) = Compile(input);
+                differences = Differences.Between(before, after);
             }
 
-            report.Add(input, before, after);
+            report.Add(input, after, differences);
         }
 
         (Outcome Old, Outcome New) Compile(Input input)
@@ -95,15 +99,22 @@ finally
 internal sealed record Input(string Name, string Text, string? Mistake = null);
 
 /// <summary>What a build says about a source at one place. The position is <c>line:column+length</c>.</summary>
-internal sealed record Finding(string Id, string Position, string Message, string Notes)
+internal sealed record Finding(string Id, string Position, string Severity, string Message, string Notes)
 {
-    public override string ToString() => $"{Id} {Position}: {Message}{Notes}";
+    public override string ToString() => $"{Id} {Position}: {Severity}: {Message}{Notes}";
 }
 
 /// <summary>What a build made of a source. <paramref name="Failure"/> says how it ended if it gave no answer.</summary>
-internal sealed record Outcome(Finding[] Findings, byte[]? Image, string? Failure = null);
+internal sealed record Outcome(Finding[] Findings, byte[]? Image, string? Failure = null)
+{
+    private IEnumerable<Finding> Errors => Findings.Where(finding => finding.Severity == "Error");
 
-/// <summary>How two outcomes differ. Differences of one group are of the same kind. <paramref name="Methods"/> names those with other code.</summary>
+    public bool HasErrors => Errors.Any();
+
+    public bool LacksOnlyMain => Errors.Select(error => error.Id).SequenceEqual(["SILK2004"]);
+}
+
+/// <summary>One way in which two outcomes differ. Differences of one group are of the same kind. <paramref name="Methods"/> names those with other code.</summary>
 internal sealed record Difference(string Group, string Details, string Methods = "");
 
 internal static class Commands
@@ -142,6 +153,8 @@ internal sealed class Worker(string build) : IDisposable
     private const string Ready = "ready";
     private Process? _process;
     private Task<string?>? _firstError;
+    private Task<string?>? _answer;
+    private long _sentAt;
 
     public void Send(string source)
     {
@@ -160,16 +173,19 @@ internal sealed class Worker(string build) : IDisposable
         }
 
         _process.StandardInput.WriteLine(JsonSerializer.Serialize(source));
+        _answer = _process.StandardOutput.ReadLineAsync();
+        _sentAt = Stopwatch.GetTimestamp();
     }
 
     public Outcome Receive()
     {
+        // The time counts from sending, so that both builds have the same while the lane waits for one after the other.
+        var timeLeft = Timeout - Stopwatch.GetElapsedTime(_sentAt);
         // The runtime writes an error when it ends the process. After a stack overflow it goes on for long with a stack trace, so don't wait for the end.
-        var answer = _process!.StandardOutput.ReadLineAsync();
-        if (Task.WaitAny([answer, _firstError!], Timeout) == 0 && answer.Result is { } outcome)
+        if (Task.WaitAny([_answer!, _firstError!], timeLeft > TimeSpan.Zero ? timeLeft : TimeSpan.Zero) == 0 && _answer!.Result is { } outcome)
             return JsonSerializer.Deserialize<Outcome>(outcome)!;
 
-        var failure = answer.IsCompleted || _firstError!.IsCompleted ? $"the process ends ({_firstError!.Result})" : "no answer in time";
+        var failure = _answer!.IsCompleted || _firstError!.IsCompleted ? $"the process ends ({_firstError!.Result})" : "no answer in time";
         Dispose();
         return new Outcome([], null, failure);
     }
@@ -191,7 +207,7 @@ internal sealed class Worker(string build) : IDisposable
         dynamic framework = Find("TargetFramework").GetProperty("Net10")!.GetValue(null)!;
         dynamic options = Activator.CreateInstance(Find("CompilationOptions"), framework);
         // What the tests call 'WithLibrary'.
-        ((object)options).GetType().GetProperty("ReferencePaths")!.SetValue(options, System.Collections.Immutable.ImmutableArray.Create(typeof(Library).Assembly.Location));
+        ((object)options).GetType().GetProperty("ReferencePaths")!.SetValue(options, ImmutableArray.Create(typeof(Library).Assembly.Location));
 
         Console.Out.WriteLine(Ready);
         while (Console.In.ReadLine() is { } line)
@@ -206,7 +222,7 @@ internal sealed class Worker(string build) : IDisposable
                 var notes = new StringBuilder();
                 foreach (var note in found.Notes)
                     notes.Append($"\n    note {Position(note.Span)}: {note.Message}");
-                findings.Add(new Finding(found.Descriptor.Id, Position(found.Span), $"{found.Severity}: {found.Message}", notes.ToString()));
+                findings.Add(new Finding(found.Descriptor.Id, Position(found.Span), found.Severity.ToString(), found.Message, notes.ToString()));
             }
 
             byte[]? image = output.IsWritten ? Enumerable.ToArray((IEnumerable<byte>)output.Image) : null;
@@ -277,6 +293,88 @@ internal static partial class Mistakes
     private static partial Regex Token { get; }
 }
 
+/// <summary>Finds how two outcomes differ.</summary>
+internal static class Differences
+{
+    /// <summary>Returns the differences between what the two builds made of a source, and a failure of both.</summary>
+    public static List<Difference> Between(Outcome old, Outcome @new)
+    {
+        if (old.Failure != @new.Failure)
+            return [new Difference($"old: {old.Failure ?? "an answer"}, new: {@new.Failure ?? "an answer"}", "")];
+        if (old.Failure is { } failure)
+            return [new Difference($"both: {failure}", "")];
+
+        var differences = new List<Difference>();
+        if (CompareFindings(old.Findings, @new.Findings) is { } findings)
+            differences.Add(findings);
+        else if (old.Findings.FirstOrDefault(finding => finding.Id == "SILK9001") is { } crash)
+            differences.Add(new Difference("both: SILK9001", crash.ToString()));
+
+        if (old.Image is { } before && @new.Image is { } after)
+        {
+            if (!before.AsSpan().SequenceEqual(after))
+                differences.Add(Images.Compare(before, after));
+        }
+        else if (old.Image != @new.Image && old.HasErrors == @new.HasErrors)
+        {
+            differences.Add(new Difference(old.Image is null ? "old: no assembly, new: an assembly" : "old: an assembly, new: no assembly", ""));
+        }
+
+        return differences;
+    }
+
+    private static Difference? CompareFindings(Finding[] old, Finding[] @new)
+    {
+        // For each finding of the new build, the index of the one of the old build that it is taken for, or -1.
+        var partners = new int[@new.Length];
+        Array.Fill(partners, -1);
+        Pair((left, right) => left == right);
+        Pair((left, right) => left.Id == right.Id && left.Position == right.Position);
+        Pair((left, right) => left.Id == right.Id && left.Message == right.Message);
+        Pair((left, right) => left.Id == right.Id);
+
+        var gone = old.Where((_, i) => !partners.Contains(i)).ToList();
+        var added = @new.Where((_, i) => partners[i] < 0).ToList();
+        var changed = @new.Zip(partners).Where(pair => pair.Second >= 0 && old[pair.Second] != pair.First).Select(pair => (Old: old[pair.Second], New: pair.First)).ToList();
+        var kept = partners.Where(partner => partner >= 0).ToList();
+        var isReordered = !kept.SequenceEqual(kept.Order());
+
+        var changes = new SortedSet<string>(StringComparer.Ordinal);
+        changes.UnionWith(gone.Select(finding => $"{finding.Id} is gone"));
+        changes.UnionWith(added.Select(finding => $"{finding.Id} is new"));
+        changes.UnionWith(changed.Select(pair => $"{pair.New.Id} has another {ChangedPart(pair.Old, pair.New)}"));
+        if (isReordered)
+            changes.Add("another order");
+        if (changes.Count == 0)
+            return null;
+
+        var details = isReordered
+            ? Lines("-", old) + Lines("+", @new)
+            : Lines("-", gone.Concat(changed.Select(pair => pair.Old))) + Lines("+", added.Concat(changed.Select(pair => pair.New)));
+        return new Difference(string.Join(", ", changes), details);
+
+        void Pair(Func<Finding, Finding, bool> isSame)
+        {
+            for (var i = 0; i < partners.Length; i++)
+            {
+                for (var k = 0; k < old.Length && partners[i] < 0; k++)
+                {
+                    if (isSame(old[k], @new[i]) && !partners.Contains(k))
+                        partners[i] = k;
+                }
+            }
+        }
+    }
+
+    private static string ChangedPart(Finding old, Finding @new)
+        => old.Position != @new.Position ? "position"
+        : old.Severity != @new.Severity ? "severity"
+        : old.Message != @new.Message ? "message"
+        : "note";
+
+    private static string Lines(string sign, IEnumerable<Finding> findings) => string.Concat(findings.Select(finding => $"{sign} {finding}\n"));
+}
+
 /// <summary>Collects how the outcomes differ.</summary>
 internal sealed class Report
 {
@@ -284,60 +382,22 @@ internal sealed class Report
     private const int MaxPlaces = 3;
     private const int MaxLines = 20;
     private readonly ConcurrentDictionary<string, ConcurrentBag<(Input Input, Difference Difference)>> _groups = new();
-    private int _sources, _mistakes, _compiled, _rejected;
+    private int _sources, _mistakes, _compiled, _rejected, _different;
 
-    public void Add(Input input, Outcome old, Outcome @new)
+    public void Add(Input input, Outcome @new, List<Difference> differences)
     {
         Interlocked.Increment(ref input.Mistake is null ? ref _sources : ref _mistakes);
         Interlocked.Increment(ref @new.Image is null ? ref _rejected : ref _compiled);
-        if (Compare(old, @new) is { } difference)
+        if (differences.Count > 0)
+            Interlocked.Increment(ref _different);
+        foreach (var difference in differences)
             _groups.GetOrAdd(difference.Group, _ => []).Add((input, difference));
     }
-
-    private static Difference? Compare(Outcome old, Outcome @new)
-    {
-        if (old.Failure != @new.Failure)
-            return new Difference($"old: {old.Failure ?? "an answer"}, new: {@new.Failure ?? "an answer"}", "");
-        if (old.Failure is { } failure)
-            return new Difference($"both: {failure}", "");
-        if (!old.Findings.SequenceEqual(@new.Findings))
-            return CompareFindings(old.Findings, @new.Findings);
-        if (old.Image is { } before && @new.Image is { } after && !before.AsSpan().SequenceEqual(after))
-            return Images.Compare(before, after);
-        return old.Findings.FirstOrDefault(finding => finding.Id == "SILK9001") is { } crash ? new Difference("both: SILK9001", crash.ToString()) : null;
-    }
-
-    private static Difference CompareFindings(Finding[] old, Finding[] @new)
-    {
-        var gone = old.ToList();
-        var added = @new.Where(finding => !gone.Remove(finding)).ToList();
-        if (gone.Count + added.Count == 0)
-            return new Difference("another order", Lines("-", old) + Lines("+", @new));
-
-        var details = Lines("-", gone) + Lines("+", added);
-        var changes = new SortedSet<string>(StringComparer.Ordinal);
-        foreach (var finding in gone.ToList())
-        {
-            var match = added.Where(other => other.Id == finding.Id)
-                .MaxBy(other => (other.Position == finding.Position ? 2 : 0) + (other.Message == finding.Message ? 1 : 0));
-            if (match is null)
-                continue;
-            gone.Remove(finding);
-            added.Remove(match);
-            changes.Add($"{finding.Id} has another {(match.Position != finding.Position ? "position" : match.Message != finding.Message ? "message" : "note")}");
-        }
-
-        changes.UnionWith(gone.Select(finding => $"{finding.Id} is gone"));
-        changes.UnionWith(added.Select(finding => $"{finding.Id} is new"));
-        return new Difference(string.Join(", ", changes), details);
-    }
-
-    private static string Lines(string sign, IEnumerable<Finding> findings) => string.Concat(findings.Select(finding => $"{sign} {finding}\n"));
 
     public void Print(TextWriter output)
     {
         output.WriteLine($"{_sources} sources and {_mistakes} mistakes: {_compiled} compile and {_rejected} don't with the new build.");
-        output.WriteLine($"{_groups.Sum(group => group.Value.Count)} differ or fail, in {_groups.Count} groups.");
+        output.WriteLine($"{_different} differ or fail, in {_groups.Count} groups.");
         var groups = _groups.OrderByDescending(group => group.Value.Count).ThenBy(group => group.Key, StringComparer.Ordinal).ToList();
         foreach (var (group, members) in groups.Take(MaxGroups))
         {
@@ -364,8 +424,10 @@ internal sealed class Report
 /// <summary>Compares two emitted assemblies that aren't the same bytes, by what their methods and tables say.</summary>
 internal static class Images
 {
-    private static readonly Dictionary<short, OpCode> OpCodesByValue = typeof(OpCodes).GetFields(BindingFlags.Public | BindingFlags.Static)
-        .Select(field => (OpCode)field.GetValue(null)!).ToDictionary(code => code.Value);
+    private static readonly FrozenDictionary<short, OpCode> OpCodesByValue = typeof(OpCodes).GetFields(BindingFlags.Public | BindingFlags.Static)
+        .Select(field => (OpCode)field.GetValue(null)!).ToFrozenDictionary(code => code.Value);
+
+    private const int MaxNames = 3;
 
     public static Difference Compare(byte[] old, byte[] @new)
     {
@@ -375,7 +437,7 @@ internal static class Images
             string[] names = [.. before.Keys.Union(after.Keys).Where(name => !before.GetValueOrDefault(name, []).SequenceEqual(after.GetValueOrDefault(name, [])))
                 .Order(StringComparer.Ordinal)];
             if (names.Length == 0)
-                return new Difference($"the same methods, but other metadata: {CompareTables(old, @new)}", "");
+                return new Difference($"the same methods, but other metadata: {CompareMetadata(old, @new)}", "");
 
             var details = new StringBuilder();
             var changes = new SortedSet<string>(StringComparer.Ordinal);
@@ -384,11 +446,18 @@ internal static class Images
                 var (left, right) = (before.GetValueOrDefault(name, []), after.GetValueOrDefault(name, []));
                 var same = left.Zip(right).TakeWhile(pair => pair.First == pair.Second).Count();
                 var (gone, added) = (left.ElementAtOrDefault(same), right.ElementAtOrDefault(same));
-                details.Append($"  {name}\n- {gone}\n+ {added}\n");
-                changes.Add(left.Length == 0 ? "a new method" : right.Length == 0 ? "a method is gone" : $"'{Subject(gone)}' is now '{Subject(added)}'");
+                details.Append($"  {name}\n  {left.ElementAtOrDefault(same - 1)}\n- {gone}\n+ {added}\n");
+                changes.Add(left.Length == 0 ? "a new method"
+                    : right.Length == 0 ? "a method is gone"
+                    : right.ElementAtOrDefault(same + 1) == gone ? $"'{Subject(added)}' is new"
+                    : left.ElementAtOrDefault(same + 1) == added ? $"'{Subject(gone)}' is gone"
+                    : Subject(gone) == Subject(added) ? $"another '{Subject(gone)}'"
+                    : $"'{Subject(gone)}' is now '{Subject(added)}'");
             }
 
-            return new Difference($"other code: {string.Join(", ", changes)}", details.ToString(), $"in {string.Join(" and ", names)}");
+            details.Append($"  metadata: {CompareMetadata(old, @new)}");
+            var places = $"in {string.Join(" and ", names.Take(MaxNames))}{(names.Length > MaxNames ? $" and {names.Length - MaxNames} more" : "")}";
+            return new Difference($"other code: {string.Join(", ", changes)}", details.ToString(), places);
         }
         catch (Exception exception)
         {
@@ -401,7 +470,7 @@ internal static class Images
     private static string Subject(string? line) => line?.Split(' ')[0] ?? "nothing";
 
     /// <summary>
-    /// Returns the instructions of each method, after its attributes, locals and handlers. What they refer to is written by name, because the
+    /// Returns the parts of each method. The instructions come before what often changes with them, so that the first difference shows the cause. What they refer to is written by name, because the
     /// numbers in the bytes change with every type or member that is added before.
     /// </summary>
     private static Dictionary<string, string[]> Methods(byte[] image)
@@ -428,16 +497,12 @@ internal static class Images
         if (method.GetMethodBody() is not { } body)
             yield break;
 
-        yield return $"locals {string.Join(", ", body.LocalVariables)}, stack {body.MaxStackSize}";
-        foreach (var clause in body.ExceptionHandlingClauses)
-            yield return $"handler {clause}";
-
         Type[] typeArguments = method.DeclaringType!.GetGenericArguments();
         Type[] methodArguments = method.IsGenericMethod ? method.GetGenericArguments() : [];
         var il = body.GetILAsByteArray()!;
+        var targets = new List<string>();
         for (var at = 0; at < il.Length;)
         {
-            var start = at;
             var code = OpCodesByValue[il[at] == 0xFE ? (short)(0xFE00 | il[at + 1]) : il[at]];
             at += code.Size;
             var operand = at;
@@ -450,24 +515,52 @@ internal static class Images
                 OperandType.InlineSwitch => 4 + 4 * BitConverter.ToInt32(il, at),
                 _ => 4,
             };
-            yield return $"{code} at {start:x4} " + code.OperandType switch
+            var value = Convert.ToHexString(il, operand, at - operand);
+            if (code.OperandType is OperandType.InlineBrTarget or OperandType.ShortInlineBrTarget or OperandType.InlineSwitch)
+            {
+                targets.Add(value);
+                value = "";
+            }
+
+            yield return $"{code} " + code.OperandType switch
             {
                 OperandType.InlineString => JsonSerializer.Serialize(method.Module.ResolveString(BitConverter.ToInt32(il, operand))),
                 OperandType.InlineField or OperandType.InlineMethod or OperandType.InlineTok or OperandType.InlineType
                     => Name(method.Module.ResolveMember(BitConverter.ToInt32(il, operand), typeArguments, methodArguments)!),
-                _ => Convert.ToHexString(il, operand, at - operand),
+                _ => value,
             };
         }
+
+        yield return $"locals {string.Join(", ", body.LocalVariables)}";
+        yield return $"targets {string.Join(' ', targets)}";
+        foreach (var clause in body.ExceptionHandlingClauses)
+            yield return $"handler {clause}";
+        yield return $"stack {body.MaxStackSize}";
     }
 
-    /// <summary>Says how many rows each metadata table has more or less.</summary>
-    private static string CompareTables(byte[] old, byte[] @new)
+    /// <summary>Says how many rows each table has more or less, or, if there is no such table, which tables and heaps have other content.</summary>
+    private static string CompareMetadata(byte[] old, byte[] @new)
     {
-        using var before = new PEReader(new MemoryStream(old));
-        using var after = new PEReader(new MemoryStream(@new));
+        using var before = new PEReader(ImmutableArray.Create(old));
+        using var after = new PEReader(ImmutableArray.Create(@new));
         var (left, right) = (before.GetMetadataReader(), after.GetMetadataReader());
-        var changes = Enum.GetValues<TableIndex>().Select(table => (Table: table, Rows: right.GetTableRowCount(table) - left.GetTableRowCount(table)))
-            .Where(change => change.Rows != 0).Select(change => $"{change.Table} {change.Rows:+0;-0}").ToList();
-        return changes.Count == 0 ? "as many rows in every table" : string.Join(", ", changes);
+        var tables = Enum.GetValues<TableIndex>();
+        string[] rows = [.. tables.Select(table => (Table: table, Rows: right.GetTableRowCount(table) - left.GetTableRowCount(table)))
+            .Where(change => change.Rows != 0).Select(change => $"{change.Table} {change.Rows:+0;-0}")];
+        if (rows.Length > 0)
+            return string.Join(", ", rows);
+
+        var (oldBytes, newBytes) = (before.GetMetadata().GetContent(), after.GetMetadata().GetContent());
+        // The GUID heap has the module version ID, a hash of everything else.
+        var contents = tables.Where(table => !Table(left, oldBytes, table).SequenceEqual(Table(right, newBytes, table))).Select(table => table.ToString())
+            .Concat(new[] { HeapIndex.String, HeapIndex.Blob, HeapIndex.UserString }
+                .Where(heap => !Heap(left, oldBytes, heap).SequenceEqual(Heap(right, newBytes, heap))).Select(heap => $"the {heap} heap"));
+        return string.Join(", ", contents) is { Length: > 0 } names ? $"other content in {names}" : "none";
+
+        static ReadOnlySpan<byte> Table(MetadataReader reader, ImmutableArray<byte> bytes, TableIndex table)
+            => bytes.AsSpan().Slice(reader.GetTableMetadataOffset(table), reader.GetTableRowSize(table) * reader.GetTableRowCount(table));
+
+        static ReadOnlySpan<byte> Heap(MetadataReader reader, ImmutableArray<byte> bytes, HeapIndex heap)
+            => bytes.AsSpan().Slice(reader.GetHeapMetadataOffset(heap), reader.GetHeapSize(heap));
     }
 }
