@@ -105,111 +105,6 @@ internal sealed partial class Parser
     }
 
     /// <summary>
-    /// Takes the <c>}</c> at the current token into the construct being skipped, when a body is due in its
-    /// <paramref name="bodies"/>, unless it closes the body around that one. In a declaration or member, it only
-    /// does so in braces that it opened, as in <c>func F(): Int = when a { 1 -> if b 2 } else { 3 } }</c>. Outside
-    /// them, <see cref="TakeCloseBraces"/> does. The brackets of the body that are still in <paramref name="awaited"/>
-    /// end with it.
-    /// </summary>
-    /// <returns>Whether it was taken.</returns>
-    private bool TakeCloseBraceOf(DueBodies bodies, RecoveryScope scope, AwaitedClosers awaited)
-    {
-        ReadBodies(bodies, _position);
-        if (!bodies.IsAnyDue(out var openBrace) || (openBrace is null && scope != RecoveryScope.Statement))
-            return false;
-
-        if (!TakeCloseBrace(openBrace is { } brace ? IndentationOfOwner(_tokens[brace], brace + 1) : IndentationOfOwner(_body)))
-            return false;
-
-        var openBefore = bodies.OpenCount;
-        ReadBodies(bodies, _position);
-        awaited.CloseBrackets(openBefore - bodies.OpenCount);
-        return true;
-    }
-
-    /// <summary>
-    /// Keeps the last of <paramref name="statements"/>, which ends before the current token, in
-    /// <paramref name="broken"/> if a body in it has no <c>{</c>: it is broken, or has a body without braces
-    /// (<see cref="_unbracedBodyError"/>) and starts at token <paramref name="start"/>. More of the body may be on
-    /// the lines after it.
-    /// </summary>
-    private void KeepIfBodyIsDue(ImmutableArray<Statement>.Builder statements, List<BrokenStatement> broken, int start)
-    {
-        if (statements[^1] is not ExpressionStatement { Expression: ErrorExpression error })
-        {
-            // Its tokens are read only when a '}' may belong to it, so that the time stays linear.
-            if (_unbracedBodyError is { } message)
-                broken.Add(new BrokenStatement(statements.Count - 1, new DueBodies(start), message, _position));
-            return;
-        }
-
-        var bodies = new DueBodies(_position - error.SkippedTokens.Length);
-        ReadBodies(bodies, _position);
-        if (bodies.IsAnyDue(out _))
-            broken.Add(new BrokenStatement(statements.Count - 1, bodies, error.Message, _position));
-    }
-
-    /// <summary>
-    /// Takes the <c>}</c> at the current token, where the statements before it would end, into one of
-    /// <paramref name="broken"/> whose <c>{</c> is missing. The statements between them were its body, and
-    /// belong to it too. It is the last one that is indented no deeper than a <c>}</c> that starts a line.
-    /// </summary>
-    /// <returns>Whether it was taken.</returns>
-    private bool TakeCloseBraceOf(
-        List<BrokenStatement> broken, ImmutableArray<Statement>.Builder statements, ImmutableArray<Token>.Builder semicolons)
-    {
-        if (broken.Count == 0 || !Check(TokenKind.CloseBrace) || !IsExtraCloseBrace(IndentationOfOwner(_body)))
-            return false;
-
-        int? indentation = IsAtStartOfLine() ? IndentationOf(Current) : null;
-        var owner = -1;
-        for (var i = broken.Count - 1; i >= 0; i--)
-        {
-            ReadBodies(broken[i].Bodies, broken[i].HeaderEnd);
-            if (!broken[i].Bodies.IsAnyDue(out _))
-                continue;
-
-            owner = i;
-            if (!(IndentationOf(_tokens[broken[i].Bodies.Start]) > indentation))
-                break;
-        }
-
-        var closeBrace = _position;
-        if (owner < 0 || !TakeCloseBrace(IndentationOfOwner(_body)))
-            return false;
-
-        var statement = broken[owner];
-        statement.Bodies.Position = closeBrace;
-        SkipAbandoned(closeBrace, RecoveryScope.Statement, statement.Bodies);
-        ReadBodies(statement.Bodies, _position);
-        statement.End = _position;
-
-        broken.RemoveRange(owner + 1, broken.Count - owner - 1);
-        statements.Count = statement.Index + 1;
-        while (semicolons is [.., var last] && last.Span.Start > _tokens[statement.Bodies.Start].Span.Start)
-            semicolons.Count--;
-        return true;
-    }
-
-    /// <summary>
-    /// Gives each of <paramref name="broken"/> that took its body the tokens of it. This is done only when no
-    /// other one can take it in, so that the time stays linear.
-    /// </summary>
-    private void AddBodies(List<BrokenStatement> broken, ImmutableArray<Statement>.Builder statements)
-    {
-        foreach (var statement in broken)
-        {
-            if (statement.End is not { } end)
-                continue;
-
-            var start = statement.Bodies.Start;
-            var tokens = _tokens.GetRange(start, end - start);
-            var span = TextSpan.FromBounds(tokens[0].Span.Start, tokens[^1].Span.End);
-            statements[statement.Index] = new ExpressionStatement(new ErrorExpression(span, statement.Message, [.. tokens]), null);
-        }
-    }
-
-    /// <summary>
     /// Whether the current token, where the abandoned statement with <paramref name="bodies"/> would end, belongs to
     /// it because of a body that is due in it: it is the <c>{</c> of that body, starts an entry of the <c>when</c> whose
     /// <c>{</c> is missing, or the body of one, is the <c>;</c> before one, or is the <c>while</c> after the body of a
@@ -268,51 +163,6 @@ internal sealed partial class Parser
     }
 
     /// <summary>
-    /// Whether the current token, where a statement starts, starts a member that is no statement: an <c>init</c>, a
-    /// <c>subscript</c>, a <c>get</c> or a <c>set</c>, after any modifiers. It counts only when a <c>}</c> is missing
-    /// (<see cref="IsInUnclosedDeclaration"/>).
-    /// </summary>
-    private bool IsAtMemberAfterMissingCloseBrace()
-        => PeekPastModifiers() is TokenKind.InitKeyword or TokenKind.SubscriptKeyword or TokenKind.GetKeyword or TokenKind.SetKeyword
-            && IsInUnclosedDeclaration();
-
-    /// <summary>
-    /// Whether the file never closes the top-level declaration around the current token. The missing <c>}</c> may be
-    /// that of a body that should have ended before the token then, and is reported at the end of the file, unless an
-    /// error that is already reported left a <c>{</c> unmatched.
-    /// </summary>
-    private bool IsInUnclosedDeclaration()
-    {
-        _braceBalance ??= new BraceBalance(_tokens);
-        return _braceBalance.NeverCloses(_position, _topLevelStart);
-    }
-
-    /// <summary>
-    /// Parses the member at the current token (<see cref="IsAtMemberAfterMissingCloseBrace"/>), so that the errors in
-    /// it are reported, but not the member itself. The broken statement that is returned for it holds its tokens. One
-    /// inside another such member holds none, because the outer one does, and copying them at each level would take
-    /// quadratic time.
-    /// </summary>
-    private ExpressionStatement ParseMemberAsStatement()
-    {
-        var (start, isInOther) = (_position, _isInMemberAsStatement);
-        _isInMemberAsStatement = true;
-        try
-        {
-            if (IsAtAccessor())
-                ParseAccessor();
-            else
-                ParseTypeMember(TokenKind.ClassKeyword);
-        }
-        finally
-        {
-            _isInMemberAsStatement = isInOther;
-        }
-
-        return new ExpressionStatement(new ErrorExpression(SpanFrom(start), "Misplaced member", isInOther ? [] : TokensFrom(start)), null);
-    }
-
-    /// <summary>
     /// Whether the token <paramref name="offset"/> places after the current one, in a broken statement, is a
     /// keyword that needs a body: not one used as a name, nor the <c>else</c> of an <c>else if</c> or of an
     /// entry of a <c>when</c>.
@@ -330,29 +180,6 @@ internal sealed partial class Parser
         return needsBody
             && !(Peek(offset - 1).Kind is TokenKind.Dot or TokenKind.QuestionDot && !IsAtStartOfLine(offset))
             && !IsKeywordAsDeclaredName(offset);
-    }
-
-    /// <summary>
-    /// A broken statement of a body, at <paramref name="index"/> among the statements, that a <c>}</c> after it may
-    /// belong to.
-    /// </summary>
-    private sealed class BrokenStatement(int index, DueBodies bodies, string message, int headerEnd)
-    {
-        public int Index { get; } = index;
-
-        public DueBodies Bodies { get; } = bodies;
-
-        public string Message { get; } = message;
-
-        /// <summary>
-        /// Gets the position after its last token before it took any in.
-        /// </summary>
-        public int HeaderEnd { get; } = headerEnd;
-
-        /// <summary>
-        /// Gets or sets the position after the last token that it took in, if it took in any.
-        /// </summary>
-        public int? End { get; set; }
     }
 
     /// <summary>
