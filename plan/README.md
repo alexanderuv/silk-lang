@@ -33,7 +33,7 @@ V18 and V19 depend on less than their position suggests; pull them forward whene
 
 ### Grammar decisions
 
-The parser and `grammar/silk.ebnf` still disagree in three places. The vertical that needs each one first settles it:
+Three pieces of syntax are undecided, because the parser and `grammar/silk.ebnf` each have their own. The vertical that needs each one first settles it:
 
 | Decision | Vertical |
 |----------|----------|
@@ -65,7 +65,7 @@ What you will miss first:
 - `for` over anything but a range (V14).
 - A program of more than one file (V19).
 
-Using something that isn't built is a compile error. For most features it says that they are not yet supported.
+Using something that isn't built is a compile error. Some say "not yet supported", and others are ordinary syntax errors, because the parser doesn't know the feature yet.
 
 ## Architecture
 
