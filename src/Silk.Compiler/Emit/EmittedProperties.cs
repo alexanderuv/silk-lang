@@ -26,7 +26,7 @@ internal sealed class EmittedProperties
 
     /// <summary>
     /// Gets the properties, in definition order. One that overrides another in an interface is none: .NET code uses it
-    /// through the one that it overrides (runtime semantics 10.13).
+    /// through the one that it overrides.
     /// </summary>
     public ImmutableArray<EmittedProperty> Definitions => [.. _properties.Select(static property => property.Definition).OfType<EmittedProperty>()];
 

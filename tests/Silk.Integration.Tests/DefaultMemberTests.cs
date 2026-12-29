@@ -4,8 +4,7 @@ using static Silk.Testing.TestReferences;
 namespace Silk.Integration.Tests;
 
 /// <summary>
-/// Interface members with a body, which implementers inherit, and the default values of interface methods (rules 4.9.3 and
-/// 4.10.1 to 4.11).
+/// Interface members with a body, which implementers inherit, and the default values of interface methods.
 /// </summary>
 public sealed class DefaultMemberTests
 {
@@ -239,7 +238,7 @@ public sealed class DefaultMemberTests
             """);
 
     /// <summary>
-    /// The example of rule 4.11: a class with two defaults for a member overrides it, and can call each on <c>super</c>.
+    /// The example of the language specification: a class with two defaults for a member overrides it, and can call each on <c>super</c>.
     /// </summary>
     [Fact]
     public Task ClassWithTwoDefaults_ChoosesInItsOverride()
@@ -272,7 +271,7 @@ public sealed class DefaultMemberTests
 
     /// <summary>
     /// In a diamond, a default wins over the one that it overrides, on whatever side it is, and what neither side overrides
-    /// is one member (rule 4.11).
+    /// is one member.
     /// </summary>
     [Fact]
     public Task Diamond_TakesTheDefaultThatOverridesTheOther()
@@ -364,7 +363,7 @@ public sealed class DefaultMemberTests
 
     /// <summary>
     /// The methods of an interface come before those of the interfaces that it extends, on a class and a struct as on a
-    /// value of the interface (rule 4.17.6). One that does not fit the call leaves the others.
+    /// value of the interface. One that does not fit the call leaves the others.
     /// </summary>
     [Fact]
     public Task ExtendingInterface_ComesFirst()
@@ -399,7 +398,7 @@ public sealed class DefaultMemberTests
 
     /// <summary>
     /// Interfaces that do not extend each other rank equally, however many interfaces each extends, so the most specific
-    /// method is chosen among theirs. An override is at the level of what it overrides (rule 4.17.6).
+    /// method is chosen among theirs. An override is at the level of what it overrides.
     /// </summary>
     [Fact]
     public Task UnrelatedInterfaces_RankEqually()
@@ -437,7 +436,7 @@ public sealed class DefaultMemberTests
 
     /// <summary>
     /// A method that a type inherits from several interfaces counts for each of them, in whatever order they are listed.
-    /// It is left out only where every one of them is extended by an interface with a method that fits (rule 4.17.6).
+    /// It is left out only where every one of them is extended by an interface with a method that fits.
     /// </summary>
     [Theory]
     [InlineData("L, B", "Int")]
@@ -464,7 +463,7 @@ public sealed class DefaultMemberTests
 
     /// <summary>
     /// On <c>super</c>, an abstract method leaves out no default that fits, whether its interface extends the one of the
-    /// default or is unrelated. The defaults themselves are chosen among as in any other call (rules 4.17.6 and 5.5.9).
+    /// default or is unrelated. The defaults themselves are chosen among as in any other call.
     /// </summary>
     [Fact]
     public Task AbstractOverload_LeavesOutNoDefaultOnSuper()
@@ -498,8 +497,7 @@ public sealed class DefaultMemberTests
             """);
 
     /// <summary>
-    /// The same holds for <c>super&lt;T&gt;</c>, among the methods that the interface declares itself and those that it inherits
-    /// (rule 5.5.9).
+    /// The same holds for <c>super&lt;T&gt;</c>, among the methods that the interface declares itself and those that it inherits.
     /// </summary>
     [Fact]
     public Task AbstractOverload_LeavesOutNoDefaultOnSuperOfAnInterface()
@@ -519,7 +517,7 @@ public sealed class DefaultMemberTests
 
     /// <summary>
     /// A <c>private</c> method of an interface is not one with the public methods that have its parameters. It is left out
-    /// where a method of an interface that extends its own fits, and nowhere else (rules 4.10.2 and 4.17.6).
+    /// where a method of an interface that extends its own fits, and nowhere else.
     /// </summary>
     [Theory]
     [InlineData("interface B { func F(x: Int): String = \"B\" }\ninterface L : B { func F(x: Long): String = \"L\" }\nclass C : A, L", "private")]
@@ -536,7 +534,7 @@ public sealed class DefaultMemberTests
 
     /// <summary>
     /// An extending interface comes first only for the calls that its method fits, by the number of arguments, by their names
-    /// and by what a conditional or a member of the expected type can be (rule 4.17.6). It does so also where the code cannot
+    /// and by what a conditional or a member of the expected type can be. It does so also where the code cannot
     /// see the interface that declares the method.
     /// </summary>
     [Fact]
@@ -575,7 +573,7 @@ public sealed class DefaultMemberTests
             """);
 
     /// <summary>
-    /// In a call, the defaults come after the members of the class and its base classes, whatever their parameters are (rule 4.10.3).
+    /// In a call, the defaults come after the members of the class and its base classes, whatever their parameters are.
     /// </summary>
     [Fact]
     public Task Default_IsACandidateOnlyWhenNoMemberOfTheClassFits()
@@ -599,7 +597,7 @@ public sealed class DefaultMemberTests
 
     /// <summary>
     /// A call that omits an argument takes the default value of the interface, whatever type it is made on, and the
-    /// default can use the object, its members and the parameters before it (rules 4.9.3 and 10.5).
+    /// default can use the object, its members and the parameters before it.
     /// </summary>
     [Fact]
     public Task DefaultValue_IsThatOfTheInterface()
@@ -676,7 +674,7 @@ public sealed class DefaultMemberTests
             WithLibrary);
 
     /// <summary>
-    /// The default values of a .NET method are its own, so an interface that it implements cannot have others (rule 4.9.3).
+    /// The default values of a .NET method are its own, so an interface that it implements cannot have others.
     /// </summary>
     [Theory]
     [InlineData("Int = 3", "SILK2268 2:27: 'Tow' takes default values from both 'Truck.Tow' and 'Hauls.Tow'; only one of them may declare defaults")]
@@ -765,7 +763,7 @@ public sealed class DefaultMemberTests
             "4 5 40 42\n");
 
     /// <summary>
-    /// An override in an interface that some code cannot see runs, but that code names what it overrides (rules 4.5.1 and 4.10.4).
+    /// An override in an interface that some code cannot see runs, but that code names what it overrides.
     /// </summary>
     [Fact]
     public Task HiddenInterface_OverridesAVisibleDefault()
@@ -799,7 +797,7 @@ public sealed class DefaultMemberTests
 
     /// <summary>
     /// On <c>super</c>, code that cannot see an override in an interface has the type and the setter of the member that it
-    /// overrides, but the override runs (rule 5.5.9). Code that can see it has its type.
+    /// overrides, but the override runs. Code that can see it has its type.
     /// </summary>
     [Theory]
     [InlineData("private")]
@@ -826,7 +824,7 @@ public sealed class DefaultMemberTests
 
     /// <summary>
     /// A default can test and cast <c>self</c>, which has the type of the interface, for the class of the object or for another
-    /// interface, in its body, in a getter and in a default value (rule 3.15).
+    /// interface, in its body, in a getter and in a default value.
     /// </summary>
     [Fact]
     public async Task Default_TestsAndCastsSelf()
@@ -972,7 +970,7 @@ public sealed class DefaultMemberTests
 
     /// <summary>
     /// A member of a base class that implements an interface method has its default values, and keeps its own type and the
-    /// names of its parameters (rules 4.9.3 and 4.17.6). A call on the base class has none.
+    /// names of its parameters. A call on the base class has none.
     /// </summary>
     [Fact]
     public Task InheritedMember_HasTheDefaultValuesOfTheInterface()
@@ -1014,7 +1012,7 @@ public sealed class DefaultMemberTests
 
     /// <summary>
     /// The defaults of a nested interface run on an object of a class at the top level and the reverse. The members of
-    /// <c>Any</c> are used on an interface as well (rule 4.10.1).
+    /// <c>Any</c> are used on an interface as well.
     /// </summary>
     [Fact]
     public Task NestedInterface_HasDefaults()
@@ -1043,4 +1041,27 @@ public sealed class DefaultMemberTests
             true
 
             """);
+
+    /// <summary>
+    /// A known limit: while the type of <c>X.G</c> is being inferred, <c>self.G()</c> counts as a call of it with the default value
+    /// of <c>B.G</c>. It returns an <c>Any</c>, so the call around it means <c>Id(Any)</c>. With a written type, <c>V.G</c> is
+    /// called, which returns a <c>String</c>.
+    /// </summary>
+    [Theory]
+    [InlineData("", "one")]
+    [InlineData(": Any", "two")]
+    public Task ArgumentWithoutAKnownType_CanMakeTheCallMeanAnotherOverload(string type, string expected)
+        => AssertRunsAsync(
+            $$"""
+            interface B { func F(n: Int = 8): String; func G(n: Int = 8): String }
+            interface J : B { override func B.F(n: Int) = "J"; override func B.G(n: Int) = "J" }
+            open class V { func G() = "none" }
+            open class X : V() { func F(n: Int) = "${D().T()}"; func G(n: Int){{type}} = Make(n) }
+            func Make(n: Int): Any = n
+            class D : X(), J { func T() = Id(true ? self.G() : "x") }
+            func Id(s: Any) = "one"
+            func Id(s: String) = "two"
+            func Main() { Print(D().T()) }
+            """,
+            $"{expected}\n");
 }

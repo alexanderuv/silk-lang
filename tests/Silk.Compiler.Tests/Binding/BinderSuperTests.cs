@@ -3,7 +3,7 @@ using static Silk.Compiler.Tests.Binding.BinderTestHelper;
 namespace Silk.Compiler.Tests.Binding;
 
 /// <summary>
-/// Uses of <c>super</c> and of the labels of <c>self@T</c> and <c>super@T</c> that are errors (rules 5.5.9, 5.5.10 and 4.16.4).
+/// Uses of <c>super</c> and of the labels of <c>self@T</c> and <c>super@T</c> that are errors.
 /// </summary>
 public sealed class BinderSuperTests
 {
@@ -107,7 +107,7 @@ public sealed class BinderSuperTests
             """);
 
     /// <summary>
-    /// A member of the class itself needs every property, but a property of the base class can be read before that (rule 4.7.3).
+    /// A member of the class itself needs every property, but a property of the base class can be read before that.
     /// </summary>
     [Fact]
     public void SuperInConstruction_NeedsWhatSelfNeeds()

@@ -69,7 +69,7 @@ internal sealed class ReferenceAssembly
 
     /// <summary>
     /// Gets whether Silk emitted the assembly, so that it marks every member of a struct that does
-    /// not change it (runtime semantics 11.4).
+    /// not change it.
     /// </summary>
     public bool IsSilk { get; }
 

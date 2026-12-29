@@ -7,7 +7,7 @@ namespace Silk.Compiler.Symbols;
 
 /// <summary>
 /// A class that the program declares. It extends at most one class, of the program or of .NET, and implements any number
-/// of interfaces (rule 4.7.1).
+/// of interfaces.
 /// </summary>
 /// <param name="namespace">The namespace of the file, or an empty string for the root one.</param>
 /// <param name="declaringType">The class whose body declares it, or <see langword="null"/> at the top level.</param>
@@ -30,7 +30,7 @@ internal sealed class ClassSymbol(
     public bool IsAbstract { get; } = Has(declaration, ModifierKind.Abstract);
 
     /// <summary>
-    /// Gets whether another class can extend this one (rule 4.7). A <c>sealed</c> class, which is not
+    /// Gets whether another class can extend this one. A <c>sealed</c> class, which is not
     /// supported yet and has been reported, can be extended in its file.
     /// </summary>
     public bool CanBeExtended { get; } = Has(declaration, ModifierKind.Open) || Has(declaration, ModifierKind.Abstract) || Has(declaration, ModifierKind.Sealed);
@@ -175,7 +175,7 @@ internal sealed class ClassSymbol(
 
     /// <summary>
     /// Gets the abstract methods and properties that the compiler adds to the class, one for each member of its interfaces that
-    /// it leaves to its subclasses and that one of another assembly can override (runtime semantics 10.13). They are no members
+    /// it leaves to its subclasses and that one of another assembly can override. They are no members
     /// of the class in the program. The binder sets them once the type of every member is known.
     /// </summary>
     public ImmutableArray<ValueSymbol> LeftOutMembers { get; set; } = [];

@@ -285,7 +285,7 @@ internal sealed partial class Binder
 
     /// <summary>
     /// Gets <paramref name="modifiers"/>, those of one declaration, without the repeated ones and
-    /// without a second visibility, which it reports (rule 4.5.5).
+    /// without a second visibility, which it reports.
     /// </summary>
     private List<Modifier> BindModifiers(IEnumerable<Modifier> modifiers)
     {
@@ -306,7 +306,7 @@ internal sealed partial class Binder
     /// <summary>
     /// Creates the symbol of a top-level function, or of a method of <paramref name="declaringType"/>,
     /// from the signature in <paramref name="declaration"/>, and reports a missing body. An
-    /// <c>abstract</c> method has none (rule 4.15.2); its modifier is reported instead. One of an interface needs none, unless
+    /// <c>abstract</c> method has none; its modifier is reported instead. One of an interface needs none, unless
     /// it implements another explicitly, for which it has <paramref name="explicitName"/>.
     /// </summary>
     private FunctionSymbol BindSignature(FunctionDeclaration declaration, DeclaredTypeSymbol? declaringType, ExplicitName? explicitName = null)
@@ -327,8 +327,8 @@ internal sealed partial class Binder
         FunctionSymbol function;
         if (declaration is { ReturnType: null, Body: ExpressionFunctionBody })
         {
-            // `func F() = expr` infers its return type from expr (spec 3.6); block bodies
-            // without an annotation return Unit (rule 3.11).
+            // `func F() = expr` infers its return type from expr; block bodies
+            // without an annotation return Unit.
             function = FunctionSymbol.WithInferredReturnType(name, parameters, declaration, InferReturnType, RecordInferenceCycle, declaringType, explicitName);
         }
         else
@@ -415,7 +415,7 @@ internal sealed partial class Binder
     }
 
     /// <summary>
-    /// Binds the return type of a function, the only place where <c>Nothing</c> can be written (rule 3.4.1). Without one it is <c>Unit</c>.
+    /// Binds the return type of a function, the only place where <c>Nothing</c> can be written. Without one it is <c>Unit</c>.
     /// </summary>
     private TypeSymbol BindReturnType(Syntax.Nodes.Types.TypeSyntax? typeSyntax, Scope scope)
     {
@@ -1516,7 +1516,7 @@ internal sealed partial class Binder
         }
         else
         {
-            // Two arrays of references can be one object when their elements can be (rule 5.5.6).
+            // Two arrays of references can be one object when their elements can be.
             while (left is ArrayTypeSymbol { ElementType.IsValueType: false } leftArray
                 && right is ArrayTypeSymbol { ElementType.IsValueType: false } rightArray)
             {
@@ -1623,7 +1623,7 @@ internal sealed partial class Binder
 
     private BoundExpression BindCallExpression(CallExpression syntax, BindingContext context)
     {
-        // Only the header of a constructor can call another one for the same object (rules 4.6 and 4.7.2).
+        // Only the header of a constructor can call another one for the same object.
         var isOfUndefinedName = IsCallOfUndefinedThisOrBase(syntax, context);
         var ofBase = FindBaseCall(syntax);
         if (!isOfUndefinedName
@@ -2162,7 +2162,7 @@ internal sealed partial class Binder
     {
         /// <summary>
         /// Gets whether the program leaves out the whole call, one of the base constructor. The function is then told nothing
-        /// about the call: its parameters take their default values (rule 10.4.4).
+        /// about the call: its parameters take their default values.
         /// </summary>
         public bool IsCallLeftOut { get; private init; }
 

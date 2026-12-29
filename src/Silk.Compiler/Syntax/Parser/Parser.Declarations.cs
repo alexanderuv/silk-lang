@@ -102,7 +102,7 @@ internal sealed partial class Parser
 
     /// <summary>
     /// Takes the <c>;</c> that ends <paramref name="node"/>, a declaration or member that was just parsed. Without
-    /// one, another declaration on its line is reported (rule 4.3.7) and left to be parsed. Nothing is reported
+    /// one, another declaration on its line is reported and left to be parsed. Nothing is reported
     /// after a broken declaration, because the separator may be part of what is broken, or before one that the
     /// body of <paramref name="owner"/> cannot have, because that is an error of its own.
     /// </summary>
@@ -317,7 +317,7 @@ internal sealed partial class Parser
     }
 
     /// <summary>
-    /// Parses the interface and the dot before the name of a member (rule 4.10.6), or returns <see langword="null"/> if
+    /// Parses the interface and the dot before the name of a member, or returns <see langword="null"/> if
     /// there is none: { IDENTIFIER [ typeArguments ] "." }.
     /// </summary>
     private ExplicitInterface? ParseExplicitInterface()

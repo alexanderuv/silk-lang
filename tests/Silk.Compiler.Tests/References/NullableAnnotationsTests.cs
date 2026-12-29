@@ -7,7 +7,7 @@ using Silk.Testing;
 namespace Silk.Compiler.Tests.References;
 
 /// <summary>
-/// How the annotations in the metadata are matched with the types in a signature (runtime semantics 10.4).
+/// How the annotations in the metadata are matched with the types in a signature.
 /// </summary>
 public sealed class NullableAnnotationsTests
 {
@@ -74,7 +74,7 @@ public sealed class NullableAnnotationsTests
 
     /// <summary>
     /// Two arrays of arrays differ in their elements if only one says that some may be null, at any depth. What they say about
-    /// themselves does not count. One that says nothing may have nulls (rule 7.16).
+    /// themselves does not count. One that says nothing may have nulls.
     /// </summary>
     [Theory]
     [InlineData(new byte[] { 1, 1, 1 }, new byte[] { 1, 1, 1 }, false)]

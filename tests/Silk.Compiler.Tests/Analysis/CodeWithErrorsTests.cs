@@ -7,7 +7,7 @@ namespace Silk.Compiler.Tests.Analysis;
 
 /// <summary>
 /// Flow analysis reports nothing about code that has a syntax or binding error in it, or that uses something whose type is unknown
-/// because of an error elsewhere (rule 6.29).
+/// because of an error elsewhere.
 /// </summary>
 public sealed class CodeWithErrorsTests
 {
@@ -301,22 +301,54 @@ public sealed class CodeWithErrorsTests
             """, "SILK1014 5:5", "SILK2010 15:6");
 
     /// <summary>
-    /// A broken declaration that has a name is one of its own, also when the error is found at the declaration after it.
+    /// The functions around a broken declaration that has a name are still checked, also when the error is found at the one after it.
     /// </summary>
     [Theory]
     [InlineData("let A: Int =\nfunc F(): Int {\n}", "SILK2010 2:6")]
     [InlineData("func A( {\n}\nfunc F(): Int {\n}", "SILK2010 3:6")]
     [InlineData("func F(): Int {\n}\nfunc A() {", "SILK2010 1:6")]
     [InlineData("class C {\nlet A: Int =\nfunc F(): Int {\n}\n}", "SILK2010 3:6")]
-    [InlineData("class C {\nlet P: Int\nfunc F(): Int {\n}\nlet A: Int =\n}", "SILK2010 3:6", "SILK2138 2:5")]
+    [InlineData("class C {\nlet P: Int\nfunc F(): Int {\n}\nlet A: Int =\n}", "SILK2010 3:6")]
     [InlineData("class C {\nlet P: Int\nfunc F(): Int {\n}\ninit( {\n}\n}", "SILK2010 3:6")]
-    public void BrokenDeclaration_IsOneOfItsOwn(string code, params string[] others)
+    public void BrokenDeclaration_LeavesTheFunctionsAroundItChecked(string code, params string[] others)
     {
         var errors = Reported($"{code}{(code.EndsWith('{') ? "" : Main)}").ToList();
 
         Assert.Single(errors, static error => error.StartsWith("SILK1", StringComparison.Ordinal));
         Assert.Equal(others, errors.Where(static error => error.StartsWith("SILK2", StringComparison.Ordinal) && !error.StartsWith("SILK2004", StringComparison.Ordinal)).Order(StringComparer.Ordinal));
     }
+
+    /// <summary>
+    /// What a broken member was meant to be is not known, so it may assign the properties. The functions of the type are still checked.
+    /// </summary>
+    [Theory]
+    [InlineData("let A: Int = try {\nP = 1\n2\n} catch (e: FormatException) {\nthrow\n}")]
+    [InlineData("let A: Int = 1 +* 2")]
+    [InlineData("let A Int = 1")]
+    [InlineData("val A: Int = 1")]
+    [InlineData("let A: class Int = 1")]
+    [InlineData("let A: Int =\nfunc G( {\n}")]
+    [InlineData("var A: Int\nget( {\nreturn 1\n}")]
+    [InlineData("var A: Int\nget( {\nreturn 1\n}\nconstructor(n: Int) {\nP = n\n}")]
+    [InlineData("func G( {\n}")]
+    [InlineData("func G(x: class Int) {\n}\nconstructor(n: Int) {\nP = n\n}")]
+    [InlineData("class D( {\n}")]
+    public void BrokenMember_CountsForTheCodeThatCreatesAnObject(string member)
+    {
+        foreach (var type in new[] { "class", "struct" })
+        {
+            var errors = Reported($"{type} C {{\nlet P: Int\n{member}\nfunc F(): Int {{\n}}\n}}{Main}").Where(static error => !error.StartsWith("SILK1", StringComparison.Ordinal));
+
+            Assert.StartsWith("SILK2010", Assert.Single(errors), StringComparison.Ordinal);
+        }
+    }
+
+    [Theory]
+    [InlineData("class C {\nlet P: Int\nclass D {\nlet Q: Int\nlet A: Int = 1 +* 2\n}\n}", "SILK2138 2:5")]
+    [InlineData("let P: Int\nlet A: Int = 1 +* 2", "SILK2175 1:5")]
+    [InlineData("interface I {\nlet P: Int\nlet A: = 1\nfunc F(): Int {\n}\n}", "SILK2010 4:6")]
+    public void BrokenMember_CountsForNoCodeOutsideItsType(string code, string other)
+        => Assert.Equal([other], Reported($"{code}{Main}").Where(static error => !error.StartsWith("SILK1", StringComparison.Ordinal)));
 
     [Theory]
     [InlineData("[A]")]

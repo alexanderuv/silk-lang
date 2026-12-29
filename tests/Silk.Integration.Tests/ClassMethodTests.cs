@@ -4,7 +4,7 @@ namespace Silk.Integration.Tests;
 
 /// <summary>
 /// The methods of classes: how calls choose them and evaluate their arguments, what the names in
-/// their bodies mean, and <c>self</c> (sections 4.4.9, 4.16 and 4.17).
+/// their bodies mean, and <c>self</c>.
 /// </summary>
 public sealed class ClassMethodTests
 {

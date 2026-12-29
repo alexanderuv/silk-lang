@@ -335,7 +335,7 @@ internal sealed partial class Parser
 
     /// <summary>
     /// Parses the accessors of a property, or returns <see langword="null"/> if it has none. They have no
-    /// braces around them (rule 4.22.8), which the caller has checked.
+    /// braces around them, which the caller has checked.
     /// </summary>
     /// <param name="isLocal">Whether it is a local, which cannot have accessors yet, also not without parentheses.</param>
     private PropertyAccessors? ParsePropertyAccessors(bool isLocal)
@@ -369,7 +369,7 @@ internal sealed partial class Parser
     }
 
     /// <summary>
-    /// Whether the current token starts a <c>get</c> or <c>set</c>, on the line before it or on a new one (rule 4.22.8).
+    /// Whether the current token starts a <c>get</c> or <c>set</c>, on the line before it or on a new one.
     /// </summary>
     private bool IsAtAccessor() => PeekPastModifiers() is TokenKind.GetKeyword or TokenKind.SetKeyword;
 

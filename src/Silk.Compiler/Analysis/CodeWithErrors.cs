@@ -10,8 +10,9 @@ namespace Silk.Compiler.Analysis;
 
 /// <summary>
 /// The code that <see cref="FlowAnalysis"/> leaves out, because it has a syntax or binding error in it or uses something whose type is
-/// unknown because of an error elsewhere (rule 6.29). Each function, method, accessor, default value and initializer at the top level
-/// counts by itself. So does the code that creates the objects of a type, with the header of the type and the declarations of its properties.
+/// unknown because of an error elsewhere. Each function, method, accessor, default value and initializer at the top level
+/// counts by itself. So does the code that creates the objects of a type, with the header of the type, the declarations of its properties
+/// and its broken members.
 /// </summary>
 /// <remarks>
 /// The code that an error is in is found by its position. The binder could not record it more simply: it also binds a body while it binds
@@ -143,14 +144,15 @@ internal sealed class CodeWithErrors
 
     /// <summary>
     /// Gets the code at <paramref name="position"/> in <paramref name="member"/>, a member of <paramref name="type"/> or a declaration at
-    /// the top level. A broken one is a declaration of its own only if <see cref="ErrorNode.IsDeclaration"/>.
+    /// the top level. A broken one is a declaration only if <see cref="ErrorNode.IsDeclaration"/>. What it was meant to be is not known, so
+    /// in a type it may take part in creating the objects.
     /// </summary>
     private static SyntaxNode? CodeOf(SyntaxNode? member, TypeDeclaration? type, int position)
     {
         return member switch
         {
             ErrorNode error when !error.IsDeclaration(inType: type is not null) => null,
-            ErrorNode error when type is not null && error.MayDeclareConstructorOf(type.Name.Value as string ?? "") => type,
+            ErrorNode => type ?? member,
             FunctionDeclaration function => At(function.Parameters.Select(static parameter => parameter.DefaultValue)) ?? function,
             ConstructorDeclaration constructor => At(constructor.Parameters.Select(static parameter => parameter.DefaultValue)) ?? type,
             TypeDeclaration { PrimaryConstructor: { } constructor } => At(constructor.Parameters.Select(static parameter => parameter.DefaultValue)) ?? member,

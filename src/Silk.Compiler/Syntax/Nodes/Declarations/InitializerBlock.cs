@@ -7,9 +7,9 @@ using Silk.Compiler.Text;
 namespace Silk.Compiler.Syntax.Nodes.Declarations;
 
 /// <summary>
-/// Represents an initializer block, <c>init { ... }</c>: code that runs while an object is created (rule 4.6.1).
+/// Represents an initializer block, <c>init { ... }</c>: code that runs while an object is created.
 /// </summary>
-/// <param name="modifiers">The modifiers, which the block cannot have and the binder reports (rule 4.5.5).</param>
+/// <param name="modifiers">The modifiers, which the block cannot have and the binder reports.</param>
 /// <param name="initKeyword">The <c>init</c>.</param>
 /// <param name="body">The code.</param>
 internal sealed class InitializerBlock(ImmutableArray<Modifier> modifiers, Token initKeyword, Block body) : Declaration

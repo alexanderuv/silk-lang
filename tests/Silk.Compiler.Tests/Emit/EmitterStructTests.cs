@@ -7,7 +7,7 @@ namespace Silk.Compiler.Tests.Emit;
 
 /// <summary>
 /// The type that a struct of the program becomes, and the instructions that create it and read its
-/// properties (runtime semantics 10.3 and appendix A).
+/// properties.
 /// </summary>
 public sealed class EmitterStructTests
 {
@@ -476,7 +476,8 @@ public sealed class EmitterStructTests
         func Main() { }
         """;
 
-    // Rule 4.5 and runtime semantics 11.4 and 10.10.
+    // Without '[IsReadOnly]', C# calls the member on a copy where the struct may not change, and another Silk program
+    // takes it for a 'mutating' one.
     [Fact]
     public void InstanceMembersThatDoNotChangeTheStruct_AreMarkedReadOnly() => Inspect(ReadOnlyMarks, static reader =>
     {
@@ -522,7 +523,7 @@ public sealed class EmitterStructTests
         """;
 
     /// <summary>
-    /// Every field of a <c>readonly struct</c> is <c>initonly</c>, also that of a <c>var</c> (rule 4.5).
+    /// Every field of a <c>readonly struct</c> is <c>initonly</c>, also that of a <c>var</c>.
     /// </summary>
     [Theory]
     [InlineData("Quiet", true, "A, B, Fixed")]
@@ -540,7 +541,6 @@ public sealed class EmitterStructTests
                 .Select(field => reader.GetString(field.Name)));
     });
 
-    // Runtime semantics 11.4.
     [Theory]
     [InlineData("Quiet", "get_A, get_B, get_Computed, set_Computed, get_Fixed, set_Fixed", "")]
     [InlineData("Loud", "get_A, get_Custom", "set_Custom")]
@@ -592,7 +592,7 @@ public sealed class EmitterStructTests
 
     /// <summary>
     /// The initializers run in the constructor that does not delegate. Another one calls it on the
-    /// address of the struct, which is pushed after an argument that branches (runtime semantics 11.5).
+    /// address of the struct, which is pushed after an argument that branches.
     /// </summary>
     [Theory]
     [InlineData(

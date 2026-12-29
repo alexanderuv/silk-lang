@@ -42,7 +42,7 @@ internal abstract class DeclaredTypeSymbol : NamedTypeSymbol
         StaticMethodsOfAny = [.. inheritedMethods.Where(static method => method.IsStatic)];
     }
 
-    /// <summary>Gets the class that declares the type in its body (rule 4.6.6), or <see langword="null"/> for a top-level type.</summary>
+    /// <summary>Gets the class that declares the type in its body, or <see langword="null"/> for a top-level type.</summary>
     public ClassSymbol? DeclaringType { get; }
 
     /// <inheritdoc/>
@@ -96,7 +96,7 @@ internal abstract class DeclaredTypeSymbol : NamedTypeSymbol
     /// </summary>
     /// <remarks>
     /// Those that only a .NET base class which is not from Silk has are not among them. That class implements their members
-    /// itself, so a member of the program implements one only if the program lists the interface (rule 4.10.3). An exception
+    /// itself, so a member of the program implements one only if the program lists the interface. An exception
     /// are those of a Silk assembly that override members of an interface that the program lists.
     /// </remarks>
     public override IEnumerable<NamedTypeSymbol> AllInterfaces => WithInherited(ListedInterfaces);
@@ -108,8 +108,8 @@ internal abstract class DeclaredTypeSymbol : NamedTypeSymbol
     public IEnumerable<NamedTypeSymbol> OwnInterfaces => WithInherited(Interfaces);
 
     /// <summary>
-    /// Gets the interfaces that the type lists in .NET, whose members the runtime matches with its own (runtime semantics
-    /// 10.13): every one that it has, except that a class leaves out what only its base class lists.
+    /// Gets the interfaces that the type lists in .NET, whose members the runtime matches with its own:
+    /// every one that it has, except that a class leaves out what only its base class lists.
     /// </summary>
     public virtual IEnumerable<NamedTypeSymbol> ReimplementedInterfaces => AllInterfaces;
 
@@ -173,13 +173,13 @@ internal abstract class DeclaredTypeSymbol : NamedTypeSymbol
 
     /// <summary>
     /// Gets whether .NET code outside of the places where Silk code can use this nested type needs it: it is an interface that a
-    /// more visible class lists, a type that an override in one shows, or a type around these (runtime semantics 10.13).
+    /// more visible class lists, a type that an override in one shows, or a type around these.
     /// </summary>
     public bool IsNeededInAssembly { get; set; }
 
     /// <summary>
     /// Gets the interface members that .NET would not match with the member of the type that implements or overrides them,
-    /// each with that one (runtime semantics 10.13). The type gets a generated method for each. The binder sets them once
+    /// each with that one. The type gets a generated method for each. The binder sets them once
     /// the type of every member is known.
     /// </summary>
     public ImmutableArray<(FunctionSymbol Member, FunctionSymbol Implementation)> Bridges { get; set; } = [];
@@ -195,13 +195,13 @@ internal abstract class DeclaredTypeSymbol : NamedTypeSymbol
     public ImmutableArray<FunctionSymbol> CommonMethods { get; protected set; }
 
     /// <summary>
-    /// Gets the static methods of <c>Any</c>, which can also be used through the type (rule 5.5.11).
-    /// The type cannot declare a member that hides one (rule 4.9.4).
+    /// Gets the static methods of <c>Any</c>, which can also be used through the type.
+    /// The type cannot declare a member that hides one.
     /// </summary>
     public ImmutableArray<MetadataMethod> StaticMethodsOfAny { get; }
 
     /// <summary>
-    /// Gets the primary constructor, which a type that declares no constructor has too (rule 4.4.10),
+    /// Gets the primary constructor, which a type that declares no constructor has too,
     /// or <see langword="null"/> for a type that has only additional ones, and for an interface, which has none.
     /// </summary>
     public ConstructorSymbol? PrimaryConstructor { get; private set; }
@@ -263,7 +263,7 @@ internal abstract class DeclaredTypeSymbol : NamedTypeSymbol
     }
 
     /// <summary>
-    /// Gets the methods and properties that implement those of an interface explicitly (rule 4.10.6), the methods first. They
+    /// Gets the methods and properties that implement those of an interface explicitly, the methods first. They
     /// are no members of the type: only a call through the interface runs them.
     /// </summary>
     public IEnumerable<ValueSymbol> ExplicitMembers => _explicitMethods.Concat<ValueSymbol>(_explicitProperties);
@@ -292,7 +292,7 @@ internal abstract class DeclaredTypeSymbol : NamedTypeSymbol
 
     /// <summary>
     /// Gets the methods that let a subtype run one of the <see cref="ExplicitMembers"/>, which is <c>private</c>, each with the
-    /// member or the accessor of it that it calls (runtime semantics 10.13).
+    /// member or the accessor of it that it calls.
     /// </summary>
     public ImmutableArray<(MethodSymbol Method, FunctionSymbol Implementation)> Forwarders { get; set; } = [];
 
@@ -311,7 +311,7 @@ internal abstract class DeclaredTypeSymbol : NamedTypeSymbol
     /// <summary>
     /// Gets whether <paramref name="method"/>, which the type has, is one of <c>Any</c>: inherited,
     /// or overridden by the program or by a generated method. A call finds it at the level of
-    /// <c>Any</c>, after the other methods of the type (rule 4.17.6).
+    /// <c>Any</c>, after the other methods of the type.
     /// </summary>
     public virtual bool IsMethodOfAny(FunctionSymbol method) => method is MetadataMethod;
 }

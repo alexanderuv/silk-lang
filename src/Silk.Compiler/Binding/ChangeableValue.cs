@@ -5,7 +5,7 @@ using Silk.Compiler.Symbols;
 namespace Silk.Compiler.Binding;
 
 /// <summary>
-/// A value that another read may find changed, so that smart casts do not apply to it (rules 7.12 to 7.15), as the program reads
+/// A value that another read may find changed, so that smart casts do not apply to it, as the program reads
 /// it: two reads are written alike if these are equal. A part of one that has parts itself may be a value that cannot change.
 /// </summary>
 /// <param name="Meaning">

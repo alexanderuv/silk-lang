@@ -1,33 +1,13 @@
 # Silk Grammar
 
-This directory contains the authoritative grammar specification for the Silk compiler.
+[`silk.ebnf`](silk.ebnf) is the authoritative grammar of Silk. The parser implements it, except for some features that are not built yet. [Chapter 2](../docs/lang-spec/02-grammar.md) of the specification says how to read it.
 
-## Files
+## Changing the Grammar
 
-- `silk.ebnf` - Complete EBNF grammar for the Silk language
+A change to the grammar changes the language, so it needs [the approval of the owner](../docs/agents/pull-requests.md).
 
-## Purpose
+1. Change `silk.ebnf` first.
+2. Change the parser and its tests.
+3. Change the chapter of the [specification](../docs/lang-spec/README.md) if a decision in it changed.
 
-This grammar is the **single source of truth** for the compiler implementation. The grammar fragments in `docs/lang-spec/` are for human documentation and may lag behind this file.
-
-When implementing parser components, always reference `silk.ebnf` rather than the documentation chapters.
-
-## Key Differences from Documentation
-
-The grammar incorporates design decisions from `docs/dotnet-runtime-semantics.md`:
-
-| Feature | Documentation | This Grammar |
-|---------|---------------|--------------|
-| Function keyword | `fun` (Kotlin-style) | `func` |
-| Package directive | `package` | `namespace` |
-| Stack-only types | N/A | `local struct` |
-| Mutating struct methods | N/A | `mutating` modifier |
-| Parameter passing | N/A | `ref` type modifier (`x: ref Int`) |
-| Stack allocation | N/A | `stackalloc` expression |
-
-## Updating the Grammar
-
-When modifying the language:
-
-1. Update `silk.ebnf` first
-2. Update the chapter in `docs/lang-spec/` if a decision in it changed
+`GrammarFileTests` checks that the grammar defines every name it uses, and defines it once.

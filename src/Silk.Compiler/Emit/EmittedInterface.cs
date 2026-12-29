@@ -6,7 +6,7 @@ namespace Silk.Compiler.Emit;
 
 /// <summary>
 /// The definitions of an interface that the program declares: its methods, and its properties, which have no backing
-/// fields. It has no base type (runtime semantics 10.13).
+/// fields. It has no base type.
 /// </summary>
 internal sealed class EmittedInterface : EmittedDeclaredType
 {

@@ -40,7 +40,7 @@ public sealed class BinderNothingTests
     }
 
     /// <summary>
-    /// Every path of the body ends in something of type <c>Nothing</c> or in a loop that never exits (rule 3.4.2).
+    /// Every path of the body ends in something of type <c>Nothing</c> or in a loop that never exits.
     /// </summary>
     [Theory]
     [InlineData("func F(): Nothing { throw FormatException() }")]
@@ -87,7 +87,7 @@ public sealed class BinderNothingTests
         => AssertErrors($"{declaration}\nfunc Main() {{ }}", $"SILK2374 1:{column}: 'Nothing' can be used only as the return type of a function");
 
     /// <summary>
-    /// <c>Nothing</c> counts only as itself (rule 4.9.1).
+    /// <c>Nothing</c> counts only as itself.
     /// </summary>
     [Theory]
     [InlineData("func F(): Nothing", "func F(): Unit { }", "'F' returns 'Unit', but 'A.F' returns 'Nothing'")]
@@ -110,7 +110,7 @@ public sealed class BinderNothingTests
             Assert.Single(Analyze($"interface I {{ {member} }}\nopen class A {{ {inherited} }}\nclass B : A(), I\nfunc Main() {{ }}").Diagnostics).Message);
 
     /// <summary>
-    /// A safe call may call nothing (rule 7.4).
+    /// A safe call may call nothing.
     /// </summary>
     [Fact]
     public void SafeCall_HasTypeUnit()
@@ -121,7 +121,7 @@ public sealed class BinderNothingTests
 
     /// <summary>
     /// The same holds where nothing is tested, as after <c>if true { l.Fail() }</c>: the code after it counts as reachable, and no path gets
-    /// there that did not assign <c>x</c> (rule 6.7.1).
+    /// there that did not assign <c>x</c>.
     /// </summary>
     [Theory]
     [InlineData("l?.Fail(); Print(1)", "SILK2010 2:6: Function 'F' must return a value of type 'Int'")]
