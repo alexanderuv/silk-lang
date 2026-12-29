@@ -488,15 +488,8 @@ public sealed class LowererTests
     }
 
     [Fact]
-    public void NestedLoneString_IsWrappedOnce()
-    {
-        var (bound, lowered) = BoundAndLoweredLastInitializer("let t = \"x\"\nlet s = \"\" + (\"\" + t)");
-
-        var block = Assert.IsType<BoundBlockExpression>(lowered);
-        Assert.Empty(block.Statements);
-        Assert.Equal("t", VariableOf(InsteadOfNull("null", block.Value)).Name);
-        Assert.Same(bound.Syntax, block.Syntax);
-    }
+    public void NestedLoneString_IsTheResult()
+        => Assert.Equal("t", VariableOf(InsteadOfNull("null", LowerLastInitializer("let t = \"x\"\nlet s = \"\" + (\"\" + t)"))).Name);
 
     [Fact]
     public void LoneLiteralLeftAfterPruning_TakesTheExpressionsSyntax()
@@ -526,17 +519,14 @@ public sealed class LowererTests
     }
 
     [Fact]
-    public void LoneStringThatIsNotASimpleValue_IsWrappedWhole()
+    public void LoneStringThatIsNotASimpleValue_IsTheResult()
     {
-        var (bound, lowered) = BoundAndLoweredLastInitializer("""
+        var lowered = LowerLastInitializer("""
             let n = 3
             let s = "" + when n { 3 -> { let z = "in"; z + "!" }; else -> "no" }
             """);
 
-        var block = Assert.IsType<BoundBlockExpression>(lowered);
-        Assert.Empty(block.Statements);
-        Assert.Same(bound.Syntax, block.Syntax);
-        var when = Assert.IsType<BoundBlockExpression>(block.Value);
+        var when = Assert.IsType<BoundBlockExpression>(lowered);
         Assert.NotEmpty(when.Statements);
         Assert.Equal(TypeSymbol.String, when.Type);
     }
@@ -1205,91 +1195,6 @@ public sealed class LowererTests
         var block = Assert.IsType<BoundBlockStatement>(LowerMain(body)[^2]);
         var run = Assert.IsType<BoundIfExpression>(Assert.IsType<BoundExpressionStatement>(block.Statements[2]).Expression);
         return Assert.IsType<BoundDoWhileStatement>(Assert.Single(Assert.IsType<BoundBlockExpression>(run.Then).Statements));
-    }
-
-    // ---- Programs with binding errors ----
-
-    [Fact]
-    public void ForOverAnErrorRange_StepsAndComparesWithErrors()
-    {
-        var (bound, diagnostics, _) = Analyze(InMain("""for i in "a"..."b" { }"""));
-        Assert.Single(diagnostics);
-
-        var block = Assert.IsType<BoundBlockStatement>(LoweredMainOf(bound)[^2]);
-        var run = Assert.IsType<BoundIfExpression>(Assert.IsType<BoundExpressionStatement>(block.Statements[2]).Expression);
-        Assert.IsType<BoundErrorExpression>(run.Condition);
-
-        var loop = Assert.IsType<BoundDoWhileStatement>(Assert.Single(Assert.IsType<BoundBlockExpression>(run.Then).Statements));
-        var next = Assert.IsType<BoundBinaryExpression>(loop.Condition);
-        Assert.Equal(BoundBinaryOperatorKind.LogicalAnd, next.Operator.Kind);
-        Assert.IsType<BoundErrorExpression>(next.Left);
-        var step = Assert.IsType<BoundBlockExpression>(next.Right);
-        Assert.IsType<BoundErrorExpression>(Assert.IsType<BoundExpressionStatement>(Assert.Single(step.Statements)).Expression);
-    }
-
-    [Fact]
-    public void WhenEntryWithAnErrorCondition_KeepsItsAlternatives()
-    {
-        var (bound, diagnostics, _) = Analyze(InMain("""when 1 { "a", 2 -> Print(1) }"""));
-        Assert.Single(diagnostics);
-
-        var block = Assert.IsType<BoundBlockExpression>(Assert.IsType<BoundExpressionStatement>(LoweredMainOf(bound)[^2]).Expression);
-        var entry = Assert.IsType<BoundIfExpression>(block.Value);
-        var alternatives = Assert.IsType<BoundBinaryExpression>(entry.Condition);
-        Assert.Equal(BoundBinaryOperatorKind.LogicalOr, alternatives.Operator.Kind);
-        Assert.IsType<BoundErrorExpression>(alternatives.Left);
-        Assert.IsType<BoundBinaryExpression>(alternatives.Right);
-    }
-
-    [Theory]
-    [InlineData("c, (return)", false)]
-    [InlineData("(return), c", true)]
-    public void WhenEntryWithAConditionThatNeverCompletes_JoinsItsAlternativesAsBools(string conditions, bool returnsFirst)
-    {
-        var (bound, diagnostics, _) = Analyze(InMain($$"""
-            let c = true
-            when { {{conditions}} -> Print(1) }
-            """));
-        Assert.All(diagnostics, d => Assert.Equal(DiagnosticDescriptors.Binder.UnreachableCode, d.Descriptor));
-
-        var entry = Assert.IsType<BoundIfExpression>(Assert.IsType<BoundExpressionStatement>(LoweredMainOf(bound)[1]).Expression);
-        var alternatives = Assert.IsType<BoundBinaryExpression>(entry.Condition);
-        Assert.Equal(BoundBinaryOperatorKind.LogicalOr, alternatives.Operator.Kind);
-        Assert.Equal(TypeSymbol.Bool, alternatives.Operator.LeftType);
-        Assert.Equal(TypeSymbol.Bool, alternatives.Operator.RightType);
-        Assert.IsType<BoundReturnExpression>(returnsFirst ? alternatives.Left : alternatives.Right);
-    }
-
-    [Theory]
-    [InlineData("let s = \"a$missing\" + 1")]
-    [InlineData("let s = \"a\" + missing + 1")]
-    [InlineData("var s = \"a\"\ns += missing")]
-    [InlineData("let s = \"a${U()}\"")]
-    [InlineData("let s = \"a\" + U()")]
-    [InlineData("var s = \"a\"\ns += U()")]
-    public void TextOfAValueWithoutText_IsAnError(string body)
-    {
-        var (bound, diagnostics, _) = Analyze($$"""
-            func U() { }
-            func Main() {
-                {{body}}
-            }
-            """);
-        Assert.Single(diagnostics);
-
-        var lowered = Lowerer.Lower(bound, []);
-        Assert.Contains(LoweredTree.Nodes(lowered), node => node is BoundErrorExpression);
-        Assert.DoesNotContain(LoweredTree.Nodes(lowered), node => node is BoundConcatenationExpression);
-    }
-
-    [Fact]
-    public void PrintOfAnError_KeepsItUnconverted()
-    {
-        var (bound, diagnostics, _) = Analyze(InMain("Print(missing)"));
-        Assert.Single(diagnostics);
-
-        var call = Assert.IsType<BoundCallExpression>(Assert.IsType<BoundExpressionStatement>(LoweredMainOf(bound)[0]).Expression);
-        Assert.IsType<BoundErrorExpression>(Assert.Single(call.Arguments));
     }
 
     /// <summary>

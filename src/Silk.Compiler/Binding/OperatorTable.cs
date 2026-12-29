@@ -257,8 +257,8 @@ internal static class OperatorTable
     }
 
     /// <summary>
-    /// Joins two conditions with <c>&amp;&amp;</c> or <c>||</c>. Either may be of type <c>Nothing</c>, because it never completes, or
-    /// <c>Error</c>, so they are taken as <c>Bool</c>s, unconverted.
+    /// Joins two conditions with <c>&amp;&amp;</c> or <c>||</c>. Either may be of type <c>Nothing</c>, because it never completes,
+    /// so they are taken as <c>Bool</c>s, unconverted.
     /// </summary>
     public static BoundBinaryExpression JoinConditions(SyntaxNode syntax, BinaryOperatorKind kind, BoundExpression left, BoundExpression right)
         => new(syntax, left, LookupBinary(kind, TypeSymbol.Bool, TypeSymbol.Bool) ?? throw new UnreachableException($"No operator '{kind}' for 'Bool'."), right);

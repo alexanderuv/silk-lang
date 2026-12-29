@@ -13,9 +13,8 @@ namespace Silk.Compiler.Lowering;
 /// <c>{ let l = a; let r = try { b } catch { c }; l + r }</c>.
 /// </summary>
 /// <remarks>
-/// It runs after flow analysis, just before emitting, because it takes the address of a variable
-/// after the value is evaluated, and so hides that the variable had to be assigned before. When the
-/// program runs, that makes no difference: a variable always has the same address. Any other address
+/// It is the last pass of the <see cref="Lowerer"/>. It takes the address of a variable
+/// after the value is evaluated, which makes no difference: a variable always has the same address. Any other address
 /// is stored in a local when its turn comes, so nothing else changes its order.
 /// </remarks>
 internal sealed class BranchHoister : BoundTreeRewriter

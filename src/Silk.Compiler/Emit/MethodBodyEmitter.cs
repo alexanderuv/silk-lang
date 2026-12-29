@@ -957,10 +957,6 @@ internal sealed partial class MethodBodyEmitter : LoweredTreeVisitor
     /// <inheritdoc/>
     protected internal override void VisitContinueExpression(BoundContinueExpression node) => EmitJump(node.Target, isBreak: false);
 
-    /// <inheritdoc/>
-    protected internal override void VisitErrorExpression(BoundErrorExpression node)
-        => throw new UnreachableException("A program that bound with errors is not emitted.");
-
     private void EmitBlockStatement(BoundBlockStatement block)
     {
         foreach (var statement in block.Statements)

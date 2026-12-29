@@ -41,15 +41,8 @@ namespace Silk.Compiler.Lowering;
 /// function that returns a value, an unreachable end.</item>
 /// </list>
 /// Every rewrite evaluates the operands it keeps exactly once, in source order.
-/// <para>
-/// A program that bound with errors is lowered too, so that flow analysis runs on the code in it that has none.
-/// An operator the lowerer would build for an operand of type <c>Error</c> becomes an
-/// error expression, except <c>&amp;&amp;</c> and <c>||</c>, which take any operands. That error has
-/// no syntax, since it takes the place of no code that the program has. The
-/// binder makes a template or <c>String + value</c> with a part that has no text an
-/// error expression; the lowerer passes an error argument of <c>Print</c> on
-/// unconverted.
-/// </para>
+/// The passes that need the whole program in lowered form run after that: <see cref="SmartCastObjects"/> and then
+/// <see cref="BranchHoister"/>, whose locals nothing may take apart again.
 /// </remarks>
 internal sealed class Lowerer : BoundTreeRewriter
 {
@@ -73,7 +66,7 @@ internal sealed class Lowerer : BoundTreeRewriter
     }
 
     /// <summary>
-    /// Returns the types, top-level properties, functions and Main of <paramref name="program"/>, with every body,
+    /// Returns the types, top-level properties, functions and Main of <paramref name="program"/>, which has no errors, with every body,
     /// initializer and parameter default lowered, and the <see cref="GeneratedMethods"/> of its types. The
     /// diagnostics and global scope of the program, which emitting does not use, are not carried over.
     /// </summary>
@@ -96,13 +89,18 @@ internal sealed class Lowerer : BoundTreeRewriter
         }
 
         functions.AddRange(program.GeneratedMethods.Select(lowerer.LowerFunction));
-        return new LoweredProgram(
+        var rewritten = new LoweredProgram(
             [.. program.Types.Select(type => type.Rewrite(lowerer.RewriteBlock, lowerer.LowerDefaults))],
             program.Properties with { Initializers = lowerer.RewriteBlock(program.Properties.Initializers) },
             functions,
             main,
             program.Namespace);
+        return BranchHoister.Rewrite(SmartCastObjects.Rewrite(rewritten));
     }
+
+    /// <inheritdoc/>
+    protected internal override BoundNode VisitErrorExpression(BoundErrorExpression node)
+        => throw new UnreachableException("A program with errors is not lowered.");
 
     private BoundFunction LowerFunction(BoundFunction function)
         => new(function.Symbol, function.Parameters, function.Body is { } body ? LowerBody(body, function.Symbol) : null, LowerDefaults(function), function.DefaultConstants)
@@ -337,14 +335,7 @@ internal sealed class Lowerer : BoundTreeRewriter
     /// or, with none, the empty string.
     /// </summary>
     /// <remarks>
-    /// A result that the lowerer builds in place of the whole expression takes its
-    /// <paramref name="syntax"/>, so a diagnostic about it points at the expression's
-    /// start: the concatenation, the empty string, and a lone part's conversion or
-    /// literal. A lone part that already is its text and is not a literal, such as the
-    /// conditional in <c>"" + (c ? "a" : "b")</c>, is the value of an empty block that takes
-    /// the syntax, which emits nothing of its own. Since an empty block part is replaced by
-    /// its value, such a block from a nested concatenation never stays an operand and is
-    /// never nested in another.
+    /// A lone part that already is its text, such as the conditional in <c>"" + (c ? "a" : "b")</c>, is the result.
     /// </remarks>
     private BoundExpression Concatenate(SyntaxNode syntax, IReadOnlyList<BoundExpression> parts)
     {
@@ -377,8 +368,7 @@ internal sealed class Lowerer : BoundTreeRewriter
                 if (operands[0] is BoundLiteralExpression { Value.Type: SpecialType.String } only)
                     return new BoundLiteralExpression(syntax, only.Value);
 
-                var text = _text.ToText(operands[0], syntax);
-                return text == operands[0] ? new BoundBlockExpression(syntax, [], text) : text;
+                return _text.ToText(operands[0], syntax);
             default:
                 for (var i = 0; i < operands.Count; i++)
                     operands[i] = _text.ToText(operands[i], SyntaxOf(operands[i]));
@@ -389,8 +379,7 @@ internal sealed class Lowerer : BoundTreeRewriter
 
     /// <summary>
     /// Lowers <c>Print(value)</c> to <c>Console.WriteLine(text(value))</c>, so printing agrees
-    /// with every other conversion of a value to text. In a program with binding errors, an
-    /// error is passed unconverted.
+    /// with every other conversion of a value to text.
     /// </summary>
     private BoundCallExpression LowerPrint(BoundCallExpression node)
     {
@@ -796,13 +785,10 @@ internal sealed class Lowerer : BoundTreeRewriter
         => Binary(syntax, kind, new BoundVariableExpression(syntax, left), new BoundVariableExpression(syntax, right));
 
     /// <summary>
-    /// Builds <c>++variable</c>, or an error for a variable of type <c>Error</c>.
+    /// Builds <c>++variable</c>.
     /// </summary>
-    private static BoundExpression Increment(SyntaxNode syntax, VariableSymbol variable)
+    private static BoundIncrementExpression Increment(SyntaxNode syntax, VariableSymbol variable)
     {
-        if (variable.Type == TypeSymbol.Error)
-            return new BoundErrorExpression(syntax: null);
-
         var increment = OperatorTable.LookupUnary(UnaryOperatorKind.PrefixIncrement, variable.Type)
             ?? throw new UnreachableException($"No increment for '{variable.Type.Name}'.");
         return new BoundIncrementExpression(syntax, variable, increment);
@@ -811,15 +797,12 @@ internal sealed class Lowerer : BoundTreeRewriter
     /// <summary>
     /// Builds a binary operator through the operator table, which converts the operands
     /// as the binder's operators do (narrow integers are compared as <c>Int</c>).
-    /// <c>&amp;&amp;</c> and <c>||</c> join conditions (see <see cref="OperatorTable.JoinConditions"/>). Any other operator with an
-    /// operand of type <c>Error</c> is an error.
+    /// <c>&amp;&amp;</c> and <c>||</c> join conditions (see <see cref="OperatorTable.JoinConditions"/>).
     /// </summary>
     private static BoundExpression Binary(SyntaxNode syntax, BinaryOperatorKind kind, BoundExpression left, BoundExpression right)
     {
         if (kind is BinaryOperatorKind.And or BinaryOperatorKind.Or)
             return OperatorTable.JoinConditions(syntax, kind, left, right);
-        if (left.Type == TypeSymbol.Error || right.Type == TypeSymbol.Error)
-            return new BoundErrorExpression(syntax: null);
 
         return OperatorTable.ApplyBinary(syntax, kind, left, right).Expression
             ?? throw new UnreachableException($"No operator '{kind}' for '{left.Type.Name}' and '{right.Type.Name}'.");

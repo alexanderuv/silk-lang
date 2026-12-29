@@ -60,6 +60,31 @@ public sealed class BinderWhenTests
         Assert.Equal(3, Assert.IsType<BoundLiteralExpression>(Assert.IsType<BoundBinaryExpression>(conditions[1]).Right).Value.BoxedValue);
     }
 
+    /// <summary>
+    /// A condition that never completes has no value of type <c>Bool</c>, and is joined with the others all the same.
+    /// </summary>
+    [Theory]
+    [InlineData("c, (return)", false)]
+    [InlineData("(return), c", true)]
+    public void ConditionThatNeverCompletes_IsJoinedAsABool(string conditions, bool returnsFirst)
+    {
+        // That of the second one can't be reached, which is no error of the binder.
+        var (program, _) = Bind($$"""
+            func Main() {
+                let c = true
+                when { {{conditions}} -> Print(1) }
+            }
+            """);
+        var body = Assert.Single(program.Functions).Body!.Statements;
+        var when = Assert.IsType<BoundWhenExpression>(Assert.IsType<BoundExpressionStatement>(body[1]).Expression);
+
+        var alternatives = Assert.IsType<BoundBinaryExpression>(Assert.IsType<BoundIfExpression>(when.ToConditionals()).Condition);
+        Assert.Equal(BoundBinaryOperatorKind.LogicalOr, alternatives.Operator.Kind);
+        Assert.Equal(TypeSymbol.Bool, alternatives.Operator.LeftType);
+        Assert.Equal(TypeSymbol.Bool, alternatives.Operator.RightType);
+        Assert.IsType<BoundReturnExpression>(returnsFirst ? alternatives.Left : alternatives.Right);
+    }
+
     [Fact]
     public void WhenExpression_UnifiesItsBodies()
     {
