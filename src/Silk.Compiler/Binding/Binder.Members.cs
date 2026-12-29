@@ -365,7 +365,7 @@ internal sealed partial class Binder
     /// value: a static one, or one that no program can use.
     /// </summary>
     private static bool IsHiddenFromCalls(FunctionSymbol method)
-        => method is MetadataFunction { Hiders: var hiders } && hiders.Any(static hider => hider.IsStatic || hider is MetadataFunction { Obstacle: not null });
+        => method is MetadataFunction { Hiders: var hiders } && hiders.Any(static hider => hider.IsStatic || hider.Obstacle is not null);
 
     /// <summary>
     /// Binds a call of the method that <paramref name="callee"/> names, of
@@ -614,15 +614,15 @@ internal sealed partial class Binder
     /// </summary>
     private static Candidates SplitCandidates(IEnumerable<IEnumerable<FunctionSymbol>> levels)
     {
-        var unusable = ImmutableArray.CreateBuilder<MetadataFunction>();
+        var unusable = ImmutableArray.CreateBuilder<FunctionSymbol>();
         var usable = ImmutableArray.CreateBuilder<ImmutableArray<FunctionSymbol>>();
         foreach (var level in levels)
         {
             var candidates = ImmutableArray.CreateBuilder<FunctionSymbol>();
             foreach (var function in level)
             {
-                if (function is MetadataFunction { Obstacle: not null } blocked)
-                    unusable.Add(blocked);
+                if (function.Obstacle is not null)
+                    unusable.Add(function);
                 else
                     candidates.Add(function);
             }
@@ -638,11 +638,11 @@ internal sealed partial class Binder
     /// Reports a call or a subscript for which there are only methods or indexers that no program
     /// can use. Its arguments say nothing more than the missing feature does, so they are not bound.
     /// </summary>
-    private void ReportUnusableCandidates(ArgumentList list, ImmutableArray<MetadataFunction> unusable)
+    private void ReportUnusableCandidates(ArgumentList list, ImmutableArray<FunctionSymbol> unusable)
     {
         var fitting = FittingByArityAndNames(unusable, ArgumentNames(list.Arguments));
-        var blocked = LeastBlocked(fitting.Count > 0 ? fitting.Select(static fit => (MetadataFunction)fit.Function) : unusable);
-        ReportObstacle(list.Name, blocked.DeclaringType, blocked.MemberName, blocked.Obstacle!);
+        var blocked = LeastBlocked(fitting.Count > 0 ? fitting.Select(static fit => fit.Function) : unusable);
+        ReportObstacle(list.Name, blocked.ContainingType!, blocked.MemberName, blocked.Obstacle!);
     }
 
     /// <summary>
@@ -767,18 +767,18 @@ internal sealed partial class Binder
     /// <summary>
     /// Reports that no program can use <paramref name="member"/> of <paramref name="type"/>.
     /// </summary>
-    private void ReportObstacle(TextSpan name, MetadataTypeSymbol type, string member, MemberObstacle obstacle)
+    private void ReportObstacle(TextSpan name, NamedTypeSymbol type, string member, MemberObstacle obstacle)
     {
         switch (obstacle.Kind)
         {
             case MemberObstacleKind.NeedsFeature:
-                _diagnostics.Report(DiagnosticDescriptors.Binder.MemberNeedsUnsupportedFeature, name, type.SilkName, member, obstacle.Text);
+                _diagnostics.Report(DiagnosticDescriptors.Binder.MemberNeedsUnsupportedFeature, name, type.SilkType.Name, member, obstacle.Text);
                 break;
             case MemberObstacleKind.CannotBeUsed:
-                _diagnostics.Report(DiagnosticDescriptors.Binder.UnusableMember, name, type.SilkName, member, obstacle.Text);
+                _diagnostics.Report(DiagnosticDescriptors.Binder.UnusableMember, name, type.SilkType.Name, member, obstacle.Text);
                 break;
             case MemberObstacleKind.CannotBeCreated:
-                _diagnostics.Report(DiagnosticDescriptors.Binder.CannotCreateType, name, type.SilkName, obstacle.Text);
+                _diagnostics.Report(DiagnosticDescriptors.Binder.CannotCreateType, name, type.SilkType.Name, obstacle.Text);
                 break;
             case MemberObstacleKind.NeedsReference or MemberObstacleKind.NeedsOtherVersion:
                 ReportMissingType(name, obstacle);

@@ -2,6 +2,7 @@ using System.Collections.Immutable;
 using System.Globalization;
 using System.Reflection.Metadata;
 using Silk.Compiler.Diagnostics;
+using Silk.Compiler.Symbols;
 
 namespace Silk.Compiler.References;
 

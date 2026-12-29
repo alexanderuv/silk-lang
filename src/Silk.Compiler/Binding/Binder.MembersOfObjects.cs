@@ -24,7 +24,7 @@ internal sealed partial class Binder
             return receiver;
 
         return member.ContainingType is { IsValueType: false } declaring
-            ? new BoundConversionExpression(receiver, (declaring as MetadataTypeSymbol)?.SilkType ?? declaring, syntax)
+            ? new BoundConversionExpression(receiver, declaring.SilkType, syntax)
             : InPlace(receiver, type);
     }
 

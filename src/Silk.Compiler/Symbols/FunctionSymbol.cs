@@ -25,6 +25,15 @@ internal class FunctionSymbol(
     /// </summary>
     public virtual string DisplayName => Name;
 
+    /// <inheritdoc/>
+    public override string MemberName => IsConstructor ? "init" : Name;
+
+    /// <summary>
+    /// Gets the name with <paramref name="typeName"/>, that of the type that declares the function, such as <c>Math.Max</c>. A
+    /// constructor is called by the name of the type alone.
+    /// </summary>
+    public string NameWith(string typeName) => IsConstructor ? typeName : $"{typeName}.{MemberName}";
+
     /// <summary>
     /// Gets the name of the method in .NET.
     /// </summary>
@@ -59,6 +68,10 @@ internal class FunctionSymbol(
     /// Gets the function of the closest base class that this one, a method or an accessor of a class, overrides, or
     /// <see langword="null"/> if there is none.
     /// </summary>
+    /// <remarks>
+    /// It is also <see langword="null"/> for a function of a library, which only says that it overrides one (see
+    /// <see cref="References.MetadataFunction.IsOverride"/>). Its property does say which one that overrides.
+    /// </remarks>
     public virtual FunctionSymbol? Overridden => null;
 
     /// <summary>
@@ -146,7 +159,8 @@ internal class FunctionSymbol(
 
     /// <summary>
     /// Gets whether .NET lets a subclass override the function, or a class implement it if it is one of an interface. A program
-    /// may still have no way to declare a function like it, such as one with type parameters.
+    /// may still have no way to declare a function like it, such as one with type parameters (see
+    /// <see cref="ValueSymbol.DeclarationObstacle"/>).
     /// </summary>
     public virtual bool CanBeOverridden => false;
 

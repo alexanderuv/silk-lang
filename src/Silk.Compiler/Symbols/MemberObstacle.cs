@@ -1,4 +1,4 @@
-namespace Silk.Compiler.References;
+namespace Silk.Compiler.Symbols;
 
 /// <summary>
 /// Why a program cannot use a .NET member: it needs a feature the compiler does not have yet,

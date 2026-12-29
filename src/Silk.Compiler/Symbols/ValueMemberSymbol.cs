@@ -53,6 +53,11 @@ internal abstract class ValueMemberSymbol : ValueSymbol
     public virtual bool IsAbstract => false;
 
     /// <summary>
+    /// Gets the property of a base class that this one overrides, or <see langword="null"/> if there is none.
+    /// </summary>
+    public virtual ValueMemberSymbol? Overridden => null;
+
+    /// <summary>
     /// Gets the interface properties that this one implements in the interfaces that its class or struct has, or overrides
     /// in those that its interface extends. One of a class may also override one of a base class.
     /// </summary>

@@ -1785,7 +1785,7 @@ internal sealed partial class Binder
                 CheckArgumentsHaveValues();
 
             if (resolution.Unusable is { Obstacle: { } obstacle } blocked)
-                ReportObstacle(name, blocked.DeclaringType, blocked.MemberName, obstacle);
+                ReportObstacle(name, blocked.ContainingType!, blocked.MemberName, obstacle);
             else if (resolution.Hider is { } hider)
             {
                 ReportWrongKind(hider.Name, name, NamedTypeOf(OwnerOf(hider)), isStatic: !hider.IsStatic, context);

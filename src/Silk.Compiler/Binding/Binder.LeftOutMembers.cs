@@ -439,7 +439,7 @@ internal sealed partial class Binder
             // A member of a class for it is matched like any other, and what the .NET base class has for it stays. No bridge can call
             // one of an interface that the type cannot use, so it is reported where .NET would need that (see 'FindHiddenRunWith'),
             // nor can one be for a member that Silk cannot declare (see 'CheckDefaultsLikeLeftOut').
-            if (DeclarationObstacleOf(member) is not null || IsImplementedByDotNet(type, member) || FindRunning(type, member) is not { ContainingType: { IsInterface: true } declaring } running || !CanUse(type, declaring))
+            if (member.DeclarationObstacle is not null || IsImplementedByDotNet(type, member) || FindRunning(type, member) is not { ContainingType: { IsInterface: true } declaring } running || !CanUse(type, declaring))
                 continue;
 
             var isInherited = BaseClassOf(type) is { } baseClass
@@ -484,7 +484,7 @@ internal sealed partial class Binder
     {
         List<ValueSymbol> remaining =
         [
-            .. type.AllInterfaces.SelectMany(PublicMembersOf).Where(member => DeclarationObstacleOf(member) is null
+            .. type.AllInterfaces.SelectMany(PublicMembersOf).Where(member => member.DeclarationObstacle is null
                 && IsKnownTo(type, member)
                 && FindRunning(type, member) is null
                 && !IsImplementedByDotNet(type, member)
@@ -668,7 +668,7 @@ internal sealed partial class Binder
             => IsPublicInstanceMember(inherited)
                 && inherited switch
                 {
-                    MetadataMethod { Obstacle: not null } or MetadataProperty { Obstacle: not null } => false,
+                    { Obstacle: not null } => false,
                     FunctionSymbol method => FindReasonNotToOverride(method) is null,
                     ValueMemberSymbol property => CanProgramOverride(property) && (!property.HasSetter || property.SetterVisibility == Visibility.Public),
                     _ => false,

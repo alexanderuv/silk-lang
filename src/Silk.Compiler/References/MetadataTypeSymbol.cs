@@ -59,11 +59,8 @@ internal sealed class MetadataTypeSymbol : NamedTypeSymbol
     /// </summary>
     public string MetadataName { get; }
 
-    /// <summary>
-    /// Gets the type that values of this one have in Silk, such as <c>Int</c> for
-    /// <c>System.Int32</c>: the primitive type it represents, or else the type itself.
-    /// </summary>
-    public TypeSymbol SilkType => (TypeSymbol?)CoreTypes.FindPrimitive(this) ?? this;
+    /// <inheritdoc/>
+    public override TypeSymbol SilkType => (TypeSymbol?)CoreTypes.FindPrimitive(this) ?? this;
 
     /// <summary>
     /// Gets the name the type has in Silk, such as <c>Int</c> for <c>System.Int32</c>.

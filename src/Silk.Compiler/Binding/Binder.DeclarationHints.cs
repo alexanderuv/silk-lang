@@ -168,7 +168,7 @@ internal sealed partial class Binder
     private ImmutableArray<DiagnosticNote> NotesOnExplicitMembers(DeclaredTypeSymbol type, IReadOnlyList<ValueSymbol> members, int count, TextSpan span)
     {
         // In an interface, an explicit implementation would be a default for a member that has none.
-        if (members.Any(member => DeclarationObstacleOf(member) is not null || type is InterfaceSymbol && IsAbstract(member)))
+        if (members.Any(member => member.DeclarationObstacle is not null || type is InterfaceSymbol && IsAbstract(member)))
             return [];
 
         List<string> declarations = [];

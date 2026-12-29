@@ -50,8 +50,7 @@ public sealed class SharedAnswersTests : IDisposable
     [InlineData("Point", "get_X", "special of X")]
     public void Function_IsTheSameInTheProgramAndInALibrary(string type, string name, string expected)
     {
-        var declared = DeclaredType(type);
-        var inProgram = Assert.Single(declared.Methods.Concat(declared.Properties.SelectMany(AccessorsOf)), function => function.Name == name);
+        var inProgram = FunctionOf(type, name);
         var inLibrary = MethodOf(TypeOf(_library.Options, "", type), name);
 
         Assert.Equal(expected, Describe(inProgram));
@@ -109,6 +108,69 @@ public sealed class SharedAnswersTests : IDisposable
         Assert.Equal("constructor special", Describe(new ZeroValueConstructor(TypeOf(CompilationOptions.Default, "System", "DateTime"))));
     }
 
+    [Fact]
+    public void ExplicitMember_HasTheNameOfItsInterface()
+    {
+        foreach (var members in new[] { DeclaredType("Square").ExplicitMembers, TypeOf(_library.Options, "", "Square").ExplicitMembers })
+            Assert.Equal(["Area of Shape", "Sides of Shape"], members.Select(static member => $"{member.ExplicitName?.Member} of {member.ExplicitName?.Interface}"));
+
+        Assert.Null(FunctionOf("Base", "Open").ExplicitName);
+    }
+
+    [Fact]
+    public void Property_KnowsTheOneThatItOverrides()
+    {
+        ValueMemberSymbol[] properties = [Assert.Single(DeclaredType("Derived").Properties), Assert.Single(TypeOf(_library.Options, "", "Derived").Properties)];
+
+        Assert.All(properties, static property =>
+        {
+            Assert.Equal("Base", property.Overridden?.ContainingType?.Name);
+            Assert.Null(property.Overridden?.Overridden);
+        });
+    }
+
+    [Fact]
+    public void MemberName_IsTheKeywordOfAMemberWithoutAName()
+    {
+        var indexer = Assert.Single(TypeOf(TestReferences.WithLibrary, "System", "Signatures").Indexers);
+
+        Assert.Equal(("init", "Base"), NamesOf(DeclaredType("Base").Constructors[0]));
+        Assert.Equal(("Open", "Base.Open"), NamesOf(FunctionOf("Base", "Open")));
+        Assert.Equal(("subscript", "Base.subscript"), NamesOf(indexer));
+        Assert.Equal("subscript", indexer.Property.MemberName);
+        Assert.Equal("Size", DeclaredType("Base").Properties[0].MemberName);
+
+        static (string, string) NamesOf(FunctionSymbol function) => (function.MemberName, function.NameWith("Base"));
+    }
+
+    /// <summary>
+    /// Only a member of another language can have something that Silk does not have.
+    /// </summary>
+    [Fact]
+    public void Obstacles()
+    {
+        var signatures = TypeOf(TestReferences.WithLibrary, "System", "Signatures");
+        var generic = signatures.Methods.Single(static method => method.Name == "Generic");
+
+        Assert.Equal(MemberObstacle.GenericMethods, generic.Obstacle);
+        Assert.NotNull(generic.DeclarationObstacle);
+        Assert.Null(Assert.Single(signatures.Indexers).Obstacle);
+        Assert.NotNull(Assert.Single(signatures.Indexers).DeclarationObstacle);
+        foreach (var function in new[] { FunctionOf("Base", "Open"), TypeOf(_library.Options, "", "Base").Methods.Single(static method => method.Name == "Open") })
+        {
+            Assert.Null(function.Obstacle);
+            Assert.Null(function.DeclarationObstacle);
+        }
+    }
+
+    [Fact]
+    public void SilkType_IsThePrimitiveTypeOfDotNet()
+    {
+        Assert.Same(TypeSymbol.Int, TypeOf(CompilationOptions.Default, "System", "Int32").SilkType);
+        foreach (NamedTypeSymbol type in new NamedTypeSymbol[] { DeclaredType("Base"), TypeOf(_library.Options, "", "Base") })
+            Assert.Same(type, type.SilkType);
+    }
+
     /// <summary>
     /// Writes what is true of <paramref name="function"/>.
     /// </summary>
@@ -133,6 +195,12 @@ public sealed class SharedAnswersTests : IDisposable
 
     private static IEnumerable<FunctionSymbol> AccessorsOf(ValueMemberSymbol property)
         => new[] { property.GetMethod, property.SetMethod }.OfType<FunctionSymbol>();
+
+    private static FunctionSymbol FunctionOf(string type, string name)
+    {
+        var declared = DeclaredType(type);
+        return Assert.Single(declared.Methods.Concat(declared.Properties.SelectMany(AccessorsOf)), function => function.Name == name);
+    }
 
     private static DeclaredTypeSymbol DeclaredType(string name)
         => Assert.Single(BinderTestHelper.AssertNoDiagnostics(Source).Types, type => type.Symbol.Name == name).Symbol;

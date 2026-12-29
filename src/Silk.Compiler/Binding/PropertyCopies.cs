@@ -357,7 +357,7 @@ internal sealed class PropertyCopies
             ? dotNet.ExplicitMembers.Any(IsExplicitOfTheName)
             : ((DeclaredTypeSymbol)declaring).AllProperties.Any(own => own.ExplicitName?.Member == property.Name);
 
-        bool IsExplicitOfTheName(ValueSymbol own) => own is MetadataProperty { ExplicitName.Member: var member } && member == property.Name;
+        bool IsExplicitOfTheName(ValueSymbol own) => own is ValueMemberSymbol { ExplicitName.Member: var member } && member == property.Name;
     }
 
     private static bool IsPublic(BoundCallExpression read)
@@ -466,7 +466,7 @@ internal sealed class PropertyCopies
     /// </summary>
     private static IEnumerable<ValueMemberSymbol> OriginsOf(ValueMemberSymbol property)
     {
-        while ((property is MetadataProperty dotNet ? dotNet.Overridden : (property as PropertySymbol)?.Overridden) is { } overridden)
+        while (property.Overridden is { } overridden)
             property = overridden;
         return property is { ContainingType.IsInterface: true, Implemented: { IsEmpty: false } inInterfaces }
             ? inInterfaces.SelectMany(OriginsOf)
