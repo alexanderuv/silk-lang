@@ -8,6 +8,7 @@ using Silk.Compiler.Syntax.Nodes.Statements;
 using Silk.Compiler.Syntax.Nodes.Types;
 using Silk.Compiler.Text;
 using static Silk.Compiler.Binding.MemberNames;
+using static Silk.Compiler.Binding.WrittenNames;
 using static Silk.Compiler.Symbols.MemberQuestions;
 
 namespace Silk.Compiler.Binding;
@@ -659,14 +660,6 @@ internal sealed partial class Binder
     }
 
     /// <summary>
-    /// Gets whether <paramref name="type"/> is a subtype of <paramref name="supertype"/>, where <c>T</c> is one of <c>T?</c> if
-    /// it is a reference type.
-    /// </summary>
-    private bool IsSubtypeWithNull(TypeSymbol type, TypeSymbol supertype)
-        => (type is not NullableTypeSymbol || supertype is NullableTypeSymbol)
-            && (type.DotNetType == supertype.DotNetType || _core.IsSubtype(type.DotNetType, supertype.DotNetType));
-
-    /// <summary>
     /// Finds the method that .NET runs for a call with the signature of <paramref name="inherited"/> on an object of
     /// <paramref name="type"/>, which has that from its .NET base class. What this one says about null decides whether
     /// <paramref name="inherited"/> can implement a member of an interface: the closest method of Silk with the .NET parameters, or
@@ -791,7 +784,7 @@ internal sealed partial class Binder
                     && !_unknownMembers.MayMeanFailed(type, member.Name)
                     && !IsImplementedExplicitly(slot)
                     && !IsReportedForNullInBaseClass(type, member)
-                    && AdviceToImplementExplicitly(type, member, "the member", ParametersOrTypeInCode(member, type)) is { } advice
+                    && AdviceToImplementExplicitly(type, member, "the member", ParametersOrTypeInCode(_types, member, type)) is { } advice
                     && reported.Add(member))
                 {
                     var names = new TypeNames([type, settling, slot.DeclaringType, .. TypesIn(own), .. TypesIn(slot)]);

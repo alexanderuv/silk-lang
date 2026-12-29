@@ -4,17 +4,25 @@ using Silk.Compiler.Symbols;
 namespace Silk.Compiler.Binding;
 
 /// <summary>
-/// The language's implicit conversions between built-in types, apart from those to <c>Any</c>,
-/// which the binder adds to those to base classes and interfaces. Under
-/// <em>explicit over implicit</em>, a value converts implicitly only when the
+/// The language's implicit conversions. Under <em>explicit over implicit</em>, a value converts implicitly only when the
 /// conversion is exact.
 /// </summary>
 internal static class Conversions
 {
     /// <summary>
-    /// Gets whether a value of type <paramref name="from"/> converts implicitly to
-    /// <paramref name="to"/> (identity included). The non-identity conversions are
-    /// exactly the widenings that represent every value of <paramref name="from"/>:
+    /// Gets whether every value of type <paramref name="from"/> converts implicitly to <paramref name="to"/>: by a conversion between
+    /// built-in types, or because <paramref name="to"/> is <c>Any</c>, a base class or an interface of <paramref name="from"/>, or may be one
+    /// (see <see cref="ProgramTypes.MayDeriveFrom"/>). To a nullable type, what converts without the <c>?</c> of both converts too, and a
+    /// nullable type converts to no other.
+    /// </summary>
+    public static bool IsImplicit(TypeSymbol from, TypeSymbol to, ProgramTypes types)
+        => to is NullableTypeSymbol { UnderlyingType: var underlying } ? IsImplicit(from.NonNullable, underlying, types)
+            : from is not NullableTypeSymbol && (IsImplicit(from, to) || types.IsOrMayBeSubtype(from, to));
+
+    /// <summary>
+    /// Gets whether a value of type <paramref name="from"/> converts implicitly to <paramref name="to"/> (identity included),
+    /// apart from the conversions to supertypes and to nullable types, which the other overload adds. The non-identity
+    /// conversions are exactly the widenings that represent every value of <paramref name="from"/>:
     /// <list type="bullet">
     /// <item><c>Nothing</c>, which has no values, to every type;</item>
     /// <item>an integer to a wider integer of the same signedness;</item>

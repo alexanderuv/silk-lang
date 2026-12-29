@@ -1,12 +1,12 @@
 using System.Collections.Immutable;
 using Silk.Compiler.Diagnostics;
 using Silk.Compiler.Symbols;
-using Silk.Compiler.Syntax;
 using Silk.Compiler.Syntax.Nodes.Declarations;
 using Silk.Compiler.Syntax.Nodes.Expressions;
 using Silk.Compiler.Syntax.Nodes.Other;
 using Silk.Compiler.Text;
 using static Silk.Compiler.Binding.MemberNames;
+using static Silk.Compiler.Binding.WrittenNames;
 using static Silk.Compiler.Symbols.MemberQuestions;
 
 namespace Silk.Compiler.Binding;
@@ -66,7 +66,7 @@ internal sealed partial class Binder
         if (type is null || function is { Name: EntryPointName, EnclosingType: null } && type != TypeSymbol.Int)
             return;
 
-        if (FindInCode(type, BodyScopeOf(function.EnclosingType)) is { } written)
+        if (FindInCode(_types, type, _types.BodyScopeOf(function.EnclosingType)) is { } written)
             _diagnostics.AddNote(error, new(DeclarationOf(function).Name.Span, $"'{function.DisplayName}' has no return type; add ': {written}'"));
     }
 
@@ -172,7 +172,7 @@ internal sealed partial class Binder
         List<string> declarations = [];
         foreach (var member in members)
         {
-            if (FindExplicitDeclaration(type, member, ParametersOrTypeInCode(member, type)) is not var (list, code))
+            if (FindExplicitDeclaration(type, member, ParametersOrTypeInCode(_types, member, type)) is not var (list, code))
                 return [];
             if (members.Count == 1)
                 return [new(span, $"To have both, {list}implement '{OwnerNameOf(member, type)}.{member.Name}' explicitly, as '{code}'")];
@@ -184,10 +184,4 @@ internal sealed partial class Binder
 
         return [new(span, $"To have {(count == 2 ? "both" : "all")}, implement them explicitly, as {string.Join(" and ", declarations)}")];
     }
-
-    /// <summary>
-    /// Gets <paramref name="type"/> as code in <paramref name="scope"/> can write it, or <see langword="null"/> if it cannot, as with an array.
-    /// </summary>
-    private string? FindInCode(TypeSymbol type, Scope scope)
-        => type.NonNullable is not ArrayTypeSymbol && FindNameIn(type, scope) is { } name ? TokenSpelling.InCode(name) : null;
 }

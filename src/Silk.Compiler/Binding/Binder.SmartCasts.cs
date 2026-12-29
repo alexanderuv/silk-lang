@@ -592,7 +592,7 @@ internal sealed partial class Binder
     /// Gets whether every value of <paramref name="type"/> has <paramref name="supertype"/>, whether they may be null or not.
     /// </summary>
     private bool DerivesFrom(TypeSymbol type, TypeSymbol supertype)
-        => _core.IsSubtype(type.NonNullable, supertype.NonNullable) || MayDeriveFrom(type.NonNullable, supertype.NonNullable);
+        => _types.IsOrMayBeSubtype(type.NonNullable, supertype.NonNullable);
 
     /// <summary>
     /// Gets what is proved where the code that proved <paramref name="left"/> or the code that proved <paramref name="right"/>

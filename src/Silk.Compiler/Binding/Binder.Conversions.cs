@@ -131,47 +131,7 @@ internal sealed partial class Binder
         _ => null,
     };
 
-    /// <summary>
-    /// Gets whether every value of type <paramref name="from"/> converts implicitly to
-    /// <paramref name="to"/>: by a conversion between built-in types, or because
-    /// <paramref name="to"/> is <c>Any</c>, a base class or an interface of <paramref name="from"/>.
-    /// <paramref name="to"/> may also be a supertype that is not known (see <see cref="MayDeriveFrom"/>).
-    /// To a nullable type, what converts without the <c>?</c> of both converts too, and a nullable type converts
-    /// to no other.
-    /// </summary>
-    private bool IsImplicitConversion(TypeSymbol from, TypeSymbol to)
-        => to is NullableTypeSymbol { UnderlyingType: var underlying } ? IsImplicitConversion(from.NonNullable, underlying)
-            : from is not NullableTypeSymbol && IsImplicitToNonNullable(from, to);
-
-    private bool IsImplicitToNonNullable(TypeSymbol from, TypeSymbol to)
-        => Conversions.IsImplicit(from, to)
-            || _core.IsSubtype(from, to)
-            || MayDeriveFrom(from, to);
-
-    /// <summary>
-    /// Gets whether <paramref name="type"/> is a type of the program with supertypes that have been reported and
-    /// are not known, and <paramref name="supertype"/> may be one of them: an interface, for a class another
-    /// class, or a type that was listed although it cannot be a supertype.
-    /// </summary>
-    private bool MayDeriveFrom(TypeSymbol type, TypeSymbol supertype)
-        => supertype is NullableTypeSymbol { UnderlyingType: var underlying } ? MayDeriveFrom(type.NonNullable, underlying)
-            : type is DeclaredTypeSymbol { HasUnknownSupertypes: true } declared
-            && (supertype.IsInterface
-                || type is ClassSymbol && supertype is NamedTypeSymbol { IsValueType: false }
-                // It has 'Any' in any case.
-                || supertype != TypeSymbol.Any && _types.SelfAndSupertypesOf(declared).Any(inheriting
-                    => _types.RejectedSupertypesOf(inheriting).Any(rejected => _core.IsSubtype(rejected, supertype))));
-
-    /// <summary>
-    /// Gets whether an object may have both of two types although <see cref="OperatorTable.CanBeOneObject"/> finds none that has,
-    /// because of a header that has been reported: one may be a supertype of the other (see <see cref="MayDeriveFrom"/>), or one
-    /// is an interface and the other is a type that a header lists although it cannot, such as a class that is not <c>open</c>.
-    /// </summary>
-    private bool MayBeOneObject(TypeSymbol left, TypeSymbol right)
-        => MayDeriveFrom(left, right)
-            || MayDeriveFrom(right, left)
-            || left.IsInterface && _types.IsRejectedSupertype(right)
-            || right.IsInterface && _types.IsRejectedSupertype(left);
+    private bool IsImplicitConversion(TypeSymbol from, TypeSymbol to) => Conversions.IsImplicit(from, to, _types);
 
     /// <summary>
     /// Gets whether <paramref name="expression"/> converts implicitly to

@@ -4,6 +4,7 @@ using Silk.Compiler.References;
 using Silk.Compiler.Symbols;
 using Silk.Compiler.Syntax;
 using Silk.Compiler.Text;
+using static Silk.Compiler.Binding.WrittenNames;
 
 namespace Silk.Compiler.Binding;
 
@@ -118,7 +119,7 @@ internal sealed partial class Binder
     {
         if (lookup.IsAmbiguous)
         {
-            var canWriteFullName = lookup.Types[..2].All(type => LeadsTo(type.FullName.Split('.'), type.Type, scope, expression));
+            var canWriteFullName = lookup.Types[..2].All(type => LeadsTo(_types, type.FullName.Split('.'), type.Type, scope, HiddenNamesAt(expression)));
             _diagnostics.Report(
                 DiagnosticDescriptors.Binder.AmbiguousTypeName,
                 span,

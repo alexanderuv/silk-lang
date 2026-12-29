@@ -7,6 +7,7 @@ using Silk.Compiler.Syntax;
 using Silk.Compiler.Syntax.Nodes.Expressions;
 using Silk.Compiler.Syntax.Nodes.Types;
 using Silk.Compiler.Text;
+using static Silk.Compiler.Binding.WrittenNames;
 
 namespace Silk.Compiler.Binding;
 
@@ -26,6 +27,20 @@ internal sealed partial class Binder
     /// Gets <paramref name="type"/> as a named type (see <see cref="NamedType.Of"/>).
     /// </summary>
     private NamedType NamedTypeOf(TypeSymbol type) => NamedType.Of(type, _core);
+
+    /// <summary>
+    /// Finds the name that leads to <paramref name="type"/> before a dot in the expression at <paramref name="context"/>, or returns
+    /// <see langword="null"/> if none does. An array has the members of <c>System.Array</c>.
+    /// </summary>
+    private string? FindNameBeforeDot(NamedType type, BindingContext context)
+        => FindNameIn(_types, type is { Type: ArrayTypeSymbol, Definition: { } definition } ? NamedTypeOf(definition).Type : type.Type, context.Scope, HiddenNamesAt(context));
+
+    /// <summary>
+    /// Gets which simple names mean a variable, parameter or property instead of a type before a dot in <paramref name="expression"/>, or
+    /// <see langword="null"/> outside an expression, where only a type can be meant.
+    /// </summary>
+    private Func<string, bool>? HiddenNamesAt(BindingContext? expression)
+        => expression is null ? null : name => LookUpName(name, expression) is not (MemberLookup.Missing or MemberLookup.Found { Member: FunctionSymbol });
 
     /// <summary>
     /// Finds what is before the dot of <paramref name="syntax"/>, which is not a <c>?.</c> (see <see cref="ResolveSafeTarget"/>).

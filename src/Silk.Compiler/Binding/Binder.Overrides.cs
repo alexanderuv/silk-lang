@@ -8,6 +8,7 @@ using Silk.Compiler.Syntax.Nodes.Declarations;
 using Silk.Compiler.Syntax.Nodes.Other;
 using Silk.Compiler.Text;
 using static Silk.Compiler.Binding.MemberNames;
+using static Silk.Compiler.Binding.WrittenNames;
 using static Silk.Compiler.Symbols.MemberQuestions;
 
 namespace Silk.Compiler.Binding;
@@ -328,7 +329,7 @@ internal sealed partial class Binder
         var type = method.DeclaringType;
         if (OwnerOf(overridden) != TypeSymbol.Any
             || InterfaceMembersLike(method, type).FirstOrDefault(CanImplement) is not { } member
-            || FindNameIn(member.ContainingType!, BodyScopeOf(type)) is not { } @interface)
+            || FindNameIn(_types, member.ContainingType!, _types.BodyScopeOf(type)) is not { } @interface)
         {
             return [];
         }
@@ -564,11 +565,11 @@ internal sealed partial class Binder
         var notes = NotesAt(DeclaredAtOf(overridden), names.Of(owner), overridden.Name);
         if (HasSetter(member) || HasSetter(overridden))
         {
-            diagnostics.Report(DiagnosticDescriptors.Binder.OverridePropertyTypeMismatch, span, notes, overridden.Name, InCode(expected, _types.BodyOf(type)), names.Of(owner));
+            diagnostics.Report(DiagnosticDescriptors.Binder.OverridePropertyTypeMismatch, span, notes, overridden.Name, InCode(_types, expected, _types.BodyOf(type)), names.Of(owner));
             return false;
         }
 
-        if ((withoutReturnType is not null || value is not null && CanConvert(value, expected)) && FindInCode(expected, _types.BodyOf(type)) is { } written)
+        if ((withoutReturnType is not null || value is not null && CanConvert(value, expected)) && FindInCode(_types, expected, _types.BodyOf(type)) is { } written)
         {
             var found = withoutReturnType is not null ? "has no return type" : $"returns the inferred type '{names.Of(actual)}'";
             var lacking = property is null ? "return type" : "type";
@@ -587,7 +588,7 @@ internal sealed partial class Binder
     /// <see cref="ProgramTypes.ListsClass"/> may be meant to be a class.
     /// </summary>
     private bool IsSubtypeForOverride(TypeSymbol actual, TypeSymbol expected)
-        => actual.HasValue && (!actual.IsValueType || _types.ListsClass(actual.NonNullable)) && (IsSubtypeWithNull(actual, expected) || MayDeriveFrom(actual, expected));
+        => actual.HasValue && (!actual.IsValueType || _types.ListsClass(actual.NonNullable)) && (_core.IsSubtypeWithNull(actual, expected) || _types.MayDeriveFrom(actual, expected));
 
     /// <summary>
     /// Infers the types of the overridden and implemented members before those that override or implement them, and compares
@@ -749,7 +750,7 @@ internal sealed partial class Binder
             {
                 if ((type as ClassSymbol)?.DotNetBaseClass?.FindMatchFor(slot) is not { } match
                     || FindRunningFor(type, match, slot) is var running && !RefusesNull(running, slot) && !MayReturnNullUnlike(running, slot)
-                    || AdviceToImplementExplicitly(type, member, "the member", ParametersOrTypeInCode(member, type)) is not { } advice)
+                    || AdviceToImplementExplicitly(type, member, "the member", ParametersOrTypeInCode(_types, member, type)) is not { } advice)
                 {
                     continue;
                 }
@@ -764,7 +765,7 @@ internal sealed partial class Binder
                     && FindOverridingInSilk(type, slot) is { } overriding
                     && dotNet.FindDifferingInNull(slot, overriding, isNeverNull: true) is { } differing
                     && dotNet.MayReturnNullUnlike(differing, slot)) is { } implemented
-                && AdviceToImplementExplicitly(type, member, "the member", ParametersOrTypeInCode(member, type)) is { } way)
+                && AdviceToImplementExplicitly(type, member, "the member", ParametersOrTypeInCode(_types, member, type)) is { } way)
             {
                 var classNames = new TypeNames([dotNet, implemented.DeclaringType]);
                 var (kind, verb) = member is FunctionSymbol ? ("method", "return") : ("property", "be");

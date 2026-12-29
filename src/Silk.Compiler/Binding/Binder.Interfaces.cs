@@ -9,6 +9,7 @@ using Silk.Compiler.Syntax.Nodes.Types;
 using Silk.Compiler.Text;
 using static Silk.Compiler.Binding.MemberNames;
 using static Silk.Compiler.Binding.VisibilityRules;
+using static Silk.Compiler.Binding.WrittenNames;
 using static Silk.Compiler.Symbols.MemberQuestions;
 
 namespace Silk.Compiler.Binding;
@@ -430,7 +431,7 @@ internal sealed partial class Binder
         return !CanHaveOneImplementation(first, second)
             || one != other
                 && (HasSetter(first) || HasSetter(second)
-                    || !IsSubtypeWithNull(one, other) && !IsSubtypeWithNull(other, one) && !MayDeriveFrom(one, other) && !MayDeriveFrom(other, one));
+                    || !_core.IsSubtypeWithNull(one, other) && !_core.IsSubtypeWithNull(other, one) && !_types.MayDeriveFrom(one, other) && !_types.MayDeriveFrom(other, one));
     }
 
     /// <summary>
@@ -466,7 +467,7 @@ internal sealed partial class Binder
     /// </summary>
     private Diagnostic AmbiguousMemberError(ValueSymbol first, ValueSymbol second, TextSpan span, Scope scope)
     {
-        var (one, other) = (InCode(OwnerOf(first), scope), InCode(OwnerOf(second), scope));
+        var (one, other) = (InCode(_types, OwnerOf(first), scope), InCode(_types, OwnerOf(second), scope));
         return new(
             DiagnosticDescriptors.Binder.AmbiguousInterfaceMember,
             span,
@@ -481,17 +482,17 @@ internal sealed partial class Binder
     /// </summary>
     private bool HasMoreSpecificType(ValueSymbol member, ValueSymbol other)
         => IsTypeKnown(member) && IsTypeKnown(other) && _inference.TypeOf(member) != _inference.TypeOf(other)
-            && (IsSubtypeWithNull(_inference.TypeOf(member), _inference.TypeOf(other)) || DifferByBoxing(member, other));
+            && (_core.IsSubtypeWithNull(_inference.TypeOf(member), _inference.TypeOf(other)) || DifferByBoxing(member, other));
 
     /// <summary>
     /// Gets whether only <paramref name="member"/> can have the more specific type of it and <paramref name="other"/>, because
-    /// of a header that has been reported (see <see cref="MayDeriveFrom"/>). Its uses then report nothing about the supertypes that are not known.
+    /// of a header that has been reported (see <see cref="ProgramTypes.MayDeriveFrom"/>). Its uses then report nothing about the supertypes that are not known.
     /// </summary>
     private bool MayHaveMoreSpecificType(ValueSymbol member, ValueSymbol other)
         => IsTypeKnown(member)
             && IsTypeKnown(other)
-            && MayDeriveFrom(_inference.TypeOf(member), _inference.TypeOf(other))
-            && !MayDeriveFrom(_inference.TypeOf(other), _inference.TypeOf(member));
+            && _types.MayDeriveFrom(_inference.TypeOf(member), _inference.TypeOf(other))
+            && !_types.MayDeriveFrom(_inference.TypeOf(other), _inference.TypeOf(member));
 
     /// <summary>
     /// Gets the methods and properties that <paramref name="type"/> has from its interfaces, without the <c>private</c> ones
@@ -1271,7 +1272,7 @@ internal sealed partial class Binder
 
         return type == other
             || !haveSetter
-            && (MayBeOneObject(type, other)
+            && (_types.MayBeOneObject(type, other)
                 || type is { HasValue: true, IsValueType: false }
                     && other is { HasValue: true, IsValueType: false }
                     && OperatorTable.CanBeOneObject(type, other, _core));
@@ -1580,7 +1581,7 @@ internal sealed partial class Binder
             // The type may be unable to use an interface that its base class lists. Then it can implement none of them.
             if (InheritsWrongImplementation(type, member)
                 || FindMemberLikeThatIsNotPublic(type, member) is not { } own
-                || shared.Any(other => FindNameIn(other.ContainingType!, _types.BodyOf(type)) is null)
+                || shared.Any(other => FindNameIn(_types, other.ContainingType!, _types.BodyOf(type)) is null)
                 || AdviceToImplementExplicitly(type, named, "it") is not { } advice)
             {
                 others.Add(member);
@@ -1601,7 +1602,7 @@ internal sealed partial class Binder
             own = overridden;
 
         var owner = TypeNames.Of(OwnerOf(own), OwnerOf(member)).First;
-        var @interface = NameIn(member.ContainingType!, _types.BodyOf(type));
+        var @interface = NameIn(_types, member.ContainingType!, _types.BodyOf(type));
         // The name alone is not enough where the type has several methods of the name.
         var parameters = member is FunctionSymbol method
             && type.AllInterfaces.SelectMany(PublicMembersOf)

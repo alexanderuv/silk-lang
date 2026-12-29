@@ -13,6 +13,7 @@ using Silk.Compiler.Syntax.Nodes.Types;
 using Silk.Compiler.Text;
 using static Silk.Compiler.Binding.MemberNames;
 using static Silk.Compiler.Binding.VisibilityRules;
+using static Silk.Compiler.Binding.WrittenNames;
 using static Silk.Compiler.Symbols.MemberQuestions;
 
 namespace Silk.Compiler.Binding;
@@ -162,7 +163,7 @@ internal sealed partial class Binder
                 var meant = similar.Length > 1 && member is FunctionSymbol { Parameters.Count: var count }
                     ? Array.FindAll(similar, other => other is FunctionSymbol method && method.Parameters.Count == count)
                     : similar;
-                var declared = meant is [var only] ? $"; '{OwnerNameOf(only, type)}' declares '{TokenSpelling.InCode(only.Name)}{ParametersOrTypeInCode(only, type)}'" : "";
+                var declared = meant is [var only] ? $"; '{OwnerNameOf(only, type)}' declares '{TokenSpelling.InCode(only.Name)}{ParametersOrTypeInCode(_types, only, type)}'" : "";
                 _diagnostics.Report(
                     DiagnosticDescriptors.Binder.ExplicitMemberImplementsNothing, span, [.. similar.SelectMany(other => NotesAt(other, type))], name.Interface, name.Name, declared);
             }
@@ -260,14 +261,14 @@ internal sealed partial class Binder
     /// </summary>
     private (string List, string Code)? FindExplicitDeclaration(DeclaredTypeSymbol type, ValueSymbol member, string parameters)
     {
-        if (FindNameIn(member.ContainingType!, _types.BodyOf(type)) is not { } @interface)
+        if (FindNameIn(_types, member.ContainingType!, _types.BodyOf(type)) is not { } @interface)
             return null;
 
         var list = "";
         // Only a type that lists the interface can implement a member of it explicitly.
         if (!type.Interfaces.Any(listed => _core.IsSubtype(listed, OwnerOf(member))))
         {
-            if (FindNameIn(member.ContainingType!, BodyScopeOf(type.DeclaringType)) is not { } nameInHeader)
+            if (FindNameIn(_types, member.ContainingType!, _types.BodyScopeOf(type.DeclaringType)) is not { } nameInHeader)
                 return null;
             list = $"list '{TokenSpelling.InCode(nameInHeader)}' and ";
         }
@@ -1081,7 +1082,7 @@ internal sealed partial class Binder
     {
         var value = receiver is null ? null : WithoutSmartCast(receiver);
         var optional = receiver is not null && FindCopy(receiver) is not null ? "?" : "";
-        List<string> types = [.. interfaces.Select(@interface => FindNameIn(@interface, context.Scope)).OfType<string>().Select(name => TokenSpelling.InCode(name) + optional)];
+        List<string> types = [.. interfaces.Select(@interface => FindNameIn(_types, @interface, context.Scope)).OfType<string>().Select(name => TokenSpelling.InCode(name) + optional)];
         if (types is [] || value is BoundSelfExpression { CanBeCast: false })
             return "";
 
@@ -1210,8 +1211,8 @@ internal sealed partial class Binder
     private string? FindInterfaceToList(DeclaredTypeSymbol type, ValueSymbol member, List<ValueSymbol> missing)
     {
         var shared = FindSharedMembersWithBase(member, type);
-        var header = BodyScopeOf(type.DeclaringType);
-        return missing.Where(shared.Contains).Concat(shared).Select(other => FindNameIn(other.ContainingType!, header)).FirstOrDefault(static name => name is not null);
+        var header = _types.BodyScopeOf(type.DeclaringType);
+        return missing.Where(shared.Contains).Concat(shared).Select(other => FindNameIn(_types, other.ContainingType!, header)).FirstOrDefault(static name => name is not null);
     }
 
     /// <summary>

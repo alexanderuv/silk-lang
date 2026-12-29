@@ -729,7 +729,7 @@ internal sealed partial class Binder
         var chosenFit = applicable.Where(fit => fit.Function == chosen.Function && fit.NamedBy == chosen.NamedBy).Cast<Fit?>().FirstOrDefault();
         return valueTypes.Index().Any(argument => argument.Item.Any(type =>
             chosenFit?.ParameterTypeFor(argument.Index) != type
-                && applicable.Exists(fit => MayDeriveFrom(type, fit.ParameterTypeFor(argument.Index)))));
+                && applicable.Exists(fit => _types.MayDeriveFrom(type, fit.ParameterTypeFor(argument.Index)))));
     }
 
     /// <summary>
