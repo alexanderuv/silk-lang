@@ -17,7 +17,6 @@ DOCS = ["docs/**/*.md", "CONTEXT.md", "plan/README.md", "grammar/README.md"]
 
 NOT_REWRITTEN = {
     "CONTEXT.md": 4913,
-    "docs/dotnet-runtime-semantics.md": 21866,
     "docs/lang-spec/01-lexical-structure.md": 2587,
     "docs/lang-spec/02-grammar.md": 2622,
     "docs/lang-spec/03-types.md": 6154,
@@ -30,7 +29,6 @@ NOT_REWRITTEN = {
     "docs/lang-spec/appendix-a-precedence.md": 1044,
     "docs/lang-spec/appendix-b-keywords.md": 886,
     "docs/lang-spec/appendix-c-stdlib.md": 847,
-    "plan/README.md": 6280,
 }
 """The docs from before the limits, with the most words each may have. A rewrite takes its doc off this list."""
 

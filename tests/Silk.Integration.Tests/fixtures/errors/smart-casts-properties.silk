@@ -1,4 +1,4 @@
-// Only a stored 'let' that nothing else computes, reached through a value that cannot change, is smart-cast (rules 7.12 to 7.15).
+// Only a stored 'let' that nothing else computes, reached through a value that cannot change, is smart-cast.
 open class Person(let Nick: String?, var Name: String?, var Home: Home) {
     var Short: String? get() = Nick
     open let Title: String? = null

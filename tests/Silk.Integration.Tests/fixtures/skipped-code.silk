@@ -1,5 +1,5 @@
 // Code that may be skipped runs only when it is needed: the right side of '??', '&&' and '||', and what a safe call or a safe
-// assignment evaluates after its receiver. What stands before it always runs, and what that assigns counts (rule 6.7.1).
+// assignment evaluates after its receiver. What stands before it always runs, and what that assigns counts.
 var total: Int = 0
 
 func Add(n: Int): Int { total += n; return n }

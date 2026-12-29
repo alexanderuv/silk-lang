@@ -7,7 +7,7 @@ namespace Silk.Integration.Tests;
 /// <summary>
 /// Changing a struct when the new value or an argument branches, in code that .NET optimizes fully.
 /// The JIT of .NET 10 loses such a change if the address of the struct is on the evaluation stack
-/// across the branch (runtime semantics 11.5). This project turns tiered compilation off, so
+/// across the branch. This project turns tiered compilation off, so
 /// .NET also optimizes the programs that <see cref="ProgramRunner"/> runs in its process.
 /// </summary>
 public sealed class OptimizedStructChangeTests

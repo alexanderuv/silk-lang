@@ -1,4 +1,4 @@
-// A default value must have the type of its parameter, and proves nothing about the parameters it uses (rule 4.16.1).
+// A default value must have the type of its parameter, and proves nothing about the parameters it uses.
 func ForString(a: String = null) { }
 func Member(a: String? = null, n: Int = a.Length) { }
 func SafeCall(a: String? = null, n: Int = a?.Length) { }

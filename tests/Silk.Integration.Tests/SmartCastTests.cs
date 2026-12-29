@@ -4,7 +4,7 @@ using static Silk.Testing.ProgramRunner;
 namespace Silk.Integration.Tests;
 
 /// <summary>
-/// Smart casts (section 7.3) between every pair of kinds of types, each with and without <c>?</c> on both sides, beyond the
+/// Smart casts between every pair of kinds of types, each with and without <c>?</c> on both sides, beyond the
 /// fixture <c>smart-casts.silk</c>.
 /// </summary>
 public sealed class SmartCastTests
@@ -26,7 +26,7 @@ public sealed class SmartCastTests
         => type == supertype || supertype == "Any" || Values.Any(value => value.Types[0] == type && value.Types.Contains(supertype));
 
     /// <summary>
-    /// What the arguments of a safe call prove or assign is read only where the call has run (rules 6.7.1 and 7.12.1).
+    /// What the arguments of a safe call prove or assign is read only where the call has run.
     /// </summary>
     [Fact]
     public Task ArgumentsOfASafeCall_ProveWhereTheyHaveRun()

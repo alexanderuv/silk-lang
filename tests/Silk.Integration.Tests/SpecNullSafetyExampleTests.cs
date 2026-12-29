@@ -135,7 +135,7 @@ public sealed class SpecNullSafetyExampleTests
             legacy.Names = "a,b".Split(',')     // OK: a .NET property of type Array<String?>?
             Print(legacy.Names?.Length)
 
-            // The array holds a null afterwards, although its type says that it does not (rule 7.1).
+            // The array holds a null afterwards, although its type says that it does not.
             let words = "a b".Split(' ')
             System.Array.Clear(words)
             Print(words[0])

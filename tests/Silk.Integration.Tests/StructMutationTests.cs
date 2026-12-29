@@ -4,7 +4,7 @@ namespace Silk.Integration.Tests;
 
 /// <summary>
 /// Changing the structs that the program declares: assignment of their <c>var</c> properties,
-/// <c>mutating</c> methods and assignment of <c>self</c> (rules 4.4, 4.4.4 and 6.6).
+/// <c>mutating</c> methods and assignment of <c>self</c>.
 /// </summary>
 public sealed class StructMutationTests
 {

@@ -57,7 +57,7 @@ public sealed class NullabilityTests
         """, "Grace\n");
 
     /// <summary>
-    /// The error for a conversion that never fits names the type of each member (rule 10.1).
+    /// The error for a conversion that never fits names the type of each member.
     /// </summary>
     [Theory]
     [InlineData("person.Find(\"a\")", "Person?")]
@@ -83,7 +83,7 @@ public sealed class NullabilityTests
     // Only this member of its class says something.
     [InlineData("Legacy.Marked()", "String?")]
     [InlineData("Legacy.Inner.Maybe()", "String?")]
-    // The others may be null, except a constant that is not (rule 7.16).
+    // The others may be null, except a constant that is not.
     [InlineData("Legacy.Something()", "String?")]
     [InlineData("Legacy().Field", "String?")]
     [InlineData("Legacy().Next", "Legacy?")]
@@ -199,7 +199,6 @@ public sealed class NullabilityTests
         Print(Person.CountAll(person.Titles))
         """, "3\n2\n2\n");
 
-    // Rule 10.1.4.
     [Fact]
     public Task ArrayWithoutNulls_IsAnArgumentForOneThatMayHoldThem() => AssertBodyRunsAsync("""
         let words = "a b".Split(' ')
@@ -259,7 +258,7 @@ public sealed class NullabilityTests
         "SILK2009 6:43: Cannot convert type 'Array<Array<String>?>' to 'Array<Array<String?>>'");
 
     /// <summary>
-    /// The elements of an array without annotations may be null. As an argument, it takes an array without nulls, too (rule 10.1.4).
+    /// The elements of an array without annotations may be null. As an argument, it takes an array without nulls, too.
     /// </summary>
     [Fact]
     public Task ArrayThatSaysNothingAboutNull_MayHoldNulls() => AssertBodyRunsAsync("""
@@ -384,7 +383,7 @@ public sealed class NullabilityTests
         """, WithLibrary);
 
     /// <summary>
-    /// The parameters of an override are those of the .NET method, also where they choose the overload (rule 4.17.2).
+    /// The parameters of an override are those of the .NET method, also where they choose the overload.
     /// </summary>
     [Fact]
     public Task OverloadWithANullableNumber_IsChosenBesideAnOverrideWithAny() => AssertRunsAsync("""
@@ -500,7 +499,7 @@ public sealed class NullabilityTests
 
     /// <summary>
     /// A member that takes or gives null is overridden and implemented with the types it has. One that gives none fits a .NET
-    /// member that may (rule 10.1.3).
+    /// member that may.
     /// </summary>
     [Fact]
     public Task MemberWithNullableTypes_IsOverriddenAndImplemented() => AssertRunsAsync("""
@@ -596,7 +595,7 @@ public sealed class NullabilityTests
     public void MemberThatDiffersInWhatIsNullable_IsReported(string declaration, string expected)
         => AssertDiagnostics(WithLibrary, $"import System\n{declaration}\nfunc Main() {{ }}", expected);
 
-    /// <summary>A member that may be null implements a .NET one of a less specific type that may be null (rule 4.9.1).</summary>
+    /// <summary>A member that may be null implements a .NET one of a less specific type that may be null.</summary>
     [Fact]
     public Task MemberThatMayBeNull_ImplementsOneOfALessSpecificType() => AssertRunsAsync("""
         class Riddle : IPuzzle, IAnswer {
@@ -624,7 +623,7 @@ public sealed class NullabilityTests
 
     /// <summary>
     /// What a .NET class runs for its interface may be null, although it has a member that is not. A Silk interface that
-    /// promises more is not implemented then (rule 4.10.3).
+    /// promises more is not implemented then.
     /// </summary>
     [Fact]
     public async Task MemberThatIsNeverNull_IsNotImplementedByOneThatRunsForItAndMayBe()
@@ -642,8 +641,8 @@ public sealed class NullabilityTests
     }
 
     /// <summary>
-    /// A C# class does not implement a member whose array says something else about null in its elements (rules 4.10.3 and
-    /// 10.1.4), also where .NET would take it.
+    /// A C# class does not implement a member whose array says something else about null in its elements,
+    /// also where .NET would take it.
     /// </summary>
     [Theory]
     [InlineData("class C : GappedManifest(), IManifest",
@@ -727,7 +726,7 @@ public sealed class NullabilityTests
         """, WithLibrary);
 
     /// <summary>
-    /// A member with exactly the type of the interface member implements it where another hides it (rule 4.10.3), although .NET,
+    /// A member with exactly the type of the interface member implements it where another hides it, although .NET,
     /// for which the two arrays have the same type, would run the other.
     /// </summary>
     [Fact]
@@ -749,7 +748,7 @@ public sealed class NullabilityTests
         """, WithLibrary);
 
     /// <summary>
-    /// A subclass keeps what its base class implements the interface with (rule 4.10.3) if it overrides the hiding member, which
+    /// A subclass keeps what its base class implements the interface with if it overrides the hiding member, which
     /// .NET would take for the implementation, too. Only a class that lists the interface again must fit it.
     /// </summary>
     [Fact]
@@ -777,7 +776,7 @@ public sealed class NullabilityTests
     }
 
     /// <summary>
-    /// What .NET says nothing about may be null, and everything that works on such a value works without a warning (rule 7.16).
+    /// What .NET says nothing about may be null, and everything that works on such a value works without a warning.
     /// </summary>
     [Fact]
     public async Task MemberWithoutAnnotations_GivesAndTakesNull()
@@ -808,7 +807,7 @@ public sealed class NullabilityTests
     }
 
     /// <summary>
-    /// Tests and assertions prove types for such a value as for any other one that may be null (rule 7.12.2).
+    /// Tests and assertions prove types for such a value as for any other one that may be null.
     /// </summary>
     [Fact]
     public Task ValueOfAMemberWithoutAnnotations_HasEveryTypeThatIsProvedForIt() => AssertRunsAsync("""
@@ -835,7 +834,7 @@ public sealed class NullabilityTests
 
     /// <summary>
     /// C# shows no <c>?</c> for such a member, so an error about its value names it, also after one <c>let</c>. One that says
-    /// that it may be null has only the usual note (rule 7.16).
+    /// that it may be null has only the usual note.
     /// </summary>
     [Theory]
     [InlineData("let text = Legacy.Something()\ntext.Trim()", "Legacy.Something", "3:12")]
@@ -926,7 +925,7 @@ public sealed class NullabilityTests
     }
 
     /// <summary>
-    /// Beside that note, a value that is not smart-cast has the one that says why (rule 7.15.2), and a copy of it can be checked.
+    /// Beside that note, a value that is not smart-cast has the one that says why, and a copy of it can be checked.
     /// </summary>
     [Fact]
     public void TestedMemberWithoutAnnotations_HasBothNotes()

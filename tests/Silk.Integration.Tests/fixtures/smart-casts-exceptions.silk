@@ -1,4 +1,4 @@
-// What a test in a 'try' proves holds only where no exception can have come before it (rules 6.28 and 7.15.1).
+// What a test in a 'try' proves holds only where no exception can have come before it.
 open class Node(let Name: String?, let Next: Node?)
 
 func Boom(c: Bool) {

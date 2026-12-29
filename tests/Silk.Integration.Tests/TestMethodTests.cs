@@ -4,7 +4,7 @@ using static Silk.Testing.TestReferences;
 namespace Silk.Integration.Tests;
 
 /// <summary>
-/// Calls of .NET methods that say with an attribute after which results an argument is not null (rule 10.1.1).
+/// Calls of .NET methods that say with an attribute after which results an argument is not null.
 /// </summary>
 public sealed class TestMethodTests
 {
@@ -215,7 +215,7 @@ public sealed class TestMethodTests
         """, "4\n");
 
     /// <summary>
-    /// Where a call says that an argument is not null, the arguments of a safe call in it have run (rule 6.7.1).
+    /// Where a call says that an argument is not null, the arguments of a safe call in it have run.
     /// </summary>
     [Fact]
     public Task ArgumentsOfASafeCall_HaveRunWhereItsValueIsPresent() => AssertRunsAsync("""
