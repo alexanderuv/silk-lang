@@ -474,20 +474,34 @@ internal sealed partial class Binder
     /// </summary>
     /// <remarks>
     /// To infer a type, a body is bound while another one is, at the first use of its function, which may be in a trial. So it has
-    /// diagnostics of its own, and the program gets them once from here, whoever needed the body first. One that is bound again, because
-    /// types were not known that are now, replaces them.
+    /// diagnostics of its own, and the program gets them once from here, whoever needed the body first. A body is bound again only
+    /// after <see cref="ForgetBody"/>.
     /// </remarks>
     /// <returns>What is bound, and what was reported about it.</returns>
     private (T Bound, DiagnosticBag Diagnostics) BindBody<T>(SyntaxNode code, Func<T> bind)
     {
         var (diagnostics, trialDepth, trials, foundChanges, reads) = (_diagnostics, _trialDepth, _argumentTrials, _foundChanges, _unknownReads.Count);
         var own = new DiagnosticBag();
-        _bodies[code] = own;
+        _bodies.Add(code, own);
         (_diagnostics, _trialDepth, _argumentTrials) = (own, 0, []);
         var bound = bind();
         (_diagnostics, _trialDepth, _argumentTrials, _foundChanges) = (diagnostics, trialDepth, trials, foundChanges);
         _unknownReads.RemoveRange(reads, _unknownReads.Count - reads);
         return (bound, own);
+    }
+
+    /// <summary>
+    /// Drops what was reported about <paramref name="code"/>, which is bound again because types that it needs were not known.
+    /// </summary>
+    private void ForgetBody(SyntaxNode code) => _bodies.Remove(code);
+
+    /// <summary>
+    /// Drops the bound body of <paramref name="symbol"/>, as <see cref="ForgetBody"/> does.
+    /// </summary>
+    private void ForgetFunction(FunctionSymbol symbol)
+    {
+        _boundFunctions.Remove(symbol);
+        ForgetBody(DeclarationOf(symbol));
     }
 
     /// <summary>
@@ -509,7 +523,7 @@ internal sealed partial class Binder
     private void InferReturnType(FunctionSymbol symbol, InferredType returnType)
     {
         var declaration = DeclarationOf(symbol);
-        _inference.Infer(symbol, returnType, isTrial: _trialDepth > 0, Bind, TypeOfBody, () => _boundFunctions.Remove(symbol));
+        _inference.Infer(symbol, returnType, isTrial: _trialDepth > 0, Bind, TypeOfBody, () => ForgetFunction(symbol));
 
         (TypeSymbol? Type, DiagnosticBag Diagnostics) Bind()
         {
@@ -545,7 +559,7 @@ internal sealed partial class Binder
     private void InferTypeOfCalls(FunctionSymbol symbol, InferredType typeOfCalls)
     {
         var declaration = DeclarationOf(symbol);
-        _inference.Infer(symbol, typeOfCalls, isTrial: _trialDepth > 0, Bind, static type => type, () => _boundFunctions.Remove(symbol));
+        _inference.Infer(symbol, typeOfCalls, isTrial: _trialDepth > 0, Bind, static type => type, () => ForgetFunction(symbol));
 
         TypeSymbol? Bind()
         {
@@ -648,7 +662,7 @@ internal sealed partial class Binder
     /// Binds the defaults and body of <paramref name="symbol"/>. For an expression body without a syntax error,
     /// <paramref name="bodyType"/> is the type of its expression before any conversion to
     /// a declared return type; for a function that <see cref="FunctionSymbol.LacksReturnType"/>, it is what
-    /// <see cref="FindTypeOfCalls"/> finds; otherwise it is <see langword="null"/>.
+    /// <see cref="FindTypeOfCalls"/> finds; otherwise, and if the body has a syntax error, it is <see langword="null"/>.
     /// </summary>
     private BoundFunction BindFunction(FunctionSymbol symbol, out TypeSymbol? bodyType)
     {
@@ -662,7 +676,8 @@ internal sealed partial class Binder
             ? null
             : BindFunctionBodyStatements(declaration, declaration.Body, BindingContext.ForFunction(symbol, DeclareParameters(symbol)), out bodyType);
 
-        if (symbol.LacksReturnType)
+        // What a body with a syntax error returns is not known.
+        if (symbol.LacksReturnType && !_broken.Contains(declaration.Body!))
         {
             _returnsWithoutType.Remove(symbol, out var returns);
             bodyType = FindTypeOfCalls(returns ?? []);

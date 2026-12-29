@@ -419,7 +419,7 @@ internal sealed partial class Binder
     /// </summary>
     private void InferPropertyType(PropertySymbol property, InferredType type)
     {
-        _inference.Infer(property, type, isTrial: _trialDepth > 0, Bind, TypeOfInitializer, () => _boundInitializers.Remove(property));
+        _inference.Infer(property, type, isTrial: _trialDepth > 0, Bind, TypeOfInitializer, Forget);
 
         (BoundExpression? Value, DiagnosticBag Diagnostics) Bind()
         {
@@ -432,6 +432,12 @@ internal sealed partial class Binder
             var bound = BindInitializer(property);
             _boundInitializers.Add(property, bound.Value);
             return bound;
+        }
+
+        void Forget()
+        {
+            _boundInitializers.Remove(property);
+            ForgetBody(DeclarationOf(property));
         }
 
         TypeSymbol TypeOfInitializer((BoundExpression? Value, DiagnosticBag Diagnostics) initializer)
