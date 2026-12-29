@@ -81,7 +81,7 @@ Uses the five default labels: `needs-triage`, `needs-info`, `ready-for-agent`, `
 
 ### Design
 
-Before you write or review production code, load the `system-design` skill. It is the design standard for engineers and reviewers alike: a wrong design is changed, not patched.
+Before you write or review production code, load the `system-design` skill. It is the design standard for engineers and reviewers alike: a wrong design is changed, not patched. What it means in this compiler: `docs/agents/design.md`.
 
 ### C# code
 

@@ -24,8 +24,5 @@
 | Tests that guard the design | [Fitness functions](https://www.infoq.com/articles/fitness-functions-architecture/) |
 | Complex and often changed code first | [Tornhill](https://www.infoq.com/news/2017/04/tornhill-prioritise-tech-debt) |
 | Splitting a class that does too much | [Fowler's site](https://www.martinfowler.com/articles/class-too-large.html), [Demeyer and others](https://eng.libretexts.org/Bookshelves/Computer_Science/Programming_and_Computation_Fundamentals/Book%3A_Object-Oriented_Reengineering_Patterns_(Demeyer_Ducasse_and_Nierstrasz)/09%3A_Redistribute_Responsibilities/9.04%3A_Split_Up_God_Class) |
-| Resolving apart from checking | [Kotlin](https://github.com/JetBrains/kotlin/blob/master/docs/fir/fir-basics.md) |
-| Errors that follow from errors | [Rust](https://rustc-dev-guide.rust-lang.org/diagnostics/error-guaranteed.html), [Roslyn](https://github.com/dotnet/roslyn/blob/main/src/Compilers/CSharp/Portable/BoundTree/BoundNode.cs) |
-| Immutable results between phases | [Swift](https://github.com/swiftlang/swift/blob/main/docs/RequestEvaluator.md), [Roslyn](https://github.com/dotnet/roslyn/blob/main/docs/wiki/Roslyn-Overview.md) |
 
 Composition over inheritance comes from *Design Patterns* by Gamma, Helm, Johnson and Vlissides.

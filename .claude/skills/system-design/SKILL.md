@@ -1,13 +1,13 @@
 ---
 name: system-design
-description: "The design standard for this repo: the principles that decide where code belongs, what a module owns and when a design has to change before a feature is added. Use before writing or changing production code, when planning a refactoring, and when reviewing a pull request."
+description: "The design standard for engineers and reviewers: the principles that decide where code belongs, what a module owns and when a design has to change before a feature is added. Use before writing or changing production code, when planning a refactoring, and when reviewing a pull request."
 ---
 
 # System design
 
 The engineer and the reviewer follow the same standard. Working code with a wrong design is not done.
 
-The words **module**, **interface**, **depth** and **seam** mean what `/codebase-design` says. For C# itself, use `/modern-csharp`.
+The words **module**, **interface**, **depth** and **seam** mean what `/codebase-design` says. Where the repo documents design rules of its own, they apply as well, and win over this skill.
 
 ## Before you write code
 
@@ -32,7 +32,7 @@ Stop and change the design, or hand back with the question, when:
 - the same change is needed in more than two places;
 - you save, change and restore a field, or need calls to happen in an order that nothing enforces.
 
-Say what is wrong with the design, what it should be, what it costs, and how Kotlin and C# solve it. Never patch around it, and never leave it for later without saying so.
+Say what is wrong with the design, what it should be, what it costs, and how established projects of the same kind solve it. Never patch around it, and never leave it for later without saying so.
 
 ## Principles
 
@@ -54,7 +54,7 @@ Say what is wrong with the design, what it should be, what it costs, and how Kot
 ### Dependencies
 - **Acyclic and stable.** Dependencies point one way, toward what changes less.
 - **Dependency inversion.** Rules don't depend on details such as a file format.
-- **Different layer, different abstraction.** A phase works in its own terms and carries nothing that only a later one needs.
+- **Different layer, different abstraction.** Each layer works in its own terms and carries nothing that only another layer needs.
 - **Connascence.** If a change in one place forces a change in another, the two are coupled. The stronger the coupling, the closer they must be. Order and shared values are strong; a shared name is weak.
 - **Temporal coupling.** If B must run after A, let B need a result that only A can produce.
 
@@ -75,24 +75,18 @@ Say what is wrong with the design, what it should be, what it costs, and how Kot
 ### Best practices
 - Use the smells that `/code-review` lists. Also watch for **temporary fields** (set only during some calls) and **long parameter lists**.
 - **Test features, not code.** Tests go through a module's interface, so that a refactoring doesn't break them.
-- **A new case is pointed out.** When a node, symbol or member kind is added, the C# compiler or a test names every place that must handle it.
+- **A new case is pointed out.** When a new kind of thing is added, the compiler or a test names every place that must handle it.
 - **Guard the design.** A rule that a small test can check, such as an allowed dependency, gets that test.
 
-## In this compiler
+## Size and existing code
 
-- **Partial classes organize the files of one responsibility.** They separate nothing: all parts share all fields. A new responsibility gets a class of its own, never another partial file.
-- **Length alone is no fault,** and splitting a class only to make it shorter helps nobody. Length together with several reasons to change is the fault.
-- **Resolving answers, checking reports.** Finding out what a name, type or member is returns a result that says found, missing or unknown. Only a check turns it into an error.
-- **Nothing is reported and then taken back.** Work out first whether something is an error. Don't look into the collected errors to learn what happened, and don't remove any.
-- **Broken code is never interpreted.** The parser contains a mistake, and no phase guesses what was meant. Where something is unknown, later phases stay silent about it.
-- **Trying something out leaves no trace.** A trial has state of its own, which is dropped with it.
-- **Silk and .NET symbols answer the same questions** through the same members.
-
-Some code breaks these rules today. Don't add to it, and don't copy its style. Where your change touches it, improve what you touch if that stays small, and name the rest in the pull request.
+- **Length alone is no fault,** and splitting a module only to make it shorter helps nobody. Length together with several reasons to change is the fault.
+- **Splitting over files separates nothing** while the parts share their state. A new responsibility gets a module of its own with its own state.
+- **Code that breaks these rules is no example.** Don't add to it and don't copy its style. Where your change touches it, improve what you touch if that stays small, and name the rest in the pull request.
 
 ## Reviewing
 
-Review the design before the details, and against the whole module, not only the diff: a pull request can look fine and still be the fiftieth file of a class that does too much.
+Review the design before the details, and against the whole module, not only the diff: a pull request can look fine and still add to a module that does too much.
 
 1. Read the **Design** section and check it against the code. If it is missing or wrong, that is a finding.
 2. Go through "Change the design first". A change that meets one of its points is a finding, unless the pull request changes the design.
