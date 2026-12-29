@@ -89,6 +89,9 @@ public sealed class EarlyReadTests
     [InlineData("return \"${S(1) as Any}\"")]
     [InlineData("return \"${if Environment.HasShutdownStarted { 1 as Any } else { S(1) }}\"")]
     [InlineData("return \"${when Environment.ProcessorCount { 1 -> 1 as Any; else -> S(1) }}\"")]
+    [InlineData("let a: Any? = null; return \"${a ?? S(1)}\"")]
+    [InlineData("let s: S? = S(1); return \"${s ?? (1 as Any)}\"")]
+    [InlineData("let a: Any? = null; Print(a ?? S(1)); return \"\"")]
     [InlineData("return \"${Outer(S(1))}\"")]
     public void TextOfAStruct_IsWhatItsToStringReads(string body)
         => AssertWarnings(

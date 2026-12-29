@@ -132,7 +132,8 @@ internal sealed class TextConversion(CoreTypes core)
 
     /// <summary>
     /// Returns the text of <paramref name="value"/>, a struct that the program declares and that is not
-    /// formattable: what <paramref name="toString"/>, its <c>ToString</c>, returns, or nothing if that is null. The method changes nothing, so it needs no copy of a struct that has an address.
+    /// formattable: what <paramref name="toString"/>, its <c>ToString</c>, returns, or nothing if that is null.
+    /// The method changes nothing, so it needs no copy of a struct that has an address.
     /// </summary>
     private BoundExpression TextOfDeclaredStruct(BoundExpression value, MethodSymbol toString, SyntaxNode syntax)
     {

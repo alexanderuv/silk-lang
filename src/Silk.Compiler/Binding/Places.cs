@@ -262,6 +262,18 @@ internal static class Places
     }
 
     /// <summary>
+    /// Gets how many of <paramref name="arguments"/> are stored in locals when nothing that they change may be read before
+    /// they have run: a variable stays in place if no argument that could change it runs after it.
+    /// </summary>
+    public static int CountToStore(IReadOnlyList<BoundExpression> arguments)
+    {
+        var stored = arguments.Count;
+        while (stored > 0 && arguments[stored - 1] is BoundLiteralExpression or BoundTypedConstantExpression or BoundVariableExpression or BoundParameterExpression)
+            stored--;
+        return stored;
+    }
+
+    /// <summary>
     /// Gets whether <paramref name="place"/> is a variable, a parameter or <c>self</c>, or a field of
     /// a struct in one, so that getting its address has no effect and always gives the same one.
     /// </summary>
