@@ -63,10 +63,6 @@ Do NOT close or modify any parent issue.
 
 <issue-template>
 
-## Parent
-
-A reference to the parent issue on the tracker (if the source was an existing issue, otherwise omit this section).
-
 ## What to build
 
 The end-to-end behaviour this ticket makes work, from the user's perspective, not layer-by-layer implementation.
