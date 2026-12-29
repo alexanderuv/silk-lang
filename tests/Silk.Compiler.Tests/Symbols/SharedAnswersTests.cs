@@ -215,6 +215,37 @@ public sealed class SharedAnswersTests : IDisposable
         Assert.Equal("get_Item", InterfaceMembers.MethodsOf(indexer).First().Name);
     }
 
+    /// <summary>
+    /// No class of a library has an interface of the program, also if it has one with the same declaration.
+    /// </summary>
+    [Fact]
+    public void ClassOfALibrary_RunsNothingForAnInterfaceOfTheProgram()
+    {
+        var references = ReferenceSet.Load(_library.Options, new DiagnosticBag())!;
+        var (square, shape) = (references.FindType("", "Square")!, references.FindType("", "Shape")!);
+        FunctionSymbol inLibrary = shape.Methods.Single(static method => method.Name == "Area");
+        var inProgram = FunctionOf("Shape", "Area");
+
+        Assert.Equal((true, true, false, true), AnswersFor(inLibrary));
+        Assert.Equal((false, false, false, false), AnswersFor(inProgram));
+
+        (bool, bool, bool, bool) AnswersFor(FunctionSymbol slot)
+            => (square.Implements(slot), square.HasBodyFor(slot), square.LeavesToSubclasses(slot), square.FindBodyOf(slot) is not null);
+    }
+
+    [Fact]
+    public void ClassOfAnotherLanguage_RunsOnlyItsOwnMethods()
+    {
+        var references = ReferenceSet.Load(CompilationOptions.Default, new DiagnosticBag())!;
+        var reader = references.FindType("System.IO", "TextReader")!;
+        FunctionSymbol slot = Assert.Single(references.FindType("System", "IDisposable")!.Methods);
+        FunctionSymbol dispose = reader.Methods.Single(static method => method.Name == "Dispose");
+
+        Assert.True(reader.Runs(dispose, slot));
+        Assert.False(reader.Runs(FunctionOf("Base", "Plain"), slot));
+        Assert.False(reader.Runs(dispose, FunctionOf("Shape", "Area")));
+    }
+
     [Fact]
     public void MemberName_IsTheKeywordOfAMemberWithoutAName()
     {

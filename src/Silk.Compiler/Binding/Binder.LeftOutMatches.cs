@@ -54,7 +54,7 @@ internal sealed partial class Binder
         bool HasBridgeInBase(FunctionSymbol slot, InterfaceDefault @default)
             => BaseClassOf(type) is { } baseClass
                 ? (baseClass.IsOrImplements(slot.ContainingType!) || HasDotNetInterface(type, slot.ContainingType)) && FindDefault(baseClass, slot) == @default
-                : HasDotNetInterface(type, @default.Declaring) && type.DotNetBaseClass!.HasBodyFor((MetadataMethod)slot);
+                : HasDotNetInterface(type, @default.Declaring) && type.DotNetBaseClass!.HasBodyFor(slot);
     }
 
     /// <summary>
@@ -136,7 +136,7 @@ internal sealed partial class Binder
         bool HasUnnamedBody(ClassSymbol current, ValueSymbol member)
             => MethodsOf(member).Any(slot => FindDefault(current, slot) is { Body: null } body
                 && !(HasDotNetInterface(current, body.Declaring)
-                    && (body.Declaring.IsFromSilk || dotNetBase.HasBodyFor((MetadataMethod)slot))));
+                    && (body.Declaring.IsFromSilk || dotNetBase.HasBodyFor(slot))));
     }
 
     /// <summary>

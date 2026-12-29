@@ -782,7 +782,7 @@ internal sealed partial class Binder
             // No program could override the method if it cannot name the interface, and the other language broke its own promise.
             foreach (var slot in settling.Supertypes.Types.Where(supertype => supertype.IsInterface && type.CanUse(supertype)).SelectMany(SlotsOf))
             {
-                var implements = own.Overridden is MetadataMethod overridden && IsOfOtherLanguage(overridden) && settling.Runs(overridden, slot);
+                var implements = own.Overridden is { } overridden && IsOfOtherLanguage(overridden) && settling.Runs(overridden, slot);
                 if (slot.Parameters.Count == own.Parameters.Count
                     && (RefusesNull(own, slot) || MayReturnNullUnlike(own, slot))
                     && (implements || IsMatchedAgain(own, slot))
@@ -860,7 +860,7 @@ internal sealed partial class Binder
     /// Finds the first interface of Silk among those of <paramref name="type"/> that overrides <paramref name="slot"/>, a method or
     /// accessor of a .NET one, or returns <see langword="null"/> if there is none.
     /// </summary>
-    private static NamedTypeSymbol? FindOverridingInSilk(NamedTypeSymbol type, MetadataMethod slot)
+    private static NamedTypeSymbol? FindOverridingInSilk(NamedTypeSymbol type, FunctionSymbol slot)
         => type.AllInterfaces.FirstOrDefault(@interface => @interface is InterfaceSymbol declared
             ? declared.Methods.Concat<ValueSymbol>(declared.Properties).Concat(declared.ExplicitMembers).SelectMany(MethodsOf).Any(own => own.CalledThrough.Contains(slot) || own.ExplicitlyImplemented.Contains(slot))
             : @interface is MetadataTypeSymbol { Assembly.IsSilk: true } dotNet && dotNet.ExplicitImplementations.Any(own => own.Overridden == slot));
