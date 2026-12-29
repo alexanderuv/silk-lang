@@ -27,13 +27,19 @@ internal readonly partial record struct AbandonedDeclaration
             yield return declaration;
 
         var ends = EndsOfBrackets(tokens.AsSpan());
+        var isInParameters = false;
         for (var i = 0; i < tokens.Length; i = ends[i] ?? i + 1)
         {
+            if (tokens[i].Kind == TokenKind.OpenBrace)
+                isInParameters = false;
+            else if (tokens[i].Kind == TokenKind.OpenParen && ends[i] is null)
+                isInParameters = true;
+
             var mayStart = i == 0
                 ? first is null
                 : tokens[i - 1].Kind == TokenKind.Semicolon || tokens[i - 1].IsLastOnLineBefore(tokens[i]);
             if (mayStart && WithoutSilkKeyword(tokens.AsSpan(), i, isClosed: ends[i] is not null) is { } member)
-                yield return member;
+                yield return member with { MayBeParameter = isInParameters };
         }
     }
 

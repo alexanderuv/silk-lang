@@ -257,12 +257,22 @@ public sealed class CodeWithErrorsTests
         => Assert.All(Reported($"{code}\nfunc G(): Int {{\n}}{Main}"), static error => Assert.StartsWith("SILK1", error, StringComparison.Ordinal));
 
     /// <summary>
+    /// So does a type with one, where another type is due.
+    /// </summary>
+    [Theory]
+    [InlineData("let A: class Int = 1 }")]
+    [InlineData("func A(x: class Int }")]
+    public void TypeWithABraceTooManyWhereATypeIsDue_CountsForTheWholeFile(string code)
+        => Assert.All(Reported($"func F(): Int {{\n}}\n{code}\nfunc G(): Int {{\n}}{Main}"), static error => Assert.StartsWith("SILK1", error, StringComparison.Ordinal));
+
+    /// <summary>
     /// In a type, the <c>}</c> may belong to any code of the type, also if the text looks like a constructor.
     /// </summary>
     [Theory]
     [InlineData("func Next(isFar: Bool): C {\nif isFar {\n}\n}\nnew C(2)\nreturn C(1)\n}")]
     [InlineData("func A(n: Int\nPrint(1)\n}")]
     [InlineData("init(n: Int\nPrint(1)\n}")]
+    [InlineData("let A: class Int = 1\n}")]
     public void BrokenMemberWithABraceTooMany_CountsForTheWholeType(string member)
         => Assert.All(Reported($"class C {{\nlet P: Int\n{member}\nfunc Size(): Int {{\n}}\n}}{Main}"), static error => Assert.StartsWith("SILK1", error, StringComparison.Ordinal));
 
@@ -326,16 +336,25 @@ public sealed class CodeWithErrorsTests
     [InlineData("let A: Int = 1 +* 2")]
     [InlineData("let A: Int = Int.Parse(1 +* 2)")]
     [InlineData("let A: Int = 1 + get(1 +* 2)")]
+    [InlineData("let A: Int = try {\nP = 1\n2\n} catch (e: FormatException) {\nthrow\n}")]
     [InlineData("let A: Int =")]
     [InlineData("let A Int = 1")]
     [InlineData("let A Int")]
     [InlineData("var A Int\nget() = 1")]
+    [InlineData("let A get = 1")]
+    [InlineData("let A set Int = 1")]
     [InlineData("let A: = 1")]
     [InlineData("let A: class Int = 1")]
     [InlineData("public Int A = 1")]
     [InlineData("private A")]
     [InlineData("A: Int = 1")]
     [InlineData("val A: Int = 1")]
+    [InlineData("val A: Int = 1\nfun G() {\n}")]
+    [InlineData("fun G() {\n}\nval A: Int = 1")]
+    [InlineData("var A: Int\nget( {\n}\nval B: Int = 1")]
+    [InlineData("var A: Int\nget( {\n}\nconstructor(n: Int) {\nP = n\n}")]
+    [InlineData("var A: Int\nget() = 1 +* 2\n(n: Int) {\nP = n\n}")]
+    [InlineData("var A: Int\nget( init(n: Int) {\nP = n\n}")]
     public void BrokenProperty_CountsForTheCodeThatCreatesAnObject(string property)
     {
         foreach (var type in (ReadOnlySpan<string>)["class", "struct"])
@@ -354,6 +373,7 @@ public sealed class CodeWithErrorsTests
     [Theory]
     [InlineData("func F( {\n}")]
     [InlineData("func F(\nn: Int\n{\n}")]
+    [InlineData("func F(\nm: Int = (1),\nn: Int\n{\n}")]
     [InlineData("func F(): Int = 1 +* 2")]
     [InlineData("[A] public F( {\n}")]
     [InlineData("func F(x: class Int) {\n}")]
@@ -362,6 +382,8 @@ public sealed class CodeWithErrorsTests
     [InlineData("subscript( {\n}")]
     [InlineData("var A: Int\nget( {\nreturn 1\n}")]
     [InlineData("var A: Int get( {\nreturn 1\n}")]
+    [InlineData("var A: Int = 1 get( {\nreturn 1\n}")]
+    [InlineData("var A: Int\nget( {\n}\nfun G() {\n}")]
     [InlineData("var A: Int\nget {\nreturn 1\n}")]
     [InlineData("var A: Int\nget() = 1 +* 2")]
     [InlineData("var A: Int\nget() =")]

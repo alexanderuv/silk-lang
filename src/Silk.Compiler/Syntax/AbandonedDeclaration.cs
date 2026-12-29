@@ -25,7 +25,7 @@ namespace Silk.Compiler.Syntax;
 /// </param>
 /// <param name="IsAssignable">
 /// Whether an assignment to its name may be right: it is anything but a <c>let</c> with a value
-/// (<see cref="HasValue"/>). A <c>func</c> may have been meant as a <c>var</c>, and with both <c>let</c> and
+/// (<see cref="ReadAfterName"/>). A <c>func</c> may have been meant as a <c>var</c>, and with both <c>let</c> and
 /// <c>var</c>, which one is right is not known. A list is assignable when one of its variables has no value.
 /// </param>
 internal readonly partial record struct AbandonedDeclaration(
@@ -44,6 +44,22 @@ internal readonly partial record struct AbandonedDeclaration(
     /// <see cref="NamesAfterDot"/>.
     /// </summary>
     public bool IsExplicit { get; private init; }
+
+    /// <summary>
+    /// Gets where the first accessor of a <c>let</c> or <c>var</c> starts, or <see langword="null"/> if it has none.
+    /// </summary>
+    public int? AccessorsStart { get; private init; }
+
+    /// <summary>
+    /// Gets whether the declaration may be a parameter of the one that the tokens start: it comes after a <c>(</c> that nothing closes,
+    /// and no <c>{</c> is between them.
+    /// </summary>
+    public bool MayBeParameter { get; private init; }
+
+    /// <summary>
+    /// Gets whether the declaration is a <c>let</c> or <c>var</c>, and no parameter.
+    /// </summary>
+    public bool IsProperty => Keyword is TokenKind.LetKeyword or TokenKind.VarKeyword && !MayBeParameter;
 
     /// <summary>
     /// A name in the row of names where the declared one is due.
@@ -252,25 +268,6 @@ internal readonly partial record struct AbandonedDeclaration(
         }
 
         return false;
-    }
-
-    /// <summary>
-    /// Gets the index of the first <c>get</c> or <c>set</c> in <paramref name="tokens"/>, those of a property, that is an accessor of it,
-    /// or <see langword="null"/> if there is none: it is outside any brackets that close and comes after the type or the initializer, on
-    /// the same line or on a later one (rule 4.22.8). With a <c>:</c> after it, it is a name.
-    /// </summary>
-    public static int? FirstAccessor(ReadOnlySpan<Token> tokens)
-    {
-        var ends = EndsOfBrackets(tokens);
-        for (var i = 1; i < tokens.Length; i = ends[i] ?? i + 1)
-        {
-            if (tokens[i].Kind is TokenKind.GetKeyword or TokenKind.SetKeyword
-                && (Parser.IsModifier(tokens[i - 1].Kind) || tokens[i - 1].IsLastOnLineBefore(tokens[i]) || Parser.MayEndHeaderPart(tokens, i - 1))
-                && !(i + 1 < tokens.Length && tokens[i + 1].Kind == TokenKind.Colon))
-                return i;
-        }
-
-        return null;
     }
 
     /// <summary>
@@ -657,26 +654,33 @@ internal readonly partial record struct AbandonedDeclaration(
             || Parser.IsIdentifier(kind);
 
     /// <summary>
-    /// Gets whether <paramref name="tokens"/>, those of a <c>let</c> whose name is at <paramref name="name"/>,
-    /// give it a value: a <c>=</c> outside any brackets and before the accessors. A later one, or one inside
-    /// brackets, belongs to an accessor or a parameter. A <c>get</c> or <c>set</c> without a <c>(</c> is an
-    /// accessor too, unless it is where the type is due, as in <c>let X get = 1</c>. After a <c>by</c> that starts a
-    /// line, the <c>=</c> assigns to a variable of that name.
+    /// Reads what follows the name at <paramref name="name"/> in <paramref name="tokens"/>, those of a <c>let</c> or <c>var</c>:
+    /// <list type="bullet">
+    /// <item>Whether it has a value: a <c>=</c> outside any brackets and before the accessors. A later one, or one inside brackets,
+    /// belongs to an accessor or a parameter. After a <c>by</c> that starts a line, the <c>=</c> assigns to a variable of that
+    /// name.</item>
+    /// <item>Where its first accessor starts, if it has one: a <c>get</c> or <c>set</c> outside any brackets. Without a <c>(</c>, it is
+    /// none where the type is due, as in <c>let X get = 1</c>. In a value, it is a name unless an expression may end before it.</item>
+    /// </list>
     /// </summary>
-    private static bool HasValue(ImmutableArray<Token> tokens, int name)
+    private static (bool HasValue, int? AccessorsStart) ReadAfterName(ImmutableArray<Token> tokens, int name)
     {
         var depth = 0;
+        bool? hasValue = null;
         for (var i = name + 1; i < tokens.Length; i++)
         {
             switch (tokens[i].Kind)
             {
                 case TokenKind.GetKeyword or TokenKind.SetKeyword
                     when depth == 0
-                        && (i > name + 1 && tokens[i - 1].Kind != TokenKind.Colon
-                            || i + 1 < tokens.Length && tokens[i + 1].Kind == TokenKind.OpenParen):
-                    return false;
+                        && (hasValue is true
+                            ? Parser.IsModifier(tokens[i - 1].Kind) || Parser.MayEndHeaderPart(tokens.AsSpan(), i - 1)
+                            : i > name + 1 && tokens[i - 1].Kind != TokenKind.Colon
+                                || i + 1 < tokens.Length && tokens[i + 1].Kind == TokenKind.OpenParen):
+                    return (hasValue is true, tokens[i].Span.Start);
                 case TokenKind.ByKeyword when depth == 0 && tokens[i - 1].IsLastOnLineBefore(tokens[i]):
-                    return false;
+                    hasValue ??= false;
+                    break;
                 case TokenKind.OpenParen or TokenKind.OpenBracket or TokenKind.OpenBrace:
                     depth++;
                     break;
@@ -685,11 +689,12 @@ internal readonly partial record struct AbandonedDeclaration(
                     depth--;
                     break;
                 case TokenKind.Equals when depth == 0:
-                    return true;
+                    hasValue ??= true;
+                    break;
             }
         }
 
-        return false;
+        return (hasValue is true, null);
     }
 
     /// <summary>

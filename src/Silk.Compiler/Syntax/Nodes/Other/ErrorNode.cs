@@ -64,17 +64,19 @@ internal sealed class ErrorNode(
                 || AbandonedDeclaration.DeclaresName(SkippedTokens, inType));
 
     /// <summary>
-    /// Gets whether the construct, a declaration (<see cref="IsDeclaration"/>), started as that of a property. One that has only a name,
-    /// as in <c>private Y</c>, did too.
+    /// Gets whether the construct, a declaration (<see cref="IsDeclaration"/>), declares a property, possibly after another member. One
+    /// that has only a name, as in <c>private Y</c>, does too.
     /// </summary>
-    public bool IsProperty
-        => (Members is [var first, ..] ? first : AbandonedDeclaration.FromAfterText(SkippedTokens)) is null or { Keyword: TokenKind.LetKeyword or TokenKind.VarKeyword };
+    public bool DeclaresProperty => Members.IsEmpty
+        ? AbandonedDeclaration.FromAfterText(SkippedTokens) is null or { IsProperty: true }
+        : Members.Any(static member => member.IsProperty);
 
     /// <summary>
-    /// Gets where the accessors of the construct, a property (<see cref="IsProperty"/>), start, or <see langword="null"/> if it has none.
+    /// Gets whether <paramref name="position"/>, one in the construct or after it, is in the accessors of the only property that it
+    /// declares.
     /// </summary>
-    public int? FirstAccessorStart
-        => AbandonedDeclaration.FirstAccessor(SkippedTokens.AsSpan()) is { } accessor ? SkippedTokens[accessor].Span.Start : null;
+    public bool HasAccessorAt(int position)
+        => Members is [{ AccessorsStart: { } start }, .. var others] && start <= position && !others.Any(static member => member.IsProperty);
 
     private (int Unclosed, bool HasStrayClose) CountBraces()
     {

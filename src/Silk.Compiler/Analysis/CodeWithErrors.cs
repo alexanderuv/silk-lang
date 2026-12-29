@@ -112,8 +112,7 @@ internal sealed class CodeWithErrors
     /// </summary>
     /// <param name="position">The position.</param>
     /// <param name="isSyntaxError">
-    /// Whether a syntax error starts there. One at the first token of a declaration, or after a broken one, is about the text before it, as
-    /// is one at a declaration where a type is due.
+    /// Whether a syntax error starts there. One at the first token of a declaration, or after a broken one, is about the text before it.
     /// </param>
     private (SyntaxNode? Code, List<SyntaxNode> Bodies) CodeAt(int position, bool isSyntaxError = false)
     {
@@ -134,6 +133,10 @@ internal sealed class CodeWithErrors
                 }
             }
 
+            // A type where another type is due belongs to the declaration before it.
+            while (index > 0 && member is ErrorNode { IsAtType: true } abandoned && abandoned.IsDeclaration(inType: type is not null))
+                member = members[--index];
+
             // Annotations and a word that is no modifier belong to the declaration after them.
             while (member is ErrorNode { SkippedTokens: var text } && ++index < members.Length
                 && (members[index] is Declaration { HasUnknownModifier: true } || AbandonedDeclaration.AreAnnotations(text)))
@@ -151,14 +154,15 @@ internal sealed class CodeWithErrors
         if (member is ErrorNode error && !error.IsDeclaration(inType: type is not null))
             return null;
 
-        return PartAt(member, position) ?? (type is not null && CreatesObjectsOf(type, member) ? type : member);
+        return PartAt(member, type, position) ?? (type is not null && CreatesObjectsOf(type, member) ? type : member);
     }
 
     /// <summary>
     /// Gets the default value or accessor at <paramref name="position"/> in <paramref name="member"/>, which counts by itself, or
-    /// <see langword="null"/> if there is none. A broken property stands for its accessors, which have no syntax of their own.
+    /// <see langword="null"/> if there is none. A broken property stands for its accessors, which have no syntax of their own, unless the
+    /// broken text goes on with something that creates an object of <paramref name="type"/>.
     /// </summary>
-    private static SyntaxNode? PartAt(SyntaxNode? member, int position)
+    private static SyntaxNode? PartAt(SyntaxNode? member, TypeDeclaration? type, int position)
     {
         return member switch
         {
@@ -166,7 +170,7 @@ internal sealed class CodeWithErrors
             ConstructorDeclaration constructor => At(constructor.Parameters.Select(static parameter => parameter.DefaultValue)),
             TypeDeclaration { PrimaryConstructor: { } constructor } => At(constructor.Parameters.Select(static parameter => parameter.DefaultValue)),
             PropertyDeclaration property => At(property.Accessors?.Accessors),
-            ErrorNode { IsProperty: true } broken when broken.FirstAccessorStart <= position => broken,
+            ErrorNode broken when broken.HasAccessorAt(position) && !MayDeclareConstructor(broken, type) => broken,
             _ => null,
         };
 
@@ -180,9 +184,12 @@ internal sealed class CodeWithErrors
     private static bool CreatesObjectsOf(TypeDeclaration type, SyntaxNode? member) => member switch
     {
         PropertyDeclaration or InitializerBlock or ConstructorDeclaration => true,
-        ErrorNode broken => broken.IsProperty || broken.MayDeclareConstructorOf(type.Name.Value as string ?? ""),
+        ErrorNode broken => broken.DeclaresProperty || MayDeclareConstructor(broken, type),
         _ => false,
     };
+
+    private static bool MayDeclareConstructor(ErrorNode broken, TypeDeclaration? type)
+        => type is not null && broken.MayDeclareConstructorOf(type.Name.Value as string ?? "");
 
     /// <summary>
     /// Finds the index of the one of <paramref name="members"/>, which are in source order, that has <paramref name="position"/>, or
@@ -195,7 +202,7 @@ internal sealed class CodeWithErrors
         {
             var middle = (first + end) / 2;
             var start = members[middle].Span.Start;
-            if (start < position || (start == position && (!isSyntaxError || members[middle] is ErrorNode { IsAtType: false })))
+            if (start < position || (start == position && (!isSyntaxError || members[middle] is ErrorNode)))
                 first = middle + 1;
             else
                 end = middle;

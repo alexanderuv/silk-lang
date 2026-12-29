@@ -93,10 +93,14 @@ internal readonly partial record struct AbandonedDeclaration
         var rowLength = names.Count;
         var firstDeclared = row[names.TakeWhile(static name => name.IsOnlyType).Count()];
         var (haveValues, hasListedVar) = AddListedNames(tokens.AsSpan()[..EndOfLine(tokens.AsSpan(), end - 1)], end, first.IsInPattern, names);
+        var (hasValue, accessorsStart) = ReadAfterName(tokens, firstDeclared);
         if (names.Count == rowLength || first.IsInPattern)
-            haveValues = HasValue(tokens, firstDeclared);
+            haveValues = hasValue;
         return new AbandonedDeclaration(
-            keyword, names.ToImmutable(), IsAssignable: keyword == TokenKind.VarKeyword || hasVar || hasListedVar || !haveValues);
+            keyword, names.ToImmutable(), IsAssignable: keyword == TokenKind.VarKeyword || hasVar || hasListedVar || !haveValues)
+        {
+            AccessorsStart = accessorsStart,
+        };
     }
 
     /// <summary>
