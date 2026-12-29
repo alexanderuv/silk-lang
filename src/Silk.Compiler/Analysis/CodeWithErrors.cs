@@ -143,14 +143,14 @@ internal sealed class CodeWithErrors
 
     /// <summary>
     /// Gets the code at <paramref name="position"/> in <paramref name="member"/>, a member of <paramref name="type"/> or a declaration at
-    /// the top level. A broken member that declares a name is a declaration of its own.
+    /// the top level. A broken one is a declaration of its own only if <see cref="ErrorNode.IsDeclaration"/>.
     /// </summary>
     private static SyntaxNode? CodeOf(SyntaxNode? member, TypeDeclaration? type, int position)
     {
         return member switch
         {
+            ErrorNode error when !error.IsDeclaration(inType: type is not null) => null,
             ErrorNode error when type is not null && error.MayDeclareConstructorOf(type.Name.Value as string ?? "") => type,
-            ErrorNode error => !error.Members.IsEmpty || AbandonedDeclaration.DeclaresName(error.SkippedTokens, inType: type is not null) ? error : null,
             FunctionDeclaration function => At(function.Parameters.Select(static parameter => parameter.DefaultValue)) ?? function,
             ConstructorDeclaration constructor => At(constructor.Parameters.Select(static parameter => parameter.DefaultValue)) ?? type,
             TypeDeclaration { PrimaryConstructor: { } constructor } => At(constructor.Parameters.Select(static parameter => parameter.DefaultValue)) ?? member,
