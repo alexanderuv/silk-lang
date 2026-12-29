@@ -2066,7 +2066,7 @@ public sealed class CompilationTests
     public static TheoryData<string, string[]> FailingFixtures { get; } = new()
     {
         // Nothing cascades from abandoned statements: the names they reached are declared,
-        // typed Error, and each ends its path with an unknown outcome.
+        // typed Error, and the paths through the code around them are not checked.
         {
             "errors/abandoned-statements.silk",
             [

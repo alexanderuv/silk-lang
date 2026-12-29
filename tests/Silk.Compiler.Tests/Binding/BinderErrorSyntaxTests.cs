@@ -2136,7 +2136,9 @@ public sealed class BinderErrorSyntaxTests
             {{body}}
             }
             """);
-        Assert.Empty(Analyze(unit, []).Diagnostics);
+        DiagnosticBag syntaxDiagnostics = [];
+        syntaxDiagnostics.Report(DiagnosticDescriptors.Parser.UnexpectedToken, unit.Declarations[0].Span, "ERR");
+        Assert.Empty(Analyze(unit, syntaxDiagnostics).Diagnostics);
     }
 
     /// <summary>
