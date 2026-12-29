@@ -68,8 +68,8 @@ internal sealed class CodeWithErrors
         var undecided = program.OverridesOfUnassigned.Select(static entry => entry.Error).ToHashSet();
         var errors = program.Diagnostics.Where(diagnostic => diagnostic.Severity == DiagnosticSeverity.Error
             && diagnostic.Descriptor != DiagnosticDescriptors.Binder.MissingMainFunction && !undecided.Contains(diagnostic)).ToLookup(static error => error.IsAboutNull);
-        found.AddCodeAt([.. errors[false].Select(static error => error.Span.Start), .. program.UnknownUses.Starts]);
-        found.AddUsersOf(program.UnknownUses.OfInferred);
+        found.AddCodeAt([.. errors[false].Select(static error => error.Span.Start), .. program.UnknownUses]);
+        found.AddUsersOf(program.UsesOfInferred);
         found._waitingErrors.UnionWith(errors[true].Where(error => found.HasErrorAround(error.Span.Start)));
         found.AddCodeAt(errors[true].Select(static error => error.Span.Start));
         return found;

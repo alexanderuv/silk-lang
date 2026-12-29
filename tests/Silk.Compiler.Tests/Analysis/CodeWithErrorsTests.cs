@@ -299,6 +299,8 @@ public sealed class CodeWithErrorsTests
     [Theory]
     [InlineData("func F(x: String?) {\nlet y = x.Length\ny.Go()\nPrint(y)\nx.Trim()\n}\nfunc G() {\nmissing\n}", "SILK2351 2:11", "SILK2351 5:3", "SILK2001 8:1")]
     [InlineData("func F() {\nvar y = null\ny.Go()\ny = 1\nnull.Go()\n}\nfunc G() {\nmissing\n}", "SILK2354 2:9", "SILK2355 5:1", "SILK2001 8:1")]
+    // What '.Monday' is a member of is not known without an overload, but it is no error.
+    [InlineData("func Set(d: System.DayOfWeek, n: Int) {\n}\nfunc Set(d: String, n: Int) {\n}\nfunc F(x: String?, n: Int?) {\nSet(.Monday, n)\nx.Length\n}", "SILK2055 6:1", "SILK2351 7:3")]
     // Each class uses a property of the other one whose type is unknown.
     [InlineData("class C {\nlet P = null\ninit {\nPrint(D().Q)\n}\n}\nclass D {\nlet Q = null\ninit {\nPrint(C().P)\n}\n}", "SILK2354 2:9", "SILK2354 8:9")]
     [InlineData("let P = null\nfunc F(x: String?) {\nPrint(P)\nx.Length\n}", "SILK2354 1:9", "SILK2351 4:3")]
