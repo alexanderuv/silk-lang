@@ -159,7 +159,7 @@ internal sealed partial class Binder
         if (ReportUndeclarableDefault(member, taken, span, type))
             return;
 
-        var other = taken.FirstOrDefault(hidden => !Fits(member, hidden)) ?? taken[0];
+        var other = taken.FirstOrDefault(hidden => !FitsAsDeclared(member, hidden)) ?? taken[0];
         if (HasSetter(other))
             ReportMissingSetter(member, other, type);
         else

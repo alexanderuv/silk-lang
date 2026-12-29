@@ -454,6 +454,31 @@ public interface IWatchedFolder
 #nullable disable warnings
 /// <summary>Gets methods from the compiler that call the property of a class in another assembly, which is never null.</summary>
 public class WatchedFolder : IO.FileSystemWatcher, IWatchedFolder;
+
+/// <summary>Implements a slot that takes null with one that does not.</summary>
+public class NarrowSlot : FullSlot, IGappedTextSlot;
+
+/// <summary>Has a value that may be null, but takes none.</summary>
+public interface IStrictTextSlot
+{
+    /// <inheritdoc cref="ITextSlot.Slot"/>
+    [DisallowNull]
+    string? Slot { get; set; }
+}
+
+/// <summary>Implements a slot whose value may be null with one that is never null.</summary>
+public class NarrowStrictSlot : FullSlot, IStrictTextSlot;
+
+/// <summary>Takes null, but its value is never null.</summary>
+public interface ISureTextSlot
+{
+    /// <inheritdoc cref="ITextSlot.Slot"/>
+    [NotNull]
+    string? Slot { get; set; }
+}
+
+/// <summary>Implements a slot that takes null with one that does not.</summary>
+public class NarrowSureSlot : FullSlot, ISureTextSlot;
 #nullable restore warnings
 
 /// <summary>Hides a value that may be null with one that is never null.</summary>

@@ -276,6 +276,12 @@ public sealed class EmitterInterfaceTests
         abstract class LeavesOut : Setter(), TooSpecific
         interface NeverNull : IUnmarkedPlayer { override func Play(): String }
         abstract class MayBeNull : WornTape(), NeverNull
+        interface Nullable { func Play(): String? }
+        interface Never : Nullable { override func Play(): String }
+        open class Silent { func Play(): String? = null }
+        open class OpenSilent { open func Play(): String? = null }
+        abstract class MayBeNullInSilk : Silent(), Never
+        abstract class CanBeOverridden : OpenSilent(), Never
         func Main() { }
         """,
         static reader =>
@@ -284,6 +290,8 @@ public sealed class EmitterInterfaceTests
             Assert.Equal(["P.get_Origin$bridge"], BridgesOf("Fits"));
             Assert.Empty(BridgesOf("LeavesOut"));
             Assert.Equal(["System.IUnmarkedPlayer.Play$bridge"], BridgesOf("MayBeNull"));
+            Assert.Equal(["Nullable.Play$bridge"], BridgesOf("MayBeNullInSilk"));
+            Assert.Empty(BridgesOf("CanBeOverridden"));
 
             IEnumerable<string> BridgesOf(string type) => MetadataTestHelper.FindType(reader, type).GetMethods()
                 .Select(method => reader.GetString(reader.GetMethodDefinition(method).Name))
@@ -555,6 +563,39 @@ public sealed class EmitterInterfaceTests
             Assert.Equal(["V.get_W$listed -> get_W"], ImplementationsOf(reader, "Listed"));
             Assert.Equal(["V.get_W$left -> get_W"], ImplementationsOf(reader, "Inherited"));
         });
+
+    /// <summary>
+    /// A class that lists an interface again keeps the explicit implementation of a base class, also where the property of that is
+    /// never null and the setter of the C# interface takes null.
+    /// </summary>
+    [Fact]
+    public void ExplicitImplementationInALibrary_HasBridgesWhateverTheSetterSaysAboutNull()
+    {
+        const string Library = """
+            import System
+            public open class E : NarrowSureSlot(), ISureTextSlot { override var ISureTextSlot.Slot: String = "e" }
+            public open class H : E() { override var Slot: String = "h" }
+            func Main() { }
+            """;
+        using var library = new SilkLibrary("Library", Library, TestReferences.WithLibrary);
+        MetadataTestHelper.Inspect(
+            """
+            import System
+            class Listed : H(), ISureTextSlot
+            abstract class Abstract : H(), ISureTextSlot
+            func Main() { }
+            """,
+            static reader =>
+            {
+                foreach (var type in (string[])["Listed", "Abstract"])
+                {
+                    Assert.Equal(
+                        ["System.ISureTextSlot.get_Slot$left", "System.ISureTextSlot.set_Slot$left"],
+                        MetadataTestHelper.FindType(reader, type).GetMethods().Select(method => NameOf(reader, method)).Where(static name => name.Contains('$', StringComparison.Ordinal)));
+                }
+            },
+            library.Options);
+    }
 
     /// <summary>
     /// The abstract method and the member of the base class have a slot each. A subclass that runs something else for the first

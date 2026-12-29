@@ -311,8 +311,7 @@ internal sealed partial class Binder
     private bool IsReportedOverride(ValueSymbol member)
         => OverriddenBy(member) is { } overridden
             && CanCompareTypes([member, overridden])
-            && TypeOf(member) != TypeOf(overridden)
-            && !IsSubtypeForOverride(TypeOf(member), TypeOf(overridden));
+            && (MisfitsOf(member, overridden) & (Misfits.AnyType | Misfits.Unknown)) != Misfits.None;
 
     /// <summary>
     /// Gets whether <paramref name="member"/> can implement <paramref name="method"/>, one of an interface of
