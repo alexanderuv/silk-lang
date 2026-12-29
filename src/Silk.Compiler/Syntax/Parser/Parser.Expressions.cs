@@ -70,7 +70,7 @@ internal sealed partial class Parser
     /// The entry may be one that ends the expression: an assignment operator or <c>-&gt;</c>.
     /// </summary>
     /// <remarks>
-    /// Line continuation is asymmetric, as in Swift: an operator at the end of a line
+    /// Line continuation is asymmetric: an operator at the end of a line
     /// continues the expression onto the next, but one at the start of a line does not,
     /// so <c>a</c> then <c>+ b</c> on the next line are two statements. The rule is
     /// suppressed inside <c>(</c> and <c>[</c> so multi-line argument lists work. A

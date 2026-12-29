@@ -812,7 +812,7 @@ public sealed class BinderBrokenNullTestTests
     }
 
     /// <summary>
-    /// People who know Kotlin test a value with a function that does not exist, or that is static. It is not known what result it is meant
+    /// The value is tested with a function that does not exist, or that is static. It is not known what result it is meant
     /// to have for null, so nothing is reported for either.
     /// </summary>
     [Fact]

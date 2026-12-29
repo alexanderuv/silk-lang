@@ -1,6 +1,6 @@
 # Chapter 3: Types
 
-Silk's types are those of .NET, mostly under names that are familiar from Kotlin and Swift. [Section 10.3](10-interoperability.md#103-type-mappings) lists which is which. They mostly behave as in C#, and this chapter explains the main differences.
+Silk's types are those of .NET, some of them under other names. [Section 10.3](10-interoperability.md#103-type-mappings) lists which is which. They mostly behave as in C#, and this chapter explains the main differences.
 
 Null has a chapter of its own ([7](07-null-safety.md)), and so do generic types ([8](08-generics.md)).
 

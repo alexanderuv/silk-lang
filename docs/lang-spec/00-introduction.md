@@ -1,6 +1,6 @@
 # Chapter 0: Introduction
 
-Silk is a statically typed language for .NET. Its syntax takes much from Kotlin and Swift. What a program does follows .NET, so if you know C#, you know most of it already.
+Silk is a statically typed language for .NET. What a program does follows .NET, so if you know C#, you know most of it already.
 
 These chapters are about the rest: where Silk differs from C#, had to choose, or may surprise you. The exact behaviour is in the compiler and its tests.
 

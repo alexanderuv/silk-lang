@@ -46,7 +46,7 @@ internal static class OperatorTable
     /// <list type="number">
     /// <item>an unsuffixed integer literal adopts the other operand's numeric type when it fits exactly;</item>
     /// <item>signed and unsigned integer operands are left as they are: they never mix;</item>
-    /// <item>two 8- or 16-bit integer operands (or one and an <c>Int</c> literal) are both promoted to <c>Int</c>, as in Kotlin and C#;</item>
+    /// <item>two 8- or 16-bit integer operands (or one and an <c>Int</c> literal) are both promoted to <c>Int</c>;</item>
     /// <item>
     /// otherwise, if one operand's type converts implicitly to the other's, it is widened to it.
     /// A <c>Char</c> is widened to an <c>Int</c> or <c>Long</c> only to compare them: it has no arithmetic.
@@ -274,7 +274,7 @@ internal static class OperatorTable
 
     /// <summary>
     /// Finds the operator for operands that already have the types it takes. <c>String + value</c>
-    /// is not in the table, because it accepts a value of any type on the right, as in Kotlin;
+    /// is not in the table, because it accepts a value of any type on the right;
     /// <c>value + String</c> is not concatenation.
     /// </summary>
     private static BoundBinaryOperator? Find(BinaryOperatorKind kind, TypeSymbol left, TypeSymbol right)
@@ -295,7 +295,7 @@ internal static class OperatorTable
     }
 
     /// <summary>
-    /// The promotion of an 8- or 16-bit integer operand to <c>Int</c>, as in Kotlin and C#.
+    /// The promotion of an 8- or 16-bit integer operand to <c>Int</c>.
     /// </summary>
     private static TypeSymbol Promote(TypeSymbol type) => type.IsNarrowInteger ? TypeSymbol.Int : type;
 

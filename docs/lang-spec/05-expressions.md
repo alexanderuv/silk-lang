@@ -1,6 +1,6 @@
 # Chapter 5: Expressions
 
-Expressions in Silk mostly work as in C#, and some of the syntax comes from Kotlin and Swift. This chapter shows that syntax, and explains where Silk does something else than C#. [Appendix A](appendix-a-precedence.md) has the precedence of all operators.
+Expressions in Silk mostly work as in C#. This chapter shows the syntax, and explains where Silk does something else than C#. [Appendix A](appendix-a-precedence.md) has the precedence of all operators.
 
 ## 5.1 Literals
 
@@ -39,7 +39,7 @@ let ratio: Float = 3.14f    // without the 'f' an error, because a Double could 
 
 ### Members of the Expected Type
 
-Where the type is known, its name can be left out before a static member. The syntax is Swift's:
+Where the type is known, its name can be left out before a static member.
 
 ```silk
 let day: DayOfWeek = .Monday
@@ -112,13 +112,14 @@ Integers work as in C# outside `checked`: they wrap around on overflow, division
 
 ### Null Coalescing Operator (Precedence 9)
 
-`a ?? b` is `a`, or `b` if `a` is null. Unlike in C#, it binds tighter than comparisons, and `b` can be any jump, not only a `throw`:
+`a ?? b` is `a`, or `b` if `a` is null. Unlike in C#, `b` can be any jump, not only a `throw`:
 
 ```silk
-if count ?? 0 > 5 { Report() }                               // (count ?? 0) > 5
+let size = (count ?? 0) + 1
 let user = Find(id) ?? throw ArgumentException("no user")
-for i in 0...(n ?? 0) { Print(i) }                           // 0...n ?? 0 is an error
 ```
+
+Beside another binary operator, `??` needs parentheses, because a reader can't see which order holds. The error for leaving them out is not built yet ([#988](https://github.com/alexanderuv/silk-lang/issues/988)).
 
 [Chapter 7](07-null-safety.md#null-coalescing-operator-) says which type it has.
 
@@ -234,7 +235,7 @@ Nothing in this section is built yet ([V11](https://github.com/alexanderuv/silk-
 
 ### Lambda Expressions
 
-Lambdas have the syntax of Kotlin. The value is the last expression, and a single parameter can be left out and is then called `it`:
+The value of a lambda is its last expression, and a single parameter can be left out and is then called `it`:
 
 ```silk
 { x: Int -> x * 2 }
@@ -255,7 +256,7 @@ A `vararg` parameter takes no lambda that is written like this. In the condition
 
 ### KeyPath References
 
-A backslash refers to a member without using it, with the syntax of Swift. It also makes a function or a constructor a value:
+A backslash refers to a member without using it. It also makes a function or a constructor a value:
 
 ```silk
 \String.Length    // a property
