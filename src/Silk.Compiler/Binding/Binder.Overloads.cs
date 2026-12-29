@@ -6,8 +6,8 @@ using Silk.Compiler.Symbols;
 using Silk.Compiler.Syntax;
 using Silk.Compiler.Syntax.Nodes.Declarations;
 using Silk.Compiler.Syntax.Nodes.Expressions;
-using Silk.Compiler.Syntax.Nodes.Types;
 using Silk.Compiler.Text;
+using static Silk.Compiler.Binding.MemberNames;
 using static Silk.Compiler.Symbols.MemberQuestions;
 
 namespace Silk.Compiler.Binding;
@@ -59,12 +59,6 @@ internal sealed partial class Binder
         else
             _diagnostics.Report(DiagnosticDescriptors.Binder.OverloadsDifferOnlyInNull, DeclarationSpan(overload), notes, NameOf(previous, new TypeNames(TypesIn(previous))));
     }
-
-    /// <summary>
-    /// Gets a note at <paramref name="declaredAt"/> about <paramref name="previous"/>, which keeps another function from being declared.
-    /// </summary>
-    private static DiagnosticNote NoteAtPrevious(FunctionSymbol previous, TextSpan declaredAt)
-        => new(declaredAt, $"{(previous is ConstructorSymbol ? "Constructor" : "Previous declaration of")} '{SignatureWithNames(previous, new TypeNames(TypesIn(previous)))}'");
 
     /// <summary>
     /// Gets whether the declaration of <paramref name="function"/> has been reported for its parameters or because it has the
@@ -1129,66 +1123,6 @@ internal sealed partial class Binder
     /// </summary>
     private static string?[] ArgumentNames(SeparatedList<Argument> arguments)
         => [.. arguments.Select(static argument => argument.Name?.Value as string)];
-
-    /// <summary>
-    /// Renders <c>F(a: Int, vararg b: String)</c>, with the types named by <paramref name="typeNames"/>.
-    /// </summary>
-    private static string SignatureWithNames(FunctionSymbol function, TypeNames typeNames)
-        => $"{NameOf(function, typeNames)}{ParametersWithNames(function, typeNames)}";
-
-    private static string ParametersWithNames(FunctionSymbol function, TypeNames typeNames)
-        => $"({string.Join(", ", function.Parameters.Select(p => $"{VarargPrefix(p)}{p.Name}: {ReferencePrefix(p)}{typeNames.Of(p.Type)}"))})";
-
-    /// <summary>
-    /// Gets the name of <paramref name="function"/> with that of the type that declares it, as
-    /// <paramref name="typeNames"/> gives it.
-    /// </summary>
-    private static string NameOf(FunctionSymbol function, TypeNames typeNames)
-        => function.ContainingType is { } type ? function.NameWith(typeNames.Of(type.SilkType)) : function.DisplayName;
-
-    /// <summary>Renders <c>F(Int, vararg String)</c>.</summary>
-    private static string SignatureWithTypes(FunctionSymbol function)
-    {
-        var typeNames = new TypeNames(TypesIn(function));
-        return NameOf(function, typeNames) + ParameterTypes(function, typeNames);
-    }
-
-    /// <summary>
-    /// Renders <c>F(Int, vararg String)</c>, without the type that declares <paramref name="member"/>. One of a generic
-    /// .NET method, which overrides only another generic one, is <c>F&lt;T&gt;(Int, vararg String)</c>.
-    /// </summary>
-    private static string SignatureInItsType(FunctionSymbol member)
-    {
-        var typeParameters = member.Arity > 0 ? $"<{string.Join(", ", member.TypeParameterNames)}>" : "";
-        return $"{member.Name}{typeParameters}{ParameterTypes(member, new TypeNames(TypesIn(member)))}";
-    }
-
-    private static string ParameterTypes(FunctionSymbol function, TypeNames typeNames)
-        => $"({string.Join(", ", function.Parameters.Select(p => $"{VarargPrefix(p)}{ReferencePrefix(p)}{typeNames.Of(p.Type)}"))})";
-
-    /// <summary>
-    /// Gets the types that the signature of <paramref name="function"/> shows: those of its
-    /// parameters, and the one that declares it.
-    /// </summary>
-    private static IEnumerable<TypeSymbol> TypesIn(FunctionSymbol function)
-        => function.Parameters.Select(static parameter => parameter.Type).Concat(DeclaringTypeOf(function));
-
-    /// <summary>
-    /// Gets the type that declares <paramref name="function"/>, or none for a top-level or built-in function.
-    /// </summary>
-    private static IEnumerable<TypeSymbol> DeclaringTypeOf(FunctionSymbol function)
-        => function.ContainingType is { } type ? [type.SilkType] : [];
-
-    private static string VarargPrefix(ParameterSymbol parameter) => parameter.IsVararg ? "vararg " : "";
-
-    private static string ReferencePrefix(ParameterSymbol parameter) => parameter.ReferenceKind switch
-    {
-        ReferenceKind.None => "",
-        ReferenceKind.Ref => "ref ",
-        ReferenceKind.Out => "out ",
-        ReferenceKind.In => "in ",
-        _ => throw new UnreachableException($"Unexpected kind of reference '{parameter.ReferenceKind}'."),
-    };
 
     /// <summary>
     /// The functions a name refers to at one lookup level.

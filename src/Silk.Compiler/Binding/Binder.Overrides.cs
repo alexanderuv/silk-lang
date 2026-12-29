@@ -7,6 +7,7 @@ using Silk.Compiler.Syntax;
 using Silk.Compiler.Syntax.Nodes.Declarations;
 using Silk.Compiler.Syntax.Nodes.Other;
 using Silk.Compiler.Text;
+using static Silk.Compiler.Binding.MemberNames;
 using static Silk.Compiler.Symbols.MemberQuestions;
 
 namespace Silk.Compiler.Binding;
@@ -837,26 +838,4 @@ internal sealed partial class Binder
         => type.Methods.Concat<ValueSymbol>(type.Properties)
             .Where(static member => VisibilityOf(member) != Visibility.Private && IsAbstract(member))
             .OrderBy(static member => DeclaredAtOf(member)?.Start);
-
-    /// <summary>
-    /// Gets a note at the declaration of <paramref name="member"/>, a method or property that <paramref name="type"/>
-    /// inherits, or none if the program does not declare it.
-    /// </summary>
-    private static ImmutableArray<DiagnosticNote> NotesAt(ValueSymbol member, NamedTypeSymbol type)
-        => NotesAt(DeclaredAtOf(member), OwnerNameOf(member, type), member.Name);
-
-    private static ImmutableArray<DiagnosticNote> NotesAt(TextSpan? declaredAt, string owner, string name)
-        => declaredAt is { } span ? [new DiagnosticNote(span, $"'{owner}.{name}' is declared here")] : [];
-
-    /// <summary>
-    /// Gets the name of the type that declares <paramref name="member"/>, in a message about <paramref name="type"/>, which inherits it.
-    /// </summary>
-    private static string OwnerNameOf(ValueSymbol member, NamedTypeSymbol type)
-        => TypeNames.Of(type, NamedOwnerOf(member)).Second;
-
-    /// <summary>
-    /// Gets the type that a message names as the one that declares <paramref name="member"/>, which another one overrides:
-    /// the generated methods of a struct stand for those of <c>Any</c> that they override.
-    /// </summary>
-    private static TypeSymbol NamedOwnerOf(ValueSymbol member) => member is MethodSymbol { IsGenerated: true, DeclaringType: StructSymbol } ? TypeSymbol.Any : OwnerOf(member);
 }
