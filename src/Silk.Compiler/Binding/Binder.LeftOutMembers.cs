@@ -6,10 +6,9 @@ using Silk.Compiler.Symbols;
 namespace Silk.Compiler.Binding;
 
 /// <summary>
-/// The interface members that an abstract class leaves to its subclasses (rule 4.10). In .NET the class has an abstract member
-/// for each, which C# code overrides, and so does a program that cannot name the interface (rule 4.10.3). For every other
-/// class they are members of the interface alone, and what implements them is matched with the abstract members here (runtime
-/// semantics 10.13).
+/// The interface members that an abstract class leaves to its subclasses. In .NET the class has an abstract member
+/// for each, which C# code overrides, and so does a program that cannot name the interface. For every other
+/// class they are members of the interface alone, and what implements them is matched with the abstract members here.
 /// </summary>
 internal sealed partial class Binder
 {
@@ -73,8 +72,7 @@ internal sealed partial class Binder
     /// Gets whether <paramref name="type"/> has the interface of <paramref name="member"/> only because its .NET base class
     /// leaves out others of its members (see <see cref="MetadataTypeSymbol.LeftOutInterfaces"/>), and implements this one. As
     /// long as the program does not list the interface again, that implementation stays, and the type may have another member
-    /// like it. That is only so below a class that is not from Silk, because a type inherits all interfaces of one that is
-    /// (rule 4.10.3).
+    /// like it. That is only so below a class that is not from Silk, because a type inherits all interfaces of one that is.
     /// </summary>
     private static bool IsKeptFromLibrary(NamedTypeSymbol type, ValueSymbol member)
     {
@@ -127,7 +125,7 @@ internal sealed partial class Binder
     /// <summary>
     /// Reports each member that <paramref name="type"/> implements but cannot, because it would have to list the interface in
     /// .NET, which would then take a method of the program for another member that the .NET base class implements. The base
-    /// class has no abstract member that could be overridden instead (rule 4.10.3).
+    /// class has no abstract member that could be overridden instead.
     /// </summary>
     private void ReportReplacedInLibrary(DeclaredTypeSymbol type)
     {
@@ -216,7 +214,7 @@ internal sealed partial class Binder
     /// add for one of an interface. For the others it depends on whether the type has the interfaces:
     /// <list type="bullet">
     /// <item>If it does, it is reported for the members of these instead (see also <see cref="FindMissingLikeLeftOut"/>).</item>
-    /// <item>If it does not, it is, unless it has been for a member of the other kind that .NET would match (rule 4.10.7).</item>
+    /// <item>If it does not, it is, unless it has been for a member of the other kind that .NET would match.</item>
     /// </list>
     /// </summary>
     private bool LacksDotNetMember(DeclaredTypeSymbol type, ValueSymbol member)
@@ -500,7 +498,7 @@ internal sealed partial class Binder
             ImmutableArray<ValueSymbol> alike = [.. remaining.Where(member => IsLike(member, first))];
             remaining.RemoveAll(alike.Contains);
 
-            // One member implements them all, so it is the one that says the most (rule 4.9.1).
+            // One member implements them all, so it is the one that says the most.
             if (alike.FirstOrDefault(member => alike.All(other => SaysAtLeast(member, other))) is not { } main)
                 continue;
 
@@ -563,7 +561,7 @@ internal sealed partial class Binder
         }
 
         // The class can leave out a member because a base class implements what that overrides with a member of .NET which does not
-        // fit, but which another one hides (rule 4.10.3). An abstract member would not override the hidden one, so it is for the
+        // fit, but which another one hides. An abstract member would not override the hidden one, so it is for the
         // overridden interface members, too. If the hiding member fits all that is left out, it is for them instead.
         void LeadOverriddenFrom(ValueSymbol member)
         {
@@ -653,7 +651,7 @@ internal sealed partial class Binder
         if (overridden is not null ? !CanOverride(overridden) : FindMemberHiddenBy(type, main) is { Declaring.IsInterface: false })
             return false;
 
-        // .NET does not tell a method such as 'get_X' from the getter of 'X' (rule 4.10.7), and a class has only one of a signature.
+        // .NET does not tell a method such as 'get_X' from the getter of 'X', and a class has only one of a signature.
         if (MethodsOf(main).Any(method => FunctionsLike(type, method).Any(own => IsAccessor(own) != IsAccessor(method))
             || FunctionsNamed(type, method.Name).Any(own => HasRuntimeSignatureOf(own, method))
             || type.LeftOutMembers.SelectMany(MethodsOf).Any(own => own.Name == method.Name && HasRuntimeSignatureOf(own, method))))
@@ -681,7 +679,7 @@ internal sealed partial class Binder
     /// <summary>
     /// Gets whether <paramref name="own"/>, a method or accessor that <paramref name="type"/> declares, overrides
     /// <paramref name="method"/>, one of a base class, in .NET if it has no slot of its own: that is the closest one with its name
-    /// and signature. An accessor never overrides a method, nor a method an accessor (rule 4.10.7).
+    /// and signature. An accessor never overrides a method, nor a method an accessor.
     /// </summary>
     private bool OverridesInDotNet(ClassSymbol type, FunctionSymbol own, FunctionSymbol method)
         => own is { IsVirtual: true, HasMoreSpecificReturnType: false }

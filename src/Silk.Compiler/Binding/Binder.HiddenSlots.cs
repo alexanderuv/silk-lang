@@ -6,8 +6,8 @@ namespace Silk.Compiler.Binding;
 
 /// <summary>
 /// The members of interfaces of a Silk library that a class of the program has but cannot use, such as those of an
-/// <c>internal</c> one (rule 4.10.3). The class cannot list the interface, so what .NET runs for them is compared here with
-/// what the class has for them (runtime semantics 10.13).
+/// <c>internal</c> one. The class cannot list the interface, so what .NET runs for them is compared here with
+/// what the class has for them.
 /// </summary>
 internal sealed partial class Binder
 {
