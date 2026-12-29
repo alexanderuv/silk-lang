@@ -349,6 +349,28 @@ public sealed class BinderExceptionTests
         => AssertErrorsInMethod(statements, [.. positions.Select(static position => $"SILK1027 {position}: 'throw' needs an exception")]);
 
     /// <summary>
+    /// The next statement completes on some path, so a missing <c>return</c> or value after it is a mistake of its own.
+    /// </summary>
+    [Theory]
+    [InlineData("let x = s ?? throw\nPrint(1)", "2:14")]
+    [InlineData("let x = s ?? throw\nPrint(x)", "2:14")]
+    [InlineData("s ?? throw\nPrint(1)", "2:6")]
+    [InlineData("c || throw\nPrint(1)", "2:6")]
+    [InlineData("let x = s ?? throw\nif c {\nreturn x.Length\n}", "2:14")]
+    [InlineData("s ?? throw\nif c {\nreturn 1\n}", "2:6")]
+    public void StatementAfterAThrow_ThatCompletes_NeedsAReturn(string statements, string position)
+        => AssertErrorsInMethod(statements, $"SILK1027 {position}: 'throw' needs an exception", "SILK2010 1:42: Function 'C.F' must return a value of type 'Int'");
+
+    /// <inheritdoc cref="StatementAfterAThrow_ThatCompletes_NeedsAReturn"/>
+    [Theory]
+    [InlineData("s ?? throw\nPrint(1)\nreturn y", "3:6", "5:8")]
+    [InlineData("let x = s ?? throw\nPrint(x)\nreturn y", "3:14", "5:8")]
+    [InlineData("let x = s ?? throw\nif c {\ny = x.Length\n}\nreturn y", "3:14", "7:8")]
+    public void StatementAfterAThrow_ThatCompletes_AssignsNothingElse(string statements, string position, string read)
+        => AssertErrorsInMethod($"let y: Int\n{statements}",
+            $"SILK1027 {position}: 'throw' needs an exception", $"SILK2030 {read}: Variable 'y' must be assigned before it is used");
+
+    /// <summary>
     /// Another mistake in that statement is reported too, and the local is still unknown in its own value.
     /// </summary>
     [Theory]
@@ -363,6 +385,12 @@ public sealed class BinderExceptionTests
     [InlineData("let x = s ?? throw\nself.Make(x)\nreturn 1", "SILK2001 3:11: The name 'x' does not exist in the current context")]
     [InlineData("let x = s ?? throw\nSystem.FormatException(x)\nreturn 1", "SILK2001 3:24: The name 'x' does not exist in the current context")]
     [InlineData("let x = s ?? throw\nMake(x)!!\nreturn 1", "SILK2001 3:6: The name 'x' does not exist in the current context")]
+    [InlineData("let x = s ?? throw\nFind(x) ?? Exception()\nreturn 1", "SILK2001 3:6: The name 'x' does not exist in the current context")]
+    [InlineData("let x = s ?? throw\nx ?? Exception()\nreturn 1", "SILK2001 3:1: The name 'x' does not exist in the current context")]
+    [InlineData("let x = s ?? throw\nMake(x) as Exception\nreturn 1", "SILK2001 3:6: The name 'x' does not exist in the current context")]
+    [InlineData("let x = s ?? throw\nx as Exception\nreturn 1", "SILK2001 3:1: The name 'x' does not exist in the current context")]
+    [InlineData("let x = s ?? throw\nx as String\nreturn 1", "SILK1027 2:14: 'throw' needs an exception")]
+    [InlineData("let x = s ?? throw\nx ?? \"a\"\nreturn 1", "SILK1027 2:14: 'throw' needs an exception")]
     [InlineData("let x = s ?? throw\nself.Same(x)\nreturn 1", "SILK1027 2:14: 'throw' needs an exception")]
     [InlineData("s ?? throw\nFail(1)", "SILK2007 3:6: Argument for parameter 'text' of 'C.Fail': cannot convert type 'Int' to 'String'\n3:6: use a template to convert it, as in '\"${1}\"'")]
     [InlineData("s ?? throw Fail(1)", "SILK2007 2:17: Argument for parameter 'text' of 'C.Fail': cannot convert type 'Int' to 'String'\n2:17: use a template to convert it, as in '\"${1}\"'")]
@@ -387,6 +415,7 @@ public sealed class BinderExceptionTests
             throw Exception(text)
         }
         func Make(text: String): Exception = Exception(text)
+        func Find(text: String): Exception? = null
         func Same(n: Int): Int = n
         }
         func Main() { }

@@ -82,6 +82,8 @@ internal sealed partial class Binder
         // Only 'as T?' gives null a type (rule 5.5).
         var hasValue = syntax.IsSafe ? CheckHasOwnType(value) : CheckHasValue(value);
         var type = BindTestedType(syntax.Type, @operator, context.Scope);
+        if (_isInOperandAsStatement)
+            _typesInOperand[syntax] = [type];
         var operatorSpan = syntax.AsKeyword.Span;
         if (!hasValue || value.Type == TypeSymbol.Error)
             return new BoundErrorExpression(syntax);

@@ -22,8 +22,8 @@ internal sealed partial class Binder
     // Whether an operand of a 'throw' is being bound as the statement that it may be meant as.
     private bool _isInOperandAsStatement;
 
-    // What each rejected call in such an operand may mean.
-    private readonly Dictionary<CallExpression, Candidates> _rejectedInOperand = [];
+    // The types that each call and cast in such an operand may have, also one that is rejected because of what it takes.
+    private readonly Dictionary<Expression, IEnumerable<TypeSymbol>> _typesInOperand = [];
 
     // Each 'throw' found to have the next statement as its operand, which may be bound again as part of another one.
     private readonly HashSet<ThrowExpression> _throwsWithoutException = [];
@@ -293,12 +293,14 @@ internal sealed partial class Binder
             ? MayGiveException(result.Syntax as Expression)
             : MayBeException(result.Type.NonNullable);
 
-        // The type of the local may be unknown, and then a call that takes it is rejected, but not what it may mean.
+        // The type of the local may be unknown. A call or cast that takes it is then rejected and has no type, so this looks at the types
+        // that it would have.
         bool MayGiveException(Expression? rejected) => rejected switch
         {
+            ParenthesizedExpression { Expression: var inner } => MayGiveException(inner),
             UnaryExpression { IsPostfix: true, Operand: var asserted } => MayGiveException(asserted),
-            CallExpression call when _rejectedInOperand.TryGetValue(call, out var candidates)
-                => candidates.Levels.Any(level => level.Any(function => function.IsReturnTypeKnown && MayBeException(function.ReturnType.NonNullable))),
+            BinaryExpression { Operator.Kind: BinaryOperatorKind.NullCoalescing } coalesce => MayGiveException(coalesce.Left) || MayGiveException(coalesce.Right),
+            not null when _typesInOperand.TryGetValue(rejected, out var types) => types.Any(type => MayBeException(type.NonNullable)),
             _ => false,
         };
 

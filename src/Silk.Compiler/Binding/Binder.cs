@@ -1797,12 +1797,12 @@ internal sealed partial class Binder
             return new BoundErrorExpression(syntax);
         }
 
+        if (_isInOperandAsStatement)
+            _typesInOperand[syntax] = candidates.Levels.SelectMany(static level => level).Where(static function => function.IsReturnTypeKnown).Select(static function => function.ReturnType);
         var list = ArgumentList.Of(syntax, name);
         if (BindArguments(list, candidates, context) is not { } call)
         {
             RecordFailure(syntax, candidates);
-            if (_isInOperandAsStatement)
-                _rejectedInOperand[syntax] = candidates;
             return new BoundErrorExpression(syntax);
         }
 
