@@ -23,9 +23,6 @@ internal abstract class MetadataValueMember(
     /// <summary>Gets the name of the member in metadata.</summary>
     public override string Name { get; } = name;
 
-    /// <summary>Gets the name of the member in Silk, which for an indexer is the keyword that declares one.</summary>
-    public virtual string MemberName => Name;
-
     /// <inheritdoc/>
     public override TypeSymbol Type { get; } = type;
 
@@ -35,8 +32,8 @@ internal abstract class MetadataValueMember(
     /// <inheritdoc/>
     public override bool IsStatic { get; } = isStatic;
 
-    /// <summary>Gets why a program cannot use the member, or <see langword="null"/> if it can.</summary>
-    public MemberObstacle? Obstacle { get; } = obstacle;
+    /// <inheritdoc/>
+    public override MemberObstacle? Obstacle { get; } = obstacle;
 
     /// <summary>Gets what the member says about null for the value that is read from it.</summary>
     public abstract ValueNullability Nullability { get; }

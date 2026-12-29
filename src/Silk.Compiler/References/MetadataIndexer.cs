@@ -39,6 +39,9 @@ internal sealed class MetadataIndexer : MetadataFunction
     public override string MemberName => SilkName;
 
     /// <inheritdoc/>
+    public override string? DeclarationObstacle => Property.DeclarationObstacle;
+
+    /// <inheritdoc/>
     public override bool IsOverride => _accessor.IsOverride;
 
     /// <inheritdoc/>

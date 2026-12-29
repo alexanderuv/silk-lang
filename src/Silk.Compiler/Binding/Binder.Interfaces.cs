@@ -246,23 +246,12 @@ internal sealed partial class Binder
     /// <returns>Whether there is one.</returns>
     private bool ReportUndeclarableDefault(ValueSymbol member, IEnumerable<ValueSymbol> implemented, TextSpan span, DeclaredTypeSymbol type)
     {
-        if (implemented.FirstOrDefault(static other => DeclarationObstacleOf(other) is not null) is not { } undeclarable)
+        if (implemented.FirstOrDefault(static other => other.DeclarationObstacle is not null) is not { } undeclarable)
             return false;
 
-        ReportUndeclarableMember(type, OwnerOf(undeclarable), member.Name, DeclarationObstacleOf(undeclarable)!, span);
+        ReportUndeclarableMember(type, OwnerOf(undeclarable), member.Name, undeclarable.DeclarationObstacle!, span);
         return true;
     }
-
-    /// <summary>
-    /// Gets why no member of the program can override or implement <paramref name="member"/>, or <see langword="null"/> if one
-    /// can as far as the kind and the signature of the member are concerned.
-    /// </summary>
-    private static string? DeclarationObstacleOf(ValueSymbol member) => member switch
-    {
-        MetadataMethod method => method.DeclarationObstacle,
-        MetadataProperty property => property.DeclarationObstacle,
-        _ => null,
-    };
 
     /// <summary>
     /// Gets whether <paramref name="member"/>, one of an interface that <paramref name="type"/> has, has no body in its
@@ -687,7 +676,7 @@ internal sealed partial class Binder
             DiagnosticDescriptors.Binder.AmbiguousInterfaceMember,
             span,
             [.. NotesAt(DeclaredAtOf(first), one, first.Name), .. NotesAt(DeclaredAtOf(second), other, second.Name)],
-            (first as MetadataFunction)?.MemberName ?? first.Name,
+            first.MemberName,
             one,
             other);
     }
@@ -940,7 +929,7 @@ internal sealed partial class Binder
             if (other is MetadataMethod method)
                 return baseClass.RunTheSame(method, (MetadataMethod)closer);
 
-            for (var overridden = (closer as MetadataProperty)?.Overridden; overridden is not null; overridden = overridden.Overridden)
+            for (var overridden = (closer as ValueMemberSymbol)?.Overridden; overridden is not null; overridden = overridden.Overridden)
             {
                 if (overridden == other)
                     return true;
@@ -1037,7 +1026,7 @@ internal sealed partial class Binder
     /// interface, allow it to implement that.
     /// </summary>
     private bool CanImplement(ValueSymbol found, ValueSymbol member)
-        => DeclarationObstacleOf(member) is null
+        => member.DeclarationObstacle is null
             && CanImplement(found)
             && !(HasSetter(member) && found is MetadataProperty { SetMethod: { } setter } && !CanImplement(setter))
             && (Fits(found, member, ignored: Misfits.None)
@@ -1064,7 +1053,7 @@ internal sealed partial class Binder
     /// setter can implement one of another type itself.
     /// </summary>
     private bool OverridesImplementation(ValueSymbol found, ValueSymbol member)
-        => (found is MetadataProperty dotNet ? dotNet.Overridden : OverriddenBy(found)) is { } overridden
+        => OverriddenBy(found) is { } overridden
             && SilkBaseClassOf(found.ContainingType!)?.AllInterfaces.Contains(member.ContainingType) is true
             && CanImplement(overridden, member);
 
@@ -1475,7 +1464,7 @@ internal sealed partial class Binder
     /// inferred, which only happens later (see <see cref="CheckInheritedDefaults()"/>), or no member of the program can
     /// implement it.
     /// </summary>
-    private static bool IsNotComparable(ValueSymbol member) => IsTypeInferred(member) || DeclarationObstacleOf(member) is not null;
+    private static bool IsNotComparable(ValueSymbol member) => IsTypeInferred(member) || member.DeclarationObstacle is not null;
 
     /// <summary>
     /// Records that <paramref name="type"/> has been reported for inheriting several members like <paramref name="member"/>,
@@ -1641,7 +1630,7 @@ internal sealed partial class Binder
             .SelectMany(static inherited => PublicMembersOf(inherited).OrderBy(static member => DeclaredAtOf(member)?.Start))
             .Where(member => (unfitting.ContainsKey(member)
                     || (!checkedInterfaces.Contains(member.ContainingType) || LosesBody(member) || LosesImplementation(member) || IsOverriddenOnlyHere(member)) && !overridden.Contains(member) && !ImplementedBy(member).Any(unfitting.ContainsKey))
-                && DeclarationObstacleOf(member) is null
+                && member.DeclarationObstacle is null
                 && (checkedBase is null || !IsLeftOutByDotNet(checkedBase, member))
                 && (IsKnownTo(type, member) || !IsOfDotNetClass(member))
                 && (!MayMeanFailedMember(type, member.Name) || FindImplementationIfListed(type, member) is not null));
@@ -1951,7 +1940,7 @@ internal sealed partial class Binder
     /// </summary>
     private bool IsLeftOutByDotNet(DeclaredTypeSymbol type, ValueSymbol member)
         => HasDotNetInterface(type, member.ContainingType)
-            && DeclarationObstacleOf(member) is null
+            && member.DeclarationObstacle is null
             && MethodsOf(member)
                 .SelectMany(static method => method.CalledThrough.DefaultIfEmpty(method))
                 .OfType<MetadataMethod>()

@@ -126,7 +126,7 @@ internal sealed partial class Binder
         return type.AllInterfaces.SelectMany(PublicMembersOf)
             .Where(member => dotNetBase.LeftOutMembers.Any(leftOut => leftOut is FunctionSymbol == member is FunctionSymbol && StandsInDotNetFor(leftOut, member))
                 // One that no class can implement is reported itself.
-                && DeclarationObstacleOf(member) is null
+                && member.DeclarationObstacle is null
                 && !IsInConflict(type, member)
                 && HasUnnamedBody(@class, member)
                 && !(checkedBase is not null && HasUnnamedBody(checkedBase, member)));

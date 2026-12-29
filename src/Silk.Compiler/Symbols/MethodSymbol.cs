@@ -60,11 +60,8 @@ internal sealed class MethodSymbol(
     /// <inheritdoc/>
     public override DeclaredTypeSymbol EnclosingType => DeclaringType;
 
-    /// <summary>
-    /// Gets the name of a method that the program declares to implement one of an interface explicitly, or
-    /// <see langword="null"/> for any other.
-    /// </summary>
-    public ExplicitName? ExplicitName { get; } = explicitName;
+    /// <inheritdoc/>
+    public override ExplicitName? ExplicitName { get; } = explicitName;
 
     /// <inheritdoc/>
     public override string MetadataName => ExplicitName is { } known ? known.InMetadata(known.Member) : Name;

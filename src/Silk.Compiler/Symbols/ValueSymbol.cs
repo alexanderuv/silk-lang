@@ -11,4 +11,26 @@ internal abstract class ValueSymbol : Symbol
     /// member of a type.
     /// </summary>
     public virtual NamedTypeSymbol? ContainingType => null;
+
+    /// <summary>
+    /// Gets the name of the symbol in Silk, which for a constructor or an indexer is the keyword that declares one.
+    /// </summary>
+    public virtual string MemberName => Name;
+
+    /// <summary>
+    /// Gets the name of a member that its type declares to implement one of an interface explicitly, or
+    /// <see langword="null"/> for any other symbol.
+    /// </summary>
+    public virtual ExplicitName? ExplicitName => null;
+
+    /// <summary>
+    /// Gets why a program cannot use the symbol, or <see langword="null"/> if it can.
+    /// </summary>
+    public virtual MemberObstacle? Obstacle => null;
+
+    /// <summary>
+    /// Gets why no member of the program can override or implement this one, or <see langword="null"/> if one can as far as the
+    /// kind and the signature of the member are concerned.
+    /// </summary>
+    public virtual string? DeclarationObstacle => null;
 }

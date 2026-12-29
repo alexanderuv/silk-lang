@@ -143,7 +143,7 @@ internal sealed partial class Binder
     /// <returns>Whether nothing is reported.</returns>
     private bool BindExplicitMember(ValueSymbol member, NamedTypeSymbol @interface, DeclaredTypeSymbol type)
     {
-        var name = ExplicitNameOf(member)!;
+        var name = member.ExplicitName!;
         var span = DeclaredAtOf(member)!.Value;
         ValueSymbol[] named = [.. PublicMembersOf(@interface).Where(other => other.Name == name.Member)];
         if (Array.Find(named, other => AreSameMember(other, member)) is not { } target)
@@ -491,7 +491,7 @@ internal sealed partial class Binder
 
         return type.AllInterfaces.Any(inherited => (inherited is MetadataTypeSymbol dotNet ? dotNet.ExplicitMembers : ((DeclaredTypeSymbol)inherited).ExplicitMembers).Any(IsNamed));
 
-        bool IsNamed(ValueSymbol member) => ExplicitNameOf(member)!.Member == name;
+        bool IsNamed(ValueSymbol member) => member.ExplicitName!.Member == name;
     }
 
     /// <summary>
@@ -572,7 +572,7 @@ internal sealed partial class Binder
         bool IsAmbiguousWith(ValueMemberSymbol other)
         {
             var hasSetter = property.HasSetter || other.HasSetter;
-            return other is MetadataProperty { Obstacle: not null } ? hasSetter
+            return other.Obstacle is not null ? hasSetter
                 : HaveAmbiguousTypes(property, other) || HaveNoAccessorInCommon(property, other);
         }
     }
@@ -758,16 +758,7 @@ internal sealed partial class Binder
             ? InterfaceMembersToRun(type, member.Name).Where(inherited => AreSameMember(inherited, member))
             : ImplementedBy(member);
 
-    private static bool IsExplicit(ValueSymbol member) => ExplicitNameOf(member) is not null;
-
-    private static ExplicitName? ExplicitNameOf(ValueSymbol member) => member switch
-    {
-        MethodSymbol method => method.ExplicitName,
-        PropertySymbol property => property.ExplicitName,
-        MetadataMethod method => method.ExplicitName,
-        MetadataProperty property => property.ExplicitName,
-        _ => null,
-    };
+    private static bool IsExplicit(ValueSymbol member) => member.ExplicitName is not null;
 
     /// <summary>
     /// Gets the interface members that <paramref name="member"/>, a method or property of <paramref name="type"/>, implements
@@ -809,7 +800,7 @@ internal sealed partial class Binder
         ];
 
         bool MayImplement(ValueSymbol hidden)
-            => DeclarationObstacleOf(hidden) is null
+            => hidden.DeclarationObstacle is null
                 && (canBeAssigned || !HasSetter(hidden))
                 && (!IsTypeKnown(hidden)
                     || (IsTypeKnown(member) ? FitsAsDeclared(member, hidden) : others.All(other => !IsTypeKnown(other) || CanHaveOneImplementation(other, hidden))));
@@ -874,7 +865,7 @@ internal sealed partial class Binder
             && FindMembersToImplementAgain(method, type).Any(shared => CanCompareTypes([method, .. shared]) && TypeOf(method) != TypeSymbol.Error && FitsAllOf(method, shared));
 
     private bool FitsAllOf(ValueSymbol member, ImmutableArray<ValueSymbol> shared)
-        => shared.All(other => DeclarationObstacleOf(other) is null && TypeOf(other) != TypeSymbol.Error && FitsAsDeclared(member, other));
+        => shared.All(other => other.DeclarationObstacle is null && TypeOf(other) != TypeSymbol.Error && FitsAsDeclared(member, other));
 
     private static bool IsMarkedOverride(ValueSymbol member) => member is MethodSymbol { IsOverride: true } or PropertySymbol { IsOverride: true };
 
@@ -1023,7 +1014,7 @@ internal sealed partial class Binder
     private MemberOfInterface OfExplicit(
         ValueSymbol implementation, ValueSymbol member, NamedTypeSymbol type, string owner, ImmutableArray<DiagnosticNote> notes, TextSpan span)
     {
-        var name = ExplicitNameOf(implementation)!;
+        var name = implementation.ExplicitName!;
         return new(member, type.AllInterfaces.First(@interface => @interface.FullName == name.FullInterface), owner, implementation.Name, name.Interface)
         {
             Notes = notes,
@@ -1042,7 +1033,7 @@ internal sealed partial class Binder
         var names = new TypeNames([settling, OwnerOf(member)]);
         var @interface = names.Of(OwnerOf(member));
         return new(
-            member, member.ContainingType!, names.Of(settling), member is MetadataIndexer indexer ? indexer.NameWith(@interface) : $"{@interface}.{member.Name}", @interface)
+            member, member.ContainingType!, names.Of(settling), $"{@interface}.{member.MemberName}", @interface)
         {
             Notes = NotesAt(DeclaredAtOf(member), @interface, member.Name),
             IsSettled = true,
@@ -1371,7 +1362,7 @@ internal sealed partial class Binder
         ImmutableArray<NamedTypeSymbol> interfaces = [.. InterfacesOfDotNetBase(type)];
         return interfaces.Except(type.AllInterfaces)
             .SelectMany(PublicMembersOf)
-            .Where(member => !ImplementedBy(member).Any() && DeclarationObstacleOf(member) is null)
+            .Where(member => !ImplementedBy(member).Any() && member.DeclarationObstacle is null)
             .SelectMany(member => FindDefaultApart(interfaces, member) is { } running ? MethodsToMatch(member, running) : [])
             .Where(pair => pair.Implementation is { IsAbstract: false }
                 && pair.Member is MetadataMethod slot

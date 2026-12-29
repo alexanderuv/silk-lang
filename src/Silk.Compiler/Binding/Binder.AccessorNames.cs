@@ -82,7 +82,7 @@ internal sealed partial class Binder
     /// <see langword="null"/> if no program can implement it.
     /// </summary>
     private static ValueSymbol? FindNamedMember(MetadataTypeSymbol @interface, MetadataMethod slot)
-        => PublicMembersOf(@interface).FirstOrDefault(member => DeclarationObstacleOf(member) is null && IsOrHasAccessor(member, slot));
+        => PublicMembersOf(@interface).FirstOrDefault(member => member.DeclarationObstacle is null && IsOrHasAccessor(member, slot));
 
     /// <summary>
     /// Reports the members that <paramref name="type"/> declares and that .NET would take for those of the interfaces which only
@@ -170,7 +170,7 @@ internal sealed partial class Binder
         return null;
 
         bool IsReported()
-            => DeclarationObstacleOf(member) is not null || IsInConflict(type, member) || MayMeanFailedMember(type, member.Name);
+            => member.DeclarationObstacle is not null || IsInConflict(type, member) || MayMeanFailedMember(type, member.Name);
     }
 
     /// <summary>
@@ -293,7 +293,7 @@ internal sealed partial class Binder
 
         static string Describe(FunctionSymbol function, ValueSymbol member, string owner) => member switch
         {
-            ValueMemberSymbol property => $"{(function == property.SetMethod ? "setter" : "getter")} of '{owner}.{(property as MetadataValueMember)?.MemberName ?? property.Name}'",
+            ValueMemberSymbol property => $"{(function == property.SetMethod ? "setter" : "getter")} of '{owner}.{property.MemberName}'",
             // One of an event.
             _ when function.IsSpecialName => $"accessor '{owner}.{function.Name}'",
             _ => $"method '{owner}.{function.Name}'",

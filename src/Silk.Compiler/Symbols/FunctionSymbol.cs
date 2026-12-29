@@ -25,6 +25,15 @@ internal class FunctionSymbol(
     /// </summary>
     public virtual string DisplayName => Name;
 
+    /// <inheritdoc/>
+    public override string MemberName => IsConstructor ? "init" : Name;
+
+    /// <summary>
+    /// Gets the name with <paramref name="typeName"/>, that of the type that declares the function, such as <c>Math.Max</c>. A
+    /// constructor is called by the name of the type alone.
+    /// </summary>
+    public string NameWith(string typeName) => IsConstructor ? typeName : $"{typeName}.{MemberName}";
+
     /// <summary>
     /// Gets the name of the method in .NET.
     /// </summary>

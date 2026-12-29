@@ -141,7 +141,7 @@ internal sealed partial class Binder
     /// program can use counts too, so that the error says why it cannot be used.
     /// </summary>
     private static bool MayGive(FunctionSymbol method, TypeSymbol type)
-        => method.ReturnType == type || method is MetadataFunction { Obstacle: not null };
+        => method.ReturnType == type || method.Obstacle is not null;
 
     /// <summary>
     /// Gets whether <paramref name="type"/> has the member that <paramref name="syntax"/> names, with

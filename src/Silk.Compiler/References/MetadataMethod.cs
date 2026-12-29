@@ -128,11 +128,9 @@ internal sealed class MetadataMethod : MetadataFunction
     /// <inheritdoc/>
     public override string MetadataName => Body?.Name ?? Name;
 
-    /// <summary>
-    /// Gets the name of a member that a type of a Silk assembly declares to implement one of an interface explicitly,
-    /// or <see langword="null"/> for any other. An accessor has that of its property.
-    /// </summary>
-    public ExplicitName? ExplicitName { get; }
+    /// <inheritdoc/>
+    /// <remarks>Only a member of a Silk assembly has one. An accessor has that of its property.</remarks>
+    public override ExplicitName? ExplicitName { get; }
 
     /// <inheritdoc/>
     public override ImmutableArray<FunctionSymbol> Implemented { get; } = [];
@@ -226,9 +224,6 @@ internal sealed class MetadataMethod : MetadataFunction
     /// <inheritdoc/>
     public override bool IsConstructor => Name == ConstructorName;
 
-    /// <summary>Gets the name of the member in Silk, which is <c>init</c> for a constructor.</summary>
-    public override string MemberName => IsConstructor ? "init" : Name;
-
     /// <summary>
     /// Gets what the method says about null for the value it returns. What <c>ToString()</c> and
     /// <c>GetType()</c> say does not count: on every type, they have the signatures of those of
@@ -319,11 +314,9 @@ internal sealed class MetadataMethod : MetadataFunction
                 : assigned.Declared) == ValueNullability.NotNull;
     }
 
-    /// <summary>
-    /// Gets why no method of Silk can override or implement this one, or <see langword="null"/> if one can (see
-    /// <see cref="UndeclarableMember"/>).
-    /// </summary>
-    public string? DeclarationObstacle
+    /// <inheritdoc/>
+    /// <remarks>It is one of <see cref="UndeclarableMember"/>.</remarks>
+    public override string? DeclarationObstacle
     {
         get
         {
@@ -371,9 +364,6 @@ internal sealed class MetadataMethod : MetadataFunction
     /// </summary>
     public bool HasParameterWithoutSilkType
         => Parameters.Any(static parameter => parameter.Type == TypeSymbol.Error || parameter.Type == SignatureType.Unrepresentable);
-
-    /// <inheritdoc/>
-    public override string NameWith(string typeName) => IsConstructor ? typeName : base.NameWith(typeName);
 
     /// <summary>
     /// Reads the method <paramref name="handle"/> of <paramref name="declaringType"/>.

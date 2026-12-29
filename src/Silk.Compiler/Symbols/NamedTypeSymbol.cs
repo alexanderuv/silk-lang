@@ -47,6 +47,12 @@ internal class NamedTypeSymbol : TypeSymbol
     public int Arity { get; }
 
     /// <summary>
+    /// Gets the type that values of this one have in Silk, such as <c>Int</c> for the .NET type <c>System.Int32</c>: the
+    /// primitive type that it represents, or else the type itself.
+    /// </summary>
+    public virtual TypeSymbol SilkType => this;
+
+    /// <summary>
     /// Gets every interface that the values of the type also have and whose members they inherit, each once.
     /// </summary>
     public virtual IEnumerable<NamedTypeSymbol> AllInterfaces => [];

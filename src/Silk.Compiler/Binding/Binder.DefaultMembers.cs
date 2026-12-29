@@ -336,7 +336,7 @@ internal sealed partial class Binder
     /// <remarks>Whether a class that is not from Silk has the interface makes no difference (see <see cref="LacksImplementation"/>).</remarks>
     private bool IsReportedForMember(DeclaredTypeSymbol type, ValueSymbol member)
         => type is not ClassSymbol { IsAbstract: true }
-            && DeclarationObstacleOf(member) is null
+            && member.DeclarationObstacle is null
             && MembersLike(type, member).FirstOrDefault() is { } closest
             && (FindMemberLikeThatIsNotPublic(type, member) is not null || CanCompareTypes([closest, member]) && FindFittingMember(type, member) is null)
             && CheckedLibraryClassOf(type)?.AllInterfaces.Contains(member.ContainingType) is not true
@@ -928,7 +928,7 @@ internal sealed partial class Binder
     {
         return HasMemberLike(type, member)
             && !IsOnlyInInterface(type, member)
-            && (DeclarationObstacleOf(member) is null
+            && (member.DeclarationObstacle is null
                 || IsReportedItself()
                 || IsImplementedByDotNet(type, member)
                 || MethodsOf(member).All(IsMatched) && (!HasDotNetInterface(type, member.ContainingType) || IsMatchedAgain()));
