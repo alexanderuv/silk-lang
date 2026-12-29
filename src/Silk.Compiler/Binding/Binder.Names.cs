@@ -884,6 +884,10 @@ internal sealed partial class Binder
     /// Finds what <paramref name="syntax"/>, a type that consists of <paramref name="names"/>, outermost first, means in
     /// <paramref name="scope"/>.
     /// </summary>
+    /// <remarks>
+    /// It does not report what is wrong with the name. It can bind an import or a header that was put off, which reports what is wrong
+    /// with that one.
+    /// </remarks>
     private TypeNameLookup LookUpTypeName(TypeSyntax syntax, IReadOnlyList<SimpleTypeSyntax> names, Scope scope)
     {
         string[] parts = PartsOf(names);
@@ -903,30 +907,30 @@ internal sealed partial class Binder
         if (next == parts.Length)
             return new TypeNameLookup.Found(types);
 
-        // The first name may still mean several types, or one whose import failed.
+        // The first name may still mean several types.
         if (first is { IsAmbiguous: true } ambiguous)
             return new TypeNameLookup.Ambiguous(ambiguous);
 
-        // The type may have been reported itself, or be one that is inherited from a type that has been. A type that has been reported
-        // may also extend any class, so code below it may use the protected types of that one, or have another one of the name.
-        var isFirstUnknown = first is null && !HasNamespace(parts[0]);
+        var isFirstMissing = first is null && !HasNamespace(parts[0]);
+        // The type, or its import, may have been reported itself, or be one that is inherited from a type that has been. A type that has
+        // been reported may also extend any class, so code below it may use the protected types of that one, or have another one of the name.
         var isUnknown = first is { IsErroneous: true }
             || (types is [.., { Type: DeclaredTypeSymbol outer }]
                 ? MayMeanTypeInInterface(outer, parts[next])
                     || !IsOnlyTypeInHeaderOf(outer, syntax) && (outer is not StructSymbol || ListsClass(outer)) && HasUnknownSupertypes(outer)
-                : types.IsEmpty && isFirstUnknown && MayInheritUnknownType(parts[0], scope))
+                : isFirstMissing && MayInheritUnknownType(parts[0], scope))
             || !types.IsEmpty && IsBelowBrokenHeader(scope);
-        return isUnknown ? new TypeNameLookup.Unknown() : new TypeNameLookup.Missing(types, next, isFirstUnknown);
+        return isUnknown ? new TypeNameLookup.Unknown() : new TypeNameLookup.Missing(types, next, isFirstMissing);
     }
 
     /// <summary>
-    /// Reports why the <paramref name="names"/> of <paramref name="syntax"/>, a type in <paramref name="scope"/>, lead to none, at the
-    /// one that means nothing. The other parameters are those of <see cref="FindNamedTypes"/>.
+    /// Reports why the <paramref name="names"/> of <paramref name="syntax"/>, a type in <paramref name="scope"/>, lead to no type.
+    /// <paramref name="missing"/> says how far they lead, and <paramref name="testOperator"/> is that of <see cref="FindNamedTypes"/>.
     /// </summary>
     private void ReportMissingName(TypeNameLookup.Missing missing, TypeSyntax syntax, IReadOnlyList<SimpleTypeSyntax> names, Scope scope, string? testOperator)
     {
         string[] parts = PartsOf(names);
-        var (types, next, isFirstUnknown) = missing;
+        var (types, next, isFirstMissing) = missing;
         if (testOperator is not null && types is [.., var target] && !IsWithoutValues(target) && HasMemberOfObject(target, parts[next], scope))
         {
             var type = string.Join('.', parts[..next]);
@@ -941,10 +945,9 @@ internal sealed partial class Binder
             return;
         }
 
-        var isUnknownSimpleName = types.IsEmpty && isFirstUnknown;
         if (types is [.., var around]
             ? around.Type is DeclaredTypeSymbol declaring && ReportHiddenMember(declaring, parts[next], names[next].Span, new UseSite(scope, Receiver: null))
-            : isUnknownSimpleName && ReportHiddenInheritedType(parts[0], names[0].Span, scope))
+            : isFirstMissing && ReportHiddenInheritedType(parts[0], names[0].Span, scope))
         {
             return;
         }
@@ -952,7 +955,7 @@ internal sealed partial class Binder
         // The name after those of the types that were found may be there, but not be one a program can use.
         ImmutableArray<NamedType> outers =
         [
-            .. (types is [.., var last] ? [last] : isUnknownSimpleName ? TypesWithNestedAround(scope).Select(NamedTypeOf) : [])
+            .. (types is [.., var last] ? [last] : isFirstMissing ? TypesWithNestedAround(scope).Select(NamedTypeOf) : [])
                 .SelectMany(outer => outer.Type is InterfaceSymbol extending ? extending.AllInterfaces.Select(NamedTypeOf) : [HierarchyOf(outer).Last()]),
         ];
         var member = outers
@@ -963,7 +966,7 @@ internal sealed partial class Binder
             _diagnostics.Report(DiagnosticDescriptors.Binder.InaccessibleMember, names[next].Span, hiddenType.Name, hiddenType.Visibility);
         else if (isGeneric && next == parts.Length - 1)
             ReportUnsupported(syntax.Span, DescribeType(MemberObstacle.GenericTypes));
-        else if ((isFirstUnknown && IsInternalType(parts[0]) ? 0 : FindInternalType(parts)) is { } hidden)
+        else if ((isFirstMissing && IsInternalType(parts[0]) ? 0 : FindInternalType(parts)) is { } hidden)
             ReportInternalType(names[hidden].Name.Span, parts[hidden]);
         else
             _diagnostics.Report(DiagnosticDescriptors.Binder.UndefinedType, syntax.Span, string.Join('.', parts));
