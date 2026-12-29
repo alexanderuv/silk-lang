@@ -31,6 +31,4 @@ internal sealed class DestructuringPattern(
     public override TextSpan Span => TextSpan.FromBounds(OpenParen.Span.Start, CloseParen.Span.End);
 
     public override string Description => "destructuring pattern";
-
-    public override T? Accept<T>(SyntaxNodeVisitor<T> visitor) where T : default => visitor.VisitDestructuringPattern(this);
 }

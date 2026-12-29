@@ -18,6 +18,4 @@ internal sealed class IdentifierExpression(Token identifier, TypeArgumentList? t
     public override TextSpan Span => TextSpan.FromBounds(Identifier.Span.Start, TypeArguments?.Span.End ?? Identifier.Span.End);
 
     public override string Description => "name";
-
-    public override T? Accept<T>(SyntaxNodeVisitor<T> visitor) where T : default => visitor.VisitIdentifierExpression(this);
 }

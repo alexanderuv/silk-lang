@@ -22,6 +22,4 @@ internal sealed class ExpressionStatement(Expression expression, Token? semicolo
     }
 
     public override string Description => "expression statement";
-
-    public override T? Accept<T>(SyntaxNodeVisitor<T> visitor) where T : default => visitor.VisitExpressionStatement(this);
 }

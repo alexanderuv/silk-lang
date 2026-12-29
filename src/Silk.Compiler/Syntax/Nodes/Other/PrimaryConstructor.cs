@@ -22,8 +22,6 @@ internal sealed class PrimaryConstructor(
     public override TextSpan Span => TextSpan.FromBounds(OpenParen.Span.Start, CloseParen.Span.End);
 
     public override string Description => "primary constructor";
-
-    public override T? Accept<T>(SyntaxNodeVisitor<T> visitor) where T : default => visitor.VisitPrimaryConstructor(this);
 }
 
 /// <summary>
@@ -71,6 +69,4 @@ internal sealed class PrimaryConstructorParameter(
     }
 
     public override string Description => "primary constructor parameter";
-
-    public override T? Accept<T>(SyntaxNodeVisitor<T> visitor) where T : default => visitor.VisitPrimaryConstructorParameter(this);
 }

@@ -39,8 +39,6 @@ internal sealed class EnumDeclaration(
     }
 
     public override string Description => "enum declaration";
-
-    public override T? Accept<T>(SyntaxNodeVisitor<T> visitor) where T : default => visitor.VisitEnumDeclaration(this);
 }
 
 /// <summary>
@@ -62,6 +60,4 @@ internal sealed class EnumMember(Token name, Token? equalsToken, Expression? val
     }
 
     public override string Description => "enum member";
-
-    public override T? Accept<T>(SyntaxNodeVisitor<T> visitor) where T : default => visitor.VisitEnumMember(this);
 }

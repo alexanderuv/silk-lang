@@ -24,6 +24,4 @@ internal sealed class StructDeclaration(
         modifiers, structKeyword, name, typeParameters, primaryConstructor, colon, delegationSpecifiers, constraints, openBrace, members, semicolons, closeBrace)
 {
     public override string Description => "struct declaration";
-
-    public override T? Accept<T>(SyntaxNodeVisitor<T> visitor) where T : default => visitor.VisitStructDeclaration(this);
 }

@@ -68,6 +68,4 @@ internal sealed class ForStatement(
     }
 
     public override string Description => "'for' loop";
-
-    public override T? Accept<T>(SyntaxNodeVisitor<T> visitor) where T : default => visitor.VisitForStatement(this);
 }

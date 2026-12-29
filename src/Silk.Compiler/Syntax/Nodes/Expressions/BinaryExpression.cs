@@ -14,6 +14,4 @@ internal sealed class BinaryExpression(Expression left, BinaryOperator @operator
     public override TextSpan Span => TextSpan.FromBounds(Left.Span.Start, Right.Span.End);
 
     public override string Description => "binary expression";
-
-    public override T? Accept<T>(SyntaxNodeVisitor<T> visitor) where T : default => visitor.VisitBinaryExpression(this);
 }

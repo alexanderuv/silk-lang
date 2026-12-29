@@ -23,6 +23,4 @@ internal sealed class StackallocExpression(
     public override TextSpan Span => TextSpan.FromBounds(StackallocKeyword.Span.Start, CloseBracket.Span.End);
 
     public override string Description => "'stackalloc' expression";
-
-    public override T? Accept<T>(SyntaxNodeVisitor<T> visitor) where T : default => visitor.VisitStackallocExpression(this);
 }

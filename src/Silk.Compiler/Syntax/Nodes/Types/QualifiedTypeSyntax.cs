@@ -15,6 +15,4 @@ internal sealed class QualifiedTypeSyntax(TypeSyntax left, Token dot, SimpleType
     public override TextSpan Span => TextSpan.FromBounds(Left.Span.Start, Right.Span.End);
 
     public override string Description => "qualified type";
-
-    public override T? Accept<T>(SyntaxNodeVisitor<T> visitor) where T : default => visitor.VisitQualifiedTypeSyntax(this);
 }

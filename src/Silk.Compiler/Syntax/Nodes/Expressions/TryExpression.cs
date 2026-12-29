@@ -36,8 +36,6 @@ internal sealed class TryExpression(
     }
 
     public override string Description => "'try' expression";
-
-    public override T? Accept<T>(SyntaxNodeVisitor<T> visitor) where T : default => visitor.VisitTryExpression(this);
 }
 
 /// <summary>
@@ -59,8 +57,6 @@ internal sealed class CatchClause(
     public override TextSpan Span => TextSpan.FromBounds(CatchKeyword.Span.Start, Body.Span.End);
 
     public override string Description => "'catch' clause";
-
-    public override T? Accept<T>(SyntaxNodeVisitor<T> visitor) where T : default => visitor.VisitCatchClause(this);
 }
 
 /// <summary>
@@ -74,6 +70,4 @@ internal sealed class FinallyClause(Token finallyKeyword, Block body) : SyntaxNo
     public override TextSpan Span => TextSpan.FromBounds(FinallyKeyword.Span.Start, Body.Span.End);
 
     public override string Description => "'finally' clause";
-
-    public override T? Accept<T>(SyntaxNodeVisitor<T> visitor) where T : default => visitor.VisitFinallyClause(this);
 }

@@ -30,6 +30,4 @@ internal sealed class WhileStatement(
     }
 
     public override string Description => "'while' loop";
-
-    public override T? Accept<T>(SyntaxNodeVisitor<T> visitor) where T : default => visitor.VisitWhileStatement(this);
 }

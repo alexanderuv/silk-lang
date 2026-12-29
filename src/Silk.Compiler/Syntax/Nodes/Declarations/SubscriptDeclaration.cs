@@ -38,6 +38,4 @@ internal sealed class SubscriptDeclaration(
     }
 
     public override string Description => "subscript declaration";
-
-    public override T? Accept<T>(SyntaxNodeVisitor<T> visitor) where T : default => visitor.VisitSubscriptDeclaration(this);
 }

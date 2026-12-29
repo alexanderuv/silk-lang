@@ -34,6 +34,4 @@ internal sealed class Block(
         CloseBrace?.Span.End ?? Math.Max(Statements[^1].Span.End, Semicolons.IsEmpty ? 0 : Semicolons[^1].Span.End));
 
     public override string Description => "block";
-
-    public override T? Accept<T>(SyntaxNodeVisitor<T> visitor) where T : default => visitor.VisitBlock(this);
 }

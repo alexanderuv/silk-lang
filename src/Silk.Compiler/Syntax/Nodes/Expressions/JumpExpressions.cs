@@ -29,8 +29,6 @@ internal sealed class ReturnExpression(Token returnKeyword, Token? atToken, Toke
     }
 
     public override string Description => "'return' expression";
-
-    public override T? Accept<T>(SyntaxNodeVisitor<T> visitor) where T : default => visitor.VisitReturnExpression(this);
 }
 
 /// <summary>
@@ -52,8 +50,6 @@ internal sealed class BreakExpression(Token breakKeyword, Token? atToken, Token?
     }
 
     public override string Description => "'break' expression";
-
-    public override T? Accept<T>(SyntaxNodeVisitor<T> visitor) where T : default => visitor.VisitBreakExpression(this);
 }
 
 /// <summary>
@@ -75,8 +71,6 @@ internal sealed class ContinueExpression(Token continueKeyword, Token? atToken, 
     }
 
     public override string Description => "'continue' expression";
-
-    public override T? Accept<T>(SyntaxNodeVisitor<T> visitor) where T : default => visitor.VisitContinueExpression(this);
 }
 
 /// <summary>
@@ -94,6 +88,4 @@ internal sealed class ThrowExpression(Token throwKeyword, Expression? expression
     public override TextSpan Span => TextSpan.FromBounds(ThrowKeyword.Span.Start, Expression?.Span.End ?? ThrowKeyword.Span.End);
 
     public override string Description => "'throw' expression";
-
-    public override T? Accept<T>(SyntaxNodeVisitor<T> visitor) where T : default => visitor.VisitThrowExpression(this);
 }

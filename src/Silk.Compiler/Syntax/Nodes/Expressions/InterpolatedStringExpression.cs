@@ -19,8 +19,6 @@ internal sealed class InterpolatedStringExpression(
     public override TextSpan Span => TextSpan.FromBounds(StringStart.Span.Start, StringEnd.Span.End);
 
     public override string Description => "interpolated string";
-
-    public override T? Accept<T>(SyntaxNodeVisitor<T> visitor) where T : default => visitor.VisitInterpolatedStringExpression(this);
 }
 
 /// <summary>
@@ -41,8 +39,6 @@ internal sealed class InterpolatedStringText(Token textToken) : InterpolatedStri
     public override TextSpan Span => TextToken.Span;
 
     public override string Description => "string text";
-
-    public override T? Accept<T>(SyntaxNodeVisitor<T> visitor) where T : default => visitor.VisitInterpolatedStringText(this);
 }
 
 /// <summary>
@@ -68,6 +64,4 @@ internal sealed class InterpolatedStringInterpolation(
     }
 
     public override string Description => "string interpolation";
-
-    public override T? Accept<T>(SyntaxNodeVisitor<T> visitor) where T : default => visitor.VisitInterpolatedStringInterpolation(this);
 }

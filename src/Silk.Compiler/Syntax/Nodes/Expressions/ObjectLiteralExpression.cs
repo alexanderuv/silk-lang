@@ -33,6 +33,4 @@ internal sealed class ObjectLiteralExpression(
     public override TextSpan Span => TextSpan.FromBounds(ObjectKeyword.Span.Start, CloseBrace.Span.End);
 
     public override string Description => "object literal";
-
-    public override T? Accept<T>(SyntaxNodeVisitor<T> visitor) where T : default => visitor.VisitObjectLiteralExpression(this);
 }

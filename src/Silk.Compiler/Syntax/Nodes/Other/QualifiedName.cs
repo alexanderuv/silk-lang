@@ -25,6 +25,4 @@ internal sealed class QualifiedName(ImmutableArray<Token> parts, ImmutableArray<
     }
 
     public override string Description => "qualified name";
-
-    public override T? Accept<T>(SyntaxNodeVisitor<T> visitor) where T : default => visitor.VisitQualifiedName(this);
 }

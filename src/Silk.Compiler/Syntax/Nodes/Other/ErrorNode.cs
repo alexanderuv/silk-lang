@@ -18,6 +18,4 @@ internal sealed class ErrorNode(TextSpan span, string message, ImmutableArray<To
     public ImmutableArray<Token> SkippedTokens { get; } = skippedTokens;
 
     public override string Description => "invalid syntax";
-
-    public override T? Accept<T>(SyntaxNodeVisitor<T> visitor) where T : default => visitor.VisitErrorNode(this);
 }
