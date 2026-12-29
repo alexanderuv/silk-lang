@@ -21,9 +21,6 @@ internal sealed partial class Binder
     // The operands of the operators that bind tighter than '??', without their parentheses, each with its operator (see OperatorAround).
     private Dictionary<Expression, Expression>? _tightOperands;
 
-    // The operand of the '++' or '--' that is being bound.
-    private Expression? _incremented;
-
     // The '?.', '?[' or '??' at the end of the initial value of each variable without a written type, or of its branches, if no
     // other branch makes the type nullable.
     private readonly Dictionary<ValueSymbol, ImmutableArray<TextSpan>> _initialNullOperators = [];
@@ -150,7 +147,7 @@ internal sealed partial class Binder
     /// </summary>
     private string WaysToUse(BoundExpression receiver, string safeOperator, Expression syntax, BindingContext context)
     {
-        var operators = IsPartOf(_incremented) ? "'!!'" : $"'{safeOperator}', '!!'";
+        var operators = IsPartOf(context.Incremented) ? "'!!'" : $"'{safeOperator}', '!!'";
         var check = IsTestedWithoutEffect(receiver) ? null
             : FindStableValue(WithoutSmartCast(receiver), context) is not null ? "check for null first"
             : context.CanDeclareLocal ? "copy it into a 'let' local and check the copy"
@@ -275,14 +272,14 @@ internal sealed partial class Binder
     }
 
     /// <summary>
-    /// Gets whether <paramref name="syntax"/>, a member of <paramref name="receiver"/> used in <paramref name="scope"/>, is an
+    /// Gets whether <paramref name="syntax"/>, a member of <paramref name="receiver"/> used in <paramref name="context"/>, is an
     /// <c>x.HasValue</c>, which tests a value of a value type for null in C#. It is no test if it is assigned, and may be none if the type
     /// has a member of that name itself.
     /// </summary>
-    private bool IsHasValue(MemberAccessExpression syntax, BoundExpression receiver, Scope scope)
+    private bool IsHasValue(MemberAccessExpression syntax, BoundExpression receiver, BindingContext context)
         => syntax.Name == "HasValue"
-            && IsMissingInValueType(syntax, receiver, scope)
-            && UseOf(syntax) is null or UseKind.Call;
+            && IsMissingInValueType(syntax, receiver, context.Scope)
+            && UseOf(syntax, context) is null or UseKind.Call;
 
     /// <summary>
     /// Gets whether <paramref name="receiver"/> may be null and is of a value type that has no member that <paramref name="syntax"/> can
@@ -306,7 +303,7 @@ internal sealed partial class Binder
             return;
         }
 
-        if (UseOf(syntax) == UseKind.Assignment)
+        if (UseOf(syntax, context) == UseKind.Assignment)
         {
             if (WithoutReports(() => BindAssignmentTarget(syntax.Target, syntax.Span, context, isRead: false) is not null))
                 _diagnostics.AddNoteToErrorAfter(count, new(syntax.Target.Span, $"assign to '{TextOf(syntax.Target)}' itself"));
@@ -315,7 +312,7 @@ internal sealed partial class Binder
 
         // The closest part of what is assigned, passed with '&' or called that is a member or an element of the value.
         Expression? around = null;
-        var part = PartUsed(_use);
+        var part = context.Use?.Part;
         while (part != syntax && part is MemberAccessExpression or IndexExpression)
         {
             around = part;
@@ -323,7 +320,7 @@ internal sealed partial class Binder
         }
 
         var value = isChecked ? receiver : new BoundNotNullExpression(syntax.Target, receiver);
-        if (part != syntax || around is MemberAccessExpression member && Fits(value => CanUseMember(member, value, _use, isCopy: !isChecked, context), value))
+        if (part != syntax || around is MemberAccessExpression member && Fits(value => CanUseMember(member, value, context.Use, isCopy: !isChecked, context), value))
         {
             _diagnostics.AddNoteToErrorAfter(count, new(syntax.Target.Span,
                 isChecked ? $"use '{TextOf(syntax.Target)}' itself" : $"use '!!' to get the value, as in '{TextOf(syntax.Target)}!!'"));
@@ -421,7 +418,7 @@ internal sealed partial class Binder
     /// <c>Bool</c> if it is not, also not by an <see cref="UnusedTest"/>. One whose type is not known has been tested before.
     /// </summary>
     private bool IsUsedAsNullTest(BoundExpression value)
-        => value.Type is NullableTypeSymbol && value.Type != TypeSymbol.Null && !_unknownReads.Contains(value)
+        => value.Type is NullableTypeSymbol && value.Type != TypeSymbol.Null && !_body.UnknownReads.Contains(value)
             && AsEachType(AsIfSmartCast(value)).All(static typed => typed.Type.NonNullable != TypeSymbol.Bool);
 
     /// <summary>

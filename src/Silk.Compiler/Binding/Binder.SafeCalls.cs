@@ -13,9 +13,6 @@ namespace Silk.Compiler.Binding;
 /// </summary>
 internal sealed partial class Binder
 {
-    // What each local made by 'PresentOf' holds the value of.
-    private readonly Dictionary<VariableSymbol, BoundExpression> _nullableReceivers = [];
-
     /// <summary>
     /// Binds <paramref name="target"/>, the value before <paramref name="operator"/>, a <c>?.</c> or <c>?[</c>, or reports that
     /// there is none. The member after a <c>?.</c> is <paramref name="memberName"/>, a method if it <paramref name="isCall"/>.
@@ -136,7 +133,7 @@ internal sealed partial class Binder
             return receiver;
 
         var present = PresentValueOf(receiver, target);
-        _nullableReceivers.Add(present.Variable, receiver);
+        _body.RecordNullableReceiver(present.Variable, receiver);
         return WithTypesOf(receiver, present);
     }
 

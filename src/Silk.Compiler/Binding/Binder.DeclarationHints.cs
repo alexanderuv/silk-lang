@@ -24,16 +24,17 @@ internal sealed partial class Binder
     /// Adds a note to the first error about a value that <paramref name="function"/>, whose body is bound, returns without a return type: which
     /// one to add. There is none if no type fits every <c>return</c>, or if a method that it overrides or implements returns nothing.
     /// </summary>
-    private void NoteMissingReturnType(FunctionSymbol function, List<(BoundExpression? Value, Diagnostic? Error)> returns)
+    private void NoteMissingReturnType(FunctionSymbol function)
     {
-        if (returns.Find(static returned => returned.Error is not null).Error is not { } error
-            || returns.Exists(static returned => returned.Value is null || returned.Value.Type == TypeSymbol.Unit)
+        var returns = _body.ReturnsWithoutType;
+        if (returns.FirstOrDefault(static returned => returned.Error is not null).Error is not { } error
+            || returns.Any(static returned => returned.Value is null || returned.Value.Type == TypeSymbol.Unit)
             || function is MethodSymbol { IsOverride: true } or { Implemented.IsEmpty: false })
         {
             return;
         }
 
-        var values = returns.ConvertAll(static returned => returned.Value!);
+        List<BoundExpression> values = [.. returns.Select(static returned => returned.Value!)];
         var type = values.Select(static value => value.Type).Where(static type => type.HasValue && type != TypeSymbol.Null && type != TypeSymbol.Error)
             .FirstOrDefault(type => values.TrueForAll(value => value.Type == TypeSymbol.Null || CanConvert(value, type)));
         if (type is not null && values.Exists(static value => value.Type == TypeSymbol.Null))

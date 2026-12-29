@@ -400,13 +400,13 @@ internal sealed partial class Binder
     }
 
     /// <summary>
-    /// Gets the type of <paramref name="property"/>, which the program uses at <paramref name="use"/>,
+    /// Gets the type of <paramref name="property"/>, which the program uses at <paramref name="use"/> in <paramref name="context"/>,
     /// and infers it if this is the first use.
     /// </summary>
-    private TypeSymbol TypeOf(PropertySymbol property, TextSpan use)
+    private TypeSymbol TypeOf(PropertySymbol property, TextSpan use, BindingContext context)
     {
         if (property.IsTypeInferred)
-            AddUseOfInferred(use, property);
+            AddUseOfInferred(use, property, context);
         var type = property.Type;
         if (property.IsTypeInferred && type == TypeSymbol.Error)
             _unknownUses.AddOfInferred(use.Start, NameSpanOf(property).Start);
@@ -469,9 +469,6 @@ internal sealed partial class Binder
                 return TypeSymbol.Error;
             }
 
-            if (property is { IsMutable: false, HasCustomAccessor: false })
-                property.NoteOnNull = NotesOnUnannotated(value).FirstOrDefault();
-            RecordInferred(property, value);
             CheckShownType(diagnostics, property.Name, KnownVisibilityOf(property), property.DeclaringType, value.Type, property.DeclaredAt);
             return FitsOverridden(property, value.Type, diagnostics) ? value.Type : TypeSymbol.Error;
         }
@@ -487,9 +484,18 @@ internal sealed partial class Binder
         var context = property.DeclaringType is { } type
             ? CreateInitializerContext(type, Place, property)
             : BindingContext.ForTopLevelInitializer(property, new FunctionScope(_topLevelScope), Place);
-        return BindBody(DeclarationOf(property), () => property.IsTypeInferred
-            ? BindExpression(syntax, context, ExpressionUse.Inferring(property) with { IsInitializer = IsLogical(syntax) })
-            : BindConversion(BindExpression(syntax, context, ExpressionUse.Expecting(property.Type)), property.Type));
+        return BindBody(DeclarationOf(property), () =>
+        {
+            if (!property.IsTypeInferred)
+                return BindConversion(BindExpression(syntax, context, ExpressionUse.Expecting(property.Type)), property.Type);
+
+            // Where the results of the value come from is known only while the initializer is bound.
+            var value = BindExpression(syntax, context, ExpressionUse.Inferring(property) with { IsInitializer = IsLogical(syntax) });
+            if (property is { IsMutable: false, HasCustomAccessor: false })
+                property.NoteOnNull = NotesOnUnannotated(value).FirstOrDefault();
+            RecordInferred(property, value);
+            return value;
+        });
     }
 
     private static PropertyDeclaration DeclarationOf(PropertySymbol property)

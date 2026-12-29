@@ -23,12 +23,15 @@ internal sealed partial class Binder
             _diagnostics.Report(DiagnosticDescriptors.Binder.TryWithoutHandler, syntax.TryKeyword.Span);
 
         // The parts of a 'try' are searched after it has been bound, so those in each other would each be searched again.
-        SearchForChanges(syntax);
+        _body.SearchForChanges(syntax, FindChanges);
 
-        var jumpsAround = _jumpsInTry;
-        HashSet<(LoopTarget Loop, Dictionary<SyntaxNode, PathEnd> JumpsOfLoop, SyntaxNode Jump)> jumps = [];
+        var start = context;
         if (syntax.FinallyClause is not null)
-            _jumpsInTry = jumps;
+        {
+            _body.BeginTry(syntax);
+            context = context with { TryWithFinally = syntax };
+        }
+
         var body = BindBlock(syntax.Body, context, use);
         var ends = EndsOfBranch(syntax.Body, body, context);
 
@@ -49,19 +52,13 @@ internal sealed partial class Binder
         {
             var beforeFinally = afterThrow.InFinally() with
             {
+                TryWithFinally = start.TryWithFinally,
                 SmartCasts = syntax.CatchClauses.Aggregate(
                     afterThrow.SmartCasts, (casts, clause) => WithoutTestsOfChangedIn(clause.Body, casts, onlyUnbound: false)),
             };
-            _jumpsInTry = jumpsAround;
             last = Settle(BindBlock(clauseOfFinally.Body, beforeFinally, ExpressionUse.Discarded));
             var endOfFinally = EndOf(clauseOfFinally.Body, beforeFinally);
-            foreach (var jump in jumps.Where(jump => context.Loops.Contains(jump.Loop)))
-            {
-                if (jump.JumpsOfLoop.TryGetValue(jump.Jump, out var path))
-                    jump.JumpsOfLoop[jump.Jump] = ThroughFinally(path);
-                jumpsAround?.Add(jump);
-            }
-
+            _body.RecordFinally(syntax, start, ThroughFinally);
             ends = ends.Select(ThroughFinally);
 
             PathEnd ThroughFinally(PathEnd path) => ThenOperand(path, clauseOfFinally.Body, endOfFinally, beforeFinally);

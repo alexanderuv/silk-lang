@@ -79,7 +79,7 @@ internal sealed partial class Binder
         if (!HasIndexer(present, context.Scope))
             _ = ResolveSubscriptOfCore(present, syntax, context);
         // That an indexer is no variable is reported only once the parameter is known.
-        else if (UseOf(syntax) is not UseKind.Reference and var use)
+        else if (UseOf(syntax, context) is not UseKind.Reference and var use)
             _ = HasIndexer(present, syntax, use, context);
     }
 
@@ -103,7 +103,7 @@ internal sealed partial class Binder
     /// </summary>
     private void NoteUnusedTestOfIndexed(int count, BoundExpression receiver, IndexExpression syntax, BindingContext context)
     {
-        var use = UseOf(syntax);
+        var use = UseOf(syntax, context);
         NoteUnusedTest(count, receiver, value => HasIndexer(CopyOf(value, syntax.Target), syntax, use, context));
     }
 

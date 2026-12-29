@@ -79,9 +79,9 @@ internal sealed partial class Binder
 
     private FlexibleValue BindElseIf(IfExpression syntax, BindingContext context, ExpressionUse use)
     {
-        _nestingDepth++;
+        _body.Begin(syntax, context);
         var value = BindIf(syntax, context, use);
-        _nestingDepth--;
+        _body.End();
         return value;
     }
 
@@ -127,6 +127,7 @@ internal sealed partial class Binder
     /// </summary>
     private FlexibleBlock BindBlock(Block block, BindingContext context, ExpressionUse use)
     {
+        _body.Forget(block, context);
         var scope = context.WithBlockScope();
         var syntaxStatements = block.Statements;
         var valueSyntax = use.IsValueUsed && syntaxStatements is [.., ExpressionStatement { Expression: var trailing }] ? trailing : null;
@@ -480,7 +481,7 @@ internal sealed partial class Binder
             _diagnostics.Report(DiagnosticDescriptors.Binder.DuplicateLoopLabel, label!.Value.Span, name);
 
         var target = new LoopTarget(name);
-        _loopJumps.Add(target, new(context.ExitsBefore));
+        _body.BeginLoop(target, context.ExitsBefore);
         return target;
     }
 
@@ -489,7 +490,7 @@ internal sealed partial class Binder
     /// <summary>
     /// Gets <paramref name="expression"/> without the parentheses around it.
     /// </summary>
-    private static Expression WithoutParentheses(Expression expression)
+    internal static Expression WithoutParentheses(Expression expression)
     {
         while (expression is ParenthesizedExpression parenthesized)
             expression = parenthesized.Expression;
@@ -529,22 +530,22 @@ internal sealed partial class Binder
 
     private BoundExpression BindBreakExpression(BreakExpression syntax, BindingContext context)
     {
-        var target = ResolveJump(syntax, "break", syntax.Label, static jumps => jumps.Breaks, context);
+        var target = ResolveJump(syntax, "break", syntax.Label, JumpKind.Break, context);
         return target is null ? new BoundErrorExpression(syntax) : new BoundBreakExpression(syntax, target);
     }
 
     private BoundExpression BindContinueExpression(ContinueExpression syntax, BindingContext context)
     {
-        var target = ResolveJump(syntax, "continue", syntax.Label, static jumps => jumps.Continues, context);
+        var target = ResolveJump(syntax, "continue", syntax.Label, JumpKind.Continue, context);
         return target is null ? new BoundErrorExpression(syntax) : new BoundContinueExpression(syntax, target);
     }
 
     /// <summary>
     /// Finds the loop a jump targets: the innermost enclosing loop, or the enclosing
-    /// loop with the jump's label. The path to the jump is added to <paramref name="jumpsOf"/> the loop.
+    /// loop with the jump's label. The path to the jump, one of <paramref name="kind"/>, is recorded.
     /// A loop around a <c>finally</c> block that the jump is in cannot be its target.
     /// </summary>
-    private LoopTarget? ResolveJump(Expression syntax, string keyword, Token? label, Func<LoopJumps, Dictionary<SyntaxNode, PathEnd>> jumpsOf, BindingContext context)
+    private LoopTarget? ResolveJump(Expression syntax, string keyword, Token? label, JumpKind kind, BindingContext context)
     {
         if (context.Loops.IsEmpty)
         {
@@ -569,9 +570,9 @@ internal sealed partial class Binder
 
         // Any of the loops may be meant by a label that is not known.
         foreach (var loop in target is null ? context.Loops : [])
-            RecordJump(syntax, loop, static jumps => jumps.Unknown, PathEndKind.Unknown, context);
+            _body.RecordJump(new(loop, JumpKind.Unknown, syntax), PathEndKind.Unknown, context);
         if (target is not null)
-            RecordJump(syntax, target, jumpsOf, PathEndKind.Continues, context);
+            _body.RecordJump(new(target, kind, syntax), PathEndKind.Continues, context);
 
         return target;
     }
@@ -735,7 +736,7 @@ internal sealed partial class Binder
         // The body's scope closes before the condition, as for every other block.
         var target = DeclareLoop(syntax.Label, context);
         var body = BindLoopBody(syntax.Body, context.InLoop(target));
-        var bodyEnd = WithJumps(EndOf(syntax.Body, context), _loopJumps[target].Continues, target, context);
+        var bodyEnd = WithJumps(EndOf(syntax.Body, context), JumpKind.Continue, target, context);
         var afterBody = After(bodyEnd, context);
         var condition = BindCondition(syntax.Condition, afterBody);
         var end = EndWhereFalse(syntax.Condition, condition, afterBody);

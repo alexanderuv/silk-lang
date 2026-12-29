@@ -363,9 +363,9 @@ internal sealed partial class Binder
                 return named;
 
             case MemberAccessExpression { IsSafeNavigation: false } member:
-                _nestingDepth++;
+                _body.Begin(member, context);
                 var meaning = ResolveMember(member, syntax.Name, context);
-                _nestingDepth--;
+                _body.End();
                 var value = meaning is null or NamedType or NamespaceMeaning ? null : ReadMemberAfterDot(member, meaning, context);
                 RecordEnd(member, meaning is null ? TypeSymbol.Error : value?.Type ?? TypeSymbol.Unit, context);
                 if (value is null)
@@ -416,10 +416,10 @@ internal sealed partial class Binder
         {
             VariableSymbol variable => variable.Type,
             ParameterSymbol parameter => parameter.Type,
-            PropertySymbol property => TypeOf(property, syntax.Identifier.Span),
+            PropertySymbol property => TypeOf(property, syntax.Identifier.Span, context),
             // Its type is not known, and reading it reports why it cannot be used.
             ValueMemberSymbol { Obstacle: not null } => TypeSymbol.Error,
-            BackingFieldSymbol { Property: var property } => TypeOf(property, syntax.Identifier.Span),
+            BackingFieldSymbol { Property: var property } => TypeOf(property, syntax.Identifier.Span, context),
             ValueMemberSymbol member => member.Type,
             _ => null,
         };

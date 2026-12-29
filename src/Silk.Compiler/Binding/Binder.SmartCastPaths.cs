@@ -15,21 +15,6 @@ namespace Silk.Compiler.Binding;
 /// </summary>
 internal sealed partial class Binder
 {
-    // How the code bound so far ends, for each jump, conditional, block and loop, and for each expression that has an error or
-    // proves something. Any other expression proves nothing.
-    private readonly Dictionary<SyntaxNode, PathEnd> _ends = [];
-
-    // How the code ends for each value of an expression bound so far, if that makes a difference: other code has run where it is
-    // null than where it is not.
-    private readonly Dictionary<SyntaxNode, ValueEnds> _valueEnds = [];
-
-    // The jumps out of, and to the condition of, each loop bound so far.
-    private readonly Dictionary<LoopTarget, LoopJumps> _loopJumps = [];
-
-    // Those bound so far in the 'try' and 'catch' blocks of the innermost 'try' with a 'finally', or null outside one. Each is a key of
-    // the jumps of its loop, unless only a trial binding found it.
-    private HashSet<(LoopTarget Loop, Dictionary<SyntaxNode, PathEnd> JumpsOfLoop, SyntaxNode Jump)>? _jumpsInTry;
-
     /// <summary>
     /// Gets the context of code that runs after <paramref name="syntax"/>, bound in <paramref name="context"/>.
     /// </summary>
@@ -48,7 +33,7 @@ internal sealed partial class Binder
     /// Gets how <paramref name="syntax"/>, bound in <paramref name="context"/>, ends.
     /// </summary>
     private PathEnd EndOf(SyntaxNode syntax, BindingContext context)
-        => _ends.TryGetValue(syntax, out var known) ? known
+        => _body.FindEnd(syntax) is { } known ? known
             : syntax is Argument argument ? EndOf(argument.Expression, context)
             : syntax is InterpolatedStringInterpolation interpolation ? EndOf(interpolation.Expression, context)
             : syntax is Expression or TypeSyntax or DeclarationStatement ? new(context.SmartCasts, PathEndKind.Continues)
@@ -128,7 +113,7 @@ internal sealed partial class Binder
     {
         if (syntax is Expression expression)
             syntax = WithoutParentheses(expression);
-        if (_valueEnds.TryGetValue(syntax, out var known))
+        if (_body.FindValueEnds(syntax) is { } known)
             return known;
 
         var end = EndOf(syntax, context);
@@ -174,7 +159,7 @@ internal sealed partial class Binder
             return EndsOf(tested, context);
 
         var end = EndOfParts(syntax, context);
-        if (!_valueEnds.TryGetValue(WithoutParentheses((Expression)value.Syntax!), out var subject))
+        if (_body.FindValueEnds(WithoutParentheses((Expression)value.Syntax!)) is not { } subject)
             return ValueEnds.Same(end);
 
         // The conditions before this one have run since the subject was evaluated.
@@ -195,7 +180,7 @@ internal sealed partial class Binder
     private void RecordReceiver(Expression target, PathEndKind kind, BindingContext context)
     {
         var ends = EndsOf(target, context);
-        _valueEnds[WithoutParentheses(target)] = ends with { WhenNull = ends.WhenNull with { Kind = kind } };
+        _body.RecordValueEnds(WithoutParentheses(target), ends with { WhenNull = ends.WhenNull with { Kind = kind } });
     }
 
     /// <summary>
@@ -210,7 +195,7 @@ internal sealed partial class Binder
     /// <summary>
     /// Records that <paramref name="syntax"/>, bound in <paramref name="context"/>, ends in <paramref name="end"/>.
     /// </summary>
-    private void RecordEnd(SyntaxNode syntax, PathEnd end, BindingContext context) => _ends[syntax] = end with { Before = context.SmartCasts };
+    private void RecordEnd(SyntaxNode syntax, PathEnd end, BindingContext context) => _body.RecordEnd(syntax, end with { Before = context.SmartCasts });
 
     /// <summary>
     /// Records that <paramref name="syntax"/>, bound in <paramref name="context"/>, ends in <paramref name="ends"/>. If it is never null,
@@ -221,10 +206,7 @@ internal sealed partial class Binder
         if (ends.Differ && ends.WhenNull.Kind == PathEndKind.Leaves)
             ends = ends with { WhenNull = ends.WhenNull with { SmartCasts = Both(ends.WhenNull.SmartCasts, ends.End.SmartCasts, SmartCasts.None) } };
         RecordEnd(syntax, ends.End, context);
-        if (ends.Differ)
-            _valueEnds[syntax] = ends.Select(end => end with { Before = context.SmartCasts });
-        else
-            _valueEnds.Remove(syntax);
+        _body.RecordValueEnds(syntax, ends.Select(end => end with { Before = context.SmartCasts }));
     }
 
     /// <summary>
@@ -243,16 +225,14 @@ internal sealed partial class Binder
                 return;
         }
 
-        ForgetUnknownEnd(syntax, context);
-
         // An assertion proves the same whatever it is, and what a condition proves depends on its result.
         var isAssertion = syntax is UnaryExpression { Kind: UnaryOperatorKind.NotNull } or AsExpression;
         var ends = EndsOfSafeCall(syntax, context) ?? EndsOfSafeCast(syntax, context)
             ?? ValueEnds.Same(type == TypeSymbol.Error && syntax is BinaryExpression binary ? EndOfRejected(binary, context) : EndOfParts(syntax, context));
-        if (isAssertion && _conditionOutcomes.TryGetValue(syntax, out var proved))
+        if (isAssertion && _body.FindOutcomes(syntax) is var (proved, _))
         {
             var before = ends.End.SmartCasts;
-            ends = ends.Select(end => end with { SmartCasts = Both(end.SmartCasts, proved.WhenTrue, before) });
+            ends = ends.Select(end => end with { SmartCasts = Both(end.SmartCasts, proved, before) });
         }
 
         if (syntax is CallExpression)
@@ -322,7 +302,7 @@ internal sealed partial class Binder
     private PathEnd MayLeave(SyntaxNode syntax, PathEnd end, BindingContext context)
     {
         if (!context.Loops.IsEmpty)
-            RecordJump(syntax, context.Loops.Peek(), static jumps => jumps.Unknown, PathEndKind.Unknown, context with { SmartCasts = end.SmartCasts });
+            _body.RecordJump(new(context.Loops.Peek(), JumpKind.Unknown, syntax), PathEndKind.Unknown, context with { SmartCasts = end.SmartCasts });
         return end with { Kind = Last(end.Kind, PathEndKind.Unknown) };
     }
 
@@ -336,24 +316,11 @@ internal sealed partial class Binder
     }
 
     /// <summary>
-    /// Removes what is recorded about the end of <paramref name="syntax"/> in <paramref name="context"/>: it may have had an error only
-    /// in a trial binding, where less is known.
-    /// </summary>
-    private void ForgetUnknownEnd(SyntaxNode syntax, BindingContext context)
-    {
-        _ends.Remove(syntax);
-        _valueEnds.Remove(syntax);
-        if (!context.Loops.IsEmpty)
-            _loopJumps[context.Loops.Peek()].Unknown.Remove(syntax);
-    }
-
-    /// <summary>
     /// Records what <paramref name="syntax"/>, a <c>??</c> in <paramref name="context"/>, proves: its <paramref name="left"/> value
     /// is not null after it if the <paramref name="right"/> one leaves.
     /// </summary>
     private void RecordCoalesce(BinaryExpression syntax, FlexibleValue left, FlexibleValue right, BindingContext context)
     {
-        _conditionOutcomes.Remove(syntax);
         var ofLeft = EndsOf(syntax.Left, context);
         var afterLeft = After(ofLeft.WhenNull, context);
         var other = EndsOfBranch(syntax.Right, right, afterLeft).After(ofLeft.WhenNull.Kind);
@@ -371,9 +338,9 @@ internal sealed partial class Binder
         RecordEnds(syntax, new(Join(present, other.End), other.WhenNull, Join(present, other.WhenPresent)), context);
 
         // As a condition, it has the result of the right operand only where the left one is null.
-        if (_conditionOutcomes.TryGetValue(WithoutParentheses(syntax.Right), out var outcomes))
+        if (_body.FindOutcomes(WithoutParentheses(syntax.Right)) is var (whenTrue, whenFalse))
         {
-            RecordOutcomes(syntax, Join(present, other.End with { SmartCasts = outcomes.WhenTrue }), Join(present, other.End with { SmartCasts = outcomes.WhenFalse }));
+            RecordOutcomes(syntax, Join(present, other.End with { SmartCasts = whenTrue }), Join(present, other.End with { SmartCasts = whenFalse }));
         }
     }
 
@@ -404,31 +371,18 @@ internal sealed partial class Binder
     /// <paramref name="end"/>, and where a <c>break</c> jumps out of <paramref name="target"/>.
     /// </summary>
     private void RecordLoop(Statement syntax, LoopTarget target, PathEnd end, BindingContext context)
-        => RecordEnd(syntax, WithJumps(end, _loopJumps[target].Breaks, target, context), context);
+        => RecordEnd(syntax, WithJumps(end, JumpKind.Break, target, context), context);
 
     /// <summary>
-    /// Records <paramref name="syntax"/> in <paramref name="context"/> as one of <paramref name="jumpsOf"/> <paramref name="loop"/>. Its path
-    /// is of <paramref name="kind"/>, unless the code between the start of the loop and the jump always leaves. Whether the loop itself may
-    /// run makes no difference.
-    /// </summary>
-    private void RecordJump(SyntaxNode syntax, LoopTarget loop, Func<LoopJumps, Dictionary<SyntaxNode, PathEnd>> jumpsOf, PathEndKind kind, BindingContext context)
-    {
-        var jumps = _loopJumps[loop];
-        var jumpsOfLoop = jumpsOf(jumps);
-        jumpsOfLoop[syntax] = new(context.SmartCasts, context.ExitsBefore == jumps.ExitsBefore ? kind : PathEndKind.Leaves);
-        _jumpsInTry?.Add((loop, jumpsOfLoop, syntax));
-    }
-
-    /// <summary>
-    /// Gets how the code begins that runs after <paramref name="end"/> and after each of <paramref name="jumps"/>, which belong to
+    /// Gets how the code begins that runs after <paramref name="end"/> and after each jump of <paramref name="kind"/> in
     /// <paramref name="loop"/>, one in <paramref name="context"/>. If nothing leads there, or only what a literal rules out, code with an
     /// error in the loop may have been meant to, and no <see cref="UnusedTest"/> holds.
     /// </summary>
-    private PathEnd WithJumps(PathEnd end, Dictionary<SyntaxNode, PathEnd> jumps, LoopTarget loop, BindingContext context)
+    private PathEnd WithJumps(PathEnd end, JumpKind kind, LoopTarget loop, BindingContext context)
     {
-        end = jumps.Values.Aggregate(end, Join);
+        end = _body.EndsOfJumps(loop, kind).Aggregate(end, Join);
         return end.Kind == PathEndKind.Leaves || end.SmartCasts.LiteralsAgainst > context.SmartCasts.LiteralsAgainst
-            ? _loopJumps[loop].Unknown.Values.Aggregate(end, (joined, jump) => Join(joined, jump with { SmartCasts = jump.SmartCasts.WithUnusedTests(SmartCasts.None.UnusedTests) }))
+            ? _body.EndsOfJumps(loop, JumpKind.Unknown).Aggregate(end, (joined, jump) => Join(joined, jump with { SmartCasts = jump.SmartCasts.WithUnusedTests(SmartCasts.None.UnusedTests) }))
             : end;
     }
 
@@ -475,7 +429,7 @@ internal sealed partial class Binder
         Stack<SyntaxNode> rest = new([code]);
         while (rest.TryPop(out var part))
         {
-            if (_ends.ContainsKey(part))
+            if (_body.FindEnd(part) is not null)
                 continue;
 
             // What is asserted not to be null counts too: the error that kept this code from being bound may be about null itself, and then the
@@ -542,33 +496,6 @@ internal sealed partial class Binder
         /// Gets what <paramref name="change"/> makes of each end.
         /// </summary>
         public ValueEnds Select(Func<PathEnd, PathEnd> change) => Differ ? new(change(End), change(WhenNull), change(WhenPresent)) : Same(change(End));
-    }
-
-    /// <summary>
-    /// The jumps in a loop, each with how the path to it ends. What a trial binding found is replaced by the binding after it.
-    /// </summary>
-    /// <param name="exitsBefore">The <see cref="BindingContext.ExitsBefore"/> where the loop begins.</param>
-    private sealed class LoopJumps(int exitsBefore)
-    {
-        /// <summary>
-        /// Gets the <see cref="BindingContext.ExitsBefore"/> where the loop begins. A jump with more of them never runs, even if the loop does.
-        /// </summary>
-        public int ExitsBefore { get; } = exitsBefore;
-
-        /// <summary>
-        /// Gets each <c>break</c> out of the loop.
-        /// </summary>
-        public Dictionary<SyntaxNode, PathEnd> Breaks { get; } = [];
-
-        /// <summary>
-        /// Gets each <c>continue</c> of the loop.
-        /// </summary>
-        public Dictionary<SyntaxNode, PathEnd> Continues { get; } = [];
-
-        /// <summary>
-        /// Gets the code with an error that may have been meant to be one of these.
-        /// </summary>
-        public Dictionary<SyntaxNode, PathEnd> Unknown { get; } = [];
     }
 
     /// <summary>

@@ -16,47 +16,13 @@ namespace Silk.Compiler.Binding;
 /// </summary>
 internal sealed partial class Binder
 {
-    // The values read where such tests hold, by their syntax.
-    private readonly Dictionary<SyntaxNode, (BoundExpression Read, BindingContext Context)> _testedReads = [];
-
-    // What each read that was looked at reads, so that the parts of a long one are not looked at again.
-    private readonly Dictionary<BoundExpression, (ChangeableValue Value, string? Reason)?> _changeableValues = new(ReferenceEqualityComparer.Instance);
-
-    // The names of the parts of these values, so that an assignment to any other name is known to change none of them.
-    private readonly HashSet<string> _namesOfChangeable = [];
-
-    // What is stored in the local for the subject of each 'when', and in that for the receiver of each safe call that was looked at.
-    private readonly Dictionary<VariableSymbol, BoundExpression> _subjects = [];
-
-    // The changes of variables and members in the code that was searched for them last.
-    private (TextSpan Code, Dictionary<string, List<int>> Positions) _foundChanges = (default, []);
-
-    // The target of the assignment, the operand of the '&' or the call, of which a part is being bound: of a call, one of the callee.
-    private (Expression Syntax, UseKind Kind)? _use;
-
-    /// <summary>How a member or element is used, if it is not read.</summary>
-    private enum UseKind
-    {
-        /// <summary>It is called.</summary>
-        Call,
-
-        /// <summary>It is assigned.</summary>
-        Assignment,
-
-        /// <summary>It is read and then assigned, as by <c>+=</c> and <c>++</c>.</summary>
-        Update,
-
-        /// <summary>It is passed with <c>&amp;</c>, so it is a variable, which a property is not, and can be assigned.</summary>
-        Reference,
-    }
-
     /// <summary>
     /// Records that <paramref name="syntax"/> was bound to <paramref name="read"/> in <paramref name="context"/>, for an error about it.
     /// </summary>
     private void RecordRead(Expression syntax, BoundExpression read, BindingContext context)
     {
         if (!context.SmartCasts.UnusedTests.IsEmpty)
-            _testedReads[syntax] = (read, context);
+            _body.RecordTestedRead(syntax, read, context);
     }
 
     /// <summary>
@@ -66,8 +32,8 @@ internal sealed partial class Binder
     private void ForgetUnusedTest(SyntaxNode syntax, BindingContext context)
     {
         var before = context.SmartCasts.UnusedTests;
-        if (_conditionOutcomes.TryGetValue(syntax, out var outcomes))
-            _conditionOutcomes[syntax] = new(outcomes.WhenTrue.WithUnusedTests(before), outcomes.WhenFalse.WithUnusedTests(before));
+        if (_body.FindOutcomes(syntax) is var (whenTrue, whenFalse))
+            _body.RecordOutcomes(syntax, new(whenTrue.WithUnusedTests(before), whenFalse.WithUnusedTests(before)));
     }
 
     /// <summary>
@@ -77,18 +43,9 @@ internal sealed partial class Binder
     /// is no value if a message cannot say why, or if two reads that are written alike may be of different things.
     /// </summary>
     private (ChangeableValue Value, string? Reason)? FindChangeableValue(BoundExpression read, BindingContext context)
-    {
-        if (_changeableValues.TryGetValue(read, out var known))
-            return known;
-
-        var found = FindChangeableValueCore(read, context);
-        if (found is var (called, _) && read.Syntax is { } syntax && PartsOfSafeCall(syntax) is not null)
-            found = (called, "it is a safe call");
-        _changeableValues.Add(read, found);
-        if (found is var (value, _))
-            _namesOfChangeable.UnionWith(value.Names);
-        return found;
-    }
+        => _body.ChangeableValueOf(read, () => FindChangeableValueCore(read, context) is var (value, reason)
+            ? (value, read.Syntax is { } syntax && PartsOfSafeCall(syntax) is not null ? "it is a safe call" : reason)
+            : null);
 
     private (ChangeableValue Value, string? Reason)? FindChangeableValueCore(BoundExpression read, BindingContext context)
     {
@@ -97,11 +54,11 @@ internal sealed partial class Binder
             case BoundCastExpression { Kind: CastKind.Known, Operand: var operand }:
                 return FindChangeableValue(operand, context);
             case BoundSafeCallExpression { Receiver: var receiver, Present: var present, Access: var access }:
-                _subjects[present] = WithoutAssertion(receiver);
+                _body.RecordPresentSubject(present, WithoutAssertion(receiver));
                 return NullableOf(access);
             case BoundConversionExpression when FindConvertedAccess(read) is { } access:
                 return NullableOf(access);
-            case BoundVariableExpression { Variable: var variable } when _subjects.TryGetValue(variable, out var subject):
+            case BoundVariableExpression { Variable: var variable } when _body.FindSubject(variable) is { } subject:
                 return FindChangeableValue(subject, context);
             case BoundVariableExpression { Variable: { IsCopyOfNullable: false } variable }:
                 return (new(variable), variable.IsMutable ? $"'{variable.Name}' is declared with 'var'" : null);
@@ -302,23 +259,16 @@ internal sealed partial class Binder
     }
 
     /// <summary>
-    /// Searches <paramref name="code"/> for changes, unless it is in code that has been searched. The loops and the parts of a <c>try</c> in
-    /// it then need no search of their own.
+    /// Gets where <paramref name="code"/> changes variables and members, by their names.
     /// </summary>
-    private void SearchForChanges(SyntaxNode code)
-    {
-        var span = code.Span;
-        if (_foundChanges.Code.Start > span.Start || _foundChanges.Code.End < span.End)
-            _foundChanges = (span, FindChangesIn(code, onlyUnbound: false));
-    }
+    private Dictionary<string, List<int>> FindChanges(SyntaxNode code) => FindChangesIn(code, onlyUnbound: false);
 
     /// <summary>
     /// Gets whether <paramref name="code"/> changes a variable or member of a name.
     /// </summary>
     private Func<string, bool> IsChangedIn(SyntaxNode code)
     {
-        SearchForChanges(code);
-        var (span, found) = (code.Span, _foundChanges.Positions);
+        var (span, found) = (code.Span, _body.ChangesAround(code, FindChanges));
         return name =>
         {
             if (!found.TryGetValue(name, out var positions))
@@ -344,7 +294,7 @@ internal sealed partial class Binder
         => smartCasts.UnusedTests.IsEmpty ? smartCasts : WithoutTestsOf(smartCasts, onlyUnbound ? FindChangesIn(code, onlyUnbound).ContainsKey : IsChangedIn(code));
 
     private SmartCasts WithoutTestsOf(SmartCasts smartCasts, Func<string, bool> isChanged)
-        => smartCasts.UnusedTests.IsEmpty || !_namesOfChangeable.Any(isChanged) ? smartCasts
+        => smartCasts.UnusedTests.IsEmpty || !_body.HasChangeable(isChanged) ? smartCasts
             : smartCasts.WithUnusedTests(smartCasts.UnusedTests.RemoveRange(smartCasts.UnusedTests.Keys.Where(value => value.HasPart(isChanged))));
 
     /// <summary>
@@ -357,7 +307,7 @@ internal sealed partial class Binder
         Stack<SyntaxNode> rest = new([code]);
         while (rest.TryPop(out var part))
         {
-            if (onlyUnbound && _ends.ContainsKey(part))
+            if (onlyUnbound && _body.FindEnd(part) is not null)
                 continue;
 
             var changed = part switch
@@ -404,7 +354,7 @@ internal sealed partial class Binder
     /// </summary>
     private void NoteUnusedTest(int count, BoundExpression used, Func<BoundExpression, bool> fits)
     {
-        if (_testedReads.Count == 0 || _trialDepth > 0 || !_diagnostics.HasErrorsAfter(count))
+        if (!_body.HasTestedReads || _trialDepth > 0 || !_diagnostics.HasErrorsAfter(count))
             return;
 
         var ofPresent = FindConditionalOfPresent(used);
@@ -519,9 +469,9 @@ internal sealed partial class Binder
         while (syntax is Expression expression && WithoutParentheses(expression) is UnaryExpression { Kind: UnaryOperatorKind.NotNull, Operand: var asserted })
             syntax = asserted;
         return syntax is not null
-            && _testedReads.TryGetValue(syntax, out var tested)
-            && FindChangeableValue(tested.Read, tested.Context) is var (value, _)
-                ? tested.Context.SmartCasts.UnusedTests.GetValueOrDefault(value)
+            && _body.FindTestedRead(syntax) is var (read, context)
+            && FindChangeableValue(read, context) is var (value, _)
+                ? context.SmartCasts.UnusedTests.GetValueOrDefault(value)
                 : null;
     }
 
@@ -530,7 +480,7 @@ internal sealed partial class Binder
     /// if there are none.
     /// </summary>
     private BoundExpression AsIfSmartCast(BoundExpression value)
-        => _testedReads.Count > 0 && ResultsOf(value).Any(result => FindUnusedTests(result) is not null)
+        => _body.HasTestedReads && ResultsOf(value).Any(result => FindUnusedTests(result) is not null)
             ? WithResults(value, result => FindUnusedTests(result) is { } unused ? AsIfProved(result, unused.Declared, unused.Types) : result)
             : value;
 
@@ -544,16 +494,8 @@ internal sealed partial class Binder
         return AsOneOf(read.Type is NullableTypeSymbol ? all : [.. all.Select(static type => type.NonNullable)], value.Syntax!, read);
     }
 
-    /// <summary>Gets how the member or element <paramref name="syntax"/> is used, or <see langword="null"/> if it is read.</summary>
-    private UseKind? UseOf(Expression syntax) => PartUsed(_use) == syntax ? _use?.Kind : null;
-
-    /// <summary>Gets the member, element or variable that <paramref name="use"/> assigns, passes or calls, if there is one.</summary>
-    private static Expression? PartUsed((Expression Syntax, UseKind Kind)? use) => use switch
-    {
-        null => null,
-        { Kind: UseKind.Call, Syntax: CallExpression { Callee: var callee } } => callee,
-        var (used, _) => WithoutParentheses(used),
-    };
+    /// <summary>Gets how the member or element <paramref name="syntax"/> in <paramref name="context"/> is used, or <see langword="null"/> if it is read.</summary>
+    private static UseKind? UseOf(Expression syntax, BindingContext context) => context.Use is { } use && use.Part == syntax ? use.Kind : null;
 
     /// <summary>
     /// Gets the value whose member or element is used after <paramref name="written"/>, without the parentheses and the <c>!!</c>, which
@@ -588,7 +530,7 @@ internal sealed partial class Binder
     /// a part of <paramref name="use"/>, the target of an assignment, the operand of an <c>&amp;</c> or a call, whether that
     /// could then be used so. What is changed in a copy of a struct is lost, so it cannot be.
     /// </summary>
-    private bool CanUseMemberOfCopy(MemberAccessExpression syntax, BoundExpression original, (Expression Syntax, UseKind Kind)? use, BindingContext context)
+    private bool CanUseMemberOfCopy(MemberAccessExpression syntax, BoundExpression original, EnclosingUse? use, BindingContext context)
         => CanUseMember(syntax, CopyOf(original, syntax.Target), use, isCopy: true, context);
 
     /// <summary>
@@ -598,10 +540,10 @@ internal sealed partial class Binder
     /// written with a name, that hides <paramref name="hidden"/>, if anything.
     /// </summary>
     private bool CanUseMember(
-        MemberAccessExpression syntax, BoundExpression value, (Expression Syntax, UseKind Kind)? use, bool isCopy, BindingContext context, HiddenMeaning? hidden = null)
+        MemberAccessExpression syntax, BoundExpression value, EnclosingUse? use, bool isCopy, BindingContext context, HiddenMeaning? hidden = null)
     {
         // An assignment to an element changes a struct too.
-        var used = PartUsed(use);
+        var used = use?.Part;
         var assignedElement = used as IndexExpression;
         var target = assignedElement is not null ? ValueBefore(assignedElement.Target) : used;
         Stack<MemberAccessExpression> members = [];

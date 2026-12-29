@@ -17,9 +17,6 @@ internal sealed partial class Binder
     // An example with a longer expression would be hard to read.
     private const int MaxLengthInExample = 40;
 
-    // The numbers that the 'var' locals of numeric types are initialized with, before these are converted.
-    private readonly Dictionary<VariableSymbol, BoundExpression> _initialNumbers = [];
-
     /// <summary>
     /// Gets the advice for <paramref name="number"/>, which does not convert implicitly to <paramref name="target"/>, as the end of the error,
     /// or nothing for a literal that does not fit it.
@@ -202,7 +199,7 @@ internal sealed partial class Binder
         => variable is BoundVariableExpression { Variable: { IsLoopVariable: false, Type.IsNumeric: true } local }
             && parameter.NumericKind == local.Type.NumericKind
             && IsImplicitConversion(parameter, local.Type)
-            && (!local.HasInitializer || _initialNumbers.TryGetValue(local, out var initial) && CanConvert(initial, parameter))
+            && (!local.HasInitializer || _body.FindInitialNumber(local) is { } initial && CanConvert(initial, parameter))
                 ? [new(variable.Syntax!.Span, $"declare '{local.Name}' as '{InCode(parameter, TypeScopeAt(variable.Syntax.Span))}'")]
                 : [];
 

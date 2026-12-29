@@ -59,7 +59,7 @@ internal sealed partial class Binder
         var nullable = value switch
         {
             BoundNotNullExpression { Operand: var operand } => operand,
-            BoundVariableExpression { Variable: var present } => _nullableReceivers.GetValueOrDefault(present),
+            BoundVariableExpression { Variable: var present } => _body.FindNullableReceiver(present),
             _ => null,
         };
         return nullable is not null && WithoutConversion(nullable) is BoundIfExpression or BoundWhenExpression or BoundTryExpression or BoundNullCoalescingExpression ? nullable : null;
@@ -104,8 +104,8 @@ internal sealed partial class Binder
     {
         while (value is BoundConversionExpression { Operand: var operand } && operand.Syntax == value.Syntax && FindConvertedAccess(value) is null)
             value = operand;
-        return value is BoundVariableExpression { Variable: { IsCopyOfNullable: false } variable } && _subjects.TryGetValue(variable, out var subject)
-            && subject is BoundIfExpression or BoundWhenExpression or BoundTryExpression or BoundNullCoalescingExpression
+        return value is BoundVariableExpression { Variable: { IsCopyOfNullable: false } variable }
+            && _body.FindSubject(variable) is (BoundIfExpression or BoundWhenExpression or BoundTryExpression or BoundNullCoalescingExpression) and var subject
                 ? subject
                 : value;
     }

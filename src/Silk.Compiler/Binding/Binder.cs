@@ -42,17 +42,11 @@ internal sealed partial class Binder
     private readonly TypeInference _inference = new();
     // Whether every declaration is known, so that types can be inferred.
     private bool _areAllDeclared;
-    // How many statements and expressions enclose the binding in progress, those around the call
-    // that a return type is being inferred for included.
-    private int _nestingDepth;
+    // The state of the body that is being bound. Outside one, it only says that nothing encloses the next body, and nothing is recorded in it.
+    private BodyState _body = new(nestingDepth: 0);
     private readonly UnknownUses _unknownUses = new();
-    // What each function without a return type returns, with the error of a value, or null for a 'return' alone.
-    private readonly Dictionary<FunctionSymbol, List<(BoundExpression? Value, Diagnostic? Error)>> _returnsWithoutType = [];
     // The overrides without a return type that have been reported because the overridden method has one.
     private readonly HashSet<FunctionSymbol> _overridesWithoutReturnType = [];
-    // The functions whose parameter defaults are being bound, so a call in a default is
-    // told apart from one in the body.
-    private readonly HashSet<FunctionSymbol> _defaultsBeingBound = [];
 
     // The .NET types the program can name.
     private readonly CoreTypes _core;
@@ -328,8 +322,7 @@ internal sealed partial class Binder
             function = declaringType is null
                 ? new FunctionSymbol(name, parameters, returnType, declaration: declaration)
                 : new MethodSymbol(declaringType, name, parameters, returnType, declaration, explicitName: explicitName);
-            // What a body with a syntax error returns is not known.
-            if (function.LacksReturnType && (HasBrokenBody(declaration) || Contains(declaration, static node => node is ReturnExpression { Value: not null })))
+            if (function.LacksReturnType && Contains(declaration, static node => node is ReturnExpression { Value: not null }))
                 function.InferTypeOfCalls(InferTypeOfCalls);
         }
 
@@ -471,8 +464,6 @@ internal sealed partial class Binder
         }
     }
 
-    private bool HasBrokenBody(FunctionDeclaration declaration) => declaration.Body is { } body && _broken.Contains(body);
-
     private static FunctionDeclaration DeclarationOf(FunctionSymbol symbol)
         => symbol.Declaration ?? throw new UnreachableException($"Function '{symbol.Name}' has no declaration.");
 
@@ -487,13 +478,15 @@ internal sealed partial class Binder
     /// <returns>What is bound, and what was reported about it.</returns>
     private (T Bound, DiagnosticBag Diagnostics) BindBody<T>(SyntaxNode code, Func<T> bind)
     {
-        var (diagnostics, trialDepth, trials, foundChanges, reads) = (_diagnostics, _trialDepth, _argumentTrials, _foundChanges, _unknownReads.Count);
+        var (diagnostics, trialDepth, trials) = (_diagnostics, _trialDepth, _argumentTrials);
         var own = new DiagnosticBag();
         _bodies.Add(code, own);
         (_diagnostics, _trialDepth, _argumentTrials) = (own, 0, []);
+        var around = _body;
+        _body = new BodyState(around.NestingDepth);
         var bound = bind();
-        (_diagnostics, _trialDepth, _argumentTrials, _foundChanges) = (diagnostics, trialDepth, trials, foundChanges);
-        _unknownReads.RemoveRange(reads, _unknownReads.Count - reads);
+        _body = around;
+        (_diagnostics, _trialDepth, _argumentTrials) = (diagnostics, trialDepth, trials);
         return (bound, own);
     }
 
@@ -567,8 +560,8 @@ internal sealed partial class Binder
     }
 
     /// <summary>
-    /// Finds the type of the calls of <paramref name="symbol"/>, which <see cref="FunctionSymbol.LacksReturnType"/> and returns something
-    /// or has a syntax error, by binding it.
+    /// Finds the type of the calls of <paramref name="symbol"/>, which <see cref="FunctionSymbol.LacksReturnType"/> and returns something,
+    /// by binding it.
     /// </summary>
     private void InferTypeOfCalls(FunctionSymbol symbol, InferredType typeOfCalls)
     {
@@ -600,40 +593,42 @@ internal sealed partial class Binder
 
         var count = _diagnostics.Count;
         var converted = value is null ? null : BindConversion(value, function.ReturnType);
-        if (!_returnsWithoutType.TryGetValue(function, out var returns))
-            _returnsWithoutType.Add(function, returns = []);
-        returns.Add((value, _diagnostics.Count > count ? _diagnostics.Last() : null));
+        _body.RecordReturnWithoutType(value, _diagnostics.Count > count ? _diagnostics.Last() : null);
         return converted;
     }
 
     /// <summary>
-    /// Finds the type of the calls of a function without a return type, whose body is bound, from what it <paramref name="returns"/>:
-    /// <c>Unit</c>, or an unknown one if that is a value, which is an error.
+    /// Finds the type of the calls of a function without a return type, whose body is bound, from what it returns: <c>Unit</c>,
+    /// or an unknown one if that is a value, which is an error.
     /// </summary>
     /// <returns>
     /// The type, or <see langword="null"/> if a value has an unknown type because of code elsewhere, so that it may be no value at all.
     /// </returns>
-    private TypeSymbol? FindTypeOfCalls(List<(BoundExpression? Value, Diagnostic? Error)> returns)
+    private TypeSymbol? FindTypeOfCalls()
     {
-        var values = returns.Select(static returned => returned.Value).OfType<BoundExpression>()
+        var values = _body.ReturnsWithoutType.Select(static returned => returned.Value).OfType<BoundExpression>()
             .Where(static value => value.Type != TypeSymbol.Unit && value.Type != TypeSymbol.Nothing)
             .ToList();
         if (values.Count == 0)
             return TypeSymbol.Unit;
-        return values.Exists(value => value.Type != TypeSymbol.Error || value.Syntax is { } syntax && _diagnostics.HasErrorsAfter(0, syntax.Span)) ? TypeSymbol.Error : null;
+
+        return values.Exists(value => value.Type != TypeSymbol.Error || value.Syntax is { } syntax && _diagnostics.HasErrorsAfter(0, syntax.Span))
+            ? TypeSymbol.Error
+            : null;
     }
 
     /// <summary>
-    /// Records a use at <paramref name="span"/> of <paramref name="used"/>, a function or property whose type is inferred.
+    /// Records a use at <paramref name="span"/> in <paramref name="context"/> of <paramref name="used"/>, a function or property whose type
+    /// is inferred.
     /// </summary>
-    private void AddUseOfInferred(TextSpan span, ValueSymbol used)
-        => _inference.AddUse(span, used, isInDefault: _inference.Current is FunctionSymbol user && _defaultsBeingBound.Contains(user), isTrial: _trialDepth > 0);
+    private void AddUseOfInferred(TextSpan span, ValueSymbol used, BindingContext context)
+        => _inference.AddUse(span, used, isInDefault: context.DefaultOf is not null, isTrial: _trialDepth > 0);
 
     /// <summary>
     /// Gets whether a declaration that nests <paramref name="depth"/> deep cannot be bound inside the code that is being bound now. The
     /// parser limits how deeply one body nests, but not a chain of functions whose bodies are each bound inside the one before.
     /// </summary>
-    private bool IsTooDeepToInfer(int depth) => _nestingDepth + depth > Nesting.MaxDepth;
+    private bool IsTooDeepToInfer(int depth) => _body.NestingDepth + depth > Nesting.MaxDepth;
 
     /// <summary>
     /// Reports each function and property found in a cycle of inference, at its name, with
@@ -710,7 +705,7 @@ internal sealed partial class Binder
     /// Binds the defaults and body of <paramref name="symbol"/>. For an expression body without a syntax error,
     /// <paramref name="bodyType"/> is the type of its expression before any conversion to
     /// a declared return type; for a function that <see cref="FunctionSymbol.LacksReturnType"/>, it is what
-    /// <see cref="FindTypeOfCalls"/> finds, or unknown if the body has a syntax error; otherwise it is <see langword="null"/>.
+    /// <see cref="FindTypeOfCalls"/> finds, or unknown if the body has a syntax error and so is not bound; otherwise it is <see langword="null"/>.
     /// </summary>
     private BoundFunction BindFunction(FunctionSymbol symbol, out TypeSymbol? bodyType)
     {
@@ -726,9 +721,8 @@ internal sealed partial class Binder
 
         if (symbol.LacksReturnType)
         {
-            _returnsWithoutType.Remove(symbol, out var returns);
-            bodyType = HasBrokenBody(declaration) ? TypeSymbol.Error : FindTypeOfCalls(returns ?? []);
-            NoteMissingReturnType(symbol, returns ?? []);
+            bodyType = _broken.Contains(declaration.Body!) ? TypeSymbol.Error : FindTypeOfCalls();
+            NoteMissingReturnType(symbol);
         }
 
         return new BoundFunction(symbol, [.. symbol.Parameters], boundBody, defaults, ConstantsOf(defaults))
@@ -769,7 +763,6 @@ internal sealed partial class Binder
     private BoundExpression?[] BindDefaultValues(FunctionSymbol symbol, ImmutableArray<Expression?> syntaxes)
     {
         var defaults = new BoundExpression?[symbol.Parameters.Count];
-        _defaultsBeingBound.Add(symbol);
         for (var i = 0; i < defaults.Length; i++)
         {
             if (syntaxes[i] is not { } syntax)
@@ -787,7 +780,6 @@ internal sealed partial class Binder
             defaults[i] = value;
         }
 
-        _defaultsBeingBound.Remove(symbol);
         return defaults;
     }
 
@@ -870,7 +862,7 @@ internal sealed partial class Binder
 
     private BoundStatement BindStatement(Statement syntax, BindingContext context)
     {
-        _nestingDepth++;
+        _body.Begin(syntax, context);
         BoundStatement statement = syntax switch
         {
             AssignmentStatement assignment => BindAssignmentStatement(assignment, context),
@@ -882,7 +874,7 @@ internal sealed partial class Binder
             DeclarationStatement declaration => BindDeclarationStatement(declaration, context),
             _ => throw new UnreachableException($"Unbound statement kind '{syntax.GetType().Name}'."),
         };
-        _nestingDepth--;
+        _body.End();
         return statement;
     }
 
@@ -1042,7 +1034,7 @@ internal sealed partial class Binder
         };
 
         if (initialNumber is not null)
-            _initialNumbers.Add(variable, initialNumber);
+            _body.RecordInitialNumber(variable, initialNumber);
         if (declaredType is null && boundInitializer is not null)
             RecordInferred(variable, boundInitializer);
 
@@ -1059,7 +1051,6 @@ internal sealed partial class Binder
         var expression = BindDiscarded(syntax.Expression, context);
 
         // 'retrun' or 'retrun -1' may be a misspelled 'return'.
-        ForgetUnknownEnd(syntax, context);
         if (expression.Type == TypeSymbol.Error)
             RecordUnknownEnd(syntax, syntax.Expression, context);
         return new BoundExpressionStatement(syntax, expression);
@@ -1104,12 +1095,7 @@ internal sealed partial class Binder
             return new SettledValue(new BoundErrorExpression(syntax));
         }
 
-        _nestingDepth++;
-
-        // In a trial, the call or member may have been one of another type.
-        if (syntax is CallExpression or MemberAccessExpression)
-            _conditionOutcomes.Remove(syntax);
-
+        _body.Begin(syntax, context);
         var value = syntax switch
         {
             // What parentheses hold is a value, even in an expression statement.
@@ -1125,7 +1111,7 @@ internal sealed partial class Binder
         RecordEnd(syntax, value.Type, context);
         if (value is SettledValue { Expression: var read })
             RecordRead(syntax, read, context);
-        _nestingDepth--;
+        _body.End();
         return value;
     }
 
@@ -1256,11 +1242,9 @@ internal sealed partial class Binder
                 : new BoundLiteralExpression(syntax, ConstantValue.Create(long.MinValue));
         }
 
-        var around = _negated;
         // The operand of a second '!' is not negated.
-        _negated = syntax.Kind == UnaryOperatorKind.Not && syntax != around ? WithoutParentheses(syntax.Operand) : null;
-        var operand = BindExpression(syntax.Operand, context, syntax.Kind == UnaryOperatorKind.Not ? ExpressionUse.Condition : ExpressionUse.Value);
-        _negated = around;
+        var negatedOperand = syntax.Kind == UnaryOperatorKind.Not && syntax != context.Negated ? WithoutParentheses(syntax.Operand) : null;
+        var operand = BindExpression(syntax.Operand, context.InNegation(negatedOperand), syntax.Kind == UnaryOperatorKind.Not ? ExpressionUse.Condition : ExpressionUse.Value);
         if (syntax.Kind == UnaryOperatorKind.Not)
         {
             RecordRejectedCondition(syntax.Operand, operand, context);
@@ -1292,7 +1276,7 @@ internal sealed partial class Binder
 
         var count = _diagnostics.Count;
         ReportUnaryOperator(syntax.Kind, syntax.OperatorTokens[0].Span, operand.Type, NotesOnNull((operand, operand.Type.Name)),
-            syntax.Kind == UnaryOperatorKind.Not ? NotesOnNullTest(operand, isTestForNull: syntax != around) : []);
+            syntax.Kind == UnaryOperatorKind.Not ? NotesOnNullTest(operand, isTestForNull: syntax != context.Negated) : []);
         NoteUnusedTest(count, operand, value => OperatorTable.ApplyUnary(syntax, syntax.Kind, value) is not null);
         return new BoundErrorExpression(syntax);
     }
@@ -1301,16 +1285,14 @@ internal sealed partial class Binder
     {
         var kind = syntax.Operator.Kind;
         var count = _diagnostics.Count;
-        var around = _negated;
-        if (FindComparedWithBool(syntax) is var (compared, isNegated))
-            _negated = isNegated != (syntax == around) ? compared : null;
+        var inOperands = FindComparedWithBool(syntax) is var (compared, isNegated)
+            ? context.InNegation(isNegated != (syntax == context.Negated) ? compared : null) : context;
         var (left, right) = kind switch
         {
-            BinaryOperatorKind.Equals or BinaryOperatorKind.NotEquals => BindComparedOperands(syntax, context),
-            BinaryOperatorKind.And or BinaryOperatorKind.Or => BindLogicalOperands(syntax, context, use),
-            _ => BindOperands(syntax, context),
+            BinaryOperatorKind.Equals or BinaryOperatorKind.NotEquals => BindComparedOperands(syntax, inOperands),
+            BinaryOperatorKind.And or BinaryOperatorKind.Or => BindLogicalOperands(syntax, inOperands, use),
+            _ => BindOperands(syntax, inOperands),
         };
-        _negated = around;
         if (IsEquality(kind))
         {
             RecordComparison(syntax, left, right, context);
@@ -1569,7 +1551,7 @@ internal sealed partial class Binder
             case ParameterSymbol parameter:
                 return SmartCast(syntax, new BoundParameterExpression(syntax, parameter), context);
             case PropertySymbol property:
-                _ = TypeOf(property, nameSpan);
+                _ = TypeOf(property, nameSpan, context);
                 return TryBindOwner(property, syntax, context, out var self)
                     ? BindPropertyRead(syntax, property, self, context)
                     : new BoundErrorExpression(syntax);
@@ -1578,7 +1560,7 @@ internal sealed partial class Binder
                     ? BindMemberRead(syntax, nameSpan, inherited, context)
                     : new BoundErrorExpression(syntax);
             case BackingFieldSymbol { Property: var property } field:
-                return TypeOf(property, nameSpan) == TypeSymbol.Error
+                return TypeOf(property, nameSpan, context) == TypeSymbol.Error
                     ? new BoundErrorExpression(syntax)
                     : new BoundFieldExpression(syntax, field, OwnerOfField(property, syntax, context));
             // The name may be that of an object that has been reported, unless a function further in has it.
@@ -1627,7 +1609,7 @@ internal sealed partial class Binder
         var value = LookUpValue(identifier, context);
         if (value is BackingFieldSymbol { Property: var backed } backingField)
         {
-            var type = TypeOf(backed, nameSpan);
+            var type = TypeOf(backed, nameSpan, context);
             if (type != TypeSymbol.Error)
                 _diagnostics.Report(DiagnosticDescriptors.Binder.NotCallable, nameSpan, name, backingField.KindName, type.Name);
             return new BoundErrorExpression(syntax);
@@ -1687,7 +1669,7 @@ internal sealed partial class Binder
             case ParameterSymbol parameter when SmartCastType(new(parameter), parameter.Type, context) is var type && type != TypeSymbol.Error:
                 _diagnostics.Report(DiagnosticDescriptors.Binder.NotCallable, nameSpan, name, "parameter", type.Name);
                 break;
-            case PropertySymbol property when TypeOf(property, nameSpan) is var declared && SmartCastType(new(property, property.IsStatic ? null : StableValue.Self), declared, context) is var type && type != TypeSymbol.Error:
+            case PropertySymbol property when TypeOf(property, nameSpan, context) is var declared && SmartCastType(new(property, property.IsStatic ? null : StableValue.Self), declared, context) is var type && type != TypeSymbol.Error:
                 _diagnostics.Report(DiagnosticDescriptors.Binder.NotCallable, nameSpan, name, property.KindName, type.Name);
                 break;
             case MetadataValueMember inherited when ResolveInheritedMember(inherited, identifier, context) is not null:
@@ -1900,7 +1882,7 @@ internal sealed partial class Binder
         // The call's type is the callee's return type, so a callee that depends on its
         // caller's inferred return type is a cycle even when the call fails below.
         if (list.Syntax is CallExpression call && function.IsReturnTypeInferred)
-            AddUseOfInferred(call.Span, function);
+            AddUseOfInferred(call.Span, function, context);
         if (function.IsTypeOfCallsInferred && function.TypeOfCalls == TypeSymbol.Error)
             _unknownUses.AddOfInferred(list.Syntax.Span.Start, NameSpanOf(function).Start);
 
@@ -1941,7 +1923,7 @@ internal sealed partial class Binder
 
         // A subscript is no call.
         if (testedArguments.Count > 0 && list.Syntax is not IndexExpression)
-            _testedArguments[list.Syntax] = testedArguments;
+            _body.RecordTestedArguments(list.Syntax, testedArguments);
 
         // Whether the function implements the method with the default values can depend on a type that is not known yet.
         // The binding that keeps a trial's result chooses again, so a trial assumes nothing.

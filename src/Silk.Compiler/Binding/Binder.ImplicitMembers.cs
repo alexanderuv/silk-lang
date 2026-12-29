@@ -202,7 +202,7 @@ internal sealed partial class Binder
 
             var type = (bound ?? BindNameQuietly(operand, context)).Type;
             if (bound is null)
-                ForgetBinding(operand);
+                ForgetBinding(operand, context);
             return ExpressionUse.Expecting(type);
         }
 
