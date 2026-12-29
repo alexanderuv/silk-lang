@@ -4,12 +4,16 @@ using Silk.Compiler.Text;
 namespace Silk.Compiler.Binding;
 
 /// <summary>
-/// Infers the types of functions and properties from their bodies and initializers, each once and when it is first needed, and finds those
-/// that depend on themselves. Where inference starts makes no difference to the result.
+/// Infers the types of functions and properties from their bodies and initializers, each when it is first needed, and finds those that
+/// depend on themselves. Where inference starts makes no difference to the result.
 /// </summary>
 /// <remarks>
 /// The types that need each other are strongly connected components. While one is not complete, every type in it is unknown, also that of a
 /// function whose body is bound already: it is on a cycle that is still being followed.
+/// <para>
+/// A type with a <see cref="InferredType.TypeOnCycle"/> breaks a cycle. Once it is complete, the others on the cycle are inferred
+/// anew, because what was bound took it for unknown.
+/// </para>
 /// </remarks>
 internal sealed class TypeInference
 {
@@ -41,12 +45,16 @@ internal sealed class TypeInference
     /// only there. What another body has read is final.
     /// </param>
     /// <param name="bind">Binds the body or initializer that gives the type.</param>
-    /// <param name="typeOf">Gets the type from what <paramref name="bind"/> returned, if that has not shown a cycle.</param>
-    public void Infer<T>(ValueSymbol symbol, InferredType type, bool isTrial, Func<T> bind, Func<T, TypeSymbol> typeOf)
+    /// <param name="typeOf">
+    /// Gets the type from what <paramref name="bind"/> returned, if that has not shown a cycle or the type can break one. It returns
+    /// <see langword="null"/> if that depends on a type which is not known.
+    /// </param>
+    /// <param name="forget">Drops what <paramref name="bind"/> made, because types that it took for unknown are known now.</param>
+    public void Infer<T>(ValueSymbol symbol, InferredType type, bool isTrial, Func<T> bind, Func<T, TypeSymbol?> typeOf, Action forget)
     {
         if (_inferences.TryGetValue(symbol, out var open))
         {
-            if (open == _current && isTrial)
+            if (open == _current && isTrial && type.TypeOnCycle is null)
                 return;
 
             open.ReadsItself |= open == _current;
@@ -54,22 +62,55 @@ internal sealed class TypeInference
             return;
         }
 
-        var inference = new Inference(symbol, type);
-        _inferences.Add(symbol, inference);
-        _components.Enter(inference);
-        var around = _current;
-        _current = inference;
-        var bound = bind();
-        var found = inference.ReadsItself || !_components.IsAlone(inference) ? TypeSymbol.Error : typeOf(bound);
-        _current = around;
+        IReadOnlyList<Inference> component;
+        do
+        {
+            var inference = new Inference(symbol, type, forget);
+            _inferences.Add(symbol, inference);
+            _components.Enter(inference);
+            var around = _current;
+            _current = inference;
+            var bound = bind();
+            var isOnCycle = inference.ReadsItself || !_components.IsAlone(inference);
+            inference.Found = isOnCycle && type.TypeOnCycle is null ? null : typeOf(bound);
+            _current = around;
+            component = _components.Leave(inference);
+            Complete(component);
+        }
+        while (component.Count > 0 && !type.IsKnown);
+    }
 
-        var component = _components.Leave(inference);
-        var isOnCycle = inference.ReadsItself || component.Count > 1;
+    /// <summary>
+    /// Completes the types of <paramref name="component"/>, or if some of them can break the cycle, only those: first the ones that the
+    /// bodies show although the others are unknown. The rest is then to be inferred anew.
+    /// </summary>
+    private void Complete(IReadOnlyList<Inference> component)
+    {
+        if (component is [{ ReadsItself: false } single])
+        {
+            single.Type.Complete(single.Found ?? TypeSymbol.Error);
+            return;
+        }
+
+        var breaking = component.Where(static member => member.Type.TypeOnCycle is not null).ToList();
+        if (breaking.Count == 0)
+        {
+            foreach (var member in component)
+            {
+                member.Type.Complete(TypeSymbol.Error);
+                _onCycles.Add(member.Symbol);
+            }
+
+            return;
+        }
+
+        var shown = breaking.FindAll(static member => member.Found is not null);
+        foreach (var member in shown.Count > 0 ? shown : breaking)
+            member.Type.Complete(member.Found ?? member.Type.TypeOnCycle!);
         foreach (var member in component)
         {
-            member.Type.Complete(isOnCycle ? TypeSymbol.Error : found);
-            if (isOnCycle)
-                _onCycles.Add(member.Symbol);
+            _inferences.Remove(member.Symbol);
+            member.Forget();
         }
     }
 
@@ -137,16 +178,21 @@ internal sealed class TypeInference
     }
 
     /// <summary>
-    /// The inference of <paramref name="type"/>, that of <paramref name="symbol"/>.
+    /// The inference of <paramref name="type"/>, that of <paramref name="symbol"/>, which <paramref name="forget"/> takes back.
     /// </summary>
-    private sealed class Inference(ValueSymbol symbol, InferredType type)
+    private sealed class Inference(ValueSymbol symbol, InferredType type, Action forget)
     {
         public ValueSymbol Symbol { get; } = symbol;
 
         public InferredType Type { get; } = type;
 
+        public Action Forget { get; } = forget;
+
         /// <summary>Gets or sets whether the body or initializer needs its own type.</summary>
         public bool ReadsItself { get; set; }
+
+        /// <summary>Gets or sets the type that the body or initializer shows, or <see langword="null"/> if a type that is not known decides.</summary>
+        public TypeSymbol? Found { get; set; }
     }
 }
 

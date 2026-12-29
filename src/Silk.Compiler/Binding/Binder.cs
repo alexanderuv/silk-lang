@@ -23,8 +23,8 @@ internal sealed partial class Binder
     private readonly DiagnosticBag _programDiagnostics = new();
     // Where diagnostics are reported now: the program's bag, that of the body that is being bound, or the discarded one of a trial binding.
     private DiagnosticBag _diagnostics;
-    // Each body or initializer that is bound, with what is reported about it (see BindBody).
-    private readonly List<(SyntaxNode Code, DiagnosticBag Diagnostics)> _bodies = [];
+    // What is reported about each body or initializer that is bound (see BindBody).
+    private readonly Dictionary<SyntaxNode, DiagnosticBag> _bodies = [];
     // How many trial bindings enclose the binding in progress.
     private int _trialDepth;
     // Trial bindings of call arguments, by argument and how it is used. An argument binds
@@ -72,7 +72,7 @@ internal sealed partial class Binder
         _diagnostics = _programDiagnostics;
     }
 
-    private bool HasErrors => _programDiagnostics.HasErrors || _bodies.Exists(static body => body.Diagnostics.HasErrors);
+    private bool HasErrors => _programDiagnostics.HasErrors || _bodies.Values.Any(static own => own.HasErrors);
 
     /// <summary>
     /// Collects the diagnostics reported so far, also when <see cref="Bind"/> has thrown an exception: those about declarations, and then
@@ -82,7 +82,7 @@ internal sealed partial class Binder
     {
         DiagnosticBag diagnostics = [];
         diagnostics.AddRange(_programDiagnostics);
-        foreach (var (_, own) in _bodies.OrderBy(static body => body.Code.Span.Start))
+        foreach (var (_, own) in _bodies.OrderBy(static body => body.Key.Span.Start))
             diagnostics.AddRange(own);
         return diagnostics;
     }
@@ -341,6 +341,8 @@ internal sealed partial class Binder
             function = declaringType is null
                 ? new FunctionSymbol(name, parameters, returnType, declaration: declaration)
                 : new MethodSymbol(declaringType, name, parameters, returnType, declaration, explicitName: explicitName);
+            if (function.LacksReturnType && Contains(declaration, static node => node is ReturnExpression { Value: not null }))
+                function.InferTypeOfCalls(InferTypeOfCalls);
         }
 
         DeclareIfTypeUnknown(function);
@@ -489,14 +491,15 @@ internal sealed partial class Binder
     /// </summary>
     /// <remarks>
     /// To infer a type, a body is bound while another one is, at the first use of its function, which may be in a trial. So it has
-    /// diagnostics of its own, and the program gets them once from here, whoever needed the body first.
+    /// diagnostics of its own, and the program gets them once from here, whoever needed the body first. One that is bound again, because
+    /// types were not known that are now, replaces them.
     /// </remarks>
     /// <returns>What is bound, and what was reported about it.</returns>
     private (T Bound, DiagnosticBag Diagnostics) BindBody<T>(SyntaxNode code, Func<T> bind)
     {
         var (diagnostics, trialDepth, trials, foundChanges, reads) = (_diagnostics, _trialDepth, _argumentTrials, _foundChanges, _unknownReads.Count);
         var own = new DiagnosticBag();
-        _bodies.Add((code, own));
+        _bodies[code] = own;
         (_diagnostics, _trialDepth, _argumentTrials) = (own, 0, []);
         var bound = bind();
         (_diagnostics, _trialDepth, _argumentTrials, _foundChanges) = (diagnostics, trialDepth, trials, foundChanges);
@@ -509,9 +512,9 @@ internal sealed partial class Binder
     /// </summary>
     private BoundFunction GetOrBindFunction(FunctionSymbol symbol)
     {
-        // Inferring the return type, if no caller has yet, binds the body, unless that nested too deeply.
-        if (symbol.IsReturnTypeInferred)
-            _ = symbol.ReturnType;
+        // Inferring the type, if no caller has yet, binds the body, unless that nested too deeply.
+        if (symbol.IsTypeOfCallsInferred)
+            _ = symbol.TypeOfCalls;
         return _boundFunctions.GetValueOrDefault(symbol) ?? BindBody(DeclarationOf(symbol), () => BindFunction(symbol, out _)).Bound;
     }
 
@@ -523,7 +526,7 @@ internal sealed partial class Binder
     private void InferReturnType(FunctionSymbol symbol, InferredType returnType)
     {
         var declaration = DeclarationOf(symbol);
-        _inference.Infer(symbol, returnType, isTrial: _trialDepth > 0, Bind, TypeOfBody);
+        _inference.Infer(symbol, returnType, isTrial: _trialDepth > 0, Bind, TypeOfBody, () => _boundFunctions.Remove(symbol));
 
         (TypeSymbol? Type, DiagnosticBag Diagnostics) Bind()
         {
@@ -549,6 +552,29 @@ internal sealed partial class Binder
 
             CheckShownType(body.Diagnostics, symbol.Name, KnownVisibilityOf(symbol, declaration.Modifiers), symbol.EnclosingType, type, declaration.Name.Span);
             return FitsOverridden(symbol, type, body.Diagnostics) ? type : TypeSymbol.Error;
+        }
+    }
+
+    /// <summary>
+    /// Finds the type of the calls of <paramref name="symbol"/>, which <see cref="FunctionSymbol.LacksReturnType"/> and returns something,
+    /// by binding it.
+    /// </summary>
+    private void InferTypeOfCalls(FunctionSymbol symbol, InferredType typeOfCalls)
+    {
+        var declaration = DeclarationOf(symbol);
+        _inference.Infer(symbol, typeOfCalls, isTrial: _trialDepth > 0, Bind, static type => type, () => _boundFunctions.Remove(symbol));
+
+        TypeSymbol? Bind()
+        {
+            // Without room to find out more, it returns nothing, as it is declared.
+            if (IsTooDeepToInfer(declaration.NestingDepth))
+                return TypeSymbol.Unit;
+
+            // In an override that needs another return type, any value is right.
+            InferOverriddenTypes(symbol);
+            TypeSymbol? type = null;
+            _boundFunctions.Add(symbol, BindBody(declaration, () => BindFunction(symbol, out type)).Bound);
+            return type;
         }
     }
 
@@ -638,7 +664,8 @@ internal sealed partial class Binder
     /// <summary>
     /// Binds the defaults and body of <paramref name="symbol"/>. For an expression body,
     /// <paramref name="bodyType"/> is the type of its expression before any conversion to
-    /// a declared return type; otherwise it is <see langword="null"/>.
+    /// a declared return type; for a function that <see cref="FunctionSymbol.LacksReturnType"/>, it is what
+    /// <see cref="FindTypeOfCalls"/> finds; otherwise it is <see langword="null"/>.
     /// </summary>
     private BoundFunction BindFunction(FunctionSymbol symbol, out TypeSymbol? bodyType)
     {
@@ -652,7 +679,13 @@ internal sealed partial class Binder
             ? null
             : BindFunctionBodyStatements(declaration, declaration.Body, BindingContext.ForFunction(symbol, DeclareParameters(symbol)), out bodyType);
 
-        NoteMissingReturnType(symbol);
+        if (symbol.LacksReturnType)
+        {
+            _returnsWithoutType.Remove(symbol, out var returns);
+            bodyType = FindTypeOfCalls(returns ?? []);
+            NoteMissingReturnType(symbol, returns ?? []);
+        }
+
         return new BoundFunction(symbol, [.. symbol.Parameters], boundBody, defaults, ConstantsOf(defaults))
         {
             // The return type of one with an expression as its body may still be being inferred.
@@ -885,14 +918,14 @@ internal sealed partial class Binder
                     _diagnostics.Report(DiagnosticDescriptors.Binder.MissingReturnValue, syntax.Span, function.DisplayName, function.ReturnType.Name);
             }
 
-            if (LacksReturnType(function))
+            if (function.LacksReturnType)
                 BindReturnWithoutType(null, function);
             return new BoundReturnExpression(syntax, null);
         }
 
         var returnType = function.ReturnType;
         var value = BindExpression(syntax.Value, context, ExpressionUse.Expecting(returnType));
-        return new BoundReturnExpression(syntax, LacksReturnType(function) ? BindReturnWithoutType(value, function) : BindConversion(value, returnType));
+        return new BoundReturnExpression(syntax, function.LacksReturnType ? BindReturnWithoutType(value, function) : BindConversion(value, returnType));
     }
 
     private BoundVariableDeclaration BindVariableDeclaration(LocalDeclarationStatement syntax, BindingContext context)
@@ -1859,7 +1892,7 @@ internal sealed partial class Binder
         // caller's inferred return type is a cycle even when the call fails below.
         if (list.Syntax is CallExpression call && function.IsReturnTypeInferred)
             AddUseOfInferred(call.Span, function);
-        if (function.ReturnType == TypeSymbol.Error && function.IsReturnTypeInferred)
+        if (function.IsTypeOfCallsInferred && function.TypeOfCalls == TypeSymbol.Error)
             _unknownUses.AddOfInferred(list.Syntax.Span.Start, NameSpanOf(function).Start);
 
         var defaults = resolution.Defaults;

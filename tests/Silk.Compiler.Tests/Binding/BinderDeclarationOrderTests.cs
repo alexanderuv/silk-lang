@@ -207,6 +207,111 @@ public sealed class BinderDeclarationOrderTests
             ],
             ["3:12 SILK2198"]
         },
+        // A forgotten return type is reported once, and not again where the value is used.
+        {
+            [
+                "func Divide(a: Int, b: Int) { return a / b }",
+                "func Main() { Print(Divide(4, 2)); let x = Divide(1, 1); Divide(3, 1) + x; Divide(2, 1) }",
+            ],
+            ["1:38 SILK2009, 1:6"]
+        },
+        {
+            [
+                "func F() { return 1 }",
+                "func Take(a: Int) = 1",
+                "func Take(a: String) = \"a\"",
+                "func Main() { Take(F()); Take(1 > 2 ? F() : 2) - 1; let b = 1 > 2 ? \"a\" : F(); b.Nope }",
+            ],
+            ["1:19 SILK2009, 1:6"]
+        },
+        {
+            [
+                "func F(n: Int) { if (n > 1) { return \"a\" }; Print(n) }",
+                "func Main() { F(1).Length; F(2) }",
+            ],
+            ["1:38 SILK2009, 1:6"]
+        },
+        // Its own calls may come before the value, and so may those of the functions that it needs.
+        {
+            [
+                "func F(n: Int) { if (n > 1) { return n * F(n - 1) }; return 1 }",
+                "func Main() { Print(F(4)) }",
+            ],
+            ["1:61 SILK2009, 1:6"]
+        },
+        {
+            [
+                "func F(n: Int) { if (n > 1) { return n * G(n - 1) }; return 1 }",
+                "func G(n: Int) = F(n) + 1",
+                "func H(n: Int) { return G(n) }",
+                "let P = H(1)",
+                "func Main() { Print(P) }",
+            ],
+            ["1:61 SILK2009, 1:6"]
+        },
+        // Only F returns a value, and that of G has to be one.
+        {
+            [
+                "func F(n: Int) { if (n > 1) { G(n) }; return 1 }",
+                "func G(n: Int) { let x = F(n); let y = G(n); return Print(n) }",
+                "func Main() { Print(G(1)); F(1) - 1 }",
+            ],
+            ["1:46 SILK2009, 1:6", "2:40 SILK2016", "3:21 SILK2016"]
+        },
+        {
+            [
+                "func F() { return G() }",
+                "func G() { return nope }",
+                "func Main() { Print(F()); Print(G()) }",
+            ],
+            ["2:19 SILK2001"]
+        },
+        // A call can be returned that gives nothing, also around a cycle.
+        {
+            [
+                "func F(n: Int) { if (n > 1) { return G(n - 1) }; return Print(n) }",
+                "func G(n: Int) = F(n)",
+                "func H(n: Int) { if (n > 1) { return H(n - 1) }; F(n) }",
+                "let P = Q()",
+                "func Q(): Int { R(); return 1 }",
+                "func Main() { F(1); G(1); H(1); R() }; func R() { return Print(Q()) }",
+            ],
+            []
+        },
+        // The cycle of G and H does not need F.
+        {
+            [
+                "func F() { if (1 > 2) { return G() }; Print(1) }",
+                "func G() = H()",
+                "func H() { return K() }",
+                "func K() = L() + 1",
+                "func L() = K()",
+                "func Main() { F(); G() }",
+            ],
+            ["4:6 SILK2028, 4:12", "5:6 SILK2028, 5:12"]
+        },
+        // An override returns what the overridden method does.
+        {
+            [
+                "open class A { open func F() { return 1 } }",
+                "class B : A() { override func F() { } }",
+                "class C : A() { override func F() { return 2 } }",
+                "interface I { func F() { return 1 }; func G() }",
+                "class D : I { override func F() { }; override func G() { return 1 } }",
+                "func Main() { Print(A().F()); Print(B().F()); Print(C().F()); Print(D().F()); Print(D().G()); let i: I = D(); Print(i.F()) }",
+            ],
+            ["1:39 SILK2009, 1:26", "3:44 SILK2009", "4:33 SILK2009, 4:20", "5:65 SILK2009"]
+        },
+        // That B.F needs the type of A.F says more than that it returns a value.
+        {
+            [
+                "open class A { open func F() = 1; open func G() = 1 }",
+                "class B : A() { override func F() { return 3 } }",
+                "class C : A() { override func G() = B().F() }",
+                "func Main() { Print(B().F() + C().G()) }",
+            ],
+            ["2:31 SILK2197, 1:26"]
+        },
     };
 
     [Theory]

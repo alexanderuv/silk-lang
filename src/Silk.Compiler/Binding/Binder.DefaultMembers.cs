@@ -384,7 +384,7 @@ internal sealed partial class Binder
     /// </remarks>
     private void CheckAssumedDefaults()
     {
-        foreach (var (close, function, omitted, defaults, type) in _assumedDefaults)
+        foreach (var (close, function, omitted, defaults, type) in _assumedDefaults.Distinct())
         {
             if (!HasErrorInDeclaration(function)
                 && !MayMeanFailedMember(type, function.Name)

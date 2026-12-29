@@ -428,7 +428,7 @@ internal sealed partial class Binder
     /// </summary>
     private void InferPropertyType(PropertySymbol property, InferredType type)
     {
-        _inference.Infer(property, type, isTrial: _trialDepth > 0, Bind, TypeOfInitializer);
+        _inference.Infer(property, type, isTrial: _trialDepth > 0, Bind, TypeOfInitializer, () => _boundInitializers.Remove(property));
 
         (BoundExpression? Value, DiagnosticBag Diagnostics) Bind()
         {

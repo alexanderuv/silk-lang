@@ -1,0 +1,41 @@
+// A function without a return type can return a call that gives nothing, also one that leads back to the function.
+func Log(n: Int) { Print(n) }
+
+func Down(n: Int) {
+    if (n > 0) {
+        Print(n)
+        return Down(n - 1)
+    }
+    return Log(0)
+}
+
+func Ping(n: Int) {
+    if (n == 0) { return }
+    Print("ping ${n}")
+    return Pong(n - 1)
+}
+
+func Pong(n: Int) = Ping(n)
+
+func Fail(): Nothing = throw Exception("failed")
+
+func Check(n: Int) { return if (n > 0) { Log(n) } else { Fail() } }
+
+open class Base {
+    open func Run() = Twice()
+    func Twice() { return Print(Count) }
+    open let Count = Size()
+    func Size(): Int { if (1 > 2) { Run() }; return 2 }
+}
+
+class Derived : Base() {
+    override func Run() { return super.Run() }
+}
+
+func Main() {
+    Down(2)
+    Pong(2)
+    Check(5)
+    Derived().Run()
+    try { Check(0) } catch (e: Exception) { Print(e.Message) }
+}

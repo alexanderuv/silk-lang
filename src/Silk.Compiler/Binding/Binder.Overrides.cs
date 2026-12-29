@@ -584,7 +584,7 @@ internal sealed partial class Binder
             PropertySymbol { IsTypeInferred: true } initialized => _boundInitializers.GetValueOrDefault(initialized),
             _ => null,
         };
-        var withoutReturnType = member is FunctionSymbol declared && LacksReturnType(declared) ? declared : null;
+        var withoutReturnType = member is FunctionSymbol declared && declared.LacksReturnType ? declared : null;
         if (withoutReturnType is not null)
             _overridesWithoutReturnType.Add(withoutReturnType);
 
@@ -629,15 +629,24 @@ internal sealed partial class Binder
     /// </summary>
     private void InferOverriddenTypes()
     {
-        foreach (var (member, overridden) in _overridesOfInferred)
-        {
-            if (overridden is not null)
-                _ = TypeOf(overridden);
-            foreach (var implemented in ImplementedBy(member))
-                _ = TypeOf(implemented);
-            _ = TypeOf(member);
-            TryCheckOverridesUpTo(member);
-        }
+        foreach (var member in _overridesOfInferred.Keys)
+            InferOverriddenTypes(member);
+    }
+
+    /// <summary>
+    /// Does this for the members that <paramref name="member"/> overrides or implements, if one of their types is inferred.
+    /// </summary>
+    private void InferOverriddenTypes(ValueSymbol member)
+    {
+        if (!_overridesOfInferred.TryGetValue(member, out var overridden))
+            return;
+
+        if (overridden is not null)
+            _ = TypeOf(overridden);
+        foreach (var implemented in ImplementedBy(member))
+            _ = TypeOf(implemented);
+        _ = TypeOf(member);
+        TryCheckOverridesUpTo(member);
     }
 
     /// <summary>

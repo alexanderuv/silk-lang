@@ -541,8 +541,7 @@ SILK2009 1:19: Cannot convert type 'Int' to 'Unit'
 note 1:6: 'F' has no return type; add ': Int'
 - func F() { return 4 }
 + func F(): Int { return 4 }
-- func Main() { F() }
-+ func Main() { Print(F()) }
+  func Main() { Print(F()) }
 > 4
 === a method without a return type that also returns null
 SILK2009 3:33: Cannot convert type 'StringBuilder' to 'Unit'
@@ -553,8 +552,7 @@ SILK2353 3:53: 'null' cannot be converted to 'Unit'
 - func F(b: Bool) { if b { return Text("a") }; return null }
 + func F(b: Bool): Text? { if b { return Text("a") }; return null }
   }
-- func Main() { }
-+ func Main() { Print(C().F(true)) }
+  func Main() { Print(C().F(true)) }
 > a
 === 'return' alone
 SILK2010 1:17: Function 'F' must return a value of type 'Int'

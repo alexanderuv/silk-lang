@@ -155,6 +155,38 @@ internal class FunctionSymbol(
     /// </summary>
     public bool IsReturnTypeKnown => ReturnTypeSource?.IsReturnTypeKnown ?? _inferredReturnType?.IsKnown ?? true;
 
+    // The type of the calls as the body shows it, if the body returns something although no return type is declared.
+    private InferredType? _shownType;
+
+    /// <summary>
+    /// Gets the type of a call of this function. It is the return type, but unknown if the declaration has none and the body returns a
+    /// value, or that of a function which this one overrides or implements: that is reported there, and once the type is added, a call has
+    /// a value. The first read binds the body to find that out.
+    /// </summary>
+    public TypeSymbol TypeOfCalls => LacksReturnType && ReturnsUndeclaredValue() ? TypeSymbol.Error : ReturnType;
+
+    /// <summary>
+    /// Gets whether this function has a body in braces and no return type, so that it returns nothing.
+    /// </summary>
+    public bool LacksReturnType => Declaration is { ReturnType: null, Body: BlockFunctionBody };
+
+    /// <summary>
+    /// Gets whether the <see cref="TypeOfCalls"/> comes from the body.
+    /// </summary>
+    public bool IsTypeOfCallsInferred => _shownType is not null || IsReturnTypeInferred;
+
+    /// <summary>
+    /// Has <paramref name="infer"/> find out whether the body of this function, which <see cref="LacksReturnType"/>, returns a value: the
+    /// type is then unknown, and otherwise <c>Unit</c>, also if only calls of the function itself could show a value.
+    /// </summary>
+    public void InferTypeOfCalls(Action<FunctionSymbol, InferredType> infer)
+        => _shownType = new InferredType(type => infer(this, type), typeOnCycle: TypeSymbol.Unit);
+
+    private bool ReturnsUndeclaredValue()
+        => _shownType?.Type == TypeSymbol.Error
+            || Overridden?.ReturnsUndeclaredValue() is true
+            || Implemented.Any(static implemented => implemented.ReturnsUndeclaredValue());
+
     /// <summary>
     /// Gives this function, which implements <paramref name="implemented"/> explicitly, the return type of that one if its own
     /// would be inferred. The body is then checked against it.

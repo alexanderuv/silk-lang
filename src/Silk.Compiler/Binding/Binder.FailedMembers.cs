@@ -118,7 +118,7 @@ internal sealed partial class Binder
     /// </summary>
     private void ForgetErrorsOfUndecidedMembers()
     {
-        DiagnosticBag[] reported = [_programDiagnostics, .. _bodies.Select(static body => body.Diagnostics)];
+        DiagnosticBag[] reported = [_programDiagnostics, .. _bodies.Values];
         foreach (var (_, _, span) in (_earlyUsesOnSuper ?? []).Where(use => IsUndecidedOnSuper(use.Type, use.Name)))
         {
             foreach (var diagnostics in reported)

@@ -25,13 +25,8 @@ internal sealed partial class Binder
     private readonly List<(PropertySymbol Used, PropertySymbol Initialized, Diagnostic Error)> _earlyUses = [];
 
     /// <summary>
-    /// Gets whether <paramref name="function"/> has a body in braces and no return type, so that it returns nothing.
-    /// </summary>
-    private static bool LacksReturnType(FunctionSymbol function) => function.Declaration is { ReturnType: null, Body: BlockFunctionBody };
-
-    /// <summary>
-    /// Binds <paramref name="value"/>, or nothing, as what <paramref name="function"/>, which <see cref="LacksReturnType"/>, returns. In an
-    /// override that has been reported for that, any value is right.
+    /// Binds <paramref name="value"/>, or nothing, as what <paramref name="function"/>, which <see cref="FunctionSymbol.LacksReturnType"/>,
+    /// returns. In an override that has been reported for that, any value is right.
     /// </summary>
     private BoundExpression? BindReturnWithoutType(BoundExpression? value, FunctionSymbol function)
     {
@@ -47,13 +42,29 @@ internal sealed partial class Binder
     }
 
     /// <summary>
+    /// Finds the type of the calls of a function without a return type, whose body is bound, from what it <paramref name="returns"/>:
+    /// <c>Unit</c>, or an unknown one if that is a value, which is an error.
+    /// </summary>
+    /// <returns>
+    /// The type, or <see langword="null"/> if a value has an unknown type because of code elsewhere, so that it may be no value at all.
+    /// </returns>
+    private TypeSymbol? FindTypeOfCalls(List<(BoundExpression? Value, Diagnostic? Error)> returns)
+    {
+        var values = returns.Select(static returned => returned.Value).OfType<BoundExpression>()
+            .Where(static value => value.Type != TypeSymbol.Unit && value.Type != TypeSymbol.Nothing)
+            .ToList();
+        if (values.Count == 0)
+            return TypeSymbol.Unit;
+        return values.Exists(value => value.Type != TypeSymbol.Error || _diagnostics.HasErrorsAfter(0, value.Syntax!.Span)) ? TypeSymbol.Error : null;
+    }
+
+    /// <summary>
     /// Adds a note to the first error about a value that <paramref name="function"/>, whose body is bound, returns without a return type: which
     /// one to add. There is none if no type fits every <c>return</c>, or if a method that it overrides or implements returns nothing.
     /// </summary>
-    private void NoteMissingReturnType(FunctionSymbol function)
+    private void NoteMissingReturnType(FunctionSymbol function, List<(BoundExpression? Value, Diagnostic? Error)> returns)
     {
-        if (!_returnsWithoutType.Remove(function, out var returns)
-            || returns.Find(static returned => returned.Error is not null).Error is not { } error
+        if (returns.Find(static returned => returned.Error is not null).Error is not { } error
             || returns.Exists(static returned => returned.Value is null || returned.Value.Type == TypeSymbol.Unit)
             || function is MethodSymbol { IsOverride: true } or { Implemented.IsEmpty: false })
         {

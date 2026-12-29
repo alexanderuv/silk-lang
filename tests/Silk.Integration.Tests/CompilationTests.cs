@@ -1915,6 +1915,7 @@ public sealed class CompilationTests
         // An interpolation in a raw string may span lines.
         { "raw-string-interpolation.silk", "3\n" },
         { "returns.silk", "7\nhello\ntrue\n5\n9\n" },
+        { "returns-of-nothing.silk", "2\n1\n0\nping 2\nping 1\n5\n2\nfailed\n" },
         { "separators.silk", "3 6\n2\n12\nfalse\ntea 250\nend\n" },
         // The done-when program of V7: a call through an interface reaches an override below the class that implements it.
         { "shapes.silk", "square 4 true\n" },
