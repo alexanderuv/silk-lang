@@ -14,19 +14,15 @@ namespace Silk.Compiler.Analysis;
 
 /// <summary>
 /// Follows every path through a function body to find out which code is
-/// reachable and which locals are assigned at each point, and through the code that creates an
-/// object which of its properties are. It reports:
+/// reachable and which values are assigned at each point. It reports:
 /// <list type="bullet">
 /// <item>reading a local, or passing it to a <c>ref</c> parameter, where it is not assigned on every path;</item>
 /// <item>assigning a <c>let</c>, or passing it to an <c>out</c> parameter, where it may already have been assigned;</item>
-/// <item>reading a property of an object that is being created, or using the object in any other way,
-/// before the property, or every one, is assigned, and constructors that leave one unassigned;</item>
-/// <item>using a member of such an object that a subclass can override, as a warning;</item>
-/// <item>using a function in an initializer at the top level that reads the property being
-/// initialized or a later one, as a warning (see <see cref="EarlyReads"/>);</item>
-/// <item>unreachable statements;</item>
 /// <item>a function that returns a value whose end is reachable.</item>
 /// </list>
+/// Other rules are told what happens on the paths, and report it themselves: <see cref="PathEnds"/> that a statement is unreachable,
+/// <see cref="ObjectConstruction"/> what is wrong with code that creates an object, and <see cref="EarlyReads"/> an initializer at the
+/// top level that uses a function which reads the property being initialized or a later one.
 /// </summary>
 /// <remarks>
 /// The analysis runs on the bound tree, before lowering, which shows what the source says. Where it takes a decision to say what a
@@ -52,33 +48,7 @@ internal sealed class FlowAnalysis : BoundTreeVisitor<object?>
 
     // The locals that start with a value, and so are assigned wherever they can be used. They are not in the state, which each
     // branch copies.
-    private readonly HashSet<ValueSymbol> _initialized = [];
-
-    // The properties that must be assigned before the object that the code creates can be used, in
-    // source order. There are none in code that creates no object.
-    private readonly ImmutableArray<PropertySymbol> _properties;
-
-    // Where an object, or a property of it, that is not assigned yet has been reported as used. A compound assignment
-    // calls the getter and the setter of a property that it names once.
-    private readonly HashSet<TextSpan> _reportedUses = [];
-
-    // The calls of setters that FlowAnalysisResult.FirstAssignments has.
-    private readonly HashSet<BoundCallExpression> _firstAssignments = [];
-
-    // The properties that FlowAnalysisResult.UnassignedProperties has.
-    private readonly HashSet<PropertySymbol> _unassigned = [];
-
-    // Whether the code creates an object that may be one of a subclass, whose overrides then run too early.
-    private readonly bool _mayRunOverrides;
-
-    // Where a member that a subclass can override has been reported as used. A compound assignment uses it twice.
-    private readonly HashSet<TextSpan> _reportedOverridable = [];
-
-    // The constructor whose body is walked, or null anywhere else.
-    private ConstructorSymbol? _constructor;
-
-    // Whether the body that is walked is that of a constructor with ': self(...)' in its header.
-    private bool _isAfterDelegation;
+    private readonly HashSet<VariableSymbol> _initialized = [];
 
     // Off while a loop body is walked to find the state at the loop's head.
     private bool _reporting = true;
@@ -112,22 +82,31 @@ internal sealed class FlowAnalysis : BoundTreeVisitor<object?>
     private readonly Stack<LoopTarget> _enclosingLoops = new();
 
     // Where what the walked code uses is recorded, or null if that is not needed.
-    private EarlyReads.Code? _code;
+    private readonly EarlyReads.Code? _code;
 
-    private FlowAnalysis(DiagnosticBag diagnostics, CoreTypes core, ImmutableArray<PropertySymbol> properties)
+    private FlowAnalysis(DiagnosticBag diagnostics, CoreTypes core, EarlyReads.Code? code, State start)
     {
         _diagnostics = diagnostics;
         _core = core;
-        _properties = properties;
-        _state = State.Start(properties);
+        _code = code;
+        _state = start;
     }
 
     /// <summary>
-    /// Creates the analysis of code that creates the objects of <paramref name="type"/>.
+    /// Gets the rules for the object that the code creates, or <see langword="null"/> if it creates none.
     /// </summary>
-    private FlowAnalysis(DiagnosticBag diagnostics, CoreTypes core, BoundDeclaredType type)
-        : this(diagnostics, core, type.PropertiesToAssign)
-        => _mayRunOverrides = type.Symbol is ClassSymbol { CanBeExtended: true };
+    private ObjectConstruction? Construction { get; init; }
+
+    /// <summary>
+    /// Gets the <see cref="Construction"/> to tell what happens, or <see langword="null"/> on the walks that do not report, so that it
+    /// hears of each place once.
+    /// </summary>
+    private ObjectConstruction? Listener => _reporting ? Construction : null;
+
+    /// <summary>
+    /// Gets the constructor whose body the code is, or <see langword="null"/> for other code and for one with <c>self(...)</c> in its header.
+    /// </summary>
+    private ConstructorSymbol? Constructor { get; init; }
 
     /// <summary>
     /// Analyzes the parameter defaults and the body of every constructor and function of
@@ -154,7 +133,7 @@ internal sealed class FlowAnalysis : BoundTreeVisitor<object?>
             }
 
             DiagnosticBag found = [];
-            new FlowAnalysis(found, program.Core, properties: []) { _code = code }.Visit(value);
+            new FlowAnalysis(found, program.Core, code, State.Start([])).Visit(value);
             AddFound(found);
         }
 
@@ -168,15 +147,13 @@ internal sealed class FlowAnalysis : BoundTreeVisitor<object?>
             if (errors.Has(store.Value))
             {
                 code?.HasError = true;
-                before?._state.MarkEndReported();
+                before?._state.Ends.MarkReported();
                 continue;
             }
 
             DiagnosticBag found = [];
-            var initializer = new FlowAnalysis(found, program.Core, properties: []) { _code = code };
-            if (before is not null)
-                initializer._state = before._state;
-            initializer.ReportIfUnreachable(store.Syntax, isInSource: true);
+            var initializer = new FlowAnalysis(found, program.Core, code, before?._state ?? State.Start([]));
+            initializer.ReportIfUnreachable(store.Syntax);
             initializer.Visit(store.Value);
             AddFound(found);
             before = initializer;
@@ -197,8 +174,8 @@ internal sealed class FlowAnalysis : BoundTreeVisitor<object?>
             DiagnosticBag found = [];
             var construction = AnalyzeConstruction(type, found, program.Core, earlyReads);
             AddFound(found);
-            firstAssignments.UnionWith(construction._firstAssignments);
-            unassigned.UnionWith(construction._unassigned);
+            firstAssignments.UnionWith(construction.FirstAssignments);
+            unassigned.UnionWith(construction.UnassignedProperties);
         }
 
         foreach (var function in functions)
@@ -216,7 +193,7 @@ internal sealed class FlowAnalysis : BoundTreeVisitor<object?>
             // A function that returns a value or 'Nothing' must not be able to fall off its end.
             var returnType = symbol.ReturnType;
             DiagnosticBag found = [];
-            var analysis = new FlowAnalysis(found, program.Core, properties: []) { _code = code };
+            var analysis = new FlowAnalysis(found, program.Core, code, State.Start([]));
             analysis.Visit(body);
             if (analysis._state.IsReachable && returnType != TypeSymbol.Unit)
                 ReportEnd(function, found);
@@ -226,14 +203,7 @@ internal sealed class FlowAnalysis : BoundTreeVisitor<object?>
         earlyReads?.Report(diagnostics);
         return new FlowAnalysisResult(diagnostics, firstAssignments.ToFrozenSet(), unassigned, earlyReads);
 
-        // Unreachable code is left out beside another error, which may be the reason that no path gets there.
-        void AddFound(DiagnosticBag found)
-        {
-            var isAlone = found.All(static diagnostic => diagnostic.Severity != DiagnosticSeverity.Error || IsUnreachableCode(diagnostic));
-            diagnostics.AddRangeExcept(found, isAlone ? FrozenSet<Diagnostic>.Empty : found.Where(IsUnreachableCode).ToHashSet());
-        }
-
-        static bool IsUnreachableCode(Diagnostic diagnostic) => diagnostic.Descriptor == DiagnosticDescriptors.Binder.UnreachableCode;
+        void AddFound(DiagnosticBag found) => diagnostics.AddRangeExcept(found, PathEnds.FindUncertain(found));
     }
 
     /// <summary>
@@ -264,142 +234,122 @@ internal sealed class FlowAnalysis : BoundTreeVisitor<object?>
     /// once, and the body of each of these constructors goes on from where they end. In one that delegates,
     /// the other constructor has assigned every property. <paramref name="earlyReads"/>, if any, gets what the code uses.
     /// </summary>
-    /// <returns>
-    /// The analysis, which has those of <see cref="FlowAnalysisResult.FirstAssignments"/> and
-    /// <see cref="FlowAnalysisResult.UnassignedProperties"/> that the code has.
-    /// </returns>
-    private static FlowAnalysis AnalyzeConstruction(BoundDeclaredType type, DiagnosticBag diagnostics, CoreTypes core, EarlyReads? earlyReads)
+    /// <returns>The rules that were checked, which have what the code adds to the result.</returns>
+    private static ObjectConstruction AnalyzeConstruction(BoundDeclaredType type, DiagnosticBag diagnostics, CoreTypes core, EarlyReads? earlyReads)
     {
-        var analysis = new FlowAnalysis(diagnostics, core, type);
+        var construction = new ObjectConstruction(diagnostics, type, isDelegated: false);
+        var start = State.Start(type.PropertiesToAssign);
         foreach (var property in type.Symbol.PrimaryConstructor?.Properties ?? [])
         {
             if (property is not null)
-                analysis._state.Assign(property);
+                start.Assign(property);
         }
 
         // The base class has no properties of the type, so its constructor assigns none.
-        var start = analysis._state;
         Dictionary<BoundConstructor, State> baseCalls = [];
         foreach (var constructor in type.Constructors)
         {
             if (constructor.Delegates)
                 continue;
 
-            analysis._state = start.Clone();
+            var code = earlyReads?.CodeOf(constructor.Symbol);
             if (earlyReads is not null)
-            {
-                analysis._code = earlyReads.CodeOf(constructor.Symbol);
-                analysis._code.Runs.Add(earlyReads.CodeOf(type.Symbol));
-            }
-
-            analysis.VisitOptional(constructor.Call);
-            baseCalls.Add(constructor, analysis._state);
+                code?.Runs.Add(earlyReads.CodeOf(type.Symbol));
+            var call = new FlowAnalysis(diagnostics, core, code, start.Clone()) { Construction = construction };
+            call.VisitOptional(constructor.Call);
+            baseCalls.Add(constructor, call._state);
         }
 
         // The initializers run right after the base call. So if none ends, the first of them is the first code that can't be reached,
         // unless a statement in the header of each constructor has been reported for that. An interface has no constructors.
-        analysis._state = baseCalls.Values.Where(static called => !called.IsEndReported)
+        var afterBaseCalls = baseCalls.Values.Where(static called => !called.Ends.IsReported)
             .DefaultIfEmpty(baseCalls.Values.FirstOrDefault(start))
             .Aggregate(State.Join);
-        analysis._code = earlyReads?.CodeOf(type.Symbol);
-        analysis.ReportIfUnreachable(type.Initializers.Statements.FirstOrDefault()?.Syntax, isInSource: true);
-        analysis.VisitStatements(type.Initializers.Statements, areInSource: true);
+        var initializers = new FlowAnalysis(diagnostics, core, earlyReads?.CodeOf(type.Symbol), afterBaseCalls) { Construction = construction };
+        foreach (var initializer in type.Initializers.Statements)
+        {
+            initializers.ReportIfUnreachable(initializer.Syntax);
+            initializers.Visit(initializer);
+        }
 
         // The body of a constructor comes after the initializers, unless its base call never ends. If no path gets out of the
         // initializers, each body is reported, unless one of them has been.
-        var initialized = analysis._state;
+        var initialized = initializers._state;
         var bodies = baseCalls.ToDictionary(static call => call.Key, call => call.Value.IsReachable ? initialized.CloneForOtherCode() : call.Value);
         foreach (var constructor in type.Constructors)
         {
+            var code = earlyReads?.CodeOf(constructor.Symbol);
             if (!bodies.TryGetValue(constructor, out var body))
             {
-                var delegating = new FlowAnalysis(diagnostics, core, type) { _code = earlyReads?.CodeOf(constructor.Symbol), _isAfterDelegation = true };
+                var delegating = new FlowAnalysis(diagnostics, core, code, State.Start(type.PropertiesToAssign))
+                {
+                    Construction = new ObjectConstruction(diagnostics, type, isDelegated: true),
+                };
                 delegating.VisitOptional(constructor.Call);
                 delegating.Visit(constructor.Body);
                 continue;
             }
 
-            analysis._constructor = constructor.Symbol;
-            analysis._code = earlyReads?.CodeOf(constructor.Symbol);
-            analysis._state = body;
+            var analysis = new FlowAnalysis(diagnostics, core, code, body) { Construction = construction, Constructor = constructor.Symbol };
             analysis.Visit(constructor.Body);
-            analysis.CheckEveryPropertyIsAssigned(end: null);
+            construction.End(constructor.Symbol, end: null, analysis._state);
         }
 
-        return analysis;
+        return construction;
     }
 
     // ---- Statements ----
 
     /// <summary>
-    /// Visits <paramref name="statements"/>. The first one that can't be reached is reported once if they
-    /// <paramref name="areInSource"/>, and are not what the binder makes of one statement.
+    /// Visits <paramref name="statements"/>, those of the block with <paramref name="syntax"/>. The first one that can't be reached is
+    /// reported once.
     /// </summary>
-    private void VisitStatements(IReadOnlyList<BoundStatement> statements, bool areInSource)
+    private void VisitStatements(SyntaxNode? syntax, IReadOnlyList<BoundStatement> statements)
     {
         foreach (var statement in statements)
         {
-            ReportIfUnreachable(statement.Syntax, areInSource);
+            ReportIfUnreachable(PathEnds.FindStatement(syntax, statement));
             Visit(statement);
         }
     }
 
     /// <summary>
     /// Enters <paramref name="block"/>, visits its statements, and reports its value, which the caller visits, if that can't be reached.
-    /// The value is the last statement of a block in the source, and may be the body of the last entry of a <c>when</c>.
     /// </summary>
-    /// <returns>What <see cref="EnterBlock"/> returns, for <see cref="State.Leave"/> after the value.</returns>
-    private PathEnd? VisitStatementsOf(BoundBlockExpression block)
+    /// <returns>What <see cref="PathEnds.EnterBlock"/> returns, for <see cref="State.Leave"/> after the value.</returns>
+    private PathEnds? VisitStatementsOf(BoundBlockExpression block)
     {
-        var blockEnd = EnterBlock(block.Syntax);
-        VisitStatements(block.Statements, areInSource: block.Syntax is Block);
-        if (block.Value is { } value)
-            ReportIfUnreachable(block.Syntax is Block { Statements: [.., var last] } ? last : value.Syntax, isInSource: block.Syntax is Block or WhenEntry);
+        var blockEnd = _state.Ends.EnterBlock(block.Syntax);
+        VisitStatements(block.Syntax, block.Statements);
+        ReportIfUnreachable(PathEnds.FindValue(block));
         return blockEnd;
     }
 
     /// <summary>
-    /// Enters the block with <paramref name="syntax"/>, and returns what counts as the end of the paths that end in it for the code
-    /// after it: after a block that can be entered, the first statement that can't be reached is reported even if one in the block
-    /// has been. For any other block, and for code that the binder has made one, it returns <see langword="null"/>.
+    /// Reports <paramref name="statement"/> if it is the first one that can't be reached, and not <see langword="null"/>. The walks of a
+    /// loop that do not report leave it to the one that does.
     /// </summary>
-    private PathEnd? EnterBlock(SyntaxNode? syntax)
-        => _state.IsReachable && syntax is Block ? new PathEnd() : null;
-
-    /// <summary>
-    /// Reports the statement <paramref name="syntax"/> if it is the first one that can't be reached. What the binder makes of a part
-    /// of a statement, which is not <paramref name="isInSource"/>, is not reported. Of a block, as that of an <c>init</c>, the first statement is
-    /// reported when it is visited.
-    /// </summary>
-    private void ReportIfUnreachable(SyntaxNode? syntax, bool isInSource)
+    private void ReportIfUnreachable(SyntaxNode? statement)
     {
-        // The walks of a loop that do not report leave the statement to the one that does.
-        if (_state.IsReachable || _state.IsEndReported || !_reporting || !isInSource || syntax is null or Block)
-            return;
-
-        Report(DiagnosticDescriptors.Binder.UnreachableCode, syntax.Span);
-        _state.MarkEndReported();
+        if (_reporting)
+            _state.Ends.Report(statement, _diagnostics);
     }
 
     /// <summary>
     /// Goes on from <paramref name="state"/> in <paramref name="branch"/>, one of the two of <paramref name="conditional"/>, and reports
-    /// it like a statement if it can't be reached. The branches of a ternary are no statements. The <c>if</c> or block that a
-    /// <c>when</c> goes on with reports the bodies of the entries after this one.
+    /// it like a statement if it can't be reached.
     /// </summary>
     private void EnterBranch(BoundIfExpression conditional, BoundExpression? branch, State state)
     {
         _state = state;
-        if (conditional.Syntax is WhenEntry entry && branch == conditional.Then)
-            ReportIfUnreachable(entry.Body, isInSource: true);
-        else if (branch?.Syntax is not WhenEntry)
-            ReportIfUnreachable(branch?.Syntax, isInSource: conditional.Syntax is IfExpression or WhenEntry);
+        ReportIfUnreachable(PathEnds.FindBranch(conditional, branch));
     }
 
     /// <inheritdoc/>
     protected internal override object? VisitBlockStatement(BoundBlockStatement node)
     {
-        var blockEnd = EnterBlock(node.Syntax);
-        VisitStatements(node.Statements, areInSource: node.Syntax is Block);
+        var blockEnd = _state.Ends.EnterBlock(node.Syntax);
+        VisitStatements(node.Syntax, node.Statements);
         _state = _state.Leave(blockEnd);
         return null;
     }
@@ -436,7 +386,7 @@ internal sealed class FlowAnalysis : BoundTreeVisitor<object?>
         if (node is { Field: BackingFieldSymbol { Property: var property }, Receiver: var receiver } && IsSelf(receiver))
         {
             Visit(node.Value);
-            Assign(property, node.Syntax is AssignmentStatement assignment ? NameOf(assignment).Span : node.Syntax.Span);
+            Assign(property, node.Syntax is AssignmentStatement assignment ? ObjectConstruction.NameOf(assignment).Span : node.Syntax.Span);
             return null;
         }
 
@@ -615,7 +565,7 @@ internal sealed class FlowAnalysis : BoundTreeVisitor<object?>
     protected internal override object? VisitSelfExpression(BoundSelfExpression node)
     {
         if (!node.IsOnlyCompared)
-            UseObject(node.Syntax);
+            Listener?.Use(node.Syntax, _state);
         return null;
     }
 
@@ -634,7 +584,7 @@ internal sealed class FlowAnalysis : BoundTreeVisitor<object?>
     protected internal override object? VisitFieldExpression(BoundFieldExpression node)
     {
         if (node is { Field: BackingFieldSymbol { Property: var property }, Receiver: var receiver } && IsSelf(receiver))
-            Read(property, NameOf(node.Syntax).Span);
+            Read(property, ObjectConstruction.NameOf(node.Syntax).Span);
         else if (!IsSelf(node.Receiver))
             VisitOptional(node.Receiver);
 
@@ -708,10 +658,15 @@ internal sealed class FlowAnalysis : BoundTreeVisitor<object?>
             _code?.Add(node, _state.IsReachable);
 
         if (node.IsDelegation)
-            AssignEveryProperty();
-        else if (receiver is BoundSelfExpression self && !node.InitializesReceiver
-            && (ReadsInheritedProperty(node, self.Type) || !CallMemberOfObject(node)))
-            WarnIfOverridable(node);
+        {
+            // The other constructor leaves every property assigned.
+            foreach (var property in Construction?.Properties ?? [])
+                _state.Assign(property);
+        }
+        else if (receiver is BoundSelfExpression && !node.InitializesReceiver)
+        {
+            CallMemberOfObject(node);
+        }
 
         // As after a 'throw', no code runs after it.
         if (node.NeverReturns)
@@ -765,95 +720,17 @@ internal sealed class FlowAnalysis : BoundTreeVisitor<object?>
     }
 
     /// <summary>
-    /// Reports <paramref name="call"/>, on the object that the code creates, if it runs the override of a subclass,
-    /// whose own properties are not assigned yet. A use that is an error is not reported again.
+    /// Follows <paramref name="call"/>, a call on <c>self</c>, after its arguments.
     /// </summary>
-    private void WarnIfOverridable(BoundCallExpression call)
+    private void CallMemberOfObject(BoundCallExpression call)
     {
-        if (!_mayRunOverrides || !_reporting || !_state.IsReachable || call.IsSuperCall)
+        Listener?.Call(call, _state);
+        if (ObjectConstruction.FindStored(call) is not var (property, isAssigned))
             return;
-
-        var name = call.Function switch
-        {
-            MethodSymbol { CanBeOverridden: true } method => method.Name,
-            AccessorSymbol { Property: { CanBeOverridden: true } property } => property.Name,
-            MetadataMethod { IsVirtual: true, IsFinal: false } method => IsAccessorOfIndexer(method) ? MetadataIndexer.SilkName
-                // The name of any other accessor is that of the property after 'get_' or 'set_'.
-                : method.IsSpecialName ? method.Name[4..]
-                : method.Name,
-            _ => null,
-        };
-
-        // A call that the program does not write, such as that of the setter that stores a changed copy of a struct
-        // back, or of 'ToString' in a string template, names something else.
-        if (name is null || FindMemberOfSelf(call.Syntax) is not ({ } used, var span) || used != name)
-            return;
-        if (!_reportedUses.Contains(span) && !_reportedUses.Contains(NameOf(call.Syntax).Span) && _reportedOverridable.Add(span))
-            Report(DiagnosticDescriptors.Binder.OverridableMemberInConstruction, span, name);
-
-        // The accessors of an indexer also take its arguments, and a setter takes the value.
-        static bool IsAccessorOfIndexer(MetadataMethod method)
-            => method.IsSpecialName && method.Parameters.Count > (method.ReturnType == TypeSymbol.Unit ? 1 : 0);
-    }
-
-    /// <summary>
-    /// Finds the member of <c>self</c> that <paramref name="syntax"/> calls, reads or assigns, and where it is named:
-    /// <c>Item</c> in <c>self.Item = item</c>. A subscript has no name, and is found at its <c>[</c>. There is none in
-    /// <c>self.Item.Count = 1</c>, which assigns a member of another value.
-    /// </summary>
-    private static (string? Name, TextSpan Span) FindMemberOfSelf(SyntaxNode syntax) => syntax switch
-    {
-        AssignmentStatement assignment => FindMemberOfSelf(assignment.Target),
-        UnaryExpression increment => FindMemberOfSelf(increment.Operand),
-        CallExpression call => FindMemberOfSelf(call.Callee),
-        ParenthesizedExpression parenthesized => FindMemberOfSelf(parenthesized.Expression),
-        MemberAccessExpression member when IsSelf(member.Target) => (member.Name, member.MemberName.Span),
-        IndexExpression subscript when IsSelf(subscript.Target) => (MetadataIndexer.SilkName, subscript.OpenBracket.Span),
-        IdentifierExpression identifier => (identifier.Name, identifier.Identifier.Span),
-        _ => (null, syntax.Span),
-    };
-
-    /// <summary>
-    /// Gets whether <paramref name="call"/>, on <c>self</c> of <paramref name="type"/>, reads a property of a
-    /// base class. The base constructor has run, so it can be read before the properties of the type are
-    /// assigned. A default property of an interface has no value of its own, and may read those of the type.
-    /// </summary>
-    private static bool ReadsInheritedProperty(BoundCallExpression call, TypeSymbol type)
-        => call.Property is { DeclaringType.IsInterface: false }
-            || call.Function is AccessorSymbol { Property: var property } && call.Function == property.Getter && property.DeclaringType != type && property.DeclaringType is not InterfaceSymbol;
-
-    /// <summary>
-    /// Follows <paramref name="call"/>, a call on <c>self</c>.
-    /// A generated setter only assigns its property, and a getter only reads it unless the program
-    /// writes one of the accessors. Any other member may use the whole object.
-    /// </summary>
-    /// <returns>Whether the call is one of <see cref="FlowAnalysisResult.FirstAssignments"/>.</returns>
-    private bool CallMemberOfObject(BoundCallExpression call)
-    {
-        var (function, syntax) = (call.Function, call.Syntax);
-        if (function is AccessorSymbol { IsGenerated: true, Property: var property }
-            && (function == property.Setter || !property.HasCustomAccessor))
-        {
-            if (function != property.Setter)
-            {
-                Read(property, NameOf(syntax).Span);
-                return false;
-            }
-
-            // One that only counts as assigned after an error, such as a read that came too early, has no value yet either.
-            var isFirstAssignment = property.CanBeOverridden
-                && _properties.Contains(property)
-                && !(_state.IsAssigned(property) && _state.MayBeAssigned(property));
-
-            // A loop is walked again to report once the state at its head is known.
-            if (_reporting && isFirstAssignment)
-                _firstAssignments.Add(call);
-            Assign(property, NameOf(syntax).Span);
-            return isFirstAssignment;
-        }
-
-        UseObject(syntax);
-        return false;
+        if (isAssigned)
+            MarkAssigned(property);
+        else
+            _state.AssumeAssigned(property);
     }
 
     /// <inheritdoc/>
@@ -954,7 +831,7 @@ internal sealed class FlowAnalysis : BoundTreeVisitor<object?>
         if (node is { Subject: { } subject, SubjectVariable: { } variable })
         {
             Store(variable, subject);
-            ReportIfUnreachable(conditionals.Syntax, isInSource: conditionals.Syntax is not WhenEntry && conditionals.Syntax != node.Syntax);
+            ReportIfUnreachable(PathEnds.FindOnlyBody(node, conditionals));
         }
 
         return conditionals;
@@ -1112,12 +989,12 @@ internal sealed class FlowAnalysis : BoundTreeVisitor<object?>
     /// </summary>
     private void Return(SyntaxNode syntax)
     {
-        if (_constructor is null)
+        if (Constructor is null)
             return;
 
         // The walks of a loop that do not report would add the same 'return' again.
         if (_returns is null)
-            CheckEveryPropertyIsAssigned(end: syntax);
+            Listener?.End(Constructor, syntax, _state);
         else if (_reporting)
             _returns.Add((syntax, _state));
     }
@@ -1150,9 +1027,6 @@ internal sealed class FlowAnalysis : BoundTreeVisitor<object?>
     protected internal override object? VisitUnreachableStatement(BoundUnreachableStatement node) => throw OnlyInLoweredCode(node);
 
     private static UnreachableException OnlyInLoweredCode(BoundNode node) => new($"Only the lowerer makes a '{node.GetType().Name}'.");
-
-    private static bool IsSelf(Expression expression)
-        => expression is SelfExpression || expression is ParenthesizedExpression parenthesized && IsSelf(parenthesized.Expression);
 
     /// <inheritdoc/>
     protected internal override object? VisitBinaryExpression(BoundBinaryExpression binary)
@@ -1493,109 +1367,55 @@ internal sealed class FlowAnalysis : BoundTreeVisitor<object?>
     // ---- Locals and properties ----
 
     /// <summary>
-    /// Checks that <paramref name="value"/>, a local, or a property of the object that the code
-    /// creates, is assigned where it is read.
+    /// Checks that <paramref name="variable"/> is assigned where it is read.
     /// </summary>
-    private void Read(ValueSymbol value, TextSpan span)
+    private void Read(VariableSymbol variable, TextSpan span)
     {
-        // A variable that starts with a value counts as assigned, and so does a property of an object that exists.
-        if (!_state.IsReachable || _state.IsAssigned(value))
+        // One that starts with a value counts as assigned.
+        if (!_state.IsReachable || _state.IsAssigned(variable))
             return;
 
-        Report(
-            value is PropertySymbol ? DiagnosticDescriptors.Binder.PropertyUsedBeforeAssigned : DiagnosticDescriptors.Binder.UnassignedVariable,
-            span,
-            value.Name);
-        if (_reporting)
-        {
-            _reportedUses.Add(span);
-            if (value is PropertySymbol property)
-                _unassigned.Add(property);
-        }
+        Report(DiagnosticDescriptors.Binder.UnassignedVariable, span, variable.Name);
 
         // Report each one once per path.
-        _state.AssumeAssigned(value);
+        _state.AssumeAssigned(variable);
     }
 
     /// <summary>
-    /// Records that <paramref name="value"/>, a local, or a property of the object that the code
-    /// creates, is assigned, and checks that a <c>let</c> is not assigned again.
+    /// Follows a read of <paramref name="property"/> of the object that the code is in.
     /// </summary>
-    private void Assign(ValueSymbol value, TextSpan span)
+    private void Read(PropertySymbol property, TextSpan span)
     {
-        var isMutable = value is VariableSymbol { IsMutable: true } or PropertySymbol { IsMutable: true };
-        if (_state.IsReachable && !isMutable && (_state.MayBeAssigned(value) || _initialized.Contains(value)))
-        {
-            // Every other assignment of it may be the one to leave out.
-            Report(DiagnosticDescriptors.Binder.LetAlreadyAssigned, span, value.Name,
-                _isAfterDelegation && value is PropertySymbol ? "; declare it with 'var' to allow changes" : "");
-        }
+        Listener?.Read(property, span, _state);
+        _state.AssumeAssigned(property);
+    }
 
+    /// <summary>
+    /// Records that <paramref name="variable"/> is assigned, and checks that a <c>let</c> is not assigned again.
+    /// </summary>
+    private void Assign(VariableSymbol variable, TextSpan span)
+    {
+        // Every other assignment of it may be the one to leave out.
+        if (_state.IsReachable && !variable.IsMutable && (_state.MayBeAssigned(variable) || _initialized.Contains(variable)))
+            Report(DiagnosticDescriptors.Binder.LetAlreadyAssigned, span, variable.Name, "");
+
+        MarkAssigned(variable);
+    }
+
+    /// <summary>
+    /// Follows an assignment of <paramref name="property"/> of the object that the code is in.
+    /// </summary>
+    private void Assign(PropertySymbol property, TextSpan span)
+    {
+        Listener?.Assign(property, span, _state);
+        MarkAssigned(property);
+    }
+
+    private void MarkAssigned(ValueSymbol value)
+    {
         _state.Assign(value);
         _assignedInTry?.Add(value);
     }
-
-    /// <summary>
-    /// Records that <c>self(...)</c> has run, which leaves every property assigned.
-    /// </summary>
-    private void AssignEveryProperty()
-    {
-        foreach (var property in _properties)
-            _state.Assign(property);
-    }
-
-    /// <summary>
-    /// Checks that every property of <c>self</c> is assigned where <paramref name="syntax"/> uses it in
-    /// a way that may need all of them, or reports the first one that is not.
-    /// </summary>
-    private void UseObject(SyntaxNode syntax)
-    {
-        if (UnassignedProperties().FirstOrDefault() is not { } property)
-            return;
-
-        var (name, span) = NameOf(syntax);
-        if (_reporting && _reportedUses.Add(span))
-            Report(DiagnosticDescriptors.Binder.UsedBeforeObjectAssigned, span, name, property.Name);
-    }
-
-    /// <summary>
-    /// Checks that every property is assigned where a constructor ends.
-    /// </summary>
-    /// <param name="end">The <c>return</c>, or <see langword="null"/> at the end of the body.</param>
-    private void CheckEveryPropertyIsAssigned(SyntaxNode? end)
-    {
-        foreach (var property in UnassignedProperties())
-        {
-            if (_reporting)
-                _unassigned.Add(property);
-
-            if (_constructor?.Syntax is { } constructor)
-                Report(DiagnosticDescriptors.Binder.ConstructorLeavesPropertyUnassigned, end?.Span ?? constructor.InitKeyword.Span, property.Name);
-            else
-                Report(DiagnosticDescriptors.Binder.PropertyNotInitialized, property.DeclaredAt, property.Name, AdviceFor(property));
-        }
-    }
-
-    // One that is assigned on some paths is meant to have a value.
-    private string AdviceFor(PropertySymbol property)
-        => !_state.MayBeAssigned(property) && ModifierAdvice.ToMarkAbstract(property) is { } advice ? $", or {advice}" : "";
-
-    private IEnumerable<PropertySymbol> UnassignedProperties()
-        => _state.IsReachable ? _properties.Where(property => !_state.IsAssigned(property)) : [];
-
-    /// <summary>
-    /// Gets the function or member, or the <c>self</c>, that <paramref name="syntax"/> uses, and where it is named.
-    /// </summary>
-    internal static (string Name, TextSpan Span) NameOf(SyntaxNode syntax) => syntax switch
-    {
-        AssignmentStatement assignment => NameOf(assignment.Target),
-        UnaryExpression increment => NameOf(increment.Operand),
-        CallExpression call => NameOf(call.Callee),
-        ParenthesizedExpression parenthesized => NameOf(parenthesized.Expression),
-        MemberAccessExpression member => (member.Name, member.MemberName.Span),
-        IdentifierExpression identifier => (identifier.Name, identifier.Identifier.Span),
-        _ => ("self", syntax.Span),
-    };
 
     private void Report(DiagnosticDescriptor descriptor, TextSpan span, params ReadOnlySpan<object> arguments)
     {
@@ -1604,24 +1424,11 @@ internal sealed class FlowAnalysis : BoundTreeVisitor<object?>
     }
 
     /// <summary>
-    /// Where a path ends, at an expression or a loop that never completes. Every state that no path gets to because of it shares the
-    /// object, so once a statement has been reported for one of them, none is for another. The code after a block that can be entered,
-    /// and the body of each constructor, gets an end of its own, so that it is reported as well.
-    /// </summary>
-    private sealed class PathEnd
-    {
-        /// <summary>
-        /// Gets or sets whether a statement has been reported because it can't be reached after this end.
-        /// </summary>
-        public bool IsReported { get; set; }
-    }
-
-    /// <summary>
     /// What is known at one point of the body: whether it can be reached, or else where the paths to it end, and which
     /// locals and properties are not assigned on some path to it, or are assigned on at
-    /// least one.
+    /// least one. Where paths split and meet, the two kinds of values are alike.
     /// </summary>
-    private sealed class State
+    private sealed class State : IAssignedValues
     {
         // The first holds only what was declared without a value, and the second also what is not.
         private readonly HashSet<ValueSymbol> _maybeUnassigned;
@@ -1631,71 +1438,59 @@ internal sealed class FlowAnalysis : BoundTreeVisitor<object?>
         // is not, each with that local. Once a value is assigned after the local, that says nothing about it any longer.
         private ImmutableHashSet<(VariableSymbol Stored, ValueSymbol Value)> _assignedInOneOutcome;
 
-        // Where the paths that would get here end, or none if one gets here.
-        private readonly ImmutableHashSet<PathEnd> _ends;
-
         private State(
-            ImmutableHashSet<PathEnd> ends, HashSet<ValueSymbol> maybeUnassigned, HashSet<ValueSymbol> maybeAssigned,
+            PathEnds ends, HashSet<ValueSymbol> maybeUnassigned, HashSet<ValueSymbol> maybeAssigned,
             ImmutableHashSet<(VariableSymbol Stored, ValueSymbol Value)>? assignedInOneOutcome = null)
         {
             _assignedInOneOutcome = assignedInOneOutcome ?? [];
-            _ends = ends;
+            Ends = ends;
             _maybeUnassigned = maybeUnassigned;
             _maybeAssigned = maybeAssigned;
         }
 
-        public bool IsReachable => _ends.IsEmpty;
-
         /// <summary>
-        /// Gets whether no path gets here, and a statement has been reported for that. If several paths end, one that has is enough.
+        /// Gets where the paths that would get here end, or that one gets here.
         /// </summary>
-        public bool IsEndReported => _ends.Any(static end => end.IsReported);
+        public PathEnds Ends { get; }
+
+        /// <inheritdoc/>
+        public bool IsReachable => Ends.IsReachable;
 
         /// <summary>
         /// The state where code starts that assigns <paramref name="properties"/>.
         /// </summary>
-        public static State Start(ImmutableArray<PropertySymbol> properties) => new([], [.. properties], []);
+        public static State Start(ImmutableArray<PropertySymbol> properties) => new(PathEnds.None, [.. properties], []);
 
         /// <summary>
         /// The state that no path gets to because of the <paramref name="ends"/>. It joins as the identity with one that can be reached.
         /// </summary>
-        private static State Unreachable(ImmutableHashSet<PathEnd> ends) => new(ends, [], []);
+        private static State Unreachable(PathEnds ends) => new(ends, [], []);
 
         /// <summary>
         /// The state after an expression or a loop here that never completes. If no path gets here, they have ended before.
         /// </summary>
-        public State End() => Unreachable(IsReachable ? [new PathEnd()] : _ends);
+        public State End() => Unreachable(Ends.End());
 
         /// <summary>
-        /// The state after a block that ends here, for which <see cref="EnterBlock"/> has returned <paramref name="blockEnd"/>.
+        /// The state after a block that ends here, for which <see cref="PathEnds.EnterBlock"/> has returned <paramref name="blockEnd"/>.
         /// </summary>
-        public State Leave(PathEnd? blockEnd) => IsReachable || blockEnd is null ? this : Unreachable([blockEnd]);
-
-        /// <summary>
-        /// Records that a statement has been reported because no path gets here. Where one does, there is nothing to record.
-        /// </summary>
-        public void MarkEndReported()
-        {
-            foreach (var end in _ends)
-                end.IsReported = true;
-        }
+        public State Leave(PathEnds? blockEnd) => IsReachable || blockEnd is null ? this : Unreachable(blockEnd);
 
         /// <summary>
         /// The state where a constant condition has the other value than it always has after <paramref name="state"/>. No path gets
         /// there, so everything is assigned on each, and nothing on any. The code there still counts as reachable: only
         /// loops tell constant conditions apart.
         /// </summary>
-        public static State Impossible(State state) => new(state._ends, [], [], state._assignedInOneOutcome);
+        public static State Impossible(State state) => new(state.Ends, [], [], state._assignedInOneOutcome);
 
-        public State Clone() => Clone(_ends);
+        public State Clone() => Clone(Ends);
 
         /// <summary>
-        /// A copy for one of several pieces of code that all come next. If no path gets here, what is reported for that from here on in
-        /// one of them does not count for the others.
+        /// A copy for one of several pieces of code that all come next (see <see cref="PathEnds.ForOtherCode"/>).
         /// </summary>
-        public State CloneForOtherCode() => Clone(IsReachable ? _ends : [new PathEnd { IsReported = IsEndReported }]);
+        public State CloneForOtherCode() => Clone(Ends.ForOtherCode());
 
-        private State Clone(ImmutableHashSet<PathEnd> ends) => new(ends, new(_maybeUnassigned), new(_maybeAssigned), _assignedInOneOutcome);
+        private State Clone(PathEnds ends) => new(ends, new(_maybeUnassigned), new(_maybeAssigned), _assignedInOneOutcome);
 
         /// <summary>
         /// The state where the paths of <paramref name="a"/> and <paramref name="b"/> meet.
@@ -1703,11 +1498,7 @@ internal sealed class FlowAnalysis : BoundTreeVisitor<object?>
         public static State Join(State a, State b)
         {
             if (!a.IsReachable && !b.IsReachable)
-            {
-                // A 'when' joins the ends of all its entries one by one, so the few are added to the many.
-                return Unreachable(a._ends.Count < b._ends.Count ? b._ends.Union(a._ends) : a._ends.Union(b._ends));
-            }
-
+                return Unreachable(PathEnds.Join(a.Ends, b.Ends));
             if (!a.IsReachable)
                 return b.Clone();
             if (!b.IsReachable)
@@ -1755,14 +1546,10 @@ internal sealed class FlowAnalysis : BoundTreeVisitor<object?>
             return through;
         }
 
-        /// <summary>
-        /// Gets whether <paramref name="value"/> is assigned on every path. One that was not declared without a value is.
-        /// </summary>
+        /// <inheritdoc/>
         public bool IsAssigned(ValueSymbol value) => !_maybeUnassigned.Contains(value);
 
-        /// <summary>
-        /// Gets whether <paramref name="value"/>, a <c>let</c> or a property, is assigned on at least one path.
-        /// </summary>
+        /// <inheritdoc/>
         public bool MayBeAssigned(ValueSymbol value) => _maybeAssigned.Contains(value);
 
         /// <summary>
