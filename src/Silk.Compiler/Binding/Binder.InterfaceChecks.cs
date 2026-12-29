@@ -476,4 +476,179 @@ internal sealed partial class Binder
         bool RunsInDotNetBase(ValueSymbol member) => MethodsOf(member).Any(method => method.CalledThrough.Any(overridden
             => overridden is MetadataMethod dotNet && type.HasDotNetInterface(dotNet.DeclaringType) && IsImplementedByDotNet(type, dotNet)));
     }
+
+    /// <summary>
+    /// Gets whether the type of <paramref name="member"/>, one of an interface, says nothing about the others: its type is
+    /// inferred, which only happens later (see <see cref="CheckInheritedDefaults()"/>), or no member of the program can
+    /// implement it.
+    /// </summary>
+    private static bool IsNotComparable(ValueSymbol member) => IsTypeInferred(member) || member.DeclarationObstacle is not null;
+
+    /// <summary>
+    /// Reports each of <paramref name="missing"/>, the interface members that <paramref name="type"/> does not implement, for
+    /// which it has a member that is not <c>public</c>. Of those that one explicit implementation is for, only
+    /// the one with the most specific type is reported, because that is the type which the implementation needs.
+    /// </summary>
+    /// <returns>The members that nothing is reported about.</returns>
+    private List<ValueSymbol> ReportNotPublic(DeclaredTypeSymbol type, ImmutableArray<ValueSymbol> missing)
+    {
+        List<ValueSymbol> others = [];
+        HashSet<ValueSymbol> reported = [];
+        foreach (var member in missing.Where(member => !reported.Contains(member)))
+        {
+            ImmutableArray<ValueSymbol> shared = [.. missing.Intersect(FindSharedMembersWithBase(member, type))];
+            var named = shared.Aggregate(member, (closest, other) => HasMoreSpecificType(other, closest) ? other : closest);
+            // The type may be unable to use an interface that its base class lists. Then it can implement none of them.
+            if (InheritsWrongImplementation(type, member)
+                || FindMemberLikeThatIsNotPublic(type, member) is not { } own
+                || shared.Any(other => FindNameIn(_types, other.ContainingType!, _types.BodyOf(type)) is null)
+                || AdviceToImplementExplicitly(type, named, "it") is not { } advice)
+            {
+                others.Add(member);
+                continue;
+            }
+
+            ReportNotPublic(type, own, named, advice);
+            reported.UnionWith(shared);
+        }
+
+        return others;
+    }
+
+    private void ReportNotPublic(DeclaredTypeSymbol type, ValueSymbol own, ValueSymbol member, string advice)
+    {
+        // An override marked 'public' has been reported, and the member that it overrides is the reason.
+        while (HasOtherVisibilityThanWritten(own) && OverriddenBy(own) is { } overridden)
+            own = overridden;
+
+        var owner = TypeNames.Of(OwnerOf(own), OwnerOf(member)).First;
+        var @interface = NameIn(_types, member.ContainingType!, _types.BodyOf(type));
+        // The name alone is not enough where the type has several methods of the name.
+        var parameters = member is FunctionSymbol method
+            && type.AllInterfaces.SelectMany(PublicMembersOf)
+                .Concat(type.Methods)
+                .Concat(InheritedMethodsOf(type, method.Name))
+                .OfType<FunctionSymbol>()
+                .Any(other => other.Name == method.Name && !MemberSignatures.AreSame(other, method, LookupLevels.Of(type)))
+            ? ParameterTypes(method, new TypeNames(TypesIn(method)))
+            : "";
+        // The generated 'Copy' of a struct is declared nowhere.
+        var declaredHere = OwnerOf(own) == type ? DeclaredAtOf(own) : null;
+        _diagnostics.Report(
+            DiagnosticDescriptors.Binder.ImplementationNotPublic,
+            declaredHere ?? SpanOfListed(type, OwnerOf(member)),
+            declaredHere is null ? NotesAt(DeclaredAtOf(own), owner, own.Name) : [],
+            $"{owner}.{own.Name}{parameters}",
+            $"{@interface}.{member.Name}{parameters}",
+            VisibilityOf(own).Keyword,
+            advice);
+    }
+
+    /// <summary>
+    /// Gets whether the declaration of <paramref name="member"/> has another visibility modifier than that of the member it
+    /// overrides, which is reported (see <see cref="CheckOverrideVisibility"/>).
+    /// </summary>
+    private static bool HasOtherVisibilityThanWritten(ValueSymbol member)
+        => Visibility.FindModifier(ModifiersOf(member), member.ContainingType as DeclaredTypeSymbol) is { Kind.Visibility: var written } && written != VisibilityOf(member);
+
+    /// <summary>
+    /// Reports that <paramref name="member"/>, one of <paramref name="type"/>, is not marked <c>override</c> though it
+    /// overrides <paramref name="inherited"/>, or implements it. One that cannot override it because of its type is
+    /// meant to be another member, unless the type must have an override: what it inherits, or another interface member that it
+    /// implements with that, has no body. A member of a base class implements those of its interfaces itself.
+    /// </summary>
+    private void ReportMissingOverride(ValueSymbol member, ValueSymbol inherited, DeclaredTypeSymbol type)
+    {
+        var isOfInterface = inherited.ContainingType is { IsInterface: true };
+        var isImplementation = isOfInterface && type is not InterfaceSymbol;
+        var isOverride = IsAbstract(inherited) || isOfInterface && ImplementedBy(member).Any(IsAbstract) || MayHaveTypeOf(member, inherited);
+        _diagnostics.Report(
+            isImplementation ? DiagnosticDescriptors.Binder.MissingOverrideOfInterfaceMember : DiagnosticDescriptors.Binder.MissingOverride,
+            DeclaredAtOf(member)!.Value,
+            NotesAt(inherited, type),
+            member.Name,
+            isOverride ? $"must be marked 'override'{InsteadOfOverride(member, inherited)} because it {(isImplementation ? "implements" : "overrides")}" : "would hide",
+            OwnerNameOf(inherited, type),
+            isOverride ? "" : "; give it another name");
+    }
+
+    private static string InsteadOfOverride(ValueSymbol member, ValueSymbol inherited)
+        => ModifierAdvice.InsteadOfOverride(ModifiersOf(member), VisibilityOf(inherited));
+
+    /// <summary>
+    /// Gets whether <paramref name="member"/> could override <paramref name="inherited"/> as far as their types tell.
+    /// One that is not known yet may fit, and so may one that differs only in whether it can be null, or whose setter is missing or
+    /// not visible enough: those are mistakes in an override, and no reason to give the member another name.
+    /// </summary>
+    private bool MayHaveTypeOf(ValueSymbol member, ValueSymbol inherited)
+        => !IsTypeKnown(member) || !IsTypeKnown(inherited) || (MisfitsOf(member, inherited) & (Misfits.Type | Misfits.SetterType)) == Misfits.None;
+
+    /// <summary>
+    /// Checks that <paramref name="member"/>, a method or property of the class or struct <paramref name="type"/> that
+    /// overrides none of a base class, fits every interface member that it implements, or reports why not.
+    /// </summary>
+    /// <returns>Whether nothing is reported. An inferred type is checked when it is inferred.</returns>
+    private bool CheckImplementation(ValueSymbol member, IReadOnlyList<Modifier> modifiers, DeclaredTypeSymbol type)
+    {
+        var implemented = ImplementedBy(member);
+        var hasRightVisibility = CheckOverrideVisibility(modifiers, implemented.First(), Visibility.Public, type);
+        return CheckTypeAgainst(implemented, member) && hasRightVisibility;
+    }
+
+    /// <summary>
+    /// Checks that <paramref name="member"/> has the setter and, if it is written, the type that each of
+    /// <paramref name="implemented"/> needs, or reports the first that it does not fit. An inferred type is checked when it is
+    /// inferred, and that of an override of a member with an inferred type after that (see <see cref="TryCheckOverridesUpTo"/>).
+    /// </summary>
+    private bool CheckTypeAgainst(IEnumerable<ValueSymbol> implemented, ValueSymbol member)
+    {
+        if (member is PropertySymbol { HasSetter: false, DeclaringType: { } type } property
+            && property.Overridden is not { HasSetter: true }
+            && implemented.OfType<ValueMemberSymbol>().FirstOrDefault(other => other.HasSetter && !IsCheckedInBaseClass(property, other)) is { } withSetter)
+        {
+            ReportMissingSetter(property, withSetter, type);
+            return false;
+        }
+
+        if (ImplementedBy(member).Any(IsCheckedOnceInferred))
+            _overridesOfInferred.TryAdd(member, null);
+        if (IsTypeKnown(member))
+            return _overridesOfInferred.ContainsKey(member) || FitsImplemented(member, TypeOf(member), _diagnostics);
+
+        _inferredImplementations.Add(member);
+        return true;
+    }
+
+    /// <summary>
+    /// Gets whether <paramref name="type"/>, that of <paramref name="member"/>, fits every interface member that it implements,
+    /// or reports the first that it does not fit to <paramref name="diagnostics"/>. Those whose own types are not known yet are
+    /// compared later. Those that are known are compared with what they override first (see <see cref="TryCheckOverridesUpTo"/>).
+    /// </summary>
+    private bool FitsImplemented(ValueSymbol member, TypeSymbol type, DiagnosticBag diagnostics)
+        => ImplementedBy(member)
+            .Where(implemented => TryCheckOverridesUpTo(implemented) && MustFit(member, implemented))
+            .All(implemented => CheckOverrideType(member, type, implemented, diagnostics));
+
+    /// <summary>
+    /// Gets whether <paramref name="member"/> is reported if its type does not fit <paramref name="implemented"/>, unless that has
+    /// been, as one of several that no one member fits, or in a base class.
+    /// </summary>
+    private bool MustFit(ValueSymbol member, ValueSymbol implemented)
+        => !(member.ContainingType is DeclaredTypeSymbol declaring && _unknownMembers.IsInConflict(declaring, implemented)) && !IsCheckedInBaseClass(member, implemented);
+
+    /// <summary>
+    /// Gets whether <paramref name="member"/> overrides one of a base class that implements <paramref name="implemented"/> or has
+    /// been reported because it does not fit: a class that can be created has a member for each one of its interfaces. The
+    /// class of <paramref name="member"/> is checked all the same for an interface that it lists again.
+    /// </summary>
+    private bool IsCheckedInBaseClass(ValueSymbol member, ValueSymbol implemented)
+    {
+        if (member is not (MethodSymbol { Overridden: not null } or PropertySymbol { Overridden: not null }))
+            return false;
+
+        var (type, owner) = ((DeclaredTypeSymbol)member.ContainingType!, implemented.ContainingType!);
+        return !type.Interfaces.Any(listed => _core.IsSubtype(listed, owner))
+            && (_types.SelfAndSupertypesOf(type).OfType<ClassSymbol>().Skip(1).Any(inherited => !inherited.IsAbstract && inherited.IsOrImplements(owner))
+                || (type as ClassSymbol)?.DotNetBaseClass?.SilkClasses.Any(inherited => !inherited.IsAbstract && inherited.AllInterfaces.Contains(owner)) is true);
+    }
 }
