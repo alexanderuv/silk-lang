@@ -26,6 +26,15 @@ internal static class MemberSignatures
         => AreSameButForReferenceKinds(first, second, levels) && HaveSameReferenceKinds(first, second);
 
     /// <summary>
+    /// Gets whether <paramref name="first"/> and <paramref name="second"/>, which have the same name or are both indexers, are
+    /// two properties, or two methods or indexers with the same parameters. A member is always the same as itself, also a method
+    /// that <see cref="AreSame"/> says is like no other: one with a parameter of unknown type, or a generic one of .NET.
+    /// </summary>
+    public static bool AreSameMember(ValueSymbol first, ValueSymbol second)
+        => first == second
+            || (first is FunctionSymbol method ? second is FunctionSymbol other && AreSame(method, other) : second is not FunctionSymbol);
+
+    /// <summary>
     /// Gets whether a member looks like the other one of the same name, although it can be another one: they have the
     /// <see cref="HaveSameParameters">same parameters</see> for .NET, which does not tell <c>ref</c> from <c>out</c>, and
     /// <see cref="TakeSameNulls">take null for the same ones</see>.

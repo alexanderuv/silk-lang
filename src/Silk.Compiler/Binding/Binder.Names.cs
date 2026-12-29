@@ -112,7 +112,7 @@ internal sealed partial class Binder
         // has. Reading it reports the ambiguity, unless the class has been reported for it.
         var isAmbiguous = value is ValueMemberSymbol inherited && context.EnclosingType is { } user
             && (IsInConflict(user, inherited) || FindAmbiguousProperty(user, inherited, new UseSite(context.Scope, user)) is not null
-                || inherited is MetadataValueMember { IsStatic: true } @static && FindAmbiguousStaticMember(user, @static, context.Scope) is not null);
+                || inherited is MetadataValueMember { IsStatic: true } @static && _members.FindAmbiguousStaticMember(user, @static, context.Scope) is not null);
         // A property whose type is not known may have that type. The code can use the type also where there is no object yet.
         var untyped = context.RunsBeforeObject && valueType == TypeSymbol.Error && value is PropertySymbol { DeclaringType: not null } own ? own : null;
         if (valueType is not null && !isAmbiguous && lookup is { IsErroneous: false, Types: [var only] } && (only.Type == valueType.DotNetType || untyped is not null))
@@ -137,7 +137,7 @@ internal sealed partial class Binder
                 || IsTypeKeyword(memberName)
                 || !isNamespace
                 || !NamespaceHas(name, memberName)
-                || types.Types.Any(type => HasVisibleMember(type, memberName, new UseSite(context.Scope, Receiver: null)))))
+                || types.Types.Any(type => _members.HasVisibleMember(type, memberName, new UseSite(context.Scope, Receiver: null)))))
         {
             return GetOnlyType(types, syntax.Span, context.Scope, context) is { } type ? UseType(type, syntax.Span) : null;
         }
@@ -186,15 +186,15 @@ internal sealed partial class Binder
 
         var site = UseSite.Of(type, isStatic: false, scope);
         if (IsTypeKeyword(name))
-            return !HasVisibleMember(type, name, site);
+            return !_members.HasVisibleMember(type, name, site);
 
-        var owner = FindOwner(type, name, site);
+        var owner = _members.FindOwner(type, name, site);
         if (owner.Type is DeclaredTypeSymbol declared && declared.FindProperty(name) is not null)
             return false;
 
-        return FindMember(owner, name, site) is { Declaring: var declaring, Member.Kind: MetadataMemberKind.PropertyOrField }
+        return _members.FindMember(owner, name, site) is { Declaring: var declaring, Member.Kind: MetadataMemberKind.PropertyOrField }
             ? declaring.FindValueMember(name) is { IsStatic: true }
-            : isNested || HasStaticMethod(type, name, scope) || owner.Type != type.Type && FindInterfaceWithStatic(type, name, site) is not null;
+            : isNested || _members.HasStaticMethod(type, name, scope) || owner.Type != type.Type && _members.FindInterfaceWithStatic(type, name, site) is not null;
     }
 
     /// <summary>
@@ -279,7 +279,7 @@ internal sealed partial class Binder
         var fullName = $"{@namespace.Name}.{syntax.Name}";
         var isNamespace = _types.HasNamespace(fullName);
         if (_types.FindType(@namespace.Name, syntax.Name) is { } type
-            && (syntax.TypeArguments is not null || memberName is null || IsTypeKeyword(memberName) || HasVisibleMember(type, memberName, new UseSite(context.Scope, Receiver: null)) || !isNamespace || !NamespaceHas(fullName, memberName)))
+            && (syntax.TypeArguments is not null || memberName is null || IsTypeKeyword(memberName) || _members.HasVisibleMember(type, memberName, new UseSite(context.Scope, Receiver: null)) || !isNamespace || !NamespaceHas(fullName, memberName)))
         {
             // A declaration that failed has been reported.
             return type.Type == TypeSymbol.Error || !CheckTypeIsNotGeneric(syntax) ? null
@@ -318,7 +318,7 @@ internal sealed partial class Binder
             return;
 
         if (context.EnclosingType is { } type
-            && LookUpUnusableName(type, name, isCall: undefined == DiagnosticDescriptors.Binder.UndefinedFunction, context.Scope) is { } lookup)
+            && _members.LookUpUnusableName(type, name, isCall: undefined == DiagnosticDescriptors.Binder.UndefinedFunction, context.Scope) is { } lookup)
         {
             _ = Report(lookup, new MemberUse(NamedTypeOf(type) with { Receiver = SelfAt(syntax, type, context) }, name, span, IsStatic: false, context));
             return;
@@ -539,7 +539,7 @@ internal sealed partial class Binder
     {
         string[] parts = [.. names.Select(static name => name.Text)];
         var (types, next, isFirstMissing, hidden, isGeneric) = missing;
-        if (testOperator is not null && types is [.., var target] && !IsWithoutValues(target) && HasMemberOfObject(target, parts[next], scope))
+        if (testOperator is not null && types is [.., var target] && !IsWithoutValues(target) && _members.HasMemberOfObject(target, parts[next], scope))
         {
             var type = string.Join('.', parts[..next]);
             var (cast, access) = testOperator == "as?" ? ("as?", "?.") : ("as", ".");

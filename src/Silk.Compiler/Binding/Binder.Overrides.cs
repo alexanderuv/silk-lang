@@ -437,7 +437,7 @@ internal sealed partial class Binder
 
         // The closest one with the same parameter types is the one that is meant, or else the closest of all.
         var site = new UseSite(_types.MembersOf(type), type);
-        if (_types.HierarchyOf(NamedTypeOf(type)).Skip(1).SelectMany(declaring => FindHiddenMembers(declaring, name, site)).Concat(FindHiddenInInterfaces(type, name, site))
+        if (_types.HierarchyOf(NamedTypeOf(type)).Skip(1).SelectMany(declaring => _members.FindHiddenMembers(declaring, name, site)).Concat(_members.FindHiddenInInterfaces(type, name, site))
             .MinBy(hidden => hidden.Member is FunctionSymbol method && member is FunctionSymbol overriding && MemberSignatures.AreSame(method, overriding) ? 0 : 1) is { } inaccessible)
         {
             var notes = NotesAt(DeclaredAtOf(inaccessible.Member), TypeNames.Of(type, inaccessible.Declaring).Second, name);
@@ -714,7 +714,7 @@ internal sealed partial class Binder
             var ofDotNet = dotNet.AbstractMembers.Select(static member => member.Symbol).OfType<ValueSymbol>();
             // What overrides the member that a library's class adds for an interface also overrides the one that this replaces.
             missing.Push([.. ofDotNet.Where(member => !overridden.Contains(member) && !_unknownMembers.MayMeanFailed(type, member.Name) && LacksDotNetMember(type, member)
-                && (IsLeftOut(member) || !overridden.Any(other => IsLeftOut(other) && IsLike(other, member))))]);
+                && (InterfaceMembers.IsLeftOut(member) || !overridden.Any(other => InterfaceMembers.IsLeftOut(other) && IsLike(other, member))))]);
         }
 
         ValueSymbol[] symbols =

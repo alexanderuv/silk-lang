@@ -646,11 +646,11 @@ internal sealed partial class Binder
 
             // An object of the class would not help with a private member of a base class, unless the class inherits another one.
             MissingMember? hidden = null;
-            if (!declaring.Any(declared => DeclaresMember(NamedTypeOf(declared), name, site)))
+            if (!declaring.Any(declared => _members.DeclaresMember(NamedTypeOf(declared), name, site)))
             {
                 if (_unknownMembers.MayInherit(outer, name, isStatic: false))
                     return true;
-                hidden = FindInaccessible(outer, name, site);
+                hidden = _members.FindInaccessible(outer, name, site);
             }
 
             _diagnostics.Add(MissingMemberError(hidden ?? new MissingMember.OfOtherKind(IsStatic: false), new MemberUse(NamedTypeOf(outer), name, span, IsStatic: true, context)));
@@ -669,7 +669,7 @@ internal sealed partial class Binder
     private bool ReportNameOfDotNetMember(DeclaredTypeSymbol outer, MetadataTypeSymbol dotNet, string name, TextSpan span, BindingContext context)
     {
         var site = new UseSite(context.Scope, outer);
-        if (FindMember(NamedTypeOf(dotNet), name, site) is not { Declaring: var declaring, Member: null or { Kind: MetadataMemberKind.Method or MetadataMemberKind.PropertyOrField } } found)
+        if (_members.FindMember(NamedTypeOf(dotNet), name, site) is not { Declaring: var declaring, Member: null or { Kind: MetadataMemberKind.Method or MetadataMemberKind.PropertyOrField } } found)
             return false;
 
         if (!found.IsUsable)
