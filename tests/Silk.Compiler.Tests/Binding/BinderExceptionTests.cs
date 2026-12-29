@@ -1,7 +1,6 @@
 using Silk.Compiler.Binding;
 using Silk.Compiler.Diagnostics;
 using Silk.Compiler.Symbols;
-using Silk.Compiler.Text;
 using static Silk.Compiler.Tests.Binding.BinderTestHelper;
 
 namespace Silk.Compiler.Tests.Binding;
@@ -455,23 +454,6 @@ public sealed class BinderExceptionTests
         => AssertSyntaxErrors(1, $"func Main() {{\n{statements}\n}}\nfunc Fail(): Nothing {{\nthrow Exception()\n}}");
 
     /// <summary>
-    /// A misspelled call before a broken <c>catch</c> is the only other error.
-    /// </summary>
-    [Theory]
-    [InlineData("try {\nFial(1)\n} cacth e: Exception {\nPrint(1)\n}", 3)]
-    [InlineData("try {\nreturn 1\n}\nFial(1)\ncatch {\nPrint(1)\n}", 5)]
-    [InlineData("let x: Int\ntry {\nx = 1\n} cacth {\nPrint(1)\n}\nFial(1)\nreturn x", 8)]
-    [InlineData("Fial(1)\ntry {\nPrint(1)\n}\ncacth {\nPrint(2)\n}", 2)]
-    public void MisspelledCallBesideAMisplacedHandler_IsOneError(string statements, int line)
-    {
-        var source = $"func F(): Int {{\n{statements}\n}}\nfunc Main() {{ }}";
-        var diagnostic = Assert.Single(AnalyzeWithSyntaxErrors(source).Diagnostics);
-
-        Assert.Equal("The function 'Fial' does not exist", diagnostic.Message);
-        Assert.Equal((line, 1), SourceText.From(source).GetLineAndColumn(diagnostic.Span.Start));
-    }
-
-    /// <summary>
     /// The missing <c>catch</c> of a <c>try</c> in a condition may complete, so the body behind it is not reported as unreachable.
     /// </summary>
     [Theory]
@@ -479,28 +461,6 @@ public sealed class BinderExceptionTests
     [InlineData("while (try { return }) { Print(1) }\nPrint(2)", 8)]
     public void TryWithoutHandlerInACondition_CausesNoWarning(string statements, int column)
         => AssertErrors($"func Main() {{\n{statements}\n}}", $"SILK2368 2:{column}: 'try' must be followed by a 'catch' or 'finally' block");
-
-    /// <summary>
-    /// A <c>try</c> without anything that may be meant as its <c>catch</c> or <c>finally</c> is reported beside a mistake in another place.
-    /// </summary>
-    [Theory]
-    [InlineData("try { try { Print(1) } } cacth { Print(2) }", 7)]
-    [InlineData("try { Print(1) }\nPrint(2)\ncacth { Print(3) }", 1)]
-    [InlineData("try { Print(1) } Print(2)", 1)]
-    [InlineData("try { Print(1) }\ntry { Print(2) } cacth { Print(3) }", 1)]
-    [InlineData("try { Print(1) }\nlet x = ;", 1)]
-    [InlineData("try { Print(1) } Print(2) try { Print(3) } catch { }", 1)]
-    [InlineData("try { Print(1) }\nval x: Int = 5", 1)]
-    [InlineData("try { Print(1) }\nval x: Int = if true { 1 } else { 2 }", 1)]
-    [InlineData("try { Print(1) }\ntry { Print(2) } catch { }; finally { Print(3) }", 1)]
-    public void TryWithoutHandler_IsReportedBesideASyntaxError(string statements, int column)
-    {
-        var source = $"func Main() {{\n{statements}\n}}";
-        var diagnostic = Assert.Single(AnalyzeWithSyntaxErrors(source).Diagnostics);
-
-        Assert.Equal("'try' must be followed by a 'catch' or 'finally' block", diagnostic.Message);
-        Assert.Equal((2, column), SourceText.From(source).GetLineAndColumn(diagnostic.Span.Start));
-    }
 
     /// <summary>
     /// No warning is given for a <c>catch</c> of an unknown type, or where only an unknown base class decides whether an earlier one

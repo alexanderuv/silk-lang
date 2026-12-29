@@ -2,7 +2,7 @@ import System.Txt.Json
 import System.Math.Max
 import System.Text as T
 import System.Version import System.Text
-import System.Text.StringBuilder as
+import System.Text.StringBuilder as B
 
 func Main() {
     // The name of an import that failed causes no other error.
@@ -13,4 +13,3 @@ func Main() {
 import System.IO.Path
 namespace Late
 import System.IO.Enumeration.FileSystemName as Path
-namespace Later

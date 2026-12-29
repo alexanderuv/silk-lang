@@ -2735,17 +2735,6 @@ public sealed class FlowAnalysisTests
     public void ReturnBeforeTextThatIsNoValue_ReportsNothingElse(string body)
         => AssertOnlySyntaxErrors($"func F(c: Bool): Int {{ {body} }}\nfunc Main() {{ }}");
 
-    [Theory]
-    [InlineData("return\n)")]
-    [InlineData("return; )")]
-    [InlineData("(return) )")]
-    public void ReturnWithoutAValue_IsReported_WhenTheTextAfterItIsNotItsValue(string body)
-    {
-        var diagnostic = Assert.Single(AnalyzeWithSyntaxErrors($"func F(): Int {{ {body} }}\nfunc Main() {{ }}").Diagnostics);
-
-        Assert.Same(DiagnosticDescriptors.Binder.MissingReturnValue, diagnostic.Descriptor);
-    }
-
     /// <summary>
     /// An assignment has no value, so <c>return x = 2</c> is one broken statement and not an assignment to <c>return x</c>.
     /// </summary>
@@ -2782,18 +2771,6 @@ public sealed class FlowAnalysisTests
     [Fact]
     public void TextThatStartsNoStatement_IsNotReportedUnreachable_InAConstructorThatNeverRuns()
         => AssertOnlySyntaxErrors("class C {\ninit { while true { } }\ninit(n: Int) { ) } }\nfunc Main() { }");
-
-    [Fact]
-    public void VariableTheBodyDoesNotDeclare_IsNotTrackedForAssignment()
-    {
-        // An abandoned top-level 'let' declares its name at the top level, outside any body.
-        AssertOnlySyntaxErrors("""
-            let x = )
-            func Main() {
-                Print(x)
-            }
-            """);
-    }
 
     /// <summary>
     /// The initializers of top-level properties and their accessors are followed like the bodies of functions.

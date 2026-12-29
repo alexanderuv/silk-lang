@@ -220,14 +220,10 @@ internal sealed partial class Binder
 
     /// <summary>
     /// Reports that the member <paramref name="name"/> of <paramref name="type"/> is static but used through
-    /// a value, or the other way around. An unknown modifier of the type may have meant that its members
-    /// are static, as in <c>static class A</c>.
+    /// a value, or the other way around.
     /// </summary>
     private void ReportWrongKind(string name, TextSpan span, NamedType type, bool isStatic, BindingContext context)
     {
-        if (isStatic && type.Type is DeclaredTypeSymbol { Declaration.HasUnknownModifier: true })
-            return;
-
         // The type of a value is written where only a type can be meant.
         var written = isStatic ? FindNameIn(type.Type, context.Scope) : FindNameBeforeDot(type, context);
         if (!isStatic && type.HiddenByValue is var (hiddenName, kind))
@@ -514,11 +510,7 @@ internal sealed partial class Binder
             return new BoundErrorExpression(syntax);
         }
 
-        // One that the parser abandoned has been reported, and may be visible. The arguments are checked even when no other is.
-        var constructors = SplitCandidates([VisibleConstructorsOf(type, context.Scope)]) with
-        {
-            MayMissConstructors = mayMeanUnknown || type.Type is DeclaredTypeSymbol created && MayHaveOtherConstructors(created),
-        };
+        var constructors = SplitCandidates([VisibleConstructorsOf(type, context.Scope)]) with { MayMissConstructors = mayMeanUnknown };
         if (!constructors.Levels.IsEmpty || constructors.MayMissConstructors)
             return BindCallOfCandidates(syntax, name, constructors, receiver: null, context);
 
@@ -541,7 +533,6 @@ internal sealed partial class Binder
             .GroupBy(static level => level.Level, static level => level.Functions, static (_, functions) => functions.SelectMany(static f => f))) with
         {
             UnresolvedType = types.IsAmbiguous || types.IsErroneous ? types : null,
-            MayMissConstructors = MayHaveOtherConstructors(types),
         };
 
     /// <summary>
@@ -559,7 +550,7 @@ internal sealed partial class Binder
     private static IEnumerable<FunctionSymbol> ConstructorsOf(NamedType type)
     {
         if (type.Type is DeclaredTypeSymbol declaredType)
-            return declaredType is ClassSymbol { IsAbstract: true } or InterfaceSymbol ? [] : KnownConstructorsOf(declaredType);
+            return declaredType is ClassSymbol { IsAbstract: true } or InterfaceSymbol ? [] : declaredType.Constructors;
 
         if (type.Definition is not { Obstacle: null, Kind: MetadataTypeKind.Class or MetadataTypeKind.Struct } definition)
             return [];
@@ -684,9 +675,8 @@ internal sealed partial class Binder
             if (declaringType.FindProperty(memberName) is { } own && IsVisible(own, site) || FindOwnNestedType(owner, memberName, context.Scope) is not { } nested)
                 return FindProperty(type, declaringType, memberName, name, isStatic, site, isCall, context);
 
-            // A nested type is used through its type, like a static member. One that failed has been reported, and one with an
-            // unknown modifier may be used through a value, as an 'inner class' is.
-            if (nested.Type != TypeSymbol.Error && nested.Type is not DeclaredTypeSymbol { Declaration.HasUnknownModifier: true })
+            // A nested type is used through its type, like a static member. One that failed has been reported.
+            if (nested.Type != TypeSymbol.Error)
                 ReportWrongKind(memberName, name, type, isStatic: false, context);
             return null;
         }

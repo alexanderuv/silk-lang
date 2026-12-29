@@ -103,7 +103,7 @@ public sealed class CompilationReferencesTests : IDisposable
 
         Assert.Equal(2, errors.Length);
         Assert.StartsWith("SILK2062 0:", errors[0], StringComparison.Ordinal);
-        Assert.StartsWith("SILK1002 22:", errors[1], StringComparison.Ordinal);
+        Assert.StartsWith("SILK1001 22:", errors[1], StringComparison.Ordinal);
     }
 
     [Fact]
@@ -224,9 +224,9 @@ public sealed class CompilationReferencesTests : IDisposable
         Assert.Equal(
             [
                 $"SILK2063 0: Cannot read the reference assembly '{path}': it is not a valid .NET assembly",
-                "SILK1007 33: Expected parameter name",
+                "SILK1001 41: Expected ')', got '2'",
             ],
-            CompileWithErrors("func Main() { Thing.M() }\nfunc F(} ", CompilationOptions.Default with { ReferencePaths = [path] }));
+            CompileWithErrors("func Main() { Thing.M() }\nfunc F() { G(1 2) }", CompilationOptions.Default with { ReferencePaths = [path] }));
     }
 
     [Fact]

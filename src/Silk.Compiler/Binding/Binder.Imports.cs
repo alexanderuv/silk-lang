@@ -105,7 +105,7 @@ internal sealed partial class Binder
 
         if (imported is { } type)
         {
-            if (_declaredTypes.TryGetValue(name, out var declared) && type.Any.Type != declared && !_uncertainTypes.Contains(name))
+            if (_declaredTypes.TryGetValue(name, out var declared) && type.Any.Type != declared)
             {
                 _diagnostics.Report(DiagnosticDescriptors.Binder.DuplicateSymbol, nameToken.Span, name);
                 return true;
@@ -247,15 +247,11 @@ internal sealed partial class Binder
             return;
         }
 
-        // A keyword without backticks is reported, and may be no name at all.
-        if (Parser.IsKeywordTakenAsName(parts[known]))
-            return;
-
         _diagnostics.Report(
             DiagnosticDescriptors.Binder.ImportNotFound, parts[known].Span, import.Name.FullName, string.Join('.', names[..(known + 1)]));
 
         bool HasMember(NamedType declaring, string name) => declaring.Type is DeclaredTypeSymbol declared
-            ? NamesOfMembers(declared.Declaration, static _ => false).Contains(name)
+            ? NamesOfMembers(declared.Declaration).Contains(name)
             : FindMember(declaring, name) is { IsUsable: true };
     }
 

@@ -164,7 +164,7 @@ public sealed class ParserTypeTests
     // the run of tokens that starts no declaration is reported once, over the run.
     [InlineData("func F(x: Int ?) { }", "SILK1001", "Expected ')', got '?'", 14, 1)]
     [InlineData("func F(x: Int/*c*/?) { }", "SILK1001", "Expected ')', got '?'", 18, 1)]
-    [InlineData("let x: Int ? = null", "SILK1002", "Unexpected '?'", 11, 8)]
+    [InlineData("let x: Int ? = null", "SILK1001", "Expected declaration, got '?'", 11, 8)]
     public void Parse_SeparatedQuestion_IsNotANullableMarker(string source, string id, string message, int start, int length)
     {
         var parser = new Silk.Compiler.Syntax.Parser(new Silk.Compiler.Lexer.Lexer(SourceText.From(source)));
@@ -181,9 +181,9 @@ public sealed class ParserTypeTests
     [InlineData("func F(x: Int??) { }", "SILK1001", "Expected ')', got '??'")]
     [InlineData("func F(x: List<Int??>) { }", "SILK1001", "Expected '>', got '??'")]
     [InlineData("func F(f: (Int) -> Int??) { }", "SILK1001", "Expected ')', got '??'")]
-    [InlineData("func F(): Int?? { }", "SILK1002", "Unexpected '??'")]
-    [InlineData("let x: Int?? = null", "SILK1002", "Unexpected '??'")]
-    [InlineData("func F() { let x: Int?? = null }", "SILK1006", "Consecutive statements on a line must be separated by ';' or a newline")]
+    [InlineData("func F(): Int?? { }", "SILK1001", "Expected declaration, got '??'")]
+    [InlineData("let x: Int?? = null", "SILK1001", "Expected declaration, got '??'")]
+    [InlineData("func F() { let x: Int?? = null }", "SILK1006", "Expected ';' or a newline, got '??'")]
     // After a receiver whose parameters are on the next line too.
     [InlineData("let f: A.\n(Int??) -> Int", "SILK1001", "Expected ')', got '??'")]
     [InlineData("let f: A?.\n(Int??) -> Int", "SILK1001", "Expected ')', got '??'")]
@@ -202,8 +202,8 @@ public sealed class ParserTypeTests
     [Theory]
     // Only a name goes on with '.' and another name. A type in parentheses is complete, and only a cast can have a member after it.
     [InlineData("func F(x: (Int).B) { }", "SILK1001", "Expected ')', got '.'")]
-    [InlineData("func F(x: Any) = x is (Int).B", "SILK1002", "Unexpected '.'")]
-    [InlineData("class K : (A).B { }", "SILK1002", "Unexpected '.'")]
+    [InlineData("func F(x: Any) = x is (Int).B", "SILK1001", "Expected end of expression, got '.'")]
+    [InlineData("class K : (A).B { }", "SILK1001", "Expected declaration, got '.'")]
     public void Parse_DotAfterATypeInParentheses_IsNoPartOfIt(string source, string id, string message)
     {
         var parser = new Silk.Compiler.Syntax.Parser(new Silk.Compiler.Lexer.Lexer(SourceText.From(source)));

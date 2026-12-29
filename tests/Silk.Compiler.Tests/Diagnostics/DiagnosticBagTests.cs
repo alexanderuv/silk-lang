@@ -5,7 +5,7 @@ namespace Silk.Compiler.Tests.Diagnostics;
 
 public sealed class DiagnosticBagTests
 {
-    private static readonly DiagnosticDescriptor First = DiagnosticDescriptors.Parser.UnexpectedToken;
+    private static readonly DiagnosticDescriptor First = DiagnosticDescriptors.Parser.ExpectedToken;
     private static readonly DiagnosticDescriptor Second = DiagnosticDescriptors.Binder.TypeMismatch;
 
     [Fact]

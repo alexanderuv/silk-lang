@@ -45,14 +45,15 @@ internal sealed partial class Binder
     /// <summary>
     /// Reports that <paramref name="constructor"/> calls no other one in its header, <paramref name="syntax"/>, although its
     /// type has a primary constructor. A <c>super(...)</c> there is reported itself, and so is a call in the body,
-    /// which is bound already. Code that the parser abandoned there may have been one.
+    /// which is bound already. A body with a syntax error may have one.
     /// </summary>
     private void CheckDelegates(ConstructorSymbol constructor, ConstructorDeclaration syntax)
     {
         var type = constructor.DeclaringType;
         if (type.PrimaryConstructor is null
             || syntax.Call is not null
-            || Contains(syntax.Body, node => node is ErrorExpression || IsMeantAsDelegation(node, type) || FindBaseCall(node) is not null))
+            || _broken.Contains(syntax.Body)
+            || Contains(syntax.Body, node => IsMeantAsDelegation(node, type) || FindBaseCall(node) is not null))
         {
             return;
         }
@@ -133,15 +134,14 @@ internal sealed partial class Binder
         if (syntax.Call is { } header)
             context = After(header, context);
 
-        DeclareTypesOf(syntax.Body, context);
-        var body = BindStatements(syntax.Body.Statements, context).Statements;
+        var body = BindBodyOfConstruction(syntax.Body, context);
 
         // Only the bound body tells what its calls of 'this' and 'base' mean, and so whether a call is left out of the header.
         var delegates = type.PrimaryConstructor is not null || syntax.Call is { IsDelegation: true } || Contains(syntax.Body, node => IsMeantAsDelegation(node, type));
         CheckDelegates(constructor, syntax);
         if (syntax.Call is null && !delegates)
             call = BindBaseCall(type, syntax, call: null, context);
-        return new BoundConstructor(constructor, defaults, ConstantsOf(defaults), call, new BoundBlockStatement(syntax.Body, body), delegates);
+        return new BoundConstructor(constructor, defaults, ConstantsOf(defaults), call, body, delegates);
     }
 
     /// <summary>
@@ -239,7 +239,7 @@ internal sealed partial class Binder
     /// <returns>The call as the only statement of a block, or <see langword="null"/> after reporting an error.</returns>
     private BoundBlockStatement? BindDelegation(ConstructorCall syntax, DeclaredTypeSymbol type, BindingContext context)
     {
-        var constructors = SplitCandidates([type.Constructors]) with { MayMissConstructors = MayHaveOtherConstructors(type) };
+        var constructors = SplitCandidates([type.Constructors]);
         return BindConstructorCallOnSelf(type, ArgumentList.Of(syntax), constructors, context.InDelegation());
     }
 
@@ -304,7 +304,7 @@ internal sealed partial class Binder
         foreach (var member in type.Declaration.Members)
         {
             if (member is InitializerBlock block)
-                statements.Add(BindBody(block, () => BindInitializerBlock(block.Body, CreateInitializerContext(type, "an 'init' block", property: null))).Bound);
+                statements.Add(BindBody(block, () => BindBodyOfConstruction(block.Body, CreateInitializerContext(type, "an 'init' block", property: null))).Bound);
             else if (member is PropertyDeclaration { Initializer: { } initializer } declaration && properties.TryGetValue(declaration, out var property))
                 statements.Add(BindStoreOfInitializer(property, initializer));
         }
@@ -364,33 +364,15 @@ internal sealed partial class Binder
     }
 
     /// <summary>
-    /// Binds the statements of <paramref name="block"/>, the body of an initializer block, in the scope of
+    /// Binds the statements of <paramref name="block"/>, the body of a constructor or an initializer block, in the scope of
     /// <paramref name="context"/>, which it shares with the parameters.
     /// </summary>
-    private BoundBlockStatement BindInitializerBlock(Block block, BindingContext context)
+    private BoundBlockStatement BindBodyOfConstruction(Block block, BindingContext context)
     {
+        if (_broken.Contains(block))
+            return NotChecked(block);
+
         DeclareTypesOf(block, context);
         return new BoundBlockStatement(block, BindStatements(block.Statements, context).Statements);
     }
-
-    /// <summary>
-    /// Gets whether <paramref name="type"/> may declare a constructor or initializer block that the parser
-    /// abandoned, also one written like a function with the name of the type. It has been reported, and which
-    /// arguments create the type, and what is assigned then, is not known.
-    /// </summary>
-    private static bool MayHaveOtherConstructors(DeclaredTypeSymbol type)
-        => type.Declaration.Members.Any(member => member is ErrorNode abandoned && abandoned.MayDeclareConstructorOf(type.Name));
-
-    /// <inheritdoc cref="MayHaveOtherConstructors(DeclaredTypeSymbol)"/>
-    private static bool MayHaveOtherConstructors(TypeLookup type)
-        => type.Types is [{ Type: DeclaredTypeSymbol declared }] && MayHaveOtherConstructors(declared);
-
-    /// <summary>
-    /// Gets the constructors that <paramref name="type"/> has for certain. The one without parameters that a
-    /// type without any constructor has is not one of them when the type may declare another.
-    /// </summary>
-    private static IReadOnlyList<ConstructorSymbol> KnownConstructorsOf(DeclaredTypeSymbol type)
-        => type.Constructors is [{ Syntax: null }] && type.Declaration.PrimaryConstructor is null && MayHaveOtherConstructors(type)
-            ? []
-            : type.Constructors;
 }

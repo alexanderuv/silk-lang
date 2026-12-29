@@ -23,9 +23,6 @@ internal sealed partial class Binder
     // The types that the program declares at the top level, by name. The name of one whose declaration
     // failed, or that is declared twice, is here as an erroneous type, so that its uses report nothing more.
     private readonly Dictionary<string, TypeSymbol> _declaredTypes = new(StringComparer.Ordinal);
-    // Those of them that may be no types of the top level: they are in a body without its '}', so that they may
-    // also be nested types, or where another type is due (see DeclareTypesAtTypes).
-    private readonly HashSet<string> _uncertainTypes = new(StringComparer.Ordinal);
     // The classes, structs and interfaces in source order, each before those nested in it, also those whose name is declared twice.
     private readonly List<DeclaredTypeSymbol> _typesInOrder = [];
     // The names that the members of each type have in its declaration.
@@ -33,14 +30,12 @@ internal sealed partial class Binder
     // The scope of the body of each type, with the types nested in it. One that failed is
     // there as an erroneous type, as in _declaredTypes.
     private readonly Dictionary<DeclaredTypeSymbol, TypeBodyScope> _bodyScopes = [];
-    // The abandoned types where another type is due (see ErrorNode.IsAtType), with the scopes that they are in.
-    private readonly List<(Scope Scope, string Name)> _typesAtTypes = [];
 
     /// <summary>
     /// Declares in <paramref name="types"/> the names of the types among <paramref name="declarations"/>,
     /// and those nested in each class. Types with the same name and a different number of
-    /// type parameters are different types. Any other type, which is not supported, and one
-    /// that the parser abandoned are declared by their names alone.
+    /// type parameters are different types. Any other type, which is not supported, is declared
+    /// by its name alone, and so is one with a broken member, because it may declare any name.
     /// </summary>
     /// <param name="declarations">The declarations of the file or of the body of a class.</param>
     /// <param name="types">The types by name.</param>
@@ -52,9 +47,9 @@ internal sealed partial class Binder
         HashSet<(string Name, int Arity)> seen = [];
         foreach (var syntax in declarations)
         {
-            if (syntax is not TypeDeclaration declaration)
+            if (syntax is not TypeDeclaration { HasBrokenMember: false } declaration)
             {
-                if (NameOfType(syntax)?.Value is string failed && !IsTypeAtType(syntax, enclosing, failed))
+                if (NameOfType(syntax)?.Value is string failed)
                     types[failed] = TypeSymbol.Error;
                 continue;
             }
@@ -115,7 +110,7 @@ internal sealed partial class Binder
         Dictionary<string, TypeSymbol> types = new(StringComparer.Ordinal);
         DeclareTypeNames(type.Declaration.Members, types, type);
 
-        var memberNames = NamesOfMembers(type.Declaration, types.ContainsKey).ToHashSet(StringComparer.Ordinal);
+        var memberNames = NamesOfMembers(type.Declaration).ToHashSet(StringComparer.Ordinal);
         foreach (var name in type.NestedTypes.Select(static nested => nested.Name).Distinct())
         {
             var isMember = memberNames.Contains(name);
@@ -188,15 +183,14 @@ internal sealed partial class Binder
 
     /// <summary>
     /// Gets the names that <paramref name="declaration"/> gives its properties and methods, also those
-    /// that have been reported. <paramref name="isType"/> tells which name of an
-    /// abandoned member is its type.
+    /// that have been reported.
     /// </summary>
-    private static IEnumerable<string> NamesOfMembers(TypeDeclaration declaration, Func<string, bool> isType)
+    private static IEnumerable<string> NamesOfMembers(TypeDeclaration declaration)
         => (declaration.PrimaryConstructor?.Parameters ?? [])
             .Where(static parameter => parameter.IsProperty)
             .Select(static parameter => parameter.Name.Value as string)
-            .OfType<string>()
-            .Concat(declaration.Members.SelectMany(member => NamesOf(member, isType)));
+            .Concat(declaration.Members.Select(NameOfMember))
+            .OfType<string>();
 
     /// <summary>
     /// Gets whether the body of <paramref name="type"/> declares a type with the name
@@ -216,63 +210,19 @@ internal sealed partial class Binder
     {
         foreach (var declaration in declarations)
         {
-            if (NameOfType(declaration)?.Value is string name && !IsTypeAtType(declaration, scope, name))
+            if (NameOfType(declaration)?.Value is string name)
                 scope.TryDeclareType(name, TypeSymbol.Error);
         }
     }
 
     /// <summary>
-    /// Gets whether <paramref name="syntax"/>, an abandoned type with the name <paramref name="name"/>, is where
-    /// another type is due, as in <c>let A: class Int</c>. It is then declared later (<see cref="DeclareTypesAtTypes"/>).
-    /// </summary>
-    private bool IsTypeAtType(SyntaxNode syntax, Scope scope, string name)
-    {
-        if (syntax is not ErrorNode { IsAtType: true })
-            return false;
-
-        _typesAtTypes.Add((scope, name));
-        return true;
-    }
-
-    /// <summary>
-    /// Declares the abandoned types where another type is due, once every other type is declared: each is one only
-    /// when no type around it, in the namespace, built in or in <c>System</c> has its name. Otherwise only its keyword
-    /// is wrong, as in <c>let A: class Int</c>. Imports and base classes are not known yet, because they may depend
-    /// on these types.
-    /// </summary>
-    private void DeclareTypesAtTypes()
-    {
-        foreach (var (scope, name) in _typesAtTypes.Where(type => !IsType(type.Name, type.Scope)).ToList())
-        {
-            if (scope is not TopLevelScope)
-                scope.TryDeclareType(name, TypeSymbol.Error);
-            else if (_declaredTypes.TryAdd(name, TypeSymbol.Error))
-                _uncertainTypes.Add(name);
-        }
-
-        bool IsType(string name, Scope scope)
-        {
-            for (var current = scope; current is not null; current = current.Parent)
-            {
-                if (current.LookupLocalType(name) is not null)
-                    return true;
-            }
-
-            return (LookUpType(name, isGeneric: false) ?? LookUpType(name, isGeneric: true)) is not null;
-        }
-    }
-
-    /// <summary>
-    /// Gets the name of the type that <paramref name="syntax"/> declares, also if the parser
-    /// abandoned it, or <see langword="null"/> if it declares none.
+    /// Gets the name of the type that <paramref name="syntax"/> declares, or <see langword="null"/> if it declares none.
     /// </summary>
     private static Token? NameOfType(SyntaxNode syntax) => syntax switch
     {
         TypeDeclaration type => type.Name,
         ObjectDeclaration type => type.Name,
         EnumDeclaration type => type.Name,
-        ErrorNode { Declaration: { IsType: true } type } => type.Name,
-        ErrorExpression { Declaration: { IsType: true } type } => type.Name,
         _ => null,
     };
 
@@ -338,9 +288,8 @@ internal sealed partial class Binder
         // Members that failed are declared first, so that their names mean them before any other.
         foreach (var member in declaration.Members.Where(member => !IsSupported(member)))
         {
-            // The parser has reported a type that it abandoned. Other members may follow the type in the same node.
             var nested = NameOfType(member);
-            if (member is not ErrorNode && (nested is not null || member is ExtensionDeclaration))
+            if (nested is not null || member is ExtensionDeclaration)
             {
                 // It has members of its own, which are bound like those of any other type.
                 if (type is ClassSymbol && member is TypeDeclaration)
@@ -363,24 +312,15 @@ internal sealed partial class Binder
                 ReportUnsupported(span, description);
             }
 
-            foreach (var name in NamesOf(member, name => LookUpType(name, _bodyScopes[type]) is not null).Concat(ExplicitNamesOf(member)))
+            if ((NameOfMember(member) ?? ExplicitNameOfMember(member)) is { } name)
                 DeclareFailedMember(type, name);
         }
 
         foreach (var property in declaration.Members.Where(IsSupported).OfType<PropertyDeclaration>())
-        {
             DeclareMember(type, property.Name, () => BindPropertyDeclaration(property, type));
-            // The parser has reported an accessor or a modifier.
-            if (property.HasUnknownAccessors || property.HasUnknownModifier)
-                DeclareFailedMember(type, property.Name.Value as string ?? "");
-        }
 
         foreach (var method in declaration.Members.Where(IsSupported).OfType<FunctionDeclaration>())
-        {
             DeclareMember(type, method.Name, () => BindMethodDeclaration(method, type));
-            if (method.HasUnknownModifier)
-                DeclareFailedMember(type, method.Name.Value as string ?? "");
-        }
 
         foreach (var constructor in declaration.Members.Where(IsSupported).OfType<ConstructorDeclaration>())
         {
@@ -611,7 +551,7 @@ internal sealed partial class Binder
             return null;
         if (function.Name[0] == 'g')
             return function.Parameters.Count == 0 ? property : null;
-        if (!property.HasSetter || property.IsSetterUnknown)
+        if (!property.HasSetter)
             return null;
         if (property.IsTypeKnown)
             return property.Setter is { } setter && MemberSignatures.HaveSameParameters(setter, function) ? property : null;
@@ -707,7 +647,7 @@ internal sealed partial class Binder
     /// <summary>
     /// Gets what the code at <paramref name="context"/> uses <paramref name="property"/> through:
     /// its backing field in the body of the struct that declares it, on any value of the struct, if
-    /// it has no custom accessor and none that is not known, and otherwise the property itself, whose
+    /// it has no custom accessor, and otherwise the property itself, whose
     /// accessors are called. So are those of a struct in an object, <paramref name="receiver"/>, as before the test.
     /// </summary>
     /// <remarks>
@@ -715,7 +655,7 @@ internal sealed partial class Binder
     /// assigning a field or taking the address of one.
     /// </remarks>
     private static ValueMemberSymbol StorageOf(PropertySymbol property, BoundExpression? receiver, BindingContext context)
-        => property is { DeclaringType: StructSymbol type, HasCustomAccessor: false, HasUnknownAccessors: false }
+        => property is { DeclaringType: StructSymbol type, HasCustomAccessor: false }
             && context.EnclosingType == type
             && receiver is not BoundCastExpression { Kind: CastKind.InPlace }
                 ? property.BackingField : property;
@@ -815,9 +755,7 @@ internal sealed partial class Binder
                 return true;
             }
 
-            // An unknown modifier may be the 'static' of the outer class, or an 'inner' that gives the nested one an object of it.
-            if (!inner.Declaration.HasUnknownModifier)
-                ReportWrongKind(name, span, NamedTypeOf(outer), isStatic: true, context);
+            ReportWrongKind(name, span, NamedTypeOf(outer), isStatic: true, context);
             return true;
         }
 
@@ -851,11 +789,10 @@ internal sealed partial class Binder
     }
 
     /// <summary>
-    /// Gets whether <paramref name="type"/> declares a subscript, or may declare one that the parser
-    /// abandoned. It has been reported.
+    /// Gets whether <paramref name="type"/> declares a subscript. It has been reported.
     /// </summary>
     private static bool DeclaresSubscript(DeclaredTypeSymbol type)
-        => type.Declaration.Members.Any(static member => member is SubscriptDeclaration || member is ErrorNode abandoned && abandoned.MayDeclare(TokenKind.SubscriptKeyword));
+        => type.Declaration.Members.Any(static member => member is SubscriptDeclaration);
 
     /// <summary>
     /// Gets whether <paramref name="type"/> is a type of the program that declares or inherits an
@@ -867,21 +804,16 @@ internal sealed partial class Binder
             && (type is not StructSymbol && declared.HasUnknownSupertypes
                 || SelfAndSupertypesOf(declared)
                     .SelectMany(static declaring => declaring.Declaration.Members)
-                    .Any(static member => member switch
-                    {
-                        FunctionDeclaration method => method.HasUnknownModifier || method.Modifiers.Any(static modifier => modifier.Kind == ModifierKind.Operator),
-                        ErrorNode abandoned => abandoned.SkippedTokens.Any(static token => token.Kind == TokenKind.OperatorKeyword),
-                        _ => false,
-                    }));
+                    .OfType<FunctionDeclaration>()
+                    .Any(static method => method.Modifiers.Any(static modifier => modifier.Kind == ModifierKind.Operator)));
 
     /// <summary>
     /// Describes a member in the body of <paramref name="type"/> that is not supported yet, what its
     /// modifiers are on, and where that is reported, or returns <see langword="null"/> for one that is
-    /// supported or that the parser has reported.
+    /// supported.
     /// </summary>
     private static (ModifierTarget Target, TextSpan Span, string Description)? DescribeUnsupportedMember(SyntaxNode member, DeclaredTypeSymbol type) => member switch
     {
-        ErrorNode => null,
         FunctionDeclaration { TypeParameters: { } typeParameters } => (ModifierTarget.Method, typeParameters.Span, "A generic method"),
         FunctionDeclaration or PropertyDeclaration or ConstructorDeclaration or InitializerBlock => null,
         SubscriptDeclaration => (ModifierTarget.Subscript, member.Span, "A subscript"),
@@ -1047,7 +979,7 @@ internal sealed partial class Binder
 
         // A property of the primary constructor is never 'abstract', whatever the class is.
         if (target != ModifierTarget.PropertyParameter && valid.Find(static modifier => modifier.Kind == ModifierKind.Abstract) is { } @abstract
-            && type is { IsAbstract: false, Declaration.HasUnknownModifier: false })
+            && !type.IsAbstract)
         {
             _diagnostics.Report(
                 DiagnosticDescriptors.Binder.AbstractMemberOfConcreteClass, @abstract.Span, member, type.Name, ModifierAdvice.InsteadOnClass(type, ModifierKind.Abstract));
@@ -1142,33 +1074,23 @@ internal sealed partial class Binder
     }
 
     /// <summary>
-    /// Gets the names that a member in the body of a type declares: none or one, or several when the
-    /// parser abandoned it with other members, or <paramref name="isType"/> does not say which one is its name. A
-    /// member that implements one of an interface explicitly has no name of its own (see <see cref="ExplicitNamesOf"/>).
+    /// Gets the name that a member in the body of a type declares, if any. A member that implements one of
+    /// an interface explicitly has no name of its own (see <see cref="ExplicitNameOfMember"/>).
     /// </summary>
-    private static IEnumerable<string> NamesOf(SyntaxNode member, Func<string, bool> isType) => member switch
+    private static string? NameOfMember(SyntaxNode member) => member switch
     {
-        FunctionDeclaration { ExplicitInterface: not null } or PropertyDeclaration { ExplicitInterface: not null } => [],
-        FunctionDeclaration { Name.Value: string name } => [name],
-        PropertyDeclaration { Name.Value: string name } => [name],
-        ErrorNode abandoned => abandoned.Members
-            .Where(static declared => declared is { IsType: false, IsExplicit: false })
-            .SelectMany(declared => declared.NamesUnless(isType)),
-        _ => [],
+        FunctionDeclaration { ExplicitInterface: null, Name.Value: string name } => name,
+        PropertyDeclaration { ExplicitInterface: null, Name.Value: string name } => name,
+        _ => null,
     };
 
     /// <summary>
-    /// Gets the names of the interface members that a member in the body of a type implements explicitly, or may be meant to if
-    /// the parser abandoned it.
+    /// Gets the name of the interface member that a member in the body of a type implements explicitly, if any.
     /// </summary>
-    private static IEnumerable<string> ExplicitNamesOf(SyntaxNode member) => member switch
+    private static string? ExplicitNameOfMember(SyntaxNode member) => member switch
     {
-        FunctionDeclaration { ExplicitInterface: not null, Name.Value: string name } => [name],
-        PropertyDeclaration { ExplicitInterface: not null, Name.Value: string name } => [name],
-        ErrorNode abandoned => abandoned.Members
-            .SelectMany(static declared => declared.NamesAfterDot)
-            .Select(static name => name.Value)
-            .OfType<string>(),
-        _ => [],
+        FunctionDeclaration { ExplicitInterface: not null, Name.Value: string name } => name,
+        PropertyDeclaration { ExplicitInterface: not null, Name.Value: string name } => name,
+        _ => null,
     };
 }

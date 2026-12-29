@@ -12,10 +12,8 @@ namespace Silk.Compiler.Tests.Syntax.Parser;
 /// </summary>
 public sealed class ParserSeparatorTests
 {
-    private const string Members = "Consecutive members on a line must be separated by ';' or a newline";
-    private const string Declarations = "Consecutive declarations on a line must be separated by ';' or a newline";
-    private const string Statements = "Consecutive statements on a line must be separated by ';' or a newline";
-    private const string ExpectedMember = "Expected member declaration";
+    private const string ExpectedSeparator = "Expected ';' or a newline, got";
+    private const string ExpectedMember = "Expected member declaration, got";
 
     /// <summary>
     /// Parses <paramref name="source"/>, asserts that it reports exactly <paramref name="expected"/>, each
@@ -108,7 +106,7 @@ public sealed class ParserSeparatorTests
     [InlineData("class C { let A: Int get() = 1 let B: Int }", "let")]
     public void TwoMembersOnALine_AreOneError_AndBothAreKept(string source, string at)
     {
-        var type = Assert.Single(Parse(source, $"SILK1006 {source.LastIndexOf(at, StringComparison.Ordinal)} {at}: {Members}").Declarations);
+        var type = Assert.Single(Parse(source, $"SILK1006 {source.LastIndexOf(at, StringComparison.Ordinal)} {at}: {ExpectedSeparator} '{at}'").Declarations);
 
         Assert.Equal(2, type.Children.Count(static child => child is Declaration));
         Assert.DoesNotContain(type.Children, static child => child is ErrorNode);
@@ -123,7 +121,7 @@ public sealed class ParserSeparatorTests
     [InlineData("enum E { A } infix func G() { }", "infix")]
     public void TwoDeclarationsOnALine_AreOneError_AndBothAreKept(string source, string at)
     {
-        var unit = Parse(source, $"SILK1006 {source.LastIndexOf(at, StringComparison.Ordinal)} {at}: {Declarations}");
+        var unit = Parse(source, $"SILK1006 {source.LastIndexOf(at, StringComparison.Ordinal)} {at}: {ExpectedSeparator} '{at}'");
 
         Assert.Equal(2, unit.Declarations.Length);
         Assert.DoesNotContain(unit.Declarations, static declaration => declaration is ErrorNode);
@@ -131,17 +129,14 @@ public sealed class ParserSeparatorTests
 
     [Fact]
     public void ThreeMembersOnALine_AreAnErrorAtEachWithoutASemicolon()
-        => Parse("class C { let A = 1 let B = 2; let D = 3 let E = 4 }", $"SILK1006 20 let: {Members}", $"SILK1006 41 let: {Members}");
+        => Parse("class C { let A = 1 let B = 2; let D = 3 let E = 4 }", $"SILK1006 20 let: {ExpectedSeparator} 'let'", $"SILK1006 41 let: {ExpectedSeparator} 'let'");
 
-    /// <summary>
-    /// A type without a body may lack more than the separator, so it is abandoned with what follows it.
-    /// </summary>
     [Theory]
-    [InlineData("class A class B { }", 8, Declarations)]
-    [InlineData("class C { class A class B { } }", 18, Members)]
-    [InlineData("func F() { class A class B { } }", 19, Statements)]
-    public void TwoTypesOnALine_TheFirstWithoutABody_AreOneError(string source, int offset, string message)
-        => Parse(source, $"SILK1006 {offset} class: {message}");
+    [InlineData("class A class B { }", "8 class")]
+    [InlineData("class C { class A class B { } }", "18 class")]
+    [InlineData("func F() { class A class B { } }", "19 class B { }")]
+    public void TwoTypesOnALine_TheFirstWithoutABody_AreOneError(string source, string at)
+        => Parse(source, $"SILK1006 {at}: {ExpectedSeparator} 'class'");
 
     [Theory]
     [InlineData("class C { ; }", 10, ";", 0)]
@@ -151,7 +146,7 @@ public sealed class ParserSeparatorTests
     [InlineData("extension Int { ; }", 16, ";", 0)]
     public void SemicolonWithoutAMemberBeforeIt_IsAnError(string source, int offset, string text, int members)
     {
-        var type = Assert.Single(Parse(source, $"SILK1014 {offset} {text}: {ExpectedMember}").Declarations);
+        var type = Assert.Single(Parse(source, $"SILK1014 {offset} {text}: {ExpectedMember} ';'").Declarations);
 
         Assert.Equal(members, type.Children.Count(static child => child is FunctionDeclaration));
     }
@@ -162,24 +157,22 @@ public sealed class ParserSeparatorTests
     [InlineData("func F() { };; func G() { }", 13, ";", 2)]
     [InlineData("import A;; func F() { }", 9, ";", 1)]
     public void SemicolonWithoutADeclarationBeforeIt_IsAnError(string source, int offset, string text, int declarations)
-        => Assert.Equal(declarations, Parse(source, $"SILK1002 {offset} {text}: Unexpected ';'").Declarations.Count(static node => node is Declaration));
+        => Assert.Equal(declarations, Parse(source, $"SILK1001 {offset} {text}: Expected declaration, got ';'").Declarations.Count(static node => node is Declaration));
 
     [Theory]
     [InlineData("class C { func F() { } foo }", 23, "foo")]
     [InlineData("class C { let A: Int; foo }", 22, "foo")]
     [InlineData("class C { func F() { }; foo; func G() { } }", 24, "foo;")]
     public void TextAfterAMember_StaysTheOnlyError(string source, int offset, string text)
-        => Parse(source, $"SILK1014 {offset} {text}: {ExpectedMember}");
+        => Parse(source, $"SILK1014 {offset} {text}: {ExpectedMember} 'foo'");
 
     [Theory]
-    [InlineData("class C { func F(a); func G() { } }", "SILK1012 18 ): Expected ':' after parameter name", 0)]
-    [InlineData("class C { enum E { A, 1 }; func G() { } }", "SILK1007 22 1: Expected enum member name", 1)]
-    [InlineData("class C { enum E { A, 1 } func G() { } }", "SILK1007 22 1: Expected enum member name", 0)]
-    public void MemberAfterABrokenOne_ReportsNothingMore(string source, string error, int semicolons)
+    [InlineData("class C { func F(a); func G() { } }", "SILK1012 18 ): Expected ':' after parameter name, got ')'")]
+    [InlineData("class C { enum E { A, 1 }; func G() { } }", "SILK1007 22 1: Expected enum member name, got '1'")]
+    public void MemberAfterABrokenOne_ReportsNothingMore(string source, string error)
     {
         var type = Assert.IsType<ClassDeclaration>(Assert.Single(Parse(source, error).Declarations));
 
-        Assert.Equal(semicolons, type.Semicolons.Length);
         Assert.IsType<FunctionDeclaration>(type.Members[^1]);
     }
 
@@ -191,15 +184,14 @@ public sealed class ParserSeparatorTests
     [InlineData("interface I { func F() object O { } }", "object")]
     [InlineData("extension Int { func F() { } private object O { } }", "object")]
     public void MemberThatTheBodyCannotHave_ReportsNoMissingSeparator(string source, string at)
-        => Parse(source, $"SILK1014 {source.LastIndexOf(at, StringComparison.Ordinal)} {at}: {ExpectedMember}");
+        => Parse(source, $"SILK1014 {source.LastIndexOf(at, StringComparison.Ordinal)} {at}: {ExpectedMember} '{at}'");
 
     [Fact]
-    public void MemberThatTheBodyCannotHave_AfterATypeHeader_IsUnexpected()
-        => Parse("interface I { class A object O { } }", "SILK1002 22 object: Unexpected 'object'");
+    public void MemberThatTheBodyCannotHave_AfterATypeHeader_IsAnError()
+        => Parse("interface I { class A object O { } }", $"SILK1014 22 object: {ExpectedMember} 'object'");
 
     /// <summary>
-    /// Text after a <c>;</c> that can only be the rest of the declaration before it abandons that one, so that
-    /// nothing is reported about what it lacks.
+    /// Text after a <c>;</c> that can only be the rest of the declaration before it is one error.
     /// </summary>
     [Theory]
     [InlineData("func X(): Int;", "{ return 1 }")]
@@ -212,23 +204,14 @@ public sealed class ParserSeparatorTests
     [InlineData("func X();", "; { }")]
     [InlineData("let X;", ": Int = 1")]
     [InlineData("var X;", "= 1")]
-    public void RestOfADeclarationAfterASemicolon_AbandonsIt(string declaration, string rest)
+    public void RestOfADeclarationAfterASemicolon_IsOneError(string declaration, string rest)
     {
         var abandoned = $"{declaration} {rest}";
         var offset = declaration.Length + 1;
         var unexpected = rest.StartsWith("where", StringComparison.Ordinal) ? "where" : rest[..1];
 
-        var topLevel = Parse($"{abandoned}\nfunc G() {{ }}", $"SILK1002 {offset} {rest}: Unexpected '{unexpected}'");
-        var member = Parse($"class C {{\n{abandoned}\nfunc G() {{ }} }}", $"SILK1014 {offset + 10} {rest}: {ExpectedMember}");
-
-        var type = Assert.IsType<ClassDeclaration>(Assert.Single(member.Declarations));
-        foreach (var (nodes, semicolons) in new[] { (topLevel.Declarations, topLevel.Semicolons), (type.Members, type.Semicolons) })
-        {
-            Assert.Equal(2, nodes.Length);
-            Assert.Equal("X", Assert.IsType<ErrorNode>(nodes[0]).Declaration?.Name?.Value);
-            Assert.IsType<FunctionDeclaration>(nodes[1]);
-            Assert.Empty(semicolons);
-        }
+        Parse($"{abandoned}\nfunc G() {{ }}", $"SILK1001 {offset} {rest}: Expected declaration, got '{unexpected}'");
+        Parse($"class C {{\n{abandoned}\nfunc G() {{ }} }}", $"SILK1014 {offset + 10} {rest}: {ExpectedMember} '{unexpected}'");
     }
 
     [Theory]
@@ -237,30 +220,17 @@ public sealed class ParserSeparatorTests
     [InlineData("class X;", "{ }")]
     public void OtherTextAfterASemicolon_LeavesTheDeclarationBeforeIt(string declaration, string text)
     {
-        var unit = Parse($"{declaration} {text}", $"SILK1002 {declaration.Length + 1} {text}: Unexpected '{text[0]}'");
+        var unit = Parse($"{declaration} {text}", $"SILK1001 {declaration.Length + 1} {text}: Expected declaration, got '{text[0]}'");
 
         Assert.IsNotType<ErrorNode>(unit.Declarations[0]);
         Assert.Single(unit.Semicolons);
-    }
-
-    /// <summary>
-    /// The <c>;</c> after a type hides none of what the lines show: that its <c>}</c> is not the member's.
-    /// </summary>
-    [Theory]
-    [InlineData("class A { func F(): Int foo };\nfunc G(): Int = 1\nclass B { func F() { } } }")]
-    [InlineData("class A { func F(): Int foo }\n;\nfunc G(): Int = 1\nclass B { func F() { } } }")]
-    public void SemicolonAfterATypeWithABrokenMember_LeavesTheTypeClosed(string source)
-    {
-        var unit = Parse(source, $"SILK1014 24 foo: {ExpectedMember}", $"SILK1002 {source.Length - 1} }}: Unexpected '}}'");
-
-        Assert.Equal("G", Assert.IsType<FunctionDeclaration>(unit.Declarations[1]).Name.Value);
     }
 
     [Fact]
     public void BracesAfterTheSemicolonOfAnImport_LeaveTheFunctionBeforeIt()
     {
         var unit = Parse("func F()\nimport A; { }",
-            "SILK1018 9 import: An import must come before every other declaration", "SILK1002 19 { }: Unexpected '{'");
+            "SILK1018 9 import: An import must come before every other declaration", "SILK1001 19 { }: Expected declaration, got '{'");
 
         Assert.IsType<FunctionDeclaration>(unit.Declarations[0]);
         Assert.Single(unit.Semicolons);
@@ -271,7 +241,7 @@ public sealed class ParserSeparatorTests
     /// </summary>
     [Fact]
     public void InitAfterATypeHeaderAtTheTopLevel_IsUnexpected()
-        => Parse("class A init(n: Int) { }", "SILK1002 8 init: Unexpected 'init'");
+        => Parse("class A init(n: Int) { }", "SILK1001 8 init(n: Int) { }: Expected declaration, got 'init'");
 
     /// <summary>
     /// A semicolon in a block still ends a statement, also after a declaration.

@@ -40,6 +40,11 @@ internal abstract class TypeDeclaration(
     public ImmutableArray<SyntaxNode> Members { get; } = members;
 
     /// <summary>
+    /// Gets whether the parser abandoned a member, so that it is not known what else the type declares.
+    /// </summary>
+    public bool HasBrokenMember => Members.Any(static member => member is ErrorNode);
+
+    /// <summary>
     /// Gets the <c>;</c> written after the members, in source order.
     /// </summary>
     public ImmutableArray<Token> Semicolons { get; } = semicolons;

@@ -41,9 +41,7 @@ internal sealed partial class Binder
         var name = specifier.Type.Span;
         if (specifier is not ConstructorDelegation call)
         {
-            // An 'init(...)' that the parser abandoned may call it.
-            if (type.Declaration.PrimaryConstructor is not null || !MayHaveOtherConstructors(type))
-                _diagnostics.Report(DiagnosticDescriptors.Binder.BaseConstructorNotCalled, name, NamedTypeOf(baseType).Name, TokenSpelling.InCode(WrittenName(specifier.Type)));
+            _diagnostics.Report(DiagnosticDescriptors.Binder.BaseConstructorNotCalled, name, NamedTypeOf(baseType).Name, TokenSpelling.InCode(WrittenName(specifier.Type)));
             return null;
         }
 
@@ -89,13 +87,12 @@ internal sealed partial class Binder
         if (call is not null)
             return BindBaseConstructorCall(@class, ArgumentList.Of(call), constructors, context.InBaseCall());
 
-        // Arguments in the header of the class are reported themselves, and so is a call in the body. Code that the
-        // parser abandoned there may have been one.
-        if (specifier is ConstructorDelegation || Contains(constructor.Body, node => node is ErrorExpression || FindBaseCall(node) is not null))
+        // Arguments in the header of the class are reported themselves, and so is a call in the body. One with a
+        // syntax error may have such a call.
+        if (specifier is ConstructorDelegation || _broken.Contains(constructor.Body) || Contains(constructor.Body, node => FindBaseCall(node) is not null))
             return null;
 
-        if (!constructors.MayMissConstructors
-            && !constructors.Levels.SelectMany(static level => level).Concat(constructors.Unusable).Any(static candidate => ArgumentMapping.Map(candidate.Parameters, []).Succeeded))
+        if (!constructors.Levels.SelectMany(static level => level).Concat(constructors.Unusable).Any(static candidate => ArgumentMapping.Map(candidate.Parameters, []).Succeeded))
         {
             var hasAny = !constructors.Levels.IsEmpty || !constructors.Unusable.IsEmpty;
             _diagnostics.Report(
@@ -181,8 +178,8 @@ internal sealed partial class Binder
         if (baseType is not ClassSymbol declared)
             return SplitCandidates([NamedTypeOf(baseType).Definition?.ConstructorsForSubclasses ?? []]);
 
-        var constructors = KnownConstructorsOf(declared).Where(constructor => constructor.Visibility == Visibility.Protected || IsConstructorVisible(constructor, scope));
-        return SplitCandidates([constructors]) with { MayMissConstructors = MayHaveOtherConstructors(declared) };
+        var constructors = declared.Constructors.Where(constructor => constructor.Visibility == Visibility.Protected || IsConstructorVisible(constructor, scope));
+        return SplitCandidates([constructors]);
     }
 
     /// <summary>
@@ -192,7 +189,7 @@ internal sealed partial class Binder
     /// <returns>The call as the only statement of a block, or <see langword="null"/> after reporting an error.</returns>
     private BoundBlockStatement? BindBaseConstructorCall(ClassSymbol type, ArgumentList list, Candidates constructors, BindingContext context)
     {
-        if (constructors is { Levels.IsEmpty: true, MayMissConstructors: false })
+        if (constructors.Levels.IsEmpty)
         {
             if (type.BaseType is ClassSymbol hidden)
                 ReportInaccessible(list.Name, hidden.Name, hidden.Constructors[0].Visibility);

@@ -133,7 +133,6 @@ internal sealed class EarlyReads
         => _positions.TryGetValue(property, out var position)
             && position >= _positions[initialized]
             && !property.MayLackBackingField
-            && !property.HasUnknownAccessors
             && property.Modifiers.All(static modifier => modifier.Kind != ModifierKind.Const);
 
     /// <summary>

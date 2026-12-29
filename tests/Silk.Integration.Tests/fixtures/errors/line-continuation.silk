@@ -3,6 +3,9 @@ func Main() {
     let length: Bool = s
         // The error is at the start of the whole expression.
         .Length
+}
+
+func Lines() {
     let one = 1
     ...5
     Print(one)

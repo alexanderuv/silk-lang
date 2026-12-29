@@ -87,19 +87,19 @@ public sealed class ParserTypeArgumentTests
     }
 
     [Theory]
-    [InlineData("List<>()", "Unexpected '>'")]
-    [InlineData("List<Int,>()", "Consecutive statements on a line must be separated by ';' or a newline")]
+    [InlineData("List<>()", "Expected expression, got '>'")]
+    [InlineData("List<Int,>()", "Expected ';' or a newline, got ','")]
     [InlineData("List<(Int, Int)>()", "Expected ')', got ','")]
-    [InlineData("List<Int.() >()", "Expected member name")]
-    [InlineData("List<()>(1)", "Unexpected ')'")]
-    [InlineData("List<Int.(Int)>(1)", "Expected member name")]
-    [InlineData("List<A.B.() -> Int>(1)", "Expected member name")]
-    [InlineData("List<(Int) -> Int??>(1)", "Consecutive statements on a line must be separated by ';' or a newline")]
-    [InlineData("List<Int ?>(1)", "Expected an expression after '?' in a ternary")]
-    [InlineData("List<Int ?.() -> Bool>(1)", "Expected member name")]
-    [InlineData("n<Int>...5", "Unexpected '.'")]
-    [InlineData("n<Int>..<5", "Unexpected '.'")]
-    [InlineData("n<Int>", "Unexpected '}'")]
+    [InlineData("List<Int.() >()", "Expected member name, got '('")]
+    [InlineData("List<()>(1)", "Expected expression, got ')'")]
+    [InlineData("List<Int.(Int)>(1)", "Expected member name, got '('")]
+    [InlineData("List<A.B.() -> Int>(1)", "Expected member name, got '('")]
+    [InlineData("List<(Int) -> Int??>(1)", "Expected ';' or a newline, got '-'")]
+    [InlineData("List<Int ?>(1)", "Expected an expression after '?' in a ternary, got '>'")]
+    [InlineData("List<Int ?.() -> Bool>(1)", "Expected member name, got '('")]
+    [InlineData("n<Int>...5", "Expected expression, got '.'")]
+    [InlineData("n<Int>..<5", "Expected expression, got '.'")]
+    [InlineData("n<Int>", "Expected expression, got '}'")]
     public void AnythingElse_IsASyntaxErrorOfAComparison(string statement, string message)
     {
         ParseBlock(statement, out var diagnostics);

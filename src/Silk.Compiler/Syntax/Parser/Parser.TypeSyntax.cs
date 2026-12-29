@@ -55,7 +55,7 @@ internal sealed partial class Parser
 
     /// <summary>
     /// Whether the current token is a <c>.</c> that continues a type with the name after it, and does not start the
-    /// next entry of a <c>when</c>. A keyword that was reported as the name of a type is made an identifier.
+    /// next entry of a <c>when</c>.
     /// </summary>
     private bool IsAtDotAndIdentifier()
     {
@@ -63,8 +63,6 @@ internal sealed partial class Parser
             return false;
 
         _position++;
-        if (IsHardKeyword(Current.Kind) && !IsAtStartOfLine() && IsDeclaredKeyword(isType: true))
-            UseKeyword(isType: true);
         var isIdentifier = IsAtIdentifier();
         _position--;
         return isIdentifier;
@@ -80,14 +78,11 @@ internal sealed partial class Parser
             return;
 
         Advance(); // .
-        throw Error(DiagnosticDescriptors.Parser.ExpectedIdentifierAfterDot);
+        throw Expected(DiagnosticDescriptors.Parser.ExpectedIdentifierAfterDot);
     }
 
     private TypeSyntax ParsePrimaryTypeSyntax()
     {
-        if (IsAtKeywordOfType())
-            UseKeyword(isType: true);
-
         // Function type: (params) -> return OR receiver.(params) -> return
         if (Check(TokenKind.OpenParen))
         {
@@ -120,7 +115,7 @@ internal sealed partial class Parser
             return simpleType;
         }
 
-        throw Error(DiagnosticDescriptors.Parser.ExpectedType, DescribeCurrent());
+        throw Expected(DiagnosticDescriptors.Parser.ExpectedType);
     }
 
     /// <summary>
@@ -204,7 +199,7 @@ internal sealed partial class Parser
             {
                 return new ParenthesizedTypeSyntax(openParen, paramTypes[0], closeParen);
             }
-            throw Error(DiagnosticDescriptors.Parser.ExpectedFunctionTypeArrow);
+            throw Expected(DiagnosticDescriptors.Parser.ExpectedFunctionTypeArrow);
         }
 
         var arrowTokens = ExpectArrow();
@@ -266,12 +261,9 @@ internal sealed partial class Parser
 
     private SimpleTypeSyntax ParseSimpleTypeName()
     {
-        if (IsAtKeywordOfType())
-            UseKeyword(isType: true);
-
         return IsAtIdentifier()
             ? new SimpleTypeSyntax(Advance(), null)
-            : throw Error(DiagnosticDescriptors.Parser.ExpectedType, DescribeCurrent());
+            : throw Expected(DiagnosticDescriptors.Parser.ExpectedType);
     }
 
     private SeparatedList<TypeSyntax> ParseSeparatedTypeList()

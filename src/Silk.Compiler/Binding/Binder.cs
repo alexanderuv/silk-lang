@@ -59,6 +59,9 @@ internal sealed partial class Binder
     // The program, set when binding starts.
     private CompilationUnit? _unit;
 
+    // The code with a syntax error in it, which is not checked, set when binding starts.
+    private BrokenNodes _broken = new();
+
     /// <summary>
     /// Creates a binder whose program's top-level declarations sit at a lookup level
     /// inside the built-ins.
@@ -95,27 +98,16 @@ internal sealed partial class Binder
     /// </exception>
     public BoundProgram Bind(CompilationUnit unit)
     {
-        (_unit, _source) = (unit, unit.Source);
+        (_unit, _source, _broken) = (unit, unit.Source, BrokenNodes.In(unit));
         _namespace = unit.NamespaceDirective?.Name.FullName ?? "";
 
-        // Pass 1: Collect the names of types, those that the parser abandoned included, which imports and signatures may refer to.
-        // Those after a missing '}' are in the declaration that it leaves open, the last one.
+        // Pass 1: Collect the names of types, which imports and signatures may refer to.
         DeclareTypeNames(unit.Declarations, _declaredTypes, declaringType: null);
-        DeclareTypesAtTypes();
-        var unclosed = unit.Declarations is [.., ErrorNode { EndsInUnclosedBody: true } last] ? last : null;
-        AbandonedDeclaration[] inUnclosedBodies = unclosed is null ? [] : [.. AbandonedDeclaration.InUnclosedBodies(unclosed.SkippedTokens)];
-        foreach (var type in inUnclosedBodies.Where(static declaration => declaration.IsType))
-        {
-            if (type.Name?.Value is string name && _declaredTypes.TryAdd(name, TypeSymbol.Error))
-                _uncertainTypes.Add(name);
-        }
-
         BindImports(unit);
         BindBaseTypes();
 
-        // Pass 2: Collect the members of types and the function declarations. A construct the
-        // parser abandoned was already reported; it is declared after them (see DeclareAbandoned),
-        // and so is a generic function, which is reported here (see DeclareGenericFunction).
+        // Pass 2: Collect the members of types and the function declarations. A generic function
+        // is reported here, and declared after them (see DeclareGenericFunction).
         foreach (var type in _typesInOrder)
             BindTypeMembers(type);
         CheckInterfaces();
@@ -133,20 +125,12 @@ internal sealed partial class Binder
                 case FunctionDeclaration funcDecl:
                     BindFunctionDeclaration(funcDecl);
                     break;
-                case ErrorNode:
-                    break;
                 default:
                     ReportUnsupported(declaration.Span, $"A top-level {declaration.Description}");
                     break;
             }
         }
 
-        foreach (var abandoned in unit.Declarations.OfType<ErrorNode>().SelectMany(static node => node.Members))
-            DeclareAbandoned(_topLevelScope, abandoned);
-
-        // Which of several declarations of a name a use means is not known, so an assignment may be right.
-        foreach (var declaration in inUnclosedBodies)
-            DeclareAbandoned(_topLevelScope, declaration with { IsAssignable = true });
         foreach (var generic in unit.Declarations.OfType<FunctionDeclaration>().Where(static function => function.TypeParameters is not null))
             DeclareGenericFunction(generic);
 
@@ -202,10 +186,9 @@ internal sealed partial class Binder
         // Among overloads of Main, the first without parameters is the entry point;
         // without one, the first Main is checked as the entry point and rejected. It has no
         // bound function when it was reported as a duplicate, as one beside `struct Main` can be.
-        // A Main that the parser abandoned, or a generic one, may be the entry point instead of one with parameters, and is not missing.
-        // Neither is one that the file may declare inside a body that never closes.
+        // A generic Main may be the entry point instead of one with parameters, and is not missing.
         FunctionDeclaration[] mains = [.. unit.Declarations.OfType<FunctionDeclaration>().Where(static function => function is { Name.Value: "Main", TypeParameters: null })];
-        var isMainFailed = _topLevelScope.MayMeanFailedFunction("Main") || unclosed is not null;
+        var isMainFailed = _topLevelScope.MayMeanFailedFunction("Main");
         var entryPoint = mains.FirstOrDefault(static main => main.Parameters.Count == 0) ?? (isMainFailed ? null : mains.FirstOrDefault());
         var mainFunction = entryPoint is null ? null : boundFunctions.Find(function => function.Symbol.Declaration == entryPoint);
 
@@ -317,7 +300,7 @@ internal sealed partial class Binder
     {
         var name = explicitName?.Name ?? declaration.Name.Value as string ?? "";
         var isAbstractMethod = declaringType is not null && declaration.Modifiers.Any(static modifier => modifier.Kind == ModifierKind.Abstract);
-        if (declaration is { Body: null, HasUnknownModifier: false } && !isAbstractMethod && (declaringType is not InterfaceSymbol || explicitName is not null))
+        if (declaration.Body is null && !isAbstractMethod && (declaringType is not InterfaceSymbol || explicitName is not null))
         {
             if (declaringType is ClassSymbol && explicitName is null)
                 _diagnostics.Report(DiagnosticDescriptors.Binder.MethodMissingBody, declaration.Name.Span, name, ModifierAdvice.ToMarkAbstract(declaringType, declaration.Modifiers) is { } advice ? $" or {advice}" : "");
@@ -662,7 +645,7 @@ internal sealed partial class Binder
         => function is not ConstructorSymbol { Syntax: null } && function.EnclosingType is { } type ? _bodyScopes[type] : ScopeOf(function);
 
     /// <summary>
-    /// Binds the defaults and body of <paramref name="symbol"/>. For an expression body,
+    /// Binds the defaults and body of <paramref name="symbol"/>. For an expression body without a syntax error,
     /// <paramref name="bodyType"/> is the type of its expression before any conversion to
     /// a declared return type; for a function that <see cref="FunctionSymbol.LacksReturnType"/>, it is what
     /// <see cref="FindTypeOfCalls"/> finds; otherwise it is <see langword="null"/>.
@@ -755,6 +738,9 @@ internal sealed partial class Binder
         var symbol = context.Function;
         BoundBlockStatement body;
         bodyType = null;
+        if (syntax is not null && _broken.Contains(syntax))
+            return NotChecked(syntax);
+
         if (syntax is ExpressionFunctionBody exprBody)
         {
             // An inferred return type is the body's own type.
@@ -795,7 +781,6 @@ internal sealed partial class Binder
     /// <returns>The bound statements, the context of the code after them, and whether that runs.</returns>
     private (List<BoundStatement> Statements, BindingContext After, PathEndKind End) BindStatements(ImmutableArray<Statement> statements, BindingContext context, int? count = null)
     {
-        FindMisplacedHandlers(statements);
         List<BoundStatement> bound = [];
         var kind = PathEndKind.Continues;
         foreach (var statement in statements.Take(count ?? statements.Length))
@@ -818,7 +803,6 @@ internal sealed partial class Binder
         => DeclareFailedTypes(context.Scope, block.Statements.Select(static statement => statement switch
         {
             DeclarationStatement declaration => declaration.Declaration,
-            ExpressionStatement { Expression: ErrorExpression abandoned } => abandoned,
             _ => (SyntaxNode)statement,
         }));
 
@@ -941,7 +925,7 @@ internal sealed partial class Binder
         }
 
         if (syntax.Accessors is { } accessors)
-            ReportUnsupported(accessors.Span, Parser.LocalWithAccessors);
+            ReportUnsupported(accessors.Span, "A local variable with accessors");
 
         var declaredType = syntax.Type is not null
             ? BindParameterOrVariableType(syntax.Type, name, context.Scope, DiagnosticDescriptors.Binder.UnitVariable)
@@ -1010,16 +994,6 @@ internal sealed partial class Binder
 
     private BoundStatement BindExpressionStatement(ExpressionStatement syntax, BindingContext context)
     {
-        // The parser reported the statement it abandoned; the binder declares the name it reached.
-        if (syntax.Expression is ErrorExpression error)
-        {
-            RecordUnknownEnd(syntax, error, context);
-            var abandoned = new BoundErrorExpression(error);
-            return DeclareAbandoned(context.Scope, error.Declaration, context.Function) is { } variable
-                ? new BoundVariableDeclaration(syntax, variable, abandoned)
-                : new BoundExpressionStatement(syntax, abandoned);
-        }
-
         var expression = BindDiscarded(syntax.Expression, context);
 
         // 'retrun' or 'retrun -1' may be a misspelled 'return'.
@@ -1030,48 +1004,16 @@ internal sealed partial class Binder
     }
 
     /// <summary>
-    /// Declares in <paramref name="scope"/> the name an abandoned construct reached, typed
-    /// <c>Error</c>, so that its uses report nothing, except an assignment to a <c>let</c> with a value. Nothing
-    /// else of the construct takes part in binding. A name already declared in the scope
-    /// keeps its declaration, and the abandoned one declares nothing, but a call of the name of an abandoned
-    /// function still reports only what is wrong in its arguments (<see cref="Scope.MayMeanFailedFunction"/>). The
-    /// name of a type is declared earlier, with those of the other types. In <c>let Int X</c> and
-    /// <c>let X Int</c> the name is <c>X</c>, and all names that it may have are declared when it is not known
-    /// which one is right (<see cref="NamesOfAbandoned"/>).
+    /// Gets what stands for <paramref name="body"/>, a body with a syntax error in it, which is not checked: only the parser knows
+    /// where the statements in it end.
     /// </summary>
-    /// <param name="scope">The scope.</param>
-    /// <param name="abandoned">What the construct declares, or <see langword="null"/> for nothing.</param>
-    /// <param name="function">
-    /// The function that the construct is in, or <see langword="null"/> at the top level. In an accessor,
-    /// <c>field</c> cannot be declared, so an assignment to it is not one to a <c>let</c>.
-    /// </param>
-    /// <returns>The first declared symbol, or <see langword="null"/> when nothing was declared.</returns>
-    private VariableSymbol? DeclareAbandoned(Scope scope, AbandonedDeclaration? abandoned, FunctionSymbol? function = null)
+    private BoundBlockStatement NotChecked(SyntaxNode body)
     {
-        if (abandoned is not { IsType: false } declaration)
-            return null;
-
-        VariableSymbol? first = null;
-        foreach (var name in NamesOfAbandoned(declaration, scope))
-        {
-            if (declaration.Keyword == TokenKind.FuncKeyword)
-                scope.AddFailedFunction(name);
-
-            var isFieldInAccessor = function is AccessorSymbol && name is FieldName;
-            var variable = VariableSymbol.OfFailedDeclaration(name, isMutable: declaration.IsAssignable || isFieldInAccessor);
-            if (scope.TryDeclareValue(variable))
-                first ??= variable;
-        }
-
-        return first;
+        _unknownUses.Add(body);
+        return new(
+            body as Block ?? (body as BlockFunctionBody)?.Block,
+            [new BoundExpressionStatement(body, new BoundReturnExpression(body, new BoundErrorExpression(body)))]);
     }
-
-    /// <summary>
-    /// Gets the names that <paramref name="abandoned"/> may declare in <paramref name="scope"/>, without
-    /// those that are only types.
-    /// </summary>
-    private IEnumerable<string> NamesOfAbandoned(AbandonedDeclaration abandoned, Scope scope)
-        => abandoned.NamesUnless(name => LookUpType(name, scope) is not null);
 
     /// <summary>
     /// Binds an expression whose value is used and takes its own type.
@@ -1093,6 +1035,13 @@ internal sealed partial class Binder
     /// </summary>
     private FlexibleValue BindFlexible(Expression syntax, BindingContext context, ExpressionUse use)
     {
+        // It is an initial or default value or an argument in a header: a body with a syntax error is not bound at all.
+        if (_broken.Contains(syntax))
+        {
+            _unknownUses.Add(syntax);
+            return new SettledValue(new BoundErrorExpression(syntax));
+        }
+
         _nestingDepth++;
 
         // In a trial, the call or member may have been one of another type.
@@ -1161,8 +1110,6 @@ internal sealed partial class Binder
         IsExpression test => BindIsExpression(test, context),
         AsExpression cast => BindAsExpression(cast, context),
         SuperExpression super => BindSuperExpression(super, context, isMemberUsed: false),
-        // The parser already reported the error.
-        ErrorExpression => new BoundErrorExpression(syntax),
         _ => BindUnsupportedExpression(syntax)
     };
 
@@ -1638,7 +1585,7 @@ internal sealed partial class Binder
             lookup = null;
 
         // Where the constructors of the type are not known, a call that no function further in accepts may be one of them.
-        var furtherIn = lookup is { } unknown && (unknown.IsErroneous || MayHaveOtherConstructors(unknown))
+        var furtherIn = lookup is { IsErroneous: true } unknown
             ? functions.FindAll(level => level.Level.CompareTo(unknown.Level) < 0)
             : functions;
         if (functions.Count > 0 || mayMeanUnknown)
@@ -2061,8 +2008,6 @@ internal sealed partial class Binder
             {
                 case ArgumentMappingErrorKind.UnknownName:
                     var named = arguments[error.ArgumentIndex];
-                    if (named.Name is { } keyword && Parser.IsKeywordTakenAsName(keyword))
-                        break; // It is reported.
                     _diagnostics.Report(DiagnosticDescriptors.Binder.UnknownArgumentName, named.Name?.Span ?? named.Span,
                         function.DisplayName, names[error.ArgumentIndex] ?? "");
                     break;

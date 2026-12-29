@@ -255,17 +255,6 @@ public sealed class ParserSoftKeywordTests
         AssertName(keyword, when.Entries[2].Body);
     }
 
-    [Theory]
-    [MemberData(nameof(SoftKeywords))]
-    public void FailedLocal_StillDeclaresIt(string keyword)
-    {
-        var block = ParseBlock($"let {keyword} = )", out var diagnostics);
-
-        Assert.Single(diagnostics);
-        var error = Assert.IsType<ErrorExpression>(Assert.IsType<ExpressionStatement>(Assert.Single(block.Statements)).Expression);
-        Assert.Equal(keyword, error.Declaration?.Name?.Value);
-    }
-
     [Fact]
     public void By_AfterABaseType_StartsADelegation()
     {
@@ -353,7 +342,7 @@ public sealed class ParserSoftKeywordTests
         AssertName("by", Assert.IsType<AssignmentStatement>(escaped.Statements[1]).Target);
 
         var delegating = ParseBlock($"{declaration}\nby = 2\nfoo()", out diagnostics);
-        Assert.Equal("Unexpected '='", Assert.Single(diagnostics).Message);
+        Assert.Equal("Expected expression, got '='", Assert.Single(diagnostics).Message);
         Assert.Equal(2, delegating.Statements.Length);
     }
 
@@ -405,17 +394,17 @@ public sealed class ParserSoftKeywordTests
 
     /// <summary>A keyword that starts a declaration is not the name the line before it lacks.</summary>
     [Theory]
-    [InlineData("import System.", "Expected identifier after '.'")]
-    [InlineData("import", "Expected identifier")]
-    [InlineData("let x =", "Unexpected '{0}'")]
-    [InlineData("let x = c ?", "Expected an expression after '?' in a ternary")]
-    [InlineData("let x = c ? 1 :", "Expected an expression after ':' in a ternary")]
+    [InlineData("import System.", "Expected identifier after '.', got '{0}'")]
+    [InlineData("import", "Expected identifier, got '{0}'")]
+    [InlineData("let x =", "Expected expression, got '{0}'")]
+    [InlineData("let x = c ?", "Expected an expression after '?' in a ternary, got '{0}'")]
+    [InlineData("let x = c ? 1 :", "Expected an expression after ':' in a ternary, got '{0}'")]
     [InlineData("let x:", "Expected type, got '{0}'")]
-    [InlineData("let x: A.", "Expected identifier after '.'")]
-    [InlineData("let x = a.", "Expected member name")]
-    [InlineData("let x = \\A.", "Expected member name after '.' in key path")]
+    [InlineData("let x: A.", "Expected identifier after '.', got '{0}'")]
+    [InlineData("let x = a.", "Expected member name, got '{0}'")]
+    [InlineData("let x = \\A.", "Expected member name after '.' in key path, got '{0}'")]
     [InlineData("func F():", "Expected type, got '{0}'")]
-    [InlineData("func", "Expected function name")]
+    [InlineData("func", "Expected function name, got '{0}'")]
     public void DeclarationAfterAnIncompleteLine_StaysWhole(string line, string message)
     {
         foreach (var (keyword, declaration) in new[] { ("infix", "infix func G(x: Int): Int = x"), ("extension", "extension Foo { }") })
@@ -441,7 +430,7 @@ public sealed class ParserSoftKeywordTests
         var parser = new Silk.Compiler.Syntax.Parser(new Silk.Compiler.Lexer.Lexer(SourceText.From(source)));
         var unit = parser.Parse();
 
-        Assert.Equal(["Expected function name", second], parser.Diagnostics.Select(diagnostic => diagnostic.Message));
+        Assert.Equal(["Expected function name, got ')'", second], parser.Diagnostics.Select(diagnostic => diagnostic.Message));
         Assert.Equal("Main", Assert.IsType<FunctionDeclaration>(unit.Declarations[^1]).Name.Value);
     }
 
@@ -519,16 +508,16 @@ public sealed class ParserSoftKeywordTests
     }
 
     [Theory]
-    [InlineData("func get() { }", "'get' is a keyword; write '`get`' to use it as a name")]
-    [InlineData("func F(get: Int) { }", "'get' is a keyword; write '`get`' to use it as a name")]
-    [InlineData("func F(vararg get: Int) { }", "'get' is a keyword; write '`get`' to use it as a name")]
-    [InlineData("class C(infix in: Int)", "'in' is a keyword; write '`in`' to use it as a name")]
-    [InlineData("func F() { let in = 1 }", "'in' is a keyword; write '`in`' to use it as a name")]
-    [InlineData("func F() { x = in }", "Unexpected 'in'")]
-    [InlineData("func F() { G(in: 1) }", "'in' is a keyword; write '`in`' to use it as a name")]
-    [InlineData("func F() { break@in }", "'in' is a keyword; write '`in`' to use it as a name")]
+    [InlineData("func get() { }", "Expected function name, got 'get'")]
+    [InlineData("func F(get: Int) { }", "Expected parameter name, got 'get'")]
+    [InlineData("func F(vararg get: Int) { }", "Expected parameter name, got 'get'")]
+    [InlineData("class C(infix in: Int)", "Expected parameter name, got 'in'")]
+    [InlineData("func F() { let in = 1 }", "Expected property name, got 'in'")]
+    [InlineData("func F() { x = in }", "Expected expression, got 'in'")]
+    [InlineData("func F() { G(in: 1) }", "Expected expression, got 'in'")]
+    [InlineData("func F() { break@in }", "Expected label name after '@', got 'in'")]
     [InlineData("func F(x: in) { }", "Expected type, got 'in'")]
-    [InlineData("import in", "'in' is a keyword; write '`in`' to use it as a name")]
+    [InlineData("import in", "Expected identifier, got 'in'")]
     public void HardKeyword_IsNoName(string source, string message)
     {
         var parser = new Silk.Compiler.Syntax.Parser(new Silk.Compiler.Lexer.Lexer(SourceText.From(source)));

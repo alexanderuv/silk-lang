@@ -201,7 +201,7 @@ public sealed class ParserTernaryTests
 
         var diagnostic = Assert.Single(parser.Diagnostics);
         Assert.Equal("SILK1017", diagnostic.Descriptor.Id);
-        Assert.Equal("Expected an expression after '?' in a ternary", diagnostic.Message);
+        Assert.Equal("Expected an expression after '?' in a ternary, got ':'", diagnostic.Message);
         Assert.Equal(new TextSpan(colon, 1), diagnostic.Span);
         Assert.Equal(TextSpan.FromBounds(0, source.IndexOf('?', StringComparison.Ordinal) + 1), error.Span);
     }
@@ -216,7 +216,7 @@ public sealed class ParserTernaryTests
         Assert.IsType<ErrorExpression>(parser.ParseExpression());
 
         var diagnostic = Assert.Single(parser.Diagnostics);
-        Assert.Equal("Expected an expression after '?' in a ternary", diagnostic.Message);
+        Assert.Equal("Expected an expression after '?' in a ternary, got '['", diagnostic.Message);
         Assert.Equal(new TextSpan(4, 1), diagnostic.Span);
     }
 
@@ -431,8 +431,8 @@ public sealed class ParserTernaryTests
         var (_, diagnostics) = ParseUnit("func F() = x as Int? a : b");
 
         var only = Assert.Single(diagnostics);
-        Assert.Equal("SILK1002", only.Descriptor.Id);
-        Assert.Equal("Unexpected 'a'", only.Message);
+        Assert.Equal("SILK1001", only.Descriptor.Id);
+        Assert.Equal("Expected declaration, got 'a'", only.Message);
         Assert.Equal(new TextSpan(21, 5), only.Span);
     }
 
@@ -489,12 +489,12 @@ public sealed class ParserTernaryTests
 
     [Theory]
     // A missing ':' is reported where it was expected.
-    [InlineData("func F(c: Bool) = c ? 1", "SILK1012", "Expected ':' after the first branch of a ternary", 23, 0)]
-    [InlineData("func F(c: Bool) = c ? 1 2", "SILK1012", "Expected ':' after the first branch of a ternary", 24, 1)]
+    [InlineData("func F(c: Bool) = c ? 1", "SILK1012", "Expected ':' after the first branch of a ternary, got end of file", 23, 0)]
+    [InlineData("func F(c: Bool) = c ? 1 2", "SILK1012", "Expected ':' after the first branch of a ternary, got '2'", 24, 1)]
     // A missing branch is reported where the branch should start.
-    [InlineData("func F(c: Bool) = c ? : 2", "SILK1017", "Expected an expression after '?' in a ternary", 22, 1)]
-    [InlineData("func F(c: Bool) = c ? 1 :", "SILK1017", "Expected an expression after ':' in a ternary", 25, 0)]
-    [InlineData("func F(c: Bool) = c ? 1 : )", "SILK1017", "Expected an expression after ':' in a ternary", 26, 1)]
+    [InlineData("func F(c: Bool) = c ? : 2", "SILK1017", "Expected an expression after '?' in a ternary, got ':'", 22, 1)]
+    [InlineData("func F(c: Bool) = c ? 1 :", "SILK1017", "Expected an expression after ':' in a ternary, got end of file", 25, 0)]
+    [InlineData("func F(c: Bool) = c ? 1 : )", "SILK1017", "Expected an expression after ':' in a ternary, got ')'", 26, 1)]
     public void Error_ReportsWordingAndSpan(string source, string expectedId, string expectedMessage, int start, int length)
     {
         var (_, diagnostics) = ParseUnit(source);

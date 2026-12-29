@@ -258,7 +258,7 @@ internal sealed partial class Binder
         _ = property.Type;
         if (name[0] == 'g')
             yield return property.Getter;
-        else if (property is { IsSetterUnknown: false, Setter: { } setter })
+        else if (property.Setter is { } setter)
             yield return setter;
     }
 

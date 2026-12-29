@@ -29,6 +29,7 @@ internal sealed partial class Parser
         catch (AbandonedSyntaxException abandoned)
         {
             _nesting = nesting;
+            Report(abandoned.Error, _tokens[start].Span.Start);
             return new ErrorExpression(SpanFrom(start), abandoned.Message, TokensFrom(start));
         }
     }
@@ -116,8 +117,6 @@ internal sealed partial class Parser
 
     private Expression ParsePrimaryExpression(in ExpressionContext ctx)
     {
-        if (IsAtKeywordOfValue(isBodyNext: ctx.IsTrailingLambdaSuppressed))
-            UseKeyword();
         var kind = Current.Kind;
 
         // Loops are statements, so a loop or a label here is an error.
@@ -173,7 +172,7 @@ internal sealed partial class Parser
             // Parenthesized expression
             TokenKind.OpenParen => ParseParenthesizedOrGroupedExpression(ctx),
 
-            _ => throw Error(DiagnosticDescriptors.Parser.UnexpectedToken, DescribeCurrent())
+            _ => throw Expected(DiagnosticDescriptors.Parser.ExpectedToken, "expression")
         };
     }
 
@@ -239,7 +238,7 @@ internal sealed partial class Parser
                     break;
 
                 default:
-                    throw Error(DiagnosticDescriptors.Parser.UnexpectedToken, DescribeCurrent());
+                    throw Expected(DiagnosticDescriptors.Parser.ExpectedToken, "expression");
             }
         }
 
@@ -272,16 +271,16 @@ internal sealed partial class Parser
     private Expression ParseTernaryBranch(Token after, int minPrecedence, in ExpressionContext ctx)
     {
         if (!CanStartExpression())
-            throw Error(DiagnosticDescriptors.Parser.ExpectedTernaryBranch, TokenSpelling.Of(after.Kind));
+            throw Expected(DiagnosticDescriptors.Parser.ExpectedTernaryBranch, TokenSpelling.Of(after.Kind));
 
         return ParseExpressionCore(minPrecedence, ctx);
     }
 
     /// <summary>
     /// Whether the current token can begin an expression: an identifier or another token that
-    /// does (<see cref="IsExpressionStart"/>), or a keyword used as a name (<see cref="IsAtKeywordOfValue"/>).
+    /// does (<see cref="IsExpressionStart"/>).
     /// </summary>
-    private bool CanStartExpression() => IsAtIdentifier() || IsExpressionStart(Current.Kind) || IsAtKeywordOfValue();
+    private bool CanStartExpression() => IsAtIdentifier() || IsExpressionStart(Current.Kind);
 
     /// <summary>
     /// Whether a token of <paramref name="kind"/>, which is no identifier, can begin an
@@ -313,10 +312,10 @@ internal sealed partial class Parser
             Advance(); // identifier
             Advance(); // @
             if (!IsLoopKeyword(Current.Kind))
-                return Error(DiagnosticDescriptors.Parser.ExpectedLoopAfterLabel, DescribeCurrent());
+                return Expected(DiagnosticDescriptors.Parser.ExpectedLoopAfterLabel);
         }
 
-        return Error(DiagnosticDescriptors.Parser.UnexpectedToken, DescribeCurrent());
+        return Expected(DiagnosticDescriptors.Parser.ExpectedToken, "expression");
     }
 
     private UnaryExpression ParsePostfixUnary(UnaryOperatorKind kind, Expression operand, InfixOperator op)
@@ -434,9 +433,6 @@ internal sealed partial class Parser
     /// </summary>
     private Argument ParseArgument(in ExpressionContext ctx)
     {
-        if (IsAtKeywordOfArgument())
-            UseKeyword();
-
         // Check for named argument: identifier + colon
         var isNamed = IsIdentifier(Current.Kind) && Peek(1).Kind == TokenKind.Colon;
         Token? name = isNamed ? Advance() : null;
@@ -452,7 +448,7 @@ internal sealed partial class Parser
     private Expression ParsePostfixExpression(in ExpressionContext ctx)
         => MatchPrefixOperator() is null
             ? ParseExpressionCore((int)Precedence.Prefix, ctx)
-            : throw Error(DiagnosticDescriptors.Parser.UnexpectedToken, DescribeCurrent());
+            : throw Expected(DiagnosticDescriptors.Parser.ExpectedToken, "expression");
 
     private RangeExpression ParseRangeExpression(Expression start, InfixOperator op, in ExpressionContext ctx)
     {
@@ -476,7 +472,7 @@ internal sealed partial class Parser
         if (NextInfixOperator(ctx) is { Precedence: > Precedence.TypeCheck } op)
         {
             var spelling = TextSpan.FromBounds(Current.Span.Start, Peek(op.Tokens.Length - 1).Span.End);
-            throw Error(DiagnosticDescriptors.Parser.UnexpectedToken, $"'{_lexer.Source.GetText(spelling)}'");
+            throw Error(DiagnosticDescriptors.Parser.ExpectedToken, "end of expression", $"'{_lexer.Source.GetText(spelling)}'");
         }
 
         return new IsExpression(expression, bangToken, isKeyword, type);

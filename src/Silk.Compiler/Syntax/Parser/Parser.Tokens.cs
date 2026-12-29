@@ -1,5 +1,4 @@
 using System.Collections.Immutable;
-using System.Diagnostics;
 using Silk.Compiler.Diagnostics;
 using Silk.Compiler.Lexer;
 using Silk.Compiler.Text;
@@ -8,6 +7,8 @@ namespace Silk.Compiler.Syntax;
 
 internal sealed partial class Parser
 {
+    private BracketPairs? _brackets;
+
     private Token Current => Peek(0);
     private bool IsAtEnd => Current.Kind == TokenKind.EndOfFile;
 
@@ -32,16 +33,15 @@ internal sealed partial class Parser
     private bool Check(TokenKind kind) => Current.Kind == kind;
 
     /// <summary>
+    /// Gets which brackets of the file close which.
+    /// </summary>
+    private BracketPairs Brackets => _brackets ??= new BracketPairs(_tokens);
+
+    /// <summary>
     /// True if there is a newline between the token <paramref name="offset"/> places after
     /// the current one and the token before it.
     /// </summary>
     private bool IsAtStartOfLine(int offset = 0) => Peek(offset - 1).IsLastOnLineBefore(Peek(offset));
-
-    /// <summary>
-    /// True if the token <paramref name="offset"/> places after the current one, and those between them, are on
-    /// the line of the current token.
-    /// </summary>
-    private bool IsOnLineUpTo(int offset) => !Enumerable.Range(1, offset).Any(IsAtStartOfLine);
 
     /// <summary>
     /// True if the current token acts as a soft statement terminator: it begins a
@@ -79,25 +79,7 @@ internal sealed partial class Parser
         if (Check(kind))
             return Advance();
 
-        throw MissingToken(kind);
-    }
-
-    /// <summary>
-    /// Reports that <paramref name="kind"/> is due at the current token, and returns the exception to throw.
-    /// </summary>
-    private AbandonedSyntaxException MissingToken(TokenKind kind)
-    {
-        if (kind == TokenKind.OpenBrace)
-            MissOpenBrace(_position);
-        return Error(DiagnosticDescriptors.Parser.ExpectedToken, TokenSpelling.Of(kind), DescribeCurrent());
-    }
-
-    private Token Expect(TokenKind kind, DiagnosticDescriptor descriptor, params ReadOnlySpan<object> args)
-    {
-        if (Check(kind))
-            return Advance();
-
-        throw Error(descriptor, args);
+        throw Expected(DiagnosticDescriptors.Parser.ExpectedToken, TokenSpelling.Of(kind));
     }
 
     /// <summary>
@@ -109,9 +91,7 @@ internal sealed partial class Parser
         if (Check(kind))
             return Advance();
 
-        if (kind == TokenKind.OpenBrace)
-            MissOpenBrace(_position);
-        throw Error(DiagnosticDescriptors.Parser.ExpectedTokenAfter, TokenSpelling.Of(kind), construct);
+        throw Expected(DiagnosticDescriptors.Parser.ExpectedTokenAfter, TokenSpelling.Of(kind), construct);
     }
 
     /// <summary>
@@ -121,22 +101,10 @@ internal sealed partial class Parser
     private bool IsAtBodyEnd => IsAtEnd || Current.Kind is TokenKind.CloseBrace or TokenKind.InterpolationEnd;
 
     /// <summary>
-    /// Expects the <c>}</c> that closes a body. An interpolation ends before a <c>}</c>
-    /// opened inside it only where the lexer cut off its string, and reported that one or
-    /// one inside it, so the missing <c>}</c> abandons the construct with no error of its
-    /// own. Elsewhere it is reported, as missing after <paramref name="construct"/> when
-    /// that is given.
+    /// Expects the <c>}</c> that closes a body, which is reported as missing after <paramref name="construct"/> when that is given.
     /// </summary>
     private Token ExpectCloseBrace(string? construct = null)
-    {
-        if (Check(TokenKind.InterpolationEnd))
-        {
-            Debug.Assert(Current.Span.Length == 0, "A written '}' closed an interpolation with a body open in it.");
-            _lastErrorStart = Current.Span.Start;
-        }
-
-        return construct is null ? Expect(TokenKind.CloseBrace) : ExpectAfter(TokenKind.CloseBrace, construct);
-    }
+        => construct is null ? Expect(TokenKind.CloseBrace) : ExpectAfter(TokenKind.CloseBrace, construct);
 
     /// <summary>
     /// Describes the current token for a diagnostic, as
@@ -169,18 +137,14 @@ internal sealed partial class Parser
         kind is >= TokenKind.AbstractKeyword and <= TokenKind.WhileKeyword;
 
     /// <summary>
-    /// Expects an identifier (see <see cref="IsAtIdentifier"/>). A hard keyword that is meant as the name, because one
-    /// of <paramref name="next"/> follows it (see <see cref="IsAtKeywordForName"/>), is reported and taken for it.
+    /// Expects an identifier (see <see cref="IsAtIdentifier"/>).
     /// </summary>
-    private Token ExpectIdentifier(ReadOnlySpan<TokenKind> next, DiagnosticDescriptor descriptor, params ReadOnlySpan<object> args)
+    private Token ExpectIdentifier(DiagnosticDescriptor descriptor, params ReadOnlySpan<object> args)
     {
-        if (IsAtKeywordForName(next))
-            DeclareKeyword();
-
         if (IsAtIdentifier())
             return Advance();
 
-        throw Error(descriptor, args);
+        throw Expected(descriptor, args);
     }
 
     /// <summary>
@@ -193,7 +157,7 @@ internal sealed partial class Parser
         if (IsAtStartOfLine() ? IsAtIdentifier() : IsIdentifier(Current.Kind) || IsHardKeyword(Current.Kind))
             return Advance();
 
-        throw Error(descriptor, args);
+        throw Expected(descriptor, args);
     }
 
     private SeparatedList<T> ParseSeparatedList<T>(

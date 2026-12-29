@@ -127,7 +127,7 @@ public sealed class ParserPropertyTests
     [InlineData("var A: Int set { }", "{", "SILK1001", "Expected '(', got '{'")]
     [InlineData("var A: Int get()", "func After", "SILK1001", "Expected '{', got 'func'")]
     [InlineData("var A: Int get(x) = 1", "x)", "SILK1001", "Expected ')', got 'x'")]
-    [InlineData("var A: Int set() { }", ") {", "SILK1007", "Expected parameter name")]
+    [InlineData("var A: Int set() { }", ") {", "SILK1007", "Expected parameter name, got ')'")]
     [InlineData("var A: Int set(v: Int = 1) { }", "= 1", "SILK1001", "Expected ')', got '='")]
     [InlineData("var A: Int set(v, w) { }", ", w", "SILK1001", "Expected ')', got ','")]
     public void MalformedAccessors_AbandonOnlyTheProperty(string property, string at, string id, string message)
@@ -139,48 +139,5 @@ public sealed class ParserPropertyTests
         Assert.Equal([$"{id} {source.IndexOf(at, "class C {".Length, StringComparison.Ordinal)}: {message}"], errors);
         var members = Assert.IsType<ClassDeclaration>(Assert.Single(unit.Declarations)).Members;
         Assert.Equal([typeof(ErrorNode), typeof(FunctionDeclaration), typeof(PropertyDeclaration)], members.Select(static member => member.GetType()));
-        Assert.Equal("A", Assert.IsType<ErrorNode>(members[0]).Declaration?.Name?.Value);
-    }
-
-    /// <summary>
-    /// The error says to remove the braces only where it is sure that the program compiles without them.
-    /// </summary>
-    [Theory]
-    [InlineData("var A: Int { get() = 1 }", true)]
-    [InlineData("var A: Int { get() = F(1, B[2]) }; let D: Int = 1", true)]
-    [InlineData("var A: Int {\n  get() {\n    if B { return 1 }; return 2\n  }\n}", true)]
-    [InlineData("var A: Int { get() = 1 }\nprivate func G() { }", true)]
-    // More than the braces is wrong with these, or may be.
-    [InlineData("var A: Int { get; set; }", false)]
-    [InlineData("var A: Int = 0 { get, set }", false)]
-    [InlineData("var A: Int = 0 { private set }", false)]
-    [InlineData("var A: Int { get() = 1 } = 0", false)]
-    [InlineData("var A: Int { get() = 1 } func G() { }", false)]
-    [InlineData("var A: Int { get() = 1 }\nget() = 2", false)]
-    [InlineData("var A: Int { get() = 1 }\n= 0", false)]
-    [InlineData("var A: Int { get() = 1 }\n+ 3", false)]
-    [InlineData("var A: Int { get() = 1; set(v) { } }", false)]
-    [InlineData("var A: Int { get() { return 1 } set(v) { D = v } }", false)]
-    [InlineData("var A: Int { get { return 1 } }", false)]
-    [InlineData("var A: Int { get() => 1 }", false)]
-    [InlineData("var A: Int { get(x) = 1 }", false)]
-    [InlineData("var A: Int { get() = 1 get() = 2 }", false)]
-    [InlineData("var A: Int { get() = field }", false)]
-    [InlineData("var A: String { get() = \"$field\" }", false)]
-    [InlineData("var A: Int { get() { return 1 } init }", false)]
-    [InlineData("var A: Int { private get() = 1 }", false)]
-    [InlineData("abstract var A: Int { get() = 1 }", false)]
-    [InlineData("let A: Int { get() = 1 }", false)]
-    [InlineData("var A: Int = 0 { get() = 1 }", false)]
-    [InlineData("var A { get() = 1 }", false)]
-    public void AccessorsInBraces_AreAnErrorThatSaysToRemoveThemWhereThatIsEnough(string property, bool isEnough)
-    {
-        var source = $"class C {{\n{property}\n}}";
-
-        Assert.Equal(
-            [$"SILK1022 {source.IndexOf('{', "class C {".Length)}: Property accessors are written without braces{(isEnough ? "; remove the '{' and '}' around them" : "")}"],
-            Parse(source).Errors);
-        if (isEnough)
-            Assert.Empty(Parse(source.Remove(source.LastIndexOf('}', source.Length - 2), 1).Remove(source.IndexOf('{', "class C {".Length), 1)).Errors);
     }
 }

@@ -78,7 +78,7 @@ public sealed class ParserInitializerTests
     [InlineData("init = 1", "Expected '(', got '='")]
     [InlineData("init(a: Int)", "Expected '{', got '}'")]
     [InlineData("init(a: Int) = 1", "Expected '{', got '='")]
-    [InlineData("init(a Int) { }", "Expected ':' after parameter name")]
+    [InlineData("init(a Int) { }", "Expected ':' after parameter name, got 'Int'")]
     [InlineData("init(a: Int) : { }", "Expected 'self' or 'super', got '{'")]
     [InlineData("init(a: Int) : C(1) { }", "Expected 'self' or 'super', got 'C'")]
     [InlineData("init(a: Int) : `self`(1) { }", "Expected 'self' or 'super', got '`self`'")]

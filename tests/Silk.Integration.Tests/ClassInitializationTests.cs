@@ -518,7 +518,7 @@ public sealed class ClassInitializationTests
 
     [Theory]
     [InlineData("class C {\n    init\n}", "SILK1001 3:1: Expected '(', got '}'")]
-    [InlineData("class C { init(x Int) { } }", "SILK1012 1:18: Expected ':' after parameter name")]
+    [InlineData("class C { init(x Int) { } }", "SILK1012 1:18: Expected ':' after parameter name, got 'Int'")]
     public void MalformedConstructor_IsAnError(string declaration, string error)
         => AssertDiagnostics($"{declaration}\nfunc Main() {{ }}", error);
 }

@@ -29,7 +29,8 @@ internal sealed partial class Parser(Lexer.Lexer lexer)
     public CompilationUnit Parse()
     {
         EnsureTokensInitialized();
-        return ParseCompilationUnit();
+        var unit = ParseCompilationUnit();
+        return IsStructureUnknown ? new CompilationUnit(unit.Source, null, [], [], [WholeFile()], unit.EndOfFile) : unit;
     }
 
     /// <summary>
@@ -43,7 +44,7 @@ internal sealed partial class Parser(Lexer.Lexer lexer)
         _tokens.AddRange(_lexer.Tokenize());
 
         _diagnostics.AddRange(_lexer.Diagnostics);
-        _lexerErrorStarts.UnionWith(_lexer.Diagnostics.Select(static diagnostic => diagnostic.Span.Start));
+        _lexerErrorStarts = [.. _lexer.Diagnostics.Select(static diagnostic => diagnostic.Span.Start).Order()];
         _tokensInitialized = true;
     }
 }

@@ -48,15 +48,18 @@ internal static class BinderTestHelper
     {
         var unit = Parse(source);
         var (program, diagnostics) = Analyze(unit, []);
-        return (program, diagnostics, unit.Source);
+        return (program!, diagnostics, unit.Source);
     }
 
     /// <summary>
     /// Binds <paramref name="unit"/>, for which the parser reported <paramref name="syntaxDiagnostics"/>, and analyzes it like
     /// <see cref="Analyze(string)"/>.
     /// </summary>
-    public static (BoundProgram Program, IReadOnlyList<Diagnostic> Diagnostics) Analyze(CompilationUnit unit, DiagnosticBag syntaxDiagnostics)
+    public static (BoundProgram? Program, IReadOnlyList<Diagnostic> Diagnostics) Analyze(CompilationUnit unit, DiagnosticBag syntaxDiagnostics)
     {
+        if (unit.HasBrokenDeclaration)
+            return (null, []);
+
         var program = new Binder(TestReferences.Core).Bind(unit);
         var errors = CodeWithErrors.Find(unit, syntaxDiagnostics, program);
         return (program, [.. FlowAnalysis.Analyze(program, errors).DiagnosticsWith(program, errors)]);
@@ -67,7 +70,7 @@ internal static class BinderTestHelper
     /// and flow-analyzes it as a compilation does; returns the binder's
     /// diagnostics followed by flow analysis's.
     /// </summary>
-    public static (BoundProgram Program, IReadOnlyList<Diagnostic> Diagnostics) AnalyzeWithSyntaxErrors(string source)
+    public static (BoundProgram? Program, IReadOnlyList<Diagnostic> Diagnostics) AnalyzeWithSyntaxErrors(string source)
     {
         var parser = new Parser(new Silk.Compiler.Lexer.Lexer(SourceText.From(source)));
         var unit = parser.Parse();

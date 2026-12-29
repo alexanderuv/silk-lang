@@ -158,7 +158,6 @@ public sealed class KeptDotNetImplementationTests
             TestReferences.WithLibrary,
             Conflicting,
             "class D : Hermit(), IDisposable, IGreeter, J0, J1 { override func Dispose(n: Unknown) { }; override let Target: = 1 }",
-            "SILK2014 1:78: The type 'Unknown' could not be found",
             "SILK1003 1:113: Expected type, got '='");
 
     /// <summary>
