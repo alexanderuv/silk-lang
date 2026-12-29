@@ -8,15 +8,14 @@ namespace Silk.Compiler.Binding;
 /// that depend on themselves. Where inference starts makes no difference to the result.
 /// </summary>
 /// <remarks>
-/// The types that need each other are the strongly connected components that Tarjan's algorithm finds. While one is not complete, every type
-/// in it is unknown, also that of a function whose body is bound already: it is on a cycle that is still being followed.
+/// The types that need each other are strongly connected components. While one is not complete, every type in it is unknown, also that of a
+/// function whose body is bound already: it is on a cycle that is still being followed.
 /// </remarks>
 internal sealed class TypeInference
 {
     private readonly Dictionary<ValueSymbol, Inference> _inferences = [];
 
-    // The inferences whose component is not complete, in the order they started. Those that are running are among them.
-    private readonly Stack<Inference> _open = [];
+    private readonly StronglyConnectedComponents<Inference> _components = new();
 
     // Those that are on a cycle.
     private readonly List<ValueSymbol> _onCycles = [];
@@ -45,41 +44,34 @@ internal sealed class TypeInference
     /// <param name="typeOf">Gets the type from what <paramref name="bind"/> returned, if that has not shown a cycle.</param>
     public void Infer<T>(ValueSymbol symbol, InferredType type, bool isTrial, Func<T> bind, Func<T, TypeSymbol> typeOf)
     {
-        var around = _current;
         if (_inferences.TryGetValue(symbol, out var open))
         {
-            if (open != around || !isTrial)
-                around!.Reach(open);
+            if (open == _current && isTrial)
+                return;
+
+            open.ReadsItself |= open == _current;
+            _components.Reach(open);
             return;
         }
 
-        var inference = new Inference(symbol, type, _inferences.Count);
+        var inference = new Inference(symbol, type);
         _inferences.Add(symbol, inference);
-        _open.Push(inference);
+        _components.Enter(inference);
+        var around = _current;
         _current = inference;
         var bound = bind();
-        var found = IsOnCycle(inference) ? TypeSymbol.Error : typeOf(bound);
+        var found = inference.ReadsItself || !_components.IsAlone(inference) ? TypeSymbol.Error : typeOf(bound);
         _current = around;
 
-        if (inference.ReachesBack)
+        var component = _components.Leave(inference);
+        var isOnCycle = inference.ReadsItself || component.Count > 1;
+        foreach (var member in component)
         {
-            around!.Reach(inference);
-            return;
-        }
-
-        var isOnCycle = IsOnCycle(inference);
-        Inference member;
-        do
-        {
-            member = _open.Pop();
             member.Type.Complete(isOnCycle ? TypeSymbol.Error : found);
             if (isOnCycle)
                 _onCycles.Add(member.Symbol);
         }
-        while (member != inference);
     }
-
-    private bool IsOnCycle(Inference inference) => inference.ReachesBack || inference.ReachesItself || _open.Peek() != inference;
 
     /// <summary>
     /// Records a use at <paramref name="span"/>, in what a type is being inferred from, of <paramref name="used"/>, a function or property
@@ -145,28 +137,16 @@ internal sealed class TypeInference
     }
 
     /// <summary>
-    /// The inference of <paramref name="type"/>, that of <paramref name="symbol"/>, the one after <paramref name="index"/> others.
+    /// The inference of <paramref name="type"/>, that of <paramref name="symbol"/>.
     /// </summary>
-    private sealed class Inference(ValueSymbol symbol, InferredType type, int index)
+    private sealed class Inference(ValueSymbol symbol, InferredType type)
     {
-        // The position of this one, and of the earliest open one that it needs, directly or through others.
-        private readonly int _index = index;
-        private int _earliest = index;
-
         public ValueSymbol Symbol { get; } = symbol;
 
         public InferredType Type { get; } = type;
 
-        public bool ReachesBack => _earliest < _index;
-
-        public bool ReachesItself { get; private set; }
-
-        /// <summary>Records that this one needs <paramref name="other"/>, whose component is not complete.</summary>
-        public void Reach(Inference other)
-        {
-            ReachesItself |= other == this;
-            _earliest = Math.Min(_earliest, other._earliest);
-        }
+        /// <summary>Gets or sets whether the body or initializer needs its own type.</summary>
+        public bool ReadsItself { get; set; }
     }
 }
 
