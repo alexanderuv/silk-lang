@@ -234,7 +234,7 @@ func Main() {
 }
 ```
 
-This and the other errors about paths through the code, such as a missing `return` or a variable that isn't assigned, only appear once the function has no other error. So do errors about `null`. Before that, the other mistake may be their cause: a misspelled `Fail` returns, as far as the compiler knows.
+This and the other errors about paths through the code, such as a missing `return` or a variable that isn't assigned, only appear once the function has no other error. Before that, the other mistake may be their cause: a misspelled `Fail` returns, as far as the compiler knows. Errors about `null` wait for the other errors too, except those about paths.
 
 ## 6.7 Statement Termination
 
