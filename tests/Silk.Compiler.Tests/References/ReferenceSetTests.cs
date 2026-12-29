@@ -729,7 +729,7 @@ public sealed class ReferenceSetTests : IDisposable
 
         var inner = FindType(references, "Lib", "Outer").FindNestedType("Inner");
         var method = Assert.Single(inner!.Methods);
-        Assert.Equal(mayReturnNull, method.MayReturnNull(method.ReturnType));
+        Assert.Equal(mayReturnNull, method.MayBeNull(method.ReturnType));
     }
 
     [Fact]

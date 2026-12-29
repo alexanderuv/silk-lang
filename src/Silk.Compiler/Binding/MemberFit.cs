@@ -122,7 +122,7 @@ internal static class MemberFit
         var expected = InterfaceMembers.TypeOf(other);
         if (expected == TypeSymbol.Error)
             return Misfits.None;
-        if (MayBeNull(member, type) && other is FunctionSymbol { IsNeverNull: true } or ValueMemberSymbol { IsNeverNull: true })
+        if (InterfaceMembers.MayBeNull(member, type) && InterfaceMembers.IsNeverNull(other))
             return Misfits.Null;
 
         // Attributes can say something else about null for what is assigned than for what is read.
@@ -133,7 +133,4 @@ internal static class MemberFit
         var isCompared = InterfaceMembers.HasSetter(other) || InterfaceMembers.HasSetter(member) && !InterfaceMembers.IsOfOtherLanguage(member);
         return isCompared && type != expected && type.NonNullable == expected.NonNullable ? Misfits.SetterNull : Misfits.None;
     }
-
-    private static bool MayBeNull(ValueSymbol member, TypeSymbol type)
-        => member is FunctionSymbol function ? function.MayReturnNull(type) : ((ValueMemberSymbol)member).MayBeNull(type);
 }

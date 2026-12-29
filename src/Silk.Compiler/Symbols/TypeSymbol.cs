@@ -204,6 +204,17 @@ internal abstract class TypeSymbol : Symbol, IEquatable<TypeSymbol>
     public TypeSymbol NonNullable => this is NullableTypeSymbol { UnderlyingType: var underlying } ? underlying : this;
 
     /// <summary>
+    /// Gets whether a value of this type is a reference that may be null. A value type with <c>?</c> is a type of its own.
+    /// </summary>
+    public bool MayBeNullReference => this is NullableTypeSymbol { IsValueType: false };
+
+    /// <summary>
+    /// Gets whether a value of this type is never a null reference. Of a type with an error, which has been reported, neither this
+    /// nor <see cref="MayBeNullReference"/> is known, so both are <see langword="false"/>.
+    /// </summary>
+    public bool IsNeverNullReference => !MayBeNullReference && this != Error;
+
+    /// <summary>
     /// Gets the type that .NET has for this one: a nullable reference type is the same type there as the one without <c>?</c>,
     /// and <c>Nothing</c> is <c>void</c>, as <c>Unit</c> is.
     /// </summary>

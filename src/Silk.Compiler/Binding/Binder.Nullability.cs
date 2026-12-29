@@ -729,7 +729,7 @@ internal sealed partial class Binder
     /// never does.
     /// </summary>
     private static bool MayReturnNullUnlike(FunctionSymbol own, MetadataMethod implemented)
-        => own.ReturnType is NullableTypeSymbol { IsValueType: false } && implemented.IsNeverNull;
+        => own.ReturnType.MayBeNullReference && implemented.IsNeverNull;
 
     /// <summary>
     /// Gets what a message says about <paramref name="own"/>, which says something else about null than <paramref name="implemented"/>.

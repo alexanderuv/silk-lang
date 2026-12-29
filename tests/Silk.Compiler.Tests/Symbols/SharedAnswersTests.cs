@@ -179,6 +179,25 @@ public sealed class SharedAnswersTests : IDisposable
     public void NullOfAnotherLanguage(string @namespace, string type, string name, string expected)
         => Assert.Equal(expected, DescribeNull(TypeOf(TestReferences.WithLibrary, @namespace, type).Methods.First(method => method.Name == name)));
 
+    /// <summary>
+    /// Neither is known of a value that there is not, or whose type has an error.
+    /// </summary>
+    [Fact]
+    public void NullOfAMemberWithoutAKnownValue()
+    {
+        var broken = BinderTestHelper.Bind("class Broken { func Unknown(): Missing = 1; func Inferred() = Inferred(); let Lost = Lost }").Program.Types.Single().Symbol;
+
+        Assert.Equal(3, broken.InstanceMembers.Count());
+        Assert.All(broken.InstanceMembers, static member => Assert.Equal("", DescribeNull(member)));
+        Assert.Equal("", DescribeNull(TypeOf(TestReferences.WithLibrary, "System", "Mailbox").FindProperty("Letter")!));
+    }
+
+    [Theory]
+    [InlineData("Text", "never null")]
+    [InlineData("Alias", "may be null")]
+    public void NullOfAField(string name, string expected)
+        => Assert.Equal(expected, DescribeNull(TypeOf(TestReferences.WithLibrary, "System", "ByReference").FindValueMember(name)!));
+
     [Fact]
     public void MethodsOfAMember_AreItselfOrItsAccessors()
     {
@@ -341,15 +360,9 @@ public sealed class SharedAnswersTests : IDisposable
     private static MetadataMethod MethodOf(MetadataTypeSymbol type, string name)
         => Assert.Single(type.Methods.Concat(type.ProtectedMethods).Concat(type.Properties.SelectMany(AccessorsOf).Cast<MetadataMethod>()).Distinct(), method => method.Name == name);
 
-    private static string DescribeNull(ValueSymbol member) => member switch
+    private static string DescribeNull(ValueSymbol member)
     {
-        FunctionSymbol function => DescribeNull(function.IsNeverNull, function.MayReturnNull(function.ReturnType)),
-        ValueMemberSymbol property => DescribeNull(property.IsNeverNull, property.MayBeNull(property.Type)),
-        _ => throw new ArgumentException($"'{member.Name}' is no member.", nameof(member)),
-    };
-
-    private static string DescribeNull(bool isNeverNull, bool mayBeNull)
-    {
+        var (isNeverNull, mayBeNull) = (InterfaceMembers.IsNeverNull(member), InterfaceMembers.MayBeNull(member, InterfaceMembers.TypeOf(member)));
         Assert.False(isNeverNull && mayBeNull);
         return isNeverNull ? "never null" : mayBeNull ? "may be null" : "";
     }

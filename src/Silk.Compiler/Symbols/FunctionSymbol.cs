@@ -53,18 +53,19 @@ internal class FunctionSymbol(
     public bool HasDefaults => Parameters.Any(static parameter => parameter.HasDefault);
 
     /// <summary>
-    /// Gets whether the function says that it never returns a null reference, so that one that may does not fit it. A value type
-    /// with <c>?</c> is a type of its own, and one with an error, which has been reported, says nothing.
+    /// Gets whether the function says that it never returns a null reference (see <see cref="TypeSymbol.IsNeverNullReference"/>), so
+    /// that one that may does not fit it.
     /// </summary>
-    public virtual bool IsNeverNull => ReturnType is not NullableTypeSymbol { IsValueType: false } && ReturnType != TypeSymbol.Error;
+    public virtual bool IsNeverNull => ReturnType.IsNeverNullReference;
 
     /// <summary>
-    /// Gets whether the function returns a reference that may be null.
+    /// Gets whether the function returns a reference that may be null (see <see cref="TypeSymbol.MayBeNullReference"/>).
     /// </summary>
     /// <param name="returnType">
-    /// Its return type, which for a function of the program may only just have been inferred. One of a library knows it itself.
+    /// Its return type, which for a function of the program may only just have been inferred. One of a library knows more than the
+    /// type says, and does not need it.
     /// </param>
-    public virtual bool MayReturnNull(TypeSymbol returnType) => returnType is NullableTypeSymbol { IsValueType: false };
+    public virtual bool MayBeNull(TypeSymbol returnType) => returnType.MayBeNullReference;
 
     /// <summary>
     /// Gets whether this is a <c>mutating</c> method or setter of a struct, or a generated setter, which

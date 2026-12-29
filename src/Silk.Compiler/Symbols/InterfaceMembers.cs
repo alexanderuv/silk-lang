@@ -21,6 +21,21 @@ internal static class InterfaceMembers
     };
 
     /// <summary>
+    /// Gets whether a method or property says that its value is never a null reference.
+    /// </summary>
+    public static bool IsNeverNull(ValueSymbol member) => member is FunctionSymbol { IsNeverNull: true } or ValueMemberSymbol { IsNeverNull: true };
+
+    /// <summary>
+    /// Gets whether the value of a method or property of the type <paramref name="type"/> is a reference that may be null.
+    /// </summary>
+    public static bool MayBeNull(ValueSymbol member, TypeSymbol type) => member switch
+    {
+        FunctionSymbol function => function.MayBeNull(type),
+        ValueMemberSymbol property => property.MayBeNull(type),
+        _ => throw new UnreachableException($"'{member.Name}' is neither a method nor a property."),
+    };
+
+    /// <summary>
     /// Gets the property that <paramref name="member"/> is if it is an indexer, or the member itself.
     /// </summary>
     public static ValueSymbol PropertyOf(ValueSymbol member) => member is MetadataIndexer { Property: var property } ? property : member;
