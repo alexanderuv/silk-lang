@@ -9,7 +9,7 @@ How work goes from a decision to a finished vertical, and which document has the
 | Triage | Every other issue gets a category and a state | [triage-labels.md](triage-labels.md), `/triage` |
 | Split | A vertical becomes an epic, with one sub-issue per slice | [Verticals](#verticals) below |
 | Build | One implementer per sub-issue, test-first, on its own branch | `/implement`, `/implement-epic` |
-| Review and merge | A fresh reviewer reads every pull request until nothing is left | [pull-requests.md](pull-requests.md) |
+| Review and merge | A fresh reviewer reads every pull request until nothing is left, except one that is proven to only move code | [pull-requests.md](pull-requests.md) |
 | Hunt | A fresh agent tries to break the finished vertical, and every bug it finds is fixed | `/implement-roadmap` |
 
 `/implement-roadmap` runs the stages from Split to Hunt for one vertical after another.
