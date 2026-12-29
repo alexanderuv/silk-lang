@@ -5,7 +5,7 @@ using static Silk.Testing.TestReferences;
 namespace Silk.Integration.Tests;
 
 /// <summary>
-/// <c>Equals</c> and <c>System.IComparable.CompareTo</c> that a program declares (rules 4.4.6, 4.9.6 and 5.5.4), beyond the
+/// <c>Equals</c> and <c>System.IComparable.CompareTo</c> that a program declares, beyond the
 /// fixture <c>overridden-equality.silk</c>: when they run, and with base classes and interfaces of .NET and Silk.
 /// </summary>
 public sealed class EqualsOverrideTests
@@ -78,7 +78,7 @@ public sealed class EqualsOverrideTests
 
     /// <summary>
     /// The method of a .NET base class may say nothing about null, and the one that <c>==</c> calls is that of
-    /// <c>IEquatable</c> where the wider type implements that for itself (rule 5.5.4).
+    /// <c>IEquatable</c> where the wider type implements that for itself.
     /// </summary>
     [Fact]
     public Task Override_InASubclassOfADotNetClass_IsCalled() => AssertRunsAsync("""
@@ -179,7 +179,7 @@ public sealed class EqualsOverrideTests
 
     /// <summary>
     /// .NET cannot tell methods apart that differ only in what may be null, so an override is compared with the closest one, and
-    /// implementing the interface again cannot hide that (rule 4.9.1).
+    /// implementing the interface again cannot hide that.
     /// </summary>
     [Theory]
     [InlineData("class B(n: Int) : Weighed(n), IComparable { override func CompareTo(other: Any): Int = 2 }", 1, 59, "Any", "Weighed", "Any?")]
@@ -195,7 +195,7 @@ public sealed class EqualsOverrideTests
             $"SILK2125 {line}:{column}: 'CompareTo({parameter})' overrides nothing; '{declaring}' declares 'CompareTo({declared})'");
 
     /// <summary>
-    /// One that implements the interface does not override nothing, but for .NET it is the inherited one (rule 4.17.1).
+    /// One that implements the interface does not override nothing, but for .NET it is the inherited one.
     /// </summary>
     [Fact]
     public void CompareTo_BesideAnInheritedOneThatDiffersInNull_IsReported() => AssertDiagnostics(

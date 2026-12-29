@@ -5,8 +5,7 @@ using static Silk.Testing.TestReferences;
 namespace Silk.Integration.Tests;
 
 /// <summary>
-/// Members that implement one of an interface explicitly: which one a call on the type and one through each interface runs
-/// (rule 4.10.6).
+/// Members that implement one of an interface explicitly: which one a call on the type and one through each interface runs.
 /// </summary>
 public sealed class ExplicitImplementationTests
 {
@@ -86,7 +85,7 @@ public sealed class ExplicitImplementationTests
         """);
 
     /// <summary>
-    /// The code that creates an object can use it once every property has its value, the explicit ones included (rule 4.6.3).
+    /// The code that creates an object can use it once every property has its value, the explicit ones included.
     /// Assigning a plain property of the same name is apart from that.
     /// </summary>
     [Theory]
@@ -119,7 +118,7 @@ public sealed class ExplicitImplementationTests
 
     /// <summary>
     /// An explicit default of an interface takes the place of the member in the types that list the interface, which can still
-    /// implement it themselves. A member that a class inherits from its base class comes before every default (rule 4.11).
+    /// implement it themselves. A member that a class inherits from its base class comes before every default.
     /// </summary>
     [Fact]
     public Task Interface_GivesAMemberOfAnotherOneADefault() => AssertRunsAsync(
@@ -596,8 +595,8 @@ public sealed class ExplicitImplementationTests
         """);
 
     /// <summary>
-    /// The public member of a base class comes before the explicit default of an interface where the subclass joins the two
-    /// (rule 4.11), although .NET runs the default for the base class.
+    /// The public member of a base class comes before the explicit default of an interface where the subclass joins the two,
+    /// although .NET runs the default for the base class.
     /// </summary>
     [Fact]
     public Task MemberOfABaseClass_RunsInsteadOfAnExplicitDefaultThatASubclassJoinsWithIt() => AssertRunsAsync(
@@ -821,7 +820,7 @@ public sealed class ExplicitImplementationTests
 
     /// <summary>
     /// Among overloads, a call on the type or on <c>super</c> leaves out a method that is implemented explicitly, except one that
-    /// the type implements itself, on <c>super</c>. A call on the interface ranks them as always (rule 4.17.6).
+    /// the type implements itself, on <c>super</c>. A call on the interface ranks them as always.
     /// </summary>
     [Fact]
     public Task OverloadThatIsImplementedExplicitly_RanksOnlyOnItsInterface() => AssertRunsAsync(
@@ -1085,7 +1084,7 @@ public sealed class ExplicitImplementationTests
         WithLibrary);
 
     /// <summary>
-    /// What Silk cannot declare cannot be implemented explicitly either (rule 10.5.4), and the error says why.
+    /// What Silk cannot declare cannot be implemented explicitly either, and the error says why.
     /// </summary>
     [Fact]
     public void MembersOfDotNetInterfaces_AreCheckedLikeThoseOfTheProgram() => AssertDiagnostics(
@@ -1150,7 +1149,7 @@ public sealed class ExplicitImplementationTests
         "SILK2315 37:19: 'C' implements 'ILabeled.Name' only for 'ILabeled'; use it on '(C() as ILabeled)'",
         "SILK2285 37:53: Calling the default 'IGreeter.Greeting' would change a copy of 'M', because its 'ICountedGreeter.Count' is 'mutating'; convert it to 'IGreeter' first and use that value, as in 'let i: IGreeter = M(1)'");
 
-    // The example of rule 4.10.6 in the language specification.
+    // The example of the language specification.
     private const string Example = """
         interface Reader {
             func Next(): String

@@ -4,8 +4,8 @@ using static Silk.Testing.TestReferences;
 namespace Silk.Integration.Tests;
 
 /// <summary>
-/// <c>==</c> and <c>!=</c> on .NET values, which call <c>Equals</c> (rules 5.5.4 and 9.8), and
-/// <c>===</c> and <c>!==</c>, which compare references (rule 5.5.6).
+/// <c>==</c> and <c>!=</c> on .NET values, which call <c>Equals</c>, and
+/// <c>===</c> and <c>!==</c>, which compare references.
 /// </summary>
 public sealed class EqualityTests
 {
@@ -307,7 +307,7 @@ public sealed class EqualityTests
     [InlineData("Arrays.Numbers() === Arrays.Objects()", 24, "===", "Array<Int>", "Array<Any>")] // An Int is no object
     [InlineData("Arrays.Numbers() === Nulls.Comparable()", 24, "===", "Array<Int>", "IComparable")]
     [InlineData("Arrays.NestedNumbers() === Arrays.NestedObjects()", 30, "===", "Array<Array<Int>>", "Array<Array<Any>>")]
-    [InlineData("Person().Parts() == \"a\".Split(' ')", 24, "==", "Array<String?>", "Array<String>")] // Rule 10.1.4
+    [InlineData("Person().Parts() == \"a\".Split(' ')", 24, "==", "Array<String?>", "Array<String>")] // Only the first may hold nulls
     public void OtherOperands_AreAnError(string expression, int column, string op, string left, string right)
         => AssertErrors($"Print({expression})", $"SILK2020 2:{column}: Operator '{op}' cannot be applied to operands of type '{left}' and '{right}'");
 

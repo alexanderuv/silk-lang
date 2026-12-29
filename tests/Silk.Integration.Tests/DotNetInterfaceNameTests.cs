@@ -5,7 +5,7 @@ namespace Silk.Integration.Tests;
 
 /// <summary>
 /// What a name means that a .NET interface declares in a way of C#: a member that is not public, an event, or a method that
-/// hides a property (rules 4.5.7, 4.10.3 and 6.26.3).
+/// hides a property.
 /// </summary>
 public sealed class DotNetInterfaceNameTests
 {
@@ -53,7 +53,7 @@ public sealed class DotNetInterfaceNameTests
         "SILK2065 3:67: The type 'S' has no member named 'Bolt'");
 
     /// <summary>
-    /// A member that cannot be used does not hide one further out (rule 4.5.7).
+    /// A member that cannot be used does not hide one further out.
     /// </summary>
     [Fact]
     public Task MemberThatIsNotPublic_IsPassedOver() => AssertRunsAsync(
@@ -148,7 +148,7 @@ public sealed class DotNetInterfaceNameTests
         "SILK2014 1:62: The type 'IStaticScore.Points' could not be found");
 
     /// <summary>
-    /// A property that one interface can only read and another only assign is ambiguous for both uses, as in C# (rule 4.9.1).
+    /// A property that one interface can only read and another only assign is ambiguous for both uses, as in C#.
     /// </summary>
     [Theory]
     [InlineData("abstract class T : ILabel, ISlot", "ILabel", "ISlot")]

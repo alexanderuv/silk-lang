@@ -3,7 +3,7 @@ using static Silk.Testing.ProgramRunner;
 namespace Silk.Integration.Tests;
 
 /// <summary>
-/// How the objects of a class are created (rules 4.6.1 to 4.6.4): primary constructors, initializer
+/// How the objects of a class are created: primary constructors, initializer
 /// blocks and <c>init(...)</c> constructors, and the order in which they run.
 /// </summary>
 public sealed class ClassInitializationTests
@@ -326,7 +326,7 @@ public sealed class ClassInitializationTests
     }
 
     /// <summary>
-    /// The example of section 4.3. The initializers run only in the constructor that does not delegate.
+    /// The example of the language specification. The initializers run only in the constructor that does not delegate.
     /// </summary>
     [Fact]
     public Task Delegation_RunsTheInitializersOnce_AndThenTheBody() => AssertRunsAsync("""
@@ -450,7 +450,7 @@ public sealed class ClassInitializationTests
 
     /// <summary>
     /// The defaults add no constructor, except the one without parameters beside a primary one that
-    /// needs no arguments. It is not added to a class that declares its own (rule 10.5.3).
+    /// needs no arguments. It is not added to a class that declares its own.
     /// </summary>
     [Fact]
     public void DotNet_SeesTheDeclaredConstructors() => WithLoadedProgram(ConstructorsWithDefaults, static program =>
@@ -472,7 +472,7 @@ public sealed class ClassInitializationTests
 
     /// <summary>
     /// An <c>init</c> cannot have the parameter types of the primary constructor, and only the
-    /// header of an <c>init</c> can call another constructor (section 4.3).
+    /// header of an <c>init</c> can call another constructor.
     /// </summary>
     [Fact]
     public void ConstructorLikeThePrimaryOne_AndDelegationInABranchOrAMethod_AreErrors() => AssertDiagnostics("""
