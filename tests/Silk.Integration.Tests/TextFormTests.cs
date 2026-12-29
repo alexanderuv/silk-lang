@@ -322,8 +322,9 @@ public sealed class TextFormTests
         """, $"{expected}\n{expected}\n{expected}\n{expected}\n");
 
     /// <summary>
-    /// The locals are those of <see cref="Conditional_WithACommonType_HasTheSameTextEverywhere"/>,
-    /// without <c>x</c>. The second overload of <c>Print</c> makes the call choose among several by
+    /// The operands of a <c>??</c> count as branches. The locals are those of
+    /// <see cref="Conditional_WithACommonType_HasTheSameTextEverywhere"/>, without <c>x</c>, and the two <c>Float?</c>
+    /// <c>some = 0.1f</c> and <c>none = null</c>. The second overload of <c>Print</c> makes the call choose among several by
     /// trial bindings.
     /// </summary>
     [Theory]
@@ -343,6 +344,9 @@ public sealed class TextFormTests
     [InlineData("!c ? d : !c ? d : c ? f : n", "0.1")]
     [InlineData("!c ? (c ? f : n) : c ? f : d", "0.10000000149011612")]
     [InlineData("c ? f : !c ? d : (c ? f : n)", "0.1")]
+    [InlineData("c ? some ?? \"a\" : d", "0.1")]
+    [InlineData("none ?? (c ? f : \"a\")", "0.1")]
+    [InlineData("none ?? (c ? f : d)", "0.10000000149011612")]
     public Task PrintOfAConditional_WithoutACommonType_PrintsABranchAsItsOwnType(string conditional, string expected) => AssertRunsAsync($$"""
         func Print(first: Int, second: Int) {}
         func Main() {
@@ -350,6 +354,8 @@ public sealed class TextFormTests
             let f = 0.1f
             let d = 0.5
             let n = 7
+            let some: Float? = 0.1f
+            let none: Float? = null
             Print({{conditional}})
         }
         """, $"{expected}\n");
