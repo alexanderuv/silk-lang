@@ -9,7 +9,10 @@ namespace Silk.Compiler.Binding;
 /// <see cref="Access"/> has no value, as where it is an assignment. The lowerer replaces it with a test for null.
 /// </summary>
 /// <param name="syntax">The syntax of the safe call, or of the assignment to it.</param>
-/// <param name="receiver">The value before the <c>?</c>, which may be null. If its type is not nullable, that is so only in a few cases, such as when .NET code gives null against its annotations.</param>
+/// <param name="receiver">
+/// The value before the <c>?</c>, which may be null. If its type is not nullable, that is so only in a few cases, such as when
+/// .NET code gives null against its annotations.
+/// </param>
 /// <param name="present">The local that holds the value of <paramref name="receiver"/> once it is known not to be null.</param>
 /// <param name="access">The use of the member or element, or a block that assigns it.</param>
 internal sealed class BoundSafeCallExpression(SyntaxNode syntax, BoundExpression receiver, VariableSymbol present, BoundExpression access) : BoundExpression

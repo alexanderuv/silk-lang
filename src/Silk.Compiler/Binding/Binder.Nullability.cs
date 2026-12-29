@@ -555,8 +555,8 @@ internal sealed partial class Binder
 
     /// <summary>
     /// Gets whether <paramref name="value"/> needs no check for null: it is <c>self</c> or of a value type, or a test has ruled null
-    /// out. Any other value whose type is not nullable can still be null in a few cases: .NET code can give null
-    /// against its annotations, and a property can be read before its initializer has run.
+    /// out. Any other value whose type is not nullable can still be null in a few cases, such as when .NET code
+    /// gives null against its annotations or a property is read before its initializer has run.
     /// </summary>
     private static bool IsCertainlyNotNull(BoundExpression value)
         => value.Type is not NullableTypeSymbol && (value.Type.IsValueType || value is BoundSelfExpression or BoundCastExpression { Kind: CastKind.Known });
