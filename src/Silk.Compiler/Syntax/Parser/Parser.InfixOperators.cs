@@ -137,7 +137,7 @@ internal sealed partial class Parser
 
         foreach (var candidate in candidates)
         {
-            if (CheckSequence(tokens(candidate).AsSpan()))
+            if (_tokens.IsAtSequence(tokens(candidate).AsSpan()))
                 return candidate;
         }
 
@@ -155,7 +155,7 @@ internal sealed partial class Parser
     /// <summary>
     /// Whether the tokens <paramref name="offset"/> places after the current one spell <c>-&gt;</c>.
     /// </summary>
-    private bool IsArrowNext(int offset = 0) => CheckSequence(ArrowOperator.Tokens.AsSpan(), offset);
+    private bool IsArrowNext(int offset = 0) => _tokens.IsAtSequence(ArrowOperator.Tokens.AsSpan(), offset);
 
     private static InfixOperator Infix(Precedence precedence, InfixParse parse, params ReadOnlySpan<TokenKind> tokens)
         => new([.. tokens], precedence, Associativity.Left, parse);

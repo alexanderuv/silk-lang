@@ -11,23 +11,24 @@ internal sealed partial class Parser
     private readonly Dictionary<int, int?> _typeArgumentEnds = [];
 
     /// <summary>
-    /// The offset of the token after the type arguments whose <c>&lt;</c> is the current token, or
+    /// The offset of the token after the type arguments whose <c>&lt;</c> is at <paramref name="offset"/>, or
     /// <see langword="null"/> when no complete list of types is there.
     /// </summary>
-    private int? PeekPastTypeArguments()
+    private int? PeekPastTypeArguments(int offset = 0)
     {
         // Each '<' of 'a<b<c<d' starts a look through those that follow it, so what one finds is kept.
-        if (!_typeArgumentEnds.TryGetValue(_position, out var end))
+        var start = _tokens.Position + offset;
+        if (!_typeArgumentEnds.TryGetValue(start, out var end))
         {
-            new TypeArgumentLookahead(this).Run();
-            end = _typeArgumentEnds[_position];
+            new TypeArgumentLookahead(this).Run(offset);
+            end = _typeArgumentEnds[start];
         }
 
-        return end - _position;
+        return end - _tokens.Position;
     }
 
     /// <summary>
-    /// Looks past the type arguments at the current token without parsing them. It accepts the types
+    /// Looks past type arguments without parsing them. It accepts the types
     /// of the grammar (<c>type</c> in <c>silk.ebnf</c>), all of which <see cref="ParseFullTypeSyntax"/>
     /// parses.
     /// </summary>
@@ -84,12 +85,12 @@ internal sealed partial class Parser
         private Step _step;
 
         /// <summary>
-        /// Records in <see cref="_typeArgumentEnds"/> where the type arguments at the current token end,
+        /// Records in <see cref="_typeArgumentEnds"/> where the type arguments at <paramref name="offset"/> end,
         /// and the same for those looked at on the way.
         /// </summary>
-        public void Run()
+        public void Run(int offset)
         {
-            Open(new TypeList(ListKind.Arguments, Start: 0, Count: 1), typeOffset: 1);
+            Open(new TypeList(ListKind.Arguments, offset, Count: 1), offset + 1);
             while (_open.Count > 0)
             {
                 var isTypeSoFar = _step switch
@@ -103,7 +104,7 @@ internal sealed partial class Parser
 
                 // The lists that are open need the type that is not there.
                 foreach (var list in _open.Where(static list => list.Kind == ListKind.Arguments))
-                    _parser._typeArgumentEnds[_parser._position + list.Start] = null;
+                    _parser._typeArgumentEnds[_parser._tokens.Position + list.Start] = null;
                 return;
             }
         }
@@ -206,7 +207,7 @@ internal sealed partial class Parser
 
                 case ListKind.Arguments when kind == TokenKind.GreaterThan:
                     _next++;
-                    _parser._typeArgumentEnds[_parser._position + list.Start] = _parser._position + _next;
+                    _parser._typeArgumentEnds[_parser._tokens.Position + list.Start] = _parser._tokens.Position + _next;
                     LookAfterName(list.IsFirstName);
                     return true;
 

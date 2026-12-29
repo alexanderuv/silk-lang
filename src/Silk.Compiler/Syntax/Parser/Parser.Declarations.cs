@@ -28,7 +28,7 @@ internal sealed partial class Parser
 
         while (!IsAtEnd)
         {
-            var (start, keyword) = (_position, Current.Span);
+            var (start, keyword) = (_tokens.Position, Current.Span);
             SyntaxNode node;
             switch (Current.Kind)
             {
@@ -76,7 +76,7 @@ internal sealed partial class Parser
         }
 
         return new CompilationUnit(
-            _lexer.Source, namespaceDirective, imports.ToImmutable(), semicolons.ToImmutable(), declarations.ToImmutable(), Advance());
+            _source, namespaceDirective, imports.ToImmutable(), semicolons.ToImmutable(), declarations.ToImmutable(), Advance());
     }
 
     /// <summary>
@@ -302,7 +302,7 @@ internal sealed partial class Parser
             return null;
 
         var outer = EnterNested("type");
-        var start = _position;
+        var start = _tokens.Position;
         TypeSyntax type = ParseInterfaceName();
         var dot = Advance();
         while (IsAtInterfaceName())
@@ -323,13 +323,9 @@ internal sealed partial class Parser
     {
         if (!IsAtIdentifier())
             return false;
-        if (Peek(1).Kind != TokenKind.LessThan)
-            return Peek(1).Kind == TokenKind.Dot;
 
-        _position++;
-        var end = PeekPastTypeArguments();
-        _position--;
-        return end is { } offset && Peek(offset + 1).Kind == TokenKind.Dot;
+        var next = Peek(1).Kind == TokenKind.LessThan ? PeekPastTypeArguments(1) : 1;
+        return next is { } offset && Peek(offset).Kind == TokenKind.Dot;
     }
 
     private SimpleTypeSyntax ParseInterfaceName()

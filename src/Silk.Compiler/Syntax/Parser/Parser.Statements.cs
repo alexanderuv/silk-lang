@@ -34,14 +34,14 @@ internal sealed partial class Parser
 
         while (!IsAtBodyEnd)
         {
-            var positionBefore = _position;
+            var positionBefore = _tokens.Position;
             statements.Add(ParseStatementOrRecover());
             if (!Check(TokenKind.Semicolon) && !IsAtBodyEnd && !IsAtStartOfLine())
                 statements.Add(SkipRestOfLine());
 
             if (Check(TokenKind.Semicolon))
                 semicolons.Add(Advance());
-            Debug.Assert(_position > positionBefore, "A statement consumed no token.");
+            Debug.Assert(_tokens.Position > positionBefore, "A statement consumed no token.");
         }
 
         return (statements.ToImmutable(), semicolons.ToImmutable());
@@ -125,27 +125,28 @@ internal sealed partial class Parser
             || IsAtDeclarationStart() || (IsAtStartOfLine() && Keywords.StartsDeclaration(PeekPastModifiers()));
 
     /// <summary>
-    /// Whether the current <c>infix</c> has a declaration after it on its line, so that it is
-    /// a modifier, though one that applies only to a <c>func</c>.
+    /// Whether the <c>infix</c> <paramref name="offset"/> places after the current token has a declaration after it on its
+    /// line, so that it is a modifier, though one that applies only to a <c>func</c>.
     /// </summary>
-    private bool IsAtInfixOnDeclarationLine()
-        => Keywords.StartsDeclaration(PeekPastModifiers()) && !IsAtStartOfLine(offset: 1);
+    private bool IsAtInfixOnDeclarationLine(int offset = 0)
+        => Keywords.StartsDeclaration(PeekPastModifiers(offset)) && !IsAtStartOfLine(offset + 1);
 
     /// <summary>
-    /// The offset of the type that the current <c>extension</c> extends: a name after it on
+    /// The offset of the type that the <c>extension</c> at <paramref name="offset"/> extends: a name after it on
     /// its line, or after its type parameters. It is <see langword="null"/> when there is no
     /// such name, and <c>extension</c> is then a name itself. This reads <c>extension And b</c> as a declaration
     /// and not as a call of an infix function <c>And</c>. Without the name,
     /// <c>extension&lt;Int&gt;(2)</c> is a call and <c>extension &lt; a</c> a comparison.
     /// </summary>
-    private int? ExtendedTypeOffset()
+    private int? ExtendedTypeOffset(int offset = 0)
     {
-        var typeOffset = Peek(1).Kind == TokenKind.LessThan ? PeekPastTypeParameters(1) : 1;
-        return typeOffset is { } offset
-            && !IsAtStartOfLine(offset: 1)
-            && !IsAtStartOfLine(offset)
-            && IsIdentifier(Peek(offset).Kind)
-                ? offset
+        var next = offset + 1;
+        var typeOffset = Peek(next).Kind == TokenKind.LessThan ? PeekPastTypeParameters(next) : next;
+        return typeOffset is { } type
+            && !IsAtStartOfLine(next)
+            && !IsAtStartOfLine(type)
+            && IsIdentifier(Peek(type).Kind)
+                ? type
                 : null;
     }
 
@@ -180,9 +181,9 @@ internal sealed partial class Parser
     private bool IsAtMemberStart() => Keywords.StartsMember(PeekPastModifiers());
 
     /// <summary>
-    /// The kind of the first token from the current one that is not a modifier.
+    /// The kind of the first token from the one at <paramref name="offset"/> that is not a modifier.
     /// </summary>
-    private TokenKind PeekPastModifiers() => Peek(OffsetPastModifiers()).Kind;
+    private TokenKind PeekPastModifiers(int offset = 0) => Peek(OffsetPastModifiers(offset)).Kind;
 
     /// <summary>
     /// The offset of the first token from the one at <paramref name="offset"/> that is not a modifier.

@@ -20,8 +20,7 @@ internal sealed partial class Parser
     /// </remarks>
     public Expression ParseExpression(int minPrecedence = 0)
     {
-        EnsureTokensInitialized();
-        var (start, nesting) = (_position, _nesting);
+        var (start, nesting) = (_tokens.Position, _nesting);
         try
         {
             return ParseExpressionCore(minPrecedence, ExpressionContext.Default);
@@ -29,8 +28,8 @@ internal sealed partial class Parser
         catch (AbandonedSyntaxException abandoned)
         {
             _nesting = nesting;
-            Report(abandoned.Error, _tokens[start].Span.Start);
-            return new ErrorExpression(SpanFrom(start), abandoned.Message, TokensFrom(start));
+            Report(abandoned.Error, _tokens.SpanFrom(start).Start);
+            return new ErrorExpression(_tokens.SpanFrom(start), abandoned.Message, _tokens.TokensFrom(start));
         }
     }
 
@@ -41,15 +40,15 @@ internal sealed partial class Parser
     private Expression ParseExpressionCore(int minPrecedence, in ExpressionContext ctx)
     {
         var outer = EnterNested("expression");
-        var start = _position;
+        var start = _tokens.Position;
         var left = ParsePrefixExpression(ctx);
 
         while (NextInfixOperator(ctx) is { Parse: { } parse } op && (int)op.Precedence > minPrecedence)
         {
             NestParsed("expression", start);
-            var operatorStart = _position;
+            var operatorStart = _tokens.Position;
             left = parse(this, left, op, ctx);
-            Debug.Assert(_position > operatorStart, $"The infix form at {string.Join(" ", op.Tokens)} consumed no token.");
+            Debug.Assert(_tokens.Position > operatorStart, $"The infix form at {string.Join(" ", op.Tokens)} consumed no token.");
         }
 
         LeaveNested(outer);
@@ -467,7 +466,7 @@ internal sealed partial class Parser
         if (NextInfixOperator(ctx) is { Precedence: > Precedence.TypeCheck } op)
         {
             var spelling = TextSpan.FromBounds(Current.Span.Start, Peek(op.Tokens.Length - 1).Span.End);
-            throw Error(DiagnosticDescriptors.Parser.ExpectedToken, "end of expression", $"'{_lexer.Source.GetText(spelling)}'");
+            throw Error(DiagnosticDescriptors.Parser.ExpectedToken, "end of expression", $"'{_source.GetText(spelling)}'");
         }
 
         return new IsExpression(expression, bangToken, isKeyword, type);
