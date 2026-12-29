@@ -145,7 +145,7 @@ a === b     // false
 1 == "1"    // ERROR
 ```
 
-Numbers and characters are compared by their value, after a conversion to a common type ([3.3](03-types.md#33-type-compatibility)). For all other types `==` calls `Equals`, and null equals only null. The type of one operand must be a subtype of the other's, so comparing unrelated types is an error. In C#, `==` uses the operator that a type declares, and otherwise compares references.
+Numbers and characters are compared by their value, after a conversion to a common type ([3.3](03-types.md#33-type-compatibility)). For all other types `==` calls `Equals`, and null equals only null. The type of one operand must be a subtype of the other's, so comparing unrelated types is an error. In C#, `==` uses the operator that a type declares. Without one, it compares the references of class objects, and is an error for structs.
 
 Lists, sets, maps and arrays are compared by their contents, although their `Equals` in .NET compares references. Somebody who wants to know whether two lists are the same object has `===`. Not built yet ([V10](https://github.com/alexanderuv/silk-lang/issues/11)):
 
