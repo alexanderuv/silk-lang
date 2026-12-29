@@ -3,8 +3,7 @@ using Silk.Testing;
 namespace Silk.Compiler.Tests.Emit;
 
 /// <summary>
-/// The instructions that call .NET methods on values and create .NET objects (runtime
-/// semantics 5 and 10.3).
+/// The instructions that call .NET methods on values and create .NET objects.
 /// </summary>
 public sealed class EmitterInstanceCallTests
 {

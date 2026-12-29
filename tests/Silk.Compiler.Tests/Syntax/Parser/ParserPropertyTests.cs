@@ -10,7 +10,7 @@ using Silk.Testing;
 namespace Silk.Compiler.Tests.Syntax.Parser;
 
 /// <summary>
-/// The accessors of a property (rules 4.22.5 and 4.22.8): they follow its type or initializer without
+/// The accessors of a property: they follow its type or initializer without
 /// braces, on the same line or on the next ones, in either order.
 /// </summary>
 public sealed class ParserPropertyTests

@@ -26,7 +26,7 @@ public sealed class EmitterNullableTests
 
     /// <summary>
     /// The value that most members have is on the type, and one that most of a signature has on the method, so that only the
-    /// others need an attribute of their own (runtime semantics 10.4).
+    /// others need an attribute of their own.
     /// </summary>
     [Fact]
     public void NullabilityAttributes_AreOnlyWhereAValueDiffers()

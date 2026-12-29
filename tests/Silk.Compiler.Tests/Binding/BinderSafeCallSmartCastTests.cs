@@ -3,7 +3,7 @@ using static Silk.Compiler.Tests.Binding.BinderTestHelper;
 namespace Silk.Compiler.Tests.Binding;
 
 /// <summary>
-/// What the arguments of a safe call prove holds where the call has run (rules 6.7.1 and 7.12.1).
+/// What the arguments of a safe call prove holds where the call has run.
 /// </summary>
 public sealed class BinderSafeCallSmartCastTests
 {
@@ -108,7 +108,7 @@ public sealed class BinderSafeCallSmartCastTests
     public void Arguments_ProveInAWhenOverTheValue(string statements) => AssertMarkedErrors(statements);
 
     /// <summary>
-    /// A .NET method can say that its argument is not null, and so that the arguments of a safe call in it have run (rule 10.1.1).
+    /// A .NET method can say that its argument is not null, and so that the arguments of a safe call in it have run.
     /// </summary>
     [Theory]
     [InlineData("if !String.IsNullOrEmpty(a?.T(\"\" + x!!)) { N(x) } else { N(^x) }")]

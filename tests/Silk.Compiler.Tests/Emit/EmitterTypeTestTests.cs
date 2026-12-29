@@ -1,7 +1,7 @@
 namespace Silk.Compiler.Tests.Emit;
 
 /// <summary>
-/// The instructions of type tests and casts (runtime semantics 10.13).
+/// The instructions of type tests and casts.
 /// </summary>
 public sealed class EmitterTypeTestTests
 {

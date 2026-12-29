@@ -3,8 +3,7 @@ using static Silk.Compiler.Tests.Binding.BinderTestHelper;
 namespace Silk.Compiler.Tests.Binding;
 
 /// <summary>
-/// Interface members with a body: who can use them, which one a type inherits, and what it cannot inherit together
-/// (rules 4.9.3 and 4.10.1 to 4.11).
+/// Interface members with a body: who can use them, which one a type inherits, and what it cannot inherit together.
 /// </summary>
 public sealed class BinderDefaultMemberTests
 {
@@ -45,7 +44,7 @@ public sealed class BinderDefaultMemberTests
             error);
 
     /// <summary>
-    /// A member is never visible where its type is not (rule 4.5.1), so a class does not show the defaults of a hidden interface.
+    /// A member is never visible where its type is not, so a class does not show the defaults of a hidden interface.
     /// </summary>
     [Fact]
     public void MemberOfAHiddenInterface_IsHiddenToo()
@@ -64,7 +63,7 @@ public sealed class BinderDefaultMemberTests
     // ---- What a type inherits together ----
 
     /// <summary>
-    /// A type that inherits a member with a body and another one with the same parameters must override it (rule 4.11).
+    /// A type that inherits a member with a body and another one with the same parameters must override it.
     /// </summary>
     [Theory]
     [InlineData("func F() = 1", "func F() = 2")]
@@ -128,7 +127,7 @@ public sealed class BinderDefaultMemberTests
                 : []);
 
     /// <summary>
-    /// A default that an interface makes abstract again is missing in a class that can be created (rule 4.10.4).
+    /// A default that an interface makes abstract again is missing in a class that can be created.
     /// </summary>
     [Theory]
     [InlineData("class C : B", "SILK2198 3:7: 'C' does not implement 'B.F(): Int' and 'B.P: Int'")]
@@ -143,7 +142,7 @@ public sealed class BinderDefaultMemberTests
             errors);
 
     /// <summary>
-    /// A member of a base class wins over a default, so it must fit it (rule 4.11).
+    /// A member of a base class wins over a default, so it must fit it.
     /// </summary>
     [Theory]
     [InlineData("func F() = \"\"", "SILK2225 3:16: 'C' cannot inherit both 'B.F' and 'A.F' because no return type fits both\n2:21: 'B.F' is declared here\n1:20: 'A.F' is declared here")]
@@ -208,7 +207,7 @@ public sealed class BinderDefaultMemberTests
     private const string TwoDeclarations = $"takes default values from both 'A.F' and 'B.F'; only one of them may declare defaults{Notes}";
 
     /// <summary>
-    /// A member that stands for two methods with default values is an error, whether it is an override or inherited (rule 4.9.3).
+    /// A member that stands for two methods with default values is an error, whether it is an override or inherited.
     /// </summary>
     [Theory]
     [InlineData("class C : A, B { override func F(n: Int) { } }", "3:32")]
@@ -249,7 +248,7 @@ public sealed class BinderDefaultMemberTests
 
     /// <summary>
     /// On <c>super</c>, code that cannot see an override in an interface has only what the overridden member says, and
-    /// errors name that one (rule 5.5.9).
+    /// errors name that one.
     /// </summary>
     [Fact]
     public void HiddenOverrideOnSuper_IsNamedByWhatItOverrides()
@@ -335,7 +334,7 @@ public sealed class BinderDefaultMemberTests
     private const string Ambiguous = $"could mean 'A.F' or 'B.F'; name one with 'super<A>' or 'super<B>'{Notes}";
 
     /// <summary>
-    /// Plain <c>super</c> looks in the base classes, and then for the only default of the interfaces (rule 5.5.9).
+    /// Plain <c>super</c> looks in the base classes, and then for the only default of the interfaces.
     /// </summary>
     [Theory]
     [InlineData("class C : A, B { override func F() = super.F() }", "3:44")]
@@ -384,8 +383,8 @@ public sealed class BinderDefaultMemberTests
     // ---- Construction ----
 
     /// <summary>
-    /// A default can use every member of the object, so it is not used before the properties of the class are assigned
-    /// (rule 4.7.3), also where a base class has the interface.
+    /// A default can use every member of the object, so it is not used before the properties of the class are assigned,
+    /// also where a base class has the interface.
     /// </summary>
     [Fact]
     public void DefaultInConstruction_NeedsTheWholeObject()
