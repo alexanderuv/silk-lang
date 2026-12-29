@@ -108,6 +108,7 @@ public sealed class LexerUnicodeAndFloatTests
     [Theory]
     [InlineData(@"'\uZZ12'", @"Invalid Unicode escape sequence '\u'; expected exactly four hexadecimal digits")]
     [InlineData("'ab'", "Invalid character literal")]
+    [InlineData("'😀'", "Invalid character literal")]
     public void MalformedCharacterLiteral_ReportsOneErrorAndRecovers(string text, string message)
     {
         var (tokens, lexer) = Tokenize(text + " x");
