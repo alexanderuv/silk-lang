@@ -1,5 +1,6 @@
 using Silk.Compiler.Symbols;
 using Silk.Compiler.Syntax;
+using Silk.Compiler.Syntax.Nodes.Expressions;
 
 namespace Silk.Compiler.Binding;
 
@@ -10,8 +11,8 @@ namespace Silk.Compiler.Binding;
 /// holds, <see cref="Else"/> runs, if there is one.
 /// </summary>
 /// <remarks>
-/// The lowerer rewrites it into a chain of <see cref="BoundIfExpression"/>s, so it
-/// never reaches the emitter.
+/// It runs as the <c>if</c>s of <see cref="ToConditionals"/>, which the lowerer replaces it with, so it never
+/// reaches the emitter.
 /// </remarks>
 internal sealed class BoundWhenExpression(
     SyntaxNode syntax,
@@ -22,6 +23,8 @@ internal sealed class BoundWhenExpression(
     bool isExhaustive,
     TypeSymbol type) : BoundExpression
 {
+    private BoundExpression? _conditionals;
+
     public override SyntaxNode Syntax { get; } = syntax;
 
     /// <inheritdoc/>
@@ -51,7 +54,7 @@ internal sealed class BoundWhenExpression(
     /// <summary>
     /// Gets whether the entries cover every value of a <c>Bool</c> or <c>Bool?</c> subject without an
     /// <c>else</c>. Then the last entry matches whenever it is reached, so it acts as
-    /// the <c>else</c>.
+    /// the <c>else</c> (see <see cref="ToConditionals"/>).
     /// </summary>
     public bool IsExhaustive { get; } = isExhaustive;
 
@@ -60,4 +63,35 @@ internal sealed class BoundWhenExpression(
     /// types for an expression.
     /// </summary>
     public override TypeSymbol Type { get; } = type;
+
+    /// <summary>
+    /// Gets what runs once the subject is in its local: <c>if c1 || c2 { a } else if c3 { b } else { e }</c>, where each <c>if</c> has
+    /// the syntax of its entry. The last entry of an exhaustive <c>when</c> is the final <c>else</c>. Its conditions are evaluated
+    /// before its body only if they are more than comparisons with literals. It is always the same object.
+    /// </summary>
+    public BoundExpression ToConditionals() => _conditionals ??= CreateConditionals();
+
+    private BoundExpression CreateConditionals()
+    {
+        var chain = Else;
+        var tested = Entries.Count;
+        if (IsExhaustive)
+        {
+            var last = Entries[--tested];
+            chain = last.Conditions.All(IsComparisonWithLiteral)
+                ? last.Body
+                : new BoundBlockExpression(last.Syntax, [new BoundExpressionStatement(last.Syntax, ConditionOf(last))], last.Body);
+        }
+
+        for (var i = tested - 1; i >= 0; i--)
+            chain = new BoundIfExpression(Entries[i].Syntax, ConditionOf(Entries[i]), Entries[i].Body, chain, Type);
+
+        return chain ?? new BoundBlockExpression(Syntax, [], value: null);
+
+        static BoundExpression ConditionOf(BoundWhenEntry entry)
+            => entry.Conditions.Aggregate((left, right) => OperatorTable.JoinConditions(entry.Syntax, BinaryOperatorKind.Or, left, right));
+
+        static bool IsComparisonWithLiteral(BoundExpression condition)
+            => condition is BoundBinaryExpression { Right: BoundLiteralExpression or BoundTypedConstantExpression };
+    }
 }

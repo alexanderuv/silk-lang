@@ -78,6 +78,23 @@ public sealed class EarlyReadTests
             """,
             "1:13: 'F' reads 'Late' before it is initialized; declare 'Late' above 'First'");
 
+    /// <summary>
+    /// The type of a struct says which <c>ToString</c> gives its text, whatever type the value has been converted to.
+    /// </summary>
+    [Theory]
+    [InlineData("return \"${S(1)}\"")]
+    [InlineData("return \"a\" + 1 + S(1) + 2")]
+    [InlineData("Print(S(1)); return \"\"")]
+    [InlineData("let s: S? = S(1); return \"$s\"")]
+    [InlineData("return \"${S(1) as Any}\"")]
+    [InlineData("return \"${if Environment.HasShutdownStarted { 1 as Any } else { S(1) }}\"")]
+    [InlineData("return \"${when Environment.ProcessorCount { 1 -> 1 as Any; else -> S(1) }}\"")]
+    [InlineData("return \"${Outer(S(1))}\"")]
+    public void TextOfAStruct_IsWhatItsToStringReads(string body)
+        => AssertWarnings(
+            $"let First = F()\nlet Late = 5\nfunc F(): String {{ {body} }}\nstruct S(let N: Int) {{ override func ToString(): String = \"$Late\" }}\nstruct Outer(let Inner: S)\nfunc Main() {{ }}",
+            "1:13: 'F' reads 'Late' before it is initialized; declare 'Late' above 'First'");
+
     [Fact]
     public void AccessorsOfALaterProperty_CountForWhatTheyDoWithTheField()
         => AssertWarnings(

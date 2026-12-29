@@ -47,7 +47,7 @@ internal abstract class EmittedDeclaredType
     /// </summary>
     /// <param name="type">The class, struct or interface.</param>
     /// <param name="methods">
-    /// The methods that the program declares, the <see cref="Lowering.GeneratedMethods"/>, and their
+    /// The methods that the program declares, the <see cref="GeneratedMethods"/>, and their
     /// stubs, whose bodies are emitted with those of the functions.
     /// </param>
     /// <param name="references">The module's references.</param>
@@ -112,7 +112,7 @@ internal abstract class EmittedDeclaredType
     }
 
     /// <summary>
-    /// Gets the fields and methods that the compiler generates, without the <see cref="Lowering.GeneratedMethods"/>.
+    /// Gets the fields and methods that the compiler generates, without the <see cref="GeneratedMethods"/>.
     /// </summary>
     /// <param name="layout">The layout, which has <see cref="Type"/>.</param>
     public IEnumerable<EntityHandle> GetGeneratedMembers(MetadataLayout layout)
@@ -123,7 +123,7 @@ internal abstract class EmittedDeclaredType
         ];
 
     /// <summary>
-    /// Gets the methods that the compiler generates, in definition order, without the <see cref="Lowering.GeneratedMethods"/>.
+    /// Gets the methods that the compiler generates, in definition order, without the <see cref="GeneratedMethods"/>.
     /// </summary>
     protected virtual IEnumerable<EmittedMethod> GetGeneratedMethods() => [.. GetDefaultMethods(), .. GetGeneratedAccessorMethods()];
 

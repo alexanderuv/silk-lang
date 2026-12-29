@@ -85,8 +85,7 @@ internal sealed class Lowerer : BoundTreeRewriter
                 main = lowered;
         }
 
-        functions.AddRange(program.Structs.SelectMany(GeneratedMethods.Of).Select(lowerer.LowerFunction));
-        functions.AddRange(program.Types.SelectMany(static type => GeneratedMethods.Bridges(type.Symbol)).Select(lowerer.LowerFunction));
+        functions.AddRange(program.GeneratedMethods.Select(lowerer.LowerFunction));
         return new LoweredProgram(
             [.. program.Types.Select(type => type.Rewrite(lowerer.RewriteBlock, lowerer.LowerDefaults))],
             program.Properties with { Initializers = lowerer.RewriteBlock(program.Properties.Initializers) },
@@ -124,46 +123,19 @@ internal sealed class Lowerer : BoundTreeRewriter
     }
 
     /// <summary>
-    /// Lowers <c>when</c> to <c>{ let subject = s; if c1 || c2 { a } else if c3 { b } else { e } }</c>.
-    /// The last entry of an exhaustive <c>when</c> becomes the final <c>else</c>. Its conditions are only evaluated if they are
-    /// more than comparisons with literals.
+    /// Lowers <c>when</c> to <c>{ let subject = s; if c1 || c2 { a } else if c3 { b } else { e } }</c> (see
+    /// <see cref="BoundWhenExpression.ToConditionals"/>).
     /// </summary>
     protected internal override BoundNode VisitWhenExpression(BoundWhenExpression node)
     {
         var subject = RewriteOptional(node.Subject);
-        var entries = RewriteList(node.Entries);
-        var @else = RewriteOptional(node.Else);
-
-        var tested = node.IsExhaustive ? entries.Count - 1 : entries.Count;
-        var chain = @else;
-        if (node.IsExhaustive)
-        {
-            var last = entries[^1];
-            chain = node.Entries[^1].Conditions.All(IsComparisonWithLiteral)
-                ? last.Body
-                : new BoundBlockExpression(last.Syntax, [new BoundExpressionStatement(last.Syntax, ConditionOf(last))], last.Body);
-        }
-
-        for (var i = tested - 1; i >= 0; i--)
-        {
-            var entry = entries[i];
-            chain = new BoundIfExpression(entry.Syntax, ConditionOf(entry), entry.Body, chain, node.Type);
-        }
-
-        chain ??= new BoundBlockExpression(node.Syntax, [], value: null);
+        var conditionals = RewriteExpression(node.ToConditionals());
         if (subject is null)
-            return chain;
+            return conditionals;
 
         var variable = node.SubjectVariable
             ?? throw new UnreachableException("A 'when' with a subject has a subject variable.");
-        var declaration = new BoundVariableDeclaration(subject.Syntax ?? node.Syntax, variable, subject);
-        return new BoundBlockExpression(node.Syntax, [declaration], chain);
-
-        static BoundExpression ConditionOf(BoundWhenEntry entry)
-            => entry.Conditions.Aggregate((left, right) => Binary(entry.Syntax, BinaryOperatorKind.Or, left, right));
-
-        static bool IsComparisonWithLiteral(BoundExpression condition)
-            => condition is BoundBinaryExpression { Right: BoundLiteralExpression or BoundTypedConstantExpression };
+        return new BoundBlockExpression(node.Syntax, [new BoundVariableDeclaration(subject.Syntax ?? node.Syntax, variable, subject)], conditionals);
     }
 
     /// <summary>
@@ -249,8 +221,7 @@ internal sealed class Lowerer : BoundTreeRewriter
     /// <summary>
     /// Lowers <c>String + value</c> to the concatenation of both operands' text. A chain
     /// <c>a + b + c</c>, which is <c>(a + b) + c</c>, becomes one flat
-    /// <c>Concat(a, text(b), text(c))</c>: its left spine is walked in a loop, so a long
-    /// chain is neither recursed into nor copied once per <c>+</c>.
+    /// <c>Concat(a, text(b), text(c))</c>, so a long chain is not copied once per <c>+</c>.
     /// </summary>
     protected internal override BoundNode VisitBinaryExpression(BoundBinaryExpression node)
     {
@@ -259,18 +230,7 @@ internal sealed class Lowerer : BoundTreeRewriter
         if (node.Operator.Kind != BoundBinaryOperatorKind.StringConcatenation)
             return base.VisitBinaryExpression(node);
 
-        var rights = new Stack<BoundExpression>();
-        BoundExpression first = node;
-        while (first is BoundBinaryExpression { Operator.Kind: BoundBinaryOperatorKind.StringConcatenation } binary)
-        {
-            rights.Push(binary.Right);
-            first = binary.Left;
-        }
-
-        var parts = new List<BoundExpression>(rights.Count + 1) { RewriteExpression(first) };
-        while (rights.TryPop(out var right))
-            parts.Add(RewriteExpression(right));
-        return Concatenate(node.Syntax, parts);
+        return Concatenate(node.Syntax, [.. node.GetConcatenated().Select(RewriteExpression)]);
     }
 
     /// <summary>
@@ -914,20 +874,13 @@ internal sealed class Lowerer : BoundTreeRewriter
     /// <summary>
     /// Builds a binary operator through the operator table, which converts the operands
     /// as the binder's operators do (narrow integers are compared as <c>Int</c>).
-    /// <c>&amp;&amp;</c> and <c>||</c> join conditions, which may be of type <c>Nothing</c>
-    /// (a condition that never completes) or <c>Error</c>, so they take their operands
-    /// as <c>Bool</c>s, unconverted. Any other operator with an operand of type
-    /// <c>Error</c> is an error.
+    /// <c>&amp;&amp;</c> and <c>||</c> join conditions (see <see cref="OperatorTable.JoinConditions"/>). Any other operator with an
+    /// operand of type <c>Error</c> is an error.
     /// </summary>
     private static BoundExpression Binary(SyntaxNode syntax, BinaryOperatorKind kind, BoundExpression left, BoundExpression right)
     {
         if (kind is BinaryOperatorKind.And or BinaryOperatorKind.Or)
-        {
-            var logical = OperatorTable.LookupBinary(kind, TypeSymbol.Bool, TypeSymbol.Bool)
-                ?? throw new UnreachableException($"No operator '{kind}' for 'Bool'.");
-            return new BoundBinaryExpression(syntax, left, logical, right);
-        }
-
+            return OperatorTable.JoinConditions(syntax, kind, left, right);
         if (left.Type == TypeSymbol.Error || right.Type == TypeSymbol.Error)
             return new BoundErrorExpression(syntax: null);
 
