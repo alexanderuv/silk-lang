@@ -150,7 +150,7 @@ internal sealed class CodeWithErrors
         return member switch
         {
             ErrorNode error when type is not null && error.MayDeclareConstructorOf(type.Name.Value as string ?? "") => type,
-            ErrorNode error => !error.Members.IsEmpty || AbandonedDeclaration.DeclaresName(error.SkippedTokens, inType: type is not null) ? error : null,
+            ErrorNode error => error.IsDeclaration(inType: type is not null) ? error : null,
             FunctionDeclaration function => At(function.Parameters.Select(static parameter => parameter.DefaultValue)) ?? function,
             ConstructorDeclaration constructor => At(constructor.Parameters.Select(static parameter => parameter.DefaultValue)) ?? type,
             TypeDeclaration { PrimaryConstructor: { } constructor } => At(constructor.Parameters.Select(static parameter => parameter.DefaultValue)) ?? member,

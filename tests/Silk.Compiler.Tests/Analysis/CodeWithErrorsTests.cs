@@ -248,6 +248,15 @@ public sealed class CodeWithErrorsTests
     }
 
     /// <summary>
+    /// What follows the <c>}</c> too many looks like a declaration, but may belong to the code before it.
+    /// </summary>
+    [Theory]
+    [InlineData("class C {\nlet P: Int\nfunc F() {\n}\n}\ninit {\nP = 1\n}\n}")]
+    [InlineData("func F(a: Bool): Int {\nif a {\n}\n}\nval y = 2\nreturn y\n}")]
+    public void DeclarationAfterABraceTooMany_CountsForTheWholeFile(string code)
+        => Assert.All(Reported($"{code}\nfunc G(): Int {{\n}}{Main}"), static error => Assert.StartsWith("SILK1", error, StringComparison.Ordinal));
+
+    /// <summary>
     /// The declarations beside a missing separator are complete.
     /// </summary>
     [Theory]

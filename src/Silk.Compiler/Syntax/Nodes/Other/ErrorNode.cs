@@ -52,33 +52,44 @@ internal sealed class ErrorNode(
     /// Gets whether the tokens end inside a body that they opened, whose <c>}</c> is missing. A <c>{</c>
     /// in an interpolation opens none after the end of the interpolation.
     /// </summary>
-    public bool EndsInUnclosedBody
-    {
-        get
-        {
-            var depth = 0;
-            Stack<int> outerDepths = [];
-            foreach (var token in SkippedTokens)
-            {
-                switch (token.Kind)
-                {
-                    case TokenKind.OpenBrace:
-                        depth++;
-                        break;
-                    case TokenKind.CloseBrace when depth > 0:
-                        depth--;
-                        break;
-                    case TokenKind.InterpolationStart:
-                        outerDepths.Push(depth);
-                        break;
-                    case TokenKind.InterpolationEnd when outerDepths.TryPop(out var outer):
-                        depth = outer;
-                        break;
-                }
-            }
+    public bool EndsInUnclosedBody => CountBraces().Unclosed > 0;
 
-            return depth > 0;
+    /// <summary>
+    /// Gets whether the construct is a declaration with an error in it, in the body of a type or at the top level, and not text that may
+    /// belong to the code around it, as a <c>}</c> that closes nothing and an <c>init</c> outside a type do.
+    /// </summary>
+    public bool IsDeclaration(bool inType)
+        => !CountBraces().HasStrayClose
+            && (Members.Any(member => inType || member.Keyword is not (TokenKind.InitKeyword or TokenKind.SubscriptKeyword))
+                || AbandonedDeclaration.DeclaresName(SkippedTokens, inType));
+
+    private (int Unclosed, bool HasStrayClose) CountBraces()
+    {
+        var (depth, hasStrayClose) = (0, false);
+        Stack<int> outerDepths = [];
+        foreach (var token in SkippedTokens)
+        {
+            switch (token.Kind)
+            {
+                case TokenKind.OpenBrace:
+                    depth++;
+                    break;
+                case TokenKind.CloseBrace when depth > 0:
+                    depth--;
+                    break;
+                case TokenKind.CloseBrace:
+                    hasStrayClose = true;
+                    break;
+                case TokenKind.InterpolationStart:
+                    outerDepths.Push(depth);
+                    break;
+                case TokenKind.InterpolationEnd when outerDepths.TryPop(out var outer):
+                    depth = outer;
+                    break;
+            }
         }
+
+        return (depth, hasStrayClose);
     }
 
     /// <summary>
