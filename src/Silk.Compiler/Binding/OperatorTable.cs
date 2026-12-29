@@ -194,6 +194,10 @@ internal static class OperatorTable
     /// implements that for itself, or else the one that takes any object, and handles null. The values of an enum are equal
     /// when their numbers are, so they need no call.
     /// </summary>
+    /// <remarks>
+    /// <c>Object.Equals(left, right)</c> would not do: it boxes a struct, never uses <c>IEquatable&lt;T&gt;</c>, and does not call
+    /// <c>Equals</c> when both operands are the same object.
+    /// </remarks>
     private static BoundBinaryOperator ValueEquality(BinaryOperatorKind kind, TypeSymbol type)
     {
         var isEqual = kind == BinaryOperatorKind.Equals;

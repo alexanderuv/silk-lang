@@ -317,17 +317,20 @@ internal sealed class FlowAnalysis : LoweredTreeVisitor
             }
 
             analysis.VisitOptional(constructor.Call);
-            baseCalls.Add(constructor, (analysis._state, analysis._mayReportUnreachable));
+            baseCalls.Add(constructor, (analysis._state, !analysis.IsReportedUnreachable(analysis._state)));
         }
 
         // An interface has no constructors.
         analysis._state = baseCalls.Count == 0 ? start : baseCalls.Values.Select(static call => call.End).Aggregate(State.Join);
 
-        // If no base call ends, that is reported in the constructors.
-        analysis._mayReportUnreachable = analysis._state.IsReachable;
+        // The initializers run right after the base call. So if none ends, the first of them is the first code that can't be reached,
+        // unless a statement in the header of each constructor has been reported for that.
+        var areInitializersReached = analysis._state.IsReachable;
+        analysis._mayReportUnreachable = baseCalls.Values.Any(static call => call.MayReportUnreachable);
         analysis._code = earlyReads?.CodeOf(type.Symbol);
-        var isReported = analysis.VisitSequence(type.Initializers.Statements, type.Initializers.Syntax);
-        var initialized = analysis._state;
+        analysis.ReportIfUnreachable(type.Initializers.Statements.FirstOrDefault()?.Syntax, isInSource: true);
+        analysis.VisitSequence(type.Initializers.Statements, type.Initializers.Syntax);
+        var (initialized, mayReportAfterInitializers) = (analysis._state, analysis._mayReportUnreachable);
         foreach (var constructor in type.Constructors)
         {
             if (!baseCalls.TryGetValue(constructor, out var called))
@@ -338,13 +341,14 @@ internal sealed class FlowAnalysis : LoweredTreeVisitor
                 continue;
             }
 
-            // The initializers only run in this constructor if its own call of the base constructor ends.
             analysis._constructor = constructor.Symbol;
             analysis._code = earlyReads?.CodeOf(constructor.Symbol);
-            // If the initializers never end, that is reported in the body of each constructor, unless the one that does not end has
-            // a statement that is reported for it (rule 6.28).
-            analysis._state = called.End.IsReachable ? initialized.Clone() : called.End;
-            analysis._mayReportUnreachable = called.End.IsReachable ? !isReported : called.MayReportUnreachable;
+            // The body comes after the initializers, and is not reported again if the first code after the end of the path was one of
+            // them. A statement in an 'init' block that could be entered is not that code, see LeaveBlock. Initializers that only
+            // other constructors reach say nothing about the body of one whose own base call never ends.
+            var followsInitializers = called.End.IsReachable || !areInitializersReached;
+            analysis._state = followsInitializers ? initialized.Clone() : called.End;
+            analysis._mayReportUnreachable = called.MayReportUnreachable && (!followsInitializers || mayReportAfterInitializers);
             analysis.Visit(constructor.Body);
             analysis.CheckEveryPropertyIsAssigned(end: null);
         }
@@ -359,18 +363,12 @@ internal sealed class FlowAnalysis : LoweredTreeVisitor
     /// that can't be reached is reported once, if the source wrote it, and so is the value of <paramref name="block"/>, the
     /// block expression that they are in, if any. The caller visits the value, and then calls <see cref="LeaveBlock"/>.
     /// </summary>
-    /// <returns>
-    /// Whether the first of the statements that never ends has a statement in it that is reported for that, as an <c>if</c> whose
-    /// condition never ends may have.
-    /// </returns>
-    private bool VisitSequence(IReadOnlyList<BoundStatement> statements, SyntaxNode? syntax, BoundBlockExpression? block = null)
+    private void VisitSequence(IReadOnlyList<BoundStatement> statements, SyntaxNode? syntax, BoundBlockExpression? block = null)
     {
-        var isEndReported = false;
         var previous = (syntax as Block)?.OpenBrace?.Span;
         foreach (var statement in statements)
         {
             ReportIfUnreachable(statement.Syntax, StartsAfter(statement.Syntax, previous));
-            var isReached = _state.IsReachable;
 
             // A local that the lowerer stores an operand in has the syntax of the construct that the block stands for. The
             // block of a 'when' only stores its subject.
@@ -384,19 +382,16 @@ internal sealed class FlowAnalysis : LoweredTreeVisitor
             // A safe call on a receiver whose type is not nullable always runs (rule 6.7.1).
             if (statement is BoundVariableDeclaration { Variable: { IsCopyOfNullable: true } receiver, Initializer: { } value } && !MayBeNull(value))
                 _storedOutcomes[receiver] = (State.Impossible(_state), _state.Clone());
-            if (isReached)
-                isEndReported = IsReportedUnreachable(_state);
             previous = statement.Syntax?.Span ?? previous;
         }
 
         // The value of a block is its last statement, and that of a 'when' may be the body of its last entry.
         if (block?.Value is not { } result)
-            return isEndReported;
+            return;
         if (syntax is Block { Statements: [.., var last] })
             ReportIfUnreachable(last, isInSource: true);
         else
             ReportBranchIfUnreachable(result.Syntax, syntax is WhenEntry || StartsAfter(result.Syntax, previous));
-        return isEndReported;
 
         // Code that the lowerer adds for a construct has the construct's span, so code it adds before or after the code it
         // keeps does not start after the code before it. Statements the source wrote do.
@@ -412,7 +407,8 @@ internal sealed class FlowAnalysis : LoweredTreeVisitor
 
     /// <summary>
     /// Reports the statement <paramref name="syntax"/> if it is the first one that can't be reached. Code that the lowerer adds,
-    /// which is not <paramref name="isInSource"/>, is not reported.
+    /// which is not <paramref name="isInSource"/>, is not reported. Of a block, as that of an <c>init</c>, the first statement is
+    /// reported when it is visited.
     /// </summary>
     private void ReportIfUnreachable(SyntaxNode? syntax, bool isInSource)
     {
@@ -423,7 +419,7 @@ internal sealed class FlowAnalysis : LoweredTreeVisitor
         }
 
         // The walks of a loop that do not report leave the statement to the one that does.
-        if (_mayReportUnreachable && _reporting && isInSource && syntax is not null)
+        if (_mayReportUnreachable && _reporting && isInSource && syntax is not (null or Block))
         {
             Report(DiagnosticDescriptors.Binder.UnreachableCode, syntax.Span);
             _mayReportUnreachable = false;
@@ -432,12 +428,11 @@ internal sealed class FlowAnalysis : LoweredTreeVisitor
 
     /// <summary>
     /// Reports <paramref name="syntax"/>, the body of an entry of a <c>when</c> or the <c>if</c> after an <c>else</c>, like
-    /// <see cref="ReportIfUnreachable"/>. The statements of a block are reported when it is visited, and so are the bodies of the
-    /// entries that a <c>when</c> goes on with.
+    /// <see cref="ReportIfUnreachable"/>. The bodies of the entries that a <c>when</c> goes on with are reported when it is visited.
     /// </summary>
     private void ReportBranchIfUnreachable(SyntaxNode? syntax, bool isInSource)
     {
-        if (syntax is not (Block or WhenEntry))
+        if (syntax is not WhenEntry)
             ReportIfUnreachable(syntax, isInSource);
     }
 

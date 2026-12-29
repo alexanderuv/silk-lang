@@ -6,7 +6,7 @@ namespace Silk.Integration.Tests;
 
 /// <summary>
 /// Changing a struct that is inside another struct: from outside, on a copy that is stored back,
-/// and from inside, in place (rules 4.4.2 to 4.4.3).
+/// and from inside, in place.
 /// </summary>
 public sealed class NestedStructMutationTests
 {

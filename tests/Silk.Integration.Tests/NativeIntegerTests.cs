@@ -4,7 +4,7 @@ using static Silk.Testing.TestReferences;
 namespace Silk.Integration.Tests;
 
 /// <summary>
-/// <c>NInt</c> and <c>NUInt</c>, which convert only through .NET's own members (rule 3.1.6).
+/// <c>NInt</c> and <c>NUInt</c>, which convert only through .NET's own members.
 /// </summary>
 public sealed class NativeIntegerTests
 {

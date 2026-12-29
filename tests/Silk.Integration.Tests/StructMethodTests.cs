@@ -4,7 +4,7 @@ namespace Silk.Integration.Tests;
 
 /// <summary>
 /// Methods of the structs that the program declares: how they are called, what the names in them
-/// mean, and <c>self</c> (section 4.2 and rules 4.17.6 and 4.17.7).
+/// mean, and <c>self</c>.
 /// </summary>
 public sealed class StructMethodTests
 {

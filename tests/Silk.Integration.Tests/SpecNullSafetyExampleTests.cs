@@ -4,9 +4,9 @@ using static Silk.Testing.TestReferences;
 namespace Silk.Integration.Tests;
 
 /// <summary>
-/// The examples of chapter 7 and section 10.6 of the language specification, with calls that show what their comments say. The
+/// The examples of the language specification about null, with calls that show what their comments say. The
 /// lines that their comments call errors are in tests of their own. <see cref="NullabilityTests"/> has more on .NET members with
-/// and without annotations and on arrays, <c>BinderNeverNullTests</c> has the warnings of rule 7.11.1, and
+/// and without annotations and on arrays, <c>BinderNeverNullTests</c> has the warnings about operators that are not needed, and
 /// <see cref="SpecExceptionExampleTests"/> has the examples with <c>throw</c>. The other examples that are missing need features that
 /// come later, such as generic types and lambdas.
 /// </summary>
@@ -135,7 +135,7 @@ public sealed class SpecNullSafetyExampleTests
             legacy.Names = "a,b".Split(',')     // OK: a .NET property of type Array<String?>?
             Print(legacy.Names?.Length)
 
-            // The array holds a null afterwards, although its type says that it does not (rule 7.1).
+            // The array holds a null afterwards, although its type says that it does not.
             let words = "a b".Split(' ')
             System.Array.Clear(words)
             Print(words[0])

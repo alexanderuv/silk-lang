@@ -30,5 +30,4 @@ The grammar incorporates design decisions from `docs/dotnet-runtime-semantics.md
 When modifying the language:
 
 1. Update `silk.ebnf` first
-2. Update the corresponding documentation chapters
-3. Update the grammar excerpt in `docs/lang-spec/02-grammar.md` to stay in sync
+2. Update the chapter in `docs/lang-spec/` if a decision in it changed
