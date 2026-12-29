@@ -29,7 +29,6 @@ NOT_REWRITTEN = {
     "docs/lang-spec/10-interoperability.md": 5407,
     "docs/lang-spec/appendix-a-precedence.md": 1044,
     "docs/lang-spec/appendix-b-keywords.md": 886,
-    "docs/lang-spec/appendix-c-stdlib.md": 847,
     "plan/README.md": 6280,
 }
 """The docs from before the limits, with the most words each may have. A rewrite takes its doc off this list."""
