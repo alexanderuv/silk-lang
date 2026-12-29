@@ -4,7 +4,7 @@ using static Silk.Compiler.Tests.Binding.BinderTestHelper;
 namespace Silk.Compiler.Tests.Binding;
 
 /// <summary>
-/// The base class in the header of a class (rules 4.7 to 4.7.2), and what a class inherits from it.
+/// The base class in the header of a class, and what a class inherits from it.
 /// </summary>
 public sealed class BinderInheritanceTests
 {
@@ -120,7 +120,7 @@ public sealed class BinderInheritanceTests
         => AssertErrors($"{modifiers} class A\nfunc Main() {{ }}", $"SILK2162 {error}");
 
     /// <summary>
-    /// The base class of a class is at least as visible as the class (rule 4.5.3).
+    /// The base class of a class is at least as visible as the class.
     /// </summary>
     [Theory]
     [InlineData("public class B : A()", "SILK2187 2:18: Cannot extend 'A' because it is less visible than 'B'")]
@@ -132,7 +132,7 @@ public sealed class BinderInheritanceTests
         => AssertErrors($"open class A\n{declaration}\nfunc Main() {{ }}", errors);
 
     /// <summary>
-    /// An object converts to its base classes and interfaces wherever a value is expected (rules 3.2 and 3.3). The bound tree says
+    /// An object converts to its base classes and interfaces wherever a value is expected. The bound tree says
     /// so with a conversion that keeps the type of the object.
     /// </summary>
     [Theory]
@@ -177,7 +177,7 @@ public sealed class BinderInheritanceTests
             error);
 
     /// <summary>
-    /// A cycle is reported once in each type that is part of it, and a class that only leads to one is not (rule 4.7.1).
+    /// A cycle is reported once in each type that is part of it, and a class that only leads to one is not.
     /// </summary>
     [Theory]
     [InlineData("class A : A()", "1:11 A")]
@@ -253,7 +253,7 @@ public sealed class BinderInheritanceTests
             "open class A(let N: Int) { class In : A(1) { func F(): Int = N }\nopen class In2\nclass In3 : In2() }\nfunc Main() { A.In().F(); let a: A = A.In() }");
 
     /// <summary>
-    /// The header is outside the body of the class, so a type that it inherits is not in scope there (rule 4.6.6).
+    /// The header is outside the body of the class, so a type that it inherits is not in scope there.
     /// </summary>
     [Fact]
     public void TypeInTheHeader_IsNotLookedUpInTheClass()
@@ -304,7 +304,7 @@ public sealed class BinderInheritanceTests
             "SILK2066 4:12: 'Hidden' is private and cannot be used here");
 
     /// <summary>
-    /// A <c>private</c> member of a base class is reported as such also where its name stands alone (rule 4.5.7).
+    /// A <c>private</c> member of a base class is reported as such also where its name stands alone.
     /// </summary>
     [Theory]
     [InlineData("Secret()")]

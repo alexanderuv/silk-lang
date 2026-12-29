@@ -5,7 +5,7 @@ using static Silk.Compiler.Tests.Binding.BinderTestHelper;
 namespace Silk.Compiler.Tests.Binding;
 
 /// <summary>
-/// Binding of static members of the expected type, written with a leading dot (rule 5.5.13): where
+/// Binding of static members of the expected type, written with a leading dot: where
 /// their type comes from, which members they reach, and the overload that they choose.
 /// </summary>
 public sealed class BinderImplicitMemberTests
@@ -169,7 +169,7 @@ public sealed class BinderImplicitMemberTests
     [Fact]
     public void Overload_WithTheMoreSpecificParameterWins()
     {
-        // Rule 4.17.2: Int converts to Long and to Double, and not the reverse.
+        // Int converts to Long and to Double, and not the reverse.
         var program = AssertNoDiagnostics("""
             func F(n: Double) { }
             func F(n: Long) { }

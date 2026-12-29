@@ -5,7 +5,7 @@ using static Silk.Testing.TestReferences;
 namespace Silk.Integration.Tests;
 
 /// <summary>
-/// What a program declares about null is what .NET callers read from the assembly (section 10.6 and runtime semantics 10.4).
+/// What a program declares about null is what .NET callers read from the assembly.
 /// </summary>
 public sealed class EmittedNullabilityTests
 {

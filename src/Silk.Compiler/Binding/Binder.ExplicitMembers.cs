@@ -15,7 +15,7 @@ using Silk.Compiler.Text;
 namespace Silk.Compiler.Binding;
 
 /// <summary>
-/// The members that implement one of an interface explicitly, for that interface only (rule 4.10.6), and the interface members
+/// The members that implement one of an interface explicitly, for that interface only, and the interface members
 /// that a type does not inherit because of them.
 /// </summary>
 internal sealed partial class Binder
@@ -189,7 +189,7 @@ internal sealed partial class Binder
             property.TakeTypeOf((ValueMemberSymbol)target);
             if (property is { TypeSyntax: null, DeclaringType: StructSymbol } && ((ValueMemberSymbol)target).Type is ArrayTypeSymbol)
             {
-                // Two of them would be compared by reference (rule 4.4.5).
+                // Two of them would be compared by reference.
                 ReportUnsupported(span, "An array property in a struct body");
                 isValid = false;
             }
@@ -215,7 +215,7 @@ internal sealed partial class Binder
 
     /// <summary>
     /// Finds why no program can implement the member <paramref name="name"/> of <paramref name="interface"/> that
-    /// <paramref name="member"/> is meant for although it has no such parameters (rule 10.5.4).
+    /// <paramref name="member"/> is meant for although it has no such parameters.
     /// </summary>
     /// <returns>The reason (see <see cref="UndeclarableMember"/>), or <see langword="null"/> if there is no such member.</returns>
     private static string? FindUndeclarableLike(MetadataTypeSymbol @interface, string name, ValueSymbol member)
@@ -237,7 +237,7 @@ internal sealed partial class Binder
 
     /// <summary>
     /// Gets what <see cref="FindSharedMembers"/> does, also among the interfaces that <paramref name="type"/> has only from its
-    /// .NET base class. It has them itself once it lists one of them (rule 4.10.3).
+    /// .NET base class. It has them itself once it lists one of them.
     /// </summary>
     private static ImmutableArray<ValueSymbol> FindSharedMembersWithBase(ValueSymbol member, DeclaredTypeSymbol type)
         => InterfaceMembers.FindShared(member, type.AllInterfaces.Union(InterfacesOfDotNetBase(type)).SelectMany(PublicMembersOf));
@@ -279,7 +279,7 @@ internal sealed partial class Binder
     /// <paramref name="type"/>, which then does not have <paramref name="member"/> among its own members: the one that the type
     /// declares, or the one of the closest base class, unless a member of a class in between implements it again, and
     /// otherwise the most specific one of an interface, unless the type has a member of its own that comes before every
-    /// default (rule 4.11). Where the base classes implement members apart that the type has together, it is one of theirs,
+    /// default. Where the base classes implement members apart that the type has together, it is one of theirs,
     /// although the type must implement them again (see <see cref="InheritsWrongImplementation"/>).
     /// </summary>
     /// <param name="type">The type, which has the interface.</param>
@@ -312,7 +312,7 @@ internal sealed partial class Binder
     /// Finds the members of <paramref name="type"/> and its base classes that implement <paramref name="shared"/>, interface
     /// members that .NET cannot implement apart from one another in the type (see <see cref="FindSharedMembers"/>). There are
     /// several where the base classes lack the interface that joins the members and implement them apart. The type then needs
-    /// one of its own (rule 4.10.6). Those of the closest classes come first.
+    /// one of its own. Those of the closest classes come first.
     /// </summary>
     /// <param name="type">The type.</param>
     /// <param name="shared">The interface members. One that a class declares for the first of them comes before its others.</param>
@@ -349,7 +349,7 @@ internal sealed partial class Binder
             var baseClass = SilkBaseClassOf(current);
             List<ValueSymbol> ofBase = [.. members.Where(member => baseClass?.AllInterfaces.Contains(member.ContainingType) is true)];
             // Only the class that has the interface first can implement it with a member that it inherits. Where the .NET base class
-            // has it too, that is so for one of a class of Silk between them (rule 4.10.3).
+            // has it too, that is so for one of a class of Silk between them.
             if (includesInherited
                 && ofBase.Count == 0
                 && (inLibrary ?? FindInherited(current, members[0])) is { } inherited
@@ -406,8 +406,7 @@ internal sealed partial class Binder
 
     /// <summary>
     /// Gets whether <paramref name="type"/> has a member apart from its interfaces that comes before the body which
-    /// <paramref name="overriding"/>, another interface, gives to <paramref name="methods"/>, those of <paramref name="member"/>
-    /// (rule 4.11).
+    /// <paramref name="overriding"/>, another interface, gives to <paramref name="methods"/>, those of <paramref name="member"/>.
     /// </summary>
     /// <param name="type">The type.</param>
     /// <param name="first">The one of it and its base classes that has the member first (see <see cref="FindFirstWith"/>).</param>
@@ -419,7 +418,7 @@ internal sealed partial class Binder
         NamedTypeSymbol type, NamedTypeSymbol first, ValueSymbol member, ImmutableArray<ValueSymbol> shared, NamedTypeSymbol overriding, IEnumerable<FunctionSymbol> methods)
     {
         // Where a library class has the interface already, only an 'override' implements the member again, so no unrelated one of
-        // a class between does (rule 4.10.6). Nor does one below a class of C# that has it (rule 4.10.3).
+        // a class between does. Nor does one below a class of C# that has it.
         var libraryClass = type as MetadataTypeSymbol ?? (type as ClassSymbol)?.DotNetBaseClass;
         if (first is DeclaredTypeSymbol declaring
             && !HasDotNetInterface(declaring, overriding)
@@ -438,7 +437,7 @@ internal sealed partial class Binder
     /// <summary>
     /// Gets whether <paramref name="type"/> inherits an implementation of <paramref name="shared"/>, interface members that .NET
     /// cannot implement apart from one another. A base class can have implemented some of them. A member that fits none is
-    /// unrelated (rule 4.11). Where a type that this depends on cannot be inferred yet, each member counts as unrelated to the
+    /// unrelated. Where a type that this depends on cannot be inferred yet, each member counts as unrelated to the
     /// overrides that are bound, and as an implementation to a use whose type is being inferred, which can need its default
     /// values (see <see cref="CheckAssumedDefaults"/>).
     /// </summary>
@@ -455,7 +454,7 @@ internal sealed partial class Binder
             return true;
 
         // What the .NET base class runs for an interface of its own comes before a default, too. So does a member of C# with
-        // exactly the type that may be null or lacks an accessor, which is an error (rule 4.10.3). One that can implement the most
+        // exactly the type that may be null or lacks an accessor, which is an error. One that can implement the most
         // specific of the members, but has a setter and so does not fit the others, is unrelated.
         var mostSpecific = shared.Aggregate(member, (most, other) => HasMoreSpecificType(other, most) ? other : most);
         return (first as MetadataTypeSymbol ?? (first as ClassSymbol)?.DotNetBaseClass) is { } dotNetBase
@@ -517,7 +516,7 @@ internal sealed partial class Binder
     /// <summary>
     /// Gets whether a use of <paramref name="property"/>, one that <paramref name="type"/> declares or inherits, does not mean
     /// it if the type is an interface of another assembly. Another one of its interfaces overrides or hides it, implements it
-    /// explicitly, or has a property of the name that says more: it has more accessors, or a more specific type (rule 4.9.1).
+    /// explicitly, or has a property of the name that says more: it has more accessors, or a more specific type.
     /// One that a program can use comes before any other.
     /// </summary>
     private bool IsReplacedInInterfaces(MetadataTypeSymbol type, MetadataValueMember? property)
@@ -600,7 +599,7 @@ internal sealed partial class Binder
     /// one of an interface, and others that .NET cannot implement apart from it with several members: with a public one that of
     /// an interface which only <paramref name="type"/> or a class of Silk between the two has, and with another that of an
     /// interface of its own. An explicit default that runs for <paramref name="member"/> counts like that public member. Without
-    /// either, what the class has for its own interfaces does not count (rule 4.10.6).
+    /// either, what the class has for its own interfaces does not count.
     /// </summary>
     private bool IsImplementedApartByDotNet(DeclaredTypeSymbol type, ValueSymbol member)
     {
@@ -638,8 +637,8 @@ internal sealed partial class Binder
 
     /// <summary>
     /// Gets whether <paramref name="type"/> keeps members of its .NET base class for what <paramref name="member"/>, one of an
-    /// interface, overrides, and these do not implement <paramref name="member"/>, although another public one may fit (rule
-    /// 4.10.3): the closest base class that is not from Silk runs one that does not fit for an interface of its own, or classes
+    /// interface, overrides, and these do not implement <paramref name="member"/>, although another public one may fit:
+    /// the closest base class that is not from Silk runs one that does not fit for an interface of its own, or classes
     /// of Silk implement members apart that <paramref name="member"/> joins.
     /// </summary>
     private bool KeepsWrongImplementationOfDotNet(DeclaredTypeSymbol type, ValueSymbol member)
@@ -710,8 +709,7 @@ internal sealed partial class Binder
     /// <summary>
     /// Finds the default that runs for <paramref name="member"/>, one of an interface, in the objects of a type with
     /// <paramref name="interfaces"/> if no class implements it. If an override without a body takes away the default of any member
-    /// that .NET cannot implement apart from this one, there is none for all of them: the type must implement them together (rule
-    /// 4.11).
+    /// that .NET cannot implement apart from this one, there is none for all of them: the type must implement them together.
     /// </summary>
     /// <returns>The member itself or an override, or <see langword="null"/> if there is no default.</returns>
     private static ValueSymbol? FindDefaultAmong(ImmutableArray<NamedTypeSymbol> interfaces, ValueSymbol member)
@@ -850,7 +848,7 @@ internal sealed partial class Binder
 
     /// <summary>
     /// Reports the members that have the parameters and the type of one that is implemented explicitly, and that their type
-    /// would implement again if they were marked <c>override</c> (rule 4.10.6), once the types of all can be inferred. Where a
+    /// would implement again if they were marked <c>override</c>, once the types of all can be inferred. Where a
     /// type has an error, the member may be meant to be apart. Those that the runtime would take for another one are reported
     /// too (see <see cref="ReportTakenForSettled"/>).
     /// </summary>
@@ -885,7 +883,7 @@ internal sealed partial class Binder
     /// </summary>
     private bool Fits(ValueSymbol member, ValueSymbol implemented)
     {
-        // One with a setter has the same type, also as far as null is concerned (rule 4.9.1).
+        // One with a setter has the same type, also as far as null is concerned.
         var (type, expected) = member is PropertySymbol { HasSetter: true, DeclaringType: { } declaring } && !IsRunOutsideSilk(declaring, implemented)
             ? (TypeOf(member), TypeOf(implemented))
             : TypesToFit(member, implemented);
@@ -898,7 +896,7 @@ internal sealed partial class Binder
 
     /// <summary>
     /// Gets whether a base class of <paramref name="type"/> that is not from Silk implements <paramref name="member"/>, one of an
-    /// interface, and no class of Silk does so explicitly. That comes before an explicit default (rule 4.10.3), so a property of
+    /// interface, and no class of Silk does so explicitly. That comes before an explicit default, so a property of
     /// the type that overrides the one which implements <paramref name="member"/> is not apart from it.
     /// </summary>
     /// <remarks>
@@ -1046,7 +1044,7 @@ internal sealed partial class Binder
 
     /// <summary>
     /// Gets whether the code that names <paramref name="member"/> at <paramref name="span"/>, a property or indexer, assigns it or something
-    /// in a struct that it holds, or calls a <c>mutating</c> method on that. A method of .NET runs on a copy anyway (rule 4.4.3).
+    /// in a struct that it holds, or calls a <c>mutating</c> method on that. A method of .NET runs on a copy anyway.
     /// </summary>
     private bool ChangesProperty(ValueSymbol member, TextSpan span)
     {
@@ -1238,7 +1236,7 @@ internal sealed partial class Binder
 
     /// <summary>
     /// Finds the member that <paramref name="type"/> declares and that would implement <paramref name="missing"/>, one of an
-    /// interface which the type has only from its base class and leaves out, if it listed the interface (rule 4.10.6). It also
+    /// interface which the type has only from its base class and leaves out, if it listed the interface. It also
     /// has to fit the members that .NET cannot implement apart from that one. One that lacks <c>override</c> counts, because the
     /// error for that says what is left to do once the interface is listed.
     /// </summary>
@@ -1275,7 +1273,7 @@ internal sealed partial class Binder
 
     /// <summary>
     /// Finds what .NET would not match with <paramref name="implementation"/>, the explicit implementation of
-    /// <paramref name="member"/> that the objects of the class or struct <paramref name="type"/> run (runtime semantics 10.13).
+    /// <paramref name="member"/> that the objects of the class or struct <paramref name="type"/> run.
     /// An override in an interface is called through what it overrides, which is matched itself.
     /// </summary>
     /// <param name="type">The type.</param>
@@ -1354,7 +1352,7 @@ internal sealed partial class Binder
 
     /// <summary>
     /// Gets the bridges that <paramref name="type"/>, a class, needs because .NET would take its public methods for members of
-    /// interfaces that only its .NET base class has. They do not implement them (rule 4.10.3), but if the base class is
+    /// interfaces that only its .NET base class has. They do not implement them, but if the base class is
     /// <c>abstract</c>, .NET looks again for each member that no class implements. The bridge runs the default of the interfaces.
     /// </summary>
     private IEnumerable<(FunctionSymbol Member, FunctionSymbol Implementation)> BridgesToDefaultsOfDotNetBase(DeclaredTypeSymbol type)
@@ -1414,7 +1412,7 @@ internal sealed partial class Binder
 
     /// <summary>
     /// Reports the members that <paramref name="type"/> inherits from its interfaces with several implementations, one of them
-    /// explicit, of which none comes before the others, so that the type must implement them itself (rule 4.11).
+    /// explicit, of which none comes before the others, so that the type must implement them itself.
     /// </summary>
     private void CheckInheritedExplicitMembers(DeclaredTypeSymbol type)
     {

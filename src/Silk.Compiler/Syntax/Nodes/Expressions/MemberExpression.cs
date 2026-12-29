@@ -12,7 +12,7 @@ internal abstract class MemberExpression : Expression
     /// <summary>Gets the name after the dot.</summary>
     public abstract Token MemberName { get; }
 
-    /// <summary>Gets the type arguments written after the member's name (rule 5.5.12), if any.</summary>
+    /// <summary>Gets the type arguments written after the member's name, if any.</summary>
     public abstract TypeArgumentList? TypeArguments { get; }
 
     /// <summary>Gets the text of <see cref="MemberName"/>.</summary>

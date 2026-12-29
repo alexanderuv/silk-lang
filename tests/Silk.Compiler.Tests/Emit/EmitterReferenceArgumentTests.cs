@@ -5,7 +5,7 @@ using Silk.Testing;
 namespace Silk.Compiler.Tests.Emit;
 
 /// <summary>
-/// The instructions that pass a variable to a <c>ref</c> or <c>out</c> parameter (rule 4.19.1).
+/// The instructions that pass a variable to a <c>ref</c> or <c>out</c> parameter.
 /// </summary>
 public sealed class EmitterReferenceArgumentTests
 {

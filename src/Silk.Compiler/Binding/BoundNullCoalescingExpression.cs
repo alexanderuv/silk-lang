@@ -5,7 +5,7 @@ namespace Silk.Compiler.Binding;
 
 /// <summary>
 /// The choice <c>a ?? b</c>: <see cref="Value"/>, which uses <see cref="Present"/>, if <see cref="Left"/> has a value, and
-/// otherwise <see cref="Right"/> (rules 7.6 and 7.7). The lowerer replaces it with a test for null.
+/// otherwise <see cref="Right"/>. The lowerer replaces it with a test for null.
 /// </summary>
 /// <param name="syntax">The syntax of the choice.</param>
 /// <param name="left">The value before the <c>??</c>, which may be null.</param>

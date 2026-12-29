@@ -209,14 +209,14 @@ internal static class DiagnosticDescriptors
             messageFormat: "Expected an expression after {0} in a ternary",
             severity: DiagnosticSeverity.Error);
 
-        /// <summary>An import after a declaration (rule 4.3.5).</summary>
+        /// <summary>An import after a declaration.</summary>
         public static readonly DiagnosticDescriptor ImportAfterDeclaration = new(
             id: "SILK1018",
             title: "Misplaced import",
             messageFormat: "An import must come before every other declaration",
             severity: DiagnosticSeverity.Error);
 
-        /// <summary>A namespace directive after an import or declaration (rule 4.1).</summary>
+        /// <summary>A namespace directive after an import or declaration.</summary>
         public static readonly DiagnosticDescriptor NamespaceNotFirst = new(
             id: "SILK1019",
             title: "Misplaced namespace",
@@ -238,7 +238,7 @@ internal static class DiagnosticDescriptors
             severity: DiagnosticSeverity.Error);
 
         /// <summary>
-        /// The accessors of a property in braces (rule 4.22.8). Argument: the advice to remove them, or nothing where that is not enough.
+        /// The accessors of a property in braces. Argument: the advice to remove them, or nothing where that is not enough.
         /// </summary>
         public static readonly DiagnosticDescriptor AccessorsInBraces = new(
             id: "SILK1022",
@@ -246,7 +246,7 @@ internal static class DiagnosticDescriptors
             messageFormat: "Property accessors are written without braces{0}",
             severity: DiagnosticSeverity.Error);
 
-        /// <summary>A second accessor of a kind (rule 4.22.8). Argument: <c>get</c> or <c>set</c>.</summary>
+        /// <summary>A second accessor of a kind. Argument: <c>get</c> or <c>set</c>.</summary>
         public static readonly DiagnosticDescriptor RepeatedAccessor = new(
             id: "SILK1023",
             title: "Repeated accessor",
@@ -260,14 +260,14 @@ internal static class DiagnosticDescriptors
             messageFormat: "'{0}' is a keyword; write '`{0}`' to use it as a name",
             severity: DiagnosticSeverity.Error);
 
-        /// <summary>A <c>catch</c> after the <c>finally</c> of its <c>try</c> (rule 6.21.2).</summary>
+        /// <summary>A <c>catch</c> after the <c>finally</c> of its <c>try</c>.</summary>
         public static readonly DiagnosticDescriptor CatchAfterFinally = new(
             id: "SILK1025",
             title: "'catch' after 'finally'",
             messageFormat: "'catch' must come before 'finally'",
             severity: DiagnosticSeverity.Error);
 
-        /// <summary>A second <c>finally</c> of a <c>try</c> (rule 6.21.2).</summary>
+        /// <summary>A second <c>finally</c> of a <c>try</c>.</summary>
         public static readonly DiagnosticDescriptor RepeatedFinally = new(
             id: "SILK1026",
             title: "Repeated 'finally'",
@@ -748,7 +748,7 @@ internal static class DiagnosticDescriptors
             severity: DiagnosticSeverity.Error);
 
         /// <summary>
-        /// A .NET member that Silk has no way to use (rule 10.4.3). Arguments: the type, the
+        /// A .NET member that Silk has no way to use. Arguments: the type, the
         /// member and the reason.
         /// </summary>
         public static readonly DiagnosticDescriptor UnusableMember = new(
@@ -807,7 +807,7 @@ internal static class DiagnosticDescriptors
             severity: DiagnosticSeverity.Error);
 
         /// <summary>
-        /// A use of a type or member marked <c>[Obsolete]</c> (rule 10.4.5). Arguments: its name,
+        /// A use of a type or member marked <c>[Obsolete]</c>. Arguments: its name,
         /// and the attribute's message after a colon, or an empty string.
         /// </summary>
         public static readonly DiagnosticDescriptor Obsolete = new(
@@ -827,7 +827,7 @@ internal static class DiagnosticDescriptors
             severity: DiagnosticSeverity.Error);
 
         /// <summary>
-        /// A use of a type or member marked <c>[Experimental]</c> (rule 10.4.5). Arguments: its
+        /// A use of a type or member marked <c>[Experimental]</c>. Arguments: its
         /// name and the attribute's id.
         /// </summary>
         public static readonly DiagnosticDescriptor Experimental = new(
@@ -850,14 +850,14 @@ internal static class DiagnosticDescriptors
             messageFormat: "Cannot import '{0}': it is a member of the type '{1}', and only types and namespaces can be imported",
             severity: DiagnosticSeverity.Error);
 
-        /// <summary>An import that gives a namespace another name (rule 4.3.1).</summary>
+        /// <summary>An import that gives a namespace another name.</summary>
         public static readonly DiagnosticDescriptor NamespaceAlias = new(
             id: "SILK2081",
             title: "Alias of a namespace",
             messageFormat: "The namespace '{0}' cannot have an alias; 'as' is only for types",
             severity: DiagnosticSeverity.Error);
 
-        /// <summary>An import that gives a type the name an earlier import gave another type (rule 4.3.3).</summary>
+        /// <summary>An import that gives a type the name an earlier import gave another type.</summary>
         public static readonly DiagnosticDescriptor ImportedNameTaken = new(
             id: "SILK2082",
             title: "Conflicting imports",
@@ -865,7 +865,7 @@ internal static class DiagnosticDescriptors
             severity: DiagnosticSeverity.Error);
 
         /// <summary>
-        /// A use of a type name that several imported namespaces have (rule 4.3.3). Arguments: the name, the full names of two of the
+        /// A use of a type name that several imported namespaces have. Arguments: the name, the full names of two of the
         /// types, and the advice, or nothing if those mean something else there.
         /// </summary>
         public static readonly DiagnosticDescriptor AmbiguousTypeName = new(
@@ -882,7 +882,7 @@ internal static class DiagnosticDescriptors
             severity: DiagnosticSeverity.Error);
 
         /// <summary>
-        /// An assignment of a property, field or constant that no program can assign (rule 6.9.2).
+        /// An assignment of a property, field or constant that no program can assign.
         /// Arguments: its name, after that of its type if it is a member of one, and the reason.
         /// </summary>
         public static readonly DiagnosticDescriptor CannotAssignToMember = new(
@@ -899,8 +899,8 @@ internal static class DiagnosticDescriptors
             severity: DiagnosticSeverity.Error);
 
         /// <summary>
-        /// An assignment of <c>self</c>, or of a member of a struct, that may not change where it is
-        /// (rule 4.4), or of a member of <c>self</c> in a default value (rule 4.16.4). Arguments: the
+        /// An assignment of <c>self</c>, or of a member of a struct, that may not change where it is,
+        /// or of a member of <c>self</c> in a default value. Arguments: the
         /// member, or <c>self</c>, and the reason.
         /// </summary>
         public static readonly DiagnosticDescriptor CannotChangeMember = new(
@@ -909,7 +909,7 @@ internal static class DiagnosticDescriptors
             messageFormat: "Cannot change '{0}' because {1}",
             severity: DiagnosticSeverity.Error);
 
-        /// <summary>A literal converted explicitly to an integer type that cannot hold it (rule 3.8.3).</summary>
+        /// <summary>A literal converted explicitly to an integer type that cannot hold it.</summary>
         public static readonly DiagnosticDescriptor ValueDoesNotFit = new(
             id: "SILK2088",
             title: "Converted literal does not fit",
@@ -926,7 +926,7 @@ internal static class DiagnosticDescriptors
             severity: DiagnosticSeverity.Error);
 
         /// <summary>
-        /// A value for a <c>ref</c> or <c>out</c> parameter (rule 4.19.1). Arguments: the parameter,
+        /// A value for a <c>ref</c> or <c>out</c> parameter. Arguments: the parameter,
         /// the function, and what to do, if anything.
         /// </summary>
         public static readonly DiagnosticDescriptor ArgumentNeedsReference = new(
@@ -936,7 +936,7 @@ internal static class DiagnosticDescriptors
             severity: DiagnosticSeverity.Error);
 
         /// <summary>
-        /// A variable marked with <c>&amp;</c> for a parameter that takes a value (rule 4.19.1).
+        /// A variable marked with <c>&amp;</c> for a parameter that takes a value.
         /// Arguments: the parameter and the function.
         /// </summary>
         public static readonly DiagnosticDescriptor ArgumentIsNotAReference = new(
@@ -945,7 +945,7 @@ internal static class DiagnosticDescriptors
             messageFormat: "Parameter '{0}' of '{1}' is not passed by reference; remove '&'",
             severity: DiagnosticSeverity.Error);
 
-        /// <summary>An expression after <c>&amp;</c> that is no variable (rule 4.19.1). Argument: what it is.</summary>
+        /// <summary>An expression after <c>&amp;</c> that is no variable. Argument: what it is.</summary>
         public static readonly DiagnosticDescriptor ReferenceNeedsVariable = new(
             id: "SILK2093",
             title: "'&' needs a variable",
@@ -953,7 +953,7 @@ internal static class DiagnosticDescriptors
             severity: DiagnosticSeverity.Error);
 
         /// <summary>
-        /// A variable after <c>&amp;</c> that is not exactly of the parameter's type (rule 4.19.1).
+        /// A variable after <c>&amp;</c> that is not exactly of the parameter's type.
         /// Arguments: the parameter, the function, the parameter's type and the variable's.
         /// </summary>
         public static readonly DiagnosticDescriptor ReferenceTypeMismatch = new(
@@ -988,7 +988,7 @@ internal static class DiagnosticDescriptors
             messageFormat: "Variable '{0}' cannot have type 'Unit'",
             severity: DiagnosticSeverity.Error);
 
-        /// <summary>A top-level type with the name of the .NET class that holds top-level functions and properties (rule 4.3.6).</summary>
+        /// <summary>A top-level type with the name of the .NET class that holds top-level functions and properties.</summary>
         public static readonly DiagnosticDescriptor TypeNamedProgram = new(
             id: "SILK2099",
             title: "Type named 'Program'",
@@ -996,8 +996,8 @@ internal static class DiagnosticDescriptors
             severity: DiagnosticSeverity.Error);
 
         /// <summary>
-        /// A use, in a member, of a parameter of the primary constructor that is no property (rule
-        /// 4.4.9). Arguments: the parameter's name, and what it is and how to use it.
+        /// A use, in a member, of a parameter of the primary constructor that is no property.
+        /// Arguments: the parameter's name, and what it is and how to use it.
         /// </summary>
         public static readonly DiagnosticDescriptor ConstructorParameterUsedInMember = new(
             id: "SILK2100",
@@ -1012,7 +1012,7 @@ internal static class DiagnosticDescriptors
             messageFormat: "'self' can be used only in a member of a type",
             severity: DiagnosticSeverity.Error);
 
-        /// <summary>A member with the name of its type (rule 4.4.7). Argument: the type's name.</summary>
+        /// <summary>A member with the name of its type. Argument: the type's name.</summary>
         public static readonly DiagnosticDescriptor MemberNamedLikeItsType = new(
             id: "SILK2102",
             title: "Member with the name of its type",
@@ -1020,7 +1020,7 @@ internal static class DiagnosticDescriptors
             severity: DiagnosticSeverity.Error);
 
         /// <summary>
-        /// A method or function with the .NET name and parameters of an accessor beside it (rule 4.4.7).
+        /// A method or function with the .NET name and parameters of an accessor beside it.
         /// Arguments: "Method" or "Function", its name and the property's name.
         /// </summary>
         public static readonly DiagnosticDescriptor MethodClashesWithAccessor = new(
@@ -1029,7 +1029,7 @@ internal static class DiagnosticDescriptors
             messageFormat: "{0} '{1}' has the same signature as an accessor of property '{2}'",
             severity: DiagnosticSeverity.Error);
 
-        /// <summary>A function or method without a body (rule 4.15.2). Argument: its name.</summary>
+        /// <summary>A function or method without a body. Argument: its name.</summary>
         public static readonly DiagnosticDescriptor MissingBody = new(
             id: "SILK2104",
             title: "Missing body",
@@ -1037,7 +1037,7 @@ internal static class DiagnosticDescriptors
             severity: DiagnosticSeverity.Error);
 
         /// <summary>
-        /// A call of a <c>mutating</c> method on a struct that may not change where it is (rule 4.4).
+        /// A call of a <c>mutating</c> method on a struct that may not change where it is.
         /// Arguments: the method and the reason.
         /// </summary>
         public static readonly DiagnosticDescriptor CannotCallMutatingMethod = new(
@@ -1046,14 +1046,14 @@ internal static class DiagnosticDescriptors
             messageFormat: "Cannot call 'mutating' method '{0}' because {1}",
             severity: DiagnosticSeverity.Error);
 
-        /// <summary>A compound assignment, <c>++</c> or <c>--</c> of <c>self</c> (rule 4.4.4).</summary>
+        /// <summary>A compound assignment, <c>++</c> or <c>--</c> of <c>self</c>.</summary>
         public static readonly DiagnosticDescriptor SelfNeedsPlainAssignment = new(
             id: "SILK2106",
             title: "Operator applied to 'self'",
             messageFormat: "'self' can only be assigned with '='",
             severity: DiagnosticSeverity.Error);
 
-        /// <summary>A modifier that its declaration already has (rule 4.5.5). Argument: the modifier.</summary>
+        /// <summary>A modifier that its declaration already has. Argument: the modifier.</summary>
         public static readonly DiagnosticDescriptor RepeatedModifier = new(
             id: "SILK2107",
             title: "Repeated modifier",
@@ -1061,7 +1061,7 @@ internal static class DiagnosticDescriptors
             severity: DiagnosticSeverity.Error);
 
         /// <summary>
-        /// A property that makes the struct that declares it contain itself (rule 4.4.11).
+        /// A property that makes the struct that declares it contain itself.
         /// Arguments: the struct, and the structs from it back to itself, joined with <c>-&gt;</c>.
         /// </summary>
         public static readonly DiagnosticDescriptor StructContainsItself = new(
@@ -1071,7 +1071,7 @@ internal static class DiagnosticDescriptors
             severity: DiagnosticSeverity.Error);
 
         /// <summary>
-        /// A modifier without a meaning on its declaration (rule 4.5.5). Arguments: the modifier, and
+        /// A modifier without a meaning on its declaration. Arguments: the modifier, and
         /// what it is on, such as <c>a struct</c>.
         /// </summary>
         public static readonly DiagnosticDescriptor ModifierDoesNotApply = new(
@@ -1094,7 +1094,7 @@ internal static class DiagnosticDescriptors
             messageFormat: "A struct can list only interfaces after ':'{0}",
             severity: DiagnosticSeverity.Error);
 
-        /// <summary><c>protected</c> on anything but a member of a class (rule 4.5.4).</summary>
+        /// <summary><c>protected</c> on anything but a member of a class.</summary>
         public static readonly DiagnosticDescriptor ProtectedOutsideClass = new(
             id: "SILK2112",
             title: "'protected' outside a class",
@@ -1103,7 +1103,7 @@ internal static class DiagnosticDescriptors
 
         /// <summary>
         /// <c>self</c>, or a member called by its name alone, in the default value of a constructor
-        /// parameter, where the object does not exist yet (rule 4.16.4). Argument: the parameter's name.
+        /// parameter, where the object does not exist yet. Argument: the parameter's name.
         /// </summary>
         public static readonly DiagnosticDescriptor SelfInConstructorDefault = new(
             id: "SILK2120",
@@ -1112,7 +1112,7 @@ internal static class DiagnosticDescriptors
             severity: DiagnosticSeverity.Error);
 
         /// <summary>
-        /// A property with the name of a member that every type of its kind has (rule 4.4.7).
+        /// A property with the name of a member that every type of its kind has.
         /// Arguments: the name, and the kind of type, such as <c>struct</c>.
         /// </summary>
         public static readonly DiagnosticDescriptor PropertyNamedLikeCommonMember = new(
@@ -1122,7 +1122,7 @@ internal static class DiagnosticDescriptors
             severity: DiagnosticSeverity.Error);
 
         /// <summary>
-        /// A member that overrides another without saying so (rules 4.4.6 and 4.9.6), or that has its name but a type that none
+        /// A member that overrides another without saying so, or that has its name but a type that none
         /// of its overrides can have. Arguments: the member's name, what is wrong, the type that declares the other, and advice
         /// or nothing.
         /// </summary>
@@ -1133,8 +1133,8 @@ internal static class DiagnosticDescriptors
             severity: DiagnosticSeverity.Error);
 
         /// <summary>
-        /// A method with the signature of a member that every struct has and that cannot be replaced
-        /// (rule 4.4.6). Argument: the signature.
+        /// A method with the signature of a member that every struct has and that cannot be replaced.
+        /// Argument: the signature.
         /// </summary>
         public static readonly DiagnosticDescriptor CommonMemberDeclared = new(
             id: "SILK2123",
@@ -1172,7 +1172,7 @@ internal static class DiagnosticDescriptors
             messageFormat: "'{0}' returns '{1}', but '{2}.{0}' returns '{3}'; an override returns the same type or a reference type that is a subtype of it",
             severity: DiagnosticSeverity.Error);
 
-        /// <summary>A <c>mutating</c> method that overrides one of <c>Any</c> (rule 4.4.6). Argument: its name.</summary>
+        /// <summary>A <c>mutating</c> method that overrides one of <c>Any</c>. Argument: its name.</summary>
         public static readonly DiagnosticDescriptor MutatingOverride = new(
             id: "SILK2127",
             title: "'mutating' override",
@@ -1180,7 +1180,7 @@ internal static class DiagnosticDescriptors
             severity: DiagnosticSeverity.Error);
 
         /// <summary>
-        /// An assignment of <c>self</c> outside of a struct (rule 4.4.4). Argument: the kind of type, with its article.
+        /// An assignment of <c>self</c> outside of a struct. Argument: the kind of type, with its article.
         /// </summary>
         public static readonly DiagnosticDescriptor CannotAssignToSelf = new(
             id: "SILK2128",
@@ -1189,7 +1189,7 @@ internal static class DiagnosticDescriptors
             severity: DiagnosticSeverity.Error);
 
         /// <summary>
-        /// A member that would hide an inherited one, which cannot be overridden (rule 4.9.4).
+        /// A member that would hide an inherited one, which cannot be overridden.
         /// Arguments: the member's name, and the kind of the inherited member and the type that declares it.
         /// </summary>
         public static readonly DiagnosticDescriptor HidesInheritedMember = new(
@@ -1198,14 +1198,14 @@ internal static class DiagnosticDescriptors
             messageFormat: "'{0}' would hide the inherited {1} '{2}.{0}'",
             severity: DiagnosticSeverity.Error);
 
-        /// <summary>A property with neither a type nor an initializer (rule 4.22.9). Argument: the property's name.</summary>
+        /// <summary>A property with neither a type nor an initializer. Argument: the property's name.</summary>
         public static readonly DiagnosticDescriptor MissingPropertyType = new(
             id: "SILK2130",
             title: "Missing property type",
             messageFormat: "Property '{0}' must have a type annotation because it has no initializer",
             severity: DiagnosticSeverity.Error);
 
-        /// <summary>A property whose inferred type depends on itself (rule 4.22.9). Argument: the property's name.</summary>
+        /// <summary>A property whose inferred type depends on itself. Argument: the property's name.</summary>
         public static readonly DiagnosticDescriptor PropertyTypeCannotBeInferred = new(
             id: "SILK2131",
             title: "Property type cannot be inferred",
@@ -1219,35 +1219,35 @@ internal static class DiagnosticDescriptors
             messageFormat: "The type of '{0}' cannot be inferred because the declarations that are inferred from one another nest too deeply together; add a type annotation",
             severity: DiagnosticSeverity.Error);
 
-        /// <summary>A property whose type, written or inferred, is <c>Unit</c> (rule 4.22.9). Argument: the property's name.</summary>
+        /// <summary>A property whose type, written or inferred, is <c>Unit</c>. Argument: the property's name.</summary>
         public static readonly DiagnosticDescriptor UnitProperty = new(
             id: "SILK2133",
             title: "Property of type Unit",
             messageFormat: "Property '{0}' cannot have type 'Unit'",
             severity: DiagnosticSeverity.Error);
 
-        /// <summary>A <c>let</c> property without a backing field (rule 4.22.1). Argument: the property's name.</summary>
+        /// <summary>A <c>let</c> property without a backing field. Argument: the property's name.</summary>
         public static readonly DiagnosticDescriptor ComputedLet = new(
             id: "SILK2134",
             title: "Computed 'let' property",
             messageFormat: "Property '{0}' is computed and must be declared with 'var'",
             severity: DiagnosticSeverity.Error);
 
-        /// <summary>A <c>let</c> property with a <c>set</c> (rule 4.22.3). Argument: the property's name.</summary>
+        /// <summary>A <c>let</c> property with a <c>set</c>. Argument: the property's name.</summary>
         public static readonly DiagnosticDescriptor LetWithSetter = new(
             id: "SILK2135",
             title: "'let' property with a setter",
             messageFormat: "A 'let' property cannot have a setter; declare '{0}' with 'var'",
             severity: DiagnosticSeverity.Error);
 
-        /// <summary>An initializer on a property that has nowhere to store it (rule 4.22.3). Argument: the property's name.</summary>
+        /// <summary>An initializer on a property that has nowhere to store it. Argument: the property's name.</summary>
         public static readonly DiagnosticDescriptor InitializerWithoutBackingField = new(
             id: "SILK2136",
             title: "Initializer without a backing field",
             messageFormat: "Property '{0}' cannot have an initializer because it has no backing field",
             severity: DiagnosticSeverity.Error);
 
-        /// <summary>A property that only its setter could assign (rule 4.22.4). Argument: the property's name.</summary>
+        /// <summary>A property that only its setter could assign. Argument: the property's name.</summary>
         public static readonly DiagnosticDescriptor CustomSetterWithoutInitializer = new(
             id: "SILK2137",
             title: "Property must have an initializer",
@@ -1255,7 +1255,7 @@ internal static class DiagnosticDescriptors
             severity: DiagnosticSeverity.Error);
 
         /// <summary>
-        /// A property that construction leaves unassigned (rule 4.6.3). Arguments: the property's name, and the advice to mark it
+        /// A property that construction leaves unassigned. Arguments: the property's name, and the advice to mark it
         /// <c>abstract</c>, or nothing.
         /// </summary>
         public static readonly DiagnosticDescriptor PropertyNotInitialized = new(
@@ -1264,49 +1264,49 @@ internal static class DiagnosticDescriptors
             messageFormat: "Property '{0}' must be assigned by an initializer or an 'init' block{1}",
             severity: DiagnosticSeverity.Error);
 
-        /// <summary>A setter whose parameter is written with another type than the property's (rule 4.22.5). Argument: the property's type.</summary>
+        /// <summary>A setter whose parameter is written with another type than the property's. Argument: the property's type.</summary>
         public static readonly DiagnosticDescriptor SetterParameterType = new(
             id: "SILK2139",
             title: "Setter parameter of another type",
             messageFormat: "The setter's parameter must have the property's type '{0}'",
             severity: DiagnosticSeverity.Error);
 
-        /// <summary>A local or parameter named <c>field</c> in an accessor (rule 4.22).</summary>
+        /// <summary>A local or parameter named <c>field</c> in an accessor.</summary>
         public static readonly DiagnosticDescriptor FieldDeclared = new(
             id: "SILK2140",
             title: "'field' is a keyword",
             messageFormat: "'field' is a keyword inside a property accessor and cannot be declared",
             severity: DiagnosticSeverity.Error);
 
-        /// <summary>An assignment of <c>field</c> in the getter of a <c>let</c> property (rule 4.22). Argument: the property's name.</summary>
+        /// <summary>An assignment of <c>field</c> in the getter of a <c>let</c> property. Argument: the property's name.</summary>
         public static readonly DiagnosticDescriptor CannotAssignToFieldOfLet = new(
             id: "SILK2141",
             title: "Cannot assign to the 'field' of a 'let'",
             messageFormat: "Cannot assign to 'field' because property '{0}' is declared with 'let'",
             severity: DiagnosticSeverity.Error);
 
-        /// <summary>A getter with a path that returns nothing (rule 4.22.5). Arguments: the property's name and type.</summary>
+        /// <summary>A getter with a path that returns nothing. Arguments: the property's name and type.</summary>
         public static readonly DiagnosticDescriptor MissingValueOfGetter = new(
             id: "SILK2142",
             title: "Missing value of a getter",
             messageFormat: "The getter of '{0}' must return a value of type '{1}'",
             severity: DiagnosticSeverity.Error);
 
-        /// <summary>A property read, while its object is created, where it may not be assigned yet (rule 4.6.3). Argument: the property's name.</summary>
+        /// <summary>A property read, while its object is created, where it may not be assigned yet. Argument: the property's name.</summary>
         public static readonly DiagnosticDescriptor PropertyUsedBeforeAssigned = new(
             id: "SILK2143",
             title: "Property used before it is assigned",
             messageFormat: "Property '{0}' must be assigned before it is used",
             severity: DiagnosticSeverity.Error);
 
-        /// <summary>A use of an object of which a property is not assigned yet (rule 4.6.3). Arguments: the member that is used, or <c>self</c>, and the property's name.</summary>
+        /// <summary>A use of an object of which a property is not assigned yet. Arguments: the member that is used, or <c>self</c>, and the property's name.</summary>
         public static readonly DiagnosticDescriptor UsedBeforeObjectAssigned = new(
             id: "SILK2144",
             title: "Object used before it is assigned",
             messageFormat: "'{0}' cannot be used until property '{1}' is assigned",
             severity: DiagnosticSeverity.Error);
 
-        /// <summary>A <c>return</c> in code that runs as part of construction (rule 4.6.4). Argument: where it is.</summary>
+        /// <summary>A <c>return</c> in code that runs as part of construction. Argument: where it is.</summary>
         public static readonly DiagnosticDescriptor ReturnNotAllowed = new(
             id: "SILK2145",
             title: "'return' is not allowed",
@@ -1315,7 +1315,7 @@ internal static class DiagnosticDescriptors
 
         /// <summary>
         /// An additional constructor that may end, at its last statement or a <c>return</c>, without
-        /// having assigned a property (rules 4.6.3 and 4.6.4). Argument: the property's name.
+        /// having assigned a property. Argument: the property's name.
         /// </summary>
         public static readonly DiagnosticDescriptor ConstructorLeavesPropertyUnassigned = new(
             id: "SILK2146",
@@ -1323,7 +1323,7 @@ internal static class DiagnosticDescriptors
             messageFormat: "This constructor must assign property '{0}' on every path",
             severity: DiagnosticSeverity.Error);
 
-        /// <summary>A <c>return</c> with a value in a constructor (rule 4.6.4).</summary>
+        /// <summary>A <c>return</c> with a value in a constructor.</summary>
         public static readonly DiagnosticDescriptor ConstructorReturnsValue = new(
             id: "SILK2147",
             title: "Constructor returns a value",
@@ -1331,8 +1331,8 @@ internal static class DiagnosticDescriptors
             severity: DiagnosticSeverity.Error);
 
         /// <summary>
-        /// An additional constructor that does not delegate, in a type with a primary constructor
-        /// (rule 4.6). Argument: the type's name.
+        /// An additional constructor that does not delegate, in a type with a primary constructor.
+        /// Argument: the type's name.
         /// </summary>
         public static readonly DiagnosticDescriptor ConstructorMustDelegate = new(
             id: "SILK2148",
@@ -1342,7 +1342,7 @@ internal static class DiagnosticDescriptors
 
         /// <summary>
         /// A <see cref="ConstructorMustDelegate"/> without parameters, which may be meant as an
-        /// initializer block (rule 4.6.1). Argument: the type's name.
+        /// initializer block. Argument: the type's name.
         /// </summary>
         public static readonly DiagnosticDescriptor ConstructorWithoutParametersMustDelegate = new(
             id: "SILK2149",
@@ -1350,21 +1350,21 @@ internal static class DiagnosticDescriptors
             messageFormat: "A constructor of '{0}' must call another one with ': self(...)' because '{0}' has a primary constructor; for code that always runs, write 'init {{ ... }}'",
             severity: DiagnosticSeverity.Error);
 
-        /// <summary>A call of a constructor on <c>self</c> or another value, or <c>self(...)</c> in the body of a constructor: only the header of one can call another (rule 4.6). Argument: where it is called, and advice.</summary>
+        /// <summary>A call of a constructor on <c>self</c> or another value, or <c>self(...)</c> in the body of a constructor: only the header of one can call another. Argument: where it is called, and advice.</summary>
         public static readonly DiagnosticDescriptor ConstructorCalledOutsideHeader = new(
             id: "SILK2150",
             title: "Constructor called outside a header",
             messageFormat: "A constructor is called {0}",
             severity: DiagnosticSeverity.Error);
 
-        /// <summary>A use of the object in the arguments of <c>self(...)</c> (rule 4.6). Argument: the member that is used, or <c>self</c>.</summary>
+        /// <summary>A use of the object in the arguments of <c>self(...)</c>. Argument: the member that is used, or <c>self</c>.</summary>
         public static readonly DiagnosticDescriptor SelfInDelegation = new(
             id: "SILK2151",
             title: "Object used before it exists",
             messageFormat: "'{0}' cannot be used in the arguments of 'self(...)', which run before the object exists",
             severity: DiagnosticSeverity.Error);
 
-        /// <summary>A constructor that delegates to itself, directly or through others (rule 4.6). Argument: the type's name.</summary>
+        /// <summary>A constructor that delegates to itself, directly or through others. Argument: the type's name.</summary>
         public static readonly DiagnosticDescriptor DelegationCycle = new(
             id: "SILK2152",
             title: "Constructors delegate in a cycle",
@@ -1372,7 +1372,7 @@ internal static class DiagnosticDescriptors
             severity: DiagnosticSeverity.Error);
 
         /// <summary>
-        /// A declaration that can be used where a type that it shows is not visible (rule 4.5.3).
+        /// A declaration that can be used where a type that it shows is not visible.
         /// Arguments: the declaration and its visibility, and the type and its visibility.
         /// </summary>
         public static readonly DiagnosticDescriptor ShowsLessVisibleType = new(
@@ -1381,14 +1381,14 @@ internal static class DiagnosticDescriptors
             messageFormat: "'{0}' is '{1}' but shows the type '{2}', which is '{3}'",
             severity: DiagnosticSeverity.Error);
 
-        /// <summary>A visibility modifier on a setter that restricts nothing (rule 4.22.6). Arguments: the property, whether the setter must or cannot be less visible, the visibility of the property, and advice or nothing.</summary>
+        /// <summary>A visibility modifier on a setter that restricts nothing. Arguments: the property, whether the setter must or cannot be less visible, the visibility of the property, and advice or nothing.</summary>
         public static readonly DiagnosticDescriptor SetterNotLessVisible = new(
             id: "SILK2161",
             title: "Setter is not less visible than its property",
             messageFormat: "The setter of '{0}' {1} less visible than the property, which is '{2}'{3}",
             severity: DiagnosticSeverity.Error);
 
-        /// <summary>Two modifiers of which a declaration has at most one (rule 4.5.5). Arguments: the modifiers.</summary>
+        /// <summary>Two modifiers of which a declaration has at most one. Arguments: the modifiers.</summary>
         public static readonly DiagnosticDescriptor ModifiersCannotBeCombined = new(
             id: "SILK2162",
             title: "Modifiers cannot be combined",
@@ -1396,7 +1396,7 @@ internal static class DiagnosticDescriptors
             severity: DiagnosticSeverity.Error);
 
         /// <summary>
-        /// An override with another visibility than the member it overrides (rule 4.9.2). Arguments: the
+        /// An override with another visibility than the member it overrides. Arguments: the
         /// member, its visibility, and the type that declares it.
         /// </summary>
         public static readonly DiagnosticDescriptor OverrideVisibilityMismatch = new(
@@ -1405,28 +1405,28 @@ internal static class DiagnosticDescriptors
             messageFormat: "'{0}' must be '{1}' like '{2}.{0}'",
             severity: DiagnosticSeverity.Error);
 
-        /// <summary>A setter without <c>mutating</c> that changes its struct (rule 4.22.2). Argument: the property's name.</summary>
+        /// <summary>A setter without <c>mutating</c> that changes its struct. Argument: the property's name.</summary>
         public static readonly DiagnosticDescriptor SetterMissingMutating = new(
             id: "SILK2164",
             title: "Setter is not 'mutating'",
             messageFormat: "The setter of '{0}' changes the struct; mark it 'mutating'",
             severity: DiagnosticSeverity.Error);
 
-        /// <summary>A change to the struct in a getter (rule 4.22.2). Argument: the property's name.</summary>
+        /// <summary>A change to the struct in a getter. Argument: the property's name.</summary>
         public static readonly DiagnosticDescriptor GetterChangesStruct = new(
             id: "SILK2165",
             title: "Getter changes the struct",
             messageFormat: "The getter of '{0}' cannot change the struct",
             severity: DiagnosticSeverity.Error);
 
-        /// <summary>An assignment of <c>self</c> in an initializer block, a constructor or a property initializer of a struct (rule 4.4.4). Argument: advice, or nothing.</summary>
+        /// <summary>An assignment of <c>self</c> in an initializer block, a constructor or a property initializer of a struct. Argument: advice, or nothing.</summary>
         public static readonly DiagnosticDescriptor CannotAssignToSelfInConstruction = new(
             id: "SILK2166",
             title: "'self' assigned during construction",
             messageFormat: "Cannot assign to 'self' during construction{0}",
             severity: DiagnosticSeverity.Error);
 
-        /// <summary>A top-level property with a backing field and no initializer (rule 4.22.7). Argument: its name.</summary>
+        /// <summary>A top-level property with a backing field and no initializer. Argument: its name.</summary>
         public static readonly DiagnosticDescriptor TopLevelPropertyWithoutInitializer = new(
             id: "SILK2175",
             title: "Top-level property has no initializer",
@@ -1435,7 +1435,7 @@ internal static class DiagnosticDescriptors
 
         /// <summary>
         /// A top-level property that the initializer of itself or of an earlier one names, which runs
-        /// before it has its value (rule 4.22.7). Argument: its name.
+        /// before it has its value. Argument: its name.
         /// </summary>
         public static readonly DiagnosticDescriptor TopLevelPropertyUsedBeforeInitialized = new(
             id: "SILK2176",
@@ -1445,7 +1445,7 @@ internal static class DiagnosticDescriptors
 
         /// <summary>
         /// A use in the initializer of a top-level property of a function that reads that property or a later
-        /// one, which does not have its value yet (rule 4.22.7). Arguments: the function, the property that it reads, and
+        /// one, which does not have its value yet. Arguments: the function, the property that it reads, and
         /// the advice, which is empty where moving that property would not help.
         /// </summary>
         public static readonly DiagnosticDescriptor TopLevelPropertyReadBeforeInitialized = new(
@@ -1454,7 +1454,7 @@ internal static class DiagnosticDescriptors
             messageFormat: "'{0}' reads '{1}' before it is initialized{2}",
             severity: DiagnosticSeverity.Warning);
 
-        /// <summary>A member with a leading dot where no type is expected (rule 5.5.13). Arguments: its name, and what to do, if anything.</summary>
+        /// <summary>A member with a leading dot where no type is expected. Arguments: its name, and what to do, if anything.</summary>
         public static readonly DiagnosticDescriptor MemberOfUnknownType = new(
             id: "SILK2183",
             title: "Type of a member is not known",
@@ -1462,7 +1462,7 @@ internal static class DiagnosticDescriptors
             severity: DiagnosticSeverity.Error);
 
         /// <summary>
-        /// A member with a leading dot that is not of the expected type (rule 5.5.13). Arguments: the
+        /// A member with a leading dot that is not of the expected type. Arguments: the
         /// expected type, the member, the type of the member, and the advice, or nothing if no name leads to the expected type.
         /// </summary>
         public static readonly DiagnosticDescriptor MemberOfOtherType = new(
@@ -1471,35 +1471,35 @@ internal static class DiagnosticDescriptors
             messageFormat: "'{0}.{1}' has type '{2}', and only a member of type '{0}' can be used here without its type{3}",
             severity: DiagnosticSeverity.Error);
 
-        /// <summary>A class that extends one of the program that is neither <c>open</c> nor <c>abstract</c> (rule 4.7). Arguments: that class, and the modifier that <c>open</c> replaces or nothing.</summary>
+        /// <summary>A class that extends one of the program that is neither <c>open</c> nor <c>abstract</c>. Arguments: that class, and the modifier that <c>open</c> replaces or nothing.</summary>
         public static readonly DiagnosticDescriptor FinalClassExtended = new(
             id: "SILK2186",
             title: "Final class extended",
             messageFormat: "Class '{0}' is final and cannot be extended; declare it 'open'{1} to allow subclasses",
             severity: DiagnosticSeverity.Error);
 
-        /// <summary>A type that no class can extend, or not the one that lists it (rule 4.7.1). Arguments: the type and the reason.</summary>
+        /// <summary>A type that no class can extend, or not the one that lists it. Arguments: the type and the reason.</summary>
         public static readonly DiagnosticDescriptor CannotExtendType = new(
             id: "SILK2187",
             title: "Type cannot be extended",
             messageFormat: "Cannot extend '{0}' because {1}",
             severity: DiagnosticSeverity.Error);
 
-        /// <summary>A second base class in the header of a class (rule 4.7.1). Arguments: the class and its first base class.</summary>
+        /// <summary>A second base class in the header of a class. Arguments: the class and its first base class.</summary>
         public static readonly DiagnosticDescriptor SeveralBaseClasses = new(
             id: "SILK2188",
             title: "Several base classes",
             messageFormat: "Class '{0}' can have only one base class; it already extends '{1}'",
             severity: DiagnosticSeverity.Error);
 
-        /// <summary>A type that inherits from itself, directly or through other types (rule 4.7.1). Argument: the type.</summary>
+        /// <summary>A type that inherits from itself, directly or through other types. Argument: the type.</summary>
         public static readonly DiagnosticDescriptor BaseTypeCycle = new(
             id: "SILK2189",
             title: "Type inherits from itself",
             messageFormat: "The base types of '{0}' lead back to '{0}'",
             severity: DiagnosticSeverity.Error);
 
-        /// <summary>A base class without the call of its constructor that the header must have (rule 4.7.2). Arguments: the base class, by its name and in code.</summary>
+        /// <summary>A base class without the call of its constructor that the header must have. Arguments: the base class, by its name and in code.</summary>
         public static readonly DiagnosticDescriptor BaseConstructorNotCalled = new(
             id: "SILK2190",
             title: "Base constructor is not called",
@@ -1507,7 +1507,7 @@ internal static class DiagnosticDescriptors
             severity: DiagnosticSeverity.Error);
 
         /// <summary>
-        /// A use of the object in the arguments of the base constructor (rule 4.7.2). Argument: the member
+        /// A use of the object in the arguments of the base constructor. Argument: the member
         /// that is used, or <c>self</c> or <c>super</c>.
         /// </summary>
         public static readonly DiagnosticDescriptor SelfInBaseArguments = new(
@@ -1516,14 +1516,14 @@ internal static class DiagnosticDescriptors
             messageFormat: "'{0}' cannot be used in the arguments of the base constructor, which run before the object exists",
             severity: DiagnosticSeverity.Error);
 
-        /// <summary>An <c>open</c> member of a class that no other can extend (rule 4.8.1). Arguments: the member, the class, and how to declare that.</summary>
+        /// <summary>An <c>open</c> member of a class that no other can extend. Arguments: the member, the class, and how to declare that.</summary>
         public static readonly DiagnosticDescriptor OpenMemberOfFinalClass = new(
             id: "SILK2192",
             title: "'open' member of a final class",
             messageFormat: "'{0}' is 'open', but class '{1}' cannot be extended; declare the class {2}",
             severity: DiagnosticSeverity.Error);
 
-        /// <summary>An <c>abstract</c> member of a class that is not <c>abstract</c> (rule 4.8.1). Arguments: the member, the class, and the modifier that <c>abstract</c> replaces or nothing.</summary>
+        /// <summary>An <c>abstract</c> member of a class that is not <c>abstract</c>. Arguments: the member, the class, and the modifier that <c>abstract</c> replaces or nothing.</summary>
         public static readonly DiagnosticDescriptor AbstractMemberOfConcreteClass = new(
             id: "SILK2193",
             title: "'abstract' member of a class that is not",
@@ -1545,7 +1545,7 @@ internal static class DiagnosticDescriptors
             severity: DiagnosticSeverity.Error);
 
         /// <summary>
-        /// An <c>override</c> of a member that cannot be overridden (rules 4.8 and 4.9.6). Arguments: the type that
+        /// An <c>override</c> of a member that cannot be overridden. Arguments: the type that
         /// declares the member, its name and the reason.
         /// </summary>
         public static readonly DiagnosticDescriptor CannotOverride = new(
@@ -1555,7 +1555,7 @@ internal static class DiagnosticDescriptors
             severity: DiagnosticSeverity.Error);
 
         /// <summary>
-        /// An override without a type that needs that of the member it overrides (rule 4.9.1): the one inferred from its body or
+        /// An override without a type that needs that of the member it overrides: the one inferred from its body or
         /// initializer is another, although that would fit, or it has a body in braces. Arguments: the name, that it has no type or
         /// which one is inferred, the type that declares the member, the type there, what the override lacks, and the type in code.
         /// </summary>
@@ -1566,7 +1566,7 @@ internal static class DiagnosticDescriptors
             severity: DiagnosticSeverity.Error);
 
         /// <summary>
-        /// A class that can be created but leaves out members that it must override (rule 4.24). Arguments: the class, the list
+        /// A class that can be created but leaves out members that it must override. Arguments: the class, the list
         /// of members, and the advice to list an interface, or nothing.
         /// </summary>
         public static readonly DiagnosticDescriptor MembersNotImplemented = new(
@@ -1575,7 +1575,7 @@ internal static class DiagnosticDescriptors
             messageFormat: "'{0}' does not implement {1}{2}",
             severity: DiagnosticSeverity.Error);
 
-        /// <summary>A default value in an override, which has those of the member that it overrides (rule 4.9.3). Argument: the parameter.</summary>
+        /// <summary>A default value in an override, which has those of the member that it overrides. Argument: the parameter.</summary>
         public static readonly DiagnosticDescriptor DefaultValueInOverride = new(
             id: "SILK2199",
             title: "Default value in an override",
@@ -1583,7 +1583,7 @@ internal static class DiagnosticDescriptors
             severity: DiagnosticSeverity.Error);
 
         /// <summary>
-        /// A <c>let</c> or <c>var</c> in a primary constructor that would hide an inherited property (rule 4.9.4). Arguments:
+        /// A <c>let</c> or <c>var</c> in a primary constructor that would hide an inherited property. Arguments:
         /// the name, the type that declares the inherited property, the code of the parameter, and what is before that, which makes it a property.
         /// </summary>
         public static readonly DiagnosticDescriptor ConstructorPropertyHidesInherited = new(
@@ -1603,7 +1603,7 @@ internal static class DiagnosticDescriptors
             severity: DiagnosticSeverity.Error);
 
         /// <summary>
-        /// A property with another type than the one it overrides, where either has a setter (rule 4.9.1). Arguments: the
+        /// A property with another type than the one it overrides, where either has a setter. Arguments: the
         /// name, the type of the overridden property, and the type that declares it.
         /// </summary>
         public static readonly DiagnosticDescriptor OverridePropertyTypeMismatch = new(
@@ -1613,7 +1613,7 @@ internal static class DiagnosticDescriptors
             severity: DiagnosticSeverity.Error);
 
         /// <summary>
-        /// A property without a setter that overrides one with a setter (rule 4.9.5). Arguments: the name, what it needs, the type
+        /// A property without a setter that overrides one with a setter. Arguments: the name, what it needs, the type
         /// that declares the overridden property, and what that one has.
         /// </summary>
         public static readonly DiagnosticDescriptor OverrideWithoutSetter = new(
@@ -1622,7 +1622,7 @@ internal static class DiagnosticDescriptors
             messageFormat: "Property '{0}' must {1} because '{2}.{0}' has {3}",
             severity: DiagnosticSeverity.Error);
 
-        /// <summary>A <c>private</c> setter that no subclass could override (rule 4.9.5). Arguments: the modifier of the property and its name.</summary>
+        /// <summary>A <c>private</c> setter that no subclass could override. Arguments: the modifier of the property and its name.</summary>
         public static readonly DiagnosticDescriptor PrivateSetterOfOverridableProperty = new(
             id: "SILK2212",
             title: "'private' setter of a property that can be overridden",
@@ -1630,7 +1630,7 @@ internal static class DiagnosticDescriptors
             severity: DiagnosticSeverity.Error);
 
         /// <summary>
-        /// A setter with another visibility than the one it overrides (rule 4.9.5). Arguments: the property, the
+        /// A setter with another visibility than the one it overrides. Arguments: the property, the
         /// visibility of the overridden setter, the type that declares it, and advice or nothing.
         /// </summary>
         public static readonly DiagnosticDescriptor OverrideSetterVisibilityMismatch = new(
@@ -1639,7 +1639,7 @@ internal static class DiagnosticDescriptors
             messageFormat: "The setter of '{0}' must be '{1}' like that of '{2}.{0}'{3}",
             severity: DiagnosticSeverity.Error);
 
-        /// <summary>An interface that a header lists again (rule 4.7.1). Argument: the interface.</summary>
+        /// <summary>An interface that a header lists again. Argument: the interface.</summary>
         public static readonly DiagnosticDescriptor InterfaceListedTwice = new(
             id: "SILK2220",
             title: "Interface listed twice",
@@ -1647,7 +1647,7 @@ internal static class DiagnosticDescriptors
             severity: DiagnosticSeverity.Error);
 
         /// <summary>
-        /// A type other than an interface in the header of a struct or an interface (rule 4.7.1). Arguments: the struct or
+        /// A type other than an interface in the header of a struct or an interface. Arguments: the struct or
         /// interface, and the type that it lists.
         /// </summary>
         public static readonly DiagnosticDescriptor ListsOnlyInterfaces = new(
@@ -1656,7 +1656,7 @@ internal static class DiagnosticDescriptors
             messageFormat: "'{0}' can list only interfaces, and '{1}' is not an interface",
             severity: DiagnosticSeverity.Error);
 
-        /// <summary>Constructor arguments after an interface in a header (rule 4.7.1). Argument: the interface.</summary>
+        /// <summary>Constructor arguments after an interface in a header. Argument: the interface.</summary>
         public static readonly DiagnosticDescriptor InterfaceWithParentheses = new(
             id: "SILK2222",
             title: "Interface has no constructor",
@@ -1664,7 +1664,7 @@ internal static class DiagnosticDescriptors
             severity: DiagnosticSeverity.Error);
 
         /// <summary>
-        /// A member that implements one of an interface without saying so (rule 4.9), or that has the name of one with a body but
+        /// A member that implements one of an interface without saying so, or that has the name of one with a body but
         /// a type that none of its implementations can have. Arguments: the member's name, what is wrong, the interface, and advice
         /// or nothing.
         /// </summary>
@@ -1674,7 +1674,7 @@ internal static class DiagnosticDescriptors
             messageFormat: "'{0}' {1} '{2}.{0}'{3}",
             severity: DiagnosticSeverity.Error);
 
-        /// <summary>Something in an interface that only other types have (rule 4.10.2). Argument: what it is.</summary>
+        /// <summary>Something in an interface that only other types have. Argument: what it is.</summary>
         public static readonly DiagnosticDescriptor InterfaceCannotHave = new(
             id: "SILK2224",
             title: "Not allowed in an interface",
@@ -1682,7 +1682,7 @@ internal static class DiagnosticDescriptors
             severity: DiagnosticSeverity.Error);
 
         /// <summary>
-        /// Two inherited members with the same name and parameters that no one member can implement (rule 4.9.1). Arguments:
+        /// Two inherited members with the same name and parameters that no one member can implement. Arguments:
         /// the type that inherits them, and the members with their types.
         /// </summary>
         public static readonly DiagnosticDescriptor NoCommonReturnType = new(
@@ -1699,7 +1699,7 @@ internal static class DiagnosticDescriptors
             severity: DiagnosticSeverity.Error);
 
         /// <summary>
-        /// A use of a member that a type inherits from several interfaces, where none fits better (rule 4.9.1). Arguments:
+        /// A use of a member that a type inherits from several interfaces, where none fits better. Arguments:
         /// the member's name and the first two interfaces.
         /// </summary>
         public static readonly DiagnosticDescriptor AmbiguousInterfaceMember = new(
@@ -1708,21 +1708,21 @@ internal static class DiagnosticDescriptors
             messageFormat: "'{0}' is ambiguous between '{1}.{0}' and '{2}.{0}'; convert the value to one of these interfaces first",
             severity: DiagnosticSeverity.Error);
 
-        /// <summary>A <c>super</c> that is used as a value (rule 5.5.9).</summary>
+        /// <summary>A <c>super</c> that is used as a value.</summary>
         public static readonly DiagnosticDescriptor SuperWithoutMember = new(
             id: "SILK2230",
             title: "'super' without a member",
             messageFormat: "'super' must be followed by '.' and a member",
             severity: DiagnosticSeverity.Error);
 
-        /// <summary>A <c>super</c> in code that no type is around (rule 5.5.9).</summary>
+        /// <summary>A <c>super</c> in code that no type is around.</summary>
         public static readonly DiagnosticDescriptor SuperOutsideMember = new(
             id: "SILK2231",
             title: "'super' outside a member",
             messageFormat: "'super' can only be used in a member of a class, struct or interface",
             severity: DiagnosticSeverity.Error);
 
-        /// <summary>A <c>super</c> in the default value of a parameter (rule 4.16.4).</summary>
+        /// <summary>A <c>super</c> in the default value of a parameter.</summary>
         public static readonly DiagnosticDescriptor SuperInDefaultValue = new(
             id: "SILK2232",
             title: "'super' in a default value",
@@ -1730,7 +1730,7 @@ internal static class DiagnosticDescriptors
             severity: DiagnosticSeverity.Error);
 
         /// <summary>
-        /// A <c>super&lt;T&gt;</c> with a type that the type around it does not list (rule 5.5.9). Arguments: the type
+        /// A <c>super&lt;T&gt;</c> with a type that the type around it does not list. Arguments: the type
         /// around it and the type between the angle brackets.
         /// </summary>
         public static readonly DiagnosticDescriptor SuperTypeNotListed = new(
@@ -1740,7 +1740,7 @@ internal static class DiagnosticDescriptors
             severity: DiagnosticSeverity.Error);
 
         /// <summary>
-        /// A use of an <c>abstract</c> member on <c>super</c>, which has no implementation to run (rule 5.5.9). Arguments:
+        /// A use of an <c>abstract</c> member on <c>super</c>, which has no implementation to run. Arguments:
         /// the type that declares the member, and its name.
         /// </summary>
         public static readonly DiagnosticDescriptor AbstractMemberOfSuper = new(
@@ -1749,14 +1749,14 @@ internal static class DiagnosticDescriptors
             messageFormat: "Cannot call '{0}.{1}' with 'super' because it is abstract",
             severity: DiagnosticSeverity.Error);
 
-        /// <summary>A <c>self@T</c> or <c>super@T</c> with a name that no type around it has (rule 5.5.10). Argument: the name.</summary>
+        /// <summary>A <c>self@T</c> or <c>super@T</c> with a name that no type around it has. Argument: the name.</summary>
         public static readonly DiagnosticDescriptor UnknownTypeLabel = new(
             id: "SILK2235",
             title: "No enclosing type of the name",
             messageFormat: "There is no enclosing type named '{0}'",
             severity: DiagnosticSeverity.Error);
 
-        /// <summary>A <c>self@T</c> or <c>super@T</c> with a type further out, whose object a nested one does not hold (rule 5.5.10). Argument: that type.</summary>
+        /// <summary>A <c>self@T</c> or <c>super@T</c> with a type further out, whose object a nested one does not hold. Argument: that type.</summary>
         public static readonly DiagnosticDescriptor TypeLabelWithoutObject = new(
             id: "SILK2236",
             title: "Enclosing type without an object",
@@ -1764,8 +1764,8 @@ internal static class DiagnosticDescriptors
             severity: DiagnosticSeverity.Error);
 
         /// <summary>
-        /// The arguments of a base constructor in the header of a class that has only <c>init(...)</c> constructors
-        /// (rule 4.7.2). Arguments: the class, and its base class in code.
+        /// The arguments of a base constructor in the header of a class that has only <c>init(...)</c> constructors.
+        /// Arguments: the class, and its base class in code.
         /// </summary>
         public static readonly DiagnosticDescriptor BaseConstructorCalledInHeader = new(
             id: "SILK2240",
@@ -1773,21 +1773,21 @@ internal static class DiagnosticDescriptors
             messageFormat: "'{0}' calls its base constructor with ': super(...)'; list '{1}' without parentheses",
             severity: DiagnosticSeverity.Error);
 
-        /// <summary>A <c>super.init(...)</c>, or a <c>super(...)</c> outside a header: only a header can call a base constructor (rule 4.7.2). Argument: where it is called, and advice.</summary>
+        /// <summary>A <c>super.init(...)</c>, or a <c>super(...)</c> outside a header: only a header can call a base constructor. Argument: where it is called, and advice.</summary>
         public static readonly DiagnosticDescriptor BaseCallOutsideHeader = new(
             id: "SILK2241",
             title: "Base constructor called outside a header",
             messageFormat: "A base constructor is called {0}",
             severity: DiagnosticSeverity.Error);
 
-        /// <summary>A <c>: super(...)</c> in a class whose own header calls the base constructor (rule 4.7.2).</summary>
+        /// <summary>A <c>: super(...)</c> in a class whose own header calls the base constructor.</summary>
         public static readonly DiagnosticDescriptor BaseCallWithPrimaryConstructor = new(
             id: "SILK2242",
             title: "': super(...)' in a class with a primary constructor",
             messageFormat: "A class with a primary constructor calls its base constructor in the class header, not with ': super(...)'",
             severity: DiagnosticSeverity.Error);
 
-        /// <summary>A <c>: super(...)</c> in a type that lists no base class (rule 4.7.2). Argument: the type.</summary>
+        /// <summary>A <c>: super(...)</c> in a type that lists no base class. Argument: the type.</summary>
         public static readonly DiagnosticDescriptor BaseCallWithoutBaseClass = new(
             id: "SILK2243",
             title: "': super(...)' without a base class",
@@ -1795,8 +1795,8 @@ internal static class DiagnosticDescriptors
             severity: DiagnosticSeverity.Error);
 
         /// <summary>
-        /// A constructor without <c>: super(...)</c>, where the base class has none that could be called for it
-        /// (rule 4.7.2). Arguments: what is wrong, the base class, and which constructor that does not have.
+        /// A constructor without <c>: super(...)</c>, where the base class has none that could be called for it.
+        /// Arguments: what is wrong, the base class, and which constructor that does not have.
         /// </summary>
         public static readonly DiagnosticDescriptor BaseCallMissing = new(
             id: "SILK2244",
@@ -1805,7 +1805,7 @@ internal static class DiagnosticDescriptors
             severity: DiagnosticSeverity.Error);
 
         /// <summary>
-        /// A use on <c>self</c> of a member that a subclass can override, in the code that creates the object (rule 4.7.4).
+        /// A use on <c>self</c> of a member that a subclass can override, in the code that creates the object.
         /// Argument: the member.
         /// </summary>
         public static readonly DiagnosticDescriptor OverridableMemberInConstruction = new(
@@ -1815,8 +1815,8 @@ internal static class DiagnosticDescriptors
             severity: DiagnosticSeverity.Warning);
 
         /// <summary>
-        /// A member that a value does not have, where the value hides a type or namespace of its name that has the member
-        /// (rule 6.26.3). Arguments: the type of the value, the member, the name of the value, and what the value hides, a
+        /// A member that a value does not have, where the value hides a type or namespace of its name that has the member.
+        /// Arguments: the type of the value, the member, the name of the value, and what the value hides, a
         /// type or a namespace.
         /// </summary>
         public static readonly DiagnosticDescriptor UnknownMemberOfHidingValue = new(
@@ -1827,7 +1827,7 @@ internal static class DiagnosticDescriptors
 
         /// <summary>
         /// A static member used through a value, where the value hides a type or namespace of its name that has a member of
-        /// that name too (rule 6.26.3). Arguments: as for <see cref="UnknownMemberOfHidingValue"/>.
+        /// that name too. Arguments: as for <see cref="UnknownMemberOfHidingValue"/>.
         /// </summary>
         public static readonly DiagnosticDescriptor StaticMemberOfHidingValue = new(
             id: "SILK2251",
@@ -1836,7 +1836,7 @@ internal static class DiagnosticDescriptors
             severity: DiagnosticSeverity.Error);
 
         /// <summary>
-        /// A <c>protected</c> member that a subclass uses on an object that may be of another class (rule 4.5.6). Arguments:
+        /// A <c>protected</c> member that a subclass uses on an object that may be of another class. Arguments:
         /// the type that declares the member, the member, and the subclass.
         /// </summary>
         public static readonly DiagnosticDescriptor ProtectedMemberOfOtherReceiver = new(
@@ -1845,14 +1845,14 @@ internal static class DiagnosticDescriptors
             messageFormat: "'{0}.{1}' is protected; in '{2}' it needs a receiver of type '{2}'",
             severity: DiagnosticSeverity.Error);
 
-        /// <summary>A <c>private</c> member of an interface that nothing could implement (rule 4.10.2).</summary>
+        /// <summary>A <c>private</c> member of an interface that nothing could implement.</summary>
         public static readonly DiagnosticDescriptor PrivateInterfaceMemberWithoutBody = new(
             id: "SILK2265",
             title: "'private' interface member without a body",
             messageFormat: "A 'private' interface member must have a body",
             severity: DiagnosticSeverity.Error);
 
-        /// <summary>A default property of an interface with a body for only one of its accessors (rule 4.10.1). Argument: its name.</summary>
+        /// <summary>A default property of an interface with a body for only one of its accessors. Argument: its name.</summary>
         public static readonly DiagnosticDescriptor DefaultPropertyWithoutBody = new(
             id: "SILK2266",
             title: "Accessor of a default property without a body",
@@ -1860,8 +1860,8 @@ internal static class DiagnosticDescriptors
             severity: DiagnosticSeverity.Error);
 
         /// <summary>
-        /// Members with the same name and parameters that a type inherits from several interfaces, one of them with a body
-        /// (rule 4.11). Arguments: the type, the member's name, two of the interfaces, and what to do.
+        /// Members with the same name and parameters that a type inherits from several interfaces, one of them with a body.
+        /// Arguments: the type, the member's name, two of the interfaces, and what to do.
         /// </summary>
         public static readonly DiagnosticDescriptor SeveralDefaults = new(
             id: "SILK2267",
@@ -1870,7 +1870,7 @@ internal static class DiagnosticDescriptors
             severity: DiagnosticSeverity.Error);
 
         /// <summary>
-        /// A member that stands for two others which both declare default values (rule 4.9.3). Arguments: its name, and the
+        /// A member that stands for two others which both declare default values. Arguments: its name, and the
         /// two with the types that declare them.
         /// </summary>
         public static readonly DiagnosticDescriptor SeveralDefaultValues = new(
@@ -1880,7 +1880,7 @@ internal static class DiagnosticDescriptors
             severity: DiagnosticSeverity.Error);
 
         /// <summary>
-        /// A member used on <c>super</c> that several interfaces have a body for (rule 5.5.9). Arguments: its name, the
+        /// A member used on <c>super</c> that several interfaces have a body for. Arguments: its name, the
         /// list of members, and how to name one of them, if there is a way.
         /// </summary>
         public static readonly DiagnosticDescriptor AmbiguousSuperMember = new(
@@ -1890,7 +1890,7 @@ internal static class DiagnosticDescriptors
             severity: DiagnosticSeverity.Error);
 
         /// <summary>
-        /// A type test or cast that no value can pass (rule 3.15.2). Arguments: the type of the value and the type after
+        /// A type test or cast that no value can pass. Arguments: the type of the value and the type after
         /// <c>is</c>, <c>!is</c> or <c>as</c>.
         /// </summary>
         public static readonly DiagnosticDescriptor TypeTestNeverSucceeds = new(
@@ -1899,7 +1899,7 @@ internal static class DiagnosticDescriptors
             messageFormat: "A value of type '{0}' can never be a '{1}'",
             severity: DiagnosticSeverity.Error);
 
-        /// <summary>A type test of a value whose type already answers it (rule 3.15.2). Argument: the result.</summary>
+        /// <summary>A type test of a value whose type already answers it. Argument: the result.</summary>
         public static readonly DiagnosticDescriptor TypeTestAlwaysSame = new(
             id: "SILK2276",
             title: "Type test that always has the same result",
@@ -1907,7 +1907,7 @@ internal static class DiagnosticDescriptors
             severity: DiagnosticSeverity.Warning);
 
         /// <summary>
-        /// An <c>as</c> or <c>as?</c> between two numeric types (rule 3.15). Arguments: the operator, and the advice how to convert the
+        /// An <c>as</c> or <c>as?</c> between two numeric types. Arguments: the operator, and the advice how to convert the
         /// number, or nothing.
         /// </summary>
         public static readonly DiagnosticDescriptor CastBetweenNumbers = new(
@@ -1916,7 +1916,7 @@ internal static class DiagnosticDescriptors
             messageFormat: "'{0}' does not convert numbers{1}",
             severity: DiagnosticSeverity.Error);
 
-        /// <summary>A type test or cast to a type without values (rule 3.15.2). Arguments: the type and the operator.</summary>
+        /// <summary>A type test or cast to a type without values. Arguments: the type and the operator.</summary>
         public static readonly DiagnosticDescriptor TestedTypeHasNoValues = new(
             id: "SILK2278",
             title: "Type test for a type without values",
@@ -1924,7 +1924,7 @@ internal static class DiagnosticDescriptors
             severity: DiagnosticSeverity.Error);
 
         /// <summary>
-        /// The name of a member after the type of a test or cast, where only a nested type can be (rule 3.15.3). Arguments: the
+        /// The name of a member after the type of a test or cast, where only a nested type can be. Arguments: the
         /// type, as the program qualifies it, the name, what to do before the cast, which is empty when there is one already,
         /// and the code that reads the member.
         /// </summary>
@@ -1935,8 +1935,8 @@ internal static class DiagnosticDescriptors
             severity: DiagnosticSeverity.Error);
 
         /// <summary>
-        /// A default interface member used on a struct whose own implementations it may call and thereby change a copy (rule
-        /// 4.4.1.2). Arguments: the interface, the default member, the struct, its <c>mutating</c> member, and what to do
+        /// A default interface member used on a struct whose own implementations it may call and thereby change a copy.
+        /// Arguments: the interface, the default member, the struct, its <c>mutating</c> member, and what to do
         /// instead, which is empty when <c>super</c> reaches a default that a call through the interface would not run.
         /// </summary>
         public static readonly DiagnosticDescriptor DefaultChangesCopy = new(
@@ -1946,7 +1946,7 @@ internal static class DiagnosticDescriptors
             severity: DiagnosticSeverity.Error);
 
         /// <summary>
-        /// A member of <c>Any</c> used on <c>super</c> in a struct or an interface (rule 5.5.9). Arguments: the kind of type
+        /// A member of <c>Any</c> used on <c>super</c> in a struct or an interface. Arguments: the kind of type
         /// and the member.
         /// </summary>
         public static readonly DiagnosticDescriptor SuperOutsideClassReachesOnlyDefaults = new(
@@ -1957,7 +1957,7 @@ internal static class DiagnosticDescriptors
 
         /// <summary>
         /// A default value of an interface method that a call on a struct uses, and that may change the copy of the struct that
-        /// it is computed on, which loses the change (rule 4.4.1.2). Arguments: the parameter, the struct, and its <c>mutating</c>
+        /// it is computed on, which loses the change. Arguments: the parameter, the struct, and its <c>mutating</c>
         /// member.
         /// </summary>
         public static readonly DiagnosticDescriptor DefaultValueChangesCopy = new(
@@ -1967,7 +1967,7 @@ internal static class DiagnosticDescriptors
             severity: DiagnosticSeverity.Error);
 
         /// <summary>
-        /// A member with a listed interface before its name that is not marked <c>override</c> (rule 4.10.6). Argument:
+        /// A member with a listed interface before its name that is not marked <c>override</c>. Argument:
         /// the member with the interface.
         /// </summary>
         public static readonly DiagnosticDescriptor ExplicitMemberMissingOverride = new(
@@ -1978,7 +1978,7 @@ internal static class DiagnosticDescriptors
 
         /// <summary>
         /// An implementation of a member of an interface that the type neither lists nor has through one that it lists: an
-        /// explicit one (rule 4.10.6), or one for an interface that only a base class which is not from Silk has (rule 4.10.3). Arguments: the
+        /// explicit one, or one for an interface that only a base class which is not from Silk has. Arguments: the
         /// type, the interface, and the member with the interface.
         /// </summary>
         public static readonly DiagnosticDescriptor InterfaceNotListed = new(
@@ -1988,7 +1988,7 @@ internal static class DiagnosticDescriptors
             severity: DiagnosticSeverity.Error);
 
         /// <summary>
-        /// An <c>override</c> with another type than an interface before its name (rule 4.10.6). Argument: the type.
+        /// An <c>override</c> with another type than an interface before its name. Argument: the type.
         /// </summary>
         public static readonly DiagnosticDescriptor ExplicitInterfaceExpected = new(
             id: "SILK2312",
@@ -1997,7 +1997,7 @@ internal static class DiagnosticDescriptors
             severity: DiagnosticSeverity.Error);
 
         /// <summary>
-        /// An explicit implementation of a member that the interface does not declare itself (rule 4.10.6). Arguments:
+        /// An explicit implementation of a member that the interface does not declare itself. Arguments:
         /// the interface, the member with the interface, and the member of the name that it has, or nothing if there are several.
         /// </summary>
         public static readonly DiagnosticDescriptor ExplicitMemberImplementsNothing = new(
@@ -2007,7 +2007,7 @@ internal static class DiagnosticDescriptors
             severity: DiagnosticSeverity.Error);
 
         /// <summary>
-        /// A modifier that says where an explicit implementation can be used or overridden (rule 4.10.6). Arguments: the
+        /// A modifier that says where an explicit implementation can be used or overridden. Arguments: the
         /// member with the interface, the modifier and the interface.
         /// </summary>
         public static readonly DiagnosticDescriptor ModifierOfExplicitMember = new(
@@ -2017,7 +2017,7 @@ internal static class DiagnosticDescriptors
             severity: DiagnosticSeverity.Error);
 
         /// <summary>
-        /// A use of an interface member on a type that implements it explicitly (rule 4.10.6). Arguments: the type that
+        /// A use of an interface member on a type that implements it explicitly. Arguments: the type that
         /// implements it, the member with the interface, or without it if several have one, the list of interfaces, and what to do instead,
         /// if something works there.
         /// </summary>
@@ -2028,7 +2028,7 @@ internal static class DiagnosticDescriptors
             severity: DiagnosticSeverity.Error);
 
         /// <summary>
-        /// An explicit implementation with a setter that no code could call (rule 4.10.6). Argument: the property with
+        /// An explicit implementation with a setter that no code could call. Argument: the property with
         /// the interface.
         /// </summary>
         public static readonly DiagnosticDescriptor ExplicitPropertyWithSetter = new(
@@ -2038,7 +2038,7 @@ internal static class DiagnosticDescriptors
             severity: DiagnosticSeverity.Error);
 
         /// <summary>
-        /// A property with an interface before its name in a primary constructor (rule 4.10.6). Arguments: the property
+        /// A property with an interface before its name in a primary constructor. Arguments: the property
         /// with the interface, and the type.
         /// </summary>
         public static readonly DiagnosticDescriptor ExplicitPropertyInConstructor = new(
@@ -2048,7 +2048,7 @@ internal static class DiagnosticDescriptors
             severity: DiagnosticSeverity.Error);
 
         /// <summary>
-        /// A stored explicit implementation without an initializer (rule 4.10.6). Argument: the property with the
+        /// A stored explicit implementation without an initializer. Argument: the property with the
         /// interface.
         /// </summary>
         public static readonly DiagnosticDescriptor ExplicitPropertyWithoutValue = new(
@@ -2058,7 +2058,7 @@ internal static class DiagnosticDescriptors
             severity: DiagnosticSeverity.Error);
 
         /// <summary>
-        /// An <c>override</c> of an interface member that the type implements or inherits explicitly (rule 4.10.6).
+        /// An <c>override</c> of an interface member that the type implements or inherits explicitly.
         /// Arguments: the member, the type that implements it, and the explicit implementation.
         /// </summary>
         public static readonly DiagnosticDescriptor OverridesExplicitImplementation = new(
@@ -2068,7 +2068,7 @@ internal static class DiagnosticDescriptors
             severity: DiagnosticSeverity.Error);
 
         /// <summary>
-        /// A second explicit implementation of one interface member in a type (rule 4.10.6). Arguments: the type, and the
+        /// A second explicit implementation of one interface member in a type. Arguments: the type, and the
         /// first implementation.
         /// </summary>
         public static readonly DiagnosticDescriptor ImplementedExplicitlyTwice = new(
@@ -2079,7 +2079,7 @@ internal static class DiagnosticDescriptors
 
         /// <summary>
         /// A method that .NET would take for an accessor of an interface property, or an accessor that it would take for an
-        /// interface method (rule 4.10.7). Arguments: the member, the one of the interface, and advice or nothing.
+        /// interface method. Arguments: the member, the one of the interface, and advice or nothing.
         /// </summary>
         public static readonly DiagnosticDescriptor AccessorForMethod = new(
             id: "SILK2330",
@@ -2088,8 +2088,8 @@ internal static class DiagnosticDescriptors
             severity: DiagnosticSeverity.Error);
 
         /// <summary>
-        /// A class or struct whose member wins over an interface member (rule 4.11) but is not <c>public</c>, so that it cannot
-        /// implement it (rule 4.9.2). Arguments: the member and the one of the interface, each after its type and, where the name
+        /// A class or struct whose member wins over an interface member but is not <c>public</c>, so that it cannot
+        /// implement it. Arguments: the member and the one of the interface, each after its type and, where the name
         /// is not enough, with its parameter types, the visibility, and what to do.
         /// </summary>
         public static readonly DiagnosticDescriptor ImplementationNotPublic = new(
@@ -2099,7 +2099,7 @@ internal static class DiagnosticDescriptors
             severity: DiagnosticSeverity.Error);
 
         /// <summary>
-        /// A static property, field, constant or nested type that an interface has from two unrelated ones (rule 5.5.11).
+        /// A static property, field, constant or nested type that an interface has from two unrelated ones.
         /// Arguments: its name, the two interfaces, and the advice, or nothing if no name leads to one of them.
         /// </summary>
         public static readonly DiagnosticDescriptor AmbiguousStaticMember = new(
@@ -2109,7 +2109,7 @@ internal static class DiagnosticDescriptors
             severity: DiagnosticSeverity.Error);
 
         /// <summary>
-        /// A member of a value that may be null, which has none of its own (rule 7.3.1). Arguments: the member, the type, and what to use.
+        /// A member of a value that may be null, which has none of its own. Arguments: the member, the type, and what to use.
         /// </summary>
         public static readonly DiagnosticDescriptor MemberOfNullable = new(
             id: "SILK2351",
@@ -2117,7 +2117,7 @@ internal static class DiagnosticDescriptors
             messageFormat: "Cannot use '{0}' on a value of type '{1}' because it may be null; use {2}",
             severity: DiagnosticSeverity.Error);
 
-        /// <summary>A subscript of a value that may be null (rule 7.3.1). Arguments: the type, and what to use.</summary>
+        /// <summary>A subscript of a value that may be null. Arguments: the type, and what to use.</summary>
         public static readonly DiagnosticDescriptor SubscriptOfNullable = new(
             id: "SILK2352",
             title: "Subscript of a value that may be null",
@@ -2125,7 +2125,7 @@ internal static class DiagnosticDescriptors
             severity: DiagnosticSeverity.Error);
 
         /// <summary>
-        /// <c>null</c> where a type that is not nullable is expected (rule 5.5). Arguments: the type, and what to use instead, if it can be nullable.
+        /// <c>null</c> where a type that is not nullable is expected. Arguments: the type, and what to use instead, if it can be nullable.
         /// </summary>
         public static readonly DiagnosticDescriptor NullToNonNullable = new(
             id: "SILK2353",
@@ -2134,7 +2134,7 @@ internal static class DiagnosticDescriptors
             severity: DiagnosticSeverity.Error);
 
         /// <summary>
-        /// A variable, property or function without a type annotation whose value is <c>null</c> (rule 5.5). Argument: its name.
+        /// A variable, property or function without a type annotation whose value is <c>null</c>. Argument: its name.
         /// </summary>
         public static readonly DiagnosticDescriptor TypeInferredFromNull = new(
             id: "SILK2354",
@@ -2142,14 +2142,14 @@ internal static class DiagnosticDescriptors
             messageFormat: "The type of '{0}' cannot be inferred from 'null'; add a type annotation",
             severity: DiagnosticSeverity.Error);
 
-        /// <summary><c>null</c> where nothing gives it a type (rule 5.5).</summary>
+        /// <summary><c>null</c> where nothing gives it a type.</summary>
         public static readonly DiagnosticDescriptor NullWithoutType = new(
             id: "SILK2355",
             title: "Null without a type",
             messageFormat: "'null' has no type; write a value here instead",
             severity: DiagnosticSeverity.Error);
 
-        /// <summary><c>Unit?</c> or <c>Nothing?</c> (rule 3.7.1). Argument: the type without its <c>?</c>.</summary>
+        /// <summary><c>Unit?</c> or <c>Nothing?</c>. Argument: the type without its <c>?</c>.</summary>
         public static readonly DiagnosticDescriptor TypeCannotBeNullable = new(
             id: "SILK2356",
             title: "Type that cannot be made nullable",
@@ -2157,7 +2157,7 @@ internal static class DiagnosticDescriptors
             severity: DiagnosticSeverity.Error);
 
         /// <summary>
-        /// A <c>?.</c> after the name of a type or namespace (rule 5.5.8). Arguments: the operator, the name, and what it is the name of.
+        /// A <c>?.</c> after the name of a type or namespace. Arguments: the operator, the name, and what it is the name of.
         /// </summary>
         public static readonly DiagnosticDescriptor SafeCallNeedsValue = new(
             id: "SILK2357",
@@ -2166,7 +2166,7 @@ internal static class DiagnosticDescriptors
             severity: DiagnosticSeverity.Error);
 
         /// <summary>
-        /// A class or struct that overrides <c>Equals</c> but not <c>GetHashCode</c> (rules 4.4.6 and 4.9.6). Argument: its name.
+        /// A class or struct that overrides <c>Equals</c> but not <c>GetHashCode</c>. Argument: its name.
         /// </summary>
         public static readonly DiagnosticDescriptor EqualsWithoutHashCode = new(
             id: "SILK2358",
@@ -2175,7 +2175,7 @@ internal static class DiagnosticDescriptors
             severity: DiagnosticSeverity.Error);
 
         /// <summary>
-        /// A <c>++</c> or <c>--</c> on a safe call (rule 6.9.3.1). Arguments: the operator, and what to do instead.
+        /// A <c>++</c> or <c>--</c> on a safe call. Arguments: the operator, and what to do instead.
         /// </summary>
         public static readonly DiagnosticDescriptor IncrementOfSafeCall = new(
             id: "SILK2359",
@@ -2184,7 +2184,7 @@ internal static class DiagnosticDescriptors
             severity: DiagnosticSeverity.Error);
 
         /// <summary>
-        /// A change of a struct in a nullable value (rule 4.4). Arguments: the value, its type, and what to do instead, if anything.
+        /// A change of a struct in a nullable value. Arguments: the value, its type, and what to do instead, if anything.
         /// </summary>
         public static readonly DiagnosticDescriptor CannotChangeNullable = new(
             id: "SILK2360",
@@ -2193,7 +2193,7 @@ internal static class DiagnosticDescriptors
             severity: DiagnosticSeverity.Error);
 
         /// <summary>
-        /// A <c>?.</c>, <c>?[</c>, <c>??</c> or <c>!!</c> on a value that is never null (rule 7.11.1). Arguments: the operator, what it does, and the type of the value.
+        /// A <c>?.</c>, <c>?[</c>, <c>??</c> or <c>!!</c> on a value that is never null. Arguments: the operator, what it does, and the type of the value.
         /// </summary>
         public static readonly DiagnosticDescriptor UnneededNullOperator = new(
             id: "SILK2361",
@@ -2202,7 +2202,7 @@ internal static class DiagnosticDescriptors
             severity: DiagnosticSeverity.Warning);
 
         /// <summary>
-        /// A comparison of <c>null</c> with a value that is never null (rule 7.11.1). Arguments: its result, and the type of the value.
+        /// A comparison of <c>null</c> with a value that is never null. Arguments: its result, and the type of the value.
         /// </summary>
         public static readonly DiagnosticDescriptor NullComparisonAlwaysSame = new(
             id: "SILK2362",
@@ -2212,7 +2212,7 @@ internal static class DiagnosticDescriptors
 
         /// <summary>
         /// A function whose parameter types differ from those of another one of the type or a supertype only in the <c>?</c> of
-        /// reference types, so that both have the same .NET signature (rule 4.17.1). Argument: the name of the other one.
+        /// reference types, so that both have the same .NET signature. Argument: the name of the other one.
         /// </summary>
         public static readonly DiagnosticDescriptor OverloadsDifferOnlyInNull = new(
             id: "SILK2363",
@@ -2221,7 +2221,7 @@ internal static class DiagnosticDescriptors
             severity: DiagnosticSeverity.Error);
 
         /// <summary>
-        /// A <c>??</c> after a range where only a range can stand, which is meant for its upper bound (rule 5.5.7.1). Arguments: the
+        /// A <c>??</c> after a range where only a range can stand, which is meant for its upper bound. Arguments: the
         /// range, and how to write what is meant.
         /// </summary>
         public static readonly DiagnosticDescriptor CoalescingAfterRange = new(
@@ -2231,7 +2231,7 @@ internal static class DiagnosticDescriptors
             severity: DiagnosticSeverity.Error);
 
         /// <summary>
-        /// A <c>??</c> before a range where only a range can stand, which is meant for its lower bound (rule 5.5.7.1). Arguments: the
+        /// A <c>??</c> before a range where only a range can stand, which is meant for its lower bound. Arguments: the
         /// range, and how to write what is meant.
         /// </summary>
         public static readonly DiagnosticDescriptor CoalescingBeforeRange = new(
@@ -2241,7 +2241,7 @@ internal static class DiagnosticDescriptors
             severity: DiagnosticSeverity.Error);
 
         /// <summary>
-        /// A <c>throw</c> of something that is no exception (rule 6.23). Arguments: the type of the operand, and the name of <c>Exception</c>.
+        /// A <c>throw</c> of something that is no exception. Arguments: the type of the operand, and the name of <c>Exception</c>.
         /// </summary>
         public static readonly DiagnosticDescriptor OnlyExceptionsCanBeThrown = new(
             id: "SILK2367",
@@ -2249,7 +2249,7 @@ internal static class DiagnosticDescriptors
             messageFormat: "Only an exception can be thrown; type '{0}' does not convert to '{1}'",
             severity: DiagnosticSeverity.Error);
 
-        /// <summary><c>try</c> without <c>catch</c> or <c>finally</c> (rule 6.21.2).</summary>
+        /// <summary><c>try</c> without <c>catch</c> or <c>finally</c>.</summary>
         public static readonly DiagnosticDescriptor TryWithoutHandler = new(
             id: "SILK2368",
             title: "'try' without 'catch' or 'finally'",
@@ -2257,7 +2257,7 @@ internal static class DiagnosticDescriptors
             severity: DiagnosticSeverity.Error);
 
         /// <summary>
-        /// A <c>catch</c> of something that is no exception (rule 6.21.4). Arguments: the name of <c>Exception</c>, and the type.
+        /// A <c>catch</c> of something that is no exception. Arguments: the name of <c>Exception</c>, and the type.
         /// </summary>
         public static readonly DiagnosticDescriptor CaughtTypeMustBeException = new(
             id: "SILK2369",
@@ -2265,42 +2265,42 @@ internal static class DiagnosticDescriptors
             messageFormat: "The type of a 'catch' must be '{0}' or a class derived from it, not '{1}'",
             severity: DiagnosticSeverity.Error);
 
-        /// <summary>Cannot assign to the variable of a <c>catch</c> (rule 6.21.5). Argument: its name.</summary>
+        /// <summary>Cannot assign to the variable of a <c>catch</c>. Argument: its name.</summary>
         public static readonly DiagnosticDescriptor CannotAssignToCatchVariable = new(
             id: "SILK2370",
             title: "Cannot assign to a catch variable",
             messageFormat: "Cannot assign to catch variable '{0}'; catch variables are immutable",
             severity: DiagnosticSeverity.Error);
 
-        /// <summary>A <c>catch</c> after one that handles all its exceptions (rule 6.21.6). Argument: the type of the earlier one.</summary>
+        /// <summary>A <c>catch</c> after one that handles all its exceptions. Argument: the type of the earlier one.</summary>
         public static readonly DiagnosticDescriptor CatchNeverRuns = new(
             id: "SILK2371",
             title: "'catch' can never run",
             messageFormat: "This 'catch' can never run because an earlier 'catch' handles '{0}'",
             severity: DiagnosticSeverity.Warning);
 
-        /// <summary>A jump out of a <c>finally</c> block (rule 6.22.3). Argument: the keyword of the jump.</summary>
+        /// <summary>A jump out of a <c>finally</c> block. Argument: the keyword of the jump.</summary>
         public static readonly DiagnosticDescriptor JumpOutOfFinally = new(
             id: "SILK2372",
             title: "A jump cannot leave a 'finally' block",
             messageFormat: "'{0}' cannot leave a 'finally' block",
             severity: DiagnosticSeverity.Error);
 
-        /// <summary>A function that returns <c>Nothing</c> and can complete (rule 3.4.2). Argument: its name.</summary>
+        /// <summary>A function that returns <c>Nothing</c> and can complete. Argument: its name.</summary>
         public static readonly DiagnosticDescriptor FunctionMustNeverComplete = new(
             id: "SILK2373",
             title: "Function that returns 'Nothing' can complete",
             messageFormat: "Function '{0}' returns 'Nothing', so it must never complete",
             severity: DiagnosticSeverity.Error);
 
-        /// <summary><c>Nothing</c> as a type of something else than what a function returns (rule 3.4.1).</summary>
+        /// <summary><c>Nothing</c> as a type of something else than what a function returns.</summary>
         public static readonly DiagnosticDescriptor NothingIsOnlyAReturnType = new(
             id: "SILK2374",
             title: "'Nothing' is only a return type",
             messageFormat: "'Nothing' can be used only as the return type of a function",
             severity: DiagnosticSeverity.Error);
 
-        /// <summary><c>throw</c> without an operand outside a <c>catch</c> (rule 6.23.1), or with one of type <c>Nothing</c> (rule 6.23).</summary>
+        /// <summary><c>throw</c> without an operand outside a <c>catch</c>, or with one of type <c>Nothing</c>.</summary>
         public static readonly DiagnosticDescriptor ThrowWithoutException = new(
             id: "SILK2375",
             title: "'throw' without an exception",

@@ -6,7 +6,7 @@ using static Silk.Testing.TestReferences;
 namespace Silk.Integration.Tests;
 
 /// <summary>
-/// Classes that extend a .NET class and override its members (rules 4.8 to 4.9.6 and 10.5.4).
+/// Classes that extend a .NET class and override its members.
 /// </summary>
 public sealed class DotNetOverrideTests
 {
@@ -120,7 +120,7 @@ public sealed class DotNetOverrideTests
 
     /// <summary>
     /// A call of an override may leave out what the overridden method has a default value for, which is the constant in the
-    /// metadata of that, also when it is overridden again (rule 4.9.3).
+    /// metadata of that, also when it is overridden again.
     /// </summary>
     [Fact]
     public Task DefaultValues_AreThoseOfTheOverriddenMethod()
@@ -219,7 +219,7 @@ public sealed class DotNetOverrideTests
 
     /// <summary>
     /// A class that is not <c>abstract</c> must override every abstract member of its .NET base class, itself or in a class
-    /// between (rule 4.24).
+    /// between.
     /// </summary>
     [Fact]
     public void AbstractMembersThatAreLeftOut_AreReportedAtTheClass()
@@ -339,7 +339,7 @@ public sealed class DotNetOverrideTests
             WithLibrary);
 
     /// <summary>
-    /// No program can override a member of a kind that Silk cannot declare yet, and the error says why (rule 10.5.4).
+    /// No program can override a member of a kind that Silk cannot declare yet, and the error says why.
     /// </summary>
     [Theory]
     [InlineData("var Changed: Int = 1", "Changed", "Silk cannot declare events yet")]

@@ -10,7 +10,7 @@ internal enum CastKind
 
     /// <summary>
     /// Another object throws <c>System.InvalidCastException</c>, and null <c>System.NullReferenceException</c> unless the type
-    /// is nullable (rule 3.15.1).
+    /// is nullable.
     /// </summary>
     Checked,
 
@@ -19,6 +19,6 @@ internal enum CastKind
     /// </summary>
     InPlace,
 
-    /// <summary>The result is null for another object and for null, and its type is nullable (rule 7.11).</summary>
+    /// <summary>The result is null for another object and for null, and its type is nullable.</summary>
     Safe,
 }

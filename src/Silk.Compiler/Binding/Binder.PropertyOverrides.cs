@@ -9,7 +9,7 @@ using Silk.Compiler.Syntax.Nodes.Other;
 namespace Silk.Compiler.Binding;
 
 /// <summary>
-/// The properties that those of a class or struct override or implement (rules 4.8 to 4.10.1), and what an <c>abstract</c>
+/// The properties that those of a class or struct override or implement, and what an <c>abstract</c>
 /// one cannot have.
 /// </summary>
 internal sealed partial class Binder
@@ -19,7 +19,7 @@ internal sealed partial class Binder
 
     /// <summary>
     /// Finds what <paramref name="property"/>, one of the class or struct <paramref name="type"/>, overrides, and checks what
-    /// depends on the visibility that it has from there (rule 4.9.2).
+    /// depends on the visibility that it has from there.
     /// </summary>
     /// <returns><inheritdoc cref="CheckPropertyOverride" path="/returns"/></returns>
     private bool BindPropertyOverride(PropertySymbol property, DeclaredTypeSymbol type)
@@ -59,8 +59,8 @@ internal sealed partial class Binder
         var span = property.DeclaredAt;
         var inherited = InheritedPropertiesOf(type, property.Name).FirstOrDefault();
 
-        // One that inherits another visibility from its base class implements nothing (rule 4.9.2), and one that inherits
-        // another only for its setter implements none that has a setter (rule 4.9.5).
+        // One that inherits another visibility from its base class implements nothing, and one that inherits
+        // another only for its setter implements none that has a setter.
         if (inherited is not { Visibility: not Visibility.Public })
         {
             var canBeAssigned = inherited is not { HasSetter: true, SetterVisibility: not Visibility.Public };
@@ -127,7 +127,7 @@ internal sealed partial class Binder
 
     /// <summary>
     /// Checks that the property that <paramref name="syntax"/> declares, one of a class with the modifier
-    /// <paramref name="abstract"/>, has no initializer and no accessor with a body, or reports each (rule 4.10.1).
+    /// <paramref name="abstract"/>, has no initializer and no accessor with a body, or reports each.
     /// </summary>
     private void CheckAbstractProperty(PropertyDeclaration syntax, Modifier @abstract)
     {
@@ -140,7 +140,7 @@ internal sealed partial class Binder
 
     /// <summary>
     /// Reports a <c>private</c> setter of <paramref name="property"/>, which a subclass can override because of
-    /// <paramref name="modifier"/>, but not its setter (rule 4.9.5). That of a <c>let</c> has been reported.
+    /// <paramref name="modifier"/>, but not its setter. That of a <c>let</c> has been reported.
     /// </summary>
     private void CheckSetterIsNotPrivate(PropertySymbol property, Modifier modifier)
     {
@@ -150,7 +150,7 @@ internal sealed partial class Binder
 
     /// <summary>
     /// Checks that a visibility that the setter of <paramref name="property"/> is given is that of the setter of
-    /// <paramref name="overridden"/>, or reports that it is not (rule 4.9.5).
+    /// <paramref name="overridden"/>, or reports that it is not.
     /// </summary>
     /// <returns>Whether nothing is reported.</returns>
     private bool CheckVisibilityOfOverridingSetter(PropertySymbol property, ValueMemberSymbol overridden, DeclaredTypeSymbol type)
@@ -210,8 +210,8 @@ internal sealed partial class Binder
     }
 
     /// <summary>
-    /// Gets why no class can override <paramref name="inherited"/>, one of <see cref="InheritedPropertiesOf"/>
-    /// (rules 4.8 and 10.5.4), or <see langword="null"/> if one can.
+    /// Gets why no class can override <paramref name="inherited"/>, one of <see cref="InheritedPropertiesOf"/>,
+    /// or <see langword="null"/> if one can.
     /// </summary>
     private static string? FindReasonNotToOverride(ValueMemberSymbol inherited) => inherited switch
     {

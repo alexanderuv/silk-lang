@@ -4,8 +4,8 @@ using Silk.Compiler.Symbols;
 namespace Silk.Compiler.References;
 
 /// <summary>
-/// A C# indexer as a function of its arguments, which is how one is chosen among several (rule
-/// 4.17.6). A use of it calls the getter or the setter of <see cref="Property"/>.
+/// A C# indexer as a function of its arguments, which is how one is chosen among several.
+/// A use of it calls the getter or the setter of <see cref="Property"/>.
 /// </summary>
 internal sealed class MetadataIndexer : MetadataFunction
 {

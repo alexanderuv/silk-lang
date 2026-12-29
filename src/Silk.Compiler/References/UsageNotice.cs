@@ -2,7 +2,7 @@ namespace Silk.Compiler.References;
 
 /// <summary>
 /// What a program is told when it uses a .NET type or member that its author marked with
-/// <c>[Obsolete]</c> or <c>[Experimental]</c> (rule 10.4.5).
+/// <c>[Obsolete]</c> or <c>[Experimental]</c>.
 /// </summary>
 /// <param name="Kind">Which attribute it is, and whether using what it marks is an error.</param>
 /// <param name="Text">
