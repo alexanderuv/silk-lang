@@ -1407,6 +1407,8 @@ internal sealed class MetadataTypeSymbol : NamedTypeSymbol
 
     /// <summary>
     /// Finds the property or indexer of this type that <paramref name="method"/>, one that the type declares, is an accessor of.
+    /// It finds none for an accessor that no other assembly can use, or for one that implements a member explicitly in another
+    /// language.
     /// </summary>
     public MetadataProperty? FindPropertyWith(MetadataMethod method)
         => (method.ExplicitName is null ? AccessibleProperties : ExplicitMembers.OfType<MetadataProperty>())

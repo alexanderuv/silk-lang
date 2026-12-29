@@ -43,8 +43,9 @@ internal sealed class MetadataIndexer : MetadataFunction
 
     /// <inheritdoc/>
     /// <remarks>
-    /// Whether an indexer is abstract is a question for its <see cref="Property"/>, because the choice among several on
-    /// <c>super</c> does not tell those without a body from the others.
+    /// <see cref="FunctionSymbol.IsAbstract"/> is always <see langword="false"/> here, also for an indexer without a body: the
+    /// choice among several on <c>super</c> does not tell those from the others. The accessors of <see cref="Property"/>
+    /// answer it.
     /// </remarks>
     public override bool IsVirtual => _accessor.IsVirtual;
 

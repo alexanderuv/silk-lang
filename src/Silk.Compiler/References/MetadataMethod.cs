@@ -348,6 +348,10 @@ internal sealed class MetadataMethod : MetadataFunction
     public override bool IsSpecialName { get; }
 
     /// <inheritdoc/>
+    /// <remarks>
+    /// It is also <see langword="null"/> for an accessor that no other assembly can use, and for one that implements a member
+    /// explicitly in another language.
+    /// </remarks>
     public override MetadataProperty? Property => DeclaringType.FindPropertyWith(this);
 
     /// <summary>
