@@ -52,7 +52,7 @@ internal sealed record InterfaceOverrides(
 
             if (FindBodies(target, bodies, prefix) is { IsEmpty: false } callable)
                 own = callable;
-            explicitMembers.Add(Create(type, target, InterfaceMembers.FindShared(target, inherited), own, ExplicitNameFor(target)));
+            explicitMembers.Add(Create(type, target, MemberQuestions.FindShared(target, inherited), own, ExplicitNameFor(target)));
         }
 
         return explicitMembers.DrainToImmutable();
@@ -80,14 +80,14 @@ internal sealed record InterfaceOverrides(
             if (FindBodies(target, bodies, $"{target.ContainingType!.FullName}.") is not { IsEmpty: false } own)
                 continue;
 
-            var implemented = InterfaceMembers.FindShared(target, inherited);
-            slots.ExceptWith(implemented.SelectMany(InterfaceMembers.SlotsInLibraryOf));
+            var implemented = MemberQuestions.FindShared(target, inherited);
+            slots.ExceptWith(implemented.SelectMany(MemberQuestions.SlotsInLibraryOf));
             explicitMembers.Add(Create(type, target, implemented, own, ExplicitNameFor(target)));
         }
 
         var methods = ImmutableArray.CreateBuilder<MetadataMethod>();
         var properties = ImmutableArray.CreateBuilder<MetadataProperty>();
-        List<ValueSymbol> remaining = [.. inherited.Where(member => InterfaceMembers.SlotsInLibraryOf(member).Any(slots.Contains))];
+        List<ValueSymbol> remaining = [.. inherited.Where(member => MemberQuestions.SlotsInLibraryOf(member).Any(slots.Contains))];
         while (remaining is [var first, ..])
         {
             ImmutableArray<ValueSymbol> overridden = [.. remaining.Where(other => IsLike(other, first))];

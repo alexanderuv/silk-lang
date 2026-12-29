@@ -3,7 +3,7 @@ using System.Diagnostics.CodeAnalysis;
 using Silk.Compiler.References;
 using Silk.Compiler.Symbols;
 using Silk.Compiler.Syntax.Nodes.Expressions;
-using static Silk.Compiler.Symbols.InterfaceMembers;
+using static Silk.Compiler.Symbols.MemberQuestions;
 
 namespace Silk.Compiler.Binding;
 

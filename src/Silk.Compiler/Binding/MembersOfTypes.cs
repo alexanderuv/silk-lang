@@ -42,7 +42,7 @@ internal sealed class MembersOfTypes(ProgramTypes types, UnknownMembers unknown,
 
             var value = member.Kind == MetadataMemberKind.PropertyOrField ? declaring.FindValueMember(name) : null;
             if (value is not null
-                && (inherited.IsReplaced(type.Definition!, value) || IsPassedOverStatic(type.Definition!, value, site?.Scope ?? topLevelScope) || InterfaceMembers.IsLeftOut(value)))
+                && (inherited.IsReplaced(type.Definition!, value) || IsPassedOverStatic(type.Definition!, value, site?.Scope ?? topLevelScope) || MemberQuestions.IsLeftOut(value)))
             {
                 continue;
             }
@@ -182,7 +182,7 @@ internal sealed class MembersOfTypes(ProgramTypes types, UnknownMembers unknown,
                     declaring with { PlainSuperOf = type.PlainSuperOf },
                     name,
                     site.IsThroughType,
-                    member => overrides.Keys.Any(overridden => InterfaceMembers.IsLeftOut(overridden) && MemberSignatures.AreSameMember(member, overridden)))
+                    member => overrides.Keys.Any(overridden => MemberQuestions.IsLeftOut(overridden) && MemberSignatures.AreSameMember(member, overridden)))
                     .OfType<FunctionSymbol>(),
             ];
         }
@@ -217,7 +217,7 @@ internal sealed class MembersOfTypes(ProgramTypes types, UnknownMembers unknown,
     /// by its own type, also if the program knows that member only as an abstract one of a library's class.
     /// </summary>
     public static bool IsAtLevelOfOverridden(FunctionSymbol method)
-        => method is MethodSymbol { Overridden: { } overridden } && !InterfaceMembers.IsLeftOut(overridden) || method is MethodSymbol { IsOverrideInInterface: true };
+        => method is MethodSymbol { Overridden: { } overridden } && !MemberQuestions.IsLeftOut(overridden) || method is MethodSymbol { IsOverrideInInterface: true };
 
     /// <summary>
     /// Finds which of the .NET interfaces that <paramref name="type"/> extends the static member <paramref name="name"/> is

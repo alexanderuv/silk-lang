@@ -49,8 +49,8 @@ public sealed class FolderDependencyTests
         // The types and members of Silk code know which .NET ones they inherit from.
         "Symbols/ClassSymbol uses References",
         "Symbols/DeclaredTypeSymbol uses References",
-        "Symbols/InterfaceMembers uses References",
         "Symbols/InterfaceSymbol uses References",
+        "Symbols/MemberQuestions uses References",
         "Symbols/StructSymbol uses References",
     ];
 

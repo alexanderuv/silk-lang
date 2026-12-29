@@ -45,13 +45,13 @@ internal sealed class TypeInference
     /// Gets the type of <paramref name="member"/>, a method or property, for an answer that depends on it. If the type is not
     /// written, this infers it, which binds the body. That also happens when the question is only which member a name means.
     /// </summary>
-    public TypeSymbol TypeOf(ValueSymbol member) => InterfaceMembers.TypeOf(member);
+    public TypeSymbol TypeOf(ValueSymbol member) => MemberQuestions.TypeOf(member);
 
     /// <summary>
     /// Gets whether the types of <paramref name="members"/> are known or can be inferred now. While another type is being
     /// inferred, that could make a cycle.
     /// </summary>
-    public bool CanCompare(IEnumerable<ValueSymbol> members) => CanInfer && Current is null || members.All(InterfaceMembers.IsTypeKnown);
+    public bool CanCompare(IEnumerable<ValueSymbol> members) => CanInfer && Current is null || members.All(MemberQuestions.IsTypeKnown);
 
     /// <summary>
     /// Infers the type of <paramref name="symbol"/> for a read of it, and completes <paramref name="type"/>: with the error type on a cycle.
