@@ -4,7 +4,7 @@ using Silk.Compiler.Syntax;
 namespace Silk.Compiler.Binding;
 
 /// <summary>
-/// <c>throw exception</c>, or <c>throw</c> alone. It never completes normally, so its type is <c>Nothing</c> (rule 5.14).
+/// <c>throw exception</c>, or <c>throw</c> alone. It never completes normally, so its type is <c>Nothing</c>.
 /// </summary>
 internal sealed class BoundThrowExpression(SyntaxNode syntax, BoundExpression? exception) : BoundExpression, ILoweredNode
 {
@@ -18,7 +18,7 @@ internal sealed class BoundThrowExpression(SyntaxNode syntax, BoundExpression? e
 
     /// <summary>
     /// Gets the thrown object, already converted to <c>Exception</c>, or <see langword="null"/> if this throws the exception of the
-    /// innermost <c>catch</c> around it again, with its original stack trace (rule 6.23.1).
+    /// innermost <c>catch</c> around it again, with its original stack trace.
     /// </summary>
     public BoundExpression? Exception { get; } = exception;
 

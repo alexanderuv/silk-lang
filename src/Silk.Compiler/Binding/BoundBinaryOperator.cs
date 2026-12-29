@@ -32,13 +32,13 @@ internal enum BoundBinaryOperatorKind
     /// <summary>Structural string inequality (<c>String.op_Inequality</c>).</summary>
     StringNotEqual,
 
-    /// <summary>Equality of .NET values, structs and class objects, by the <c>Equals</c> of their type (rule 5.5.4).</summary>
+    /// <summary>Equality of .NET values, structs and class objects, by the <c>Equals</c> of their type.</summary>
     ObjectEqual,
 
     /// <summary>Inequality of .NET values, structs and class objects, by the <c>Equals</c> of their type.</summary>
     ObjectNotEqual,
 
-    /// <summary>Whether two references are to the same object (rule 5.5.6).</summary>
+    /// <summary>Whether two references are to the same object.</summary>
     ReferenceEqual,
 
     /// <summary>Whether two references are to different objects.</summary>
