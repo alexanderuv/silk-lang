@@ -202,7 +202,7 @@ internal static class OperatorTable
     private static BoundBinaryOperator ValueEquality(BinaryOperatorKind kind, TypeSymbol type)
     {
         var isEqual = kind == BinaryOperatorKind.Equals;
-        return type is MetadataTypeSymbol { Kind: MetadataTypeKind.Enum }
+        return type.IsEnum
             ? new(kind, isEqual ? BoundBinaryOperatorKind.Equal : BoundBinaryOperatorKind.NotEqual, type, type, TypeSymbol.Bool,
                 isEqual ? EqualInstruction : NotEqualInstruction)
             : new(kind, isEqual ? BoundBinaryOperatorKind.ObjectEqual : BoundBinaryOperatorKind.ObjectNotEqual, type, type, TypeSymbol.Bool,
@@ -236,7 +236,7 @@ internal static class OperatorTable
             || (left.IsInterface && IsExtensible(right))
             || (right.IsInterface && IsExtensible(left));
 
-        static bool IsExtensible(TypeSymbol type) => type is InterfaceSymbol or MetadataTypeSymbol { IsSealed: false } or ClassSymbol { MayBeExtended: true };
+        static bool IsExtensible(TypeSymbol type) => type is NamedTypeSymbol { MayBeExtended: true };
     }
 
     /// <summary>

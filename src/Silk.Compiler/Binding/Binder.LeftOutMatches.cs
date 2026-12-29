@@ -136,7 +136,7 @@ internal sealed partial class Binder
         bool HasUnnamedBody(ClassSymbol current, ValueSymbol member)
             => MethodsOf(member).Any(slot => FindDefault(current, slot) is { Body: null } body
                 && !(HasDotNetInterface(current, body.Declaring)
-                    && (body.Declaring is MetadataTypeSymbol { IsSilkInterface: true } || dotNetBase.HasBodyFor((MetadataMethod)slot))));
+                    && (body.Declaring.IsFromSilk || dotNetBase.HasBodyFor((MetadataMethod)slot))));
     }
 
     /// <summary>
@@ -195,7 +195,7 @@ internal sealed partial class Binder
         }
 
         // No program can name the body that an interface of C# gives to the member of another.
-        if (dotNet is not null && OverridesInInterfacesOf(type, dotNet).Find(static other => !other.IsAbstract).Interface is MetadataTypeSymbol { IsSilkInterface: false } settling)
+        if (dotNet is not null && OverridesInInterfacesOf(type, dotNet).Find(static other => !other.IsAbstract).Interface is { IsFromSilk: false } settling)
             return new InterfaceDefault(settling, Body: null);
         if (member is null)
             return slot.IsAbstract ? null : new InterfaceDefault(declaring, Body: null);
@@ -206,9 +206,7 @@ internal sealed partial class Binder
             || MethodsToMatch(member, running).FirstOrDefault(pair => pair.Member == slot).Implementation is not { } body)
             return null;
 
-        return new InterfaceDefault(running.ContainingType!, IsHidden(declaring) || IsHidden(running.ContainingType!) ? null : body);
-
-        static bool IsHidden(NamedTypeSymbol type) => type is MetadataTypeSymbol { IsVisibleToSubclasses: false };
+        return new InterfaceDefault(running.ContainingType!, declaring.CanBeNamed && running.ContainingType!.CanBeNamed ? body : null);
     }
 
     /// <summary>The body in an interface that runs for a method or accessor of an interface.</summary>

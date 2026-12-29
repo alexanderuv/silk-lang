@@ -158,7 +158,7 @@ internal sealed partial class Binder
         => supertype is NullableTypeSymbol { UnderlyingType: var underlying } ? MayDeriveFrom(type.NonNullable, underlying)
             : type is DeclaredTypeSymbol { HasUnknownSupertypes: true } declared
             && (supertype.IsInterface
-                || type is ClassSymbol && supertype is ClassSymbol or MetadataTypeSymbol { IsValueType: false }
+                || type is ClassSymbol && supertype is NamedTypeSymbol { IsValueType: false }
                 // It has 'Any' in any case.
                 || supertype != TypeSymbol.Any && SelfAndSupertypesOf(declared).Any(inheriting
                     => _rejectedSupertypes.GetValueOrDefault(inheriting)?.Exists(rejected => _core.IsSubtype(rejected, supertype)) is true));

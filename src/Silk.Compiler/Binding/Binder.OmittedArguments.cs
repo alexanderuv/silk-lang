@@ -88,7 +88,7 @@ internal sealed partial class Binder
             case MetadataTypeSymbol { Namespace: "System", MetadataName: "Decimal" } number:
                 return (value.Widen(SpecialType.Long) ?? value.Widen(SpecialType.UInt64)) is { } integer ? CreateFromConstants(syntax, number, [integer]) : null;
             // C# writes only a value of the enum itself, in its underlying type.
-            case MetadataTypeSymbol { Kind: MetadataTypeKind.Enum }:
+            case { IsEnum: true }:
                 return value.Type == SpecialType.String ? null : TypedConstant(value.Type);
             // C# has constants of these types, in as many bits as every platform has.
             case PrimitiveTypeSymbol { SpecialType: SpecialType.NInt }:

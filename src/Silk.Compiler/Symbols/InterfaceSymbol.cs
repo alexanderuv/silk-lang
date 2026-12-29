@@ -21,4 +21,7 @@ internal sealed class InterfaceSymbol(
 
     /// <inheritdoc/>
     public override bool IsInterface => true;
+
+    /// <inheritdoc/>
+    public override bool MayBeExtended => true;
 }

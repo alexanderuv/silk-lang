@@ -85,7 +85,7 @@ internal static class MemberFit
     {
         var expected = InterfaceMembers.TypeOf(other);
         return (type == TypeSymbol.Nothing || expected == TypeSymbol.Nothing)
-                && !(member.ContainingType is MetadataTypeSymbol @class && other.ContainingType is MetadataTypeSymbol @interface && @class.Supertypes.Types.Contains(@interface))
+                && !(member.ContainingType is MetadataTypeSymbol @class && @class.HasSupertype(other.ContainingType))
             ? (type, expected)
             : (type.DotNetType, expected.DotNetType);
     }

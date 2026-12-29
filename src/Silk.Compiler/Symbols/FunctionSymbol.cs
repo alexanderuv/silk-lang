@@ -60,6 +60,12 @@ internal class FunctionSymbol(
     public virtual bool IsMutating => false;
 
     /// <summary>
+    /// Gets whether a call may change the struct that the function belongs to, or is a default for. Silk says so with
+    /// <see cref="IsMutating"/>. A function of another language may, unless it is <c>readonly</c>.
+    /// </summary>
+    public virtual bool MayChangeStruct => IsMutating;
+
+    /// <summary>
     /// Gets where the function can be used. A built-in or .NET function that is found is always <c>public</c>.
     /// </summary>
     public virtual Visibility Visibility { get; } = declaration is null ? Visibility.Public : Visibility.Of(declaration.Modifiers, declaringType: null);

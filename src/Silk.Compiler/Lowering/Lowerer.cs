@@ -638,7 +638,7 @@ internal sealed class Lowerer : BoundTreeRewriter
         => call is { Receiver.Type: var receiver, Function: { Name: "ToString", Parameters: [], ReturnType: var type } function }
             && type == TypeSymbol.String
             && function is not MethodSymbol { IsGenerated: true }
-            && (receiver is not (PrimitiveTypeSymbol or MetadataTypeSymbol { Kind: MetadataTypeKind.Enum }) || receiver == TypeSymbol.Any);
+            && (receiver is not (PrimitiveTypeSymbol or { IsEnum: true }) || receiver == TypeSymbol.Any);
 
     /// <summary>
     /// Returns <paramref name="call"/> with its receiver read from a local, whose declaration is

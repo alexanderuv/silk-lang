@@ -126,11 +126,9 @@ internal sealed class StructSymbol : DeclaredTypeSymbol
             ObjectEqualsMethod = method;
     }
 
-    /// <summary>
-    /// Gets whether no member changes the struct: it has no <c>mutating</c> setter,
-    /// generated ones included, and no <c>mutating</c> method.
-    /// </summary>
-    public bool IsReadOnly => AllProperties.All(static property => !property.HasMutatingSetter) && Methods.Concat(ExplicitMethods).All(static method => !method.IsMutating);
+    /// <inheritdoc/>
+    /// <remarks>It has no <c>mutating</c> setter, generated ones included, and no <c>mutating</c> method.</remarks>
+    public override bool IsReadOnly => AllProperties.All(static property => !property.HasMutatingSetter) && Methods.Concat(ExplicitMethods).All(static method => !method.IsMutating);
 
     /// <summary>
     /// Gets the <c>mutating</c> implementations of members of its interfaces: methods, and properties with a <c>mutating</c> setter

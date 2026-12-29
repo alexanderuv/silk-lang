@@ -32,9 +32,9 @@ internal sealed partial class Binder
     private IEnumerable<ValueSymbol> ChangingImplementationsOf(NamedTypeSymbol type) => type switch
     {
         StructSymbol declared => ChangingImplementationsOf(declared),
-        MetadataTypeSymbol dotNet => MembersOf(dotNet).Where(member
+        { IsValueType: true } => MembersOf(type).Where(member
             => (member is ValueMemberSymbol { SetMethod: var setter } ? setter : (FunctionSymbol)member) is { IsMutating: true }
-                && ImplementedIn(dotNet, member).Any(implemented => implemented is not ValueMemberSymbol { HasSetter: false })),
+                && ImplementedIn(type, member).Any(implemented => implemented is not ValueMemberSymbol { HasSetter: false })),
         _ => [],
     };
 

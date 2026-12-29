@@ -222,6 +222,14 @@ internal sealed class MetadataMethod : MetadataFunction
         => DeclaringType is { Kind: MetadataTypeKind.Struct, Assembly.IsSilk: true } && !IsReadOnly && !IsStatic && !IsConstructor;
 
     /// <inheritdoc/>
+    public override bool MayChangeStruct => DeclaringType switch
+    {
+        { Assembly.IsSilk: true } => IsMutating,
+        { IsValueType: true } or { IsInterface: true } => !IsReadOnly && !IsStatic && !IsConstructor,
+        _ => false,
+    };
+
+    /// <inheritdoc/>
     public override bool IsConstructor => Name == ConstructorName;
 
     /// <summary>

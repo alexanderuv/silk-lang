@@ -27,6 +27,8 @@ public sealed class SharedAnswersTests : IDisposable
         public interface Flat : Shape { override var Sides: Int get() = 4 }
         public class Square : Shape { override func Shape.Area(): Int = 1; override let Shape.Sides: Int = 4 }
         public struct Point(public let X: Int) { public func Sum(): Int = X }
+        public struct Counter(public var Count: Int)
+        public abstract class Outer { public class Shown; protected open class Inner { public class Innermost } }
         func Main() { }
         """;
 
@@ -56,6 +58,30 @@ public sealed class SharedAnswersTests : IDisposable
         Assert.Equal(expected, Describe(inProgram));
         Assert.Equal(expected, Describe(inLibrary));
     }
+
+    [Theory]
+    [InlineData("Counter", "set_Count", true)]
+    [InlineData("Counter", "get_Count", false)]
+    [InlineData("Point", "Sum", false)]
+    [InlineData("Base", "set_Size", false)]
+    [InlineData("Shape", "get_Sides", false)]
+    public void ChangeOfAStruct_IsTheSameInTheProgramAndInALibrary(string type, string name, bool expected)
+    {
+        Assert.Equal(expected, FunctionOf(type, name).MayChangeStruct);
+        Assert.Equal(expected, MethodOf(TypeOf(_library.Options, "", type), name).MayChangeStruct);
+    }
+
+    [Theory]
+    [InlineData("Spot", "set_Y", true)]
+    [InlineData("Spot", "Move", true)]
+    [InlineData("Spot", "set_Last", false)]
+    [InlineData("Spot", ".ctor", false)]
+    [InlineData("SpotReference", "set_X", false)]
+    [InlineData("Sum", "op_Addition", false)]
+    [InlineData("Workshop", "set_Level", false)]
+    [InlineData("IDisposable", "Dispose", true)]
+    public void ChangeOfAStructOfAnotherLanguage(string type, string name, bool expected)
+        => Assert.Equal(expected, MethodOf(TypeOf(TestReferences.WithLibrary, "System", type), name).MayChangeStruct);
 
     [Fact]
     public void AccessorOfAnExplicitImplementation_BelongsToItsProperty()
@@ -171,6 +197,87 @@ public sealed class SharedAnswersTests : IDisposable
             Assert.Same(type, type.SilkType);
     }
 
+    [Theory]
+    [InlineData("Base", "Public extensible: Plain Open Size")]
+    [InlineData("Derived", "Public extensible: Open Size")]
+    [InlineData("Shape", "Public extensible: Area Sides")]
+    [InlineData("Square", "Public:  explicit Area Sides")]
+    [InlineData("Point", "Public readonly: Sum X")]
+    [InlineData("Counter", "Public: Count")]
+    [InlineData("Outer", "Public abstract extensible: ")]
+    [InlineData("Outer.Shown", "Public in Outer: ")]
+    [InlineData("Outer.Inner", "Protected in Outer extensible: ")]
+    [InlineData("Outer.Inner.Innermost", "Public in Inner: ")]
+    public void Type_IsTheSameInTheProgramAndInALibrary(string name, string expected)
+    {
+        NamedTypeSymbol inProgram = Assert.Single(BinderTestHelper.AssertNoDiagnostics(Source).Types, type => type.Symbol.FullName == name).Symbol;
+        var inLibrary = NestedTypeOf(_library.Options, "", name);
+
+        // The library also has the methods that the compiler generates for a struct.
+        Assert.Equal(expected, Describe(inProgram, []));
+        Assert.Equal(expected, Describe(inLibrary, inProgram.IsValueType ? ["Copy", "Copy$default", "ToString", "Equals", "GetHashCode"] : []));
+    }
+
+    [Theory]
+    [InlineData("System.DayOfWeek", "Public of another language enum: ")]
+    [InlineData("System.DateTime", "Public of another language readonly")]
+    [InlineData("System.IO.Stream", "Public of another language abstract extensible")]
+    [InlineData("System.Environment", "Public of another language: ")]
+    [InlineData("System.Environment.SpecialFolder", "Public in Environment of another language enum: ")]
+    public void TypeOfAnotherLanguage(string name, string expected)
+    {
+        var dot = name.StartsWith("System.IO.", StringComparison.Ordinal) ? "System.IO".Length : "System".Length;
+
+        Assert.StartsWith(expected, Describe(NestedTypeOf(CompilationOptions.Default, name[..dot], name[(dot + 1)..]), []));
+    }
+
+    /// <summary>
+    /// A type of the program can use a <c>protected</c> one of a library where it extends the type around it.
+    /// </summary>
+    [Fact]
+    public void UseOfATypeOfALibrary()
+    {
+        var workshop = TypeOf(TestReferences.WithLibrary, "System", "Workshop");
+        var (bench, drawer) = (workshop.FindNestedType("Bench")!, workshop.FindNestedType("Drawer")!);
+        var types = BinderTestHelper.Bind("import System; class Shed : Workshop(\"\"); class Other", TestReferences.LoadCore(TestReferences.WithLibrary)).Program.Types;
+        var ofProgram = types.Select(static type => type.Symbol).ToDictionary(static type => type.Name);
+        var benchOfProgram = ((MetadataTypeSymbol)((ClassSymbol)ofProgram["Shed"]).BaseType!).FindNestedType("Bench")!;
+
+        Assert.True(bench.CanBeNamed);
+        Assert.False(drawer.CanBeNamed);
+        Assert.True(workshop.CanUse(bench));
+        Assert.False(workshop.CanUse(drawer));
+        Assert.True(ofProgram["Other"].CanUse(ofProgram["Shed"]));
+        Assert.True(ofProgram["Shed"].CanUse(benchOfProgram));
+        Assert.False(ofProgram["Other"].CanUse(benchOfProgram));
+    }
+
+    /// <summary>
+    /// Writes what is true of <paramref name="type"/> and the names of its public members, without <paramref name="generated"/>.
+    /// </summary>
+    private static string Describe(NamedTypeSymbol type, IReadOnlyCollection<string> generated)
+    {
+        Assert.True(type.CanBeNamed);
+        Assert.All(type.InstanceMembers.OfType<ValueMemberSymbol>(), property => Assert.Same(property, type.FindProperty(property.Name)));
+        Assert.Null(type.FindProperty("Missing"));
+        string?[] answers =
+        [
+            type.Visibility.ToString(),
+            type.DeclaringType is { } outer ? $"in {outer.Name}" : null,
+            type.IsFromSilk ? null : "of another language",
+            type.IsEnum ? "enum" : null,
+            type.IsAbstract ? "abstract" : null,
+            type.MayBeExtended ? "extensible" : null,
+            type.IsReadOnly ? "readonly" : null,
+        ];
+        var members = string.Join(' ', type.InstanceMembers
+            .Where(static member => member is FunctionSymbol { Visibility: Visibility.Public } or ValueMemberSymbol { Visibility: Visibility.Public })
+            .Select(static member => member.Name)
+            .Except(generated));
+        var @explicit = string.Concat(type.ExplicitMembers.Select(static member => $" {member.ExplicitName!.Member}"));
+        return $"{string.Join(' ', answers.OfType<string>())}: {members}{(@explicit.Length == 0 ? "" : $" explicit{@explicit}")}";
+    }
+
     /// <summary>
     /// Writes what is true of <paramref name="function"/>.
     /// </summary>
@@ -204,6 +311,15 @@ public sealed class SharedAnswersTests : IDisposable
 
     private static DeclaredTypeSymbol DeclaredType(string name)
         => Assert.Single(BinderTestHelper.AssertNoDiagnostics(Source).Types, type => type.Symbol.Name == name).Symbol;
+
+    /// <summary>
+    /// Finds a type by <paramref name="name"/>, with the types that it is nested in.
+    /// </summary>
+    private static MetadataTypeSymbol NestedTypeOf(CompilationOptions options, string @namespace, string name)
+    {
+        var names = name.Split('.');
+        return names.Skip(1).Aggregate(TypeOf(options, @namespace, names[0]), static (outer, nested) => Assert.IsType<MetadataTypeSymbol>(outer.FindNestedType(nested)));
+    }
 
     private static MetadataTypeSymbol TypeOf(CompilationOptions options, string @namespace, string name)
     {

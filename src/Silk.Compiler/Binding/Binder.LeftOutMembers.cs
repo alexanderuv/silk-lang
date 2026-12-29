@@ -347,7 +347,7 @@ internal sealed partial class Binder
     /// </summary>
     private static bool IsLookedUpIn(NamedTypeSymbol type, NamedTypeSymbol @interface)
         => type is MetadataTypeSymbol dotNet
-            ? dotNet.SilkBaseClass is not { Kind: not MetadataTypeKind.AbstractClass } || dotNet.ListedInterfaces.Contains(@interface)
+            ? dotNet.SilkBaseClass is not { IsAbstract: false } || dotNet.ListedInterfaces.Contains(@interface)
             : type is ClassSymbol { HasAbstractBaseClass: true } || ((DeclaredTypeSymbol)type).ReimplementedInterfaces.Any(listed => listed == @interface || listed.AllInterfaces.Contains(@interface));
 
     /// <summary>

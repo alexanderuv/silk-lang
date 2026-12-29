@@ -287,7 +287,7 @@ internal sealed partial class Binder
     /// Gets the .NET classes that <paramref name="type"/> is or extends, whose type arguments the methods that it inherits are compared
     /// with, or <see langword="null"/> if there are none.
     /// </summary>
-    private static LookupLevels? LevelsOf(NamedTypeSymbol type) => (type as MetadataTypeSymbol ?? (type as ClassSymbol)?.DotNetBaseClass)?.LookupLevels;
+    private static LookupLevels? LevelsOf(NamedTypeSymbol type) => DotNetPartOf(type)?.LookupLevels;
 
     /// <summary>
     /// Gets the methods <paramref name="name"/> that <paramref name="type"/> inherits, from the closest base class out,

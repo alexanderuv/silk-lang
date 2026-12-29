@@ -100,7 +100,7 @@ public sealed class InterfaceOverridesTests : IDisposable
     public void Class_HasTheInterfacesOfSilkClasses()
     {
         Assert.Equal(["High", "Top", "Secret"], FindType("Base").AllInterfaces.Select(static type => type.Name));
-        Assert.Equal(["Secret"], FindType("Base").AllInterfaces.OfType<MetadataTypeSymbol>().Where(static type => !type.IsVisibleToSubclasses).Select(static type => type.Name));
+        Assert.Equal(["Secret"], FindType("Base").AllInterfaces.OfType<MetadataTypeSymbol>().Where(static type => !type.CanBeNamed).Select(static type => type.Name));
         Assert.Equal(["Other", "High", "Top", "Secret"], FindType("Sub").AllInterfaces.Select(static type => type.Name));
         Assert.Equal(["Top"], FindType("OnDotNet").AllInterfaces.Select(static type => type.Name));
     }

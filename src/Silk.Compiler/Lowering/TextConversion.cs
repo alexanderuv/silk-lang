@@ -179,7 +179,7 @@ internal sealed class TextConversion(CoreTypes core)
     private bool MayChangeForText(TypeSymbol type) => type switch
     {
         StructSymbol @struct => !@struct.IsReadOnly && _core.IsSubtype(@struct, _core.Formattable),
-        MetadataTypeSymbol { IsValueType: true, IsReadOnly: false, Kind: not MetadataTypeKind.Enum } => true,
+        NamedTypeSymbol { IsValueType: true, IsReadOnly: false, IsEnum: false } => true,
         _ => false,
     };
 
