@@ -1208,7 +1208,7 @@ internal sealed partial class Binder
                 : Misfits.Visibility | Misfits.Null;
 
         bool IsOverridable(ValueSymbol running)
-            => running is FunctionSymbol method ? FindReasonNotToOverride(method) is null : CanBeOverridden((ValueMemberSymbol)running);
+            => running is FunctionSymbol method ? FindReasonNotToOverride(method) is null : CanProgramOverride((ValueMemberSymbol)running);
     }
 
     private void ReportNeedForHidden(DeclaredTypeSymbol type, FunctionSymbol needed)

@@ -17,12 +17,15 @@ public sealed class SharedAnswersTests : IDisposable
             public init() : self(1) { }
             public func Plain(): Int = 1
             public open func Open(): Int = 1
+            protected open var Kept: Int = 1
         }
         public open class Derived : Base() {
             public final override func Open(): Int = 2
             public override var Size: Int = 2
         }
         public interface Shape { func Area(): Int; let Sides: Int }
+        public interface Flat : Shape { override var Sides: Int get() = 4 }
+        public class Square : Shape { override func Shape.Area(): Int = 1; override let Shape.Sides: Int = 4 }
         public struct Point(public let X: Int) { public func Sum(): Int = X }
         func Main() { }
         """;
@@ -36,20 +39,32 @@ public sealed class SharedAnswersTests : IDisposable
     [InlineData("Base", "Open", "overridable")]
     [InlineData("Base", "get_Size", "special overridable of Size")]
     [InlineData("Base", "set_Size", "special overridable of Size")]
+    [InlineData("Base", "get_Kept", "special overridable of Kept")]
+    [InlineData("Base", "set_Kept", "special overridable of Kept")]
     [InlineData("Derived", "Open", "")]
     [InlineData("Derived", "get_Size", "special overridable of Size")]
     [InlineData("Shape", "Area", "overridable")]
     [InlineData("Shape", "get_Sides", "special overridable of Sides")]
+    [InlineData("Flat", "get_Sides", "special overridable of Sides")]
     [InlineData("Point", "Sum", "")]
     [InlineData("Point", "get_X", "special of X")]
     public void Function_IsTheSameInTheProgramAndInALibrary(string type, string name, string expected)
     {
         var declared = DeclaredType(type);
         var inProgram = Assert.Single(declared.Methods.Concat(declared.Properties.SelectMany(AccessorsOf)), function => function.Name == name);
-        var inLibrary = Assert.Single(TypeOf(_library.Options, "", type).Methods, method => method.Name == name);
+        var inLibrary = MethodOf(TypeOf(_library.Options, "", type), name);
 
         Assert.Equal(expected, Describe(inProgram));
         Assert.Equal(expected, Describe(inLibrary));
+    }
+
+    [Fact]
+    public void AccessorOfAnExplicitImplementation_BelongsToItsProperty()
+    {
+        ValueMemberSymbol[] properties = [.. DeclaredType("Square").ExplicitMembers.OfType<PropertySymbol>(), .. TypeOf(_library.Options, "", "Square").ExplicitMembers.OfType<MetadataProperty>()];
+
+        Assert.Equal(2, properties.Length);
+        Assert.All(properties, static property => Assert.Same(property, property.GetMethod!.Property));
     }
 
     [Fact]
@@ -67,13 +82,29 @@ public sealed class SharedAnswersTests : IDisposable
     [InlineData("OtherSignatures", "Static", "static")]
     [InlineData("OtherSignatures", "Generic", "overridable <T>")]
     [InlineData("Sum", "op_Addition", "static special")]
+    [InlineData("Environment", "get_CommandLine", "static special of CommandLine")]
+    [InlineData("Workshop", "get_Benches", "special of Benches")]
+    [InlineData("Workshop", "set_Level", "special overridable of Level")]
+    [InlineData("Workshop", "get_Item", "special overridable of Item")]
+    [InlineData("Workshop", "set_Rank", "special overridable of Rank")]
     public void FunctionOfAnotherLanguage(string type, string name, string expected)
-        => Assert.Equal(expected, Describe(Assert.Single(TypeOf(TestReferences.WithLibrary, "System", type).Methods, method => method.Name == name)));
+        => Assert.Equal(expected, Describe(MethodOf(TypeOf(TestReferences.WithLibrary, "System", type), name)));
+
+    /// <summary>
+    /// An indexer as a function is no accessor, but stands for its property and can be overridden as that can.
+    /// </summary>
+    [Theory]
+    [InlineData("System.Collections", "ArrayList", "overridable of Item")]
+    [InlineData("System.Collections", "IList", "overridable of Item")]
+    [InlineData("System", "String", "of Chars")]
+    public void IndexerOfAnotherLanguage(string @namespace, string type, string expected)
+        => Assert.Equal(expected, Describe(Assert.Single(TypeOf(TestReferences.WithLibrary, @namespace, type).Indexers)));
 
     [Fact]
     public void FunctionWithoutADeclaration()
     {
         Assert.Equal("static", Describe(new FunctionSymbol("Main", [], TypeSymbol.Unit)));
+        Assert.Equal("", Describe(new ArraySubscript(new ArrayTypeSymbol(TypeSymbol.Int))));
         Assert.Equal("", Describe(NumericConversion.Find(TypeSymbol.Int, "ToLong")!));
         Assert.Equal("constructor special", Describe(new ZeroValueConstructor(TypeOf(CompilationOptions.Default, "System", "DateTime"))));
     }
@@ -96,6 +127,9 @@ public sealed class SharedAnswersTests : IDisposable
         ];
         return string.Join(' ', answers.OfType<string>());
     }
+
+    private static MetadataMethod MethodOf(MetadataTypeSymbol type, string name)
+        => Assert.Single(type.Methods.Concat(type.ProtectedMethods).Concat(type.Properties.SelectMany(AccessorsOf).Cast<MetadataMethod>()).Distinct(), method => method.Name == name);
 
     private static IEnumerable<FunctionSymbol> AccessorsOf(ValueMemberSymbol property)
         => new[] { property.GetMethod, property.SetMethod }.OfType<FunctionSymbol>();

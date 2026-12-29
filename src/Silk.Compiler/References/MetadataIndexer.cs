@@ -41,6 +41,16 @@ internal sealed class MetadataIndexer : MetadataFunction
     /// <inheritdoc/>
     public override bool IsOverride => _accessor.IsOverride;
 
+    /// <inheritdoc/>
+    /// <remarks>
+    /// Whether an indexer is abstract is a question for its <see cref="Property"/>, because the choice among several on
+    /// <c>super</c> does not tell those without a body from the others.
+    /// </remarks>
+    public override bool IsVirtual => _accessor.IsVirtual;
+
+    /// <inheritdoc/>
+    public override bool CanBeOverridden => _accessor.CanBeOverridden;
+
     /// <summary>
     /// Creates the indexer that <paramref name="property"/>, a public or <c>protected</c> one with parameters, is.
     /// Its parameters are those of an accessor that its own type declares, not of an inherited one.

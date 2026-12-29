@@ -348,7 +348,7 @@ internal sealed class MetadataMethod : MetadataFunction
     public override bool IsSpecialName { get; }
 
     /// <inheritdoc/>
-    public override MetadataProperty? Property => IsSpecialName ? DeclaringType.FindPropertyWith(this) : null;
+    public override MetadataProperty? Property => DeclaringType.FindPropertyWith(this);
 
     /// <summary>
     /// Gets whether this is a setter that runs only while the object is created, an <c>init</c> one in C#.

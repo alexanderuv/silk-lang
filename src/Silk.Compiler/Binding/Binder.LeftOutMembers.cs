@@ -670,7 +670,7 @@ internal sealed partial class Binder
                 {
                     MetadataMethod { Obstacle: not null } or MetadataProperty { Obstacle: not null } => false,
                     FunctionSymbol method => FindReasonNotToOverride(method) is null,
-                    ValueMemberSymbol property => CanBeOverridden(property) && (!property.HasSetter || property.SetterVisibility == Visibility.Public),
+                    ValueMemberSymbol property => CanProgramOverride(property) && (!property.HasSetter || property.SetterVisibility == Visibility.Public),
                     _ => false,
                 }
                 && SaysAtLeast(main, inherited);

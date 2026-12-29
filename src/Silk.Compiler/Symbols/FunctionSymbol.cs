@@ -78,7 +78,8 @@ internal class FunctionSymbol(
     public virtual bool IsSpecialName => IsConstructor;
 
     /// <summary>
-    /// Gets the property that the function reads or assigns as one of its accessors, or <see langword="null"/> if it is none.
+    /// Gets the property that the function reads or assigns as one of its accessors, or that it stands for as an indexer.
+    /// It is <see langword="null"/> for every other function.
     /// </summary>
     public virtual ValueMemberSymbol? Property => null;
 
@@ -144,7 +145,8 @@ internal class FunctionSymbol(
     public virtual bool IsVirtual => false;
 
     /// <summary>
-    /// Gets whether a subclass can override the function, or a class implement it if it is one of an interface.
+    /// Gets whether .NET lets a subclass override the function, or a class implement it if it is one of an interface. A program
+    /// may still have no way to declare a function like it, such as one with type parameters.
     /// </summary>
     public virtual bool CanBeOverridden => false;
 

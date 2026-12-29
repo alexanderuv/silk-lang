@@ -806,7 +806,8 @@ internal sealed partial class Binder
     private static bool IsNamed(MetadataMethod method, string name) => method.Name == name && !method.IsSpecialName;
 
     /// <summary>
-    /// Gets whether <paramref name="function"/> is a method of a type.
+    /// Gets whether <paramref name="function"/> belongs to a type and creates no object. It is asked of what a name means, which
+    /// is never an accessor.
     /// </summary>
     private static bool IsMethod(FunctionSymbol function) => function is { ContainingType: not null, IsConstructor: false };
 
