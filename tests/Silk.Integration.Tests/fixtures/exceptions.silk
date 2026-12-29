@@ -1,4 +1,4 @@
-// 'throw' ends every call up to the nearest 'catch' whose type matches (rule 6.21).
+// 'throw' ends every call up to the nearest 'catch' whose type matches.
 open class ParseError(let Line: Int, message: String) : Exception(message)
 
 func Raise(kind: Int) {
@@ -38,7 +38,7 @@ func Descend(depth: Int) {
     Print("not here")
 }
 
-// Every path returns or throws, so the function needs no 'return' at its end (rule 3.11.1).
+// Every path returns or throws, so the function needs no 'return' at its end.
 func Fail(): Int {
     throw InvalidOperationException("failed")
 }
@@ -99,7 +99,7 @@ func Main() {
     Print(Try(false))
     Print(Sum())
 
-    // 'catch' without a type handles every exception (rule 6.21.3).
+    // 'catch' without a type handles every exception.
     try {
         try {
             Raise(0)

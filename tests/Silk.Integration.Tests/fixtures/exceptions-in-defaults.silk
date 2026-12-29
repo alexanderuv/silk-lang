@@ -1,4 +1,4 @@
-// A default value may throw, or handle an exception, and does so only when its argument is left out (rule 4.16.3).
+// A default value may throw, or handle an exception, and does so only when its argument is left out.
 func Require(x: Int = throw ArgumentException("no x")): Int = x
 
 func Recover(x: Int = try {

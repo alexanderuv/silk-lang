@@ -4,7 +4,7 @@ using static Silk.Testing.TestReferences;
 namespace Silk.Integration.Tests;
 
 /// <summary>
-/// Arguments of <c>in</c> and <c>ref readonly</c> parameters (rule 10.4.2).
+/// Arguments of <c>in</c> and <c>ref readonly</c> parameters.
 /// </summary>
 public sealed class ReadOnlyReferenceTests
 {
@@ -228,7 +228,7 @@ public sealed class ReadOnlyReferenceTests
         }
         """, "value 1.5\nvalue 2.5\nvalue 3.5\nin 4.5\nvalue 5.5\n");
 
-    /// <summary>The names put the argument in different places of one method that two interfaces declare (rule 4.17.6).</summary>
+    /// <summary>The names put the argument in different places of one method that two interfaces declare.</summary>
     [Fact]
     public Task DeclarationWhoseNamePassesTheArgumentByValue_WinsATie() => AssertBodyRunsAsync("""
         let o: ISwappedNames = SwappedNames()
@@ -245,7 +245,7 @@ public sealed class ReadOnlyReferenceTests
 
     /// <summary>
     /// The first overload is the only one that none is more specific than, and ties with the third. Taking a value can choose the
-    /// first of these, but not the third, because the second is more specific than it (rule 4.17.2).
+    /// first of these, but not the third, because the second is more specific than it.
     /// </summary>
     [Fact]
     public Task OverloadByValue_WinsATieOnlyIfNoneIsMoreSpecificThanIt() => AssertBodyRunsAsync("""

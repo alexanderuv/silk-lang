@@ -6,7 +6,7 @@ namespace Silk.Integration.Tests;
 /// <summary>
 /// .NET structs that change: a method or getter runs on the struct itself where that may change,
 /// and on a copy anywhere else. Its members can be assigned only where it may change, unless the
-/// setter does not change it (rules 4.4 and 4.4.3).
+/// setter does not change it.
 /// </summary>
 public sealed class StructTests
 {
@@ -161,7 +161,7 @@ public sealed class StructTests
 
     /// <summary>
     /// The variable is assigned to after the value is evaluated, so what the value did to it is
-    /// kept. A compound assignment reads the property before (rule 4.4.2.1).
+    /// kept. A compound assignment reads the property before.
     /// </summary>
     [Fact]
     public Task Assignment_ChangesTheVariable_ThatTheValueReplaced() => AssertRunsAsync("""

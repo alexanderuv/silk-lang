@@ -12,6 +12,11 @@ namespace Silk.Compiler.Emit;
 /// <c>init$default</c> instead, and a method that can be overridden a static <c>F$default</c>, which
 /// only compute the defaults, and the caller then calls the function itself.
 /// </summary>
+/// <remarks>
+/// The defaults are in a method beside the function and not in its callers, so that a changed default can reach a caller
+/// that is not compiled again. The one of a constructor needs no object, so it serves the creation of one and a call of
+/// another constructor in a header alike.
+/// </remarks>
 internal static class DefaultStub
 {
     /// <summary>

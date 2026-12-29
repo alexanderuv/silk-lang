@@ -103,6 +103,7 @@ internal static class InheritanceAttributes
             attributes |= MethodAttributes.Abstract;
         if (isFinal)
             attributes |= MethodAttributes.Final;
+        // As in C#, so that a method of another assembly, which cannot see this one, does not override it by accident.
         else if (function.Visibility == Visibility.Internal)
             attributes |= MethodAttributes.CheckAccessOnOverride;
         return attributes;

@@ -49,6 +49,22 @@ public sealed class EqualsOverrideTests
 
         """);
 
+    /// <summary>
+    /// An object is not taken to equal itself, as <c>Object.Equals</c> with two operands does, unless its <c>Equals</c> says so.
+    /// </summary>
+    [Fact]
+    public Task Equals_RunsAlsoIfBothOperandsAreOneObject() => AssertRunsAsync("""
+        class Reading(let Value: Double) {
+            override func Equals(other: Any?): Bool = other is Reading && Value == other.Value
+            override func GetHashCode(): Int = 0
+        }
+        func Main() {
+            let broken = Reading(Double.NaN)
+            let any: Any = broken
+            Print("${broken == broken} ${broken != broken} ${any == broken} ${broken === broken}")
+        }
+        """, "false true false true\n");
+
     [Fact]
     public Task Override_IsInheritedAndCalledOnSuper() => AssertRunsAsync("""
         open class Base(let N: Int) {
