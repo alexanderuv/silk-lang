@@ -11,7 +11,7 @@ namespace Silk.Compiler.Analysis;
 /// <summary>
 /// The code that <see cref="FlowAnalysis"/> leaves out, because it has a syntax or binding error in it or uses something whose type is
 /// unknown because of an error elsewhere (rule 6.29). Each function, method, accessor, default value and initializer at the top level
-/// counts by itself, and so does all the code that creates the objects of a type.
+/// counts by itself. So does the code that creates the objects of a type, with the header of the type and the declarations of its properties.
 /// </summary>
 /// <remarks>
 /// The code that an error is in is found by its position. The binder could not record it more simply: it also binds a body while it binds
@@ -37,23 +37,28 @@ internal sealed class CodeWithErrors
 
     /// <summary>
     /// Finds the code of <paramref name="unit"/> that has one of the errors of the parser, <paramref name="syntaxDiagnostics"/>, or of
-    /// the binder, <paramref name="diagnostics"/>.
+    /// the binder, which <paramref name="program"/> has.
     /// </summary>
-    public static CodeWithErrors Find(CompilationUnit unit, DiagnosticBag syntaxDiagnostics, DiagnosticBag diagnostics)
+    public static CodeWithErrors Find(CompilationUnit unit, DiagnosticBag syntaxDiagnostics, BoundProgram program)
     {
-        if (!syntaxDiagnostics.HasErrors && !diagnostics.HasErrors)
+        if (!syntaxDiagnostics.HasErrors && !program.Diagnostics.HasErrors)
             return None;
 
         var found = new CodeWithErrors(unit);
         foreach (var error in syntaxDiagnostics.Where(static diagnostic => diagnostic.Severity == DiagnosticSeverity.Error))
         {
+            // Two declarations without a separator are understood, and so is all the code around them.
             var (code, bodies) = found.CodeAt(error.Span.Start, isSyntaxError: true);
-            _ = code is null ? found._bodies.Add(bodies[^1]) : found._code.Add(code);
+            if (code is not null)
+                found._code.Add(code);
+            else if (error.Descriptor != DiagnosticDescriptors.Parser.MissingSeparator)
+                found._bodies.Add(bodies[^1]);
         }
 
-        // A missing 'Main' is in no code.
-        foreach (var error in diagnostics.Where(static diagnostic
-            => diagnostic.Severity == DiagnosticSeverity.Error && diagnostic.Descriptor != DiagnosticDescriptors.Binder.MissingMainFunction))
+        // A missing 'Main' is in no code. Whether an override of a property without a value is an error is known only after this.
+        var undecided = program.OverridesOfUnassigned.Select(static entry => entry.Error).ToHashSet();
+        foreach (var error in program.Diagnostics.Where(diagnostic => diagnostic.Severity == DiagnosticSeverity.Error
+            && diagnostic.Descriptor != DiagnosticDescriptors.Binder.MissingMainFunction && !undecided.Contains(diagnostic)))
         {
             if (found.CodeAt(error.Span.Start).Code is { } code)
                 found._code.Add(code);
@@ -63,23 +68,46 @@ internal sealed class CodeWithErrors
     }
 
     /// <summary>
-    /// Gets whether the code with <paramref name="syntax"/>, or <see langword="null"/> for a method that the program does not write, is to be
-    /// left out. It consists of <paramref name="parts"/>.
+    /// Gets whether <paramref name="code"/>, a default value or an initializer at the top level, is to be left out.
     /// </summary>
-    public bool Has(SyntaxNode? syntax, IEnumerable<BoundNode?> parts)
+    public bool Has(BoundExpression code) => Has(code.Syntax, code);
+
+    /// <summary>
+    /// Gets whether the code that creates the objects of <paramref name="type"/> is to be left out.
+    /// </summary>
+    public bool Has(BoundDeclaredType type)
+        => Has(
+            type.Symbol.Declaration,
+            [type.Initializers, .. type.Constructors.Select(static constructor => constructor.Call), .. type.Constructors.Select(static constructor => constructor.Body)]);
+
+    /// <summary>
+    /// Gets whether the body of <paramref name="function"/> is to be left out, also because it is not known what it returns.
+    /// </summary>
+    public bool Has(BoundFunction function)
+        => function.Symbol.ReturnType is ErrorTypeSymbol
+            || Has((SyntaxNode?)function.Symbol.Declaration ?? (function.Symbol as AccessorSymbol)?.Syntax, function.Body);
+
+    // The syntax is null for code that the program does not write.
+    private bool Has(SyntaxNode? syntax, params ReadOnlySpan<BoundNode?> parts)
     {
         if (_unit is null)
             return false;
 
-        // The code that creates the objects of a type is in its body too.
-        if (syntax is not null && CodeAt(syntax.Span.Start) is ({ } code, var bodies) && (_code.Contains(code) || bodies.Append(code).Any(_bodies.Contains)))
+        if (syntax is not null && CodeAt(syntax.Span.Start) is var (code, bodies) && (code is not null && _code.Contains(code) || bodies.Exists(_bodies.Contains)))
             return true;
-        return parts.Any(static part => part is not null && UnknownFinder.IsIn(part));
+
+        foreach (var part in parts)
+        {
+            if (part is not null && UnknownFinder.IsIn(part))
+                return true;
+        }
+
+        return false;
     }
 
     /// <summary>
     /// Finds the code at <paramref name="position"/>, or <see langword="null"/> for text that belongs to none, and the bodies that it is in:
-    /// the file, and then the types, the innermost last.
+    /// the file, and then the types, the innermost last. The header of a type is in its body too, because broken text there may be about it.
     /// </summary>
     /// <param name="position">The position.</param>
     /// <param name="isSyntaxError">
@@ -94,11 +122,14 @@ internal sealed class CodeWithErrors
         {
             var index = FindLast(members, position, isSyntaxError);
             var member = index < 0 ? null : members[index];
-            if (member is TypeDeclaration { OpenBrace.Span.Start: var start } inner && position > start)
+            if (member is TypeDeclaration inner)
             {
-                (type, members) = (inner, inner.Members);
                 bodies.Add(inner);
-                continue;
+                if (position > inner.OpenBrace?.Span.Start)
+                {
+                    (type, members) = (inner, inner.Members);
+                    continue;
+                }
             }
 
             // Annotations and a word that is no modifier belong to the declaration after them.
@@ -166,7 +197,7 @@ internal sealed class CodeWithErrors
 
         protected internal override object? Visit(BoundNode node)
         {
-            _isFound |= node is BoundExpression { Type: ErrorTypeSymbol };
+            _isFound |= node is BoundExpression { Type: ErrorTypeSymbol } or BoundAssignmentStatement { Variable.Type: ErrorTypeSymbol };
             return _isFound ? null : base.Visit(node);
         }
     }

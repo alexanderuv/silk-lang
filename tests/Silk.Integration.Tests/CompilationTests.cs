@@ -4146,7 +4146,6 @@ public sealed class CompilationTests
                 $"{Parser.UnexpectedToken.Id} 1:11: Unexpected 'x'",
                 $"{Parser.ExpectedToken.Id} 2:11: Expected '(', got ':'",
                 $"{Binder.TypeMismatch.Id} 6:17: Cannot convert type 'String' to 'Int'",
-                $"{Binder.PropertyNotInitialized.Id} 11:9: Property 'Down' must be assigned by an initializer or an 'init' block",
                 $"{Parser.ExpectedName.Id} 12:14: Expected parameter name",
                 $"{Binder.CannotAssignToLet.Id} 18:5: Cannot assign to 'field' because it is declared with 'let'; declare it with 'var' to allow changes",
             ]

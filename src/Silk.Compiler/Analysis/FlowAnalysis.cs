@@ -199,8 +199,13 @@ internal sealed class FlowAnalysis : LoweredTreeVisitor
         foreach (var (parameter, value) in constructors.Concat<BoundCallable>(program.Functions).SelectMany(static callable => callable.Parameters.Zip(callable.Defaults)))
         {
             var code = earlyReads?.CodeOf(parameter);
-            if (value is null || IsLeftOut(value.Syntax, [value], code))
+            if (value is null)
                 continue;
+            if (errors.Has(value))
+            {
+                code?.HasError = true;
+                continue;
+            }
 
             DiagnosticBag found = [];
             new FlowAnalysis(found, namesThatEndPaths, properties: []) { _code = code }.Visit(value);
@@ -208,13 +213,18 @@ internal sealed class FlowAnalysis : LoweredTreeVisitor
         }
 
         // An initializer that names a top-level property too early is reported by the binder (rule 4.22.7). After one that never ends, the
-        // next one can't be reached. One of a property whose type is unknown is no assignment.
+        // next one can't be reached. One of a property whose type is unknown is no assignment. The first one that can't be
+        // may be one that is left out, and then the ones after it are not reported.
         FlowAnalysis? before = null;
         foreach (var store in program.Properties.Initializers.Statements.OfType<BoundFieldAssignmentStatement>())
         {
             var code = earlyReads?.AddInitializer(((BackingFieldSymbol)store.Field).Property);
-            if (IsLeftOut(store.Syntax, [store.Value], code))
+            if (errors.Has(store.Value))
+            {
+                code?.HasError = true;
+                before?._mayReportUnreachable = false;
                 continue;
+            }
 
             DiagnosticBag found = [];
             var initializer = new FlowAnalysis(found, namesThatEndPaths, properties: []) { _code = code };
@@ -228,11 +238,11 @@ internal sealed class FlowAnalysis : LoweredTreeVisitor
 
         foreach (var type in program.Types)
         {
-            if (IsLeftOut(
-                type.Symbol.Declaration,
-                [type.Initializers, .. type.Constructors.Select(static constructor => constructor.Call), .. type.Constructors.Select(static constructor => constructor.Body)],
-                [earlyReads?.CodeOf(type.Symbol), .. type.Constructors.Select(constructor => earlyReads?.CodeOf(constructor.Symbol))]))
+            if (errors.Has(type))
             {
+                earlyReads?.CodeOf(type.Symbol).HasError = true;
+                foreach (var constructor in type.Constructors)
+                    earlyReads?.CodeOf(constructor.Symbol).HasError = true;
                 // Any of them may be one that is not assigned.
                 unassigned.UnionWith(type.PropertiesToAssign);
                 continue;
@@ -249,8 +259,13 @@ internal sealed class FlowAnalysis : LoweredTreeVisitor
         {
             var symbol = function.Symbol;
             var code = earlyReads?.CodeOf(symbol);
-            if (function.Body is not { } body || IsLeftOut((SyntaxNode?)symbol.Declaration ?? (symbol as AccessorSymbol)?.Syntax, [body], code))
+            if (function.Body is not { } body)
                 continue;
+            if (errors.Has(function))
+            {
+                code?.HasError = true;
+                continue;
+            }
 
             // A function that returns a value or 'Nothing' must not be able to fall off its end.
             var returnType = symbol.ReturnType;
@@ -263,17 +278,6 @@ internal sealed class FlowAnalysis : LoweredTreeVisitor
 
         earlyReads?.Report(diagnostics);
         return new FlowAnalysisResult(diagnostics, firstAssignments, unassigned, earlyReads);
-
-        // Whether the analysis leaves out the code with the syntax, which consists of the parts. It may then use anything.
-        bool IsLeftOut(SyntaxNode? syntax, IEnumerable<BoundNode?> parts, params ReadOnlySpan<EarlyReads.Code?> recorded)
-        {
-            if (!errors.Has(syntax, parts))
-                return false;
-
-            foreach (var code in recorded)
-                code?.HasError = true;
-            return true;
-        }
 
         // Unreachable code is left out beside another error, which may be the reason that no path gets there (rule 6.28).
         void AddFound(DiagnosticBag found)

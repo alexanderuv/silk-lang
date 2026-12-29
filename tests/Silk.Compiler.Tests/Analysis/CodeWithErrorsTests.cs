@@ -85,6 +85,42 @@ public sealed class CodeWithErrorsTests
     public void ErrorWhereAnObjectIsCreated_CountsForAllOfThatCode(string code)
         => Assert.StartsWith("SILK2001", Assert.Single(Reported($"{code.Replace("@", "missing", StringComparison.Ordinal)}{Main}")), StringComparison.Ordinal);
 
+    /// <summary>
+    /// The header of a type and the declarations of its properties say what the code that creates an object has to do.
+    /// </summary>
+    [Theory]
+    [InlineData("class C : Missing {\nlet P: Int\n}", "SILK2014 1:11")]
+    [InlineData("class C {\nlet P: Int\nvar Q: Itn\nget() = 1\n}", "SILK2014 3:8")]
+    public void ErrorInTheHeaderOrAPropertyOfAType_CountsForTheCodeThatCreatesAnObject(string code, string error) => AssertReported(code, error);
+
+    /// <summary>
+    /// Unreachable code waits for the other errors about paths in the same code, and for no others.
+    /// </summary>
+    [Theory]
+    [InlineData("class C {\nlet P: Int = if true {\nlet x: Int\nx\n} else {\n1\n}\ninit(n: Int) {\nreturn\nPrint(1)\n}\n}", "SILK2030 4:1")]
+    [InlineData("class C {\nlet P: Int\ninit(n: Int) {\nP = 1\nreturn\nPrint(1)\n}\n}", "SILK2032 6:1")]
+    [InlineData("func F(n: Int = if true {\nlet x: Int\nx\n} else {\n1\n}) {\nreturn\nPrint(1)\n}", "SILK2030 3:1", "SILK2032 8:1")]
+    public void UnreachableCode_WaitsForTheErrorsOfTheSameCode(string code, params string[] errors) => AssertReported(code, errors);
+
+    /// <summary>
+    /// The one that is left out is the first that can't be reached.
+    /// </summary>
+    [Fact]
+    public void InitializersAfterOneThatIsLeftOut_AreNotReportedAsUnreachable()
+    {
+        const string Source = """
+            func Fail(): Nothing {
+                throw Exception()
+            }
+            let A: Int = Fail()
+            let B: Int = @
+            let C: Int = 2
+            """;
+
+        AssertReported(Source.Replace("@", "missing", StringComparison.Ordinal), "SILK2001 5:14");
+        AssertReported(Source.Replace("@", "1", StringComparison.Ordinal), "SILK2032 5:14");
+    }
+
     [Fact]
     public void MissingMain_CountsForNoCode()
         => Assert.Equal(["SILK2004 1:1", "SILK2010 1:6"], Reported("func F(): Int {\n}"));
@@ -112,6 +148,35 @@ public sealed class CodeWithErrorsTests
     }
 
     /// <summary>
+    /// The error about the override is not reported while the property has no value, so it holds back nothing either.
+    /// </summary>
+    [Fact]
+    public void OverrideOfAPropertyWithoutAValue_LeavesItsClassChecked()
+        => AssertReported("""
+            open class A {
+                let Size: Int
+            }
+            class B : A() {
+                override let Size: Int = 1
+                let P: Int
+            }
+            """, "SILK2138 2:9", "SILK2138 6:9");
+
+    [Fact]
+    public void OverrideOfAPropertyThatIsNotOpen_CountsForItsClass()
+        => AssertReported("""
+            open class A {
+                var Size: Int
+                    get() = 1
+            }
+            class B : A() {
+                override var Size: Int
+                    get() = 2
+                let P: Int
+            }
+            """, "SILK2196 6:18");
+
+    /// <summary>
     /// Code with an error may use any property, so nothing says which one to declare first.
     /// </summary>
     [Theory]
@@ -136,6 +201,9 @@ public sealed class CodeWithErrorsTests
     [InlineData("class A {\nvar N: Itn = 1\n}\nfunc F(a: A): Int {\na.N = 5\n}", "SILK2014 2:8")]
     [InlineData("func F(): Int {\nG()\n}\nfunc G() = missing", "SILK2001 4:12")]
     [InlineData("class A {\nlet P: Int\nlet Q: Itn\n}", "SILK2014 3:8")]
+    [InlineData("class A(let N: Itn) {\nfunc F(): Int {\nN = 5\n}\n}", "SILK2014 1:16")]
+    [InlineData("class A {\nvar P: Itn\nget() {\nPrint(1)\n}\n}", "SILK2014 2:8")]
+    [InlineData("class A<T> {\nfunc F(): T? {\n}\n}", "SILK2015 1:8")]
     public void CodeThatUsesAnUnknownType_WaitsForItsDeclaration(string code, string error) => AssertReported(code, error);
 
     [Fact]
@@ -177,6 +245,19 @@ public sealed class CodeWithErrorsTests
             }
             """ + Main), static error => Assert.StartsWith("SILK1", error, StringComparison.Ordinal));
     }
+
+    /// <summary>
+    /// The declarations beside a missing separator are complete.
+    /// </summary>
+    [Theory]
+    [InlineData("let X: Int = 1 let Y: Int = 2\nfunc F(): Int {\n}", "SILK1006 1:16", "SILK2010 2:6")]
+    [InlineData("class C {\nlet X: Int = 1 let Y: Int = 2\nlet P: Int\n}", "SILK1006 2:16", "SILK2138 3:5")]
+    [InlineData("import System import System.Text\nfunc F(): Int {\n}", "SILK1006 1:15", "SILK2010 2:6")]
+    public void MissingSeparatorBetweenDeclarations_CountsForNoCode(string code, params string[] errors) => AssertReported(code, errors);
+
+    [Fact]
+    public void BrokenTextInAType_CountsForTheDefaultValuesOfItsHeader()
+        => AssertReported("class C(n: Int = if true {\nlet x: Int\nx\n} else {\n1\n}) {\n)\n}", "SILK1014 7:1");
 
     [Fact]
     public void BrokenTextInAType_CountsForAllOfItsCode()

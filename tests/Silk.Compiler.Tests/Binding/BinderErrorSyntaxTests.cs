@@ -1494,24 +1494,6 @@ public sealed class BinderErrorSyntaxTests
             "class P {\nlet Up: String\nfunc Up<T>(x: Int) { }\ninit { Up = \"a\" }\n}\nfunc Main() { }",
             "SILK2015 3:8: A generic method is not yet supported by the compiler");
 
-    [Fact]
-    public void PropertyBesideAnAbandonedMemberOfAnotherName_MustBeAssigned()
-    {
-        var (_, diagnostics) = AnalyzeWithSyntaxErrors("""
-            class P {
-                let Up: String
-                let Down: String
-                func Up( { }
-                init { Up = "a" }
-            }
-            func Main() { }
-            """);
-
-        var diagnostic = Assert.Single(diagnostics);
-        Assert.Same(DiagnosticDescriptors.Binder.PropertyNotInitialized, diagnostic.Descriptor);
-        Assert.Contains("'Down'", diagnostic.Message, StringComparison.Ordinal);
-    }
-
     [Theory]
     [InlineData("func F() { N = \"b\" }")]
     [InlineData("func F() { self.N = \"b\" }")]

@@ -58,7 +58,7 @@ internal static class BinderTestHelper
     public static (BoundProgram Program, IReadOnlyList<Diagnostic> Diagnostics) Analyze(CompilationUnit unit, DiagnosticBag syntaxDiagnostics)
     {
         var program = new Binder(TestReferences.Core).Bind(unit);
-        var errors = CodeWithErrors.Find(unit, syntaxDiagnostics, program.Diagnostics);
+        var errors = CodeWithErrors.Find(unit, syntaxDiagnostics, program);
         return (program, [.. FlowAnalysis.Analyze(Lowerer.Lower(program), errors).DiagnosticsWith(program)]);
     }
 

@@ -101,7 +101,7 @@ internal sealed partial class Binder
         {
             var error = _diagnostics.Report(
                 DiagnosticDescriptors.Binder.CannotOverride, span, NotesAt(inherited, type), OwnerNameOf(inherited, type), property.Name, reason);
-            if (inherited is PropertySymbol { DeclaringType: { } owner, Declaration.Initializer: null } declared
+            if (inherited is PropertySymbol { DeclaringType: { } owner, HasBackingField: true, Declaration.Initializer: null } declared
                 && reason == NotOpen
                 && !MayAssignInConstruction(owner, declared.Name))
             {
