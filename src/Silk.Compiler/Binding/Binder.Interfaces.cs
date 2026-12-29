@@ -393,7 +393,7 @@ internal sealed partial class Binder
 
         bool IsRunByDotNet(MetadataMethod called, FunctionSymbol method)
             => IsImplementedByDotNet(type, called)
-                && !(method.ReturnType != TypeSymbol.Error && DiffersInNull(type, called, member.ContainingType!, MemberFit.IsNeverNull(method)))
+                && !(method.ReturnType != TypeSymbol.Error && DiffersInNull(type, called, member.ContainingType!, method.IsNeverNull))
                 && !(FindImplementationOf(method) is { } implementation && HidesMatch(type, called, implementation));
 
         FunctionSymbol? FindImplementationOf(FunctionSymbol method)
@@ -797,7 +797,7 @@ internal sealed partial class Binder
     {
         var alike = MembersLike(type, member, includesOwn);
         var closest = alike.FirstOrDefault();
-        var found = closest is MetadataMethod or MetadataProperty && type is ClassSymbol { DotNetBaseClass: { } baseClass }
+        var found = closest is not null && IsFromLibrary(closest) && type is ClassSymbol { DotNetBaseClass: { } baseClass }
             ? FindDotNetMemberLike(type, member, [.. alike], baseClass, kept)
             : closest;
         return found is not null && IsPublicInstanceMember(found) ? found : null;
@@ -854,7 +854,7 @@ internal sealed partial class Binder
             alike = includesOwn && type.FindProperty(member.Name) is { } declared ? [declared] : PropertiesToInheritOf(type, member.Name);
         }
 
-        return IsKeptFromLibrary(type, member) ? alike.Where(static own => own is MetadataMethod or MetadataProperty) : alike;
+        return IsKeptFromLibrary(type, member) ? alike.Where(IsFromLibrary) : alike;
     }
 
     /// <summary>
@@ -979,7 +979,10 @@ internal sealed partial class Binder
             ? MemberFit.DotNetTypesOf(own, TypeOf(own), member) is var (actual, expected) && actual == expected
             : baseClass.IdentifyTypeOf(own) == (member.ContainingType is MetadataTypeSymbol dotNet ? dotNet.IdentifyTypeOf(member) : baseClass.IdentityProvider.Identify(TypeOf(member)));
 
-    private static bool IsDotNet(ValueSymbol member) => member is MetadataFunction or MetadataValueMember;
+    /// <summary>
+    /// Gets whether another assembly declares <paramref name="member"/>, so that the program has to take it as it is.
+    /// </summary>
+    private static bool IsFromLibrary(ValueSymbol member) => member.ContainingType is MetadataTypeSymbol;
 
     private static bool IsPublicInstanceMember(ValueSymbol member)
         => member is FunctionSymbol { Visibility: Visibility.Public, IsStatic: false } or ValueMemberSymbol { Visibility: Visibility.Public, IsStatic: false };
@@ -1027,7 +1030,7 @@ internal sealed partial class Binder
     /// </summary>
     private bool DifferByNullWithSetter(ValueSymbol found, ValueSymbol member)
         => !HasSetter(member) ? MisfitsOf(found, member).HasFlag(Misfits.SetterNull)
-            : IsDotNet(found)
+            : IsFromLibrary(found)
                 && HasSetter(found)
                 && IsOfOtherLanguage(member)
                 && TypeOf(found) != TypeOf(member)
@@ -1085,19 +1088,11 @@ internal sealed partial class Binder
         _ => null,
     };
 
-    private static bool HasGetter(ValueSymbol member) => member is ValueMemberSymbol { GetMethod: not null } or MetadataIndexer { Property.GetMethod: not null };
+    private static bool HasGetter(ValueSymbol member) => InterfaceMembers.HasGetter(member);
 
     private static bool HasSetter(ValueSymbol member) => InterfaceMembers.HasSetter(member);
 
-    /// <summary>
-    /// Gets <paramref name="member"/> itself if it is a method, or its accessors.
-    /// </summary>
-    private static IEnumerable<FunctionSymbol> MethodsOf(ValueSymbol member) => member switch
-    {
-        MetadataIndexer { Property: var property } => MethodsOf(property),
-        ValueMemberSymbol { GetMethod: var getter, SetMethod: var setter } => new[] { getter, setter }.OfType<FunctionSymbol>(),
-        _ => [(FunctionSymbol)member],
-    };
+    private static IEnumerable<FunctionSymbol> MethodsOf(ValueSymbol member) => InterfaceMembers.MethodsOf(member);
 
     /// <summary>
     /// Gets the member of a class or struct that <paramref name="member"/>, one of an interface, is implemented by, as the

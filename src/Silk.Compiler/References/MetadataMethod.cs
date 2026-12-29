@@ -253,13 +253,11 @@ internal sealed class MetadataMethod : MetadataFunction
     /// </summary>
     public ImmutableArray<AnnotatedType> AnnotatedParameters { get; }
 
-    /// <summary>Gets whether the method returns a reference that may be null.</summary>
-    public bool MayReturnNull => ReturnType.HasValue && ReturnNullability == ValueNullability.Nullable;
+    /// <inheritdoc/>
+    public override bool MayReturnNull(TypeSymbol returnType) => ReturnType.HasValue && ReturnNullability == ValueNullability.Nullable;
 
-    /// <summary>
-    /// Gets whether what the method returns is never null, as far as it says.
-    /// </summary>
-    public bool IsNeverNull => ReturnNullability == ValueNullability.NotNull;
+    /// <inheritdoc/>
+    public override bool IsNeverNull => ReturnNullability == ValueNullability.NotNull;
 
     /// <summary>
     /// Gets whether the method may return null where it runs for <paramref name="member"/>, one of an interface with
@@ -268,7 +266,7 @@ internal sealed class MetadataMethod : MetadataFunction
     /// <param name="member">The method or accessor of the interface.</param>
     /// <param name="valueType">The <see cref="AnnotatedValueType"/> with what the type arguments of the declaring type say about null.</param>
     public bool MayReturnNullFor(MetadataMethod member, AnnotatedType valueType)
-        => MayReturnNull
+        => MayReturnNull(ReturnType)
             || ReturnType == TypeSymbol.Error
                 && member.ReturnType is { HasValue: true, IsValueType: false }
                 && valueType.Nullability == ValueNullability.Nullable;

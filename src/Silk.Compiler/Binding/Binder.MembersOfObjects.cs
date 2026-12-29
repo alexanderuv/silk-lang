@@ -75,7 +75,7 @@ internal sealed partial class Binder
 
         IEnumerable<FunctionSymbol?> UsedOf(ValueSymbol used)
         {
-            if (PropertyOf(used) is not ValueMemberSymbol property)
+            if (InterfaceMembers.PropertyOf(used) is not ValueMemberSymbol property)
                 return [(FunctionSymbol)used];
 
             return new[] { (IsUsed: isRead, Accessor: property.GetMethod), (IsUsed: isAssigned, Accessor: property.SetMethod) }
@@ -93,12 +93,7 @@ internal sealed partial class Binder
             .SelectMany(static other => other.AllInterfaces.Prepend(other))
             .SelectMany(static @interface => PublicMembersOf(@interface).Concat(IndexersOf(@interface)))
             .Where(declared => declared.Name == member.Name)
-            .SelectMany(static declared => InterfaceMembers.SlotsOf(PropertyOf(declared)));
-
-    /// <summary>
-    /// Gets the property that <paramref name="member"/> is if it is a .NET indexer, or the member itself.
-    /// </summary>
-    private static ValueSymbol PropertyOf(ValueSymbol member) => member is MetadataIndexer { Property: var property } ? property : member;
+            .SelectMany(static declared => InterfaceMembers.SlotsOf(declared));
 
     /// <summary>
     /// Gets the reference types that <paramref name="value"/>, one of a struct, has because it comes from an object, or nothing if it comes

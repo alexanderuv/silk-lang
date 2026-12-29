@@ -65,7 +65,7 @@ internal sealed partial class Binder
         var name = member.Name;
         var owner = TypeNames.Of(type, declaring).Second;
         var notes = NotesAt(declaredAt, owner, name);
-        if (hidden is PropertySymbol or MetadataProperty && member is PropertySymbol { Declaration: null, TypeSyntax: { } parameterType } property)
+        if (hidden is ValueMemberSymbol and not IFieldSymbol && member is PropertySymbol { Declaration: null, TypeSyntax: { } parameterType } property)
         {
             _diagnostics.Report(
                 DiagnosticDescriptors.Binder.ConstructorPropertyHidesInherited,

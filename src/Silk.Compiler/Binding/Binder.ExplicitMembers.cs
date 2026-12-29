@@ -538,7 +538,7 @@ internal sealed partial class Binder
     /// Gets whether a program can read <paramref name="property"/>, one of an interface of another assembly: Silk supports its
     /// type.
     /// </summary>
-    private static bool CanBeRead(ValueMemberSymbol property) => property is not MetadataProperty { Obstacle: not null };
+    private static bool CanBeRead(ValueMemberSymbol property) => property.Obstacle is null;
 
     /// <summary>
     /// Finds the properties <paramref name="name"/> that a use on a value of <paramref name="type"/>, an interface of another
@@ -653,7 +653,7 @@ internal sealed partial class Binder
             .. MethodsOf(member)
                 .SelectMany(method => method.CalledThrough.OfType<MetadataMethod>()
                     .Where(slot => dotNet.HasSupertype(slot.DeclaringType) && dotNet.Implements(slot))
-                    .Select(slot => (Slot: slot, HasOtherType: slot.ReturnType.DotNetType != method.ReturnType.DotNetType, DiffersInNull: DiffersInNull(type, slot, member.ContainingType!, MemberFit.IsNeverNull(method)))))
+                    .Select(slot => (Slot: slot, HasOtherType: slot.ReturnType.DotNetType != method.ReturnType.DotNetType, DiffersInNull: DiffersInNull(type, slot, member.ContainingType!, method.IsNeverNull))))
                 .Where(static slot => slot.HasOtherType || slot.DiffersInNull)
                 .Select(static slot => (slot.Slot, slot.DiffersInNull)),
         ];
