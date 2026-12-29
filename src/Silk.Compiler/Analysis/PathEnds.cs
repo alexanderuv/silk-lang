@@ -24,7 +24,7 @@ internal sealed class PathEnds
     private PathEnds(ImmutableHashSet<PathEnd> ends) => _ends = ends;
 
     /// <summary>
-    /// Gets what holds where a path gets to.
+    /// Gets the ends at a point that a path gets to: there are none.
     /// </summary>
     public static PathEnds None { get; } = new([]);
 
@@ -86,6 +86,12 @@ internal sealed class PathEnds
         foreach (var end in _ends)
             end.IsReported = true;
     }
+
+    /// <summary>
+    /// Finds the statement in the source that <paramref name="statement"/> is, one of the block with <paramref name="block"/> as its syntax.
+    /// What the binder makes a block of is one statement, or a part of one, and is not reported by itself.
+    /// </summary>
+    public static SyntaxNode? FindStatement(SyntaxNode? block, BoundStatement statement) => block is Block ? statement.Syntax : null;
 
     /// <summary>
     /// Finds the statement that the value of <paramref name="block"/>, if any, is: the last one of a block in the source, or the body of

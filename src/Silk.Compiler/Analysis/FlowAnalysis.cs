@@ -295,7 +295,11 @@ internal sealed class FlowAnalysis : BoundTreeVisitor<object?>
             .DefaultIfEmpty(baseCalls.Values.FirstOrDefault(start))
             .Aggregate(State.Join);
         analysis._code = earlyReads?.CodeOf(type.Symbol);
-        analysis.VisitStatements(type.Initializers.Statements, areInSource: true);
+        foreach (var initializer in type.Initializers.Statements)
+        {
+            analysis.ReportIfUnreachable(initializer.Syntax);
+            analysis.Visit(initializer);
+        }
 
         // The body of a constructor comes after the initializers, unless its base call never ends. If no path gets out of the
         // initializers, each body is reported, unless one of them has been.
@@ -324,14 +328,14 @@ internal sealed class FlowAnalysis : BoundTreeVisitor<object?>
     // ---- Statements ----
 
     /// <summary>
-    /// Visits <paramref name="statements"/>. The first one that can't be reached is reported once if they
-    /// <paramref name="areInSource"/>, and are not what the binder makes of one statement.
+    /// Visits <paramref name="statements"/>, those of the block with <paramref name="syntax"/>. The first one that can't be reached is
+    /// reported once.
     /// </summary>
-    private void VisitStatements(IReadOnlyList<BoundStatement> statements, bool areInSource)
+    private void VisitStatements(SyntaxNode? syntax, IReadOnlyList<BoundStatement> statements)
     {
         foreach (var statement in statements)
         {
-            ReportIfUnreachable(areInSource ? statement.Syntax : null);
+            ReportIfUnreachable(PathEnds.FindStatement(syntax, statement));
             Visit(statement);
         }
     }
@@ -343,7 +347,7 @@ internal sealed class FlowAnalysis : BoundTreeVisitor<object?>
     private PathEnds? VisitStatementsOf(BoundBlockExpression block)
     {
         var blockEnd = _state.Ends.EnterBlock(block.Syntax);
-        VisitStatements(block.Statements, areInSource: block.Syntax is Block);
+        VisitStatements(block.Syntax, block.Statements);
         ReportIfUnreachable(PathEnds.FindValue(block));
         return blockEnd;
     }
@@ -372,7 +376,7 @@ internal sealed class FlowAnalysis : BoundTreeVisitor<object?>
     protected internal override object? VisitBlockStatement(BoundBlockStatement node)
     {
         var blockEnd = _state.Ends.EnterBlock(node.Syntax);
-        VisitStatements(node.Statements, areInSource: node.Syntax is Block);
+        VisitStatements(node.Syntax, node.Statements);
         _state = _state.Leave(blockEnd);
         return null;
     }
