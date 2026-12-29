@@ -1,2 +1,2 @@
-# The tests compare text with the line ends of the files, so they are the same on every system.
+# Tests compare output with text written in source files, so check out text files with LF on every system.
 * text=auto eol=lf
