@@ -129,46 +129,6 @@ internal sealed partial class Binder
     }
 
     /// <summary>
-    /// Reports each member that <paramref name="type"/> implements but cannot, because it would have to list the interface in
-    /// .NET, which would then take a method of the program for another member that the .NET base class implements. The base
-    /// class has no abstract member that could be overridden instead.
-    /// </summary>
-    private void ReportReplacedInLibrary(DeclaredTypeSymbol type)
-    {
-        if (type is not ClassSymbol { DotNetBaseClass: { } baseClass } @class)
-            return;
-
-        var kept = KeptWithMethodLike(@class).ToLookup(static slot => slot.DeclaringType);
-        if (kept.Count == 0)
-            return;
-
-        HashSet<MetadataMethod> represented = [.. baseClass.LeftOutMembers.SelectMany(SlotsFor)];
-        foreach (var slots in kept)
-        {
-            // One that the class does not implement either is reported for that.
-            if (slots.Key.Methods.FirstOrDefault(method => method is { IsVirtual: true, IsStatic: false }
-                && baseClass.LeavesToSubclasses(method)
-                && !represented.Contains(method)
-                && !(FindNamedMember(slots.Key, method) is { } named && FindRunning(type, named) is null)) is not { } leftOut)
-            {
-                continue;
-            }
-
-            var replaced = slots.First();
-            var own = FindMethodLike(@class, replaced)!;
-            var (implementing, owner) = TypeNames.Of(type, slots.Key);
-            _diagnostics.Report(
-                DiagnosticDescriptors.Binder.CannotImplement,
-                type.Declaration.Name.Span,
-                implementing,
-                $"{owner}.{NameOf(leftOut)}",
-                $".NET would then run '{own.EnclosingType!.Name}.{(own is AccessorSymbol accessor ? accessor.Property.Name : own.Name)}' for '{owner}.{NameOf(replaced)}'");
-
-            string NameOf(MetadataMethod slot) => (FindNamedMember(slots.Key, slot) ?? slot).Name;
-        }
-    }
-
-    /// <summary>
     /// Gets whether <paramref name="type"/>, a class of the program, knows every interface member that its .NET base class leaves
     /// to <paramref name="leftOut"/> (see <see cref="IsKnownTo"/>), so that it implements these like a class in the assembly of the
     /// base class. A class of C# can implement them all explicitly and still leave the abstract member, which a subclass must then
