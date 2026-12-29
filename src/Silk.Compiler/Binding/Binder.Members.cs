@@ -812,11 +812,6 @@ internal sealed partial class Binder
             missing.Assembly ?? "");
 
     /// <summary>
-    /// Gets whether <paramref name="method"/> is called by the name <paramref name="name"/>.
-    /// </summary>
-    private static bool IsNamed(MetadataMethod method, string name) => method.Name == name && !method.IsSpecialName;
-
-    /// <summary>
     /// Gets whether <paramref name="function"/> belongs to a type and creates no object. It is asked of what a name means, which
     /// is never an accessor.
     /// </summary>

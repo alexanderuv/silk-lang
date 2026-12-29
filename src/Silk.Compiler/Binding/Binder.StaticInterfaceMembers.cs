@@ -1,8 +1,14 @@
 using System.Collections.Immutable;
+using System.Diagnostics;
 using Silk.Compiler.Diagnostics;
+using Silk.Compiler.Lexer;
 using Silk.Compiler.References;
 using Silk.Compiler.Symbols;
 using Silk.Compiler.Syntax;
+using Silk.Compiler.Syntax.Nodes.Declarations;
+using Silk.Compiler.Syntax.Nodes.Expressions;
+using Silk.Compiler.Syntax.Nodes.Other;
+using Silk.Compiler.Syntax.Nodes.Types;
 using Silk.Compiler.Text;
 using static Silk.Compiler.Binding.VisibilityRules;
 
@@ -60,7 +66,7 @@ internal sealed partial class Binder
 
         bool Declares(NamedTypeSymbol type)
             => type is MetadataTypeSymbol dotNet
-                ? (dotNet.FindOtherMember(name) is { IsPublic: true } || dotNet.Methods.Any(method => IsNamed(method, name) && method.Implemented.IsEmpty)) && IsVisible(dotNet, scope)
+                ? (dotNet.FindOtherMember(name) is { IsPublic: true } || dotNet.Methods.Any(method => method.IsNamed(name) && method.Implemented.IsEmpty)) && IsVisible(dotNet, scope)
                 : ((DeclaredTypeSymbol)type).FindProperty(name) is { } property && IsVisible(property, new UseSite(scope, Receiver: null));
     }
 
@@ -158,7 +164,7 @@ internal sealed partial class Binder
     {
         ImmutableArray<MetadataTypeSymbol> extended = [.. type.AllInterfaces.OfType<MetadataTypeSymbol>().Where(inherited => IsVisible(inherited, scope))];
         return new LookupLevels([[], extended], TypeArguments: [], Missing: null)
-            .FindMembers(declaring => declaring.Methods.Where(method => IsNamed(method, name)))[LookupLevels.ExtendedInterfaces]
+            .FindMembers(declaring => declaring.Methods.Where(method => method.IsNamed(name)))[LookupLevels.ExtendedInterfaces]
             .Where(static method => method.IsStatic);
     }
 
@@ -186,8 +192,8 @@ internal sealed partial class Binder
             && type.AllInterfaces.Prepend(type).OfType<MetadataTypeSymbol>().Any(other => other.AllInterfaces.Contains(declaring) && CanUse(type, other) && Hides(other));
 
         bool Hides(MetadataTypeSymbol hiding) => member is FunctionSymbol
-            ? hiding.Methods.Any(method => IsNamed(method, member.Name) && method.IsStatic && AreSameMember(method, member))
-            : hiding.Methods.Any(method => IsNamed(method, member.Name) && method.Implemented.IsEmpty)
+            ? hiding.Methods.Any(method => method.IsNamed(member.Name) && method.IsStatic && AreSameMember(method, member))
+            : hiding.Methods.Any(method => method.IsNamed(member.Name) && method.Implemented.IsEmpty)
                 || hiding.FindOtherMember(member.Name) is { IsPublic: true } and ({ IsStatic: true } or { Kind: MetadataMemberKind.Event });
     }
 

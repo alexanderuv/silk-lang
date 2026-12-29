@@ -1,8 +1,11 @@
 using System.Collections.Immutable;
 using System.Diagnostics;
 using Silk.Compiler.Diagnostics;
+using Silk.Compiler.Lexer;
 using Silk.Compiler.References;
 using Silk.Compiler.Symbols;
+using Silk.Compiler.Syntax;
+using Silk.Compiler.Syntax.Nodes.Declarations;
 using Silk.Compiler.Syntax.Nodes.Expressions;
 using Silk.Compiler.Syntax.Nodes.Other;
 using Silk.Compiler.Syntax.Nodes.Types;
@@ -253,10 +256,10 @@ internal sealed partial class Binder
     {
         // A name with '?' is a type, but not one that another can list.
         NullableTypeSyntax? nullable = null;
-        var syntax = WithoutParentheses(specifier.Type);
+        var syntax = specifier.Type.WithoutParentheses();
         while (syntax is NullableTypeSyntax inner)
-            (nullable, syntax) = (inner, WithoutParentheses(inner.ElementType));
-        if (NamesOf(syntax) is not { } names)
+            (nullable, syntax) = (inner, inner.ElementType.WithoutParentheses());
+        if (syntax.FindNames() is not { } names)
             return new ListedType.NoName(specifier);
 
         // No type inherits from a struct, so none needs its header.
@@ -333,7 +336,7 @@ internal sealed partial class Binder
     {
         // What is wrong with a type in parentheses is reported without them.
         var scope = _types.MembersOf(type);
-        var syntax = WithoutParentheses(listed.Specifier.Type);
+        var syntax = listed.Specifier.Type.WithoutParentheses();
         switch (listed)
         {
             case ListedType.Supertype { Types: var types }:
@@ -347,7 +350,7 @@ internal sealed partial class Binder
                 // The type is on a cycle, which is reported once for it.
                 break;
             case ListedType.NotFound { Name: var name, Lookup: var lookup }:
-                ReportTypeName(lookup, name, NamesOf(name)!, scope);
+                ReportTypeName(lookup, name, name.FindNames()!, scope);
                 break;
             case ListedType.NoName:
                 _ = BindType(syntax, scope);
@@ -380,7 +383,7 @@ internal sealed partial class Binder
         }
 
         // What the type itself tells is reported with the call of its constructor, or as an interface.
-        void ReportNoticesOfOuter(ImmutableArray<NamedType> types) => ReportUsageNotices(types, NamesOf(syntax)!, types.Length - 1);
+        void ReportNoticesOfOuter(ImmutableArray<NamedType> types) => ReportUsageNotices(types, syntax.FindNames()!, types.Length - 1);
 
         void ReportNotExtendable(TypeSyntax at, string written, string reason)
             => _diagnostics.Report(DiagnosticDescriptors.Binder.CannotExtendType, at.Span, written, reason);
@@ -432,7 +435,7 @@ internal sealed partial class Binder
                 return "it is a static .NET class";
         }
 
-        return definition is { IsSealed: true, Assembly.IsSilk: true } ? NotOpen
+        return definition is { IsSealed: true, Assembly.IsSilk: true } ? ModifierAdvice.NotOpen
             : definition.IsSealed ? "it is a sealed .NET class"
             : definition.Obstacle is not null ? null
             : definition.ConstructorsForSubclasses.IsEmpty ? "it has no accessible constructor"
@@ -689,10 +692,10 @@ internal sealed partial class Binder
             return true;
 
         // The names of nested types take long to look up, and nearly every program knows all its base classes.
-        if (!TypesWithNestedAround(context.Scope).Any(around => HierarchyOf(NamedTypeOf(around)).Any(static declaring => ExtendsUnknownClass(declaring.Type))))
+        if (!context.Scope.TypesWithNestedAround.Any(around => HierarchyOf(NamedTypeOf(around)).Any(static declaring => ExtendsUnknownClass(declaring.Type))))
             return false;
 
-        foreach (var around in TypesWithNestedAround(context.Scope))
+        foreach (var around in context.Scope.TypesWithNestedAround)
         {
             // A nested type that is known hides those of the name further out.
             if (HierarchyOf(NamedTypeOf(around)).Any(declaring => FindOwnNestedType(declaring, name, context.Scope) is not null))
@@ -838,70 +841,5 @@ internal sealed partial class Binder
         /// bound, that is any one, and then one with a name that is pending itself.
         /// </summary>
         public bool NeedsPendingHeader { get; set; }
-    }
-
-    /// <summary>
-    /// What a type in the header of another turned out to be. Each case but <see cref="Supertype"/> is an error.
-    /// </summary>
-    /// <param name="Specifier">Where the header lists it.</param>
-    private abstract record ListedType(DelegationSpecifier Specifier)
-    {
-        /// <summary>
-        /// An interface or, for a class, also a class of the program or a .NET class that can be extended. It can still be listed
-        /// beside one that it does not go with.
-        /// </summary>
-        /// <param name="Specifier">Where the header lists it.</param>
-        /// <param name="Types">The type itself, after those around it that are named before it.</param>
-        public sealed record Supertype(DelegationSpecifier Specifier, ImmutableArray<NamedType> Types) : ListedType(Specifier)
-        {
-            /// <summary>Gets the type itself.</summary>
-            public NamedTypeSymbol Type => (NamedTypeSymbol)Types[^1].Type;
-        }
-
-        /// <summary>One that would be a <see cref="Supertype"/> without the parentheses around it.</summary>
-        /// <param name="Specifier">Where the header lists it.</param>
-        /// <param name="Types">The type itself, after those around it that are named before it.</param>
-        public sealed record InParentheses(DelegationSpecifier Specifier, ImmutableArray<NamedType> Types) : ListedType(Specifier);
-
-        /// <summary>A name that leads to no type.</summary>
-        /// <param name="Specifier">Where the header lists it.</param>
-        /// <param name="Name">The name, without parentheses or <c>?</c> around it.</param>
-        /// <param name="Lookup">What was found instead.</param>
-        public sealed record NotFound(DelegationSpecifier Specifier, TypeSyntax Name, TypeNameLookup Lookup) : ListedType(Specifier);
-
-        /// <summary>A type that is written as something else than a name.</summary>
-        /// <param name="Specifier">Where the header lists it.</param>
-        public sealed record NoName(DelegationSpecifier Specifier) : ListedType(Specifier);
-
-        /// <summary>A type with <c>?</c>.</summary>
-        /// <param name="Specifier">Where the header lists it.</param>
-        /// <param name="Syntax">The type with the innermost <c>?</c>.</param>
-        /// <param name="Types">The type before the <c>?</c>, after those around it that are named before it.</param>
-        public sealed record Nullable(DelegationSpecifier Specifier, NullableTypeSyntax Syntax, ImmutableArray<NamedType> Types) : ListedType(Specifier);
-
-        /// <summary>A type that is no interface, in the header of a struct or interface.</summary>
-        /// <param name="Specifier">Where the header lists it.</param>
-        /// <param name="Type">The type.</param>
-        public sealed record NoInterface(DelegationSpecifier Specifier, NamedType Type) : ListedType(Specifier);
-
-        /// <summary>A type that no class can extend.</summary>
-        /// <param name="Specifier">Where the header lists it.</param>
-        /// <param name="Type">The type.</param>
-        /// <param name="Reason">Why.</param>
-        public sealed record NotExtendable(DelegationSpecifier Specifier, NamedType Type, string Reason) : ListedType(Specifier);
-
-        /// <summary>A .NET type that Silk does not support, or that needs one which is not referenced.</summary>
-        /// <param name="Specifier">Where the header lists it.</param>
-        /// <param name="Definition">The type.</param>
-        public sealed record NotUsable(DelegationSpecifier Specifier, MetadataTypeSymbol Definition) : ListedType(Specifier);
-
-        /// <summary>A type with a <c>by</c>.</summary>
-        /// <param name="Specifier">Where the header lists it.</param>
-        public sealed record Delegated(DelegationSpecifier Specifier) : ListedType(Specifier);
-
-        /// <summary>A type with the call of its constructor, in the header of a struct.</summary>
-        /// <param name="Specifier">Where the header lists it.</param>
-        /// <param name="IsInterface">Whether the struct could list it without the call.</param>
-        public sealed record Constructed(DelegationSpecifier Specifier, bool IsInterface) : ListedType(Specifier);
     }
 }

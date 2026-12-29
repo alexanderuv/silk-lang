@@ -4,11 +4,17 @@ using Silk.Compiler.Syntax.Nodes.Other;
 namespace Silk.Compiler.Symbols;
 
 /// <summary>
-/// Which modifiers of a class or of one of its members exclude each other, and what the messages
-/// advise to add, replace or remove because of that.
+/// Which modifiers of a class or of one of its members exclude each other, what the messages advise to add, replace or
+/// remove because of that, and why a missing <c>open</c> or a <c>final</c> rules out an override or a subclass.
 /// </summary>
 internal static class ModifierAdvice
 {
+    /// <summary>Why a member or class of Silk, also one of a library, cannot be overridden or extended.</summary>
+    public const string NotOpen = "it is not 'open'";
+
+    /// <summary>Why one that is declared <c>final</c> cannot.</summary>
+    public const string MarkedFinal = "it is marked 'final'";
+
     /// <summary>
     /// Gets whether a declaration can have at most one of <paramref name="first"/> and <paramref name="second"/>. A class is
     /// never <c>override</c>, and a top-level one can be <c>private</c> and <c>open</c>.

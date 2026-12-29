@@ -348,6 +348,11 @@ internal sealed class MetadataMethod : MetadataFunction
     /// <inheritdoc/>
     public override bool IsSpecialName { get; }
 
+    /// <summary>
+    /// Gets whether it is called by the name <paramref name="name"/>.
+    /// </summary>
+    public bool IsNamed(string name) => Name == name && !IsSpecialName;
+
     /// <inheritdoc/>
     /// <remarks>
     /// It is also <see langword="null"/> for an accessor that no other assembly can use, and for one that implements a member

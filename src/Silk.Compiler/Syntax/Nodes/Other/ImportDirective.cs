@@ -17,6 +17,11 @@ internal sealed class ImportDirective(
     public Token? AsKeyword { get; } = asKeyword;
     public Token? Alias { get; } = alias;
 
+    /// <summary>
+    /// Gets the token with the name that it makes available.
+    /// </summary>
+    public Token DeclaredName => Alias ?? Name.Parts[^1];
+
     public override TextSpan Span
     {
         get

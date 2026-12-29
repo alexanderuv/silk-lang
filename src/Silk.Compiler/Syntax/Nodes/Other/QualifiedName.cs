@@ -12,7 +12,12 @@ internal sealed class QualifiedName(ImmutableArray<Token> parts, ImmutableArray<
     public ImmutableArray<Token> Parts { get; } = parts;
     public ImmutableArray<Token> Separators { get; } = separators;
 
-    public string FullName => string.Join('.', Parts.Select(p => p.Value as string ?? string.Empty));
+    /// <summary>
+    /// Gets the names in it, outermost first.
+    /// </summary>
+    public IEnumerable<string> Names => Parts.Select(static part => part.Value as string ?? "");
+
+    public string FullName => string.Join('.', Names);
 
     public override TextSpan Span
     {

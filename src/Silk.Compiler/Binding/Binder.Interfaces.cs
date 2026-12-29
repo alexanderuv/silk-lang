@@ -1,9 +1,12 @@
 using System.Collections.Immutable;
 using System.Diagnostics;
 using Silk.Compiler.Diagnostics;
+using Silk.Compiler.Lexer;
 using Silk.Compiler.References;
 using Silk.Compiler.Symbols;
+using Silk.Compiler.Syntax;
 using Silk.Compiler.Syntax.Nodes.Declarations;
+using Silk.Compiler.Syntax.Nodes.Expressions;
 using Silk.Compiler.Syntax.Nodes.Other;
 using Silk.Compiler.Syntax.Nodes.Types;
 using Silk.Compiler.Text;
@@ -526,7 +529,7 @@ internal sealed partial class Binder
     /// used on an object, also one that no program can use. For the static ones, see <see cref="FindInterfaceWithStatic"/>.
     /// </summary>
     private static bool DeclaresInstanceMember(MetadataTypeSymbol type, string name)
-        => type.Methods.Any(method => IsNamed(method, name) && !method.IsStatic)
+        => type.Methods.Any(method => method.IsNamed(name) && !method.IsStatic)
             || type.FindOtherMember(name) is { IsPublic: true, Kind: var kind }
                 && (kind == MetadataMemberKind.Event || kind == MetadataMemberKind.PropertyOrField && type.FindValueMember(name) is { IsStatic: false });
 
@@ -695,7 +698,7 @@ internal sealed partial class Binder
             ? dotNet.LookupLevels.Types
                 .SelectMany(static level => level)
                 .SelectMany(static declaring => declaring.Methods.Concat(declaring.ProtectedMethods))
-                .Where(own => IsNamed(own, method.Name) && MemberSignatures.AreSameButForReferenceKinds(own, method, dotNet.LookupLevels))
+                .Where(own => own.IsNamed(method.Name) && MemberSignatures.AreSameButForReferenceKinds(own, method, dotNet.LookupLevels))
             : dotNet.FindProperties(member.Name);
         ImmutableArray<ValueSymbol> all = [.. named.Where(static own => !IsLeftOut(own))];
         // One of a class of Silk comes first, also if it is not public and so implements nothing.

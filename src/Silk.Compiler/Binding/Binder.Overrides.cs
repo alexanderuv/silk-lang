@@ -17,10 +17,6 @@ namespace Silk.Compiler.Binding;
 /// </summary>
 internal sealed partial class Binder
 {
-    // Why a member or class of Silk, also one of a library, cannot be overridden or extended.
-    private const string NotOpen = "it is not 'open'";
-    private const string MarkedFinal = "it is marked 'final'";
-
     // The methods of each class and struct in source order, with whether their names are free. What they override is
     // known only once every base class and interface has its methods.
     private readonly Dictionary<DeclaredTypeSymbol, List<MethodSymbol>> _methodsToAdd = [];
@@ -306,7 +302,7 @@ internal sealed partial class Binder
             : declaring.Levels
                 .SelectMany(static level => level)
                 .SelectMany(static owner => owner.Methods.Concat(owner.ProtectedMethods))
-                .Where(method => IsNamed(method, name) && IsInheritedIfLeftOut(declaring, method))
+                .Where(method => method.IsNamed(name) && IsInheritedIfLeftOut(declaring, method))
                 .AsEnumerable<FunctionSymbol>());
     }
 
@@ -317,14 +313,14 @@ internal sealed partial class Binder
     private static string? FindReasonNotToOverride(FunctionSymbol inherited) => inherited switch
     {
         MethodSymbol { CanBeOverridden: true } => null,
-        MethodSymbol { IsFinal: true } => MarkedFinal,
-        MethodSymbol => NotOpen,
+        MethodSymbol { IsFinal: true } => ModifierAdvice.MarkedFinal,
+        MethodSymbol => ModifierAdvice.NotOpen,
         MetadataMethod { Name: "Finalize", Parameters: [], IsVirtual: true } => "Silk does not support finalizers",
         MetadataMethod { IsVirtual: true, IsFinal: false } method => method.DeclarationObstacle,
         // A Silk compiler marks only overrides as final in a class that can be extended, and .NET knows one that only implements
         // a member of an interface as no override.
-        MetadataMethod { IsFinal: true } method when method.IsOverride || method.DeclaringType.Assembly.IsSilk => MarkedFinal,
-        MetadataMethod { DeclaringType.Assembly.IsSilk: true } => NotOpen,
+        MetadataMethod { IsFinal: true } method when method.IsOverride || method.DeclaringType.Assembly.IsSilk => ModifierAdvice.MarkedFinal,
+        MetadataMethod { DeclaringType.Assembly.IsSilk: true } => ModifierAdvice.NotOpen,
         _ => UndeclarableMember.NotVirtual,
     };
 
