@@ -16,7 +16,6 @@ ROOT = Path(__file__).resolve().parent.parent
 DOCS = ["docs/**/*.md", "CONTEXT.md", "plan/README.md", "grammar/README.md"]
 
 NOT_REWRITTEN = {
-    "CONTEXT.md": 4913,
     "docs/lang-spec/01-lexical-structure.md": 2587,
     "docs/lang-spec/02-grammar.md": 2622,
     "docs/lang-spec/03-types.md": 6154,
