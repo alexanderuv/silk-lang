@@ -65,19 +65,37 @@ internal sealed class TypeInference
         IReadOnlyList<Inference> component;
         do
         {
-            var inference = new Inference(symbol, type, forget);
+            var inference = new Inference(symbol, type, forget, _current);
             _inferences.Add(symbol, inference);
             _components.Enter(inference);
-            var around = _current;
             _current = inference;
             var bound = bind();
             var isOnCycle = inference.ReadsItself || !_components.IsAlone(inference);
             inference.Found = isOnCycle && type.TypeOnCycle is null ? null : typeOf(bound);
-            _current = around;
+            _current = inference.Around;
             component = _components.Leave(inference);
             Complete(component);
         }
         while (component.Count > 0 && !type.IsKnown);
+    }
+
+    /// <summary>
+    /// Leaves the type that is being inferred now for later, because it cannot be inferred this deep inside the others: the outermost of
+    /// them that can break a cycle counts as one that it depends on, so that it is inferred anew once that one is known.
+    /// </summary>
+    /// <returns>Whether there is such a type.</returns>
+    public bool TryPostpone()
+    {
+        Inference? outermost = null;
+        for (var inference = _current; inference is not null; inference = inference.Around)
+        {
+            if (inference.Type.TypeOnCycle is not null)
+                outermost = inference;
+        }
+
+        if (outermost is not null)
+            _components.Reach(outermost);
+        return outermost is not null;
     }
 
     /// <summary>
@@ -178,15 +196,18 @@ internal sealed class TypeInference
     }
 
     /// <summary>
-    /// The inference of <paramref name="type"/>, that of <paramref name="symbol"/>, which <paramref name="forget"/> takes back.
+    /// The inference of <paramref name="type"/>, that of <paramref name="symbol"/>, inside <paramref name="around"/>, if any. What it bound
+    /// is dropped by <paramref name="forget"/>.
     /// </summary>
-    private sealed class Inference(ValueSymbol symbol, InferredType type, Action forget)
+    private sealed class Inference(ValueSymbol symbol, InferredType type, Action forget, Inference? around)
     {
         public ValueSymbol Symbol { get; } = symbol;
 
         public InferredType Type { get; } = type;
 
         public Action Forget { get; } = forget;
+
+        public Inference? Around { get; } = around;
 
         /// <summary>Gets or sets whether the body or initializer needs its own type.</summary>
         public bool ReadsItself { get; set; }

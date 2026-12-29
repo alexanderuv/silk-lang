@@ -328,6 +328,30 @@ public sealed class BinderDefaultMemberTests
             errors);
 
     /// <summary>
+    /// The body of <c>Label</c> is bound twice, because <c>Loop</c> returns something without a return type and needs it. The type of
+    /// <c>Base.Name</c> is known the second time, and nothing is left of what was assumed before.
+    /// </summary>
+    [Fact]
+    public void CallWithoutAnArgument_InABodyThatIsBoundAgain_MeansTheRightMethod()
+        => AssertNoDiagnostics(
+            """
+            interface Named { func Id(n: Int = 1): String; func Name(n: Int = 1): String }
+            interface Fixed : Named { override func Named.Id(n: Int) = "fixed"; override func Named.Name(n: Int) = "fixed" }
+            open class Plain { func Name() = "plain" }
+            open class Base : Plain() {
+                func Id(n: Int) = Tag().Label()
+                func Name(n: Int) = Boxed(n)
+            }
+            class Tag : Base(), Fixed {
+                func Label() = "${Name()}${Size()}"
+                func Size() = if (1 > 2) { Loop(); 1 } else { 2 }
+                func Loop() { return Print(Label()) }
+            }
+            func Boxed(n: Int): Any = n
+            func Main() { }
+            """);
+
+    /// <summary>
     /// The same limit where the class has another overload that fits without an argument.
     /// </summary>
     [Theory]

@@ -425,7 +425,8 @@ internal sealed partial class Binder
         {
             if (IsTooDeepToInfer(DeclarationOf(property).NestingDepth))
             {
-                _programDiagnostics.Report(DiagnosticDescriptors.Binder.PropertyTypeInferenceTooDeep, property.DeclaredAt, property.Name);
+                if (!_inference.TryPostpone())
+                    _programDiagnostics.Report(DiagnosticDescriptors.Binder.PropertyTypeInferenceTooDeep, property.DeclaredAt, property.Name);
                 return (null, _programDiagnostics);
             }
 

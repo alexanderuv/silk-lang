@@ -26,6 +26,8 @@ public sealed class BinderIncompleteScopeTests
     [InlineData("func F(): Int\n= = 1\nfunc Main() { }")]
     [InlineData("func F() { let x = = 1; return 2 }\nfunc G() = F()\nfunc Main() { let x: Int = F() + G(); Print(F()) }")]
     [InlineData("class C {\nfunc F() {\nif true { return 2 }\nlet x = = 1\n}\n}\nfunc Main() { Print(C().F() - 1) }")]
+    [InlineData("func F() { return = 1 }\nfunc Main() { Print(F()) }")]
+    [InlineData("func F(a: Int = G()) { let x = = 1; return 2 }\nfunc G() = F(1)\nfunc Main() { Print(F(1)); Print(F()) }")]
     [InlineData("func F() = if true { 1 1 } else { 2 }\nfunc Main() { let x: Int = F() }")]
     [InlineData("class C {\ninit {\nmissing()\nlet x = = 1\n}\n}\nfunc Main() { }")]
     [InlineData("class C {\ninit(n: Int) {\nmissing()\nlet x = = 1\n}\n}\nfunc Main() { }")]

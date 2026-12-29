@@ -17,46 +17,8 @@ internal sealed partial class Binder
 {
     private const string EntryPointName = "Main";
 
-    // What each function without a return type returns, with the error of a value, or null for a 'return' alone.
-    private readonly Dictionary<FunctionSymbol, List<(BoundExpression? Value, Diagnostic? Error)>> _returnsWithoutType = [];
-    // The overrides without a return type that have been reported because the overridden method has one.
-    private readonly HashSet<FunctionSymbol> _overridesWithoutReturnType = [];
     // The errors about top-level properties that an initializer uses too early (see BoundProgram.EarlyUses).
     private readonly List<(PropertySymbol Used, PropertySymbol Initialized, Diagnostic Error)> _earlyUses = [];
-
-    /// <summary>
-    /// Binds <paramref name="value"/>, or nothing, as what <paramref name="function"/>, which <see cref="FunctionSymbol.LacksReturnType"/>,
-    /// returns. In an override that has been reported for that, any value is right.
-    /// </summary>
-    private BoundExpression? BindReturnWithoutType(BoundExpression? value, FunctionSymbol function)
-    {
-        if (_overridesWithoutReturnType.Contains(function))
-            return value?.Syntax is { } syntax ? new BoundErrorExpression(syntax) : value;
-
-        var count = _diagnostics.Count;
-        var converted = value is null ? null : BindConversion(value, function.ReturnType);
-        if (!_returnsWithoutType.TryGetValue(function, out var returns))
-            _returnsWithoutType.Add(function, returns = []);
-        returns.Add((value, _diagnostics.Count > count ? _diagnostics.Last() : null));
-        return converted;
-    }
-
-    /// <summary>
-    /// Finds the type of the calls of a function without a return type, whose body is bound, from what it <paramref name="returns"/>:
-    /// <c>Unit</c>, or an unknown one if that is a value, which is an error.
-    /// </summary>
-    /// <returns>
-    /// The type, or <see langword="null"/> if a value has an unknown type because of code elsewhere, so that it may be no value at all.
-    /// </returns>
-    private TypeSymbol? FindTypeOfCalls(List<(BoundExpression? Value, Diagnostic? Error)> returns)
-    {
-        var values = returns.Select(static returned => returned.Value).OfType<BoundExpression>()
-            .Where(static value => value.Type != TypeSymbol.Unit && value.Type != TypeSymbol.Nothing)
-            .ToList();
-        if (values.Count == 0)
-            return TypeSymbol.Unit;
-        return values.Exists(value => value.Type != TypeSymbol.Error || _diagnostics.HasErrorsAfter(0, value.Syntax!.Span)) ? TypeSymbol.Error : null;
-    }
 
     /// <summary>
     /// Adds a note to the first error about a value that <paramref name="function"/>, whose body is bound, returns without a return type: which

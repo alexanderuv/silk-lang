@@ -290,6 +290,15 @@ public sealed class BinderDeclarationOrderTests
             ],
             ["4:6 SILK2028, 4:12", "5:6 SILK2028, 5:12"]
         },
+        // B returns nothing after all, so its error says nothing about A.
+        {
+            [
+                "func A(n: Int) { let x: Int; Print(x); if (n > 0) { return B(n - 1) } }",
+                "func B(n: Int) { nope; if (n > 0) { return A(n - 1) } }",
+                "func Main() { A(1) }",
+            ],
+            ["1:36 SILK2030", "2:18 SILK2001"]
+        },
         // An override returns what the overridden method does.
         {
             [

@@ -50,6 +50,27 @@ public sealed class NestingInferenceTests
             ErrorsOf(ChainOfInferredProperties(count: 3, depth)));
     }
 
+    /// <summary>
+    /// A function without a return type that returns something is bound where it is called, to find out whether that is a value. Its body
+    /// must not take the room that an inferred type needs further down.
+    /// </summary>
+    [Theory]
+    [InlineData("func C() = Print(#1#)")]
+    [InlineData("class P { let Q = #1# }\nfunc C() { Print(P().Q) }")]
+    public void Compile_DeepBodiesWithoutAReturnType_LeaveRoomForInferredOnes(string last)
+    {
+        string[] functions = ["func A() { return #B()# }\n", "func B() { return #C()# }\n", $"{last}\n", "func Main() { A() }\n"];
+        const int depth = Nesting.MaxDepth / 3;
+
+        Assert.Empty(Compile(WithParentheses(functions)));
+        Assert.Empty(Compile(WithParentheses(functions.Reverse())));
+
+        static string WithParentheses(IEnumerable<string> functions)
+            => string.Concat(functions).Replace("#1#", $"{new string('(', depth)}1{new string(')', depth)}", StringComparison.Ordinal)
+                .Replace("#B()#", $"{new string('(', depth)}B(){new string(')', depth)}", StringComparison.Ordinal)
+                .Replace("#C()#", $"{new string('(', depth)}C(){new string(')', depth)}", StringComparison.Ordinal);
+    }
+
     private static string ChainOfInferredProperties(int count, int depth)
     {
         var (open, close) = (new string('(', depth), new string(')', depth));

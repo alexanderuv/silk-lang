@@ -629,7 +629,8 @@ internal sealed partial class Binder
     }
 
     /// <summary>
-    /// Does this for the members that <paramref name="member"/> overrides or implements, if one of their types is inferred.
+    /// Infers the types of the members that <paramref name="member"/> overrides or implements, and then its own, and compares them. Nothing
+    /// is done if all of them are written, because they have been compared.
     /// </summary>
     private void InferOverriddenTypes(ValueSymbol member)
     {

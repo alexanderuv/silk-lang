@@ -1,4 +1,5 @@
 using Silk.Compiler.Syntax;
+using Silk.Compiler.Text;
 
 namespace Silk.Compiler.Binding;
 
@@ -49,4 +50,16 @@ internal sealed class UnknownUses
     /// Adds <paramref name="code"/>, whose type is not known because of an error in the code around it, so that it explains what it is a part of.
     /// </summary>
     public void AddExplained(SyntaxNode code) => _unknown.Add(code.Span.Start);
+
+    /// <summary>
+    /// Drops the uses in <paramref name="code"/>.
+    /// </summary>
+    public void Forget(TextSpan code)
+    {
+        _unknown.RemoveWhere(IsInCode);
+        _starts.RemoveWhere(IsInCode);
+        _ofInferred.RemoveWhere(use => IsInCode(use.Use));
+
+        bool IsInCode(int position) => code.Start <= position && position < code.End;
+    }
 }

@@ -46,6 +46,10 @@ internal sealed partial class Binder
     // that a return type is being inferred for included.
     private int _nestingDepth;
     private readonly UnknownUses _unknownUses = new();
+    // What each function without a return type returns, with the error of a value, or null for a 'return' alone.
+    private readonly Dictionary<FunctionSymbol, List<(BoundExpression? Value, Diagnostic? Error)>> _returnsWithoutType = [];
+    // The overrides without a return type that have been reported because the overridden method has one.
+    private readonly HashSet<FunctionSymbol> _overridesWithoutReturnType = [];
     // The functions whose parameter defaults are being bound, so a call in a default is
     // told apart from one in the body.
     private readonly HashSet<FunctionSymbol> _defaultsBeingBound = [];
@@ -324,7 +328,8 @@ internal sealed partial class Binder
             function = declaringType is null
                 ? new FunctionSymbol(name, parameters, returnType, declaration: declaration)
                 : new MethodSymbol(declaringType, name, parameters, returnType, declaration, explicitName: explicitName);
-            if (function.LacksReturnType && Contains(declaration, static node => node is ReturnExpression { Value: not null }))
+            // What a body with a syntax error returns is not known.
+            if (function.LacksReturnType && (HasBrokenBody(declaration) || Contains(declaration, static node => node is ReturnExpression { Value: not null })))
                 function.InferTypeOfCalls(InferTypeOfCalls);
         }
 
@@ -466,6 +471,8 @@ internal sealed partial class Binder
         }
     }
 
+    private bool HasBrokenBody(FunctionDeclaration declaration) => declaration.Body is { } body && _broken.Contains(body);
+
     private static FunctionDeclaration DeclarationOf(FunctionSymbol symbol)
         => symbol.Declaration ?? throw new UnreachableException($"Function '{symbol.Name}' has no declaration.");
 
@@ -491,9 +498,15 @@ internal sealed partial class Binder
     }
 
     /// <summary>
-    /// Drops what was reported about <paramref name="code"/>, which is bound again because types that it needs were not known.
+    /// Drops what binding <paramref name="code"/> has found out about it, because it is bound again: types that it needs were not known.
     /// </summary>
-    private void ForgetBody(SyntaxNode code) => _bodies.Remove(code);
+    private void ForgetBody(SyntaxNode code)
+    {
+        _bodies.Remove(code);
+        _unknownUses.Forget(code.Span);
+        _assumedDefaults.RemoveAll(assumed => code.Span.Contains(assumed.Close));
+        _earlyUses.RemoveAll(use => code.Span.Contains(use.Error.Span));
+    }
 
     /// <summary>
     /// Drops the bound body of <paramref name="symbol"/>, as <see cref="ForgetBody"/> does.
@@ -529,7 +542,8 @@ internal sealed partial class Binder
         {
             if (IsTooDeepToInfer(declaration.NestingDepth))
             {
-                _programDiagnostics.Report(DiagnosticDescriptors.Binder.ReturnTypeInferenceTooDeep, declaration.Name.Span, symbol.DisplayName);
+                if (!_inference.TryPostpone())
+                    _programDiagnostics.Report(DiagnosticDescriptors.Binder.ReturnTypeInferenceTooDeep, declaration.Name.Span, symbol.DisplayName);
                 return (null, _programDiagnostics);
             }
 
@@ -573,6 +587,40 @@ internal sealed partial class Binder
             _boundFunctions.Add(symbol, BindBody(declaration, () => BindFunction(symbol, out type)).Bound);
             return type;
         }
+    }
+
+    /// <summary>
+    /// Binds <paramref name="value"/>, or nothing, as what <paramref name="function"/>, which <see cref="FunctionSymbol.LacksReturnType"/>,
+    /// returns. In an override that has been reported for that, any value is right.
+    /// </summary>
+    private BoundExpression? BindReturnWithoutType(BoundExpression? value, FunctionSymbol function)
+    {
+        if (_overridesWithoutReturnType.Contains(function))
+            return value?.Syntax is { } syntax ? new BoundErrorExpression(syntax) : value;
+
+        var count = _diagnostics.Count;
+        var converted = value is null ? null : BindConversion(value, function.ReturnType);
+        if (!_returnsWithoutType.TryGetValue(function, out var returns))
+            _returnsWithoutType.Add(function, returns = []);
+        returns.Add((value, _diagnostics.Count > count ? _diagnostics.Last() : null));
+        return converted;
+    }
+
+    /// <summary>
+    /// Finds the type of the calls of a function without a return type, whose body is bound, from what it <paramref name="returns"/>:
+    /// <c>Unit</c>, or an unknown one if that is a value, which is an error.
+    /// </summary>
+    /// <returns>
+    /// The type, or <see langword="null"/> if a value has an unknown type because of code elsewhere, so that it may be no value at all.
+    /// </returns>
+    private TypeSymbol? FindTypeOfCalls(List<(BoundExpression? Value, Diagnostic? Error)> returns)
+    {
+        var values = returns.Select(static returned => returned.Value).OfType<BoundExpression>()
+            .Where(static value => value.Type != TypeSymbol.Unit && value.Type != TypeSymbol.Nothing)
+            .ToList();
+        if (values.Count == 0)
+            return TypeSymbol.Unit;
+        return values.Exists(value => value.Type != TypeSymbol.Error || value.Syntax is { } syntax && _diagnostics.HasErrorsAfter(0, syntax.Span)) ? TypeSymbol.Error : null;
     }
 
     /// <summary>
@@ -662,7 +710,7 @@ internal sealed partial class Binder
     /// Binds the defaults and body of <paramref name="symbol"/>. For an expression body without a syntax error,
     /// <paramref name="bodyType"/> is the type of its expression before any conversion to
     /// a declared return type; for a function that <see cref="FunctionSymbol.LacksReturnType"/>, it is what
-    /// <see cref="FindTypeOfCalls"/> finds; otherwise, and if the body has a syntax error, it is <see langword="null"/>.
+    /// <see cref="FindTypeOfCalls"/> finds, or unknown if the body has a syntax error; otherwise it is <see langword="null"/>.
     /// </summary>
     private BoundFunction BindFunction(FunctionSymbol symbol, out TypeSymbol? bodyType)
     {
@@ -676,11 +724,10 @@ internal sealed partial class Binder
             ? null
             : BindFunctionBodyStatements(declaration, declaration.Body, BindingContext.ForFunction(symbol, DeclareParameters(symbol)), out bodyType);
 
-        // What a body with a syntax error returns is not known.
-        if (symbol.LacksReturnType && !_broken.Contains(declaration.Body!))
+        if (symbol.LacksReturnType)
         {
             _returnsWithoutType.Remove(symbol, out var returns);
-            bodyType = FindTypeOfCalls(returns ?? []);
+            bodyType = HasBrokenBody(declaration) ? TypeSymbol.Error : FindTypeOfCalls(returns ?? []);
             NoteMissingReturnType(symbol, returns ?? []);
         }
 

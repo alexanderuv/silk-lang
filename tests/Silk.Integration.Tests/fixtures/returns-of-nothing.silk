@@ -25,8 +25,9 @@ open class Base {
     open func Run() = Twice()
     func Twice() { return Print(Count) }
     open let Count = Size()
-    func Size(): Int { if (1 > 2) { Run() }; return 2 }
 }
+
+func Size(): Int { if (1 > 2) { Base().Run() }; return 2 }
 
 class Derived : Base() {
     override func Run() { return super.Run() }
@@ -37,5 +38,5 @@ func Main() {
     Pong(2)
     Check(5)
     Derived().Run()
-    try { Check(0) } catch (e: Exception) { Print(e.Message) }
+    try { Check(0) } catch e: Exception { Print(e.Message) }
 }

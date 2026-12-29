@@ -261,10 +261,13 @@ internal class FunctionSymbol(
     public void InferTypeOfCalls(Action<FunctionSymbol, InferredType> infer)
         => _shownType = new InferredType(type => infer(this, type), typeOnCycle: TypeSymbol.Unit);
 
+    // The implemented methods are those of all interfaces, also the ones that another of them overrides.
     private bool ReturnsUndeclaredValue()
-        => _shownType?.Type == TypeSymbol.Error
-            || Overridden?.ReturnsUndeclaredValue() is true
-            || Implemented.Any(static implemented => implemented.ReturnsUndeclaredValue());
+        => ShowsUndeclaredValue
+            || Implemented.Any(static implemented => implemented.ShowsUndeclaredValue)
+            || Overridden?.ReturnsUndeclaredValue() is true;
+
+    private bool ShowsUndeclaredValue => _shownType?.Type == TypeSymbol.Error;
 
     /// <summary>
     /// Gives this function, which implements <paramref name="implemented"/> explicitly, the return type of that one if its own
