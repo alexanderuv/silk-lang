@@ -1,4 +1,4 @@
-// After a test whose other outcome leaves, a variable has the proved type in the rest of the block (section 7.3).
+// After a test whose other outcome leaves, a variable has the proved type in the rest of the block.
 interface Shape { func Area(): Int }
 struct Tile(let Side: Int) : Shape { override func Area(): Int = Side * Side }
 class Square(let Side: Int) : Shape { override func Area(): Int = Side * Side }

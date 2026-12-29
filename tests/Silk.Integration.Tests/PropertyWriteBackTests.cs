@@ -5,7 +5,7 @@ namespace Silk.Integration.Tests;
 
 /// <summary>
 /// Changing a struct that a property of a class or of a .NET type holds: a copy is changed and stored
-/// back through the setter (rules 4.4.2 to 4.4.3).
+/// back through the setter.
 /// </summary>
 public sealed class PropertyWriteBackTests
 {

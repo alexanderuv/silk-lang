@@ -5,7 +5,7 @@ namespace Silk.Integration.Tests;
 
 /// <summary>
 /// Calls of .NET members that leave out optional arguments: the default values and the
-/// information about the caller that they pass instead (rule 10.4.4).
+/// information about the caller that they pass instead.
 /// </summary>
 public sealed class OptionalArgumentTests
 {
@@ -141,7 +141,7 @@ public sealed class OptionalArgumentTests
         WithLibrary);
 
     /// <summary>
-    /// The name is that of the interface's member, without the interface, as in C# (rule 10.4.4).
+    /// The name is that of the interface's member, without the interface, as in C#.
     /// </summary>
     [Fact]
     public Task CallerMemberName_InAnExplicitMember_IsThatOfTheInterfaceMember() => AssertRunsAsync("""
@@ -190,7 +190,7 @@ public sealed class OptionalArgumentTests
 
     /// <summary>
     /// Nobody wrote the call of the base constructor that an <c>init</c> without <c>: super(...)</c> makes, so it passes the
-    /// plain defaults, as in C# (rule 10.4.4). One in the header of the class is written.
+    /// plain defaults, as in C#. One in the header of the class is written.
     /// </summary>
     [Fact]
     public Task CallerInformation_OfABaseCallThatIsLeftOut_IsTheDefaultValues() => AssertRunsAsync("""

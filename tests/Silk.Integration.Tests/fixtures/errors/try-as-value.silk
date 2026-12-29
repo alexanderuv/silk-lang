@@ -1,4 +1,4 @@
-// The blocks of a 'try' that gives a value have to agree on its type (rules 5.20 and 5.9.2).
+// The blocks of a 'try' that gives a value have to agree on its type.
 func Blocks(s: String?) {
     let mixed = try {
         1

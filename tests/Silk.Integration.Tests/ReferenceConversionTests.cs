@@ -5,7 +5,7 @@ namespace Silk.Integration.Tests;
 
 /// <summary>
 /// The type <c>Any</c>, and the implicit conversions to it, to base classes and to interfaces,
-/// which box a value type (rules 3.1, 3.3 and 3.5).
+/// which box a value type.
 /// </summary>
 public sealed class ReferenceConversionTests
 {

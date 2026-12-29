@@ -5,8 +5,8 @@ using static Silk.Testing.TestReferences;
 namespace Silk.Integration.Tests;
 
 /// <summary>
-/// The results of overloads, conditionals and comparisons of related classes and interfaces at run time (rules 4.17.2,
-/// 5.5.4, 5.5.6, 5.9.2 and 5.10.5). The fixture <c>related-types.silk</c> uses them in a program.
+/// The results of overloads, conditionals and comparisons of related classes and interfaces at run time.
+/// The fixture <c>related-types.silk</c> uses them in a program.
 /// </summary>
 public sealed class RelatedTypeTests
 {

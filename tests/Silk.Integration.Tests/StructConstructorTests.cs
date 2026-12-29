@@ -4,8 +4,8 @@ using static Silk.Testing.ProgramRunner;
 namespace Silk.Integration.Tests;
 
 /// <summary>
-/// Default values of the parameters of a struct's primary constructor (rules 4.16.1 to 4.16.4 and
-/// 10.5.3), and functions that share the name of a struct (rules 4.17.5 and 6.26.2).
+/// Default values of the parameters of a struct's primary constructor,
+/// and functions that share the name of a struct.
 /// </summary>
 public sealed class StructConstructorTests
 {
