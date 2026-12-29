@@ -60,7 +60,7 @@ internal sealed partial class Binder
 
                 CheckHidingMembers(current, failed);
                 foreach (var name in failed)
-                    DeclareFailedMember(current, name);
+                    _unknownMembers.Add(current, name);
                 CheckHashCode(current);
                 DeclareMethodsOfAny(current);
 
@@ -84,7 +84,7 @@ internal sealed partial class Binder
         if (type.Methods.FirstOrDefault(IsEqualsOfAny) is not { } equals
             || type.Methods.Any(method => method.Name == HashCode && HasSignatureOfAny(method))
             || type.FindProperty(HashCode) is not null
-            || HasFailedMember(type, HashCode)
+            || _unknownMembers.HasFailed(type, HashCode)
             || type is ClassSymbol { IsAbstract: false }
                 && InheritedMethodsOf(type, HashCode).FirstOrDefault(static method => method.Parameters.Count == 0) is { IsAbstract: true })
         {
@@ -136,7 +136,7 @@ internal sealed partial class Binder
             CheckShownTypes(method, DeclarationOf(method));
 
         // Whether a call means this method or the one that every class has is not known.
-        if (!HidesMethodOfAny(method) && !HasSignatureOfAny(method) || isValid && !IsUnchecked(type, method.Name))
+        if (!HidesMethodOfAny(method) && !HasSignatureOfAny(method) || isValid && !_unknownMembers.IsUnchecked(type, method.Name))
             type.AddMethod(method, replaced: null);
         return isValid;
     }
@@ -162,7 +162,7 @@ internal sealed partial class Binder
         CheckDefaultValues(method);
 
         // Whether a call means this method or the one that every type of the kind has is not known.
-        if (!HidesMethodOfAny(method) && replaced is null || isValid && !IsUnchecked(type, method.Name))
+        if (!HidesMethodOfAny(method) && replaced is null || isValid && !_unknownMembers.IsUnchecked(type, method.Name))
             type.AddMethod(method, replaced);
         return isValid;
     }
@@ -549,7 +549,7 @@ internal sealed partial class Binder
     /// Checks that <paramref name="actual"/>, written in the declaration of <paramref name="member"/> or inferred
     /// from its body or initializer, is that of <paramref name="overridden"/> or a reference type that is a subtype of it,
     /// or reports to <paramref name="diagnostics"/> that it is not. Where a property has a setter, only the
-    /// same type fits. If the name <see cref="IsUnchecked"/>, nothing is reported, but the name fails all the same, so that the
+    /// same type fits. If the name <see cref="UnknownMembers.IsUnchecked"/>, nothing is reported, but the name fails all the same, so that the
     /// uses of the member report nothing either.
     /// </summary>
     private bool CheckOverrideType(ValueSymbol member, TypeSymbol actual, ValueSymbol overridden, DiagnosticBag diagnostics)
@@ -562,9 +562,9 @@ internal sealed partial class Binder
             return true;
 
         // Until all members are declared, the other checks of the type go on (see BindOverrides).
-        var isUnchecked = IsUnchecked(type, NameOf(member));
+        var isUnchecked = _unknownMembers.IsUnchecked(type, NameOf(member));
         if (_areAllDeclared)
-            DeclareFailedMember(type, NameOf(member));
+            _unknownMembers.Add(type, NameOf(member));
         if (isUnchecked)
             return false;
 
@@ -697,7 +697,7 @@ internal sealed partial class Binder
         var outermost = type as ClassSymbol;
         for (var current = BaseClassOf(type); current is { IsAbstract: true }; current = current.BaseType as ClassSymbol)
         {
-            missing.Push([.. AbstractMembersOf(current).Where(member => !overridden.Contains(member) && !MayMeanFailedMember(type, member.Name))]);
+            missing.Push([.. AbstractMembersOf(current).Where(member => !overridden.Contains(member) && !_unknownMembers.MayMeanFailed(type, member.Name))]);
             overridden.UnionWith(MembersOverriddenBy(current));
             outermost = current;
         }
@@ -713,14 +713,14 @@ internal sealed partial class Binder
 
             var ofDotNet = dotNet.AbstractMembers.Select(static member => member.Symbol).OfType<ValueSymbol>();
             // What overrides the member that a library's class adds for an interface also overrides the one that this replaces.
-            missing.Push([.. ofDotNet.Where(member => !overridden.Contains(member) && !MayMeanFailedMember(type, member.Name) && LacksDotNetMember(type, member)
+            missing.Push([.. ofDotNet.Where(member => !overridden.Contains(member) && !_unknownMembers.MayMeanFailed(type, member.Name) && LacksDotNetMember(type, member)
                 && (IsLeftOut(member) || !overridden.Any(other => IsLeftOut(other) && IsLike(other, member))))]);
         }
 
         ValueSymbol[] symbols =
         [
             .. missing.SelectMany(static level => level),
-            .. FindMissingLikeLeftOut(type).Where(member => !MayMeanFailedMember(type, member.Name)),
+            .. FindMissingLikeLeftOut(type).Where(member => !_unknownMembers.MayMeanFailed(type, member.Name)),
             .. ReportNotPublic(type, [.. ofInterfaces]),
         ];
         foreach (var together in symbols.ToLookup(member => unlisted.GetValueOrDefault(member).Interface))
@@ -744,7 +744,8 @@ internal sealed partial class Binder
     /// </summary>
     private void ReportNotImplemented(DeclaredTypeSymbol type, ValueSymbol[] missing, TextSpan reported, ImmutableArray<DiagnosticNote>? notes, string? toList, ValueSymbol[] implementing)
     {
-        _undecidedMembers.UnionWith(missing.Select(member => (type, member.Name)));
+        foreach (var member in missing)
+            _unknownMembers.AddUndecided(type, member.Name);
         if (type is ClassSymbol @class)
             _classesThatLeaveOutMembers.Add(@class);
         var names = new TypeNames(

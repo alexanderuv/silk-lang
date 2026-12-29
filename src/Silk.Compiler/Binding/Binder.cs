@@ -55,6 +55,13 @@ internal sealed partial class Binder : IMembersOfTypes
         set;
     }
 
+    // The members that are not known because of an error, set with the types.
+    private UnknownMembers _unknownMembers
+    {
+        get => field ?? throw new UnreachableException("Members are not looked up before the types are declared.");
+        set;
+    }
+
     // The code with a syntax error in it, which is not checked, set when binding starts.
     private BrokenNodes _broken = new();
 
@@ -102,8 +109,9 @@ internal sealed partial class Binder : IMembersOfTypes
         // Pass 1: Collect the names of types, which imports and signatures may refer to.
         var declarations = new TypeDeclarations(unit, _topLevelScope, _core);
         CheckTypeNames(declarations);
-        DeclareMembersNamedLikeTypes(declarations);
         _types = new ProgramTypes(declarations, _topLevelScope, _core, this);
+        _unknownMembers = new UnknownMembers(_types, _core);
+        DeclareMembersNamedLikeTypes();
         _types.Resolve(unit.Imports);
         CheckImports();
         CheckSupertypes();
@@ -1475,7 +1483,7 @@ internal sealed partial class Binder : IMembersOfTypes
                 && LookupFunctionLevels(name, context).TrueForAll(functions => functions.Level.CompareTo(level) >= 0):
                 _ = GetOnlyType(erroneous, nameSpan, context.Scope, context);
                 return new BoundErrorExpression(syntax);
-            case FunctionSymbol method when IsMethod(method):
+            case FunctionSymbol method when method.IsMethod:
                 _diagnostics.Report(DiagnosticDescriptors.Binder.FunctionUsedAsValue, nameSpan, method.DisplayName, "method");
                 return new BoundErrorExpression(syntax);
             case null or FunctionSymbol when ReportNameOfNoMember(name, nameSpan, context):
@@ -1522,7 +1530,7 @@ internal sealed partial class Binder : IMembersOfTypes
             return new BoundErrorExpression(syntax);
         }
 
-        if (context.EnclosingType is { } enclosing && MayMeanFailedMember(enclosing, name) || context.Scope.MayMeanFailedFunction(name))
+        if (context.EnclosingType is { } enclosing && _unknownMembers.MayMeanFailed(enclosing, name) || context.Scope.MayMeanFailedFunction(name))
             return BindCallOfFailed(syntax, context);
 
         var functions = LookupFunctionLevels(name, context);
@@ -1531,7 +1539,7 @@ internal sealed partial class Binder : IMembersOfTypes
             return new BoundErrorExpression(syntax);
 
         // A type that the call cannot create says nothing where a method that is not known may be meant.
-        var mayMeanUnknown = MayCallUnknownMethod(name, context);
+        var mayMeanUnknown = _unknownMembers.MayCall(name, context);
         if (mayMeanUnknown && lookup is { IsErroneous: false } && !(lookup is { Types: [var only] } && CanCreate(only, syntax.Arguments.Count)))
             lookup = null;
 
@@ -1657,7 +1665,7 @@ internal sealed partial class Binder : IMembersOfTypes
 
         receiver = call.Receiver ?? receiver;
         // To choose may have inferred a type that is not known.
-        if (candidates.CalledOn is { } calledOn && MayMeanFailedMember(calledOn, call.Function.Name))
+        if (candidates.CalledOn is { } calledOn && _unknownMembers.MayMeanFailed(calledOn, call.Function.Name))
             return new BoundErrorExpression(syntax);
         if (typeOrValue is not null)
         {
@@ -1767,7 +1775,7 @@ internal sealed partial class Binder : IMembersOfTypes
 
         // An unknown supertype of the type that the call is made on comes before the other types of the value. This is asked before the
         // return type of the one that is known is inferred, because the call does not depend on it then.
-        if (MayReferToUnknownFunction(resolution, candidates) || resolution.Function is { } known && calledOnType is { } user && MayCallUnknownInsteadOf(known, user))
+        if (MayReferToUnknownFunction(resolution, candidates) || resolution.Function is { } known && calledOnType is { } user && _unknownMembers.MayCallInsteadOf(known, user))
         {
             CheckHaveValues(boundArguments);
             return null;

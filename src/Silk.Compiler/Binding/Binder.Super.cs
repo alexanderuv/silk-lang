@@ -113,16 +113,6 @@ internal sealed partial class Binder
             : NamedTypeOf(receiver.Value.Type) with { HiddenByValue = receiver.Hidden, Receiver = receiver.Value };
 
     /// <summary>
-    /// Gets the type whose interfaces the members of <paramref name="type"/> come from: the type itself, if it is one of the
-    /// program or a class or struct of a Silk assembly that has any, or for a <c>super</c> without a type the one that the code
-    /// is in. What that inherits from an interface comes after the members of all its base classes.
-    /// </summary>
-    private static NamedTypeSymbol? InheritingTypeOf(NamedType type)
-        => type.PlainSuperOf
-            ?? type.Type as DeclaredTypeSymbol
-            ?? (type.Definition is { IsInterface: false } dotNet && dotNet.AllInterfaces.Any() ? dotNet : (NamedTypeSymbol?)null);
-
-    /// <summary>
     /// Gets the error of the use at <paramref name="span"/> of a member <paramref name="name"/> on <c>super</c>, which can mean each of
     /// <paramref name="defaults"/>. The <c>super</c> has the members of <paramref name="type"/>.
     /// </summary>

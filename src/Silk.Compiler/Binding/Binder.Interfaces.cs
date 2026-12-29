@@ -87,11 +87,11 @@ internal sealed partial class Binder
     /// <summary>
     /// Reports at <paramref name="span"/> that no member of <paramref name="type"/> can implement the member
     /// <paramref name="name"/> of <paramref name="declaring"/>, a .NET type, because of <paramref name="reason"/> (see
-    /// <see cref="UndeclarableMember"/>), unless the name <see cref="IsUnchecked"/>.
+    /// <see cref="UndeclarableMember"/>), unless the name <see cref="UnknownMembers.IsUnchecked"/>.
     /// </summary>
     private void ReportUndeclarableMember(DeclaredTypeSymbol type, TypeSymbol declaring, string name, string reason, TextSpan span)
     {
-        if (IsUnchecked(type, name))
+        if (_unknownMembers.IsUnchecked(type, name))
             return;
 
         var (implementing, owner) = TypeNames.Of(type, declaring);
@@ -270,7 +270,7 @@ internal sealed partial class Binder
     {
         if (type is not ClassSymbol { DotNetBaseClass: { } baseClass } derived
             || baseClass.FindDifferingInNull(called, promising, isNeverNull) is not { } differing
-            || MayMeanFailedMember(type, differing.Property?.Name ?? differing.Name))
+            || _unknownMembers.MayMeanFailed(type, differing.Property?.Name ?? differing.Name))
         {
             return false;
         }
@@ -484,7 +484,8 @@ internal sealed partial class Binder
     /// <summary>
     /// Finds <paramref name="property"/>, used in <paramref name="type"/>, unless that inherits it from an interface and another one
     /// from a second interface, and the use can mean each. It is unknown which is meant if the two have been reported, as members that
-    /// <paramref name="type"/> cannot inherit together, or if the type may inherit one that settles it (see <see cref="IsUnchecked"/>).
+    /// <paramref name="type"/> cannot inherit together, or if the type may inherit one that settles it (see
+    /// <see cref="UnknownMembers.IsUnchecked"/>).
     /// </summary>
     private MemberLookup UnlessAmbiguous(NamedTypeSymbol type, ValueMemberSymbol property, UseSite site)
     {
@@ -493,7 +494,7 @@ internal sealed partial class Binder
         if (FindAmbiguousProperty(type, property, site) is not { } other)
             return new MemberLookup.Found(property);
 
-        return type is DeclaredTypeSymbol declared && IsUnchecked(declared, property.Name)
+        return type is DeclaredTypeSymbol declared && _unknownMembers.IsUnchecked(declared, property.Name)
             ? new MemberLookup.Unknown()
             : new MemberLookup.Ambiguous([property, other]);
     }
@@ -1212,7 +1213,7 @@ internal sealed partial class Binder
         // Another overload is still checked, so the names fail only at the end.
         ValueSymbol[] failed = [.. type.Methods.Concat<ValueSymbol>(type.Properties).Where(member => !CheckAgainstInherited(type, member, () => CheckInterfaceMember(member, type)))];
         foreach (var member in failed)
-            DeclareFailedMember(type, member.Name);
+            _unknownMembers.Add(type, member.Name);
     }
 
     /// <returns>Whether nothing is reported. An inferred type is checked when it is inferred.</returns>
@@ -1307,17 +1308,17 @@ internal sealed partial class Binder
         if (!_conflictingMembers.TryGetValue(type, out var conflicting))
             _conflictingMembers.Add(type, conflicting = []);
         conflicting.Add(member);
-        _undecidedMembers.Add((type, member.Name));
+        _unknownMembers.AddUndecided(type, member.Name);
     }
 
     /// <summary>
     /// Reports that no member can implement both <paramref name="first"/> and <paramref name="second"/>, one of an interface,
     /// which <paramref name="type"/> inherits, the second from what it lists at <paramref name="span"/>, unless their name
-    /// <see cref="IsUnchecked"/>.
+    /// <see cref="UnknownMembers.IsUnchecked"/>.
     /// </summary>
     private void ReportConflict(DeclaredTypeSymbol type, ValueSymbol first, ValueSymbol second, TextSpan span)
     {
-        if (IsUnchecked(type, first.Name))
+        if (_unknownMembers.IsUnchecked(type, first.Name))
             return;
 
         var names = new TypeNames([type, OwnerOf(first), OwnerOf(second), TypeOf(first)]);
@@ -1465,7 +1466,7 @@ internal sealed partial class Binder
                 && member.DeclarationObstacle is null
                 && (checkedBase is null || !IsLeftOutByDotNet(checkedBase, member))
                 && (IsKnownTo(type, member) || !IsOfDotNetClass(member))
-                && (!MayMeanFailedMember(type, member.Name) || FindImplementationIfListed(type, member) is not null));
+                && (!_unknownMembers.MayMeanFailed(type, member.Name) || FindImplementationIfListed(type, member) is not null));
         foreach (var member in members)
         {
             // Nothing in the program is meant to implement one that only an interface which the type cannot use declares.
