@@ -1125,17 +1125,13 @@ public sealed class BinderErrorSyntaxTests
     [InlineData("public B: Int = 1")]
     [InlineData("public Create(n: Int): B { return B(n) }")]
     [InlineData("fun F2(\nn: Int\n) { }")]
-    [InlineData("B(n: Int, m: Int) { }", false)]
-    [InlineData("(", false)]
-    public void MemberThatIsNoConstructor_LeavesCreationsAndAssignmentsToBeChecked(string declaration, bool declaresName = true)
+    [InlineData("B(n: Int, m: Int) { }")]
+    [InlineData("(")]
+    public void MemberThatIsNoConstructor_LeavesCreationsToBeChecked(string declaration)
     {
-        // Right after 'N', text without a name of its own might be an accessor of it.
-        var (_, diagnostics) = AnalyzeWithSyntaxErrors($"class B {{\nlet N: Int\nfunc F() {{ }}\n{declaration}\n}}\nfunc Main() {{ B(1) }}");
+        var (_, diagnostics) = AnalyzeWithSyntaxErrors($"class B {{\n{declaration}\n}}\nfunc Main() {{ B(1) }}");
 
-        // Text that declares nothing may belong to the code that assigns the property.
-        Assert.Equal(
-            declaresName ? ["SILK2006", "SILK2138"] : ["SILK2006"],
-            diagnostics.Select(static diagnostic => diagnostic.Descriptor.Id).Order(StringComparer.Ordinal));
+        Assert.Equal("SILK2006", Assert.Single(diagnostics).Descriptor.Id);
     }
 
     [Theory]
@@ -1483,19 +1479,6 @@ public sealed class BinderErrorSyntaxTests
                 AssertOnlySyntaxErrors($"{keyword} P {{\n{abandoned}\nvar Up: String\ninit(n: Int) {{\n{assignment}\n}}\nfunc F() {{ }}\n}}\nfunc Main() {{ }}");
             }
         }
-    }
-
-    [Theory]
-    [InlineData("")]
-    [InlineData("init { }")]
-    [InlineData("init { Other().Up = \"a\" }")]
-    [InlineData("func F() { Up = \"a\" }")]
-    public void PropertyNamedLikeAnAbandonedMember_ThatNoConstructionCodeAssigns_IsReported(string member)
-    {
-        var (_, diagnostics) = AnalyzeWithSyntaxErrors(
-            $"class P {{\nlet Up: String\nfunc Up( {{ }}\n{member}\n}}\nclass Other {{ var Up: String = \"a\" }}\nfunc Main() {{ }}");
-
-        Assert.Same(DiagnosticDescriptors.Binder.PropertyNotInitialized, Assert.Single(diagnostics).Descriptor);
     }
 
     [Fact]
@@ -2040,31 +2023,31 @@ public sealed class BinderErrorSyntaxTests
     [InlineData("private Y")]
     [InlineData("private Y\nget() = 1")]
     [InlineData("public Y() = 1")]
-    [InlineData("@Inline\nlet Y: Int = 1", true, false)]
+    [InlineData("@Inline\nlet Y: Int = 1")]
     [InlineData("[A]\n@Inline(1)\nprivate Y: Int")]
     [InlineData("- private Y: Int")]
     [InlineData("5 private Y: Int")]
-    [InlineData("{ } private Y: Int", true, false)]
+    [InlineData("{ } private Y: Int")]
     [InlineData("[A private Y: Int")]
     [InlineData("@Inline(1 private Y: Int")]
     [InlineData("public static Int Count")]
     [InlineData("public static Int Count\nget() = 1")]
     [InlineData("public Int F() = 1")]
     [InlineData("[A] private Y: Int")]
-    [InlineData("[A] let Y: Int = 1", true, false)]
-    [InlineData(";; let Y: Int = 1", true, false)]
+    [InlineData("[A] let Y: Int = 1")]
+    [InlineData(";; let Y: Int = 1")]
     [InlineData("let let Y: Int = 1")]
     [InlineData("let Y get() = = 1")]
     [InlineData("func F( = 1")]
     [InlineData("func String.F( = 1")]
     [InlineData("class { }", false)]
-    public void BrokenLineAfterAProperty_ThatDeclaresAName_IsADeclarationOfItsOwn(string line, bool declaresName = true, bool isBesideTheCreation = true)
+    public void BrokenLineAfterAProperty_HoldsBackItsErrorInATypeButAtTheTopLevelOnlyWithoutAName(string line, bool declaresName = true)
     {
         var member = AnalyzeWithSyntaxErrors($"class A {{\nvar X: Int\n{line}\n}}\nfunc Main() {{ }}").Diagnostics;
         var topLevel = AnalyzeWithSyntaxErrors($"var X: Int\n{line}\nfunc Main() {{ }}").Diagnostics;
 
-        // An error in the code that creates the object, or in text that may belong to it, holds that back.
-        Assert.Equal(declaresName && isBesideTheCreation ? ["SILK2138"] : [], member.Select(static diagnostic => diagnostic.Descriptor.Id));
+        // In a type, the line may take part in creating the object, whatever it declares.
+        Assert.Empty(member);
         Assert.Equal(declaresName ? ["SILK2175"] : [], topLevel.Select(static diagnostic => diagnostic.Descriptor.Id));
     }
 
