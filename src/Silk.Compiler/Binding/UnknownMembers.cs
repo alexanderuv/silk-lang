@@ -66,18 +66,24 @@ internal sealed class UnknownMembers(ProgramTypes types, CoreTypes core)
         => type.InheritingType is DeclaredTypeSymbol inheriting && MayMeanFailed(inheriting, name);
 
     /// <summary>
-    /// Gets whether the member <paramref name="name"/> of <paramref name="type"/>, used at <paramref name="span"/>, may be a
-    /// failed one, or on <c>super</c> one that a type above leaves out or must choose, so that nothing is reported about the use.
-    /// Until that is known for every type, a use on <c>super</c> is also recorded (see <see cref="DecideUsesOnSuper"/>).
+    /// Gets whether the member <paramref name="name"/>, used on <paramref name="type"/>, may be a failed one, or on <c>super</c> one that a
+    /// type above leaves out or must choose, so that nothing is reported about the use. What is undecided on <c>super</c> is complete only
+    /// once every type is checked, so a use there is also to be added with <see cref="AddUseOnSuper"/>.
+    /// </summary>
+    public bool MayMeanFailedOrUndecided(NamedType type, string name)
+        => MayMeanFailed(type, name) || type.IsSuper && IsUndecidedOnSuper(type, name);
+
+    /// <summary>
+    /// Adds a use of the member <paramref name="name"/> on <paramref name="type"/> to those that <see cref="DecideUsesOnSuper"/> decides, if it
+    /// is one on <c>super</c> that comes before every type is checked.
     /// </summary>
     /// <param name="type">The type.</param>
     /// <param name="name">The name.</param>
     /// <param name="span">The name in the program, or the whole call, whose arguments are compared with the parameters.</param>
-    public bool MayMeanFailedOrUndecided(NamedType type, string name, TextSpan span)
+    public void AddUseOnSuper(NamedType type, string name, TextSpan span)
     {
         if (type.IsSuper)
             _earlyUsesOnSuper?.Add((type, name, span));
-        return MayMeanFailed(type, name) || type.IsSuper && IsUndecidedOnSuper(type, name);
     }
 
     /// <summary>

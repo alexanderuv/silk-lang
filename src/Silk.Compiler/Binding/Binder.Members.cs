@@ -151,7 +151,8 @@ internal sealed partial class Binder
             return null;
 
         var name = syntax.MemberName.Span;
-        switch (UseMember(LookUpMemberOfType(type, syntax.Name, name, isStatic, context.Scope), new MemberUse(type, syntax.Name, name, isStatic, context)))
+        _unknownMembers.AddUseOnSuper(type, syntax.Name, name);
+        switch (UseMember(LookUpMemberOfType(type, syntax.Name, isStatic, context.Scope), new MemberUse(type, syntax.Name, name, isStatic, context)))
         {
             case FunctionSymbol method:
                 return new MethodMeaning(method, receiver);
@@ -431,7 +432,8 @@ internal sealed partial class Binder
         var isStatic = receiver is null;
         if (isStatic && !mayMeanUnknown && ReportTypeKeyword(callee))
             return new BoundErrorExpression(syntax);
-        if (_unknownMembers.MayMeanFailedOrUndecided(type, callee.Name, syntax.Span))
+        _unknownMembers.AddUseOnSuper(type, callee.Name, syntax.Span);
+        if (_unknownMembers.MayMeanFailedOrUndecided(type, callee.Name))
             return BindCallOfFailed(syntax, context);
 
         // Where the name before the dot is also a value, an instance method may be meant.

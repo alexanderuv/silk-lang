@@ -453,12 +453,12 @@ internal sealed partial class Binder
 
     /// <summary>
     /// Looks up the member <paramref name="name"/> of <paramref name="type"/>, which is not called: a property, field or constant, or the
-    /// methods of the name. It is used at <paramref name="span"/> in <paramref name="scope"/>, through the type itself if
-    /// <paramref name="isStatic"/>. A type nested in <paramref name="type"/> is not looked for.
+    /// methods of the name. It is used in <paramref name="scope"/>, through the type itself if <paramref name="isStatic"/>. A type
+    /// nested in <paramref name="type"/> is not looked for.
     /// </summary>
-    private MemberLookup LookUpMemberOfType(NamedType type, string name, TextSpan span, bool isStatic, Scope scope)
+    private MemberLookup LookUpMemberOfType(NamedType type, string name, bool isStatic, Scope scope)
     {
-        if (MayUseUnknownMember(type, name, isStatic, scope) || _unknownMembers.MayMeanFailedOrUndecided(type, name, span))
+        if (MayUseUnknownMember(type, name, isStatic, scope) || _unknownMembers.MayMeanFailedOrUndecided(type, name))
             return new MemberLookup.Unknown();
 
         var site = UseSite.Of(type, isStatic, scope);
