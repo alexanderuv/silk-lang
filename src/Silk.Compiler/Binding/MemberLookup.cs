@@ -4,7 +4,8 @@ using Silk.Compiler.Symbols;
 namespace Silk.Compiler.Binding;
 
 /// <summary>
-/// What a lookup of a member of a type found. The lookup reports nothing: only the use that needs the member reports the error.
+/// What a lookup of a member of a type, or of a name alone in a body, found. The lookup reports nothing: only the use that needs the member
+/// reports the error.
 /// </summary>
 internal abstract record MemberLookup
 {
@@ -12,11 +13,17 @@ internal abstract record MemberLookup
     {
     }
 
+    /// <summary>
+    /// Gets whether a member that is not known, because of an error elsewhere, may be meant instead. That is so only of a name alone that is
+    /// missing in the types around the code. It may then mean what is found further out, or a type, or that member, which would hide them.
+    /// </summary>
+    public bool MayBeHidden { get; init; }
+
     /// <summary>Gets <see cref="Missing"/> with <paramref name="reason"/>, or <see langword="null"/> if there is none.</summary>
     public static MemberLookup? MissingIf(MissingMember? reason) => reason is null ? null : new Missing(reason);
 
     /// <summary>The name means a member that the code can use.</summary>
-    /// <param name="Member">A property, field or constant, or the first of the methods.</param>
+    /// <param name="Member">A property, field or constant, the first of the methods, or for a name alone also a local or parameter.</param>
     public sealed record Found(ValueSymbol Member) : MemberLookup;
 
     /// <summary>The name means no member that the code can use.</summary>

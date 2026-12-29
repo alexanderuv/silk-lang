@@ -150,18 +150,13 @@ internal sealed class UnknownMembers(ProgramTypes types, CoreTypes core)
             || types.MayInheritUnknownType(name, context.Scope);
 
     /// <summary>
-    /// Gets whether <paramref name="name"/>, which means nothing in the type around
-    /// <paramref name="context"/>, may still mean a member that is not known there: one that the type
-    /// inherits, or one of a class around it that has been reported itself.
+    /// Gets whether one of the types that <paramref name="type"/> is nested in has or inherits a failed member <paramref name="name"/>.
     /// </summary>
-    public bool MayMean(string name, BindingContext context)
+    public bool HasFailedAround(DeclaredTypeSymbol? type, string name)
     {
-        if (MayInherit(name, context))
-            return true;
-
-        for (var outer = context.EnclosingType?.DeclaringType; outer is not null; outer = outer.DeclaringType)
+        for (var outer = type?.DeclaringType; outer is not null; outer = outer.DeclaringType)
         {
-            if (HasFailed(outer, name))
+            if (MayMeanFailed(outer, name))
                 return true;
         }
 
@@ -183,10 +178,11 @@ internal sealed class UnknownMembers(ProgramTypes types, CoreTypes core)
         => type.InheritingType is DeclaredTypeSymbol inheriting && MayCall(inheriting, name, isStatic);
 
     /// <summary>
-    /// Gets whether the simple name <paramref name="name"/>, called at <paramref name="context"/>, may mean a method that the
-    /// type around it inherits and that is not known, or the constructor of a type that a class or interface around it inherits so.
+    /// Gets whether the simple name <paramref name="name"/> at <paramref name="context"/> may mean something that is not known instead of what
+    /// is known to have the name: a member that the type around it inherits, which hides what is further out and, if it is a method, may
+    /// also fit a call better than one that the type declares, or a type that a class or interface around it inherits.
     /// </summary>
-    public bool MayCall(string name, BindingContext context)
+    public bool MayHide(string name, BindingContext context)
     {
         if (context.EnclosingType is { } type && MayCall(type, name, isStatic: context.RunsBeforeObject))
             return true;

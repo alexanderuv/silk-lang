@@ -1,17 +1,13 @@
-using System.Collections.Immutable;
 using System.Diagnostics;
 using Silk.Compiler.Diagnostics;
 using Silk.Compiler.Lexer;
-using Silk.Compiler.References;
 using Silk.Compiler.Symbols;
 using Silk.Compiler.Syntax;
 using Silk.Compiler.Syntax.Nodes.Declarations;
 using Silk.Compiler.Syntax.Nodes.Expressions;
 using Silk.Compiler.Syntax.Nodes.Other;
 using Silk.Compiler.Syntax.Nodes.Statements;
-using Silk.Compiler.Syntax.Nodes.Types;
 using Silk.Compiler.Text;
-using static Silk.Compiler.Binding.VisibilityRules;
 
 namespace Silk.Compiler.Binding;
 
@@ -320,38 +316,37 @@ internal sealed partial class Binder
         => token.Kind == TokenKind.FieldKeyword || token is { Kind: TokenKind.InterpolatedIdentifier, Value: FieldName };
 
     /// <summary>
-    /// Finds the value that <paramref name="syntax"/> names: in an accessor, <c>field</c> is the
-    /// backing field of the property, unless a local or parameter is declared with that name (see
-    /// <see cref="TryDeclareLocal"/>). A name of a property or method that may mean a member that is not known,
-    /// or one that failed, is a variable of the error type, so that its uses report nothing more.
+    /// Looks up the value that <paramref name="syntax"/> names, as <see cref="LookUpName"/> does. In an accessor, <c>field</c> is the backing
+    /// field of the property, unless a local or parameter is declared with that name (see <see cref="TryDeclareLocal"/>).
     /// </summary>
-    private ValueSymbol? LookUpValue(IdentifierExpression syntax, BindingContext context)
-    {
-        if (context.Function is AccessorSymbol { Property: var property } && IsFieldKeyword(syntax.Identifier))
-            return LookUpLocal(syntax.Name, context.Scope) ?? property.BackingField;
-
-        var value = LookUpName(syntax.Name, context);
-        var isUnknown = value switch
-        {
-            PropertySymbol { DeclaringType: null } => _unknownMembers.MayMean(syntax.Name, context),
-            ValueMemberSymbol or FunctionSymbol { ContainingType: not null } => MayMeanFailed(context.EnclosingType)
-                || MayMeanFailed(DeclaringTypeOfMember(value))
-                || context.EnclosingType is { } user && _members.MayUseUnknownMember(NamedTypeOf(user), syntax.Name, isStatic: context.RunsBeforeObject, context.Scope),
-            _ => false,
-        };
-        return isUnknown ? VariableSymbol.OfFailedDeclaration(syntax.Name) : value;
-
-        bool MayMeanFailed(DeclaredTypeSymbol? type) => type is not null && _unknownMembers.MayMeanFailed(type, syntax.Name);
-    }
+    private MemberLookup LookUpValue(IdentifierExpression syntax, BindingContext context)
+        => context.Function is AccessorSymbol { Property: var property } && IsFieldKeyword(syntax.Identifier) && LookUpLocal(syntax.Name, context.Scope) is null
+            ? new MemberLookup.Found(property.BackingField)
+            : LookUpName(syntax.Name, context);
 
     /// <summary>
-    /// Finds the value <paramref name="name"/> in the levels around the code, innermost first: a local or parameter, a member of
-    /// the type that the code is in, its own or an inherited one, and what the top level declares.
+    /// Looks up the value <paramref name="name"/> in the levels around the code, innermost first: a local or parameter, a member of
+    /// the type that the code is in, its own or an inherited one, and what the top level declares. A nested type cannot use the members of
+    /// the types around it by their names alone, so the search passes over them. If nothing else has the name, one of them is what the
+    /// program means, and the answer is unknown if that one failed.
     /// </summary>
-    private ValueSymbol? LookUpName(string name, BindingContext context)
-        => LookUpLocal(name, context.Scope)
-            ?? (context.EnclosingType is { } type ? _members.LookUpMember(type, name, context.Scope) : null)
-            ?? _topLevelScope.LookupValue(name);
+    private MemberLookup LookUpName(string name, BindingContext context)
+    {
+        if (LookUpLocal(name, context.Scope) is { } local)
+            return ValueOf(local);
+        if (context.EnclosingType is { } type && _members.LookUpMember(type, name, isStatic: context.RunsBeforeObject, context.Scope) is not MemberLookup.Missing and var member)
+            return member;
+
+        var outside = _topLevelScope.LookupValue(name);
+        if (outside is null && _unknownMembers.HasFailedAround(context.EnclosingType, name) && FindTypeOrNamespace(name, context.Scope) is null)
+            return new MemberLookup.Unknown();
+
+        return (outside is not null ? ValueOf(outside) : new MemberLookup.Missing(new MissingMember.NotFound()))
+            with { MayBeHidden = _unknownMembers.MayHide(name, context) };
+
+        static MemberLookup ValueOf(ValueSymbol value)
+            => value is VariableSymbol { IsOfFailedDeclaration: true } ? new MemberLookup.Unknown() : new MemberLookup.Found(value);
+    }
 
     /// <summary>
     /// Gets the local or parameter <paramref name="name"/> of the function that <paramref name="scope"/> is

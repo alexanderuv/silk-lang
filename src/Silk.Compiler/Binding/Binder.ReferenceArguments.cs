@@ -182,8 +182,8 @@ internal sealed partial class Binder
     {
         IdentifierExpression identifier => LookUpValue(identifier, context) switch
         {
-            BackingFieldSymbol => "a backing field",
-            ValueMemberSymbol and not IFieldSymbol => "a property",
+            MemberLookup.Found { Member: BackingFieldSymbol } => "a backing field",
+            MemberLookup.Found { Member: ValueMemberSymbol and not IFieldSymbol } => "a property",
             _ => null,
         },
         MemberAccessExpression { IsSafeNavigation: true } or IndexExpression { IsSafeNavigation: true } => "a safe call",

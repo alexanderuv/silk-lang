@@ -1,17 +1,12 @@
 using System.Collections.Immutable;
 using System.Diagnostics;
 using Silk.Compiler.Diagnostics;
-using Silk.Compiler.Lexer;
 using Silk.Compiler.References;
 using Silk.Compiler.Symbols;
 using Silk.Compiler.Syntax;
-using Silk.Compiler.Syntax.Nodes.Declarations;
 using Silk.Compiler.Syntax.Nodes.Expressions;
-using Silk.Compiler.Syntax.Nodes.Other;
-using Silk.Compiler.Syntax.Nodes.Statements;
 using Silk.Compiler.Syntax.Nodes.Types;
 using Silk.Compiler.Text;
-using static Silk.Compiler.Binding.VisibilityRules;
 
 namespace Silk.Compiler.Binding;
 
@@ -74,7 +69,8 @@ internal sealed partial class Binder
     private Meaning? ResolveIdentifier(IdentifierExpression syntax, string memberName, BindingContext context)
     {
         var name = syntax.Name;
-        var value = LookUpValue(syntax, context);
+        var found = LookUpValue(syntax, context);
+        var value = (found as MemberLookup.Found)?.Member;
         if (syntax.TypeArguments is not null)
         {
             if (!ReportTypeArguments(syntax, functions: [], _types.LookUpType(name, context.Scope)) && BindIdentifierExpression(syntax, context).Type != TypeSymbol.Error)
@@ -103,7 +99,7 @@ internal sealed partial class Binder
             ValueMemberSymbol { Obstacle: not null } => TypeSymbol.Error,
             BackingFieldSymbol { Property: var property } => TypeOf(property, syntax.Identifier.Span, context),
             ValueMemberSymbol member => member.Type,
-            _ => null,
+            _ => found is MemberLookup.Unknown ? TypeSymbol.Error : null,
         };
         var lookup = _types.LookUpType(name, context.Scope);
         var isNamespace = _types.HasNamespace(name);
@@ -336,7 +332,7 @@ internal sealed partial class Binder
     /// </summary>
     private bool IsUndefined(IdentifierExpression syntax, BindingContext context)
     {
-        if (LookUpValue(syntax, context) is not null || context.Scope.MayMeanFailedFunction(syntax.Name))
+        if (LookUpValue(syntax, context) is not MemberLookup.Missing || context.Scope.MayMeanFailedFunction(syntax.Name))
             return false;
 
         // What is reported of a name without a value says why.

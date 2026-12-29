@@ -575,10 +575,26 @@ internal sealed class MembersOfTypes(ProgramTypes types, UnknownMembers unknown,
     }
 
     /// <summary>
-    /// Finds the member of <paramref name="type"/> that the name <paramref name="name"/> alone means in
-    /// its code, its own or an inherited one. One that failed is a variable of the error type.
+    /// Looks up the member of <paramref name="type"/> that the name <paramref name="name"/> alone means in its code, its own or an inherited
+    /// one. If <paramref name="isStatic"/>, there is no <c>self</c> yet, so that it can mean only a static one. The code is in
+    /// <paramref name="scope"/>.
     /// </summary>
-    public ValueSymbol? LookUpMember(DeclaredTypeSymbol type, string name, Scope scope)
+    public MemberLookup LookUpMember(DeclaredTypeSymbol type, string name, bool isStatic, Scope scope)
+        => FindNamedMember(type, name, scope) switch
+        {
+            null => new MemberLookup.Missing(new MissingMember.NotFound()),
+            VariableSymbol { IsOfFailedDeclaration: true } => new MemberLookup.Unknown(),
+            var member when unknown.MayMeanFailed(type, name)
+                || member.ContainingType is DeclaredTypeSymbol declaring && unknown.MayMeanFailed(declaring, name)
+                || MayUseUnknownMember(NamedTypeOf(type), name, isStatic, scope) => new MemberLookup.Unknown(),
+            var member => new MemberLookup.Found(member),
+        };
+
+    /// <summary>
+    /// Finds the member that <see cref="LookUpMember"/> looks up, also if another one may be meant. One that failed is a variable of the error
+    /// type.
+    /// </summary>
+    private ValueSymbol? FindNamedMember(DeclaredTypeSymbol type, string name, Scope scope)
     {
         var site = new UseSite(scope, type);
         var own = types.MembersOf(type).LookupLocalValueCandidates(name);

@@ -162,8 +162,7 @@ public sealed class BinderTopLevelPropertyTests
         => AssertErrors($"let A = B\n{later}\nfunc Main() {{ }}", error);
 
     /// <summary>
-    /// In a type that may inherit a member of the name, or beside one that failed to parse, the name may
-    /// not mean the property at the top level, so its uses report nothing more.
+    /// If only a member that failed to parse has the name, its uses in a nested class report nothing more.
     /// </summary>
     [Theory]
     [InlineData("func F(): String = P")]
@@ -172,13 +171,67 @@ public sealed class BinderTopLevelPropertyTests
     [InlineData("func F() { P() }")]
     [InlineData("func F() { Int.TryParse(\"1\", &P) }")]
     [InlineData("let N: String = P")]
-    public void NameThatMayMeanAnUnknownMember_IsNotReportedAsTheProperty(string member)
+    public void NameThatOnlyAFailedMemberHas_IsNotReported(string member)
+        => AssertOnlySyntaxErrors($"class O {{\nlet P = )\nclass I {{\n{member}\n}}\n}}\nfunc Main() {{ }}");
+
+    /// <summary>
+    /// What a use has whatever the name means is still reported. A function is no value.
+    /// </summary>
+    [Theory]
+    [InlineData("P(Wrong)", "", "SILK2001 4:14: The name 'Wrong' does not exist in the current context")]
+    [InlineData("P.Foo(Wrong)", "func P() { }", "SILK2001 4:18: The name 'Wrong' does not exist in the current context")]
+    [InlineData("P.Foo", "func P() { }")]
+    public void NameThatNoValueOrTypeButAFailedMemberHas_IsUnknown(string use, string further, params string[] errors)
+        => AssertErrors(
+            $"class O {{\nlet P: Nope = 1\nclass I {{\nfunc F() {{ {use} }}\n}}\n}}\n{further}\nfunc Main() {{ }}",
+            [.. errors, "SILK2014 2:8: The type 'Nope' could not be found"]);
+
+    [Fact]
+    public void NameThatOnlyAnInheritedFailedMemberHas_IsUnknown()
+        => AssertErrors(
+            "open class B {\nlet P: Nope = 1\n}\nclass O : B() {\nclass I { func F() { P(Wrong) } }\n}\nfunc Main() { }",
+            "SILK2001 5:24: The name 'Wrong' does not exist in the current context",
+            "SILK2014 2:8: The type 'Nope' could not be found");
+
+    /// <summary>
+    /// A nested type cannot use the members of the type around it by their names alone, so a name passes over them, failed or not.
+    /// </summary>
+    [Theory]
+    [InlineData("P().Foo", "func P(): Int = 4", "SILK2065 4:16: The type 'Int' has no member named 'Foo'")]
+    [InlineData("P().Foo", "class P", "SILK2065 4:16: The type 'P' has no member named 'Foo'")]
+    [InlineData("P.Foo", "class P", "SILK2065 4:14: The type 'P' has no member named 'Foo'")]
+    [InlineData("P.X = 1", "class P", "SILK2065 4:14: The type 'P' has no member named 'X'")]
+    [InlineData("P.Foo", "let P = 4", "SILK2065 4:14: The type 'Int' has no member named 'Foo'")]
+    [InlineData("P()", "let P = 4", "SILK2058 4:12: 'P' is a property of type 'Int' and cannot be called")]
+    [InlineData("if P { }", "let P = 4", "SILK2029 4:15: A condition must be of type 'Bool', not 'Int'")]
+    public void NameInANestedType_PassesOverTheMembersAroundIt(string use, string further, string error)
     {
-        AssertErrors(
-            $"class C : D {{\n{member}\n}}\nlet P = 4\nfunc Main() {{ }}",
-            "SILK2014 1:11: The type 'D' could not be found");
-        AssertOnlySyntaxErrors($"class O {{\nlet P = )\nclass I {{\n{member}\n}}\n}}\nlet P = 4\nfunc Main() {{ }}");
+        AssertErrors(Program("let P: String = \"p\""), error);
+        AssertErrors(Program("let P: Nope = 1"), [.. new[] { error, "SILK2014 2:8: The type 'Nope' could not be found" }.Order(StringComparer.Ordinal)]);
+
+        string Program(string member) => $"class O {{\n{member}\nclass I {{\nfunc F() {{ {use} }}\n}}\n}}\n{further}\nfunc Main() {{ }}";
     }
+
+    /// <summary>
+    /// In a type that may inherit a member of the name, a use of the name that does not fit the property at the top level reports nothing
+    /// more. What is done with its value is checked, as for the result of a function at the top level.
+    /// </summary>
+    [Theory]
+    [InlineData("func F() { P = \"x\" }")]
+    [InlineData("func F() { P() }")]
+    [InlineData("func F() { Int.TryParse(\"1\", &P) }")]
+    [InlineData("func F(): String = P", "SILK2009 2:20: Cannot convert type 'Int' to 'String'\n2:20: use a template to convert it, as in '\"${P}\"'")]
+    [InlineData("func F(): String = Q()", "SILK2009 2:20: Cannot convert type 'Int' to 'String'\n2:20: use a template to convert it, as in '\"${Q()}\"'")]
+    [InlineData("let N: String = P", "SILK2009 2:17: Cannot convert type 'Int' to 'String'\n2:17: use a template to convert it, as in '\"${P}\"'")]
+    [InlineData("func F() { P.Foo() }", "SILK2065 2:14: The type 'Int' has no member named 'Foo'")]
+    [InlineData("func F() { P.Foo = 3 }", "SILK2065 2:14: The type 'Int' has no member named 'Foo'")]
+    [InlineData("func F() { if P { } }", "SILK2029 2:15: A condition must be of type 'Bool', not 'Int'")]
+    [InlineData("func F() { P + \"x\" }", "SILK2020 2:14: Operator '+' cannot be applied to operands of type 'Int' and 'String'")]
+    [InlineData("func F() { Q().Foo() }", "SILK2065 2:16: The type 'Int' has no member named 'Foo'")]
+    public void NameThatMayMeanAnInheritedMember_IsTheProperty(string member, params string[] errors)
+        => AssertErrors(
+            $"class C : D {{\n{member}\n}}\nlet P = 4\nfunc Q(): Int = 4\nfunc Main() {{ }}",
+            ["SILK2014 1:11: The type 'D' could not be found", .. errors]);
 
     [Fact]
     public void InferredTypesThatDependOnEachOther_AreReportedAtEach()

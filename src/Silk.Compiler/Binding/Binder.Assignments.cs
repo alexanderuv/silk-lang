@@ -361,7 +361,11 @@ internal sealed partial class Binder
 
     private AssignmentTarget? FindNameTarget(IdentifierExpression identifier, BindingContext context, bool isRead)
     {
-        switch (LookUpValue(identifier, context))
+        var lookup = LookUpValue(identifier, context);
+        if (lookup is MemberLookup.Unknown)
+            return null;
+
+        switch ((lookup as MemberLookup.Found)?.Member)
         {
             case VariableSymbol { IsMutable: true } variable:
                 return new VariableTarget(variable);
