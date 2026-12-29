@@ -57,13 +57,10 @@ internal sealed partial class Binder
         return true;
     }
 
-    /// <summary>
-    /// Finds the member <paramref name="name"/> of <paramref name="type"/>, its own or an inherited one, that the code at
-    /// <paramref name="site"/> cannot use and that says most about why (see <see cref="ClosestToUsable"/>).
-    /// </summary>
-    private HiddenMember? FindHiddenMember(DeclaredTypeSymbol type, string name, UseSite site)
+    /// <inheritdoc/>
+    public HiddenMember? FindHiddenMember(DeclaredTypeSymbol type, string name, UseSite site)
     {
-        var hidden = HierarchyOf(NamedTypeOf(type)).SelectMany(declaring => FindHiddenMembers(declaring, name, site));
+        var hidden = _types.HierarchyOf(NamedTypeOf(type)).SelectMany(declaring => FindHiddenMembers(declaring, name, site));
         return ClosestToUsable(hidden.Concat(FindHiddenInInterfaces(type, name, site)), site);
     }
 

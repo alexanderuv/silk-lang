@@ -51,10 +51,12 @@ internal sealed partial class Binder
     /// that the uses of the name report nothing more, and neither do the checks of the type and its subtypes (see
     /// <see cref="IsUnchecked"/>).
     /// </summary>
-    private void DeclareFailedMember(DeclaredTypeSymbol type, string name)
+    private void DeclareFailedMember(DeclaredTypeSymbol type, string name) => AddFailedMember(type, name, _types.MembersOf(type));
+
+    private void AddFailedMember(DeclaredTypeSymbol type, string name, TypeScope members)
     {
         if (_failedMembers.Add((type, name)))
-            _types.MembersOf(type).AddValueCandidate(VariableSymbol.OfFailedDeclaration(name));
+            members.AddValueCandidate(VariableSymbol.OfFailedDeclaration(name));
     }
 
     /// <summary>
@@ -73,7 +75,7 @@ internal sealed partial class Binder
     /// <see cref="HasFailedMember"/>), so that what a use of the name on the type means is not known.
     /// </summary>
     private bool MayMeanFailedMember(DeclaredTypeSymbol type, string name)
-        => _failedMembers.Count > 0 && SelfAndSupertypesOf(type).Any(declaring => HasFailedMember(declaring, name));
+        => _failedMembers.Count > 0 && _types.SelfAndSupertypesOf(type).Any(declaring => HasFailedMember(declaring, name));
 
     /// <summary>
     /// Gets whether <paramref name="type"/>, that of a value or before a dot, may have a failed member <paramref name="name"/>.
@@ -106,8 +108,8 @@ internal sealed partial class Binder
         if (_undecidedMembers.Count == 0)
             return false;
 
-        var above = type.PlainSuperOf is { } user ? SelfAndSupertypesOf(user).Skip(1)
-            : type.Type is DeclaredTypeSymbol listed ? SelfAndSupertypesOf(listed)
+        var above = type.PlainSuperOf is { } user ? _types.SelfAndSupertypesOf(user).Skip(1)
+            : type.Type is DeclaredTypeSymbol listed ? _types.SelfAndSupertypesOf(listed)
             : [];
         return above.Any(inherited => _undecidedMembers.Contains((inherited, name)));
     }

@@ -1,11 +1,8 @@
 using System.Collections.Immutable;
 using System.Diagnostics;
 using Silk.Compiler.Diagnostics;
-using Silk.Compiler.Lexer;
 using Silk.Compiler.References;
 using Silk.Compiler.Symbols;
-using Silk.Compiler.Syntax;
-using Silk.Compiler.Syntax.Nodes.Declarations;
 using Silk.Compiler.Syntax.Nodes.Expressions;
 using Silk.Compiler.Syntax.Nodes.Other;
 using Silk.Compiler.Syntax.Nodes.Types;
@@ -20,59 +17,25 @@ namespace Silk.Compiler.Binding;
 /// </summary>
 internal sealed partial class Binder
 {
-    // The names in headers and imports that are being looked up, each because the one before may mean something that depends on it.
-    private readonly Stack<PendingName> _pendingNames = [];
-    // The types whose supertypes lead back to them, each with the first type in its header that shows it.
-    private readonly Dictionary<DeclaredTypeSymbol, TypeSyntax> _cycles = [];
-    // What each header lists, in source order, by the type that it belongs to.
-    private readonly Dictionary<DeclaredTypeSymbol, ImmutableArray<ListedType>> _headers = [];
-    // The types that each header lists but cannot, which are errors.
-    private readonly Dictionary<DeclaredTypeSymbol, List<TypeSymbol>> _rejectedSupertypes = [];
     // The errors at the subclasses and the 'open' members of each class because it cannot be extended.
     private readonly Dictionary<ClassSymbol, List<Diagnostic>> _errorsOfFinalClasses = [];
     // The classes that have been reported because they leave out members.
     private readonly HashSet<ClassSymbol> _classesThatLeaveOutMembers = [];
 
     /// <summary>
-    /// Finds the base class and the interfaces of every type of the program, once every type name is
-    /// declared and before any member is, and reports what is wrong with them.
+    /// Reports what is wrong with the base classes and the interfaces of the types of the program, before any member is declared.
     /// </summary>
-    private void BindBaseTypes()
+    private void CheckSupertypes()
     {
-        ImmutableArray<ClassSymbol> classes = [.. _types.InOrder.OfType<ClassSymbol>()];
-        foreach (var type in classes)
-            BaseTypeOf(type);
-
-        // A class also depends on the one around it, whose base class can have the types that it names.
-        var components = StronglyConnectedComponents<ClassSymbol>.Find(
-            classes, type => new[] { ListedBaseClassOf(type), type.DeclaringType }.OfType<ClassSymbol>());
-        foreach (var type in classes)
-        {
-            if (ListedBaseClassOf(type) is not { } listed || !IsOnCycle(type, listed))
-                continue;
-
-            _cycles.TryAdd(type, WhereListed(type, listed));
-            type.DefineBaseTypes(TypeSymbol.Error, type.BaseSpecifier, type.Interfaces, listsUnknownTypes: true);
-        }
-
-        ResolveInterfaceHeaders();
-        foreach (var type in _types.InOrder.OfType<StructSymbol>())
-        {
-            var header = ResolveHeader(type);
-            type.DefineInterfaces(InterfacesIn(header), ListsUnknownTypes(header));
-        }
-
-        // Every header is known now, so what is wrong with a name can be said.
-        CheckImports();
         foreach (var type in _types.InOrder)
             CheckHeader(type);
-        foreach (var (type, listed) in _cycles)
+        foreach (var (type, listed) in _types.Cycles)
             _diagnostics.Report(DiagnosticDescriptors.Binder.BaseTypeCycle, listed.Span, type.Name);
 
-        foreach (var type in classes)
+        foreach (var type in _types.InOrder.OfType<ClassSymbol>())
         {
             // To make a final class of a cycle 'open' would not help.
-            if (ListedBaseClassOf(type) is { MayBeExtended: false } listed && !IsOnCycle(type, listed))
+            if (_types.ListedBaseClassOf(type) is { MayBeExtended: false } listed && !_types.IsOnCycleOfClasses(type))
                 ReportFinalClassExtended(type, listed);
         }
 
@@ -80,13 +43,11 @@ internal sealed partial class Binder
             CheckSupertypesAreVisible(type);
         foreach (var type in _types.InOrder)
             CheckRequiredDotNetMembers(type);
-
-        bool IsOnCycle(ClassSymbol type, ClassSymbol listed) => components[type] == components[listed];
     }
 
     private void ReportFinalClassExtended(ClassSymbol type, ClassSymbol listed)
         => AddErrorOfFinalClass(listed, _diagnostics.Report(
-            DiagnosticDescriptors.Binder.FinalClassExtended, WhereListed(type, listed).Span, NamedTypeOf(listed).Name, ModifierAdvice.InsteadOnClass(listed, ModifierKind.Open)));
+            DiagnosticDescriptors.Binder.FinalClassExtended, _types.WhereListed(type, listed).Span, NamedTypeOf(listed).Name, ModifierAdvice.InsteadOnClass(listed, ModifierKind.Open)));
 
     private void AddErrorOfFinalClass(ClassSymbol type, Diagnostic error)
     {
@@ -113,7 +74,7 @@ internal sealed partial class Binder
             forgotten.UnionWith(_errorsOfFinalClasses.GetValueOrDefault(type, []));
             foreach (var subclass in _types.InOrder.OfType<ClassSymbol>())
             {
-                if (ListedBaseClassOf(subclass) == type && found.Add(subclass))
+                if (_types.ListedBaseClassOf(subclass) == type && found.Add(subclass))
                     pending.Enqueue(subclass);
             }
         }
@@ -128,7 +89,7 @@ internal sealed partial class Binder
     {
         HashSet<NamedTypeSymbol> interfaces = [];
         NamedTypeSymbol? baseClass = null;
-        foreach (var listed in _headers.GetValueOrDefault(type, []))
+        foreach (var listed in _types.HeaderOf(type))
         {
             CheckListedType(listed, type);
             if (listed is not ListedType.Supertype { Type: var supertype, Specifier: var specifier })
@@ -161,8 +122,8 @@ internal sealed partial class Binder
                 ReportNoticesOfOuter(types);
                 ReportNotExtendable(listed.Specifier.Type, $"({named.Name})", "the type is in parentheses");
                 break;
-            case ListedType.NotFound { Lookup: TypeNameLookup.Pending }:
-                // The type is on a cycle, which is reported once for it.
+            case ListedType.LeadsBack:
+                // This is reported once for the type.
                 break;
             case ListedType.NotFound { Name: var name, Lookup: var lookup }:
                 ReportTypeName(lookup, name, name.FindNames()!, scope);
@@ -179,7 +140,10 @@ internal sealed partial class Binder
                 _diagnostics.Report(DiagnosticDescriptors.Binder.ListsOnlyInterfaces, syntax.Span, listing, other);
                 break;
             case ListedType.NotExtendable { Type: var named, Reason: var reason }:
-                ReportNotExtendable(syntax, named.Name, reason);
+                ReportNotExtendable(syntax, named.Name, DescribeReason(reason));
+                break;
+            case ListedType.WithInaccessibleMember { Type: var named, Member.Name: var member }:
+                ReportNotExtendable(syntax, named.Name, DescribeInaccessible(member));
                 break;
             case ListedType.NotUsable { Definition.Obstacle: { } obstacle }:
                 ReportUnsupported(syntax.Span, DescribeType(obstacle));
@@ -204,7 +168,24 @@ internal sealed partial class Binder
             => _diagnostics.Report(DiagnosticDescriptors.Binder.CannotExtendType, at.Span, written, reason);
     }
 
-    private static string ReasonForInaccessible(string member) => $"its abstract member '{member}' is not accessible";
+    /// <summary>
+    /// Says why no class can extend a type, as the end of an error.
+    /// </summary>
+    private static string DescribeReason(ReasonNotToExtend reason) => reason switch
+    {
+        ReasonNotToExtend.AlwaysExtended => "every class already extends it",
+        ReasonNotToExtend.NotAllowed => ".NET does not allow subclasses of it",
+        ReasonNotToExtend.Struct => "it is a struct",
+        ReasonNotToExtend.StaticClass => "it is a static .NET class",
+        ReasonNotToExtend.NotOpen => ModifierAdvice.NotOpen,
+        ReasonNotToExtend.Sealed => "it is a sealed .NET class",
+        ReasonNotToExtend.NoConstructor => "it has no accessible constructor",
+        ReasonNotToExtend.AbstractRecord => "it is an abstract C# record, which requires a member that only another C# record can have",
+        _ => throw new UnreachableException($"Unexpected reason '{reason}'."),
+    };
+
+    /// <summary>Says why no type can have a .NET type as a supertype whose abstract member <paramref name="member"/> it cannot see.</summary>
+    private static string DescribeInaccessible(string member) => $"its abstract member '{member}' is not accessible";
 
     /// <summary>
     /// Checks that <paramref name="type"/> is not more visible than its base class, or than the interfaces that it extends.
@@ -212,12 +193,12 @@ internal sealed partial class Binder
     private void CheckSupertypesAreVisible(DeclaredTypeSymbol type)
     {
         // What an interface of the class extends does not matter.
-        if (type is ClassSymbol { BaseSpecifier.Type.Span: var span, BaseType: NamedTypeSymbol baseClass } && !ExtendsUnknownTypes(type))
+        if (type is ClassSymbol { BaseSpecifier.Type.Span: var span, BaseType: NamedTypeSymbol baseClass } && !_types.ExtendsUnknownTypes(type))
             CheckExtendedTypeIsVisible(type, baseClass, span);
         if (type is InterfaceSymbol)
         {
             foreach (var extended in type.Interfaces)
-                CheckExtendedTypeIsVisible(type, extended, WhereListed(type, extended).Span);
+                CheckExtendedTypeIsVisible(type, extended, _types.WhereListed(type, extended).Span);
         }
     }
 
@@ -258,7 +239,7 @@ internal sealed partial class Binder
     /// <returns>The type, or <paramref name="type"/> if none has it, whose only member of the name can then be one of <c>Any</c>.</returns>
     private NamedType FindOwner(NamedType type, string name, UseSite site)
     {
-        if (HierarchyOf(type).FirstOrDefault(declaring => DeclaresMember(declaring, name, site)) is { } own)
+        if (_types.HierarchyOf(type).FirstOrDefault(declaring => DeclaresMember(declaring, name, site)) is { } own)
             return own;
 
         // A static member and one that is not can come from two interfaces.
@@ -269,16 +250,13 @@ internal sealed partial class Binder
         return owner is null ? type : NamedTypeOf(owner);
     }
 
-    /// <summary>
-    /// Gets whether <paramref name="type"/> itself declares a member <paramref name="name"/> that the code
-    /// at <paramref name="site"/> can use, or one that failed. A .NET type also has those that it inherits.
-    /// </summary>
-    private bool DeclaresMember(NamedType type, string name, UseSite site)
+    /// <inheritdoc/>
+    public bool DeclaresMember(NamedType type, string name, UseSite site)
         => type.Type is DeclaredTypeSymbol declared
             ? HasFailedMember(declared, name)
                 || declared.FindProperty(name) is { } property && IsVisible(property.Visibility, declared, site)
                 || declared.FindMethods(name).Any(method => !declared.IsMethodOfAny(method) && IsVisible(method, site))
-                || declared is not InterfaceSymbol && FindOwnNestedType(type, name, site.Scope) is not null
+                || declared is not InterfaceSymbol && _types.FindOwnNestedType(type, name, site.Scope) is not null
             : FindMember(type, name, site) is { IsUsable: true };
 
     /// <summary>
@@ -290,7 +268,7 @@ internal sealed partial class Binder
         var site = new UseSite(scope, type);
         var own = _types.MembersOf(type).LookupLocalValueCandidates(name);
         return own.FirstOrDefault(member => member is not FunctionSymbol method || !type.IsMethodOfAny(method))
-            ?? HierarchyOf(NamedTypeOf(type)).Skip(1).Select(FindValue).FirstOrDefault(static member => member is not null)
+            ?? _types.HierarchyOf(NamedTypeOf(type)).Skip(1).Select(FindValue).FirstOrDefault(static member => member is not null)
             ?? FindValueOfInterfaces()
             ?? own.FirstOrDefault();
 
@@ -354,12 +332,12 @@ internal sealed partial class Binder
     /// <summary>
     /// Gets whether <paramref name="type"/> may inherit a member <paramref name="name"/> that is not known,
     /// from a type that is an error, or one that is an error itself. A struct does not
-    /// inherit static ones unless it <see cref="ListsClass"/>, but an interface may have those of a .NET one.
+    /// inherit static ones unless it <see cref="ProgramTypes.ListsClass"/>, but an interface may have those of a .NET one.
     /// </summary>
     private bool MayInheritUnknownMember(DeclaredTypeSymbol type, string name, bool isStatic)
-        => HasUnknownSupertypes(type) && (!isStatic || type is not StructSymbol || ListsClass(type))
-            || MayMeanTypeInInterface(type, name)
-            || _failedMembers.Count > 0 && SelfAndSupertypesOf(type).Any(inherited => inherited != type && HasFailedMember(inherited, name));
+        => type.HasUnknownSupertypes && (!isStatic || type is not StructSymbol || _types.ListsClass(type))
+            || _types.MayMeanTypeInInterface(type, name)
+            || _failedMembers.Count > 0 && _types.SelfAndSupertypesOf(type).Any(inherited => inherited != type && HasFailedMember(inherited, name));
 
     /// <summary>
     /// Gets whether a call of <paramref name="name"/> on <paramref name="type"/>, or on a value of it, may mean a method that
@@ -392,8 +370,8 @@ internal sealed partial class Binder
     /// </summary>
     private bool MayInheritFrom(DeclaredTypeSymbol type, Func<DeclaredTypeSymbol, bool> hides, Func<DeclaredTypeSymbol, bool> mayGive)
     {
-        DeclaredTypeSymbol[] types = [.. SelfAndSupertypesOf(type)];
-        return types.Any(source => mayGive(source) && !types.Any(hiding => hides(hiding) && SelfAndSupertypesOf(hiding).Contains(source)));
+        DeclaredTypeSymbol[] types = [.. _types.SelfAndSupertypesOf(type)];
+        return types.Any(source => mayGive(source) && !types.Any(hiding => hides(hiding) && _types.SelfAndSupertypesOf(hiding).Contains(source)));
     }
 
     /// <summary>
@@ -406,13 +384,13 @@ internal sealed partial class Binder
             return true;
 
         // The names of nested types take long to look up, and nearly every program knows all its base classes.
-        if (!context.Scope.TypesWithNestedAround.Any(around => HierarchyOf(NamedTypeOf(around)).Any(static declaring => ExtendsUnknownClass(declaring.Type))))
+        if (!context.Scope.TypesWithNestedAround.Any(around => _types.HierarchyOf(NamedTypeOf(around)).Any(static declaring => ExtendsUnknownClass(declaring.Type))))
             return false;
 
         foreach (var around in context.Scope.TypesWithNestedAround)
         {
             // A nested type that is known hides those of the name further out.
-            if (HierarchyOf(NamedTypeOf(around)).Any(declaring => FindOwnNestedType(declaring, name, context.Scope) is not null))
+            if (_types.HierarchyOf(NamedTypeOf(around)).Any(declaring => _types.FindOwnNestedType(declaring, name, context.Scope) is not null))
                 return false;
             if (MayInheritFrom(around, hiding => HidesInheritedMethods(hiding, name), ExtendsUnknownClass))
                 return true;
@@ -489,31 +467,15 @@ internal sealed partial class Binder
         return !property.IsOverride
             || type is not InterfaceSymbol
                 && property.Overridden is null
-                && !SelfAndSupertypesOf(type).Any(static inherited => inherited is ClassSymbol { HasUnknownBaseClass: true });
+                && !_types.SelfAndSupertypesOf(type).Any(static inherited => inherited is ClassSymbol { HasUnknownBaseClass: true });
     }
 
     /// <summary>
     /// Gets whether the simple name <paramref name="name"/> at <paramref name="context"/> may mean a
     /// member that the type around it inherits and that is not known, or a type (see
-    /// <see cref="MayInheritUnknownType"/>). Where there is no <c>self</c> yet, the name can mean only a static one.
+    /// <see cref="ProgramTypes.MayInheritUnknownType(string, Scope)"/>). Where there is no <c>self</c> yet, the name can mean only a static one.
     /// </summary>
     private bool MayInheritUnknownMember(string name, BindingContext context)
         => context.EnclosingType is { } type && MayInheritUnknownMember(type, name, isStatic: context.RunsBeforeObject)
-            || MayInheritUnknownType(name, context.Scope);
-
-    /// <summary>
-    /// A name in a header or an import that is being looked up.
-    /// </summary>
-    /// <param name="type">The type whose header has the name, or <see langword="null"/> if no other name can need what has it.</param>
-    private sealed class PendingName(DeclaredTypeSymbol? type)
-    {
-        /// <summary>Gets the type whose header has the name, or <see langword="null"/> if no other name can need what has it.</summary>
-        public DeclaredTypeSymbol? Type { get; } = type;
-
-        /// <summary>
-        /// Gets or sets whether what the name means may depend on a header that cannot be resolved now: before the imports are
-        /// bound, that is any one, and then one with a name that is pending itself.
-        /// </summary>
-        public bool NeedsPendingHeader { get; set; }
-    }
+            || _types.MayInheritUnknownType(name, context.Scope);
 }

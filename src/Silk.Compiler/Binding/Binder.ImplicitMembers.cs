@@ -55,7 +55,7 @@ internal sealed partial class Binder
             return error;
         }
 
-        if (FindNestedType(type, syntax.Name, context.Scope) is { } nested)
+        if (_types.FindNestedType(type, syntax.Name, context.Scope) is { } nested)
         {
             if (call is null && nested.Type != TypeSymbol.Error)
                 _diagnostics.Report(DiagnosticDescriptors.Binder.TypeUsedAsValue, syntax.MemberName.Span, $"{type.Name}.{syntax.Name}");
@@ -167,7 +167,7 @@ internal sealed partial class Binder
 
         if (isCalled)
         {
-            return FindNestedType(named, syntax.Name, scope) is null
+            return _types.FindNestedType(named, syntax.Name, scope) is null
                 && MethodsOf(named, syntax.Name, isStatic: true, scope).Any(level => level.Any(method => method.IsStatic && method.ReturnType == type));
         }
 

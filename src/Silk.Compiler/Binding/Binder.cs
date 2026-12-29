@@ -17,7 +17,7 @@ namespace Silk.Compiler.Binding;
 /// <summary>
 /// Performs semantic analysis on the syntax tree to produce a bound tree.
 /// </summary>
-internal sealed partial class Binder
+internal sealed partial class Binder : IMembersOfTypes
 {
     // The diagnostics of the program that are not in _bodies: those about declarations.
     private readonly DiagnosticBag _programDiagnostics = new();
@@ -49,7 +49,7 @@ internal sealed partial class Binder
     private CompilationUnit? _unit;
 
     // The types that the program declares, set when binding starts.
-    private TypeDeclarations _types
+    private ProgramTypes _types
     {
         get => field ?? throw new UnreachableException("The types are declared before anything looks for them.");
         set;
@@ -100,11 +100,13 @@ internal sealed partial class Binder
         (_unit, _source, _broken) = (unit, unit.Source, BrokenNodes.In(unit));
 
         // Pass 1: Collect the names of types, which imports and signatures may refer to.
-        _types = new TypeDeclarations(unit, _topLevelScope, _core);
-        CheckTypeNames();
-        DeclareMembersNamedLikeTypes();
-        BindImports(unit);
-        BindBaseTypes();
+        var declarations = new TypeDeclarations(unit, _topLevelScope, _core);
+        CheckTypeNames(declarations);
+        DeclareMembersNamedLikeTypes(declarations);
+        _types = new ProgramTypes(declarations, _topLevelScope, _core, this);
+        _types.Resolve(unit.Imports);
+        CheckImports();
+        CheckSupertypes();
 
         // Pass 2: Collect the members of types and the function declarations. A generic function
         // is reported here, and declared after them (see DeclareGenericFunction).
@@ -266,7 +268,7 @@ internal sealed partial class Binder
     {
         var name = declaration.Name.Value as string ?? "";
         _topLevelScope.AddFailedFunction(name);
-        if (LookUpType(name, _topLevelScope) is null)
+        if (_types.LookUpType(name, _topLevelScope) is null)
             _topLevelScope.TryDeclareValue(VariableSymbol.OfFailedDeclaration(name));
     }
 
@@ -1469,7 +1471,7 @@ internal sealed partial class Binder
                     ? new BoundErrorExpression(syntax)
                     : new BoundFieldExpression(syntax, field, OwnerOfField(property, syntax, context));
             // The name may be that of an object that has been reported, unless a function further in has it.
-            case FunctionSymbol when LookUpType(name, context.Scope) is { IsErroneous: true, Level: var level } erroneous
+            case FunctionSymbol when _types.LookUpType(name, context.Scope) is { IsErroneous: true, Level: var level } erroneous
                 && LookupFunctionLevels(name, context).TrueForAll(functions => functions.Level.CompareTo(level) >= 0):
                 _ = GetOnlyType(erroneous, nameSpan, context.Scope, context);
                 return new BoundErrorExpression(syntax);
@@ -1524,7 +1526,7 @@ internal sealed partial class Binder
             return BindCallOfFailed(syntax, context);
 
         var functions = LookupFunctionLevels(name, context);
-        var lookup = LookUpType(name, context.Scope);
+        var lookup = _types.LookUpType(name, context.Scope);
         if (identifier.TypeArguments is not null && ReportTypeArguments(identifier, functions, lookup))
             return new BoundErrorExpression(syntax);
 
@@ -1584,7 +1586,7 @@ internal sealed partial class Binder
                 break;
             case null when ReportNameOfNoMember(name, nameSpan, context):
                 break;
-            case null when HasNamespace(name):
+            case null when _types.HasNamespace(name):
                 _diagnostics.Report(DiagnosticDescriptors.Binder.NamespaceUsedAsValue, nameSpan, name);
                 break;
             default:

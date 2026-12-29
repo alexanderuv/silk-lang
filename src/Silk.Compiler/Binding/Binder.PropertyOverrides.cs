@@ -188,7 +188,7 @@ internal sealed partial class Binder
     /// </summary>
     private IEnumerable<ValueMemberSymbol> InheritedPropertiesOf(DeclaredTypeSymbol type, string name)
     {
-        foreach (var declaring in HierarchyOf(NamedTypeOf(type)).Skip(1))
+        foreach (var declaring in _types.HierarchyOf(NamedTypeOf(type)).Skip(1))
         {
             if (declaring.Type is DeclaredTypeSymbol declared)
             {

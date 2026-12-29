@@ -1,5 +1,4 @@
 using Silk.Compiler.Diagnostics;
-using Silk.Compiler.References;
 using Silk.Compiler.Symbols;
 using Silk.Compiler.Syntax;
 
@@ -160,8 +159,8 @@ internal sealed partial class Binder
             && (supertype.IsInterface
                 || type is ClassSymbol && supertype is NamedTypeSymbol { IsValueType: false }
                 // It has 'Any' in any case.
-                || supertype != TypeSymbol.Any && SelfAndSupertypesOf(declared).Any(inheriting
-                    => _rejectedSupertypes.GetValueOrDefault(inheriting)?.Exists(rejected => _core.IsSubtype(rejected, supertype)) is true));
+                || supertype != TypeSymbol.Any && _types.SelfAndSupertypesOf(declared).Any(inheriting
+                    => _types.RejectedSupertypesOf(inheriting).Any(rejected => _core.IsSubtype(rejected, supertype))));
 
     /// <summary>
     /// Gets whether an object may have both of two types although <see cref="OperatorTable.CanBeOneObject"/> finds none that has,
@@ -169,14 +168,10 @@ internal sealed partial class Binder
     /// is an interface and the other is a type that a header lists although it cannot, such as a class that is not <c>open</c>.
     /// </summary>
     private bool MayBeOneObject(TypeSymbol left, TypeSymbol right)
-    {
-        return MayDeriveFrom(left, right)
+        => MayDeriveFrom(left, right)
             || MayDeriveFrom(right, left)
-            || left.IsInterface && IsRejectedSupertype(right)
-            || right.IsInterface && IsRejectedSupertype(left);
-
-        bool IsRejectedSupertype(TypeSymbol type) => _rejectedSupertypes.Values.Any(rejected => rejected.Contains(type));
-    }
+            || left.IsInterface && _types.IsRejectedSupertype(right)
+            || right.IsInterface && _types.IsRejectedSupertype(left);
 
     /// <summary>
     /// Gets whether <paramref name="expression"/> converts implicitly to

@@ -1,12 +1,9 @@
 using System.Collections.Immutable;
 using System.Diagnostics;
 using Silk.Compiler.Diagnostics;
-using Silk.Compiler.Lexer;
 using Silk.Compiler.References;
 using Silk.Compiler.Symbols;
-using Silk.Compiler.Syntax;
 using Silk.Compiler.Syntax.Nodes.Declarations;
-using Silk.Compiler.Syntax.Nodes.Expressions;
 using Silk.Compiler.Syntax.Nodes.Other;
 using Silk.Compiler.Syntax.Nodes.Types;
 using Silk.Compiler.Text;
@@ -49,12 +46,11 @@ internal sealed partial class Binder
     /// </summary>
     private void CheckRequiredDotNetMembers(DeclaredTypeSymbol type)
     {
-        if (type is ClassSymbol { BaseType: MetadataTypeSymbol baseClass, BaseSpecifier: { } specifier } @class
+        if (type is ClassSymbol { BaseType: MetadataTypeSymbol baseClass, BaseSpecifier: { } specifier }
             && baseClass.AbstractMembers.FirstOrDefault(static member => member.Obstacle is not null) is { } required)
         {
             ReportUndeclarableMember(type, required.DeclaringType, required.Name, required.Obstacle!, specifier.Type.Span);
-            AddRejectedSupertype(type, baseClass);
-            @class.DefineBaseTypes(TypeSymbol.Error, specifier, type.Interfaces, listsUnknownTypes: true);
+            _types.RejectSupertype(type, baseClass);
         }
 
         foreach (var listed in type.Interfaces.OfType<MetadataTypeSymbol>())
@@ -66,13 +62,12 @@ internal sealed partial class Binder
             if (undeclarable is null)
                 continue;
 
-            var span = WhereListed(type, listed).Span;
+            var span = _types.WhereListed(type, listed).Span;
             if (undeclarable.IsAccessible)
                 ReportUndeclarableMember(type, undeclarable.DeclaringType, undeclarable.Name, undeclarable.Obstacle!, span);
             else
-                _diagnostics.Report(DiagnosticDescriptors.Binder.CannotExtendType, span, listed.SilkName, ReasonForInaccessible(undeclarable.Name));
-            AddRejectedSupertype(type, listed);
-            type.DefineInterfaces(type.Interfaces.Remove(listed), listsUnknownTypes: true);
+                _diagnostics.Report(DiagnosticDescriptors.Binder.CannotExtendType, span, listed.SilkName, DescribeInaccessible(undeclarable.Name));
+            _types.RejectSupertype(type, listed);
         }
 
         // The members of other interfaces that an interface leaves without a body, which it may have taken away. The type is only
@@ -1281,7 +1276,7 @@ internal sealed partial class Binder
                 continue;
 
             DeclareConflict(type, second);
-            ReportConflict(type, first, second, WhereListed(type, listed).Span);
+            ReportConflict(type, first, second, _types.WhereListed(type, listed).Span);
         }
     }
 
@@ -1380,7 +1375,7 @@ internal sealed partial class Binder
         => _conflictingMembers.Count > 0
             && type is DeclaredTypeSymbol declared
             && member.ContainingType is { IsInterface: true }
-            && SelfAndSupertypesOf(declared).Any(inherited => _conflictingMembers.GetValueOrDefault(inherited)?.Exists(other => other.Name == member.Name && AreSameMember(other, member)) is true);
+            && _types.SelfAndSupertypesOf(declared).Any(inherited => _conflictingMembers.GetValueOrDefault(inherited)?.Exists(other => other.Name == member.Name && AreSameMember(other, member)) is true);
 
     /// <summary>
     /// Gets whether there is a type that a member can have which implements or overrides both <paramref name="first"/> and
@@ -1442,7 +1437,7 @@ internal sealed partial class Binder
         // What a member of a class with an error was meant to implement is not missing.
         HashSet<ValueSymbol> implemented =
         [
-            .. SelfAndSupertypesOf(type)
+            .. _types.SelfAndSupertypesOf(type)
                 .Where(static declaring => declaring is not InterfaceSymbol)
                 .SelectMany(static declaring => declaring.Methods.Concat<ValueSymbol>(declaring.Properties))
                 .SelectMany(ImplementedBy),
@@ -1537,7 +1532,7 @@ internal sealed partial class Binder
                 // One that the checked class has too changes nothing, unless it is the only one.
                 && type.Interfaces.Where(listing => _core.IsSubtype(listing, OwnerOf(member))).OrderBy(checkedInterfaces.Contains).FirstOrDefault() is { } listed)
             {
-                ReportConflict(type, inherited, member, WhereListed(type, listed).Span);
+                ReportConflict(type, inherited, member, _types.WhereListed(type, listed).Span);
                 reported.Add(member);
             }
             else
@@ -1882,7 +1877,7 @@ internal sealed partial class Binder
 
         var (type, owner) = (DeclaringTypeOfMember(member)!, implemented.ContainingType!);
         return !type.Interfaces.Any(listed => _core.IsSubtype(listed, owner))
-            && (SelfAndSupertypesOf(type).OfType<ClassSymbol>().Skip(1).Any(inherited => !inherited.IsAbstract && inherited.IsOrImplements(owner))
+            && (_types.SelfAndSupertypesOf(type).OfType<ClassSymbol>().Skip(1).Any(inherited => !inherited.IsAbstract && inherited.IsOrImplements(owner))
                 || (type as ClassSymbol)?.DotNetBaseClass?.SilkClasses.Any(inherited => !inherited.IsAbstract && inherited.AllInterfaces.Contains(owner)) is true);
     }
 

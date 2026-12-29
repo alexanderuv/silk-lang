@@ -1,14 +1,8 @@
 using System.Collections.Immutable;
-using System.Diagnostics;
 using Silk.Compiler.Diagnostics;
-using Silk.Compiler.Lexer;
 using Silk.Compiler.References;
 using Silk.Compiler.Symbols;
 using Silk.Compiler.Syntax;
-using Silk.Compiler.Syntax.Nodes.Declarations;
-using Silk.Compiler.Syntax.Nodes.Expressions;
-using Silk.Compiler.Syntax.Nodes.Other;
-using Silk.Compiler.Syntax.Nodes.Types;
 using Silk.Compiler.Text;
 using static Silk.Compiler.Binding.VisibilityRules;
 
@@ -45,7 +39,7 @@ internal sealed partial class Binder
     {
         List<MetadataValueMember> values =
         [
-            .. InterfacesWith(interfaces, name, scope)
+            .. ProgramTypes.InterfacesWith(interfaces, name, scope)
                 .Where(type => type.FindOtherMember(name) is { IsPublic: true, Kind: MetadataMemberKind.PropertyOrField })
                 .Select(type => type.FindValueMember(name))
                 .OfType<MetadataValueMember>()
@@ -56,12 +50,12 @@ internal sealed partial class Binder
 
     /// <summary>
     /// Reports the use at <paramref name="span"/> of <paramref name="nested"/>, a type nested in <paramref name="outer"/>, if
-    /// it can mean another one as well (see <see cref="FindAmbiguousNestedType"/>).
+    /// it can mean another one as well (see <see cref="ProgramTypes.FindAmbiguousNestedType"/>).
     /// </summary>
     /// <returns>Whether there is another one.</returns>
     private bool ReportAmbiguousNestedType(NamedType outer, NamedType nested, TextSpan span, Scope scope, BindingContext? expression = null, bool isImport = false)
     {
-        if (FindAmbiguousNestedType(outer, nested, scope, isTypeName: expression is null) is not { } other)
+        if (_types.FindAmbiguousNestedType(outer, nested, scope, isTypeName: expression is null) is not { } other)
             return false;
 
         ReportAmbiguousNestedType(nested, other, span, scope, expression, isImport);

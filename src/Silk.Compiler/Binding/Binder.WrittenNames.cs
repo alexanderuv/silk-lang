@@ -1,4 +1,3 @@
-using Silk.Compiler.References;
 using Silk.Compiler.Symbols;
 using Silk.Compiler.Syntax;
 using Silk.Compiler.Text;
@@ -55,8 +54,7 @@ internal sealed partial class Binder
 
             // The type, or one around it, may be imported under another name.
             var imported = string.Join('.', names[..(first + 1)]);
-            // Looking a name up can bind an import that was put off, and so add to these.
-            foreach (var (alias, _) in _importedTypes.Where(import => import.Value.Any.FullName == imported).ToList())
+            foreach (var alias in _types.ImportedNamesOf(imported))
             {
                 shorter[0] = alias;
                 if (LeadsTo(shorter, type, scope, expression))
@@ -73,7 +71,7 @@ internal sealed partial class Binder
     /// </summary>
     private bool LeadsTo(string[] names, TypeSymbol type, Scope scope, BindingContext? expression)
         => (expression is null || LookUpName(names[0], expression) is not (VariableSymbol or ParameterSymbol or ValueMemberSymbol))
-            && FindTypeByName(names, LookUpType(names[0], scope), scope) is var (found, next)
+            && _types.FindTypeByName(names, _types.LookUpType(names[0], scope), scope) is var (found, next)
             && next == names.Length
             && found is [.., { Type: var named }]
             && named == type;

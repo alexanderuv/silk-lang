@@ -262,7 +262,7 @@ internal sealed partial class Binder
         if (target is ValueOrTypeMeaning both)
         {
             // Of an interface, a method comes before the constructor of a nested type.
-            var methods = both.Type.Type.IsInterface || FindNestedType(both.Type, callee.Name, context.Scope) is null
+            var methods = both.Type.Type.IsInterface || _types.FindNestedType(both.Type, callee.Name, context.Scope) is null
                 ? MethodsOf(both.Type, callee.Name, isStatic: null, context.Scope).SelectMany(static level => level).ToList()
                 : [];
             if (methods.Exists(static method => method.IsStatic))
@@ -287,7 +287,7 @@ internal sealed partial class Binder
                 }
 
                 break;
-            case NamedType type when FindNestedType(type, callee.Name, context.Scope) is { } nested && !(type.Type.IsInterface && HasStaticMethod(type, callee.Name, context.Scope)):
+            case NamedType type when _types.FindNestedType(type, callee.Name, context.Scope) is { } nested && !(type.Type.IsInterface && HasStaticMethod(type, callee.Name, context.Scope)):
                 if (nested.Type != TypeSymbol.Error && CheckTypeIsNotGeneric(callee) && !ReportAmbiguousNestedType(type, nested, callee.MemberName.Span, context.Scope, context))
                     return BindConstructorCall(syntax, callee.MemberName.Span, nested, context, mayMeanUnknown);
                 break;
@@ -683,7 +683,7 @@ internal sealed partial class Binder
         if (owner.Type is DeclaredTypeSymbol declaringType)
         {
             // An interface can have a property of its own beside a type of an unrelated one.
-            if (declaringType.FindProperty(memberName) is { } own && IsVisible(own, site) || FindOwnNestedType(owner, memberName, context.Scope) is not { } nested)
+            if (declaringType.FindProperty(memberName) is { } own && IsVisible(own, site) || _types.FindOwnNestedType(owner, memberName, context.Scope) is not { } nested)
                 return FindProperty(type, declaringType, memberName, name, isStatic, site, isCall, context);
 
             // A nested type is used through its type, like a static member. One that failed has been reported.
