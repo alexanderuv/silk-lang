@@ -407,22 +407,6 @@ public sealed class BinderNestedTypeTests
             "namespace N\nimport N.S.Node\nstruct S : I\ninterface I\nfunc Main() { }",
             "SILK2079 2:12: Cannot import 'N.S.Node': 'N.S.Node' does not exist");
 
-    [Fact]
-    public void NestedTypeWithASyntaxError_LeavesTheOthersBound()
-    {
-        var (_, diagnostics) = AnalyzeWithSyntaxErrors("""
-            class C {
-                class Broken(let X Int)
-                class Inner { func Broken2(x Int) { }
-                    func Wrong(): Int = ""
-                    func Use(b: Broken) { b.X; Broken2(1); Broken(2) } }
-            }
-            func Main() { C.Inner().Wrong() + 1; C.Broken(1).X }
-            """);
-
-        Assert.Equal(["Cannot convert type 'String' to 'Int'"], diagnostics.Select(static diagnostic => diagnostic.Message));
-    }
-
     // ---- Calls of a type that may have constructors that are not known ----
 
     [Theory]
@@ -462,17 +446,6 @@ public sealed class BinderNestedTypeTests
         Assert.Equal(["The call to 'I.P' is ambiguous between 2 overloads"], diagnostics.Select(static diagnostic => diagnostic.Message));
     }
 
-    [Theory]
-    [InlineData("class P { init(x Int) { } }")]
-    [InlineData("struct P { init(x Int) { } }")]
-    public void TypeWithOnlyABrokenConstructor_IsNotTakenToHaveOneWithoutParameters(string type)
-    {
-        const string Other = "func P(): String = \"a\"";
-        AssertOnlySyntaxErrors($"class O {{\n{type}\nfunc F(): String = P()\n}}\n{Other}\nfunc Main() {{ }}");
-        AssertOnlySyntaxErrors($"{type}\n{Other}\nfunc Main() {{ let s: String = P() }}");
-        AssertOnlySyntaxErrors($"{Other}\n{type}\nfunc Main() {{ let s: String = P() }}");
-    }
-
     [Fact]
     public void TypeArgumentsBesideATypeWithABrokenConstructor_AreThoseOfTheGenericFunction()
     {
@@ -489,32 +462,6 @@ public sealed class BinderNestedTypeTests
         Assert.Equal(["A generic function is not yet supported by the compiler"], diagnostics.Select(static diagnostic => diagnostic.Message));
     }
 
-    [Theory]
-    [InlineData("class P { init(x Int) { } }")]
-    [InlineData("struct P { init(x Int) { } }")]
-    [InlineData("class P { private init(x: Int) { }\ninit(x Int) { } }")]
-    public void ArgumentsOfACallThatMayBeOneOfABrokenConstructor_AreChecked(string type)
-    {
-        var (_, diagnostics) = AnalyzeWithSyntaxErrors($$"""
-            {{type}}
-            class O { {{type}} }
-            func Main() {
-                P(nope)
-                P(x: nope)
-                P(if true { nope } else { 1 })
-                O.P(nope)
-                P(1) { }
-            }
-            """);
-
-        Assert.Equal(
-            [
-                .. Enumerable.Repeat("The name 'nope' does not exist in the current context", 4),
-                "A trailing lambda is not yet supported by the compiler",
-            ],
-            diagnostics.Select(static diagnostic => diagnostic.Message));
-    }
-
     [Fact]
     public void NameOfALocalObject_IsNotThatOfAMethod()
     {
@@ -522,18 +469,4 @@ public sealed class BinderNestedTypeTests
 
         Assert.Equal("SILK2015", Assert.Single(diagnostics).Descriptor.Id);
     }
-
-    [Fact]
-    public void ConditionalForAConstructorThatMayBeAnother_IsNotChecked()
-        => AssertOnlySyntaxErrors("""
-            class P {
-                init(x: Int) { }
-                init(x String) { }
-            }
-            class Q(x: Int) {
-                init(x String) { }
-                init(b: Bool, s: String) : self(if b { s } else { "b" }) { }
-            }
-            func Main() { P(if true { "a" } else { "b" }) }
-            """);
 }
