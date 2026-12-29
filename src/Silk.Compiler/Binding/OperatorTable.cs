@@ -193,6 +193,10 @@ internal static class OperatorTable
     /// default comparer of the type calls the <c>Equals</c> that rule 5.5.4 names, and handles
     /// null. The values of an enum are equal when their numbers are, so they need no call.
     /// </summary>
+    /// <remarks>
+    /// <c>Object.Equals(left, right)</c> would not do: it boxes a struct, never uses <c>IEquatable&lt;T&gt;</c>, and does not call
+    /// <c>Equals</c> when both operands are the same object.
+    /// </remarks>
     private static BoundBinaryOperator ValueEquality(BinaryOperatorKind kind, TypeSymbol type)
     {
         var isEqual = kind == BinaryOperatorKind.Equals;

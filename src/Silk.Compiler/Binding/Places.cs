@@ -72,6 +72,10 @@ internal static class Places
     /// a method could write to. A property is no variable, also where it is used through its
     /// backing field (rule 4.4.2.2).
     /// </summary>
+    /// <remarks>
+    /// For such an array, <c>ldelema</c> throws <c>ArrayTypeMismatchException</c>. With the <c>readonly.</c> prefix it does not,
+    /// which is what C# writes for an <c>in</c> argument, but IL verification does not accept that address as an argument.
+    /// </remarks>
     public static bool HasAddress(BoundExpression argument)
         => argument.IsPlace && argument is not (BoundElementExpression { Type.IsValueType: false } or BoundFieldExpression { Field: BackingFieldSymbol });
 

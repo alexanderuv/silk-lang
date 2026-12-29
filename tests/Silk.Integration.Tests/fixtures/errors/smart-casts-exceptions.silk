@@ -1,4 +1,4 @@
-// An exception may come before the test in a 'try', and a 'catch' that completes leads to the code after it (rule 7.15.1).
+// An exception may come before the test in a 'try', and a 'catch' that completes leads to the code after it.
 func Fail(): Nothing {
     throw TimeoutException()
 }

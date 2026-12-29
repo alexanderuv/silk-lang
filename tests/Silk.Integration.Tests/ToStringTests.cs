@@ -5,7 +5,7 @@ using static Silk.Testing.TestReferences;
 namespace Silk.Integration.Tests;
 
 /// <summary>
-/// <c>ToString()</c>, which is a <c>String</c> on every value, also where an override returns null (section 3.1).
+/// <c>ToString()</c>, which is a <c>String</c> on every value, also where an override returns null.
 /// </summary>
 public sealed class ToStringTests
 {
@@ -83,7 +83,7 @@ public sealed class ToStringTests
         """, "1 4 3 6\n3 3 5\n13 13 36\n1 2 2\nnone\n", WithLibrary);
 
     /// <summary>
-    /// The method of <c>Any</c> that it overrides returns a <c>String</c> (rule 4.9.1), whatever a .NET base class says.
+    /// The method of <c>Any</c> that it overrides returns a <c>String</c>, whatever a .NET base class says.
     /// </summary>
     [Theory]
     [InlineData("class C { override func ToString(): String? = null }", 37, "Any")]

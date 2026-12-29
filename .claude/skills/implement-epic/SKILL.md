@@ -25,7 +25,7 @@ A new issue always gets a new implementer: continue one only about its own pull 
 
 ## 3. Merge
 
-An implementer hands back once its pull request's review approves. Merge it as the repo's rules say. When it can't merge, because CI fails or it conflicts with or falls behind the main branch, send it back to its implementer. When it hands back a pull request that can't open yet, send it back once a slot is free. When it hands back a decision for the user, such as a decline its reviewer rejected, ask the user and pass the answer on in their words.
+An implementer hands back once its pull request's review approves. Merge it as the repo's rules say; when they ask for the user's approval, get it first. When it can't merge, because CI fails or it conflicts with or falls behind the main branch, send it back to its implementer. When it hands back a pull request that can't open yet, send it back once a slot is free. When it hands back a decision for the user, such as a decline its reviewer rejected, ask the user and pass the answer on in their words.
 
 Once it merges, check its sub-issue closed. If anything in the lane is uncommitted, send that back to its implementer first. Then reset the lane: fetch, `git switch --detach origin/main`, and delete the merged branch with `git branch -D`, and on the remote. Fill it again.
 

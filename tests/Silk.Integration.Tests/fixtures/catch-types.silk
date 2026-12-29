@@ -1,4 +1,4 @@
-// What the type of a 'catch' can be, and how its blocks are laid out (rules 6.21 and 6.27).
+// What the type of a 'catch' can be, and how its blocks are laid out.
 import System.IO.FileNotFoundException as MissingFile
 
 open class AppError(message: String, inner: Exception?) : Exception(message, inner)
@@ -54,7 +54,7 @@ func IsNetError(kind: Int): Bool {
     return false
 }
 
-// The later blocks give a warning, and the program runs all the same (rule 6.21.6).
+// The later blocks give a warning, and the program runs all the same.
 func First() {
     try {
         Raise(2)

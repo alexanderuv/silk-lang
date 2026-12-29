@@ -368,7 +368,7 @@ public sealed class MemberTests
 
     /// <summary>
     /// A default that is a .NET constant is computed by the function, as any that is not a
-    /// literal, so C# cannot leave the argument out (rule 10.5.1).
+    /// literal, so C# cannot leave the argument out.
     /// </summary>
     [Fact]
     public void ConstantAsADefault_IsNotOptionalForCSharp()

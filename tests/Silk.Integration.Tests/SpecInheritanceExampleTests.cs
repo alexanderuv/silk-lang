@@ -3,8 +3,8 @@ using static Silk.Testing.ProgramRunner;
 namespace Silk.Integration.Tests;
 
 /// <summary>
-/// The examples of sections 4.3, 4.4, 4.7, 4.10 and 10.5 of the language specification that show inheritance and interfaces,
-/// with calls that show what their comments say. The lines marked <c>ERROR</c> are in tests of their own. Other tests run
+/// The examples of the language specification that show inheritance and interfaces, with calls
+/// that show what their comments say. The lines marked <c>ERROR</c> are in tests of their own. Other tests run
 /// "Calling the Base Constructor", "Explicit Implementation", "Diamond Problem Resolution" and "Structs and Interfaces".
 /// </summary>
 public sealed class SpecInheritanceExampleTests
@@ -164,7 +164,7 @@ public sealed class SpecInheritanceExampleTests
         """, "Area: 3.141592653589793, Perimeter: 6.283185307179586\n");
 
     /// <summary>
-    /// What rules 4.23 and 4.24 do not allow.
+    /// An abstract class cannot be created, and a class that can must override its abstract members.
     /// </summary>
     [Fact]
     public void AbstractClasses_CreatedOrLeftIncomplete() => AssertDiagnostics($$"""

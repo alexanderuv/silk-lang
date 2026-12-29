@@ -282,14 +282,17 @@ public sealed class FlowAnalysisTests
     }
 
     /// <summary>
-    /// The initializers run before the body of each constructor that does not delegate (rule 4.6.2), so
-    /// when they never end, no body can be reached (rule 6.28).
+    /// The initializers run before the body of each constructor that does not delegate, so
+    /// when they never end, no body can be reached. The first code after the end is reported, which is in a body only if no
+    /// initializer comes after it.
     /// </summary>
     [Theory]
     [InlineData("init { while true { } }\ninit(n: Int) { Print(1); Print(2) }", "3:16")]
     [InlineData("init(n: Int) { Print(1) }\ninit { while true { } }", "2:16")]
     [InlineData("init { while true { } }\ninit(n: Int) { Print(1) }\ninit(b: Bool) { if b { return; Print(2) } }", "3:16", "4:17")]
-    [InlineData("init { while true { } }\ninit { Print(1) }\ninit(n: Int) { Print(2) }", "3:6", "4:16")]
+    [InlineData("init { while true { } }\ninit { Print(1) }\ninit(n: Int) { Print(2) }", "3:8")]
+    [InlineData("init { while true { } }\ninit { }\ninit(n: Int) { Print(1) }", "4:16")]
+    [InlineData("init { while true { } }\nlet A: Int = 1\ninit(n: Int) { Print(A) }", "3:14")]
     [InlineData("let A: Int = if true { while true { }; 1 } else { while true { }; 2 }\ninit(n: Int) { Print(A) }", "2:40", "2:67", "3:16")]
     [InlineData("let A: Int\ninit { while true { } }\ninit(n: Int) { }")]
     [InlineData("init { while true { } }\ninit(n: Int) { Print(1) }\ninit(b: Bool) : self(1) { Print(2) }", "3:16")]
@@ -336,6 +339,180 @@ public sealed class FlowAnalysisTests
                 }
             }
             """);
+
+    /// <summary>
+    /// The initializers run right after the call of the base constructor, so when none of these calls ends, the first of them is
+    /// reported, once, and the bodies of the constructors are not. An empty block has no statement to report.
+    /// </summary>
+    [Theory]
+    [InlineData("""
+        class C : Base(Fail()) {
+            let P: Int = ^1
+            init {
+                Print(P)
+            }
+        }
+        """)]
+    [InlineData("""
+        class C : Base(Fail()) {
+            let P: Int = ^if Same(true) {
+                1
+            } else {
+                2
+            }
+        }
+        """)]
+    [InlineData("""
+        class C : Base(Fail()) {
+            init {
+            }
+            init {
+                ^Print("first")
+                Print("second")
+            }
+            let P: Int = 1
+        }
+        """)]
+    [InlineData("""
+        class C : Base(Fail()) {
+            let P: Int = ^Fail()
+            let Q: Int = 1
+        }
+        """)]
+    [InlineData("""
+        class C : Base(if Fail() {
+            ^1
+        } else {
+            2
+        }) {
+            let P: Int = 1
+        }
+        """)]
+    [InlineData("""
+        class C : Base(Fail()) {
+            init {
+            }
+        }
+        """)]
+    [InlineData("""
+        class C : Base(Fail()) {
+        }
+        """)]
+    [InlineData("""
+        class C : Base {
+            init() : super(Fail()) {
+            }
+            let P: Int = ^1
+        }
+        """)]
+    [InlineData("""
+        class C : Base {
+            init() : super(Fail()) {
+                Print("body")
+            }
+            init(n: Int) : super(Fail()) {
+                Print("other body")
+            }
+            let P: Int = ^1
+        }
+        """)]
+    [InlineData("""
+        class C : Base {
+            init() : super(Fail()) {
+                ^Print("body")
+            }
+            init(n: Int) : super(Fail()) {
+                ^Print("other body")
+            }
+        }
+        """)]
+    [InlineData("""
+        class C : Base {
+            init() : super(Fail()) {
+                ^Print("body")
+            }
+            init(n: Int) : super(n) {
+                Print("other body")
+            }
+            let P: Int = 1
+        }
+        """)]
+    [InlineData("""
+        class C : Base {
+            init() : super(Fail()) {
+                ^Print("body")
+            }
+            init(n: Int) : super(n) {
+                ^Print("other body")
+            }
+            let P: Int = Fail()
+        }
+        """)]
+    [InlineData("""
+        class C : Base {
+            let P: Int = ^1
+            init() : super(Fail()) {
+            }
+            init(n: Int) : self() {
+                Print("body")
+            }
+            init(s: String) : self(Int.Parse(Fail())) {
+                ^Print("other body")
+            }
+        }
+        """)]
+    public void CodeAfterABaseCallThatNeverEnds_IsReportedOnceWhereItStarts(string declaration)
+        => AssertMarkedUnreachable("", $"open class Base(n: Int) {{\n}}\n{declaration}");
+
+    /// <summary>
+    /// An <c>init</c> block that can be entered has a first unreachable statement of its own, so the first code after the block is
+    /// reported as well: the next initializer, or else the body of the constructor.
+    /// </summary>
+    [Theory]
+    [InlineData("""
+        class C {
+            init {
+                Fail()
+                ^Print("own block")
+            }
+            let P: Int = ^1
+            init() {
+                Print("body")
+            }
+        }
+        """)]
+    [InlineData("""
+        class C {
+            init {
+                if Fail() {
+                    ^Print("own block")
+                }
+            }
+            init() {
+                ^Print("body")
+            }
+        }
+        """)]
+    public void CodeAfterAnInitBlockWithAnUnreachableStatement_IsReportedToo(string declaration)
+        => AssertMarkedUnreachable("", declaration);
+
+    /// <summary>
+    /// The code that creates an object is checked as one, so another error in it is reported alone.
+    /// </summary>
+    [Fact]
+    public void InitializerAfterABaseCallThatNeverEnds_IsNotReportedBesideAnotherError()
+        => AssertErrors("""
+            open class Base(n: Int) {
+            }
+            class C : Base(throw Exception("x")) {
+                let P: Int = 1
+                init {
+                    Missing()
+                }
+            }
+            func Main() {
+            }
+            """, "SILK2002 6:9: The function 'Missing' does not exist");
 
     /// <summary>
     /// Nothing else is reported about a property with an error, or that is assigned with one.

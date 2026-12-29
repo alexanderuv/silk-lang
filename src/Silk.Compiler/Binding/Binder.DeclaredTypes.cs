@@ -710,6 +710,10 @@ internal sealed partial class Binder
     /// it has no custom accessor and none that is not known, and otherwise the property itself, whose
     /// accessors are called. So are those of a struct in an object, <paramref name="receiver"/>, as before the test.
     /// </summary>
+    /// <remarks>
+    /// That struct is used through the address that <c>unbox</c> gives, which IL verification accepts for a call, but not for
+    /// assigning a field or taking the address of one.
+    /// </remarks>
     private static ValueMemberSymbol StorageOf(PropertySymbol property, BoundExpression? receiver, BindingContext context)
         => property is { DeclaringType: StructSymbol type, HasCustomAccessor: false, HasUnknownAccessors: false }
             && context.EnclosingType == type

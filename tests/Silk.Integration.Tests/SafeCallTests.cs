@@ -4,7 +4,7 @@ using static Silk.Testing.TestReferences;
 namespace Silk.Integration.Tests;
 
 /// <summary>
-/// Safe calls <c>a?.b</c> and <c>a?[i]</c> (rules 7.4 and 7.5) in the places that have IL of their own, and on .NET types.
+/// Safe calls <c>a?.b</c> and <c>a?[i]</c> in the places that have IL of their own, and on .NET types.
 /// </summary>
 public sealed class SafeCallTests
 {
@@ -112,7 +112,7 @@ public sealed class SafeCallTests
         """, WithLibrary);
 
     /// <summary>
-    /// A member that may be null itself has the type <c>T?</c>, not <c>T??</c> (rule 7.11).
+    /// A member that may be null itself has the type <c>T?</c>, not <c>T??</c>.
     /// </summary>
     [Fact]
     public Task SafeCallOfADotNetMemberThatMayBeNull_IsNullIfEitherIs() => AssertRunsAsync("""

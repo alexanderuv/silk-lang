@@ -370,6 +370,79 @@ public sealed class FlowAnalysisTests
         "SILK2032 16:9: Unreachable code");
 
     /// <summary>
+    /// The initializers run right after the base call, so when it never ends, the first of them is reported, also in a class without
+    /// the body of a constructor.
+    /// </summary>
+    [Fact]
+    public void InitializerAfterABaseCallThatNeverEnds_ProducesNoAssembly() => AssertDiagnostics("""
+        open class Shape(let Name: String)
+
+        class Square : Shape(throw NotImplementedException()) {
+            let Side: Int = 1
+
+            init {
+                Print(Side)
+            }
+        }
+
+        class Circle : Shape {
+            let Radius: Int = 1
+
+            init() : super(throw Exception("a")) {
+            }
+        }
+
+        func Main() {
+            Square()
+            Circle()
+        }
+        """,
+        "SILK2032 4:21: Unreachable code",
+        "SILK2032 12:23: Unreachable code");
+
+    /// <summary>
+    /// A base call that never ends is no mistake without code behind it, and neither are initializers that another constructor reaches.
+    /// </summary>
+    [Fact]
+    public async Task BaseCallThatNeverEnds_EndsTheConstructor() => await AssertRunsAsync("""
+        open class Shape(let Name: String)
+
+        class Unfinished : Shape(throw Exception("unfinished")) {
+            init {
+            }
+        }
+
+        class Square : Shape {
+            let Side: Int = 1
+
+            init {
+                Print("initialized")
+            }
+
+            init() : super(throw Exception("no name")) {
+            }
+
+            init(name: String) : super(name) {
+                Print("${Name} ${Side}")
+            }
+        }
+
+        func Main() {
+            try {
+                Unfinished()
+            } catch e: Exception {
+                Print(e.Message)
+            }
+            try {
+                Square()
+            } catch e: Exception {
+                Print(e.Message)
+            }
+            Square("square")
+        }
+        """, "unfinished\nno name\ninitialized\nsquare 1\n");
+
+    /// <summary>
     /// Unreachable code is reported only where the function has no other error, whichever phase finds that (rule 6.28).
     /// </summary>
     [Fact]
