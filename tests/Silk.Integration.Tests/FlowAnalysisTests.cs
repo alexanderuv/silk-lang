@@ -370,6 +370,69 @@ public sealed class FlowAnalysisTests
         "SILK2032 16:9: Unreachable code");
 
     /// <summary>
+    /// The code behind a condition that never ends is reported once, also when another branch can be reached.
+    /// </summary>
+    [Fact]
+    public void CodeBehindAnEndThatIsReported_IsNotReportedAgain() => AssertDiagnostics("""
+        func Fail(): Nothing {
+            throw Exception("x")
+        }
+
+        func Check(a: Bool) {
+            if a || (if Fail() {
+                true
+            } else {
+                false
+            }) {
+            } else {
+                Print("same cause")
+            }
+            when {
+                a || (if Fail() {
+                    true
+                } else {
+                    false
+                }) -> Print("reached")
+                else -> Print("same cause")
+            }
+        }
+
+        func Main() {
+        }
+        """,
+        "SILK2032 7:9: Unreachable code",
+        "SILK2032 16:13: Unreachable code");
+
+    /// <summary>
+    /// A path that ends in a condition says nothing about the others, which run as before.
+    /// </summary>
+    [Fact]
+    public async Task ConditionThatNeverEndsOnOnePath_RunsTheOthers() => await AssertRunsAsync("""
+        func Fail(): Nothing {
+            throw Exception("failed")
+        }
+
+        func Same(b: Bool): Bool = b
+
+        func Check(a: Bool) {
+            if a || Same(Fail()) {
+                Print("reached")
+            } else {
+            }
+            Print("after")
+        }
+
+        func Main() {
+            Check(true)
+            try {
+                Check(false)
+            } catch e: Exception {
+                Print(e.Message)
+            }
+        }
+        """, "reached\nafter\nfailed\n");
+
+    /// <summary>
     /// The initializers run right after the base call, so when it never ends, the first of them is reported, also in a class without
     /// the body of a constructor.
     /// </summary>
