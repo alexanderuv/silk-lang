@@ -396,8 +396,11 @@ internal sealed class AccessorSymbol(
     /// <summary>The name in .NET of the parameter of every setter.</summary>
     public const string ValueParameterName = "value";
 
-    /// <summary>Gets the property that the method reads or assigns.</summary>
-    public PropertySymbol Property { get; } = property;
+    /// <inheritdoc/>
+    public override PropertySymbol Property { get; } = property;
+
+    /// <inheritdoc/>
+    public override bool IsSpecialName => true;
 
     /// <inheritdoc/>
     public override string MetadataName { get; } = property.MetadataNameOf(prefix);
@@ -450,6 +453,9 @@ internal sealed class AccessorSymbol(
     public override bool IsVirtual
         => Property.ExplicitName is not null || (Property.IsOpen || Property.IsAbstract || Property.IsOverride || Property.DeclaringType is InterfaceSymbol)
             && (Overridden is not null || ImplementsAnother || !Property.IsFinal && Visibility != Visibility.Private);
+
+    /// <inheritdoc/>
+    public override bool CanBeOverridden => Property.CanBeOverridden;
 
     /// <inheritdoc/>
     public override DeclaredTypeSymbol? EnclosingType => Property.DeclaringType;

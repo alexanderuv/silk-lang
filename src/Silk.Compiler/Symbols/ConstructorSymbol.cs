@@ -26,6 +26,9 @@ internal sealed class ConstructorSymbol(
     /// <inheritdoc/>
     public override DeclaredTypeSymbol EnclosingType => DeclaringType;
 
+    /// <inheritdoc/>
+    public override bool IsConstructor => true;
+
     /// <summary>
     /// Gets, for each parameter, the property that it gives a value, or <see langword="null"/> for
     /// a parameter that is not a member.

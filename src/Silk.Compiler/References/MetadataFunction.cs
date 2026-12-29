@@ -29,11 +29,6 @@ internal abstract class MetadataFunction(
     public override NamedTypeSymbol ContainingType => DeclaringType;
 
     /// <summary>
-    /// Gets the number of type parameters the member itself has.
-    /// </summary>
-    public abstract int Arity { get; }
-
-    /// <summary>
     /// Gets whether the member overrides one of a base type.
     /// </summary>
     public abstract bool IsOverride { get; }

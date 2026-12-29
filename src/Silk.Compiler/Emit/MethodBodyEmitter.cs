@@ -1412,7 +1412,7 @@ internal sealed partial class MethodBodyEmitter : LoweredTreeVisitor
             case var _ when call.InitializesReceiver:
                 _il.Call(method.OnExistingObject());
                 break;
-            case ReceiverPassing.None when call.Function is ConstructorSymbol or MetadataMethod { IsConstructor: true }:
+            case ReceiverPassing.None when call.Function.IsConstructor:
                 _il.NewObject(method);
                 break;
             case ReceiverPassing.None or ReceiverPassing.Address:

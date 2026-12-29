@@ -111,12 +111,12 @@ internal sealed class MethodSymbol(
     /// </summary>
     public bool IsFinal => HasModifier(Declaration, ModifierKind.Final) && !IsOpen && !IsAbstract;
 
-    /// <summary>
-    /// Gets whether a subclass can override the method, or a class implement it if it is one of an interface.
+    /// <inheritdoc/>
+    /// <remarks>
     /// One that overrides or implements another counts as an <c>override</c> even where that modifier is missing, which is
     /// an error.
-    /// </summary>
-    public bool CanBeOverridden
+    /// </remarks>
+    public override bool CanBeOverridden
         => (IsOpen || IsAbstract || IsOverride || Overridden is not null || !Implemented.IsEmpty || IsPublicInInterface) && !IsFinal;
 
     /// <inheritdoc/>

@@ -32,17 +32,25 @@ internal sealed class MetadataIndexer : MetadataFunction
         NamedBy = declaration;
     }
 
-    /// <summary>Gets the property in metadata.</summary>
-    public MetadataProperty Property { get; }
+    /// <inheritdoc/>
+    public override MetadataProperty Property { get; }
 
     /// <inheritdoc/>
     public override string MemberName => SilkName;
 
     /// <inheritdoc/>
-    public override int Arity => 0;
+    public override bool IsOverride => _accessor.IsOverride;
 
     /// <inheritdoc/>
-    public override bool IsOverride => _accessor.IsOverride;
+    /// <remarks>
+    /// <see cref="FunctionSymbol.IsAbstract"/> is always <see langword="false"/> here, also for an indexer without a body: the
+    /// choice among several on <c>super</c> does not tell those from the others. The accessors of <see cref="Property"/>
+    /// answer it.
+    /// </remarks>
+    public override bool IsVirtual => _accessor.IsVirtual;
+
+    /// <inheritdoc/>
+    public override bool CanBeOverridden => _accessor.CanBeOverridden;
 
     /// <summary>
     /// Creates the indexer that <paramref name="property"/>, a public or <c>protected</c> one with parameters, is.

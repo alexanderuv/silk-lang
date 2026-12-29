@@ -371,7 +371,7 @@ internal sealed partial class Binder
         // It cannot be declared like a .NET one with a 'ref' parameter, a type parameter or the like.
         var alike = inherited.Where(other => other.Parameters.Count == method.Parameters.Count).ToLookup(static other => DeclarationObstacleOf(other) is null);
         if (!alike[true].Any()
-            && alike[false].FirstOrDefault(static other => other is MetadataMethod { IsVirtual: true, IsFinal: false, IsStatic: false }) is { } undeclarable)
+            && alike[false].FirstOrDefault(static other => other.CanBeOverridden) is { } undeclarable)
         {
             HeldErrorsOf(method).Report(DiagnosticDescriptors.Binder.CannotOverride, span, OwnerNameOf(undeclarable, type), method.Name, DeclarationObstacleOf(undeclarable)!);
             return;
@@ -388,7 +388,7 @@ internal sealed partial class Binder
 
         var closest = inherited.FirstOrDefault(other => other == meant || HasSameTypesButForNull(other))
             ?? inherited.MinBy(other => (
-                IsStatic(other) ? 1 : 0,
+                other.IsStatic ? 1 : 0,
                 HasSilkSignature(other) ? 0 : 1,
                 other.Parameters.Count == method.Parameters.Count ? 0 : 1,
                 FindReasonNotToOverride(other) is null ? 0 : 1));
@@ -408,7 +408,7 @@ internal sealed partial class Binder
 
         // The '?' of a value type counts as well, though .NET can tell those methods apart.
         bool HasSameTypesButForNull(FunctionSymbol inherited)
-            => !IsStatic(inherited) && MemberSignatures.AreAlikeButForNull(inherited, method);
+            => !inherited.IsStatic && MemberSignatures.AreAlikeButForNull(inherited, method);
 
         static bool HasSilkSignature(FunctionSymbol inherited) => inherited is not MetadataMethod { HasParameterWithoutSilkType: true };
     }

@@ -486,11 +486,26 @@ internal sealed class MetadataTypeSymbol : NamedTypeSymbol
         get
         {
             if (field.IsDefault)
+                field = [.. ReadProperties(static access => access == MethodAttributes.Public).Where(static property => !property.IsStatic)];
+            return field;
+        }
+    }
+
+    /// <summary>
+    /// Gets every property and indexer that the type itself declares and that a type of another assembly can use, also the
+    /// static ones, but not the explicit implementations.
+    /// </summary>
+    private ImmutableArray<MetadataProperty> AccessibleProperties
+    {
+        get
+        {
+            if (field.IsDefault)
             {
-                var names = Assembly.Read(reader => ImmutableArray.CreateRange(reader.GetTypeDefinition(_handle).GetProperties()
-                    .Where(handle => !HasParameters(reader, handle) && AccessOf(reader, handle) == MethodAttributes.Public)
-                    .Select(handle => reader.GetString(reader.GetPropertyDefinition(handle).Name))));
-                field = [.. names.Union(Overrides.Properties.Select(static property => property.Name)).Select(FindValueMember).OfType<MetadataProperty>().Where(static property => !property.IsStatic)];
+                field =
+                [
+                    .. ReadProperties(static access => access == MethodAttributes.Public || IsProtectedAccess(access)),
+                    .. Indexers.Concat(ProtectedIndexers).Select(static indexer => indexer.Property),
+                ];
             }
 
             return field;
@@ -767,7 +782,7 @@ internal sealed class MetadataTypeSymbol : NamedTypeSymbol
     /// </summary>
     private bool HasSilkMemberFor(MetadataMethod method)
     {
-        var property = method.DeclaringType.FindPropertyWith(method);
+        var property = method.Property;
         // Its subclasses keep what it implements the interface member with.
         var first = SilkClasses.LastOrDefault(declaring => declaring.HasInterfaceOf(method));
         return first?.SilkClasses.Any(HasMemberLike) is true;
@@ -1260,7 +1275,7 @@ internal sealed class MetadataTypeSymbol : NamedTypeSymbol
     /// </returns>
     public MetadataMethod? FindMatchFor(MetadataMethod method)
     {
-        var property = method.DeclaringType.FindPropertyWith(method);
+        var property = method.Property;
         foreach (var declaring in LookupLevels.Types.SelectMany(static level => level))
         {
             var typeArguments = LookupLevels.TypeArgumentsOf(declaring);
@@ -1391,10 +1406,13 @@ internal sealed class MetadataTypeSymbol : NamedTypeSymbol
     }
 
     /// <summary>
-    /// Finds the public property or indexer of this type that <paramref name="method"/> is an accessor of.
+    /// Finds the property or indexer of this type that <paramref name="method"/>, one that the type declares, is an accessor of.
+    /// It finds none for an accessor that no other assembly can use, or for one that implements a member explicitly in another
+    /// language.
     /// </summary>
     public MetadataProperty? FindPropertyWith(MetadataMethod method)
-        => Properties.Concat(Indexers.Select(static indexer => indexer.Property)).FirstOrDefault(property => property.GetMethod == method || property.SetMethod == method);
+        => (method.ExplicitName is null ? AccessibleProperties : ExplicitMembers.OfType<MetadataProperty>())
+            .FirstOrDefault(property => property.GetMethod == method || property.SetMethod == method);
 
     /// <summary>
     /// Gets whether this class declares a property or indexer of the same name, parameters and type as
@@ -1900,6 +1918,18 @@ internal sealed class MetadataTypeSymbol : NamedTypeSymbol
         }
 
         return methods.DrainToImmutable();
+    }
+
+    /// <summary>
+    /// Reads the properties that the type itself declares and whose access <paramref name="isIncluded"/> accepts, in metadata
+    /// order, without the indexers, and then those that override others in an interface.
+    /// </summary>
+    private IEnumerable<MetadataProperty> ReadProperties(Func<MethodAttributes, bool> isIncluded)
+    {
+        var names = Assembly.Read(reader => ImmutableArray.CreateRange(reader.GetTypeDefinition(_handle).GetProperties()
+            .Where(handle => !HasParameters(reader, handle) && isIncluded(AccessOf(reader, handle)))
+            .Select(handle => reader.GetString(reader.GetPropertyDefinition(handle).Name))));
+        return names.Union(Overrides.Properties.Select(static property => property.Name)).Select(FindValueMember).OfType<MetadataProperty>();
     }
 
     private ImmutableArray<MetadataIndexer> ReadIndexers(MetadataReader reader, Func<MethodAttributes, bool> isIncluded)

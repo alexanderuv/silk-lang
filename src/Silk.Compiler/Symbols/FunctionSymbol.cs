@@ -62,6 +62,44 @@ internal class FunctionSymbol(
     public virtual FunctionSymbol? Overridden => null;
 
     /// <summary>
+    /// Gets whether the function is called without an object. One that no type declares is static in .NET.
+    /// </summary>
+    public virtual bool IsStatic => ContainingType is null;
+
+    /// <summary>
+    /// Gets whether the function creates an object. Its <see cref="ReturnType"/> is then the type of that.
+    /// </summary>
+    public virtual bool IsConstructor => false;
+
+    /// <summary>
+    /// Gets whether .NET marks the function as one that is not called by its name: a constructor, an operator, or an accessor
+    /// of a property or event.
+    /// </summary>
+    public virtual bool IsSpecialName => IsConstructor;
+
+    /// <summary>
+    /// Gets the property that the function reads or assigns as one of its accessors, or that it stands for as an indexer.
+    /// It is <see langword="null"/> for every other function.
+    /// </summary>
+    public virtual ValueMemberSymbol? Property => null;
+
+    /// <summary>
+    /// Gets the member that the program names to use the function: the <see cref="Property"/> of an accessor, or the function
+    /// itself.
+    /// </summary>
+    public ValueSymbol AccessedMember => Property ?? (ValueSymbol)this;
+
+    /// <summary>
+    /// Gets the number of type parameters that the function itself has.
+    /// </summary>
+    public virtual int Arity => 0;
+
+    /// <summary>
+    /// Gets the names of the type parameters of the function itself, <see cref="Arity"/> of them.
+    /// </summary>
+    public virtual ImmutableArray<string> TypeParameterNames => [];
+
+    /// <summary>
     /// Gets whether this is an <c>abstract</c> member, which has no body.
     /// </summary>
     public virtual bool IsAbstract => false;
@@ -105,6 +143,12 @@ internal class FunctionSymbol(
     /// implements another.
     /// </summary>
     public virtual bool IsVirtual => false;
+
+    /// <summary>
+    /// Gets whether .NET lets a subclass override the function, or a class implement it if it is one of an interface. A program
+    /// may still have no way to declare a function like it, such as one with type parameters.
+    /// </summary>
+    public virtual bool CanBeOverridden => false;
 
     /// <summary>
     /// Gets the function of a base class that this overrides in .NET, but not in the program, because one of the two is of the

@@ -42,25 +42,26 @@ internal static class BinderTestHelper
 
     /// <summary>
     /// Binds <paramref name="source"/> and runs flow analysis on it, as a
-    /// compilation does, and returns the binder's diagnostics followed by flow analysis's.
+    /// compilation does, and returns the binder's diagnostics followed by flow analysis's. The .NET types are those of the
+    /// default options, or of <paramref name="core"/>.
     /// </summary>
-    public static (BoundProgram Program, IReadOnlyList<Diagnostic> Diagnostics, SourceText Source) Analyze(string source)
+    public static (BoundProgram Program, IReadOnlyList<Diagnostic> Diagnostics, SourceText Source) Analyze(string source, CoreTypes? core = null)
     {
         var unit = Parse(source);
-        var (program, diagnostics) = Analyze(unit, []);
+        var (program, diagnostics) = Analyze(unit, [], core);
         return (program!, diagnostics, unit.Source);
     }
 
     /// <summary>
     /// Binds <paramref name="unit"/>, for which the parser reported <paramref name="syntaxDiagnostics"/>, and analyzes it like
-    /// <see cref="Analyze(string)"/>.
+    /// <see cref="Analyze(string, CoreTypes)"/>.
     /// </summary>
-    public static (BoundProgram? Program, IReadOnlyList<Diagnostic> Diagnostics) Analyze(CompilationUnit unit, DiagnosticBag syntaxDiagnostics)
+    public static (BoundProgram? Program, IReadOnlyList<Diagnostic> Diagnostics) Analyze(CompilationUnit unit, DiagnosticBag syntaxDiagnostics, CoreTypes? core = null)
     {
         if (unit.HasBrokenDeclaration)
             return (null, []);
 
-        var program = new Binder(TestReferences.Core).Bind(unit);
+        var program = new Binder(core ?? TestReferences.Core).Bind(unit);
         var errors = CodeWithErrors.Find(unit, syntaxDiagnostics, program);
         return (program, [.. FlowAnalysis.Analyze(program, errors).DiagnosticsWith(program, errors)]);
     }

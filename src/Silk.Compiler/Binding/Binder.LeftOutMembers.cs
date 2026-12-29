@@ -652,7 +652,7 @@ internal sealed partial class Binder
             return false;
 
         // .NET does not tell a method such as 'get_X' from the getter of 'X', and a class has only one of a signature.
-        if (MethodsOf(main).Any(method => FunctionsLike(type, method).Any(own => IsAccessor(own) != IsAccessor(method))
+        if (MethodsOf(main).Any(method => FunctionsLike(type, method).Any(own => own.IsSpecialName != method.IsSpecialName)
             || FunctionsNamed(type, method.Name).Any(own => MemberSignatures.HaveSameSlot(own, method))
             || type.LeftOutMembers.SelectMany(MethodsOf).Any(own => MemberSignatures.HaveSameSlot(own, method))))
         {
@@ -670,7 +670,7 @@ internal sealed partial class Binder
                 {
                     MetadataMethod { Obstacle: not null } or MetadataProperty { Obstacle: not null } => false,
                     FunctionSymbol method => FindReasonNotToOverride(method) is null,
-                    ValueMemberSymbol property => CanBeOverridden(property) && (!property.HasSetter || property.SetterVisibility == Visibility.Public),
+                    ValueMemberSymbol property => CanProgramOverride(property) && (!property.HasSetter || property.SetterVisibility == Visibility.Public),
                     _ => false,
                 }
                 && SaysAtLeast(main, inherited);
@@ -684,7 +684,7 @@ internal sealed partial class Binder
     private bool OverridesInDotNet(ClassSymbol type, FunctionSymbol own, FunctionSymbol method)
         => own is { IsVirtual: true, HasMoreSpecificReturnType: false }
             && own.Name == method.Name
-            && IsAccessor(own) == IsAccessor(method)
+            && own.IsSpecialName == method.IsSpecialName
             && (own.Overridden is not { } overridden || own.Name == overridden.Name)
             && IsClosestLike(type, own, method);
 

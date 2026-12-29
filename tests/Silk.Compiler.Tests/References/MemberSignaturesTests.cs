@@ -1,6 +1,7 @@
 using Silk.Compiler.Diagnostics;
 using Silk.Compiler.References;
 using Silk.Compiler.Symbols;
+using Silk.Compiler.Tests.Binding;
 using Silk.Testing;
 
 namespace Silk.Compiler.Tests.References;
@@ -11,6 +12,8 @@ namespace Silk.Compiler.Tests.References;
 public sealed class MemberSignaturesTests
 {
     private static readonly ReferenceSet References = Load();
+
+    private static readonly DeclaredTypeSymbol DeclaringType = Assert.Single(BinderTestHelper.AssertNoDiagnostics("interface I\nfunc Main() { }").Types).Symbol;
 
     private static readonly NullableTypeSymbol MaybeString = new(TypeSymbol.String);
     private static readonly NullableTypeSymbol MaybeInt = new(TypeSymbol.Int);
@@ -191,7 +194,8 @@ public sealed class MemberSignaturesTests
 
     private static ParameterSymbol Of(TypeSymbol type, ReferenceKind kind = ReferenceKind.None) => new("x", type, referenceKind: kind);
 
-    private static FunctionSymbol Function(string name, TypeSymbol returnType, params ParameterSymbol[] parameters) => new(name, parameters, returnType);
+    private static FunctionSymbol Function(string name, TypeSymbol returnType, params ParameterSymbol[] parameters)
+        => new MethodSymbol(DeclaringType, name, parameters, returnType);
 
     private static MetadataTypeSymbol TypeOf(string name)
     {

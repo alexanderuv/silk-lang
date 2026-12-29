@@ -11,4 +11,10 @@ internal sealed class ZeroValueConstructor(MetadataTypeSymbol type) : FunctionSy
 {
     /// <inheritdoc/>
     public override CallKind CallKind => CallKind.OtherAssembly;
+
+    /// <inheritdoc/>
+    public override NamedTypeSymbol ContainingType { get; } = type;
+
+    /// <inheritdoc/>
+    public override bool IsConstructor => true;
 }

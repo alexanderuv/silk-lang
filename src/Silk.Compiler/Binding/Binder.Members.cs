@@ -192,7 +192,7 @@ internal sealed partial class Binder
 
         if (HasMethod(owner, syntax.Name, site))
         {
-            var method = MethodsOf(type, syntax.Name, isStatic, context.Scope).SelectMany(static level => level).FirstOrDefault(method => IsStatic(method) == isStatic);
+            var method = MethodsOf(type, syntax.Name, isStatic, context.Scope).SelectMany(static level => level).FirstOrDefault(method => method.IsStatic == isStatic);
             if (method is not null)
                 return new MethodMeaning(method, receiver);
         }
@@ -274,7 +274,7 @@ internal sealed partial class Binder
             var methods = both.Type.Type.IsInterface || FindNestedType(both.Type, callee.Name, context.Scope) is null
                 ? MethodsOf(both.Type, callee.Name, isStatic: null, context.Scope).SelectMany(static level => level).ToList()
                 : [];
-            if (methods.Exists(IsStatic))
+            if (methods.Exists(static method => method.IsStatic))
                 return BindMethodCall(syntax, callee, both.Type, receiver: null, context, typeOrValue: both);
 
             // Beside a static property, only the value has a method that is not static.
@@ -365,7 +365,7 @@ internal sealed partial class Binder
     /// value: a static one, or one that no program can use.
     /// </summary>
     private static bool IsHiddenFromCalls(FunctionSymbol method)
-        => method is MetadataFunction { Hiders: var hiders } && hiders.Any(static hider => IsStatic(hider) || hider is MetadataFunction { Obstacle: not null });
+        => method is MetadataFunction { Hiders: var hiders } && hiders.Any(static hider => hider.IsStatic || hider is MetadataFunction { Obstacle: not null });
 
     /// <summary>
     /// Binds a call of the method that <paramref name="callee"/> names, of
@@ -419,8 +419,8 @@ internal sealed partial class Binder
         }
 
         var methods = MethodsOf(type, callee.Name, typeOrValue is null ? isStatic : null, context.Scope);
-        var ofKind = methods.ConvertAll(level => level.Where(method => (typeOrValue is not null || IsStatic(method) == isStatic) && isCandidate?.Invoke(method) != false));
-        var candidates = SplitCandidates(callee.TypeArguments is null ? ofKind : ofKind.Select(static level => level.Where(IsGeneric)));
+        var ofKind = methods.ConvertAll(level => level.Where(method => (typeOrValue is not null || method.IsStatic == isStatic) && isCandidate?.Invoke(method) != false));
+        var candidates = SplitCandidates(callee.TypeArguments is null ? ofKind : ofKind.Select(static level => level.Where(static method => method.Arity > 0)));
         if (candidates is { Levels.IsEmpty: true, Unusable.IsEmpty: true } && ofKind.Exists(static level => level.Any()))
         {
             ReportUnsupported(callee.MemberName.Span, "A generic method");
@@ -478,7 +478,7 @@ internal sealed partial class Binder
         {
             var type = NamedTypeOf(other.Type);
             var ofObjects = MethodsOf(type, callee.Name, isStatic: false, scope)
-                .ConvertAll(level => level.Where(method => !IsStatic(method) && (callee.TypeArguments is null || IsGeneric(method))));
+                .ConvertAll(level => level.Where(method => !method.IsStatic && (callee.TypeArguments is null || method.Arity > 0)));
             mayMeanUnknown |= MayMeanFailedMember(type, callee.Name) || MayUseUnknownMember(type, callee.Name, isStatic: false, scope) || ofObjects.Exists(level => level.Any(HasErrorInDeclaration));
             var candidates = SplitCandidates(ofObjects);
             if (candidates.Levels.Any(level => level.Any(method => !methods.Exists(known => known.Contains(method)))))
@@ -806,27 +806,13 @@ internal sealed partial class Binder
     private static bool IsNamed(MetadataMethod method, string name) => method.Name == name && !method.IsSpecialName;
 
     /// <summary>
-    /// Gets whether <paramref name="method"/>, a method of a type, is called on the type and not on a value.
+    /// Gets whether <paramref name="function"/> belongs to a type and creates no object. It is asked of what a name means, which
+    /// is never an accessor.
     /// </summary>
-    private static bool IsStatic(FunctionSymbol method) => method is MetadataMethod { IsStatic: true };
-
-    /// <summary>
-    /// Gets whether <paramref name="function"/> is a method of a type.
-    /// </summary>
-    private static bool IsMethod(FunctionSymbol function) => function is MethodSymbol or MetadataMethod { IsConstructor: false };
+    private static bool IsMethod(FunctionSymbol function) => function is { ContainingType: not null, IsConstructor: false };
 
     /// <summary>
     /// Gets whether <paramref name="function"/> is a method that is called on a value.
     /// </summary>
-    private static bool IsInstanceMethod(FunctionSymbol function) => IsMethod(function) && !IsStatic(function);
-
-    /// <summary>
-    /// Gets whether <paramref name="method"/> has type parameters.
-    /// </summary>
-    private static bool IsGeneric(FunctionSymbol method) => method is MetadataMethod { Arity: > 0 };
-
-    /// <summary>
-    /// Gets whether <paramref name="function"/> creates a value of a type.
-    /// </summary>
-    private static bool IsConstructor(FunctionSymbol function) => function is ConstructorSymbol or ZeroValueConstructor or MetadataMethod { IsConstructor: true };
+    private static bool IsInstanceMethod(FunctionSymbol function) => IsMethod(function) && !function.IsStatic;
 }

@@ -83,7 +83,7 @@ internal sealed partial class Binder
         if (!property.IsOverride)
         {
             // One that hides another member is reported once the methods of the class are known (see 'CheckHidingMembers').
-            if (inherited is null || !CanBeOverridden(inherited))
+            if (inherited is null || !CanProgramOverride(inherited))
                 return true;
 
             ReportMissingOverride(property, inherited, type);
@@ -221,7 +221,11 @@ internal sealed partial class Binder
         _ => NotOpen,
     };
 
-    private static bool CanBeOverridden(ValueMemberSymbol inherited)
+    /// <summary>
+    /// Gets whether a property of the program can override <paramref name="inherited"/>, which also takes that it can declare one
+    /// like it.
+    /// </summary>
+    private static bool CanProgramOverride(ValueMemberSymbol inherited)
         => FindReasonNotToOverride(inherited) is null;
 
     private static MetadataMethod AccessorOf(MetadataProperty property)

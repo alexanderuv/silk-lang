@@ -614,17 +614,17 @@ internal sealed partial class Binder
         return [.. closest.Where(i => !closest.Exists(other => ComesBeforeStatic(methods[other], applicable[i].Function))).Select(i => applicable[i])];
 
         bool IsExtended(FunctionSymbol declaration)
-            => declarations.Exists(others => others.Exists(other => IsStatic(other) == IsStatic(declaration) && IsInExtending(other, declaration)));
+            => declarations.Exists(others => others.Exists(other => other.IsStatic == declaration.IsStatic && IsInExtending(other, declaration)));
 
         bool IsExtendedByStatic(List<FunctionSymbol> ofObjects)
-            => applicable.Exists(other => IsStatic(other.Function)
+            => applicable.Exists(other => other.Function.IsStatic
                 && other.Function.ContainingType is { IsInterface: true } type
-                && ofObjects.TrueForAll(method => !IsStatic(method) && method.ContainingType is { } declaring && type.AllInterfaces.Contains(declaring)));
+                && ofObjects.TrueForAll(method => !method.IsStatic && method.ContainingType is { } declaring && type.AllInterfaces.Contains(declaring)));
 
         static bool ComesBeforeStatic(List<FunctionSymbol> ofObjects, FunctionSymbol function)
-            => IsStatic(function)
+            => function.IsStatic
                 && function.ContainingType is { IsInterface: true } type
-                && ofObjects.TrueForAll(method => !IsStatic(method) && method.ContainingType is { IsInterface: true } declaring && declaring != type);
+                && ofObjects.TrueForAll(method => !method.IsStatic && method.ContainingType is { IsInterface: true } declaring && declaring != type);
 
         static bool IsInExtending(FunctionSymbol function, FunctionSymbol other) => (function, other) switch
         {
@@ -648,7 +648,7 @@ internal sealed partial class Binder
         if (function.ContainingType is not { IsInterface: true })
             return [];
 
-        List<FunctionSymbol> methods = function.Visibility == Visibility.Private || IsStatic(function) || function is MetadataFunction { Hiders.IsEmpty: false }
+        List<FunctionSymbol> methods = function.Visibility == Visibility.Private || function.IsStatic || function is MetadataFunction { Hiders.IsEmpty: false }
             ? []
             : [.. candidates.InterfaceMembers.Where(member => MemberSignatures.AreSame(member, function))];
         if (candidates.IsSuper && methods.Exists(static member => !member.IsAbstract))
@@ -1170,7 +1170,7 @@ internal sealed partial class Binder
     /// </summary>
     private static string SignatureInItsType(FunctionSymbol member)
     {
-        var typeParameters = member is MetadataMethod { Arity: > 0 } generic ? $"<{string.Join(", ", generic.TypeParameterNames)}>" : "";
+        var typeParameters = member.Arity > 0 ? $"<{string.Join(", ", member.TypeParameterNames)}>" : "";
         return $"{member.Name}{typeParameters}{ParameterTypes(member, new TypeNames(TypesIn(member)))}";
     }
 
