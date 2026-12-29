@@ -1612,7 +1612,8 @@ internal sealed partial class Binder
 
     /// <summary>
     /// Gets whether <paramref name="specific"/> and <paramref name="general"/> are members of interfaces, and a value of the
-    /// type of the first converts to that of the second only by boxing, so that one member could implement both.
+    /// type of the first converts to that of the second only by boxing. One member could then implement both,
+    /// which is not yet supported.
     /// </summary>
     private bool DifferByBoxing(ValueSymbol specific, ValueSymbol general)
         => specific.ContainingType is { IsInterface: true }
