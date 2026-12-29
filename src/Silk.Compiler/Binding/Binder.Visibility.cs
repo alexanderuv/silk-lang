@@ -81,11 +81,11 @@ internal sealed partial class Binder
     {
         for (var around = type; around is not null; around = around.DeclaringType)
         {
-            if (around is { IsProtected: true, DeclaringType: { } outer } && !SubclassesAround(outer, scope).Any())
+            if (around is { Visibility: Visibility.Protected, DeclaringType: { } outer } && !SubclassesAround(outer, scope).Any())
                 return false;
         }
 
-        return type.IsVisibleToSubclasses;
+        return type.CanBeNamed;
     }
 
     /// <summary>
@@ -369,17 +369,10 @@ internal sealed partial class Binder
     {
         for (var limit = shown; limit is not null;)
         {
-            // A program cannot name a .NET type that is neither public nor protected.
-            var (visibilityOfLimit, outer) = limit switch
-            {
-                DeclaredTypeSymbol declared => (declared.Visibility, (NamedTypeSymbol?)declared.DeclaringType),
-                MetadataTypeSymbol { IsProtected: true, DeclaringType: var declaring } => (Visibility.Protected, declaring),
-                _ => (Visibility.Public, (limit as MetadataTypeSymbol)?.DeclaringType),
-            };
-            if (!IsLimitedBy(visibilityOfLimit, outer, visibility, declaringType))
-                return (limit, visibilityOfLimit);
+            if (!IsLimitedBy(limit.Visibility, limit.DeclaringType, visibility, declaringType))
+                return (limit, limit.Visibility);
 
-            limit = outer;
+            limit = limit.DeclaringType;
         }
 
         return null;

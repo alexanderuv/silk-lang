@@ -194,6 +194,11 @@ internal abstract class TypeSymbol : Symbol, IEquatable<TypeSymbol>
     public virtual bool IsInterface => false;
 
     /// <summary>
+    /// Gets whether this is an enum, whose values are those of an integer type.
+    /// </summary>
+    public virtual bool IsEnum => false;
+
+    /// <summary>
     /// Gets this type without its <c>?</c>.
     /// </summary>
     public TypeSymbol NonNullable => this is NullableTypeSymbol { UnderlyingType: var underlying } ? underlying : this;

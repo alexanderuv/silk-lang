@@ -78,7 +78,8 @@ internal sealed class BoundSelfExpression(SyntaxNode syntax, DeclaredTypeSymbol 
         List<ValueMemberSymbol> overrides =
         [
             .. type.AllInterfaces
-                .SelectMany(static inherited => inherited is MetadataTypeSymbol dotNet ? dotNet.Properties.AsEnumerable<ValueMemberSymbol>() : ((DeclaredTypeSymbol)inherited).Properties)
+                .SelectMany(static inherited => inherited.InstanceMembers)
+                .OfType<ValueMemberSymbol>()
                 .Where(other => other.Implemented.Any(IsPropertyOfAccessor)),
         ];
         HashSet<ValueMemberSymbol> overridden = [.. overrides.SelectMany(static other => other.Implemented)];

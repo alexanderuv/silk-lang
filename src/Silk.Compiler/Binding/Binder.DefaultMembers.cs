@@ -67,7 +67,7 @@ internal sealed partial class Binder
         MethodSymbol method => IsVisible(method, site),
         PropertySymbol property => IsVisible(property, site),
         // Those of .NET interfaces are all public, but a class can list a 'protected' one that is nested in it.
-        MetadataMethod or MetadataProperty => IsVisible((MetadataTypeSymbol)member.ContainingType!, site.Scope),
+        { ContainingType: MetadataTypeSymbol library } => IsVisible(library, site.Scope),
         _ => throw new UnreachableException($"'{member.Name}' is a member of an interface."),
     };
 
@@ -262,7 +262,7 @@ internal sealed partial class Binder
     private bool MayHaveFittingMember(NamedTypeSymbol type, FunctionSymbol method)
     {
         if (type is not (ClassSymbol { IsAbstract: true } or MetadataTypeSymbol { Assembly.IsSilk: true })
-            || ClosestOutsideSilk(type)?.Supertypes.Types.Contains(method.ContainingType) is true)
+            || ClosestOutsideSilk(type)?.HasSupertype(method.ContainingType) is true)
         {
             return true;
         }
@@ -350,7 +350,7 @@ internal sealed partial class Binder
     /// is not compared.
     /// </summary>
     private bool LacksImplementation(DeclaredTypeSymbol type, FunctionSymbol method)
-        => ClosestOutsideSilk(type)?.Supertypes.Types.Contains(method.ContainingType) is not true && IsReportedForMember(type, method);
+        => ClosestOutsideSilk(type)?.HasSupertype(method.ContainingType) is not true && IsReportedForMember(type, method);
 
     /// <summary>
     /// Gets whether a base class of <paramref name="type"/> in the program leaves out <paramref name="member"/>, one of an
@@ -639,8 +639,7 @@ internal sealed partial class Binder
             return DefaultsRepeatedBy(first).Contains(declared);
 
         // A Silk class below the C# one can have the interface too, but does not repeat its default values.
-        return declared.ContainingType is MetadataTypeSymbol @interface
-            && (type as ClassSymbol)?.DotNetBaseClass?.ClosestOutsideSilk?.Supertypes.Types.Contains(@interface) is true;
+        return ClosestOutsideSilk(type)?.HasSupertype(declared.ContainingType) is true;
     }
 
     /// <summary>

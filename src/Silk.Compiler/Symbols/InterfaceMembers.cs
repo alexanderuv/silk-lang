@@ -29,7 +29,7 @@ internal static class InterfaceMembers
     /// Gets whether <paramref name="member"/> is one of .NET that no Silk compiler emitted, so that its nulls only mean what its own language checks.
     /// </summary>
     public static bool IsOfOtherLanguage(ValueSymbol member)
-        => member is MetadataFunction { DeclaringType.Assembly.IsSilk: false } or MetadataValueMember { DeclaringType.Assembly.IsSilk: false };
+        => member.ContainingType is { IsFromSilk: false };
 
     /// <summary>
     /// Gets the interface members that <paramref name="member"/>, a method or property, implements, or overrides if it is one of

@@ -27,7 +27,7 @@ internal sealed class ClassSymbol(
     /// <summary>
     /// Gets whether the class is <c>abstract</c>, so that only objects of its subclasses are created.
     /// </summary>
-    public bool IsAbstract { get; } = Has(declaration, ModifierKind.Abstract);
+    public override bool IsAbstract { get; } = Has(declaration, ModifierKind.Abstract);
 
     /// <summary>
     /// Gets whether another class can extend this one. A <c>sealed</c> class, which is not
@@ -51,7 +51,7 @@ internal sealed class ClassSymbol(
     /// <summary>
     /// Gets whether another class can extend this one, or may be able to because this one <see cref="MayBeAbstract"/>.
     /// </summary>
-    public bool MayBeExtended => CanBeExtended || MayBeAbstract;
+    public override bool MayBeExtended => CanBeExtended || MayBeAbstract;
 
     /// <summary>
     /// Gets the class that this one extends, which is a <see cref="ClassSymbol"/>, a
@@ -141,7 +141,7 @@ internal sealed class ClassSymbol(
     /// <summary>
     /// Gets whether <see cref="BaseType"/> is an abstract class, of the program or of .NET.
     /// </summary>
-    public bool HasAbstractBaseClass => BaseType is ClassSymbol { IsAbstract: true } or MetadataTypeSymbol { Kind: MetadataTypeKind.AbstractClass };
+    public bool HasAbstractBaseClass => BaseType is NamedTypeSymbol { IsAbstract: true };
 
     /// <summary>
     /// Finds the interfaces of a Silk assembly that only a base class which is not from Silk has, and that override members of an

@@ -402,8 +402,8 @@ internal sealed partial class Binder
     }
 
     /// <summary>
-    /// Gets the .NET type whose indexers and operators a value of <paramref name="type"/> has: the type
-    /// itself, or the .NET class that a class of the program extends, directly or not.
+    /// Gets the .NET type that gives a value of <paramref name="type"/> what it has from another assembly, such as its indexers
+    /// and operators: the type itself, or the .NET class that a class of the program extends, directly or not.
     /// </summary>
     private static MetadataTypeSymbol? DotNetPartOf(TypeSymbol type) => type switch
     {

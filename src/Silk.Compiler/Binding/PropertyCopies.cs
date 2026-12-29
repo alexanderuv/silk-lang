@@ -327,7 +327,7 @@ internal sealed class PropertyCopies
         if (read.Receiver?.Type is not ClassSymbol { CanBeExtended: false } type
             || PropertyOf(ofInterface) is not { ContainingType: { IsInterface: true } @interface } property
             || !type.IsOrImplements(@interface)
-            || PropertyOf(read) is MetadataProperty && type.DotNetBaseClass?.Supertypes.Types.Contains(@interface) is true
+            || PropertyOf(read) is MetadataProperty && type.DotNetBaseClass?.HasSupertype(@interface) is true
             || !HaveSameNameAndType(read, ofInterface)
             || !IsPublic(read))
         {
@@ -353,9 +353,7 @@ internal sealed class PropertyCopies
 
         return mayBeExplicit ? null : true;
 
-        bool HasExplicitOfTheName(NamedTypeSymbol declaring) => declaring is MetadataTypeSymbol dotNet
-            ? dotNet.ExplicitMembers.Any(IsExplicitOfTheName)
-            : ((DeclaredTypeSymbol)declaring).AllProperties.Any(own => own.ExplicitName?.Member == property.Name);
+        bool HasExplicitOfTheName(NamedTypeSymbol declaring) => declaring.ExplicitMembers.Any(IsExplicitOfTheName);
 
         bool IsExplicitOfTheName(ValueSymbol own) => own is ValueMemberSymbol { ExplicitName.Member: var member } && member == property.Name;
     }

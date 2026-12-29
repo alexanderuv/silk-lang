@@ -42,8 +42,8 @@ internal abstract class DeclaredTypeSymbol : NamedTypeSymbol
         StaticMethodsOfAny = [.. inheritedMethods.Where(static method => method.IsStatic)];
     }
 
-    /// <summary>Gets the class that declares the type in its body, or <see langword="null"/> for a top-level type.</summary>
-    public ClassSymbol? DeclaringType { get; }
+    /// <inheritdoc/>
+    public override ClassSymbol? DeclaringType { get; }
 
     /// <inheritdoc/>
     public override string FullName => DeclaringType is { } outer ? $"{outer.FullName}.{Name}" : base.FullName;
@@ -51,8 +51,8 @@ internal abstract class DeclaredTypeSymbol : NamedTypeSymbol
     /// <summary>Gets the syntax of the declaration.</summary>
     public TypeDeclaration Declaration { get; }
 
-    /// <summary>Gets where the type can be used, as far as the types around it can be.</summary>
-    public Visibility Visibility { get; }
+    /// <inheritdoc/>
+    public override Visibility Visibility { get; }
 
     /// <summary>
     /// Gets whether the modifiers of the type, and of those around it, say where it can be used. If not,
@@ -137,22 +137,23 @@ internal abstract class DeclaredTypeSymbol : NamedTypeSymbol
         }
     }
 
-    /// <summary>
-    /// Gets whether the code in the type can use <paramref name="other"/>, an interface that it has. Only the assembly of a
-    /// library class can use an <c>internal</c> one, and only subclasses of the type around it a nested <c>protected</c> one.
-    /// </summary>
-    public bool CanUse(NamedTypeSymbol other)
+    /// <inheritdoc/>
+    /// <remarks>
+    /// Only the assembly of a library class can use an <c>internal</c> one, and only subclasses of the type around it a nested
+    /// <c>protected</c> one.
+    /// </remarks>
+    public override bool CanUse(NamedTypeSymbol other)
     {
         if (other is not MetadataTypeSymbol dotNet)
             return true;
 
         for (var nested = dotNet; nested is not null; nested = nested.DeclaringType)
         {
-            if (nested is { IsProtected: true, DeclaringType: { } outer } && !IsInSubclassOf(outer))
+            if (nested is { Visibility: Visibility.Protected, DeclaringType: { } outer } && !IsInSubclassOf(outer))
                 return false;
         }
 
-        return dotNet.IsVisibleToSubclasses;
+        return dotNet.CanBeNamed;
 
         bool IsInSubclassOf(MetadataTypeSymbol outer)
         {
@@ -262,11 +263,11 @@ internal abstract class DeclaredTypeSymbol : NamedTypeSymbol
             CommonMethods = CommonMethods.Remove(replaced);
     }
 
-    /// <summary>
-    /// Gets the methods and properties that implement those of an interface explicitly, the methods first. They
-    /// are no members of the type: only a call through the interface runs them.
-    /// </summary>
-    public IEnumerable<ValueSymbol> ExplicitMembers => _explicitMethods.Concat<ValueSymbol>(_explicitProperties);
+    /// <inheritdoc/>
+    public override IEnumerable<ValueSymbol> InstanceMembers => _methods.Concat<ValueSymbol>(Properties);
+
+    /// <inheritdoc/>
+    public override IEnumerable<ValueSymbol> ExplicitMembers => _explicitMethods.Concat<ValueSymbol>(_explicitProperties);
 
     /// <summary>
     /// Gets the <see cref="ExplicitMembers"/> that are methods, in source order.
@@ -296,10 +297,8 @@ internal abstract class DeclaredTypeSymbol : NamedTypeSymbol
     /// </summary>
     public ImmutableArray<(MethodSymbol Method, FunctionSymbol Implementation)> Forwarders { get; set; } = [];
 
-    /// <summary>
-    /// Finds the property <paramref name="name"/>.
-    /// </summary>
-    public PropertySymbol? FindProperty(string name) => Properties.FirstOrDefault(property => property.Name == name);
+    /// <inheritdoc/>
+    public override PropertySymbol? FindProperty(string name) => Properties.FirstOrDefault(property => property.Name == name);
 
     /// <summary>
     /// Finds the methods <paramref name="name"/>: those that the body declares, in source order, and
