@@ -17,8 +17,6 @@ namespace Silk.Compiler.Binding;
 /// </summary>
 internal sealed partial class Binder
 {
-    private const string FieldName = "field";
-
     // The properties that the body of each type declares, in source order, also those whose name is
     // taken, whose initializers and accessors are still bound for their own errors.
     private readonly Dictionary<DeclaredTypeSymbol, List<PropertySymbol>> _bodyProperties = [];
@@ -268,21 +266,21 @@ internal sealed partial class Binder
             return FieldUse.Unknown;
 
         TextSpan? usedAt = null;
-        var isDeclared = accessor.Parameter?.Name.Value is FieldName;
+        var isDeclared = accessor.Parameter?.Name.Value is NamesInScope.FieldName;
         Stack<SyntaxNode> pending = new([body]);
         while (pending.TryPop(out var node))
         {
             switch (node)
             {
                 case IdentifierExpression identifier:
-                    if (IsFieldKeyword(identifier.Identifier) && !(usedAt?.Start < identifier.Identifier.Span.Start))
+                    if (NamesInScope.IsFieldKeyword(identifier.Identifier) && !(usedAt?.Start < identifier.Identifier.Span.Start))
                         usedAt = identifier.Identifier.Span;
                     break;
                 case LocalDeclarationStatement local:
-                    isDeclared |= local.Name.Value is FieldName;
+                    isDeclared |= local.Name.Value is NamesInScope.FieldName;
                     break;
                 case ForStatement loop:
-                    isDeclared |= loop.Variable.Value is FieldName;
+                    isDeclared |= loop.Variable.Value is NamesInScope.FieldName;
                     break;
             }
 
@@ -309,61 +307,6 @@ internal sealed partial class Binder
     }
 
     /// <summary>
-    /// Gets whether <paramref name="token"/>, a name in an accessor, is the keyword <c>field</c>, also as
-    /// <c>$field</c> in a string. In backticks it is an ordinary name.
-    /// </summary>
-    private static bool IsFieldKeyword(Token token)
-        => token.Kind == TokenKind.FieldKeyword || token is { Kind: TokenKind.InterpolatedIdentifier, Value: FieldName };
-
-    /// <summary>
-    /// Looks up the value that <paramref name="syntax"/> names, as <see cref="LookUpName"/> does. In an accessor, <c>field</c> is the backing
-    /// field of the property, unless a local or parameter is declared with that name (see <see cref="TryDeclareLocal"/>).
-    /// </summary>
-    private MemberLookup LookUpValue(IdentifierExpression syntax, BindingContext context)
-        => context.Function is AccessorSymbol { Property: var property } && IsFieldKeyword(syntax.Identifier) && LookUpLocal(syntax.Name, context.Scope) is null
-            ? new MemberLookup.Found(property.BackingField)
-            : LookUpName(syntax.Name, context);
-
-    /// <summary>
-    /// Looks up the value <paramref name="name"/> in the levels around the code, innermost first: a local or parameter, a member of
-    /// the type that the code is in, its own or an inherited one, and what the top level declares. A nested type cannot use the members of
-    /// the types around it by their names alone, so the search passes over them. If nothing else has the name, one of them is what the
-    /// program means, and the answer is unknown if that one failed.
-    /// </summary>
-    private MemberLookup LookUpName(string name, BindingContext context)
-    {
-        if (LookUpLocal(name, context.Scope) is { } local)
-            return ValueOf(local);
-        if (context.EnclosingType is { } type && _members.LookUpMember(type, name, isStatic: context.RunsBeforeObject, context.Scope) is not MemberLookup.Missing and var member)
-            return member;
-
-        var outside = _topLevelScope.LookupValue(name);
-        if (outside is null && _unknownMembers.HasFailedAround(context.EnclosingType, name) && FindTypeOrNamespace(name, context.Scope) is null)
-            return new MemberLookup.Unknown();
-
-        return (outside is not null ? ValueOf(outside) : new MemberLookup.Missing(new MissingMember.NotFound()))
-            with { MayBeHidden = _unknownMembers.MayHide(name, context) };
-
-        static MemberLookup ValueOf(ValueSymbol value)
-            => value is VariableSymbol { IsOfFailedDeclaration: true } ? new MemberLookup.Unknown() : new MemberLookup.Found(value);
-    }
-
-    /// <summary>
-    /// Gets the local or parameter <paramref name="name"/> of the function that <paramref name="scope"/> is
-    /// in, or <see langword="null"/> if it has none.
-    /// </summary>
-    private static ValueSymbol? LookUpLocal(string name, Scope scope)
-    {
-        for (var inner = scope; inner is BlockScope or FunctionScope; inner = inner.Parent)
-        {
-            if (inner.LookupLocalValueCandidates(name) is [var local, ..])
-                return local;
-        }
-
-        return null;
-    }
-
-    /// <summary>
     /// Declares <paramref name="value"/>, a local or the parameter of a setter, in the scope of
     /// <paramref name="context"/>. Reports the name <c>field</c> in an accessor, where nothing can have it,
     /// and declares it as a variable of the error type, so that its uses report nothing more.
@@ -371,11 +314,11 @@ internal sealed partial class Binder
     /// <returns>Whether the name was free, or is reported here.</returns>
     private bool TryDeclareLocal(Token name, ValueSymbol value, BindingContext context)
     {
-        if (context.Function is not AccessorSymbol || name.Value is not FieldName)
+        if (context.Function is not AccessorSymbol || name.Value is not NamesInScope.FieldName)
             return context.Scope.TryDeclareValue(value);
 
         _diagnostics.Report(DiagnosticDescriptors.Binder.FieldDeclared, name.Span);
-        context.Scope.TryDeclareValue(VariableSymbol.OfFailedDeclaration(FieldName));
+        context.Scope.TryDeclareValue(VariableSymbol.OfFailedDeclaration(NamesInScope.FieldName));
         return true;
     }
 

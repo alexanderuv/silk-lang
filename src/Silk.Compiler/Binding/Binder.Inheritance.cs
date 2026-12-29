@@ -263,7 +263,7 @@ internal sealed partial class Binder
     private bool StartsWithUnknownName(Expression use, BindingContext context) => use switch
     {
         MemberAccessExpression member => StartsWithUnknownName(member.Target, context),
-        IdentifierExpression name => LookUpValue(name, context).MayBeHidden,
+        IdentifierExpression name => _names.LookUpValue(name, context).MayBeHidden,
         _ => false,
     };
 

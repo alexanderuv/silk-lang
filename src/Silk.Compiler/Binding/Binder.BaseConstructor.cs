@@ -143,7 +143,7 @@ internal sealed partial class Binder
     /// the name of the type.
     /// </summary>
     private string AdviceToCreate(DeclaredTypeSymbol type, BindingContext context)
-        => VisibleConstructorsOf(NamedTypeOf(type), context.Scope).Any() && FindNameIn(type, context.Scope) is { } name && LookupFunctionLevels(name, context).Count == 0
+        => MembersOfTypes.VisibleConstructorsOf(NamedTypeOf(type), context.Scope).Any() && FindNameIn(type, context.Scope) is { } name && _names.LookupFunctionLevels(name, context).Count == 0
             ? $"{OnlyInHeaderOfConstructor}; create a new object with '{TokenSpelling.InCode(name)}(...)'"
             : OnlyInHeaderOfConstructor;
 

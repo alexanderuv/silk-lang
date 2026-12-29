@@ -180,7 +180,7 @@ internal sealed partial class Binder
     /// <param name="context">The context of the operand.</param>
     private string? DescribeNonVariable(Expression operand, BoundExpression bound, BindingContext context) => operand switch
     {
-        IdentifierExpression identifier => LookUpValue(identifier, context) switch
+        IdentifierExpression identifier => _names.LookUpValue(identifier, context) switch
         {
             MemberLookup.Found { Member: BackingFieldSymbol } => "a backing field",
             MemberLookup.Found { Member: ValueMemberSymbol and not IFieldSymbol } => "a property",

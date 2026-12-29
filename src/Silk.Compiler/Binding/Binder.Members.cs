@@ -567,7 +567,7 @@ internal sealed partial class Binder
             return new BoundErrorExpression(syntax);
         }
 
-        var constructors = SplitCandidates([VisibleConstructorsOf(type, context.Scope)]) with { MayMissConstructors = mayMeanUnknown };
+        var constructors = SplitCandidates([MembersOfTypes.VisibleConstructorsOf(type, context.Scope)]) with { MayMissConstructors = mayMeanUnknown };
         if (!constructors.Levels.IsEmpty || constructors.MayMissConstructors)
             return BindCallOfCandidates(syntax, name, constructors, receiver: null, context);
 
@@ -585,44 +585,12 @@ internal sealed partial class Binder
     /// </summary>
     private static Candidates CandidatesOf(IEnumerable<FunctionLevel> functions, TypeLookup types, Scope scope)
         => SplitCandidates(functions
-            .Append(new FunctionLevel(types.Level, types.Types.SelectMany(type => VisibleConstructorsOf(type, scope))))
+            .Append(new FunctionLevel(types.Level, types.Types.SelectMany(type => MembersOfTypes.VisibleConstructorsOf(type, scope))))
             .OrderBy(static level => level.Level)
             .GroupBy(static level => level.Level, static level => level.Functions, static (_, functions) => functions.SelectMany(static f => f))) with
         {
             UnresolvedType = types.IsAmbiguous || types.IsErroneous ? types : null,
         };
-
-    /// <summary>
-    /// Gets the <see cref="ConstructorsOf"/> <paramref name="type"/> that are visible in <paramref name="scope"/>.
-    /// </summary>
-    private static IEnumerable<FunctionSymbol> VisibleConstructorsOf(NamedType type, Scope scope)
-        => ConstructorsOf(type).Where(constructor => IsConstructorVisible(constructor, scope));
-
-    /// <summary>
-    /// Gets the constructors of <paramref name="type"/>, visible or not. Those of a .NET type are its
-    /// public ones, also those that no program can use, or none if the type cannot be created. A .NET
-    /// struct that declares none without parameters has one that gives its zero value,
-    /// unless it is one of Silk.
-    /// </summary>
-    private static IEnumerable<FunctionSymbol> ConstructorsOf(NamedType type)
-    {
-        if (type.Type is DeclaredTypeSymbol declaredType)
-            return declaredType is ClassSymbol { IsAbstract: true } or InterfaceSymbol ? [] : declaredType.Constructors;
-
-        if (type.Definition is not { Obstacle: null, Kind: MetadataTypeKind.Class or MetadataTypeKind.Struct } definition)
-            return [];
-
-        var declared = definition.Methods.Where(static method => method.IsConstructor);
-        return HasZeroValueConstructor(type) && !definition.HasRequiredMembers ? [.. declared, new ZeroValueConstructor(definition)] : declared;
-    }
-
-    /// <summary>
-    /// Gets whether <paramref name="type"/> is a struct that declares no constructor without
-    /// parameters, but neither a primitive type nor one of a Silk assembly.
-    /// </summary>
-    private static bool HasZeroValueConstructor(NamedType type)
-        => type is { Type: MetadataTypeSymbol, Definition: { Kind: MetadataTypeKind.Struct, Assembly.IsSilk: false } definition }
-            && !definition.Methods.Any(static method => method is { IsConstructor: true, Parameters: [] });
 
     /// <summary>
     /// Gets whether a call with <paramref name="argumentCount"/> arguments may create <paramref name="type"/>.
@@ -658,8 +626,8 @@ internal sealed partial class Binder
         }
 
         // The zero value of a struct with required members does not have them set.
-        var hasConstructor = ConstructorsOf(type).Any();
-        if (definition.HasRequiredMembers && HasZeroValueConstructor(type) && (argumentCount == 0 || !hasConstructor))
+        var hasConstructor = MembersOfTypes.ConstructorsOf(type).Any();
+        if (definition.HasRequiredMembers && MembersOfTypes.HasZeroValueConstructor(type) && (argumentCount == 0 || !hasConstructor))
             return MemberObstacle.RequiredMembers.Text;
 
         return hasConstructor ? null : NoConstructor;

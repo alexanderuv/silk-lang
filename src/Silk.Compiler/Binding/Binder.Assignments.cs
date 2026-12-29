@@ -361,7 +361,7 @@ internal sealed partial class Binder
 
     private AssignmentTarget? FindNameTarget(IdentifierExpression identifier, BindingContext context, bool isRead)
     {
-        var lookup = LookUpValue(identifier, context);
+        var lookup = _names.LookUpValue(identifier, context);
         if (lookup is MemberLookup.Unknown)
             return null;
 
@@ -409,7 +409,7 @@ internal sealed partial class Binder
             case null when ReportNameOfNoMember(identifier.Name, identifier.Span, context):
             case FunctionSymbol function when !function.IsMethod && ReportNameOfNoMember(identifier.Name, identifier.Span, context):
                 return null;
-            case null when FindTypeOrNamespace(identifier.Name, context.Scope) is { } meaning:
+            case null when _names.FindTypeOrNamespace(identifier.Name, context.Scope) is { } meaning:
                 ReportNotAValue(meaning, identifier, context);
                 return null;
             case null:

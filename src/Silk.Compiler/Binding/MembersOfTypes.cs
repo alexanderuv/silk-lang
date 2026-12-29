@@ -575,6 +575,38 @@ internal sealed class MembersOfTypes(ProgramTypes types, UnknownMembers unknown,
     }
 
     /// <summary>
+    /// Gets the <see cref="ConstructorsOf"/> <paramref name="type"/> that are visible in <paramref name="scope"/>.
+    /// </summary>
+    public static IEnumerable<FunctionSymbol> VisibleConstructorsOf(NamedType type, Scope scope)
+        => ConstructorsOf(type).Where(constructor => IsConstructorVisible(constructor, scope));
+
+    /// <summary>
+    /// Gets the constructors of <paramref name="type"/>, visible or not. Those of a .NET type are its
+    /// public ones, also those that no program can use, or none if the type cannot be created. A .NET
+    /// struct that declares none without parameters has one that gives its zero value,
+    /// unless it is one of Silk.
+    /// </summary>
+    public static IEnumerable<FunctionSymbol> ConstructorsOf(NamedType type)
+    {
+        if (type.Type is DeclaredTypeSymbol declaredType)
+            return declaredType is ClassSymbol { IsAbstract: true } or InterfaceSymbol ? [] : declaredType.Constructors;
+
+        if (type.Definition is not { Obstacle: null, Kind: MetadataTypeKind.Class or MetadataTypeKind.Struct } definition)
+            return [];
+
+        var declared = definition.Methods.Where(static method => method.IsConstructor);
+        return HasZeroValueConstructor(type) && !definition.HasRequiredMembers ? [.. declared, new ZeroValueConstructor(definition)] : declared;
+    }
+
+    /// <summary>
+    /// Gets whether <paramref name="type"/> is a struct that declares no constructor without
+    /// parameters, but neither a primitive type nor one of a Silk assembly.
+    /// </summary>
+    public static bool HasZeroValueConstructor(NamedType type)
+        => type is { Type: MetadataTypeSymbol, Definition: { Kind: MetadataTypeKind.Struct, Assembly.IsSilk: false } definition }
+            && !definition.Methods.Any(static method => method is { IsConstructor: true, Parameters: [] });
+
+    /// <summary>
     /// Looks up the member of <paramref name="type"/> that the name <paramref name="name"/> alone means in its code, its own or an inherited
     /// one. If <paramref name="isStatic"/>, there is no <c>self</c> yet, so that it can mean only a static one. The code is in
     /// <paramref name="scope"/>.

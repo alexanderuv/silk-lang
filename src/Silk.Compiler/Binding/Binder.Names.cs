@@ -17,12 +17,6 @@ namespace Silk.Compiler.Binding;
 internal sealed partial class Binder
 {
     /// <summary>
-    /// Finds a type, or else the namespace, that the simple name <paramref name="name"/> refers to.
-    /// </summary>
-    private Meaning? FindTypeOrNamespace(string name, Scope scope)
-        => _types.LookUpType(name, scope)?.Types[0] ?? (_types.HasNamespace(name) ? new NamespaceMeaning(name) : (Meaning?)null);
-
-    /// <summary>
     /// Gets <paramref name="type"/> as a named type (see <see cref="NamedType.Of"/>).
     /// </summary>
     private NamedType NamedTypeOf(TypeSymbol type) => NamedType.Of(type, _core);
@@ -69,7 +63,7 @@ internal sealed partial class Binder
     private Meaning? ResolveIdentifier(IdentifierExpression syntax, string memberName, BindingContext context)
     {
         var name = syntax.Name;
-        var found = LookUpValue(syntax, context);
+        var found = _names.LookUpValue(syntax, context);
         var value = (found as MemberLookup.Found)?.Member;
         if (syntax.TypeArguments is not null)
         {
@@ -332,7 +326,7 @@ internal sealed partial class Binder
     /// </summary>
     private bool IsUndefined(IdentifierExpression syntax, BindingContext context)
     {
-        if (LookUpValue(syntax, context) is not MemberLookup.Missing || context.Scope.MayMeanFailedFunction(syntax.Name))
+        if (_names.LookUpValue(syntax, context) is not MemberLookup.Missing || context.Scope.MayMeanFailedFunction(syntax.Name))
             return false;
 
         // What is reported of a name without a value says why.

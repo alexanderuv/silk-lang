@@ -70,7 +70,7 @@ internal sealed partial class Binder
     /// <see cref="FindNameIn"/>.
     /// </summary>
     private bool LeadsTo(string[] names, TypeSymbol type, Scope scope, BindingContext? expression)
-        => (expression is null || LookUpName(names[0], expression) is MemberLookup.Missing or MemberLookup.Found { Member: FunctionSymbol })
+        => (expression is null || _names.LookUpName(names[0], expression) is MemberLookup.Missing or MemberLookup.Found { Member: FunctionSymbol })
             && _types.FindTypeByName(names, _types.LookUpType(names[0], scope), scope) is var (found, next)
             && next == names.Length
             && found is [.., { Type: var named }]

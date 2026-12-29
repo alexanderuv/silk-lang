@@ -100,41 +100,6 @@ internal sealed partial class Binder
     }
 
     /// <summary>
-    /// Gets the lookup levels of the functions <paramref name="name"/> refers to, innermost
-    /// first: the methods of the type that the code is in, those that it inherits from each class that it
-    /// extends, from its interfaces and from <c>Any</c>, the program's top-level functions, and then the built-ins, without the
-    /// levels that have none.
-    /// </summary>
-    /// <remarks>
-    /// A local variable, parameter or property of the name is not a candidate, since no value can be
-    /// called yet, so it hides no function: a level hides an outer one only through a
-    /// candidate the call fits (see <see cref="ResolveOverload"/>).
-    /// </remarks>
-    private List<FunctionLevel> LookupFunctionLevels(string name, BindingContext context)
-    {
-        List<FunctionLevel> levels = [];
-        if (context.EnclosingType is { } type)
-        {
-            var own = FunctionsOf(_types.MembersOf(type)).ToLookup(type.IsMethodOfAny);
-            levels.Add(new(new(LookupLevel.Member), own[false].Where(static method => !MembersOfTypes.IsAtLevelOfOverridden(method))));
-
-            // The first level is that of the type itself, and the last that of `Any`, whose methods are those
-            // that the scope has, unless a .NET class has them already.
-            var inherited = _members.MethodsOf(NamedTypeOf(type), name, isStatic: false, context.Scope);
-            for (var i = 1; i < inherited.Count - 1; i++)
-                levels.Add(new(new(LookupLevel.Inherited, i), inherited[i]));
-            if (type is not ClassSymbol { DotNetBaseClass: not null })
-                levels.Add(new(new(LookupLevel.Inherited, inherited.Count), own[true].Any() ? inherited[^1] : []));
-        }
-
-        levels.Add(new(new(LookupLevel.Program), FunctionsOf(_topLevelScope)));
-        levels.Add(new(new(LookupLevel.BuiltIn), FunctionsOf(_globalScope)));
-        return levels.FindAll(static level => level.Functions.Any());
-
-        IEnumerable<FunctionSymbol> FunctionsOf(Scope scope) => scope.LookupLocalValueCandidates(name).OfType<FunctionSymbol>();
-    }
-
-    /// <summary>
     /// Binds the arguments of a call, in source order, and chooses the overload it refers
     /// to. Without a flexible argument, each argument has one type whatever the
     /// overload, so the arguments are bound first. A flexible one is a conditional, a <c>??</c> or a member of
@@ -1188,11 +1153,6 @@ internal sealed partial class Binder
         ReferenceKind.In => "in ",
         _ => throw new UnreachableException($"Unexpected kind of reference '{parameter.ReferenceKind}'."),
     };
-
-    /// <summary>
-    /// The functions a name refers to at one lookup level.
-    /// </summary>
-    private readonly record struct FunctionLevel(LookupPosition Level, IEnumerable<FunctionSymbol> Functions);
 
     /// <summary>
     /// The functions, methods or constructors a call may refer to, or the indexers a subscript may.

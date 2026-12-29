@@ -7,6 +7,7 @@ using Silk.Compiler.Symbols;
 using Silk.Compiler.Tests.Helpers;
 using Binder = Silk.Compiler.Binding.Binder;
 using MembersOfTypes = Silk.Compiler.Binding.MembersOfTypes;
+using NamesInScope = Silk.Compiler.Binding.NamesInScope;
 using ProgramTypes = Silk.Compiler.Binding.ProgramTypes;
 using UnknownMembers = Silk.Compiler.Binding.UnknownMembers;
 
@@ -110,6 +111,7 @@ public sealed class BinderDesignTests
     [InlineData(typeof(ProgramTypes))]
     [InlineData(typeof(UnknownMembers))]
     [InlineData(typeof(MembersOfTypes))]
+    [InlineData(typeof(NamesInScope))]
     public void ClassThatLooksUpNames_ReportsNothing(Type lookup)
         => Assert.DoesNotContain(Binding, instruction =>
             (instruction.Method.DeclaringType == lookup || instruction.Method.DeclaringType!.DeclaringType == lookup)

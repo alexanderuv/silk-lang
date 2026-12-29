@@ -23,7 +23,6 @@ internal sealed partial class Binder : IMembersFromInterfaces
     private readonly DiagnosticBag _programDiagnostics = new();
     // Each body or initializer that is bound, with what is reported about it (see BindBody).
     private readonly List<(SyntaxNode Code, DiagnosticBag Diagnostics)> _bodies = [];
-    private readonly GlobalScope _globalScope;
     private readonly TopLevelScope _topLevelScope;
 
     // Declared functions in source order; this list, not the dictionary below, fixes
@@ -66,6 +65,13 @@ internal sealed partial class Binder : IMembersFromInterfaces
         set;
     }
 
+    // The names that stand alone in code, set with the types.
+    private NamesInScope _names
+    {
+        get => field ?? throw new UnreachableException("Names are not looked up before the types are declared.");
+        set;
+    }
+
     // The members that are not known because of an error, set with the types.
     private UnknownMembers _unknownMembers
     {
@@ -84,8 +90,7 @@ internal sealed partial class Binder : IMembersFromInterfaces
     public Binder(CoreTypes core)
     {
         _core = core;
-        _globalScope = new GlobalScope();
-        _topLevelScope = new TopLevelScope(_globalScope);
+        _topLevelScope = new TopLevelScope(new GlobalScope());
         _body = new(_programDiagnostics, nestingDepth: 0, new UndoLog());
     }
 
@@ -123,6 +128,7 @@ internal sealed partial class Binder : IMembersFromInterfaces
         _types = new ProgramTypes(declarations, _topLevelScope, _core);
         _unknownMembers = new UnknownMembers(_types, _core);
         _members = new MembersOfTypes(_types, _unknownMembers, this, _core, _topLevelScope);
+        _names = new NamesInScope(_types, _unknownMembers, _members, _core, _topLevelScope);
         DeclareMembersNamedLikeTypes();
         _types.Resolve(unit.Imports, _members);
         CheckImports();
@@ -235,7 +241,7 @@ internal sealed partial class Binder : IMembersFromInterfaces
             unknownUses: _unknownUses.Starts,
             usesOfInferred: _unknownUses.OfInferred,
             diagnostics: diagnostics,
-            globalScope: _globalScope,
+            globalScope: _topLevelScope.BuiltIns,
             @namespace: _types.Namespace,
             core: _core);
     }
@@ -1058,7 +1064,7 @@ internal sealed partial class Binder : IMembersFromInterfaces
         if (type != TypeSymbol.Error)
             return;
 
-        var isLocal = context is not null && syntax is IdentifierExpression name && LookUpValue(name, context) is MemberLookup.Found { Member: VariableSymbol };
+        var isLocal = context is not null && syntax is IdentifierExpression name && _names.LookUpValue(name, context) is MemberLookup.Found { Member: VariableSymbol };
         if (isLocal || _diagnostics.HasErrorsAfter(0, syntax.Span))
             _unknownUses.AddExplained(syntax);
         else
@@ -1465,7 +1471,7 @@ internal sealed partial class Binder : IMembersFromInterfaces
     {
         var name = syntax.Name;
         var nameSpan = syntax.Identifier.Span;
-        var lookup = LookUpValue(syntax, context);
+        var lookup = _names.LookUpValue(syntax, context);
         if (lookup is MemberLookup.Unknown)
             return new BoundErrorExpression(syntax);
 
@@ -1496,7 +1502,7 @@ internal sealed partial class Binder : IMembersFromInterfaces
                     : new BoundFieldExpression(syntax, field, OwnerOfField(property, syntax, context));
             // The name may be that of an object that has been reported, unless a function further in has it.
             case FunctionSymbol when _types.LookUpType(name, context.Scope) is { IsErroneous: true, Level: var level } erroneous
-                && LookupFunctionLevels(name, context).TrueForAll(functions => functions.Level.CompareTo(level) >= 0):
+                && _names.LookupFunctionLevels(name, context).TrueForAll(functions => functions.Level.CompareTo(level) >= 0):
                 _ = GetOnlyType(erroneous, nameSpan, context.Scope, context);
                 return new BoundErrorExpression(syntax);
             case FunctionSymbol method when method.IsMethod:
@@ -1507,7 +1513,7 @@ internal sealed partial class Binder : IMembersFromInterfaces
             case FunctionSymbol:
                 _diagnostics.Report(DiagnosticDescriptors.Binder.FunctionUsedAsValue, nameSpan, name, "function");
                 return new BoundErrorExpression(syntax);
-            case null when FindTypeOrNamespace(name, context.Scope) is { } meaning:
+            case null when _names.FindTypeOrNamespace(name, context.Scope) is { } meaning:
                 ReportNotAValue(meaning, syntax, context);
                 return new BoundErrorExpression(syntax);
             default:
@@ -1537,7 +1543,7 @@ internal sealed partial class Binder : IMembersFromInterfaces
 
         var name = identifier.Name;
         var nameSpan = identifier.Identifier.Span;
-        var named = LookUpValue(identifier, context);
+        var named = _names.LookUpValue(identifier, context);
         var value = (named as MemberLookup.Found)?.Member;
         if (value is BackingFieldSymbol { Property: var backed } backingField)
         {
@@ -1550,7 +1556,7 @@ internal sealed partial class Binder : IMembersFromInterfaces
         if (context.EnclosingType is { } enclosing && _unknownMembers.MayMeanFailed(enclosing, name) || context.Scope.MayMeanFailedFunction(name))
             return BindCallOfFailed(syntax, context);
 
-        var functions = LookupFunctionLevels(name, context);
+        var functions = _names.LookupFunctionLevels(name, context);
         var lookup = _types.LookUpType(name, context.Scope);
         if (identifier.TypeArguments is not null && ReportTypeArguments(identifier, functions, lookup))
             return new BoundErrorExpression(syntax);
@@ -1954,7 +1960,7 @@ internal sealed partial class Binder : IMembersFromInterfaces
         var couldBeAFunction = WithoutParentheses(callee) switch
         {
             LambdaExpression => true,
-            IdentifierExpression name => LookUpValue(name, context) is MemberLookup.Found { Member: FunctionSymbol },
+            IdentifierExpression name => _names.LookUpValue(name, context) is MemberLookup.Found { Member: FunctionSymbol },
             _ => false,
         };
 
