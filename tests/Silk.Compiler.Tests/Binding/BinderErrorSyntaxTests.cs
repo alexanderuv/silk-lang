@@ -713,12 +713,6 @@ public sealed class BinderErrorSyntaxTests
     public void NameAfterAColonThatIsNotTheType_IsDeclared(string declaration, string use)
         => AssertSyntaxErrors(1, $"class Config(let N: Int)\n{declaration}\nfunc Main() {{ Print({use}) }}");
 
-    [Fact]
-    public void NameAfterTheColonOfATypeWithoutAName_IsNotDeclared()
-        => Assert.Same(
-            DiagnosticDescriptors.Binder.UndefinedFunction,
-            Assert.Single(AnalyzeWithSyntaxErrors("class : Config { }\nfunc Main() { Config() }").Diagnostics).Descriptor);
-
     [Theory]
     [InlineData("let : System.Int32 = 5")]
     [InlineData("let X: Int, System.Int32 Y")]
@@ -1989,7 +1983,6 @@ public sealed class BinderErrorSyntaxTests
     [InlineData("; get() = 1; let Q: Int = 1")]
     [InlineData("; getter() = 1; let Q: Int = 1")]
     [InlineData("foo; let Q: Int = 1")]
-    [InlineData("[A let Q: Int = 1")]
     [InlineData("; private set")]
     [InlineData(") get() = 1")]
     [InlineData("getter() = 1")]

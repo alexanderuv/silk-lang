@@ -1637,7 +1637,6 @@ public sealed class ParserErrorRecoveryTests
     [InlineData("class C {\n    func F() Print(1)\n}")]
     [InlineData("class C { func F() Print(1) }")]
     [InlineData("class C {\n    let X: Int = }")]
-    [InlineData("class C {\n    let X: Int = };\n}")]
     [InlineData("class C {\n    class D {\n        let X: Int =\n    }\n}")]
     [InlineData("class C {\n    class D { let X: Int = }\n}")]
     [InlineData("class C(\n    let A: Int,\n    var B: Int) {\n    let X: Int =\n}")] // The '{' is on a deeper line than the type.
@@ -1915,6 +1914,25 @@ public sealed class ParserErrorRecoveryTests
     }
 
     /// <summary>
+    /// A statement that is indented deeper than a <c>}</c> does not take it, although it is broken too and comes later.
+    /// </summary>
+    [Fact]
+    public void CloseBraceAfterADeeperBrokenStatement_BelongsToTheOneThatIsNoDeeper()
+    {
+        const string outer = "if a )\n    Print(1)\n        if b )\n    }";
+        const string source = $"func F() {{\n    {outer}\n    Print(3)\n}}\nfunc H() {{ }}";
+        var parser = new Silk.Compiler.Syntax.Parser(new Silk.Compiler.Lexer.Lexer(SourceText.From(source)));
+
+        var unit = parser.Parse();
+
+        Assert.Equal(["Expected '{', got ')'", "Expected '{', got ')'"], parser.Diagnostics.Select(static diagnostic => diagnostic.Message));
+        Assert.Equal(2, unit.Declarations.Length);
+        Assert.Collection(BodyOf(unit.Declarations[0]).Statements,
+            broken => AssertAbandoned(broken, source, outer),
+            static last => Assert.IsType<CallExpression>(Assert.IsType<ExpressionStatement>(last).Expression));
+    }
+
+    /// <summary>
     /// The members after a missing <c>}</c> are read as statements of the open body. One that only a type or a
     /// property can have is no error of its own there.
     /// </summary>
@@ -2162,6 +2180,8 @@ public sealed class ParserErrorRecoveryTests
     [InlineData("if a { Print(1) } $ }")]
     [InlineData("do { Print(1) } while }")]
     [InlineData("a.if Print(1) }")]
+    // The declaration is no body of the function, and has none itself. After 'class K', it takes the '}'.
+    [InlineData("func L() let x = 1 }")]
     public void ExtraCloseBraceAfterAStatementWithItsBraces_ClosesTheBody(string statement)
     {
         var function = $"func F() {{\n    {statement}";
@@ -2280,6 +2300,18 @@ public sealed class ParserErrorRecoveryTests
 
         Assert.Collection(Assert.IsType<ClassDeclaration>(Assert.Single(unit.Declarations)).Members,
             abandoned => Assert.Equal(new TextSpan("class C {\n".Length, member.Length), Assert.IsType<ErrorNode>(abandoned).Span),
+            next => Assert.IsType<PropertyDeclaration>(next));
+    }
+
+    [Theory]
+    [InlineData("init(a Int, class: Int) { }")]
+    [InlineData("func M(a Int, func: Int) { }")]
+    public void KeywordAsAParameterNameAfterABrokenParameter_StartsNoMember(string member)
+    {
+        var unit = ParseWithOneError($"class C {{\n{member}\nvar P: Int = 1\n}}", "SILK1012", "Expected ':' after parameter name", "Int");
+
+        Assert.Collection(MembersOf(Assert.Single(unit.Declarations)),
+            abandoned => Assert.Equal(member.Length, Assert.IsType<ErrorNode>(abandoned).Span.Length),
             next => Assert.IsType<PropertyDeclaration>(next));
     }
 

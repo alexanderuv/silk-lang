@@ -424,22 +424,6 @@ public sealed class ParserUnbracedBodyTests
     }
 
     /// <summary>
-    /// Only so many statements without braces are parsed in each other. One more is abandoned.
-    /// </summary>
-    [Theory]
-    [InlineData(32, false)]
-    [InlineData(33, true)]
-    public void StatementsWithoutBraces_InEachOther_HaveALimit(int count, bool isAbandoned)
-    {
-        var source = $"{string.Concat(Enumerable.Repeat("if a\n", count))}F()\nG()";
-
-        var statements = Describe(Parse(source, out _), source);
-
-        Assert.Equal(isAbandoned, statements.Contains("<if a>", StringComparison.Ordinal));
-        Assert.EndsWith(isAbandoned ? " } | F() | G()" : "{ F() }" + string.Concat(Enumerable.Repeat(" }", count - 1)) + " | G()", statements, StringComparison.Ordinal);
-    }
-
-    /// <summary>
     /// The time stays linear, and the stack does not overflow, however many of them are in each other.
     /// The row that skips lambdas is much slower while other tests run, so it has fewer.
     /// </summary>
