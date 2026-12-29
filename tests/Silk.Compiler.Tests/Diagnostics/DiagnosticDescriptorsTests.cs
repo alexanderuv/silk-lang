@@ -88,18 +88,12 @@ public sealed class DiagnosticDescriptorsTests
     [Fact]
     public void Compiler_ConstructsDescriptorsOnlyInTheRegistry()
     {
-        var dir = RepositoryRoot.Path;
-
-        var compilerSources = Path.Combine(dir, "src", "Silk.Compiler");
-        var registry = Path.Combine(compilerSources, "Diagnostics", "DiagnosticDescriptors.cs");
-        var offenders = Directory.EnumerateFiles(compilerSources, "*.cs", SearchOption.AllDirectories)
-            .Where(f => !f.Contains($"{Path.DirectorySeparatorChar}obj{Path.DirectorySeparatorChar}", StringComparison.Ordinal)
-                        && !f.Contains($"{Path.DirectorySeparatorChar}bin{Path.DirectorySeparatorChar}", StringComparison.Ordinal)
-                        && f != registry)
-            .Where(f => System.Text.RegularExpressions.Regex.IsMatch(
-                File.ReadAllText(f),
+        var offenders = CompilerSources.Files
+            .Where(static file => file.Key != "Diagnostics/DiagnosticDescriptors.cs")
+            .Where(static file => System.Text.RegularExpressions.Regex.IsMatch(
+                file.Value,
                 @"""SILK\d{4}""|new\s+DiagnosticDescriptor\s*\(|DiagnosticDescriptor\s+\w+\s*(=|=>)\s*new\s*\("))
-            .Select(f => Path.GetRelativePath(dir, f))
+            .Select(static file => file.Key)
             .ToList();
 
         Assert.Empty(offenders);
