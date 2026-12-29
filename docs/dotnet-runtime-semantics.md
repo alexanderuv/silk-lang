@@ -8,7 +8,7 @@ The .NET types of the primitive types and the collections are in [section 10.3](
 
 | Silk | .NET |
 |------|------|
-| `struct` | a struct with members like those of a C# `record struct`, and a `readonly struct` if it has no `var` and nothing `mutating` |
+| `struct` | a struct with members like those of a C# `record struct`, and a `readonly struct` if nothing in it is `mutating`, which the setter of a stored `var` is |
 | method or getter of a struct that isn't `mutating` | a `readonly` member |
 | `class` | a class, `sealed` unless it is `open` or `abstract` |
 | `interface` | an interface, whose members can have bodies |
@@ -168,6 +168,7 @@ Another Silk assembly has to find out from the methods what the source said. So 
 | `I.F$left` | the type doesn't implement `F` itself, and this leads to what runs instead |
 | `I.F$listed` | the same, in a class that lists `I` itself |
 | `F$default` | the default values of `F` |
+| `init$default` | the default values of a constructor |
 
 ### Internal Members
 
@@ -181,15 +182,15 @@ Silk reads and writes the same attributes as the C# compiler, so each language s
 
 ## 6. Equality and Text
 
-`==` calls `EqualityComparer<T>.Default`, where `T` is the wider type of the two operands. It handles null, uses `IEquatable<T>` where the type has it, and doesn't box a struct. A `==` operator that a .NET type defines isn't used.
+For structs and objects, `==` calls `EqualityComparer<T>.Default`, where `T` is the wider type of the two operands. It handles null, uses `IEquatable<T>` where the type has it, and doesn't box a struct. A `==` operator that a .NET type defines isn't used. Numbers, enums and `String` are compared directly, so `NaN` doesn't equal itself.
 
-The text of a value in a template or in `Print` doesn't depend on the language of the machine. For a .NET type that is what `IFormattable` gives with the invariant culture, and otherwise `ToString()`.
+The text of a value in a template or in `Print` doesn't depend on the language of the machine. For a .NET type that is what `IFormattable` gives with the invariant culture, and otherwise `ToString()`, which may use the language of the machine.
 
 ## 7. Special Types
 
 **`Unit`** is `void` in .NET, which can't be the type of a parameter, a variable or a type argument. So `Unit` can't be either.
 
-**`Nothing`** doesn't exist in .NET. The attribute `[DoesNotReturn]` tells the C# compiler the same about a method, and Silk reads it on .NET methods too, such as `Environment.Exit`.
+**`Nothing`** doesn't exist in .NET. The attribute `[DoesNotReturn]` tells the C# compiler, for its analysis of null, that a method doesn't return. Silk reads it on .NET methods too, such as `Environment.Exit`.
 
 **`AnyObject`** is the root of the reference types, for which .NET has no type either. It is `object` with a marker, so that another Silk assembly can tell it from `Any`. Interfaces count as `AnyObject`, although an interface value can be a boxed struct. C# also allows an interface where a type parameter has to be a `class`, and common libraries rely on it, such as `AddSingleton<TService, TImplementation>`. Not built yet ([V10](https://github.com/alexanderuv/silk-lang/issues/11)).
 
@@ -207,7 +208,7 @@ The mutable types are the classes and not interfaces such as `IList<T>`, because
 
 The compiler reads types from the reference assemblies of the target, never from the .NET that it runs on. An assembly that referred to the internal assemblies of that .NET wouldn't fit another version.
 
-The same source and references always give the same bytes, so that a build can be reproduced.
+The same source, references and output name always give the same bytes, so that a build can be reproduced.
 
 .NET can throw objects that aren't exceptions. As in C#, they arrive in a `catch` wrapped in an exception.
 
