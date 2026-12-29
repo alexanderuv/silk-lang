@@ -239,8 +239,8 @@ internal class FunctionSymbol(
 
     /// <summary>
     /// Gets the type of a call of this function. It is the return type, but unknown if the declaration has none and the body returns a
-    /// value, or that of a function which this one overrides or implements: that is reported there, and once the type is added, a call has
-    /// a value. The first read binds the body to find that out.
+    /// value or has a syntax error, or that of a function which this one overrides or implements: that is reported there, and once it is
+    /// fixed, a call may have a value. The first read binds the body to find that out.
     /// </summary>
     public TypeSymbol TypeOfCalls => LacksReturnType && ReturnsUndeclaredValue() ? TypeSymbol.Error : ReturnType;
 
@@ -255,8 +255,8 @@ internal class FunctionSymbol(
     public bool IsTypeOfCallsInferred => _shownType is not null || IsReturnTypeInferred;
 
     /// <summary>
-    /// Has <paramref name="infer"/> find out whether the body of this function, which <see cref="LacksReturnType"/>, returns a value: the
-    /// type is then unknown, and otherwise <c>Unit</c>, also if only calls of the function itself could show a value.
+    /// Has <paramref name="infer"/> find out whether the body of this function, which <see cref="LacksReturnType"/>, returns a value or has a
+    /// syntax error: the type is then unknown, and otherwise <c>Unit</c>, also if only calls of the function itself could show a value.
     /// </summary>
     public void InferTypeOfCalls(Action<FunctionSymbol, InferredType> infer)
         => _shownType = new InferredType(type => infer(this, type), typeOnCycle: TypeSymbol.Unit);

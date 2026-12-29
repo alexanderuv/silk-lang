@@ -567,8 +567,8 @@ internal sealed partial class Binder
     }
 
     /// <summary>
-    /// Finds the type of the calls of <paramref name="symbol"/>, which <see cref="FunctionSymbol.LacksReturnType"/> and returns something,
-    /// by binding it.
+    /// Finds the type of the calls of <paramref name="symbol"/>, which <see cref="FunctionSymbol.LacksReturnType"/> and returns something
+    /// or has a syntax error, by binding it.
     /// </summary>
     private void InferTypeOfCalls(FunctionSymbol symbol, InferredType typeOfCalls)
     {
