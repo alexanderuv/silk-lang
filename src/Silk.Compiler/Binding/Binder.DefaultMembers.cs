@@ -534,8 +534,9 @@ internal sealed partial class Binder
         => methods.All(method => method.ContainingType is { IsInterface: true } && !method.IsStatic && MemberSignatures.AreSame(method, methods[0]));
 
     /// <summary>
-    /// Finds <paramref name="property"/>, used on <c>super</c>, whose members are those of <paramref name="type"/>, unless it is a default property and the type inherits another one. It is unknown which is meant if
-    /// the type may inherit one that settles it (see <see cref="IsUnchecked"/>).
+    /// Finds <paramref name="property"/>, used on <c>super</c>, whose members are those of <paramref name="type"/>, unless it is a
+    /// default property and the type inherits another one. It is unknown which is meant if the type may inherit one that settles it
+    /// (see <see cref="IsUnchecked"/>).
     /// </summary>
     private MemberLookup UnlessAmbiguousOnSuper(NamedType type, ValueMemberSymbol property, UseSite site)
     {

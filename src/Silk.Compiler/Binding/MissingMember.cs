@@ -1,5 +1,4 @@
 using System.Collections.Immutable;
-using Silk.Compiler.References;
 using Silk.Compiler.Symbols;
 
 namespace Silk.Compiler.Binding;
