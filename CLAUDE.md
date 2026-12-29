@@ -74,11 +74,11 @@ The code and its tests are the single source of truth for what Silk does. The do
 
 ### Pull requests and merging
 
-A pull request changes at most 1,000 lines, tests included, except the rewrite of an old doc. Merge only when review has no observations left and CI is green (a proven move needs no review); big features ship as stacks managed with `gh stack`. See `docs/agents/pull-requests.md`.
+A pull request changes at most 1,000 lines, tests included, except the rewrite of an old doc. Merge only when review has no observations left and CI is green (a proven move needs no review). A change to the language specification or the grammar also needs the owner's own approval of that pull request, never only an agent's. Big features ship as stacks managed with `gh stack`. See `docs/agents/pull-requests.md`.
 
 ### Issue tracker
 
-Issues are tracked in GitHub Issues for `alexanderuv/silk-lang`, via the `gh` CLI. See `docs/agents/issue-tracker.md`.
+Issues are GitHub issues of `alexanderuv/silk-lang`. See `docs/agents/issue-tracker.md`.
 
 ### Triage labels
 
