@@ -103,6 +103,9 @@ internal sealed class MetadataTypeSymbol : NamedTypeSymbol
     /// <inheritdoc/>
     public override bool CanBeNamed => Visibility is Visibility.Public or Visibility.Protected && DeclaringType is null or { CanBeNamed: true };
 
+    /// <inheritdoc/>
+    public override bool CanUse(NamedTypeSymbol other) => other.CanBeNamed;
+
     /// <summary>
     /// Gets whether every program can use the type: it is <c>public</c>, and so are the types that it is nested in.
     /// </summary>

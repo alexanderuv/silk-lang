@@ -359,7 +359,8 @@ internal sealed partial class Binder
 
     /// <summary>
     /// Finds <paramref name="shown"/>, or the type around it, that is not visible everywhere a declaration
-    /// that shows it can be used. A nested type is visible only where the types around it are too.
+    /// that shows it can be used. A nested type is visible only where the types around it are too. A .NET type that is neither
+    /// public nor <c>protected</c> is never shown, because no program can name it.
     /// </summary>
     /// <param name="shown">The type that is shown.</param>
     /// <param name="visibility">The visibility of the declaration.</param>

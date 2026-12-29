@@ -14,13 +14,13 @@ namespace Silk.Compiler.Symbols;
 /// <see cref="References.MetadataTypeSymbol"/>, and one that the program declares a
 /// <see cref="DeclaredTypeSymbol"/>.
 /// </remarks>
-internal class NamedTypeSymbol : TypeSymbol
+internal abstract class NamedTypeSymbol : TypeSymbol
 {
     /// <summary>
     /// Creates the symbol of the type <paramref name="name"/> declared in
     /// <paramref name="namespace"/> with <paramref name="arity"/> type parameters.
     /// </summary>
-    public NamedTypeSymbol(string @namespace, string name, int arity = 0)
+    protected NamedTypeSymbol(string @namespace, string name, int arity = 0)
     {
         ArgumentOutOfRangeException.ThrowIfNegative(arity);
         Namespace = @namespace;
@@ -55,66 +55,66 @@ internal class NamedTypeSymbol : TypeSymbol
     /// <summary>
     /// Gets the type that this one is nested in, or <see langword="null"/> for one at the top level.
     /// </summary>
-    public virtual NamedTypeSymbol? DeclaringType => null;
+    public abstract NamedTypeSymbol? DeclaringType { get; }
 
     /// <summary>
     /// Gets where the type can be used, as far as the types around it can be.
     /// </summary>
-    public virtual Visibility Visibility => Visibility.Public;
+    public abstract Visibility Visibility { get; }
 
     /// <summary>
     /// Gets whether some code of the program can name the type. For one of a library, that can be only the code in the subclasses
     /// of the type around it.
     /// </summary>
-    public virtual bool CanBeNamed => true;
+    public abstract bool CanBeNamed { get; }
 
     /// <summary>
     /// Gets whether a Silk compiler emits the type. One of another language follows other rules, about null for example.
     /// </summary>
-    public virtual bool IsFromSilk => true;
+    public abstract bool IsFromSilk { get; }
 
     /// <summary>
     /// Gets whether this is a class of which only the subclasses have objects.
     /// </summary>
-    public virtual bool IsAbstract => false;
+    public abstract bool IsAbstract { get; }
 
     /// <summary>
     /// Gets whether another type can extend or implement this one, so that an object of it can have more types than it says.
     /// </summary>
-    public virtual bool MayBeExtended => false;
+    public abstract bool MayBeExtended { get; }
 
     /// <summary>
     /// Gets whether this is a struct that none of its members changes.
     /// </summary>
-    public virtual bool IsReadOnly => false;
+    public abstract bool IsReadOnly { get; }
 
     /// <summary>
     /// Gets the methods, and then the properties, that the type itself declares and that are used on its objects. Of a type of
     /// a library, they are the public ones. The <see cref="ExplicitMembers"/> are not among them.
     /// </summary>
-    public virtual IEnumerable<ValueSymbol> InstanceMembers => [];
+    public abstract IEnumerable<ValueSymbol> InstanceMembers { get; }
 
     /// <summary>
     /// Gets the methods and properties of the type that implement those of an interface explicitly, the methods first. They
     /// are no members of the type: only a call through the interface runs them. No program can name those of another language.
     /// </summary>
-    public virtual IEnumerable<ValueSymbol> ExplicitMembers => [];
+    public abstract IEnumerable<ValueSymbol> ExplicitMembers { get; }
 
     /// <summary>
     /// Gets every interface that the values of the type also have and whose members they inherit, each once.
     /// </summary>
-    public virtual IEnumerable<NamedTypeSymbol> AllInterfaces => [];
+    public abstract IEnumerable<NamedTypeSymbol> AllInterfaces { get; }
 
     /// <summary>
     /// Finds the one of <see cref="InstanceMembers"/> that is the property <paramref name="name"/>.
     /// </summary>
-    public virtual ValueMemberSymbol? FindProperty(string name) => null;
+    public abstract ValueMemberSymbol? FindProperty(string name);
 
     /// <summary>
     /// Gets whether the code in the type can use <paramref name="other"/>, an interface that it has. For a type of a library,
     /// that is whether any code of the program can.
     /// </summary>
-    public virtual bool CanUse(NamedTypeSymbol other) => other.CanBeNamed;
+    public abstract bool CanUse(NamedTypeSymbol other);
 
     /// <inheritdoc/>
     public sealed override bool Equals(TypeSymbol? other) => ReferenceEquals(this, other);

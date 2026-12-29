@@ -59,6 +59,30 @@ public sealed class SharedAnswersTests : IDisposable
         Assert.Equal(expected, Describe(inLibrary));
     }
 
+    [Theory]
+    [InlineData("Counter", "set_Count", true)]
+    [InlineData("Counter", "get_Count", false)]
+    [InlineData("Point", "Sum", false)]
+    [InlineData("Base", "set_Size", false)]
+    [InlineData("Shape", "get_Sides", false)]
+    public void ChangeOfAStruct_IsTheSameInTheProgramAndInALibrary(string type, string name, bool expected)
+    {
+        Assert.Equal(expected, FunctionOf(type, name).MayChangeStruct);
+        Assert.Equal(expected, MethodOf(TypeOf(_library.Options, "", type), name).MayChangeStruct);
+    }
+
+    [Theory]
+    [InlineData("Spot", "set_Y", true)]
+    [InlineData("Spot", "Move", true)]
+    [InlineData("Spot", "set_Last", false)]
+    [InlineData("Spot", ".ctor", false)]
+    [InlineData("SpotReference", "set_X", false)]
+    [InlineData("Sum", "op_Addition", false)]
+    [InlineData("Workshop", "set_Level", false)]
+    [InlineData("IDisposable", "Dispose", true)]
+    public void ChangeOfAStructOfAnotherLanguage(string type, string name, bool expected)
+        => Assert.Equal(expected, MethodOf(TypeOf(TestReferences.WithLibrary, "System", type), name).MayChangeStruct);
+
     [Fact]
     public void AccessorOfAnExplicitImplementation_BelongsToItsProperty()
     {
@@ -189,10 +213,9 @@ public sealed class SharedAnswersTests : IDisposable
         NamedTypeSymbol inProgram = Assert.Single(BinderTestHelper.AssertNoDiagnostics(Source).Types, type => type.Symbol.FullName == name).Symbol;
         var inLibrary = NestedTypeOf(_library.Options, "", name);
 
-        // The library has the methods that the compiler generates for a struct, too.
-        var generated = inProgram.IsValueType ? inLibrary.InstanceMembers.Select(static member => member.Name).Except(inProgram.InstanceMembers.Select(static member => member.Name)) : [];
+        // The library also has the methods that the compiler generates for a struct.
         Assert.Equal(expected, Describe(inProgram, []));
-        Assert.Equal(expected, Describe(inLibrary, [.. generated]));
+        Assert.Equal(expected, Describe(inLibrary, inProgram.IsValueType ? ["Copy", "Copy$default", "ToString", "Equals", "GetHashCode"] : []));
     }
 
     [Theory]
@@ -209,7 +232,28 @@ public sealed class SharedAnswersTests : IDisposable
     }
 
     /// <summary>
-    /// Writes what is true of <paramref name="type"/> and the names of its members, without <paramref name="generated"/>.
+    /// A type of the program can use a <c>protected</c> one of a library where it extends the type around it.
+    /// </summary>
+    [Fact]
+    public void UseOfATypeOfALibrary()
+    {
+        var workshop = TypeOf(TestReferences.WithLibrary, "System", "Workshop");
+        var (bench, drawer) = (workshop.FindNestedType("Bench")!, workshop.FindNestedType("Drawer")!);
+        var types = BinderTestHelper.Bind("import System; class Shed : Workshop(\"\"); class Other", TestReferences.LoadCore(TestReferences.WithLibrary)).Program.Types;
+        var ofProgram = types.Select(static type => type.Symbol).ToDictionary(static type => type.Name);
+        var benchOfProgram = ((MetadataTypeSymbol)((ClassSymbol)ofProgram["Shed"]).BaseType!).FindNestedType("Bench")!;
+
+        Assert.True(bench.CanBeNamed);
+        Assert.False(drawer.CanBeNamed);
+        Assert.True(workshop.CanUse(bench));
+        Assert.False(workshop.CanUse(drawer));
+        Assert.True(ofProgram["Other"].CanUse(ofProgram["Shed"]));
+        Assert.True(ofProgram["Shed"].CanUse(benchOfProgram));
+        Assert.False(ofProgram["Other"].CanUse(benchOfProgram));
+    }
+
+    /// <summary>
+    /// Writes what is true of <paramref name="type"/> and the names of its public members, without <paramref name="generated"/>.
     /// </summary>
     private static string Describe(NamedTypeSymbol type, IReadOnlyCollection<string> generated)
     {
@@ -226,7 +270,10 @@ public sealed class SharedAnswersTests : IDisposable
             type.MayBeExtended ? "extensible" : null,
             type.IsReadOnly ? "readonly" : null,
         ];
-        var members = string.Join(' ', type.InstanceMembers.Select(static member => member.Name).Except(generated));
+        var members = string.Join(' ', type.InstanceMembers
+            .Where(static member => member is FunctionSymbol { Visibility: Visibility.Public } or ValueMemberSymbol { Visibility: Visibility.Public })
+            .Select(static member => member.Name)
+            .Except(generated));
         var @explicit = string.Concat(type.ExplicitMembers.Select(static member => $" {member.ExplicitName!.Member}"));
         return $"{string.Join(' ', answers.OfType<string>())}: {members}{(@explicit.Length == 0 ? "" : $" explicit{@explicit}")}";
     }

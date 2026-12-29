@@ -54,6 +54,21 @@ internal abstract class DeclaredTypeSymbol : NamedTypeSymbol
     /// <inheritdoc/>
     public override Visibility Visibility { get; }
 
+    /// <inheritdoc/>
+    public override bool CanBeNamed => true;
+
+    /// <inheritdoc/>
+    public override bool IsFromSilk => true;
+
+    /// <inheritdoc/>
+    public override bool IsAbstract => false;
+
+    /// <inheritdoc/>
+    public override bool MayBeExtended => false;
+
+    /// <inheritdoc/>
+    public override bool IsReadOnly => false;
+
     /// <summary>
     /// Gets whether the modifiers of the type, and of those around it, say where it can be used. If not,
     /// they are errors, and the <see cref="Visibility"/> of the type that has them is the default.

@@ -18,8 +18,8 @@ public sealed class TypeModelTests
     // One type of each kind other than primitive.
     private static readonly TypeSymbol[] NonPrimitiveTypes =
     [
-        new NamedTypeSymbol("Acme", "Point"),
-        new ConstructedTypeSymbol(new NamedTypeSymbol("System.Collections.Generic", "List", arity: 1), [TypeSymbol.Int]),
+        new PlainType("Acme", "Point"),
+        new ConstructedTypeSymbol(new PlainType("System.Collections.Generic", "List", arity: 1), [TypeSymbol.Int]),
         new NullableTypeSymbol(TypeSymbol.Int),
         new FunctionTypeSymbol([TypeSymbol.Int], TypeSymbol.Unit),
         new ArrayTypeSymbol(TypeSymbol.Int),
