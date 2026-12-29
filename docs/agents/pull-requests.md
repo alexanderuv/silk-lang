@@ -2,7 +2,7 @@
 
 ## When to merge
 
-A pull request merges only after every review round is complete, the last round raised no observations (nits included), and CI is green. An approval that still carries observations is not ready to merge.
+A pull request merges only after every review round is complete, the last round raised no observations (nits included), and CI is green. An approval that still carries observations is not ready to merge. The review covers the design as `/system-design` describes it, and a design finding blocks the merge.
 
 When a related change reached the base branch after the last CI run, bring the pull request up to date with `gh pr update-branch`, and wait for CI on the new head. That tests the two together.
 
@@ -10,7 +10,7 @@ When a related change reached the base branch after the last CI run, bring the p
 
 A pull request changes at most 1,000 lines: added and deleted lines together, with tests and documentation. Estimate the size before you build. When the work will not fit in one pull request, build it as a stack.
 
-The limit holds through review as well. When fixing every finding would take the pull request over it, fix what the pull request breaks and what its own issue asks for, and move each other finding to an issue of its own, under the same parent if there is one. A finding that has moved counts as settled. If the fixes that must stay do not fit, split the pull request into a stack.
+The limit holds through review as well. When fixing every finding would take the pull request over it, fix what the pull request breaks and what its own issue asks for, and move each other finding to an issue of its own, under the same parent if there is one. A finding that has moved counts as settled. A design finding never moves: its redesign merges first, in a pull request of its own. If the fixes that must stay do not fit, split the pull request into a stack.
 
 ## Big features are stacked
 
