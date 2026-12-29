@@ -37,8 +37,8 @@ importDirective
 
 (* The end of the file also ends a directive. A line starting with '.' continues the
    qualified name before it, but `as` must be on the line where the name ends.
-   Semantic validation: `as` is only
-   valid for a type; a namespace imported with an alias is an error. *)
+   Semantic validation: `as` is only valid for a type; a namespace imported with an
+   alias is an error. *)
 
 qualifiedName
     = IDENTIFIER { "." IDENTIFIER }

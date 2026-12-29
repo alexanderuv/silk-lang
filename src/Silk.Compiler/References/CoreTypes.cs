@@ -203,7 +203,7 @@ internal sealed class CoreTypes
     /// Gets whether every value of <paramref name="type"/> is also one of
     /// <paramref name="supertype"/>, boxed if it is not an object: <c>Any</c>, or a
     /// base class or interface. A type is a supertype of itself. A nullable type is related to no
-    /// other here: the binder adds the conversion of <c>T</c> to <c>T?</c>.
+    /// other here: the binder adds the conversions to nullable types.
     /// </summary>
     public bool IsSubtype(TypeSymbol type, TypeSymbol supertype) => supertype switch
     {
