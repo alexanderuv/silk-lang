@@ -6,7 +6,7 @@ using Silk.Compiler.Text;
 namespace Silk.Compiler.Tests.Syntax.Parser;
 
 /// <summary>
-/// Tests for Swift-style statement terminator: newline OR ';'.
+/// Tests for the statement terminator: newline OR ';'.
 /// Asymmetric continuation: an operator at the END of a line continues the
 /// expression onto the next line; an operator at the START of a line does not.
 /// Newlines inside '(' or '[' are suppressed. A line that starts with '.', '?.', '??' or
@@ -64,8 +64,8 @@ public sealed class ParserTerminatorTests
     public void OpenParen_OnNewLine_DoesNotContinueAsCall()
     {
         // The motivating bug: `let a = "hi"` followed by `(Print(a))` on the
-        // next line was being parsed as a call on the string literal. With the
-        // Swift-style rule, '(' at the start of a line does NOT continue.
+        // next line was being parsed as a call on the string literal. A '(' at
+        // the start of a line does NOT continue.
         var block = ParseSingleFunctionBody("""
             func F() {
               let a = "hi"

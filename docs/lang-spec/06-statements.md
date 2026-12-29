@@ -1,6 +1,6 @@
 # Chapter 6: Statements
 
-Statements in Silk mostly work as in C# and Kotlin. This chapter shows how they look, and explains the places where Silk had to choose between the two or does something else.
+Statements in Silk mostly work as in C#. This chapter shows how they look, and explains the places where Silk does something else.
 
 ## 6.1 Expression Statements
 
@@ -68,7 +68,7 @@ for (key, value) in map { Print("$key -> $value") }
 
 ## 6.3 Assignments
 
-An assignment is a statement and has no value, as in Kotlin. `a = b = c` is an error, and so is an assignment inside a condition.
+An assignment is a statement and has no value. `a = b = c` is an error, and so is an assignment inside a condition.
 
 A parameter can't be assigned, so copy it into a `var` to change it. A [`ref` parameter](04b-functions.md#the-ref-parameter-modifier) can be, but is not built yet ([V18](https://github.com/alexanderuv/silk-lang/issues/19)).
 
@@ -81,7 +81,7 @@ person?.Age += 1          // instead of person?.Age++, which is an error
 
 ### Compound Assignment
 
-`x += e` means `x = x + e`, and Silk never narrows a number implicitly. For the small integer types that makes it an error, because their sum is an `Int`. `++` and `--` keep the type of the variable and wrap around, as in Kotlin:
+`x += e` means `x = x + e`, and Silk never narrows a number implicitly. For the small integer types that makes it an error, because their sum is an `Int`. `++` and `--` keep the type of the variable and wrap around:
 
 ```silk
 var level: UInt8 = 255
@@ -109,7 +109,7 @@ do {
 
 A condition is always a `Bool`. Nothing converts to one, so `if count { }` is an error.
 
-The condition of a `do-while` can't use variables that are declared in the body, as in C#. Kotlin allows it.
+The condition of a `do-while` can't use variables that are declared in the body, as in C#.
 
 ### For Loop
 
@@ -188,7 +188,7 @@ try {
 
 A block always belongs to something, such as a function or an `if`. A `{` at the start of a statement begins a [lambda](05-expressions.md#lambda-expressions), which is not built yet ([V11](https://github.com/alexanderuv/silk-lang/issues/12)).
 
-A variable is visible to the end of its block. A nested block can declare the same name again and hide the outer variable, as in Kotlin. The parameters of a function and the variables of its body share one scope, so those must differ, as in C#:
+A variable is visible to the end of its block. A nested block can declare the same name again and hide the outer variable, which C# doesn't allow. The parameters of a function and the variables of its body share one scope, so those must differ, as in C#:
 
 ```silk
 func Show(text: String) {

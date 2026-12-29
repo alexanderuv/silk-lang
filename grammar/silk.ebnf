@@ -259,7 +259,7 @@ objectDeclaration
    ============================================================================
 
    Extension blocks add members to existing types without modifying their source,
-   similar to C# partial classes or Swift extensions.
+   and look like C# partial classes.
 
    - Can add methods, computed properties, subscripts, and initializers
    - Can add interface conformance
@@ -342,7 +342,7 @@ block
 
 (* Statements within a block, members of a type and top-level declarations are
    separated by an explicit ';' OR by a NEWLINE, and a ';' needs a statement,
-   member or declaration before it. Swift-style asymmetric continuation: an
+   member or declaration before it. Continuation is asymmetric: an
    expression continues onto the next line if the previous line ended with a token
    that demands a right-hand side (binary infix operator, '.', etc.). Some lines
    continue the one before them: a line starting with '.', '?.' or '??' continues
@@ -402,7 +402,6 @@ setterParameter
    ============================================================================
 
    Subscripts provide indexed access to types (like array[index]).
-   Similar to Swift's subscript keyword.
    ============================================================================ *)
 
 subscriptDeclaration

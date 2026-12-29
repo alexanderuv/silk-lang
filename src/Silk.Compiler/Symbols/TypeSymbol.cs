@@ -216,7 +216,7 @@ internal abstract class TypeSymbol : Symbol, IEquatable<TypeSymbol>
 
     /// <summary>
     /// Gets whether this is an 8- or 16-bit integer type. Arithmetic promotes
-    /// these to <c>Int</c>, as in Kotlin and C#.
+    /// these to <c>Int</c>.
     /// </summary>
     public bool IsNarrowInteger => IsInteger && BitWidth < 32;
 

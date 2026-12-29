@@ -1,6 +1,6 @@
 # Silk
 
-Silk is a statically-typed programming language for .NET. It takes Kotlin's expressive syntax and Swift's clarity and safety-first design, and compiles them to ordinary .NET assemblies.
+Silk is a statically typed programming language for .NET. It has a concise syntax that is made to be read, it is safe from null, and it compiles to ordinary .NET assemblies.
 
 ```silk
 struct Point(let X: Int, let Y: Int)

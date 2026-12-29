@@ -29,13 +29,13 @@ internal enum Precedence
     /// <summary>Containment (<c>in</c>, <c>!in</c>); left-associative. The grammar also has user-defined infix functions here.</summary>
     Containment = 80,
     /// <summary>
-    /// Null coalescing (<c>??</c>); right-associative. Binds tighter than comparison, as in
-    /// Kotlin and Swift, so <c>count ?? 0 > 5</c> is <c>(count ?? 0) > 5</c>.
+    /// Null coalescing (<c>??</c>); right-associative. Binds tighter than comparison,
+    /// so <c>count ?? 0 > 5</c> is <c>(count ?? 0) > 5</c>.
     /// </summary>
     NullCoalescing = 83,
     /// <summary>
     /// Range (<c>...</c>, <c>..&lt;</c>); left-associative. Binds looser than additive,
-    /// as in Kotlin and Swift, so <c>0...n-1</c> is <c>0...(n-1)</c>.
+    /// so <c>0...n-1</c> is <c>0...(n-1)</c>.
     /// </summary>
     Range = 85,
     /// <summary>Additive (<c>+</c>, <c>-</c>); left-associative.</summary>

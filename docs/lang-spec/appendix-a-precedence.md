@@ -32,6 +32,6 @@ count ?? 0 > 5       // (count ?? 0) > 5     C#: count ?? (0 > 5)
 total + x as Int     // total + (x as Int)   C#: (total + x) as int?
 ```
 
-- **`??`** binds tighter than comparisons, `is`, `&&` and `||`. This will change: `count ?? 0 > 5` will be an error that asks for parentheses, because the reader can't see which order holds. Not built yet ([#988](https://github.com/alexanderuv/silk-lang/issues/988)).
-- **Ranges** bind looser than arithmetic, as in Kotlin and Swift. A bound can then be a sum without parentheses.
-- **`as`** binds tighter than arithmetic, as in Kotlin. C# has it on one level with `is` and the comparisons. In Silk, `is` has a level of its own above them.
+- **`??`** binds tighter than comparisons, `is`, `&&` and `||`, and looser than arithmetic. This will change: beside any other binary operator it will need parentheses, because a reader can't see which order holds. Not built yet ([#988](https://github.com/alexanderuv/silk-lang/issues/988)).
+- **Ranges** bind looser than arithmetic. A bound can then be a sum without parentheses.
+- **`as`** binds tighter than arithmetic. C# has it on one level with `is` and the comparisons. In Silk, `is` has a level of its own above them.

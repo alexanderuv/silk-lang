@@ -1,6 +1,6 @@
 # Chapter 1: Lexical Structure
 
-Comments, names and literals look mostly as in C# and Kotlin. This chapter shows how to write them, and what is different in Silk. The exact definitions are in the last part of the [grammar](../../grammar/silk.ebnf).
+Comments, names and literals look mostly as in C#. This chapter shows how to write them, and what is different in Silk. The exact definitions are in the last part of the [grammar](../../grammar/silk.ebnf).
 
 ## 1.1 Source Encoding
 
@@ -32,7 +32,7 @@ let `class` = "economy"
 Print(`class`)
 ```
 
-The backticks are not part of the name, so `` `count` `` and `count` are the same variable. Unlike in Kotlin, they can't contain spaces or punctuation.
+The backticks are not part of the name, so `` `count` `` and `count` are the same variable. They can't contain spaces or punctuation.
 
 After a dot no backticks are needed, because only a name can be there: `token.class`. The keyword must be on the same line as the dot. Otherwise, an unfinished line such as `let n = s.` would take the first word of the next statement as its member.
 

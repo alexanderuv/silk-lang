@@ -14,7 +14,7 @@ class Dog(name: String) : Animal(name) {
 }
 ```
 
-Classes and members are final unless they are marked `open`. In C#, only members are. An `override` can be overridden again, unless it is marked `final` too.
+Classes and members are final unless they are marked `open`. In C#, only members are. A class that others can extend is a promise: they may depend on how it works inside. `open` makes that promise visible. Adding it later breaks nobody, but removing it breaks every class that extends this one. An `override` can be overridden again, unless it is marked `final` too.
 
 An `abstract` class can't be created. It can leave out members, and every subclass that isn't `abstract` has to supply them. An abstract class can always be extended:
 
