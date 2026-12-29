@@ -404,7 +404,7 @@ internal sealed partial class Binder
 
         bool IsRunByDotNet(MetadataMethod called, FunctionSymbol method)
             => IsImplementedByDotNet(type, called)
-                && !(method.ReturnType != TypeSymbol.Error && DiffersInNull(type, called, member.ContainingType!, IsNeverNull(method)))
+                && !(method.ReturnType != TypeSymbol.Error && DiffersInNull(type, called, member.ContainingType!, MemberFit.IsNeverNull(method)))
                 && !(FindImplementationOf(method) is { } implementation && HidesMatch(type, called, implementation));
 
         FunctionSymbol? FindImplementationOf(FunctionSymbol method)
@@ -999,27 +999,8 @@ internal sealed partial class Binder
     /// </summary>
     private bool HasTypeOf(ValueSymbol own, ValueSymbol member, MetadataTypeSymbol baseClass)
         => OwnObstacleOf(own) is null
-            ? DotNetTypesOf(own, member) is var (actual, expected) && actual == expected
+            ? MemberFit.DotNetTypesOf(own, TypeOf(own), member) is var (actual, expected) && actual == expected
             : baseClass.IdentifyTypeOf(own) == (member.ContainingType is MetadataTypeSymbol dotNet ? dotNet.IdentifyTypeOf(member) : IdentityOf(TypeOf(member)));
-
-    /// <summary>
-    /// Gets whether <paramref name="member"/>, one of an interface, says that its value is not null, so that one that may be null
-    /// does not implement it. A property without a getter gives no value, and a type with an error, which has been reported, says
-    /// nothing.
-    /// </summary>
-    private static bool IsNeverNull(ValueSymbol member) => member switch
-    {
-        MetadataMethod method => method.IsNeverNull,
-        MetadataProperty property => property.GetMethod is MetadataMethod { IsNeverNull: true },
-        _ => TypeOf(member) is not NullableTypeSymbol && TypeOf(member) != TypeSymbol.Error,
-    };
-
-    /// <summary>
-    /// Gets whether <paramref name="found"/>, one of .NET, says that its value may be null, and <paramref name="member"/>, one of an
-    /// interface, that its own is not.
-    /// </summary>
-    private static bool MayBeNullUnlike(ValueSymbol found, ValueSymbol member)
-        => found is MetadataMethod { MayReturnNull: true } or MetadataProperty { MayBeNull: true } && IsNeverNull(member);
 
     private static bool IsDotNet(ValueSymbol member) => member is MetadataFunction or MetadataValueMember;
 
@@ -1045,52 +1026,35 @@ internal sealed partial class Binder
         => FindMemberLike(type, member) is { } found && CanImplement(found, member) ? found : null;
 
     /// <summary>
+    /// Finds what keeps <paramref name="member"/> from fitting <paramref name="other"/>, one that it overrides or may implement.
+    /// </summary>
+    private Misfits MisfitsOf(ValueSymbol member, ValueSymbol other) => MemberFit.Find(member, TypeOf(member), other, IsSubtypeForOverride);
+
+    /// <summary>
     /// Gets whether the type and the accessors of <paramref name="found"/>, a member like <paramref name="member"/>, one of an
     /// interface, allow it to implement that.
     /// </summary>
     private bool CanImplement(ValueSymbol found, ValueSymbol member)
-    {
-        var fits = (found, member) switch
-        {
-            _ when DeclarationObstacleOf(member) is not null => false,
-            _ when !CanImplement(found) => false,
-            _ when MayBeNullUnlike(found, member) => false,
-            (MetadataProperty, MetadataProperty) when DifferInSetter(found, member) => false,
-            (MetadataProperty { GetMethod: null or { Visibility: not Visibility.Public } }, ValueMemberSymbol { GetMethod: not null }) => false,
-            (PropertySymbol own, ValueMemberSymbol { HasSetter: true }) => own is { HasSetter: true, SetterVisibility: Visibility.Public },
-            (MetadataProperty dotNet, ValueMemberSymbol { HasSetter: true }) => dotNet.Setter?.Method is { IsProtected: false, IsInitOnly: false } setter && CanImplement(setter),
-            _ => true,
-        };
-        if (!fits)
-            return false;
-
-        // An error in either type has been reported, or will be once every body is bound.
-        var (actual, expected) = TypesToFit(found, member);
-        return actual == expected
-            || actual == TypeSymbol.Error
-            || expected == TypeSymbol.Error
-            || actual == SignatureType.Unrepresentable
-            || !HasSetter(member) && IsSubtypeForOverride(actual, expected) && (!HasSetter(found) || OverridesImplementation(found, member));
-    }
+        => DeclarationObstacleOf(member) is null
+            && CanImplement(found)
+            && !(HasSetter(member) && found is MetadataProperty { SetMethod: { } setter } && !CanImplement(setter))
+            && (Fits(found, member, ignored: Misfits.None)
+                || !HasSetter(member)
+                    && (Fits(found, member, ignored: Misfits.SetterNull) && IsImplementedOutsideSilk(found.ContainingType!, member)
+                        || Fits(found, member, ignored: Misfits.SetterType | Misfits.SetterNull) && OverridesImplementation(found, member)));
 
     /// <summary>
-    /// Gets whether the setter of <paramref name="found"/>, a .NET property, does not implement that of <paramref name="member"/>,
-    /// one of an interface, because of null (see <see cref="MetadataMethod.DiffersInVariables"/>).
+    /// Gets whether <paramref name="found"/>, a property with a setter, does not implement <paramref name="member"/>, one of a C#
+    /// interface, because only one of their types is nullable, so that no property has the type of both. If both have a
+    /// setter, that is only so for two of .NET: a property of the program is told which member it does not implement.
     /// </summary>
-    private static bool DifferInSetter(ValueSymbol found, ValueSymbol member)
-        => OwnObstacleOf(found) is null
-            && (found, member) is (MetadataProperty { Setter.Method: { } own }, MetadataProperty { Setter.Method: { } other })
-            && own.DiffersInVariables(other, []);
-
-    /// <summary>
-    /// Gets whether <paramref name="found"/>, a .NET property, does not implement <paramref name="member"/>, one of a C#
-    /// interface that also has a setter, because only one of their types is nullable, so that no property has the type of both.
-    /// </summary>
-    private static bool DifferByNullWithSetter(ValueSymbol found, ValueSymbol member)
-        => member is MetadataProperty { HasSetter: true, DeclaringType.Assembly.IsSilk: false }
-            && HasSetter(found)
-            && TypeOf(found) != TypeOf(member)
-            && (found is MetadataProperty { MayBeNull: true } && IsNeverNull(member) || DifferInSetter(found, member));
+    private bool DifferByNullWithSetter(ValueSymbol found, ValueSymbol member)
+        => !HasSetter(member) ? MisfitsOf(found, member).HasFlag(Misfits.SetterNull)
+            : IsDotNet(found)
+                && HasSetter(found)
+                && IsOfOtherLanguage(member)
+                && TypeOf(found) != TypeOf(member)
+                && (MisfitsOf(found, member) & (Misfits.Null | Misfits.SetterNull)) != Misfits.None;
 
     /// <summary>
     /// Gets whether <paramref name="found"/>, a property of a class, overrides one that implements <paramref name="member"/>, one
@@ -1146,7 +1110,7 @@ internal sealed partial class Binder
 
     private static bool HasGetter(ValueSymbol member) => member is ValueMemberSymbol { GetMethod: not null } or MetadataIndexer { Property.GetMethod: not null };
 
-    private static bool HasSetter(ValueSymbol member) => member is ValueMemberSymbol { HasSetter: true } or MetadataIndexer { Property.HasSetter: true };
+    private static bool HasSetter(ValueSymbol member) => InterfaceMembers.HasSetter(member);
 
     /// <summary>
     /// Gets <paramref name="member"/> itself if it is a method, or its accessors.
@@ -1212,14 +1176,13 @@ internal sealed partial class Binder
                 .. type.ReimplementedInterfaces
                     .Union(InterfacesMatchedAgain(type))
                     .SelectMany(PublicMembersOf)
-                    // An abstract class leaves out what another of its interfaces overrides with a type that is too specific. One that
-                    // may be null keeps its bridge for the subclasses in C#, unless the abstract member can override it.
+                    // An abstract class leaves out what another of its interfaces overrides with a type that is too specific.
                     .Where(member => type is not ClassSymbol { IsAbstract: true }
                         || (FindExplicitImplementation(type, member) ?? FindImplementation(type, member)) is not { } running
-                        || FindSharedMembers(member, type).All(shared => Fits(running, shared) && !(MayBeNullUnlike(running, shared) && IsOverridable(running)) || CanImplement(running, shared)))
+                        || FindSharedMembers(member, type).All(shared => Fits(running, shared, MisfitsOfBridge(running)) || CanImplement(running, shared)))
                     .SelectMany(member => FindExplicitImplementation(type, member) is { } known
                         // An abstract class can leave a member to its subclasses because the implementation does not fit.
-                        ? Fits(known, member) ? BridgesToExplicit(type, member, known, forwarders) : []
+                        ? Fits(known, member, MisfitsOfBridge(known)) ? BridgesToExplicit(type, member, known, forwarders) : []
                         : !IsLeftToDotNet(type, member) && FindImplementation(type, member) is { } implementation ? BridgesTo(type, member, implementation)
                         : BridgesToKept(type, member)),
                 .. BridgesToDefaultsOfDotNetBase(type),
@@ -1234,6 +1197,13 @@ internal sealed partial class Binder
 
         DefineLeftOutMembers(forwarders);
         DefineHiddenBridges(forwarders);
+
+        // What may be null keeps its bridge for the subclasses in C#, unless the abstract member can override it. An explicit
+        // implementation has been compared with what it is written for, and runs for the others whatever they say about null.
+        Misfits MisfitsOfBridge(ValueSymbol running)
+            => IsExplicit(running) ? Misfits.Visibility | Misfits.Null | Misfits.SetterNull
+                : IsOverridable(running) ? Misfits.Visibility
+                : Misfits.Visibility | Misfits.Null;
 
         bool IsOverridable(ValueSymbol running)
             => running is FunctionSymbol method ? FindReasonNotToOverride(method) is null : CanBeOverridden((ValueMemberSymbol)running);
@@ -1894,7 +1864,7 @@ internal sealed partial class Binder
     private bool LacksOverride(ValueSymbol own, ValueSymbol member)
         => DeclaringTypeOfMember(own) is { } declaring
             && !IsMarkedOverride(own)
-            && FindMembersToImplementAgain(own, declaring).Any(shared => shared.Contains(member) && shared.All(other => Fits(own, other)));
+            && FindMembersToImplementAgain(own, declaring).Any(shared => shared.Contains(member) && shared.All(other => FitsAsDeclared(own, other)));
 
     /// <summary>
     /// Reports each of <paramref name="missing"/>, the interface members that <paramref name="type"/> does not implement, for
@@ -2012,19 +1982,11 @@ internal sealed partial class Binder
 
     /// <summary>
     /// Gets whether <paramref name="member"/> could override <paramref name="inherited"/> as far as their types tell.
-    /// One that is not known yet may fit, and so may one that differs only in whether it can be null.
+    /// One that is not known yet may fit, and so may one that differs only in whether it can be null, or whose setter is missing or
+    /// not visible enough: those are mistakes in an override, and no reason to give the member another name.
     /// </summary>
     private bool MayHaveTypeOf(ValueSymbol member, ValueSymbol inherited)
-    {
-        if (!IsTypeKnown(member) || !IsTypeKnown(inherited))
-            return true;
-
-        var (actual, expected) = (TypeOf(member).NonNullable, TypeOf(inherited).NonNullable);
-        return actual == expected
-            || actual == TypeSymbol.Error
-            || expected == TypeSymbol.Error
-            || !HasSetter(member) && !HasSetter(inherited) && IsSubtypeForOverride(actual, expected);
-    }
+        => !IsTypeKnown(member) || !IsTypeKnown(inherited) || (MisfitsOf(member, inherited) & (Misfits.Type | Misfits.SetterType)) == Misfits.None;
 
     /// <summary>
     /// Checks that <paramref name="member"/>, a method or property of the class or struct <paramref name="type"/> that

@@ -153,7 +153,7 @@ internal sealed partial class Binder
                 .Any(slot => MethodsOf(main).Any(own => IsMatched(type, own, slot))
                     && IsImplementedByDotNet(type, slot)
                     && !alike.Any(member => MethodsOf(member)
-                        .Any(method => method.CalledThrough.Contains(slot) && DiffersInNull(type, slot, member.ContainingType!, IsNeverNull(method)))));
+                        .Any(method => method.CalledThrough.Contains(slot) && DiffersInNull(type, slot, member.ContainingType!, MemberFit.IsNeverNull(method)))));
 
     /// <summary>
     /// Finds the methods and accessors of interfaces that <paramref name="isIncluded"/> is true for and that run a default in the
