@@ -294,6 +294,17 @@ public sealed class InterfaceNestedTypeTests
             "SILK2189 2:15: The base types of 'J' lead back to 'J'",
             expected);
 
+    [Theory]
+    [InlineData("Pouch", "SILK2068 1:10: 'ICupboard.Pouch' needs generic types, which is not yet supported by the compiler")]
+    [InlineData("Niche", "SILK2066 1:10: 'Niche' is internal and cannot be used here")]
+    public void ImportFromAnInterfaceOnACycle_IsReportedAsWhatItIs(string name, string expected)
+        => AssertDiagnostics(
+            WithLibrary,
+            $"import I.{name}\ninterface I : J\ninterface J : I, ICupboard\nfunc Main() {{ }}",
+            expected,
+            "SILK2189 2:15: The base types of 'I' lead back to 'I'",
+            "SILK2189 3:15: The base types of 'J' lead back to 'J'");
+
     /// <summary>
     /// A header that would not need itself without another error is not reported for it.
     /// </summary>

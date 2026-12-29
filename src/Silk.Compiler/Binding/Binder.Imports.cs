@@ -1,6 +1,7 @@
 using System.Collections.Immutable;
 using System.Diagnostics;
 using Silk.Compiler.Diagnostics;
+using Silk.Compiler.Lexer;
 using Silk.Compiler.References;
 using Silk.Compiler.Symbols;
 using Silk.Compiler.Syntax;
@@ -23,18 +24,21 @@ internal sealed partial class Binder
     // The imports whose types a class or interface may inherit, by the names that they declare. What it extends is
     // known only after the imports, so each is bound when a header needs it, or else after the others.
     private readonly Dictionary<string, List<ImportDirective>> _postponedImports = new(StringComparer.Ordinal);
-    private bool _areImportsBound;
+    // Which names of the program are resolved, as far as no other name is needed for them.
+    private ResolvedNames _resolved;
+    // The imports that failed, which are reported once every header is known.
+    private readonly List<FailedImport> _failedImports = [];
 
     /// <summary>
     /// Reads the imports of <paramref name="unit"/>, which decide, with its namespace and the types
-    /// it declares, what the type names in it refer to.
+    /// it declares, what the type names in it refer to. Reports nothing (see <see cref="CheckImports"/>).
     /// </summary>
     private void BindImports(CompilationUnit unit)
     {
         foreach (var import in unit.Imports)
             BindImport(import);
 
-        _areImportsBound = true;
+        _resolved = ResolvedNames.Imports;
         foreach (var name in _postponedImports.Keys.ToList())
             BindPostponedImports(name);
     }
@@ -45,7 +49,7 @@ internal sealed partial class Binder
     /// <returns>Whether all are bound. One that needs a header which is being bound is not, and waits for the end of it.</returns>
     private bool BindPostponedImports(string name)
     {
-        if (!_areImportsBound || !_postponedImports.TryGetValue(name, out var imports))
+        if (_resolved < ResolvedNames.Imports || !_postponedImports.TryGetValue(name, out var imports))
             return true;
 
         // A header that one of them needs may need the others.
@@ -63,25 +67,25 @@ internal sealed partial class Binder
     /// full name.
     /// </summary>
     /// <returns>
-    /// Whether that is done, also after an error. It is not if what the name means depends on a header that is still to be
+    /// Whether that is done, also if it failed. It is not if what the name means depends on a header that is still to be
     /// bound or is being bound.
     /// </returns>
     private bool BindImport(ImportDirective import)
     {
-        string[] names = [.. import.Name.Parts.Select(static part => part.Value as string ?? "")];
-        var nameToken = import.Alias ?? import.Name.Parts[^1];
-        var name = nameToken.Value as string ?? "";
+        string[] names = NamesOf(import);
+        var name = NameTokenOf(import).Value as string ?? "";
 
         var pending = new PendingName(type: null);
         _pendingNames.Push(pending);
         var imported = FindTypeToImport(names);
+        var failure = imported is null && !pending.NeedsPendingHeader && !HasNamespace(import.Name.FullName) ? FindFailure(import, names) : null;
         _pendingNames.Pop();
 
         // A header that it needs may have needed it too, and bound it.
-        if (_areImportsBound && !_postponedImports[name].Contains(import))
+        if (_resolved >= ResolvedNames.Imports && !_postponedImports[name].Contains(import))
             return true;
 
-        if (pending.NeedsPendingHeader && !_areImportsBound)
+        if (pending.NeedsPendingHeader && _resolved < ResolvedNames.Imports)
         {
             if (!_postponedImports.TryGetValue(name, out var postponed))
                 _postponedImports.Add(name, postponed = []);
@@ -93,7 +97,7 @@ internal sealed partial class Binder
         {
             if (_types.Find(name) is { } declared && type.Any.Type != declared)
             {
-                _diagnostics.Report(DiagnosticDescriptors.Binder.DuplicateSymbol, nameToken.Span, name);
+                _failedImports.Add(new FailedImport.Duplicate(import));
                 return true;
             }
 
@@ -101,7 +105,7 @@ internal sealed partial class Binder
             if (!_importedTypes.TryGetValue(name, out var earlier) || earlier.Type?.Type == TypeSymbol.Error)
                 _importedTypes[name] = type;
             else if (earlier != type)
-                _diagnostics.Report(DiagnosticDescriptors.Binder.ImportedNameTaken, nameToken.Span, name, earlier.Any.FullName);
+                _failedImports.Add(new FailedImport.NameTaken(import, earlier.Any));
             return true;
         }
 
@@ -114,19 +118,112 @@ internal sealed partial class Binder
                 return true;
             }
 
-            _diagnostics.Report(DiagnosticDescriptors.Binder.NamespaceAlias, nameToken.Span, import.Name.FullName);
+            _failedImports.Add(new FailedImport.NamespaceAlias(import));
         }
         else if (pending.NeedsPendingHeader)
         {
             return false;
         }
-        else
+        else if (failure is not null)
         {
-            ReportFailedImport(import, names);
+            _failedImports.Add(failure);
         }
 
         _importedTypes.TryAdd(name, new ImportedType(new NamedType(TypeSymbol.Error, null), null));
         return true;
+    }
+
+    private static string[] NamesOf(ImportDirective import) => [.. import.Name.Parts.Select(static part => part.Value as string ?? "")];
+
+    /// <summary>
+    /// Gets the token with the name that <paramref name="import"/> declares.
+    /// </summary>
+    private static Token NameTokenOf(ImportDirective import) => import.Alias ?? import.Name.Parts[^1];
+
+    /// <summary>
+    /// Finds why <paramref name="import"/>, whose name consists of <paramref name="names"/>, names neither a type nor a namespace, or
+    /// returns <see langword="null"/> if it may name a type that one of the program inherits and that is not known.
+    /// </summary>
+    private FailedImport? FindFailure(ImportDirective import, string[] names)
+    {
+        // The longest beginning of the name that names something says what the next part is not.
+        var known = names.Length - 1;
+        NamedType? type = null;
+        while (known > 0 && (type = FindTypeToImport(names.AsSpan(..known))?.Any) is null && !HasNamespace(string.Join('.', names[..known])))
+            known--;
+
+        if (type is not null
+            && FindNestedType(type, names[known], _topLevelScope) is { } nested
+            && FindAmbiguousNestedType(type, nested, _topLevelScope, isTypeName: true) is { } other)
+        {
+            return new FailedImport.Ambiguous(import, known, nested, other);
+        }
+
+        var isMember = type?.Type is DeclaredTypeSymbol && HasMemberToImport(type, names[known]);
+        // A class inherits no types from its interfaces. But a type declared in one of them is an error already, so an import that means it
+        // reports nothing more.
+        var isUnknown = !isMember && type?.Type switch
+        {
+            ClassSymbol @class => ExtendsUnknownTypes(@class) || MayMeanTypeInInterface(@class, names[known]),
+            InterfaceSymbol @interface => MayInheritUnknownMember(@interface, names[known], isStatic: true),
+            _ => false,
+        };
+        if (isUnknown)
+            return null;
+
+        // A type on a cycle has fewer supertypes later, so what it has of the name is decided now.
+        var declared = isMember ? null : type?.Type as DeclaredTypeSymbol;
+        return new FailedImport.NotFound(
+            import,
+            type,
+            known,
+            isMember,
+            declared is null ? null : FindHiddenMember(declared, names[known], new UseSite(_topLevelScope, Receiver: null)),
+            declared is null ? null : FindUnusableInheritedMember(declared, names[known], _topLevelScope));
+    }
+
+    /// <summary>
+    /// Gets whether <paramref name="type"/>, one of the program, has a member <paramref name="name"/>, which is not bound yet. The
+    /// generated <c>Copy</c> of a struct is not there either.
+    /// </summary>
+    private bool HasMemberToImport(NamedType type, string name)
+        => _core.IsNameOfMethodOfAny(name)
+            || type.Type is StructSymbol && name == "Copy"
+            || HierarchyOf(type).Any(declaring => declaring.Type is DeclaredTypeSymbol declared
+                ? declared.Declaration.NamesOfMembers.Contains(name)
+                : FindMember(declaring, name) is { IsUsable: true });
+
+    /// <summary>
+    /// Reports the imports that failed.
+    /// </summary>
+    private void CheckImports()
+    {
+        foreach (var failed in _failedImports)
+        {
+            var import = failed.Import;
+            var token = NameTokenOf(import);
+            var name = token.Value as string ?? "";
+            switch (failed)
+            {
+                case FailedImport.Duplicate:
+                    _diagnostics.Report(DiagnosticDescriptors.Binder.DuplicateSymbol, token.Span, name);
+                    break;
+                case FailedImport.NameTaken { Earlier: var earlier }:
+                    _diagnostics.Report(DiagnosticDescriptors.Binder.ImportedNameTaken, token.Span, name, earlier.FullName);
+                    break;
+                case FailedImport.NamespaceAlias:
+                    _diagnostics.Report(DiagnosticDescriptors.Binder.NamespaceAlias, token.Span, import.Name.FullName);
+                    break;
+                case FailedImport.Ambiguous { Index: var index, Nested: var nested, Other: var other }:
+                    ReportAmbiguousNestedType(nested, other, import.Name.Parts[index].Span, _topLevelScope, isImport: true);
+                    break;
+                case FailedImport.NotFound notFound:
+                    ReportImportNotFound(notFound);
+                    break;
+                default:
+                    throw new UnreachableException($"Unexpected failure '{failed}'.");
+            }
+        }
     }
 
     /// <summary>
@@ -163,57 +260,41 @@ internal sealed partial class Binder
     }
 
     /// <summary>
-    /// Reports why <paramref name="import"/>, whose name consists of <paramref name="names"/>,
-    /// names neither a type nor a namespace, at the first part of the name that is wrong.
+    /// Reports why an import names neither a type nor a namespace, at the first part of the name that is wrong.
     /// </summary>
-    private void ReportFailedImport(ImportDirective import, string[] names)
+    private void ReportImportNotFound(FailedImport.NotFound failed)
     {
+        var (import, type, known, isMember, hidden, unusable) = failed;
         var parts = import.Name.Parts;
-
-        // The longest beginning of the name that names something says what the next part is not.
-        var known = names.Length - 1;
-        NamedType? type = null;
-        while (known > 0 && (type = FindTypeToImport(names.AsSpan(..known))?.Any) is null && !HasNamespace(string.Join('.', names[..known])))
-            known--;
-
-        if (type is not null
-            && FindNestedType(type, names[known], _topLevelScope) is { } nested
-            && ReportAmbiguousNestedType(type, nested, parts[known].Span, _topLevelScope, isImport: true))
+        string[] names = NamesOf(import);
+        if (hidden is not null)
         {
+            ReportInaccessible(parts[known].Span, names[known], hidden, new UseSite(_topLevelScope, Receiver: null));
             return;
         }
 
-        if (type?.Type is DeclaredTypeSymbol declared)
+        if (unusable is var (declaring, obstacle))
         {
-            // Its members are not bound yet, and the generated 'Copy' of a struct is not there either.
-            var name = names[known];
-            if (_core.IsNameOfMethodOfAny(name) || declared is StructSymbol && name == "Copy" || HierarchyOf(type).Any(declaring => HasMember(declaring, name)))
-            {
-                if (known == names.Length - 1)
-                {
-                    _diagnostics.Report(DiagnosticDescriptors.Binder.ImportOfMember, parts[known].Span, import.Name.FullName, type.Name);
-                    return;
-                }
-
-                known++;
-            }
-            else if (declared is ClassSymbol or InterfaceSymbol && MayInheritUnknownMember(declared, name, isStatic: true))
-            {
-                // The class or interface may inherit the type from one that is reported.
-                return;
-            }
-            else if (ReportHiddenMember(declared, name, parts[known].Span, new UseSite(_topLevelScope, Receiver: null))
-                || ReportUnusableInheritedMember(declared, name, parts[known].Span, _topLevelScope))
-            {
-                return;
-            }
+            ReportObstacle(parts[known].Span, declaring, names[known], obstacle);
+            return;
         }
-        else if (type is not null)
+
+        if (isMember && type is not null)
+        {
+            if (known == names.Length - 1)
+            {
+                _diagnostics.Report(DiagnosticDescriptors.Binder.ImportOfMember, parts[known].Span, import.Name.FullName, type.Name);
+                return;
+            }
+
+            known++;
+        }
+        else if (type is { Type: not DeclaredTypeSymbol })
         {
             var member = FindMember(type, names[known]);
-            if (member is { IsUsable: false, Member: { Kind: MetadataMemberKind.NestedType or MetadataMemberKind.GenericNestedType } hidden })
+            if (member is { IsUsable: false, Member: { Kind: MetadataMemberKind.NestedType or MetadataMemberKind.GenericNestedType } nested })
             {
-                _diagnostics.Report(DiagnosticDescriptors.Binder.InaccessibleMember, parts[known].Span, hidden.Name, hidden.Visibility);
+                _diagnostics.Report(DiagnosticDescriptors.Binder.InaccessibleMember, parts[known].Span, nested.Name, nested.Visibility);
                 return;
             }
 
@@ -227,18 +308,14 @@ internal sealed partial class Binder
             if (member is not null)
                 known++;
         }
-        else if (FindInternalType(names) is { } hidden)
+        else if (type is null && FindInternalType(names) is { } index)
         {
-            ReportInternalType(parts[hidden].Span, names[hidden]);
+            ReportInternalType(parts[index].Span, names[index]);
             return;
         }
 
         _diagnostics.Report(
             DiagnosticDescriptors.Binder.ImportNotFound, parts[known].Span, import.Name.FullName, string.Join('.', names[..(known + 1)]));
-
-        bool HasMember(NamedType declaring, string name) => declaring.Type is DeclaredTypeSymbol declared
-            ? declared.Declaration.NamesOfMembers.Contains(name)
-            : FindMember(declaring, name) is { IsUsable: true };
     }
 
     /// <summary>
@@ -359,6 +436,21 @@ internal sealed partial class Binder
             || (_types.Namespace.StartsWith(@namespace, StringComparison.Ordinal) && _types.Namespace[@namespace.Length] == '.');
 
     /// <summary>
+    /// How far the names in imports and headers are resolved, in the order in which that happens.
+    /// </summary>
+    private enum ResolvedNames
+    {
+        /// <summary>None yet, so an import that needs a header waits.</summary>
+        None,
+
+        /// <summary>The imports, except those that wait. They are bound when a header needs them.</summary>
+        Imports,
+
+        /// <summary>The headers of all classes and interfaces too.</summary>
+        Headers,
+    }
+
+    /// <summary>
     /// The levels in which a type name, and the name of a call, are looked up, innermost first.
     /// </summary>
     private enum LookupLevel
@@ -470,6 +562,44 @@ internal sealed partial class Binder
         /// type on a cycle has fewer supertypes, so they would not say what was wrong.
         /// </remarks>
         public sealed record Missing(ImmutableArray<NamedType> Types, int Next, bool IsFirstMissing, HiddenMember? Hidden, bool IsGeneric) : TypeNameLookup;
+    }
+
+    /// <summary>
+    /// An import that makes nothing available, and why.
+    /// </summary>
+    /// <param name="Import">The import.</param>
+    private abstract record FailedImport(ImportDirective Import)
+    {
+        /// <summary>The program declares another type of the name.</summary>
+        /// <param name="Import">The import.</param>
+        public sealed record Duplicate(ImportDirective Import) : FailedImport(Import);
+
+        /// <summary>Another import has the name.</summary>
+        /// <param name="Import">The import.</param>
+        /// <param name="Earlier">What that one imports.</param>
+        public sealed record NameTaken(ImportDirective Import, NamedType Earlier) : FailedImport(Import);
+
+        /// <summary>It gives another name to a namespace.</summary>
+        /// <param name="Import">The import.</param>
+        public sealed record NamespaceAlias(ImportDirective Import) : FailedImport(Import);
+
+        /// <summary>One part of the name means nested types of two unrelated interfaces.</summary>
+        /// <param name="Import">The import.</param>
+        /// <param name="Index">The index of the part.</param>
+        /// <param name="Nested">One of the types.</param>
+        /// <param name="Other">The interface that has the other one.</param>
+        public sealed record Ambiguous(ImportDirective Import, int Index, NamedType Nested, MetadataTypeSymbol Other) : FailedImport(Import);
+
+        /// <summary>It names neither a type nor a namespace.</summary>
+        /// <param name="Import">The import.</param>
+        /// <param name="Type">The type that the most parts of the name lead to, or <see langword="null"/> if they lead to none.</param>
+        /// <param name="Known">How many parts lead to it, or to a namespace.</param>
+        /// <param name="IsMember">Whether the part after them names a member of <paramref name="Type"/>, one of the program.</param>
+        /// <param name="Hidden">What has that name there, if an import cannot use it.</param>
+        /// <param name="Unusable">What has that name there, if no program can use it yet, and why.</param>
+        public sealed record NotFound(
+            ImportDirective Import, NamedType? Type, int Known, bool IsMember, HiddenMember? Hidden, (NamedTypeSymbol Declaring, MemberObstacle Obstacle)? Unusable)
+            : FailedImport(Import);
     }
 
     /// <summary>

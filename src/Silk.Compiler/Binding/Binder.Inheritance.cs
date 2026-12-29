@@ -60,6 +60,7 @@ internal sealed partial class Binder
         }
 
         // Every header is known now, so what is wrong with a name can be said.
+        CheckImports();
         foreach (var type in _types.InOrder)
             CheckHeader(type);
         foreach (var (type, listed) in _cycles)
@@ -126,7 +127,7 @@ internal sealed partial class Binder
         if (type.BaseType is { } known)
             return known;
 
-        if (!_areImportsBound)
+        if (_resolved < ResolvedNames.Imports)
         {
             NoteNeededHeader();
             return TypeSymbol.Error;
@@ -147,11 +148,7 @@ internal sealed partial class Binder
     /// <summary>
     /// Notes that the name which is being looked up may mean a type from a header that cannot be resolved now, so that an import waits.
     /// </summary>
-    private void NoteNeededHeader()
-    {
-        if (_pendingNames.TryPeek(out var name))
-            name.NeedsPendingHeader = true;
-    }
+    private void NoteNeededHeader() => _pendingNames.Peek().NeedsPendingHeader = true;
 
     /// <summary>
     /// Calls <see cref="NoteNeededHeader"/> if the header of one of <paramref name="types"/>, from which a name may be inherited, is
