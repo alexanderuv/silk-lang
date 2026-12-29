@@ -3744,6 +3744,33 @@ public sealed class CompilationTests
             ]
         },
         {
+            "errors/mistake-in-a-block-header.silk",
+            [
+                $"{Parser.ExpectedToken.Id} 7:11: Expected '{{', got '('",
+                $"{Binder.UndefinedIdentifier.Id} 15:11: The name 'missing' does not exist in the current context",
+                $"{Parser.ExpectedToken.Id} 23:11: Expected '{{', got '('",
+                $"{Parser.ExpectedToken.Id} 31:11: Expected '{{', got 'let'",
+                $"{Parser.ExpectedToken.Id} 39:30: Expected '{{', got '|'",
+                $"{Parser.ExpectedTokenAfter.Id} 48:5: Expected ':' after 'catch' parameter name",
+                $"{Parser.ExpectedTokenAfter.Id} 56:5: Expected ':' after 'catch' parameter name",
+                $"{Parser.ExpectedToken.Id} 63:11: Expected '{{', got '('",
+                $"{Binder.UndefinedIdentifier.Id} 67:11: The name 'missing' does not exist in the current context",
+                $"{Parser.ExpectedToken.Id} 75:13: Expected '{{', got 'e'",
+                $"{Parser.RepeatedFinally.Id} 87:5: A 'try' can have only one 'finally' block",
+                $"{Parser.CatchAfterFinally.Id} 99:5: 'catch' must come before 'finally'",
+                $"{Binder.UndefinedIdentifier.Id} 103:11: The name 'missing' does not exist in the current context",
+                $"{Parser.UnexpectedToken.Id} 107:5: Unexpected 'catch'",
+                $"{Binder.UndefinedIdentifier.Id} 111:11: The name 'missing' does not exist in the current context",
+                $"{Parser.ExpectedToken.Id} 115:17: Expected '{{', got '5'",
+                $"{Parser.ExpectedToken.Id} 119:13: Expected '{{', got 'false'",
+                $"{Parser.ExpectedTokenAfter.Id} 123:12: Expected ')' after destructured names",
+                $"{Binder.UndefinedIdentifier.Id} 127:11: The name 'missing' does not exist in the current context",
+                $"{Parser.UnexpectedToken.Id} 131:5: Unexpected 'else'",
+                $"{Binder.UndefinedIdentifier.Id} 135:11: The name 'missing' does not exist in the current context",
+                $"{Binder.UndefinedIdentifier.Id} 139:11: The name 'missing' does not exist in the current context",
+            ]
+        },
+        {
             "errors/one-mistake-in-exceptions.silk",
             [
                 $"{Parser.MissingSeparator.Id} 9:19: Consecutive statements on a line must be separated by ';' or a newline",

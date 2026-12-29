@@ -207,12 +207,15 @@ internal sealed partial class Parser
 
     /// <summary>
     /// Whether the current token, where the abandoned statement with <paramref name="bodies"/> would end, belongs to
-    /// it because of the <c>{</c> that is missing in it: it starts an entry of the <c>when</c> whose <c>{</c> it is,
-    /// or the body of one, is the <c>;</c> before one, or is the <c>while</c> after the body of a <c>do</c>.
+    /// it because of a body that is due in it: it is the <c>{</c> of that body, starts an entry of the <c>when</c> whose
+    /// <c>{</c> is missing, or the body of one, is the <c>;</c> before one, or is the <c>while</c> after the body of a
+    /// <c>do</c>.
     /// </summary>
     private bool IsAtMoreOf(DueBodies bodies)
     {
         ReadBodies(bodies, _position);
+        if (Check(TokenKind.OpenBrace) && bodies.IsBodyNext)
+            return true;
         if (!bodies.IsWhenUnopened)
             return Check(TokenKind.WhileKeyword) && bodies.IsAtEndOfDo;
         if (IsArrowNext(-ArrowOperator.Tokens.Length))
@@ -384,6 +387,12 @@ internal sealed partial class Parser
         public bool IsAtEndOfDo => _scopes.Peek() is { UnfinishedDos: > 0, Due: 0, Missing: 0 };
 
         /// <summary>
+        /// Gets whether a <c>{</c> that starts a line here opens a body of the statement: one is due, also where an error
+        /// found its <c>{</c> missing, if no braces, and no <c>=</c> of a function, came after that error.
+        /// </summary>
+        public bool IsBodyNext => _scopes.Peek() is { Due: > 0 } or { IsMissedBodyNext: true };
+
+        /// <summary>
         /// Makes a body due after the keyword <paramref name="kind"/>.
         /// </summary>
         public void Add(TokenKind kind)
@@ -402,8 +411,9 @@ internal sealed partial class Parser
         }
 
         /// <summary>
-        /// Keeps that an error found a <c>{</c> missing at token <paramref name="position"/>. No braces from there
-        /// on open the body that is due.
+        /// Keeps that an error found a <c>{</c> missing at token <paramref name="position"/>. The body that is due stays
+        /// missing whatever braces follow, so a <c>}</c> may be taken for it. The first <c>{</c> from there on is still
+        /// read as that of the body when it starts a line (<see cref="IsBodyNext"/>).
         /// </summary>
         public void Miss(int position)
         {
@@ -413,6 +423,7 @@ internal sealed partial class Parser
             _missedAt = position;
             var scope = _scopes.Peek();
             IsWhenUnopened = scope is { Due: > 0, LastKeyword: TokenKind.WhenKeyword };
+            scope.IsMissedBodyNext = scope.Due > 0;
             scope.Missing += Math.Max(scope.Due, 1);
             scope.Due = 0;
         }
@@ -445,10 +456,12 @@ internal sealed partial class Parser
         public void Track(int position, TokenKind kind)
         {
             var scope = _scopes.Peek();
-            if (scope.Due > 0
-                && (kind == TokenKind.OpenBrace
-                    || (kind == TokenKind.Equals && scope.LastKeyword == TokenKind.FuncKeyword)))
-                scope.Due--;
+            if (kind == TokenKind.OpenBrace || (kind == TokenKind.Equals && scope.LastKeyword == TokenKind.FuncKeyword))
+            {
+                scope.IsMissedBodyNext = false;
+                if (scope.Due > 0)
+                    scope.Due--;
+            }
 
             _awaited.Track(kind);
             if (_awaited.Count == _scopes.Count)
@@ -502,6 +515,12 @@ internal sealed partial class Parser
 
             /// <summary>Gets or sets the number of bodies whose <c>{</c> is missing.</summary>
             public int Missing { get; set; }
+
+            /// <summary>
+            /// Gets or sets whether a body is among <see cref="Missing"/> and neither its <c>{</c> nor the <c>=</c> of a
+            /// function came after the error.
+            /// </summary>
+            public bool IsMissedBodyNext { get; set; }
 
             /// <summary>Gets or sets the number of <c>do</c> that have no <c>while</c> yet.</summary>
             public int UnfinishedDos { get; set; }

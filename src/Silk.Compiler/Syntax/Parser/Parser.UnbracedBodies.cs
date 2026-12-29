@@ -222,15 +222,19 @@ internal sealed partial class Parser
     /// <summary>
     /// Whether the statement from token <paramref name="start"/> up to the current token, on the line of
     /// <paramref name="owner"/>, is the whole body of <paramref name="owner"/>. It is not when other text follows it
-    /// on the line. A call with a trailing lambda is no body after a condition, as in <c>if a Foo() { }</c>, because
-    /// its <c>{</c> may be the one that is due. When <paramref name="owner"/> <paramref name="isInOther"/> body on that
-    /// line, the clause that follows may be of the other one.
+    /// on the line, or when a <c>{</c> starts the line right after it, which is then the one that is due, unless a header
+    /// in the statement has its body on later lines (<see cref="_isHeaderLineLeft"/>). A call with a trailing lambda is
+    /// no body after a condition, as in <c>if a Foo() { }</c>, because its <c>{</c> may be the one that is due. When
+    /// <paramref name="owner"/> <paramref name="isInOther"/> body on that line, the clause that follows may be of the
+    /// other one.
     /// </summary>
     private bool IsAtEndOfRestOfLine(Token owner, int start, bool isInOther)
     {
         var first = _tokens[start].Kind;
         var isPlainExpression = !IsHardKeyword(first) || first is TokenKind.SelfKeyword or TokenKind.SuperKeyword;
         if (HasHeader(owner) && isPlainExpression && Peek(-1).Kind == TokenKind.CloseBrace)
+            return false;
+        if (Check(TokenKind.OpenBrace) && IsAtStartOfLine() && !_isHeaderLineLeft)
             return false;
 
         return Check(TokenKind.Semicolon)
