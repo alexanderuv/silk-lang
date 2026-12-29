@@ -75,56 +75,6 @@ internal sealed partial class Binder
     internal static string NameOf(ValueSymbol member) => member.ExplicitName?.Member ?? member.Name;
 
     /// <summary>
-    /// Gets whether <paramref name="type"/> itself has a member <paramref name="name"/> that <see cref="DeclareFailedMember"/>
-    /// declared. A use of the name may mean that one, whatever other members have it.
-    /// </summary>
-    private bool HasFailedMember(DeclaredTypeSymbol type, string name) => _failedMembers.Contains((type, name));
-
-    /// <summary>
-    /// Gets whether <paramref name="type"/> or one of its supertypes has a failed member <paramref name="name"/> (see
-    /// <see cref="HasFailedMember"/>), so that what a use of the name on the type means is not known.
-    /// </summary>
-    private bool MayMeanFailedMember(DeclaredTypeSymbol type, string name)
-        => _failedMembers.Count > 0 && _types.SelfAndSupertypesOf(type).Any(declaring => HasFailedMember(declaring, name));
-
-    /// <summary>
-    /// Gets whether <paramref name="type"/>, that of a value or before a dot, may have a failed member <paramref name="name"/>.
-    /// On <c>super</c>, one of the code's own type counts too.
-    /// </summary>
-    private bool MayMeanFailedMember(NamedType type, string name)
-        => InheritingTypeOf(type) is DeclaredTypeSymbol inheriting && MayMeanFailedMember(inheriting, name);
-
-    /// <summary>
-    /// Gets whether the member <paramref name="name"/> of <paramref name="type"/>, used at <paramref name="span"/>, may be a
-    /// failed one, or on <c>super</c> one that a type above leaves out or must choose, so that nothing is reported about the use.
-    /// Until that is known for every type, a use on <c>super</c> is also recorded (see <see cref="ForgetErrorsOfUndecidedMembers"/>).
-    /// </summary>
-    /// <param name="type">The type.</param>
-    /// <param name="name">The name.</param>
-    /// <param name="span">The name in the program, or the whole call, whose arguments are compared with the parameters.</param>
-    private bool MayMeanFailedMember(NamedType type, string name, TextSpan span)
-    {
-        if (type.IsSuper)
-            _earlyUsesOnSuper?.Add((type, name, span));
-        return MayMeanFailedMember(type, name) || type.IsSuper && IsUndecidedOnSuper(type, name);
-    }
-
-    /// <summary>
-    /// Gets whether <paramref name="type"/>, that of <c>super</c>, or one of its supertypes has been reported for the member
-    /// <paramref name="name"/> because it leaves it out or must choose one. The type that the code is in does not count.
-    /// </summary>
-    private bool IsUndecidedOnSuper(NamedType type, string name)
-    {
-        if (_undecidedMembers.Count == 0)
-            return false;
-
-        var above = type.PlainSuperOf is { } user ? _types.SelfAndSupertypesOf(user).Skip(1)
-            : type.Type is DeclaredTypeSymbol listed ? _types.SelfAndSupertypesOf(listed)
-            : [];
-        return above.Any(inherited => _undecidedMembers.Contains((inherited, name)));
-    }
-
-    /// <summary>
     /// Takes back what has been reported about the uses on <c>super</c> that were bound before every type was checked, if they
     /// turn out to be undecided (see <see cref="IsUndecidedOnSuper"/>).
     /// </summary>
@@ -139,13 +89,6 @@ internal sealed partial class Binder
 
         _earlyUsesOnSuper = null;
     }
-
-    /// <summary>
-    /// Gets whether nothing is reported about how the members <paramref name="name"/> of <paramref name="type"/> go with each
-    /// other and with what the type inherits: one of them has failed, there or in a supertype, or the header of the type or of a
-    /// supertype has an error, so that the type may inherit anything.
-    /// </summary>
-    private bool IsUnchecked(DeclaredTypeSymbol type, string name) => type.HasUnknownSupertypes || MayMeanFailedMember(type, name);
 
     /// <summary>
     /// Runs <paramref name="check"/>, which links <paramref name="member"/> of <paramref name="type"/> to what it overrides or
