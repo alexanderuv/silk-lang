@@ -377,6 +377,12 @@ public sealed class BinderInheritanceTests
         => AssertNoDiagnostics(
             "open class A(let N: Int, let M: Int = 1)\nlet Top = 4\nfunc F(n: Int): Int = n\nclass B(n: Int, let P: Int) : A(F(n) + P, Top)\nclass C(N: Int) : A(N)\nfunc Main() { }");
 
+    [Fact]
+    public void ConstructorOfTheBaseClass_IsNotInherited()
+        => AssertErrors(
+            "open class A { init(n: Int) { } }\nclass B : A { init() : super(1) { } }\nfunc Main() { B(1) }",
+            "SILK2006 3:17: Too many arguments for 'B': it takes 0");
+
     /// <summary>
     /// Every type that a class can use is known before any class is checked, so the order of the declarations is free.
     /// </summary>
