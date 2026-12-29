@@ -212,6 +212,83 @@ public sealed class BinderInheritanceTests
             $"SILK2189 {position}: The base types of 'B' lead back to 'B'");
 
     /// <summary>
+    /// What a header on the cycle says beside it does not explain why the type is not known.
+    /// </summary>
+    [Theory]
+    [InlineData("System.Runtime.Serialization.IFormatterConverter")]
+    [InlineData("I, I", "SILK2220 2:24: Interface 'I' is listed more than once")]
+    public void CycleBesideAnotherMessage_IsReported(string interfaces, params string[] errors)
+        => AssertErrorsBesideWarnings(
+            $"open class A : B.X()\nopen class B : A(), {interfaces}\ninterface I\nfunc Main() {{ }}",
+            ["SILK2189 1:16: The base types of 'A' lead back to 'A'", .. errors]);
+
+    /// <summary>
+    /// A cycle of types that are found by their names is a fact, whatever else the headers list.
+    /// </summary>
+    [Theory]
+    [InlineData("open class A : B(), Missing\nopen class B : A()", "1:16", "2:16", "1:21")]
+    [InlineData("open class B : A()\nopen class A : B(), Missing", "2:16", "1:16", "2:21")]
+    public void CycleBesideAnUnknownType_IsReported(string types, string a, string b, string missing)
+        => AssertErrors(
+            $"{types}\nfunc Main() {{ }}",
+            $"SILK2189 {a}: The base types of 'A' lead back to 'A'",
+            $"SILK2189 {b}: The base types of 'B' lead back to 'B'",
+            $"SILK2014 {missing}: The type 'Missing' could not be found");
+
+    /// <summary>
+    /// A name that may come from an unknown type is no cycle, also if it is looked up in a type that is being resolved.
+    /// </summary>
+    [Theory]
+    [InlineData("open class A : B(), Missing { }\nopen class B : A.X() { }", "SILK2014 1:21: The type 'Missing' could not be found")]
+    [InlineData("open class B : A.X() { }\nopen class A : B(), Missing { }", "SILK2014 2:21: The type 'Missing' could not be found")]
+    [InlineData("open class A : B.X()\nopen class B : A(), Bad.Y\nopen class Bad : Missing", "SILK2014 3:18: The type 'Missing' could not be found")]
+    [InlineData("open class Bad : Missing\nopen class A : B.X()\nopen class B : A(), Bad.Y", "SILK2014 1:18: The type 'Missing' could not be found")]
+    [InlineData(
+        "class Fin\nopen class A : B.X()\nopen class B : A(), C.Y\nopen class C : Fin()",
+        "SILK2186 4:16: Class 'Fin' is final and cannot be extended; declare it 'open' to allow subclasses")]
+    [InlineData("import C.Z\nopen class A : B.X()\nopen class B : A(), Z\nopen class C : Missing", "SILK2014 4:16: The type 'Missing' could not be found")]
+    [InlineData(
+        "open class O : O.N.Q() {\n    open class N : T.X() { }\n}\nopen class T : Missing",
+        "SILK2014 4:16: The type 'Missing' could not be found")]
+    [InlineData(
+        "open class T : Missing\nopen class O : O.N.Q() {\n    open class N : T.X() { }\n}",
+        "SILK2014 1:16: The type 'Missing' could not be found")]
+    [InlineData("open class O : Missing { open class N : A.X() { } }\nopen class A : O.N()", "SILK2014 1:16: The type 'Missing' could not be found")]
+    [InlineData("open class A : O.N()\nopen class O : Missing { open class N : A.X() { } }", "SILK2014 2:16: The type 'Missing' could not be found")]
+    public void NameThatMayComeFromAnUnknownType_IsNoCycle(string types, string error)
+        => AssertErrors($"{types}\nfunc Main() {{ }}", error);
+
+    /// <summary>
+    /// The name could come from the unknown type only through a header that is being resolved for it, which is a cycle too.
+    /// </summary>
+    [Theory]
+    [InlineData("open class A : B.X(), Missing\nopen class B : A()", "SILK2189 1:16: The base types of 'A' lead back to 'A'", "SILK2014 1:23: The type 'Missing' could not be found")]
+    [InlineData("open class B : A()\nopen class A : B.X(), Missing", "SILK2189 2:16: The base types of 'A' lead back to 'A'", "SILK2014 2:23: The type 'Missing' could not be found")]
+    public void UnknownTypeInAHeaderThatIsBeingResolved_DoesNotHideTheCycle(string types, params string[] errors)
+        => AssertErrors($"{types}\nfunc Main() {{ }}", errors);
+
+    /// <summary>
+    /// What is wrong with an interface of a class says nothing about its base class.
+    /// </summary>
+    [Theory]
+    [InlineData("interface I : Missing", "SILK2014 3:15: The type 'Missing' could not be found")]
+    [InlineData("interface I : I", "SILK2189 3:15: The base types of 'I' lead back to 'I'")]
+    public void LessVisibleBaseClass_IsReportedBesideABrokenInterface(string @interface, string error)
+        => AssertErrors(
+            $"internal open class B\npublic class A : B(), I\n{@interface}\nfunc Main() {{ }}",
+            "SILK2187 2:18: Cannot extend 'B' because it is less visible than 'A'",
+            error);
+
+    /// <summary>
+    /// The base class of the type around it has another type of the name, which its own header cannot mean yet.
+    /// </summary>
+    [Fact]
+    public void NullableType_IsReportedAsTheTypeThatWasFound()
+        => AssertErrors(
+            "import System.Text.StringBuilder as X\nopen class O : B(), O.M.Q {\nopen class M : X?\n}\nopen class B { open class X }\nfunc Main() { }",
+            "SILK2187 3:16: Cannot extend 'StringBuilder?' because no type can extend or implement a nullable type");
+
+    /// <summary>
     /// A type that is the only one in the header of the type around it could be inherited only from itself, so it does not exist.
     /// </summary>
     [Theory]

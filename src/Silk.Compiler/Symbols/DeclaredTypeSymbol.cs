@@ -89,18 +89,18 @@ internal abstract class DeclaredTypeSymbol : NamedTypeSymbol
 
     /// <summary>
     /// Gets whether the type lists, or inherits from a type that lists, a type after its <c>:</c> that is
-    /// not known because it has been reported. What the type converts to and inherits is then not known either.
+    /// not known because it is an error. What the type converts to and inherits is then not known either.
     /// </summary>
     public virtual bool HasUnknownSupertypes => ListsUnknownTypes || AllInterfaces.Any(static inherited => inherited is DeclaredTypeSymbol { ListsUnknownTypes: true });
 
     /// <summary>
-    /// Gets whether the type itself lists a type after its <c>:</c> that is not known because it has been reported.
+    /// Gets whether the type itself lists a type after its <c>:</c> that is not known because it is an error.
     /// </summary>
     public bool ListsUnknownTypes { get; private set; }
 
     /// <summary>
     /// Gets the interfaces that the type lists after its <c>:</c>, each once and in source order, without those that
-    /// have been reported. There are none until the binder has found them.
+    /// are errors. There are none until the binder has found them.
     /// </summary>
     /// <remarks>Each is an <see cref="InterfaceSymbol"/> or a <see cref="MetadataTypeSymbol"/>.</remarks>
     public ImmutableArray<NamedTypeSymbol> Interfaces { get; private set; } = [];
@@ -109,7 +109,7 @@ internal abstract class DeclaredTypeSymbol : NamedTypeSymbol
     /// Sets the interfaces that the type lists. Following those of an interface never leads back to it.
     /// </summary>
     /// <param name="interfaces">The <see cref="Interfaces"/>.</param>
-    /// <param name="listsUnknownTypes">Whether the header lists another type that has been reported.</param>
+    /// <param name="listsUnknownTypes">Whether the header lists another type that is an error.</param>
     public void DefineInterfaces(ImmutableArray<NamedTypeSymbol> interfaces, bool listsUnknownTypes)
     {
         Interfaces = interfaces;

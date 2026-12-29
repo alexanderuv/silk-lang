@@ -40,6 +40,9 @@ public interface ICupboard
     /// <summary>Is generic.</summary>
     /// <typeparam name="T">Is not used.</typeparam>
     public class Pouch<T>;
+
+    /// <summary>Is not public.</summary>
+    internal class Niche;
 }
 
 /// <summary>An interface that extends the one with the types.</summary>

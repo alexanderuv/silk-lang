@@ -16,10 +16,7 @@ namespace Silk.Compiler.Binding;
 /// </summary>
 internal sealed partial class Binder
 {
-    // Where each type lists each of its interfaces.
-    private readonly Dictionary<(DeclaredTypeSymbol Type, NamedTypeSymbol Listed), TextSpan> _listedInterfaces = [];
-    // The interfaces whose headers are bound or being bound, and whether all of them are bound.
-    private readonly HashSet<InterfaceSymbol> _interfacesWithHeader = [];
+    // Whether the headers of all interfaces are bound.
     private bool _areInterfaceHeadersBound;
     // The methods and properties whose types are inferred and must then fit the interface members that they implement.
     private readonly HashSet<ValueSymbol> _inferredImplementations = [];
@@ -30,9 +27,9 @@ internal sealed partial class Binder
     private readonly HashSet<(DeclaredTypeSymbol Type, (MetadataTypeSymbol, string) Member)> _conflictingUnnamed = [];
 
     /// <summary>
-    /// Finds the interfaces that every interface of the program extends, and reports what is wrong with them.
+    /// Finds the interfaces that every interface of the program extends, without those that lead back to it.
     /// </summary>
-    private void BindInterfaceHeaders()
+    private void ResolveInterfaceHeaders()
     {
         ImmutableArray<InterfaceSymbol> interfaces = [.. _types.InOrder.OfType<InterfaceSymbol>()];
         foreach (var type in interfaces)
@@ -46,41 +43,23 @@ internal sealed partial class Binder
             .ToList();
         foreach (var (type, onCycle) in cycles)
         {
-            ReportBaseTypeCycle(type, _listedInterfaces[(type, onCycle[0])]);
+            _cycles.TryAdd(type, WhereListed(type, onCycle[0]));
             type.DefineInterfaces(type.Interfaces.RemoveRange(onCycle), listsUnknownTypes: true);
-        }
-
-        foreach (var type in interfaces)
-        {
-            foreach (var extended in type.Interfaces)
-                CheckExtendedTypeIsVisible(type, extended, _listedInterfaces[(type, extended)]);
         }
     }
 
     /// <summary>
-    /// Finds the interfaces that <paramref name="type"/> extends, and reports what is wrong with them, unless that has been done
-    /// or is being done.
+    /// Finds the interfaces that <paramref name="type"/> extends, unless that has been done or is being done.
     /// </summary>
     private void BindHeaderOnce(InterfaceSymbol type)
     {
-        if (!_interfacesWithHeader.Add(type))
+        if (_headers.ContainsKey(type) || IsHeaderPending(type))
             return;
 
         // What it inherits is not known before the end.
         type.DefineInterfaces([], listsUnknownTypes: true);
-        _headersInProgress.Add(type);
-        List<NamedTypeSymbol> listed = [];
-        var listsUnknownTypes = false;
-        foreach (var specifier in type.Declaration.DelegationSpecifiers)
-        {
-            if (BindListedType(specifier.Type, type) is { } found)
-                ListInterface(found, specifier, type, listed);
-            else
-                listsUnknownTypes = true;
-        }
-
-        type.DefineInterfaces([.. listed], listsUnknownTypes);
-        _headersInProgress.RemoveAt(_headersInProgress.Count - 1);
+        var header = ResolveHeader(type);
+        type.DefineInterfaces(InterfacesIn(header), ListsUnknownTypes(header));
     }
 
     /// <summary>
@@ -94,7 +73,7 @@ internal sealed partial class Binder
 
         if (!_areImportsBound)
         {
-            _importNeedsBaseTypes = true;
+            NoteNeededHeader();
             return [];
         }
 
@@ -107,72 +86,23 @@ internal sealed partial class Binder
                 pending.Enqueue(extended);
         }
 
-        AskForHeadersOf(seen);
+        NoteNeededHeadersOf(seen);
         return type.AllInterfaces;
     }
 
     /// <summary>
-    /// Finds the interfaces that every struct of the program lists, and reports what is wrong with them. A type with a
-    /// constructor call cannot be one, and a <c>by</c> is not supported yet.
+    /// Reports what is wrong with how <paramref name="specifier"/> lists <paramref name="type"/>, an interface, which the header may list
+    /// before it, or what the interface tells a program that uses it.
     /// </summary>
-    private void BindStructHeaders()
-    {
-        foreach (var type in _types.InOrder.OfType<StructSymbol>())
-        {
-            List<NamedTypeSymbol> listed = [];
-            var listsUnknownTypes = false;
-            foreach (var specifier in type.Declaration.DelegationSpecifiers)
-            {
-                var rejected = specifier switch
-                {
-                    ConstructorDelegation constructor => constructor.OpenParen,
-                    InterfaceDelegation @interface => @interface.ByKeyword,
-                    _ => null,
-                };
-                if (rejected is { Span: var span })
-                {
-                    listsUnknownTypes = true;
-
-                    // A class that it lists is noted as one that it cannot (see 'FindListedType'), but not reported again.
-                    var isInterface = _body.Try(() => BindListedType(specifier.Type, type)).Value is not null;
-                    if (specifier is ConstructorDelegation)
-                        _diagnostics.Report(DiagnosticDescriptors.Binder.StructListsOnlyInterfaces, span, isInterface ? "; remove the parentheses" : "");
-                    else
-                        ReportUnsupported(span, "Delegation with 'by'");
-                }
-                else if (BindListedType(specifier.Type, type) is { } found)
-                {
-                    ListInterface(found, specifier, type, listed);
-                }
-                else
-                {
-                    listsUnknownTypes = true;
-                }
-            }
-
-            type.DefineInterfaces([.. listed], listsUnknownTypes);
-        }
-    }
-
-    /// <summary>
-    /// Adds <paramref name="found"/>, the interface that <paramref name="specifier"/> in the header of
-    /// <paramref name="type"/> lists, to <paramref name="listed"/>, or reports what is wrong with listing it there.
-    /// </summary>
-    private void ListInterface(NamedTypeSymbol found, DelegationSpecifier specifier, DeclaredTypeSymbol type, List<NamedTypeSymbol> listed)
+    private void CheckListedInterface(NamedTypeSymbol type, DelegationSpecifier specifier, bool isRepeated)
     {
         var span = specifier.Type.Span;
-        if (listed.Contains(found))
-        {
-            _diagnostics.Report(DiagnosticDescriptors.Binder.InterfaceListedTwice, span, found.Name);
-            return;
-        }
-
-        listed.Add(found);
-        _listedInterfaces.Add((type, found), span);
-        if (specifier is ConstructorDelegation constructor)
-            _diagnostics.Report(DiagnosticDescriptors.Binder.InterfaceWithParentheses, constructor.OpenParen.Span, found.Name);
-        else if (found is MetadataTypeSymbol dotNet)
-            ReportUsageNotices(dotNet.UsageNotices, specifier.Type is QualifiedTypeSyntax { Right: var name } ? name.Span : span, found.Name);
+        if (isRepeated)
+            _diagnostics.Report(DiagnosticDescriptors.Binder.InterfaceListedTwice, span, type.Name);
+        else if (specifier is ConstructorDelegation constructor)
+            _diagnostics.Report(DiagnosticDescriptors.Binder.InterfaceWithParentheses, constructor.OpenParen.Span, type.Name);
+        else if (type is MetadataTypeSymbol dotNet)
+            ReportUsageNotices(dotNet.UsageNotices, specifier.Type is QualifiedTypeSyntax { Right: var name } ? name.Span : span, type.Name);
     }
 
     /// <summary>
@@ -199,7 +129,7 @@ internal sealed partial class Binder
             if (undeclarable is null)
                 continue;
 
-            var span = _listedInterfaces[(type, listed)];
+            var span = WhereListed(type, listed).Span;
             if (undeclarable.IsAccessible)
                 ReportUndeclarableMember(type, undeclarable.DeclaringType, undeclarable.Name, undeclarable.Obstacle!, span);
             else
@@ -1421,7 +1351,7 @@ internal sealed partial class Binder
                 continue;
 
             DeclareConflict(type, second);
-            ReportConflict(type, first, second, _listedInterfaces[(type, listed)]);
+            ReportConflict(type, first, second, WhereListed(type, listed).Span);
         }
     }
 
@@ -1677,7 +1607,7 @@ internal sealed partial class Binder
                 // One that the checked class has too changes nothing, unless it is the only one.
                 && type.Interfaces.Where(listing => _core.IsSubtype(listing, OwnerOf(member))).OrderBy(checkedInterfaces.Contains).FirstOrDefault() is { } listed)
             {
-                ReportConflict(type, inherited, member, _listedInterfaces[(type, listed)]);
+                ReportConflict(type, inherited, member, WhereListed(type, listed).Span);
                 reported.Add(member);
             }
             else

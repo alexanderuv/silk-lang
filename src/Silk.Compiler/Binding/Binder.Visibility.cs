@@ -46,13 +46,25 @@ internal sealed partial class Binder
     /// </summary>
     /// <returns>Whether that is so; otherwise nothing is reported.</returns>
     private bool ReportHiddenMember(DeclaredTypeSymbol type, string name, TextSpan span, UseSite site)
+        => ReportHidden(FindHiddenMember(type, name, site), name, span, site);
+
+    private bool ReportHidden(HiddenMember? hidden, string name, TextSpan span, UseSite site)
     {
-        var hidden = HierarchyOf(NamedTypeOf(type)).SelectMany(declaring => FindHiddenMembers(declaring, name, site));
-        if (ClosestToUsable(hidden.Concat(FindHiddenInInterfaces(type, name, site)), site) is not { } closest)
+        if (hidden is null)
             return false;
 
-        ReportInaccessible(span, name, closest, site);
+        ReportInaccessible(span, name, hidden, site);
         return true;
+    }
+
+    /// <summary>
+    /// Finds the member <paramref name="name"/> of <paramref name="type"/>, its own or an inherited one, that the code at
+    /// <paramref name="site"/> cannot use and that says most about why (see <see cref="ClosestToUsable"/>).
+    /// </summary>
+    private HiddenMember? FindHiddenMember(DeclaredTypeSymbol type, string name, UseSite site)
+    {
+        var hidden = HierarchyOf(NamedTypeOf(type)).SelectMany(declaring => FindHiddenMembers(declaring, name, site));
+        return ClosestToUsable(hidden.Concat(FindHiddenInInterfaces(type, name, site)), site);
     }
 
     /// <summary>

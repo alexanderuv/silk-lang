@@ -46,9 +46,18 @@ internal sealed partial class Binder
         if (NamesOf(element) is not { } names)
             return BindType(element, scope);
 
-        var types = FindNamedTypes(element, names, scope);
+        return UseElementType(syntax, FindNamedTypes(element, names, scope));
+    }
+
+    /// <summary>
+    /// Gets the <c>T</c> of <c>T?</c>, the last of <paramref name="types"/>, a result of <see cref="FindNamedTypes"/>. Reports why it cannot
+    /// be made nullable, or what it tells a program that uses it.
+    /// </summary>
+    private TypeSymbol UseElementType(NullableTypeSyntax syntax, ImmutableArray<NamedType> types)
+    {
+        var element = WithoutParentheses(syntax.ElementType);
         if (types is not [.., { Type: var named }] || named != TypeSymbol.Unit && named != TypeSymbol.Nothing)
-            return UseNamedType(element, names, types);
+            return UseNamedType(element, NamesOf(element)!, types);
 
         _diagnostics.Report(DiagnosticDescriptors.Binder.TypeCannotBeNullable, syntax.Span, named.Name);
         return TypeSymbol.Error;

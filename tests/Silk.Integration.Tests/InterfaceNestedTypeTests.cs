@@ -281,6 +281,20 @@ public sealed class InterfaceNestedTypeTests
         => AssertDiagnostics(WithLibrary, $"{source}\nfunc Main() {{ }}", expected);
 
     /// <summary>
+    /// The error says what was found when the name was looked up, also if an interface on the way loses that because it is on a cycle.
+    /// </summary>
+    [Theory]
+    [InlineData("Pouch", "SILK2015 3:16: A generic type is not yet supported by the compiler")]
+    [InlineData("Niche", "SILK2066 3:18: 'Niche' is internal and cannot be used here")]
+    public void TypeOfAnInterfaceOnACycle_IsReportedAsWhatItIs(string name, string expected)
+        => AssertDiagnostics(
+            WithLibrary,
+            $"interface I : J\ninterface J : I, ICupboard\nopen class C : I.{name}()\nfunc Main() {{ }}",
+            "SILK2189 1:15: The base types of 'I' lead back to 'I'",
+            "SILK2189 2:15: The base types of 'J' lead back to 'J'",
+            expected);
+
+    /// <summary>
     /// A header that would not need itself without another error is not reported for it.
     /// </summary>
     [Theory]

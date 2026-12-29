@@ -1093,6 +1093,6 @@ internal sealed partial class Binder
     /// </summary>
     private TextSpan SpanOfListed(DeclaredTypeSymbol type, TypeSymbol inherited)
         => type.Interfaces.LastOrDefault(listed => _core.IsSubtype(listed, inherited)) is { } listed
-            ? _listedInterfaces[(type, listed)]
+            ? WhereListed(type, listed).Span
             : type.Declaration.Name.Span;
 }

@@ -56,7 +56,7 @@ internal sealed class ClassSymbol(
     /// <summary>
     /// Gets the class that this one extends, which is a <see cref="ClassSymbol"/>, a
     /// <see cref="MetadataTypeSymbol"/> or <c>Any</c>. It is the error type when that is not known because
-    /// of an error that has been reported, and <see langword="null"/> until the binder has found it.
+    /// of an error, and <see langword="null"/> until the binder has found it.
     /// </summary>
     public TypeSymbol? BaseType { get; private set; } = declaration.DelegationSpecifiers.Count == 0 ? Any : null;
 
@@ -100,8 +100,8 @@ internal sealed class ClassSymbol(
     }
 
     /// <summary>
-    /// Gets whether the class that this one itself extends is not known, because it, or a type that may be it, has been
-    /// reported. What this one inherits from it, also the static members and nested types, is then not known either.
+    /// Gets whether the class that this one itself extends is not known, because it, or a type that may be it, is an
+    /// error. What this one inherits from it, also the static members and nested types, is then not known either.
     /// </summary>
     public bool HasUnknownBaseClass => BaseType is null || BaseType == Error;
 
@@ -112,7 +112,7 @@ internal sealed class ClassSymbol(
     /// <param name="baseType">The <see cref="BaseType"/>.</param>
     /// <param name="specifier">The <see cref="BaseSpecifier"/>.</param>
     /// <param name="interfaces">The <see cref="DeclaredTypeSymbol.Interfaces"/>.</param>
-    /// <param name="listsUnknownTypes">Whether the header lists another type that has been reported.</param>
+    /// <param name="listsUnknownTypes">Whether the header lists another type that is an error.</param>
     public void DefineBaseTypes(TypeSymbol baseType, DelegationSpecifier? specifier, ImmutableArray<NamedTypeSymbol> interfaces, bool listsUnknownTypes)
     {
         DefineInterfaces(interfaces, listsUnknownTypes);
