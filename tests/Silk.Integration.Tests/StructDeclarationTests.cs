@@ -115,10 +115,10 @@ public sealed class StructDeclarationTests
     [Fact]
     public void ErrorAboutAStructNamedUnit_NamesTheBuiltInTypeInFull() => AssertDiagnostics("""
         struct Unit(let N: Int)
-        func F() { return Unit(1) }
+        func F(): System.Void = Unit(1)
         func Main(): Unit { return Unit(1) }
         """,
-        "SILK2009 2:19: Cannot convert type 'Unit' to 'System.Void'",
+        "SILK2009 2:25: Cannot convert type 'Unit' to 'System.Void'",
         "SILK2019 3:14: The entry point 'Main' must return 'System.Void' or 'Int', not 'Unit'");
 
     [Fact]

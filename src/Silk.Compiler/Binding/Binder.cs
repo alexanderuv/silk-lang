@@ -879,6 +879,7 @@ internal sealed partial class Binder
         if (_overridesWithoutReturnType.Contains(function))
             return new BoundReturnExpression(syntax, null);
 
+        Diagnostic? error = null;
         if (syntax.Value is { Span: var span })
         {
             var what = function switch
@@ -887,14 +888,14 @@ internal sealed partial class Binder
                 AccessorSymbol => "A setter",
                 _ => "A function that returns nothing",
             };
-            ImmutableArray<DiagnosticNote> notes = value?.Type == TypeSymbol.Unit ? [new(span, "this gives no value; write it on its own line, before 'return'")]
+            ImmutableArray<DiagnosticNote> notes = value?.Type == TypeSymbol.Unit ? [new(span, "this gives no value; write it as a statement of its own, and then 'return' alone")]
                 : value?.Type == TypeSymbol.Nothing ? [new(span, "this never gives a value; write it without 'return'")]
                 : [];
-            _diagnostics.Report(DiagnosticDescriptors.Binder.ValueCannotBeReturned, span, notes, what);
+            error = _diagnostics.Report(DiagnosticDescriptors.Binder.ValueCannotBeReturned, span, notes, what);
         }
 
         if (function.Declaration is { LacksReturnType: true })
-            _body.RecordReturnWithoutType(value, value is null ? null : _diagnostics.Last());
+            _body.RecordReturnWithoutType(value, error);
         return new BoundReturnExpression(syntax, null);
     }
 

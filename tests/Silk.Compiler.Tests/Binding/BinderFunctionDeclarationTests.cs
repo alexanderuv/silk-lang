@@ -661,7 +661,7 @@ public sealed class BinderFunctionDeclarationTests
             error,
             "SILK2016 2:21: An expression of type 'Unit' does not produce a value");
 
-    private const string NoValue = "this gives no value; write it on its own line, before 'return'";
+    private const string NoValue = "this gives no value; write it as a statement of its own, and then 'return' alone";
     private const string NeverAValue = "this never gives a value; write it without 'return'";
 
     private static string Error(int column, string what = "A function that returns nothing") => $"SILK2147 1:{column}: {what} cannot return a value";

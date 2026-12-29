@@ -467,10 +467,10 @@ public sealed class EmitterExceptionTests
     [InlineData("let x: IComparable = c ? Fail() : 1")]
     [InlineData("Add(1, Fail())")]
     [InlineData("Add(b: Fail(), a: 1)")]
-    [InlineData("return Fail()")]
     [InlineData("while Fail() { }")]
     [InlineData("while c { try { let x = 1 + (c ? 2 : Fail()) } catch { Fail() } finally { Print(1) } }")]
-    [InlineData("try { return Fail() } finally { Fail() }")]
-    public void Program_Verifies(string statements)
-        => ILReader.CompileToBytes($"func F(c: Bool) {{ {statements} }}\nfunc Add(a: Int, b: Int): Int = a + b\nfunc Fail(): Nothing {{ throw FormatException() }}\nfunc Main() {{ }}");
+    [InlineData("return Fail()", ": Int")]
+    [InlineData("try { return Fail() } finally { Fail() }", ": Int")]
+    public void Program_Verifies(string statements, string returnType = "")
+        => ILReader.CompileToBytes($"func F(c: Bool){returnType} {{ {statements} }}\nfunc Add(a: Int, b: Int): Int = a + b\nfunc Fail(): Nothing {{ throw FormatException() }}\nfunc Main() {{ }}");
 }

@@ -39,13 +39,14 @@ internal sealed class FunctionDeclaration(
     public ImmutableArray<TypeConstraintClause> Constraints { get; } = constraints;
     public FunctionBody? Body { get; } = body;
 
-    private readonly bool _returnsValue = body is BlockFunctionBody && ReturnsValue(body);
-
     /// <summary>Gets whether the function has a body in braces and no return type, so that it returns nothing.</summary>
     public bool LacksReturnType => ReturnType is null && Body is BlockFunctionBody;
 
-    /// <summary>Gets whether the function <see cref="LacksReturnType"/> although a <c>return</c> in its body has a value.</summary>
-    public bool ForgetsReturnType => LacksReturnType && _returnsValue;
+    /// <summary>
+    /// Gets whether the function <see cref="LacksReturnType"/> although a <c>return</c> in its body has a value, or may have one: nobody
+    /// knows what text with a syntax error was meant to be.
+    /// </summary>
+    public bool MayNeedReturnType { get; } = returnType is null && body is BlockFunctionBody && MayReturnValue(body);
 
     /// <summary>Gets the number of levels in the function, itself included (see <see cref="Nesting.MaxDepth"/>).</summary>
     public int NestingDepth { get; init; }
@@ -65,7 +66,7 @@ internal sealed class FunctionDeclaration(
     public override string Description => "function declaration";
 
     // A 'return' in a function, type, accessor or lambda inside the code leaves only that.
-    private static bool ReturnsValue(SyntaxNode code)
-        => code is ReturnExpression { Label: null, Value: not null }
-            || code is not (Declaration or PropertyAccessor or LambdaExpression) && code.Children.Any(ReturnsValue);
+    private static bool MayReturnValue(SyntaxNode code)
+        => code is ReturnExpression { Label: null, Value: not null } or ErrorExpression
+            || code is not (Declaration or PropertyAccessor or LambdaExpression) && code.Children.Any(MayReturnValue);
 }

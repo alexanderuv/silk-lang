@@ -257,7 +257,7 @@ public sealed class CodeWithErrorsTests
     /// </summary>
     [Theory]
     [InlineData("let m: Int = l", "SILK2009 3:14")]
-    [InlineData("if l == 0 {\nreturn null\n}", "SILK2353 4:8")]
+    [InlineData("if l == 0 {\nreturn null\n}", "SILK2147 4:8")]
     [InlineData("if x {\n}", "SILK2029 3:4")]
     [InlineData("n.HasValue", "SILK2065 3:3")]
     [InlineData("\"\"!!.Length", "SILK2361 3:3")]

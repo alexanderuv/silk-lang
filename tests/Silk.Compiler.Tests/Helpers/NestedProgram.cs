@@ -50,7 +50,7 @@ internal sealed record NestedProgram(string Before, string Open, string Middle, 
         ["receivers in parentheses"] = InMain("let s = ", "(", "System.Text.StringBuilder()", ".Append(1))", 3),
         ["templates"] = InMain("let s = ", "\"${", "a", "}\"", 1),
         ["ternaries"] = InMain("", "b ? Print(1) : ", "Print(2)", "", 1),
-        ["returns"] = InMain("", "return ", "Print(1)", "", 1),
+        ["returns"] = new("func Main(): Int { ", "return ", "1", "", " }", 1),
 
         // Statements and conditionals
         ["'if's"] = InMain("", "if true {\n", "", "}\n", 2),

@@ -235,10 +235,10 @@ internal class FunctionSymbol(
     public bool IsReturnTypeKnown => ReturnTypeSource?.IsReturnTypeKnown ?? _inferredReturnType?.IsKnown ?? true;
 
     /// <summary>
-    /// Gets the type of a call of this function. It is the return type, unless that has been forgotten, which is reported where the
-    /// function returns a value. The calls have an unknown type then, so that they report nothing.
+    /// Gets the type of a call of this function. It is the return type, unless that may have been forgotten, which is reported in the
+    /// body, like a syntax error there. The calls have an unknown type then, so that they report nothing.
     /// </summary>
-    public TypeSymbol TypeOfCalls => Declaration is { ForgetsReturnType: true } ? TypeSymbol.Error : ReturnType;
+    public TypeSymbol TypeOfCalls => Declaration is { MayNeedReturnType: true } ? TypeSymbol.Error : ReturnType;
 
     /// <summary>
     /// Gives this function, which implements <paramref name="implemented"/> explicitly, the return type of that one if its own
