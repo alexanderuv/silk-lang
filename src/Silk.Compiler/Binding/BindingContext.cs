@@ -1,6 +1,7 @@
 using System.Collections.Immutable;
 using Silk.Compiler.References;
 using Silk.Compiler.Symbols;
+using Silk.Compiler.Syntax;
 using Silk.Compiler.Syntax.Nodes.Expressions;
 
 namespace Silk.Compiler.Binding;
@@ -42,6 +43,29 @@ internal sealed record BindingContext(Scope Scope, FunctionSymbol Function, Immu
     /// <c>throw</c> alone throws again.
     /// </summary>
     public bool IsInCatch { get; private init; }
+
+    /// <summary>
+    /// Gets the assignment, <c>&amp;</c> or call that this position is a part of, or <see langword="null"/> outside one. Of a call, only the
+    /// callee counts.
+    /// </summary>
+    public EnclosingUse? Use { get; init; }
+
+    /// <summary>
+    /// Gets the operand of the <c>++</c> or <c>--</c> that this position is inside, or <see langword="null"/> outside one.
+    /// </summary>
+    public Expression? Incremented { get; init; }
+
+    /// <summary>
+    /// Gets the operand of the closest <c>!</c>, or comparison with <c>true</c> or <c>false</c>, around this position, if an odd number of
+    /// them in a row, without those that leave it as it is, such as <c>== true</c>, negates it.
+    /// </summary>
+    public Expression? Negated { get; init; }
+
+    /// <summary>
+    /// Gets the innermost <c>try</c> with a <c>finally</c> that has this position in its <c>try</c> or a <c>catch</c> block, so that a jump
+    /// out of that runs the <c>finally</c>, or <see langword="null"/> if there is none.
+    /// </summary>
+    public TryExpression? TryWithFinally { get; init; }
 
     /// <summary>
     /// Gets the type whose members have a meaning by their names alone at this position, or
@@ -219,4 +243,9 @@ internal sealed record BindingContext(Scope Scope, FunctionSymbol Function, Immu
     /// Creates the context of a <c>finally</c> block.
     /// </summary>
     public BindingContext InFinally() => this with { LoopsAroundFinally = Loops, IsInCatch = false };
+
+    /// <summary>
+    /// Creates the context of an operand that has <paramref name="negated"/> as its <see cref="Negated"/>.
+    /// </summary>
+    public BindingContext InNegation(Expression? negated) => negated == Negated ? this : this with { Negated = negated };
 }

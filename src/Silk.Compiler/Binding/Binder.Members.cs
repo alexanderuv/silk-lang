@@ -165,14 +165,14 @@ internal sealed partial class Binder
     private Meaning? ResolveMemberOfValue(MemberAccessExpression syntax, NamedType type, BoundExpression receiver, BoundExpression used, BindingContext context)
     {
         var count = _diagnostics.Count;
-        var member = !ReportUseThatNoCheckAllows(syntax, syntax.Target, receiver, present => CanUseMember(syntax, present, _use, isCopy: false, context, type.HiddenByValue))
+        var member = !ReportUseThatNoCheckAllows(syntax, syntax.Target, receiver, present => CanUseMember(syntax, present, context.Use, isCopy: false, context, type.HiddenByValue))
             && CheckCanUseMember(receiver, syntax, context) ? ResolveMemberOfType(syntax, type, used, context) : null;
         if (member is null)
         {
-            if (IsHasValue(syntax, receiver, context.Scope))
+            if (IsHasValue(syntax, receiver, context))
                 RecordMistakenTest(count, syntax, syntax.Target, receiver, isTestForNull: false, context);
             NoteValueOfNullable(count, syntax, receiver, context);
-            NoteUnusedTest(count, receiver, value => CanUseMemberOfCopy(syntax, value, _use, context));
+            NoteUnusedTest(count, receiver, value => CanUseMemberOfCopy(syntax, value, context.Use, context));
         }
 
         return member;
@@ -262,10 +262,8 @@ internal sealed partial class Binder
     /// </summary>
     private BoundExpression BindCallOfMember(CallExpression syntax, MemberAccessExpression callee, BindingContext context)
     {
-        var around = _use;
-        _use = (syntax, UseKind.Call);
-        var target = callee.IsSafeNavigation ? ResolveSafeTarget(callee.Target, callee.OperatorToken, context, callee.Name, isCall: true) : ResolveTarget(callee, context);
-        _use = around;
+        var inCallee = context with { Use = new(syntax, UseKind.Call) };
+        var target = callee.IsSafeNavigation ? ResolveSafeTarget(callee.Target, callee.OperatorToken, inCallee, callee.Name, isCall: true) : ResolveTarget(callee, inCallee);
         RecordEnd(callee, target is null ? TypeSymbol.Error : TypeSymbol.Unit, context);
         context = callee.IsSafeNavigation ? AfterPresent(callee.Target, context) : After(callee.Target, context);
         if (target is ValueOrTypeMeaning both)
@@ -338,7 +336,7 @@ internal sealed partial class Binder
             NoteDefaultOfNullable(count, syntax, callee, receiver, context);
 
             // Whether the arguments fit is another question.
-            NoteUnusedTest(count, receiver, value => CanUseMemberOfCopy(callee, value, (syntax, UseKind.Call), context));
+            NoteUnusedTest(count, receiver, value => CanUseMemberOfCopy(callee, value, new(syntax, UseKind.Call), context));
         }
 
         return call;
@@ -352,7 +350,7 @@ internal sealed partial class Binder
     private void CheckCanCall(CallExpression syntax, MemberAccessExpression callee, BoundExpression present, HiddenMeaning? hidden, BindingContext context)
     {
         var count = _diagnostics.Count;
-        if (CanUseMember(callee, present, (syntax, UseKind.Call), isCopy: false, context) || _diagnostics.HasErrorsAfter(count))
+        if (CanUseMember(callee, present, new(syntax, UseKind.Call), isCopy: false, context) || _diagnostics.HasErrorsAfter(count))
             return;
 
         // Without a method to choose, the arguments are bound only if the call may mean one that is not known.

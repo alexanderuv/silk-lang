@@ -404,6 +404,18 @@ public sealed class BinderConstructionTests
             "SILK2152 2:24: The constructors of 'C' delegate to each other in a cycle");
 
     /// <summary>
+    /// What is said about a parameter does not depend on where the type of a function is needed that uses it: the <c>&amp;</c> and the
+    /// assignment to another <c>n</c> here are outside of the body.
+    /// </summary>
+    [Theory]
+    [InlineData("init(s: String) : self(1) { Int.TryParse(s, &p) }")]
+    [InlineData("init(n: System.Collections.ArrayList) : self(1) { n[p] = \"\" }")]
+    public void ParameterInABodyThatIsBoundInsideAUse_IsReportedLikeAnyOther(string constructor)
+        => AssertErrors(
+            $"class C(n: Int) {{\n{constructor}\nvar p = F()\nfunc F() = n }}\nfunc Main() {{ }}",
+            $"SILK2100 4:12: 'n' is only a {Declare}");
+
+    /// <summary>
     /// A parameter without <c>let</c> or <c>var</c> exists only while the primary constructor runs.
     /// </summary>
     [Theory]

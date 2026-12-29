@@ -31,25 +31,6 @@ internal sealed partial class Binder
     // The changes of variables and members in the code that was searched for them last.
     private (TextSpan Code, Dictionary<string, List<int>> Positions) _foundChanges = (default, []);
 
-    // The target of the assignment, the operand of the '&' or the call, of which a part is being bound: of a call, one of the callee.
-    private (Expression Syntax, UseKind Kind)? _use;
-
-    /// <summary>How a member or element is used, if it is not read.</summary>
-    private enum UseKind
-    {
-        /// <summary>It is called.</summary>
-        Call,
-
-        /// <summary>It is assigned.</summary>
-        Assignment,
-
-        /// <summary>It is read and then assigned, as by <c>+=</c> and <c>++</c>.</summary>
-        Update,
-
-        /// <summary>It is passed with <c>&amp;</c>, so it is a variable, which a property is not, and can be assigned.</summary>
-        Reference,
-    }
-
     /// <summary>
     /// Records that <paramref name="syntax"/> was bound to <paramref name="read"/> in <paramref name="context"/>, for an error about it.
     /// </summary>
@@ -544,16 +525,8 @@ internal sealed partial class Binder
         return AsOneOf(read.Type is NullableTypeSymbol ? all : [.. all.Select(static type => type.NonNullable)], value.Syntax!, read);
     }
 
-    /// <summary>Gets how the member or element <paramref name="syntax"/> is used, or <see langword="null"/> if it is read.</summary>
-    private UseKind? UseOf(Expression syntax) => PartUsed(_use) == syntax ? _use?.Kind : null;
-
-    /// <summary>Gets the member, element or variable that <paramref name="use"/> assigns, passes or calls, if there is one.</summary>
-    private static Expression? PartUsed((Expression Syntax, UseKind Kind)? use) => use switch
-    {
-        null => null,
-        { Kind: UseKind.Call, Syntax: CallExpression { Callee: var callee } } => callee,
-        var (used, _) => WithoutParentheses(used),
-    };
+    /// <summary>Gets how the member or element <paramref name="syntax"/> in <paramref name="context"/> is used, or <see langword="null"/> if it is read.</summary>
+    private static UseKind? UseOf(Expression syntax, BindingContext context) => context.Use is { } use && use.Part == syntax ? use.Kind : null;
 
     /// <summary>
     /// Gets the value whose member or element is used after <paramref name="written"/>, without the parentheses and the <c>!!</c>, which
@@ -588,7 +561,7 @@ internal sealed partial class Binder
     /// a part of <paramref name="use"/>, the target of an assignment, the operand of an <c>&amp;</c> or a call, whether that
     /// could then be used so. What is changed in a copy of a struct is lost, so it cannot be.
     /// </summary>
-    private bool CanUseMemberOfCopy(MemberAccessExpression syntax, BoundExpression original, (Expression Syntax, UseKind Kind)? use, BindingContext context)
+    private bool CanUseMemberOfCopy(MemberAccessExpression syntax, BoundExpression original, EnclosingUse? use, BindingContext context)
         => CanUseMember(syntax, CopyOf(original, syntax.Target), use, isCopy: true, context);
 
     /// <summary>
@@ -598,10 +571,10 @@ internal sealed partial class Binder
     /// written with a name, that hides <paramref name="hidden"/>, if anything.
     /// </summary>
     private bool CanUseMember(
-        MemberAccessExpression syntax, BoundExpression value, (Expression Syntax, UseKind Kind)? use, bool isCopy, BindingContext context, HiddenMeaning? hidden = null)
+        MemberAccessExpression syntax, BoundExpression value, EnclosingUse? use, bool isCopy, BindingContext context, HiddenMeaning? hidden = null)
     {
         // An assignment to an element changes a struct too.
-        var used = PartUsed(use);
+        var used = use?.Part;
         var assignedElement = used as IndexExpression;
         var target = assignedElement is not null ? ValueBefore(assignedElement.Target) : used;
         Stack<MemberAccessExpression> members = [];

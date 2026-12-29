@@ -46,9 +46,6 @@ internal sealed partial class Binder
     // that a return type is being inferred for included.
     private int _nestingDepth;
     private readonly UnknownUses _unknownUses = new();
-    // The functions whose parameter defaults are being bound, so a call in a default is
-    // told apart from one in the body.
-    private readonly HashSet<FunctionSymbol> _defaultsBeingBound = [];
 
     // The .NET types the program can name.
     private readonly CoreTypes _core;
@@ -536,10 +533,11 @@ internal sealed partial class Binder
     }
 
     /// <summary>
-    /// Records a use at <paramref name="span"/> of <paramref name="used"/>, a function or property whose type is inferred.
+    /// Records a use at <paramref name="span"/> in <paramref name="context"/> of <paramref name="used"/>, a function or property whose type
+    /// is inferred.
     /// </summary>
-    private void AddUseOfInferred(TextSpan span, ValueSymbol used)
-        => _inference.AddUse(span, used, isInDefault: _inference.Current is FunctionSymbol user && _defaultsBeingBound.Contains(user), isTrial: _trialDepth > 0);
+    private void AddUseOfInferred(TextSpan span, ValueSymbol used, BindingContext context)
+        => _inference.AddUse(span, used, isInDefault: context.DefaultOf is not null, isTrial: _trialDepth > 0);
 
     /// <summary>
     /// Gets whether a declaration that nests <paramref name="depth"/> deep cannot be bound inside the code that is being bound now. The
@@ -674,7 +672,6 @@ internal sealed partial class Binder
     private BoundExpression?[] BindDefaultValues(FunctionSymbol symbol, ImmutableArray<Expression?> syntaxes)
     {
         var defaults = new BoundExpression?[symbol.Parameters.Count];
-        _defaultsBeingBound.Add(symbol);
         for (var i = 0; i < defaults.Length; i++)
         {
             if (syntaxes[i] is not { } syntax)
@@ -692,7 +689,6 @@ internal sealed partial class Binder
             defaults[i] = value;
         }
 
-        _defaultsBeingBound.Remove(symbol);
         return defaults;
     }
 
@@ -1161,11 +1157,9 @@ internal sealed partial class Binder
                 : new BoundLiteralExpression(syntax, ConstantValue.Create(long.MinValue));
         }
 
-        var around = _negated;
         // The operand of a second '!' is not negated.
-        _negated = syntax.Kind == UnaryOperatorKind.Not && syntax != around ? WithoutParentheses(syntax.Operand) : null;
-        var operand = BindExpression(syntax.Operand, context, syntax.Kind == UnaryOperatorKind.Not ? ExpressionUse.Condition : ExpressionUse.Value);
-        _negated = around;
+        var negatedOperand = syntax.Kind == UnaryOperatorKind.Not && syntax != context.Negated ? WithoutParentheses(syntax.Operand) : null;
+        var operand = BindExpression(syntax.Operand, context.InNegation(negatedOperand), syntax.Kind == UnaryOperatorKind.Not ? ExpressionUse.Condition : ExpressionUse.Value);
         if (syntax.Kind == UnaryOperatorKind.Not)
         {
             RecordRejectedCondition(syntax.Operand, operand, context);
@@ -1197,7 +1191,7 @@ internal sealed partial class Binder
 
         var count = _diagnostics.Count;
         ReportUnaryOperator(syntax.Kind, syntax.OperatorTokens[0].Span, operand.Type, NotesOnNull((operand, operand.Type.Name)),
-            syntax.Kind == UnaryOperatorKind.Not ? NotesOnNullTest(operand, isTestForNull: syntax != around) : []);
+            syntax.Kind == UnaryOperatorKind.Not ? NotesOnNullTest(operand, isTestForNull: syntax != context.Negated) : []);
         NoteUnusedTest(count, operand, value => OperatorTable.ApplyUnary(syntax, syntax.Kind, value) is not null);
         return new BoundErrorExpression(syntax);
     }
@@ -1206,16 +1200,14 @@ internal sealed partial class Binder
     {
         var kind = syntax.Operator.Kind;
         var count = _diagnostics.Count;
-        var around = _negated;
-        if (FindComparedWithBool(syntax) is var (compared, isNegated))
-            _negated = isNegated != (syntax == around) ? compared : null;
+        var inOperands = FindComparedWithBool(syntax) is var (compared, isNegated)
+            ? context.InNegation(isNegated != (syntax == context.Negated) ? compared : null) : context;
         var (left, right) = kind switch
         {
-            BinaryOperatorKind.Equals or BinaryOperatorKind.NotEquals => BindComparedOperands(syntax, context),
-            BinaryOperatorKind.And or BinaryOperatorKind.Or => BindLogicalOperands(syntax, context, use),
-            _ => BindOperands(syntax, context),
+            BinaryOperatorKind.Equals or BinaryOperatorKind.NotEquals => BindComparedOperands(syntax, inOperands),
+            BinaryOperatorKind.And or BinaryOperatorKind.Or => BindLogicalOperands(syntax, inOperands, use),
+            _ => BindOperands(syntax, inOperands),
         };
-        _negated = around;
         if (IsEquality(kind))
         {
             RecordComparison(syntax, left, right, context);
@@ -1474,7 +1466,7 @@ internal sealed partial class Binder
             case ParameterSymbol parameter:
                 return SmartCast(syntax, new BoundParameterExpression(syntax, parameter), context);
             case PropertySymbol property:
-                _ = TypeOf(property, nameSpan);
+                _ = TypeOf(property, nameSpan, context);
                 return TryBindOwner(property, syntax, context, out var self)
                     ? BindPropertyRead(syntax, property, self, context)
                     : new BoundErrorExpression(syntax);
@@ -1483,7 +1475,7 @@ internal sealed partial class Binder
                     ? BindMemberRead(syntax, nameSpan, inherited, context)
                     : new BoundErrorExpression(syntax);
             case BackingFieldSymbol { Property: var property } field:
-                return TypeOf(property, nameSpan) == TypeSymbol.Error
+                return TypeOf(property, nameSpan, context) == TypeSymbol.Error
                     ? new BoundErrorExpression(syntax)
                     : new BoundFieldExpression(syntax, field, OwnerOfField(property, syntax, context));
             // The name may be that of an object that has been reported, unless a function further in has it.
@@ -1532,7 +1524,7 @@ internal sealed partial class Binder
         var value = LookUpValue(identifier, context);
         if (value is BackingFieldSymbol { Property: var backed } backingField)
         {
-            var type = TypeOf(backed, nameSpan);
+            var type = TypeOf(backed, nameSpan, context);
             if (type != TypeSymbol.Error)
                 _diagnostics.Report(DiagnosticDescriptors.Binder.NotCallable, nameSpan, name, backingField.KindName, type.Name);
             return new BoundErrorExpression(syntax);
@@ -1592,7 +1584,7 @@ internal sealed partial class Binder
             case ParameterSymbol parameter when SmartCastType(new(parameter), parameter.Type, context) is var type && type != TypeSymbol.Error:
                 _diagnostics.Report(DiagnosticDescriptors.Binder.NotCallable, nameSpan, name, "parameter", type.Name);
                 break;
-            case PropertySymbol property when TypeOf(property, nameSpan) is var declared && SmartCastType(new(property, property.IsStatic ? null : StableValue.Self), declared, context) is var type && type != TypeSymbol.Error:
+            case PropertySymbol property when TypeOf(property, nameSpan, context) is var declared && SmartCastType(new(property, property.IsStatic ? null : StableValue.Self), declared, context) is var type && type != TypeSymbol.Error:
                 _diagnostics.Report(DiagnosticDescriptors.Binder.NotCallable, nameSpan, name, property.KindName, type.Name);
                 break;
             case MetadataValueMember inherited when ResolveInheritedMember(inherited, identifier, context) is not null:
@@ -1805,7 +1797,7 @@ internal sealed partial class Binder
         // The call's type is the callee's return type, so a callee that depends on its
         // caller's inferred return type is a cycle even when the call fails below.
         if (list.Syntax is CallExpression call && function.IsReturnTypeInferred)
-            AddUseOfInferred(call.Span, function);
+            AddUseOfInferred(call.Span, function, context);
         if (function.ReturnType == TypeSymbol.Error && function.IsReturnTypeInferred)
             _unknownUses.AddOfInferred(list.Syntax.Span.Start, NameSpanOf(function).Start);
 

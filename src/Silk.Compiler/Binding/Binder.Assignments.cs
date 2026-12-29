@@ -89,10 +89,7 @@ internal sealed partial class Binder
     /// </summary>
     private BoundExpression BindIncrementExpression(UnaryExpression syntax, BindingContext context, ExpressionUse use)
     {
-        var around = _incremented;
-        _incremented = syntax.Operand;
-        var target = BindAssignmentTarget(syntax.Operand, SpanOf(syntax.OperatorTokens), context, isRead: true);
-        _incremented = around;
+        var target = BindAssignmentTarget(syntax.Operand, SpanOf(syntax.OperatorTokens), context with { Incremented = syntax.Operand }, isRead: true);
         if (target is null || target.ReadType == TypeSymbol.Error)
             return new BoundErrorExpression(syntax);
 
@@ -155,10 +152,7 @@ internal sealed partial class Binder
     /// <returns>The target, or <see langword="null"/> when an error says why it cannot be assigned.</returns>
     private AssignmentTarget? BindAssignmentTarget(Expression target, TextSpan @operator, BindingContext context, bool isRead)
     {
-        var around = _use;
-        _use = (target, isRead ? UseKind.Update : UseKind.Assignment);
-        var bound = BindAssignmentTargetCore(target, @operator, context, isRead);
-        _use = around;
+        var bound = BindAssignmentTargetCore(target, @operator, context with { Use = new(target, isRead ? UseKind.Update : UseKind.Assignment) }, isRead);
         RecordUnknown(target, bound?.Type ?? TypeSymbol.Error, context);
         RecordEnd(target, bound?.Type ?? TypeSymbol.Error, context);
         return bound;
@@ -398,7 +392,7 @@ internal sealed partial class Binder
                     context.CanDeclareLocal ? "; copy it into a 'var' first" : "");
                 return null;
             case PropertySymbol property:
-                _ = TypeOf(property, identifier.Span);
+                _ = TypeOf(property, identifier.Span, context);
                 return TryBindOwner(property, identifier, context, out var self)
                     ? BindPropertyTarget(identifier.Span, identifier, property, self, isRead, context)
                     : null;
@@ -412,7 +406,7 @@ internal sealed partial class Binder
                 return null;
             case BackingFieldSymbol { Property: var backed } field:
                 var holder = OwnerOfField(backed, identifier, context);
-                return TypeOf(backed, identifier.Span) != TypeSymbol.Error
+                return TypeOf(backed, identifier.Span, context) != TypeSymbol.Error
                     && (holder is null || CheckCanChange(DiagnosticDescriptors.Binder.CannotChangeMember, identifier.Span, identifier.Name, identifier, holder, context))
                     ? new MemberTarget(field, holder)
                     : null;

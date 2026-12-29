@@ -400,13 +400,13 @@ internal sealed partial class Binder
     }
 
     /// <summary>
-    /// Gets the type of <paramref name="property"/>, which the program uses at <paramref name="use"/>,
+    /// Gets the type of <paramref name="property"/>, which the program uses at <paramref name="use"/> in <paramref name="context"/>,
     /// and infers it if this is the first use.
     /// </summary>
-    private TypeSymbol TypeOf(PropertySymbol property, TextSpan use)
+    private TypeSymbol TypeOf(PropertySymbol property, TextSpan use, BindingContext context)
     {
         if (property.IsTypeInferred)
-            AddUseOfInferred(use, property);
+            AddUseOfInferred(use, property, context);
         var type = property.Type;
         if (property.IsTypeInferred && type == TypeSymbol.Error)
             _unknownUses.AddOfInferred(use.Start, NameSpanOf(property).Start);

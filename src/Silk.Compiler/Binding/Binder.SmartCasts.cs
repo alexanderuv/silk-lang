@@ -38,10 +38,6 @@ internal sealed partial class Binder
         DiagnosticDescriptors.Binder.StaticMemberOfHidingValue,
     ];
 
-    // The operand of the closest '!', or comparison with 'true' or 'false', that is being bound, if an odd number of them in a row,
-    // without those that leave it as it is, such as '== true', negates it.
-    private Expression? _negated;
-
     // The '||' whose right operand runs where another one, which is its left operand or a part of that, is false.
     private readonly Dictionary<BinaryExpression, BinaryExpression> _followingOrs = [];
 
@@ -377,7 +373,7 @@ internal sealed partial class Binder
     /// </summary>
     private void RecordMistakenTest(int count, Expression syntax, Expression tested, BoundExpression receiver, bool isTestForNull, BindingContext context)
     {
-        foreach (var note in NotesOnNullTest(tested, isTestForNull != (syntax == _negated)))
+        foreach (var note in NotesOnNullTest(tested, isTestForNull != (syntax == context.Negated)))
             _diagnostics.AddNoteToErrorAfter(count, note);
 
         var ends = EndsOf(tested, context);

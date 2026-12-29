@@ -25,10 +25,13 @@ internal sealed partial class Binder
         // The parts of a 'try' are searched after it has been bound, so those in each other would each be searched again.
         SearchForChanges(syntax);
 
-        var jumpsAround = _jumpsInTry;
-        HashSet<(LoopTarget Loop, Dictionary<SyntaxNode, PathEnd> JumpsOfLoop, SyntaxNode Jump)> jumps = [];
+        var around = context.TryWithFinally;
         if (syntax.FinallyClause is not null)
-            _jumpsInTry = jumps;
+        {
+            _jumpsInTry[syntax] = [];
+            context = context with { TryWithFinally = syntax };
+        }
+
         var body = BindBlock(syntax.Body, context, use);
         var ends = EndsOfBranch(syntax.Body, body, context);
 
@@ -49,17 +52,18 @@ internal sealed partial class Binder
         {
             var beforeFinally = afterThrow.InFinally() with
             {
+                TryWithFinally = around,
                 SmartCasts = syntax.CatchClauses.Aggregate(
                     afterThrow.SmartCasts, (casts, clause) => WithoutTestsOfChangedIn(clause.Body, casts, onlyUnbound: false)),
             };
-            _jumpsInTry = jumpsAround;
             last = Settle(BindBlock(clauseOfFinally.Body, beforeFinally, ExpressionUse.Discarded));
             var endOfFinally = EndOf(clauseOfFinally.Body, beforeFinally);
-            foreach (var jump in jumps.Where(jump => context.Loops.Contains(jump.Loop)))
+            foreach (var jump in _jumpsInTry[syntax].Where(jump => context.Loops.Contains(jump.Loop)))
             {
                 if (jump.JumpsOfLoop.TryGetValue(jump.Jump, out var path))
                     jump.JumpsOfLoop[jump.Jump] = ThroughFinally(path);
-                jumpsAround?.Add(jump);
+                if (around is not null)
+                    _jumpsInTry[around].Add(jump);
             }
 
             ends = ends.Select(ThroughFinally);
