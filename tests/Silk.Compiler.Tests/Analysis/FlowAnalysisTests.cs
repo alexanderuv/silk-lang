@@ -1407,6 +1407,278 @@ public sealed class FlowAnalysisTests
     public void UnreachableBodies_AreReportedOncePerMistake(string statements) => AssertMarkedUnreachable(statements);
 
     /// <summary>
+    /// What can't be reached because of a path that ended in a condition is reported once, also when code between is reached or
+    /// another path ends as well.
+    /// </summary>
+    [Theory]
+    [InlineData("""
+        if c || (if Fail() {
+            ^true
+        } else {
+            false
+        }) {
+        } else {
+            Print("same cause")
+        }
+        """)]
+    [InlineData("""
+        if c && (if Fail() {
+            ^true
+        } else {
+            false
+        }) {
+            Print("same cause")
+        } else {
+            Print("reached")
+        }
+        Print("after")
+        """)]
+    [InlineData("""
+        if c || (if Fail() {
+            ^true
+        } else {
+            false
+        }) {
+            Print("reached")
+        } else if n == 1 {
+            Print("same cause")
+        } else {
+            Print("same cause")
+        }
+        """)]
+    [InlineData("""
+        when {
+            c || (if Fail() {
+                ^true
+            } else {
+                false
+            }) -> Print("reached")
+            n == 1 -> Print("same cause")
+            else -> Print("same cause")
+        }
+        """)]
+    [InlineData("""
+        let x = if c || (if Fail() {
+            ^true
+        } else {
+            false
+        }) {
+            1
+        } else {
+            2
+        }
+        Print(x)
+        """)]
+    [InlineData("""
+        if (if c || (if Fail() {
+            ^true
+        } else {
+            false
+        }) {
+            true
+        } else {
+            false
+        }) {
+            Print("reached")
+        }
+        """)]
+    [InlineData("""
+        let x = (if c || (if Fail() {
+            ^true
+        } else {
+            false
+        }) {
+            s
+        } else {
+            null
+        }) ?? "none"
+        Print(x)
+        """)]
+    [InlineData("""
+        while c || (if Fail() {
+            ^true
+        } else {
+            false
+        }) {
+            Print("reached")
+        }
+        Print("same cause")
+        """)]
+    [InlineData("""
+        do {
+            Print("reached")
+        } while c || (if Fail() {
+            ^true
+        } else {
+            false
+        })
+        Print("same cause")
+        """)]
+    [InlineData("""
+        while c {
+            if n == 1 || (if Fail() {
+                ^true
+            } else {
+                false
+            }) {
+                continue
+            } else {
+                Print("same cause")
+            }
+        }
+        """)]
+    [InlineData("""
+        try {
+            if c || (if Fail() {
+                ^true
+            } else {
+                false
+            }) {
+            } else {
+                Print("same cause")
+            }
+        } catch {
+            if c || (if Fail() {
+                ^true
+            } else {
+                false
+            }) {
+            } else {
+                Print("same cause")
+            }
+        } finally {
+            if c || (if Fail() {
+                ^true
+            } else {
+                false
+            }) {
+            } else {
+                Print("same cause")
+            }
+        }
+        """)]
+    [InlineData("""
+        if try {
+            Fail()
+        } finally {
+        } {
+            ^Print("first")
+        } else {
+            Print("same cause")
+        }
+        """)]
+    [InlineData("""
+        when {
+            c -> return
+            else -> if Fail() {
+                ^Print("first")
+            }
+        }
+        Print("behind both ends")
+        """)]
+    [InlineData("""
+        when {
+            c -> if Fail() {
+                ^Print("first")
+            }
+            else -> return
+        }
+        Print("behind both ends")
+        """)]
+    public void CodeBehindAnEndThatIsReported_IsNotReportedAgain(string statements) => AssertMarkedUnreachable(statements);
+
+    /// <summary>
+    /// The same holds in the header and the initializers of a class.
+    /// </summary>
+    [Fact]
+    public void CodeOfAClassBehindAnEndThatIsReported_IsNotReportedAgain() => AssertMarkedUnreachable("", """
+        open class Base(n: Int) {
+        }
+        class C : Base(if Same(true) || (if Fail() {
+            ^true
+        } else {
+            false
+        }) {
+            1
+        } else {
+            2
+        }) {
+            let P: Int = if Same(true) || (if Fail() {
+                ^true
+            } else {
+                false
+            }) {
+                1
+            } else {
+                2
+            }
+            init {
+                if Same(true) || (if Fail() {
+                    ^true
+                } else {
+                    false
+                }) {
+                } else {
+                    Print("same cause")
+                }
+            }
+        }
+        """);
+
+    /// <summary>
+    /// Each path that ends for a reason of its own has its first unreachable statement reported.
+    /// </summary>
+    [Theory]
+    [InlineData("""
+        if c || (if Fail() {
+            ^true
+        } else {
+            false
+        }) {
+            return
+            ^Print("other cause")
+        } else {
+            Print("same cause")
+        }
+        Print("both causes")
+        """)]
+    [InlineData("""
+        if c || Same(Fail()) {
+            return
+            ^Print("other cause")
+        } else {
+            ^Print("not reported before")
+        }
+        """)]
+    [InlineData("""
+        while true {
+            try {
+                if c {
+                    break
+                }
+            } finally {
+                Fail()
+            }
+            ^Print("in the loop")
+        }
+        ^Print("after the loop")
+        """)]
+    [InlineData("""
+        do {
+            try {
+                if c {
+                    continue
+                }
+            } finally {
+                Fail()
+            }
+            ^Print("in the loop")
+        } while c
+        ^Print("after the loop")
+        """)]
+    public void CodeBehindTwoEnds_IsReportedForEach(string statements) => AssertMarkedUnreachable(statements);
+
+    /// <summary>
     /// Only what no path reaches is reported, and a constant condition does not count as one that ends the path.
     /// </summary>
     [Theory]
