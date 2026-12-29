@@ -21,6 +21,9 @@ jobs:
     steps:
       - uses: actions/checkout@v7
 
+      - name: Check the size of the docs
+        run: python3 scripts/check-docs.py
+
       - uses: actions/setup-dotnet@v6
         with:
           dotnet-version: 10.0.x
