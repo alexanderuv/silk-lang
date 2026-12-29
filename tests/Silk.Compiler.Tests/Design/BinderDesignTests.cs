@@ -64,7 +64,8 @@ public sealed class BinderDesignTests
         var count = Binding.Count(static instruction =>
             instruction.Method is not ConstructorInfo
             && !IsSetterOfErrors(instruction.Method)
-            && (IsSetterOfErrors(instruction.Operand) || instruction.Code == OpCodes.Stfld && IsFieldOfErrors((FieldInfo)instruction.Operand)));
+            && (IsSetterOfErrors(instruction.Operand) && !IsInit((MethodInfo)instruction.Operand)
+                || instruction.Code == OpCodes.Stfld && IsFieldOfErrors((FieldInfo)instruction.Operand)));
 
         AssertOnlyFalls(PlacesThatSwapCollectedErrors, nameof(PlacesThatSwapCollectedErrors), "places in Binding swap the collected errors", count);
     }
@@ -103,6 +104,11 @@ public sealed class BinderDesignTests
         => member is MethodInfo { IsSpecialName: true } method
             && method.Name.StartsWith("set_", StringComparison.Ordinal)
             && method.GetParameters()[^1].ParameterType == typeof(DiagnosticBag);
+
+    /// <summary>
+    /// Whether <paramref name="setter"/> only runs while an object is created, which gives that object its own place for errors.
+    /// </summary>
+    private static bool IsInit(MethodInfo setter) => setter.ReturnParameter.GetRequiredCustomModifiers().Contains(typeof(IsExternalInit));
 
     /// <summary>
     /// Whether <paramref name="field"/> holds errors, and is not one that the C# compiler made for a variable that a lambda uses.
