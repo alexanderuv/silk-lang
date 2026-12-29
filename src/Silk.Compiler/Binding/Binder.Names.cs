@@ -74,7 +74,7 @@ internal sealed partial class Binder
     /// <paramref name="site"/> can use, or, if there is none, the innermost one that it cannot use, which hides nothing.
     /// One that it could use on another object comes before the others. Without a <paramref name="site"/>, only the
     /// public members can be used. An interface can have a property and a method of the name from two others. It is the
-    /// property then, because a call finds the method itself (rule 4.9.1). Of a static member, or a nested type, and one that
+    /// property then, because a call finds the method itself. Of a static member, or a nested type, and one that
     /// is not static, from two unrelated interfaces, it is the one that the use at <paramref name="site"/> can mean.
     /// </summary>
     private FoundMember? FindMember(NamedType type, string name, UseSite? site = null)
@@ -122,7 +122,7 @@ internal sealed partial class Binder
         if (ofOtherKind is not null && (ofMethods is null || ofOtherKind.Member?.Kind == MetadataMemberKind.PropertyOrField))
             return ofOtherKind;
 
-        // Those of interfaces come after the members of every class (rule 4.10.3). A use through the type itself means none of
+        // Those of interfaces come after the members of every class. A use through the type itself means none of
         // them, so it takes no types to find out which of them there are.
         var leftOut = site is { IsThroughType: true } ? AllLeftOutMembersOf(type, name) : LeftOutMembersOf(type, name);
         return ofMethods ?? leftOut.FirstOrDefault() switch
@@ -142,7 +142,7 @@ internal sealed partial class Binder
 
     /// <summary>
     /// Gets the <c>protected</c> methods <paramref name="name"/> that <paramref name="declaring"/> itself declares and that
-    /// the code at <paramref name="site"/> can use. Finalizers are no members in Silk (section 3.1).
+    /// the code at <paramref name="site"/> can use. Finalizers are no members in Silk.
     /// </summary>
     private static IEnumerable<MetadataMethod> ProtectedMethodsOf(MetadataTypeSymbol declaring, string name, UseSite site)
         => declaring.ProtectedMethods.Where(method => IsNamed(method, name)
@@ -163,9 +163,9 @@ internal sealed partial class Binder
 
     /// <summary>
     /// Gets the methods <paramref name="name"/> of <paramref name="type"/> that are visible in
-    /// <paramref name="scope"/> by lookup level, innermost first (rule 4.17.6). There is one for each of the
+    /// <paramref name="scope"/> by lookup level, innermost first. There is one for each of the
     /// classes that a class of the program extends, also without methods, one for all the interfaces that a type of the
-    /// program has (rule 4.10.3), whose order a call finds itself (see <see cref="WithoutExtended"/>), and those of
+    /// program has, whose order a call finds itself (see <see cref="WithoutExtended"/>), and those of
     /// <c>Any</c> are the last. The conversion members that the compiler supplies
     /// come before those of .NET. An override takes the place of the method that it overrides, at the level that first
     /// declared it, except as <see cref="IsAtLevelOfOverridden"/> says.
@@ -259,15 +259,15 @@ internal sealed partial class Binder
 
     /// <summary>
     /// Gets whether <paramref name="method"/>, one of a type of the program, is looked up at the level that first declared what it
-    /// overrides, and not at that of its own type (rule 4.17.6). One that implements a member of an interface counts as declared
-    /// by its own type (rule 4.10.3), also if the program knows that member only as an abstract one of a library's class.
+    /// overrides, and not at that of its own type. One that implements a member of an interface counts as declared
+    /// by its own type, also if the program knows that member only as an abstract one of a library's class.
     /// </summary>
     private static bool IsAtLevelOfOverridden(FunctionSymbol method)
         => method is MethodSymbol { Overridden: { } overridden } && !IsLeftOut(overridden) || IsOverrideInInterface(method);
 
     /// <summary>
     /// Reports that <paramref name="name"/>, of which a type of the program has no member that can be
-    /// used, is that of a member of <c>Any</c> that is not public (rule 4.5.7).
+    /// used, is that of a member of <c>Any</c> that is not public.
     /// </summary>
     /// <returns>Whether that is so; otherwise nothing is reported.</returns>
     private bool ReportInaccessibleMemberOfAny(string name, TextSpan span)
@@ -348,7 +348,7 @@ internal sealed partial class Binder
 
     /// <summary>
     /// Finds what is before the dot of <paramref name="syntax"/>, which is not a <c>?.</c> (see <see cref="ResolveSafeTarget"/>).
-    /// A name can be that of a value, a type or a namespace (rule 6.26.3).
+    /// A name can be that of a value, a type or a namespace.
     /// </summary>
     /// <returns>What it refers to, or <see langword="null"/> after reporting that it refers to nothing.</returns>
     private Meaning? ResolveTarget(MemberAccessExpression syntax, BindingContext context)
@@ -384,7 +384,7 @@ internal sealed partial class Binder
 
     /// <summary>
     /// Finds what <paramref name="syntax"/>, before the dot of <paramref name="memberName"/>,
-    /// refers to (rule 6.26.3). A variable, parameter or property hides a type or namespace of its name, but its own
+    /// refers to. A variable, parameter or property hides a type or namespace of its name, but its own
     /// type stays available beside it, and a nested type hides a property of the top level. Between a type and a
     /// namespace, the first that has the member, and it is visible, is chosen, or, if none has it, the first there is,
     /// so that an error is about that one.
@@ -627,8 +627,8 @@ internal sealed partial class Binder
     /// <summary>
     /// Reports that the simple name <paramref name="name"/> means nothing in an expression, which
     /// <paramref name="undefined"/> says of a name, or that it is that of a type or, in a class or
-    /// struct, of an inherited member that it cannot use (rule 4.5.7). Nothing is reported in a class
-    /// or struct that may inherit a member of the name (rule 4.10.3).
+    /// struct, of an inherited member that it cannot use. Nothing is reported in a class
+    /// or struct that may inherit a member of the name.
     /// </summary>
     /// <param name="undefined">What to report of a name that means nothing.</param>
     /// <param name="syntax">The expression that the name is.</param>
@@ -678,7 +678,7 @@ internal sealed partial class Binder
     /// <summary>
     /// Reports that <paramref name="name"/> is that of a .NET member that <paramref name="type"/> inherits
     /// and that is neither a value nor a method: an event or a generic type, which no program can use yet. Only an interface
-    /// has the types of its interfaces (rule 4.6.6).
+    /// has the types of its interfaces.
     /// </summary>
     /// <returns>Whether that is so; otherwise nothing is reported.</returns>
     private bool ReportUnusableInheritedMember(DeclaredTypeSymbol type, string name, TextSpan span, Scope scope)
@@ -958,7 +958,7 @@ internal sealed partial class Binder
 
     /// <summary>
     /// Reports that the simple type name <paramref name="name"/>, which means no type in
-    /// <paramref name="scope"/>, is that of a type that a class or interface around it inherits and cannot use (rule 4.5.7).
+    /// <paramref name="scope"/>, is that of a type that a class or interface around it inherits and cannot use.
     /// </summary>
     /// <returns>Whether that is so; otherwise nothing is reported.</returns>
     private bool ReportHiddenInheritedType(string name, TextSpan span, Scope scope)
@@ -974,7 +974,7 @@ internal sealed partial class Binder
 
     /// <summary>
     /// Finds the type that <paramref name="names"/> lead to, separated by dots: a type found by
-    /// its simple name or by its full one, and then types nested in it (rules 4.3.3 and 4.3.4).
+    /// its simple name or by its full one, and then types nested in it.
     /// </summary>
     /// <param name="names">The names, outermost first.</param>
     /// <param name="simple">What the first name refers to as a simple name, where an ambiguous one leads to no type.</param>
@@ -1054,7 +1054,7 @@ internal sealed partial class Binder
 
     /// <summary>
     /// Reports <paramref name="notices"/> of the type or member <paramref name="name"/>, used at
-    /// <paramref name="span"/> (rule 10.4.5).
+    /// <paramref name="span"/>.
     /// </summary>
     private void ReportUsageNotices(IEnumerable<UsageNotice> notices, TextSpan span, string name)
     {
@@ -1166,7 +1166,7 @@ internal sealed partial class Binder
 
         /// <summary>
         /// Gets the class that the code is in, if the type is the base class that a <c>super</c> without a type in angle
-        /// brackets means. The member can then also be one of an interface that the class has (rule 5.5.9). It is
+        /// brackets means. The member can then also be one of an interface that the class has. It is
         /// <see langword="null"/> for any other type.
         /// </summary>
         public DeclaredTypeSymbol? PlainSuperOf { get; init; }

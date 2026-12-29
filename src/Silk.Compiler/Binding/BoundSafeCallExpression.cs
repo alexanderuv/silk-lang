@@ -6,10 +6,10 @@ namespace Silk.Compiler.Binding;
 /// <summary>
 /// A safe call <c>a?.b</c> or <c>a?[i]</c>: <see cref="Access"/>, which uses a member or element of <see cref="Present"/>, if
 /// <see cref="Receiver"/> has a value, and otherwise null, or nothing where
-/// <see cref="Access"/> has no value (rules 7.4 and 7.5), as where it is an assignment (rule 6.9.3.1). The lowerer replaces it with a test for null.
+/// <see cref="Access"/> has no value, as where it is an assignment. The lowerer replaces it with a test for null.
 /// </summary>
 /// <param name="syntax">The syntax of the safe call, or of the assignment to it.</param>
-/// <param name="receiver">The value before the <c>?</c>, which may be null. If its type is not nullable, that is so only in the few cases of section 7.1.</param>
+/// <param name="receiver">The value before the <c>?</c>, which may be null. If its type is not nullable, that is so only in a few cases, such as when .NET code gives null against its annotations.</param>
 /// <param name="present">The local that holds the value of <paramref name="receiver"/> once it is known not to be null.</param>
 /// <param name="access">The use of the member or element, or a block that assigns it.</param>
 internal sealed class BoundSafeCallExpression(SyntaxNode syntax, BoundExpression receiver, VariableSymbol present, BoundExpression access) : BoundExpression

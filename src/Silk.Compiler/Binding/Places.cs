@@ -9,8 +9,8 @@ namespace Silk.Compiler.Binding;
 /// Rebuilds the places that hold structs, and those that a call passes the address of (see
 /// <see cref="BoundExpression.IsPlace"/>), so that one can be used more than once, or later than
 /// where it is written. A struct that a property holds is in no place: it is changed by changing a
-/// copy and storing that back (rule 4.4.2). The exception is the body of the struct with the property,
-/// if that has no custom accessor (rule 4.4.2.2).
+/// copy and storing that back. The exception is the body of the struct with the property,
+/// if that has no custom accessor.
 /// </summary>
 internal static class Places
 {
@@ -70,7 +70,7 @@ internal static class Places
     /// Gets whether a call can pass the address of <paramref name="argument"/>. An array of
     /// objects may be one of a more derived type, and .NET gives no address of its elements that
     /// a method could write to. A property is no variable, also where it is used through its
-    /// backing field (rule 4.4.2.2).
+    /// backing field.
     /// </summary>
     public static bool HasAddress(BoundExpression argument)
         => argument.IsPlace && argument is not (BoundElementExpression { Type.IsValueType: false } or BoundFieldExpression { Field: BackingFieldSymbol });
@@ -107,7 +107,7 @@ internal static class Places
 
     /// <summary>
     /// Finds the reads of the properties and indexers that a change of <paramref name="value"/>, a
-    /// struct that may change, is stored back through, from the right (rule 4.4.2). The path stops
+    /// struct that may change, is stored back through, from the right. The path stops
     /// at an object, at a place, and at a struct that the setter of its property does not change.
     /// </summary>
     public static IEnumerable<BoundCallExpression> FindPropertiesToStore(BoundExpression value)
@@ -129,7 +129,7 @@ internal static class Places
 
     /// <summary>
     /// Gets whether <paramref name="setter"/> changes the struct whose property it assigns, so that it can be used only on
-    /// a struct that may change, and that struct is stored back too if it is a copy itself (rule 4.4). A .NET setter does,
+    /// a struct that may change, and that struct is stored back too if it is a copy itself. A .NET setter does,
     /// unless it or the struct is <c>readonly</c>. The default setter of an interface never has that mark: one of a Silk
     /// interface changes no struct, because it is not <c>mutating</c>, and one of another counts as any .NET setter.
     /// </summary>
@@ -153,7 +153,7 @@ internal static class Places
     /// Stores the place that <paramref name="copy"/> is read from, through one property or more, as
     /// <see cref="StoreReceiver"/> does. The path stops at the first object from the right, which is
     /// changed in place. The properties are not read before <see cref="PropertyCopies"/> takes the
-    /// result, so what runs between the two may change them (rule 4.4.2.1). A parameter and a <c>let</c> with an
+    /// result, so what runs between the two may change them. A parameter and a <c>let</c> with an
     /// initializer always hold the same object, so they need no local, and two paths from one are
     /// known to start at the same object.
     /// </summary>
@@ -187,7 +187,7 @@ internal static class Places
     /// Returns what <paramref name="getter"/> is called on to read a property of
     /// <paramref name="copy"/>, a place in <see cref="PropertyCopies"/>: the place, or only its
     /// value if the getter does not say that it leaves the struct unchanged. Such a getter runs on a
-    /// copy that is not stored back (rule 4.4.3).
+    /// copy that is not stored back.
     /// </summary>
     public static BoundExpression ReceiverOfGetter(BoundExpression copy, FunctionSymbol getter)
         => getter is MetadataMethod { IsReadOnly: false } ? new BoundBlockExpression(copy.Syntax, [], copy) : copy;

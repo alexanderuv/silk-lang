@@ -26,7 +26,7 @@ namespace Silk.Compiler.Binding;
 internal readonly record struct ExpressionUse(bool IsValueUsed, TypeSymbol? ExpectedType, bool AllowsMixedBranches = false)
 {
     /// <summary>
-    /// Gets the type that a member with a leading dot, <c>.Monday</c>, is one of (rule 5.5.13), or
+    /// Gets the type that a member with a leading dot, <c>.Monday</c>, is one of, or
     /// <see langword="null"/> when nothing says which. It is the <see cref="ExpectedType"/> unless the
     /// value is only compared with one of that type, and takes its own type.
     /// </summary>
@@ -34,14 +34,13 @@ internal readonly record struct ExpressionUse(bool IsValueUsed, TypeSymbol? Expe
 
     /// <summary>
     /// Gets whether a conditional or <c>??</c> takes the common type of its branches where they have one, although
-    /// <see cref="ExpectedType"/> is <c>String</c> or <c>String?</c>. That is so in an operand of a <c>??</c>, which may become text
-    /// (rule 7.6.1).
+    /// <see cref="ExpectedType"/> is <c>String</c> or <c>String?</c>. That is so in an operand of a <c>??</c>, which may become text.
     /// </summary>
     public bool PrefersCommonType { get; init; }
 
     /// <summary>
     /// Gets whether the operands of a <c>??</c> keep their types even beside a string, as where a call looks for an overload that
-    /// takes them as they are (rule 7.6.1).
+    /// takes them as they are.
     /// </summary>
     public bool KeepsOperands { get; init; }
 
@@ -85,7 +84,7 @@ internal readonly record struct ExpressionUse(bool IsValueUsed, TypeSymbol? Expe
 
     /// <summary>
     /// Gets the use of the value that <c>Print</c> writes, which takes its own type. A
-    /// conditional whose branches have no common type is a value too, and so is a <c>??</c> with such operands (rule 3.12.3).
+    /// conditional whose branches have no common type is a value too, and so is a <c>??</c> with such operands.
     /// </summary>
     public static ExpressionUse Printed => Value with { AllowsMixedBranches = true };
 
@@ -97,7 +96,7 @@ internal readonly record struct ExpressionUse(bool IsValueUsed, TypeSymbol? Expe
 
     /// <summary>
     /// Gets the use of the value that the type of <paramref name="member"/> is inferred from. An explicit implementation
-    /// takes the type of the interface member instead (rule 4.10.6), which is not known if its own type is still to be inferred.
+    /// takes the type of the interface member instead, which is not known if its own type is still to be inferred.
     /// </summary>
     /// <param name="member">The function or property.</param>
     public static ExpressionUse Inferring(ValueSymbol member)

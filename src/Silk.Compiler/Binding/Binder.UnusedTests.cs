@@ -10,7 +10,7 @@ using Silk.Compiler.Text;
 namespace Silk.Compiler.Binding;
 
 /// <summary>
-/// Tests of values to which smart casts do not apply, because another read may give another value (rules 7.12 to 7.15). They are
+/// Tests of values to which smart casts do not apply, because another read may give another value. They are
 /// followed along the paths as those that prove something are, so that the error of a use that they would have made valid
 /// can say why they do not.
 /// </summary>
@@ -73,7 +73,7 @@ internal sealed partial class Binder
     /// <summary>
     /// Finds the value that <paramref name="read"/> reads, and why smart casts do not apply to it, or
     /// <see langword="null"/> if they do. The reason is that of the first part from the left that prevents it, and that of a
-    /// <c>self</c> that is not written comes last. A safe call is never smart-cast, whatever its parts are (rule 7.12.1). There
+    /// <c>self</c> that is not written comes last. A safe call is never smart-cast, whatever its parts are. There
     /// is no value if a message cannot say why, or if two reads that are written alike may be of different things.
     /// </summary>
     private (ChangeableValue Value, string? Reason)? FindChangeableValue(BoundExpression read, BindingContext context)
@@ -675,7 +675,7 @@ internal sealed partial class Binder
             return !isCopy || canCallAny && !unusable.Exists(static method => method.IsMutating);
         }
 
-        // A method that would change a copy of a struct cannot be called, whether it is one of the struct or a default (rule 4.4.1.2).
+        // A method that would change a copy of a struct cannot be called, whether it is one of the struct or a default.
         bool CanCall(FunctionSymbol method, MemberAccessExpression called, BoundExpression owner)
         {
             var (name, receiver) = (called.MemberName.Span, OnObject(method, owner));
