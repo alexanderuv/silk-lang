@@ -24,7 +24,7 @@ namespace Silk.Compiler.Binding;
 /// an interface of the program does. No program can name such a body. A value of the .NET interface does
 /// not have these members either.
 /// </summary>
-internal sealed partial class Binder
+internal sealed partial class InheritedMembers
 {
     /// <summary>
     /// Gets whether <paramref name="type"/> does not inherit <paramref name="member"/>, one of its interfaces, because it is
@@ -44,7 +44,7 @@ internal sealed partial class Binder
     /// <param name="member">The method or property.</param>
     /// <param name="includesOwn">Whether an implementation that <paramref name="type"/> declares itself counts.</param>
     /// <returns>
-    /// The interface, the first if there are several, which is reported (see <see cref="CheckBodiesOfDotNet"/>), or
+    /// The interface, the first if there are several, which is reported (see <see cref="Binder.CheckBodiesOfDotNet"/>), or
     /// <see langword="null"/> if there is none, or if a class implements the member.
     /// </returns>
     public NamedTypeSymbol? FindSettlingInterface(NamedTypeSymbol type, ValueSymbol member, bool includesOwn = true)
@@ -118,7 +118,7 @@ internal sealed partial class Binder
     /// <summary>
     /// Gets whether the runtime would take a member that <paramref name="type"/> inherits for <paramref name="member"/>, although it
     /// does not fit, and not run the body of a .NET interface, which no bridge can call. Those that the type declares itself are
-    /// reported there (see <see cref="ReportTakenForSettled"/>).
+    /// reported there (see <see cref="Binder.ReportTakenForSettled"/>).
     /// </summary>
     private bool InheritsRuntimeMatch(DeclaredTypeSymbol type, ValueSymbol member)
         => MembersLike(type, member).Any(own => own.ContainingType != type

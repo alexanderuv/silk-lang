@@ -512,13 +512,13 @@ internal sealed partial class Binder
     private Candidates CandidatesOn(NamedType type, Candidates candidates, string name, bool isStatic, UseSite site)
     {
         candidates = type.InheritingType is { } inheritor
-            ? candidates with { InterfaceMembers = [.. EffectiveMembersOf(inheritor, name, type.IsSuper, site).OfType<FunctionSymbol>()] }
+            ? candidates with { InterfaceMembers = [.. _inherited.EffectiveMembersOf(inheritor, name, type.IsSuper, site).OfType<FunctionSymbol>()] }
             : type.IsSuper ? candidates : WithOneForSeveralInterfaces(candidates);
         return candidates with
         {
             IsSuper = type.IsSuper,
             // A static method implements nothing.
-            InheritedDefaults = isStatic ? null : FindInheritedDefaults(type, name, site),
+            InheritedDefaults = isStatic ? null : _inherited.FindInheritedDefaults(type, name, site),
             CalledOn = type,
         };
     }

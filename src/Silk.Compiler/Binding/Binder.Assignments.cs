@@ -231,8 +231,8 @@ internal sealed partial class Binder
         }
 
         var type = NamedTypeOf(receiver.Type);
-        IEnumerable<ValueSymbol> declarations = type.InheritingType is { } inheriting ? EffectiveMembersOf(inheriting, member.Name, isSuper: false, UseSite.Of(receiver, context.Scope))
-            : type.Definition is { IsInterface: true } dotNet ? FindPropertiesInInterfaces(dotNet, member.Name)
+        IEnumerable<ValueSymbol> declarations = type.InheritingType is { } inheriting ? _inherited.EffectiveMembersOf(inheriting, member.Name, isSuper: false, UseSite.Of(receiver, context.Scope))
+            : type.Definition is { IsInterface: true } dotNet ? _inherited.FindPropertiesInInterfaces(dotNet, member.Name)
             : [];
         return declarations.Any(static declaration => declaration is ValueMemberSymbol { HasSetter: true, AssignedType: not NullableTypeSymbol })
             ? target with { Type = withoutNull }

@@ -23,7 +23,7 @@ namespace Silk.Compiler.Binding;
 /// The methods that are named like the accessors of a property, such as <c>get_X</c>. .NET matches an interface member with a
 /// method by its name and signature alone, but an accessor cannot implement a method, nor a method an accessor.
 /// </summary>
-internal sealed partial class Binder
+internal sealed partial class InheritedMembers
 {
     /// <summary>
     /// Gets whether <paramref name="type"/> has the interface of <paramref name="member"/> only from its .NET base class, and the
@@ -41,7 +41,7 @@ internal sealed partial class Binder
     /// <returns>
     /// The member, or <see langword="null"/> if there is none, if it is of the same kind as <paramref name="slot"/>, or if the
     /// .NET base class implements that, or one of its interfaces does explicitly. A bridge then keeps the explicit
-    /// implementation (see <see cref="BridgesToDefaultsOfDotNetBase"/>). One that the base class has only because of a member
+    /// implementation (see <see cref="Binder.BridgesToDefaultsOfDotNetBase"/>). One that the base class has only because of a member
     /// which it leaves out changes nothing, so that the class is an error as in one program.
     /// </returns>
     public FunctionSymbol? FindTakenOfOtherKind(DeclaredTypeSymbol type, MetadataMethod slot)
@@ -87,7 +87,7 @@ internal sealed partial class Binder
         return null;
 
         bool IsReported()
-            => member.DeclarationObstacle is not null || _unknownMembers.IsInConflict(type, member) || _unknownMembers.MayMeanFailed(type, member.Name);
+            => member.DeclarationObstacle is not null || unknown.IsInConflict(type, member) || unknown.MayMeanFailed(type, member.Name);
     }
 
     /// <summary>
@@ -170,7 +170,7 @@ internal sealed partial class Binder
             yield break;
 
         // The accessors need the type.
-        _ = _inference.TypeOf(property);
+        _ = memberTypes.TypeOf(property);
         if (name[0] == 'g')
             yield return property.Getter;
         else if (property.Setter is { } setter)

@@ -22,7 +22,7 @@ namespace Silk.Compiler.Binding;
 /// <summary>
 /// How members that implement or override one of an interface differ from it in what may be null.
 /// </summary>
-internal sealed partial class Binder
+internal sealed partial class InheritedMembers
 {
     /// <summary>
     /// Finds the method that .NET runs for a call with the signature of <paramref name="inherited"/> on an object of
@@ -48,7 +48,7 @@ internal sealed partial class Binder
             .SelectMany(static declaring => declaring.Methods)
             .FirstOrDefault(own => own == inherited
                 || own is { IsStatic: false, IsLeftOut: false } && own.Name == member.Name && IsLike(own)
-                    && (own.DeclaringType.Assembly.IsSilk || _inference.TypeOf(own).DotNetType == _inference.TypeOf(inherited).DotNetType || baseClass.RunTheSame(inherited, own)))
+                    && (own.DeclaringType.Assembly.IsSilk || memberTypes.TypeOf(own).DotNetType == memberTypes.TypeOf(inherited).DotNetType || baseClass.RunTheSame(inherited, own)))
             ?? inherited;
 
         bool IsLike(FunctionSymbol own)

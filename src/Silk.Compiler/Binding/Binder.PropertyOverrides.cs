@@ -68,7 +68,7 @@ internal sealed partial class Binder
     {
         overridden = null;
         var span = property.DeclaredAt;
-        var inherited = InheritedPropertiesOf(type, property.Name).FirstOrDefault();
+        var inherited = _members.InheritedPropertiesOf(type, property.Name).FirstOrDefault();
 
         // One that inherits another visibility from its base class implements nothing, and one that inherits
         // another only for its setter implements none that has a setter.
@@ -76,7 +76,7 @@ internal sealed partial class Binder
         {
             var canBeAssigned = inherited is not { HasSetter: true, SetterVisibility: not Visibility.Public };
             var toImplement = FindMembersToImplement(property, type, inherited, canBeAssigned);
-            if (ReportUndeclarableDefault(property, InterfaceMembersLike(property, type).Concat(toImplement), span, type))
+            if (ReportUndeclarableDefault(property, _inherited.InterfaceMembersLike(property, type).Concat(toImplement), span, type))
                 return false;
 
             property.Implement([.. toImplement.Cast<ValueMemberSymbol>()]);

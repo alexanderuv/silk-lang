@@ -23,7 +23,7 @@ namespace Silk.Compiler.Binding;
 /// The members that implement one of an interface explicitly, for that interface only, and the interface members
 /// that a type does not inherit because of them.
 /// </summary>
-internal sealed partial class Binder
+internal sealed partial class InheritedMembers
 {
     /// <summary>
     /// Gets <paramref name="member"/>, one of an interface that <paramref name="type"/> has, and all those of its interfaces
@@ -46,7 +46,7 @@ internal sealed partial class Binder
     /// declares, or the one of the closest base class, unless a member of a class in between implements it again, and
     /// otherwise the most specific one of an interface, unless the type has a member of its own that comes before every
     /// default. Where the base classes implement members apart that the type has together, it is one of theirs,
-    /// although the type must implement them again (see <see cref="InheritsWrongImplementation"/>).
+    /// although the type must implement them again (see <see cref="Binder.InheritsWrongImplementation"/>).
     /// </summary>
     /// <param name="type">The type, which has the interface.</param>
     /// <param name="member">The method or property.</param>
@@ -187,7 +187,7 @@ internal sealed partial class Binder
             return InheritsMemberLike(declaring, member) ? InheritsImplementation(type, declaring, member, shared) : IsImplementedByDotNet(declaring, member);
         }
 
-        if (libraryClass!.Assembly.IsSilk && _inference.CanCompare(shared) && FindMemberLike(libraryClass, member) is not null)
+        if (libraryClass!.Assembly.IsSilk && memberTypes.CanCompare(shared) && FindMemberLike(libraryClass, member) is not null)
             return InheritsImplementation(type, libraryClass, member, shared);
 
         return methods.SelectMany(static method => method.CalledThrough.DefaultIfEmpty(method))
@@ -199,7 +199,7 @@ internal sealed partial class Binder
     /// cannot implement apart from one another. A base class can have implemented some of them. A member that fits none is
     /// unrelated. Where a type that this depends on cannot be inferred yet, each member counts as unrelated to the
     /// overrides that are bound, and as an implementation to a use whose type is being inferred, which can need its default
-    /// values (see <see cref="CheckAssumedDefaults"/>).
+    /// values (see <see cref="Binder.CheckAssumedDefaults"/>).
     /// </summary>
     /// <param name="type">The type.</param>
     /// <param name="first">The one of it and its base classes that has the members first. It inherits a member like them.</param>
@@ -207,8 +207,8 @@ internal sealed partial class Binder
     /// <param name="shared">The interface members.</param>
     private bool InheritsImplementation(NamedTypeSymbol type, NamedTypeSymbol first, ValueSymbol member, ImmutableArray<ValueSymbol> shared)
     {
-        if (!_inference.CanCompare(first is DeclaredTypeSymbol declaring ? shared.Concat(MembersLike(declaring, member)) : shared))
-            return _inference.CanInfer;
+        if (!memberTypes.CanCompare(first is DeclaredTypeSymbol declaring ? shared.Concat(MembersLike(declaring, member)) : shared))
+            return memberTypes.CanInfer;
 
         if (!FindClassImplementations(type, shared, includesOwn: false, includesInherited: true).IsEmpty)
             return true;
@@ -309,7 +309,7 @@ internal sealed partial class Binder
 
     /// <summary>
     /// Finds <paramref name="property"/>, used on a value of <paramref name="type"/>, an interface of another assembly, unless the use can
-    /// also mean a property of another interface, as <see cref="UnlessAmbiguous"/> does for a type of the program.
+    /// also mean a property of another interface, as <see cref="UnlessAmbiguous(NamedTypeSymbol, ValueMemberSymbol, UseSite)"/> does for a type of the program.
     /// </summary>
     private MemberLookup UnlessAmbiguousInLibrary(MetadataTypeSymbol type, ValueMemberSymbol property)
     {
@@ -346,7 +346,7 @@ internal sealed partial class Binder
             return false;
 
         // One with an error is reported itself, and what implements it is not known.
-        if (shared.Any(other => _inference.TypeOf(other) == TypeSymbol.Error))
+        if (shared.Any(other => memberTypes.TypeOf(other) == TypeSymbol.Error))
             return false;
 
         // 'FindClassImplementations' passes over what the type inherits from the .NET class if the type is the first to list the
@@ -469,14 +469,14 @@ internal sealed partial class Binder
         => method is MethodSymbol { IsGenerated: false, IsOverride: false, DeclaringType: var type } ? FindMembersToImplementAgain(method, type) : [];
 
     /// <summary>
-    /// Gets whether <see cref="CheckMembersBesideExplicit"/> reports that <paramref name="method"/> is not marked
+    /// Gets whether <see cref="Binder.CheckMembersBesideExplicit"/> reports that <paramref name="method"/> is not marked
     /// <c>override</c>. That is not known while the types cannot be compared.
     /// </summary>
     public bool WillBeReportedWithoutOverride(FunctionSymbol method)
-        => FindMembersToOverrideAgain(method).Any(shared => _inference.CanCompare([method, .. shared]) && _inference.TypeOf(method) != TypeSymbol.Error && FitsAllOf(method, shared));
+        => FindMembersToOverrideAgain(method).Any(shared => memberTypes.CanCompare([method, .. shared]) && memberTypes.TypeOf(method) != TypeSymbol.Error && FitsAllOf(method, shared));
 
     public bool FitsAllOf(ValueSymbol member, ImmutableArray<ValueSymbol> shared)
-        => shared.All(other => other.DeclarationObstacle is null && _inference.TypeOf(other) != TypeSymbol.Error && FitsAsDeclared(member, other));
+        => shared.All(other => other.DeclarationObstacle is null && memberTypes.TypeOf(other) != TypeSymbol.Error && FitsAsDeclared(member, other));
 
     /// <summary>
     /// Gets whether <paramref name="member"/> has the type and the setter that <paramref name="implemented"/> needs. One that is
@@ -543,7 +543,7 @@ internal sealed partial class Binder
                 continue;
 
             // Which implementation it has may have been reported.
-            var isReported = !use.IsInDotNetClass && _unknownMembers.IsInConflict(type, member);
+            var isReported = !use.IsInDotNetClass && unknown.IsInConflict(type, member);
             if (found.Count == 0 && isReported)
                 return new MemberLookup.Unknown();
             if (!isReported)

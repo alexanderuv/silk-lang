@@ -6,6 +6,7 @@ using Silk.Compiler.References;
 using Silk.Compiler.Symbols;
 using Silk.Compiler.Tests.Helpers;
 using Binder = Silk.Compiler.Binding.Binder;
+using InheritedMembers = Silk.Compiler.Binding.InheritedMembers;
 using MembersOfTypes = Silk.Compiler.Binding.MembersOfTypes;
 using ProgramTypes = Silk.Compiler.Binding.ProgramTypes;
 using UnknownMembers = Silk.Compiler.Binding.UnknownMembers;
@@ -25,6 +26,7 @@ public sealed class BinderDesignTests
     private const int PlacesThatSwapCollectedErrors = 0;
     private const int PlacesThatAskForMetadata = 158;
     private const int FieldsOfBinder = 42;
+    private const int QuestionsAboutInheritedMembers = 120;
 
     /// <summary>
     /// The methods that take errors out of the list, or leave them out when they copy it.
@@ -104,11 +106,26 @@ public sealed class BinderDesignTests
     }
 
     /// <summary>
+    /// Whoever needs to know something about an inherited member asks for the result, not for each step to it. Overloads count one by one, and
+    /// methods that the C# compiler makes don't count.
+    /// </summary>
+    [Fact]
+    public void InheritedMembers_AnswersFewerQuestions()
+    {
+        var count = typeof(InheritedMembers)
+            .GetMethods(Instruction.Declared)
+            .Count(static method => (method.IsPublic || method.IsAssembly) && !method.IsDefined(typeof(CompilerGeneratedAttribute)));
+
+        AssertOnlyFalls(QuestionsAboutInheritedMembers, nameof(QuestionsAboutInheritedMembers), "methods of InheritedMembers can be called from outside", count);
+    }
+
+    /// <summary>
     /// What a name means can be asked anywhere, also where the code is only tried out, so finding it reports nothing.
     /// </summary>
     [Theory]
     [InlineData(typeof(ProgramTypes))]
     [InlineData(typeof(UnknownMembers))]
+    [InlineData(typeof(InheritedMembers))]
     [InlineData(typeof(MembersOfTypes))]
     public void ClassThatLooksUpNames_ReportsNothing(Type lookup)
         => Assert.DoesNotContain(Binding, instruction =>

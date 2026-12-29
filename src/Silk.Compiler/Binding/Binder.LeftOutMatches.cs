@@ -12,6 +12,7 @@ using Silk.Compiler.Syntax.Nodes.Other;
 using Silk.Compiler.Syntax.Nodes.Statements;
 using Silk.Compiler.Syntax.Nodes.Types;
 using Silk.Compiler.Text;
+using static Silk.Compiler.Binding.InheritedMembers;
 using static Silk.Compiler.Binding.MemberNames;
 using static Silk.Compiler.Binding.VisibilityRules;
 using static Silk.Compiler.Binding.WrittenNames;
@@ -37,14 +38,14 @@ internal sealed partial class Binder
         for (var current = type.BaseClass; current is not null; current = current.BaseClass)
             inherited.AddRange(current.LeftOutMembers.SelectMany(MethodsOf));
 
-        foreach (var (slot, @default) in DefaultsWhere(type, IsTakenByOwn))
+        foreach (var (slot, @default) in _inherited.DefaultsWhere(type, IsTakenByOwn))
         {
             if (@default.Body is { } body)
                 yield return (slot, CalledIn(type, body, forwarders));
         }
 
         // For the same kind, what overrides the inherited member has them (see 'BridgesPast').
-        foreach (var (slot, @default) in DefaultsWhere(type, slot => !IsTakenByOwn(slot) && inherited.Exists(leftOut => IsMatchedOfOtherKind(type, leftOut, slot))))
+        foreach (var (slot, @default) in _inherited.DefaultsWhere(type, slot => !IsTakenByOwn(slot) && inherited.Exists(leftOut => _inherited.IsMatchedOfOtherKind(type, leftOut, slot))))
         {
             if (@default.Body is { } body && !HasBridgeInBase(slot, @default))
                 yield return (slot, CalledIn(type, body, forwarders));
@@ -53,7 +54,7 @@ internal sealed partial class Binder
         // .NET keeps an implementation of a base class, unless a class that lists the interface has another method like it itself.
         foreach (var member in own.Length == 0 ? [] : type.ReimplementedInterfaces.SelectMany(PublicMembersOf))
         {
-            if (FindExplicitImplementation(type, member) is not { ContainingType: ClassSymbol declaring } implementation || declaring == type)
+            if (_inherited.FindExplicitImplementation(type, member) is not { ContainingType: ClassSymbol declaring } implementation || declaring == type)
                 continue;
 
             foreach (var (slot, running) in MethodsToMatch(member, implementation).Where(static pair => pair.Member.CalledThrough.IsEmpty))
@@ -63,12 +64,12 @@ internal sealed partial class Binder
             }
         }
 
-        bool IsTakenByOwn(FunctionSymbol slot) => Array.Exists(own, leftOut => IsMatched(type, leftOut, slot));
+        bool IsTakenByOwn(FunctionSymbol slot) => Array.Exists(own, leftOut => _inherited.IsMatched(type, leftOut, slot));
 
         // A class in C# has no bridge.
         bool HasBridgeInBase(FunctionSymbol slot, InterfaceDefault @default)
             => type.BaseClass is { } baseClass
-                ? (baseClass.IsOrImplements(slot.ContainingType!) || type.HasDotNetInterface(slot.ContainingType)) && FindDefault(baseClass, slot) == @default
+                ? (baseClass.IsOrImplements(slot.ContainingType!) || type.HasDotNetInterface(slot.ContainingType)) && _inherited.FindDefault(baseClass, slot) == @default
                 : type.HasDotNetInterface(@default.Declaring) && type.DotNetBaseClass!.HasBodyFor(slot);
     }
 
@@ -80,11 +81,11 @@ internal sealed partial class Binder
     /// </summary>
     private bool IsRunForUnnamed(ClassSymbol type, ValueSymbol main, ImmutableArray<ValueSymbol> alike)
         => _types.InOrder.OfType<ClassSymbol>().Any(other => other.IsOrExtends(type)
-                && DefaultsWhere(other, slot => MethodsOf(main).Any(own => IsMatched(other, own, slot))).Any(static found => found.Default.Body is null))
+                && _inherited.DefaultsWhere(other, slot => MethodsOf(main).Any(own => _inherited.IsMatched(other, own, slot))).Any(static found => found.Default.Body is null))
             || type.ReimplementedInterfaces.OfType<MetadataTypeSymbol>()
                 .SelectMany(static @interface => @interface.InterfaceSlots)
-                .Any(slot => MethodsOf(main).Any(own => IsMatched(type, own, slot))
-                    && IsImplementedByDotNet(type, slot)
+                .Any(slot => MethodsOf(main).Any(own => _inherited.IsMatched(type, own, slot))
+                    && _inherited.IsImplementedByDotNet(type, slot)
                     && !alike.Any(member => MethodsOf(member)
-                        .Any(method => method.CalledThrough.Contains(slot) && DiffersInNull(type, slot, member.ContainingType!, method.IsNeverNull))));
+                        .Any(method => method.CalledThrough.Contains(slot) && _inherited.DiffersInNull(type, slot, member.ContainingType!, method.IsNeverNull))));
 }

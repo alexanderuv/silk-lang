@@ -12,6 +12,7 @@ using Silk.Compiler.Syntax.Nodes.Other;
 using Silk.Compiler.Syntax.Nodes.Statements;
 using Silk.Compiler.Syntax.Nodes.Types;
 using Silk.Compiler.Text;
+using static Silk.Compiler.Binding.InheritedMembers;
 using static Silk.Compiler.Binding.MemberNames;
 using static Silk.Compiler.Binding.VisibilityRules;
 using static Silk.Compiler.Binding.WrittenNames;
@@ -66,12 +67,12 @@ internal sealed partial class Binder
                     .SelectMany(PublicMembersOf)
                     // An abstract class leaves out what another of its interfaces overrides with a type that is too specific.
                     .Where(member => type is not ClassSymbol { IsAbstract: true }
-                        || (FindExplicitImplementation(type, member) ?? FindImplementation(type, member)) is not { } running
-                        || FindSharedMembers(member, type).All(shared => Fits(running, shared, MisfitsOfBridge(running)) || CanImplement(running, shared)))
-                    .SelectMany(member => FindExplicitImplementation(type, member) is { } known
+                        || (_inherited.FindExplicitImplementation(type, member) ?? _inherited.FindImplementation(type, member)) is not { } running
+                        || FindSharedMembers(member, type).All(shared => _inherited.Fits(running, shared, MisfitsOfBridge(running)) || _inherited.CanImplement(running, shared)))
+                    .SelectMany(member => _inherited.FindExplicitImplementation(type, member) is { } known
                         // An abstract class can leave a member to its subclasses because the implementation does not fit.
-                        ? Fits(known, member, MisfitsOfBridge(known)) ? BridgesToExplicit(type, member, known, forwarders) : []
-                        : !IsLeftToDotNet(type, member) && FindImplementation(type, member) is { } implementation ? BridgesTo(type, member, implementation)
+                        ? _inherited.Fits(known, member, MisfitsOfBridge(known)) ? BridgesToExplicit(type, member, known, forwarders) : []
+                        : !_inherited.IsLeftToDotNet(type, member) && _inherited.FindImplementation(type, member) is { } implementation ? BridgesTo(type, member, implementation)
                         : BridgesToKept(type, member)),
                 .. BridgesToDefaultsOfDotNetBase(type),
             ];
@@ -107,13 +108,13 @@ internal sealed partial class Binder
     /// </summary>
     private IEnumerable<(FunctionSymbol Member, FunctionSymbol Implementation)> BridgesTo(DeclaredTypeSymbol type, ValueSymbol member, ValueSymbol implementation)
         => MethodsToMatch(member, implementation)
-            .Where(pair => NeedsBridge(type, pair.Member, pair.Implementation)
+            .Where(pair => _inherited.NeedsBridge(type, pair.Member, pair.Implementation)
                 || pair.Member.CalledThrough.IsEmpty
                 && implementation.ContainingType != type
                 && type.BaseClass is { } baseClass
                 && baseClass.IsOrImplements(member.ContainingType!)
-                && IsOnlyInInterface(baseClass, member))
-            .Select(pair => (pair.Member, FindCalledByBridge(type, pair.Member, pair.Implementation)
+                && _inherited.IsOnlyInInterface(baseClass, member))
+            .Select(pair => (pair.Member, _inherited.FindCalledByBridge(type, pair.Member, pair.Implementation)
                 ?? throw new UnreachableException($"A bridge can call '{pair.Implementation.Name}'.")));
 
     /// <summary>
@@ -122,14 +123,14 @@ internal sealed partial class Binder
     /// return arrays that differ in null, so for .NET they have the same type.
     /// </summary>
     private IEnumerable<(FunctionSymbol Member, FunctionSymbol Implementation)> BridgesToKept(DeclaredTypeSymbol type, ValueSymbol member)
-        => FindMemberLike(type, member) is { } own
+        => _inherited.FindMemberLike(type, member) is { } own
             && _inference.TypeOf(own).DotNetType is ArrayTypeSymbol actual
             && _inference.TypeOf(member).DotNetType is ArrayTypeSymbol expected
             && !expected.Accepts(actual)
-            && FindKeptImplementations(type, member) is [var kept]
+            && _inherited.FindKeptImplementations(type, member) is [var kept]
             ? MethodsToMatch(member, kept)
-                .Where(pair => pair.Member.CalledThrough.IsEmpty && HasVirtualMethodLike(type, pair.Member, until: null))
-                .Select(pair => (pair.Member, Implementation: FindCalledByBridge(type, pair.Member, pair.Implementation)))
+                .Where(pair => pair.Member.CalledThrough.IsEmpty && _inherited.HasVirtualMethodLike(type, pair.Member, until: null))
+                .Select(pair => (pair.Member, Implementation: _inherited.FindCalledByBridge(type, pair.Member, pair.Implementation)))
                 .Where(static pair => pair.Implementation is not null)
                 .Select(static pair => (pair.Member, pair.Implementation!))
             : [];
@@ -159,8 +160,8 @@ internal sealed partial class Binder
                 if (running.ExplicitlyImplemented[0] != slot)
                     yield return (slot, running);
             }
-            else if (!running.ExplicitlyImplemented.Contains(slot) || HasVirtualMethodLike(type, slot, implementation.ContainingType as DeclaredTypeSymbol)
-                || HasVirtualMethodInDotNet(type, slot, implementation.ContainingType)
+            else if (!running.ExplicitlyImplemented.Contains(slot) || _inherited.HasVirtualMethodLike(type, slot, implementation.ContainingType as DeclaredTypeSymbol)
+                || _inherited.HasVirtualMethodInDotNet(type, slot, implementation.ContainingType)
                 || IsBridgedInBase(slot))
             {
                 // .NET would find nothing in a base class that lacks the interface which joins the two members, would take the
@@ -173,8 +174,8 @@ internal sealed partial class Binder
         bool IsBridgedInBase(FunctionSymbol slot) => implementation.ContainingType is { IsInterface: true } && type.ExtendedClass switch
         {
             DeclaredTypeSymbol baseClass => baseClass.IsOrImplements(slot.ContainingType!)
-                && FindExplicitImplementation(baseClass, member) is null
-                && FindImplementation(baseClass, member) is not null,
+                && _inherited.FindExplicitImplementation(baseClass, member) is null
+                && _inherited.FindImplementation(baseClass, member) is not null,
             MetadataTypeSymbol library => library.Implements(slot),
             _ => false,
         };
@@ -208,9 +209,9 @@ internal sealed partial class Binder
         => type is not ClassSymbol { HasAbstractBaseClass: true, DotNetBaseClass: var dotNetBase }
             ? []
             : type.AllInterfaces.Where(inherited => PublicMembersOf(inherited).Any(member => !ImplementedBy(member).Any()
-                && FindExplicitImplementation(type, member) is { } implementation
+                && _inherited.FindExplicitImplementation(type, member) is { } implementation
                 && implementation.ContainingType is { IsInterface: true }
-                && MethodsToMatch(member, implementation).Any(pair => HasVirtualMethodLike(type, pair.Member, until: null)
+                && MethodsToMatch(member, implementation).Any(pair => _inherited.HasVirtualMethodLike(type, pair.Member, until: null)
                     && dotNetBase?.HasBodyFor(pair.Member) is not true)));
 
     /// <summary>
@@ -230,7 +231,7 @@ internal sealed partial class Binder
             .SelectMany(member => FindDefaultApart(interfaces, member) is { } running ? MethodsToMatch(member, running) : [])
             .Where(pair => pair.Implementation is { IsAbstract: false }
                 && pair.Member is MetadataMethod slot
-                && HasVirtualMethodLike(type, slot, until: null)
+                && _inherited.HasVirtualMethodLike(type, slot, until: null)
                 && !dotNetBase.HasBodyFor(slot)
                 // No program can name the other body that an interface of C# gives it.
                 && !interfaces.Any(other => UnnamedOverridesOf(type, other).Any(own => own.Overridden == slot) && !other.IsFromSilk));
@@ -242,5 +243,5 @@ internal sealed partial class Binder
     /// </summary>
     private IEnumerable<(FunctionSymbol Member, FunctionSymbol Implementation)> BridgesPastMethodsLikeDefaults(
         DeclaredTypeSymbol type, Dictionary<FunctionSymbol, MethodSymbol> forwarders)
-        => DefaultsLikeMethods(type).Where(static found => found.Body is not null).Select(found => (found.Slot, CalledIn((ClassSymbol)type, found.Body!, forwarders)));
+        => _inherited.DefaultsLikeMethods(type).Where(static found => found.Body is not null).Select(found => (found.Slot, CalledIn((ClassSymbol)type, found.Body!, forwarders)));
 }

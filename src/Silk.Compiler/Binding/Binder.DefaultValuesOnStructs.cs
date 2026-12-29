@@ -12,6 +12,7 @@ using Silk.Compiler.Syntax.Nodes.Other;
 using Silk.Compiler.Syntax.Nodes.Statements;
 using Silk.Compiler.Syntax.Nodes.Types;
 using Silk.Compiler.Text;
+using static Silk.Compiler.Binding.InheritedMembers;
 using static Silk.Compiler.Binding.MemberNames;
 using static Silk.Compiler.Binding.VisibilityRules;
 using static Silk.Compiler.Binding.WrittenNames;
@@ -48,7 +49,7 @@ internal sealed partial class Binder
         StructSymbol declared => ChangingImplementationsOf(declared),
         { IsValueType: true } => MembersOf(type).Where(member
             => (member is ValueMemberSymbol { SetMethod: var setter } ? setter : (FunctionSymbol)member) is { IsMutating: true }
-                && ImplementedIn(type, member).Any(implemented => implemented is not ValueMemberSymbol { HasSetter: false })),
+                && _inherited.ImplementedIn(type, member).Any(implemented => implemented is not ValueMemberSymbol { HasSetter: false })),
         _ => [],
     };
 
@@ -77,7 +78,7 @@ internal sealed partial class Binder
         if (function.Visibility == Visibility.Private)
             return FindChangeFrom(type, owner);
 
-        return FindRunningMember(type, member) switch
+        return _inherited.FindRunningMember(type, member) switch
         {
             { ContainingType: { IsInterface: true } declaring } => FindChangeFrom(type, declaring),
             MethodSymbol { IsMutating: true } own => own,
@@ -244,7 +245,7 @@ internal sealed partial class Binder
         if (isOnSuper && IsAbstract(member))
             return true;
 
-        var ofInterface = FindRunningDefault(type, member);
+        var ofInterface = _inherited.FindRunningDefault(type, member);
         if ((isOnSuper ? member : ofInterface) is not { } running
             || FindChangeFrom(type, running.ContainingType!) is not { } mutating)
         {
@@ -252,7 +253,7 @@ internal sealed partial class Binder
         }
 
         // For a default that 'super' reaches, a call through the interface may run a member of the struct or of another interface.
-        var isSameThroughInterface = running == ofInterface && !HasMemberLike(type, member);
+        var isSameThroughInterface = running == ofInterface && !_inherited.HasMemberLike(type, member);
         var names = new TypeNames([named, type]);
         _diagnostics.Report(
             DiagnosticDescriptors.Binder.DefaultChangesCopy,
@@ -289,7 +290,7 @@ internal sealed partial class Binder
                 pending.Push(extended);
             foreach (var member in PublicMembersOf(next))
             {
-                if (FindRunningMember(type, member) is not { ContainingType: { IsInterface: true } declaring })
+                if (_inherited.FindRunningMember(type, member) is not { ContainingType: { IsInterface: true } declaring })
                     continue;
 
                 pending.Push(declaring);
@@ -301,7 +302,7 @@ internal sealed partial class Binder
             }
         }
 
-        return changing.Find(member => ImplementedIn(type, member)
+        return changing.Find(member => _inherited.ImplementedIn(type, member)
             .Any(implemented => implemented is not ValueMemberSymbol { HasSetter: false } && reached.Contains(implemented.ContainingType!)));
     }
 }

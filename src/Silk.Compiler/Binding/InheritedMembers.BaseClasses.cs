@@ -22,7 +22,7 @@ namespace Silk.Compiler.Binding;
 /// <summary>
 /// The members that a type inherits from its base classes, and which of them one of the type overrides or hides.
 /// </summary>
-internal sealed partial class Binder
+internal sealed partial class InheritedMembers
 {
     /// <summary>
     /// What the errors call a .NET event.
@@ -47,7 +47,7 @@ internal sealed partial class Binder
         const string Method = "method";
         const string Type = "type";
         var name = member.Name;
-        foreach (var declaring in _types.HierarchyOf(NamedTypeOf(type)).Skip(1))
+        foreach (var declaring in types.HierarchyOf(NamedType.Of(type, core)).Skip(1))
         {
             if (declaring.Type is DeclaredTypeSymbol declared)
             {
@@ -60,7 +60,7 @@ internal sealed partial class Binder
 
                 if (declared.Methods.FirstOrDefault(method => method.Name == name && IsInherited(method, type) && Hides(method)) is { } hidden)
                     return (declared, hidden, Method);
-                if (member is not TypeSymbol && _types.BodyOf(declared).LookupLocalType(name) is DeclaredTypeSymbol nested && IsInherited(nested.Visibility, declared, type))
+                if (member is not TypeSymbol && types.BodyOf(declared).LookupLocalType(name) is DeclaredTypeSymbol nested && IsInherited(nested.Visibility, declared, type))
                     return (declared, nested, Type);
                 continue;
             }
@@ -94,7 +94,7 @@ internal sealed partial class Binder
             return (@static.ContainingType!, @static, @static is FunctionSymbol ? Method : ((ValueMemberSymbol)@static).KindName);
 
         if (type is InterfaceSymbol
-            && ProgramTypes.InterfacesWith(type.AllInterfaces, name, _types.MembersOf(type)).FirstOrDefault(
+            && ProgramTypes.InterfacesWith(type.AllInterfaces, name, types.MembersOf(type)).FirstOrDefault(
                 inherited => inherited.FindOtherMember(name) is { Kind: MetadataMemberKind.NestedType or MetadataMemberKind.GenericNestedType }) is { } around)
         {
             return (around, null, Type);
@@ -129,7 +129,7 @@ internal sealed partial class Binder
     /// Another class ignores it, and may have a member of the same name.
     /// </summary>
     private bool IsInherited(Visibility visibility, DeclaredTypeSymbol declaring, DeclaredTypeSymbol type)
-        => visibility != Visibility.Private || IsVisibleWithoutInheritance(visibility, declaring, _types.MembersOf(type));
+        => visibility != Visibility.Private || IsVisibleWithoutInheritance(visibility, declaring, types.MembersOf(type));
 
     /// <summary>
     /// Gets whether <paramref name="type"/> can use <paramref name="method"/>, one of a base class.
@@ -139,7 +139,7 @@ internal sealed partial class Binder
     /// <inheritdoc cref="IsInherited(MethodSymbol, DeclaredTypeSymbol)"/>
     /// <param name="property">The property.</param>
     /// <param name="type">The type that inherits it.</param>
-    public bool IsInherited(PropertySymbol property, DeclaredTypeSymbol type) => IsInherited(property.Visibility, property.DeclaringType!, type);
+    private bool IsInherited(PropertySymbol property, DeclaredTypeSymbol type) => IsInherited(property.Visibility, property.DeclaringType!, type);
 
     /// <summary>
     /// Finds the closest method that <paramref name="type"/> inherits from a base class and that .NET cannot tell from
@@ -155,10 +155,10 @@ internal sealed partial class Binder
     /// </summary>
     public IEnumerable<FunctionSymbol> InheritedMethodsOf(DeclaredTypeSymbol type, string name)
     {
-        var bases = _types.HierarchyOf(NamedTypeOf(type)).Skip(1);
+        var bases = types.HierarchyOf(NamedType.Of(type, core)).Skip(1);
         // A .NET class is there with those that it extends itself.
         if (type is not ClassSymbol { DotNetBaseClass: not null })
-            bases = bases.Append(NamedTypeOf(TypeSymbol.Any));
+            bases = bases.Append(NamedType.Of(TypeSymbol.Any, core));
 
         return bases.SelectMany(declaring => declaring.Type is DeclaredTypeSymbol declared
             ? declared.Methods.Where(method => method.Name == name && IsInherited(method, type))
@@ -175,43 +175,15 @@ internal sealed partial class Binder
     /// <see cref="ProgramTypes.ListsClass"/> may be meant to be a class.
     /// </summary>
     public bool IsSubtypeForOverride(TypeSymbol actual, TypeSymbol expected)
-        => actual.HasValue && (!actual.IsValueType || _types.ListsClass(actual.NonNullable)) && (_core.IsSubtypeWithNull(actual, expected) || _types.MayDeriveFrom(actual, expected));
+        => actual.HasValue && (!actual.IsValueType || types.ListsClass(actual.NonNullable)) && (core.IsSubtypeWithNull(actual, expected) || types.MayDeriveFrom(actual, expected));
 
     /// <summary>
     /// Gets the properties <paramref name="name"/> of the base classes of <paramref name="type"/> in the program that it can use, the closest
     /// first.
     /// </summary>
-    private IEnumerable<PropertySymbol> InheritedPropertiesOfProgram(DeclaredTypeSymbol type, string name)
-        => _types.HierarchyOf(NamedTypeOf(type)).Skip(1)
+    public IEnumerable<PropertySymbol> InheritedPropertiesOfProgram(DeclaredTypeSymbol type, string name)
+        => types.HierarchyOf(NamedType.Of(type, core)).Skip(1)
             .Select(declaring => (declaring.Type as DeclaredTypeSymbol)?.FindProperty(name))
             .OfType<PropertySymbol>()
             .Where(property => IsInherited(property, type));
-
-    /// <summary>
-    /// Gets the properties <paramref name="name"/> that <paramref name="type"/> inherits, from the closest base class out:
-    /// each a <see cref="PropertySymbol"/>, or a <see cref="MetadataProperty"/>, which is the last. Those that it cannot
-    /// use (see <see cref="IsInherited(PropertySymbol, DeclaredTypeSymbol)"/>) are not among them, and neither are the
-    /// .NET ones that a subclass in another assembly cannot use.
-    /// </summary>
-    private IEnumerable<ValueMemberSymbol> InheritedPropertiesOf(DeclaredTypeSymbol type, string name)
-    {
-        foreach (var property in InheritedPropertiesOfProgram(type, name))
-            yield return property;
-
-        // The base classes of .NET come after those of the program.
-        foreach (var declaring in _types.HierarchyOf(NamedTypeOf(type)).Where(static declaring => declaring.Type is not DeclaredTypeSymbol))
-        {
-            // A use means the property of an interface or a base class instead, but the override is one of both.
-            if (declaring.Definition?.LeftOutMembers.FirstOrDefault(member => member.Name == name && IsInheritedIfLeftOut(declaring, member)) is MetadataProperty leftOut)
-            {
-                yield return leftOut;
-            }
-            else if (_members.FindMember(declaring, name, new UseSite(_types.MembersOf(type), type)) is { Declaring: var owner, Member.Kind: MetadataMemberKind.PropertyOrField }
-                && owner.FindValueMember(name) is MetadataProperty { IsVisibleToDerivedTypes: true } dotNet)
-            {
-                yield return dotNet;
-                yield break;
-            }
-        }
-    }
 }

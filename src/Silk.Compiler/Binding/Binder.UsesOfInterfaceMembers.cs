@@ -12,6 +12,7 @@ using Silk.Compiler.Syntax.Nodes.Other;
 using Silk.Compiler.Syntax.Nodes.Statements;
 using Silk.Compiler.Syntax.Nodes.Types;
 using Silk.Compiler.Text;
+using static Silk.Compiler.Binding.InheritedMembers;
 using static Silk.Compiler.Binding.MemberNames;
 using static Silk.Compiler.Binding.VisibilityRules;
 using static Silk.Compiler.Binding.WrittenNames;
@@ -148,7 +149,7 @@ internal sealed partial class Binder
     /// </summary>
     private bool IsRunThrough(DeclaredTypeSymbol self, MemberOfInterface member)
         => !(self is InterfaceSymbol && PublicMembersOf(self).Any(own => ImplementedBy(own).Contains(member.Member)))
-            && (member.IsInDotNetClass ? FindDotNetClassWithExplicit(self, member.Member) is not null : FindExplicitImplementation(self, member.Member) == member.Implementation);
+            && (member.IsInDotNetClass ? _inherited.FindDotNetClassWithExplicit(self, member.Member) is not null : _inherited.FindExplicitImplementation(self, member.Member) == member.Implementation);
 
     /// <summary>
     /// Gets what an error advises to do about <paramref name="receiver"/>, a value whose member can be used only through one of
@@ -240,7 +241,7 @@ internal sealed partial class Binder
     /// <summary>
     /// Reports the subscript at <paramref name="span"/> on <paramref name="receiver"/>, a value of <paramref name="type"/>, if the type is
     /// an interface of another assembly that has an indexer only through an interface that it extends. The error is that of a member that
-    /// <see cref="LookUpExplicitMember"/> finds only there.
+    /// <see cref="InheritedMembers.LookUpExplicitMember"/> finds only there.
     /// </summary>
     /// <returns>Whether that is so; otherwise nothing is reported.</returns>
     private bool ReportSettledIndexer(MetadataTypeSymbol type, BoundExpression? receiver, TextSpan span, BindingContext context)
@@ -251,7 +252,7 @@ internal sealed partial class Binder
         ImmutableArray<MemberOfInterface> found =
         [
             .. type.AllInterfaces.SelectMany(IndexersIn)
-                .Select(indexer => FindBodyBesideAnother(type, indexer) is { } settling ? OfSettled(settling, indexer) : null)
+                .Select(indexer => _inherited.FindBodyBesideAnother(type, indexer) is { } settling ? OfSettled(settling, indexer) : null)
                 .OfType<MemberOfInterface>(),
         ];
         if (found.IsEmpty)
@@ -277,8 +278,8 @@ internal sealed partial class Binder
         {
             if (!HasErrorInDeclaration(function)
                 && !_unknownMembers.MayMeanFailed(type, function.Name)
-                && !HasUnfittingMember(type, function.Name)
-                && !DefaultsInInterfacesOf(type, function.Name).Contains(defaults))
+                && !_inherited.HasUnfittingMember(type, function.Name)
+                && !_inherited.DefaultsInInterfacesOf(type, function.Name).Contains(defaults))
             {
                 _diagnostics.Report(DiagnosticDescriptors.Binder.MissingArgument, close, omitted.Name, function.DisplayName);
             }

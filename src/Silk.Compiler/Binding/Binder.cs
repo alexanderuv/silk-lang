@@ -19,13 +19,12 @@ namespace Silk.Compiler.Binding;
 /// <summary>
 /// Performs semantic analysis on the syntax tree to produce a bound tree.
 /// </summary>
-internal sealed partial class Binder : IMembersFromInterfaces
+internal sealed partial class Binder
 {
     // The diagnostics of the program that are not in _bodies: those about declarations.
     private readonly DiagnosticBag _programDiagnostics = new();
     // Each body or initializer that is bound, with what is reported about it (see BindBody).
     private readonly List<(SyntaxNode Code, DiagnosticBag Diagnostics)> _bodies = [];
-    private readonly GlobalScope _globalScope;
     private readonly TopLevelScope _topLevelScope;
 
     // Declared functions in source order; this list, not the dictionary below, fixes
@@ -66,6 +65,13 @@ internal sealed partial class Binder : IMembersFromInterfaces
         set;
     }
 
+    // The members that the types inherit, set with the types.
+    private InheritedMembers _inherited
+    {
+        get => field ?? throw new UnreachableException("Members are not looked up before the types are declared.");
+        set;
+    }
+
     // The members that are not known because of an error, set with the types.
     private UnknownMembers _unknownMembers
     {
@@ -84,8 +90,7 @@ internal sealed partial class Binder : IMembersFromInterfaces
     public Binder(CoreTypes core)
     {
         _core = core;
-        _globalScope = new GlobalScope();
-        _topLevelScope = new TopLevelScope(_globalScope);
+        _topLevelScope = new TopLevelScope(new GlobalScope());
         _body = new(_programDiagnostics, nestingDepth: 0, new UndoLog());
     }
 
@@ -122,7 +127,8 @@ internal sealed partial class Binder : IMembersFromInterfaces
         CheckTypeNames(declarations);
         _types = new ProgramTypes(declarations, _topLevelScope, _core);
         _unknownMembers = new UnknownMembers(_types, _core);
-        _members = new MembersOfTypes(_types, _unknownMembers, this, _core, _topLevelScope);
+        _inherited = new InheritedMembers(_types, _unknownMembers, _inference, _core);
+        _members = new MembersOfTypes(_types, _unknownMembers, _inherited, _core, _topLevelScope);
         DeclareMembersNamedLikeTypes();
         _types.Resolve(unit.Imports, _members);
         CheckImports();
@@ -235,7 +241,7 @@ internal sealed partial class Binder : IMembersFromInterfaces
             unknownUses: _unknownUses.Starts,
             usesOfInferred: _unknownUses.OfInferred,
             diagnostics: diagnostics,
-            globalScope: _globalScope,
+            globalScope: _topLevelScope.BuiltIns,
             @namespace: _types.Namespace,
             core: _core);
     }
@@ -1567,9 +1573,9 @@ internal sealed partial class Binder : IMembersFromInterfaces
                 var calledOn = NamedTypeOf(type);
                 candidates = candidates with
                 {
-                    InheritedDefaults = FindInheritedDefaults(calledOn, name, site),
+                    InheritedDefaults = _inherited.FindInheritedDefaults(calledOn, name, site),
                     CalledOn = calledOn,
-                    InterfaceMembers = [.. EffectiveMembersOf(type, name, isSuper: false, site).OfType<FunctionSymbol>()],
+                    InterfaceMembers = [.. _inherited.EffectiveMembersOf(type, name, isSuper: false, site).OfType<FunctionSymbol>()],
                 };
             }
 
@@ -1772,7 +1778,7 @@ internal sealed partial class Binder : IMembersFromInterfaces
     {
         var name = list.Name;
         if (candidates.Levels.Any(level => level.Any(HasErrorInDeclaration))
-            || candidates is { CalledOn: { } calledOn, Levels: [[var first, ..], ..] } && HasUnfittingMember(calledOn, first.Name))
+            || candidates is { CalledOn: { } calledOn, Levels: [[var first, ..], ..] } && _inherited.HasUnfittingMember(calledOn, first.Name))
         {
             BindArgumentsOfFailed(list.Arguments, context);
             return null;

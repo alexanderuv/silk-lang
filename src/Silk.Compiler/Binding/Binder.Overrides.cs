@@ -12,6 +12,7 @@ using Silk.Compiler.Syntax.Nodes.Other;
 using Silk.Compiler.Syntax.Nodes.Statements;
 using Silk.Compiler.Syntax.Nodes.Types;
 using Silk.Compiler.Text;
+using static Silk.Compiler.Binding.InheritedMembers;
 using static Silk.Compiler.Binding.MemberNames;
 using static Silk.Compiler.Binding.VisibilityRules;
 using static Silk.Compiler.Binding.WrittenNames;
@@ -95,7 +96,7 @@ internal sealed partial class Binder
             || type.FindProperty(HashCode) is not null
             || _unknownMembers.HasFailed(type, HashCode)
             || type is ClassSymbol { IsAbstract: false }
-                && InheritedMethodsOf(type, HashCode).FirstOrDefault(static method => method.Parameters.Count == 0) is { IsAbstract: true })
+                && _inherited.InheritedMethodsOf(type, HashCode).FirstOrDefault(static method => method.Parameters.Count == 0) is { IsAbstract: true })
         {
             return;
         }
@@ -121,10 +122,10 @@ internal sealed partial class Binder
     /// <returns>Whether nothing is reported about that. An inferred type is checked when it is inferred.</returns>
     private bool BindOverride(MethodSymbol method, ClassSymbol type)
     {
-        var overridden = InheritedMethodsOf(type, method.Name).FirstOrDefault(other => MemberSignatures.AreSame(other, method, LookupLevels.Of(type)));
+        var overridden = _inherited.InheritedMethodsOf(type, method.Name).FirstOrDefault(other => MemberSignatures.AreSame(other, method, LookupLevels.Of(type)));
 
         // A .NET method can say something else about null than the one that it overrides. The closest one counts.
-        var inherited = FindInheritedInDotNet(method, type);
+        var inherited = _inherited.FindInheritedInDotNet(method, type);
         if (inherited is not null && MemberSignatures.DifferOnlyInNull(inherited, method, LookupLevels.Of(type)))
             overridden = null;
 
@@ -138,7 +139,7 @@ internal sealed partial class Binder
             toImplement = [];
 
         Implement(method, type, toImplement.Where(static other => other.DeclarationObstacle is null), overridden);
-        var isValid = !ReportUndeclarableDefault(method, InterfaceMembersLike(method, type).Concat(toImplement), DeclarationOf(method).Name.Span, type)
+        var isValid = !ReportUndeclarableDefault(method, _inherited.InterfaceMembersLike(method, type).Concat(toImplement), DeclarationOf(method).Name.Span, type)
             && CheckOverride(method, type, overridden);
         CheckDefaultValues(method);
         if (method.IsOverride)
@@ -159,7 +160,7 @@ internal sealed partial class Binder
         var toImplement = FindMembersToImplement(method, type);
         Implement(method, type, toImplement.Where(static other => other.DeclarationObstacle is null), compared: null);
         var replaced = type.CommonMethods.FirstOrDefault(common => common.Name == method.Name && MemberSignatures.HaveSameParameters(common, method));
-        var isValid = !ReportUndeclarableDefault(method, InterfaceMembersLike(method, type).Concat(toImplement), DeclarationOf(method).Name.Span, type)
+        var isValid = !ReportUndeclarableDefault(method, _inherited.InterfaceMembersLike(method, type).Concat(toImplement), DeclarationOf(method).Name.Span, type)
             && CheckOverrideInStruct(method, DeclarationOf(method), replaced);
         CheckDefaultValues(method);
 
@@ -281,7 +282,7 @@ internal sealed partial class Binder
     {
         var type = method.DeclaringType;
         if (OwnerOf(overridden) != TypeSymbol.Any
-            || InterfaceMembersLike(method, type).FirstOrDefault(CanImplement) is not { } member
+            || _inherited.InterfaceMembersLike(method, type).FirstOrDefault(CanImplement) is not { } member
             || FindNameIn(_types, member.ContainingType!, _types.BodyScopeOf(type)) is not { } @interface)
         {
             return [];
@@ -304,7 +305,7 @@ internal sealed partial class Binder
     private void ReportOverrideOfNothing(MethodSymbol method, TextSpan span)
     {
         var type = method.DeclaringType;
-        ImmutableArray<FunctionSymbol> inherited = [.. InheritedMethodsOf(type, method.Name), .. InterfaceMembersOf(type, method.Name).OfType<FunctionSymbol>()];
+        ImmutableArray<FunctionSymbol> inherited = [.. _inherited.InheritedMethodsOf(type, method.Name), .. _inherited.InterfaceMembersOf(type, method.Name).OfType<FunctionSymbol>()];
 
         // It cannot be declared like a .NET one with a 'ref' parameter, a type parameter or the like.
         var alike = inherited.Where(other => other.Parameters.Count == method.Parameters.Count).ToLookup(static other => other.DeclarationObstacle is null);
@@ -316,7 +317,7 @@ internal sealed partial class Binder
         }
 
         // The one that differs only in null is meant, also if it cannot be overridden.
-        var meant = FindInheritedInDotNet(method, type);
+        var meant = _inherited.FindInheritedInDotNet(method, type);
         if (meant is MetadataFunction && MemberSignatures.TakesMoreNulls(meant, method) && FindReasonNotToOverride(meant) is { } reason)
         {
             HeldErrorsOf(method).Report(
@@ -359,7 +360,7 @@ internal sealed partial class Binder
     private void ReportNothingToOverride(ValueSymbol member, DeclaredTypeSymbol type, TextSpan span)
     {
         // A .NET event cannot be overridden yet, by any kind of member.
-        if (FindMemberHiddenBy(type, member) is { Kind: EventKindName, Declaring: var declaring })
+        if (_inherited.FindMemberHiddenBy(type, member) is { Kind: EventKindName, Declaring: var declaring })
         {
             _diagnostics.Report(DiagnosticDescriptors.Binder.CannotOverride, span, TypeNames.Of(type, declaring).Second, member.Name, UndeclarableMember.Event);
             return;
@@ -481,7 +482,7 @@ internal sealed partial class Binder
             throw new UnreachableException($"'{member.Name}' overrides nothing.");
 
         // A setter that is missing or not visible enough is an error of its own.
-        if ((MemberFit.Find(member, actual, overridden, TypeOf(overridden), IsSubtypeForOverride) & Misfits.AnyType) == Misfits.None)
+        if ((MemberFit.Find(member, actual, overridden, TypeOf(overridden), _inherited.IsSubtypeForOverride) & Misfits.AnyType) == Misfits.None)
             return true;
 
         // Until all members are declared, the other checks of the type go on (see BindOverrides).
@@ -628,7 +629,7 @@ internal sealed partial class Binder
 
             var ofDotNet = dotNet.AbstractMembers.Select(static member => member.Symbol).OfType<ValueSymbol>();
             // What overrides the member that a library's class adds for an interface also overrides the one that this replaces.
-            missing.Push([.. ofDotNet.Where(member => !overridden.Contains(member) && !_unknownMembers.MayMeanFailed(type, member.Name) && LacksDotNetMember(type, member)
+            missing.Push([.. ofDotNet.Where(member => !overridden.Contains(member) && !_unknownMembers.MayMeanFailed(type, member.Name) && _inherited.LacksDotNetMember(type, member)
                 && (IsLeftOut(member) || !overridden.Any(other => IsLeftOut(other) && MemberSignatures.AreLike(other, member))))]);
         }
 
@@ -688,7 +689,7 @@ internal sealed partial class Binder
             foreach (var slot in member.ContainingType is { IsInterface: true } ? SlotsInLibraryOf(member) : [])
             {
                 if ((type as ClassSymbol)?.DotNetBaseClass?.FindMatchFor(slot) is not { } match
-                    || FindRunningFor(type, match, slot) is var running && !MemberSignatures.RefusesNull(running, slot) && !MayReturnNullUnlike(running, slot)
+                    || _inherited.FindRunningFor(type, match, slot) is var running && !MemberSignatures.RefusesNull(running, slot) && !MayReturnNullUnlike(running, slot)
                     || AdviceToImplementExplicitly(type, member, "the member", ParametersOrTypeInCode(_types, member, type)) is not { } advice)
                 {
                     continue;
@@ -743,8 +744,8 @@ internal sealed partial class Binder
             return null;
 
         var inherited = method is null
-            ? InheritedPropertiesOf(type, missing.Name)
-            : InheritedMethodsOf(type, missing.Name).Where(own => MemberSignatures.AreAlikeButForNull(own, method)).AsEnumerable<ValueSymbol>();
+            ? _members.InheritedPropertiesOf(type, missing.Name)
+            : _inherited.InheritedMethodsOf(type, missing.Name).Where(own => MemberSignatures.AreAlikeButForNull(own, method)).AsEnumerable<ValueSymbol>();
         if ((declared ?? FindUnlike(inherited)) is not { } found
             || HasSetter(missing) && !HasSetter(found))
         {
@@ -763,7 +764,7 @@ internal sealed partial class Binder
                 differences.Add($"takes {string.Join(" and ", taken)}");
         }
 
-        if (actual != TypeOf(missing) && MisfitsOf(found, missing) != Misfits.None)
+        if (actual != TypeOf(missing) && _inherited.MisfitsOf(found, missing) != Misfits.None)
             differences.Add($"{(method is null ? "is of type" : "returns")} '{names.Of(actual)}'");
         return differences is [] ? null : new(span, $"'{names.Of(OwnerOf(found))}.{found.Name}' {string.Join(" and ", differences)}");
 

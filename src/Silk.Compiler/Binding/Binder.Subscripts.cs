@@ -234,7 +234,7 @@ internal sealed partial class Binder
         var site = UseSite.Of(value, scope);
         return (type, site, SplitCandidates(type
             .FindMembers(declaring => (IsUsableInSubclass(declaring, site) ? declaring.Indexers.Concat(declaring.ProtectedIndexers) : declaring.Indexers)
-                .Where(indexer => !IsOnlyInInterfaceOfLibrary(type.Definition, indexer)))
+                .Where(indexer => !_inherited.IsOnlyInInterfaceOfLibrary(type.Definition, indexer)))
             .Select(static level => level.AsEnumerable())));
     }
 
