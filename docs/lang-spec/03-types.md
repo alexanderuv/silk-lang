@@ -1,6 +1,6 @@
 # Chapter 3: Types
 
-Silk's types are those of .NET, mostly under names that are familiar from Kotlin and Swift. [Section 10.3](10-interoperability.md#103-type-mappings) lists which is which. This chapter explains where they behave differently than in C# or Kotlin, and where Silk had to choose between the two.
+Silk's types are those of .NET, mostly under names that are familiar from Kotlin and Swift. [Section 10.3](10-interoperability.md#103-type-mappings) lists which is which. They mostly behave as in C#, and this chapter explains where they don't.
 
 Null has a chapter of its own ([7](07-null-safety.md)), and so do generic types ([8](08-generics.md)).
 
@@ -47,7 +47,7 @@ Show(42)         // boxes the number
 
 ### AnyObject
 
-Not built yet ([V10](https://github.com/alexanderuv/silk-lang/issues/11)). `AnyObject` is the root of the reference types. The name comes from Swift, but it covers every reference type of .NET and not only classes: also interfaces, `String`, arrays, collections and function types. No value is ever boxed to become one.
+Not built yet ([V10](https://github.com/alexanderuv/silk-lang/issues/11)). `AnyObject` is the root of the reference types: classes, interfaces, `String`, arrays, collections and function types. No value is ever boxed to become one.
 
 ```silk
 let a: AnyObject = "hello"
@@ -69,7 +69,7 @@ An interface counts as a reference type, as in .NET, although the object behind 
 | 64 bits | `Int64` or `Long` | `UInt64` |
 | that of a pointer | `NInt` | `NUInt` |
 
-`Byte` is unsigned as in C#, not signed as in Kotlin.
+`Byte` is unsigned, as in C#.
 
 **Literals.** An integer literal takes the type that is expected where it stands, if its value fits. Otherwise it is an `Int`, or a `Long` when it is too large for that ([5.1](05-expressions.md#numeric-literals)).
 
@@ -79,7 +79,7 @@ let n: Int8 = 128     // ERROR: 128 doesn't fit
 let i: Int = 5L       // ERROR: 5L is always a Long
 ```
 
-**Small integers.** Arithmetic on 8 and 16 bits gives an `Int`, as in Kotlin and C#, so nothing is cut off silently. Only `++` and `--` keep the type ([6.3](06-statements.md#compound-assignment)).
+**Small integers.** Arithmetic on 8 and 16 bits gives an `Int`, as in C#, so nothing is cut off silently. Only `++` and `--` keep the type ([6.3](06-statements.md#compound-assignment)).
 
 ```silk
 let b: Byte = 200
@@ -87,13 +87,13 @@ let sum = b + b                      // the Int 400
 let next: Byte = (b + 1).ToUInt8()   // 201
 ```
 
-**Signed and unsigned** integers never mix, not even where every value would fit. The sum of a `Byte` and an `Int` is an error until one of them is converted. A literal is neither signed nor unsigned, so `b * 1000` is fine.
+**Signed and unsigned** integers never mix, not even where every value would fit. The sum of a `Byte` and an `Int` is an error until one of them is converted. In C#, it is an `int`. A literal is neither signed nor unsigned, so `b * 1000` is fine.
 
 **`NInt` and `NUInt`** are for calls of native code. They have no literals and convert only through members of .NET, as in `NInt(5)` and `size.ToInt64()`. Of the operators, only `==` and `!=` are built yet ([V18](https://github.com/alexanderuv/silk-lang/issues/19)).
 
 ### Character Type
 
-A `Char` is a UTF-16 code unit and not a number, so `'a' + 1` is an error. It does convert to `Int` and `Long`, so it can be compared with them: `'c' == 99` is true. `System.Convert` has the other conversions, such as `Convert.ToChar(65)`.
+A `Char` is a UTF-16 code unit and not a number, so unlike in C#, `'a' + 1` is an error. It does convert to `Int` and `Long`, so it can be compared with them: `'c' == 99` is true. `System.Convert` has the other conversions, such as `Convert.ToChar(65)`.
 
 The bounds of a range must be integers, so there is no `'a'...'z'`. Write `c >= 'a' && c <= 'z'`.
 
@@ -121,7 +121,7 @@ let unclear = l + d         // ERROR: neither converts to the other
 
 A nullable number converts in the same way, so an `Int?` fits where a `Long?` is expected, and null stays null.
 
-Conversion operators that a .NET type defines are never applied, neither implicitly nor by a cast. For a `Decimal`, write `Decimal(5)` and not `5`.
+Unlike in C#, conversion operators that a .NET type defines are never applied, neither implicitly nor by a cast. For a `Decimal`, write `Decimal(5)` and not `5`.
 
 ### Explicit Numeric Conversions
 
@@ -171,7 +171,7 @@ func IsEven(n: Int): Bool = n == 0 || IsOdd(n - 1)    // without ': Bool', both 
 func IsOdd(n: Int) = n != 0 && IsEven(n - 1)
 ```
 
-Not built yet: the parameters of a lambda get their types from the place where it is used ([V11](https://github.com/alexanderuv/silk-lang/issues/12)). Type arguments come from the arguments of a call or from the expected type ([8.3](08-generics.md#83-type-argument-inference), [V10](https://github.com/alexanderuv/silk-lang/issues/11)).
+Not built yet: the parameters of a lambda get their types from the place where it is used ([V11](https://github.com/alexanderuv/silk-lang/issues/12)), and type arguments come from the arguments of a call or from the expected type ([8.3](08-generics.md#83-type-argument-inference), [V10](https://github.com/alexanderuv/silk-lang/issues/11)).
 
 ```silk
 [1, 2, 3].Map { it * 2 }                  // 'it' is an Int
@@ -188,7 +188,9 @@ let text = value as String          // throws if it is something else
 let maybe = value as? String        // null if it is something else
 ```
 
-[Smart casts](07-null-safety.md#73-smart-casts) use what a test has shown. All three operators look at the object that the value refers to, and never convert it. So a boxed `Int` is not a `Long`, and a boxed enum is not an integer. For an `x` of type `Any?`:
+`as?` works like C#'s `as`. `as` is a cast, but it throws for null too. [Smart casts](07-null-safety.md#73-smart-casts) use what a test has shown.
+
+All three operators look at the object that the value refers to, and never convert it. So a boxed `Int` is not a `Long`. Unlike in C#, a boxed enum can't be cast to an integer either. For an `x` of type `Any?`:
 
 | `x` | `x is String` | `x as String` | `x as? String` |
 |-----|---------------|---------------|----------------|
@@ -230,7 +232,7 @@ A conditional first gets the common type of its branches ([5.4](05-expressions.m
 
 ## 3.9 Unit and Nothing
 
-`Unit` is the result type of a function that returns nothing, and can be left out. It is .NET's `void`, so unlike Kotlin's `Unit`, it can't be the type of a variable, parameter or property, nor a type argument.
+`Unit` is the result type of a function that returns nothing, and can be left out. It is .NET's `void`, so it can't be the type of a variable, parameter or property, nor a type argument.
 
 `Nothing` is the type of code that never gives a value, because it leaves instead: `throw`, `return`, `break`, `continue`, and calls of functions that never return. As a subtype of every type, it fits where a value is expected:
 
