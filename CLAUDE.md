@@ -79,6 +79,14 @@ Issues are tracked in GitHub Issues for `alexanderuv/silk-lang`, via the `gh` CL
 
 Uses the five default labels: `needs-triage`, `needs-info`, `ready-for-agent`, `ready-for-human`, `wontfix`. See `docs/agents/triage-labels.md`.
 
+### Design
+
+Before you write or review production code, load the `system-design` skill. It is the design standard for engineers and reviewers alike. In this compiler, also:
+
+- Looking up a name, type or member returns found, missing, ambiguous or unknown, and never reports. Only a check reports, and nothing that was reported is taken back.
+- Broken code is never interpreted. The parser contains the mistake, and later phases stay silent about what is unknown.
+- When a design is in question, check how the Kotlin and C# compilers solve it.
+
 ### C# code
 
 Write and review C# with the `modern-csharp` skill (C# 14 / .NET 10 idioms and performance).
