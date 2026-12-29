@@ -503,7 +503,7 @@ internal sealed partial class Parser
                     owner = owner == BraceOwner.Member || next == TokenKind.OpenBrace ? BraceOwner.Member : BraceOwner.Statement;
                     break;
                 case TokenKind.OpenParen or TokenKind.OpenBracket or TokenKind.QuestionOpenBracket:
-                    brackets.Push((CloserOf(kind)!.Value, hasBody, owner));
+                    brackets.Push((BracketPairs.CloserOf(kind)!.Value, hasBody, owner));
                     break;
                 case TokenKind.CloseParen or TokenKind.CloseBracket:
                     if (brackets.TryPeek(out var bracket) && bracket.Closer == kind)
@@ -1547,7 +1547,7 @@ internal sealed partial class Parser
         /// </summary>
         public void Track(TokenKind kind)
         {
-            if (CloserOf(kind) is { } closer)
+            if (BracketPairs.CloserOf(kind) is { } closer)
             {
                 _closers.Push(closer);
                 _counts[closer] = _counts.GetValueOrDefault(closer) + 1;
@@ -1635,16 +1635,6 @@ internal sealed partial class Parser
         public bool NeverCloses(int position, int topLevelStart)
             => _lowest[position] is not int.MaxValue and var lowest && lowest > _open[topLevelStart];
     }
-
-    internal static TokenKind? CloserOf(TokenKind kind) => kind switch
-    {
-        TokenKind.OpenParen => TokenKind.CloseParen,
-        TokenKind.OpenBracket or TokenKind.QuestionOpenBracket => TokenKind.CloseBracket,
-        TokenKind.OpenBrace => TokenKind.CloseBrace,
-        TokenKind.StringStart => TokenKind.StringEnd,
-        TokenKind.InterpolationStart => TokenKind.InterpolationEnd,
-        _ => null,
-    };
 
     /// <summary>
     /// The span of the tokens from token <paramref name="start"/> to the current one, or an

@@ -352,7 +352,7 @@ internal readonly partial record struct AbandonedDeclaration(
         for (var i = 0; i < tokens.Length; i++)
         {
             var kind = tokens[i].Kind;
-            if (Parser.CloserOf(kind) is not null)
+            if (BracketPairs.CloserOf(kind) is not null)
             {
                 open.Push(i);
                 continue;
@@ -374,7 +374,7 @@ internal readonly partial record struct AbandonedDeclaration(
         static bool IsBracket(TokenKind kind) => kind is TokenKind.OpenParen or TokenKind.OpenBracket or TokenKind.QuestionOpenBracket;
 
         static bool IsClosedBy(TokenKind opener, TokenKind closer)
-            => IsBracket(opener) ? closer is TokenKind.CloseParen or TokenKind.CloseBracket : Parser.CloserOf(opener) == closer;
+            => IsBracket(opener) ? closer is TokenKind.CloseParen or TokenKind.CloseBracket : BracketPairs.CloserOf(opener) == closer;
     }
 
     /// <summary>

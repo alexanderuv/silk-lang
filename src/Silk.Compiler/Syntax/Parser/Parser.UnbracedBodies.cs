@@ -292,7 +292,7 @@ internal sealed partial class Parser
     /// <summary>
     /// Whether brackets are open here that the statement or member around the current token opened.
     /// </summary>
-    private bool IsInBracketsOfStatement => BracketDepth > BracketDepthAt(_body.Construct);
+    private bool IsInBracketsOfStatement => BracketDepth > Brackets.DepthAt(_body.Construct);
 
     /// <summary>
     /// Skips the rest of the line of <paramref name="owner"/> as an error statement, when it has no braces and the
@@ -312,7 +312,7 @@ internal sealed partial class Parser
         while (!IsAtStartOfLine() && !IsAtBodyEnd
             && Current.Kind is not (TokenKind.OpenBrace or TokenKind.Semicolon or TokenKind.InterpolationStart));
 
-        if (IsAtStartOfLine() && BracketDepth == BracketDepthAt(start)
+        if (IsAtStartOfLine() && BracketDepth == Brackets.DepthAt(start)
             && (IsAtNextClause(owner) || IsAtLineOfBody(owner, indentation: null)))
         {
             statements.Add(new ExpressionStatement(new ErrorExpression(SpanFrom(start), message, TokensFrom(start)), null));

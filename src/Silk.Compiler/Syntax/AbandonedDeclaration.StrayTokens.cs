@@ -368,7 +368,7 @@ internal readonly partial record struct AbandonedDeclaration
             && !(IsAt(tokens, index + 1, TokenKind.Equals) && tokens[index].IsJoinedTo(tokens[index + 1]))
             && !(tokens[index - 1].Kind == TokenKind.Equals && tokens[index - 1].IsJoinedTo(tokens[index]));
 
-    private static bool IsOpener(TokenKind kind) => kind == TokenKind.LessThan || Parser.CloserOf(kind) is not null;
+    private static bool IsOpener(TokenKind kind) => kind == TokenKind.LessThan || BracketPairs.CloserOf(kind) is not null;
 
     /// <summary>
     /// Gets the index after the token that closes the bracket, <c>&lt;</c> or string that starts at
@@ -381,7 +381,7 @@ internal readonly partial record struct AbandonedDeclaration
         for (var i = start; i < tokens.Length; i++)
         {
             var kind = tokens[i].Kind;
-            if (Parser.CloserOf(kind) is { } closer)
+            if (BracketPairs.CloserOf(kind) is { } closer)
             {
                 closers.Push(closer);
             }
