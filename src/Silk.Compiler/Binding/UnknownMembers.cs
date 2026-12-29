@@ -178,8 +178,9 @@ internal sealed class UnknownMembers(ProgramTypes types, CoreTypes core)
         => type.InheritingType is DeclaredTypeSymbol inheriting && MayCall(inheriting, name, isStatic);
 
     /// <summary>
-    /// Gets whether a member that the type around <paramref name="context"/> inherits and that is not known may hide what the simple name
-    /// <paramref name="name"/> means further out, or a type may that a class or interface around it inherits so.
+    /// Gets whether the simple name <paramref name="name"/> at <paramref name="context"/> may mean something that is not known instead of what
+    /// is known to have the name: a member that the type around it inherits, which hides what is further out and, if it is a method, may
+    /// also fit a call better than one that the type declares, or a type that a class or interface around it inherits.
     /// </summary>
     public bool MayHide(string name, BindingContext context)
     {

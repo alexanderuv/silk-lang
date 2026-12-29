@@ -331,7 +331,8 @@ internal sealed partial class Binder
     /// <summary>
     /// Looks up the value <paramref name="name"/> in the levels around the code, innermost first: a local or parameter, a member of
     /// the type that the code is in, its own or an inherited one, and what the top level declares. A failed member of a type further out is
-    /// closer than the top level, so the name means nothing that is known.
+    /// closer than the top level, so the name means nothing that is known. That holds for a value only: a call from a nested type passes over
+    /// the members of the types around it, failed or not, and means a function or type further out (see <see cref="LookupFunctionLevels"/>).
     /// </summary>
     private MemberLookup LookUpName(string name, BindingContext context)
     {
