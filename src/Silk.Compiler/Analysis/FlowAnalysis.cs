@@ -168,7 +168,7 @@ internal sealed class FlowAnalysis : BoundTreeVisitor<object?>
             if (errors.Has(store.Value))
             {
                 code?.HasError = true;
-                before?._state.MarkEndReported();
+                before?._state.Ends.MarkReported();
                 continue;
             }
 
@@ -176,7 +176,7 @@ internal sealed class FlowAnalysis : BoundTreeVisitor<object?>
             var initializer = new FlowAnalysis(found, program.Core, properties: []) { _code = code };
             if (before is not null)
                 initializer._state = before._state;
-            initializer.ReportIfUnreachable(store.Syntax, isInSource: true);
+            initializer.ReportIfUnreachable(store.Syntax);
             initializer.Visit(store.Value);
             AddFound(found);
             before = initializer;
@@ -226,14 +226,7 @@ internal sealed class FlowAnalysis : BoundTreeVisitor<object?>
         earlyReads?.Report(diagnostics);
         return new FlowAnalysisResult(diagnostics, firstAssignments.ToFrozenSet(), unassigned, earlyReads);
 
-        // Unreachable code is left out beside another error, which may be the reason that no path gets there.
-        void AddFound(DiagnosticBag found)
-        {
-            var isAlone = found.All(static diagnostic => diagnostic.Severity != DiagnosticSeverity.Error || IsUnreachableCode(diagnostic));
-            diagnostics.AddRangeExcept(found, isAlone ? FrozenSet<Diagnostic>.Empty : found.Where(IsUnreachableCode).ToHashSet());
-        }
-
-        static bool IsUnreachableCode(Diagnostic diagnostic) => diagnostic.Descriptor == DiagnosticDescriptors.Binder.UnreachableCode;
+        void AddFound(DiagnosticBag found) => diagnostics.AddRangeExcept(found, PathEnds.FindUncertain(found));
     }
 
     /// <summary>
@@ -298,11 +291,10 @@ internal sealed class FlowAnalysis : BoundTreeVisitor<object?>
 
         // The initializers run right after the base call. So if none ends, the first of them is the first code that can't be reached,
         // unless a statement in the header of each constructor has been reported for that. An interface has no constructors.
-        analysis._state = baseCalls.Values.Where(static called => !called.IsEndReported)
+        analysis._state = baseCalls.Values.Where(static called => !called.Ends.IsReported)
             .DefaultIfEmpty(baseCalls.Values.FirstOrDefault(start))
             .Aggregate(State.Join);
         analysis._code = earlyReads?.CodeOf(type.Symbol);
-        analysis.ReportIfUnreachable(type.Initializers.Statements.FirstOrDefault()?.Syntax, isInSource: true);
         analysis.VisitStatements(type.Initializers.Statements, areInSource: true);
 
         // The body of a constructor comes after the initializers, unless its base call never ends. If no path gets out of the
@@ -339,66 +331,47 @@ internal sealed class FlowAnalysis : BoundTreeVisitor<object?>
     {
         foreach (var statement in statements)
         {
-            ReportIfUnreachable(statement.Syntax, areInSource);
+            ReportIfUnreachable(areInSource ? statement.Syntax : null);
             Visit(statement);
         }
     }
 
     /// <summary>
     /// Enters <paramref name="block"/>, visits its statements, and reports its value, which the caller visits, if that can't be reached.
-    /// The value is the last statement of a block in the source, and may be the body of the last entry of a <c>when</c>.
     /// </summary>
-    /// <returns>What <see cref="EnterBlock"/> returns, for <see cref="State.Leave"/> after the value.</returns>
-    private PathEnd? VisitStatementsOf(BoundBlockExpression block)
+    /// <returns>What <see cref="PathEnds.EnterBlock"/> returns, for <see cref="State.Leave"/> after the value.</returns>
+    private PathEnds? VisitStatementsOf(BoundBlockExpression block)
     {
-        var blockEnd = EnterBlock(block.Syntax);
+        var blockEnd = _state.Ends.EnterBlock(block.Syntax);
         VisitStatements(block.Statements, areInSource: block.Syntax is Block);
-        if (block.Value is { } value)
-            ReportIfUnreachable(block.Syntax is Block { Statements: [.., var last] } ? last : value.Syntax, isInSource: block.Syntax is Block or WhenEntry);
+        ReportIfUnreachable(PathEnds.FindValue(block));
         return blockEnd;
     }
 
     /// <summary>
-    /// Enters the block with <paramref name="syntax"/>, and returns what counts as the end of the paths that end in it for the code
-    /// after it: after a block that can be entered, the first statement that can't be reached is reported even if one in the block
-    /// has been. For any other block, and for code that the binder has made one, it returns <see langword="null"/>.
+    /// Reports <paramref name="statement"/> if it is the first one that can't be reached, and not <see langword="null"/>. The walks of a
+    /// loop that do not report leave it to the one that does.
     /// </summary>
-    private PathEnd? EnterBlock(SyntaxNode? syntax)
-        => _state.IsReachable && syntax is Block ? new PathEnd() : null;
-
-    /// <summary>
-    /// Reports the statement <paramref name="syntax"/> if it is the first one that can't be reached. What the binder makes of a part
-    /// of a statement, which is not <paramref name="isInSource"/>, is not reported. Of a block, as that of an <c>init</c>, the first statement is
-    /// reported when it is visited.
-    /// </summary>
-    private void ReportIfUnreachable(SyntaxNode? syntax, bool isInSource)
+    private void ReportIfUnreachable(SyntaxNode? statement)
     {
-        // The walks of a loop that do not report leave the statement to the one that does.
-        if (_state.IsReachable || _state.IsEndReported || !_reporting || !isInSource || syntax is null or Block)
-            return;
-
-        Report(DiagnosticDescriptors.Binder.UnreachableCode, syntax.Span);
-        _state.MarkEndReported();
+        if (_reporting)
+            _state.Ends.Report(statement, _diagnostics);
     }
 
     /// <summary>
     /// Goes on from <paramref name="state"/> in <paramref name="branch"/>, one of the two of <paramref name="conditional"/>, and reports
-    /// it like a statement if it can't be reached. The branches of a ternary are no statements. The <c>if</c> or block that a
-    /// <c>when</c> goes on with reports the bodies of the entries after this one.
+    /// it like a statement if it can't be reached.
     /// </summary>
     private void EnterBranch(BoundIfExpression conditional, BoundExpression? branch, State state)
     {
         _state = state;
-        if (conditional.Syntax is WhenEntry entry && branch == conditional.Then)
-            ReportIfUnreachable(entry.Body, isInSource: true);
-        else if (branch?.Syntax is not WhenEntry)
-            ReportIfUnreachable(branch?.Syntax, isInSource: conditional.Syntax is IfExpression or WhenEntry);
+        ReportIfUnreachable(PathEnds.FindBranch(conditional, branch));
     }
 
     /// <inheritdoc/>
     protected internal override object? VisitBlockStatement(BoundBlockStatement node)
     {
-        var blockEnd = EnterBlock(node.Syntax);
+        var blockEnd = _state.Ends.EnterBlock(node.Syntax);
         VisitStatements(node.Statements, areInSource: node.Syntax is Block);
         _state = _state.Leave(blockEnd);
         return null;
@@ -954,7 +927,7 @@ internal sealed class FlowAnalysis : BoundTreeVisitor<object?>
         if (node is { Subject: { } subject, SubjectVariable: { } variable })
         {
             Store(variable, subject);
-            ReportIfUnreachable(conditionals.Syntax, isInSource: conditionals.Syntax is not WhenEntry && conditionals.Syntax != node.Syntax);
+            ReportIfUnreachable(PathEnds.FindOnlyBody(node, conditionals));
         }
 
         return conditionals;
@@ -1604,19 +1577,6 @@ internal sealed class FlowAnalysis : BoundTreeVisitor<object?>
     }
 
     /// <summary>
-    /// Where a path ends, at an expression or a loop that never completes. Every state that no path gets to because of it shares the
-    /// object, so once a statement has been reported for one of them, none is for another. The code after a block that can be entered,
-    /// and the body of each constructor, gets an end of its own, so that it is reported as well.
-    /// </summary>
-    private sealed class PathEnd
-    {
-        /// <summary>
-        /// Gets or sets whether a statement has been reported because it can't be reached after this end.
-        /// </summary>
-        public bool IsReported { get; set; }
-    }
-
-    /// <summary>
     /// What is known at one point of the body: whether it can be reached, or else where the paths to it end, and which
     /// locals and properties are not assigned on some path to it, or are assigned on at
     /// least one.
@@ -1631,71 +1591,58 @@ internal sealed class FlowAnalysis : BoundTreeVisitor<object?>
         // is not, each with that local. Once a value is assigned after the local, that says nothing about it any longer.
         private ImmutableHashSet<(VariableSymbol Stored, ValueSymbol Value)> _assignedInOneOutcome;
 
-        // Where the paths that would get here end, or none if one gets here.
-        private readonly ImmutableHashSet<PathEnd> _ends;
-
         private State(
-            ImmutableHashSet<PathEnd> ends, HashSet<ValueSymbol> maybeUnassigned, HashSet<ValueSymbol> maybeAssigned,
+            PathEnds ends, HashSet<ValueSymbol> maybeUnassigned, HashSet<ValueSymbol> maybeAssigned,
             ImmutableHashSet<(VariableSymbol Stored, ValueSymbol Value)>? assignedInOneOutcome = null)
         {
             _assignedInOneOutcome = assignedInOneOutcome ?? [];
-            _ends = ends;
+            Ends = ends;
             _maybeUnassigned = maybeUnassigned;
             _maybeAssigned = maybeAssigned;
         }
 
-        public bool IsReachable => _ends.IsEmpty;
-
         /// <summary>
-        /// Gets whether no path gets here, and a statement has been reported for that. If several paths end, one that has is enough.
+        /// Gets where the paths that would get here end, or that one gets here.
         /// </summary>
-        public bool IsEndReported => _ends.Any(static end => end.IsReported);
+        public PathEnds Ends { get; }
+
+        public bool IsReachable => Ends.IsReachable;
 
         /// <summary>
         /// The state where code starts that assigns <paramref name="properties"/>.
         /// </summary>
-        public static State Start(ImmutableArray<PropertySymbol> properties) => new([], [.. properties], []);
+        public static State Start(ImmutableArray<PropertySymbol> properties) => new(PathEnds.None, [.. properties], []);
 
         /// <summary>
         /// The state that no path gets to because of the <paramref name="ends"/>. It joins as the identity with one that can be reached.
         /// </summary>
-        private static State Unreachable(ImmutableHashSet<PathEnd> ends) => new(ends, [], []);
+        private static State Unreachable(PathEnds ends) => new(ends, [], []);
 
         /// <summary>
         /// The state after an expression or a loop here that never completes. If no path gets here, they have ended before.
         /// </summary>
-        public State End() => Unreachable(IsReachable ? [new PathEnd()] : _ends);
+        public State End() => Unreachable(Ends.End());
 
         /// <summary>
-        /// The state after a block that ends here, for which <see cref="EnterBlock"/> has returned <paramref name="blockEnd"/>.
+        /// The state after a block that ends here, for which <see cref="PathEnds.EnterBlock"/> has returned <paramref name="blockEnd"/>.
         /// </summary>
-        public State Leave(PathEnd? blockEnd) => IsReachable || blockEnd is null ? this : Unreachable([blockEnd]);
-
-        /// <summary>
-        /// Records that a statement has been reported because no path gets here. Where one does, there is nothing to record.
-        /// </summary>
-        public void MarkEndReported()
-        {
-            foreach (var end in _ends)
-                end.IsReported = true;
-        }
+        public State Leave(PathEnds? blockEnd) => IsReachable || blockEnd is null ? this : Unreachable(blockEnd);
 
         /// <summary>
         /// The state where a constant condition has the other value than it always has after <paramref name="state"/>. No path gets
         /// there, so everything is assigned on each, and nothing on any. The code there still counts as reachable: only
         /// loops tell constant conditions apart.
         /// </summary>
-        public static State Impossible(State state) => new(state._ends, [], [], state._assignedInOneOutcome);
+        public static State Impossible(State state) => new(state.Ends, [], [], state._assignedInOneOutcome);
 
-        public State Clone() => Clone(_ends);
+        public State Clone() => Clone(Ends);
 
         /// <summary>
-        /// A copy for one of several pieces of code that all come next. If no path gets here, what is reported for that from here on in
-        /// one of them does not count for the others.
+        /// A copy for one of several pieces of code that all come next (see <see cref="PathEnds.ForOtherCode"/>).
         /// </summary>
-        public State CloneForOtherCode() => Clone(IsReachable ? _ends : [new PathEnd { IsReported = IsEndReported }]);
+        public State CloneForOtherCode() => Clone(Ends.ForOtherCode());
 
-        private State Clone(ImmutableHashSet<PathEnd> ends) => new(ends, new(_maybeUnassigned), new(_maybeAssigned), _assignedInOneOutcome);
+        private State Clone(PathEnds ends) => new(ends, new(_maybeUnassigned), new(_maybeAssigned), _assignedInOneOutcome);
 
         /// <summary>
         /// The state where the paths of <paramref name="a"/> and <paramref name="b"/> meet.
@@ -1703,11 +1650,7 @@ internal sealed class FlowAnalysis : BoundTreeVisitor<object?>
         public static State Join(State a, State b)
         {
             if (!a.IsReachable && !b.IsReachable)
-            {
-                // A 'when' joins the ends of all its entries one by one, so the few are added to the many.
-                return Unreachable(a._ends.Count < b._ends.Count ? b._ends.Union(a._ends) : a._ends.Union(b._ends));
-            }
-
+                return Unreachable(PathEnds.Join(a.Ends, b.Ends));
             if (!a.IsReachable)
                 return b.Clone();
             if (!b.IsReachable)
