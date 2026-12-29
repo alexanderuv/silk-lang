@@ -16,38 +16,52 @@ public sealed class MemberSignaturesTests
     private static readonly NullableTypeSymbol MaybeInt = new(TypeSymbol.Int);
 
     /// <summary>
-    /// The pairs that Silk could declare, and how <see cref="MemberSignatures.AreSame"/>, <see cref="MemberSignatures.HaveSameParameters"/>,
-    /// <see cref="MemberSignatures.HaveSameSlot"/> and <see cref="MemberSignatures.AreAlikeButForNull"/> answer for them.
+    /// The comparisons that answer yes.
     /// </summary>
-    public static TheoryData<string, bool, bool, bool, bool> Answers => new()
+    [Flags]
+    public enum Yes
     {
-        { "Same", true, true, true, true },
-        { "Count", false, false, false, false },
-        { "Type", false, false, false, false },
-        { "Null", false, true, true, true },
-        { "ElementNull", true, true, true, true },
-        { "ValueNull", false, false, false, true },
+        ToNone = 0,
+        Same = 1,
+        SameButForReferenceKinds = 2,
+        SameParameters = 4,
+        DifferOnlyInNull = 8,
+        SameSlot = 16,
+        AlikeButForNull = 32,
+        ToAllButDifference = Same | SameButForReferenceKinds | SameParameters | SameSlot | AlikeButForNull,
+    }
+
+    /// <summary>
+    /// The pairs that Silk could declare.
+    /// </summary>
+    public static TheoryData<string, Yes> Answers => new()
+    {
+        { "Same", Yes.ToAllButDifference },
+        { "Count", Yes.ToNone },
+        { "Type", Yes.ToNone },
+        { "LastType", Yes.ToNone },
+        { "Null", Yes.SameParameters | Yes.DifferOnlyInNull | Yes.SameSlot | Yes.AlikeButForNull },
+        { "LastNull", Yes.SameParameters | Yes.DifferOnlyInNull | Yes.SameSlot | Yes.AlikeButForNull },
+        { "ElementNull", Yes.ToAllButDifference },
+        { "ValueNull", Yes.AlikeButForNull },
         // The runtime does not tell the two apart.
-        { "RefOrOut", false, true, true, false },
-        { "RefOrIn", false, false, false, false },
-        { "RefOrNot", false, false, false, false },
-        { "In", true, true, true, true },
+        { "RefOrOut", Yes.SameButForReferenceKinds | Yes.SameParameters | Yes.SameSlot },
+        { "LastKind", Yes.SameButForReferenceKinds | Yes.SameParameters | Yes.SameSlot },
+        { "RefOrIn", Yes.ToNone },
+        { "RefOrNot", Yes.ToNone },
+        { "In", Yes.ToAllButDifference },
         // For the runtime, both take an array.
-        { "Vararg", true, true, true, false },
-        { "Return", true, true, false, true },
+        { "Vararg", Yes.ToAllButDifference & ~Yes.AlikeButForNull },
+        { "Return", Yes.ToAllButDifference & ~Yes.SameSlot },
     };
 
     [Theory]
     [MemberData(nameof(Answers))]
-    public void TwoMembersOfTheProgram(string name, bool areSame, bool haveSameParameters, bool haveSameSlot, bool areAlike)
-        => AssertAnswers(OfSilk(name, isOther: false), OfSilk(name, isOther: true), areSame, haveSameParameters, haveSameSlot, areAlike);
-
-    [Theory]
-    [MemberData(nameof(Answers))]
-    public void OneMemberOfTheProgramAndOneOfDotNet(string name, bool areSame, bool haveSameParameters, bool haveSameSlot, bool areAlike)
+    public void OneOrTwoMembersOfTheProgram(string name, Yes answers)
     {
-        AssertAnswers(OfSilk(name, isOther: false), OfDotNet(name, isOther: true), areSame, haveSameParameters, haveSameSlot, areAlike);
-        AssertAnswers(OfDotNet(name, isOther: false), OfSilk(name, isOther: true), areSame, haveSameParameters, haveSameSlot, areAlike);
+        AssertAnswers(answers, OfSilk(name, isOther: false), OfSilk(name, isOther: true));
+        AssertAnswers(answers, OfSilk(name, isOther: false), OfDotNet(name, isOther: true));
+        AssertAnswers(answers, OfDotNet(name, isOther: false), OfSilk(name, isOther: true));
     }
 
     /// <summary>
@@ -56,13 +70,27 @@ public sealed class MemberSignaturesTests
     [Theory]
     [MemberData(nameof(Answers))]
     // An 'init' setter and a 'ref readonly' return differ from others only in a modifier of the return type.
-    [InlineData("ReturnModifier", true, true, false, true)]
-    [InlineData("Static", true, true, false, true)]
-    [InlineData("Arity", false, false, false, false)]
+    [InlineData("ReturnModifier", Yes.ToAllButDifference & ~Yes.SameSlot)]
+    [InlineData("Static", Yes.ToAllButDifference & ~Yes.SameSlot)]
+    [InlineData("Arity", Yes.ToNone)]
     // Silk cannot declare a generic method, and has no type for its parameter.
-    [InlineData("Generic", false, true, true, false)]
-    public void TwoMembersOfDotNet(string name, bool areSame, bool haveSameParameters, bool haveSameSlot, bool areAlike)
-        => AssertAnswers(OfDotNet(name, isOther: false), OfDotNet(name, isOther: true), areSame || name == "Null", haveSameParameters, haveSameSlot, areAlike);
+    [InlineData("Generic", Yes.SameParameters | Yes.SameSlot)]
+    public void TwoMembersOfDotNet(string name, Yes answers)
+        => AssertAnswers(answers.HasFlag(Yes.DifferOnlyInNull) ? Yes.ToAllButDifference : answers, OfDotNet(name, isOther: false), OfDotNet(name, isOther: true));
+
+    /// <summary>
+    /// The value that a setter takes is no parameter of the indexer.
+    /// </summary>
+    [Fact]
+    public void Indexers_AreComparedByTheirParameters()
+    {
+        var withSetter = Assert.Single(TypeOf("Signatures").Indexers);
+        var withoutSetter = Assert.Single(TypeOf("OtherSignatures").Indexers);
+
+        Assert.True(MemberSignatures.AreSame(withSetter, withoutSetter));
+        Assert.True(MemberSignatures.AreSame(withSetter, Function("Item", TypeSymbol.Int, Of(TypeSymbol.String))));
+        Assert.False(MemberSignatures.HaveSameParameters(withSetter, Function("Item", TypeSymbol.Int, Of(TypeSymbol.Int))));
+    }
 
     [Fact]
     public void MembersWithOtherNames_HaveSeveralSlots()
@@ -83,25 +111,23 @@ public sealed class MemberSignaturesTests
         var vararg = Function("Same", TypeSymbol.Int, new ParameterSymbol("x", TypeSymbol.Error, isVararg: true));
         var returning = Function("Same", TypeSymbol.Error, new ParameterSymbol("x", TypeSymbol.String), new ParameterSymbol("y", TypeSymbol.Int));
 
-        AssertAnswers(plain, plain, areSame: false, haveSameParameters: false, haveSameSlot: false, areAlike: false);
-        AssertAnswers(vararg, vararg, areSame: false, haveSameParameters: false, haveSameSlot: false, areAlike: false);
-        AssertAnswers(plain, OfDotNet("Type", isOther: false), areSame: false, haveSameParameters: false, haveSameSlot: false, areAlike: false);
+        AssertAnswers(Yes.ToNone, plain, plain);
+        AssertAnswers(Yes.ToNone, vararg, vararg);
+        AssertAnswers(Yes.ToNone, plain, OfDotNet("Type", isOther: false));
         Assert.False(MemberSignatures.HaveSameSlot(returning, returning));
         Assert.False(MemberSignatures.HaveSameSlot(returning, OfDotNet("Same", isOther: false)));
     }
 
     /// <summary>
-    /// A class that extends a generic one has the members of that with its type arguments, wherever they are written.
+    /// A class that extends a generic one has the members of that with its type arguments.
     /// </summary>
     [Fact]
     public void MemberOfAGenericBaseClass_HasItsTypeArguments()
     {
-        var derived = TypeOf("TextSignature");
-        var own = Assert.Single(derived.Methods, static method => method.Name == "Type");
-        var inherited = Assert.Single(TypeOf("SignatureOf`1").Methods, static method => method.Name == "Type");
-        var ofSilk = Function("Type", TypeSymbol.String, new ParameterSymbol("x", TypeSymbol.String));
+        var derived = TypeOf("TextRefProbe");
+        var inherited = Assert.Single(TypeOf("RefProbeOf`1").Methods, static method => method.Name == "Probe");
 
-        foreach (var member in new[] { own, ofSilk })
+        foreach (var member in new[] { TypeOf("IRefProbe").Methods[0], Function("Probe", TypeSymbol.String, Of(TypeSymbol.String, ReferenceKind.Ref)) })
         {
             Assert.True(MemberSignatures.HaveSameParameters(inherited, member, derived.LookupLevels));
             Assert.True(MemberSignatures.HaveSameSlot(member, inherited, derived.LookupLevels));
@@ -120,16 +146,18 @@ public sealed class MemberSignaturesTests
         Assert.False(MemberSignatures.TakesMoreNulls(takes, takes));
     }
 
-    private static void AssertAnswers(FunctionSymbol first, FunctionSymbol second, bool areSame, bool haveSameParameters, bool haveSameSlot, bool areAlike)
+    private static void AssertAnswers(Yes expected, FunctionSymbol first, FunctionSymbol second)
     {
-        // The order of the two does not matter.
-        foreach (var (one, other) in new[] { (first, second), (second, first) })
-        {
-            Assert.Equal(areSame, MemberSignatures.AreSame(one, other));
-            Assert.Equal(haveSameParameters, MemberSignatures.HaveSameParameters(one, other));
-            Assert.Equal(haveSameSlot, MemberSignatures.HaveSameSlot(one, other));
-            Assert.Equal(areAlike, MemberSignatures.AreAlikeButForNull(one, other));
-        }
+        Assert.Equal(expected, Compare(first, second));
+        Assert.Equal(expected, Compare(second, first));
+
+        static Yes Compare(FunctionSymbol one, FunctionSymbol other)
+            => (MemberSignatures.AreSame(one, other) ? Yes.Same : 0)
+                | (MemberSignatures.AreSameButForReferenceKinds(one, other) ? Yes.SameButForReferenceKinds : 0)
+                | (MemberSignatures.HaveSameParameters(one, other) ? Yes.SameParameters : 0)
+                | (MemberSignatures.DifferOnlyInNull(one, other) ? Yes.DifferOnlyInNull : 0)
+                | (MemberSignatures.HaveSameSlot(one, other) ? Yes.SameSlot : 0)
+                | (MemberSignatures.AreAlikeButForNull(one, other) ? Yes.AlikeButForNull : 0);
     }
 
     /// <summary>
@@ -144,6 +172,9 @@ public sealed class MemberSignaturesTests
     private static FunctionSymbol OfSilk(string name, bool isOther) => name switch
     {
         "Same" => Function(name, TypeSymbol.Int, Of(TypeSymbol.String), Of(TypeSymbol.Int)),
+        "LastType" => Function(name, TypeSymbol.Int, Of(TypeSymbol.String), Of(isOther ? TypeSymbol.Long : TypeSymbol.Int)),
+        "LastNull" => Function(name, TypeSymbol.Int, Of(TypeSymbol.String), Of(isOther ? MaybeString : TypeSymbol.String)),
+        "LastKind" => Function(name, TypeSymbol.Int, Of(TypeSymbol.String), Of(TypeSymbol.Int, isOther ? ReferenceKind.Out : ReferenceKind.Ref)),
         "Count" => Function(name, TypeSymbol.Int, isOther ? [Of(TypeSymbol.String), Of(TypeSymbol.String)] : [Of(TypeSymbol.String)]),
         "Type" => Function(name, TypeSymbol.Int, Of(isOther ? TypeSymbol.Any : TypeSymbol.String)),
         "Null" => Function(name, TypeSymbol.Int, Of(isOther ? MaybeString : TypeSymbol.String)),

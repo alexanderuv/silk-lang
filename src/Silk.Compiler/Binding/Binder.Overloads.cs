@@ -963,8 +963,7 @@ internal sealed partial class Binder
     {
         // Between two methods that .NET cannot tell apart, only what they say about null can choose. Between two of another language it
         // does not.
-        var comparesNulls = MemberSignatures.HaveSameParameters(first.Function, second.Function)
-            && !MemberSignatures.TakeSameNulls(first.Function, second.Function)
+        var comparesNulls = MemberSignatures.DifferOnlyInNull(first.Function, second.Function)
             && !(IsDeclaredInOtherLanguage(first.Function) && IsDeclaredInOtherLanguage(second.Function));
         var better = false;
         for (var i = 0; i < arguments.Count; i++)

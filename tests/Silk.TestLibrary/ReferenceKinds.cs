@@ -55,6 +55,12 @@ public interface IOutProbeWithBody : IOutProbe
     string IOutProbe.Probe(out string x) => x = "IOutProbeWithBody";
 }
 
+/// <inheritdoc cref="IOutProbeWithBody"/>
+public interface IRefProbeWithBody : IRefProbe
+{
+    string IRefProbe.Probe(ref string x) => x = "IRefProbeWithBody";
+}
+
 /// <summary>Has a method with a <c>ref</c> parameter.</summary>
 public class RefProbe
 {

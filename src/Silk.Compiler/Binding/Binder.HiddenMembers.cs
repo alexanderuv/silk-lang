@@ -56,7 +56,7 @@ internal sealed partial class Binder
             return false;
         }
 
-        if (hidden is FunctionSymbol inheritedMethod && member is MethodSymbol method && DifferOnlyInNull(inheritedMethod, method, type))
+        if (hidden is FunctionSymbol inheritedMethod && member is MethodSymbol method && MemberSignatures.DifferOnlyInNull(inheritedMethod, method, LevelsOf(type)))
         {
             ReportOverloadOfInherited(method, inheritedMethod, type, span);
             return true;
@@ -220,15 +220,8 @@ internal sealed partial class Binder
             => member is FunctionSymbol method
                 && inherited is FunctionSymbol other
                 && (type is InterfaceSymbol || !IsAbstractIn(type, other))
-                && DifferOnlyInNull(other, method, type);
+                && MemberSignatures.DifferOnlyInNull(other, method, LevelsOf(type));
     }
-
-    /// <summary>
-    /// Gets whether .NET cannot tell <paramref name="inherited"/>, a method that <paramref name="type"/> inherits, from
-    /// <paramref name="method"/>, one of that type with its name, although a reference type is nullable in only one of them.
-    /// </summary>
-    private bool DifferOnlyInNull(FunctionSymbol inherited, FunctionSymbol method, DeclaredTypeSymbol type)
-        => MemberSignatures.HaveSameParameters(inherited, method, LevelsOf(type)) && !MemberSignatures.TakeSameNulls(inherited, method);
 
     /// <summary>
     /// Gets whether <paramref name="member"/> of a type would hide <paramref name="inherited"/>, one of an interface with its

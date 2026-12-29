@@ -794,7 +794,7 @@ internal sealed partial class Binder
             ? dotNet.LookupLevels.Types
                 .SelectMany(static level => level)
                 .SelectMany(static declaring => declaring.Methods.Concat(declaring.ProtectedMethods))
-                .Where(own => IsNamed(own, method.Name) && LooksLike(own, method, dotNet))
+                .Where(own => IsNamed(own, method.Name) && MemberSignatures.AreSameButForReferenceKinds(own, method, dotNet.LookupLevels))
             : dotNet.FindProperties(member.Name);
         ImmutableArray<ValueSymbol> all = [.. named.Where(static own => !IsLeftOut(own))];
         // One of a class of Silk comes first, also if it is not public and so implements nothing.
@@ -883,20 +883,14 @@ internal sealed partial class Binder
     }
 
     /// <summary>
-    /// Gets whether <paramref name="inherited"/>, a method that <paramref name="type"/> has, is the <see cref="MemberSignatures.AreSame">same</see>
-    /// as <paramref name="method"/>, one of an interface, but for <c>ref</c> and <c>out</c>. The runtime takes it for that one all the same, so it is
-    /// reported as one that does not fit (see <see cref="MetadataTypeSymbol.HasUnmatchedMethodFor"/>), and not as missing.
-    /// </summary>
-    private static bool LooksLike(FunctionSymbol inherited, FunctionSymbol method, NamedTypeSymbol type)
-        => MemberSignatures.HaveSameParameters(inherited, method, LevelsOf(type)) && MemberSignatures.TakeSameNulls(inherited, method);
-
-    /// <summary>
     /// Gets whether <paramref name="inherited"/>, a method that <paramref name="type"/> has, is like <paramref name="method"/>, one
     /// of an interface: it has the same parameters, and what runs for it takes null where that does (see <see cref="FindUnlikeFor"/>).
+    /// One that differs only in <c>ref</c> and <c>out</c> is like it too: the runtime takes it for that one, so it is reported as one that
+    /// does not fit (see <see cref="MetadataTypeSymbol.HasUnmatchedMethodFor"/>), and not as missing.
     /// </summary>
     private bool CanBeLike(FunctionSymbol inherited, FunctionSymbol method, DeclaredTypeSymbol type)
         => !IsLeftOut(inherited)
-            && LooksLike(inherited, method, type)
+            && MemberSignatures.AreSameButForReferenceKinds(inherited, method, LevelsOf(type))
             && (inherited is not MetadataMethod dotNet || FindUnlikeFor(type, dotNet, method) is null);
 
     /// <summary>

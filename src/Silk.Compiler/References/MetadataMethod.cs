@@ -292,7 +292,7 @@ internal sealed class MetadataMethod : MetadataFunction
             if (kind is not (ReferenceKind.Ref or ReferenceKind.Out) && !isAssigned)
             {
                 if ((DeclaringType.Assembly.IsSilk || member.DeclaringType.Assembly.IsSilk)
-                    && Parameters[i].Type is NullableTypeSymbol != member.Parameters[i].Type is NullableTypeSymbol)
+                    && (MemberSignatures.TakesMoreNulls(Parameters[i], member.Parameters[i]) || MemberSignatures.TakesMoreNulls(member.Parameters[i], Parameters[i])))
                 {
                     return true;
                 }

@@ -102,6 +102,18 @@ public sealed class ReferenceKindTests
     }
 
     /// <summary>
+    /// A call could mean either of the two, whether the interfaces declare them or only give them a body.
+    /// </summary>
+    [Theory]
+    [InlineData("IDefaultRefProbe, IDefaultOutProbe", "IDefaultRefProbe")]
+    [InlineData("IRefProbeWithBody, IOutProbeWithBody", "IRefProbe")]
+    public void CallOfMembersWithAnotherKindOfReference_IsAmbiguous(string supertypes, string declaring)
+        => AssertDiagnostics(
+            WithLibrary,
+            $"interface Both : {supertypes}\nfunc Use(both: Both): String {{ var x = \"\"; return both.Probe(&x) }}\nfunc Main() {{ }}",
+            $"SILK2056 2:54: The call to '{declaring}.Probe' is ambiguous between 2 overloads");
+
+    /// <summary>
     /// A method that takes the variable as <c>in</c> does not hide the abstract one that takes it as <c>ref</c>, so an override of that
     /// one further in leaves nothing to implement.
     /// </summary>

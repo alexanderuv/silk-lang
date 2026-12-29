@@ -15,20 +15,38 @@ namespace Silk.Compiler.References;
 internal static class MemberSignatures
 {
     /// <summary>
-    /// Gets whether two members of the same name are one for Silk, so that one can override or implement the other, or stands for the same
-    /// member of another interface: they have the <see cref="HaveSameParameters">same parameters</see>, take
-    /// <see cref="HaveSameReferenceKinds">variables in the same way</see>, and <see cref="TakeSameNulls">null for the same ones</see>.
+    /// Gets whether two members of the same name are one for Silk, so that one can override or implement the other, or stand for the same
+    /// member of another interface: they are the <see cref="AreSameButForReferenceKinds">same but for the kinds of reference</see>,
+    /// and these <see cref="HaveSameReferenceKinds">are the same</see> too.
     /// </summary>
-    /// <remarks>A generic method is like no other, because Silk cannot declare one yet that could take its place.</remarks>
     /// <param name="first">A member.</param>
     /// <param name="second">Another one.</param>
     /// <param name="levels">The type arguments of the base classes, if the members are seen from a type that has some.</param>
     public static bool AreSame(FunctionSymbol first, FunctionSymbol second, LookupLevels? levels = null)
-        => ArityOf(first) == 0 && HaveSameParameters(first, second, levels) && HaveSameReferenceKinds(first, second) && TakeSameNulls(first, second);
+        => AreSameButForReferenceKinds(first, second, levels) && HaveSameReferenceKinds(first, second);
 
     /// <summary>
-    /// Gets whether one type cannot declare both members under the same name, because .NET would not know them apart: they have
-    /// the same parameter types. The <c>?</c> of a reference type does not count.
+    /// Gets whether a member looks like the other one of the same name, although it can be another one: they have the
+    /// <see cref="HaveSameParameters">same parameters</see> for .NET, which does not tell <c>ref</c> from <c>out</c>, and
+    /// <see cref="TakeSameNulls">take null for the same ones</see>.
+    /// </summary>
+    /// <remarks>A generic method is like no other, because Silk cannot declare one yet that could take its place.</remarks>
+    /// <inheritdoc cref="AreSame" path="/param"/>
+    public static bool AreSameButForReferenceKinds(FunctionSymbol first, FunctionSymbol second, LookupLevels? levels = null)
+        => ArityOf(first) == 0 && HaveSameParameters(first, second, levels) && TakeSameNulls(first, second);
+
+    /// <summary>
+    /// Gets whether two members have the <see cref="HaveSameParameters">same parameters</see> for .NET, but do not
+    /// <see cref="TakeSameNulls">take null for the same ones</see>, so that only Silk could tell them apart.
+    /// </summary>
+    /// <inheritdoc cref="AreSame" path="/param"/>
+    public static bool DifferOnlyInNull(FunctionSymbol first, FunctionSymbol second, LookupLevels? levels = null)
+        => HaveSameParameters(first, second, levels) && !TakeSameNulls(first, second);
+
+    /// <summary>
+    /// Gets whether two members have the same parameters for .NET: as many, of the same types and as many type parameters. A
+    /// <c>vararg</c> parameter takes an array. An <c>in</c> parameter differs from a <c>ref</c> one, but <c>ref</c> does not
+    /// from <c>out</c>, and the <c>?</c> of a reference type does not count.
     /// </summary>
     /// <inheritdoc cref="AreSame" path="/param"/>
     public static bool HaveSameParameters(FunctionSymbol first, FunctionSymbol second, LookupLevels? levels = null)
@@ -96,7 +114,13 @@ internal static class MemberSignatures
     /// Gets whether <paramref name="member"/> takes null for a parameter for which <paramref name="other"/>, one with as many, does not.
     /// </summary>
     public static bool TakesMoreNulls(FunctionSymbol member, FunctionSymbol other)
-        => member.Parameters.Zip(other.Parameters).Any(static pair => pair.First.Type is NullableTypeSymbol && pair.Second.Type is not NullableTypeSymbol);
+        => member.Parameters.Zip(other.Parameters).Any(static pair => TakesMoreNulls(pair.First, pair.Second));
+
+    /// <summary>
+    /// Gets whether <paramref name="parameter"/> takes null and <paramref name="other"/> does not.
+    /// </summary>
+    public static bool TakesMoreNulls(ParameterSymbol parameter, ParameterSymbol other)
+        => parameter.Type is NullableTypeSymbol && other.Type is not NullableTypeSymbol;
 
     private static bool AreSameInDotNet(ParameterSymbol first, ParameterSymbol second)
         => first.TakesVariable == second.TakesVariable && first.IsIn == second.IsIn && AreSameInDotNet(TypeInDotNet(first), TypeInDotNet(second));

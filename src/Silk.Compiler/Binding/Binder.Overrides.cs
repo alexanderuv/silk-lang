@@ -120,7 +120,7 @@ internal sealed partial class Binder
 
         // A .NET method can say something else about null than the one that it overrides. The closest one counts.
         var inherited = FindInheritedInDotNet(method, type);
-        if (inherited is not null && DifferOnlyInNull(inherited, method, type))
+        if (inherited is not null && MemberSignatures.DifferOnlyInNull(inherited, method, LevelsOf(type)))
             overridden = null;
 
         // One that inherits another visibility from its base class implements nothing.

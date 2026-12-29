@@ -740,7 +740,7 @@ internal sealed partial class Binder
     {
         var name = IsAccessor(own) ? $"{names.Of(own.ContainingType!)}.{own.Name[4..]}" : SignatureWithNames(own, names);
         string[] refused = [.. own.Parameters.Zip(implemented.Parameters)
-            .Where(static pair => pair.First.Type is not NullableTypeSymbol && pair.Second.Type is NullableTypeSymbol)
+            .Where(static pair => MemberSignatures.TakesMoreNulls(pair.Second, pair.First))
             .Select(static pair => $"'{pair.First.Name}'")];
         return refused is [] ? $"'{name}' may {(IsAccessor(own) ? "be" : "return")} null"
             : $"'{name}' takes no null{(IsAccessor(own) ? "" : $" for {string.Join(" and ", refused)}")}";
@@ -923,7 +923,7 @@ internal sealed partial class Binder
                 return dotNet.FindPublicRunFor(ofDotNet);
 
             return !IsAccessor(slot) && FunctionsLike(type, slot).FirstOrDefault(static own => own.IsVirtual) is { } own && !IsAccessor(own)
-                && (DifferOnlyInNull(own, slot, type) || own is MetadataMethod inherited && FindUnlikeFor(type, inherited, slot) is not null) ? own : null;
+                && (MemberSignatures.DifferOnlyInNull(own, slot, LevelsOf(type)) || own is MetadataMethod inherited && FindUnlikeFor(type, inherited, slot) is not null) ? own : null;
         }
     }
 }
