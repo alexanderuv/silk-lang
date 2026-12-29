@@ -41,7 +41,7 @@ internal static class BinderTestHelper
     }
 
     /// <summary>
-    /// Binds <paramref name="source"/>, lowers it and runs flow analysis on it, as a
+    /// Binds <paramref name="source"/> and runs flow analysis on it, as a
     /// compilation does, and returns the binder's diagnostics followed by flow analysis's.
     /// </summary>
     public static (BoundProgram Program, IReadOnlyList<Diagnostic> Diagnostics, SourceText Source) Analyze(string source)
@@ -59,12 +59,12 @@ internal static class BinderTestHelper
     {
         var program = new Binder(TestReferences.Core).Bind(unit);
         var errors = CodeWithErrors.Find(unit, syntaxDiagnostics, program);
-        return (program, [.. FlowAnalysis.Analyze(Lowerer.Lower(program), errors).DiagnosticsWith(program)]);
+        return (program, [.. FlowAnalysis.Analyze(program, errors).DiagnosticsWith(program)]);
     }
 
     /// <summary>
-    /// Parses <paramref name="source"/>, asserting the parser reports errors, and binds,
-    /// lowers and flow-analyzes it as a compilation does; returns the binder's
+    /// Parses <paramref name="source"/>, asserting the parser reports errors, and binds
+    /// and flow-analyzes it as a compilation does; returns the binder's
     /// diagnostics followed by flow analysis's.
     /// </summary>
     public static (BoundProgram Program, IReadOnlyList<Diagnostic> Diagnostics) AnalyzeWithSyntaxErrors(string source)

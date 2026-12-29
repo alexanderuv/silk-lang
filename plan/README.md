@@ -74,8 +74,8 @@ Using something that isn't built is a compile error. Some say "not yet supported
   → Lexer      (src/Silk.Compiler/Lexer)       tokens
   → Parser     (src/Silk.Compiler/Syntax)      syntax tree, recovery from syntax errors
   → Binder     (src/Silk.Compiler/Binding)     names and types → bound tree
-  → Lowerer    (src/Silk.Compiler/Lowering)    the same program in fewer, simpler constructs
   → Flow       (src/Silk.Compiler/Analysis)    reachability, and what is assigned where
+  → Lowerer    (src/Silk.Compiler/Lowering)    the same program in fewer, simpler constructs
   → Emitter    (src/Silk.Compiler/Emit)        IL → assembly in memory
   → Output     (src/Silk.Compiler)             files on disk for the CLI, memory for the tests
 ```

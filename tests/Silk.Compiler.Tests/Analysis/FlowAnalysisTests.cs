@@ -2,42 +2,17 @@ using Silk.Compiler.Analysis;
 using Silk.Compiler.Binding;
 using Silk.Compiler.Diagnostics;
 using Silk.Compiler.Syntax;
-using Silk.Compiler.Tests.Lowering;
 using Silk.Compiler.Text;
 using static Silk.Compiler.Tests.Binding.BinderTestHelper;
 
 namespace Silk.Compiler.Tests.Analysis;
 
 /// <summary>
-/// Flow analysis of the lowered program: reachability (missing returns and
+/// Flow analysis of the bound program: reachability (missing returns and
 /// unreachable code), definite assignment, and single assignment of <c>let</c>.
 /// </summary>
 public sealed class FlowAnalysisTests
 {
-    // ---- Lowered nodes ----
-
-    [Fact]
-    public void RightOperandOfACoalesce_MayNotRun()
-    {
-        var (bound, text) = Bind("""
-            func Main() {
-                var x: Int
-                var y: Int
-                let s = if Environment.HasShutdownStarted { "a" } else { x = y; "b" }
-                Print(x)
-            }
-            """);
-        Assert.Empty(bound.Diagnostics);
-        var program = NodeReplacer.Lower(bound, forIf: static conditional => new BoundCoalesceExpression(
-            conditional.Syntax, conditional.Then, conditional.Else ?? throw new InvalidOperationException("The conditional has two branches.")));
-
-        var diagnostics = FlowAnalysis.Analyze(program, CodeWithErrors.None).Diagnostics.ToList();
-
-        // y is read in the operand, and what the operand assigns to x is not certain after it.
-        Assert.All(diagnostics, static diagnostic => Assert.Equal(DiagnosticDescriptors.Binder.UnassignedVariable.Id, diagnostic.Descriptor.Id));
-        Assert.Equal([(4, 66), (5, 11)], diagnostics.Select(diagnostic => text.GetLineAndColumn(diagnostic.Span.Start)));
-    }
-
     // ---- Construction ----
 
     /// <summary>

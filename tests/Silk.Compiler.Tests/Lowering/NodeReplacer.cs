@@ -11,26 +11,17 @@ namespace Silk.Compiler.Tests.Lowering;
 internal sealed class NodeReplacer : BoundTreeRewriter
 {
     private readonly Func<BoundLiteralExpression, BoundExpression?> _forLiteral;
-    private readonly Func<BoundIfExpression, BoundExpression?> _forIf;
 
-    private NodeReplacer(Func<BoundLiteralExpression, BoundExpression?> forLiteral, Func<BoundIfExpression, BoundExpression?> forIf)
-    {
-        _forLiteral = forLiteral;
-        _forIf = forIf;
-    }
+    private NodeReplacer(Func<BoundLiteralExpression, BoundExpression?> forLiteral) => _forLiteral = forLiteral;
 
     /// <summary>
-    /// Lowers <paramref name="program"/> and replaces, in the function bodies, each literal and each
-    /// conditional for which <paramref name="forLiteral"/> or <paramref name="forIf"/> returns
-    /// another expression. The defaults of parameters stay as they are.
+    /// Lowers <paramref name="program"/> and replaces, in the function bodies, each literal for which
+    /// <paramref name="forLiteral"/> returns another expression. The defaults of parameters stay as they are.
     /// </summary>
-    public static LoweredProgram Lower(
-        BoundProgram program,
-        Func<BoundLiteralExpression, BoundExpression?>? forLiteral = null,
-        Func<BoundIfExpression, BoundExpression?>? forIf = null)
+    public static LoweredProgram Lower(BoundProgram program, Func<BoundLiteralExpression, BoundExpression?> forLiteral)
     {
-        var lowered = Lowerer.Lower(program);
-        var replacer = new NodeReplacer(forLiteral ?? (static _ => null), forIf ?? (static _ => null));
+        var lowered = Lowerer.Lower(program, []);
+        var replacer = new NodeReplacer(forLiteral);
         var functions = lowered.Functions.ToDictionary(function => function, function => new BoundFunction(
             function.Symbol, function.Parameters, function.Body is { } body ? replacer.RewriteBlock(body) : null, function.Defaults, function.DefaultConstants));
         var replaced = new LoweredProgram(
@@ -44,6 +35,4 @@ internal sealed class NodeReplacer : BoundTreeRewriter
     }
 
     protected internal override BoundNode VisitLiteralExpression(BoundLiteralExpression node) => _forLiteral(node) ?? node;
-
-    protected internal override BoundNode VisitIfExpression(BoundIfExpression node) => _forIf(node) ?? base.VisitIfExpression(node);
 }

@@ -1,3 +1,4 @@
+using System.Collections.Frozen;
 using Silk.Compiler.Binding;
 using Silk.Compiler.Diagnostics;
 using Silk.Compiler.Symbols;
@@ -18,7 +19,7 @@ namespace Silk.Compiler.Analysis;
 /// </param>
 /// <param name="EarlyReads">What the initializers at the top level use, or <see langword="null"/> if there are none.</param>
 internal sealed record FlowAnalysisResult(
-    DiagnosticBag Diagnostics, IReadOnlySet<BoundCallExpression> FirstAssignments, IReadOnlySet<PropertySymbol> UnassignedProperties, EarlyReads? EarlyReads)
+    DiagnosticBag Diagnostics, FrozenSet<BoundCallExpression> FirstAssignments, IReadOnlySet<PropertySymbol> UnassignedProperties, EarlyReads? EarlyReads)
 {
     /// <summary>
     /// Gets the diagnostics of <paramref name="program"/>, the one that was analyzed, followed by <see cref="Diagnostics"/>.

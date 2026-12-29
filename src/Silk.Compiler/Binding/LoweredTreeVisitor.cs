@@ -135,8 +135,7 @@ internal abstract class LoweredTreeVisitor
     protected internal abstract void VisitContinueExpression(BoundContinueExpression node);
 
     /// <summary>
-    /// Visits an error, which only a program that bound with errors has. Such a program is never emitted, and flow analysis leaves out
-    /// the code with the error.
+    /// Visits an error, which only a program that bound with errors has. Such a program is never emitted.
     /// </summary>
     protected internal abstract void VisitErrorExpression(BoundErrorExpression node);
 }

@@ -276,7 +276,7 @@ internal static class DiagnosticDescriptors
     }
 
     /// <summary>
-    /// Diagnostics reported while binding, and by flow analysis of the lowered program
+    /// Diagnostics reported while binding, and by flow analysis of the bound program
     /// (<c>SILK2001</c>-<c>SILK2999</c>).
     /// </summary>
     public static class Binder
