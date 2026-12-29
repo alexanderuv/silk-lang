@@ -162,7 +162,7 @@ public sealed class BinderTopLevelPropertyTests
         => AssertErrors($"let A = B\n{later}\nfunc Main() {{ }}", error);
 
     /// <summary>
-    /// Beside a member that failed to parse, the name does not mean the property at the top level, so its uses report nothing more.
+    /// If only a member that failed to parse has the name, its uses in a nested class report nothing more.
     /// </summary>
     [Theory]
     [InlineData("func F(): String = P")]
@@ -171,32 +171,39 @@ public sealed class BinderTopLevelPropertyTests
     [InlineData("func F() { P() }")]
     [InlineData("func F() { Int.TryParse(\"1\", &P) }")]
     [InlineData("let N: String = P")]
-    public void NameOfAFailedMember_IsNotReportedAsTheProperty(string member)
-        => AssertOnlySyntaxErrors($"class O {{\nlet P = )\nclass I {{\n{member}\n}}\n}}\nlet P = 4\nfunc Main() {{ }}");
+    public void NameThatOnlyAFailedMemberHas_IsNotReported(string member)
+        => AssertOnlySyntaxErrors($"class O {{\nlet P = )\nclass I {{\n{member}\n}}\n}}\nfunc Main() {{ }}");
 
     /// <summary>
-    /// The name does not mean a type at the top level either. What is certain whatever it means is still reported.
+    /// What a use has whatever the name means is still reported. A function is no value.
     /// </summary>
     [Theory]
-    [InlineData("P.Foo(Wrong)", "class P", "SILK2001 4:18: The name 'Wrong' does not exist in the current context")]
-    [InlineData("P.X = 1", "class P")]
     [InlineData("P(Wrong)", "", "SILK2001 4:14: The name 'Wrong' does not exist in the current context")]
-    public void NameOfAFailedMember_IsUnknown(string use, string further, params string[] errors)
+    [InlineData("P.Foo(Wrong)", "func P() { }", "SILK2001 4:18: The name 'Wrong' does not exist in the current context")]
+    [InlineData("P.Foo", "func P() { }")]
+    public void NameThatNoValueOrTypeButAFailedMemberHas_IsUnknown(string use, string further, params string[] errors)
         => AssertErrors(
             $"class O {{\nlet P: Nope = 1\nclass I {{\nfunc F() {{ {use} }}\n}}\n}}\n{further}\nfunc Main() {{ }}",
             [.. errors, "SILK2014 2:8: The type 'Nope' could not be found"]);
 
     /// <summary>
-    /// A nested type cannot call the members of the type around it by their names alone, so a call passes over them, failed or not.
+    /// A nested type cannot use the members of the type around it by their names alone, so a name passes over them, failed or not.
     /// </summary>
     [Theory]
-    [InlineData("func P(): String = \"p\"")]
-    [InlineData("let P: String = \"p\"")]
-    [InlineData("let P: Nope = 1", "SILK2014 2:8: The type 'Nope' could not be found")]
-    public void CallInANestedType_PassesOverTheMembersAroundIt(string member, params string[] errors)
-        => AssertErrors(
-            $"class O {{\n{member}\nclass I {{ func F() {{ P().Foo }} }}\n}}\nfunc P(): Int = 4\nfunc Main() {{ }}",
-            [.. errors, "SILK2065 3:26: The type 'Int' has no member named 'Foo'"]);
+    [InlineData("P().Foo", "func P(): Int = 4", "SILK2065 4:16: The type 'Int' has no member named 'Foo'")]
+    [InlineData("P().Foo", "class P", "SILK2065 4:16: The type 'P' has no member named 'Foo'")]
+    [InlineData("P.Foo", "class P", "SILK2065 4:14: The type 'P' has no member named 'Foo'")]
+    [InlineData("P.X = 1", "class P", "SILK2065 4:14: The type 'P' has no member named 'X'")]
+    [InlineData("P.Foo", "let P = 4", "SILK2065 4:14: The type 'Int' has no member named 'Foo'")]
+    [InlineData("P()", "let P = 4", "SILK2058 4:12: 'P' is a property of type 'Int' and cannot be called")]
+    [InlineData("if P { }", "let P = 4", "SILK2029 4:15: A condition must be of type 'Bool', not 'Int'")]
+    public void NameInANestedType_PassesOverTheMembersAroundIt(string use, string further, string error)
+    {
+        AssertErrors(Program("let P: String = \"p\""), error);
+        AssertErrors(Program("let P: Nope = 1"), [.. new[] { error, "SILK2014 2:8: The type 'Nope' could not be found" }.Order(StringComparer.Ordinal)]);
+
+        string Program(string member) => $"class O {{\n{member}\nclass I {{\nfunc F() {{ {use} }}\n}}\n}}\n{further}\nfunc Main() {{ }}";
+    }
 
     /// <summary>
     /// In a type that may inherit a member of the name, a use of the name that does not fit the property at the top level reports nothing

@@ -326,9 +326,9 @@ internal sealed partial class Binder
 
     /// <summary>
     /// Looks up the value <paramref name="name"/> in the levels around the code, innermost first: a local or parameter, a member of
-    /// the type that the code is in, its own or an inherited one, and what the top level declares. A failed member of a type further out is
-    /// closer than the top level, so the name means nothing that is known. That holds for a value only: a call from a nested type passes over
-    /// the members of the types around it, failed or not, and means a function or type further out (see <see cref="LookupFunctionLevels"/>).
+    /// the type that the code is in, its own or an inherited one, and what the top level declares. A nested type cannot use the members of
+    /// the types around it by their names alone, so the search passes over them. If nothing else has the name, one of them is what the
+    /// program means, and the answer is unknown if that one failed.
     /// </summary>
     private MemberLookup LookUpName(string name, BindingContext context)
     {
@@ -336,10 +336,12 @@ internal sealed partial class Binder
             return ValueOf(local);
         if (context.EnclosingType is { } type && _members.LookUpMember(type, name, isStatic: context.RunsBeforeObject, context.Scope) is not MemberLookup.Missing and var member)
             return member;
-        if (_unknownMembers.HasFailedAround(context.EnclosingType, name))
+
+        var outside = _topLevelScope.LookupValue(name);
+        if (outside is null && _unknownMembers.HasFailedAround(context.EnclosingType, name) && FindTypeOrNamespace(name, context.Scope) is null)
             return new MemberLookup.Unknown();
 
-        return (_topLevelScope.LookupValue(name) is { } outside ? ValueOf(outside) : new MemberLookup.Missing(new MissingMember.NotFound()))
+        return (outside is not null ? ValueOf(outside) : new MemberLookup.Missing(new MissingMember.NotFound()))
             with { MayBeHidden = _unknownMembers.MayHide(name, context) };
 
         static MemberLookup ValueOf(ValueSymbol value)
