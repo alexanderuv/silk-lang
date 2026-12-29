@@ -148,4 +148,37 @@ public sealed class FunctionDeclarationTests
             }
             """, "0\n1\n");
     }
+
+    /// <summary>
+    /// Whether <c>D</c> inherits the default values that its call of <c>G</c> needs is not known while the types are inferred, and the
+    /// binding of the call that is kept uses another <c>G</c>.
+    /// </summary>
+    [Fact]
+    public void ErrorInABodyThatOnlyATrialNeeds_IsReported() => AssertDiagnostics("""
+        interface B {
+            func F(n: Int = 8): String
+            func G(n: Int = 8): String
+        }
+        interface J : B {
+            override func B.F(n: Int) = "J"
+            override func B.G(n: Int) = "J"
+        }
+        open class V {
+            func G() = "none"
+        }
+        open class X : V() {
+            func F(n: Int) = "${D().T()}"
+            func G(n: Int) = Make(nope ? 1 : 2)
+        }
+        func Make(n: Int): Any = n
+        class D : X(), J {
+            func T() = Id(true ? self.G() : "x")
+        }
+        func Id(s: String) = s
+        func Id(n: Int) = "Int"
+        func Main() {
+            Print("${D().F(1)}")
+        }
+        """,
+        "SILK2001 14:27: The name 'nope' does not exist in the current context");
 }

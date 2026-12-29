@@ -522,13 +522,13 @@ internal sealed partial class Binder
 
     /// <summary>
     /// Gets whether <paramref name="type"/>, just inferred for <paramref name="member"/>, fits what the member
-    /// overrides, or reports that it does not. It counts as fitting while the type of the overridden member is not known.
+    /// overrides, or reports to <paramref name="diagnostics"/> that it does not. It counts as fitting while the type of the overridden member is not known.
     /// </summary>
-    private bool FitsOverridden(ValueSymbol member, TypeSymbol type)
+    private bool FitsOverridden(ValueSymbol member, TypeSymbol type, DiagnosticBag diagnostics)
         => (!_overrides.TryGetValue(member, out var overridden)
                 || !TryCheckOverridesUpTo(overridden)
-                || CheckOverrideType(member, type, overridden, _programDiagnostics))
-            && (!_inferredImplementations.Contains(member) || FitsImplemented(member, type, _programDiagnostics));
+                || CheckOverrideType(member, type, overridden, diagnostics))
+            && (!_inferredImplementations.Contains(member) || FitsImplemented(member, type, diagnostics));
 
     private static TypeSymbol TypeOf(ValueSymbol member) => InterfaceMembers.TypeOf(member);
 
@@ -638,6 +638,17 @@ internal sealed partial class Binder
             _ = TypeOf(member);
             TryCheckOverridesUpTo(member);
         }
+    }
+
+    /// <summary>
+    /// Infers the types of the members that override or implement one with a written type, which compares them, so that the uses of one that
+    /// does not fit report nothing. This comes after it is known which members <c>super</c> can't decide, because a type inferred from
+    /// a use of one of them would not be compared rightly.
+    /// </summary>
+    private void InferOverridesOfWritten()
+    {
+        foreach (var member in _overrides.Keys.Concat(_inferredImplementations))
+            _ = TypeOf(member);
     }
 
     /// <summary>

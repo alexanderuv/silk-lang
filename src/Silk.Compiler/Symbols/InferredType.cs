@@ -1,36 +1,38 @@
+using System.Diagnostics;
+
 namespace Silk.Compiler.Symbols;
 
 /// <summary>
 /// The type of a property, or of the value that a function returns, that is not written but inferred
-/// by binding the expression that gives it, on the first read of <see cref="Type"/>.
+/// from the expression that gives it, on the first read of <see cref="Type"/>.
 /// </summary>
-/// <param name="infer">Binds the expression and returns its type; called once.</param>
-/// <param name="recordCycle">Records a cycle: a read of the type while it is being inferred.</param>
-internal sealed class InferredType(Func<TypeSymbol> infer, Action recordCycle)
+/// <param name="infer">Infers the type and gives it to <see cref="Complete"/>, if it does not depend on one that is still being inferred.</param>
+internal sealed class InferredType(Action<InferredType> infer)
 {
     private TypeSymbol? _type;
-    private bool _isBeingInferred;
 
     /// <summary>
-    /// Gets the type, which the first read infers. A read while that inference is under way is a
-    /// cycle, which is recorded and reads as the error type.
+    /// Gets the type. While it depends on itself through what is being inferred, it reads as the error type.
     /// </summary>
-    public TypeSymbol Type => _type ?? Infer();
+    public TypeSymbol Type
+    {
+        get
+        {
+            if (_type is null)
+                infer(this);
+            return _type ?? TypeSymbol.Error;
+        }
+    }
 
     /// <summary>Gets whether the type has been inferred.</summary>
     public bool IsKnown => _type is not null;
 
-    private TypeSymbol Infer()
+    /// <summary>
+    /// Sets the type, which does not change any more.
+    /// </summary>
+    public void Complete(TypeSymbol type)
     {
-        if (_isBeingInferred)
-        {
-            recordCycle();
-            return TypeSymbol.Error;
-        }
-
-        _isBeingInferred = true;
-        _type = infer();
-        _isBeingInferred = false;
-        return _type;
+        Debug.Assert(_type is null, "The type is known already.");
+        _type = type;
     }
 }

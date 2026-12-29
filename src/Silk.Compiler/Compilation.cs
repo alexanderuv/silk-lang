@@ -97,7 +97,7 @@ public sealed class Compilation
             return (DiagnosticBag.MergeInSourceOrder(referenceDiagnostics, parser.Diagnostics), default);
 
         var binder = new Binder(core);
-        var semanticDiagnostics = binder.Diagnostics;
+        DiagnosticBag? semanticDiagnostics = null;
         try
         {
             // Phase 2: Binding, even after syntax errors, so one syntax error does not hide the
@@ -125,7 +125,7 @@ public sealed class Compilation
             // The members of a type are read when they are first used, in binding, flow analysis, lowering or
             // emission, so corrupt ones are found only here, and reported with everything found until then.
             exception.ReportTo(referenceDiagnostics);
-            return (DiagnosticBag.MergeInSourceOrder(referenceDiagnostics, DiagnosticBag.MergeInSourceOrder(parser.Diagnostics, semanticDiagnostics)), default);
+            return (DiagnosticBag.MergeInSourceOrder(referenceDiagnostics, DiagnosticBag.MergeInSourceOrder(parser.Diagnostics, semanticDiagnostics ?? binder.CollectDiagnostics())), default);
         }
     }
 

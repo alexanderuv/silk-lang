@@ -44,7 +44,6 @@ internal sealed partial class Binder
     private (BoundExpression Value, bool MayHaveErrors) BindWherePresent(Expression operand, Expression tested, BoundExpression value, ExpressionUse use, BindingContext context)
     {
         var (diagnostics, trials, reads) = (_diagnostics, _argumentTrials, _unknownReads.Count);
-        HashSet<ValueSymbol> held = [.. _heldInferenceDiagnostics.Keys];
         (_diagnostics, _argumentTrials, _trialDepth) = (new DiagnosticBag(), [], _trialDepth + 1);
         var bound = BindExpression(operand, WherePresent(tested, value, context), use);
         // The errors of an argument are not among the diagnostics of a trial.
@@ -52,10 +51,6 @@ internal sealed partial class Binder
         (_diagnostics, _argumentTrials, _trialDepth) = (diagnostics, trials, _trialDepth - 1);
         _unknownReads.RemoveRange(reads, _unknownReads.Count - reads);
         ForgetBinding(operand);
-
-        // The binding that is kept may not use what a type has been inferred for here.
-        foreach (var symbol in _heldInferenceDiagnostics.Keys.Except(held).ToList())
-            ReportHeldInferenceDiagnostics(symbol);
         return (bound, mayHaveErrors);
     }
 

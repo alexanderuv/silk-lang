@@ -17,7 +17,7 @@ internal sealed partial class Binder
     /// </summary>
     private void DefineHiddenBridges(Dictionary<FunctionSymbol, MethodSymbol> forwarders)
     {
-        if (_programDiagnostics.HasErrors)
+        if (HasErrors)
             return;
 
         Dictionary<ClassSymbol, ImmutableArray<HiddenSlot>> known = [];

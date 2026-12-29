@@ -1168,7 +1168,7 @@ internal sealed partial class Binder
         }
 
         // What a member with an error is meant for may not be known.
-        var hasErrors = _programDiagnostics.HasErrors;
+        var hasErrors = HasErrors;
         foreach (var type in _typesInOrder.Where(static type => type is not InterfaceSymbol))
         {
             if (type is ClassSymbol @class)

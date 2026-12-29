@@ -15,8 +15,8 @@ namespace Silk.Compiler.Analysis;
 /// header of the type, the declarations of its properties and its broken members.
 /// </summary>
 /// <remarks>
-/// The code that an error is in is found by its position. The binder could not record it more simply: it also binds a body while it binds
-/// another one, to infer a type, and leaves out some of its errors later. The errors of the parser have only a position.
+/// The code that an error is in is found by its position, because the errors of the parser, and those of the binder about declarations, have
+/// nothing else.
 /// </remarks>
 internal sealed class CodeWithErrors
 {

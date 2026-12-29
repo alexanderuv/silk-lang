@@ -140,18 +140,18 @@ public sealed class SymbolTests
         Assert.True(TypeSymbol.UInt64.CanRepresent(ulong.MaxValue));
     }
 
-    private static FunctionSymbol Inferred(Func<FunctionSymbol, TypeSymbol> infer, Action<FunctionSymbol> recordCycle)
+    private static FunctionSymbol Inferred(Action<FunctionSymbol, InferredType> infer)
     {
         var parser = new Parser(new Silk.Compiler.Lexer.Lexer(SourceText.From("func F() = 1")));
         var declaration = (FunctionDeclaration)parser.Parse().Declarations[0];
-        return FunctionSymbol.WithInferredReturnType("F", [], declaration, infer, recordCycle);
+        return FunctionSymbol.WithInferredReturnType("F", [], declaration, infer);
     }
 
     [Fact]
     public void FunctionSymbol_InferredReturnType_IsInferredOnFirstReadAndCached()
     {
         var inferences = 0;
-        var function = Inferred(_ => { inferences++; return TypeSymbol.Int; }, _ => Assert.Fail("No cycle expected."));
+        var function = Inferred((_, type) => { inferences++; type.Complete(TypeSymbol.Int); });
 
         Assert.Equal(0, inferences);
         Assert.Same(TypeSymbol.Int, function.ReturnType);
@@ -160,15 +160,17 @@ public sealed class SymbolTests
     }
 
     [Fact]
-    public void FunctionSymbol_InferredReturnType_ReadWhileInferring_ReportsACycleAndIsTheErrorType()
+    public void FunctionSymbol_InferredReturnType_IsTheErrorTypeUntilItIsKnown()
     {
-        List<FunctionSymbol> cycles = [];
-        TypeSymbol? readWhileInferring = null;
-        var function = Inferred(self => { readWhileInferring = self.ReturnType; return TypeSymbol.String; }, cycles.Add);
+        InferredType? returnType = null;
+        var function = Inferred((_, type) => returnType = type);
 
+        Assert.Same(TypeSymbol.Error, function.ReturnType);
+        Assert.False(function.IsReturnTypeKnown);
+
+        returnType!.Complete(TypeSymbol.String);
         Assert.Same(TypeSymbol.String, function.ReturnType);
-        Assert.Same(TypeSymbol.Error, readWhileInferring);
-        Assert.Same(function, Assert.Single(cycles));
+        Assert.True(function.IsReturnTypeKnown);
     }
 
     [Fact]

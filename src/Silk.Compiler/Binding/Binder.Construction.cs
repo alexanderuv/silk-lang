@@ -72,7 +72,7 @@ internal sealed partial class Binder
         if (type is InterfaceSymbol)
             return new BoundDeclaredType(type, [], new BoundBlockStatement(null, []), []);
 
-        BoundConstructor[] constructors = [.. type.Constructors.Select(BindConstructor)];
+        BoundConstructor[] constructors = [.. type.Constructors.Select(constructor => BindBody((SyntaxNode?)constructor.Syntax ?? type.Declaration, () => BindConstructor(constructor)).Bound)];
         ReportDelegationCycles(type, constructors);
         if (type is ClassSymbol @class)
             CheckHeaderCallsNoConstructor(@class);
@@ -304,7 +304,7 @@ internal sealed partial class Binder
         foreach (var member in type.Declaration.Members)
         {
             if (member is InitializerBlock block)
-                statements.Add(BindInitializerBlock(block.Body, CreateInitializerContext(type, "an 'init' block", property: null)));
+                statements.Add(BindBody(block, () => BindInitializerBlock(block.Body, CreateInitializerContext(type, "an 'init' block", property: null))).Bound);
             else if (member is PropertyDeclaration { Initializer: { } initializer } declaration && properties.TryGetValue(declaration, out var property))
                 statements.Add(BindStoreOfInitializer(property, initializer));
         }
@@ -332,8 +332,7 @@ internal sealed partial class Binder
     {
         // Inferring the type, if no use of the property has yet, binds the initializer, unless that nested too deeply.
         var propertyType = property.Type;
-        ReportHeldInferenceDiagnostics(property);
-        var value = _boundInitializers.GetValueOrDefault(property) ?? BindInitializer(property);
+        var value = _boundInitializers.GetValueOrDefault(property) ?? BindInitializer(property).Value;
         return property.HasBackingField && propertyType != TypeSymbol.Error
             ? new BoundFieldAssignmentStatement(
                 initializer,
