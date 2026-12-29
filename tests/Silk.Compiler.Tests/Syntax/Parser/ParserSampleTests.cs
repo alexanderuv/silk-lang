@@ -31,7 +31,7 @@ public sealed class ParserSampleTests
         { "bad-expression.silk", 8, 5, "Expected expression, got 'let'" },
         { "dangling-operator.silk", 5, 5, "Expected expression, got ')'" },
         { "missing-brace.silk", 10, 1, "Expected '}', got end of file" },
-        { "multiple-errors.silk", 4, 11, "Expected ':' after parameter name" },
+        { "multiple-errors.silk", 4, 11, "Expected ':' after parameter name, got ')'" },
     };
 
     /// <summary>

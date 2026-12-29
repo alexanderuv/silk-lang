@@ -70,7 +70,7 @@ internal sealed partial class Parser
             if (Check(TokenKind.Semicolon))
                 semicolons.Add(Advance());
             else if (!IsAtBodyEnd && !IsAtStartOfLine())
-                throw Error(DiagnosticDescriptors.Parser.MissingSeparator, DescribeCurrent());
+                throw Expected(DiagnosticDescriptors.Parser.MissingSeparator);
         }
 
         LeaveNested(outer);
@@ -114,7 +114,7 @@ internal sealed partial class Parser
     /// Consumes the <c>-</c> and <c>&gt;</c> of a <c>-&gt;</c> and returns them.
     /// </summary>
     private ImmutableArray<Token> ExpectArrow()
-        => IsArrowNext() ? AdvanceTokens(ArrowOperator.Tokens.Length) : throw Error(DiagnosticDescriptors.Parser.ExpectedArrow);
+        => IsArrowNext() ? AdvanceTokens(ArrowOperator.Tokens.Length) : throw Expected(DiagnosticDescriptors.Parser.ExpectedArrow);
 
     private WhenCondition ParseWhenCondition()
     {

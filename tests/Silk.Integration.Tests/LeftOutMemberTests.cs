@@ -1700,7 +1700,7 @@ public sealed class LeftOutMemberTests
             public abstract class A : I
             func Main() { }
             """,
-            "SILK1007 2:1: Expected parameter name")).WaitAsync(TimeSpan.FromSeconds(30));
+            "SILK1007 2:1: Expected parameter name, got 'interface'")).WaitAsync(TimeSpan.FromSeconds(30));
 
     /// <summary>
     /// Asserts that <paramref name="program"/> prints <paramref name="expectedOutput"/>, both when it references

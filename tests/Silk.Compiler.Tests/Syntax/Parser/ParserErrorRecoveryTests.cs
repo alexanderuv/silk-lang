@@ -166,8 +166,8 @@ public sealed class ParserErrorRecoveryTests
     /// the statement after it is parsed.
     /// </summary>
     [Theory]
-    [InlineData("try { F() } catch X { F() }", 21, "SILK1012", "Expected ':' after 'catch' parameter name")]
-    [InlineData("try { F() } catch e { F() } finally { F() }", 21, "SILK1012", "Expected ':' after 'catch' parameter name")]
+    [InlineData("try { F() } catch X { F() }", 21, "SILK1012", "Expected ':' after 'catch' parameter name, got '{'")]
+    [InlineData("try { F() } catch e { F() } finally { F() }", 21, "SILK1012", "Expected ':' after 'catch' parameter name, got '{'")]
     [InlineData("try { F() } catch (e: X) { F() } catch { F() }", 19, "SILK1001", "Expected '{', got '('")]
     [InlineData("try { F() } catch (e: X) {\n    F()\n}", 19, "SILK1001", "Expected '{', got '('")]
     [InlineData("try { F() } catch let e: X { F() }", 19, "SILK1001", "Expected '{', got 'let'")]
@@ -289,8 +289,8 @@ public sealed class ParserErrorRecoveryTests
         var unit = parser.Parse();
 
         Assert.Equal(
-            [("SILK1007", "Expected parameter name", source.IndexOf("func Bar", StringComparison.Ordinal)),
-             ("SILK1007", "Expected parameter name", source.IndexOf("func Baz", StringComparison.Ordinal))],
+            [("SILK1007", "Expected parameter name, got 'func'", source.IndexOf("func Bar", StringComparison.Ordinal)),
+             ("SILK1007", "Expected parameter name, got 'func'", source.IndexOf("func Baz", StringComparison.Ordinal))],
             parser.Diagnostics.Select(d => (d.Descriptor.Id, d.Message, d.Span.Start)));
         Assert.Collection(unit.Declarations,
             declaration => Assert.IsType<ErrorNode>(declaration),
@@ -303,7 +303,7 @@ public sealed class ParserErrorRecoveryTests
     {
         const string source = "func Main() {\n    let y = when (x) { 1 2 }\n    G()\n}\n";
 
-        var unit = ParseWithOneError(source, "SILK1005", "Expected '->'", "2");
+        var unit = ParseWithOneError(source, "SILK1005", "Expected '->', got '2'", "2");
 
         var block = BodyOf(Assert.Single(unit.Declarations));
         Assert.Equal(2, block.Statements.Length);
@@ -318,7 +318,7 @@ public sealed class ParserErrorRecoveryTests
     [InlineData("func F(x: Int) { when (x) { !is Int ? -> 1 } }")]
     [InlineData("func F(x: Int) { when (x) { is Int/*c*/? -> 1 } }")]
     public void SeparatedQuestion_AfterAWhenConditionType_IsNotPartOfTheType(string source)
-        => ParseWithOneError(source, "SILK1005", "Expected '->'", "?");
+        => ParseWithOneError(source, "SILK1005", "Expected '->', got '?'", "?");
 
     [Theory]
     // subscriptBody = "{" getter [ setter ] "}" | "{" setter [ getter ] "}": modifiers with no
@@ -433,7 +433,7 @@ public sealed class ParserErrorRecoveryTests
     {
         const string source = "enum E { A, 1 }\nfunc G() { }\n";
 
-        var unit = ParseWithOneError(source, "SILK1007", "Expected enum member name", "1");
+        var unit = ParseWithOneError(source, "SILK1007", "Expected enum member name, got '1'", "1");
 
         Assert.Equal(2, unit.Declarations.Length);
         Assert.Equal(new TextSpan(0, "enum E { A, 1 }".Length), Assert.IsType<ErrorNode>(unit.Declarations[0]).Span);
@@ -445,7 +445,7 @@ public sealed class ParserErrorRecoveryTests
     {
         const string source = "public 123\nfunc G() { }\n";
 
-        var unit = ParseWithOneError(source, "SILK1013", "Expected declaration after modifiers", "123");
+        var unit = ParseWithOneError(source, "SILK1013", "Expected declaration after modifiers, got '123'", "123");
 
         Assert.Equal(2, unit.Declarations.Length);
         var error = Assert.IsType<ErrorNode>(unit.Declarations[0]);
@@ -460,7 +460,7 @@ public sealed class ParserErrorRecoveryTests
         // The import is misplaced too, but only one error is reported where both are.
         const string source = "func f(\nimport X\nfunc g() {}\n";
 
-        var unit = ParseWithOneError(source, "SILK1007", "Expected parameter name", "import");
+        var unit = ParseWithOneError(source, "SILK1007", "Expected parameter name, got 'import'", "import");
 
         Assert.Equal("X", Assert.Single(unit.Imports).Name.FullName);
         Assert.Equal(2, unit.Declarations.Length);
@@ -473,7 +473,7 @@ public sealed class ParserErrorRecoveryTests
     {
         const string source = "import A.\nimport B\nfunc g() {}\n";
 
-        var unit = ParseWithOneError(source, "SILK1011", "Expected identifier after '.'", "import",
+        var unit = ParseWithOneError(source, "SILK1011", "Expected identifier after '.', got 'import'", "import",
             source.IndexOf("import B", StringComparison.Ordinal));
 
         Assert.Equal("B", Assert.Single(unit.Imports).Name.Parts[0].Value);
@@ -565,7 +565,7 @@ public sealed class ParserErrorRecoveryTests
     [InlineData("try\n{\n    F()\n}\ncatch (E)", "Expected '{', got '('", "(")]
     [InlineData("try\n{\n    F()\n}\ncatch let e: E", "Expected '{', got 'let'", "let")]
     [InlineData("try\n{\n    F()\n}\ncatch e: E | D", "Expected '{', got '|'", "|")]
-    [InlineData("try\n{\n    F()\n}\ncatch E", "Expected ':' after 'catch' parameter name", "{", "SILK1012")]
+    [InlineData("try\n{\n    F()\n}\ncatch E", "Expected ':' after 'catch' parameter name, got '{'", "{", "SILK1012")]
     [InlineData("try\n{\n    F()\n}\nfinally e: E", "Expected '{', got 'e'", "e")]
     [InlineData("try\n{\n    F()\n}\nfinally\n{\n    F()\n}\nfinally", "A 'try' can have only one 'finally' block", "finally", "SILK1026")]
     [InlineData("try\n{\n    F()\n}\nfinally\n{\n    F()\n}\ncatch e: E", "'catch' must come before 'finally'", "catch", "SILK1025")]
@@ -579,7 +579,7 @@ public sealed class ParserErrorRecoveryTests
     [InlineData("if a if b 5", "Expected '{', got 'if'", "if")]
     [InlineData("let x = if a 5", "Expected '{', got '5'", "5")]
     [InlineData("if a\n{\n    F()\n}\nelse 5", "Expected '{', got '5'", "5")]
-    [InlineData("for (i in a)", "Expected ')' after destructured names", "in", "SILK1012")]
+    [InlineData("for (i in a)", "Expected ')' after destructured names, got 'in'", "in", "SILK1012")]
     [InlineData("when a 5", "Expected '{', got '5'", "5")]
     public void BlockOnTheLineAfterABrokenHeader_BelongsToTheStatement(string header, string message, string at, string id = "SILK1001")
     {
@@ -621,7 +621,7 @@ public sealed class ParserErrorRecoveryTests
     {
         const string source = "class C { 123 456 }";
 
-        var unit = ParseWithOneError(source, "SILK1014", "Expected member declaration", "123 456");
+        var unit = ParseWithOneError(source, "SILK1014", "Expected member declaration, got '123'", "123 456");
 
         var type = Assert.IsType<ClassDeclaration>(Assert.Single(unit.Declarations));
         var error = Assert.IsType<ErrorNode>(Assert.Single(type.Members));
@@ -635,7 +635,7 @@ public sealed class ParserErrorRecoveryTests
     {
         const string source = "class C {\n    func f() { }\n    123 (4,\n 5) 6\n    func g() { }\n}";
 
-        var unit = ParseWithOneError(source, "SILK1014", "Expected member declaration", "123 (4,\n 5) 6");
+        var unit = ParseWithOneError(source, "SILK1014", "Expected member declaration, got '123'", "123 (4,\n 5) 6");
 
         var type = Assert.IsType<ClassDeclaration>(Assert.Single(unit.Declarations));
         Assert.Collection(type.Members,
@@ -653,7 +653,7 @@ public sealed class ParserErrorRecoveryTests
     {
         var source = $"class C {{\n    func f(a) {{ }}\n    {next}\n}}";
 
-        var unit = ParseWithOneError(source, "SILK1012", "Expected ':' after parameter name", ")");
+        var unit = ParseWithOneError(source, "SILK1012", "Expected ':' after parameter name, got ')'", ")");
 
         var type = Assert.IsType<ClassDeclaration>(Assert.Single(unit.Declarations));
         Assert.Collection(type.Members,
@@ -666,7 +666,7 @@ public sealed class ParserErrorRecoveryTests
     {
         const string source = "class C {\n    func f(a) { }\n    func g() { }\n}";
 
-        var unit = ParseWithOneError(source, "SILK1012", "Expected ':' after parameter name", ")");
+        var unit = ParseWithOneError(source, "SILK1012", "Expected ':' after parameter name, got ')'", ")");
 
         var type = Assert.IsType<ClassDeclaration>(Assert.Single(unit.Declarations));
         Assert.Collection(type.Members,
@@ -712,21 +712,21 @@ public sealed class ParserErrorRecoveryTests
         => ParseWithOneError("interface I : A by b { }\nfunc G() { }", "SILK1001", "Expected declaration, got 'by'", "by b { }", 16);
 
     [Theory]
-    [InlineData("struct A(let X: Int, let Y Int, let Z: Int)", "SILK1012", "Expected ':' after parameter name", "Int", 27)]
-    [InlineData("class A(let X Int, var Y: Int, private let Z: Int) : B(1) { let P: Int = 1 }", "SILK1012", "Expected ':' after parameter name", "Int", 14)]
-    [InlineData("public struct A<T>(let X Int,\nvar Y: Int) { let P: Int = 1 }", "SILK1012", "Expected ':' after parameter name", "Int", 25)]
+    [InlineData("struct A(let X: Int, let Y Int, let Z: Int)", "SILK1012", "Expected ':' after parameter name, got 'Int'", "Int", 27)]
+    [InlineData("class A(let X Int, var Y: Int, private let Z: Int) : B(1) { let P: Int = 1 }", "SILK1012", "Expected ':' after parameter name, got 'Int'", "Int", 14)]
+    [InlineData("public struct A<T>(let X Int,\nvar Y: Int) { let P: Int = 1 }", "SILK1012", "Expected ':' after parameter name, got 'Int'", "Int", 25)]
     [InlineData("struct T(a: ref Int, let B: Int)", "SILK1003", "Expected type, got 'ref'", "ref", 12)]
     // A missing comma.
     [InlineData("struct A(\nlet X: Int\nlet Y: Int\n)", "SILK1001", "Expected ')', got 'let'", "let", 21)]
     // A keyword where the name is due.
-    [InlineData("struct A(let class Int, let Y: Int)", "SILK1007", "Expected parameter name", "class", 13)]
-    [InlineData("struct A(let X: Int, struct Y: Int, let Z: Int)", "SILK1007", "Expected parameter name", "struct", 21)]
-    [InlineData("struct A(let X: Int, func Sum(): Int = X + Y)", "SILK1007", "Expected parameter name", "func", 21)]
-    [InlineData("struct A(let X Int, let P: Any = Foo.class to 1, let Z: Int)", "SILK1012", "Expected ':' after parameter name", "Int", 15)]
-    [InlineData("struct A(let X Int,\nextension: Int, infix: Int, let O: Any = object { let N = 1 })", "SILK1012", "Expected ':' after parameter name", "Int", 15)]
+    [InlineData("struct A(let class Int, let Y: Int)", "SILK1007", "Expected parameter name, got 'class'", "class", 13)]
+    [InlineData("struct A(let X: Int, struct Y: Int, let Z: Int)", "SILK1007", "Expected parameter name, got 'struct'", "struct", 21)]
+    [InlineData("struct A(let X: Int, func Sum(): Int = X + Y)", "SILK1007", "Expected parameter name, got 'func'", "func", 21)]
+    [InlineData("struct A(let X Int, let P: Any = Foo.class to 1, let Z: Int)", "SILK1012", "Expected ':' after parameter name, got 'Int'", "Int", 15)]
+    [InlineData("struct A(let X Int,\nextension: Int, infix: Int, let O: Any = object { let N = 1 })", "SILK1012", "Expected ':' after parameter name, got 'Int'", "Int", 15)]
     // Brackets that the default value opened before the error.
     [InlineData("struct A(let X: Int = F(1 2), let Y: Int)", "SILK1001", "Expected ')', got '2'", "2", 26)]
-    [InlineData("struct A(let X: Int = when 1 { 1 2 }, let Y: Int) { let P: Int = 1 }", "SILK1005", "Expected '->'", "2", 33)]
+    [InlineData("struct A(let X: Int = when 1 { 1 2 }, let Y: Int) { let P: Int = 1 }", "SILK1005", "Expected '->', got '2'", "2", 33)]
     public void FailedConstructorParameter_SkipsTheRestOfTheParentheses(string declaration, string id, string message, string at, int atOffset)
     {
         var unit = ParseWithOneError($"{declaration}\nlet z = 1", id, message, at, atOffset);
@@ -742,7 +742,7 @@ public sealed class ParserErrorRecoveryTests
     [InlineData("struct A(let X Int { let P: Int = 1 }")]
     public void FailedConstructorWithoutACloseParen_EndsAtTheNextDeclaration(string declaration)
     {
-        var unit = ParseWithOneError($"{declaration}\npublic func G() {{ }}", "SILK1012", "Expected ':' after parameter name", "Int");
+        var unit = ParseWithOneError($"{declaration}\npublic func G() {{ }}", "SILK1012", "Expected ':' after parameter name, got 'Int'", "Int");
 
         Assert.Collection(unit.Declarations,
             abandoned => Assert.Equal(new TextSpan(0, declaration.Length), Assert.IsType<ErrorNode>(abandoned).Span),
@@ -755,7 +755,7 @@ public sealed class ParserErrorRecoveryTests
     [InlineData("struct A(let X Int, let Y: Int")]
     public void FailedConstructorOfAMember_LeavesTheMembersAfterIt(string members, params Type[] after)
     {
-        var unit = ParseWithOneError($"class C {{ {members} }}\nfunc G() {{ }}", "SILK1012", "Expected ':' after parameter name", "Int");
+        var unit = ParseWithOneError($"class C {{ {members} }}\nfunc G() {{ }}", "SILK1012", "Expected ':' after parameter name, got 'Int'", "Int");
 
         Assert.Equal(2, unit.Declarations.Length);
         var type = Assert.IsType<ClassDeclaration>(unit.Declarations[0]);
@@ -763,17 +763,17 @@ public sealed class ParserErrorRecoveryTests
     }
 
     [Theory]
-    [InlineData("foo(", "SILK1014", "Expected member declaration", "foo(")]
-    [InlineData("foo[1, (2", "SILK1014", "Expected member declaration", "foo[1, (2")]
-    [InlineData("foo(1, [2)", "SILK1014", "Expected member declaration", "foo(1, [2)")]
-    [InlineData("foo((1)", "SILK1014", "Expected member declaration", "foo((1)")]
-    [InlineData("func ( { }", "SILK1007", "Expected function name", "(")]
-    [InlineData("func (x: Int { }", "SILK1007", "Expected function name", "(")]
-    [InlineData("func (let x: Int { }", "SILK1007", "Expected function name", "(")]
-    [InlineData("foo(1, [\nlet x: Int\n]", "SILK1014", "Expected member declaration", "foo(1, [\nlet x: Int\n]")]
-    [InlineData("func (x: Int {\n    let y = 1\n}", "SILK1007", "Expected function name", "(")]
-    [InlineData("let [ : Int", "SILK1007", "Expected property name", "[")]
-    [InlineData("let ( : Int = 1", "SILK1007", "Expected property name", "(")]
+    [InlineData("foo(", "SILK1014", "Expected member declaration, got 'foo'", "foo(")]
+    [InlineData("foo[1, (2", "SILK1014", "Expected member declaration, got 'foo'", "foo[1, (2")]
+    [InlineData("foo(1, [2)", "SILK1014", "Expected member declaration, got 'foo'", "foo(1, [2)")]
+    [InlineData("foo((1)", "SILK1014", "Expected member declaration, got 'foo'", "foo((1)")]
+    [InlineData("func ( { }", "SILK1007", "Expected function name, got '('", "(")]
+    [InlineData("func (x: Int { }", "SILK1007", "Expected function name, got '('", "(")]
+    [InlineData("func (let x: Int { }", "SILK1007", "Expected function name, got '('", "(")]
+    [InlineData("foo(1, [\nlet x: Int\n]", "SILK1014", "Expected member declaration, got 'foo'", "foo(1, [\nlet x: Int\n]")]
+    [InlineData("func (x: Int {\n    let y = 1\n}", "SILK1007", "Expected function name, got '('", "(")]
+    [InlineData("let [ : Int", "SILK1007", "Expected property name, got '['", "[")]
+    [InlineData("let ( : Int = 1", "SILK1007", "Expected property name, got '('", "(")]
     public void BracketThatNeverCloses_InAFailedMember_LeavesTheMembersAfterIt(string member, string id, string message, string at)
     {
         var source = $"class C {{\n{member}\nlet P: Int = G(1)\nprivate func F() {{ }}\n}}\nfunc G() {{ }}";
@@ -789,8 +789,8 @@ public sealed class ParserErrorRecoveryTests
 
     [Theory]
     [InlineData("foo(", "SILK1001", "Expected declaration, got 'foo'", "foo(")]
-    [InlineData("func ( { }", "SILK1007", "Expected function name", "(")]
-    [InlineData("let [ : Int", "SILK1007", "Expected property name", "[")]
+    [InlineData("func ( { }", "SILK1007", "Expected function name, got '('", "(")]
+    [InlineData("let [ : Int", "SILK1007", "Expected property name, got '['", "[")]
     public void BracketThatNeverCloses_InAFailedDeclaration_LeavesTheDeclarationsAfterIt(string declaration, string id, string message, string at)
     {
         var unit = ParseWithOneError($"{declaration}\nlet z = G(1)\nfunc Main() {{ }}", id, message, at);
@@ -820,9 +820,9 @@ public sealed class ParserErrorRecoveryTests
     }
 
     [Theory]
-    [InlineData("foo(\nlet x: Int,\nfunc F() { }\n)", "SILK1014", "Expected member declaration", "foo(\nlet x: Int,\nfunc F() { }\n)")]
-    [InlineData("foo([\nlet x: Int\n)", "SILK1014", "Expected member declaration", "foo([\nlet x: Int\n)")]
-    [InlineData("func (\nvar x: Int\n) { }", "SILK1007", "Expected function name", "(")]
+    [InlineData("foo(\nlet x: Int,\nfunc F() { }\n)", "SILK1014", "Expected member declaration, got 'foo'", "foo(\nlet x: Int,\nfunc F() { }\n)")]
+    [InlineData("foo([\nlet x: Int\n)", "SILK1014", "Expected member declaration, got 'foo'", "foo([\nlet x: Int\n)")]
+    [InlineData("func (\nvar x: Int\n) { }", "SILK1007", "Expected function name, got '('", "(")]
     public void BracketThatCloses_InAFailedMember_IsSkippedWhole(string member, string id, string message, string at)
     {
         var unit = ParseWithOneError($"class C {{\n{member}\nlet P: Int = 1\n}}", id, message, at);
@@ -833,10 +833,10 @@ public sealed class ParserErrorRecoveryTests
     }
 
     [Theory]
-    [InlineData("func M(", "SILK1007", "Expected parameter name", "var")]
+    [InlineData("func M(", "SILK1007", "Expected parameter name, got 'var'", "var")]
     [InlineData("func M(a: Int", "SILK1001", "Expected ')', got 'var'", "var")]
-    [InlineData("func M(a Int { }", "SILK1012", "Expected ':' after parameter name", "Int")]
-    [InlineData("func M(a Int { F(1)) }", "SILK1012", "Expected ':' after parameter name", "Int")]
+    [InlineData("func M(a Int { }", "SILK1012", "Expected ':' after parameter name, got 'Int'", "Int")]
+    [InlineData("func M(a Int { F(1)) }", "SILK1012", "Expected ':' after parameter name, got 'Int'", "Int")]
     public void ParameterListThatNeverCloses_LeavesTheMembersAfterIt(string member, string id, string message, string at)
     {
         var unit = ParseWithOneError($"class C {{\n{member}\nvar P: Int = 1\nfunc F() {{ }}\n}}", id, message, at);
@@ -855,7 +855,7 @@ public sealed class ParserErrorRecoveryTests
     public void DeclarationOnTheLineAfterABrokenOne_IsKept(string members, string kind, string at)
     {
         var unit = ParseWithOneError(
-            $"class C {{\n{members}\n}}", "SILK1007", $"Expected {kind} name",
+            $"class C {{\n{members}\n}}", "SILK1007", $"Expected {kind} name, got '{at}'",
             at, "class C {\n".Length + members.LastIndexOf(at, StringComparison.Ordinal));
 
         Assert.Collection(Assert.IsType<ClassDeclaration>(Assert.Single(unit.Declarations)).Members,
@@ -882,7 +882,7 @@ public sealed class ParserErrorRecoveryTests
         foreach (var next in nexts)
         {
             var at = next[0] == '(' ? "(" : next.Split(' ', '.')[0];
-            var unit = ParseWithOneError($"func F() {{\n{unfinished}\n{next}\n}}", id, message, at, unfinished.Length + 12);
+            var unit = ParseWithOneError($"func F() {{\n{unfinished}\n{next}\n}}", id, $"{message}, got '{at}'", at, unfinished.Length + 12);
 
             Assert.Collection(BodyOf(Assert.Single(unit.Declarations)).Statements,
                 error => Assert.IsType<ErrorExpression>(Assert.IsType<ExpressionStatement>(error).Expression),
@@ -891,8 +891,8 @@ public sealed class ParserErrorRecoveryTests
     }
 
     [Theory]
-    [InlineData("s.", "SILK1007", "Expected member name")]
-    [InlineData("s as A.", "SILK1011", "Expected identifier after '.'")]
+    [InlineData("s.", "SILK1007", "Expected member name, got 'else'")]
+    [InlineData("s as A.", "SILK1011", "Expected identifier after '.', got 'else'")]
     public void WhenEntryAfterALineThatEndsInADot_AbandonsTheStatement(string value, string id, string message)
     {
         var source = $"func F() {{\nwhen x {{\n1 -> {value}\nelse -> 2\n}}\nlet y = 1\n}}";
@@ -910,7 +910,7 @@ public sealed class ParserErrorRecoveryTests
     [InlineData("func F() {\nlet x: A.\n}", "}")]
     [InlineData("class C : A.\n{ let x: Int }", "{")]
     public void TypeThatEndsInADot_LacksAnIdentifier(string source, string at)
-        => ParseWithOneError(source, "SILK1011", "Expected identifier after '.'", at, at.Length == 0 ? null : source.LastIndexOf(at[0]));
+        => ParseWithOneError(source, "SILK1011", $"Expected identifier after '.', got {(at.Length == 0 ? "end of file" : $"'{at}'")}", at, at.Length == 0 ? null : source.LastIndexOf(at[0]));
 
     // ========== T191: Namespace/Import Directive Tests ==========
 

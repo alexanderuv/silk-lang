@@ -2404,9 +2404,9 @@ public sealed class CompilationTests
         {
             "errors/class-invalid-members.silk",
             [
-                $"{Parser.ExpectedTokenAfter.Id} 2:25: Expected ':' after parameter name",
-                $"{Parser.ExpectedMemberDeclaration.Id} 4:5: Expected member declaration",
-                $"{Parser.ExpectedTokenAfter.Id} 6:28: Expected ':' after parameter name",
+                $"{Parser.ExpectedTokenAfter.Id} 2:25: Expected ':' after parameter name, got 'Int'",
+                $"{Parser.ExpectedMemberDeclaration.Id} 4:5: Expected member declaration, got 'deinit'",
+                $"{Parser.ExpectedTokenAfter.Id} 6:28: Expected ':' after parameter name, got 'Int'",
                 $"{Parser.ExpectedToken.Id} 11:5: Expected '{{', got 'func'",
             ]
         },
@@ -3178,7 +3178,7 @@ public sealed class CompilationTests
             [
                 $"{Parser.ExpectedType.Id} 1:15: Expected type, got '{{'",
                 $"{Parser.ExpectedType.Id} 2:51: Expected type, got '{{'",
-                $"{Parser.ExpectedTokenAfter.Id} 5:32: Expected ':' after parameter name",
+                $"{Parser.ExpectedTokenAfter.Id} 5:32: Expected ':' after parameter name, got 'Int'",
                 $"{Parser.ExpectedType.Id} 6:21: Expected type, got 'ref'",
                 $"{Parser.ExpectedToken.Id} 11:5: Expected ')', got 'let'",
             ]
@@ -3752,8 +3752,8 @@ public sealed class CompilationTests
         {
             "errors/keyword-in-backticks.silk",
             [
-                $"{Parser.ExpectedName.Id} 6:8: Expected parameter name",
-                $"{Parser.ExpectedName.Id} 9:9: Expected property name",
+                $"{Parser.ExpectedName.Id} 6:8: Expected parameter name, got 'else'",
+                $"{Parser.ExpectedName.Id} 9:9: Expected property name, got '('",
                 $"{Parser.ExpectedToken.Id} 10:8: Expected expression, got '['",
                 $"{Parser.ExpectedType.Id} 11:23: Expected type, got '['",
                 $"{Parser.ExpectedToken.Id} 15:35: Expected expression, got 'let'",
@@ -3785,11 +3785,11 @@ public sealed class CompilationTests
         {
             "errors/word-that-is-no-modifier.silk",
             [
-                $"{Parser.ExpectedMemberDeclaration.Id} 2:12: Expected member declaration",
-                $"{Parser.ExpectedMemberDeclaration.Id} 7:16: Expected member declaration",
+                $"{Parser.ExpectedMemberDeclaration.Id} 2:12: Expected member declaration, got 'static'",
+                $"{Parser.ExpectedMemberDeclaration.Id} 7:16: Expected member declaration, got 'Int'",
                 $"{Parser.ExpectedToken.Id} 8:17: Expected '(', got 'Int'",
-                $"{Parser.ExpectedDeclarationAfterModifiers.Id} 11:8: Expected declaration after modifiers",
-                $"{Parser.ExpectedName.Id} 17:9: Expected property name",
+                $"{Parser.ExpectedDeclarationAfterModifiers.Id} 11:8: Expected declaration after modifiers, got 'static'",
+                $"{Parser.ExpectedName.Id} 17:9: Expected property name, got 'final'",
             ]
         },
         // After the body of a type, a 'let' or 'var' is no parameter of its unfinished list.
@@ -3801,7 +3801,7 @@ public sealed class CompilationTests
             ]
         },
         // Tokens that start no member are reported once, over the whole run.
-        { "errors/type-body-junk.silk", [$"{Parser.ExpectedMemberDeclaration.Id} 2:5: Expected member declaration"] },
+        { "errors/type-body-junk.silk", [$"{Parser.ExpectedMemberDeclaration.Id} 2:5: Expected member declaration, got '123'"] },
         { "errors/undefined-function.silk", [$"{Binder.UndefinedFunction.Id} 2:5: The function 'Unknown' does not exist"] },
         // Diagnostics point at the real location of the undefined name.
         { "errors/undefined-variable.silk", [$"{Binder.UndefinedIdentifier.Id} 2:11: The name 'x' does not exist in the current context"] },

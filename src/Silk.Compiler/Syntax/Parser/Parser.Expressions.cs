@@ -172,7 +172,7 @@ internal sealed partial class Parser
             // Parenthesized expression
             TokenKind.OpenParen => ParseParenthesizedOrGroupedExpression(ctx),
 
-            _ => throw Error(DiagnosticDescriptors.Parser.ExpectedToken, "expression", DescribeCurrent())
+            _ => throw Expected(DiagnosticDescriptors.Parser.ExpectedToken, "expression")
         };
     }
 
@@ -238,7 +238,7 @@ internal sealed partial class Parser
                     break;
 
                 default:
-                    throw Error(DiagnosticDescriptors.Parser.ExpectedToken, "expression", DescribeCurrent());
+                    throw Expected(DiagnosticDescriptors.Parser.ExpectedToken, "expression");
             }
         }
 
@@ -271,7 +271,7 @@ internal sealed partial class Parser
     private Expression ParseTernaryBranch(Token after, int minPrecedence, in ExpressionContext ctx)
     {
         if (!CanStartExpression())
-            throw Error(DiagnosticDescriptors.Parser.ExpectedTernaryBranch, TokenSpelling.Of(after.Kind));
+            throw Expected(DiagnosticDescriptors.Parser.ExpectedTernaryBranch, TokenSpelling.Of(after.Kind));
 
         return ParseExpressionCore(minPrecedence, ctx);
     }
@@ -312,10 +312,10 @@ internal sealed partial class Parser
             Advance(); // identifier
             Advance(); // @
             if (!IsLoopKeyword(Current.Kind))
-                return Error(DiagnosticDescriptors.Parser.ExpectedLoopAfterLabel, DescribeCurrent());
+                return Expected(DiagnosticDescriptors.Parser.ExpectedLoopAfterLabel);
         }
 
-        return Error(DiagnosticDescriptors.Parser.ExpectedToken, "expression", DescribeCurrent());
+        return Expected(DiagnosticDescriptors.Parser.ExpectedToken, "expression");
     }
 
     private UnaryExpression ParsePostfixUnary(UnaryOperatorKind kind, Expression operand, InfixOperator op)
@@ -448,7 +448,7 @@ internal sealed partial class Parser
     private Expression ParsePostfixExpression(in ExpressionContext ctx)
         => MatchPrefixOperator() is null
             ? ParseExpressionCore((int)Precedence.Prefix, ctx)
-            : throw Error(DiagnosticDescriptors.Parser.ExpectedToken, "expression", DescribeCurrent());
+            : throw Expected(DiagnosticDescriptors.Parser.ExpectedToken, "expression");
 
     private RangeExpression ParseRangeExpression(Expression start, InfixOperator op, in ExpressionContext ctx)
     {

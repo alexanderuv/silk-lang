@@ -127,7 +127,7 @@ public sealed class ParserPropertyTests
     [InlineData("var A: Int set { }", "{", "SILK1001", "Expected '(', got '{'")]
     [InlineData("var A: Int get()", "func After", "SILK1001", "Expected '{', got 'func'")]
     [InlineData("var A: Int get(x) = 1", "x)", "SILK1001", "Expected ')', got 'x'")]
-    [InlineData("var A: Int set() { }", ") {", "SILK1007", "Expected parameter name")]
+    [InlineData("var A: Int set() { }", ") {", "SILK1007", "Expected parameter name, got ')'")]
     [InlineData("var A: Int set(v: Int = 1) { }", "= 1", "SILK1001", "Expected ')', got '='")]
     [InlineData("var A: Int set(v, w) { }", ", w", "SILK1001", "Expected ')', got ','")]
     public void MalformedAccessors_AbandonOnlyTheProperty(string property, string at, string id, string message)

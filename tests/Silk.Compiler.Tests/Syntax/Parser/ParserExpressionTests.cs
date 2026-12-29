@@ -640,9 +640,9 @@ public sealed class ParserExpressionTests
     [MemberData(nameof(HardKeywords))]
     public void Parse_HardKeywordOnTheLineAfterADot_IsNoMemberName(string keyword)
     {
-        AssertError($"a.\n{keyword}", "SILK1007: Expected member name");
-        AssertError($"a?. // comment\n{keyword}", "SILK1007: Expected member name");
-        AssertError($"\\T.\n{keyword}", "SILK1009: Expected member name after '.' in key path");
+        AssertError($"a.\n{keyword}", $"SILK1007: Expected member name, got '{keyword}'");
+        AssertError($"a?. // comment\n{keyword}", $"SILK1007: Expected member name, got '{keyword}'");
+        AssertError($"\\T.\n{keyword}", $"SILK1009: Expected member name after '.' in key path, got '{keyword}'");
 
         void AssertError(string source, string expected)
         {
