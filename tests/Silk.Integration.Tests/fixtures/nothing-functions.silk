@@ -1,9 +1,9 @@
-// A function that returns 'Nothing' never completes, so a call of it fits wherever 'throw' does (rules 3.4.1 and 3.4.2).
+// A function that returns 'Nothing' never completes, so a call of it fits wherever 'throw' does.
 func Fail(message: String): Nothing {
     throw ArgumentException(message)
 }
 
-// The return type of these is inferred (rule 3.4.2).
+// The return type of these is inferred.
 func Reject(message: String) = throw ArgumentException(message)
 
 func Refuse(message: String) = Reject("refused ${message}")
@@ -47,7 +47,7 @@ func Add(a: Int, b: Int, c: Int): Int {
     return a + b + c
 }
 
-// No 'return' is missing after the call (rule 3.11.1).
+// No 'return' is missing after the call.
 func Always(): Int {
     Fail("always")
 }

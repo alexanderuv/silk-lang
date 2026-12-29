@@ -6,7 +6,8 @@ namespace Silk.Compiler.Emit;
 
 /// <summary>
 /// Copies the signature of a method or field in a reference assembly into the emitted module
-/// (ECMA-335 II.23.2). Only the handles of the types in it change.
+/// (ECMA-335 II.23.2). Only the handles of the types in it change: the runtime compares all of it, custom
+/// modifiers included, to find the member.
 /// </summary>
 /// <remarks>
 /// Only the types that a program can use occur in the signatures of the members it uses:

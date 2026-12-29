@@ -4,7 +4,7 @@ using static Silk.Testing.TestReferences;
 namespace Silk.Integration.Tests;
 
 /// <summary>
-/// Assignments to a safe call, <c>a?.B = v</c> and <c>a?[i] = v</c> (rule 6.9.3.1), with a jump in them, in code that creates an
+/// Assignments to a safe call, <c>a?.B = v</c> and <c>a?[i] = v</c>, with a jump in them, in code that creates an
 /// object, and to the members of .NET types.
 /// </summary>
 public sealed class SafeAssignmentTests
@@ -110,7 +110,7 @@ public sealed class SafeAssignmentTests
             optional?[1] = "a"
             optional?[2, "b"] += "c"
 
-            // A setter that does not change its struct can be used on one in a nullable (rule 4.4).
+            // A setter that does not change its struct can be used on one in a nullable.
             let spot: Spot? = Spot(1)
             spot?.Last = 6
             spot?.Last += 1

@@ -1,0 +1,2 @@
+# Tests compare output with text written in source files, so check out text files with LF on every system.
+* text=auto eol=lf

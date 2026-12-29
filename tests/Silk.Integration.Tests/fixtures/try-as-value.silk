@@ -1,4 +1,4 @@
-// A 'try' gives the value of its 'try' block, or of the 'catch' block that handled the exception (rule 5.20).
+// A 'try' gives the value of its 'try' block, or of the 'catch' block that handled the exception.
 // The text of one of these throws, but only after the 'try' has given its value.
 class Untold() {
     override func ToString(): String = throw NotSupportedException("untold")
@@ -200,7 +200,7 @@ func Objects(value: Any) {
     })
 }
 
-// A condition says which of its blocks has run (rule 6.7.1).
+// A condition says which of its blocks has run.
 func Conditions(s: String?): Int {
     let n: Int
     if try {

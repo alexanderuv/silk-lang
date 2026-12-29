@@ -5,7 +5,7 @@ using static Silk.Testing.TestReferences;
 namespace Silk.Integration.Tests;
 
 /// <summary>
-/// The static members of .NET interfaces, used through an interface that extends theirs (rules 4.10.3 and 5.5.11).
+/// The static members of .NET interfaces, used through an interface that extends theirs.
 /// </summary>
 public sealed class StaticInterfaceMemberTests
 {
@@ -42,7 +42,7 @@ public sealed class StaticInterfaceMemberTests
     }
 
     /// <summary>
-    /// Inside the interface they come before what the top level declares, and after locals and parameters (rule 4.17.7).
+    /// Inside the interface they come before what the top level declares, and after locals and parameters.
     /// </summary>
     [Fact]
     public Task StaticMembers_AreUsedByNameAloneInTheInterface() => AssertRunsAsync(
@@ -86,7 +86,7 @@ public sealed class StaticInterfaceMemberTests
 
     /// <summary>
     /// A member that is not static is used through a value, also when an unrelated interface has the same one, and so are both
-    /// kinds where the name before the dot means both (rule 6.26.3).
+    /// kinds where the name before the dot means both.
     /// </summary>
     [Fact]
     public Task MembersOfBothKinds_AreToldApartByTheUse() => AssertRunsAsync(
@@ -159,7 +159,7 @@ public sealed class StaticInterfaceMemberTests
         WithLibrary);
 
     /// <summary>
-    /// The name alone means a property and not a method, and a call the method (rule 4.9.1).
+    /// The name alone means a property and not a method, and a call the method.
     /// </summary>
     [Fact]
     public Task StaticPropertyAndMethodOfUnrelatedInterfaces_AreToldApartByTheUse() => AssertRunsAsync(
@@ -173,7 +173,7 @@ public sealed class StaticInterfaceMemberTests
         WithLibrary);
 
     /// <summary>
-    /// A static member hides another one also if no program can use it (rule 4.17.6).
+    /// A static member hides another one also if no program can use it.
     /// </summary>
     [Fact]
     public void StaticMemberHiddenByAVirtualOne_IsNotUsed() => AssertDiagnostics(
@@ -257,7 +257,7 @@ public sealed class StaticInterfaceMemberTests
         WithLibrary);
 
     /// <summary>
-    /// A static overload comes before those of the interface that its own extends (rule 4.17.6), also where another interface has
+    /// A static overload comes before those of the interface that its own extends, also where another interface has
     /// such a pair, whose overloads that are not static would come before it.
     /// </summary>
     [Fact]
@@ -365,7 +365,7 @@ public sealed class StaticInterfaceMemberTests
         "SILK2350 2:28: 'Count' is ambiguous between 'Warehouse.IShelf.Count' and 'Warehouse.IRack.Count'");
 
     /// <summary>
-    /// A name that is ambiguous between static properties does not mean their type as well (rule 6.26.3).
+    /// A name that is ambiguous between static properties does not mean their type as well.
     /// </summary>
     [Theory]
     [InlineData("Monday")]
@@ -377,7 +377,7 @@ public sealed class StaticInterfaceMemberTests
 
     /// <summary>
     /// An interface inherits the static members of those it extends, so it cannot hide one, not even with an
-    /// override of a member that the static one hides (rule 4.9.4). A class does not.
+    /// override of a member that the static one hides. A class does not.
     /// </summary>
     [Fact]
     public void MemberOfAnInterfaceThatHidesAStaticOne_IsReported() => AssertDiagnostics(

@@ -8,7 +8,8 @@ namespace Silk.Compiler.References;
 /// <summary>
 /// The assemblies a program is compiled against: the reference assemblies of the target
 /// framework and those given in <see cref="CompilationOptions.ReferencePaths"/>. Every .NET
-/// type the compiler knows comes from here, and none from the runtime it runs on.
+/// type the compiler knows comes from here, and none from the runtime it runs on: its types are in
+/// <c>System.Private.CoreLib</c>, which the output must not refer to.
 /// </summary>
 /// <remarks>
 /// A set belongs to one compilation. It makes each type's symbol when the type is first looked

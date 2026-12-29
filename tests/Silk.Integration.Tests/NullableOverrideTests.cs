@@ -6,7 +6,7 @@ using static Silk.Testing.TestReferences;
 namespace Silk.Integration.Tests;
 
 /// <summary>
-/// Overrides and implementations whose type is a subtype of a nullable type (rule 4.9.1). Each program also runs with its first
+/// Overrides and implementations whose type is a subtype of a nullable type. Each program also runs with its first
 /// types in a library that is compiled apart.
 /// </summary>
 public sealed class NullableOverrideTests
@@ -210,7 +210,7 @@ public sealed class NullableOverrideTests
 
     /// <summary>
     /// A member that fits an interface member only because it is never null implements it again where an explicit implementation
-    /// is inherited, if its type lists the interface (rule 4.10.6). A method that takes no null is another one.
+    /// is inherited, if its type lists the interface. A method that takes no null is another one.
     /// </summary>
     [Fact]
     public Task Member_ReplacesAnInheritedExplicitOneOfANullableType() => AssertRunsInOneAndApartAsync("""
@@ -262,7 +262,7 @@ public sealed class NullableOverrideTests
         """);
 
     /// <summary>
-    /// A <c>var</c> has exactly the type of what it implements (rule 4.9.1), so a <c>String</c> one is unrelated to a
+    /// A <c>var</c> has exactly the type of what it implements, so a <c>String</c> one is unrelated to a
     /// <c>String?</c> that is implemented explicitly, also if that is only read, and needs no <c>override</c> for it.
     /// </summary>
     [Fact]
