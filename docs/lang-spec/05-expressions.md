@@ -49,7 +49,7 @@ if day == .Monday { Rest() }            // the type of the other operand
 when day { .Saturday, .Sunday -> Rest(); else -> Work() }
 ```
 
-The member, or what the method returns, must have exactly the expected type, apart from a `?`. Nothing is expected of the part before another dot, so `.Monday.ToString()` is an error. So is `let day = .Monday`, where nothing says which type is meant.
+The member, or what the method returns, must have exactly the expected type. Where a `T?` is expected, that is `T`. Nothing is expected of the part before another dot, so `.Monday.ToString()` is an error. So is `let day = .Monday`, where nothing says which type is meant.
 
 ### Self Expression
 
@@ -146,7 +146,9 @@ a === b     // false
 
 Numbers and characters are compared by their value, after a conversion to a common type ([3.3](03-types.md#33-type-compatibility)). For all other types `==` calls `Equals`, and null equals only null. The type of one operand must be a subtype of the other's, so comparing unrelated types is an error. Arrays can't be compared with `==` yet ([V10](https://github.com/alexanderuv/silk-lang/issues/11)).
 
-`===` needs operands that are certain to be objects. It is an error for numbers and structs, and for `Any`, which could hold one. It is also an error for strings, because .NET may or may not use one object for two equal strings.
+This differs from C#. `==` will work as it does there. Not built yet ([#975](https://github.com/alexanderuv/silk-lang/issues/975)).
+
+`===` compares classes, interfaces, collections and arrays. It is an error for numbers, structs and `Any`. It is also an error for strings, because .NET may or may not use one object for two equal strings.
 
 ## 5.4 Conditional Expressions
 
@@ -168,7 +170,7 @@ let b: Animal = if c { Dog() } else { Cat() }     // each branch converts to Ani
 
 Where a type is written, each branch is converted to it alone. So in `let x: Any = c ? 1 : 2.0`, `x` can hold an `Int`, while C# makes both a `double` first.
 
-A literal takes the type of the other branches if it fits, and a branch that may be null makes the type nullable: `c ? 1 : null` is an `Int?`. A branch that leaves, as with `return` or `throw`, fits any type. Only `Print` accepts branches without a common type.
+Unlike in C#, a literal takes the type of the other branches if it fits, and a branch that may be null makes the type nullable: `c ? 1 : null` is an `Int?`. A branch that leaves, as with `return` or `throw`, fits any type. Only `Print` accepts branches without a common type.
 
 The same rules hold for the ternary, `when` and `try`. After the last `}` the expression can go on, and what follows applies to all of it: `if c { 1 } else { 2 } + 5` is 6 or 7.
 
