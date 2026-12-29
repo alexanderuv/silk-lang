@@ -11,7 +11,7 @@ Where the parser is within an expression, which decides whether a newline ends t
 _Avoid_: parser state, parsing mode
 
 **Soft terminator**:
-A newline that ends a statement, as a `;` does.
+A newline that ends an expression, and the statement or declaration with it.
 _Avoid_: implicit semicolon, line break terminator
 
 **Trailing-lambda suppression**:
@@ -36,8 +36,12 @@ _Avoid_: partial node, error production
 The place after an abandoned construct where the parser starts to read code again, such as the next line or the next member.
 _Avoid_: sync point, resync token
 
+**Stray token**:
+A token before a declaration that is no name, keyword or `,`, as the `)` in `) let x = 1`.
+_Avoid_: junk, garbage token
+
 **Unbraced body**:
-The body of an `if`, a loop or a `try` that lacks its `{`. The statement is parsed with the body that it has, and isn't abandoned.
+The body of an `if`, a loop or a `try` that lacks its `{`. If there is such a body, the statement is parsed with it and isn't abandoned.
 _Avoid_: single-statement body, braceless block
 
 **Unknown modifier**:
