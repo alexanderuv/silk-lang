@@ -47,7 +47,9 @@ class Cat : Animal {
 
 `: super(...)` can be left out when the base constructor needs no arguments.
 
-The properties of the primary constructor are assigned first, before the base class is constructed. After it come the initializers and `init` blocks of the class, and last the body of an `init(...)`. These can read what the base class has set up. In C#, initializers run before the base class and can't. They can't assign its `let` properties, but the `init` blocks and bodies can assign those that C# declares with `init`, as in a C# subclass.
+The properties of the primary constructor are assigned first, before the base class is constructed. After it come the initializers and `init` blocks of the class, and last the body of an `init(...)`. These can read what the base class has set up. They can't assign its `let` properties, but the `init` blocks and bodies can assign those that C# declares with `init`, as in a C# subclass.
+
+In C#, initializers run before the base class, so they can't read what it has set up.
 
 A base class that calls an open member while it is constructed runs the override of a class whose own initializers have not run yet. The override then sees zero or `null` in those properties. Such a call is a warning:
 
