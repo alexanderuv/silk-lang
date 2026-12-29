@@ -23,26 +23,6 @@ internal sealed partial class Binder
     private readonly List<(PropertySymbol Used, PropertySymbol Initialized, Diagnostic Error)> _earlyUses = [];
 
     /// <summary>
-    /// Gets whether <paramref name="function"/> has a body in braces and no return type, so that it returns nothing.
-    /// </summary>
-    private static bool LacksReturnType(FunctionSymbol function) => function.Declaration is { ReturnType: null, Body: BlockFunctionBody };
-
-    /// <summary>
-    /// Binds <paramref name="value"/>, or nothing, as what <paramref name="function"/>, which <see cref="LacksReturnType"/>, returns. In an
-    /// override that has been reported for that, any value is right.
-    /// </summary>
-    private BoundExpression? BindReturnWithoutType(BoundExpression? value, FunctionSymbol function)
-    {
-        if (_overridesWithoutReturnType.Contains(function))
-            return value?.Syntax is { } syntax ? new BoundErrorExpression(syntax) : value;
-
-        var count = _diagnostics.Count;
-        var converted = value is null ? null : BindConversion(value, function.ReturnType);
-        _body.RecordReturnWithoutType(value, _diagnostics.Count > count ? _diagnostics.Last() : null);
-        return converted;
-    }
-
-    /// <summary>
     /// Adds a note to the first error about a value that <paramref name="function"/>, whose body is bound, returns without a return type: which
     /// one to add. There is none if no type fits every <c>return</c>, or if a method that it overrides or implements returns nothing.
     /// </summary>

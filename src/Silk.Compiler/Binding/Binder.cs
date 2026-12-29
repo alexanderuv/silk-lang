@@ -836,17 +836,6 @@ internal sealed partial class Binder
             return new BoundErrorExpression(syntax);
         }
 
-        if (function is ConstructorSymbol)
-        {
-            if (syntax.Value is { } returned)
-            {
-                BindExpression(returned, context, ExpressionUse.Misplaced);
-                _diagnostics.Report(DiagnosticDescriptors.Binder.ConstructorReturnsValue, returned.Span);
-            }
-
-            return new BoundReturnExpression(syntax, null);
-        }
-
         // The return type of `func F() = ...` comes from its body, so a return in
         // that body has no type to convert its value to.
         if (function.IsReturnTypeInferred)
@@ -855,9 +844,12 @@ internal sealed partial class Binder
             return new BoundErrorExpression(syntax);
         }
 
+        if (function is ConstructorSymbol || function.ReturnType == TypeSymbol.Unit)
+            return BindReturnOfNothing(syntax, context);
+
         if (syntax.Value is null)
         {
-            if (function.ReturnType != TypeSymbol.Unit && function.ReturnType != TypeSymbol.Error)
+            if (function.ReturnType != TypeSymbol.Error)
             {
                 if (function.ReturnType == TypeSymbol.Nothing)
                     _diagnostics.Report(DiagnosticDescriptors.Binder.FunctionMustNeverComplete, syntax.Span, function.DisplayName);
@@ -867,14 +859,43 @@ internal sealed partial class Binder
                     _diagnostics.Report(DiagnosticDescriptors.Binder.MissingReturnValue, syntax.Span, function.DisplayName, function.ReturnType.Name);
             }
 
-            if (LacksReturnType(function))
-                BindReturnWithoutType(null, function);
             return new BoundReturnExpression(syntax, null);
         }
 
         var returnType = function.ReturnType;
         var value = BindExpression(syntax.Value, context, ExpressionUse.Expecting(returnType));
-        return new BoundReturnExpression(syntax, LacksReturnType(function) ? BindReturnWithoutType(value, function) : BindConversion(value, returnType));
+        return new BoundReturnExpression(syntax, BindConversion(value, returnType));
+    }
+
+    /// <summary>
+    /// Binds a <c>return</c> in a function that returns nothing. So it has nothing to return, and a value is an error.
+    /// </summary>
+    private BoundReturnExpression BindReturnOfNothing(ReturnExpression syntax, BindingContext context)
+    {
+        var function = context.Function;
+        var value = syntax.Value is null ? null : BindExpression(syntax.Value, context, ExpressionUse.Misplaced with { AllowsMixedBranches = true });
+
+        // In an override that has been reported for its missing return type, any value is right.
+        if (_overridesWithoutReturnType.Contains(function))
+            return new BoundReturnExpression(syntax, null);
+
+        if (syntax.Value is { Span: var span })
+        {
+            var what = function switch
+            {
+                ConstructorSymbol => "A constructor",
+                AccessorSymbol => "A setter",
+                _ => "A function that returns nothing",
+            };
+            ImmutableArray<DiagnosticNote> notes = value?.Type == TypeSymbol.Unit ? [new(span, "this gives no value; write it on its own line, before 'return'")]
+                : value?.Type == TypeSymbol.Nothing ? [new(span, "this never gives a value; write it without 'return'")]
+                : [];
+            _diagnostics.Report(DiagnosticDescriptors.Binder.ValueCannotBeReturned, span, notes, what);
+        }
+
+        if (function.Declaration is { LacksReturnType: true })
+            _body.RecordReturnWithoutType(value, value is null ? null : _diagnostics.Last());
+        return new BoundReturnExpression(syntax, null);
     }
 
     private BoundVariableDeclaration BindVariableDeclaration(LocalDeclarationStatement syntax, BindingContext context)

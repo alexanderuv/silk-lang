@@ -329,7 +329,7 @@ public sealed class ClassPropertyTests
         "SILK2009 12:19: Cannot convert type 'String' to 'Int'",
         "SILK2139 13:28: The setter's parameter must have the property's type 'Int'",
         "SILK2141 14:29: Cannot assign to 'field' because property 'B4' is declared with 'let'",
-        "SILK2009 15:37: Cannot convert type 'Int' to 'Unit'",
+        "SILK2147 15:37: A setter cannot return a value",
         "SILK2142 16:17: The getter of 'B6' must return a value of type 'Int'",
         "SILK2142 17:25: The getter of 'B7' must return a value of type 'Int'",
         "SILK2145 18:29: 'return' is not allowed in a property initializer");

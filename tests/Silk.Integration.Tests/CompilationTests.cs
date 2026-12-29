@@ -2354,7 +2354,7 @@ public sealed class CompilationTests
                 $"{Binder.LetAlreadyAssigned.Id} 27:9: Cannot assign to 'X' because it is declared with 'let' and may already have been assigned",
                 $"{Binder.UsedBeforeObjectAssigned.Id} 33:22: 'self' cannot be used until property 'Self' is assigned",
                 $"{Binder.ReturnNotAllowed.Id} 41:9: 'return' is not allowed in an 'init' block",
-                $"{Binder.ConstructorReturnsValue.Id} 46:16: A constructor cannot return a value",
+                $"{Binder.ValueCannotBeReturned.Id} 46:16: A constructor cannot return a value",
                 $"{Binder.DuplicateOverload.Id} 48:5: Function 'Place(Int)' is already declared; overloads must differ in parameter types",
                 $"{Binder.ModifierDoesNotApply.Id} 49:5: 'private' does not apply to an 'init' block",
                 $"{Binder.ModifierDoesNotApply.Id} 50:5: 'open' does not apply to a constructor",

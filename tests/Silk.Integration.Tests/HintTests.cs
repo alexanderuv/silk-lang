@@ -49,7 +49,7 @@ public sealed class HintTests
         MethodClashesWithAccessor, RepeatedModifier, ModifierDoesNotApply, TypeInStruct, ProtectedOutsideClass,
         SelfInConstructorDefault, PropertyNamedLikeCommonMember, CommonMemberDeclared, OverridesNoMember, MutatingOverride, CannotAssignToSelf,
         UnitProperty, InitializerWithoutBackingField, FieldDeclared, CannotAssignToFieldOfLet, UsedBeforeObjectAssigned,
-        ReturnNotAllowed, ConstructorReturnsValue, SelfInDelegation, DelegationCycle, ShowsLessVisibleType, ModifiersCannotBeCombined,
+        ReturnNotAllowed, SelfInDelegation, DelegationCycle, ShowsLessVisibleType, ModifiersCannotBeCombined,
         GetterChangesStruct, CannotExtendType, SeveralBaseClasses, BaseTypeCycle, SelfInBaseArguments,
         AbstractMemberWithPart, DefaultValueInOverride, PrivateSetterOfOverridableProperty, InterfaceListedTwice, ListsOnlyInterfaces,
         InterfaceCannotHave, OverridesOtherParameters, SuperOutsideMember, SuperInDefaultValue, SuperTypeNotListed, AbstractMemberOfSuper,

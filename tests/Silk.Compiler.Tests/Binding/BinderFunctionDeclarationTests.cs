@@ -605,21 +605,66 @@ public sealed class BinderFunctionDeclarationTests
     /// No type fits every <c>return</c>, the type cannot be written, or the function that is called from outside cannot have it.
     /// </summary>
     [Theory]
-    [InlineData("func F(b: Bool) { if b { return }; return 1 }", 43, "Int")]
-    [InlineData("func F(b: Bool) { if b { return 1 }; return \"\" }", 33, "Int", 45, "String")]
-    [InlineData("func F() { return \"a,b\".Split(',') }", 19, "Array<String>")]
-    [InlineData("interface I { func F() }; class C : I { override func F() { return 1 } }", 68, "Int")]
-    [InlineData("func Main() { return \"\" }", 22, "String")]
-    public void ReturnOfAValueWithoutAReturnType_HasNoNoteIfNoneCanBeAdded(string declaration, int column, string type, int other = 0, string otherType = "")
+    [InlineData("func F(b: Bool) { if b { return }; return 1 }", 43)]
+    [InlineData("func F(b: Bool) { if b { return 1 }; return \"\" }", 33, 45)]
+    [InlineData("func F() { return \"a,b\".Split(',') }", 19)]
+    [InlineData("interface I { func F() }; class C : I { override func F() { return 1 } }", 68)]
+    [InlineData("func Main() { return \"\" }", 22)]
+    public void ReturnOfAValueWithoutAReturnType_HasNoNoteIfNoneCanBeAdded(string declaration, params int[] columns)
         => AssertErrors(
             declaration.Contains("Main", StringComparison.Ordinal) ? declaration : $"{declaration}\nfunc Main() {{ }}",
-            [Error(column, type), .. other > 0 ? [Error(other, otherType)] : Array.Empty<string>()]);
+            [.. columns.Select(static column => Error(column))]);
 
     [Fact]
     public void MainThatAlsoReturnsNull_HasNoNote()
-        => AssertErrors("func Main() { if 1 > 2 { return null }; return 4 }", "SILK2353 1:33: 'null' cannot be converted to 'Unit'", Error(48, "Int"));
+        => AssertErrors("func Main() { if 1 > 2 { return null }; return 4 }", Error(33), Error(48));
 
-    private static string Error(int column, string type) => $"SILK2009 1:{column}: Cannot convert type '{type}' to 'Unit'";
+    /// <summary>
+    /// A function that returns nothing has nothing to return, also no call that returns nothing or never returns.
+    /// </summary>
+    [Theory]
+    [InlineData("func F() { return Log(1) }", 19, NoValue)]
+    [InlineData("func F(): Unit { return Log(1) }", 25, NoValue)]
+    [InlineData("class C { func F() { return Log(1) } }", 29, NoValue)]
+    [InlineData("func F() { return Fail() }", 19, NeverAValue)]
+    [InlineData("func F() { return throw System.Exception() }", 19, NeverAValue)]
+    [InlineData("func F(b: Bool) { return if b { Log(1) } else { Fail() } }", 26, NoValue)]
+    [InlineData("func F(b: Bool) { return if b { Log(1) } }", 26, NoValue)]
+    [InlineData("func F(b: Bool) { return b ? Log(1) : Log(2) }", 26, NoValue)]
+    [InlineData("func F(n: Int) { return when n { 1 -> Log(1); else -> Log(2) } }", 25, NoValue)]
+    [InlineData("func F(): Unit { return 1 }", 25, null)]
+    [InlineData("func F() { return null }", 19, null)]
+    [InlineData("func F(b: Bool): Unit = if b { return 1 } else { Log(1) }", 39, null)]
+    [InlineData("class C { init(n: Int) { return Log(n) } }", 33, NoValue, "A constructor")]
+    [InlineData("class C { var P: Int = 1 set(v) { return Log(v) } }", 42, NoValue, "A setter")]
+    [InlineData("func F(b: Bool): Unit { return if b { 1 } else { \"a\" } }", 32, null)]
+    public void ReturnOfAValue_WhereNothingIsReturned_IsOneError(string declaration, int column, string? note, string what = "A function that returns nothing")
+        => AssertErrors(
+            $"{declaration}\nfunc Log(n: Int) {{ Print(n) }}\nfunc Fail(): Nothing = throw System.Exception()\nfunc Main() {{ }}",
+            note is null ? Error(column, what) : $"{Error(column, what)}\n1:{column}: {note}");
+
+    [Fact]
+    public void CallThatReturnsNothing_CanBeTheBodyOfAFunction()
+        => AssertNoDiagnostics("func Log(n: Int) { Print(n); return }\nfunc Save(n: Int) = Log(n)\nfunc Keep(n: Int): Unit = Log(n)\nfunc Main() { Save(1); Keep(1) }");
+
+    /// <summary>
+    /// A <c>return</c> in a function or lambda inside another says nothing about what the calls of the outer one give.
+    /// </summary>
+    [Theory]
+    [InlineData("func G(): Int { return 1 }", "SILK2015 1:12: A local function declaration is not yet supported by the compiler")]
+    [InlineData("class G { func H(): Int { return 1 } }", "SILK2015 1:12: A class declared in a function is not yet supported by the compiler")]
+    [InlineData("let g = { return 1 }", "SILK2005 1:20: A lambda expression is not yet supported by the compiler")]
+    [InlineData("var g: Int get() { return 1 }", "SILK2015 1:23: A local variable with accessors is not yet supported by the compiler")]
+    public void ReturnInsideAnotherDeclaration_DoesNotCountForTheOuterFunction(string inner, string error)
+        => AssertErrors(
+            $"func F() {{ {inner} }}\nfunc Main() {{ Print(F()) }}",
+            error,
+            "SILK2016 2:21: An expression of type 'Unit' does not produce a value");
+
+    private const string NoValue = "this gives no value; write it on its own line, before 'return'";
+    private const string NeverAValue = "this never gives a value; write it without 'return'";
+
+    private static string Error(int column, string what = "A function that returns nothing") => $"SILK2147 1:{column}: {what} cannot return a value";
 
     [Fact]
     public void Main_ReturningInt_IsValid()

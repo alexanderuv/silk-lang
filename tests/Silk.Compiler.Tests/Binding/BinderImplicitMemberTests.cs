@@ -99,7 +99,6 @@ public sealed class BinderImplicitMemberTests
     [InlineData("Int.TryParse(\"1\", &.Foo)", "8:20", "Foo")]
     [InlineData(".Monday = 1", "8:1", "Monday")]
     [InlineData(".Monday++", "8:1", "Monday")]
-    [InlineData("return .Monday", "8:8", "Monday")]
     public void WithoutAKnownType_ItIsAnError(string statement, string position, string name)
         => AssertStatementErrors(statement, $"SILK2183 {position}: Nothing here says which type '.{name}' is a member of; write the type before the '.'");
 
@@ -261,8 +260,8 @@ public sealed class BinderImplicitMemberTests
         """, "SILK2014 1:11: The type 'Missing' could not be found");
 
     [Fact]
-    public void ValueOfAConstructorsReturn_IsNotReportedToo() => AssertErrors("""
+    public void ValueThatCannotBeReturned_IsNotReportedToo() => AssertErrors("""
         class C { init() { return .Foo } }
-        func Main() { }
-        """, "SILK2147 1:27: A constructor cannot return a value");
+        func Main() { return .Foo }
+        """, "SILK2147 1:27: A constructor cannot return a value", "SILK2147 2:22: A function that returns nothing cannot return a value");
 }

@@ -390,25 +390,38 @@ note 3:19: 'a.T' is not smart-cast because 'T' is declared with 'var'
   func Main() { Print(W(V()).S) }
 > ab
 === a value of a function without a return type
-SILK2009 1:19: Cannot convert type 'Int' to 'Unit'
+SILK2147 1:19: A function that returns nothing cannot return a value
 note 1:6: 'F' has no return type; add ': Int'
 - func F() { return 4 }
 + func F(): Int { return 4 }
-- func Main() { F() }
-+ func Main() { Print(F()) }
+  func Main() { Print(F()) }
 > 4
 === a method without a return type that also returns null
-SILK2009 3:33: Cannot convert type 'StringBuilder' to 'Unit'
+SILK2147 3:33: A function that returns nothing cannot return a value
 note 3:6: 'C.F' has no return type; add ': Text?'
-SILK2353 3:53: 'null' cannot be converted to 'Unit'
+SILK2147 3:53: A function that returns nothing cannot return a value
   import System.Text.StringBuilder as Text
   class C {
 - func F(b: Bool) { if b { return Text("a") }; return null }
 + func F(b: Bool): Text? { if b { return Text("a") }; return null }
   }
-- func Main() { }
-+ func Main() { Print(C().F(true)) }
+  func Main() { Print(C().F(true)) }
 > a
+=== a call without a value after 'return'
+SILK2147 1:36: A function that returns nothing cannot return a value
+note 1:36: this gives no value; write it on its own line, before 'return'
+- func F(n: Int) { if n > 1 { return Print(n) }; Print("small") }
++ func F(n: Int) { if n > 1 { Print(n); return }; Print("small") }
+  func Main() { F(2) }
+> 2
+=== a call that never returns after 'return'
+SILK2147 2:19: A function that returns nothing cannot return a value
+note 2:19: this never gives a value; write it without 'return'
+  func Fail(): Nothing = throw System.Exception("failed")
+- func F() { return Fail() }
++ func F() { Fail() }
+  func Main() { try { F() } catch e: System.Exception { Print(e.Message) } }
+> failed
 === 'return' alone
 SILK2010 1:17: Function 'F' must return a value of type 'Int'
 - func F(): Int { return }

@@ -579,7 +579,7 @@ internal sealed partial class Binder
             PropertySymbol { IsTypeInferred: true } initialized => _boundInitializers.GetValueOrDefault(initialized),
             _ => null,
         };
-        var withoutReturnType = member is FunctionSymbol declared && LacksReturnType(declared) ? declared : null;
+        var withoutReturnType = member is FunctionSymbol { Declaration.LacksReturnType: true } declared ? declared : null;
         if (withoutReturnType is not null)
             _overridesWithoutReturnType.Add(withoutReturnType);
 

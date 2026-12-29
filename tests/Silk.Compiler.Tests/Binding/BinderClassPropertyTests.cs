@@ -159,7 +159,7 @@ public sealed class BinderClassPropertyTests
     [InlineData("let P: Int = 1 get() { field = 2; return 1 }", "SILK2141 2:24: Cannot assign to 'field' because property 'P' is declared with 'let'")]
     [InlineData("let P: Int = 1 get() { field++; return 1 }", "SILK2141 2:24: Cannot assign to 'field' because property 'P' is declared with 'let'")]
     [InlineData("var P: Int get() { F() }", "SILK2142 2:12: The getter of 'P' must return a value of type 'Int'")]
-    [InlineData("var P: Int = 1 set(v) { return v }", "SILK2009 2:32: Cannot convert type 'Int' to 'Unit'")]
+    [InlineData("var P: Int = 1 set(v) { return v }", "SILK2147 2:32: A setter cannot return a value")]
     public void FormThatAPropertyCannotHave_IsReportedOnce(string property, string error)
         => AssertErrors($"class C {{\n{property}\nfunc F() {{ }} }}\nfunc Main() {{ Print(C().P) }}", error);
 

@@ -172,7 +172,7 @@ internal sealed class BoundCallExpression(
     public bool UsesDefaults => Arguments.Count < Function.Parameters.Count;
 
     /// <inheritdoc/>
-    public override TypeSymbol Type => InitializesReceiver ? TypeSymbol.Unit : Function.ReturnType;
+    public override TypeSymbol Type => InitializesReceiver ? TypeSymbol.Unit : Function.TypeOfCalls;
 
     /// <summary>
     /// Gets whether the function returns <c>Nothing</c>, so that no code after the call runs.

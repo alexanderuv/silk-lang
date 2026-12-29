@@ -212,7 +212,7 @@ public sealed class BinderNullableValueTests
     /// </summary>
     [Fact]
     public void NullWhereThereIsNoNullableType_HasNoAdvice()
-        => AssertErrors("func Find(id: Int) { if id == 0 { return null } }\nfunc Main() { }", "SILK2353 1:42: 'null' cannot be converted to 'Unit'");
+        => AssertErrors("func Find(id: Int): Unit = null\nfunc Main() { }", "SILK2353 1:28: 'null' cannot be converted to 'Unit'");
 
     /// <summary>
     /// The operands of an equality are compared by their types without the '?', and only a reference has an identity.

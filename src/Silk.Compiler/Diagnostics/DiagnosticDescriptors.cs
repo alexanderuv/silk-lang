@@ -1309,11 +1309,11 @@ internal static class DiagnosticDescriptors
             messageFormat: "This constructor must assign property '{0}' on every path",
             severity: DiagnosticSeverity.Error);
 
-        /// <summary>A <c>return</c> with a value in a constructor.</summary>
-        public static readonly DiagnosticDescriptor ConstructorReturnsValue = new(
+        /// <summary>A <c>return</c> with a value where nothing is returned. Argument: what returns nothing, as the start of the sentence.</summary>
+        public static readonly DiagnosticDescriptor ValueCannotBeReturned = new(
             id: "SILK2147",
-            title: "Constructor returns a value",
-            messageFormat: "A constructor cannot return a value",
+            title: "Value cannot be returned",
+            messageFormat: "{0} cannot return a value",
             severity: DiagnosticSeverity.Error);
 
         /// <summary>

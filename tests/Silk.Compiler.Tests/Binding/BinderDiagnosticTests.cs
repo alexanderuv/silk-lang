@@ -327,13 +327,13 @@ public sealed class BinderDiagnosticTests
     }
 
     [Fact]
-    public void ReturnValue_InUnitFunction_ReportsTypeMismatch()
+    public void ReturnValue_InUnitFunction_IsReported()
     {
         AssertSingleError("""
             func Main() {
                 return 1
             }
-            """, DiagnosticDescriptors.Binder.TypeMismatch, 2, 12);
+            """, DiagnosticDescriptors.Binder.ValueCannotBeReturned, 2, 12);
     }
 
     [Fact]

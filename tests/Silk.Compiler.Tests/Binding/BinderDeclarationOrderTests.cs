@@ -207,6 +207,67 @@ public sealed class BinderDeclarationOrderTests
             ],
             ["3:12 SILK2198"]
         },
+        // A forgotten return type is reported once, and not again where the value is used.
+        {
+            [
+                "func Divide(a: Int, b: Int) { return a / b }",
+                "func Main() { Print(Divide(4, 2)); let x = Divide(1, 1); Divide(3, 1) + x; Divide(2, 1) }",
+            ],
+            ["1:38 SILK2147, 1:6"]
+        },
+        {
+            [
+                "func F() { return 1 }",
+                "func Take(a: Int) = 1",
+                "func Take(a: String) = \"a\"",
+                "func Main() { Take(F()); Take(1 > 2 ? F() : 2) - 1; let b = 1 > 2 ? \"a\" : F(); b.Nope }",
+            ],
+            ["1:19 SILK2147, 1:6"]
+        },
+        {
+            [
+                "func F(n: Int) { if (n > 1) { return \"a\" }; Print(n) }",
+                "func Main() { F(1).Length; F(2) }",
+            ],
+            ["1:38 SILK2147, 1:6"]
+        },
+        // Its own calls may come before the value, and so may those of functions whose types are inferred from it.
+        {
+            [
+                "func F(n: Int) { if (n > 1) { return n * F(n - 1) }; return G(n) }",
+                "func G(n: Int) = F(n) + 1",
+                "let P = G(1)",
+                "func Main() { Print(P) }",
+            ],
+            ["1:38 SILK2147", "1:61 SILK2147"]
+        },
+        // Each function that returns a value needs a type.
+        {
+            [
+                "func F() { return G() }",
+                "func G() { return nope }",
+                "func Main() { Print(F()); Print(G()) }",
+            ],
+            ["1:19 SILK2147", "2:19 SILK2001", "2:19 SILK2147"]
+        },
+        // A call that gives nothing is no value to add a type for, but may still be meant as one.
+        {
+            [
+                "func F() { return Print(1) }",
+                "class C { func M() { return 1 } }",
+                "func Main() { Print(F()); Print(C().M()) }",
+            ],
+            ["1:19 SILK2147, 1:19", "2:29 SILK2147, 2:16"]
+        },
+        // A method that the overridden one gives a type is reported for that alone.
+        {
+            [
+                "open class A { open func F() = 1 }",
+                "class B : A() { override func F() { return 3 } }",
+                "func Main() { Print(B().F()) }",
+            ],
+            ["2:31 SILK2197, 1:26"]
+        },
     };
 
     [Theory]

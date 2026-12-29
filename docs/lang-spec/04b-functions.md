@@ -13,7 +13,7 @@ func Twice(n: Int) = n * 2        // the type is inferred
 func Log(text: String) { }        // returns Unit
 ```
 
-A function with a block body has the return type that it declares, or `Unit`. Only one with an expression body [infers its type](03-types.md#36-type-inference).
+A function with a block body has the return type that it declares, or `Unit`. One that returns `Unit` has nothing to return, so `return` can't have a value there, not even a call that returns nothing. Only a function with an expression body [infers its type](03-types.md#36-type-inference).
 
 ### Entry Point
 
