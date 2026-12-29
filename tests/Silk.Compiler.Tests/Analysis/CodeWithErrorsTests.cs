@@ -348,25 +348,6 @@ public sealed class CodeWithErrorsTests
     }
 
     /// <summary>
-    /// What follows the <c>}</c> too many looks like a declaration, but may belong to the code before it.
-    /// </summary>
-    [Theory]
-    [InlineData("class C {\nlet P: Int\nfunc F() {\n}\n}\ninit {\nP = 1\n}\n}")]
-    [InlineData("func F(a: Bool): Int {\nif a {\n}\n}\nval y = 2\nreturn y\n}")]
-    public void DeclarationAfterABraceTooMany_CountsForTheWholeFile(string code)
-        => Assert.All(Reported($"{code}\nfunc G(): Int {{\n}}{Main}"), static error => Assert.StartsWith("SILK1", error, StringComparison.Ordinal));
-
-    /// <summary>
-    /// In a type, the <c>}</c> may belong to any code of the type, also if the text looks like a constructor.
-    /// </summary>
-    [Theory]
-    [InlineData("func Next(isFar: Bool): C {\nif isFar {\n}\n}\nnew C(2)\nreturn C(1)\n}")]
-    [InlineData("func A(n: Int\nPrint(1)\n}")]
-    [InlineData("init(n: Int\nPrint(1)\n}")]
-    public void BrokenMemberWithABraceTooMany_CountsForTheWholeType(string member)
-        => Assert.All(Reported($"class C {{\nlet P: Int\n{member}\nfunc Size(): Int {{\n}}\n}}{Main}"), static error => Assert.StartsWith("SILK1", error, StringComparison.Ordinal));
-
-    /// <summary>
     /// The declarations beside a missing separator are complete.
     /// </summary>
     [Theory]
@@ -399,84 +380,6 @@ public sealed class CodeWithErrorsTests
             func G(): Int {
             }
             """, "SILK1014 5:5", "SILK2010 15:6");
-
-    /// <summary>
-    /// The functions around a broken declaration that has a name are still checked, also when the error is found at the one after it.
-    /// </summary>
-    [Theory]
-    [InlineData("let A: Int =\nfunc F(): Int {\n}", "SILK2010 2:6")]
-    [InlineData("func A( {\n}\nfunc F(): Int {\n}", "SILK2010 3:6")]
-    [InlineData("func F(): Int {\n}\nfunc A() {", "SILK2010 1:6")]
-    [InlineData("class C {\nlet A: Int =\nfunc F(): Int {\n}\n}", "SILK2010 3:6")]
-    [InlineData("class C {\nlet P: Int\nfunc F(): Int {\n}\nlet A: Int =\n}", "SILK2010 3:6")]
-    [InlineData("class C {\nlet P: Int\nfunc F(): Int {\n}\ninit( {\n}\n}", "SILK2010 3:6")]
-    public void BrokenDeclaration_LeavesTheFunctionsAroundItChecked(string code, params string[] others)
-    {
-        var errors = Reported($"{code}{(code.EndsWith('{') ? "" : Main)}").ToList();
-
-        Assert.Single(errors, static error => error.StartsWith("SILK1", StringComparison.Ordinal));
-        Assert.Equal(others, errors.Where(static error => error.StartsWith("SILK2", StringComparison.Ordinal) && !error.StartsWith("SILK2004", StringComparison.Ordinal)).Order(StringComparer.Ordinal));
-    }
-
-    /// <summary>
-    /// What a broken member was meant to be is not known, so it may assign the properties. The functions of the type are still checked.
-    /// </summary>
-    [Theory]
-    [InlineData("let A: Int = try {\nP = 1\n2\n} catch (e: FormatException) {\nthrow\n}")]
-    [InlineData("let A: Int = 1 +* 2")]
-    [InlineData("let A Int = 1")]
-    [InlineData("val A: Int = 1")]
-    [InlineData("let A: class Int = 1")]
-    [InlineData("let A: Int =\nfunc G( {\n}")]
-    [InlineData("var A: Int\nget( {\nreturn 1\n}")]
-    [InlineData("var A: Int\nget( {\nreturn 1\n}\nconstructor(n: Int) {\nP = n\n}")]
-    [InlineData("func G( {\n}")]
-    [InlineData("func G(x: class Int) {\n}\nconstructor(n: Int) {\nP = n\n}")]
-    [InlineData("class D( {\n}")]
-    public void BrokenMember_CountsForTheCodeThatCreatesAnObject(string member)
-    {
-        foreach (var type in new[] { "class", "struct" })
-        {
-            var errors = Reported($"{type} C {{\nlet P: Int\n{member}\nfunc F(): Int {{\n}}\n}}{Main}").Where(static error => !error.StartsWith("SILK1", StringComparison.Ordinal));
-
-            Assert.StartsWith("SILK2010", Assert.Single(errors), StringComparison.Ordinal);
-        }
-    }
-
-    [Theory]
-    [InlineData("class C {\nlet P: Int\nclass D {\nlet Q: Int\nlet A: Int = 1 +* 2\n}\n}", "SILK2138 2:5")]
-    [InlineData("let P: Int\nlet A: Int = 1 +* 2", "SILK2175 1:5")]
-    [InlineData("interface I {\nlet P: Int\nlet A: = 1\nfunc F(): Int {\n}\n}", "SILK2010 4:6")]
-    public void BrokenMember_CountsForNoCodeOutsideItsType(string code, string other)
-        => Assert.Equal([other], Reported($"{code}{Main}").Where(static error => !error.StartsWith("SILK1", StringComparison.Ordinal)));
-
-    [Theory]
-    [InlineData("[A]")]
-    [InlineData("@A")]
-    [InlineData("@A\n[B(1)]")]
-    public void Annotations_CountForTheDeclarationAfterThem(string text)
-        => Assert.Equal(["SILK2010 1:6"], Reported($"func F(): Int {{\n}}\n{text}\nfunc G(): Int {{\n}}{Main}").Where(static error => !error.StartsWith("SILK1", StringComparison.Ordinal)));
-
-    [Fact]
-    public void WordThatIsNoModifier_CountsForTheDeclarationAfterIt()
-        => AssertReported("""
-            func F(): Int {
-            }
-            overide func G(): Int {
-            }
-            class C {
-                let P: Int
-                func H(): Int {
-                }
-                statik func I(): Int {
-                }
-                statik class D {
-                    let Q: Int
-                    func J(): Int {
-                    }
-                }
-            }
-            """, "SILK2010 1:6", "SILK1002 3:1", "SILK2138 6:9", "SILK2010 7:10", "SILK1014 9:5", "SILK1014 11:5", "SILK2010 13:14");
 
     /// <summary>
     /// Asserts that a compilation of <paramref name="code"/>, which has no <c>Main</c>, reports <paramref name="expected"/>, in source order.

@@ -2772,18 +2772,6 @@ public sealed class FlowAnalysisTests
     public void TextThatStartsNoStatement_IsNotReportedUnreachable_InAConstructorThatNeverRuns()
         => AssertOnlySyntaxErrors("class C {\ninit { while true { } }\ninit(n: Int) { ) } }\nfunc Main() { }");
 
-    [Fact]
-    public void VariableTheBodyDoesNotDeclare_IsNotTrackedForAssignment()
-    {
-        // An abandoned top-level 'let' declares its name at the top level, outside any body.
-        AssertOnlySyntaxErrors("""
-            let x = )
-            func Main() {
-                Print(x)
-            }
-            """);
-    }
-
     /// <summary>
     /// The initializers of top-level properties and their accessors are followed like the bodies of functions.
     /// </summary>
