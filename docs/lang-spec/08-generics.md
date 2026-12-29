@@ -121,7 +121,7 @@ let counts = Cache<Int>()        // ERROR: Int is a value type
 
 `T?` needs `AnyObject` or a class as a bound, because .NET represents `String?` and `Int?` differently, and one piece of code can't mean both. An interface is not enough, since a struct can implement it. Without such a bound, an expression that would have the type `T?` is an error too, such as `x as? T`.
 
-C# allows `T?` for every `T`, and for a value type it means the type itself. Silk reads the signatures of .NET in the same way.
+C# allows `T?` for every `T`. For a value type it then means the type itself, unless `T` has the bound `struct`. Silk reads the signatures of .NET in the same way.
 
 ### Numeric Constraints
 
@@ -138,7 +138,7 @@ These names can only be bounds. Unlike elsewhere, small integers keep their type
 
 ### Constraints of Overrides
 
-An override repeats the bounds of the method that it overrides. In C#, it inherits them.
+An override repeats the bounds of the method that it overrides, and so does the implementation of an interface method. In C#, an `override` inherits them.
 
 ### Exception Types as Type Parameters
 
