@@ -366,13 +366,21 @@ internal sealed partial class Binder
 
     /// <summary>
     /// Gets whether a call on <paramref name="type"/>, or on a value of it, may mean a method that is not known instead of
-    /// <paramref name="chosen"/>, because an unknown supertype may have one that fits better or returns a closer type. No type can have a
-    /// method of its own instead of one of <c>Any</c>.
+    /// <paramref name="chosen"/>, because an unknown supertype may have one that fits better or returns a closer type. A constructor or
+    /// function that the type does not have was found further out, and is known. On <c>super</c>, what the code's own type lists beside the
+    /// base class counts only if that does not have the method.
     /// </summary>
     private bool MayCallUnknownInsteadOf(FunctionSymbol chosen, NamedType type)
-        => type.Type is DeclaredTypeSymbol declared
-            && chosen.ContainingType is { } declaring && declaring != _core.Object
-            && MayInheritUnknownMember(declared, chosen.Name, chosen.IsStatic, hiding => hiding == declaring);
+    {
+        if (!IsMethod(chosen))
+            return false;
+
+        var declaring = NamedTypeOf(chosen.ContainingType!).Type;
+        var calledOn = type.PlainSuperOf is { } user && !_core.IsSubtype(type.Type, declaring) ? user : type.Type as DeclaredTypeSymbol;
+        return calledOn is not null
+            && _core.IsSubtype(calledOn, declaring)
+            && MayInheritUnknownMember(calledOn, chosen.Name, chosen.IsStatic, hiding => hiding == declaring);
+    }
 
     /// <summary>
     /// Gets whether <paramref name="type"/> may inherit a member from it or a supertype of the program that
@@ -433,7 +441,7 @@ internal sealed partial class Binder
     private bool MayUseUnknownMember(NamedType type, string name, bool isStatic, Scope scope)
     {
         var site = UseSite.Of(type, isStatic, scope);
-        return type.PlainSuperOf is { } user && !HasVisibleMember(type, name, site) ? MayInheritUnknownMember(user, name, isStatic)
+        return type.PlainSuperOf is { } user && !HasVisibleMember(type with { PlainSuperOf = null }, name, site) ? MayInheritUnknownMember(user, name, isStatic)
             : type.Type is DeclaredTypeSymbol declared && MayInheritUnknownMember(declared, name, isStatic, hiding => Declares(hiding, name, isUsedOn: hiding == declared, site));
     }
 
