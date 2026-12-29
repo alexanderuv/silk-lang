@@ -66,7 +66,7 @@ struct Tag(let Name: String) {
 Tag("a") == Tag("A")     // true
 ```
 
-`==` always compares [by content](05-expressions.md#equality-operators-precedence-5). A class says through `Equals` what its content is, and without one an object equals only itself.
+`==` always compares [by content](05-expressions.md#equality-operators-precedence-5). A class of your own says through `Equals` what its content is. Without one, an object equals only itself.
 
 `===` always compares references and can't be overloaded. [Section 5.3](05-expressions.md#53-operators) says which operands both take.
 

@@ -145,7 +145,7 @@ a === b     // false
 1 == "1"    // ERROR
 ```
 
-Comparing unrelated types is an error. Collections and arrays can't be compared with `==` yet ([V10](https://github.com/alexanderuv/silk-lang/issues/11)).
+Comparing unrelated types is an error. Not built yet: comparing collections and arrays with `==` ([V10](https://github.com/alexanderuv/silk-lang/issues/11)), and list literals ([V14](https://github.com/alexanderuv/silk-lang/issues/15)).
 
 `===` compares classes, interfaces, collections and arrays. It is an error for numbers, structs and `Any`. It is also an error for strings, because .NET may or may not use one object for two equal strings.
 
