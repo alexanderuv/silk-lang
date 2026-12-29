@@ -28,34 +28,6 @@ internal sealed partial class Binder
     private readonly HashSet<(DeclaredTypeSymbol Type, (MetadataTypeSymbol, string) Member)> _conflictingUnnamed = [];
 
     /// <summary>
-    /// Gets the interfaces that <paramref name="type"/> extends, directly or not, and binds the headers that say so first if
-    /// that is still to be done. A header can name a type that another interface inherits, so any may be needed first.
-    /// </summary>
-    private IEnumerable<NamedTypeSymbol> InterfacesExtendedBy(InterfaceSymbol type)
-    {
-        if (_resolved == ResolvedNames.Headers)
-            return type.AllInterfaces;
-
-        if (_resolved < ResolvedNames.Imports)
-        {
-            NoteNeededHeader();
-            return [];
-        }
-
-        HashSet<InterfaceSymbol> seen = [type];
-        Queue<InterfaceSymbol> pending = new(seen);
-        while (pending.TryDequeue(out var next))
-        {
-            BindHeaderOnce(next);
-            foreach (var extended in next.Interfaces.OfType<InterfaceSymbol>().Where(seen.Add))
-                pending.Enqueue(extended);
-        }
-
-        NoteNeededHeadersOf(seen);
-        return type.AllInterfaces;
-    }
-
-    /// <summary>
     /// Reports what is wrong with how <paramref name="specifier"/> lists <paramref name="type"/>, an interface, which the header may list
     /// before it, or what the interface tells a program that uses it.
     /// </summary>
@@ -422,13 +394,6 @@ internal sealed partial class Binder
             && !HasDotNetInterface(type, called.DeclaringType)
             && baseClass.FindMatchFor(called) is { } match
             && !baseClass.RunTheSame(own, match);
-
-    /// <summary>
-    /// Gets <paramref name="type"/>, the classes of the program that it extends, innermost first, and then every interface
-    /// of the program that it has.
-    /// </summary>
-    private IEnumerable<DeclaredTypeSymbol> SelfAndSupertypesOf(DeclaredTypeSymbol type)
-        => HierarchyOf(NamedTypeOf(type)).Select(static declaring => declaring.Type).OfType<DeclaredTypeSymbol>().Concat(type.AllInterfaces.OfType<InterfaceSymbol>());
 
     /// <summary>
     /// Finds which of the interfaces that <paramref name="type"/> has the member <paramref name="name"/> is one of, for

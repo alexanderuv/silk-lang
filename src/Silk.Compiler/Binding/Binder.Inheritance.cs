@@ -240,39 +240,6 @@ internal sealed partial class Binder
     private static ClassSymbol? BaseClassOf(DeclaredTypeSymbol type) => (type as ClassSymbol)?.BaseType as ClassSymbol;
 
     /// <summary>
-    /// Gets <paramref name="type"/> and the classes that it extends, innermost first. A .NET class
-    /// is the last one and stands for those that it extends itself. <c>Any</c> is not among them.
-    /// </summary>
-    private IEnumerable<NamedType> HierarchyOf(NamedType type)
-    {
-        yield return type;
-        var current = type.Type as ClassSymbol;
-        while (current is not null && BaseTypeOf(current) is NamedTypeSymbol baseType)
-        {
-            yield return NamedTypeOf(baseType) with { InheritedBy = (ClassSymbol)type.Type };
-            current = baseType as ClassSymbol;
-        }
-
-        if (current is not null && IsHeaderPending(current))
-            NoteNeededHeadersOf([.. KnownClassesFrom((ClassSymbol)type.Type)]);
-    }
-
-    /// <summary>
-    /// Gets <paramref name="type"/> and the classes of the program that it extends, as far as they are known already.
-    /// </summary>
-    private static IEnumerable<ClassSymbol> KnownClassesFrom(ClassSymbol type)
-    {
-        for (var current = type; current is not null; current = current.BaseType as ClassSymbol)
-            yield return current;
-    }
-
-    /// <summary>
-    /// Gets whether <paramref name="type"/>, or a class that it extends, lists an unknown type.
-    /// </summary>
-    private bool ExtendsUnknownTypes(DeclaredTypeSymbol type)
-        => HierarchyOf(NamedTypeOf(type)).Any(static extended => extended.Type is ClassSymbol { ListsUnknownTypes: true });
-
-    /// <summary>
     /// Gets the .NET type that gives a value of <paramref name="type"/> what it has from another assembly, such as its indexers
     /// and operators: the type itself, or the .NET class that a class of the program extends, directly or not.
     /// </summary>
@@ -393,19 +360,6 @@ internal sealed partial class Binder
         => HasUnknownSupertypes(type) && (!isStatic || type is not StructSymbol || ListsClass(type))
             || MayMeanTypeInInterface(type, name)
             || _failedMembers.Count > 0 && SelfAndSupertypesOf(type).Any(inherited => inherited != type && HasFailedMember(inherited, name));
-
-    /// <summary>
-    /// Gets whether <paramref name="type"/> is a struct whose header lists a type that is no interface, which is an
-    /// error. It may be meant to be a class, which has the static members and nested types of the one that it extends.
-    /// </summary>
-    private bool ListsClass(TypeSymbol type) => type is StructSymbol @struct && _rejectedSupertypes.GetValueOrDefault(@struct)?.Exists(static rejected => !rejected.IsInterface) is true;
-
-    /// <summary>
-    /// Gets whether <paramref name="type"/> is or has an interface with a type <paramref name="name"/> in its body, where none can
-    /// be. It is an error, so its uses report nothing more, also those in a class, which would not inherit it.
-    /// </summary>
-    private bool MayMeanTypeInInterface(DeclaredTypeSymbol type, string name)
-        => SelfAndSupertypesOf(type).Any(declaring => declaring is InterfaceSymbol && _types.BodyOf(declaring).LookupLocalType(name) is not null);
 
     /// <summary>
     /// Gets whether a call of <paramref name="name"/> on <paramref name="type"/>, or on a value of it, may mean a method that
@@ -546,46 +500,6 @@ internal sealed partial class Binder
     private bool MayInheritUnknownMember(string name, BindingContext context)
         => context.EnclosingType is { } type && MayInheritUnknownMember(type, name, isStatic: context.RunsBeforeObject)
             || MayInheritUnknownType(name, context.Scope);
-
-    /// <summary>
-    /// Gets whether the simple type name <paramref name="name"/> in <paramref name="scope"/> may mean a type that one around it
-    /// inherits and that is not known, because one of its supertypes, or the type of that name, is an error. A class inherits
-    /// none from its interfaces, but an unknown type that it lists beside its base class may be a class. Unless
-    /// <paramref name="countPending"/>, what the headers list that are still pending does not count.
-    /// </summary>
-    private bool MayInheritUnknownType(string name, Scope scope, bool countPending = true) => scope.TypesAround.Any(type
-        => MayMeanTypeInInterface(type, name) || type switch
-        {
-            ClassSymbol => HierarchyOf(NamedTypeOf(type)).Any(extended => extended.Type is ClassSymbol @class && (IsHeaderBroken(@class) || countPending && @class.HasUnknownBaseClass)),
-            StructSymbol => ListsClass(type),
-            _ => HasUnknownSupertypes(type, countPending),
-        });
-
-    /// <summary>
-    /// Gets whether <paramref name="scope"/> is that of code in a class whose header, or that of a class it extends, lists an unknown
-    /// type. A header that is still pending does not count.
-    /// </summary>
-    private bool IsBelowBrokenHeader(Scope scope)
-    {
-        for (var current = scope; current is not null; current = current.Parent)
-        {
-            if (current is TypeScope { Type: ClassSymbol around }
-                && !IsHeaderPending(around)
-                && ExtendsUnknownTypes(around))
-            {
-                return true;
-            }
-        }
-
-        return false;
-    }
-
-    /// <summary>
-    /// Gets <see cref="DeclaredTypeSymbol.HasUnknownSupertypes"/> of <paramref name="type"/>. Unless <paramref name="countPending"/>, what
-    /// the headers list that are still pending does not count.
-    /// </summary>
-    private bool HasUnknownSupertypes(DeclaredTypeSymbol type, bool countPending = true)
-        => countPending ? type.HasUnknownSupertypes : SelfAndSupertypesOf(type).Any(IsHeaderBroken);
 
     /// <summary>
     /// A name in a header or an import that is being looked up.

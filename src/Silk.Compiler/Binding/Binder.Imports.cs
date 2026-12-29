@@ -126,87 +126,6 @@ internal sealed partial class Binder
     }
 
     /// <summary>
-    /// Finds what the simple type name <paramref name="name"/> refers to, or, if
-    /// there are only generic types of the name, which cannot be used yet, the first of them.
-    /// </summary>
-    /// <param name="name">The name.</param>
-    /// <param name="scope">The scope that the name is used in.</param>
-    private TypeLookup? LookUpType(string name, Scope scope)
-        => LookUpNestedType(name, scope) ?? LookUpType(name, isGeneric: false) ?? LookUpType(name, isGeneric: true);
-
-    /// <summary>
-    /// Finds the innermost type <paramref name="name"/> that is not a top-level one: a type nested in a
-    /// class around <paramref name="scope"/> or that an interface around it inherits, or an erroneous one that a
-    /// function, or a type as a type parameter, declares.
-    /// </summary>
-    private TypeLookup? LookUpNestedType(string name, Scope scope)
-    {
-        var level = new LookupPosition(LookupLevel.Member);
-        for (var current = scope; current is not (null or TopLevelScope); current = current.Parent)
-        {
-            if (current.LookupLocalType(name) is { } type)
-                return new TypeLookup(name, level, [NamedTypeOf(type)]);
-            if (current is TypeBodyScope { Type: ClassSymbol { BaseType: var baseType } around } && baseType != TypeSymbol.Any && FindInheritedType(around) is var (depth, inherited))
-            {
-                return new TypeLookup(name, level.Level == LookupLevel.Member ? new(LookupLevel.Inherited, depth) : level, [inherited]);
-            }
-
-            if (current is TypeBodyScope { Type: InterfaceSymbol extending }
-                && NestedTypesOfInterface(NamedTypeOf(extending), name, scope).ToImmutableArray() is { IsEmpty: false } ofInterfaces)
-            {
-                // The methods of the interfaces come before the constructors, as only they can be called in C#.
-                return new TypeLookup(name, new(LookupLevel.Inherited, LookupLevels.ExtendedInterfaces + 1), ofInterfaces);
-            }
-
-            if (current is TypeScope)
-                level = new(LookupLevel.EnclosingType);
-        }
-
-        return null;
-
-        // The depth is that of the level where MethodsOf has the methods of the same type.
-        (int Depth, NamedType Type)? FindInheritedType(ClassSymbol type)
-        {
-            foreach (var (depth, declaring) in HierarchyOf(NamedTypeOf(type)).Index().Skip(1))
-            {
-                if (FindOwnNestedType(declaring, name, scope) is not { } nested)
-                    continue;
-
-                // A .NET class stands for the levels of all the classes that it extends.
-                var level = nested.Definition is { DeclaringType: { } outer } ? declaring.Levels.TakeWhile(types => !types.Contains(outer)).Count() : 0;
-                return (depth + level, nested);
-            }
-
-            return null;
-        }
-    }
-
-    private TypeLookup? LookUpType(string name, bool isGeneric)
-    {
-        if (FindType(_types.Namespace, name, isGeneric) is { } own)
-            return new TypeLookup(name, new(LookupLevel.Program), [own]);
-
-        var areImportsBound = BindPostponedImports(name);
-        if (_importedTypes.TryGetValue(name, out var import) && (isGeneric ? import.Generic : import.Type) is { } imported)
-            return new TypeLookup(name, new(LookupLevel.Import), [imported]);
-
-        // Only a header that needs itself uses the name of an import that waits for it, so that is an error (see 'FindListedType'),
-        // unless another import has a generic type of the name.
-        if (!areImportsBound && import is null)
-            return new TypeLookup(name, new(LookupLevel.Import), [new NamedType(TypeSymbol.Error, null)]) { IsWaiting = true };
-
-        // The type `Nothing` is not in scope, because it can be written only as a return type, so it is found by its name.
-        if (!isGeneric && (name == TypeSymbol.Nothing.Name ? TypeSymbol.Nothing : _topLevelScope.LookupType(name)) is { } builtIn)
-            return new TypeLookup(name, new(LookupLevel.BuiltIn), [NamedTypeOf(builtIn)]);
-
-        ImmutableArray<NamedType> found = [.. _importedNamespaces.Select(@namespace => FindType(@namespace, name, isGeneric)).OfType<NamedType>()];
-        if (!found.IsEmpty)
-            return new TypeLookup(name, new(LookupLevel.ImportedNamespace), isGeneric ? found[..1] : found);
-
-        return FindType("System", name, isGeneric) is { } type ? new TypeLookup(name, new(LookupLevel.System), [type]) : null;
-    }
-
-    /// <summary>
     /// Gets the one type that <paramref name="lookup"/> found, or
     /// <see langword="null"/> after reporting at <paramref name="span"/> that it is ambiguous.
     /// The result of an import that failed is <see langword="null"/> too.
@@ -232,13 +151,4 @@ internal sealed partial class Binder
 
         return lookup.IsErroneous ? null : lookup.Types[0];
     }
-
-    /// <summary>
-    /// Gets whether a program can name <paramref name="namespace"/>: the references declare a
-    /// public type in it or in a namespace inside it, or it is that of the file or around it.
-    /// </summary>
-    private bool HasNamespace(string @namespace)
-        => _core.References.HasNamespace(@namespace)
-            || _types.Namespace == @namespace
-            || (_types.Namespace.StartsWith(@namespace, StringComparison.Ordinal) && _types.Namespace[@namespace.Length] == '.');
 }
