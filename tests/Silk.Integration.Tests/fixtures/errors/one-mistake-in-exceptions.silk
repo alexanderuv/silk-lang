@@ -33,28 +33,28 @@ func Misspelled() {
     }
 }
 
-// A 'throw' alone, before another statement.
-func Alone(text: String) {
-    var x = 1
-    try {
-        Print(text)
-    } catch e: FormatException {
+// A 'throw' alone without a caught exception. The next line is a statement or an entry of its own.
+func Alone(text: String?): Int {
+    when text {
+        "a" -> throw
+        "b" -> Print(2)
+        else -> Print(3)
+    }
+    let known = text ?? throw
+    if known.Length > 1 {
         throw
-        x = 5
+        Excepton(known)
     }
     try {
-        Print(x)
-    } catch e: Exception {
-        throw
-        Print(text)
-        Print(x)
-    }
-    try {
-        Print(x)
+        Print(1)
     } catch {
-        throw
-        Excepton(text)
+        try {
+            Print(2)
+        } finally {
+            throw
+        }
     }
+    return known.Length
 }
 
 func Between() {

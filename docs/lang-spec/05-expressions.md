@@ -583,7 +583,7 @@ throw ArgumentException("Invalid value")
 
 > **Rule 5.14:** The type of a `throw` expression is `Nothing`.
 
-Rules [6.23 and 6.23.1](06-statements.md#throw-statement) say what can be thrown.
+Rules [6.23 and 6.23.1](06-statements.md#throw-statement) say what can be thrown, and what a `throw` alone means.
 
 ## 5.6 Function Calls and Lambdas
 
@@ -674,6 +674,6 @@ let big = stackalloc LargeStruct(...)
 | `try { a } catch { b }` | Common type of the blocks (rule 5.20) |
 | `a ?? b` | Common type of non-null `a` and `b` (rule 7.6), or `String` or `String?` beside a `String` (rule 7.6.1) |
 | `.Name`, `.Name(...)` | The expected type (rule 5.5.13) |
-| `throw e` | Nothing |
+| `throw e`, `throw` | Nothing |
 | `return` | Nothing |
 | `{ ... }` | Function type |

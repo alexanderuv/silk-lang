@@ -441,9 +441,9 @@ func F(): Int {
 throw ArgumentException("Invalid input: $value")
 ```
 
-> **Rule 6.23:** The operand of `throw` must convert implicitly to `System.Exception`. So `throw null`, a nullable exception and a value held as `Any` are errors. An operand of type `Nothing`, such as a `return` on the line after `throw`, is an error too, because the exception would be lost.
+> **Rule 6.23:** The operand of `throw` must convert implicitly to `System.Exception`. So `throw null`, a nullable exception and a value held as `Any` are errors. An operand of type `Nothing`, as in `throw return 5`, is an error too, because it never gives an exception.
 
-> **Rule 6.23.1:** `throw e`, where `e` is the variable of an enclosing `catch`, throws the same exception again and keeps its original stack trace. `throw` always needs an operand.
+> **Rule 6.23.1:** `throw` without an operand throws again the exception that the innermost `catch` around it caught: the same object, with its original stack trace. It works in a `catch` with or without a variable, also from a `try` block nested in it, and wherever another `throw` does. Outside a `catch`, and in a `finally` block nested in one, it is an error. `throw e` with the variable of a `catch` is a `throw` like any other: it throws the same object, and the stack trace starts there, as in C#.
 
 A `catch` has no conditions. Test inside the block, and throw what it does not handle again:
 
@@ -454,7 +454,7 @@ try {
     Save()
 } catch e: IOException {
     if !CanRetry(e) {
-        throw e    // keeps the original stack trace
+        throw    // keeps the original stack trace
     }
     Retry()
 }
@@ -614,7 +614,7 @@ let sum = 1 +
     3
 ```
 
-> **Rule 6.27:** A newline terminates a statement unless the statement is clearly incomplete, or the next line starts with `.`, `?.`, `??`, the `?` or `:` of a ternary ([rule 5.9.5](05-expressions.md#ternary-expression)), or with `else`, `catch` or `finally`, which continue the `if` or `try` before them. A line that starts with a range operator (`...` or `..<`) or an assignment operator (`=`, `+=` and the rest) continues nothing. An `else` followed by `->` starts an entry of the enclosing `when` instead, and so does a line that starts with `.Name` and leads to a `->` after the body of an entry ([rule 5.10.4](05-expressions.md#when-conditions)). The header of a declaration also continues on the next line, `by` included, until its body opens or the declaration is complete ([rule 4.3.7](04-declarations.md#separating-declarations)).
+> **Rule 6.27:** A newline terminates a statement unless the statement is clearly incomplete, or the next line starts with `.`, `?.`, `??`, the `?` or `:` of a ternary ([rule 5.9.5](05-expressions.md#ternary-expression)), or with `else`, `catch` or `finally`, which continue the `if` or `try` before them. A line that starts with a range operator (`...` or `..<`) or an assignment operator (`=`, `+=` and the rest) continues nothing. `return` and `throw` are complete without a value, so the value of either starts on the same line. An `else` followed by `->` starts an entry of the enclosing `when` instead, and so does a line that starts with `.Name` and leads to a `->` after the body of an entry ([rule 5.10.4](05-expressions.md#when-conditions)). The header of a declaration also continues on the next line, `by` included, until its body opens or the declaration is complete ([rule 4.3.7](04-declarations.md#separating-declarations)).
 
 ## 6.8 Type Rules for Control Flow
 

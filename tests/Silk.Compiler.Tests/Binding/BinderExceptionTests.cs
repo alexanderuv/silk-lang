@@ -176,13 +176,10 @@ public sealed class BinderExceptionTests
     /// reported about the code around it, nor about the value of the <c>throw</c>.
     /// </summary>
     [Theory]
-    [InlineData("throw\nreturn 5", "2:1")]
     [InlineData("throw (return 5)", "2:1")]
     [InlineData("throw if c { return 1 } else { return 2 }", "2:1")]
     [InlineData("throw c ? return 1 : return 2", "2:1")]
     [InlineData("while true { throw break }; return 1", "2:14")]
-    [InlineData("while c { throw\ncontinue }; return 1", "2:11")]
-    [InlineData("try { return 1 } catch { throw\nreturn 5 }", "2:26")]
     [InlineData("throw throw FormatException()", "2:1")]
     [InlineData("throw throw return 5", "2:7")]
     [InlineData("throw throw throw return 5", "2:13")]
@@ -208,45 +205,95 @@ public sealed class BinderExceptionTests
     [InlineData("while true { Print(throw break) }; return 1", "2:20")]
     [InlineData("try { return 1 } catch e: Exception { return c ? 1 : throw throw e }", "2:54")]
     public void OperandOfThrowOfTypeNothing_IsAnError(string statements, string position)
-        => AssertErrorsIn(statements, $"SILK1027 {position}: 'throw' needs an exception");
+        => AssertErrorsIn(statements, $"SILK2375 {position}: 'throw' needs an exception");
 
     /// <summary>
-    /// An operand on a later line that is a statement, or a value that is no exception, was meant to be the next statement.
+    /// A <c>throw</c> ends at the line break, as <c>return</c> does (rule 6.27), so the next line is a statement of its own.
     /// </summary>
     [Theory]
-    [InlineData("throw\nPrint(1)", "2:1")]
     [InlineData("throw\nPrint(1)\nPrint(2)", "2:1")]
-    [InlineData("throw\n5", "2:1")]
-    [InlineData("throw\n\"a\"", "2:1")]
-    [InlineData("throw\nnull", "2:1")]
-    [InlineData("throw\ns", "2:1")]
-    [InlineData("var n = 1\nthrow\nn++", "3:1")]
+    [InlineData("throw\nException(\"a\")", "2:1")]
+    [InlineData("throw\nreturn 5", "2:1")]
+    [InlineData("throw\nx = 5", "2:1")]
+    [InlineData("throw\nthrow FormatException()", "2:1")]
+    [InlineData("throw\nthrow", "2:1", "3:1")]
     [InlineData("throw\nif c {\nPrint(1)\n}", "2:1")]
-    [InlineData("throw\nif c {\n1\n} else {\n2\n}", "2:1")]
-    [InlineData("throw\nwhen {\nc -> Print(1)\nelse -> Print(2)\n}", "2:1")]
-    [InlineData("throw\ntry {\nPrint(1)\n} finally {\nPrint(2)\n}", "2:1")]
-    [InlineData("let x = s ?? throw\nPrint(1)\nreturn x.Length + s.Length", "2:14")]
-    [InlineData("if c {\nthrow\nPrint(1)\n}\nreturn 1", "3:1")]
-    [InlineData("throw\nthrow\n5", "3:1")]
-    [InlineData("Print(s ?? throw\n5)\nreturn 1", "2:12")]
-    public void StatementAfterAThrow_IsNoOperand(string statements, string position)
-        => AssertErrorsIn(statements, $"SILK1027 {position}: 'throw' needs an exception");
+    [InlineData("while c { throw\ncontinue }; return 1", "2:11")]
+    [InlineData("let t = s ?? throw\nPrint(1)\nreturn t.Length + s.Length", "2:14")]
+    [InlineData("when {\nc -> throw\nelse -> Print(2)\n}\nreturn 1", "3:6")]
+    public void StatementAfterAThrow_IsNoOperand(string statements, params string[] positions)
+        => AssertErrors($"func F(s: String?, c: Bool): Int {{\n{statements}\n}}\nvar x = 1\nfunc Main() {{ }}",
+            [.. positions.Select(static position => $"SILK2375 {position}: 'throw' needs an exception")]);
 
     /// <summary>
-    /// An operand that is meant to be thrown, or that has a mistake as a statement too, keeps its message on any line.
+    /// In a <c>catch</c>, a <c>throw</c> alone throws the caught exception again, also from a <c>try</c> in it and where a value is expected
+    /// (rule 6.23.1).
     /// </summary>
     [Theory]
-    [InlineData("throw\nExcepton(\"a\")", "SILK2002 3:1: The function 'Excepton' does not exist")]
-    [InlineData("throw\nFormatException", "SILK2064 3:1: 'FormatException' is a type and cannot be used as a value")]
-    [InlineData("throw\nException(missing)", "SILK2001 3:11: The name 'missing' does not exist in the current context")]
-    [InlineData("throw\nc ? 5 : FormatException()", "SILK2009 3:5: Cannot convert type 'Int' to 'Exception'")]
-    [InlineData("let e = Exception().InnerException\nthrow\ne",
-        "SILK2367 4:1: Only an exception can be thrown; type 'Exception?' does not convert to 'Exception'\n4:1: 'Exception?' may be null; use '??', '!!' or check for null first")]
-    [InlineData("let e = Exception().InnerException\nthrow\ne ?? 5", "SILK2009 4:6: Cannot convert type 'Int' to 'Exception'")]
-    [InlineData("throw\nif c {\n5\n} else {\nFormatException()\n}", "SILK2009 4:1: Cannot convert type 'Int' to 'Exception'")]
-    [InlineData("let a: Any = 1\nthrow\na",
-        "SILK2367 4:1: Only an exception can be thrown; type 'Any' does not convert to 'Exception'\n4:1: use 'as Exception' to convert it")]
-    public void MistakeInAnOperandOnALaterLine_KeepsItsMessage(string statements, params string[] expected) => AssertErrorsIn(statements, expected);
+    [InlineData("throw")]
+    [InlineData("if c { throw } else { return 2 }")]
+    [InlineData("return c ? throw : 1")]
+    [InlineData("return s?.Length ?? throw")]
+    [InlineData("let t = s ?? throw\nreturn t.Length + s.Length")]
+    [InlineData("return when {\nc -> throw\nelse -> 2\n}")]
+    [InlineData("return F(s ?? throw, c)")]
+    [InlineData("while c { throw }\nreturn 2")]
+    [InlineData("try { throw } finally { Print(1) }")]
+    [InlineData("try { throw } catch { return 2 }")]
+    [InlineData("try { Print(1) } catch { } finally { }\nthrow")]
+    [InlineData("try { Print(1) } finally { try { Print(2) } catch { throw } }\nreturn 2")]
+    public void ThrowAlone_IsAllowedInACatch(string statements)
+    {
+        AssertErrorsIn($"try {{ return 1 }} catch {{\n{statements}\n}}");
+        AssertErrorsIn($"try {{ return 1 }} catch e: Exception {{\n{statements}\n}}");
+    }
+
+    /// <summary>
+    /// Without a caught exception, a <c>throw</c> alone is one error, and it still ends its path. A <c>finally</c> has none of its own.
+    /// </summary>
+    [Theory]
+    [InlineData("throw", "2:1")]
+    [InlineData("return throw", "2:8")]
+    [InlineData("let text = \"${throw}\"; return 1", "2:15")]
+    [InlineData("throw\nwhile (return 1) { Print(1) }", "2:1")]
+    [InlineData("try { throw } catch { return 1 }", "2:7")]
+    [InlineData("try { Print(1) } catch { }; throw", "2:29")]
+    [InlineData("try { Print(1) } finally { throw }", "2:28")]
+    [InlineData("try { return 1 } catch { try { Print(1) } finally { throw } }", "2:53")]
+    [InlineData("try { return 1 } catch { try { Print(1) } finally { try { throw } catch { } }; return 2 }", "2:59")]
+    public void ThrowAlone_IsAnErrorWithoutACaughtException(string statements, string position)
+        => AssertErrorsIn(statements, $"SILK2375 {position}: 'throw' needs an exception");
+
+    /// <summary>
+    /// The code of another function is in no <c>catch</c>, also where its type is inferred for a call in one.
+    /// </summary>
+    [Fact]
+    public void ThrowAlone_IsAnErrorInAFunctionCalledFromACatch()
+        => AssertErrors("""
+            func Main() {
+                try {
+                    Print(1)
+                } catch {
+                    Print(F(true))
+                }
+            }
+            func F(c: Bool, n: Int = throw) = c ? 1 : throw
+            """, "SILK2375 8:26: 'throw' needs an exception", "SILK2375 8:43: 'throw' needs an exception");
+
+    /// <summary>
+    /// An exception on the line below a <c>throw</c> in a <c>catch</c> is not thrown, and never created.
+    /// </summary>
+    [Theory]
+    [InlineData("throw\nFormatException(\"a\")", "3:1")]
+    [InlineData("if c {\nthrow\nFormatException(\"a\")\n}", "4:1")]
+    public void LineBelowAThrowInACatch_IsUnreachable(string statements, string position)
+    {
+        var (_, diagnostics, text) = Analyze($"func F(c: Bool) {{ try {{ }} catch {{\n{statements}\n}} }}\nfunc Main() {{ }}");
+
+        var found = Assert.Single(diagnostics);
+        var (line, column) = text.GetLineAndColumn(found.Span.Start);
+        Assert.Equal(("Unreachable code", position), (found.Message, $"{line}:{column}"));
+    }
 
     /// <summary>
     /// Mistakes beside the missing exception are reported too, also one in a function whose type is first inferred there. The statement
@@ -256,10 +303,11 @@ public sealed class BinderExceptionTests
     public void MistakeBesideAThrowWithoutAnException_IsReported()
     {
         AssertErrors("func F() {\nthrow\nG()\n}\nfunc G() = if true {\nPrint(missing)\n}\nfunc Main() { }",
-            "SILK1027 2:1: 'throw' needs an exception", "SILK2001 6:7: The name 'missing' does not exist in the current context");
-        AssertErrorsIn("throw\nPrint(missing)", "SILK1027 2:1: 'throw' needs an exception", "SILK2001 3:7: The name 'missing' does not exist in the current context");
-        AssertErrorsIn("let n: Int\nthrow\nPrint(n)", "SILK1027 3:1: 'throw' needs an exception");
-        AssertErrorsIn("let n: Int\nif c {\nthrow\nPrint(1)\n}\nreturn n", "SILK1027 4:1: 'throw' needs an exception", "SILK2030 7:8: Variable 'n' must be assigned before it is used");
+            "SILK2375 2:1: 'throw' needs an exception", "SILK2001 6:7: The name 'missing' does not exist in the current context");
+        AssertErrorsIn("throw\nPrint(missing)", "SILK2375 2:1: 'throw' needs an exception", "SILK2001 3:7: The name 'missing' does not exist in the current context");
+        AssertErrorsIn("throw\nExcepton(\"a\")", "SILK2375 2:1: 'throw' needs an exception", "SILK2002 3:1: The function 'Excepton' does not exist");
+        AssertErrorsIn("let n: Int\nthrow\nPrint(n)", "SILK2375 3:1: 'throw' needs an exception");
+        AssertErrorsIn("let n: Int\nif c {\nthrow\nPrint(1)\n}\nreturn n", "SILK2375 4:1: 'throw' needs an exception", "SILK2030 7:8: Variable 'n' must be assigned before it is used");
     }
 
     /// <summary>
@@ -285,63 +333,43 @@ public sealed class BinderExceptionTests
         func Same(b: Bool): Bool = b
         func Both(a: Bool, b: Bool): Bool = a && b
         func Main() { }
-        """, $"SILK1027 {position}: 'throw' needs an exception");
+        """, $"SILK2375 {position}: 'throw' needs an exception");
 
     /// <summary>
     /// A misspelled call in the operand, or in the statement after the <c>throw</c>, is a mistake of its own and the only other error.
     /// </summary>
     [Theory]
     [InlineData("throw Fial(1)", "SILK2002 5:7: The function 'Fial' does not exist")]
-    [InlineData("throw\nFial(1)", "SILK2002 6:1: The function 'Fial' does not exist")]
+    [InlineData("throw\nFial(1)", "SILK2375 5:1: 'throw' needs an exception", "SILK2002 6:1: The function 'Fial' does not exist")]
     [InlineData("throw FormatException(Fial(1))", "SILK2002 5:23: The function 'Fial' does not exist")]
-    [InlineData("throw\nPrint(Fial(1))", "SILK1027 5:1: 'throw' needs an exception", "SILK2002 6:7: The function 'Fial' does not exist")]
-    [InlineData("Fial(1)\nthrow\nPrint(1)", "SILK2002 5:1: The function 'Fial' does not exist", "SILK1027 6:1: 'throw' needs an exception")]
+    [InlineData("throw\nPrint(Fial(1))", "SILK2375 5:1: 'throw' needs an exception", "SILK2002 6:7: The function 'Fial' does not exist")]
+    [InlineData("Fial(1)\nthrow\nPrint(1)", "SILK2002 5:1: The function 'Fial' does not exist", "SILK2375 6:1: 'throw' needs an exception")]
     public void MisspelledCallAtAThrow_IsOneError(string statements, params string[] expected)
         => AssertErrorsIn($"let x: Int\nif c {{\nx = 1 }} else {{\n{statements}\n}}\nreturn x", expected);
 
     /// <summary>
-    /// A <c>throw</c> in the statement after another one has a mistake of its own. Where it is a branch of that statement, only it is
-    /// reported, as in <c>throw throw 5</c>.
-    /// </summary>
-    [Theory]
-    [InlineData("throw\nif c {\nthrow\nPrint(1)\n}", "2:1", "4:1")]
-    [InlineData("throw\nif c {\nthrow\n5\n}", "2:1", "4:1")]
-    [InlineData("throw\ntry {\nPrint(1)\n} catch {\nthrow\nif c {\nthrow\n5\n}\n}", "6:1", "8:1")]
-    public void ThrowInTheStatementAfterAThrow_IsReportedAtItself(string statements, params string[] positions)
-        => AssertErrorsIn(statements, [.. positions.Select(static position => $"SILK1027 {position}: 'throw' needs an exception")]);
-
-    [Theory]
-    [InlineData("throw\nException(\"a\")")]
-    [InlineData("let x = s ?? throw\nException(\"a\")\nreturn x.Length")]
-    [InlineData("throw\nif c {\nFormatException()\n} else {\nException()\n}")]
-    public void ExceptionOnALaterLine_IsTheOperand(string statements) => AssertErrorsIn(statements);
-
-    /// <summary>
-    /// The operand was meant to be the next statement, which would have ended the path, so nothing is reported about the code after it.
+    /// The statement on the next line ends the path, so the <c>throw</c> is the only error.
     /// </summary>
     [Theory]
     [InlineData("let x = s ?? throw\nreturn 5", "2:14")]
     [InlineData("let x = s?.Length ?? throw\nreturn 5", "2:22")]
     [InlineData("let x = s != null ? s.Length : throw\nreturn 5", "2:32")]
     [InlineData("s ?? throw\nreturn 5", "2:6")]
-    [InlineData("s ?? throw return 5", "2:6")]
-    [InlineData("Print(Math.Max(1, s?.Length ?? throw\nreturn 5))", "2:32")]
     [InlineData("let x = s ?? throw\nif c { return 1 } else { return 2 }", "2:14")]
     [InlineData("let x = s ?? throw\nthrow FormatException()", "2:14")]
     [InlineData("while true { let x = s ?? throw\nbreak }; return 1", "2:27")]
     [InlineData("let x: Int; if c { x = 1 } else { let y = s ?? throw\nreturn 5 }; return x", "2:48")]
     [InlineData("if s == null { let y = c ? 1 : throw\nreturn 5 }; return s.Length", "2:32")]
-    [InlineData("try { return 1 } catch { let x = s ?? throw\nreturn 5 }", "2:39")]
-    public void StatementLostToAThrow_CausesNoOtherError(string statements, string position)
-        => AssertErrorsIn(statements, $"SILK1027 {position}: 'throw' needs an exception");
+    public void JumpAfterAThrow_EndsThePath(string statements, string position)
+        => AssertErrorsIn(statements, $"SILK2375 {position}: 'throw' needs an exception");
 
     /// <summary>
     /// What is known on other paths, and in other functions, is as it would be without the <c>throw</c>.
     /// </summary>
     [Fact]
-    public void SmartCastOnAnotherPath_IsCheckedBesideALostStatement()
+    public void SmartCastOnAnotherPath_IsCheckedBesideAThrowWithoutAnException()
     {
-        AssertErrorsIn("if c { let x = s ?? throw\nreturn 5 }\nreturn s.Length", "SILK1027 2:21: 'throw' needs an exception", MayBeNull("4:10"));
+        AssertErrorsIn("if c { let x = s ?? throw\nreturn 5 }\nreturn s.Length", "SILK2375 2:21: 'throw' needs an exception", MayBeNull("4:10"));
         AssertErrors("""
             func Main() { }
             func Shown(s: String?): Int = s?.Length ?? throw return 5
@@ -351,46 +379,24 @@ public sealed class BinderExceptionTests
                 }
                 return s.Length
             }
-            """, "SILK1027 2:44: 'throw' needs an exception", MayBeNull("7:14"));
+            """, "SILK2375 2:44: 'throw' needs an exception", MayBeNull("7:14"));
     }
 
     /// <summary>
-    /// The type of a function can be inferred while a statement of another one is bound, whose path goes on as usual.
-    /// </summary>
-    [Theory]
-    [InlineData("func J(c: Bool) = (throw throw Exception()) ? 1 : 2", 20)]
-    [InlineData("func J(c: Bool, n: Int = throw throw Exception()) = 1", 26)]
-    public void LostStatementInAnInferredFunction_ChangesNothingInItsCaller(string callee, int column)
-    {
-        const string Caller = """
-            func K(s: String?, c: Bool) = if c {
-                if s == null {
-                    Print(J(true))
-                }
-                s.Length
-            } else {
-                0
-            }
-            """;
-
-        AssertErrors($"{Caller}\n{callee}\nfunc Main() {{ }}", MayBeNull("5:7"), $"SILK1027 9:{column}: 'throw' needs an exception");
-        AssertErrors($"{callee}\n{Caller}\nfunc Main() {{ }}", $"SILK1027 1:{column}: 'throw' needs an exception", MayBeNull("6:7"));
-    }
-
-    /// <summary>
-    /// Only the path of the lost statement is unknown.
+    /// Only the path of the <c>throw</c> ends.
     /// </summary>
     [Theory]
     [InlineData("if c { throw\nreturn 5 }", "2:8")]
     [InlineData("if c { let x = s ?? throw\nreturn 5 }", "2:21")]
     [InlineData("while c { let x = s ?? throw\nreturn 5 }", "2:24")]
-    public void MissingReturnOnAnotherPath_IsReportedBesideALostStatement(string statements, string position)
-        => AssertErrorsIn(statements, "SILK2010 1:6: Function 'F' must return a value of type 'Int'", $"SILK1027 {position}: 'throw' needs an exception");
+    [InlineData("s ?? throw return 5", "2:6")]
+    public void MissingReturnOnAnotherPath_IsReportedBesideAThrowWithoutAnException(string statements, string position)
+        => AssertErrorsIn(statements, "SILK2010 1:6: Function 'F' must return a value of type 'Int'", $"SILK2375 {position}: 'throw' needs an exception");
 
     [Theory]
-    [InlineData("throw throw 5", "SILK1027 2:1: 'throw' needs an exception",
+    [InlineData("throw throw 5", "SILK2375 2:1: 'throw' needs an exception",
         "SILK2367 2:13: Only an exception can be thrown; type 'Int' does not convert to 'Exception'")]
-    [InlineData("throw throw missing", "SILK1027 2:1: 'throw' needs an exception", "SILK2001 2:13: The name 'missing' does not exist in the current context")]
+    [InlineData("throw throw missing", "SILK2375 2:1: 'throw' needs an exception", "SILK2001 2:13: The name 'missing' does not exist in the current context")]
     public void OperandOfAnInnerThrow_IsAnErrorOfItsOwn(string statements, params string[] expected) => AssertErrorsIn(statements, expected);
 
     [Theory]
@@ -399,38 +405,7 @@ public sealed class BinderExceptionTests
     [InlineData("func Main() = throw throw FormatException()", "1:15")]
     [InlineData("class A { init(n: Int) { }\ninit(s: String) { } }\nfunc Main() { A(throw throw FormatException()) }", "3:17")]
     public void OperandOfThrowOfTypeNothing_GivesNoType(string source, string position)
-        => AssertErrors(source, $"SILK1027 {position}: 'throw' needs an exception");
-
-    [Theory]
-    [InlineData("throw e", true)]
-    [InlineData("throw (e)", true)]
-    [InlineData("if e is FormatException { throw e }", true)]
-    [InlineData("try { Print(1) } catch f: Exception { throw e }", true)]
-    [InlineData("let n = c ? 1 : throw e", true)]
-    [InlineData("Print(e.InnerException?.Message ?? throw e)", true)]
-    [InlineData("throw e.InnerException!!", false)]
-    [InlineData("throw c ? e : FormatException()", false)]
-    [InlineData("let e = FormatException(); throw e", false)]
-    public void Throw_KnowsTheCatchVariable(string statements, bool isCaught)
-    {
-        var program = AssertNoDiagnostics($"func Main() {{ let c = 1 > 2; try {{ Print(c) }} catch e: Exception {{ {statements} }} }}");
-        var finder = new ThrowFinder();
-        finder.Visit(MainOf(program).Block);
-
-        Assert.NotNull(finder.Found);
-        Assert.Equal(isCaught ? "e" : null, finder.Found.CaughtVariable?.Name);
-    }
-
-    private sealed class ThrowFinder : BoundTreeWalker
-    {
-        public BoundThrowExpression? Found { get; private set; }
-
-        protected internal override object? VisitThrowExpression(BoundThrowExpression node)
-        {
-            Found = node;
-            return base.VisitThrowExpression(node);
-        }
-    }
+        => AssertErrors(source, $"SILK2375 {position}: 'throw' needs an exception");
 
     /// <summary>
     /// A <c>catch</c> can never run after one of the same type or a base class of it (rule 6.21.6). The warning names the first
@@ -563,20 +538,6 @@ public sealed class BinderExceptionTests
 
         Assert.Equal(["SILK2014", "SILK2371"], diagnostics.Select(static diagnostic => diagnostic.Descriptor.Id).Order(StringComparer.Ordinal));
     }
-
-    /// <summary>
-    /// The parser reports a <c>throw</c> without an operand. It still ends its path, so no <c>return</c> is missing.
-    /// </summary>
-    [Theory]
-    [InlineData("throw")]
-    [InlineData("try { return 1 } catch { throw }")]
-    [InlineData("try { Print(1) } finally { throw }")]
-    [InlineData("return throw")]
-    [InlineData("throw\nwhile (return 1) { Print(1) }")]
-    [InlineData("return c ? throw : 1")]
-    [InlineData("let text = \"${throw}\"; return 1")]
-    public void ThrowWithoutOperand_CausesNoOtherError(string statements)
-        => AssertSyntaxErrors(1, $"func F(c: Bool): Int {{\n{statements}\n}}\nfunc Main() {{ }}");
 
     [Theory]
     [InlineData("let e = 1; try { return e } catch e: Exception { let e = 2; return e }")]
@@ -876,22 +837,19 @@ public sealed class BinderExceptionTests
     [InlineData("func F(c: Bool) { let x: Int; if c { x = 1; Int.Parse(throw) }; x = 2 }")]
     [InlineData("func F(): Int { try { Int.Parse(throw) } finally { Print(1) } }")]
     public void ThrowWithoutAnOperand_IsReportedOnce(string declaration, int count = 1)
-        => AssertSyntaxErrors(count, $"{declaration}\nfunc Main() {{ }}");
+        => Assert.Equal(Enumerable.Repeat("'throw' needs an exception", count), Analyze($"{declaration}\nfunc Main() {{ }}").Diagnostics.Select(static diagnostic => diagnostic.Message));
 
     /// <summary>
     /// An error that no operand would change is still reported.
     /// </summary>
     [Theory]
-    [InlineData("let x = Print(s ?? throw)", "Unit")]
-    [InlineData("let x = throw FormatException(s ?? throw)", "Nothing")]
-    public void ErrorBesideAThrowWithoutAnOperand_IsReported(string statement, string type)
-    {
-        var diagnostic = Assert.Single(AnalyzeWithSyntaxErrors($"func F(s: String?) {{ {statement} }}\nfunc Main() {{ }}").Diagnostics);
-        Assert.Equal($"An expression of type '{type}' does not produce a value", diagnostic.Message);
-    }
+    [InlineData("let x = Print(s ?? throw); return 1", "Unit", "2:20")]
+    [InlineData("let x = throw FormatException(s ?? throw)", "Nothing", "2:36")]
+    public void ErrorBesideAThrowWithoutAnOperand_IsReported(string statements, string type, string position)
+        => AssertErrorsIn(statements, $"SILK2016 2:9: An expression of type '{type}' does not produce a value", $"SILK2375 {position}: 'throw' needs an exception");
 
     [Fact]
-    public void EntryPointThatThrowsWithoutAnOperand_IsReportedOnce() => AssertSyntaxErrors(1, "func Main() = throw");
+    public void EntryPointThatThrowsWithoutAnOperand_IsReportedOnce() => AssertErrors("func Main() = throw", "SILK2375 1:15: 'throw' needs an exception");
 
     [Theory]
     [InlineData("func F(): Int = throw FormatException()\nfunc Main() { }")]

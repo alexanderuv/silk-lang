@@ -273,13 +273,6 @@ internal static class DiagnosticDescriptors
             title: "Repeated 'finally'",
             messageFormat: "A 'try' can have only one 'finally' block",
             severity: DiagnosticSeverity.Error);
-
-        /// <summary><c>throw</c> without an operand (rule 6.23.1), or with one of type <c>Nothing</c> (rule 6.23).</summary>
-        public static readonly DiagnosticDescriptor ThrowWithoutException = new(
-            id: "SILK1027",
-            title: "'throw' without an exception",
-            messageFormat: "'throw' needs an exception",
-            severity: DiagnosticSeverity.Error);
     }
 
     /// <summary>
@@ -2305,6 +2298,13 @@ internal static class DiagnosticDescriptors
             id: "SILK2374",
             title: "'Nothing' is only a return type",
             messageFormat: "'Nothing' can be used only as the return type of a function",
+            severity: DiagnosticSeverity.Error);
+
+        /// <summary><c>throw</c> without an operand outside a <c>catch</c> (rule 6.23.1), or with one of type <c>Nothing</c> (rule 6.23).</summary>
+        public static readonly DiagnosticDescriptor ThrowWithoutException = new(
+            id: "SILK2375",
+            title: "'throw' without an exception",
+            messageFormat: "'throw' needs an exception",
             severity: DiagnosticSeverity.Error);
     }
 

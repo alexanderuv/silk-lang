@@ -15,16 +15,6 @@ namespace Silk.Compiler.Binding;
 /// </summary>
 internal sealed partial class Binder
 {
-    // Whether the statement being bound has a 'throw' that took the jump after it as its operand. That was probably meant to be the next
-    // statement, which would have left.
-    private bool _hasLostStatement;
-
-    // Whether an operand of a 'throw' is being bound as the statement that it may be meant as.
-    private bool _isInOperandAsStatement;
-
-    // Each 'throw' found to have the next statement as its operand, which may be bound again as part of another one.
-    private readonly HashSet<ThrowExpression> _throwsWithoutException = [];
-
     // Each 'try' whose 'catch' or 'finally' was found by the parser, but not where it belongs. That has been reported.
     private readonly HashSet<TryExpression> _triesWithMisplacedHandler = [];
 
@@ -151,7 +141,7 @@ internal sealed partial class Binder
     {
         var type = syntax.Name is null ? _core.Exception : BindCaughtType(syntax.ExceptionType, context);
         VariableSymbol? variable = null;
-        var scope = context.WithBlockScope();
+        var scope = context.InCatch().WithBlockScope();
         if (syntax.Name is { } name)
         {
             variable = new VariableSymbol(name.Value as string ?? "", type)
@@ -202,88 +192,33 @@ internal sealed partial class Binder
     }
 
     /// <summary>
-    /// Binds a <c>throw</c>. Its operand must convert to <c>Exception</c> (rule 6.23). One that does not has been reported, and the path
-    /// ends all the same.
+    /// Binds a <c>throw</c>. Its operand must convert to <c>Exception</c> (rule 6.23). Without one, it must be in a <c>catch</c> block
+    /// (rule 6.23.1). A <c>throw</c> that breaks these rules has been reported, and the path ends all the same.
     /// </summary>
     private BoundThrowExpression BindThrow(ThrowExpression syntax, BindingContext context)
     {
-        var operand = syntax.Expression;
-        if (_throwsWithoutException.Contains(syntax))
+        if (syntax.Expression is not { } exception)
         {
-            _diagnostics.Report(DiagnosticDescriptors.Parser.ThrowWithoutException, syntax.ThrowKeyword.Span);
-            return new BoundThrowExpression(syntax, BindExpression(operand, context, ExpressionUse.Discarded), lacksException: true);
+            if (context.IsInCatch)
+                return new BoundThrowExpression(syntax, exception: null);
+
+            _diagnostics.Report(DiagnosticDescriptors.Binder.ThrowWithoutException, syntax.ThrowKeyword.Span);
+            return new BoundThrowExpression(syntax, new BoundErrorExpression(syntax: null));
         }
 
-        var count = _diagnostics.Count;
-        var value = BindExpression(operand, context, ExpressionUse.Expecting(_core.Exception));
-        var thrown = Throw(syntax, value);
-
-        // A trial only asks whether there are errors.
-        if (!syntax.IsOperandOnLaterLine || thrown.Type == TypeSymbol.Error || _trialDepth > 0 || _isInOperandAsStatement
-            || !_diagnostics.HasErrorsAfter(count, operand.Span) || BindAsStatement(operand, value, context, count) is not var (statement, found))
-        {
-            return thrown;
-        }
-
-        _throwsWithoutException.Add(syntax);
-        _diagnostics.RemoveIn(operand.Span, count);
-        _diagnostics.Report(DiagnosticDescriptors.Parser.ThrowWithoutException, syntax.ThrowKeyword.Span);
-        _diagnostics.AddRange(found);
-        return new BoundThrowExpression(syntax, statement, lacksException: true);
-    }
-
-    /// <summary>
-    /// Binds <paramref name="operand"/>, which is on a line after its <c>throw</c>, as the next statement. As the operand, it is bound to
-    /// <paramref name="value"/> and has the errors after <paramref name="count"/> diagnostics.
-    /// </summary>
-    /// <returns>
-    /// What it is bound to, with its own diagnostics, or <see langword="null"/> if it is meant to be thrown: because it has the same errors
-    /// as a statement, or others, or because one of its results may be an exception.
-    /// </returns>
-    private (BoundExpression Statement, DiagnosticBag Found)? BindAsStatement(Expression operand, BoundExpression value, BindingContext context, int count)
-    {
-        // Only those found before are bound as statements in it as well, so that the time does not double with each 'throw' around another.
-        var (diagnostics, found) = (_diagnostics, new DiagnosticBag());
-        (_diagnostics, _isInOperandAsStatement) = (found, true);
-        var bound = BindExpression(operand, context, ExpressionUse.Discarded);
-        (_diagnostics, _isInOperandAsStatement) = (diagnostics, false);
-
-        var hasFewerErrors = ErrorsIn(found).IsProperSubsetOf(ErrorsIn(diagnostics.Skip(count)));
-        return hasFewerErrors && !ResultsOf(bound).Concat(ResultsOf(value)).Append(bound).Any(result => MayBeException(result.Type.NonNullable)) ? (bound, found) : null;
-
-        HashSet<(DiagnosticDescriptor, TextSpan)> ErrorsIn(IEnumerable<Diagnostic> reported) =>
-        [
-            .. reported.Where(error => error.Severity == DiagnosticSeverity.Error && error.Span.Start >= operand.Span.Start && error.Span.End <= operand.Span.End)
-                .Select(static error => (error.Descriptor, error.Span)),
-        ];
-
-        bool MayBeException(TypeSymbol type) => type.HasValue
-            && (IsImplicitConversion(type, _core.Exception) || IsImplicitConversion(_core.Exception, type) || _core.FindMissingSupertype(type, _core.Exception) is not null);
-    }
-
-    /// <summary>
-    /// Binds a <c>throw</c> of <paramref name="operand"/> as <see cref="BindThrow"/> says, whatever line it is on.
-    /// </summary>
-    private BoundThrowExpression Throw(ThrowExpression syntax, BoundExpression operand)
-    {
+        var operand = BindExpression(exception, context, ExpressionUse.Expecting(_core.Exception));
         if (operand.Type == TypeSymbol.Null)
         {
             ReportNotThrowable();
-            return new BoundThrowExpression(syntax, new BoundErrorExpression(syntax.Expression));
+            return new BoundThrowExpression(syntax, new BoundErrorExpression(exception));
         }
 
         // The jump in the operand would run, and the exception would be lost.
         if (operand.Type == TypeSymbol.Nothing)
         {
-            _diagnostics.Report(DiagnosticDescriptors.Parser.ThrowWithoutException, syntax.ThrowKeyword.Span);
-            _hasLostStatement = true;
+            _diagnostics.Report(DiagnosticDescriptors.Binder.ThrowWithoutException, syntax.ThrowKeyword.Span);
             return new BoundThrowExpression(syntax, operand);
         }
-
-        // It is thrown again as the exception that was caught, whatever a smart cast says about it (rule 6.23.1).
-        var thrown = WithoutSmartCast(operand);
-        if (thrown is BoundVariableExpression { Variable.IsCatchVariable: true })
-            return new BoundThrowExpression(syntax, thrown);
 
         return new BoundThrowExpression(syntax, BindConversion(operand, _core.Exception, ReportNotThrowable));
 
@@ -292,7 +227,7 @@ internal sealed partial class Binder
             var (actual, needed) = TypeNames.Of(operand.Type, _core.Exception);
             var count = _diagnostics.Count;
             _diagnostics.Report(
-                DiagnosticDescriptors.Binder.OnlyExceptionsCanBeThrown, syntax.Expression.Span, NotesOnMismatch(operand, actual, _core.Exception), actual, needed);
+                DiagnosticDescriptors.Binder.OnlyExceptionsCanBeThrown, exception.Span, NotesOnMismatch(operand, actual, _core.Exception), actual, needed);
             MarkCausedByNull(count, operand, _core.Exception);
         }
     }

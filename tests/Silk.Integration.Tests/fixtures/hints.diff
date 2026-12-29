@@ -3255,12 +3255,12 @@ SILK1025 1:44: 'catch' must come before 'finally'
 + func Main() { try { Print(1) } catch { } finally { } }
 > 1
 === 'throw' alone
-SILK1027 1:40: 'throw' needs an exception
-- func Main() { try { Print(1) } catch { throw } }
-+ func Main() { try { Print(1) } catch { throw Exception() } }
+SILK2375 1:53: 'throw' needs an exception
+- func Main() { try { Print(1) } finally { if 1 > 2 { throw } } }
++ func Main() { try { Print(1) } finally { if 1 > 2 { throw Exception() } } }
 > 1
 === a jump as the operand of 'throw'
-SILK1027 1:40: 'throw' needs an exception
+SILK2375 1:40: 'throw' needs an exception
 - func Main() { try { Print(1) } catch { throw return } }
 + func Main() { try { Print(1) } catch { throw Exception() } }
 > 1
