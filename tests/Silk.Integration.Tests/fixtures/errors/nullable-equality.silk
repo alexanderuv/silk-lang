@@ -27,7 +27,9 @@ func Main() {
     Item() !== null
     Item() === Square()
     Square() !== Round()
+}
 
+func AboutNull() {
     1 < Number()
     Number() > 1
     Number() <= Number()

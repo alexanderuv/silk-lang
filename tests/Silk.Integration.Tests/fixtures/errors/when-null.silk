@@ -4,14 +4,22 @@ func Covers(b: Bool?, c: Bool?): Int {
     when c { true -> return value; false -> return 0 }
 }
 
-func Conditions(n: Int?, s: String?, m: Int?) {
+func Conditions(n: Int?, s: String?) {
     when s { null -> { }; null -> { }; "a", 5 -> { } }
-    when n { is String -> { }; is Missing -> n.X(); else -> n + 1 }
+    when n { is String -> { }; is Missing -> n.X(); else -> { } }
+}
+
+func Values(n: Int?, m: Int?) {
+    when n { null -> n + 1; else -> n + 1 }
     when m { in 1...5 -> Print("few"); null -> Print("none") }
 }
 
+func Types(v: Any?) {
+    when v { is String, is Int -> Print(v.Length); else -> { } }
+}
+
 func Entries(v: Any?, s: String?, t: String?) {
-    when v { is String, is Int -> Print(v.Length); else -> v.ToString() }
+    when v { is String, is Int -> { }; else -> v.ToString() }
     when s { "a" -> s.Length; null -> s.Length; else -> Print(s.Length) }
     when t { null -> { }; else -> t.Length }; Print(t.Length)
     var changing = t

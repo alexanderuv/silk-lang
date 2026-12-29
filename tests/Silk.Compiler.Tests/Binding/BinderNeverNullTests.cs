@@ -169,7 +169,8 @@ public sealed class BinderNeverNullTests
     /// </summary>
     [Fact]
     public void ErrorBesideAWarning_NamesTheTypeWithoutAQuestionMark()
-        => AssertReports("let x: Int = s ?? 1; let y: Int = s?.Length",
-            NotNeeded(16, "??", "String"), "SILK2009 4:14: Cannot convert type 'String' to 'Int'",
-            NotNeeded(36, "?.", "String"), "SILK2009 4:35: Cannot convert type 'Int?' to 'Int'");
+    {
+        AssertReports("let x: Int = s ?? 1", NotNeeded(16, "??", "String"), "SILK2009 4:14: Cannot convert type 'String' to 'Int'");
+        AssertReports("let y: Int = s?.Length", NotNeeded(15, "?.", "String"), "SILK2009 4:14: Cannot convert type 'Int?' to 'Int'");
+    }
 }

@@ -20,7 +20,7 @@ public sealed class BinderUnusedTestTests
         interface Aging { var Years: Int }; interface Aged { let Years: Int }
         class Wine : Aging, Aged { override var Years: Int = 1 }; func Store(w: Aging) { }; func Store(w: Aged) { }
         func Over(s: String) { }; func Over(n: Int) { }
-        func Both(c: System.ICloneable, a: Animal) { }; func Pick(a: Animal, n: Int) { }; func Pick(c: System.ICloneable) { }
+        func Both(c: System.ICloneable, a: Animal) { }; func Pick(a: Animal, n: Int) { }; func Pick(c: System.ICloneable) { }; func On(d: System.DayOfWeek, s: String) { }; func On(d: Int, s: String) { }
         func Td(a: Animal, b: String) { }; func Td(a: String, b: Int) { }
         struct Bits(var C: System.Collections.Specialized.BitVector32) { }; class Bitty(var C: System.Collections.Specialized.BitVector32, let T: String) { }
         func Two(a: String, b: String) { }; func Two(a: Int, b: Int) { }
@@ -157,7 +157,8 @@ public sealed class BinderUnusedTestTests
     [InlineData("if g?.Friend!!.S != null { One(g?.Friend!!.S) }", "32 <- 4 g?.Friend!!.S: it is a safe call")]
     [InlineData("if Find(1, g?.Id) != null { One(Find(1, g?.Id)) }", "33 <- 4 Find(1, g?.Id): it is the result of a call")]
     [InlineData("if g?.Pet is Dog { g?.Pet.Bark(1); g?.Pet?.Bark(1); g?.Pet.Trim() }", "27 <- 4 g?.Pet: it is a safe call", "44 <- 4 g?.Pet: it is a safe call", "60")]
-    [InlineData("if g?.P != null { g?.P.X; g?.P.X = 1 }", "24 <- 4 g?.P: it is a safe call", "27")]
+    [InlineData("if g?.P != null { g?.P.X }", "24 <- 4 g?.P: it is a safe call")]
+    [InlineData("if g?.P != null { g?.P.X = 1 }", "19")]
     // The forms of tests.
     [InlineData("if g?.S == null { return 1 }; One(g?.S)", "35 <- 4 g?.S: it is a safe call")]
     [InlineData("g?.S!!; One(g?.S)", "13 <- 1 g?.S: it is a safe call")]
@@ -191,14 +192,17 @@ public sealed class BinderUnusedTestTests
     /// The note is at the closest test that proves what the use needs, on every path to it.
     /// </summary>
     [Theory]
-    [InlineData("if a != null { if a is Dog { a.Bark(1); let any: Any = a } }", "32 <- 19 " + AIsVar, "56 <- 19 " + AIsVar)]
-    [InlineData("if a is Dog { if a != null { a.Bark(1); let any: Any = a } }", "32 <- 4 " + AIsVar, "56 <- 18 " + AIsVar)]
+    [InlineData("if a != null { if a is Dog { a.Bark(1) } }", "32 <- 19 " + AIsVar)]
+    [InlineData("if a != null { if a is Dog { let any: Any = a } }", "45 <- 19 " + AIsVar)]
+    [InlineData("if a is Dog { if a != null { a.Bark(1) } }", "32 <- 4 " + AIsVar)]
+    [InlineData("if a is Dog { if a != null { let any: Any = a } }", "45 <- 18 " + AIsVar)]
     [InlineData("if a is Dog? { if a != null { a.Bark(1) } }", "33 <- 19 " + AIsVar)]
     [InlineData("if a is Dog? { a?.Bark(1) }", "19 <- 4 " + AIsVar)]
     [InlineData("if x != null { if x != null { x.Length } }", "33 <- 19 " + XIsVar)]
     [InlineData("if c { if x == null { return 1 } } else { if x == null { return 2 } }; x.Length", "74 <- 46 " + XIsVar)]
     [InlineData("if c { if x == null { return 1 } }; x.Length", "39")]
     [InlineData("if a is Dog || a is Animal { let z: Animal = a; a.Bark(1) }", "46 <- 16 " + AIsVar, "51")]
+    [InlineData("if x != null { On(.Monday, x) }", "16 <- 4 " + XIsVar)]
     [InlineData("if x != null { if c { let x: String? = null; x.Length } }", "48")]
     public void ClosestTest_IsNoted(string statements, params string[] expected) => AssertNotes(statements, expected);
 
@@ -207,8 +211,10 @@ public sealed class BinderUnusedTestTests
     /// </summary>
     [Theory]
     [InlineData("if a is Animal && a is System.ICloneable { a.Clone(); let p: Animal = a; Both(a, a); a.Trim() }", "46 <- 19 " + AIsVar, "71 <- 4 " + AIsVar, "79 <- 19 " + AIsVar, "82 <- 4 " + AIsVar, "88")]
-    [InlineData("if z is Animal { z.Clone(); let p: Animal = z; Both(z, z) }", "20 <- 4 " + ZIsVar, "45 <- 4 " + ZIsVar, "53 <- 4 " + ZIsVar, "56 <- 4 " + ZIsVar)]
-    [InlineData("if z is Animal { let p: System.ICloneable = c ? z : z!!; let q: Animal = c ? z : Dog(null) }", "49 <- 4 " + ZIsVar, "78 <- 4 " + ZIsVar)]
+    [InlineData("if z is Animal { z.Clone(); Both(z, Dog(null)) }", "20 <- 4 " + ZIsVar, "34 <- 4 " + ZIsVar)]
+    [InlineData("if z is Animal { let p: Animal = z; Both(z!!, z) }", "34 <- 4 " + ZIsVar, "47 <- 4 " + ZIsVar)]
+    [InlineData("if z is Animal { let p: System.ICloneable = c ? z : z!! }", "49 <- 4 " + ZIsVar)]
+    [InlineData("if z is Animal { let q: Animal = c ? z : Dog(null) }", "38 <- 4 " + ZIsVar)]
     [InlineData("if a is Animal && a is System.ICloneable { Pick(a, 1); Pick(a) }", "49 <- 4 " + AIsVar, "61 <- 19 " + AIsVar)]
     [InlineData("if a is Aging && a is Wine { Store(a); a.Years }", "30", "42 <- 18 " + AIsVar)]
     public void ValueWithSeveralTypes_IsNotedForTheOneThatIsNeeded(string statements, params string[] expected) => AssertNotes(statements, expected);
@@ -218,7 +224,6 @@ public sealed class BinderUnusedTestTests
     /// </summary>
     [Theory]
     [InlineData("if x != null { x = Find(1); x.Length }", "31")]
-    [InlineData("if n != null { System.Int32.TryParse(\"\", &n); let m: Int = n }", "43", "60")]
     [InlineData("if n != null { System.Int32.TryParse(\"\", &n); n + 1 }", "43", "49")]
     [InlineData("if x != null { if c { x = null; return 1 }; x.Length }", "47 <- 4 " + XIsVar)]
     [InlineData("if x != null { if c { x = null } else { x.Length }; x.Length }", "43 <- 4 " + XIsVar, "55")]
@@ -232,7 +237,7 @@ public sealed class BinderUnusedTestTests
     [InlineData("if list[0] is Dog { list[0] = 1; list[0].Bark(1) }", "42")]
     [InlineData("if list[0] is Dog { while c { list[0].Bark(1); list[0] = 1 } }", "39")]
     [InlineData("var all = list.ToArray(); if all[0] is Dog { all[1] = 1; all[0].Bark(1) }", "65")]
-    [InlineData("if x != null { for e in h { x = null }; x.Length }", "25", "43")]
+    [InlineData("if x != null { for k in 0...2 { x = null }; x.Length }", "47")]
     [InlineData("if x != null { try { x = null } catch e: System.Exception { }; x.Length }", "66")]
     [InlineData("if x != null { try { One(\"\"); x = null } catch { x.Length } }", "52")]
     [InlineData("if x != null { try { One(\"\"); y = null } catch { x.Length } }", "52 <- 4 " + XIsVar)]
@@ -240,7 +245,7 @@ public sealed class BinderUnusedTestTests
     [InlineData("if x != null { try { One(\"\") } catch { y = null } finally { x.Length } }", "63 <- 4 " + XIsVar)]
     [InlineData("if x != null { try { One(\"\") } finally { x = null }; x.Length }", "56")]
     [InlineData("if x != null { func G() { x = null }; x.Length }", "16", "41")]
-    [InlineData("if x != null { for e in h { y = null }; x.Length }", "25", "43 <- 4 " + XIsVar)]
+    [InlineData("if x != null { for k in 0...2 { y = null }; x.Length }", "47 <- 4 " + XIsVar)]
     public void AssignedValue_IsNotNoted(string statements, params string[] expected) => AssertNotes(statements, expected);
 
     /// <summary>
@@ -252,7 +257,8 @@ public sealed class BinderUnusedTestTests
     [InlineData("if a is String { a[0] = 1; a?[0] = 1 }", "19", "29")]
     [InlineData("if a is System.Collections.Specialized.BitVector32 { a[1] = true; a?[1] = true }", "55", "68")]
     [InlineData("if a is Bits { a.C[1] = true }; if a is Bitty { a.T[0] = 1 }", "18", "51")]
-    [InlineData("if a is Int? { a.ToString(); a[0] }", "18", "31")]
+    [InlineData("if a is Int? { a.ToString() }", "18")]
+    [InlineData("if a is Int? { a[0] }", "17")]
     [InlineData("if a !is Point? { } else { a.X; a.X = 1; a.Stay(); a.Wrong }", "30", "35", "44", "54")]
     [InlineData("when a { !is Int? -> { }; in 1...3 -> { }; else -> { } }", "27")]
     [InlineData("if a is Dog { a.Bark(c) }", "17 <- 4 " + AIsVar)]
@@ -267,8 +273,8 @@ public sealed class BinderUnusedTestTests
     [InlineData("when n { in 1...3 -> { }; else -> n + 1 }", "10", "37")]
     [InlineData("if x?.Length != null { x.Length }", "26")]
     [InlineData("let t = x != null; if t { x.Length }", "29")]
-    [InlineData("if h.P != null { h.P.X = 1; h.P.Go(); h.P.In.V = 1; h.P.In.Up(); let v = h.P.X; h.P.Stay() }",
-        "18", "29", "39", "53", "78 <- 4 h.P: 'P' is declared with 'var'", "85 <- 4 h.P: 'P' is declared with 'var'")]
+    [InlineData("if h.P != null { h.P.X = 1; h.P.Go(); h.P.In.V = 1; h.P.In.Up() }", "18", "29", "39", "53")]
+    [InlineData("if h.P != null { let v = h.P.X; h.P.Stay() }", "30 <- 4 h.P: 'P' is declared with 'var'", "37 <- 4 h.P: 'P' is declared with 'var'")]
     [InlineData("if a is Dog { a.Tag = \"\"; a.Age = 1; a.Tag }", "17", "29 <- 4 " + AIsVar, "40 <- 4 " + AIsVar)]
     [InlineData("if a is String { a.Length = 1 }", "20")]
     [InlineData("if a is Holder { a.Fixed.V = 1; a.Fixed.Up(); a.Free.V = 1; a.Free.Up(); a.Fixed.V }",

@@ -16,14 +16,17 @@ func Condition(x: Int?) {
     x != null || return
 }
 
+func Untyped() {
+    null!!
+}
+
 func Main() {
     var c: Counter? = Counter(1)
     let box: Box? = null
     var n: Int? = 5
     let s: String? = "a"
 
-    // Nothing gives 'null' a type, and what stands before the '!!' needs a value.
-    null!!
+    // What stands before the '!!' needs a value.
     Outside(1)!!
     missing!!.Length
 

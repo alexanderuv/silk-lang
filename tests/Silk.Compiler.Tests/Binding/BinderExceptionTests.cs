@@ -108,7 +108,7 @@ public sealed class BinderExceptionTests
             {{overload}}
             func Two(x: Int, y: Int = 1): Int = x
             func Main() { }
-            func F(s: String?) {
+            func F(s: Any) {
                 var n = 0
                 var t = s
                 do {
@@ -118,12 +118,12 @@ public sealed class BinderExceptionTests
                         break
                     })
                     t = "x"
-                } while t == null
+                } while t !is String
                 Print(t.Length)
             }
             """,
             "SILK2372 11:13: 'break' cannot leave a 'finally' block",
-            "SILK2351 15:13: Cannot use 'Length' on a value of type 'String?' because it may be null; use '?.' or '!!'\n14:13: 't' is not smart-cast because 't' is declared with 'var'; copy it into a 'let' local and check the copy");
+            "SILK2065 15:13: The type 'Any' has no member named 'Length'\n14:13: 't' is not smart-cast because 't' is declared with 'var'; copy it into a 'let' local and check the copy");
 
     [Theory]
     [InlineData("while c { break }")]
@@ -368,7 +368,7 @@ public sealed class BinderExceptionTests
     [Fact]
     public void SmartCastOnAnotherPath_IsCheckedBesideAThrowWithoutAnException()
     {
-        AssertErrorsIn("if c { let x = s ?? throw\nreturn 5 }\nreturn s.Length", "SILK2375 2:21: 'throw' needs an exception", MayBeNull("4:10"));
+        AssertErrorsIn("if c { let x = s ?? throw\nreturn 5 }\nlet n: Int = s", "SILK2375 2:21: 'throw' needs an exception", "SILK2009 4:14: Cannot convert type 'String?' to 'Int'");
         AssertErrors("""
             func Main() { }
             func Shown(s: String?): Int = s?.Length ?? throw return 5

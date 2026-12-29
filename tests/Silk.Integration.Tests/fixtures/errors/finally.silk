@@ -11,7 +11,6 @@ func Sum(text: String?): Int {
         } catch {
             sum = 0
         } finally {
-            Print(text.Length)
             if sum == 0 {
                 break
             }
@@ -28,6 +27,16 @@ func Sum(text: String?): Int {
         }
     }
     return n
+}
+
+func Uncertain(text: String?) {
+    try {
+        if text == null {
+            return
+        }
+    } finally {
+        Print(text.Length)
+    }
 }
 
 func Assigned(): Int {

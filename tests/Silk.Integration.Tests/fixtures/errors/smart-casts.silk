@@ -14,8 +14,6 @@ func Unassigned() {
 func Main() {
     let s: String? = "a"
     let any: Any? = s
-    let counter: Counter? = Counter(1)
-    let shape: Shape? = null
     var changing = s
     if changing != null { Print(changing.Length) }
     if s == null || any == null { Print(s.Length) } else { Print(s.Length) }
@@ -23,6 +21,10 @@ func Main() {
     if s != null { let s: String? = null; Print(s.Length) }
     let isThere = s != null
     if isThere { Print(s.Length) }
+}
+
+func Types(s: String?, any: Any?, shape: Shape?) {
+    let counter: Counter? = Counter(1)
 
     // A struct in a 'let' does not change, and no test makes it a variable.
     if counter != null { counter.Up(); counter.N = 5 }
