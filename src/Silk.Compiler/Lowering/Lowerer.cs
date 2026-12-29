@@ -1,8 +1,6 @@
-using System.Collections.Frozen;
 using System.Collections.Immutable;
 using System.Diagnostics;
 using Silk.Compiler.Binding;
-using Silk.Compiler.Diagnostics;
 using Silk.Compiler.References;
 using Silk.Compiler.Symbols;
 using Silk.Compiler.Syntax;
@@ -60,21 +58,6 @@ internal sealed class Lowerer : BoundTreeRewriter
     // Console.WriteLine(String), once a call of Print needs it
     private MetadataMethod? _writeLine;
 
-    // Those of the program, also in rejected code
-    private readonly IReadOnlyDictionary<SyntaxNode, BoundExpression> _conditionals;
-
-    // The errors about a name in an expression that nothing has, each reported at the name.
-    private static readonly FrozenSet<DiagnosticDescriptor> ErrorsOfNonexistentNames =
-    [
-        DiagnosticDescriptors.Binder.UndefinedIdentifier,
-        DiagnosticDescriptors.Binder.UndefinedFunction,
-        DiagnosticDescriptors.Binder.UnknownMember,
-        DiagnosticDescriptors.Binder.UnknownMemberOfHidingValue,
-        DiagnosticDescriptors.Binder.UndefinedType,
-        DiagnosticDescriptors.Binder.UndefinedTypeInNamespace,
-        DiagnosticDescriptors.Binder.UnknownTypeLabel,
-    ];
-
     // The locals that replace those of a safe call or '??' whose value comes from an object, which only the lowered receiver shows.
     private readonly Dictionary<VariableSymbol, VariableSymbol> _valuesOfObjects = [];
 
@@ -82,7 +65,6 @@ internal sealed class Lowerer : BoundTreeRewriter
     {
         _core = program.Core;
         _text = new TextConversion(_core);
-        _conditionals = program.Conditionals;
     }
 
     /// <summary>
@@ -111,10 +93,7 @@ internal sealed class Lowerer : BoundTreeRewriter
             program.Properties with { Initializers = lowerer.RewriteBlock(program.Properties.Initializers) },
             functions,
             main,
-            program.Namespace)
-        {
-            NonexistentNames = program.Diagnostics.Where(static error => ErrorsOfNonexistentNames.Contains(error.Descriptor)).Select(static error => error.Span).ToHashSet(),
-        };
+            program.Namespace);
     }
 
     private BoundFunction LowerFunction(BoundFunction function)
@@ -186,31 +165,6 @@ internal sealed class Lowerer : BoundTreeRewriter
 
         static bool IsComparisonWithLiteral(BoundExpression condition)
             => condition is BoundBinaryExpression { Right: BoundLiteralExpression or BoundTypedConstantExpression };
-    }
-
-    /// <summary>
-    /// Adds the conditionals in rejected code to the error that stands for it.
-    /// </summary>
-    protected internal override BoundNode VisitErrorExpression(BoundErrorExpression node)
-    {
-        if (node is not { Kind: BoundErrorKind.Rejected, Syntax: { } syntax })
-            return node;
-
-        Dictionary<SyntaxNode, BoundExpression>? found = null;
-        AddConditionals(syntax);
-        return found is null ? node : new BoundErrorExpression(syntax, node.Kind, found);
-
-        void AddConditionals(SyntaxNode code)
-        {
-            if (_conditionals.TryGetValue(code, out var conditional))
-            {
-                (found ??= []).Add(code, RewriteExpression(conditional));
-                return;
-            }
-
-            foreach (var child in code.Children)
-                AddConditionals(child);
-        }
     }
 
     /// <summary>

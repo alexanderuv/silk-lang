@@ -116,11 +116,7 @@ internal sealed partial class Binder
             type = UnifyBranches(syntax.WhenKeyword.Span, "when", branches, use);
         }
 
-        // What happens to a value that no entry covers is then unknown too.
-        if (mayBeExhaustive)
-            elseBody = new SettledValue(new BoundErrorExpression(syntax, BoundErrorKind.UnmatchedWhen));
-
-        return new FlexibleWhen(syntax, subjectValue, subjectVariable, tests, elseBody, isExhaustive, type);
+        return new FlexibleWhen(syntax, subjectValue, subjectVariable, tests, mayBeExhaustive ? MissingElse(syntax) : elseBody, isExhaustive, type);
     }
 
     /// <summary>
@@ -323,7 +319,7 @@ internal sealed partial class Binder
 
         BoundErrorExpression Reject()
         {
-            // The conditionals among the bounds are followed all the same (see BoundProgram.Conditionals).
+            // This reports the errors in the bounds.
             _ = Settle(lower);
             _ = Settle(upper);
             return new BoundErrorExpression(condition);

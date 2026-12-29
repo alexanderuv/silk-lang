@@ -33,8 +33,6 @@ internal sealed partial class Binder
     // the same wherever it is bound from, so nested calls do not repeat their trials for
     // every trial of the calls around them.
     private Dictionary<(Argument Argument, ExpressionUse Use), ArgumentTrial> _argumentTrials = [];
-    // The conditionals, the receivers of safe calls, the jumps and the calls that never return bound so far (see BoundProgram.Conditionals). What a trial bound is replaced by the binding after it.
-    private readonly Dictionary<SyntaxNode, BoundExpression> _conditionals = [];
     private readonly GlobalScope _globalScope;
     private readonly TopLevelScope _topLevelScope;
 
@@ -225,7 +223,6 @@ internal sealed partial class Binder
             properties: properties,
             functions: boundFunctions,
             mainFunction: mainFunction,
-            conditionals: _conditionals,
             overridesOfUnassigned: _overridesOfUnassigned,
             earlyUses: _earlyUses,
             diagnostics: _programDiagnostics,
@@ -811,9 +808,8 @@ internal sealed partial class Binder
         }
         else
         {
-            // A missing body has been reported, and what it would do is as unknown as what an
-            // abandoned statement does.
-            body = new BoundBlockStatement(null, [new BoundExpressionStatement(declaration, new BoundErrorExpression(declaration, BoundErrorKind.AbandonedStatement))]);
+            // A missing body has been reported.
+            body = new BoundBlockStatement(null, [new BoundExpressionStatement(declaration, new BoundErrorExpression(declaration))]);
         }
 
         return body;
@@ -914,7 +910,7 @@ internal sealed partial class Binder
             _diagnostics.Report(DiagnosticDescriptors.Binder.JumpOutOfFinally, syntax.Span, "return");
             if (syntax.Value is { } rejected)
                 BindExpression(rejected, context, ExpressionUse.Misplaced);
-            return RejectedJump(syntax, context);
+            return new BoundErrorExpression(syntax);
         }
 
         if (function is ConstructorSymbol)
@@ -1050,7 +1046,7 @@ internal sealed partial class Binder
         if (syntax.Expression is ErrorExpression error)
         {
             RecordUnknownEnd(syntax, error, context);
-            var abandoned = new BoundErrorExpression(error, BoundErrorKind.AbandonedStatement);
+            var abandoned = new BoundErrorExpression(error);
             return DeclareAbandoned(context.Scope, error.Declaration, context.Function) is { } variable
                 ? new BoundVariableDeclaration(syntax, variable, abandoned)
                 : new BoundExpressionStatement(syntax, abandoned);
@@ -1157,11 +1153,6 @@ internal sealed partial class Binder
         RecordEnd(syntax, value.Type, context);
         if (value is SettledValue { Expression: var read })
             RecordRead(syntax, read, context);
-
-        // Where the code around a jump is rejected, the jump still ends the path, and may leave a loop.
-        if (value is SettledValue { Expression: (BoundReturnExpression or BoundThrowExpression or BoundBreakExpression or BoundContinueExpression
-                or BoundCallExpression { NeverReturns: true } or BoundErrorExpression { Kind: BoundErrorKind.AbandonedStatement }) and var jump })
-            _conditionals[syntax] = jump;
         _nestingDepth--;
         return value;
     }
@@ -1193,7 +1184,7 @@ internal sealed partial class Binder
         AsExpression cast => BindAsExpression(cast, context),
         SuperExpression super => BindSuperExpression(super, context, isMemberUsed: false),
         // The parser already reported the error.
-        ErrorExpression => new BoundErrorExpression(syntax, BoundErrorKind.UnknownCondition),
+        ErrorExpression => new BoundErrorExpression(syntax),
         _ => BindUnsupportedExpression(syntax)
     };
 
@@ -1499,7 +1490,7 @@ internal sealed partial class Binder
                 : AsEachUnrelatedType(value);
     }
 
-    internal static bool IsEquality(BinaryOperatorKind kind)
+    private static bool IsEquality(BinaryOperatorKind kind)
         => kind is BinaryOperatorKind.Equals or BinaryOperatorKind.NotEquals || OperatorTable.IsReferenceEquality(kind);
 
     /// <summary>
@@ -1692,8 +1683,7 @@ internal sealed partial class Binder
                 };
             }
 
-            var call = BindCallOfCandidates(syntax, nameSpan, candidates with { MayMissInherited = mayMeanUnknown }, receiver: null, context);
-            return OrUnknownEnd(call, () => functions.SelectMany(static level => level.Functions));
+            return BindCallOfCandidates(syntax, nameSpan, candidates with { MayMissInherited = mayMeanUnknown }, receiver: null, context);
         }
 
         if (lookup is { } types && (value is null || types.IsErroneous || types.Types.Any(type => CanCreate(type, syntax.Arguments.Count))))
@@ -1733,18 +1723,8 @@ internal sealed partial class Binder
                 break;
         }
 
-        // It may name a method of a base class that cannot be used here.
-        return OrUnknownEnd(new BoundErrorExpression(syntax), () => context.EnclosingType is { } type ? MethodsNamed(NamedTypeOf(type), name, context.Scope) : []);
+        return new BoundErrorExpression(syntax);
     }
-
-    /// <summary>
-    /// Returns <paramref name="call"/>, or if it was rejected and one of the functions of its name, which <paramref name="functions"/>
-    /// gets, never returns, an error after which it is not known whether the path goes on.
-    /// </summary>
-    private static BoundExpression OrUnknownEnd(BoundExpression call, Func<IEnumerable<FunctionSymbol>> functions)
-        => call is BoundErrorExpression && functions().Any(static function => function.IsReturnTypeKnown && function.ReturnType == TypeSymbol.Nothing)
-            ? new BoundErrorExpression(call.Syntax, BoundErrorKind.AbandonedStatement)
-            : call;
 
     /// <summary>
     /// Binds a call that means, or may mean, a function, type, variable or member whose declaration has been reported.

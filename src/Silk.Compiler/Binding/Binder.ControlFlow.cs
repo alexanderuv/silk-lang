@@ -74,9 +74,10 @@ internal sealed partial class Binder
     }
 
     /// <summary>
-    /// Creates the <c>else</c> that <paramref name="conditional"/> needs and does not have, which has been reported.
+    /// Creates the <c>else</c> of <paramref name="conditional"/>, which does not have one but needs it, or may need it because of an error.
+    /// That has been reported.
     /// </summary>
-    private static SettledValue MissingElse(Expression conditional) => new(new BoundErrorExpression(conditional, BoundErrorKind.MissingElse));
+    private static SettledValue MissingElse(Expression conditional) => new(new BoundErrorExpression(conditional));
 
     private FlexibleValue BindElseIf(IfExpression syntax, BindingContext context, ExpressionUse use)
     {
@@ -141,7 +142,7 @@ internal sealed partial class Binder
         {
             null => null,
             // A statement the parser abandoned is still one where it gives the block's value.
-            ErrorExpression error => new SettledValue(new BoundErrorExpression(error, BoundErrorKind.AbandonedStatement)),
+            ErrorExpression error => new SettledValue(new BoundErrorExpression(error)),
             _ => BindFlexible(valueSyntax, scope, use),
         };
         var ends = valueSyntax is null ? ValueEnds.Same(new(scope.SmartCasts, end)) : EndsOf(valueSyntax, scope).After(end);
@@ -440,13 +441,11 @@ internal sealed partial class Binder
                 throw new UnreachableException($"Unexpected flexible value '{value.GetType().Name}'.");
         }
 
-        if (value is FlexibleIf or FlexibleWhen or FlexibleTry)
-            _conditionals[value.Syntax] = bound;
         return bound;
 
-        // A branch that does not convert has been reported. What happens to a value that no entry covers says nothing about the type.
+        // A branch that does not convert has been reported. A missing 'else' says nothing about the type.
         TypeSymbol TypeOfConditional(IEnumerable<BoundExpression?> branches)
-            => type.HasValue && branches.Any(static branch => branch?.Type == TypeSymbol.Error && branch is not BoundErrorExpression { Kind: BoundErrorKind.UnmatchedWhen })
+            => type.HasValue && branches.Any(branch => branch?.Type == TypeSymbol.Error && branch.Syntax != value.Syntax)
                 ? TypeSymbol.Error
                 : type;
     }
@@ -542,21 +541,14 @@ internal sealed partial class Binder
     private BoundExpression BindBreakExpression(BreakExpression syntax, BindingContext context)
     {
         var target = ResolveJump(syntax, "break", syntax.Label, static jumps => jumps.Breaks, context);
-        return target is null ? RejectedJump(syntax, context) : new BoundBreakExpression(syntax, target);
+        return target is null ? new BoundErrorExpression(syntax) : new BoundBreakExpression(syntax, target);
     }
 
     private BoundExpression BindContinueExpression(ContinueExpression syntax, BindingContext context)
     {
         var target = ResolveJump(syntax, "continue", syntax.Label, static jumps => jumps.Continues, context);
-        return target is null ? RejectedJump(syntax, context) : new BoundContinueExpression(syntax, target);
+        return target is null ? new BoundErrorExpression(syntax) : new BoundContinueExpression(syntax, target);
     }
-
-    /// <summary>
-    /// Stands for a jump that has been reported. One out of a <c>finally</c> block may be meant to end the path, so the code after it is
-    /// not reported as code that cannot run, nor the end of the function as one without a value.
-    /// </summary>
-    private static BoundErrorExpression RejectedJump(Expression syntax, BindingContext context)
-        => new(syntax, context.LoopsAroundFinally is null ? BoundErrorKind.Rejected : BoundErrorKind.AbandonedStatement);
 
     /// <summary>
     /// Finds the loop a jump targets: the innermost enclosing loop, or the enclosing

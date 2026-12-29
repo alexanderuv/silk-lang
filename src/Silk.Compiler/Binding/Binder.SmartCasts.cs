@@ -329,7 +329,7 @@ internal sealed partial class Binder
     /// <summary>
     /// Gets whether a test for <paramref name="type"/> or a cast to it takes null.
     /// </summary>
-    internal static bool TakesNull(TypeSyntax type) => WithoutParentheses(type) is NullableTypeSyntax;
+    private static bool TakesNull(TypeSyntax type) => WithoutParentheses(type) is NullableTypeSyntax;
 
     /// <summary>
     /// Records what holds after the condition <paramref name="syntax"/>, bound to <paramref name="value"/> in <paramref name="context"/>, if

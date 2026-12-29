@@ -108,7 +108,6 @@ internal sealed partial class Binder
             _conditionOutcomes.Remove(part);
             _testedArguments.Remove(part);
             _testedReads.Remove(part);
-            _conditionals.Remove(part);
             if (part is Expression expression)
                 _mistakenNullTests.Remove(expression);
             foreach (var child in part.Children)

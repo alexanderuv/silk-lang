@@ -91,7 +91,6 @@ internal sealed partial class Binder
         if (ResolveSafeTarget(syntax.Target, syntax.OpenBracket, context) is not { Value: var receiver })
             return new BoundErrorExpression(syntax);
 
-        _conditionals[syntax.Target] = receiver;
         var present = PresentOf(receiver, syntax.Target);
         var element = ReadSubscript(syntax, ResolveSubscriptOf(present, syntax, context), context);
         return MakeSafe(syntax, receiver, present, element);
@@ -102,7 +101,6 @@ internal sealed partial class Binder
     /// </summary>
     private BoundExpression BindSafeMethodCall(CallExpression syntax, MemberAccessExpression callee, BoundExpression receiver, BindingContext context)
     {
-        _conditionals[callee.Target] = receiver;
         var present = PresentOf(receiver, callee.Target);
         var call = BindMethodCallOnValue(syntax, callee, TypeOfMembers(new ValueMeaning(present)), present, present, context);
         return MakeSafe(syntax, receiver, present, call);
@@ -123,7 +121,6 @@ internal sealed partial class Binder
         if (ResolveSafeTarget(target, @operator, context, memberName) is not { Value: var receiver })
             return null;
 
-        _conditionals[target] = receiver;
         var present = PresentOf(receiver, target);
         var access = bindAccess(present);
         return access is not null && FindCopy(present) is { } variable ? new SafeTarget(access, receiver, variable) : access;
@@ -160,7 +157,7 @@ internal sealed partial class Binder
     /// Gets the receiver of <paramref name="syntax"/>, if it is a safe call or an assignment to one, and what is evaluated only if
     /// that is not null: the arguments, and then the value to assign.
     /// </summary>
-    internal static (Expression Target, IEnumerable<SyntaxNode> Skippable)? PartsOfSafeCall(SyntaxNode syntax) => syntax switch
+    private static (Expression Target, IEnumerable<SyntaxNode> Skippable)? PartsOfSafeCall(SyntaxNode syntax) => syntax switch
     {
         CallExpression { Callee: MemberAccessExpression { IsSafeNavigation: true, Target: var target }, Arguments: var arguments } => (target, arguments),
         IndexExpression { IsSafeNavigation: true, Target: var target, Arguments: var arguments } => (target, arguments),
