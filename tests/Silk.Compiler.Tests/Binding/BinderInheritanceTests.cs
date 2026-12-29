@@ -190,6 +190,7 @@ public sealed class BinderInheritanceTests
     [InlineData("class X : A()\nopen class A : B()\nopen class B : A()", "2:16 A", "3:16 B")]
     [InlineData("class A : A.In() { open class In }", "1:11 A")]
     [InlineData("open class A : B.In()\nclass B : A() { open class In }", "1:16 A", "2:11 B")]
+    [InlineData("class A : B.X() { open class Y }\nclass B : A.Y() { open class X }", "1:11 A", "2:11 B")]
     [InlineData("open class A : B()\nopen class B : A(), B.Nope", "1:16 A", "2:21 B")]
     [InlineData("open class B : A(), B.Nope\nopen class A : B()", "1:21 B", "2:16 A")]
     public void CycleOfBaseClasses_IsReportedAtEachTypeInIt(string types, params string[] errors)
