@@ -365,6 +365,33 @@ public sealed class BinderExceptionTests
         => AssertErrorsInMethod(statements, [.. positions.Select(static position => $"SILK1027 {position}: 'throw' needs an exception")]);
 
     /// <summary>
+    /// A complete <c>throw</c> would never get to a <c>break</c> or <c>continue</c> in the next statement, so nothing is reported about the
+    /// code after the loop.
+    /// </summary>
+    [Theory]
+    [InlineData("while true {\nthrow\nbreak\n}", "3:1")]
+    [InlineData("while true {\nif c {\nthrow\nbreak\n}\n}", "4:1")]
+    [InlineData("while true {\nthrow\nif c {\nbreak\n}\n}", "3:1")]
+    [InlineData("do {\nthrow\nif c {\nbreak\n}\n} while true", "3:1")]
+    [InlineData("while true {\nthrow\nwhen {\nc -> break\nelse -> Print(1)\n}\n}", "3:1")]
+    [InlineData("while true {\nthrow\ntry {\nbreak\n} finally {\nPrint(1)\n}\n}", "3:1")]
+    [InlineData("while true {\nlet x: String = throw\nif x == \"a\" {\nbreak\n}\n}", "3:17")]
+    [InlineData("while true {\nthrow\nif c {\ncontinue\n}\n}", "3:1")]
+    [InlineData("while true {\nthrow\nif c {\nthrow\nbreak\n}\n}", "3:1", "5:1")]
+    [InlineData("while true {\nthrow\nif c {\nwhile true {\nthrow\nbreak\n}\n}\n}", "3:1", "6:1")]
+    public void JumpInTheStatementAfterAThrow_DoesNotLeaveTheLoopAroundIt(string statements, params string[] positions)
+        => AssertErrorsInMethod(statements, [.. positions.Select(static position => $"SILK1027 {position}: 'throw' needs an exception")]);
+
+    /// <summary>
+    /// A mistake about a local that the next statement declares or assigns is there whatever comes before the statement.
+    /// </summary>
+    [Theory]
+    [InlineData("throw\nif c {\nlet z: Int\nPrint(z)\n}", "2:1", "SILK2030 5:7: Variable 'z' must be assigned before it is used")]
+    [InlineData("let y: Int\ns ?? throw\nif c {\ny = 1\ny = 2\n}\nreturn 1", "3:6", "SILK2031 6:1: Cannot assign to 'y' because it is declared with 'let' and may already have been assigned")]
+    public void MistakeAboutALocalInTheStatementAfterAThrow_IsReported(string statements, string position, string expected)
+        => AssertErrorsInMethod(statements, $"SILK1027 {position}: 'throw' needs an exception", expected);
+
+    /// <summary>
     /// The next statement completes on some path, so a missing <c>return</c> or value after it is a mistake of its own.
     /// </summary>
     [Theory]
@@ -375,6 +402,7 @@ public sealed class BinderExceptionTests
     [InlineData("let x = s ?? throw\nif c {\nreturn x.Length\n}", "2:14")]
     [InlineData("s ?? throw\nif c {\nreturn 1\n}", "2:6")]
     [InlineData("let x = s ?? throw\nself.Same(x)", "2:14")]
+    [InlineData("s ?? throw\nif c {\nwhile true {\nbreak\n}\n} else {\nreturn 1\n}", "2:6")]
     [InlineData("let x = s ?? throw\nif c {\nFail(x)\n}", "2:14")]
     public void StatementAfterAThrow_ThatCompletes_NeedsAReturn(string statements, string position)
         => AssertErrorsInMethod(statements, $"SILK1027 {position}: 'throw' needs an exception", "SILK2010 1:42: Function 'C.F' must return a value of type 'Int'");

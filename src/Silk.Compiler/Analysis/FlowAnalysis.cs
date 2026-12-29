@@ -132,9 +132,9 @@ internal sealed class FlowAnalysis : LoweredTreeVisitor
     // Whether the statement being walked has a 'throw' that took the jump after it as its operand (rule 6.23).
     private bool _hasLostStatement;
 
-    // Whether the operand of a 'throw' without an exception is walked, which is on a later line and was meant as the next statement. The
-    // 'throw' has been reported, so nothing in the operand is reported as unreachable.
-    private bool _isInStatementAfterThrow;
+    // The number of loops around the 'throw' whose operand is walked, if the operand is on a later line and was meant as the next statement,
+    // or null outside one. The 'throw' has been reported, so nothing in the operand is reported as unreachable.
+    private int? _loopsAroundThrow;
 
     // The states at the jumps to each loop's exit and to its continue point.
     private readonly Dictionary<LoopTarget, List<State>> _breaks = new();
@@ -439,7 +439,7 @@ internal sealed class FlowAnalysis : LoweredTreeVisitor
         }
 
         // The walks of a loop that do not report leave the statement to the one that does.
-        if (!_mayReportUnreachable || !_reporting || _isInStatementAfterThrow || !IsCode(syntax))
+        if (!_mayReportUnreachable || !_reporting || _loopsAroundThrow is not null || !IsCode(syntax))
             return;
 
         // Past an abandoned statement or an unmatched 'when', whether the code runs is unknown.
@@ -654,15 +654,19 @@ internal sealed class FlowAnalysis : LoweredTreeVisitor
 
     /// <summary>
     /// Records the state at a jump to <paramref name="target"/>, unless no path gets to the jump;
-    /// one with an unknown outcome may. Code after the jump is unreachable.
+    /// one with an unknown outcome may. So may a jump out of the statement after a <c>throw</c> without an exception, to a loop around both.
+    /// Code after the jump is unreachable.
     /// </summary>
     private void Jump(Dictionary<LoopTarget, List<State>> jumps, LoopTarget target)
     {
         if (_state.IsReachable || _state.IsUnknown)
-            Record(jumps, target, _state);
+            Record(jumps, target, LeavesStatementAfterThrow(target) ? State.Unknown() : _state);
 
         EndPath();
     }
+
+    private bool LeavesStatementAfterThrow(LoopTarget target)
+        => _loopsAroundThrow is { } count && !_enclosingLoops.Take(_enclosingLoops.Count - count).Contains(target);
 
     private void Record(Dictionary<LoopTarget, List<State>> jumps, LoopTarget target, State state)
     {
@@ -1076,11 +1080,11 @@ internal sealed class FlowAnalysis : LoweredTreeVisitor
         // on a later line, which was meant as the next statement: it can't be reached, so it may use any variable. It is followed as if it
         // could be, so that its end shows whether it completes.
         var lacksException = node.Type == TypeSymbol.Error && _state.IsReachable;
-        var around = _isInStatementAfterThrow;
+        var around = _loopsAroundThrow;
         if (lacksException && node.Syntax is ThrowExpression { IsOperandOnLaterLine: true })
-            (_isInStatementAfterThrow, _state) = (true, State.Impossible(_state));
+            (_loopsAroundThrow, _state) = (_enclosingLoops.Count, State.Impossible(_state));
         Visit(node.Exception);
-        _isInStatementAfterThrow = around;
+        _loopsAroundThrow = around;
         _hasLostStatement |= node.LosesJump || (node.LacksException && !_state.IsReachable);
         if (lacksException)
             LosePath();
