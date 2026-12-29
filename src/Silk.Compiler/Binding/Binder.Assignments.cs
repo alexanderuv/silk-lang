@@ -167,12 +167,12 @@ internal sealed partial class Binder
             case IdentifierExpression identifier:
                 return BindNameTarget(identifier, context, isRead);
             case MemberAccessExpression { IsSafeNavigation: true } safe:
-                return BindSafeTarget(safe.Target, safe.OperatorToken, context, safe.Name, present => ResolveMemberOfValue(safe, TypeOfMembers(new ValueMeaning(present)), present, present, context) is { } resolved
+                return BindSafeTarget(safe.Target, ResolveSafeTarget(safe.Target, safe.OperatorToken, context, safe.Name), present => ResolveMemberOfValue(safe, TypeOfMembers(new ValueMeaning(present)), present, present, context) is { } resolved
                     ? BindMemberTarget(safe, resolved, isRead, context)
                     : null);
             case IndexExpression { IsSafeNavigation: true } safe:
-                return BindSafeTarget(safe.Target, safe.OpenBracket, context, memberName: null, present
-                    => BindSubscriptTarget(safe, ResolveSubscriptOf(present, safe, context), isRead, context), safe.Arguments);
+                return BindSafeTarget(safe.Target, ResolveTargetOfSafeSubscript(safe, context), present
+                    => BindSubscriptTarget(safe, ResolveSubscriptOf(present, safe, context), isRead, context));
             case MemberAccessExpression member:
                 return ResolveMember(member, memberName: null, context) is { } meaning ? BindMemberTarget(member, meaning, isRead, context) : null;
             case IndexExpression index:

@@ -295,9 +295,9 @@ internal sealed partial class Binder
                 return BindMethodCall(syntax, callee, type, receiver: null, context, mayMeanUnknown: mayMeanUnknown);
             case ValueMeaning { Value: var nullable } when callee.IsSafeNavigation:
                 return BindSafeMethodCall(syntax, callee, nullable, context);
-            // What is before the dot is not known, because of an error elsewhere.
-            case null when !_diagnostics.HasErrorsAfter(count):
-                return BindCallOfFailed(syntax, context);
+            case null:
+                BindArgumentsOfUnknown(count, syntax.Arguments, context);
+                break;
             case ValueMeaning { Value: var receiver } value:
                 value = value with { Value = WithMember(receiver, callee.Name, context.Scope, isCall: true) };
                 return BindMethodCallOnValue(syntax, callee, TypeOfMembers(value), receiver, value.Value, context);

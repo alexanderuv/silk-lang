@@ -619,18 +619,22 @@ internal sealed partial class Binder
     /// member itself. On <c>super</c>, what the code's own type lists beside the base class counts only if that has no such member.
     /// </summary>
     private bool MayUseUnknownMember(NamedType type, string name, bool isStatic, Scope scope)
-        => type.PlainSuperOf is { } user && !HasVisibleMember(type, name, UseSite.Of(type, isStatic, scope)) ? MayInheritUnknownMember(user, name, isStatic)
-            : type.Type is DeclaredTypeSymbol declared && MayInheritUnknownMember(declared, name, isStatic, hiding => Declares(hiding, name, isUsedOn: hiding == declared));
+    {
+        var site = UseSite.Of(type, isStatic, scope);
+        return type.PlainSuperOf is { } user && !HasVisibleMember(type, name, site) ? MayInheritUnknownMember(user, name, isStatic)
+            : type.Type is DeclaredTypeSymbol declared && MayInheritUnknownMember(declared, name, isStatic, hiding => Declares(hiding, name, isUsedOn: hiding == declared, site));
+    }
 
     /// <summary>
     /// Gets whether <paramref name="type"/> itself declares a member <paramref name="name"/> that is meant instead of one that it
-    /// inherits. An <c>override</c> in an interface is that only if the member <paramref name="isUsedOn"/> the interface itself: a type
-    /// may have the member from another interface too.
+    /// inherits. If the member <paramref name="isUsedOn"/> the type itself, any one is. A type that inherits it may have the name from
+    /// elsewhere too if the code at <paramref name="site"/> cannot use the member, or if it is an <c>override</c> in an interface.
     /// </summary>
-    private bool Declares(DeclaredTypeSymbol type, string name, bool isUsedOn)
+    private bool Declares(DeclaredTypeSymbol type, string name, bool isUsedOn, UseSite site)
         => !HasFailedMember(type, name)
-            && (_types.BodyOf(type).LookupLocalType(name) is DeclaredTypeSymbol
-                || _types.MembersOf(type).LookupLocalValueCandidates(name).Any(member => isUsedOn || type is not InterfaceSymbol || member is not (PropertySymbol { IsOverride: true } or MethodSymbol { IsOverride: true })));
+            && (_types.BodyOf(type).LookupLocalType(name) is DeclaredTypeSymbol nested && (isUsedOn || IsVisible(nested, site.Scope))
+                || _types.MembersOf(type).LookupLocalValueCandidates(name).Any(member => isUsedOn
+                    || IsVisible(member, site) && !(type is InterfaceSymbol && member is PropertySymbol { IsOverride: true } or MethodSymbol { IsOverride: true })));
 
     /// <summary>
     /// Gets whether <paramref name="use"/> may mean something else than what was found for it, if anything was, because a member that is

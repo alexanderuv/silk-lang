@@ -283,6 +283,52 @@ public sealed class UnknownSupertypeValueTests
             $"SILK2014 2:{header.IndexOf("Missing", StringComparison.Ordinal) + 1}: The type 'Missing' could not be found",
             "SILK2020 3:25: Operator '+' cannot be applied to operands of type 'Any?' and 'Int'");
 
+    /// <summary>A member that the code cannot use is not the one that it means, and does not hide one that is not known.</summary>
+    [Fact]
+    public void MemberBehindAPrivateOneOfABaseClass_IsNotReported()
+        => AssertDiagnostics(
+            """
+            interface I { let P: Any?; func M(): Int }
+            abstract class B : Missing { private let P: Any? = null; private func M() { } }
+            abstract class C : B(), I { func F() { P + 1; self.P + 1; M; M + 1 } }
+            func G(c: C) { c.P + 1; c.P.Foo; c.M; c.M = 1 }
+            func Main() { }
+            """,
+            "SILK2014 2:20: The type 'Missing' could not be found");
+
+    /// <summary>The arguments come after the value before the bracket, which may prove something about them.</summary>
+    [Theory]
+    [InlineData("c.Text(a as String).List[a.Length]")]
+    [InlineData("c.Text(a as String).Maybe?[a.Length]")]
+    [InlineData("c.Text(a as String).List[a.Length] = 1")]
+    [InlineData("c.Text(a as String).Maybe?[a.Length] = 1")]
+    [InlineData("c.Text(a as String).List.Add(a.Length)")]
+    [InlineData("c.Text(a as String).Maybe?.Add(a.Length)")]
+    public void ArgumentThatTheUnknownValueProves_IsNotReported(string statement)
+        => AssertDiagnostics(
+            $$"""
+            interface Lists { let List: System.Collections.ArrayList; let Maybe: System.Collections.ArrayList? }
+            class C : Missing, Lists { func Text(s: String): C = self }
+            func Use(c: C, a: Any) { {{statement}} }
+            func Main() { }
+            """,
+            "SILK2014 2:11: The type 'Missing' could not be found");
+
+    [Theory]
+    [InlineData("c.List.Add(V())", 29)]
+    [InlineData("c.List[V()]", 25)]
+    public void ArgumentWithoutAValueAfterAnUnknownMember_IsReported(string statement, int column)
+        => AssertDiagnostics(
+            $$"""
+            interface Lists { let List: System.Collections.ArrayList }
+            class C : Missing, Lists
+            func V() { }
+            func Use(c: C) { {{statement}} }
+            func Main() { }
+            """,
+            "SILK2014 2:11: The type 'Missing' could not be found",
+            $"SILK2016 4:{column}: An expression of type 'Unit' does not produce a value");
+
     /// <summary>What the arguments mean does not depend on the value before the dot or the bracket.</summary>
     [Theory]
     [InlineData("v.List.Add(1 + \"\")", 14)]
