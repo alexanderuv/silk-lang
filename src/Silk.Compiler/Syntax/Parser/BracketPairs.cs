@@ -83,7 +83,7 @@ internal sealed class BracketPairs
     /// <summary>
     /// Gets the token that closes <paramref name="kind"/>, or <see langword="null"/> if it is no opener.
     /// </summary>
-    public static TokenKind? CloserOf(TokenKind kind) => kind switch
+    private static TokenKind? CloserOf(TokenKind kind) => kind switch
     {
         TokenKind.OpenParen => TokenKind.CloseParen,
         TokenKind.OpenBracket or TokenKind.QuestionOpenBracket => TokenKind.CloseBracket,

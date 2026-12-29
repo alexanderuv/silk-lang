@@ -45,6 +45,16 @@ public sealed class TokenCursorTests
         Assert.Equal(expected, cursor.Position);
     }
 
+    [Fact]
+    public void PeekPastBrackets_StartsAtTheOffsetAndStaysWhereItIs()
+    {
+        var cursor = CursorOver("a (b [c]) (");
+        cursor.Advance();
+
+        Assert.Equal([6, 2, 5, 7, 7], new[] { 0, 1, 2, 6, 7 }.Select(cursor.PeekPastBrackets));
+        Assert.Equal(1, cursor.Position);
+    }
+
     [Theory]
     [InlineData("a->b", 1, true)]
     [InlineData("a - > b", 1, false)]

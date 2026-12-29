@@ -202,7 +202,7 @@ internal sealed partial class Parser
     private TypeArgumentList ParseTypeArgumentList()
     {
         var lessThan = Advance(); // <
-        var args = WithEntryBodyAt(null, () => ParseSeparatedList(
+        var args = WithEntryBody(null, () => ParseSeparatedList(
             ParseFullTypeSyntax,
             TokenKind.Comma,
             TokenKind.GreaterThan));
