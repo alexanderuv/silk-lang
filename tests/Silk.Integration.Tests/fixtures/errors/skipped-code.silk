@@ -1,4 +1,4 @@
-// What is assigned only in code that may be skipped is not assigned afterwards (rule 6.7.1).
+// What is assigned only in code that may be skipped is not assigned afterwards.
 class Box(var Count: Int, var Next: Box?) {
     var Text: String? = null
     func F(a: Int): Box? = self

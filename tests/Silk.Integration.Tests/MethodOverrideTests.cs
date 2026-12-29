@@ -5,7 +5,7 @@ using static Silk.Testing.ProgramRunner;
 namespace Silk.Integration.Tests;
 
 /// <summary>
-/// Methods that a subclass overrides, and which one a call runs (rules 4.8 to 4.9.6 and 4.24).
+/// Methods that a subclass overrides, and which one a call runs.
 /// </summary>
 public sealed class MethodOverrideTests
 {
@@ -59,7 +59,7 @@ public sealed class MethodOverrideTests
 
     /// <summary>
     /// The runtime knows a method by its whole signature, so each more specific return type is a method of its own,
-    /// and a call through every one of the base classes still runs the last override (rule 4.9.1).
+    /// and a call through every one of the base classes still runs the last override.
     /// </summary>
     [Fact]
     public Task OverrideWithAMoreSpecificReturnType_RunsThroughEveryBaseClass()
@@ -232,7 +232,7 @@ public sealed class MethodOverrideTests
             "6 2 B\n");
 
     /// <summary>
-    /// The defaults are those of the first declaration, whatever the static type is, and the override runs (rule 4.9.3).
+    /// The defaults are those of the first declaration, whatever the static type is, and the override runs.
     /// The receiver and the arguments are evaluated once, in source order, before the defaults.
     /// </summary>
     [Fact]
@@ -330,7 +330,7 @@ public sealed class MethodOverrideTests
     }
 
     /// <summary>
-    /// A member that the subclass does not see is another one, so the code of each class uses its own (rule 4.9.4).
+    /// A member that the subclass does not see is another one, so the code of each class uses its own.
     /// </summary>
     [Fact]
     public Task MemberWithTheNameOfOneThatIsNotAccessible_IsAnotherMember()
@@ -382,7 +382,7 @@ public sealed class MethodOverrideTests
             TestReferences.WithLibrary);
 
     /// <summary>
-    /// <c>Int</c> and <c>Int?</c> are different parameter types (rule 4.17.1).
+    /// <c>Int</c> and <c>Int?</c> are different parameter types.
     /// </summary>
     [Fact]
     public Task MethodBesideOneThatTakesNull_IsAnOverload()
@@ -446,7 +446,7 @@ public sealed class MethodOverrideTests
 
     /// <summary>
     /// A call takes the first class from the receiver's out that has a method it fits, and an override counts where the
-    /// method was first declared (rule 4.17.6).
+    /// method was first declared.
     /// </summary>
     [Fact]
     public Task Call_TriesTheOverloadsOfTheDerivedClassFirst()
@@ -506,7 +506,7 @@ public sealed class MethodOverrideTests
             "Animal Dog Dog Animal\ntreats an animal, treats a dog\n");
 
     /// <summary>
-    /// A named argument uses the names of the closest declaration in the static type of the receiver (rule 4.9.3).
+    /// A named argument uses the names of the closest declaration in the static type of the receiver.
     /// </summary>
     [Fact]
     public Task NamedArgument_UsesTheNamesOfTheStaticType()

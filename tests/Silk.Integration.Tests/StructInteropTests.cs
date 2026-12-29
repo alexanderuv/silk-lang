@@ -6,7 +6,7 @@ namespace Silk.Integration.Tests;
 
 /// <summary>
 /// Structs that the program declares as arguments of .NET methods, which box them, and what their
-/// metadata tells .NET about the members that change them (rule 4.5).
+/// metadata tells .NET about the members that change them.
 /// </summary>
 public sealed class StructInteropTests
 {
