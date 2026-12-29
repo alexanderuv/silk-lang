@@ -290,6 +290,23 @@ public sealed class BinderBrokenNullTestTests
     }
 
     /// <summary>
+    /// Code that is not bound because of an error about null, which waits for no other, may still assert that a value is not null.
+    /// </summary>
+    [Fact]
+    public void AssertionInAnArgumentThatIsNotBound_Counts()
+    {
+        AssertMarkedErrors("q.T(x!!); x.Length", NoMember(3, "T", "P?"));
+        AssertMarkedErrors("q.T(x ?? return 1); x.Length", NoMember(3, "T", "P?"));
+    }
+
+    /// <summary>
+    /// The value may still be null, so the entries do not cover all of it, which is an error about null.
+    /// </summary>
+    [Fact]
+    public void WhenAfterATestOfAMissingName_NeedsNoEntryForNull()
+        => AssertMarkedErrors("if b == nil { return 1 }; let l = when b { true -> 1; false -> 2 }", Unknown(9));
+
+    /// <summary>
     /// It is not known which value of the subject an entry with an error is meant to cover.
     /// </summary>
     [Fact]

@@ -493,6 +493,8 @@ internal sealed partial class Binder
             if (_ends.ContainsKey(part))
                 continue;
 
+            // What is asserted not to be null counts too: the error that kept this code from being bound may be about null itself, and then the
+            // ones after it don't wait.
             var tested = part switch
             {
                 UnaryExpression { Kind: UnaryOperatorKind.NotNull, Operand: var value } => value,
