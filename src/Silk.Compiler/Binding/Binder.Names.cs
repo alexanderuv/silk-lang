@@ -681,28 +681,6 @@ internal sealed partial class Binder
         return true;
     }
 
-    /// <summary>
-    /// Finds the .NET member <paramref name="name"/> that <paramref name="type"/> inherits and that is neither a value nor a method: an
-    /// event or a generic type, which no program can use yet. Only an interface has the types of its interfaces.
-    /// </summary>
-    private (NamedTypeSymbol Declaring, MemberObstacle Obstacle)? FindUnusableInheritedMember(DeclaredTypeSymbol type, string name, Scope scope)
-    {
-        var site = new UseSite(scope, type);
-        var baseClass = (type as ClassSymbol)?.DotNetBaseClass;
-        foreach (var dotNet in type.AllInterfaces.Prepend(baseClass).OfType<MetadataTypeSymbol>())
-        {
-            if (FindMember(NamedTypeOf(dotNet), name, site) is not { IsUsable: true, Declaring: var declaring, Member.Kind: var kind })
-                continue;
-
-            if (kind == MetadataMemberKind.Event)
-                return (declaring, MemberObstacle.Events);
-            if (kind == MetadataMemberKind.GenericNestedType && (dotNet == baseClass || type is InterfaceSymbol))
-                return (declaring, MemberObstacle.GenericTypes);
-        }
-
-        return null;
-    }
-
     private void ReportInternalType(TextSpan span, string name)
         => _diagnostics.Report(DiagnosticDescriptors.Binder.InaccessibleMember, span, name, "internal");
 

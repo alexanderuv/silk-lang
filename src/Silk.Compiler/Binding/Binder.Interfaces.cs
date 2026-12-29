@@ -28,42 +28,6 @@ internal sealed partial class Binder
     private readonly HashSet<(DeclaredTypeSymbol Type, (MetadataTypeSymbol, string) Member)> _conflictingUnnamed = [];
 
     /// <summary>
-    /// Finds the interfaces that every interface of the program extends, without those that lead back to it.
-    /// </summary>
-    private void ResolveInterfaceHeaders()
-    {
-        ImmutableArray<InterfaceSymbol> interfaces = [.. _types.InOrder.OfType<InterfaceSymbol>()];
-        foreach (var type in interfaces)
-            BindHeaderOnce(type);
-        _resolved = ResolvedNames.Headers;
-
-        var components = StronglyConnectedComponents<InterfaceSymbol>.Find(interfaces, static type => type.Interfaces.OfType<InterfaceSymbol>());
-        var cycles = interfaces
-            .Select(type => (Type: type, OnCycle: type.Interfaces.RemoveAll(listed => listed is not InterfaceSymbol other || components[other] != components[type])))
-            .Where(static cycle => !cycle.OnCycle.IsEmpty)
-            .ToList();
-        foreach (var (type, onCycle) in cycles)
-        {
-            _cycles.TryAdd(type, WhereListed(type, onCycle[0]));
-            type.DefineInterfaces(type.Interfaces.RemoveRange(onCycle), listsUnknownTypes: true);
-        }
-    }
-
-    /// <summary>
-    /// Finds the interfaces that <paramref name="type"/> extends, unless that has been done or is being done.
-    /// </summary>
-    private void BindHeaderOnce(InterfaceSymbol type)
-    {
-        if (_headers.ContainsKey(type) || IsHeaderPending(type))
-            return;
-
-        // What it inherits is not known before the end.
-        type.DefineInterfaces([], listsUnknownTypes: true);
-        var header = ResolveHeader(type);
-        type.DefineInterfaces(InterfacesIn(header), ListsUnknownTypes(header));
-    }
-
-    /// <summary>
     /// Gets the interfaces that <paramref name="type"/> extends, directly or not, and binds the headers that say so first if
     /// that is still to be done. A header can name a type that another interface inherits, so any may be needed first.
     /// </summary>
