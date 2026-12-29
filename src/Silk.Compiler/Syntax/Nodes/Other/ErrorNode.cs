@@ -45,7 +45,7 @@ internal sealed class ErrorNode(
     /// each creation of a type asks for those of all its broken members.
     /// </summary>
     public ImmutableArray<AbandonedDeclaration> Members => field.IsDefault
-        ? field = [.. AbandonedDeclaration.MembersIn(SkippedTokens).Select(member => member with { IsAssignable = member.IsAssignable || IsAfterVar })]
+        ? field = [.. AbandonedDeclaration.MembersIn(SkippedTokens, isInParameters: IsAtType).Select(member => member with { IsAssignable = member.IsAssignable || IsAfterVar })]
         : field;
 
     /// <summary>

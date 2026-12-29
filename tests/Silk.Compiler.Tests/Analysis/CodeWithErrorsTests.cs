@@ -257,6 +257,14 @@ public sealed class CodeWithErrorsTests
         => Assert.All(Reported($"{code}\nfunc G(): Int {{\n}}{Main}"), static error => Assert.StartsWith("SILK1", error, StringComparison.Ordinal));
 
     /// <summary>
+    /// A name before a declaration, on its line, is no modifier of it, but may be meant as one.
+    /// </summary>
+    [Theory]
+    [InlineData("func F(): class Int func G(): Int {\n}", "SILK1003 1:11")]
+    [InlineData("let A: class Int func G(): Int {\n}", "SILK1003 1:8")]
+    public void DeclarationAfterATypeWhereATypeIsDue_WaitsForTheError(string code, string error) => AssertReported(code, error);
+
+    /// <summary>
     /// So does a type with one, where another type is due.
     /// </summary>
     [Theory]
@@ -353,17 +361,30 @@ public sealed class CodeWithErrorsTests
     [InlineData("val A: Int = 1\nfun G() {\n}")]
     [InlineData("fun G() {\n}\nval A: Int = 1")]
     [InlineData("var A: Int\nget( {\n}\nval B: Int = 1")]
+    [InlineData("func G(x: class Int) {\n}\nval A: Int = 1")]
+    public void BrokenProperty_CountsForTheCodeThatCreatesAnObject(string property) => AssertHoldsBackTheCreation(property);
+
+    /// <summary>
+    /// So does a constructor that the parser takes into the broken text of the member before it.
+    /// </summary>
+    [Theory]
     [InlineData("var A: Int\nget( {\n}\nconstructor(n: Int) {\nP = n\n}")]
     [InlineData("var A: Int\nget() = 1 +* 2\n(n: Int) {\nP = n\n}")]
     [InlineData("var A: Int\nget( init(n: Int) {\nP = n\n}")]
     [InlineData("var A: Int\nset(v: class Int) {\n}\nconstructor(n: Int) {\nP = n\n}")]
     [InlineData("func G(x: class Int) {\n}\nconstructor(n: Int) {\nP = n\n}")]
     [InlineData("func G(): class Int\n(n: Int) {\nP = n\n}")]
-    public void BrokenProperty_CountsForTheCodeThatCreatesAnObject(string property)
+    public void ConstructorInABrokenMember_CountsForTheCodeThatCreatesAnObject(string member) => AssertHoldsBackTheCreation(member);
+
+    /// <summary>
+    /// Asserts that <paramref name="member"/>, which has a syntax error, holds back the error about the property before it, but not that
+    /// about the function after it.
+    /// </summary>
+    private static void AssertHoldsBackTheCreation(string member)
     {
         foreach (var type in (ReadOnlySpan<string>)["class", "struct"])
         {
-            var errors = Reported($"{type} C {{\nlet P: Int\n{property}\nfunc F(): Int {{\n}}\n}}{Main}").ToList();
+            var errors = Reported($"{type} C {{\nlet P: Int\n{member}\nfunc F(): Int {{\n}}\n}}{Main}").ToList();
 
             Assert.Equal(2, errors.Count);
             Assert.Single(errors, static error => error.StartsWith("SILK1", StringComparison.Ordinal));
@@ -382,6 +403,7 @@ public sealed class CodeWithErrorsTests
     [InlineData("func F(): Int = 1 +* 2")]
     [InlineData("[A] public F( {\n}")]
     [InlineData("func F(x: class Int) {\n}")]
+    [InlineData("func F(\nx: class Int,\ny: Int\n) {\n}")]
     [InlineData("public Int F() {\n}")]
     [InlineData("class D( {\n}")]
     [InlineData("subscript( {\n}")]

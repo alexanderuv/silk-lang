@@ -20,14 +20,15 @@ internal readonly partial record struct AbandonedDeclaration
     /// Skipping does not stop at the latter, so an error node may have several, each at the start of a line or after a
     /// <c>;</c>.
     /// </summary>
-    public static IEnumerable<AbandonedDeclaration> MembersIn(ImmutableArray<Token> tokens)
+    /// <param name="tokens">The tokens of the error node.</param>
+    /// <param name="isInParameters">Whether they may start among the parameters of a declaration before them.</param>
+    public static IEnumerable<AbandonedDeclaration> MembersIn(ImmutableArray<Token> tokens, bool isInParameters)
     {
         var first = FromErrorNode(tokens);
         if (first is { } declaration)
             yield return declaration;
 
         var ends = EndsOfBrackets(tokens.AsSpan());
-        var isInParameters = false;
         for (var i = 0; i < tokens.Length; i = ends[i] ?? i + 1)
         {
             // The braces of a default value, as in 'a: Int = if b { 1 } else { 2 },', do not end the parameters.

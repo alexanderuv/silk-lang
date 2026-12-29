@@ -52,8 +52,8 @@ internal readonly partial record struct AbandonedDeclaration(
     public int? AccessorsStart { get; private init; }
 
     /// <summary>
-    /// Gets whether the declaration may be a parameter of the one that the tokens start: it comes after a <c>(</c> that nothing closes,
-    /// and no <c>{</c> is between them.
+    /// Gets whether the declaration may be a parameter of one before it: no <c>{</c> of a body comes before it, but a <c>(</c> that nothing
+    /// closes, or the start of text that may be among parameters itself, as the <c>class Int, m: Int)</c> of <c>func F(n: class Int, m: Int)</c>.
     /// </summary>
     public bool MayBeParameter { get; private init; }
 

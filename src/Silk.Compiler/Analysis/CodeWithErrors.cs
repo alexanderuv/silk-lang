@@ -53,6 +53,11 @@ internal sealed class CodeWithErrors
                 found._code.Add(code);
             else if (error.Descriptor != DiagnosticDescriptors.Parser.MissingSeparator)
                 found._bodies.Add(bodies[^1]);
+
+            // What is where a type is due may start text of its own, as in 'let A: class Int = 1'. The error is about the declaration
+            // before it too.
+            if (error.Descriptor == DiagnosticDescriptors.Parser.ExpectedType && found.CodeAt(error.Span.Start - 1).Code is { } before)
+                found._code.Add(before);
         }
 
         // A missing 'Main' is in no code. Whether an override of a property without a value is an error is known only after this, so
@@ -132,11 +137,6 @@ internal sealed class CodeWithErrors
                     continue;
                 }
             }
-
-            // A type where another type is due belongs to the declaration before it, unless a constructor may follow in the same text.
-            while (index > 0 && member is ErrorNode { IsAtType: true } abandoned
-                && abandoned.IsDeclaration(inType: type is not null) && !MayDeclareConstructor(abandoned, type))
-                member = members[--index];
 
             // Annotations and a word that is no modifier belong to the declaration after them.
             while (member is ErrorNode { SkippedTokens: var text } && ++index < members.Length
