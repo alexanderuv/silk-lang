@@ -233,12 +233,14 @@ internal sealed partial class Binder
 
         // A trial only asks whether there are errors. Where the operand is another 'throw' without an exception, that is the mistake.
         if (!syntax.IsOperandOnLaterLine || value is BoundThrowExpression { Type: ErrorTypeSymbol } || _trialDepth > 0 || _isInOperandAsStatement
-            || !_diagnostics.HasErrorsAfter(count, operand.Span)
-            || UsesLocal() is var usesLocal && thrown.Type == TypeSymbol.Error && !usesLocal
-            || BindAsStatement(operand, value, AfterLocal(), usesLocal, count) is not var (statement, found))
+            || !_diagnostics.HasErrorsAfter(count, operand.Span))
         {
             return thrown;
         }
+
+        var usesLocal = UsesLocal();
+        if ((thrown.Type == TypeSymbol.Error && !usesLocal) || BindAsStatement(operand, value, AfterLocal(), usesLocal, count) is not var (statement, found))
+            return thrown;
 
         _throwsWithoutException.Add(syntax);
         _diagnostics.RemoveIn(syntax.Span, count);

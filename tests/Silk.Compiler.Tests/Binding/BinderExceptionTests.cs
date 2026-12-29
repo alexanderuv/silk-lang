@@ -364,8 +364,8 @@ public sealed class BinderExceptionTests
     [InlineData("let x = s ?? throw\nSystem.FormatException(x)\nreturn 1", "SILK2001 3:24: The name 'x' does not exist in the current context")]
     [InlineData("let x = s ?? throw\nMake(x)!!\nreturn 1", "SILK2001 3:6: The name 'x' does not exist in the current context")]
     [InlineData("let x = s ?? throw\nself.Same(x)\nreturn 1", "SILK1027 2:14: 'throw' needs an exception")]
-    [InlineData("s ?? throw\nFail(1)", "SILK2007 3:6: Argument for parameter 'text' of 'C.Fail': cannot convert type 'Int' to 'String'")]
-    [InlineData("s ?? throw Fail(1)", "SILK2007 2:17: Argument for parameter 'text' of 'C.Fail': cannot convert type 'Int' to 'String'")]
+    [InlineData("s ?? throw\nFail(1)", "SILK2007 3:6: Argument for parameter 'text' of 'C.Fail': cannot convert type 'Int' to 'String'\n3:6: use a template to convert it, as in '\"${1}\"'")]
+    [InlineData("s ?? throw Fail(1)", "SILK2007 2:17: Argument for parameter 'text' of 'C.Fail': cannot convert type 'Int' to 'String'\n2:17: use a template to convert it, as in '\"${1}\"'")]
     [InlineData("let x = s ?? throw Exception(x)\nreturn 1", "SILK2001 2:30: The name 'x' does not exist in the current context")]
     [InlineData("let x = if c {\n1\n} else {\nthrow\nPrint(x)\n}\nreturn 1",
         "SILK1027 5:1: 'throw' needs an exception", "SILK2001 6:7: The name 'x' does not exist in the current context")]
