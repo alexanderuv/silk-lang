@@ -365,6 +365,16 @@ internal sealed partial class Binder
         => InheritingTypeOf(type) is DeclaredTypeSymbol inheriting && MayCallUnknownMethod(inheriting, name, isStatic);
 
     /// <summary>
+    /// Gets whether a call on <paramref name="type"/>, or on a value of it, may mean a method that is not known instead of
+    /// <paramref name="chosen"/>, because an unknown supertype may have one that fits better or returns a closer type. No type can have a
+    /// method of its own instead of one of <c>Any</c>.
+    /// </summary>
+    private bool MayCallUnknownInsteadOf(FunctionSymbol chosen, NamedType type)
+        => type.Type is DeclaredTypeSymbol declared
+            && chosen.ContainingType is { } declaring && declaring != _core.Object
+            && MayInheritUnknownMember(declared, chosen.Name, chosen.IsStatic, hiding => hiding == declaring);
+
+    /// <summary>
     /// Gets whether <paramref name="type"/> may inherit a member from it or a supertype of the program that
     /// <paramref name="mayGive"/> accepts, because no type that also has it from there <paramref name="hides"/> it.
     /// </summary>

@@ -1679,8 +1679,11 @@ internal sealed partial class Binder : IMembersOfTypes
             return new BoundErrorExpression(syntax);
 
         // The one that is meant, and so the type of the call, is not known.
-        if ((receiver?.Type ?? context.EnclosingType) is DeclaredTypeSymbol user && IsInConflict(user, call.Function))
+        if ((receiver?.Type ?? context.EnclosingType) is DeclaredTypeSymbol user && IsInConflict(user, call.Function)
+            || candidates.CalledOn is { } type && MayCallUnknownInsteadOf(call.Function, type))
+        {
             return new BoundErrorExpression(syntax);
+        }
 
         if (IsInstanceMethod(call.Function))
         {
