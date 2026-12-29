@@ -83,8 +83,9 @@ internal sealed class FlowAnalysis : BoundTreeVisitor<object?>
     // Off while a loop body is walked to find the state at the loop's head.
     private bool _reporting = true;
 
-    // What is assigned after the subject of a 'when', by its local, where that is null and where it is not.
-    private readonly Dictionary<VariableSymbol, (State WhenNull, State WhenPresent)> _subjects = [];
+    // What is assigned after a value that is tested later, by the local that holds it, where that is null and where it is not: the
+    // subject of a 'when', and an argument that runs before a call reads its copies of structs.
+    private readonly Dictionary<VariableSymbol, (State WhenNull, State WhenPresent)> _stored = [];
 
     // The local that stands for each operand of a comparison, or argument of a call, while the ones after it are walked.
     private readonly Dictionary<BoundExpression, VariableSymbol> _operands = [];
@@ -740,16 +741,20 @@ internal sealed class FlowAnalysis : BoundTreeVisitor<object?>
         (State WhenTrue, State WhenFalse)? outcomes = null;
         foreach (var statement in onCopies.Statements)
         {
-            if (statement is BoundVariableDeclaration { Variable: var variable, Initializer: BoundCallExpression call } && variable == result)
+            if (statement is not BoundVariableDeclaration { Variable: var variable, Initializer: { } value })
+            {
+                Visit(statement);
+            }
+            else if (variable == result && value is BoundCallExpression call)
             {
                 outcomes = VisitCall(call);
                 if (outcomes is var (whenTrue, whenFalse))
-                    _state = State.JoinOutcomes(result, whenTrue, whenFalse);
-                _initialized.Add(result);
+                    _state = State.JoinOutcomes(variable, whenTrue, whenFalse);
+                _initialized.Add(variable);
             }
             else
             {
-                Visit(statement);
+                Store(variable, value);
             }
         }
 
@@ -948,7 +953,7 @@ internal sealed class FlowAnalysis : BoundTreeVisitor<object?>
         var conditionals = node.ToConditionals();
         if (node is { Subject: { } subject, SubjectVariable: { } variable })
         {
-            StoreSubject(variable, subject);
+            Store(variable, subject);
             ReportIfUnreachable(conditionals.Syntax, isInSource: conditionals.Syntax is not WhenEntry && conditionals.Syntax != node.Syntax);
         }
 
@@ -1358,7 +1363,7 @@ internal sealed class FlowAnalysis : BoundTreeVisitor<object?>
                 return VisitNullable(cast.Operand) is not var (isNull, isPresent) ? null
                     : (cast.Kind == CastKind.Safe ? State.Join(isNull, isPresent) : isNull, isPresent);
 
-            case BoundVariableExpression { Variable: var variable } when _subjects.TryGetValue(variable, out var stored):
+            case BoundVariableExpression { Variable: var variable } when _stored.TryGetValue(variable, out var stored):
                 return (_state.Where(variable, stored.WhenNull, stored.WhenPresent), _state.Where(variable, stored.WhenPresent, stored.WhenNull));
 
             case BoundBlockExpression { Value: { } value } block:
@@ -1420,24 +1425,24 @@ internal sealed class FlowAnalysis : BoundTreeVisitor<object?>
     }
 
     /// <summary>
-    /// Follows <paramref name="subject"/>, that of a <c>when</c>, and remembers what is assigned where it is null and where it is not
-    /// for the conditions, which test <paramref name="variable"/>.
+    /// Follows <paramref name="value"/>, which <paramref name="variable"/> holds from here on, and remembers what is assigned where it is
+    /// null and where it is not for the code that tests the local.
     /// </summary>
-    private void StoreSubject(VariableSymbol variable, BoundExpression subject)
+    private void Store(VariableSymbol variable, BoundExpression value)
     {
         _initialized.Add(variable);
-        if (subject.Type is not NullableTypeSymbol)
+        if (value.Type is not NullableTypeSymbol)
         {
-            Visit(subject);
+            Visit(value);
         }
-        else if (VisitNullable(subject) is var (whenNull, whenPresent))
+        else if (VisitNullable(value) is var (whenNull, whenPresent))
         {
             _state = State.JoinOutcomes(variable, whenNull, whenPresent);
-            _subjects[variable] = (whenNull, whenPresent);
+            _stored[variable] = (whenNull, whenPresent);
         }
         else
         {
-            _subjects.Remove(variable);
+            _stored.Remove(variable);
         }
     }
 

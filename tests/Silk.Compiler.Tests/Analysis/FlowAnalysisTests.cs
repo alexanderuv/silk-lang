@@ -155,6 +155,24 @@ public sealed class FlowAnalysisTests
             """, errors);
 
     /// <summary>
+    /// What a .NET method says about an argument after its result holds also where the call changes a struct in a property, which is
+    /// stored back before the result is used.
+    /// </summary>
+    [Theory]
+    [InlineData("if Int.TryParse(ARGUMENT, &c.T.dwLowDateTime) { Print(n) }")]
+    [InlineData("if !Int.TryParse(ARGUMENT, &c.T.dwLowDateTime) { return }; Print(n)")]
+    [InlineData("if Int.TryParse(ARGUMENT, &c.T.dwLowDateTime) && n > 0 { return }")]
+    [InlineData("if !Int.TryParse(ARGUMENT, &c.T.dwLowDateTime) { Print(n) }", "SILK2030 4:102: Variable 'n' must be assigned before it is used")]
+    public void ArgumentThatIsNotNullAfterACallOnACopy_HasRun(string statements, params string[] errors)
+        => AssertErrors($$"""
+            import System.Runtime.InteropServices.ComTypes.FILETIME
+            class C { var T: FILETIME = FILETIME() }
+            func F(s: String?, c: C) { let n: Int
+            {{statements.Replace("ARGUMENT", "s?.PadLeft(if s == \"a\" { n = 1; 1 } else { n = 2; 2 })", StringComparison.Ordinal)}} }
+            func Main() { }
+            """, errors);
+
+    /// <summary>
     /// Two fields of a struct in one property are changed in one copy, so the property is used once.
     /// </summary>
     [Fact]
