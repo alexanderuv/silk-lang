@@ -70,7 +70,7 @@ for (key, value) in map { Print("$key -> $value") }
 
 An assignment is a statement and has no value, as in Kotlin. `a = b = c` is an error, and so is an assignment inside a condition.
 
-A parameter can't be assigned, unless it is a [`ref` parameter](04-declarations.md#the-ref-parameter-modifier). Copy it into a `var` to change it.
+A parameter can't be assigned, so copy it into a `var` to change it. A [`ref` parameter](04-declarations.md#the-ref-parameter-modifier) can be, but is not built yet ([V18](https://github.com/alexanderuv/silk-lang/issues/19)).
 
 An assignment through `?.` or `?[` happens only if there is an object. Otherwise the value isn't even computed:
 
@@ -124,7 +124,7 @@ The loop variable can't be assigned and takes no `let` or `var`.
 
 A range counts up through integers. Its bounds are computed once, before the loop starts, and get a common type as the branches of an `if` do ([5.4](05-expressions.md#if-expression)). A range that ends before it starts is empty. One that ends at `Int.MaxValue` stops there and doesn't overflow.
 
-Not built yet ([V14](https://github.com/alexanderuv/silk-lang/issues/15)): a `for` over a collection, or anything else with a `GetEnumerator()`, and ranges as values. Until then, a range can only be written in a `for` or after `in` in a `when`.
+Not built yet ([V14](https://github.com/alexanderuv/silk-lang/issues/15)): a `for` over a collection, or anything else with a `GetEnumerator()`, ranges as values, and tests such as `n in 1...5`. Until then, a range can only be written in a `for`, or in a `when` with a subject: `when n { in 1...5 -> … }`.
 
 ### Break, Continue and Labels
 
@@ -163,7 +163,7 @@ try {
 }
 ```
 
-Exceptions are those of .NET, and this works as in C#. The syntax is lighter: a `catch` has no parentheses, and one without a type catches everything. The first `catch` whose type fits handles the exception. The type is `Exception` or a class derived from it, and never nullable.
+Exceptions are those of .NET, and this works as in C#. The syntax is lighter: a `catch` has no parentheses, and one without a type catches everything. The first `catch` whose type fits handles the exception. The type is `Exception` or a class derived from it, and never nullable. Unlike in C#, the variable can't be assigned, and a `catch` that can never run is only a warning.
 
 As in C#, `return`, `break` and `continue` can't leave a `finally` block. As in every .NET program, `finally` blocks may not run when nothing catches the exception and the program ends.
 
@@ -186,7 +186,7 @@ try {
 
 ## 6.6 Blocks and Scope
 
-A block always belongs to something, such as a function or an `if`. A `{` at the start of a statement begins a [lambda](05-expressions.md#lambda-expressions).
+A block always belongs to something, such as a function or an `if`. A `{` at the start of a statement begins a [lambda](05-expressions.md#lambda-expressions), which is not built yet ([V11](https://github.com/alexanderuv/silk-lang/issues/12)).
 
 A variable is visible to the end of its block. A nested block can declare the same name again and hide the outer variable, as in Kotlin. The parameters of a function and the variables of its body share one scope, so those must differ, as in C#:
 
@@ -234,7 +234,7 @@ func Main() {
 }
 ```
 
-This and the other errors about paths through the code, such as a missing `return` or a variable that isn't assigned, only appear once the code has no other error. Before that, the other mistake may be their cause: a misspelled `Fail` returns, as far as the compiler knows.
+This and the other errors about paths through the code, such as a missing `return` or a variable that isn't assigned, only appear once the function has no other error. Before that, the other mistake may be their cause: a misspelled `Fail` returns, as far as the compiler knows.
 
 ## 6.7 Statement Termination
 
