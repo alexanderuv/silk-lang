@@ -66,7 +66,7 @@ struct Tag(let Name: String) {
 Tag("a") == Tag("A")     // true
 ```
 
-For classes and the types of .NET, `==` calls `Equals` today, even if they declare a `==` of their own. This will [change](https://github.com/alexanderuv/silk-lang/issues/975) to what .NET does: `==` is the operator of the type if it has one, and otherwise objects are compared by reference.
+For classes and the types of .NET, `==` calls `Equals` today, even if they declare a `==` of their own. This will [change](https://github.com/alexanderuv/silk-lang/issues/975): `==` will be the operator of the type if it has one, as .NET intends. For a class without one, .NET leaves the choice to the language, and Silk will compare references, as C# does.
 
 `===` always compares references and can't be overloaded. [Section 5.3](05-expressions.md#53-operators) says which operands both take.
 
