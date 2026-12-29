@@ -3,7 +3,7 @@ using static Silk.Compiler.Tests.Binding.BinderTestHelper;
 namespace Silk.Compiler.Tests.Binding;
 
 /// <summary>
-/// The members of a class that would hide an inherited one (rule 4.9.4), and those that may have its name.
+/// The members of a class that would hide an inherited one, and those that may have its name.
 /// </summary>
 public sealed class BinderHiddenMemberTests
 {
@@ -61,7 +61,7 @@ public sealed class BinderHiddenMemberTests
             $"SILK2200 4:{inSubclass.IndexOf('W', StringComparison.Ordinal) + 1}: Property 'W' would hide 'Rect.W'; write '{parameter}' without '{keyword}' for a plain constructor parameter\n2:{inBase.IndexOf('W', StringComparison.Ordinal) + 1}: 'Rect.W' is declared here");
 
     /// <summary>
-    /// A property that could override the inherited one must say so, whatever declares the two (rules 4.8 and 4.9), and
+    /// A property that could override the inherited one must say so, whatever declares the two, and
     /// one that cannot hides it. The error is the only one, also where the property is used.
     /// </summary>
     [Theory]
@@ -172,7 +172,7 @@ public sealed class BinderHiddenMemberTests
     }
 
     /// <summary>
-    /// A class nested in its base class sees the <c>private</c> members of that (rule 4.5.2), so it cannot hide them.
+    /// A class nested in its base class sees the <c>private</c> members of that, so it cannot hide them.
     /// </summary>
     [Theory]
     [InlineData("private func F() { }", "func F() { }", "SILK2129 3:6: 'F' would hide the inherited method 'A.F'\n2:14: 'A.F' is declared here")]

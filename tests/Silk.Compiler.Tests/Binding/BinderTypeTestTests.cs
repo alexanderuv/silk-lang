@@ -9,8 +9,7 @@ using static Silk.Compiler.Tests.Binding.BinderTestHelper;
 namespace Silk.Compiler.Tests.Binding;
 
 /// <summary>
-/// Type tests with <c>is</c> and <c>!is</c>, also in <c>when</c>, and casts with <c>as</c> and <c>as?</c> (rules 3.15 to
-/// 3.15.3).
+/// Type tests with <c>is</c> and <c>!is</c>, also in <c>when</c>, and casts with <c>as</c> and <c>as?</c>.
 /// </summary>
 public sealed class BinderTypeTestTests
 {
@@ -123,7 +122,7 @@ public sealed class BinderTypeTestTests
         => Assert.Equal([$"Warning SILK2276 {position}: The result of this test is always '{result}'"], Diagnose(test));
 
     /// <summary>
-    /// A .NET value may be null if its member says nothing about that, and null is of no type (rules 3.15.1 and 10.1).
+    /// A .NET value may be null if its member says nothing about that, and null is of no type.
     /// </summary>
     [Theory]
     [InlineData("Upcasts.MissingPawn() is Pawn")]
@@ -143,7 +142,7 @@ public sealed class BinderTypeTestTests
     [InlineData("(if flag { pawn } else { Print(1); Upcasts.MissingPawn() }) is Pawn")]
     [InlineData("(when flag { true -> Upcasts.MissingPawn(); else -> pawn }) is Pawn")]
     [InlineData("(when flag { true -> pawn; else -> Upcasts.MissingPawn() }) is Pawn")]
-    // The inferred type has the '?' too (rule 7.16)
+    // The inferred type has the '?' too
     [InlineData("let p = Upcasts.MissingPawn(); p is Piece")]
     [InlineData("var p = Upcasts.MissingPawn(); let q = p; q !is Pawn")]
     [InlineData("Find() is Piece")]
@@ -288,7 +287,7 @@ public sealed class BinderTypeTestTests
     public void Cast_HasTheTypeAfterAs(string statement)
         => Assert.Empty(Diagnose(statement));
 
-    /// <summary>Only <c>as</c> with a type without <c>?</c> gives one (rules 3.15.1 and 7.10).</summary>
+    /// <summary>Only <c>as</c> with a type without <c>?</c> gives one.</summary>
     [Theory]
     [InlineData("x as? Dog", "Dog?")]
     [InlineData("x as? Dog?", "Dog?")]
@@ -315,7 +314,7 @@ public sealed class BinderTypeTestTests
         Assert.Equal(Cast, text.Text.Substring(Assert.Single(diagnostics).Span.Start, Assert.Single(diagnostics).Span.Length));
     }
 
-    /// <summary>Only <c>as T?</c> gives <c>null</c> a type (rule 5.5).</summary>
+    /// <summary>Only <c>as T?</c> gives <c>null</c> a type.</summary>
     [Theory]
     [InlineData("null as String", "Error SILK2353 3:1: 'null' cannot be converted to 'String'; only a nullable type can hold it")]
     [InlineData("null as Int", "Error SILK2353 3:1: 'null' cannot be converted to 'Int'; only a nullable type can hold it")]
@@ -508,7 +507,6 @@ public sealed class BinderTypeTestTests
 
     /// <summary>What is wrong whatever the header says is reported as well.</summary>
     [Theory]
-    // Rule 5.5.4.1
     [InlineData("animal == pet", "SILK2020 3:70: Operator '==' cannot be applied to operands of type 'Animal' and 'Pet'")]
     [InlineData("animal is Cat", "SILK2275 3:70: A value of type 'Animal' can never be a 'Cat'")]
     [InlineData("cat is Pet", "SILK2275 3:67: A value of type 'Cat' can never be a 'Pet'")]

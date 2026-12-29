@@ -5,7 +5,7 @@ using static Silk.Testing.ProgramRunner;
 namespace Silk.Integration.Tests;
 
 /// <summary>
-/// What a C# class runs for its interface decides whether it implements a member of Silk that is never null (rule 4.10.3), also
+/// What a C# class runs for its interface decides whether it implements a member of Silk that is never null, also
 /// if that is an explicit implementation or hidden by another member.
 /// </summary>
 public sealed class NullableImplementationTests
@@ -138,7 +138,7 @@ public sealed class NullableImplementationTests
         "import System\ninterface I : IUnmarkedPlayer { override func Play(): String }\nclass C : PartPlayer(), I { override func Part(): String = \"\" }\nfunc Main() { }",
         "SILK2196 3:43: Cannot override 'PartOf.Part' because 'PartOf' is generic, which is not yet supported");
 
-    /// <summary>The elements of an array count, too (rule 10.1.4).</summary>
+    /// <summary>The elements of an array count, too.</summary>
     [Theory]
     [InlineData("SecretItemList")]
     [InlineData("DubbedItemList")]
@@ -175,7 +175,7 @@ public sealed class NullableImplementationTests
 
     /// <summary>
     /// The type argument of a generic C# base class counts where an explicit implementation calls a member of that class, and
-    /// where a closer class hides such a member (rule 10.1).
+    /// where a closer class hides such a member.
     /// </summary>
     [Theory]
     [InlineData("GappedFeedPlayer(), Strict", "SILK2198 5:7: 'C' does not implement 'Strict.Play(): String'")]

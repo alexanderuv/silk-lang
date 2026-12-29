@@ -4,7 +4,7 @@ namespace Silk.Compiler.Tests.Binding;
 
 /// <summary>
 /// The interfaces that the program declares, what a header can list, and how a class implements the members of its
-/// interfaces (rules 4.5.3, 4.7.1, 4.8.1 and 4.9 to 4.10.5).
+/// interfaces.
 /// </summary>
 public sealed class BinderInterfaceTests
 {
@@ -192,7 +192,7 @@ public sealed class BinderInterfaceTests
 
     /// <summary>
     /// A member of an interface that it also inherits needs <c>override</c>, and one with <c>override</c> an inherited one that
-    /// it fits (rules 4.9 to 4.9.5 and 4.10.4).
+    /// it fits.
     /// </summary>
     [Theory]
     [InlineData("func F(): Int", "SILK2122 3:6: 'F' must be marked 'override' because it overrides 'I.F'\n2:6: 'I.F' is declared here")]
@@ -376,7 +376,7 @@ public sealed class BinderInterfaceTests
 
     /// <summary>
     /// A class cannot list two interfaces whose members no one member can implement, also through an interface that extends
-    /// both, which is allowed (rule 4.9.1).
+    /// both, which is allowed.
     /// </summary>
     [Theory]
     [InlineData("func F(): String", "func F(): Int", "SILK2225 3:14: 'C' cannot inherit both 'I.F' and 'J.F' because no return type fits both\n1:19: 'I.F' is declared here\n2:19: 'J.F' is declared here\n3:14: To have both, implement them explicitly, as 'override func I.F()' and 'override func J.F()'")]
@@ -566,7 +566,7 @@ public sealed class BinderInterfaceTests
     }
 
     /// <summary>
-    /// A member that is not public wins over a default too (rule 4.11), but cannot implement the interface member, so the
+    /// A member that is not public wins over a default too, but cannot implement the interface member, so the
     /// error names it and says what to do. One explicit implementation is enough for members that override the same one.
     /// </summary>
     [Theory]
@@ -1457,7 +1457,7 @@ public sealed class BinderInterfaceTests
 
     /// <summary>
     /// Overloads that would be ambiguous between unrelated interfaces are not where one interface extends the other, and are
-    /// again where the second is also there through an interface that is not extended (rule 4.17.6).
+    /// again where the second is also there through an interface that is not extended.
     /// </summary>
     [Theory]
     [InlineData("C : L")]
@@ -1479,8 +1479,7 @@ public sealed class BinderInterfaceTests
 
     /// <summary>
     /// A method that several interfaces declare stays one method where only one of them is extended, so a call takes the return
-    /// type that fits all the declarations, and is an error where there is none or where their default values differ
-    /// (rules 4.9.1 and 4.17.6).
+    /// type that fits all the declarations, and is an error where there is none or where their default values differ.
     /// </summary>
     [Theory]
     [InlineData("x: Int): Dog", "x: Int): Animal", "SILK2009 6:32: Cannot convert type 'Dog' to 'Bool'")]
@@ -1502,8 +1501,7 @@ public sealed class BinderInterfaceTests
 
     /// <summary>
     /// The names of each declaration work in a call of a method that several interfaces declare, but not together. The call has
-    /// the return type that fits them all, and an omitted argument the value of the only declaration that has one
-    /// (rules 4.9.1, 4.9.3 and 4.17.6).
+    /// the return type that fits them all, and an omitted argument the value of the only declaration that has one.
     /// </summary>
     [Theory]
     [InlineData("x: Int, y: Int): Animal", "a: Int, b: Int): Dog", "x: 1, y: 2", "SILK2009 5:32: Cannot convert type 'Dog' to 'Bool'")]
@@ -1531,7 +1529,7 @@ public sealed class BinderInterfaceTests
 
     /// <summary>
     /// Where the type of no declaration fits all the others, the name of a parameter says which one is meant, also when the type
-    /// of another declaration would fit that one (rules 4.9.1 and 4.17.6).
+    /// of another declaration would fit that one.
     /// </summary>
     [Theory]
     [InlineData("A, B, C")]
@@ -1583,7 +1581,7 @@ public sealed class BinderInterfaceTests
 
     /// <summary>
     /// A name that the declarations have in different places does not say which parameter is meant, unless only one of the places
-    /// fits the call (rule 4.17.6).
+    /// fits the call.
     /// </summary>
     [Theory]
     [InlineData("a: Int, b: Int", "b: Int, a: Int", "a: 1, b: 2", IsAmbiguousByName)]
@@ -1602,7 +1600,7 @@ public sealed class BinderInterfaceTests
 
     /// <summary>
     /// Several default values are ambiguous also where they belong to a declaration that cannot be called because of its type, and
-    /// where the names are those of one without any (rules 4.9.3 and 4.17.6).
+    /// where the names are those of one without any.
     /// </summary>
     [Theory]
     [InlineData("k.F(1)", "SILK2227 6:20: 'F' is ambiguous between 'B.F' and 'A.F'; convert the value to one of these interfaces first\n2:20: 'B.F' is declared here\n1:20: 'A.F' is declared here")]
@@ -1635,8 +1633,8 @@ public sealed class BinderInterfaceTests
             "SILK2014 1:25: The type 'Undefd' could not be found");
 
     /// <summary>
-    /// The names that an override in an interface replaces do not work through it, but those of an unrelated interface do
-    /// (rule 4.17.6). A class has only the names of the member that implements the method.
+    /// The names that an override in an interface replaces do not work through it, but those of an unrelated interface do.
+    /// A class has only the names of the member that implements the method.
     /// </summary>
     [Theory]
     [InlineData("k.F(n: 1); k.F(y: 1)")]
@@ -1668,7 +1666,7 @@ public sealed class BinderInterfaceTests
 
     /// <summary>
     /// Two defaults with the same parameters are ambiguous on <c>super</c>, also where an interface that extends one of them has
-    /// an overload that fits (rule 5.5.9).
+    /// an overload that fits.
     /// </summary>
     [Theory]
     [InlineData("class C : L, B", "'A.F' or 'B.F'; name one with 'super<L>' or 'super<B>'", "1:20: 'A.F' is declared here\n2:20: 'B.F' is declared here")]

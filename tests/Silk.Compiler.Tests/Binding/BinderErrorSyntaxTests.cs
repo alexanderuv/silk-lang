@@ -703,6 +703,16 @@ public sealed class BinderErrorSyntaxTests
         }
     }
 
+    /// <summary>
+    /// The name after a <c>:</c> where the declared one is due is the declared one, unless it can be the type.
+    /// </summary>
+    [Theory]
+    [InlineData("let : Config: Int = 1", "Config")]
+    [InlineData("func : Config() { }", "Config(1, 2)")]
+    [InlineData("let : Total = 1", "Total")]
+    public void NameAfterAColonThatIsNotTheType_IsDeclared(string declaration, string use)
+        => AssertSyntaxErrors(1, $"class Config(let N: Int)\n{declaration}\nfunc Main() {{ Print({use}) }}");
+
     [Theory]
     [InlineData("let : System.Int32 = 5")]
     [InlineData("let X: Int, System.Int32 Y")]
@@ -1122,7 +1132,7 @@ public sealed class BinderErrorSyntaxTests
         // Right after 'N', text without a name of its own might be an accessor of it.
         var (_, diagnostics) = AnalyzeWithSyntaxErrors($"class B {{\nlet N: Int\nfunc F() {{ }}\n{declaration}\n}}\nfunc Main() {{ B(1) }}");
 
-        // Text that declares nothing may belong to the code that assigns the property (rule 6.29).
+        // Text that declares nothing may belong to the code that assigns the property.
         Assert.Equal(
             declaresName ? ["SILK2006", "SILK2138"] : ["SILK2006"],
             diagnostics.Select(static diagnostic => diagnostic.Descriptor.Id).Order(StringComparer.Ordinal));
@@ -1538,6 +1548,26 @@ public sealed class BinderErrorSyntaxTests
             """);
     }
 
+    /// <summary>
+    /// What such a call means is not known, but its arguments are, whatever else has the name.
+    /// </summary>
+    [Theory]
+    [InlineData("func F( { }")]
+    [InlineData("func F( { }\nfunc F(a: Int) { }")]
+    public void CallOfAnAbandonedFunction_ReportsOnlyTheErrorsInItsArguments(string functions)
+    {
+        foreach (var source in new[]
+        {
+            $"{functions}\nfunc Main() {{ F(Nope); F(\"a\", 1) }}",
+            $"class A {{\n{functions}\nfunc G() {{ F(Nope); F(\"a\", 1) }}\n}}\nfunc Main() {{ }}",
+        })
+        {
+            Assert.Equal(
+                ["The name 'Nope' does not exist in the current context"],
+                AnalyzeWithSyntaxErrors(source).Diagnostics.Select(static diagnostic => diagnostic.Message));
+        }
+    }
+
     // ---- A local function that the parser abandoned ----
 
     [Theory]
@@ -1800,7 +1830,7 @@ public sealed class BinderErrorSyntaxTests
             AnalyzeWithSyntaxErrors($"func H(a: Int) {{ }}\nfunc Main() {{ {call} }}\nclass A {{\n    {declaration}\n").Diagnostics.Select(static diagnostic => diagnostic.Message));
 
     /// <summary>
-    /// Branches without a common type are right where an <c>Object</c> is taken, and in <c>Print</c> (rule 3.12.3).
+    /// Branches without a common type are right where an <c>Object</c> is taken, and in <c>Print</c>.
     /// </summary>
     [Theory]
     [InlineData("true ? 1 : \"a\"")]
@@ -2033,7 +2063,7 @@ public sealed class BinderErrorSyntaxTests
         var member = AnalyzeWithSyntaxErrors($"class A {{\nvar X: Int\n{line}\n}}\nfunc Main() {{ }}").Diagnostics;
         var topLevel = AnalyzeWithSyntaxErrors($"var X: Int\n{line}\nfunc Main() {{ }}").Diagnostics;
 
-        // An error in the code that creates the object, or in text that may belong to it, holds that back (rule 6.29).
+        // An error in the code that creates the object, or in text that may belong to it, holds that back.
         Assert.Equal(declaresName && isBesideTheCreation ? ["SILK2138"] : [], member.Select(static diagnostic => diagnostic.Descriptor.Id));
         Assert.Equal(declaresName ? ["SILK2175"] : [], topLevel.Select(static diagnostic => diagnostic.Descriptor.Id));
     }

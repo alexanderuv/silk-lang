@@ -6,15 +6,15 @@ using Silk.Compiler.Text;
 namespace Silk.Compiler.Binding;
 
 /// <summary>
-/// The choice <c>a ?? b</c> between a value that may be null and another one (rules 7.6 to 7.7).
+/// The choice <c>a ?? b</c> between a value that may be null and another one.
 /// </summary>
 internal sealed partial class Binder
 {
     /// <summary>
     /// Binds <c>a ?? b</c>, whose operands unify as the branches of a conditional do, with the left one as the value that it
-    /// is when it is not null. An expected type applies to both (rule 7.6). An operand beside a string becomes text, unless
-    /// another type is expected (rule 7.6.1). For <c>Print</c> they need no common type, as the
-    /// branches of a conditional do not (rule 3.12.3).
+    /// is when it is not null. An expected type applies to both. An operand beside a string becomes text, unless
+    /// another type is expected. For <c>Print</c> they need no common type, as the
+    /// branches of a conditional do not.
     /// </summary>
     private FlexibleValue BindCoalesce(BinaryExpression syntax, BindingContext context, ExpressionUse use)
     {
@@ -94,7 +94,7 @@ internal sealed partial class Binder
 
     /// <summary>
     /// Reports <paramref name="syntax"/>, which stands where only a range can, if it is a chain of <c>??</c> with a range as one of its
-    /// operands: a <c>??</c> beside a bound applies to the whole range (rule 5.5.7.1). A range in parentheses is meant as it is written.
+    /// operands: a <c>??</c> beside a bound applies to the whole range. A range in parentheses is meant as it is written.
     /// </summary>
     /// <returns>Whether it is reported.</returns>
     private bool ReportCoalescedRange(Expression syntax)
@@ -188,7 +188,7 @@ internal sealed partial class Binder
     }
 
     /// <summary>
-    /// Gets the text of <paramref name="value"/>, which is that in a template (rule 3.12).
+    /// Gets the text of <paramref name="value"/>, which is that in a template.
     /// </summary>
     private static BoundStringTemplateExpression AsText(BoundExpression value) => new(value.Syntax!, [value]);
 }

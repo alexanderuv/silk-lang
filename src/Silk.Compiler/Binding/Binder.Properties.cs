@@ -14,7 +14,7 @@ using Silk.Compiler.Text;
 namespace Silk.Compiler.Binding;
 
 /// <summary>
-/// The properties that the body of a type, or the top level, declares (section 4.8): their types,
+/// The properties that the body of a type, or the top level, declares: their types,
 /// their initializers, and the accessors that the program writes, where <c>field</c> is the backing field.
 /// </summary>
 internal sealed partial class Binder
@@ -38,8 +38,8 @@ internal sealed partial class Binder
 
     /// <summary>
     /// Declares the property <paramref name="syntax"/> in the body of <paramref name="type"/>, or at the
-    /// top level if it is <see langword="null"/>, and reports what is wrong with its parts (rules 4.22.1
-    /// to 4.22.9). Its initializer and accessors are bound later, once every declaration is known.
+    /// top level if it is <see langword="null"/>, and reports what is wrong with its parts.
+    /// Its initializer and accessors are bound later, once every declaration is known.
     /// </summary>
     private void BindPropertyDeclaration(PropertyDeclaration syntax, DeclaredTypeSymbol? type)
     {
@@ -140,7 +140,7 @@ internal sealed partial class Binder
 
     /// <summary>
     /// Creates the symbol of the property <paramref name="syntax"/>, whose type is written or inferred
-    /// from its initializer, or reports that there is neither (rule 4.22.9). It has <paramref name="explicitName"/> if it
+    /// from its initializer, or reports that there is neither. It has <paramref name="explicitName"/> if it
     /// implements one of an interface explicitly.
     /// </summary>
     private PropertySymbol CreateProperty(PropertyDeclaration syntax, DeclaredTypeSymbol? type, PropertyShape shape, ExplicitName? explicitName)
@@ -175,7 +175,7 @@ internal sealed partial class Binder
 
     /// <summary>
     /// Checks that a property may be a <c>let</c> if it is one: it has no <c>set</c> and it has a
-    /// backing field (rules 4.22.1 and 4.22.3). A <c>let</c> whose <c>set</c> may be in broken text may have to
+    /// backing field. A <c>let</c> whose <c>set</c> may be in broken text may have to
     /// be a <c>var</c>.
     /// </summary>
     /// <returns>Whether it is a <c>var</c>, or must be one, which is reported if it is known.</returns>
@@ -197,9 +197,9 @@ internal sealed partial class Binder
 
     /// <summary>
     /// Checks that <paramref name="property"/> has an initializer exactly when it needs one: not
-    /// without a backing field (rule 4.22.3), and always with one and a custom setter (rule 4.22.4) or at
-    /// the top level (rule 4.22.7). Any other property may be assigned by an <c>init</c> block or a
-    /// constructor instead, which flow analysis checks (rule 4.6.3).
+    /// without a backing field, and always with one and a custom setter or at
+    /// the top level. Any other property may be assigned by an <c>init</c> block or a
+    /// constructor instead, which flow analysis checks.
     /// </summary>
     /// <returns>Whether it is known how the property gets its value; if not, an error has been reported.</returns>
     private bool CheckInitializer(PropertyDeclaration syntax, PropertySymbol property)
@@ -248,7 +248,7 @@ internal sealed partial class Binder
 
     /// <summary>
     /// Reports that <paramref name="property"/> has a name that no property of <paramref name="type"/> can
-    /// have: that of the type, or of a member that every type of the kind has (rules 4.4.7 and 4.9.4).
+    /// have: that of the type, or of a member that every type of the kind has.
     /// </summary>
     private void CheckPropertyName(PropertySymbol property, DeclaredTypeSymbol type)
     {
@@ -321,7 +321,7 @@ internal sealed partial class Binder
 
     /// <summary>
     /// Gets whether <paramref name="token"/>, a name in an accessor, is the keyword <c>field</c>, also as
-    /// <c>$field</c> in a string (rule 4.22). In backticks it is an ordinary name.
+    /// <c>$field</c> in a string. In backticks it is an ordinary name.
     /// </summary>
     private static bool IsFieldKeyword(Token token)
         => token.Kind == TokenKind.FieldKeyword || token is { Kind: TokenKind.InterpolatedIdentifier, Value: FieldName };
@@ -350,7 +350,7 @@ internal sealed partial class Binder
     }
 
     /// <summary>
-    /// Finds the value <paramref name="name"/> in the levels of rule 4.17.7: a local or parameter, a member of
+    /// Finds the value <paramref name="name"/> in the levels around the code, innermost first: a local or parameter, a member of
     /// the type that the code is in, its own or an inherited one, and what the top level declares.
     /// </summary>
     private ValueSymbol? LookUpName(string name, BindingContext context)
@@ -394,8 +394,8 @@ internal sealed partial class Binder
 
     /// <summary>
     /// Declares <paramref name="value"/>, a local or the parameter of a setter, in the scope of
-    /// <paramref name="context"/>. Reports the name <c>field</c> in an accessor, where nothing can have it
-    /// (rule 4.22), and declares it as a variable of the error type, so that its uses report nothing more.
+    /// <paramref name="context"/>. Reports the name <c>field</c> in an accessor, where nothing can have it,
+    /// and declares it as a variable of the error type, so that its uses report nothing more.
     /// </summary>
     /// <returns>Whether the name was free, or is reported here.</returns>
     private bool TryDeclareLocal(Token name, ValueSymbol value, BindingContext context)
@@ -440,7 +440,7 @@ internal sealed partial class Binder
             return TypeSymbol.Error;
         if (value.Type is ArrayTypeSymbol && property is { DeclaringType: StructSymbol, HasBackingField: true, MayLackBackingField: false })
         {
-            // Two of them would be compared by reference (rule 4.4.5).
+            // Two of them would be compared by reference.
             _programDiagnostics.Report(DiagnosticDescriptors.Binder.UnsupportedConstruct, property.DeclaredAt, "An array property in a struct body");
             return TypeSymbol.Error;
         }
@@ -532,7 +532,7 @@ internal sealed partial class Binder
 
     /// <summary>
     /// Checks that the type of <paramref name="parameter"/>, if it is written, is that of
-    /// <paramref name="property"/> (rule 4.22.5).
+    /// <paramref name="property"/>.
     /// </summary>
     private void CheckSetterParameterType(SetterParameter parameter, PropertySymbol property)
     {
@@ -550,8 +550,8 @@ internal sealed partial class Binder
     /// Binds what <paramref name="property"/>, whose type is known, belongs to where
     /// <paramref name="syntax"/> uses it by its name alone: <c>self</c>, or nothing if it is one at the
     /// top level. Reports why it cannot be used there: there is no <c>self</c>, or an initializer names
-    /// itself or a stored property after it (rule 4.22.7), the type inherits another property that the name can mean, or
-    /// the property is a default one that would change a copy of a struct (rule 4.4.1.2).
+    /// itself or a stored property after it, the type inherits another property that the name can mean, or
+    /// the property is a default one that would change a copy of a struct.
     /// </summary>
     /// <returns>Whether the property can be used.</returns>
     private bool TryBindOwner(PropertySymbol property, IdentifierExpression syntax, BindingContext context, out BoundSelfExpression? owner)
@@ -589,7 +589,7 @@ internal sealed partial class Binder
     /// <summary>
     /// Reads <paramref name="property"/>, whose type is known, of <paramref name="receiver"/>, which is
     /// <see langword="null"/> for one at the top level. Flow analysis checks that one of an object is
-    /// assigned before (rule 4.6.3).
+    /// assigned before.
     /// </summary>
     private BoundExpression BindPropertyRead(Expression syntax, PropertySymbol property, BoundExpression? receiver, BindingContext context)
         => property.Type == TypeSymbol.Error ? new BoundErrorExpression(syntax) : SmartCast(syntax, ReadMember(syntax, StorageOf(property, receiver, context), receiver), context);

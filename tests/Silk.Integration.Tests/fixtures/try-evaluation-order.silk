@@ -1,4 +1,4 @@
-// What is before a 'try' is evaluated first and once, and keeps its value from then (rules 4.17 and 4.19.3). Every case in 'Run'
+// What is before a 'try' is evaluated first and once, and keeps its value from then. Every case in 'Run'
 // runs without the exception and with it, and prints the letters of what ran and its result.
 import System.Threading
 
@@ -191,7 +191,7 @@ func Assignments(fails: Bool) {
         2
     }
     Show(first.N)
-    // The struct is read from the property after the right side of '=', but before that of '+=' (rule 4.4.2.1).
+    // The struct is read from the property after the right side of '=', but before that of '+='.
     first.At.X = try {
         first.At = Point(50, 60)
         Risky(3, fails)

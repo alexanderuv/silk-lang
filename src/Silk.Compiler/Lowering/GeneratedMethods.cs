@@ -22,7 +22,7 @@ internal static class GeneratedMethods
     }
 
     /// <summary>
-    /// Creates <c>ToString</c>, which returns <c>"Point(X=$X, Y=$Y)"</c> (rule 3.12.2), with what the
+    /// Creates <c>ToString</c>, which returns <c>"Point(X=$X, Y=$Y)"</c>, with what the
     /// getters return. It is erroneous, as such a template is, if the type of a property is.
     /// </summary>
     private static BoundFunction CreateToString(StructSymbol type)
@@ -48,7 +48,7 @@ internal static class GeneratedMethods
     }
 
     /// <summary>
-    /// Creates <c>Copy</c> (rule 4.4.8). The fields of a <c>let</c> can be assigned only in a
+    /// Creates <c>Copy</c>. The fields of a <c>let</c> can be assigned only in a
     /// constructor, so one that starts from <c>self</c> creates the copy. Without a property to
     /// replace, a copy is just <c>self</c>.
     /// </summary>
@@ -68,7 +68,7 @@ internal static class GeneratedMethods
 
     /// <summary>
     /// Creates a method for each of the <see cref="DeclaredTypeSymbol.Bridges"/> of <paramref name="type"/>, which calls the
-    /// member that implements the one of the interface (runtime semantics 10.13). In an interface it runs the override
+    /// member that implements the one of the interface. In an interface it runs the override
     /// itself, and has no body if that has none. One in a class that keeps the default of an interface runs that. The
     /// <see cref="DeclaredTypeSymbol.Forwarders"/> come first. After them are the abstract methods and accessors of the
     /// <see cref="ClassSymbol.LeftOutMembers"/> of a class, and the methods for its <see cref="ClassSymbol.LeftOutBridges"/>

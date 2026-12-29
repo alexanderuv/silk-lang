@@ -5,8 +5,8 @@ using static Silk.Testing.ProgramRunner;
 namespace Silk.Integration.Tests;
 
 /// <summary>
-/// What a C# class implements explicitly for its interface keeps running (rule 4.10.3) in a subclass with members like it, also
-/// if that has a bridge to a default for another member of the interface (runtime semantics 10.13).
+/// What a C# class implements explicitly for its interface keeps running in a subclass with members like it, also
+/// if that has a bridge to a default for another member of the interface.
 /// </summary>
 public sealed class KeptDotNetImplementationTests
 {
@@ -128,7 +128,7 @@ public sealed class KeptDotNetImplementationTests
 
     /// <summary>
     /// The explicit implementation is for its own interface only, so a class that lists that again must still choose between the
-    /// defaults of others (rule 4.11), or between a default and an abstract member.
+    /// defaults of others, or between a default and an abstract member.
     /// </summary>
     [Theory]
     [InlineData("", "class D : Hermit(), J0, J1", "1:25")]

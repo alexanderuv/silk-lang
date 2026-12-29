@@ -14,7 +14,7 @@ using Silk.Compiler.Text;
 namespace Silk.Compiler.Binding;
 
 /// <summary>
-/// The classes, structs and interfaces that the program declares (sections 4.2 to 4.4). Their names are declared
+/// The classes, structs and interfaces that the program declares. Their names are declared
 /// first and their members next, before any function body is bound, so a type can be used before its
 /// declaration.
 /// </summary>
@@ -39,7 +39,7 @@ internal sealed partial class Binder
     /// <summary>
     /// Declares in <paramref name="types"/> the names of the types among <paramref name="declarations"/>,
     /// and those nested in each class. Types with the same name and a different number of
-    /// type parameters are different types (rule 8.0.2). Any other type, which is not supported, and one
+    /// type parameters are different types. Any other type, which is not supported, and one
     /// that the parser abandoned are declared by their names alone.
     /// </summary>
     /// <param name="declarations">The declarations of the file or of the body of a class.</param>
@@ -108,7 +108,7 @@ internal sealed partial class Binder
 
     /// <summary>
     /// Declares the types in the body of <paramref name="type"/>, which it reports when their names are
-    /// taken (rule 4.4.7). What such a name means is not known, whatever has it.
+    /// taken. What such a name means is not known, whatever has it.
     /// </summary>
     private void DeclareNestedTypes(ClassSymbol type)
     {
@@ -130,8 +130,7 @@ internal sealed partial class Binder
     }
 
     /// <summary>
-    /// Reports that <paramref name="type"/> has a name that no type can have where it is declared
-    /// (rules 4.3.6, 4.4.7 and 4.9.4).
+    /// Reports that <paramref name="type"/> has a name that no type can have where it is declared.
     /// </summary>
     /// <param name="type">The type.</param>
     /// <param name="isDuplicate">
@@ -321,7 +320,7 @@ internal sealed partial class Binder
                 DeclareFailedMember(type, syntax.Name.Value as string ?? "");
         }
 
-        // Without any constructor, a type has one without parameters (rule 4.4.10).
+        // Without any constructor, a type has one without parameters.
         if (type is not InterfaceSymbol && (declaration.PrimaryConstructor is not null || !declaration.Members.Any(static member => member is ConstructorDeclaration)))
         {
             type.DefinePrimaryConstructor(parameters, properties.DrainToImmutable());
@@ -415,7 +414,7 @@ internal sealed partial class Binder
     {
         // A property named like a common member has been reported, and hides the methods of the name. One
         // named like a static method, `ReferenceEquals`, has been reported too, but hides no function in
-        // a call (rule 4.17.5).
+        // a call.
         foreach (var method in type.CommonMethods.Concat(type.StaticMethodsOfAny))
         {
             if (!IsNameOfCommonMember(method.Name, type) || type.FindProperty(method.Name) is null)
@@ -424,7 +423,7 @@ internal sealed partial class Binder
     }
 
     /// <summary>
-    /// Declares a method of <paramref name="type"/>, or reports why its name is taken (rule 4.4.7).
+    /// Declares a method of <paramref name="type"/>, or reports why its name is taken.
     /// Its body is bound later, once every declaration is known.
     /// </summary>
     private void BindMethodDeclaration(FunctionDeclaration declaration, DeclaredTypeSymbol type)
@@ -476,8 +475,7 @@ internal sealed partial class Binder
     /// <summary>
     /// Checks that no property beside <paramref name="function"/>, a method or a top-level function that is
     /// named at <paramref name="span"/> and not declared yet, has its name or an accessor with its .NET
-    /// name and parameters, or reports it (rules 4.4.7 and 4.22.7). The properties are declared before the
-    /// functions, wherever they are in the source.
+    /// name and parameters, or reports it. The properties are declared before the functions, wherever they are in the source.
     /// </summary>
     /// <returns>Whether the function can have the name. If not, it is reported itself; a property after it is reported instead.</returns>
     private bool IsNameFree(FunctionSymbol function, TextSpan span)
@@ -502,7 +500,7 @@ internal sealed partial class Binder
 
     /// <summary>
     /// Checks that <paramref name="method"/>, one of a struct, is marked <c>override</c> exactly when it implements an
-    /// interface method (rule 4.9) or replaces a method that a struct may declare itself (rule 4.4.6), and that it can and
+    /// interface method or replaces a method that a struct may declare itself, and that it can and
     /// fits, or reports why not.
     /// </summary>
     /// <param name="method">The method, which has what it implements already.</param>
@@ -573,8 +571,8 @@ internal sealed partial class Binder
 
     /// <summary>
     /// Gets whether <paramref name="method"/> has the name and parameters of a method that its type
-    /// inherits from <c>Any</c> and cannot override (rules 4.4.6, 4.9.4 and 4.9.6): one that is not
-    /// virtual, or a protected one, which is accessible in a type that inherits it (rule 4.5.6). The
+    /// inherits from <c>Any</c> and cannot override: one that is not
+    /// virtual, or a protected one, which is accessible in a type that inherits it. The
     /// protected ones have no parameters.
     /// </summary>
     private bool HidesMethodOfAny(MethodSymbol method)
@@ -593,7 +591,7 @@ internal sealed partial class Binder
 
     /// <summary>
     /// Gets whether <paramref name="method"/> has the .NET name and parameters of the generated
-    /// <c>==</c> or <c>!=</c> of its struct (rule 4.4.6). Those are not among the
+    /// <c>==</c> or <c>!=</c> of its struct. Those are not among the
     /// <see cref="DeclaredTypeSymbol.CommonMethods"/>, because no program can call them by these names.
     /// </summary>
     private static bool IsGeneratedOperator(MethodSymbol method)
@@ -646,7 +644,7 @@ internal sealed partial class Binder
 
     /// <summary>
     /// Gets whether every type of the kind of <paramref name="type"/> has a generated or inherited
-    /// member <paramref name="name"/>, or will have one when structs can be destructured (rule 4.4.7).
+    /// member <paramref name="name"/>, or will have one when structs can be destructured.
     /// </summary>
     private static bool IsNameOfCommonMember(string name, DeclaredTypeSymbol type)
         => name is "Equals" or "GetHashCode" or "ToString" or "GetType" || type is StructSymbol && name is "Copy" or "Deconstruct";
@@ -710,7 +708,7 @@ internal sealed partial class Binder
     /// Gets what the code at <paramref name="context"/> uses <paramref name="property"/> through:
     /// its backing field in the body of the struct that declares it, on any value of the struct, if
     /// it has no custom accessor and none that is not known, and otherwise the property itself, whose
-    /// accessors are called (rule 4.4.2.2). So are those of a struct in an object, <paramref name="receiver"/>, as before the test.
+    /// accessors are called. So are those of a struct in an object, <paramref name="receiver"/>, as before the test.
     /// </summary>
     /// <remarks>
     /// That struct is used through the address that <c>unbox</c> gives, which IL verification accepts for a call, but not for
@@ -780,8 +778,8 @@ internal sealed partial class Binder
     /// <summary>
     /// Reports why <paramref name="name"/>, which means no value or only a top-level function, is
     /// no member that the code in a type can use: it is only a parameter of the primary
-    /// constructor (rule 4.4.9), or a member of a class around the type, which needs an object of that
-    /// class (rule 4.6.6). A member that has been reported itself is not reported again.
+    /// constructor, or a member of a class around the type, which needs an object of that
+    /// class. A member that has been reported itself is not reported again.
     /// </summary>
     /// <returns>Whether that is so; otherwise nothing is reported.</returns>
     private bool ReportNameOfNoMember(string name, TextSpan span, BindingContext context)
@@ -906,7 +904,7 @@ internal sealed partial class Binder
 
     /// <summary>
     /// Reports the modifiers of a type, a member, a constructor parameter or a top-level property that it
-    /// cannot have (rule 4.5.5) or that do nothing yet.
+    /// cannot have or that do nothing yet.
     /// </summary>
     /// <param name="modifiers">The modifiers.</param>
     /// <param name="target">What they are on.</param>
@@ -917,7 +915,7 @@ internal sealed partial class Binder
     /// <param name="member">The name of the method or property, or <see langword="null"/> for anything else.</param>
     /// <param name="explicitName">
     /// The name of the member if it implements one of an interface explicitly, or <see langword="null"/>. It cannot have a
-    /// visibility and cannot be overridden (rule 4.10.6).
+    /// visibility and cannot be overridden.
     /// </param>
     /// <returns>The modifiers without those that do not fit the class or each other (see <see cref="CheckInheritanceModifiers"/>).</returns>
     private List<Modifier> CheckModifiers(IEnumerable<Modifier> modifiers, ModifierTarget target, DeclaredTypeSymbol? type, Token? member = null, ExplicitName? explicitName = null)
@@ -926,7 +924,7 @@ internal sealed partial class Binder
         var isInClass = type is ClassSymbol;
         var isInInterface = type is InterfaceSymbol;
         var isInterfaceMember = isInInterface && target != ModifierTarget.Type;
-        // The members that 'open', 'final', 'abstract' and 'override' apply to in a class (rule 4.8.1).
+        // The members that 'open', 'final', 'abstract' and 'override' apply to in a class.
         var isInheritable = target is ModifierTarget.Method or ModifierTarget.Property or ModifierTarget.PropertyParameter or ModifierTarget.Subscript;
         if (explicitName is not null)
         {
@@ -951,7 +949,7 @@ internal sealed partial class Binder
                 case (ModifierKind.Protected, _) when target == ModifierTarget.Type ? type?.DeclaringType is null : !isInClass:
                     _diagnostics.Report(DiagnosticDescriptors.Binder.ProtectedOutsideClass, modifier.Span);
                     break;
-                // Every member of an interface is 'public' but one with a body, which may be 'private' (rule 4.10.2).
+                // Every member of an interface is 'public' but one with a body, which may be 'private'.
                 case (ModifierKind.Internal, _) when isInterfaceMember:
                 case (ModifierKind.Public or ModifierKind.Private, ModifierTarget.Setter) when isInterfaceMember:
                     _diagnostics.Report(DiagnosticDescriptors.Binder.ModifierDoesNotApply, modifier.Span, text, InterfaceMember);
@@ -963,7 +961,7 @@ internal sealed partial class Binder
                 case (ModifierKind.Override, ModifierTarget.Method):
                 case (ModifierKind.Override, ModifierTarget.Property or ModifierTarget.PropertyParameter or ModifierTarget.Subscript) when type is not null:
                 case (ModifierKind.Mutating, ModifierTarget.Setter) when type is StructSymbol:
-                // It is the default (rules 4.7 and 4.8).
+                // It is the default.
                 case (ModifierKind.Final, _) when isInClass && (isInheritable || target == ModifierTarget.Type):
                     break;
                 case (ModifierKind.Mutating, _) when type is not StructSymbol:
@@ -1010,7 +1008,7 @@ internal sealed partial class Binder
 
     /// <summary>
     /// Checks that <paramref name="modifiers"/>, those of a class or of one of its members, can be combined and fit
-    /// the class (rule 4.8.1), or reports those that do not.
+    /// the class, or reports those that do not.
     /// </summary>
     /// <param name="modifiers">The modifiers, each once.</param>
     /// <param name="target">What they are on.</param>
@@ -1130,7 +1128,7 @@ internal sealed partial class Binder
     /// Gets the declaration of <paramref name="property"/>, or of what it overrides, whose setter the code at
     /// <paramref name="site"/> can use, or the property itself if there is none. The code in a base class can use the
     /// <c>protected</c> setter that it declares, but not the one that overrides it. Properties with a setter have the
-    /// same type as what they override (rule 4.9.1).
+    /// same type as what they override.
     /// </summary>
     private static PropertySymbol WithVisibleSetter(PropertySymbol property, UseSite site)
     {

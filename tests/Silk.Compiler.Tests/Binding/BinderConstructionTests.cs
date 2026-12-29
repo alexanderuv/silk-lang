@@ -5,7 +5,7 @@ using static Silk.Compiler.Tests.Binding.BinderTestHelper;
 namespace Silk.Compiler.Tests.Binding;
 
 /// <summary>
-/// Initializer blocks and additional constructors in the body of a class (rules 4.4.9 to 4.6.4): what
+/// Initializer blocks and additional constructors in the body of a class: what
 /// they declare, what the names in them mean, and which constructor a call chooses.
 /// </summary>
 public sealed class BinderConstructionTests
@@ -53,7 +53,7 @@ public sealed class BinderConstructionTests
     }
 
     /// <summary>
-    /// A <c>let</c> has no setter, so its backing field is assigned. A <c>var</c> is assigned by its setter (rule 4.22.4).
+    /// A <c>let</c> has no setter, so its backing field is assigned. A <c>var</c> is assigned by its setter.
     /// </summary>
     [Fact]
     public void Assignment_StoresALetInItsBackingField_AndCallsTheSetterOfAVar()
@@ -187,7 +187,7 @@ public sealed class BinderConstructionTests
             $"{id} 2:1: A constructor of 'C' must call another one with ': self(...)' because 'C' has a primary constructor{hint}");
 
     /// <summary>
-    /// Only the call is reported: not that the header has none, and not that a property is left unassigned (rule 4.6).
+    /// Only the call is reported: not that the header has none, and not that a property is left unassigned.
     /// </summary>
     [Theory]
     [InlineData("init(s: String) { self.init(1) }", 24)]
@@ -296,7 +296,7 @@ public sealed class BinderConstructionTests
         => AssertNoDiagnostics("class C {\ninit(n: Int) { Print(self\n)\n(n) } }\nfunc Main() { }");
 
     /// <summary>
-    /// Without a call, <c>self.init</c> is a property of that name (rule 5.5.8) and stands for no call of a constructor.
+    /// Without a call, <c>self.init</c> is a property of that name and stands for no call of a constructor.
     /// </summary>
     [Theory]
     [InlineData("class C(let A: Int) {\nvar `init`: Int = 7\ninit(s: String) { Print(self.init) } }", $"SILK2148 3:1: {NoCall}")]
@@ -350,7 +350,7 @@ public sealed class BinderConstructionTests
             $"SILK2150 3:48: {OnlyInHeader}; create a new object with 'D(...)'");
 
     /// <summary>
-    /// Any keyword can be the name of a member (rule 5.5.8), but <c>self.init(...)</c> means a constructor.
+    /// Any keyword can be the name of a member, but <c>self.init(...)</c> means a constructor.
     /// </summary>
     [Fact]
     public void MemberNamedInit_IsUsedOnAnyOtherValue_AndInBackticksOnSelf()
@@ -400,7 +400,7 @@ public sealed class BinderConstructionTests
             "SILK2152 2:24: The constructors of 'C' delegate to each other in a cycle");
 
     /// <summary>
-    /// A parameter without <c>let</c> or <c>var</c> exists only while the primary constructor runs (rule 4.4.9).
+    /// A parameter without <c>let</c> or <c>var</c> exists only while the primary constructor runs.
     /// </summary>
     [Theory]
     [InlineData("func F(): Int = x", 17, Declare)]

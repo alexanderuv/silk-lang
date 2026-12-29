@@ -105,7 +105,7 @@ public sealed class EmitterControlFlowTests
     }
 
     /// <summary>
-    /// A body whose end can't be reached has no code that never runs (runtime semantics 10.1).
+    /// A body whose end can't be reached has no code that never runs.
     /// </summary>
     [Theory]
     [InlineData("func F(): Int { do { return 1 } while true }", "ldc.i4.1", "ret")]

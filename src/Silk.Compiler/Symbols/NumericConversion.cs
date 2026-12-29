@@ -3,8 +3,8 @@ using System.Collections.Frozen;
 namespace Silk.Compiler.Symbols;
 
 /// <summary>
-/// A member that converts a number to another numeric type explicitly, such as <c>ToInt()</c>
-/// (rule 3.8.3). The compiler supplies it: the .NET type of the number does not have it.
+/// A member that converts a number to another numeric type explicitly, such as <c>ToInt()</c>.
+/// The compiler supplies it: the .NET type of the number does not have it.
 /// </summary>
 internal sealed class NumericConversion : FunctionSymbol
 {

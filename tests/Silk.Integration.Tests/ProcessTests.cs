@@ -58,7 +58,7 @@ public sealed class ProcessTests
     }
 
     /// <summary>
-    /// Rule 6.22.4, for an exception that passes through a call and a <c>catch</c> of another type.
+    /// The exception passes through a call and a <c>catch</c> of another type, and nothing handles it.
     /// </summary>
     [Theory]
     [InlineData("Unit")]

@@ -6,9 +6,9 @@ using static Silk.Integration.Tests.LibraryInterfaceTests;
 namespace Silk.Integration.Tests;
 
 /// <summary>
-/// A default for members that an interface makes one (rule 4.10.6) runs for all of them below a <c>public abstract</c> class
-/// that leaves out one and has another default for the other: that class has a bridge to the other default (runtime semantics
-/// 10.13). The programs print what they do without <c>public</c>.
+/// A default for members that an interface makes one runs for all of them below a <c>public abstract</c> class
+/// that leaves out one and has another default for the other: that class has a bridge to the other default.
+/// The programs print what they do without <c>public</c>.
 /// </summary>
 public sealed class JoinedDefaultTests
 {
@@ -281,7 +281,7 @@ public sealed class JoinedDefaultTests
 
     /// <summary>
     /// A class in C# can implement one of the two members and leave the other to the default. A subclass that does not list the
-    /// interfaces keeps both (rule 4.11), although it has a member like them, or leaves one out for another interface.
+    /// interfaces keeps both, although it has a member like them, or leaves one out for another interface.
     /// </summary>
     [Theory]
     [InlineData("func F(): String", "F()", "func F() = \"D\"", "open class C : X() {{ open {0} = \"C\" }}")]

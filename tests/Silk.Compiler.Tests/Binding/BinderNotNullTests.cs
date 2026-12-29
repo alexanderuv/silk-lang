@@ -4,7 +4,7 @@ using static Silk.Compiler.Tests.Binding.BinderTestHelper;
 namespace Silk.Compiler.Tests.Binding;
 
 /// <summary>
-/// The type of <c>a!!</c> (rule 7.8), what <c>Print</c> takes from a <c>??</c> (rule 3.12.3), and the errors of <c>!!</c> and of
+/// The type of <c>a!!</c>, what <c>Print</c> takes from a <c>??</c>, and the errors of <c>!!</c> and of
 /// a jump on the right of <c>??</c>.
 /// </summary>
 public sealed class BinderNotNullTests
@@ -56,7 +56,7 @@ public sealed class BinderNotNullTests
     public void Misuse_IsOneError(string statement, string error) => AssertErrorsIn(statement, error);
 
     /// <summary>
-    /// A struct in a nullable value is in no place that it may change in (rule 4.4).
+    /// A struct in a nullable value is in no place that it may change in.
     /// </summary>
     [Theory]
     [InlineData("item!!.Up()", 1, "item", false, true)]
@@ -84,7 +84,7 @@ public sealed class BinderNotNullTests
     public void CastOfANullableStruct_IsATemporaryCopy(string statement, string error) => AssertErrorsIn(statement, error);
 
     /// <summary>
-    /// A function without a return type cannot have a <c>return</c> in its expression body (rule 3.11.2).
+    /// A function without a return type cannot have a <c>return</c> in its expression body.
     /// </summary>
     [Fact]
     public void ReturnForNull_NeedsAReturnType()

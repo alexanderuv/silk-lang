@@ -7,7 +7,7 @@ namespace Silk.Integration.Tests;
 
 /// <summary>
 /// A member that a C# class implements only explicitly is not a member of the classes that extend it, also if they list the
-/// interface again (rule 4.10.3).
+/// interface again.
 /// </summary>
 public sealed class ExplicitDotNetMemberTests
 {
@@ -200,7 +200,7 @@ public sealed class ExplicitDotNetMemberTests
             $"SILK2315 1:57: 'D' implements 'Target' only for '{first}' and '{second}'; use it on '(D() as {first})' or '(D() as {second})'");
 
     /// <summary>
-    /// A member of Silk that is not <c>public</c> cannot implement the interface (rule 4.11). An abstract class leaves that to
+    /// A member of Silk that is not <c>public</c> cannot implement the interface. An abstract class leaves that to
     /// its subclasses, and does not have the explicit implementation as a member either.
     /// </summary>
     [Theory]
@@ -263,7 +263,7 @@ public sealed class ExplicitDotNetMemberTests
         TestReferences.WithLibrary);
 
     /// <summary>
-    /// The class can have another member of the name, of any kind (rule 4.10.6), or inherit one.
+    /// The class can have another member of the name, of any kind, or inherit one.
     /// </summary>
     [Fact]
     public Task MemberOfAnotherKind_IsUnrelated() => AssertRunsWithLibraryAsync(
@@ -314,8 +314,8 @@ public sealed class ExplicitDotNetMemberTests
     }
 
     /// <summary>
-    /// A member of Silk that is not <c>public</c> comes before the explicit implementation and cannot implement the interface
-    /// (rule 4.11). Only that is reported.
+    /// A member of Silk that is not <c>public</c> comes before the explicit implementation and cannot implement the interface.
+    /// Only that is reported.
     /// </summary>
     [Fact]
     public void UseBesideAMemberThatIsNotPublic_IsNotReportedAgain()
@@ -492,7 +492,7 @@ public sealed class ExplicitDotNetMemberTests
         TestReferences.WithLibrary);
 
     /// <summary>
-    /// A member of another kind hides such an override (rule 4.9.4), wherever the interface is and whether its type is written.
+    /// A member of another kind hides such an override, wherever the interface is and whether its type is written.
     /// </summary>
     [Theory]
     [InlineData("abstract class D : Original(), K { let Clone = 1 }", "1:55")]
@@ -528,8 +528,8 @@ public sealed class ExplicitDotNetMemberTests
     }
 
     /// <summary>
-    /// A public method does not get the default values of a method that the C# class implements explicitly beside it (rule
-    /// 4.9.3). One of Silk that overrides it implements the interface method again.
+    /// A public method does not get the default values of a method that the C# class implements explicitly beside it.
+    /// One of Silk that overrides it implements the interface method again.
     /// </summary>
     [Fact]
     public void PublicMethodBesideTheExplicitOne_HasNoDefaultValuesOfIt()

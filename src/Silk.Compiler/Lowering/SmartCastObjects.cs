@@ -6,7 +6,7 @@ namespace Silk.Compiler.Lowering;
 
 /// <summary>
 /// Rewrites a lowered program so that a smart-cast value of a value type stays the object that it was taken out of where it is
-/// converted to a reference type, instead of being boxed again: a test never changes which object a value is (rules 6.4.1 and 7.12.2).
+/// converted to a reference type, instead of being boxed again: a test never changes which object a value is.
 /// </summary>
 /// <remarks>
 /// It runs after flow analysis, which follows the values as the program writes them.

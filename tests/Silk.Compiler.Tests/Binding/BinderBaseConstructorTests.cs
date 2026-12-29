@@ -6,8 +6,8 @@ using static Silk.Compiler.Tests.Binding.BinderTestHelper;
 namespace Silk.Compiler.Tests.Binding;
 
 /// <summary>
-/// <c>super(...)</c>, the call of the base constructor in the header of a constructor (rule 4.7.2), and the warning
-/// about members that run an override during construction (rule 4.7.4).
+/// <c>super(...)</c>, the call of the base constructor in the header of a constructor, and the warning
+/// about members that run an override during construction.
 /// </summary>
 public sealed class BinderBaseConstructorTests
 {
@@ -41,7 +41,7 @@ public sealed class BinderBaseConstructorTests
     public void CallOfTheBaseConstructor_IsAllowed(string declaration) => AssertNoDiagnostics(Base + declaration + Main);
 
     /// <summary>
-    /// A .NET constructor is told about the call that the program writes. One that it leaves out passes the default values (rule 10.4.4).
+    /// A .NET constructor is told about the call that the program writes. One that it leaves out passes the default values.
     /// </summary>
     [Theory]
     [InlineData("class C : CallerInfoBase { init() { } }", 5, 0, "none", "no text")]
@@ -168,7 +168,7 @@ public sealed class BinderBaseConstructorTests
         => AssertErrors($"{Base}class C : Base {{ let Own: Int = 1; func F(): Int = 1\n  init() : {call} {{ let later = 1 }} }}{Main}", error);
 
     /// <summary>
-    /// Without a call, <c>super.init</c> is a property of that name (rule 5.5.8) and stands for no call of a constructor.
+    /// Without a call, <c>super.init</c> is a property of that name and stands for no call of a constructor.
     /// </summary>
     [Theory]
     [InlineData("open class B { var `init`: Int = 7; init(z: String) { } }\nclass C : B { init() { Print(super.init) } }", "SILK2244 2:15: The constructor must have ': super(...)' because 'B' has no accessible constructor without arguments")]
@@ -180,7 +180,7 @@ public sealed class BinderBaseConstructorTests
     public void InheritedPropertyNamedInit_IsNoCallOfTheBaseConstructor(string declarations, params string[] errors) => AssertErrors(declarations + Main, errors);
 
     /// <summary>
-    /// The call may be left out if the base class has a constructor that needs no arguments (rule 4.7.2).
+    /// The call may be left out if the base class has a constructor that needs no arguments.
     /// </summary>
     [Theory]
     [InlineData("class C : Base { init() { } }", "SILK2244 5:18: The constructor must have ': super(...)' because 'Base' has no accessible constructor without arguments")]
@@ -222,7 +222,7 @@ public sealed class BinderBaseConstructorTests
 
     /// <summary>
     /// The body runs only if the call in the header ends, and the initializers run in every constructor whose own call
-    /// of the base constructor does (rule 4.7.3).
+    /// of the base constructor does.
     /// </summary>
     [Fact]
     public void HeaderThatNeverEnds_MakesOnlyTheRestOfItsOwnConstructorUnreachable()
@@ -412,7 +412,7 @@ public sealed class BinderBaseConstructorTests
         => AssertOnlySyntaxErrors("open class C { open var P: Int; init( { }; init(x: Int) { P = 1; P = 2 } }" + Main);
 
     /// <summary>
-    /// A use of the object before every property is assigned is an error already (rule 4.6.3).
+    /// A use of the object before every property is assigned is an error already.
     /// </summary>
     [Fact]
     public void UseThatIsAnError_IsNoWarningToo()

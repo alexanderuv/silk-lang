@@ -7,7 +7,7 @@ using Silk.Compiler.Text;
 namespace Silk.Compiler.Binding;
 
 /// <summary>
-/// The members of a type that would hide an inherited one, which is an error (rule 4.9.4).
+/// The members of a type that would hide an inherited one, which is an error.
 /// </summary>
 internal sealed partial class Binder
 {
@@ -93,8 +93,8 @@ internal sealed partial class Binder
 
     /// <summary>
     /// Reports that <paramref name="method"/>, named at <paramref name="span"/>, differs from <paramref name="inherited"/>, which
-    /// its type <paramref name="type"/> inherits, only in whether reference types are nullable (rule 4.17.1). If one of the two is
-    /// for an interface, the type can have both by implementing that one explicitly (rule 4.10.6), so a note says so.
+    /// its type <paramref name="type"/> inherits, only in whether reference types are nullable. If one of the two is
+    /// for an interface, the type can have both by implementing that one explicitly, so a note says so.
     /// </summary>
     private void ReportOverloadOfInherited(MethodSymbol method, FunctionSymbol inherited, DeclaredTypeSymbol type, TextSpan span)
     {
@@ -104,7 +104,7 @@ internal sealed partial class Binder
                 ? NoteAtPrevious(inherited, declaredAt)
                 : new DiagnosticNote(span, $"The inherited one is '{SignatureWithNames(inherited, new TypeNames(TypesIn(inherited)))}'"),
         ];
-        // The inherited method may implement one of another language itself (rule 4.10.3).
+        // The inherited method may implement one of another language itself.
         var ofInterface = inherited.ContainingType is { IsInterface: true } ? inherited
             : method.Implemented.OrderBy(member => IsOfOtherLanguage(member) && IsOfOtherLanguage(inherited)).FirstOrDefault();
         // In an interface, an explicit implementation would be a default for a member that has none.
@@ -141,8 +141,8 @@ internal sealed partial class Binder
     /// Finds the closest member that <paramref name="type"/> inherits and that <paramref name="member"/>, a method,
     /// property or nested type of it, would hide: one with the same name, except that a method hides only a
     /// method with the same parameter types, and that a nested type can have the name of another. What is nullable in the parameters
-    /// does not count, because .NET cannot tell such methods apart (rule 4.17.1). A member that the
-    /// type cannot use does not count (see <see cref="IsInherited(Visibility, DeclaredTypeSymbol, DeclaredTypeSymbol)"/>),
+    /// does not count, because .NET cannot tell such methods apart. A member that the type cannot use does not count (see
+    /// <see cref="IsInherited(Visibility, DeclaredTypeSymbol, DeclaredTypeSymbol)"/>),
     /// and neither does a .NET one that a subclass in another assembly cannot use. A property that should override the
     /// inherited one has been reported.
     /// </summary>
@@ -240,8 +240,8 @@ internal sealed partial class Binder
 
     /// <summary>
     /// Gets whether <paramref name="type"/> can use a member of <paramref name="declaring"/>, one of its base classes,
-    /// that has <paramref name="visibility"/>. Only a class nested in that one can use a <c>private</c> member
-    /// (rule 4.5.2). Another class ignores it, and may have a member of the same name (rule 4.9.4).
+    /// that has <paramref name="visibility"/>. Only a class nested in that one can use a <c>private</c> member.
+    /// Another class ignores it, and may have a member of the same name.
     /// </summary>
     private bool IsInherited(Visibility visibility, DeclaredTypeSymbol declaring, DeclaredTypeSymbol type)
         => visibility != Visibility.Private || IsVisibleWithoutInheritance(visibility, declaring, _memberScopes[type]);

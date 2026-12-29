@@ -20,7 +20,7 @@ namespace Silk.Compiler.References;
 /// <param name="IsValueType">Whether it is a value type, which <see cref="Type"/> does not say for a type with an obstacle.</param>
 /// <param name="HasAnnotation">
 /// Whether the metadata has an annotation for the type itself: one of a reference type, a type parameter, a pointer or a
-/// constructed value type other than <c>Nullable</c> has one (runtime semantics 10.4).
+/// constructed value type other than <c>Nullable</c> has one.
 /// </param>
 /// <param name="IsByReference">
 /// Whether this is a reference to a variable of the type, which a parameter may be, but not yet a return type.

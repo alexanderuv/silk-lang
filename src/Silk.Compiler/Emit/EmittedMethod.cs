@@ -34,7 +34,7 @@ internal sealed class EmittedMethod(
     /// <summary>The method's return type; <c>Unit</c> and <c>Nothing</c> are <c>void</c>.</summary>
     public TypeSymbol ReturnType { get; } = returnType;
 
-    /// <summary>Whether the method never returns, so that it has a <c>[DoesNotReturn]</c> (runtime semantics 10.5).</summary>
+    /// <summary>Whether the method never returns, so that it has a <c>[DoesNotReturn]</c>.</summary>
     public bool NeverReturns => ReturnType == TypeSymbol.Nothing;
 
     /// <summary>What the method says about null for what it returns (see <see cref="NullabilityAnnotation"/>).</summary>
@@ -59,7 +59,7 @@ internal sealed class EmittedMethod(
 
     /// <summary>
     /// Whether this is an instance method of a struct that does not change it, a <c>readonly</c>
-    /// member in C# (runtime semantics 11.4).
+    /// member in C#.
     /// </summary>
     public bool IsReadOnly { get; init; }
 }

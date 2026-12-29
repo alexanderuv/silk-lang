@@ -11,7 +11,7 @@ using Silk.Compiler.Text;
 namespace Silk.Compiler.Binding;
 
 /// <summary>
-/// The base class of each class (rules 4.7 and 4.7.1) and what a class inherits from it. The call of its
+/// The base class of each class and what a class inherits from it. The call of its
 /// constructor is in <c>Binder.BaseConstructor.cs</c>.
 /// </summary>
 internal sealed partial class Binder
@@ -314,7 +314,7 @@ internal sealed partial class Binder
     }
 
     /// <summary>
-    /// Gets why no class of the program can extend <paramref name="type"/> (rule 4.7.1), or
+    /// Gets why no class of the program can extend <paramref name="type"/>, or
     /// <see langword="null"/> if one can or if it is an interface.
     /// </summary>
     private static string? FindReasonNotToExtend(NamedType type)
@@ -357,7 +357,7 @@ internal sealed partial class Binder
     private static string ReasonForInaccessible(string member) => $"its abstract member '{member}' is not accessible";
 
     /// <summary>
-    /// Checks that <paramref name="type"/> is not more visible than its base class (rules 4.5.3 and 4.7.1).
+    /// Checks that <paramref name="type"/> is not more visible than its base class.
     /// </summary>
     private void CheckBaseClass(ClassSymbol type)
     {
@@ -370,7 +370,7 @@ internal sealed partial class Binder
 
     /// <summary>
     /// Checks that <paramref name="type"/> is not more visible than <paramref name="extended"/>, its base class or an
-    /// interface that it extends and lists at <paramref name="span"/> (rule 4.5.3).
+    /// interface that it extends and lists at <paramref name="span"/>.
     /// </summary>
     private void CheckExtendedTypeIsVisible(DeclaredTypeSymbol type, NamedTypeSymbol extended, TextSpan span)
     {
@@ -445,7 +445,7 @@ internal sealed partial class Binder
 
     /// <summary>
     /// Finds the member of <paramref name="type"/> that the name <paramref name="name"/> alone means in
-    /// its code, its own or an inherited one (rule 4.17.7). One that failed is a variable of the error type.
+    /// its code, its own or an inherited one. One that failed is a variable of the error type.
     /// </summary>
     private ValueSymbol? LookUpMember(DeclaredTypeSymbol type, string name, Scope scope)
     {
@@ -516,7 +516,7 @@ internal sealed partial class Binder
     /// <summary>
     /// Gets whether <paramref name="type"/> may inherit a member <paramref name="name"/> that is not known,
     /// from a type that has been reported, or one that has been reported itself. A struct does not
-    /// inherit static ones (rule 4.10.3) unless it <see cref="ListsClass"/>, but an interface may have those of a .NET one (rule 5.5.11).
+    /// inherit static ones unless it <see cref="ListsClass"/>, but an interface may have those of a .NET one.
     /// </summary>
     private bool MayInheritUnknownMember(DeclaredTypeSymbol type, string name, bool isStatic)
         => HasUnknownSupertypes(type) && (!isStatic || type is not StructSymbol || ListsClass(type))
@@ -532,7 +532,7 @@ internal sealed partial class Binder
 
     /// <summary>
     /// Gets whether <paramref name="type"/> is or has an interface with a type <paramref name="name"/> in its body, where none can
-    /// be. It has been reported, so its uses report nothing more, also those in a class, which would not inherit it (rule 4.6.6).
+    /// be. It has been reported, so its uses report nothing more, also those in a class, which would not inherit it.
     /// </summary>
     private bool MayMeanTypeInInterface(DeclaredTypeSymbol type, string name)
         => SelfAndSupertypesOf(type).Any(declaring => declaring is InterfaceSymbol && _bodyScopes[declaring].LookupLocalType(name) is not null);
@@ -540,7 +540,7 @@ internal sealed partial class Binder
     /// <summary>
     /// Gets whether a call of <paramref name="name"/> on <paramref name="type"/>, or on a value of it, may mean a method that
     /// <paramref name="type"/> inherits and that is not known, whatever else has the name. A class does not inherit the static
-    /// methods of an interface (rule 4.10.3), so only a base class that is not known may have one for it.
+    /// methods of an interface, so only a base class that is not known may have one for it.
     /// </summary>
     private bool MayCallUnknownMethod(DeclaredTypeSymbol type, string name, bool isStatic)
         => MayInheritUnknownMember(type, name, isStatic: false)
@@ -550,7 +550,7 @@ internal sealed partial class Binder
 
     /// <summary>
     /// Gets whether <paramref name="type"/> may inherit a method <paramref name="name"/> from it or a supertype of the program
-    /// that <paramref name="mayGive"/> accepts, because no type that also has it from there hides it (rule 4.9.4).
+    /// that <paramref name="mayGive"/> accepts, because no type that also has it from there hides it.
     /// </summary>
     private bool MayInheritMethod(DeclaredTypeSymbol type, string name, Func<DeclaredTypeSymbol, bool> mayGive)
     {
@@ -629,7 +629,7 @@ internal sealed partial class Binder
 
     /// <summary>
     /// Gets whether <paramref name="type"/> itself declares a property or a nested type <paramref name="name"/>, with which it
-    /// would be an error if it inherited a method of the name (rule 4.9.4). An <c>override</c> hides none in an interface, nor in a
+    /// would be an error if it inherited a method of the name. An <c>override</c> hides none in an interface, nor in a
     /// class where it overrides a property of a base class, or may override one of a base class that is not known.
     /// </summary>
     private bool HidesInheritedMethods(DeclaredTypeSymbol type, string name)
@@ -657,7 +657,7 @@ internal sealed partial class Binder
     /// <summary>
     /// Gets whether the simple type name <paramref name="name"/> in <paramref name="scope"/> may mean a type that one around it
     /// inherits and that is not known, because one of its supertypes, or the type of that name, has been reported. A class inherits
-    /// none from its interfaces (rule 4.6.6), but an unknown type that it lists beside its base class may be a class.
+    /// none from its interfaces, but an unknown type that it lists beside its base class may be a class.
     /// </summary>
     private bool MayInheritUnknownType(string name, Scope scope) => TypesAround(scope).Any(type
         => MayMeanTypeInInterface(type, name) || type switch

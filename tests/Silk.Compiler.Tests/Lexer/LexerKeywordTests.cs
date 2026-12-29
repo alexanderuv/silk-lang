@@ -108,6 +108,9 @@ public sealed class LexerKeywordTests
     }
 
     [Theory]
+    [InlineData("async")]
+    [InlineData("await")]
+    [InlineData("yield")]
     [InlineData("myVar")]
     [InlineData("_private")]
     [InlineData("camelCase")]
