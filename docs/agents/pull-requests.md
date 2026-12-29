@@ -2,9 +2,22 @@
 
 ## When to merge
 
-A pull request merges only after every review round is complete, the last round raised no observations (nits included), and CI is green. An approval that still carries observations is not ready to merge. The review covers the design as `/system-design` describes it, and a design finding blocks the merge.
+A pull request merges only after every review round is complete, the last round raised no observations (nits included), and CI is green. An approval that still carries observations is not ready to merge. The review covers the design as `/system-design` describes it, and a design finding blocks the merge. Only a pull request that is proven to [move code and nothing else](#moves-are-apart-from-changes) needs no review.
 
 When a related change reached the base branch after the last CI run, bring the pull request up to date with `gh pr update-branch`, and wait for CI on the new head. That tests the two together.
+
+## Moves are apart from changes
+
+Moving code and changing code never share a pull request. One that only moves methods is merged without a review, because a script proves that nothing else happened:
+
+```bash
+scripts/move-only.py origin/<the pull request's base branch>
+```
+
+- **What may move:** whole methods, between files of the same class or struct that are in one project and have the same `using` lines. The file they go to may be new, with the class declared exactly as in another file and no comment on it, and the one they leave may go when nothing but such a declaration is left in it. A file without a partial type may also get another name or folder within its project. Nothing else may differ, comments included.
+- **The proof** is the line `MOVE ONLY: ...` with the two commits. Put it in the pull request. Whoever merges runs the script again on the exact head, and CI has to be green as well.
+- **`NOT PROVEN`** means a review like any other. That also happens to some real moves, such as those of fields, whose order can matter.
+- **A method that goes to another class is a change,** since its callers and what it can use change. Do the plain moves first, in a pull request of their own, so that the reviewed one shows only the change.
 
 ## At most 1,000 lines
 

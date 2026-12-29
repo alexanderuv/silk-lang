@@ -69,7 +69,7 @@ How work goes from a decision to a finished vertical, and where a vertical's acc
 
 ### Pull requests and merging
 
-A pull request changes at most 1,000 lines, tests included. Merge only when review has no observations left and CI is green; big features ship as stacks managed with `gh stack`. See `docs/agents/pull-requests.md`.
+A pull request changes at most 1,000 lines, tests included. Merge only when review has no observations left and CI is green (a proven move needs no review); big features ship as stacks managed with `gh stack`. See `docs/agents/pull-requests.md`.
 
 ### Issue tracker
 
