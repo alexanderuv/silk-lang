@@ -218,18 +218,132 @@ public sealed class UnknownSupertypeValueTests
             "SILK2014 4:11: The type 'Missing' could not be found",
             error);
 
-    /// <summary>What a known method returns has a known type, whose errors are reported.</summary>
-    [Fact]
-    public void ErrorAfterAKnownCall_IsReported()
+    /// <summary>The unknown type may have a method that fits better, or that returns a closer type.</summary>
+    [Theory]
+    [InlineData("v.Get().Other")]
+    [InlineData("v.Get() + \"\" - 1")]
+    [InlineData("let s: String = v.Get()")]
+    [InlineData("v.Get(1).Other")]
+    public void ErrorAfterACallThatMayMeanAnUnknownMethod_IsNotReported(string statement)
         => AssertDiagnostics(
             $$"""
             {{Declarations}}
-            class C : Missing, Known
-            func Use(v: C) { v.Get().Other }
+            class C : Missing, Known { func F(v: C) {
+            {{statement}}
+            Get().Other
+            self.Get().Other
+            } }
+            func Main() { }
+            """,
+            "SILK2014 4:11: The type 'Missing' could not be found");
+
+    [Fact]
+    public void ErrorAfterACallOfAnInheritedDotNetMethod_IsNotReported()
+        => AssertDiagnostics(
+            """
+            class C : System.IO.StringWriter(), Missing { func F() { GetStringBuilder().Other } }
+            func Use(c: C) { c.GetStringBuilder().Other }
+            func Main() { }
+            """,
+            "SILK2014 1:37: The type 'Missing' could not be found");
+
+    /// <summary>A function or type further out is known. The error of its use does not wait until the base class is corrected.</summary>
+    [Fact]
+    public void ErrorAfterACallOfANameFurtherOut_IsReported()
+        => AssertDiagnostics(
+            """
+            import System.Text
+            func Top(): Int = 1
+            class Order(let Id: Int)
+            class C : Missing { func F() {
+            Top().Other
+            System.Math.Abs(1).Other
+            Order(1).Other
+            StringBuilder().Other
+            let s: String = Order(2)
+            } }
             func Main() { }
             """,
             "SILK2014 4:11: The type 'Missing' could not be found",
-            "SILK2065 5:26: The type 'Int' has no member named 'Other'");
+            "SILK2065 5:7: The type 'Int' has no member named 'Other'",
+            "SILK2065 6:20: The type 'Int' has no member named 'Other'",
+            "SILK2065 7:10: The type 'Order' has no member named 'Other'",
+            "SILK2065 8:17: The type 'StringBuilder' has no member named 'Other'",
+            "SILK2009 9:17: Cannot convert type 'Order' to 'String'");
+
+    /// <summary>
+    /// The unknown type may also have a method instead of one of <c>Any</c>: an overload that fits better, or one of the same signature.
+    /// </summary>
+    [Theory]
+    [InlineData("c.ToString().Other")]
+    [InlineData("ToString().Other")]
+    [InlineData("let s: String = c.Equals(1)")]
+    public void ErrorAfterACallOfAMethodOfAny_IsNotReported(string statement)
+        => AssertDiagnostics(
+            $$"""
+            class C : Missing { func F(c: C) { {{statement}} } }
+            func Main() { }
+            """,
+            "SILK2014 1:11: The type 'Missing' could not be found");
+
+    /// <summary>What a method that is known returns is not inferred for a call that may mean another one, so nothing depends on itself.</summary>
+    [Fact]
+    public void CallThatMayMeanAnUnknownMethod_IsNoCycle()
+        => AssertDiagnostics(
+            """
+            interface J { func H() = D().H() }
+            class D : Missing, J
+            func Main() { }
+            """,
+            "SILK2014 2:11: The type 'Missing' could not be found");
+
+    /// <summary>The type that was tested last comes first, and an unknown supertype of it comes with it.</summary>
+    [Fact]
+    public void ErrorAfterACallOnAValueWithSeveralTypes_IsNotReported()
+        => AssertDiagnostics(
+            """
+            interface I { func F(): Int }
+            interface M : Missing
+            func Use(a: I) { if a is M { let s: String = a.F() } }
+            func Main() { }
+            """,
+            "SILK2014 2:15: The type 'Missing' could not be found");
+
+    /// <summary>What the class itself lists beside its base class is before that class only for a member that this does not have.</summary>
+    [Theory]
+    [InlineData("open class B")]
+    [InlineData("interface None")]
+    public void ErrorAfterAMemberOfAListedInterfaceOnSuper_IsNotReported(string declaration)
+        => AssertDiagnostics(
+            $$"""
+            {{declaration}}
+            interface K { func G(o: Any): Int = 1; var P: Int
+            get() = 1 }
+            class D : {{(declaration.StartsWith("open") ? "B()" : "None")}}, K, Missing { func F() {
+            let s: String = super.G("a")
+            super.P.Other
+            } }
+            func Main() { }
+            """,
+            $"SILK2014 4:{(declaration.StartsWith("open") ? 19 : 20)}: The type 'Missing' could not be found");
+
+    /// <summary>No unknown type is before the one that declares the method.</summary>
+    [Theory]
+    [InlineData("b.Own().Other")]
+    [InlineData("c.Own().Other")]
+    [InlineData("super.Own().Other")]
+    [InlineData("Own().Other")]
+    public void ErrorAfterACallOfAKnownMethod_IsReported(string statement)
+        => AssertDiagnostics(
+            $$"""
+            open class B : Missing { func Own(): Int = 1 }
+            class C : B() { func F(b: B, c: C) {
+            {{statement}}
+            } }
+            func Main() { }
+            """,
+            "SILK2014 1:16: The type 'Missing' could not be found",
+            $"SILK2065 3:{statement.LastIndexOf('.') + 2}: The type 'Int' has no member named 'Other'");
 
     /// <summary>
     /// The first base class that declares the member decides what it is, also with an <c>override</c>. The unknown type is behind it.
