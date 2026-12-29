@@ -23,7 +23,6 @@ NOT_REWRITTEN = {
     "docs/lang-spec/06-statements.md": 5470,
     "docs/lang-spec/08-generics.md": 3322,
     "docs/lang-spec/09-operator-overloading.md": 1621,
-    "docs/lang-spec/10-interoperability.md": 5407,
     "docs/lang-spec/appendix-a-precedence.md": 1044,
     "docs/lang-spec/appendix-c-stdlib.md": 847,
 }

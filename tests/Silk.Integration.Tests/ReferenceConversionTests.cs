@@ -243,6 +243,12 @@ public sealed class ReferenceConversionTests
     [InlineData("let b: UInt8 = 1; let i: Int = b", "SILK2026 2:32: Cannot implicitly convert type 'UInt8' to 'Int' because signed and unsigned integers do not mix; use 'ToInt()' to convert it")]
     public void NumericArgument_ThatCouldLoseData_IsAnError(string statement, string expected) => AssertErrors(statement, expected);
 
+    /// <summary>C# casts between an enum and a number.</summary>
+    [Theory]
+    [InlineData("DayOfWeek.Monday as Int", "SILK2275 2:26: A value of type 'DayOfWeek' can never be a 'Int'")]
+    [InlineData("1 as DayOfWeek", "SILK2275 2:11: A value of type 'Int' can never be a 'DayOfWeek'")]
+    public void CastBetweenAnEnumAndANumber_IsAnError(string value, string expected) => AssertErrors($"let x = {value}", expected);
+
     [Fact]
     public Task EnumMembersAndNestedTypes_AreFound() => AssertProgramRunsAsync("""
         func Folder(folder: Environment.SpecialFolder = Environment.SpecialFolder.UserProfile): Int
