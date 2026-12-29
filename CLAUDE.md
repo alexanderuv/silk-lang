@@ -90,7 +90,7 @@ Before you write or review production code, load the `system-design` skill. It i
 
 - Looking up a name, type or member returns found, missing, ambiguous or unknown, and never reports. Only a check reports, and nothing that was reported is taken back.
 - Broken code is never interpreted. The parser contains the mistake, and later phases stay silent about what is unknown.
-- When the meaning of the language is in question, do what .NET does. Where .NET leaves a choice, Silk makes its own: how another language does it is no reason.
+- When the meaning of the language is in question, do what .NET does. Where .NET leaves a choice, Silk makes its own, and readability comes first.
 - When the design of the compiler is in question, check how the Kotlin and C# compilers solve it.
 
 ### C# code
