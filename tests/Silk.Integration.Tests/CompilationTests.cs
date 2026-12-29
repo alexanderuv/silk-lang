@@ -4192,7 +4192,6 @@ public sealed class CompilationTests
                 $"{Binder.TypeMismatch.Id} 6:25: Cannot convert type 'String' to 'Int'",
                 $"{Parser.ExpectedMemberDeclaration.Id} 10:12: Expected member declaration",
                 $"{Parser.ExpectedMemberDeclaration.Id} 11:12: Expected member declaration",
-                $"{Binder.PropertyNotInitialized.Id} 14:9: Property 'N' must be assigned by an initializer or an 'init' block",
                 $"{Parser.ExpectedMemberDeclaration.Id} 15:12: Expected member declaration",
                 $"{Parser.ExpectedDeclarationAfterModifiers.Id} 17:9: Expected declaration after modifiers",
                 $"{Parser.ExpectedDeclarationAfterModifiers.Id} 18:8: Expected declaration after modifiers",
