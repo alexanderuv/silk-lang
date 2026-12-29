@@ -247,13 +247,14 @@ public sealed class UnknownSupertypeValueTests
             """,
             "SILK2014 1:37: The type 'Missing' could not be found");
 
-    /// <summary>A function or type further out is known. The error of its use does not wait until the base class is corrected.</summary>
+    /// <summary>A function, property or type further out is known. The error of its use does not wait until the base class is corrected.</summary>
     [Fact]
-    public void ErrorAfterACallOfANameFurtherOut_IsReported()
+    public void ErrorAfterAUseOfANameFurtherOut_IsReported()
         => AssertDiagnostics(
             """
             import System.Text
             func Top(): Int = 1
+            let Value = 1
             class Order(let Id: Int)
             class C : Missing { func F() {
             Top().Other
@@ -261,15 +262,17 @@ public sealed class UnknownSupertypeValueTests
             Order(1).Other
             StringBuilder().Other
             let s: String = Order(2)
+            Value.Other
             } }
             func Main() { }
             """,
-            "SILK2014 4:11: The type 'Missing' could not be found",
-            "SILK2065 5:7: The type 'Int' has no member named 'Other'",
-            "SILK2065 6:20: The type 'Int' has no member named 'Other'",
-            "SILK2065 7:10: The type 'Order' has no member named 'Other'",
-            "SILK2065 8:17: The type 'StringBuilder' has no member named 'Other'",
-            "SILK2009 9:17: Cannot convert type 'Order' to 'String'");
+            "SILK2014 5:11: The type 'Missing' could not be found",
+            "SILK2065 6:7: The type 'Int' has no member named 'Other'",
+            "SILK2065 7:20: The type 'Int' has no member named 'Other'",
+            "SILK2065 8:10: The type 'Order' has no member named 'Other'",
+            "SILK2065 9:17: The type 'StringBuilder' has no member named 'Other'",
+            "SILK2009 10:17: Cannot convert type 'Order' to 'String'",
+            "SILK2065 11:7: The type 'Int' has no member named 'Other'");
 
     /// <summary>
     /// The unknown type may also have a method instead of one of <c>Any</c>: an overload that fits better, or one of the same signature.

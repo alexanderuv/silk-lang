@@ -1058,7 +1058,7 @@ internal sealed partial class Binder : IMembersFromInterfaces
         if (type != TypeSymbol.Error)
             return;
 
-        var isLocal = context is not null && syntax is IdentifierExpression name && LookUpValue(name, context) is VariableSymbol { IsOfFailedDeclaration: false };
+        var isLocal = context is not null && syntax is IdentifierExpression name && LookUpValue(name, context) is MemberLookup.Found { Member: VariableSymbol };
         if (isLocal || _diagnostics.HasErrorsAfter(0, syntax.Span))
             _unknownUses.AddExplained(syntax);
         else
@@ -1465,7 +1465,11 @@ internal sealed partial class Binder : IMembersFromInterfaces
     {
         var name = syntax.Name;
         var nameSpan = syntax.Identifier.Span;
-        switch (LookUpValue(syntax, context))
+        var lookup = LookUpValue(syntax, context);
+        if (lookup is MemberLookup.Unknown)
+            return new BoundErrorExpression(syntax);
+
+        switch ((lookup as MemberLookup.Found)?.Member)
         {
             case VariableSymbol variable:
                 return SmartCast(syntax, new BoundVariableExpression(syntax, variable), context);
@@ -1533,7 +1537,8 @@ internal sealed partial class Binder : IMembersFromInterfaces
 
         var name = identifier.Name;
         var nameSpan = identifier.Identifier.Span;
-        var value = LookUpValue(identifier, context);
+        var named = LookUpValue(identifier, context);
+        var value = (named as MemberLookup.Found)?.Member;
         if (value is BackingFieldSymbol { Property: var backed } backingField)
         {
             var type = TypeOf(backed, nameSpan, context);
@@ -1551,7 +1556,7 @@ internal sealed partial class Binder : IMembersFromInterfaces
             return new BoundErrorExpression(syntax);
 
         // A type that the call cannot create says nothing where a method that is not known may be meant.
-        var mayMeanUnknown = _unknownMembers.MayCall(name, context);
+        var mayMeanUnknown = _unknownMembers.MayHide(name, context);
         if (mayMeanUnknown && lookup is { IsErroneous: false } && !(lookup is { Types: [var only] } && CanCreate(only, syntax.Arguments.Count)))
             lookup = null;
 
@@ -1577,12 +1582,15 @@ internal sealed partial class Binder : IMembersFromInterfaces
             return BindCallOfCandidates(syntax, nameSpan, candidates with { MayMissInherited = mayMeanUnknown }, receiver: null, context);
         }
 
-        if (lookup is { } types && (value is null || types.IsErroneous || types.Types.Any(type => CanCreate(type, syntax.Arguments.Count))))
+        if (lookup is { } types && (named is MemberLookup.Missing || types.IsErroneous || types.Types.Any(type => CanCreate(type, syntax.Arguments.Count))))
         {
             return GetOnlyType(types, nameSpan, context.Scope, context) is { } type
                 ? BindConstructorCall(syntax, nameSpan, type, context)
                 : BindCallOfFailed(syntax, context);
         }
+
+        if (named is MemberLookup.Unknown)
+            return BindCallOfFailed(syntax, context);
 
         // Nothing that can be called has the name. A variable, parameter or property of it cannot
         // be called; one whose type failed to bind has already been reported.
@@ -1946,7 +1954,7 @@ internal sealed partial class Binder : IMembersFromInterfaces
         var couldBeAFunction = WithoutParentheses(callee) switch
         {
             LambdaExpression => true,
-            IdentifierExpression name => LookUpValue(name, context) is FunctionSymbol,
+            IdentifierExpression name => LookUpValue(name, context) is MemberLookup.Found { Member: FunctionSymbol },
             _ => false,
         };
 

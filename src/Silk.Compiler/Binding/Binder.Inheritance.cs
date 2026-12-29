@@ -261,16 +261,13 @@ internal sealed partial class Binder
     }
 
     /// <summary>
-    /// Gets whether <paramref name="use"/> starts with a simple name for which nothing is found, or only something outside the types
-    /// around it, while one of these may inherit a member of the name that is not known. That one would hide what is found.
+    /// Gets whether <paramref name="use"/> starts with a simple name that a member which is not known may hide (see
+    /// <see cref="MemberLookup.MayBeHidden"/>).
     /// </summary>
     private bool StartsWithUnknownName(Expression use, BindingContext context) => use switch
     {
         MemberAccessExpression member => StartsWithUnknownName(member.Target, context),
-        // Most names are those of locals, which nothing hides.
-        IdentifierExpression name => LookUpLocal(name.Name, context.Scope) is null
-            && _unknownMembers.MayCall(name.Name, context)
-            && LookUpValue(name, context) is null or PropertySymbol { ContainingType: null } or FunctionSymbol { ContainingType: null },
+        IdentifierExpression name => LookUpValue(name, context).MayBeHidden,
         _ => false,
     };
 
