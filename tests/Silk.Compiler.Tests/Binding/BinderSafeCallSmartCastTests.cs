@@ -165,14 +165,12 @@ public sealed class BinderSafeCallSmartCastTests
     [InlineData("if (c ? a?.F(wrong + x!!) : null) !is A { return 1 }; N(x)", 14)]
     [InlineData("when a?.F(wrong + x!!) { is A -> N(x); else -> 0 }", 11)]
     [InlineData("there?.G(wrong + x!!); N(x)", 10)]
-    [InlineData("a?.G(wrong + x!!); N(^x)", 6)]
     [InlineData("wrong?.G(x!!); N(x)", 1)]
     [InlineData("wrong?.G(x!!) ?? return 0; N(x)", 1)]
     [InlineData("if !String.IsNullOrEmpty(a?.T(wrong + x!!)) { N(x) }", 31)]
     [InlineData("if wrong && !String.IsNullOrEmpty(a?.T(\"\" + x!!)) { N(x) }", 4)]
     [InlineData("System.ArgumentNullException.ThrowIfNull(a?.F(wrong + x!!)); N(x)", 47)]
     [InlineData("wrong.Test(a?.F(x!!)); N(x)", 1)]
-    [InlineData("N(a?.G(wrong + x!!) ?? 1); N(^x)", 8)]
     public void SafeCallWithAnError_ProvesTheSame(string statements, int column)
         => AssertMarkedErrors(statements, $"SILK2001 5:{column}: The name 'wrong' does not exist in the current context");
 

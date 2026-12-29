@@ -2115,14 +2115,14 @@ internal static class DiagnosticDescriptors
             id: "SILK2351",
             title: "Member of a value that may be null",
             messageFormat: "Cannot use '{0}' on a value of type '{1}' because it may be null; use {2}",
-            severity: DiagnosticSeverity.Error);
+            severity: DiagnosticSeverity.Error) { IsAboutNull = true };
 
         /// <summary>A subscript of a value that may be null. Arguments: the type, and what to use.</summary>
         public static readonly DiagnosticDescriptor SubscriptOfNullable = new(
             id: "SILK2352",
             title: "Subscript of a value that may be null",
             messageFormat: "Cannot index a value of type '{0}' because it may be null; use {1}",
-            severity: DiagnosticSeverity.Error);
+            severity: DiagnosticSeverity.Error) { IsAboutNull = true };
 
         /// <summary>
         /// <c>null</c> where a type that is not nullable is expected. Arguments: the type, and what to use instead, if it can be nullable.
@@ -2131,7 +2131,7 @@ internal static class DiagnosticDescriptors
             id: "SILK2353",
             title: "Null for a type that is not nullable",
             messageFormat: "'null' cannot be converted to '{0}'{1}",
-            severity: DiagnosticSeverity.Error);
+            severity: DiagnosticSeverity.Error) { IsAboutNull = true };
 
         /// <summary>
         /// A variable, property or function without a type annotation whose value is <c>null</c>. Argument: its name.
@@ -2140,14 +2140,14 @@ internal static class DiagnosticDescriptors
             id: "SILK2354",
             title: "Type inferred from null",
             messageFormat: "The type of '{0}' cannot be inferred from 'null'; add a type annotation",
-            severity: DiagnosticSeverity.Error);
+            severity: DiagnosticSeverity.Error) { IsAboutNull = true };
 
         /// <summary><c>null</c> where nothing gives it a type.</summary>
         public static readonly DiagnosticDescriptor NullWithoutType = new(
             id: "SILK2355",
             title: "Null without a type",
             messageFormat: "'null' has no type; write a value here instead",
-            severity: DiagnosticSeverity.Error);
+            severity: DiagnosticSeverity.Error) { IsAboutNull = true };
 
         /// <summary><c>Unit?</c> or <c>Nothing?</c>. Argument: the type without its <c>?</c>.</summary>
         public static readonly DiagnosticDescriptor TypeCannotBeNullable = new(

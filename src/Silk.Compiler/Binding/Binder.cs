@@ -55,6 +55,10 @@ internal sealed partial class Binder
     // The uses, bound while inferring a type, of functions and properties whose types are
     // inferred, by where they are: the edges a cycle of inference runs along.
     private readonly Dictionary<TextSpan, InferenceUse> _inferenceUses = [];
+    // What BoundProgram.UnknownUses has.
+    private readonly HashSet<int> _unknownUses = [];
+    // How many expressions have been bound whose types are not known. One around another has the same reason.
+    private int _unknownParts;
     // The functions whose parameter defaults are being bound, so a call in a default is
     // told apart from one in the body.
     private readonly HashSet<FunctionSymbol> _defaultsBeingBound = [];
@@ -217,7 +221,6 @@ internal sealed partial class Binder
         }
 
         RephraseOperatorsMeantForNull();
-        _programDiagnostics.Remove(_programDiagnostics.Where(static error => error.MayFollowFromAnother).ToHashSet());
         return new BoundProgram(
             types: types,
             properties: properties,
@@ -225,6 +228,7 @@ internal sealed partial class Binder
             mainFunction: mainFunction,
             overridesOfUnassigned: _overridesOfUnassigned,
             earlyUses: _earlyUses,
+            unknownUses: _unknownUses,
             diagnostics: _programDiagnostics,
             globalScope: _globalScope,
             @namespace: _namespace,
@@ -280,7 +284,7 @@ internal sealed partial class Binder
         var name = declaration.Name.Value as string ?? "";
         _topLevelScope.AddFailedFunction(name);
         if (LookUpType(name, _topLevelScope) is null)
-            _topLevelScope.TryDeclareValue(new VariableSymbol(name, TypeSymbol.Error, isMutable: true));
+            _topLevelScope.TryDeclareValue(VariableSymbol.OfFailedDeclaration(name));
     }
 
     /// <summary>
@@ -1027,11 +1031,6 @@ internal sealed partial class Binder
         if (declaredType is null && boundInitializer is not null)
             RecordInferred(variable, boundInitializer);
 
-        // A copy of a value that may have been tested is one too.
-        _ends.Remove(syntax);
-        if (!isMutable && declaredType is null && boundInitializer is not null && IsNullOnlyIfUntested(boundInitializer))
-            RecordEnd(syntax, WithUnknownTest(EndOf(syntax, context), syntax, new(variable)), context);
-
         if (!TryDeclareLocal(syntax.Name, variable, context))
         {
             _diagnostics.Report(DiagnosticDescriptors.Binder.DuplicateSymbol, syntax.Name.Span, name);
@@ -1090,7 +1089,7 @@ internal sealed partial class Binder
                 scope.AddFailedFunction(name);
 
             var isFieldInAccessor = function is AccessorSymbol && name is FieldName;
-            var variable = new VariableSymbol(name, TypeSymbol.Error, isMutable: declaration.IsAssignable || isFieldInAccessor);
+            var variable = VariableSymbol.OfFailedDeclaration(name, isMutable: declaration.IsAssignable || isFieldInAccessor);
             if (scope.TryDeclareValue(variable))
                 first ??= variable;
         }
@@ -1136,7 +1135,7 @@ internal sealed partial class Binder
             _conditionOutcomes.Remove(syntax);
         }
 
-        var count = _diagnostics.Count;
+        var (count, unknownParts) = (_diagnostics.Count, _unknownParts);
         var value = syntax switch
         {
             // What parentheses hold is a value, even in an expression statement.
@@ -1150,11 +1149,29 @@ internal sealed partial class Binder
         };
         if (mayBeMissing && value.Type == TypeSymbol.Error && IsReportedAsMissing(syntax, count))
             _mistakenNullTests.Add(syntax);
+        RecordUnknown(syntax, value.Type, count, unknownParts, context);
         RecordEnd(syntax, value.Type, context);
         if (value is SettledValue { Expression: var read })
             RecordRead(syntax, read, context);
         _nestingDepth--;
         return value;
+    }
+
+    /// <summary>
+    /// Records that <paramref name="syntax"/> uses a declaration elsewhere whose type is not known because of an error, if that is why its
+    /// own <paramref name="type"/> is not known: it has none of the errors after <paramref name="count"/> diagnostics, and all its parts,
+    /// bound after <paramref name="unknownParts"/> others of an unknown type, have one. That of a local in <paramref name="context"/> is only
+    /// unknown because of an error in the same code.
+    /// </summary>
+    private void RecordUnknown(SyntaxNode syntax, TypeSymbol type, int count, int unknownParts, BindingContext? context = null)
+    {
+        if (type != TypeSymbol.Error)
+            return;
+
+        var isLocal = context is not null && syntax is IdentifierExpression name && LookUpValue(name, context) is VariableSymbol { IsOfFailedDeclaration: false };
+        if (_unknownParts == unknownParts && !isLocal && !_diagnostics.HasErrorsAfter(count, syntax.Span))
+            _unknownUses.Add(syntax.Span.Start);
+        _unknownParts++;
     }
 
     /// <summary>
@@ -1306,8 +1323,6 @@ internal sealed partial class Binder
         var count = _diagnostics.Count;
         ReportUnaryOperator(syntax.Kind, syntax.OperatorTokens[0].Span, operand.Type, NotesOnNull((operand, operand.Type.Name)),
             syntax.Kind == UnaryOperatorKind.Not ? NotesOnNullTest(operand, isTestForNull: syntax != around) : []);
-        if (OperatorTable.LookupUnary(syntax.Kind, operand.Type.NonNullable) is not null)
-            MarkCausedByNull(count, operand);
         NoteUnusedTest(count, operand, value => OperatorTable.ApplyUnary(syntax, syntax.Kind, value) is not null);
         return new BoundErrorExpression(syntax);
     }
@@ -1463,15 +1478,12 @@ internal sealed partial class Binder
             var (leftName, rightName) = TypeNames.Of(left.Type, right.Type);
             var operands = OperandsThatMustNotBeNull(syntax, kind, (left, leftName), (right, rightName));
             var notes = NotesOnNull(operands);
-            var count = _diagnostics.Count;
             // The first note is the one of the left operand.
             if (syntax is AssignmentStatement assignment && left.Type is NullableTypeSymbol && !notes.IsEmpty)
                 notes = notes.SetItem(0, NoteOnNullTarget(assignment, kind, left, leftName, right));
             if (notes.IsEmpty)
                 notes = [.. NotesOnNullAndConversion(syntax, kind, operatorSpan, (left, leftName), (right, rightName)), .. NotesOnCharOperands(syntax, kind, left, right, context)];
             _diagnostics.Report(DiagnosticDescriptors.Binder.UndefinedBinaryOperator, operatorSpan, notes, spelling, leftName, rightName);
-            if (operands.Length > 0)
-                MarkCausedByNull(count, operands.Select(static operand => operand.Value));
         }
 
         return new BoundErrorExpression(syntax);
@@ -2143,10 +2155,8 @@ internal sealed partial class Binder
         {
             var typeNames = new TypeNames([argument.Type, parameter.Type, .. DeclaringTypeOf(namedBy)]);
             var (from, to) = (typeNames.Of(argument.Type), typeNames.Of(parameter.Type));
-            var count = _diagnostics.Count;
             _diagnostics.Report(DiagnosticDescriptors.Binder.ArgumentTypeMismatch, argument.Syntax!.Span, NotesOnMismatch(argument, from, parameter.Type),
                 name, NameOf(namedBy, typeNames), from, to);
-            MarkCausedByNull(count, argument, parameter.Type);
         });
     }
 

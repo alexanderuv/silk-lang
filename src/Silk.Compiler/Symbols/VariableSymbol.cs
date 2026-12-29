@@ -49,6 +49,17 @@ internal sealed class VariableSymbol(
     public bool IsLoopVariable { get; } = isLoopVariable;
 
     /// <summary>
+    /// Gets whether this takes the place of a declaration that failed, of which only the name is known.
+    /// </summary>
+    public bool IsOfFailedDeclaration { get; private init; }
+
+    /// <summary>
+    /// Creates the variable that takes the place of a declaration of <paramref name="name"/> that failed, so that its uses report nothing.
+    /// </summary>
+    public static VariableSymbol OfFailedDeclaration(string name, bool isMutable = true)
+        => new(name, TypeSymbol.Error, isMutable) { IsOfFailedDeclaration = true };
+
+    /// <summary>
     /// Gets whether this is the (immutable) variable of a <c>catch</c>.
     /// </summary>
     public bool IsCatchVariable { get; init; }

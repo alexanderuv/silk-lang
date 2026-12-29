@@ -28,9 +28,6 @@ internal sealed partial class Binder
     // The reads bound so far of values whose types are not known, each with the declared type.
     private readonly List<BoundExpression> _unknownReads = [];
 
-    // The reads bound so far of values that may be null, but also may have been tested for that by one of the unknown tests.
-    private readonly HashSet<BoundExpression> _untestedReads = [];
-
     // The calls and members bound so far that have an error and may be meant to test a value for null: those of a function or member that
     // does not exist, or that is static but used on a value, and 'x.Equals(null)' where 'x' may be null.
     private readonly HashSet<Expression> _mistakenNullTests = [];
@@ -902,12 +899,11 @@ internal sealed partial class Binder
             return read;
 
         var types = SmartCastTypes(value, read.Type, context);
-        if (types[0] is NullableTypeSymbol && context.SmartCasts.UnknownTests.LastOf(value) > 0)
-            _untestedReads.Add(read);
         if (types[0] != TypeSymbol.Error || read.Type == TypeSymbol.Error)
             return AsOneOf(types, syntax, read);
 
         _unknownReads.Add(read);
+        _unknownParts++;
         return new BoundErrorExpression(syntax);
     }
 

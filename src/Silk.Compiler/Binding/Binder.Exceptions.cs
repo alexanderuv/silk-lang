@@ -224,10 +224,8 @@ internal sealed partial class Binder
         void ReportNotThrowable()
         {
             var (actual, needed) = TypeNames.Of(operand.Type, _core.Exception);
-            var count = _diagnostics.Count;
             _diagnostics.Report(
                 DiagnosticDescriptors.Binder.OnlyExceptionsCanBeThrown, exception.Span, NotesOnMismatch(operand, actual, _core.Exception), actual, needed);
-            MarkCausedByNull(count, operand, _core.Exception);
         }
     }
 }

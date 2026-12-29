@@ -7,7 +7,7 @@ namespace Silk.Compiler.Tests.Analysis;
 
 /// <summary>
 /// Flow analysis reports nothing about code that has a syntax or binding error in it, or that uses something whose type is unknown
-/// because of an error elsewhere.
+/// because of an error elsewhere, and the errors about null in that code wait too.
 /// </summary>
 public sealed class CodeWithErrorsTests
 {
@@ -218,6 +218,82 @@ public sealed class CodeWithErrorsTests
             func G(a: A): Int {
             }
             """, "SILK2014 2:12", "SILK2010 3:10", "SILK2010 6:6");
+
+    // ---- Errors about null ----
+
+    /// <summary>
+    /// Whatever would be no error if a value were not null waits.
+    /// </summary>
+    [Theory]
+    [InlineData("x.Length")]
+    [InlineData("x[0]")]
+    [InlineData("n + 1")]
+    [InlineData("-n")]
+    [InlineData("n + l")]
+    [InlineData("var m = n\nm++")]
+    [InlineData("var m = n\nm += 1")]
+    [InlineData("var m = null")]
+    [InlineData("let m: Int = n")]
+    [InlineData("let m: Int = null")]
+    [InlineData("let m: String = x ?? null")]
+    [InlineData("null.ToString()")]
+    [InlineData("Math.Abs(n)")]
+    [InlineData("throw null")]
+    [InlineData("for i in 0...n {\n}")]
+    [InlineData("when n {\nin 0...3 -> 1\nelse -> 2\n}")]
+    [InlineData("while b {\n}")]
+    public void ErrorAboutNull_WaitsForTheOthersOfItsCode(string statements)
+    {
+        const string Start = "func F(x: String?, n: Int?, l: Long?, b: Bool?) {\n";
+        Assert.NotEmpty(Reported($"{Start}{statements}\n}}{Main}"));
+        AssertReported($"{Start}missing\n{statements}\n}}", "SILK2001 2:1");
+        AssertReported($"{Start}if b != null {{\n{statements}\n}}\nmissing\n}}", $"SILK2001 {statements.Count(static character => character == '\n') + 5}:1");
+        Assert.StartsWith("SILK1", Assert.Single(Reported($"{Start}{statements}\nlet = 1\n}}{Main}")), StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    /// These would be errors without null too, or are only warnings, which another error does not explain.
+    /// </summary>
+    [Theory]
+    [InlineData("let m: Int = l", "SILK2009 3:14")]
+    [InlineData("if x {\n}", "SILK2029 3:4")]
+    [InlineData("n.HasValue", "SILK2065 3:3")]
+    [InlineData("\"\"!!.Length", "SILK2361 3:3")]
+    [InlineData("1 == null", "SILK2362 3:1")]
+    public void OtherDiagnosticThatMentionsNull_DoesNotWait(string statement, string diagnostic)
+        => AssertReported($"func F(x: String?, n: Int?, l: Long?) {{\nmissing\n{statement}\n}}", "SILK2001 2:1", diagnostic);
+
+    [Theory]
+    [InlineData("func F() {\nmissing\n}\nfunc G(x: String?) {\nx.Length\n}", "SILK2351 5:3")]
+    [InlineData("func F(n: Int = missing, m: Int = null) {\n}", "SILK2353 1:35")]
+    [InlineData("func F(x: String?, n: Int = missing) {\nx.Length\n}", "SILK2351 2:3")]
+    [InlineData("class C(let X: String?) {\nlet P: Int = missing\nfunc F() {\nX.Length\n}\n}", "SILK2351 4:3")]
+    [InlineData("let P: Int = missing\nlet Q: Int = null", "SILK2353 2:14")]
+    public void ErrorAboutNullInOtherCode_IsReported(string code, string aboutNull)
+        => Assert.Equal(["SILK2001", aboutNull], Reported(code + Main).Select(static error => error.StartsWith("SILK2001", StringComparison.Ordinal) ? "SILK2001" : error));
+
+    /// <summary>
+    /// A declaration with an error counts for the code that uses it.
+    /// </summary>
+    [Theory]
+    [InlineData("func Get(): Wrong {\n}\nfunc F(x: String?) {\nlet y = Get()\nx.Length\n}", "SILK2014 1:13")]
+    [InlineData("func Set(n: Wrong) {\n}\nfunc F(x: String?) {\nSet(1)\nx.Length\n}", "SILK2014 1:13")]
+    [InlineData("let P = missing\nfunc F(x: String?) {\nPrint(P)\nx.Length\n}", "SILK2001 1:9")]
+    [InlineData("class C {\nvar P: Wrong\n}\nfunc F(c: C, x: String?) {\nc.P = 1\nx.Length\n}", "SILK2014 2:8")]
+    [InlineData("class C {\nvar P: Wrong\n}\nfunc F(c: C, x: String?) {\nc.P.Go()\nx.Length\n}", "SILK2014 2:8")]
+    [InlineData("class C : Wrong {\n}\nfunc F(c: C, x: String?) {\nc.Go()\nx.Length\n}", "SILK2014 1:11")]
+    public void ErrorAboutNullBesideAnUnknownType_WaitsForItsDeclaration(string code, string error) => AssertReported(code, error);
+
+    /// <summary>
+    /// A type that is unknown because of an error about null in the same code is no other error.
+    /// </summary>
+    [Theory]
+    [InlineData("func F(x: String?) {\nlet y = x.Length\ny.Go()\nPrint(y)\nx.Trim()\n}\nfunc G() {\nmissing\n}", "SILK2351 2:11", "SILK2351 5:3", "SILK2001 8:1")]
+    [InlineData("func F() {\nvar y = null\ny.Go()\ny = 1\nnull.Go()\n}\nfunc G() {\nmissing\n}", "SILK2354 2:9", "SILK2355 5:1", "SILK2001 8:1")]
+    // Each class uses a property of the other one whose type is unknown.
+    [InlineData("class C {\nlet P = null\ninit {\nPrint(D().Q)\n}\n}\nclass D {\nlet Q = null\ninit {\nPrint(C().P)\n}\n}", "SILK2354 2:9", "SILK2354 8:9")]
+    [InlineData("let P = null\nfunc F(x: String?) {\nPrint(P)\nx.Length\n}", "SILK2354 1:9", "SILK2351 4:3")]
+    public void ErrorsThatAreAllAboutNull_AreAllReported(string code, params string[] errors) => AssertReported(code, errors);
 
     // ---- Syntax errors outside a declaration ----
 

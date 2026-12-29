@@ -435,7 +435,7 @@ internal sealed partial class Binder
     /// </summary>
     private bool HasOnlyErrorsAboutNull(Expression syntax, List<SyntaxNode> conditions)
         => _diagnostics.Where(error => error.Severity == DiagnosticSeverity.Error && Contains(syntax, error) && !conditions.Exists(condition => Contains(condition, error)))
-            .ToList() is { Count: > 0 } errors && errors.TrueForAll(static error => error.IsCausedByNull);
+            .ToList() is { Count: > 0 } errors && errors.TrueForAll(static error => error.IsAboutNull);
 
     private static bool Contains(SyntaxNode code, Diagnostic error) => code.Span.Start <= error.Span.Start && error.Span.End <= code.Span.End;
 
