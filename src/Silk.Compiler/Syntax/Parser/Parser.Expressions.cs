@@ -123,7 +123,7 @@ internal sealed partial class Parser
         if (Keywords.StartsLoop(kind) || IsAtLabel())
             throw LoopInExpressionPosition();
 
-        // A token added here must also be added to IsExpressionStart.
+        // A keyword added here must also be added to Keywords, and any other token to IsExpressionStart.
         return kind switch
         {
             // Literals
@@ -285,7 +285,7 @@ internal sealed partial class Parser
     /// <summary>
     /// Whether a token of <paramref name="kind"/>, which is no identifier, can begin an
     /// expression: a prefix operator or any token <see cref="ParsePrimaryExpression"/> accepts.
-    /// Keep it in step with <see cref="ParsePrefixExpression"/> and <see cref="ParsePrimaryExpression"/>.
+    /// Keep it, and what <see cref="Keywords"/> says, in step with <see cref="ParsePrefixExpression"/> and <see cref="ParsePrimaryExpression"/>.
     /// A loop keyword is included: no expression is a loop, but a loop where one is
     /// expected is reported once, at its keyword, and abandons the statement.
     /// </summary>

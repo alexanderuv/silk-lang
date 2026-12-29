@@ -32,6 +32,13 @@ public sealed class ParserKeywordStartTests
             Keywords.StartsExpression(KindOf(keyword)) || Keywords.IsSoft(KindOf(keyword)),
             FirstErrorOf($"let x = {keyword}")?.Message != $"Expected expression, got '{keyword}'");
 
+    /// <summary>
+    /// A loop that the table left out would be refused as an expression, like any other keyword, so its keywords are listed here.
+    /// </summary>
+    [Fact]
+    public void Loop_StartsWithTheKeywordsOfTheGrammar()
+        => Assert.Equal(["do", "for", "while"], Enum.GetValues<TokenKind>().Where(Keywords.StartsLoop).Select(Keywords.TextOf));
+
     private static TokenKind KindOf(string keyword) => Keywords.KindOf(keyword)!.Value;
 
     private static Diagnostic? FirstErrorOf(string source)

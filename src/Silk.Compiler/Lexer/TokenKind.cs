@@ -27,7 +27,7 @@ internal enum TokenKind
     InterpolationStart,
     InterpolationEnd,
 
-    // Hard keywords
+    // Keywords, about which Keywords has the facts
     AbstractKeyword,
     AsKeyword,
     BreakKeyword,
@@ -80,8 +80,6 @@ internal enum TokenKind
     WhenKeyword,
     WhereKeyword,
     WhileKeyword,
-
-    // Soft keywords
     ByKeyword,
     ExtensionKeyword,
     FieldKeyword,

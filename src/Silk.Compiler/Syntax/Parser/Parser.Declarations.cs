@@ -107,15 +107,20 @@ internal sealed partial class Parser
 
     /// <summary>
     /// Whether <paramref name="kind"/> is a keyword that a declaration in <paramref name="scope"/> starts with. For
-    /// a member, <paramref name="owner"/> is the keyword of the type whose body it is in: only a class or object
-    /// can have an extension block, and an interface or extension block cannot have an <c>object</c>.
+    /// a member, <paramref name="owner"/> is the keyword of the type whose body it is in.
     /// </summary>
-    private static bool IsKeywordIn(RecoveryScope scope, TokenKind kind, TokenKind? owner) => kind switch
+    private static bool IsKeywordIn(RecoveryScope scope, TokenKind kind, TokenKind? owner)
+        => scope == RecoveryScope.TypeMember ? Keywords.StartsMember(kind) && CanBeIn(owner, kind) : Keywords.StartsDeclaration(kind);
+
+    /// <summary>
+    /// Whether the body of <paramref name="owner"/> can have a member that starts with <paramref name="kind"/>, if any body can:
+    /// only a class or object can have an extension block, and an interface or extension block cannot have an <c>object</c>.
+    /// </summary>
+    private static bool CanBeIn(TokenKind? owner, TokenKind kind) => kind switch
     {
-        _ when scope != RecoveryScope.TypeMember => Keywords.StartsDeclaration(kind),
         TokenKind.ObjectKeyword => owner is not (TokenKind.InterfaceKeyword or TokenKind.ExtensionKeyword),
         TokenKind.ExtensionKeyword => owner is TokenKind.ClassKeyword or TokenKind.ObjectKeyword,
-        _ => Keywords.StartsMember(kind),
+        _ => true,
     };
 
     private NamespaceDirective ParseNamespaceDirective()

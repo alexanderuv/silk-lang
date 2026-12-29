@@ -97,7 +97,7 @@ internal static class Keywords
     /// <summary>
     /// The keyword of each kind of token. An array, because the parser asks about almost every token.
     /// </summary>
-    private static readonly Keyword?[] ByKind = [.. Enum.GetValues<TokenKind>().Select(static kind => All.FirstOrDefault(keyword => keyword.Kind == kind))];
+    private static readonly Keyword?[] ByKind = IndexByKind();
 
     /// <summary>
     /// Gets the kind of the keyword that is written <paramref name="text"/>, or <see langword="null"/> if none is.
@@ -140,9 +140,16 @@ internal static class Keywords
     public static bool StartsLoop(TokenKind kind) => Has(kind, Facts.Loop);
 
     /// <summary>
-    /// Gets whether <paramref name="kind"/> is a keyword that starts an expression. A soft one that does is a name there.
+    /// Gets whether <paramref name="kind"/> is a keyword that starts an expression. No soft one is, because it is a name there.
     /// </summary>
     public static bool StartsExpression(TokenKind kind) => Has(kind, Facts.Expression);
+
+    private static Keyword?[] IndexByKind()
+    {
+        var keywords = All.ToDictionary(static keyword => keyword.Kind);
+        var kinds = Enumerable.Range(0, (int)Enum.GetValues<TokenKind>().Max() + 1);
+        return [.. kinds.Select(kind => keywords.GetValueOrDefault((TokenKind)kind))];
+    }
 
     private static bool IsHard(Keyword keyword) => (keyword.Facts & Facts.Soft) == 0;
 
