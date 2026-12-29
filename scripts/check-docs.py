@@ -17,7 +17,6 @@ DOCS = ["docs/**/*.md", "CONTEXT.md", "plan/README.md", "grammar/README.md"]
 
 NOT_REWRITTEN = {
     "docs/lang-spec/08-generics.md": 3322,
-    "docs/lang-spec/appendix-a-precedence.md": 1044,
 }
 """The docs from before the limits, with the most words each may have. A rewrite takes its doc off this list."""
 
