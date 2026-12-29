@@ -39,9 +39,6 @@ internal sealed partial class Binder
     private BodyState _body;
     private readonly UnknownUses _unknownUses = new();
 
-    // The types that the program declares.
-    private readonly TypeDeclarations _types;
-
     // The .NET types the program can name.
     private readonly CoreTypes _core;
 
@@ -50,6 +47,13 @@ internal sealed partial class Binder
 
     // The program, set when binding starts.
     private CompilationUnit? _unit;
+
+    // The types that the program declares, set when binding starts.
+    private TypeDeclarations _types
+    {
+        get => field ?? throw new UnreachableException("The types are declared before anything looks for them.");
+        set;
+    }
 
     // The code with a syntax error in it, which is not checked, set when binding starts.
     private BrokenNodes _broken = new();
@@ -64,7 +68,6 @@ internal sealed partial class Binder
         _core = core;
         _globalScope = new GlobalScope();
         _topLevelScope = new TopLevelScope(_globalScope);
-        _types = new TypeDeclarations(_topLevelScope, core);
         _body = new(_programDiagnostics, nestingDepth: 0, new UndoLog());
     }
 
@@ -97,8 +100,9 @@ internal sealed partial class Binder
         (_unit, _source, _broken) = (unit, unit.Source, BrokenNodes.In(unit));
 
         // Pass 1: Collect the names of types, which imports and signatures may refer to.
-        _types.Declare(unit);
+        _types = new TypeDeclarations(unit, _topLevelScope, _core);
         CheckTypeNames();
+        DeclareMembersNamedLikeTypes();
         BindImports(unit);
         BindBaseTypes();
 
@@ -164,7 +168,7 @@ internal sealed partial class Binder
 
         // Pass 3: Bind the constructors, the accessors and the function bodies, in declaration order.
         // A body or an initializer may already have been bound to infer its type for an earlier use.
-        var types = _types.InOrder.Select(BindConstruction).ToList();
+        List<BoundDeclaredType> types = [.. _types.InOrder.Select(BindConstruction)];
         var properties = BindTopLevelInitializers();
         List<BoundFunction> boundFunctions =
         [

@@ -9,39 +9,43 @@ using Silk.Compiler.Syntax.Nodes.Other;
 namespace Silk.Compiler.Binding;
 
 /// <summary>
-/// The classes, structs and interfaces that a program declares, with the scopes of their declarations and bodies. It depends only on
-/// the syntax, and reports nothing.
+/// The classes, structs and interfaces that a program declares, with the scopes of their declarations and bodies. It looks up no
+/// name, because it needs only the syntax and the methods that every type inherits, and reports nothing.
 /// </summary>
 /// <remarks>
 /// A name that more than one declaration has, or whose declaration failed, means an erroneous type, so that its uses report
 /// nothing more.
 /// </remarks>
-/// <param name="topLevelScope">The scope of the top-level declarations of the program, which is around the scopes of the types.</param>
-/// <param name="core">The .NET types that every program uses.</param>
-internal sealed class TypeDeclarations(TopLevelScope topLevelScope, CoreTypes core)
+internal sealed class TypeDeclarations
 {
-    private readonly TopLevelScope _topLevelScope = topLevelScope;
-    private readonly CoreTypes _core = core;
+    private readonly TopLevelScope _topLevelScope;
+    private readonly CoreTypes _core;
+    private readonly Dictionary<string, TypeSymbol> _topLevelTypes;
     private readonly List<DeclaredTypeSymbol> _inOrder = [];
     private readonly Dictionary<DeclaredTypeSymbol, (TypeScope Members, TypeBodyScope Body)> _scopes = [];
-    private Dictionary<string, TypeSymbol> _topLevelTypes = [];
+
+    /// <summary>
+    /// Declares the types of <paramref name="unit"/>.
+    /// </summary>
+    /// <param name="unit">The program.</param>
+    /// <param name="topLevelScope">The scope of its top-level declarations, which is around the scopes of the types.</param>
+    /// <param name="core">The .NET types that every program uses.</param>
+    /// <exception cref="UnreadableReferenceException">The members that every type inherits cannot be read.</exception>
+    public TypeDeclarations(CompilationUnit unit, TopLevelScope topLevelScope, CoreTypes core)
+    {
+        _topLevelScope = topLevelScope;
+        _core = core;
+        Namespace = unit.NamespaceDirective?.Name.FullName ?? "";
+        _topLevelTypes = Declare(unit.Declarations, declaringType: null);
+    }
 
     /// <summary>Gets the namespace of the file, empty for the root one.</summary>
-    public string Namespace { get; private set; } = "";
+    public string Namespace { get; }
 
     /// <summary>
     /// Gets the types in source order, each before those nested in it, also those whose name is declared twice.
     /// </summary>
     public IReadOnlyList<DeclaredTypeSymbol> InOrder => _inOrder;
-
-    /// <summary>
-    /// Declares the types of <paramref name="unit"/>, the program.
-    /// </summary>
-    public void Declare(CompilationUnit unit)
-    {
-        Namespace = unit.NamespaceDirective?.Name.FullName ?? "";
-        _topLevelTypes = Declare(unit.Declarations, declaringType: null);
-    }
 
     /// <summary>
     /// Gets the type that the program declares at the top level as <paramref name="name"/>, or <see langword="null"/> if there is none.
@@ -101,9 +105,10 @@ internal sealed class TypeDeclarations(TopLevelScope topLevelScope, CoreTypes co
                 continue;
             }
 
+            var type = Declare(declaration, declaringType);
+
             // Which of several declarations a use of their name means is not known: they are duplicates, or one of them is generic,
             // which is not supported.
-            var type = Declare(declaration, declaringType);
             if (!types.TryAdd(type.Name, declaration.TypeParameters is null ? type : TypeSymbol.Error))
                 types[type.Name] = TypeSymbol.Error;
         }

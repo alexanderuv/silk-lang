@@ -9,7 +9,7 @@ namespace Silk.Compiler.Tests.Binding;
 public sealed class TypeDeclarationsTests
 {
     [Fact]
-    public void Declare_GivesTheTypesInSourceOrder_EachBeforeThoseNestedInIt()
+    public void InOrder_HasTheTypesInSourceOrder_EachBeforeThoseNestedInIt()
     {
         var types = Declare(
             """
@@ -23,6 +23,39 @@ public sealed class TypeDeclarationsTests
 
         Assert.Equal("App.Shapes", types.Namespace);
         Assert.Equal(["Outer", "Inner", "Point", "Shape", "Last"], types.InOrder.Select(static type => type.Name));
+    }
+
+    [Fact]
+    public void InOrder_TwoTypesOfOneName_HasBoth()
+        => Assert.Equal(["Point", "Point"], Declare("class Point; struct Point").InOrder.Select(static type => type.Name));
+
+    [Fact]
+    public void Find_TypeOfTheTopLevel_IsItsSymbol()
+    {
+        var types = Declare("class Outer { class Inner }");
+
+        Assert.Same(types.InOrder[0], types.Find("Outer"));
+        Assert.Null(types.Find("Inner"));
+    }
+
+    [Fact]
+    public void Find_TypeWithABrokenMember_IsErroneousAndNotInOrder()
+    {
+        var types = Declare("class Broken { ) }\nclass Point");
+
+        Assert.Equal(TypeSymbol.Error, types.Find("Broken"));
+        Assert.Equal(["Point"], types.InOrder.Select(static type => type.Name));
+    }
+
+    [Theory]
+    [InlineData("class Box<T>", "T")]
+    [InlineData("struct Outer { class Inner }", "Inner")]
+    [InlineData("interface Outer { class Inner }", "Inner")]
+    public void MembersOf_TypeThatIsNotSupportedThere_IsErroneous(string source, string name)
+    {
+        var types = Declare(source);
+
+        Assert.Equal(TypeSymbol.Error, types.MembersOf(types.InOrder[0]).LookupLocalType(name));
     }
 
     [Fact]
@@ -64,8 +97,7 @@ public sealed class TypeDeclarationsTests
 
     private static TypeDeclarations Declare(string source)
     {
-        var types = new TypeDeclarations(new TopLevelScope(new GlobalScope()), TestReferences.Core);
-        types.Declare(new Parser(new Silk.Compiler.Lexer.Lexer(SourceText.From(source))).Parse());
-        return types;
+        var unit = new Parser(new Silk.Compiler.Lexer.Lexer(SourceText.From(source))).Parse();
+        return new TypeDeclarations(unit, new TopLevelScope(new GlobalScope()), TestReferences.Core);
     }
 }

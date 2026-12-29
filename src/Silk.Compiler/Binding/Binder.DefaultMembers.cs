@@ -755,7 +755,7 @@ internal sealed partial class Binder
     private void CheckInheritedDefaults()
     {
         HashSet<DeclaredTypeSymbol> seen = [];
-        Stack<(DeclaredTypeSymbol Type, bool AreSupertypesChecked)> pending = new(_types.InOrder.AsEnumerable().Reverse().Select(static type => (type, false)));
+        Stack<(DeclaredTypeSymbol Type, bool AreSupertypesChecked)> pending = new(_types.InOrder.Reverse().Select(static type => (type, false)));
         while (pending.TryPop(out var next))
         {
             var (type, areSupertypesChecked) = next;

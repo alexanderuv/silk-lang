@@ -14,8 +14,8 @@ using static Silk.Compiler.Binding.VisibilityRules;
 namespace Silk.Compiler.Binding;
 
 /// <summary>
-/// The members of the classes, structs and interfaces that the program declares, and the names of the types themselves. They are
-/// declared before any function body is bound, so a type can be used before its declaration.
+/// The members of the classes, structs and interfaces that the program declares, and the checks of the names of these types. The
+/// members are declared before any function body is bound, so a type can be used before its declaration.
 /// </summary>
 internal sealed partial class Binder
 {
@@ -39,13 +39,21 @@ internal sealed partial class Binder
                 if (!positions.TryGetValue(outer, out var members))
                     positions.Add(outer, members = PositionsOfMembers(outer));
                 isDuplicate |= members.TryGetValue(type.Name, out var member) && member < declaration.Name.Span.Start;
-
-                // What the name means is not known.
-                if (outer.Declaration.NamesOfMembers.Contains(type.Name))
-                    DeclareFailedMember(outer, type.Name);
             }
 
             CheckTypeName(type, isDuplicate);
+        }
+    }
+
+    /// <summary>
+    /// Declares the members that have the name of a type nested beside them as failed, because what such a name means is not known.
+    /// </summary>
+    private void DeclareMembersNamedLikeTypes()
+    {
+        foreach (var type in _types.InOrder.OfType<ClassSymbol>())
+        {
+            foreach (var name in type.Declaration.NamesOfMembers.Intersect(type.NestedTypes.Select(static nested => nested.Name)))
+                DeclareFailedMember(type, name);
         }
     }
 
@@ -202,8 +210,14 @@ internal sealed partial class Binder
             }
 
             // One that implements a member of an interface explicitly fails by its name too.
-            if (((member as FunctionDeclaration)?.Name.Value ?? (member as PropertyDeclaration)?.Name.Value) is string name)
-                DeclareFailedMember(type, name);
+            Token? name = member switch
+            {
+                FunctionDeclaration function => function.Name,
+                PropertyDeclaration property => property.Name,
+                _ => null,
+            };
+            if (name?.Value is string failed)
+                DeclareFailedMember(type, failed);
         }
 
         foreach (var property in declaration.Members.Where(IsSupported).OfType<PropertyDeclaration>())
