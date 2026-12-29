@@ -45,8 +45,8 @@ internal abstract class Scope(Scope? parent = null)
     }
 
     /// <summary>
-    /// Gets the types whose bodies are around code in this scope, innermost first. The header of a type is not in its body, and so
-    /// is in one less than <see cref="EnclosingType"/> says.
+    /// Gets the types whose bodies are around code in this scope, innermost first. Code in the header of a type is not in
+    /// its body, so that type is not among them, although it is the <see cref="EnclosingType"/>.
     /// </summary>
     public IEnumerable<DeclaredTypeSymbol> TypesAround
     {
