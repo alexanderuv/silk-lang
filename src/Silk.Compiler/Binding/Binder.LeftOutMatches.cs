@@ -87,9 +87,4 @@ internal sealed partial class Binder
                     && IsImplementedByDotNet(type, slot)
                     && !alike.Any(member => MethodsOf(member)
                         .Any(method => method.CalledThrough.Contains(slot) && DiffersInNull(type, slot, member.ContainingType!, method.IsNeverNull))));
-
-    /// <summary>The body in an interface that runs for a method or accessor of an interface.</summary>
-    /// <param name="Declaring">The interface that has the body.</param>
-    /// <param name="Body">What a bridge calls to run it, or <see langword="null"/> if no program can name that.</param>
-    private sealed record InterfaceDefault(NamedTypeSymbol Declaring, FunctionSymbol? Body);
 }

@@ -25,6 +25,9 @@ namespace Silk.Compiler.Binding;
 /// </summary>
 internal sealed partial class Binder
 {
+    // The methods and properties whose types are inferred and must then fit the interface members that they implement.
+    private readonly HashSet<ValueSymbol> _inferredImplementations = [];
+
     /// <summary>
     /// Reports the .NET interfaces and abstract .NET classes that <paramref name="type"/> lists and that require a member which
     /// Silk cannot declare, or an interface that requires one which is not <c>public</c>, and leaves them out of

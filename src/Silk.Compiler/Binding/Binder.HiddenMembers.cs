@@ -24,8 +24,6 @@ namespace Silk.Compiler.Binding;
 /// </summary>
 internal sealed partial class Binder
 {
-    // What the errors call a .NET event.
-    private const string EventKindName = "event";
     // The members that hide an inherited one only if its type, which is inferred, is not that of what it overrides, with their
     // types and where they are named.
     private readonly OrderedDictionary<Symbol, (DeclaredTypeSymbol Type, TextSpan Span)> _membersBesideInferred = [];

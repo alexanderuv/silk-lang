@@ -24,6 +24,10 @@ namespace Silk.Compiler.Binding;
 /// </summary>
 internal sealed partial class Binder
 {
+    // The parameters that a call left to the default value of an interface method while a type was being inferred, with where
+    // the call ends, the function that it calls, that method, and the type that the call is made on, which has the interface.
+    private readonly List<(TextSpan Close, FunctionSymbol Function, ParameterSymbol Omitted, FunctionSymbol Defaults, NamedType Type)> _assumedDefaults = [];
+
     /// <summary>
     /// Gets the error that the use at <paramref name="span"/> can mean each of <paramref name="first"/> and
     /// <paramref name="second"/>, members of two interfaces that a type extends. The code is in <paramref name="scope"/>.

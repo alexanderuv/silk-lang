@@ -28,7 +28,7 @@ internal sealed partial class Binder
     /// Finds the methods and accessors of interfaces that <paramref name="isIncluded"/> is true for and that run a default in the
     /// objects of <paramref name="type"/>.
     /// </summary>
-    private IEnumerable<(FunctionSymbol Slot, InterfaceDefault Default)> DefaultsWhere(ClassSymbol type, Func<FunctionSymbol, bool> isIncluded)
+    public IEnumerable<(FunctionSymbol Slot, InterfaceDefault Default)> DefaultsWhere(ClassSymbol type, Func<FunctionSymbol, bool> isIncluded)
         => type.InterfacesOfDotNetBase.Union(type.AllInterfaces)
             .SelectMany(static inherited => inherited is MetadataTypeSymbol dotNet ? dotNet.InterfaceSlots : PublicMembersOf(inherited).SelectMany(MethodsOf).Where(static slot => slot.CalledThrough.IsEmpty))
             .Where(isIncluded)
@@ -40,18 +40,18 @@ internal sealed partial class Binder
     /// Gets whether .NET matches <paramref name="slot"/>, a method or accessor of an interface, with <paramref name="own"/>, one of
     /// <paramref name="type"/>, by their names and signatures.
     /// </summary>
-    private bool IsMatched(ClassSymbol type, FunctionSymbol own, FunctionSymbol slot) => MemberSignatures.HaveSameSlot(own, slot, type.DotNetBaseClass?.LookupLevels);
+    public bool IsMatched(ClassSymbol type, FunctionSymbol own, FunctionSymbol slot) => MemberSignatures.HaveSameSlot(own, slot, type.DotNetBaseClass?.LookupLevels);
 
     /// <summary>
     /// Gets what <see cref="IsMatched"/> does, if only one of the two is an accessor.
     /// </summary>
-    private bool IsMatchedOfOtherKind(ClassSymbol type, FunctionSymbol own, FunctionSymbol slot) => own.IsSpecialName != slot.IsSpecialName && IsMatched(type, own, slot);
+    public bool IsMatchedOfOtherKind(ClassSymbol type, FunctionSymbol own, FunctionSymbol slot) => own.IsSpecialName != slot.IsSpecialName && IsMatched(type, own, slot);
 
     /// <summary>
     /// Finds the default that runs for <paramref name="slot"/>, a method or accessor of an interface, in the objects of
     /// <paramref name="type"/>, or returns <see langword="null"/> if a class implements it or nothing does.
     /// </summary>
-    private InterfaceDefault? FindDefault(ClassSymbol type, FunctionSymbol slot)
+    public InterfaceDefault? FindDefault(ClassSymbol type, FunctionSymbol slot)
     {
         var declaring = slot.ContainingType!;
         var dotNet = slot as MetadataMethod;
@@ -82,7 +82,7 @@ internal sealed partial class Binder
     /// Gets whether <paramref name="type"/> or one of its base classes before <paramref name="until"/> declares a virtual method
     /// that .NET takes for <paramref name="function"/>.
     /// </summary>
-    private bool HasVirtualMethodLike(DeclaredTypeSymbol type, FunctionSymbol function, TypeSymbol? until)
+    public bool HasVirtualMethodLike(DeclaredTypeSymbol type, FunctionSymbol function, TypeSymbol? until)
     {
         for (var current = type; current is not null && current != until; current = current.BaseClass)
         {
@@ -98,7 +98,7 @@ internal sealed partial class Binder
     /// declares a virtual method that .NET takes for <paramref name="slot"/>, and that is unrelated to it as in one program. If
     /// the class with an abstract one that stands for members which it leaves out lists the interface again, it has the bridge.
     /// </summary>
-    private bool HasVirtualMethodInDotNet(DeclaredTypeSymbol type, FunctionSymbol slot, NamedTypeSymbol? implementing)
+    public bool HasVirtualMethodInDotNet(DeclaredTypeSymbol type, FunctionSymbol slot, NamedTypeSymbol? implementing)
     {
         return type is ClassSymbol { DotNetBaseClass: { } dotNetBase }
             && implementing is not DeclaredTypeSymbol { IsInterface: false }
@@ -121,7 +121,7 @@ internal sealed partial class Binder
     /// <see cref="MetadataMethod.IsLeftOut"/>). Any other can be overridden as far as this is concerned. The member is one of the
     /// class only while it is abstract. A class that has the interfaces implements the members of these instead.
     /// </summary>
-    private bool IsInheritedIfLeftOut(NamedType type, ValueSymbol member)
+    public bool IsInheritedIfLeftOut(NamedType type, ValueSymbol member)
         => !IsLeftOut(member)
             || type.Definition!.StillLeavesOut(member)
                 && !((type.InheritedBy ?? type.PlainSuperOf) is { } inheriting && HasInterfacesOf(inheriting, member));
@@ -170,7 +170,7 @@ internal sealed partial class Binder
     /// long as the program does not list the interface again, that implementation stays, and the type may have another member
     /// like it. That is only so below a class that is not from Silk, because a type inherits all interfaces of one that is.
     /// </summary>
-    private static bool IsKeptFromLibrary(NamedTypeSymbol type, ValueSymbol member)
+    public static bool IsKeptFromLibrary(NamedTypeSymbol type, ValueSymbol member)
     {
         if (type is not ClassSymbol { DotNetBaseClass: { LeftOutInterfaces.IsEmpty: false } baseClass }
             || baseClass.AllInterfaces.Contains(member.ContainingType)
@@ -193,7 +193,7 @@ internal sealed partial class Binder
     /// Gets the methods and accessors of interfaces that <paramref name="type"/> keeps from its .NET base class (see
     /// <see cref="IsKeptFromLibrary"/>), but for which .NET would take a method of the type if that listed the interface.
     /// </summary>
-    private IEnumerable<MetadataMethod> KeptWithMethodLike(ClassSymbol type)
+    public IEnumerable<MetadataMethod> KeptWithMethodLike(ClassSymbol type)
         => type.DotNetBaseClass is not { LeftOutInterfaces.IsEmpty: false } ? [] : type.AllInterfaces
             .SelectMany(PublicMembersOf)
             .Where(member => IsKeptFromLibrary(type, member))
@@ -205,7 +205,7 @@ internal sealed partial class Binder
     /// Finds the method or accessor that <paramref name="type"/> or a base class in the program declares and that .NET would
     /// match with <paramref name="slot"/>, one of an interface.
     /// </summary>
-    private FunctionSymbol? FindMethodLike(ClassSymbol type, MetadataMethod slot)
+    public FunctionSymbol? FindMethodLike(ClassSymbol type, MetadataMethod slot)
         => FunctionsLike(type, slot).FirstOrDefault(static own => own is { IsVirtual: true, EnclosingType: not null });
 
     /// <summary>
@@ -214,7 +214,7 @@ internal sealed partial class Binder
     /// base class. A class of C# can implement them all explicitly and still leave the abstract member, which a subclass must then
     /// override itself.
     /// </summary>
-    private bool HasInterfacesOf(DeclaredTypeSymbol type, ValueSymbol leftOut)
+    public bool HasInterfacesOf(DeclaredTypeSymbol type, ValueSymbol leftOut)
     {
         if (type is not ClassSymbol { DotNetBaseClass: { } baseClass })
             return false;
@@ -229,7 +229,7 @@ internal sealed partial class Binder
     /// Gets the methods and accessors of interfaces that <paramref name="leftOut"/> stands for, a member that a Silk compiler
     /// added to a class of another assembly: those that this class leaves out.
     /// </summary>
-    private IEnumerable<MetadataMethod> SlotsFor(ValueSymbol leftOut)
+    public IEnumerable<MetadataMethod> SlotsFor(ValueSymbol leftOut)
     {
         var declaring = MethodsOf(leftOut).OfType<MetadataMethod>().First().DeclaringType;
         return declaring.Supertypes.Types
@@ -250,7 +250,7 @@ internal sealed partial class Binder
     /// <item>If it does not, it is, unless it has been for a member of the other kind that .NET would match.</item>
     /// </list>
     /// </summary>
-    private bool LacksDotNetMember(DeclaredTypeSymbol type, ValueSymbol member)
+    public bool LacksDotNetMember(DeclaredTypeSymbol type, ValueSymbol member)
     {
         if (!IsLeftOut(member))
             return true;
@@ -263,7 +263,7 @@ internal sealed partial class Binder
     /// Gets whether <paramref name="member"/>, an abstract one of an interface that <paramref name="type"/> has, runs a body in
     /// an interface of C# that no program can name.
     /// </summary>
-    private bool HasOnlyUnnamedBody(DeclaredTypeSymbol type, ValueSymbol member)
+    public bool HasOnlyUnnamedBody(DeclaredTypeSymbol type, ValueSymbol member)
         => IsAbstract(member) && !IsAbstractIn(type, member) && FindRunning(type, member) is null;
 
     /// <summary>
@@ -271,7 +271,7 @@ internal sealed partial class Binder
     /// <paramref name="member"/>, one of an interface, unless a class overrides it: it was added for that, or it has the same
     /// signature.
     /// </summary>
-    private bool StandsInDotNetFor(ValueSymbol leftOut, ValueSymbol member)
+    public bool StandsInDotNetFor(ValueSymbol leftOut, ValueSymbol member)
         => HasRuntimeMatch(leftOut, member) || MethodsOf(member).Intersect(SlotsFor(leftOut)).Any();
 
     /// <summary>
@@ -279,7 +279,7 @@ internal sealed partial class Binder
     /// that class: a member of it or a base class, or else a default.
     /// </summary>
     /// <returns>The member, which can be abstract if it is one of a class, or <see langword="null"/> if the class leaves it out.</returns>
-    private ValueSymbol? FindRunning(DeclaredTypeSymbol type, ValueSymbol member)
+    public ValueSymbol? FindRunning(DeclaredTypeSymbol type, ValueSymbol member)
         => FindExplicitImplementation(type, member)
             ?? FindImplementation(type, member)
             ?? FindDefaultAmong([.. type.AllInterfaces], member);
@@ -288,23 +288,51 @@ internal sealed partial class Binder
     /// Gets whether a class can implement both <paramref name="member"/> and <paramref name="other"/> with a member that has the
     /// type and the accessors of the first.
     /// </summary>
-    private bool SaysAtLeast(ValueSymbol member, ValueSymbol other)
+    public bool SaysAtLeast(ValueSymbol member, ValueSymbol other)
         => HasAccessorsOf(member, other) && (_inference.TypeOf(member) == _inference.TypeOf(other) || !HasSetter(member) && !HasSetter(other) && IsSubtypeForOverride(_inference.TypeOf(member), _inference.TypeOf(other)));
 
-    private bool SaysTheSame(ValueSymbol member, ValueSymbol other) => _inference.TypeOf(member) == _inference.TypeOf(other) && HasAccessorsOf(member, other) && HasAccessorsOf(other, member);
+    public bool SaysTheSame(ValueSymbol member, ValueSymbol other) => _inference.TypeOf(member) == _inference.TypeOf(other) && HasAccessorsOf(member, other) && HasAccessorsOf(other, member);
 
     /// <summary>
     /// Gets whether <paramref name="own"/>, a method or accessor of <paramref name="type"/> or a base class, is
     /// <paramref name="other"/> or overrides it in .NET, directly or not.
     /// </summary>
-    private static bool Overrides(ClassSymbol type, FunctionSymbol own, FunctionSymbol other)
+    public static bool Overrides(ClassSymbol type, FunctionSymbol own, FunctionSymbol other)
         => RunTheSame(type, own, other)
             || own.OverriddenLeftOut is { } leftOut && Overrides(type, leftOut, other)
             || own is { IsReachedByBridge: false, Overridden: { } overridden } && Overrides(type, overridden, other);
 
-    private static bool RunTheSame(ClassSymbol type, FunctionSymbol? first, FunctionSymbol? second)
+    public static bool RunTheSame(ClassSymbol type, FunctionSymbol? first, FunctionSymbol? second)
         => first == second || first is MetadataMethod one && second is MetadataMethod other
             // An explicit implementation in an interface has a method apart with its body.
             && (one.DeclaringType == other.DeclaringType && one.Handle == other.Handle
                 || !one.DeclaringType.IsInterface && !other.DeclaringType.IsInterface && type.DotNetBaseClass!.RunTheSame(one, other));
+
+    /// <summary>
+    /// Gets whether .NET would run a method or accessor for <paramref name="member"/>, one of an interface, that hides
+    /// <paramref name="implementation"/> in a .NET base class of <paramref name="type"/>, although it says something else about
+    /// null in the elements of its array. For .NET, the arrays have the same type.
+    /// </summary>
+    private bool IsHiddenByOtherArray(DeclaredTypeSymbol type, FunctionSymbol member, FunctionSymbol implementation)
+    {
+        return TypeOfValue(member) is ArrayTypeSymbol expected
+            && implementation is MetadataMethod hidden
+            && type is ClassSymbol { DotNetBaseClass: { } baseClass }
+            && baseClass.LookupLevels.Types
+                .SelectMany(static level => level)
+                .TakeWhile(declaring => declaring != hidden.DeclaringType)
+                .SelectMany(static declaring => declaring.Methods)
+                .FirstOrDefault(own => own is { IsVirtual: true, IsLeftOut: false } && MemberSignatures.HaveSameSlot(own, member, baseClass.LookupLevels)) is { } hiding
+            && TypeOfValue(hiding) is ArrayTypeSymbol actual
+            && !expected.Accepts(actual);
+
+        // That of a setter is its parameter.
+        static TypeSymbol TypeOfValue(FunctionSymbol method)
+            => (method.ReturnType == TypeSymbol.Unit && method.Parameters is [.., var value] ? value.Type : method.ReturnType).DotNetType;
+    }
+
+    /// <summary>The body in an interface that runs for a method or accessor of an interface.</summary>
+    /// <param name="Declaring">The interface that has the body.</param>
+    /// <param name="Body">What a bridge calls to run it, or <see langword="null"/> if no program can name that.</param>
+    public sealed record InterfaceDefault(NamedTypeSymbol Declaring, FunctionSymbol? Body);
 }

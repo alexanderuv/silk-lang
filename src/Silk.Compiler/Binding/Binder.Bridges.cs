@@ -135,29 +135,6 @@ internal sealed partial class Binder
             : [];
 
     /// <summary>
-    /// Gets whether .NET would run a method or accessor for <paramref name="member"/>, one of an interface, that hides
-    /// <paramref name="implementation"/> in a .NET base class of <paramref name="type"/>, although it says something else about
-    /// null in the elements of its array. For .NET, the arrays have the same type.
-    /// </summary>
-    private bool IsHiddenByOtherArray(DeclaredTypeSymbol type, FunctionSymbol member, FunctionSymbol implementation)
-    {
-        return TypeOfValue(member) is ArrayTypeSymbol expected
-            && implementation is MetadataMethod hidden
-            && type is ClassSymbol { DotNetBaseClass: { } baseClass }
-            && baseClass.LookupLevels.Types
-                .SelectMany(static level => level)
-                .TakeWhile(declaring => declaring != hidden.DeclaringType)
-                .SelectMany(static declaring => declaring.Methods)
-                .FirstOrDefault(own => own is { IsVirtual: true, IsLeftOut: false } && MemberSignatures.HaveSameSlot(own, member, baseClass.LookupLevels)) is { } hiding
-            && TypeOfValue(hiding) is ArrayTypeSymbol actual
-            && !expected.Accepts(actual);
-
-        // That of a setter is its parameter.
-        static TypeSymbol TypeOfValue(FunctionSymbol method)
-            => (method.ReturnType == TypeSymbol.Unit && method.Parameters is [.., var value] ? value.Type : method.ReturnType).DotNetType;
-    }
-
-    /// <summary>
     /// Finds what .NET would not match with <paramref name="implementation"/>, the explicit implementation of
     /// <paramref name="member"/> that the objects of the class or struct <paramref name="type"/> run.
     /// An override in an interface is called through what it overrides, which is matched itself.
