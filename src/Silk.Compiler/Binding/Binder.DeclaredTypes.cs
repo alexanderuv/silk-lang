@@ -667,21 +667,21 @@ internal sealed partial class Binder
     private string AdviceForParameter(ParameterSymbol parameter, DeclaredTypeSymbol type, BindingContext context)
     {
         // A property is no variable that '&' could pass either.
-        if (context.RunsBeforeObject || _use is { Kind: UseKind.Reference, Syntax: var passed } && WithoutParentheses(passed) is IdentifierExpression)
+        if (context.RunsBeforeObject || context.Use is { Kind: UseKind.Reference, Syntax: var passed } && WithoutParentheses(passed) is IdentifierExpression)
             return "parameter of the primary constructor, which has no value here";
 
         // A property cannot have the name of its type or of a nested one.
         var rename = parameter.Name == type.Name || FindNestedType(NamedTypeOf(type), parameter.Name, context.Scope) is not null ? "give it another name and " : "";
-        return $"constructor parameter; {rename}declare it with {(IsChanged(parameter) ? "'var'" : "'let' or 'var'")} to use it in members";
+        return $"constructor parameter; {rename}declare it with {(IsChanged(parameter, context.Use) ? "'var'" : "'let' or 'var'")} to use it in members";
     }
 
     /// <summary>
-    /// Gets whether the assignment or call that is being bound, if it begins with the name of <paramref name="parameter"/>,
+    /// Gets whether <paramref name="use"/>, an assignment or a call, if it begins with the name of <paramref name="parameter"/>,
     /// needs it to be a <c>var</c>: it assigns the parameter, or changes a struct in it.
     /// </summary>
-    private bool IsChanged(ParameterSymbol parameter)
+    private bool IsChanged(ParameterSymbol parameter, EnclosingUse? use)
     {
-        if (_use is not { Kind: var kind } || PartUsed(_use) is not { } used)
+        if (use is not { Kind: var kind, Part: var used })
             return false;
 
         Stack<string> members = [];
@@ -1039,7 +1039,7 @@ internal sealed partial class Binder
                 return null;
 
             var usable = type.IsSuper ? property : WithVisibleSetter(property, site);
-            _ = TypeOf(usable, span);
+            _ = TypeOf(usable, span, context);
             return usable;
         }
 

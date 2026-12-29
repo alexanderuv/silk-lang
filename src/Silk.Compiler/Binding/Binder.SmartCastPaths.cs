@@ -26,9 +26,9 @@ internal sealed partial class Binder
     // The jumps out of, and to the condition of, each loop bound so far.
     private readonly Dictionary<LoopTarget, LoopJumps> _loopJumps = [];
 
-    // Those bound so far in the 'try' and 'catch' blocks of the innermost 'try' with a 'finally', or null outside one. Each is a key of
-    // the jumps of its loop, unless only a trial binding found it.
-    private HashSet<(LoopTarget Loop, Dictionary<SyntaxNode, PathEnd> JumpsOfLoop, SyntaxNode Jump)>? _jumpsInTry;
+    // Those bound so far in the 'try' and 'catch' blocks of each 'try' with a 'finally', without those in another one inside it that is not
+    // bound yet. Each is a key of the jumps of its loop, unless only a trial binding found it.
+    private readonly Dictionary<TryExpression, HashSet<(LoopTarget Loop, Dictionary<SyntaxNode, PathEnd> JumpsOfLoop, SyntaxNode Jump)>> _jumpsInTry = [];
 
     /// <summary>
     /// Gets the context of code that runs after <paramref name="syntax"/>, bound in <paramref name="context"/>.
@@ -416,7 +416,8 @@ internal sealed partial class Binder
         var jumps = _loopJumps[loop];
         var jumpsOfLoop = jumpsOf(jumps);
         jumpsOfLoop[syntax] = new(context.SmartCasts, context.ExitsBefore == jumps.ExitsBefore ? kind : PathEndKind.Leaves);
-        _jumpsInTry?.Add((loop, jumpsOfLoop, syntax));
+        if (context.TryWithFinally is { } around)
+            _jumpsInTry[around].Add((loop, jumpsOfLoop, syntax));
     }
 
     /// <summary>

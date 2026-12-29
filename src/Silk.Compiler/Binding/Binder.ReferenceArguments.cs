@@ -22,10 +22,7 @@ internal sealed partial class Binder
     /// </summary>
     private BoundExpression BindReferenceOperand(Expression operand, BindingContext context)
     {
-        var around = _use;
-        _use = (operand, UseKind.Reference);
-        var bound = BindReferenceOperandCore(operand, context);
-        _use = around;
+        var bound = BindReferenceOperandCore(operand, context with { Use = new(operand, UseKind.Reference) });
         RecordEnd(operand, bound.Type, context);
         return bound;
     }

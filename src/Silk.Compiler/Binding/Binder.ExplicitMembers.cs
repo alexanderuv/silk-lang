@@ -927,7 +927,7 @@ internal sealed partial class Binder
         List<MemberOfInterface> found = [];
         foreach (var member in members)
         {
-            if (FindOnlyInInterface(type, member, includesOwn, span) is not { } use)
+            if (FindOnlyInInterface(type, member, includesOwn, span, context) is not { } use)
                 continue;
 
             // Which implementation it has may have been reported.
@@ -955,7 +955,7 @@ internal sealed partial class Binder
             .SelectMany(PublicMembersOf)
             .Where(member => member.Name == name)
             .OrderByDescending(member => member is FunctionSymbol == isCall)
-            .Select(member => FindExplicitInLibrary(type, member) is { } implementation ? OfExplicit(implementation, member, type, OwnerOf(implementation).Name, [], span)
+            .Select(member => FindExplicitInLibrary(type, member) is { } implementation ? OfExplicit(implementation, member, type, OwnerOf(implementation).Name, [], span, context)
                 : FindBodyBesideAnother(type, member) is { } settling ? OfSettled(settling, member, type)
                 : null)
             .OfType<MemberOfInterface>();
@@ -989,13 +989,13 @@ internal sealed partial class Binder
     }
 
     /// <summary>
-    /// Gets how <paramref name="type"/> has <paramref name="member"/>, one of its interfaces, which is used at <paramref name="span"/>,
-    /// or <see langword="null"/> if it is a member of the type itself.
+    /// Gets how <paramref name="type"/> has <paramref name="member"/>, one of its interfaces, which is used at <paramref name="span"/> in
+    /// <paramref name="context"/>, or <see langword="null"/> if it is a member of the type itself.
     /// </summary>
-    private MemberOfInterface? FindOnlyInInterface(NamedTypeSymbol type, ValueSymbol member, bool includesOwn, TextSpan span)
+    private MemberOfInterface? FindOnlyInInterface(NamedTypeSymbol type, ValueSymbol member, bool includesOwn, TextSpan span, BindingContext context)
     {
         if (FindExplicitImplementation(type, member, includesOwn) is { } implementation)
-            return OfExplicit(implementation, member, type, OwnerNameOf(implementation, type), NotesAt(implementation, type), span);
+            return OfExplicit(implementation, member, type, OwnerNameOf(implementation, type), NotesAt(implementation, type), span, context);
         if (FindDotNetClassWithExplicit(type, member, includesOwn) is { } implementing)
         {
             // The implementation is for what the member overrides, if it does.
@@ -1008,7 +1008,7 @@ internal sealed partial class Binder
     }
 
     private MemberOfInterface OfExplicit(
-        ValueSymbol implementation, ValueSymbol member, NamedTypeSymbol type, string owner, ImmutableArray<DiagnosticNote> notes, TextSpan span)
+        ValueSymbol implementation, ValueSymbol member, NamedTypeSymbol type, string owner, ImmutableArray<DiagnosticNote> notes, TextSpan span, BindingContext context)
     {
         var name = implementation.ExplicitName!;
         return new(member, type.AllInterfaces.First(@interface => @interface.FullName == name.FullInterface), owner, implementation.Name, name.Interface)
@@ -1018,7 +1018,7 @@ internal sealed partial class Binder
             ChangesStruct = implementation switch
             {
                 { ContainingType: { IsInterface: true } declaring } => FindChangeFrom(type, declaring) is not null,
-                ValueMemberSymbol { SetMethod.IsMutating: true } => ChangesProperty(implementation, span),
+                ValueMemberSymbol { SetMethod.IsMutating: true } => ChangesProperty(implementation, span, context.Use),
                 _ => implementation is FunctionSymbol { IsMutating: true },
             },
         };
@@ -1038,15 +1038,15 @@ internal sealed partial class Binder
     }
 
     /// <summary>
-    /// Gets whether the code that names <paramref name="member"/> at <paramref name="span"/>, a property or indexer, assigns it or something
+    /// Gets whether <paramref name="use"/>, which names <paramref name="member"/> at <paramref name="span"/>, a property or indexer, assigns it or something
     /// in a struct that it holds, or calls a <c>mutating</c> method on that. A method of .NET runs on a copy anyway.
     /// </summary>
-    private bool ChangesProperty(ValueSymbol member, TextSpan span)
+    private bool ChangesProperty(ValueSymbol member, TextSpan span, EnclosingUse? use)
     {
-        if (PartUsed(_use) is not { } used)
+        if (use?.Part is not { } used)
             return false;
 
-        var isCall = _use is { Kind: UseKind.Call };
+        var isCall = use is { Kind: UseKind.Call };
         var (name, target) = PlaceOf(used);
         if (name == span)
             return !isCall;
@@ -1110,7 +1110,7 @@ internal sealed partial class Binder
 
         // One without a setter does not help where the code changes the property. The one that adds the setter does.
         NamedTypeSymbol? FindUsable(MemberOfInterface other)
-            => !ChangesProperty(other.Member, span) || PublicMembersOf(other.Interface).Any(own => own.Name == other.Member.Name && HasSetter(own)) ? other.Interface
+            => !ChangesProperty(other.Member, span, context.Use) || PublicMembersOf(other.Interface).Any(own => own.Name == other.Member.Name && HasSetter(own)) ? other.Interface
                 : HasSetter(other.Member) ? other.Member.ContainingType : null;
     }
 

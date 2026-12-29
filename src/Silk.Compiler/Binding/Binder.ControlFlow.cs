@@ -489,7 +489,7 @@ internal sealed partial class Binder
     /// <summary>
     /// Gets <paramref name="expression"/> without the parentheses around it.
     /// </summary>
-    private static Expression WithoutParentheses(Expression expression)
+    internal static Expression WithoutParentheses(Expression expression)
     {
         while (expression is ParenthesizedExpression parenthesized)
             expression = parenthesized.Expression;
