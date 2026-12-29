@@ -12,9 +12,8 @@ namespace Silk.Compiler.Symbols;
 
 /// <summary>
 /// A property that the program declares: a parameter of the primary constructor of a type, one in the
-/// body of a type, or one at the top level (rule 4.22.7), which is static. Code uses it through its
-/// accessors, except code inside a struct, which uses the backing field of one without custom accessors
-/// (rule 4.4.2.2).
+/// body of a type, or one at the top level, which is static. Code uses it through its
+/// accessors, except code inside a struct, which uses the backing field of one without custom accessors.
 /// </summary>
 internal sealed class PropertySymbol : ValueMemberSymbol
 {
@@ -139,7 +138,7 @@ internal sealed class PropertySymbol : ValueMemberSymbol
     public override string Name { get; }
 
     /// <summary>
-    /// Gets the name of a property that implements one of an interface explicitly (rule 4.10.6), or <see langword="null"/>
+    /// Gets the name of a property that implements one of an interface explicitly, or <see langword="null"/>
     /// for any other.
     /// </summary>
     public ExplicitName? ExplicitName { get; }
@@ -159,7 +158,7 @@ internal sealed class PropertySymbol : ValueMemberSymbol
 
     /// <summary>
     /// Gives this property, which implements <paramref name="implemented"/> explicitly, the type of that one if its own would
-    /// be inferred (rule 4.10.6). The initializer is then checked against it.
+    /// be inferred. The initializer is then checked against it.
     /// </summary>
     public void TakeTypeOf(ValueMemberSymbol implemented)
     {
@@ -176,7 +175,7 @@ internal sealed class PropertySymbol : ValueMemberSymbol
 
     /// <summary>
     /// Gets the note for an error that the value of the property may be null, if it is a <c>let</c> that has its type from a .NET member
-    /// that says nothing about that (rule 7.16). It is known once the type is inferred.
+    /// that says nothing about that. It is known once the type is inferred.
     /// </summary>
     public DiagnosticNote? NoteOnNull { get; set; }
 
@@ -191,17 +190,17 @@ internal sealed class PropertySymbol : ValueMemberSymbol
 
     /// <inheritdoc/>
     /// <remarks>
-    /// An override has the visibility of the property that it overrides or implements, and any other modifier is an error
-    /// (rule 4.9.2). Only a <c>public</c> one implements another, unless it does so explicitly: no code can name that one.
+    /// An override has the visibility of the property that it overrides or implements, and any other modifier is an error.
+    /// Only a <c>public</c> one implements another, unless it does so explicitly: no code can name that one.
     /// </remarks>
     public override Visibility Visibility => ExplicitName is not null ? Visibility.Private : Implemented.IsEmpty ? Overridden?.Visibility ?? _declaredVisibility : Visibility.Public;
 
     /// <summary>
     /// Gets where the property can be assigned if it has a setter, which may be less visible than the
-    /// property (rule 4.22.6).
+    /// property.
     /// </summary>
     /// <remarks>
-    /// A setter that overrides another has the visibility of that one (rule 4.9.5), unless that is <c>private</c>, which is
+    /// A setter that overrides another has the visibility of that one, unless that is <c>private</c>, which is
     /// an error there. One of an interface is <c>public</c>.
     /// </remarks>
     public override Visibility SetterVisibility
@@ -215,13 +214,13 @@ internal sealed class PropertySymbol : ValueMemberSymbol
     public bool IsOverride => DeclaringType is not null && Modifiers.Any(static modifier => modifier.Kind == ModifierKind.Override);
 
     /// <summary>
-    /// Gets whether the property is <c>open</c>, so that a subclass can override it (rule 4.8).
+    /// Gets whether the property is <c>open</c>, so that a subclass can override it.
     /// </summary>
     public bool IsOpen => HasModifier(ModifierKind.Open);
 
     /// <summary>
     /// Gets whether the property is <c>abstract</c>, so that its accessors have no bodies and the subclasses that can
-    /// be created must override it (rule 4.24). One of an interface is when it has no body (rule 4.10.1).
+    /// be created must override it. One of an interface is when it has no body.
     /// </summary>
     public override bool IsAbstract => IsLeftOut || HasModifier(ModifierKind.Abstract) || DeclaringType is InterfaceSymbol && ExplicitName is null && !HasCustomAccessor;
 
@@ -231,20 +230,20 @@ internal sealed class PropertySymbol : ValueMemberSymbol
     public bool IsLeftOut { get; }
 
     /// <summary>
-    /// Gets whether the property is <c>final</c>, which only makes a difference for an override (rule 4.8). Beside
+    /// Gets whether the property is <c>final</c>, which only makes a difference for an override. Beside
     /// <c>open</c> or <c>abstract</c> it is an error and does not count.
     /// </summary>
     public bool IsFinal => HasModifier(ModifierKind.Final) && !IsOpen && !IsAbstract;
 
     /// <summary>
-    /// Gets whether a subclass can override the property (rule 4.8), or a class implement it if it is one of an interface.
+    /// Gets whether a subclass can override the property, or a class implement it if it is one of an interface.
     /// One that overrides or implements another counts as an <c>override</c> even where that modifier is missing, which is
     /// an error.
     /// </summary>
     public bool CanBeOverridden
         => (IsOpen || IsAbstract || IsOverride || Overridden is not null || !Implemented.IsEmpty || IsPublicInInterface) && !IsFinal;
 
-    // Only the interface itself uses a 'private' one (rule 4.10.2).
+    // Only the interface itself uses a 'private' one.
     private bool IsPublicInInterface => DeclaringType is InterfaceSymbol && Visibility != Visibility.Private;
 
     /// <summary>
@@ -273,7 +272,7 @@ internal sealed class PropertySymbol : ValueMemberSymbol
 
     /// <summary>
     /// Gets whether the property has a setter that changes the struct it belongs to: a generated one,
-    /// or one that is marked <c>mutating</c> (rule 4.22.2). No setter of a class is one, and one that is not
+    /// or one that is marked <c>mutating</c>. No setter of a class is one, and one that is not
     /// known (<see cref="IsSetterUnknown"/>) may be none.
     /// </summary>
     public bool HasMutatingSetter
@@ -329,7 +328,7 @@ internal sealed class PropertySymbol : ValueMemberSymbol
     /// <summary>Gets the field that holds the value, which the property has if <see cref="HasBackingField"/>.</summary>
     public BackingFieldSymbol BackingField => _backingField ?? throw new UnreachableException($"Property '{Name}' has no backing field.");
 
-    // The modifiers that say what a subclass can override apply only in a class (rule 4.8.1).
+    // The modifiers that say what a subclass can override apply only in a class.
     private bool HasModifier(ModifierKind kind) => DeclaringType is ClassSymbol && ExplicitName is null && Modifiers.Any(modifier => modifier.Kind == kind);
 
     /// <summary>
@@ -355,7 +354,7 @@ internal sealed class PropertySymbol : ValueMemberSymbol
 }
 
 /// <summary>
-/// Which parts a <see cref="PropertySymbol"/> has (rule 4.22.3).
+/// Which parts a <see cref="PropertySymbol"/> has.
 /// </summary>
 /// <param name="IsMutable">Whether it is a <c>var</c> and not a <c>let</c>.</param>
 /// <param name="HasSetter">Whether it has a setter, generated or not.</param>
@@ -421,7 +420,7 @@ internal sealed class AccessorSymbol(
 
     /// <summary>
     /// Gets the accessor as the program writes it, with a body, or <see langword="null"/> for a
-    /// generated or <c>abstract</c> one (rule 4.22.5).
+    /// generated or <c>abstract</c> one.
     /// </summary>
     public PropertyAccessor? Syntax { get; } = syntax is { Body: not null } && !property.IsAbstract ? syntax : null;
 
@@ -430,7 +429,7 @@ internal sealed class AccessorSymbol(
 
     /// <summary>
     /// Gets the accessor that this one overrides, or <see langword="null"/> if there is none, as for a setter that
-    /// an override adds (rule 4.9.5).
+    /// an override adds.
     /// </summary>
     public override FunctionSymbol? Overridden => this == Property.Setter ? Property.Overridden?.SetMethod : Property.Overridden?.GetMethod;
 

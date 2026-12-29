@@ -11,7 +11,7 @@ namespace Silk.Compiler.Analysis;
 
 /// <summary>
 /// Finds the initializers at the top level that use a function which reads the property being initialized or a later one,
-/// which still is zero or null (rule 4.22.7). <see cref="FlowAnalysis"/> records what each piece of code uses while it
+/// which still is zero or null. <see cref="FlowAnalysis"/> records what each piece of code uses while it
 /// follows it, so no code is walked again here.
 /// </summary>
 /// <remarks>

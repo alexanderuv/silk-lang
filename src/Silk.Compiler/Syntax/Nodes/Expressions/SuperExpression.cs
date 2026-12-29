@@ -6,8 +6,8 @@ namespace Silk.Compiler.Syntax.Nodes.Expressions;
 
 /// <summary>
 /// Represents <c>super</c>, <c>super&lt;S&gt;</c>, which names the base type whose member is used, and
-/// <c>super@T</c>, the <c>super</c> of the type <c>T</c> around it. A <c>.</c> and a member always follow it
-/// (rule 5.5.9), which the binder checks.
+/// <c>super@T</c>, the <c>super</c> of the type <c>T</c> around it. A <c>.</c> and a member always follow it,
+/// which the binder checks.
 /// </summary>
 internal sealed class SuperExpression(
     Token superKeyword, Token? lessThan, TypeSyntax? baseType, Token? greaterThan, Token? atToken, Token? label) : Expression

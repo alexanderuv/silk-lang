@@ -56,7 +56,7 @@ internal sealed class MetadataField : MetadataValueMember, IFieldSymbol
     /// <inheritdoc/>
     public override ValueNullability Nullability { get; }
 
-    /// <summary>Gets whether the value may be null only because the field says nothing about that (rule 7.16).</summary>
+    /// <summary>Gets whether the value may be null only because the field says nothing about that.</summary>
     public bool IsUnannotated { get; }
 
     /// <inheritdoc/>

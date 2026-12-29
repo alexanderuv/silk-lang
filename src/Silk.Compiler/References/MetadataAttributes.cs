@@ -12,7 +12,7 @@ internal static class MetadataAttributes
 {
     /// <summary>
     /// The key of the <c>[AssemblyMetadata]</c> that every assembly of Silk has, whose value is the
-    /// version of what Silk's metadata means (runtime semantics 11.4).
+    /// version of what Silk's metadata means.
     /// </summary>
     public const string SilkVersionKey = "Silk.MetadataVersion";
 

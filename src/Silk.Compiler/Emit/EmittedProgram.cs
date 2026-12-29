@@ -32,14 +32,14 @@ internal sealed class EmittedProgram
         Properties = new EmittedProperties(program.Properties.Symbols);
 
         // Without `beforefieldinit`, the initializers run before anything else in the class does, and so
-        // before Main, also when nothing uses the properties (rule 4.22.7).
+        // before Main, also when nothing uses the properties.
         var attributes = TypeAttributes.Class | TypeAttributes.Abstract | TypeAttributes.Sealed;
         if (_initializers.Statements.Count > 0)
             _staticConstructor = new EmittedMethod(".cctor", StaticConstructorAttributes, [], TypeSymbol.Unit);
         else
             attributes |= TypeAttributes.BeforeFieldInit;
 
-        // It is public only when it has something to show (rule 10.5.5).
+        // It is public only when it has something to show.
         var isPublic = program.Functions.Any(static function => function.Symbol is { EnclosingType: null, Visibility: Visibility.Public });
         Type = new EmittedType(
             program.Namespace,

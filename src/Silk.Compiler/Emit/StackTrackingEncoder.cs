@@ -27,7 +27,7 @@ namespace Silk.Compiler.Emit;
 /// </para>
 /// <para>
 /// So does a branch while the address of a variable, a field or an element is on the stack. That is
-/// valid IL, but the JIT of .NET 10 can compile it wrongly (runtime semantics 11.5).
+/// valid IL, but the JIT of .NET 10 can compile it wrongly.
 /// </para>
 /// </remarks>
 /// <param name="returnsValue">
@@ -418,7 +418,7 @@ internal sealed class StackTrackingEncoder(bool returnsValue, bool omitsUnreacha
     }
 
     /// <summary>
-    /// Starts a <c>try</c> block at the next instruction, where the stack must be empty unless it never runs (runtime semantics 10.1).
+    /// Starts a <c>try</c> block at the next instruction, where the stack must be empty unless it never runs.
     /// </summary>
     public ProtectedRegion BeginTry()
     {

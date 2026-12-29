@@ -4,7 +4,7 @@ using Silk.Compiler.Symbols;
 namespace Silk.Compiler.References;
 
 /// <summary>
-/// The types whose members a .NET type has, in the levels a call looks them up in (rule 4.17.6).
+/// The types whose members a .NET type has, in the levels a call looks them up in.
 /// </summary>
 /// <param name="Types">
 /// The levels, innermost first. A class or struct has one for itself and one for each type it
@@ -40,7 +40,7 @@ internal sealed record LookupLevels(
     /// its <see cref="MetadataFunction.Hiders"/>: a call leaves it out where that one fits, as C#
     /// does. A member with overrides counts at the level that first declared it, and is there once:
     /// as the most derived declaration that a program can use, or as the most derived one if it can
-    /// use none. Its parameter names and defaults are always those of the most derived one (rule 4.17.6).
+    /// use none. Its parameter names and defaults are always those of the most derived one.
     /// An override in an interface of a Silk assembly says itself what it overrides, so the interfaces of a level can be
     /// in any order. Two that override the same member, but not each other, are both there.
     /// </summary>
