@@ -117,7 +117,7 @@ internal sealed partial class Parser
     /// not, or a soft keyword, which is an ordinary name outside its own context.
     /// </summary>
     internal static bool IsIdentifier(TokenKind kind) =>
-        kind is TokenKind.Identifier or (>= TokenKind.ByKeyword and <= TokenKind.VarargKeyword);
+        kind == TokenKind.Identifier || Keywords.IsSoft(kind);
 
     /// <summary>
     /// Whether the current token is an identifier. An <c>infix</c> or <c>extension</c> that
@@ -132,9 +132,6 @@ internal sealed partial class Parser
         TokenKind.ExtensionKeyword => !(IsAtStartOfLine() && ExtendedTypeOffset() is { } offset && Peek(offset).Kind != TokenKind.ByKeyword),
         var kind => IsIdentifier(kind),
     };
-
-    internal static bool IsHardKeyword(TokenKind kind) =>
-        kind is >= TokenKind.AbstractKeyword and <= TokenKind.WhileKeyword;
 
     /// <summary>
     /// Expects an identifier (see <see cref="IsAtIdentifier"/>).
@@ -154,7 +151,7 @@ internal sealed partial class Parser
     /// </summary>
     private Token ExpectMemberName(DiagnosticDescriptor descriptor, params ReadOnlySpan<object> args)
     {
-        if (IsAtStartOfLine() ? IsAtIdentifier() : IsIdentifier(Current.Kind) || IsHardKeyword(Current.Kind))
+        if (IsAtStartOfLine() ? IsAtIdentifier() : IsIdentifier(Current.Kind) || Keywords.IsHard(Current.Kind))
             return Advance();
 
         throw Expected(descriptor, args);

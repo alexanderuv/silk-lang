@@ -27,7 +27,7 @@ internal enum TokenKind
     InterpolationStart,
     InterpolationEnd,
 
-    // Hard Keywords (53)
+    // Hard keywords
     AbstractKeyword,
     AsKeyword,
     BreakKeyword,
@@ -81,7 +81,7 @@ internal enum TokenKind
     WhereKeyword,
     WhileKeyword,
 
-    // Soft Keywords (6)
+    // Soft keywords
     ByKeyword,
     ExtensionKeyword,
     FieldKeyword,

@@ -632,7 +632,7 @@ public sealed class ParserExpressionTests
     public static TheoryData<string> HardKeywords =>
     [
         .. Enum.GetValues<TokenKind>()
-            .Where(Silk.Compiler.Syntax.Parser.IsHardKeyword)
+            .Where(Silk.Compiler.Lexer.Keywords.IsHard)
             .Select(kind => TokenSpelling.Of(kind).Trim('\'')),
     ];
 

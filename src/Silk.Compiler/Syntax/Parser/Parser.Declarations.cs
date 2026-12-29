@@ -39,8 +39,8 @@ internal sealed partial class Parser
                     hasImport = true;
                     node = ParseDeclarationOrRecover(ParseImportDirective, RecoveryScope.TopLevel);
                     break;
-                case var kind when IsModifier(kind) || IsDeclarationKeyword(kind):
-                    hasDeclaration |= IsDeclarationKeyword(PeekPastModifiers());
+                case var kind when IsModifier(kind) || Keywords.StartsDeclaration(kind):
+                    hasDeclaration |= Keywords.StartsDeclaration(PeekPastModifiers());
                     node = ParseDeclarationOrRecover(ParseDeclaration, RecoveryScope.TopLevel);
                     break;
                 default:
@@ -85,7 +85,7 @@ internal sealed partial class Parser
     /// </summary>
     private void ParseAfterDirective(ImmutableArray<SyntaxNode>.Builder declarations)
     {
-        if (Current.Kind is TokenKind.NamespaceKeyword or TokenKind.ImportKeyword || IsAtTopLevelDeclarationStart())
+        if (IsAtTopLevelStart())
             Report(DiagnosticDescriptors.Parser.MissingSeparator, Current.Span, DescribeCurrent());
         else
             declarations.Add(SkipRun(RecoveryScope.TopLevel, DiagnosticDescriptors.Parser.MissingSeparator));
@@ -112,10 +112,10 @@ internal sealed partial class Parser
     /// </summary>
     private static bool IsKeywordIn(RecoveryScope scope, TokenKind kind, TokenKind? owner) => kind switch
     {
-        _ when scope != RecoveryScope.TypeMember => IsDeclarationKeyword(kind),
+        _ when scope != RecoveryScope.TypeMember => Keywords.StartsDeclaration(kind),
         TokenKind.ObjectKeyword => owner is not (TokenKind.InterfaceKeyword or TokenKind.ExtensionKeyword),
         TokenKind.ExtensionKeyword => owner is TokenKind.ClassKeyword or TokenKind.ObjectKeyword,
-        _ => IsMemberKeyword(kind),
+        _ => Keywords.StartsMember(kind),
     };
 
     private NamespaceDirective ParseNamespaceDirective()

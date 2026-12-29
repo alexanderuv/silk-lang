@@ -197,7 +197,7 @@ internal sealed partial class Parser
     {
         RecoveryScope.Statement => IsAtBodyEnd || Check(TokenKind.Semicolon) || (IsAtStartOfLine() && CanStartStatement()),
         RecoveryScope.TypeMember => IsAtBodyEnd || (IsAfterSeparator() && IsAtMemberStart()),
-        _ => IsAfterSeparator() && (Current.Kind is TokenKind.NamespaceKeyword or TokenKind.ImportKeyword || IsAtTopLevelDeclarationStart()),
+        _ => IsAfterSeparator() && IsAtTopLevelStart(),
     };
 
     private bool IsAfterSeparator() => IsAtStartOfLine() || Peek(-1).Kind == TokenKind.Semicolon;
