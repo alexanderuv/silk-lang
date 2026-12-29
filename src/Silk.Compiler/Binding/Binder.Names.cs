@@ -107,7 +107,7 @@ internal sealed partial class Binder
         // Where the name can mean several inherited properties, it does not mean a type as well, whatever type the first one
         // has. Reading it reports the ambiguity, unless the class has been reported for it.
         var isAmbiguous = value is ValueMemberSymbol inherited && context.EnclosingType is { } user
-            && (IsInConflict(user, inherited) || FindAmbiguousProperty(user, inherited, new UseSite(context.Scope, user)) is not null
+            && (_unknownMembers.IsInConflict(user, inherited) || FindAmbiguousProperty(user, inherited, new UseSite(context.Scope, user)) is not null
                 || _members.FindAmbiguousStaticMember(user, inherited, context.Scope) is not null);
         // A property whose type is not known may have that type. The code can use the type also where there is no object yet.
         var untyped = context.RunsBeforeObject && valueType == TypeSymbol.Error && value is PropertySymbol { DeclaringType: not null } own ? own : null;

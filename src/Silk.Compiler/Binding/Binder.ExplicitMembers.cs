@@ -911,7 +911,7 @@ internal sealed partial class Binder
                 continue;
 
             // Which implementation it has may have been reported.
-            var isReported = !use.IsInDotNetClass && IsInConflict(type, member);
+            var isReported = !use.IsInDotNetClass && _unknownMembers.IsInConflict(type, member);
             if (found.Count == 0 && isReported)
                 return new MemberLookup.Unknown();
             if (!isReported)
@@ -1376,14 +1376,14 @@ internal sealed partial class Binder
                 || FindExplicitImplementation(type, member) is not { } running
                 || running.ContainingType is not { IsInterface: true } declaring
                 || declaring == type
-                || IsInConflict(type, member)
+                || _unknownMembers.IsInConflict(type, member)
                 || IsKeptByDotNet(type, member)
                 || OnlyLacksOverride(type, member))
             {
                 continue;
             }
 
-            DeclareConflict(type, member);
+            _unknownMembers.AddConflict(type, member);
             if (!IsReportedInBaseClass(type, member))
                 ReportSeveralImplementations(type, member, first, second);
         }

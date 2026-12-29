@@ -19,11 +19,6 @@ internal sealed partial class Binder
 {
     // The methods and properties whose types are inferred and must then fit the interface members that they implement.
     private readonly HashSet<ValueSymbol> _inferredImplementations = [];
-    // One of the interface members that cannot be inherited together, by the type that inherits them and has been reported.
-    // It stands for all those with its name and parameters.
-    private readonly Dictionary<DeclaredTypeSymbol, List<ValueSymbol>> _conflictingMembers = [];
-    // The same for the members of .NET interfaces that no program can name, by the interface that declares each and its name.
-    private readonly HashSet<(DeclaredTypeSymbol Type, (MetadataTypeSymbol, string) Member)> _conflictingUnnamed = [];
 
     /// <summary>
     /// Reports what is wrong with how <paramref name="specifier"/> lists <paramref name="type"/>, an interface, which the header may list
@@ -419,7 +414,7 @@ internal sealed partial class Binder
     /// both. Those that have been reported are not ambiguous.
     /// </summary>
     private bool IsAmbiguous(NamedTypeSymbol type, ValueSymbol first, ValueSymbol second)
-        => !IsInConflict(type, first) && (HaveAmbiguousTypes(first, second) || HaveNoAccessorInCommon(first, second));
+        => !_unknownMembers.IsInConflict(type, first) && (HaveAmbiguousTypes(first, second) || HaveNoAccessorInCommon(first, second));
 
     /// <summary>
     /// Gets whether the type of neither of <paramref name="first"/> and <paramref name="second"/>, two interface members with
@@ -445,7 +440,7 @@ internal sealed partial class Binder
     /// </summary>
     private MemberLookup UnlessAmbiguous(NamedTypeSymbol type, ValueMemberSymbol property, UseSite site)
     {
-        if (IsInConflict(type, property))
+        if (_unknownMembers.IsInConflict(type, property))
             return new MemberLookup.Unknown();
         if (FindAmbiguousProperty(type, property, site) is not { } other)
             return new MemberLookup.Found(property);
@@ -1177,10 +1172,10 @@ internal sealed partial class Binder
             .OrderBy(conflict => DifferByBoxing(conflict.First, conflict.Second) || DifferByBoxing(conflict.Second, conflict.First));
         foreach (var (first, second, listed) in ordered)
         {
-            if (IsInConflict(type, second))
+            if (_unknownMembers.IsInConflict(type, second))
                 continue;
 
-            DeclareConflict(type, second);
+            _unknownMembers.AddConflict(type, second);
             ReportConflict(type, first, second, _types.WhereListed(type, listed).Span);
         }
     }
@@ -1198,18 +1193,6 @@ internal sealed partial class Binder
     /// implement it.
     /// </summary>
     private static bool IsNotComparable(ValueSymbol member) => IsTypeInferred(member) || member.DeclarationObstacle is not null;
-
-    /// <summary>
-    /// Records that <paramref name="type"/> has been reported for inheriting several members like <paramref name="member"/>,
-    /// one of an interface (see <see cref="IsInConflict"/>).
-    /// </summary>
-    private void DeclareConflict(DeclaredTypeSymbol type, ValueSymbol member)
-    {
-        if (!_conflictingMembers.TryGetValue(type, out var conflicting))
-            _conflictingMembers.Add(type, conflicting = []);
-        conflicting.Add(member);
-        _unknownMembers.AddUndecided(type, member.Name);
-    }
 
     /// <summary>
     /// Reports that no member can implement both <paramref name="first"/> and <paramref name="second"/>, one of an interface,
@@ -1265,16 +1248,6 @@ internal sealed partial class Binder
 
         ImmutableArray<DiagnosticNote> NoteAt(ValueSymbol member) => NotesAt(DeclaredAtOf(member), names.Of(OwnerOf(member)), member.Name);
     }
-
-    /// <summary>
-    /// Gets whether <paramref name="member"/> is one of an interface, and <paramref name="type"/> has been reported for
-    /// inheriting several with its name and parameters: no member can implement them all, or the type must override them.
-    /// </summary>
-    private bool IsInConflict(NamedTypeSymbol type, ValueSymbol member)
-        => _conflictingMembers.Count > 0
-            && type is DeclaredTypeSymbol declared
-            && member.ContainingType is { IsInterface: true }
-            && _types.SelfAndSupertypesOf(declared).Any(inherited => _conflictingMembers.GetValueOrDefault(inherited)?.Exists(other => other.Name == member.Name && MemberSignatures.AreSameMember(other, member)) is true);
 
     /// <summary>
     /// Gets whether there is a type that a member can have which implements or overrides both <paramref name="first"/> and
@@ -1384,12 +1357,12 @@ internal sealed partial class Binder
 
             if (LosesImplementation(member))
             {
-                if (!IsInConflict(type, member))
+                if (!_unknownMembers.IsInConflict(type, member))
                     missing.Add(member);
                 continue;
             }
 
-            if (InheritsWrongImplementation(type, member) && !IsInConflict(type, member))
+            if (InheritsWrongImplementation(type, member) && !_unknownMembers.IsInConflict(type, member))
             {
                 // One of the other kind may be meant to implement it. One that the .NET class leaves out is reported itself.
                 if (!HasMatchOfOtherKind(member)
@@ -1409,7 +1382,7 @@ internal sealed partial class Binder
                     && (implemented.Contains(member)
                         || IsImplementedByDotNet(type, member) && !IsLeftBesideKept(member) && !DiffersInNothing(member)
                         || FindImplementation(type, member) is not null)
-                || IsInConflict(type, member)
+                || _unknownMembers.IsInConflict(type, member)
                 || HasMatchOfOtherKind(member)
                 || IsReportedForNullInBaseClass(type, member)
                 // Once the base class implements what the member overrides, that may be all that is left to do.
@@ -1751,7 +1724,7 @@ internal sealed partial class Binder
     /// been, as one of several that no one member fits, or in a base class.
     /// </summary>
     private bool MustFit(ValueSymbol member, ValueSymbol implemented)
-        => !(member.ContainingType is DeclaredTypeSymbol declaring && IsInConflict(declaring, implemented)) && !IsCheckedInBaseClass(member, implemented);
+        => !(member.ContainingType is DeclaredTypeSymbol declaring && _unknownMembers.IsInConflict(declaring, implemented)) && !IsCheckedInBaseClass(member, implemented);
 
     /// <summary>
     /// Gets whether <paramref name="member"/> overrides one of a base class that implements <paramref name="implemented"/> or has

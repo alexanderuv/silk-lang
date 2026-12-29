@@ -5,12 +5,13 @@ using Silk.Compiler.Text;
 namespace Silk.Compiler.Binding;
 
 /// <summary>
-/// The members that are not known because of an error that has been reported: those that failed themselves, by their names, and those that a
-/// type may inherit from a supertype that is unknown. A use that may mean one of them reports nothing.
+/// The members that are not known because of an error that has been reported: those that failed themselves, by their names, those that a
+/// type may inherit from a supertype that is unknown, and those of which a type inherits several and must choose. A use that may mean one of
+/// them reports nothing.
 /// </summary>
 /// <remarks>
 /// The checks that compare the members of a type with those that it inherits work by name, so they stop by name: whether they would find
-/// an error once the member is corrected is not known.
+/// an error once the member is corrected is not known. A conflict is known more exactly, by the name and the parameters.
 /// </remarks>
 /// <param name="types">The types of the program.</param>
 /// <param name="core">The .NET types of the program's references.</param>
@@ -24,6 +25,13 @@ internal sealed class UnknownMembers(ProgramTypes types, CoreTypes core)
     // The names of the members that each type has been reported for because it leaves them out, or because it inherits several
     // and must choose. What it declares once that is corrected is what 'super' means in its subtypes.
     private readonly HashSet<(DeclaredTypeSymbol Type, string Name)> _undecided = [];
+
+    // One of the interface members that cannot be inherited together, by the type that inherits them and has been reported.
+    // It stands for all those with its name and parameters.
+    private readonly Dictionary<DeclaredTypeSymbol, List<ValueSymbol>> _conflicting = [];
+
+    // The same for the members of .NET interfaces that no program can name, by the interface that declares each and its name.
+    private readonly HashSet<(DeclaredTypeSymbol Type, MetadataTypeSymbol Declaring, string Name)> _conflictingUnnamed = [];
 
     // The members used on 'super' so far, with where the errors about each use are, or null once '_undecided' is complete.
     // A body that is bound to infer a type can come before.
@@ -44,6 +52,43 @@ internal sealed class UnknownMembers(ProgramTypes types, CoreTypes core)
     /// one of several.
     /// </summary>
     public void AddUndecided(DeclaredTypeSymbol type, string name) => _undecided.Add((type, name));
+
+    /// <summary>
+    /// Adds that <paramref name="type"/> has been reported for inheriting several members like <paramref name="member"/>,
+    /// one of an interface, so that which of them it has is not known (see <see cref="IsInConflict(NamedTypeSymbol, ValueSymbol)"/>).
+    /// </summary>
+    public void AddConflict(DeclaredTypeSymbol type, ValueSymbol member)
+    {
+        if (!_conflicting.TryGetValue(type, out var conflicting))
+            _conflicting.Add(type, conflicting = []);
+        conflicting.Add(member);
+        AddUndecided(type, member.Name);
+    }
+
+    /// <summary>
+    /// Adds that <paramref name="type"/> has been reported for <paramref name="unnamed"/>, a member of a .NET interface that no program can
+    /// name, because several interfaces give it a body (see <see cref="IsInConflict(DeclaredTypeSymbol, AbstractMember)"/>). It is not added
+    /// to the undecided ones, because what cannot be named is not used on <c>super</c> either.
+    /// </summary>
+    public void AddConflict(DeclaredTypeSymbol type, AbstractMember unnamed) => _conflictingUnnamed.Add((type, unnamed.DeclaringType, unnamed.Name));
+
+    /// <summary>
+    /// Gets whether <paramref name="member"/> is one of an interface, and <paramref name="type"/> or one that it inherits from has been
+    /// reported for inheriting several with its name and parameters: no member can implement them all, or the type must override them.
+    /// </summary>
+    public bool IsInConflict(NamedTypeSymbol type, ValueSymbol member)
+        => _conflicting.Count > 0
+            && type is DeclaredTypeSymbol declared
+            && member.ContainingType is { IsInterface: true }
+            && types.SelfAndSupertypesOf(declared).Any(inherited
+                => _conflicting.GetValueOrDefault(inherited)?.Exists(other => other.Name == member.Name && MemberSignatures.AreSameMember(other, member)) is true);
+
+    /// <summary>
+    /// Gets whether <paramref name="type"/> or one that it inherits from has been reported for <paramref name="unnamed"/>, a
+    /// member of a .NET interface that no program can name, because several interfaces give it a body.
+    /// </summary>
+    public bool IsInConflict(DeclaredTypeSymbol type, AbstractMember unnamed)
+        => types.SelfAndSupertypesOf(type).Any(inherited => _conflictingUnnamed.Contains((inherited, unnamed.DeclaringType, unnamed.Name)));
 
     /// <summary>
     /// Gets whether <paramref name="type"/> itself has a member <paramref name="name"/> that has been reported (see <see cref="Add"/>).

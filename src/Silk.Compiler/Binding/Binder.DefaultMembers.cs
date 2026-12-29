@@ -103,7 +103,7 @@ internal sealed partial class Binder
         return isSuper ? [.. found.Select(method => (FunctionSymbol)NamedOnSuper(method, site)).Distinct()] : [.. found];
 
         bool AreDistinct(FunctionSymbol first, FunctionSymbol second)
-            => !IsInConflict(type, first) && (first.HasOtherDefaultsThan(second) || HaveNoMostSpecific(first));
+            => !_unknownMembers.IsInConflict(type, first) && (first.HasOtherDefaultsThan(second) || HaveNoMostSpecific(first));
 
         bool HaveNoMostSpecific(FunctionSymbol method)
             => FindMostSpecific(members.FindAll(member => MemberSignatures.AreSame(member, method))) is null;
@@ -786,7 +786,7 @@ internal sealed partial class Binder
                 remaining.RemoveAll(same.Contains);
 
                 // The members of the base class come first, so the last one is new if any is.
-                if (ofBaseClass.Contains(same[^1]) || IsInConflict(type, first))
+                if (ofBaseClass.Contains(same[^1]) || _unknownMembers.IsInConflict(type, first))
                     continue;
 
                 CheckInheritedTogether(type, same);
@@ -819,21 +819,14 @@ internal sealed partial class Binder
         {
             var unmatched = inherited.InterfaceSlots
                 .Where(dotNetBase.HasUnmatchedMethodFor)
-                .Where(method => !PublicMembersOf(inherited).Any(member => IsOrHasAccessor(member, method) && IsInConflict(type, member)))
+                .Where(method => !PublicMembersOf(inherited).Any(member => IsOrHasAccessor(member, method) && _unknownMembers.IsInConflict(type, member)))
                 .Select(inherited.DescribeMemberOf)
-                .Where(member => member is { Obstacle: not null } or { IsAccessible: false } && !HasSeveralBodies(type, member))
+                .Where(member => member is { Obstacle: not null } or { IsAccessible: false } && !_unknownMembers.IsInConflict(type, member))
                 .DistinctBy(static member => member.Name);
             foreach (var member in unmatched)
                 ReportUndeclarableMember(type, inherited, member.Name, member.Obstacle ?? "it is not accessible", SpanOfListed(type, inherited));
         }
     }
-
-    /// <summary>
-    /// Gets whether <paramref name="type"/> or one that it inherits from has been reported for <paramref name="unnamed"/>, a
-    /// member of a .NET interface that no program can name, because several interfaces give it a body.
-    /// </summary>
-    private bool HasSeveralBodies(DeclaredTypeSymbol type, AbstractMember unnamed)
-        => _types.SelfAndSupertypesOf(type).Any(inherited => _conflictingUnnamed.Contains((inherited, (unnamed.DeclaringType, unnamed.Name))));
 
     /// <summary>
     /// Reports the members of .NET interfaces that <paramref name="type"/> must override, because several of its interfaces give
@@ -864,9 +857,9 @@ internal sealed partial class Binder
             {
                 var unnamed = method.DeclaringType.DescribeMemberOf(method);
                 if (!IsImplementedByDotNet(type, unnamed, method)
-                    && !HasSeveralBodies(type, unnamed)
-                    && _conflictingUnnamed.Add((type, (unnamed.DeclaringType, unnamed.Name))))
+                    && !_unknownMembers.IsInConflict(type, unnamed))
                 {
+                    _unknownMembers.AddConflict(type, unnamed);
                     ReportUndeclarableMember(type, unnamed.DeclaringType, unnamed.Name, unnamed.Obstacle ?? "it is not accessible", SpanOfListed(type, second));
                 }
 
@@ -874,7 +867,7 @@ internal sealed partial class Binder
             }
 
             if (HasMemberInstead(type, member)
-                || IsInConflict(type, member)
+                || _unknownMembers.IsInConflict(type, member)
                 || IsKeptByDotNet(type, member)
                 || FindExplicitImplementation(type, member)?.ContainingType is { } implementing && (implementing == type || !implementing.IsInterface)
                 || OnlyLacksOverride(type, member))
@@ -882,7 +875,7 @@ internal sealed partial class Binder
                 continue;
             }
 
-            DeclareConflict(type, member);
+            _unknownMembers.AddConflict(type, member);
             if (_unknownMembers.IsUnchecked(type, member.Name) || IsReportedInBaseClass(type, member) || ReportUndeclarableDefault(member, [member], SpanOfListed(type, second), type))
                 continue;
 
@@ -967,7 +960,7 @@ internal sealed partial class Binder
             if (type is not InterfaceSymbol)
             {
                 ReportConflict(type, other, member, SpanOfListed(type, OwnerOf(members[^1])));
-                DeclareConflict(type, members[0]);
+                _unknownMembers.AddConflict(type, members[0]);
             }
 
             return;
@@ -985,7 +978,7 @@ internal sealed partial class Binder
         var (first, second) = @default == unimplemented[0] ? (@default, unimplemented[1]) : (unimplemented[0], @default);
         if (!ReportUndeclarableDefault(first, unimplemented, SpanOfListed(type, OwnerOf(second)), type))
             ReportSeveralImplementations(type, first, first, second);
-        DeclareConflict(type, members[0]);
+        _unknownMembers.AddConflict(type, members[0]);
     }
 
     /// <summary>

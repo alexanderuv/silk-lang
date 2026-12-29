@@ -163,7 +163,7 @@ internal sealed partial class Binder
         return null;
 
         bool IsReported()
-            => member.DeclarationObstacle is not null || IsInConflict(type, member) || _unknownMembers.MayMeanFailed(type, member.Name);
+            => member.DeclarationObstacle is not null || _unknownMembers.IsInConflict(type, member) || _unknownMembers.MayMeanFailed(type, member.Name);
     }
 
     /// <summary>

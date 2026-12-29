@@ -81,7 +81,7 @@ internal sealed partial class Binder
             var member = FindNamedMember(@interface, slot);
             var described = @interface.DescribeMemberOf(slot);
             // .NET takes a member of the class itself first. One of the other kind has been reported.
-            if ((member is not null ? IsInConflict(type, member) || FindMatchOfOtherKind(type, member) is not null : FunctionsLike(type, slot).Any(static own => own.IsVirtual))
+            if ((member is not null ? _unknownMembers.IsInConflict(type, member) || FindMatchOfOtherKind(type, member) is not null : FunctionsLike(type, slot).Any(static own => own.IsVirtual))
                 || !reported.Add((@interface, described.Name)))
             {
                 continue;
@@ -128,7 +128,7 @@ internal sealed partial class Binder
             .Where(member => dotNetBase.LeftOutMembers.Any(leftOut => leftOut is FunctionSymbol == member is FunctionSymbol && StandsInDotNetFor(leftOut, member))
                 // One that no class can implement is reported itself.
                 && member.DeclarationObstacle is null
-                && !IsInConflict(type, member)
+                && !_unknownMembers.IsInConflict(type, member)
                 && HasUnnamedBody(@class, member)
                 && !(checkedBase is not null && HasUnnamedBody(checkedBase, member)));
 
