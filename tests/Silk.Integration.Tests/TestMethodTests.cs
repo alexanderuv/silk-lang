@@ -161,6 +161,24 @@ public sealed class TestMethodTests
         }
         """, "3\n3\n2 3 -1 4\n5\n", WithLibrary);
 
+    /// <summary>
+    /// An override does not have to do what the attributes of the .NET member say, and nothing checks that.
+    /// </summary>
+    [Fact]
+    public async Task OverrideThatDoesNotDoWhatTheMemberSays_LetsNullThrough()
+    {
+        var result = await RunAsync(
+            """
+            class Loose() : Check("loose") { override func Accepts(text: String?): Bool = true }
+            func Use(check: Check, text: String?) { if check.Accepts(text) { Print("accepted"); Print(text.Length) } }
+            func Main() { Use(Loose(), null) }
+            """,
+            options: WithLibrary);
+
+        Assert.IsType<NullReferenceException>(result.Exception);
+        Assert.Equal("accepted\n", result.Output);
+    }
+
     [Fact]
     public Task CallWithoutItsType_AndOneOfADefaultMember_NarrowTheirArguments() => AssertRunsAsync("""
         class Tester : ICheck { }
