@@ -29,7 +29,7 @@ dotnet run --project src/Silk.Cli -- hello.silk -o out/hello.dll && dotnet out/h
 
 ## Authoritative Grammar
 
-**`grammar/silk.ebnf` is THE AUTHORITATIVE GRAMMAR for the Silk language.** Any grammar fragments in markdown files (e.g., `docs/lang-spec/02-grammar.md`) are for easy reading only and may be out of date. Always refer to `grammar/silk.ebnf` as the ground truth when implementing parser features.
+**`grammar/silk.ebnf` is THE AUTHORITATIVE GRAMMAR for the Silk language.** Grammar fragments in Markdown files are only for easy reading.
 
 ## Language Principles
 

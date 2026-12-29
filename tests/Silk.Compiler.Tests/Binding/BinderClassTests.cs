@@ -482,10 +482,10 @@ public sealed class BinderClassTests
     [InlineData("func F(init: Int) { }")]
     [InlineData("func F( { self.init(1) }")]
     [InlineData("let B Int = 1 { init(a: Int) { } }")]
-    public void InitThatDeclaresNoConstructor_LeavesTheUnassignedPropertyReported(string member)
+    public void InitThatDeclaresNoConstructor_LeavesCreationsToBeChecked(string member)
         => Assert.Same(
-            DiagnosticDescriptors.Binder.PropertyNotInitialized,
-            Assert.Single(AnalyzeWithSyntaxErrors($"class C {{\nlet A: Int\n{member}\n}}\nfunc Main() {{ }}").Diagnostics).Descriptor);
+            DiagnosticDescriptors.Binder.TooManyArguments,
+            Assert.Single(AnalyzeWithSyntaxErrors($"class C {{\n{member}\n}}\nfunc Main() {{ C(1) }}").Diagnostics).Descriptor);
 
     [Theory]
     [InlineData(": self.init(1) { }")]
