@@ -22,7 +22,6 @@ NOT_REWRITTEN = {
     "docs/lang-spec/08-generics.md": 3322,
     "docs/lang-spec/09-operator-overloading.md": 1621,
     "docs/lang-spec/appendix-a-precedence.md": 1044,
-    "docs/lang-spec/appendix-c-stdlib.md": 847,
 }
 """The docs from before the limits, with the most words each may have. A rewrite takes its doc off this list."""
 
