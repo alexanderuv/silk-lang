@@ -22,9 +22,6 @@ internal sealed partial class Binder
     // The 'this' and 'base' in calls that cannot be meant as 'self' and 'super', because something has the name or because those would
     // call no constructor there.
     private readonly HashSet<IdentifierExpression> _ordinaryNames = [];
-    // The types with a 'this' in the code that creates their objects, where no usable value has that name (see
-    // 'ReportUndefinedName'). It may be meant as 'self', and assign or read any property.
-    private readonly HashSet<DeclaredTypeSymbol> _constructedWithUndefinedThis = [];
 
     /// <summary>
     /// Declares the additional constructor <paramref name="syntax"/> of <paramref name="type"/>, or
@@ -81,16 +78,13 @@ internal sealed partial class Binder
             CheckHeaderCallsNoConstructor(@class);
         var initializers = BindInitializers(type);
 
-        // An 'init' that the parser abandoned may assign any property of the body. An assignment to the name of
-        // a member that failed is not bound, and may mean the property of that name.
+        // Flow analysis leaves out this code if there is an error in it. One in an accessor or in a type that it inherits from may say too
+        // that it is not known how a property gets its value.
         ImmutableArray<PropertySymbol> propertiesToAssign =
         [
-            .. type.AllProperties.Where(property => !_constructedWithUndefinedThis.Contains(type)
-                && property.HasBackingField
+            .. type.AllProperties.Where(property => property.HasBackingField
                 && property.Type != TypeSymbol.Error
-                && !_propertiesWithUnknownValues.Contains(property)
-                && !(MayMeanFailedMember(type, property.Name) && MayAssignInConstruction(type, property.Name))
-                && (property.Declaration is null || !MayHaveOtherConstructors(type))),
+                && !_propertiesWithUnknownValues.Contains(property)),
         ];
         return new BoundDeclaredType(type, constructors, initializers, propertiesToAssign);
     }
