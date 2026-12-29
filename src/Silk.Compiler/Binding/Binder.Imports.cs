@@ -55,7 +55,7 @@ internal sealed partial class Binder
         string[] names = [.. import.Name.Names];
         if (hidden is not null)
         {
-            ReportInaccessible(parts[known].Span, names[known], hidden, new UseSite(_topLevelScope, Receiver: null));
+            _diagnostics.Add(InaccessibleError(parts[known].Span, names[known], hidden, new UseSite(_topLevelScope, Receiver: null)));
             return;
         }
 

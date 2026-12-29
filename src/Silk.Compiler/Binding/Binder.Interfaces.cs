@@ -482,27 +482,26 @@ internal sealed partial class Binder
     }
 
     /// <summary>
-    /// Reports the use at <paramref name="span"/> of <paramref name="property"/> in <paramref name="type"/>, if that inherits
-    /// it from an interface and another one from a second interface, and the use can mean each. Nothing is reported if the
-    /// two have been, as members that <paramref name="type"/> cannot inherit together, or if the type may inherit one that settles
-    /// which is meant (see <see cref="IsUnchecked"/>).
+    /// Finds <paramref name="property"/>, used at <paramref name="span"/> in <paramref name="type"/>, unless that inherits
+    /// it from an interface and another one from a second interface, and the use can mean each. It is unknown which is meant if the
+    /// two have been reported, as members that <paramref name="type"/> cannot inherit together, or if the type may inherit one that
+    /// settles it (see <see cref="IsUnchecked"/>).
     /// </summary>
-    /// <returns>Whether the use can mean each of several properties.</returns>
-    private bool ReportAmbiguousProperty(NamedTypeSymbol type, ValueMemberSymbol property, TextSpan span, UseSite site)
+    private MemberLookup UnlessAmbiguous(NamedTypeSymbol type, ValueMemberSymbol property, TextSpan span, UseSite site)
     {
         if (IsInConflict(type, property))
-            return true;
+            return new MemberLookup.Unknown();
         if (FindAmbiguousProperty(type, property, site) is not { } other)
-            return false;
+            return new MemberLookup.Found(property);
 
-        if (type is not DeclaredTypeSymbol declared || !IsUnchecked(declared, property.Name))
-            ReportAmbiguousMember(property, other, span, site.Scope);
-        return true;
+        return type is DeclaredTypeSymbol declared && IsUnchecked(declared, property.Name)
+            ? new MemberLookup.Unknown()
+            : new MemberLookup.Ambiguous(AmbiguousMemberError(property, other, span, site.Scope));
     }
 
     /// <summary>
     /// Finds the property that a use of <paramref name="property"/> in <paramref name="type"/> can mean as well (see
-    /// <see cref="ReportAmbiguousProperty"/>), or returns <see langword="null"/> if there is none.
+    /// <see cref="UnlessAmbiguous"/>), or returns <see langword="null"/> if there is none.
     /// </summary>
     private ValueSymbol? FindAmbiguousProperty(NamedTypeSymbol type, ValueMemberSymbol property, UseSite site)
         => property.ContainingType is { IsInterface: true }
@@ -510,13 +509,13 @@ internal sealed partial class Binder
             : null;
 
     /// <summary>
-    /// Reports that the use at <paramref name="span"/> can mean each of <paramref name="first"/> and
+    /// Gets the error that the use at <paramref name="span"/> can mean each of <paramref name="first"/> and
     /// <paramref name="second"/>, members of two interfaces that a type extends. The code is in <paramref name="scope"/>.
     /// </summary>
-    private void ReportAmbiguousMember(ValueSymbol first, ValueSymbol second, TextSpan span, Scope scope)
+    private Diagnostic AmbiguousMemberError(ValueSymbol first, ValueSymbol second, TextSpan span, Scope scope)
     {
         var (one, other) = (InCode(OwnerOf(first), scope), InCode(OwnerOf(second), scope));
-        _diagnostics.Report(
+        return new(
             DiagnosticDescriptors.Binder.AmbiguousInterfaceMember,
             span,
             [.. NotesAt(DeclaredAtOf(first), one, first.Name), .. NotesAt(DeclaredAtOf(second), other, second.Name)],

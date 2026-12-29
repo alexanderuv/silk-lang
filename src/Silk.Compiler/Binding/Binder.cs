@@ -1784,7 +1784,7 @@ internal sealed partial class Binder : IMembersOfTypes
                 ReportObstacle(name, blocked.ContainingType!, blocked.MemberName, obstacle);
             else if (resolution.Hider is { } hider)
             {
-                ReportWrongKind(hider.Name, name, NamedTypeOf(OwnerOf(hider)), isStatic: !hider.IsStatic, context);
+                _diagnostics.Add(WrongKindError(hider.Name, name, NamedTypeOf(OwnerOf(hider)), isStatic: !hider.IsStatic, context));
             }
             else if (!resolution.FollowsFromErrors)
             {

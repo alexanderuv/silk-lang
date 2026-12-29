@@ -556,18 +556,15 @@ internal sealed partial class Binder
         ];
 
     /// <summary>
-    /// Reports the use at <paramref name="span"/> of <paramref name="property"/> on a value of <paramref name="type"/>, an
-    /// interface of another assembly, if it can also mean a property of another interface, as <see cref="ReportAmbiguousProperty"/>
+    /// Finds <paramref name="property"/>, used at <paramref name="span"/> on a value of <paramref name="type"/>, an
+    /// interface of another assembly, unless the use can also mean a property of another interface, as <see cref="UnlessAmbiguous"/>
     /// does for a type of the program.
     /// </summary>
-    /// <returns>Whether the use can mean each of several properties.</returns>
-    private bool ReportAmbiguousPropertyInLibrary(MetadataTypeSymbol type, ValueMemberSymbol property, TextSpan span, Scope scope)
+    private MemberLookup UnlessAmbiguousInLibrary(MetadataTypeSymbol type, ValueMemberSymbol property, TextSpan span, Scope scope)
     {
-        if (FindPropertiesInInterfaces(type, property.Name).Find(other => other != property && IsAmbiguousWith(other)) is not { } other)
-            return false;
-
-        ReportAmbiguousMember(property, other, span, scope);
-        return true;
+        return FindPropertiesInInterfaces(type, property.Name).Find(other => other != property && IsAmbiguousWith(other)) is { } other
+            ? new MemberLookup.Ambiguous(AmbiguousMemberError(property, other, span, scope))
+            : new MemberLookup.Found(property);
 
         // With a setter, the types must be the same, and 'String?' is not 'String'. A type that Silk does not support yet cannot
         // be compared. It is certainly another one, but without a setter the property that can be used is taken.
@@ -905,7 +902,7 @@ internal sealed partial class Binder
             && SlotsOf(member).Any(slot => slot.ContainingType == member.ContainingType && dotNet.Implements(slot));
 
     /// <summary>
-    /// Reports the use at <paramref name="span"/> of a member <paramref name="name"/> on a <paramref name="type"/> that has it
+    /// Looks up a member <paramref name="name"/>, used at <paramref name="span"/> on a <paramref name="type"/>, that the type has
     /// only through an interface, or through several, because it is implemented explicitly.
     /// </summary>
     /// <param name="type">The type.</param>
@@ -916,8 +913,11 @@ internal sealed partial class Binder
     /// <param name="span">Where the program names it.</param>
     /// <param name="site">The use.</param>
     /// <param name="context">The context of the use.</param>
-    /// <returns>Whether that is so; otherwise nothing is reported.</returns>
-    private bool ReportExplicitMember(
+    /// <returns>
+    /// The error of the use, or that it is not known because the implementations have been reported, or <see langword="null"/> if the
+    /// type has no such member.
+    /// </returns>
+    private MemberLookup? LookUpExplicitMember(
         NamedTypeSymbol type, string name, bool isSuper, bool isCall, BoundExpression? receiver, TextSpan span, UseSite site, BindingContext context)
     {
         var includesOwn = !(isSuper && type is DeclaredTypeSymbol declared && site.Scope.IsIn(declared));
@@ -934,23 +934,23 @@ internal sealed partial class Binder
             // Which implementation it has may have been reported.
             var isReported = !use.IsInDotNetClass && IsInConflict(type, member);
             if (found.Count == 0 && isReported)
-                return true;
+                return new MemberLookup.Unknown();
             if (!isReported)
                 found.Add(use);
         }
 
-        return ReportOnlyInInterfaces(found, type, name, isSuper, receiver, span, context);
+        return MemberLookup.MissingIf(OnlyInInterfacesError(found, type, name, isSuper, receiver, span, context));
     }
 
     /// <summary>
-    /// Reports the use at <paramref name="span"/> of a member <paramref name="name"/> on a value of <paramref name="type"/> as
-    /// <see cref="ReportExplicitMember"/> does, if the type is an interface of another assembly.
+    /// Looks up a member <paramref name="name"/>, used at <paramref name="span"/> on a value of <paramref name="type"/>, as
+    /// <see cref="LookUpExplicitMember"/> does, if the type is an interface of another assembly.
     /// </summary>
-    private bool ReportExplicitInLibrary(
+    private MemberLookup? LookUpExplicitInLibrary(
         MetadataTypeSymbol type, string name, bool isSuper, bool isCall, BoundExpression? receiver, TextSpan span, BindingContext context)
     {
         if (!type.IsInterface)
-            return false;
+            return null;
 
         var found = type.AllInterfaces
             .SelectMany(PublicMembersOf)
@@ -960,7 +960,7 @@ internal sealed partial class Binder
                 : FindBodyBesideAnother(type, member) is { } settling ? OfSettled(settling, member, type)
                 : null)
             .OfType<MemberOfInterface>();
-        return ReportOnlyInInterfaces([.. found], type, name, isSuper, receiver, span, context);
+        return MemberLookup.MissingIf(OnlyInInterfacesError([.. found], type, name, isSuper, receiver, span, context));
     }
 
     /// <summary>
@@ -1082,17 +1082,13 @@ internal sealed partial class Binder
     /// tells whether they are methods.
     /// </summary>
     /// <returns>Whether there are any.</returns>
-    private bool ReportOnlyInInterfaces(
+    private Diagnostic? OnlyInInterfacesError(
         List<MemberOfInterface> found, NamedTypeSymbol type, string name, bool isSuper, BoundExpression? receiver, TextSpan span, BindingContext context)
     {
         if (found is not [var first, ..])
-            return false;
-
+            return null;
         if (isSuper && first.IsSettled)
-        {
-            ReportUnsupported(span, "Using a member on 'super' that a .NET type implements explicitly");
-            return true;
-        }
+            return new(DiagnosticDescriptors.Binder.UnsupportedConstruct, span, notes: [], "Using a member on 'super' that a .NET type implements explicitly");
 
         var meant = found.FindAll(other => other.Member is FunctionSymbol == first.Member is FunctionSymbol && !(isSuper && other.IsSettled));
         ImmutableArray<NamedTypeSymbol> usable = [.. meant.Select(FindUsable).OfType<NamedTypeSymbol>().Distinct()];
@@ -1101,13 +1097,12 @@ internal sealed partial class Binder
             ? ", so 'super' cannot reach it"
             : AdviceToUseThrough(usable, receiver, meant.Exists(static other => other.ChangesStruct), context);
         var names = new TypeNames(meant.Select(static other => other.Interface));
-        _diagnostics.Report(
+        return new(
             DiagnosticDescriptors.Binder.ExplicitMemberUsedOnType, span, [.. meant.SelectMany(static other => other.Notes)],
             meant.TrueForAll(other => other.Owner == first.Owner) ? first.Owner : type.Name,
             meant.Count == 1 ? first.Name : name,
             meant.Count == 1 ? $"'{first.InterfaceName}'" : ListOf([.. meant.Select(other => $"'{names.Of(other.Interface)}'")], "and"),
             advice);
-        return true;
 
         // One without a setter does not help where the code changes the property. The one that adds the setter does.
         NamedTypeSymbol? FindUsable(MemberOfInterface other)

@@ -320,10 +320,10 @@ internal sealed partial class Binder
         }
 
         if (member.IsStatic)
-            return ReportAmbiguousStaticMember(context.EnclosingType!, member, span, context) ? null : new ValueMemberMeaning(member, null);
+            return CheckNotAmbiguous(UnlessAmbiguousStatic(context.EnclosingType!, member, span, context)) ? new ValueMemberMeaning(member, null) : null;
 
         return BindSelfExpression(syntax, context, usedByName: member) is BoundSelfExpression { Type: DeclaredTypeSymbol type } self
-            && !ReportAmbiguousProperty(type, member, span, new UseSite(context.Scope, type))
+            && CheckNotAmbiguous(UnlessAmbiguous(type, member, span, new UseSite(context.Scope, type)))
             && CheckDefaultOnStruct(member, self, span, context)
                 ? new ValueMemberMeaning(member, self)
                 : null;

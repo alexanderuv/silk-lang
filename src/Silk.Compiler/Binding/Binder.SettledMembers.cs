@@ -129,7 +129,7 @@ internal sealed partial class Binder
 
     /// <summary>
     /// Reports the subscript at <paramref name="span"/> on <paramref name="receiver"/>, a value of <paramref name="type"/>, as
-    /// <see cref="ReportExplicitMember"/> does a member, if the type is an interface of another assembly that has an indexer only through
+    /// <see cref="LookUpExplicitMember"/> does a member, if the type is an interface of another assembly that has an indexer only through
     /// an interface that it extends.
     /// </summary>
     /// <returns>Whether that is so; otherwise nothing is reported.</returns>
@@ -141,7 +141,7 @@ internal sealed partial class Binder
         var found = type.AllInterfaces.SelectMany(IndexersOf)
             .Select(indexer => FindBodyBesideAnother(type, indexer) is { } settling ? OfSettled(settling, indexer, type) : null)
             .OfType<MemberOfInterface>();
-        return ReportOnlyInInterfaces([.. found], type, MetadataIndexer.SilkName, isSuper: false, receiver, span, context);
+        return Report(OnlyInInterfacesError([.. found], type, MetadataIndexer.SilkName, isSuper: false, receiver, span, context));
     }
 
     /// <summary>

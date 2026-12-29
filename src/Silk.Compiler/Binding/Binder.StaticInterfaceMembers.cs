@@ -68,19 +68,20 @@ internal sealed partial class Binder
     /// </summary>
     private void ReportAmbiguousNestedType(NamedType nested, MetadataTypeSymbol other, TextSpan span, Scope scope, BindingContext? expression = null, bool isImport = false)
         // An import takes only the full name.
-        => ReportAmbiguousStatic(
-            nested.Definition!.Name, span, nested.Definition.DeclaringType!, other, type => isImport ? type.FullName : FindNameIn(type.SilkType, scope, expression));
+        => _diagnostics.Add(AmbiguousStaticError(
+            nested.Definition!.Name, span, nested.Definition.DeclaringType!, other, type => isImport ? type.FullName : FindNameIn(type.SilkType, scope, expression)));
 
     /// <summary>
-    /// Reports that <paramref name="name"/>, used at <paramref name="span"/>, can mean a member or type of <paramref name="first"/> or of
+    /// Gets the error that <paramref name="name"/>, used at <paramref name="span"/>, can mean a member or type of <paramref name="first"/> or of
     /// <paramref name="second"/>. <paramref name="findName"/> finds the name that leads to each of them there.
     /// </summary>
-    private void ReportAmbiguousStatic(string name, TextSpan span, MetadataTypeSymbol first, MetadataTypeSymbol second, Func<MetadataTypeSymbol, string?> findName)
+    private static Diagnostic AmbiguousStaticError(string name, TextSpan span, MetadataTypeSymbol first, MetadataTypeSymbol second, Func<MetadataTypeSymbol, string?> findName)
     {
         var (firstName, secondName) = (findName(first), findName(second));
-        _diagnostics.Report(
+        return new(
             DiagnosticDescriptors.Binder.AmbiguousStaticMember,
             span,
+            notes: [],
             name,
             TokenSpelling.InCode(firstName ?? first.FullName),
             TokenSpelling.InCode(secondName ?? second.FullName),
@@ -146,22 +147,19 @@ internal sealed partial class Binder
     }
 
     /// <summary>
-    /// Reports the use at <paramref name="span"/> of <paramref name="member"/>, a static property, field or constant that
-    /// <paramref name="type"/> has from an interface, if it also has another one from an unrelated interface.
+    /// Finds <paramref name="member"/>, used at <paramref name="span"/>, a static property, field or constant that
+    /// <paramref name="type"/> has from an interface, unless it also has another one from an unrelated interface.
     /// </summary>
-    /// <returns>Whether there is another one.</returns>
-    private bool ReportAmbiguousStaticMember(NamedTypeSymbol type, MetadataValueMember member, TextSpan span, BindingContext context)
+    private MemberLookup UnlessAmbiguousStatic(NamedTypeSymbol type, MetadataValueMember member, TextSpan span, BindingContext context)
     {
-        if (FindAmbiguousStaticMember(type, member, context.Scope) is not { } other)
-            return false;
-
-        ReportAmbiguousStatic(member.Name, span, member.DeclaringType, other.DeclaringType, declaring => FindNameIn(declaring.SilkType, context.Scope, context));
-        return true;
+        return FindAmbiguousStaticMember(type, member, context.Scope) is { } other
+            ? new MemberLookup.Ambiguous(AmbiguousStaticError(member.Name, span, member.DeclaringType, other.DeclaringType, declaring => FindNameIn(declaring.SilkType, context.Scope, context)))
+            : new MemberLookup.Found(member);
     }
 
     /// <summary>
     /// Finds the static member that a use of <paramref name="member"/> in <paramref name="type"/> can mean as well (see
-    /// <see cref="ReportAmbiguousStaticMember"/>), or returns <see langword="null"/> if there is none.
+    /// <see cref="UnlessAmbiguousStatic"/>), or returns <see langword="null"/> if there is none.
     /// </summary>
     private MetadataValueMember? FindAmbiguousStaticMember(NamedTypeSymbol type, MetadataValueMember member, Scope scope)
         => type.IsInterface ? StaticValuesOf(type.AllInterfaces.Prepend(type), member.Name, scope).Find(value => value != member) : null;

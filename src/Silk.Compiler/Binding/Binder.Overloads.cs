@@ -1094,14 +1094,14 @@ internal sealed partial class Binder
         else if (AreOfSeveralInterfaces(best))
         {
             if (candidates is { IsSuper: true, CalledOn: { } type })
-                ReportAmbiguousSuper(type, best[0].Name, best, name, UseSite.Of(type, isStatic: false, scope));
+                _diagnostics.Add(AmbiguousSuperError(type, best[0].Name, best, name, UseSite.Of(type, isStatic: false, scope)));
             else
             {
                 // The type of one of them can fit that of another, but not that of a third.
                 var (first, second) = best
                     .SelectMany(one => best.Select(other => (First: one, Second: other)))
                     .FirstOrDefault(pair => HaveAmbiguousTypes(pair.First, pair.Second), (First: best[0], Second: best[1]));
-                ReportAmbiguousMember(first, second, name, scope);
+                _diagnostics.Add(AmbiguousMemberError(first, second, name, scope));
             }
         }
         else
