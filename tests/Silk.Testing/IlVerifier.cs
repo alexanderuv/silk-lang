@@ -14,6 +14,9 @@ namespace Silk.Testing;
 /// then the assemblies that a test references by their paths. <see cref="AssertVerifies(byte[], ImmutableArray{string})"/>
 /// also checks that .NET can load their types.
 /// </summary>
+/// <remarks>
+/// .NET runs IL without verifying it. Without this, wrong IL would fail only when the method is compiled, or misbehave silently.
+/// </remarks>
 internal static class IlVerifier
 {
     private static readonly Lazy<string> ReferenceDirectory = new(FindReferenceDirectory);
