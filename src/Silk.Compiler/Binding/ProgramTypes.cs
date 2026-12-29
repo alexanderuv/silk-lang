@@ -1008,7 +1008,7 @@ internal sealed class ProgramTypes(TypeDeclarations declarations, TopLevelScope 
     /// </summary>
     private static IEnumerable<ClassSymbol> KnownClassesFrom(ClassSymbol type)
     {
-        for (var current = type; current is not null; current = current.BaseType as ClassSymbol)
+        for (var current = type; current is not null; current = current.BaseClass)
             yield return current;
     }
 

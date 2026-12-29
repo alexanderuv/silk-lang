@@ -106,6 +106,28 @@ internal abstract class NamedTypeSymbol : TypeSymbol
     public abstract IEnumerable<NamedTypeSymbol> AllInterfaces { get; }
 
     /// <summary>
+    /// Gets the next class to look at after this one, or <see langword="null"/> if there is none. For a class of the program, that is the one
+    /// that it extends, from Silk or not. A class of another assembly has one only if both are from Silk.
+    /// </summary>
+    public abstract NamedTypeSymbol? ExtendedClass { get; }
+
+    /// <summary>
+    /// Gets the interfaces that an object of the type has: for a type of the program those of its .NET base class
+    /// and then its own, and for one of another assembly those that it has, and itself if it is an interface.
+    /// </summary>
+    public abstract IEnumerable<NamedTypeSymbol> InterfacesOfObject { get; }
+
+    /// <summary>
+    /// Gets the interfaces that a type of the program has from its .NET base class.
+    /// </summary>
+    public virtual IEnumerable<NamedTypeSymbol> InterfacesOfDotNetBase => [];
+
+    /// <summary>
+    /// Gets whether a type of the program has <paramref name="other"/>, an interface, from its .NET base class.
+    /// </summary>
+    public virtual bool HasDotNetInterface(NamedTypeSymbol? other) => false;
+
+    /// <summary>
     /// Finds the one of <see cref="InstanceMembers"/> that is the property <paramref name="name"/>.
     /// </summary>
     public abstract ValueMemberSymbol? FindProperty(string name);

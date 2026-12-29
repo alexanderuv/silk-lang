@@ -63,7 +63,7 @@ internal sealed partial class Binder
     {
         return type.IsInterface
             && member.ContainingType is MetadataTypeSymbol { IsInterface: true } declaring
-            && type.AllInterfaces.Prepend(type).OfType<MetadataTypeSymbol>().Any(other => other.AllInterfaces.Contains(declaring) && CanUse(type, other) && Hides(other));
+            && type.AllInterfaces.Prepend(type).OfType<MetadataTypeSymbol>().Any(other => other.AllInterfaces.Contains(declaring) && type.CanUse(other) && Hides(other));
 
         bool Hides(MetadataTypeSymbol hiding) => member is FunctionSymbol
             ? hiding.Methods.Any(method => method.IsNamed(member.Name) && method.IsStatic && MemberSignatures.AreSameMember(method, member))
@@ -84,6 +84,6 @@ internal sealed partial class Binder
         return _members.StaticValuesOf(type.AllInterfaces, member.Name, scope) is [var value, ..]
             ? value
             : MembersOfTypes.StaticMethodsOfInterfaces(extending, member.Name, scope)
-                .FirstOrDefault(hidden => hidden.Hiders.IsEmpty && (member is not FunctionSymbol method || MemberSignatures.AreSame(hidden, method, LevelsOf(type))));
+                .FirstOrDefault(hidden => hidden.Hiders.IsEmpty && (member is not FunctionSymbol method || MemberSignatures.AreSame(hidden, method, LookupLevels.Of(type))));
     }
 }

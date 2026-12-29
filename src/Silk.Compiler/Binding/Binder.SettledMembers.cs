@@ -43,7 +43,7 @@ internal sealed partial class Binder
 
         // A class cannot hide what it inherits from its base class, nor an override of that.
         var shared = FindSharedMembers(member, type);
-        var baseClass = SilkBaseClassOf(type);
+        var baseClass = type.ExtendedClass;
         if (baseClass is not null && shared.Any(other => baseClass.AllInterfaces.Contains(other.ContainingType) && !IsOnlyInInterface(baseClass, other)))
             return null;
 
@@ -66,7 +66,7 @@ internal sealed partial class Binder
     private NamedTypeSymbol? FindBodyBesideAnother(NamedTypeSymbol type, ValueSymbol member)
     {
         // Few types have such a body, and what comes after this check compares all their interface members.
-        if (!InterfacesOf(type).Any(inherited => !UnnamedOverridesOf(type, inherited).IsEmpty))
+        if (!type.InterfacesOfObject.Any(inherited => !UnnamedOverridesOf(type, inherited).IsEmpty))
             return null;
 
         NamedTypeSymbol? settling = null;
@@ -82,15 +82,10 @@ internal sealed partial class Binder
 
         var shared = FindSharedMembers(member, type);
         var others = member is MetadataIndexer
-            ? InterfacesOf(type).SelectMany(IndexersOf)
-            : InterfacesOf(type).SelectMany(PublicMembersOf).Where(other => other.Name == member.Name);
+            ? type.InterfacesOfObject.SelectMany(IndexersIn)
+            : type.InterfacesOfObject.SelectMany(PublicMembersOf).Where(other => other.Name == member.Name);
         return others.Any(other => (other is FunctionSymbol != member is FunctionSymbol || MemberSignatures.AreSameMember(other, member)) && !shared.Contains(other)) ? settling : null;
     }
-
-    /// <summary>
-    /// Gets the indexers that <paramref name="type"/>, an interface, declares. One of the program cannot declare any yet.
-    /// </summary>
-    private static IEnumerable<ValueSymbol> IndexersOf(NamedTypeSymbol type) => type is MetadataTypeSymbol dotNet ? dotNet.Indexers : [];
 
     /// <summary>
     /// Finds the first interface of <paramref name="type"/> that gives <paramref name="method"/>, a method or accessor of another
@@ -141,7 +136,7 @@ internal sealed partial class Binder
 
         ImmutableArray<MemberOfInterface> found =
         [
-            .. type.AllInterfaces.SelectMany(IndexersOf)
+            .. type.AllInterfaces.SelectMany(IndexersIn)
                 .Select(indexer => FindBodyBesideAnother(type, indexer) is { } settling ? OfSettled(settling, indexer) : null)
                 .OfType<MemberOfInterface>(),
         ];

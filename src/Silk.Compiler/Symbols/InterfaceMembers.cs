@@ -13,6 +13,37 @@ namespace Silk.Compiler.Symbols;
 internal static class InterfaceMembers
 {
     /// <summary>
+    /// Gets the methods and properties that <paramref name="type"/>, an interface, itself declares for those that have it.
+    /// </summary>
+    public static IEnumerable<ValueSymbol> PublicMembersOf(NamedTypeSymbol type) => type.InstanceMembers.Where(static member => VisibilityOf(member) != Visibility.Private);
+
+    /// <summary>
+    /// Gets the methods and properties that <paramref name="type"/>, one of the program or a .NET interface, declares, with the
+    /// explicit implementations.
+    /// </summary>
+    public static IEnumerable<ValueSymbol> MembersOf(NamedTypeSymbol type) => type.InstanceMembers.Concat(type.ExplicitMembers);
+
+    /// <summary>
+    /// Gets the indexers that <paramref name="type"/>, an interface, declares. One of the program cannot declare any yet.
+    /// </summary>
+    public static IEnumerable<ValueSymbol> IndexersIn(NamedTypeSymbol type) => type is MetadataTypeSymbol dotNet ? dotNet.Indexers : [];
+
+    /// <summary>
+    /// Gets whether <paramref name="type"/>, or a base class of it in the program, can use <paramref name="member"/>, one of an
+    /// interface that the type has, or one that the member overrides.
+    /// </summary>
+    public static bool IsKnownTo(NamedTypeSymbol type, ValueSymbol member)
+        => ImplementedBy(member).Prepend(member).Any(known => CanUseOwnerOf(type, known))
+            || type is DeclaredTypeSymbol { BaseClass: { } baseClass } && IsKnownTo(baseClass, member);
+
+    /// <summary>
+    /// Gets whether <paramref name="type"/> can use the type that declares <paramref name="member"/>, such as an interface that it has. For
+    /// a type of a library, that is whether any code of the program can.
+    /// </summary>
+    public static bool CanUseOwnerOf(NamedTypeSymbol type, ValueSymbol member)
+        => member.ContainingType is not { } owner || type.CanUse(owner);
+
+    /// <summary>
     /// Gets the return type of a method, or the type of a property.
     /// </summary>
     public static TypeSymbol TypeOf(ValueSymbol member) => member switch

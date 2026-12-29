@@ -216,22 +216,6 @@ internal sealed partial class Binder
     }
 
     /// <summary>
-    /// Gets the class of the program that <paramref name="type"/> extends, or <see langword="null"/> if there is none.
-    /// </summary>
-    private static ClassSymbol? BaseClassOf(DeclaredTypeSymbol type) => (type as ClassSymbol)?.BaseType as ClassSymbol;
-
-    /// <summary>
-    /// Gets the .NET type that gives a value of <paramref name="type"/> what it has from another assembly, such as its indexers
-    /// and operators: the type itself, or the .NET class that a class of the program extends, directly or not.
-    /// </summary>
-    private static MetadataTypeSymbol? DotNetPartOf(TypeSymbol type) => type switch
-    {
-        MetadataTypeSymbol dotNet => dotNet,
-        ClassSymbol { DotNetBaseClass: { } extended } => extended,
-        _ => null,
-    };
-
-    /// <summary>
     /// Finds what <paramref name="member"/>, a .NET member that the type around <paramref name="context"/>
     /// inherits from a class or an interface, belongs to where <paramref name="syntax"/> uses it by its name alone:
     /// <c>self</c>, or nothing if it is static. Reports why it cannot be used there.

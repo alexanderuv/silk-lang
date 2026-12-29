@@ -25,11 +25,11 @@ internal sealed partial class Binder
         foreach (var type in _types.InOrder.OfType<ClassSymbol>().Where(static type => type.DotNetBaseClass is not null))
         {
             Stack<ClassSymbol> pending = [];
-            for (var current = type; current is not null && !known.ContainsKey(current); current = BaseClassOf(current))
+            for (var current = type; current is not null && !known.ContainsKey(current); current = current.BaseClass)
                 pending.Push(current);
             foreach (var current in pending)
             {
-                var inherited = BaseClassOf(current) is { } baseClass ? known[baseClass] : HiddenSlotsOf(current);
+                var inherited = current.BaseClass is { } baseClass ? known[baseClass] : HiddenSlotsOf(current);
                 known.Add(current, inherited.IsEmpty ? [] : DefineHiddenBridges(current, inherited, forwarders));
             }
         }
@@ -75,7 +75,7 @@ internal sealed partial class Binder
         return slots.MoveToImmutable();
 
         FunctionSymbol? FindCalledFor(FunctionSymbol running, FunctionSymbol member)
-            => !CanUse(type, running.ContainingType) ? null
+            => !CanUseOwnerOf(type, running) ? null
                 : running is MetadataMethod { ExplicitName: null, DeclaringType.IsInterface: false } ? FindCalledByBridge(type, member, running)
                 : CalledIn(type, running, forwarders);
     }
@@ -87,7 +87,7 @@ internal sealed partial class Binder
     private static ImmutableArray<HiddenSlot> HiddenSlotsOf(ClassSymbol type)
         =>
         [
-            .. InterfacesOfDotNetBase(type).OfType<MetadataTypeSymbol>()
+            .. type.InterfacesOfDotNetBase.OfType<MetadataTypeSymbol>()
                 .Where(inherited => inherited is { IsSilkInterface: true, IsPublicType: false })
                 .SelectMany(static inherited => PublicMembersOf(inherited).SelectMany(member => MethodsOf(member).OfType<MetadataMethod>()
                     .Where(static method => method.CalledThrough.IsEmpty)
@@ -113,8 +113,8 @@ internal sealed partial class Binder
         var shared = FindSharedMembers(slot.Member, type);
         var isNew = implementation switch
         {
-            { ContainingType.IsInterface: true } => !HasDotNetInterface(type, implementation.ContainingType),
-            { EnclosingType: null } => shared.Any(other => !HasDotNetInterface(type, other.ContainingType)),
+            { ContainingType.IsInterface: true } => !type.HasDotNetInterface(implementation.ContainingType),
+            { EnclosingType: null } => shared.Any(other => !type.HasDotNetInterface(other.ContainingType)),
             _ => IsExplicit(running) || shared.Any(other => IsKnownTo(type, other)) || OverridesLibrary(running),
         };
         return isNew ? slot with { Run = [implementation] } : inherited;

@@ -75,11 +75,24 @@ internal sealed class ClassSymbol(
         get
         {
             var type = this;
-            while (type.BaseType is ClassSymbol next)
+            while (type.BaseClass is { } next)
                 type = next;
             return type.BaseType as MetadataTypeSymbol;
         }
     }
+
+    /// <inheritdoc/>
+    public override ClassSymbol? BaseClass => BaseType as ClassSymbol;
+
+    /// <inheritdoc/>
+    public override NamedTypeSymbol? ExtendedClass => (NamedTypeSymbol?)BaseClass ?? DotNetBaseClass;
+
+    /// <inheritdoc/>
+    public override IEnumerable<NamedTypeSymbol> InterfacesOfDotNetBase
+        => DotNetBaseClass?.Supertypes.Types.Where(static supertype => supertype.IsInterface) ?? [];
+
+    /// <inheritdoc/>
+    public override bool HasDotNetInterface(NamedTypeSymbol? other) => DotNetBaseClass?.HasSupertype(other) is true;
 
     /// <inheritdoc/>
     public override bool HasUnknownSupertypes
@@ -89,7 +102,7 @@ internal sealed class ClassSymbol(
             if (ListedInterfaces.Any(static listed => listed is DeclaredTypeSymbol { HasUnknownSupertypes: true }))
                 return true;
 
-            for (var type = this; type is not null; type = type.BaseType as ClassSymbol)
+            for (var type = this; type is not null; type = type.BaseClass)
             {
                 if (type.ListsUnknownTypes || type.BaseType is null || type.BaseType == Error)
                     return true;
@@ -125,7 +138,7 @@ internal sealed class ClassSymbol(
     {
         get
         {
-            for (var type = this; type is not null; type = type.BaseType as ClassSymbol)
+            for (var type = this; type is not null; type = type.BaseClass)
             {
                 foreach (var listed in type.Interfaces)
                     yield return listed;
@@ -159,7 +172,7 @@ internal sealed class ClassSymbol(
             return found;
 
         List<NamedTypeSymbol> listed = [.. baseClass.LeftOutInterfaces];
-        for (var type = this; type is not null; type = type.BaseType as ClassSymbol)
+        for (var type = this; type is not null; type = type.BaseClass)
             listed.AddRange(type.Interfaces);
         HashSet<NamedTypeSymbol> known = [.. WithInherited(listed)];
         // One that is found can extend an interface whose members yet another one overrides.
@@ -223,7 +236,7 @@ internal sealed class ClassSymbol(
     /// </summary>
     public bool IsOrExtends(ClassSymbol other)
     {
-        for (var type = this; type is not null; type = type.BaseType as ClassSymbol)
+        for (var type = this; type is not null; type = type.BaseClass)
         {
             if (type == other)
                 return true;

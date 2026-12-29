@@ -21,7 +21,7 @@ internal sealed partial class Binder
         if (type.HasUnknownSupertypes)
             return;
 
-        var baseClass = BaseClassOf(type);
+        var baseClass = type.BaseClass;
         HashSet<ValueSymbol> reported = [];
         foreach (var inherited in type.AllInterfaces)
         {
@@ -54,7 +54,7 @@ internal sealed partial class Binder
     /// </summary>
     private void CheckUnnamedOfOtherKind(DeclaredTypeSymbol type, MetadataTypeSymbol @interface)
     {
-        var baseClass = BaseClassOf(type);
+        var baseClass = type.BaseClass;
         var dotNetBase = (type as ClassSymbol)?.DotNetBaseClass;
         foreach (var slot in @interface.InterfaceSlots)
         {
@@ -85,7 +85,7 @@ internal sealed partial class Binder
     private void CheckInterfacesOfDotNetBase(DeclaredTypeSymbol type)
     {
         HashSet<ValueSymbol> reported = [];
-        foreach (var inherited in InterfacesOfDotNetBase(type).Except(type.AllInterfaces).Cast<MetadataTypeSymbol>())
+        foreach (var inherited in type.InterfacesOfDotNetBase.Except(type.AllInterfaces).Cast<MetadataTypeSymbol>())
         {
             foreach (var slot in inherited.InterfaceSlots)
             {
@@ -95,7 +95,7 @@ internal sealed partial class Binder
 
                 // The class cannot list a hidden interface to implement the member explicitly. Otherwise, that is for all accessors.
                 var member = inherited.IsPublicType ? FindNamedMember(inherited, slot) : null;
-                if (member is null || reported.Add(member) && !(BaseClassOf(type) is { } baseClass && IsTakenOfOtherKind(baseClass, member)))
+                if (member is null || reported.Add(member) && !(type.BaseClass is { } baseClass && IsTakenOfOtherKind(baseClass, member)))
                     ReportOtherKind(type, slot, found, member);
             }
         }
@@ -106,7 +106,7 @@ internal sealed partial class Binder
     /// runtime takes a member of the other kind for it (see <see cref="FindTakenOfOtherKind"/>), which is reported.
     /// </summary>
     private bool IsTakenOfOtherKind(DeclaredTypeSymbol type, ValueSymbol member)
-        => InterfacesOfDotNetBase(type).Except(type.AllInterfaces).Contains(member.ContainingType)
+        => type.InterfacesOfDotNetBase.Except(type.AllInterfaces).Contains(member.ContainingType)
             && MethodsOf(member).OfType<MetadataMethod>().Any(slot => FindTakenOfOtherKind(type, slot) is not null);
 
     /// <summary>
@@ -125,13 +125,13 @@ internal sealed partial class Binder
         if (type is not ClassSymbol { DotNetBaseClass: { } dotNetBase }
             || dotNetBase.Implements(slot)
             || dotNetBase.HasBodyFor(slot) && dotNetBase.FindMatchFor(slot) is not null
-            || FindNamedMember(slot.DeclaringType, slot) is { } member && FindClosestOverrides(InterfacesOfDotNetBase(type), member).Exists(IsExplicit))
+            || FindNamedMember(slot.DeclaringType, slot) is { } member && FindClosestOverrides(type.InterfacesOfDotNetBase, member).Exists(IsExplicit))
         {
             return null;
         }
 
         ClassSymbol? taking = null;
-        for (var current = type as ClassSymbol; current is not null; current = BaseClassOf(current))
+        for (var current = type as ClassSymbol; current is not null; current = current.BaseClass)
         {
             if (current.HasAbstractBaseClass
                 && FunctionsLike(current, slot).FirstOrDefault(static own => own.IsVirtual)?.EnclosingType == current)
@@ -217,7 +217,7 @@ internal sealed partial class Binder
     /// </summary>
     private IEnumerable<FunctionSymbol> FunctionsLike(DeclaredTypeSymbol type, FunctionSymbol slot)
     {
-        for (var current = type; current is not null; current = BaseClassOf(current))
+        for (var current = type; current is not null; current = current.BaseClass)
         {
             foreach (var own in FunctionsNamed(current, slot.Name).Where(own => own.Visibility == Visibility.Public && MemberSignatures.HaveSameSlot(own, slot)))
                 yield return own;

@@ -92,7 +92,7 @@ internal sealed partial class Binder
         => types.OfType<NamedTypeSymbol>()
             .Where(static other => other.IsInterface)
             .SelectMany(static other => other.AllInterfaces.Prepend(other))
-            .SelectMany(static @interface => PublicMembersOf(@interface).Concat(IndexersOf(@interface)))
+            .SelectMany(static @interface => PublicMembersOf(@interface).Concat(IndexersIn(@interface)))
             .Where(declared => declared.Name == member.Name)
             .SelectMany(SlotsInLibraryOf);
 

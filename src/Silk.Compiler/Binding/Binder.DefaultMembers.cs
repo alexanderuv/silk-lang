@@ -114,7 +114,7 @@ internal sealed partial class Binder
 
         bool IsImplementedByType(FunctionSymbol method)
             => isSuper && type is DeclaredTypeSymbol declared
-                ? InheritedMethodsOf(declared, name).Any(inherited => MemberSignatures.AreSame(inherited, method, LevelsOf(declared)))
+                ? InheritedMethodsOf(declared, name).Any(inherited => MemberSignatures.AreSame(inherited, method, LookupLevels.Of(declared)))
                 : HasPublicMemberLike(type, method);
     }
 
@@ -187,10 +187,10 @@ internal sealed partial class Binder
             // On 'super', the type's own method does not count.
             var member = type.PlainSuperOf is not { } user
                 ? FindMemberLike(inheriting, declared) as FunctionSymbol
-                : InheritedMethodsOf(user, name).FirstOrDefault(inherited => MemberSignatures.AreSame(inherited, declared, LevelsOf(user)));
+                : InheritedMethodsOf(user, name).FirstOrDefault(inherited => MemberSignatures.AreSame(inherited, declared, LookupLevels.Of(user)));
             if (member is null
                 && type.IsSuper
-                && RunningOnSuper(inheriting, name, site).Find(running => MemberSignatures.AreSame(running, declared, LevelsOf(inheriting)) && running.DefaultsDeclarations.Contains(declared)) is { } running)
+                && RunningOnSuper(inheriting, name, site).Find(running => MemberSignatures.AreSame(running, declared, LookupLevels.Of(inheriting)) && running.DefaultsDeclarations.Contains(declared)) is { } running)
             {
                 member = (FunctionSymbol)NamedOnSuper(running, site);
             }
@@ -228,7 +228,7 @@ internal sealed partial class Binder
     {
         var methods = InterfaceMembersOf(type, name).OfType<FunctionSymbol>().ToLookup(method => MayHaveFittingMember(type, method));
         var fitting = methods[true].SelectMany(static method => method.DefaultsDeclarations);
-        return methods.Contains(false) && SilkBaseClassOf(type) is { } baseClass
+        return methods.Contains(false) && type.ExtendedClass is { } baseClass
             ? fitting.Concat(methods[false].SelectMany(static method => method.DefaultsDeclarations).Intersect(DefaultsOnClass(baseClass, name)))
             : fitting;
     }
@@ -241,7 +241,7 @@ internal sealed partial class Binder
     private bool MayHaveFittingMember(NamedTypeSymbol type, FunctionSymbol method)
     {
         if (type is not (ClassSymbol { IsAbstract: true } or MetadataTypeSymbol { Assembly.IsSilk: true })
-            || ClosestOutsideSilk(type)?.HasSupertype(method.ContainingType) is true)
+            || MetadataTypeSymbol.FindOutsideSilk(type)?.HasSupertype(method.ContainingType) is true)
         {
             return true;
         }
@@ -329,7 +329,7 @@ internal sealed partial class Binder
     /// is not compared.
     /// </summary>
     private bool LacksImplementation(DeclaredTypeSymbol type, FunctionSymbol method)
-        => ClosestOutsideSilk(type)?.HasSupertype(method.ContainingType) is not true && IsReportedForMember(type, method);
+        => MetadataTypeSymbol.FindOutsideSilk(type)?.HasSupertype(method.ContainingType) is not true && IsReportedForMember(type, method);
 
     /// <summary>
     /// Gets whether a base class of <paramref name="type"/> in the program leaves out <paramref name="member"/>, one of an
@@ -614,7 +614,7 @@ internal sealed partial class Binder
             return DefaultsRepeatedBy(first).Contains(declared);
 
         // A Silk class below the C# one can have the interface too, but does not repeat its default values.
-        return ClosestOutsideSilk(type)?.HasSupertype(declared.ContainingType) is true;
+        return MetadataTypeSymbol.FindOutsideSilk(type)?.HasSupertype(declared.ContainingType) is true;
     }
 
     /// <summary>
@@ -653,7 +653,7 @@ internal sealed partial class Binder
     /// takes default values from several declarations, which has been reported there.
     /// </summary>
     private bool HasSeveralDefaultsInBaseClass(DeclaredTypeSymbol type, FunctionSymbol method)
-        => BaseClassOf(type) is { } baseClass && FindDefaultsTogether(baseClass, method).Length > 1;
+        => type.BaseClass is { } baseClass && FindDefaultsTogether(baseClass, method).Length > 1;
 
     /// <summary>
     /// Finds the method that a message names as the one that declares the default values of <paramref name="method"/>, which
@@ -668,7 +668,7 @@ internal sealed partial class Binder
         // The class of the method says what it implements. A class below may implement the same member with another one.
         var first = FindFirstWithDefaults(ofClass);
         return first.DeclaringType.Assembly.IsSilk
-            ? DefaultsRepeatedBy(first).FirstOrDefault(declared => CanUse(type, declared.ContainingType), first)
+            ? DefaultsRepeatedBy(first).FirstOrDefault(declared => CanUseOwnerOf(type, declared), first)
             : first;
     }
 
@@ -753,7 +753,7 @@ internal sealed partial class Binder
                 pending.Push((type, true));
                 foreach (var listed in type.Interfaces.OfType<InterfaceSymbol>())
                     pending.Push((listed, false));
-                if (BaseClassOf(type) is { } baseClass)
+                if (type.BaseClass is { } baseClass)
                     pending.Push((baseClass, false));
             }
         }
@@ -769,14 +769,14 @@ internal sealed partial class Binder
         CheckInheritedExplicitMembers(type);
         CheckBodiesOfDotNet(type);
         CheckUnmatchedByDotNet(type);
-        HashSet<ValueSymbol> ofBaseClass = [.. InterfacesOfBaseClass(type).SelectMany(PublicMembersOf)];
+        HashSet<ValueSymbol> ofBaseClass = [.. type.InterfacesOfBaseClass.SelectMany(PublicMembersOf)];
 
         // One that a base class or an interface implements explicitly conflicts with no other. If the type implements it again,
         // only the type of that member is wrong.
         var inherited = WithoutOverridden(InterfaceMembersOf(type)
                 .Where(member => !IsOnlyInInterface(type, member, includesOwn: false) && !IsApartInDotNet(type, member, includesOwn: false)))
             .OrderByDescending(ofBaseClass.Contains)
-            .ThenByDescending(member => HasDotNetInterface(type, member.ContainingType));
+            .ThenByDescending(member => type.HasDotNetInterface(member.ContainingType));
         foreach (var named in inherited.GroupBy(static member => member.Name).Where(named => !_unknownMembers.MayMeanFailed(type, named.Key)))
         {
             List<ValueSymbol> remaining = [.. named];
@@ -815,7 +815,7 @@ internal sealed partial class Binder
         if (type is not ClassSymbol { DotNetBaseClass: { } dotNetBase })
             return;
 
-        foreach (var inherited in type.AllInterfaces.Except(InterfacesOfBaseClass(type)).OfType<MetadataTypeSymbol>())
+        foreach (var inherited in type.AllInterfaces.Except(type.InterfacesOfBaseClass).OfType<MetadataTypeSymbol>())
         {
             var unmatched = inherited.InterfaceSlots
                 .Where(dotNetBase.HasUnmatchedMethodFor)
@@ -843,7 +843,7 @@ internal sealed partial class Binder
     /// </summary>
     private void CheckBodiesOfDotNet(DeclaredTypeSymbol type)
     {
-        ImmutableArray<NamedTypeSymbol> ofBase = [.. InterfacesOfDotNetBase(type), .. InterfacesOfBaseClass(type)];
+        ImmutableArray<NamedTypeSymbol> ofBase = [.. type.InterfacesOfDotNetBase, .. type.InterfacesOfBaseClass];
         var overridden = ofBase.Union(type.AllInterfaces).OfType<MetadataTypeSymbol>()
             .SelectMany(inherited => UnnamedOverridesOf(type, inherited))
             .Select(static other => other.Overridden)
@@ -905,7 +905,7 @@ internal sealed partial class Binder
             && (member.DeclarationObstacle is null
                 || IsReportedItself()
                 || IsImplementedByDotNet(type, member)
-                || MethodsOf(member).All(IsMatched) && (!HasDotNetInterface(type, member.ContainingType) || IsMatchedAgain()));
+                || MethodsOf(member).All(IsMatched) && (!type.HasDotNetInterface(member.ContainingType) || IsMatchedAgain()));
 
         // One that the type declares is reported because it looks like an implementation, except for a property that overrides one
         // which is not public.
@@ -924,7 +924,7 @@ internal sealed partial class Binder
         // with an abstract base class declares itself.
         bool IsMatchedAgain()
         {
-            for (var current = type as ClassSymbol; current is not null; current = BaseClassOf(current))
+            for (var current = type as ClassSymbol; current is not null; current = current.BaseClass)
             {
                 if (current.HasAbstractBaseClass
                     && MembersLike(current, member).FirstOrDefault() is { } own
@@ -944,7 +944,7 @@ internal sealed partial class Binder
     /// it. That comes before every body in an interface, whatever members the classes of Silk below it have.
     /// </summary>
     private bool IsKeptByDotNet(DeclaredTypeSymbol type, ValueSymbol member)
-        => HasDotNetInterface(type, member.ContainingType)
+        => type.HasDotNetInterface(member.ContainingType)
             && SlotsOf(member).All(slot => slot is MetadataMethod method && IsImplementedByDotNet(type, method));
 
     /// <summary>

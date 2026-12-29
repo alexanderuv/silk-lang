@@ -44,7 +44,7 @@ internal sealed partial class Binder
         foreach (var type in _types.InOrder.Where(static type => type is not InterfaceSymbol))
         {
             Stack<DeclaredTypeSymbol> pending = [];
-            for (var current = type; current is not null && bound.Add(current); current = BaseClassOf(current))
+            for (var current = type; current is not null && bound.Add(current); current = current.BaseClass)
                 pending.Push(current);
 
             foreach (var current in pending)
@@ -113,11 +113,11 @@ internal sealed partial class Binder
     /// <returns>Whether nothing is reported about that. An inferred type is checked when it is inferred.</returns>
     private bool BindOverride(MethodSymbol method, ClassSymbol type)
     {
-        var overridden = InheritedMethodsOf(type, method.Name).FirstOrDefault(other => MemberSignatures.AreSame(other, method, LevelsOf(type)));
+        var overridden = InheritedMethodsOf(type, method.Name).FirstOrDefault(other => MemberSignatures.AreSame(other, method, LookupLevels.Of(type)));
 
         // A .NET method can say something else about null than the one that it overrides. The closest one counts.
         var inherited = FindInheritedInDotNet(method, type);
-        if (inherited is not null && MemberSignatures.DifferOnlyInNull(inherited, method, LevelsOf(type)))
+        if (inherited is not null && MemberSignatures.DifferOnlyInNull(inherited, method, LookupLevels.Of(type)))
             overridden = null;
 
         // One that inherits another visibility from its base class implements nothing.
@@ -147,7 +147,7 @@ internal sealed partial class Binder
     /// <paramref name="method"/>, one of that type: their parameters differ at most in what may be null.
     /// </summary>
     private FunctionSymbol? FindInheritedInDotNet(MethodSymbol method, DeclaredTypeSymbol type)
-        => InheritedMethodsOf(type, method.Name).FirstOrDefault(inherited => MemberSignatures.HaveSameParameters(inherited, method, LevelsOf(type)));
+        => InheritedMethodsOf(type, method.Name).FirstOrDefault(inherited => MemberSignatures.HaveSameParameters(inherited, method, LookupLevels.Of(type)));
 
     /// <summary>
     /// Finds what <paramref name="method"/> implements or replaces, and adds it to <paramref name="type"/>, its struct.
@@ -277,12 +277,6 @@ internal sealed partial class Binder
 
         return hasDefaults;
     }
-
-    /// <summary>
-    /// Gets the .NET classes that <paramref name="type"/> is or extends, whose type arguments the methods that it inherits are compared
-    /// with, or <see langword="null"/> if there are none.
-    /// </summary>
-    private static LookupLevels? LevelsOf(NamedTypeSymbol type) => DotNetPartOf(type)?.LookupLevels;
 
     /// <summary>
     /// Gets the methods <paramref name="name"/> that <paramref name="type"/> inherits, from the closest base class out,
@@ -442,7 +436,7 @@ internal sealed partial class Binder
             var notes = NotesAt(DeclaredAtOf(inaccessible.Member), TypeNames.Of(type, inaccessible.Declaring).Second, name);
             HeldErrorsOf(member).Report(DiagnosticDescriptors.Binder.InaccessibleMember, span, notes, name, inaccessible.Visibility);
         }
-        else if (InterfacesOfDotNetBase(type)
+        else if (type.InterfacesOfDotNetBase
             .FirstOrDefault(inherited => inherited is MetadataTypeSymbol { IsPublicType: true }
                 && PublicMembersOf(inherited).Any(other => other.Name == name && (!type.IsOrImplements(inherited) || IsKeptFromLibrary(type, other)))) is { } unlisted)
         {
@@ -675,7 +669,7 @@ internal sealed partial class Binder
         HashSet<ValueSymbol> overridden = [.. MembersOverriddenBy(type)];
         Stack<IEnumerable<ValueSymbol>> missing = [];
         var outermost = type as ClassSymbol;
-        for (var current = BaseClassOf(type); current is { IsAbstract: true }; current = current.BaseType as ClassSymbol)
+        for (var current = type.BaseClass; current is { IsAbstract: true }; current = current.BaseClass)
         {
             missing.Push([.. AbstractMembersOf(current).Where(member => !overridden.Contains(member) && !_unknownMembers.MayMeanFailed(type, member.Name))]);
             overridden.UnionWith(MembersOverriddenBy(current));
@@ -763,7 +757,7 @@ internal sealed partial class Binder
             }
 
             // An explicit implementation of C#, or a member that another one hides.
-            if (ClosestOutsideSilk(type) is { } dotNet
+            if (MetadataTypeSymbol.FindOutsideSilk(type) is { } dotNet
                 && SlotsInLibraryOf(member).FirstOrDefault(slot => slot.IsNeverNull
                     && dotNet.Implements(slot)
                     && FindOverridingInSilk(type, slot) is { } overriding

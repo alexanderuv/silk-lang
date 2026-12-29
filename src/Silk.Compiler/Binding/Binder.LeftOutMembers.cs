@@ -85,7 +85,7 @@ internal sealed partial class Binder
         }
 
         HashSet<NamedTypeSymbol> own = [.. SlotsOf(member).Select(static slot => slot.ContainingType).OfType<NamedTypeSymbol>(), member.ContainingType!];
-        for (var current = type as DeclaredTypeSymbol; current is not null; current = BaseClassOf(current))
+        for (var current = type as DeclaredTypeSymbol; current is not null; current = current.BaseClass)
         {
             if (current.Interfaces.Any(listed => own.Contains(listed) || own.Overlaps(listed.AllInterfaces)))
                 return false;
@@ -216,7 +216,7 @@ internal sealed partial class Binder
             return true;
 
         return !HasInterfacesOf(type, member)
-            && !InterfacesOfDotNetBase(type).SelectMany(PublicMembersOf).Any(other => IsLike(other, member) && IsTakenOfOtherKind(type, other));
+            && !type.InterfacesOfDotNetBase.SelectMany(PublicMembersOf).Any(other => IsLike(other, member) && IsTakenOfOtherKind(type, other));
     }
 
     /// <summary>
@@ -259,10 +259,10 @@ internal sealed partial class Binder
         foreach (var type in _types.InOrder.OfType<ClassSymbol>())
         {
             Stack<ClassSymbol> pending = [];
-            for (var current = type; current is not null && !known.ContainsKey(current); current = BaseClassOf(current))
+            for (var current = type; current is not null && !known.ContainsKey(current); current = current.BaseClass)
                 pending.Push(current);
             foreach (var current in pending)
-                known.Add(current, DefineLeftOutMembers(current, BaseClassOf(current) is { } baseClass ? known[baseClass] : FromLibrary(current), forwarders));
+                known.Add(current, DefineLeftOutMembers(current, current.BaseClass is { } baseClass ? known[baseClass] : FromLibrary(current), forwarders));
         }
 
         ImmutableArray<LeftOutMember> FromLibrary(ClassSymbol type)
@@ -326,7 +326,7 @@ internal sealed partial class Binder
             : type.AllInterfaces.SelectMany(PublicMembersOf)
                 .Where(member => IsLike(member, leftOut)
                     && FindRunning(type, member) is { ContainingType: { IsInterface: true } declaring }
-                    && !CanUse(type, declaring))
+                    && !type.CanUse(declaring))
                 .SelectMany(MethodsOf)
                 .OfType<MetadataMethod>()
                 .FirstOrDefault(method => method.CalledThrough.IsEmpty
@@ -375,7 +375,7 @@ internal sealed partial class Binder
             result = result with { IsOpen = running is null };
         var isNew = running is not null
             && running != leftOut.Running
-            && !(leftOut.RunsInLibrary && running.ContainingType is { IsInterface: true } declaring && HasDotNetInterface(type, declaring));
+            && !(leftOut.RunsInLibrary && running.ContainingType is { IsInterface: true } declaring && type.HasDotNetInterface(declaring));
         if (isNew)
         {
             foreach (var (method, implementation) in MethodsToMatch(leftOut.Member, running!).Where(pair => methods.Contains(pair.Member)))
@@ -432,19 +432,19 @@ internal sealed partial class Binder
             // A member of a class for it is matched like any other, and what the .NET base class has for it stays. No bridge can call
             // one of an interface that the type cannot use, so it is reported where .NET would need that (see 'FindHiddenRunWith'),
             // nor can one be for a member that Silk cannot declare (see 'CheckDefaultsLikeLeftOut').
-            if (member.DeclarationObstacle is not null || IsImplementedByDotNet(type, member) || FindRunning(type, member) is not { ContainingType: { IsInterface: true } declaring } running || !CanUse(type, declaring))
+            if (member.DeclarationObstacle is not null || IsImplementedByDotNet(type, member) || FindRunning(type, member) is not { ContainingType: { IsInterface: true } declaring } running || !type.CanUse(declaring))
                 continue;
 
-            var isInherited = BaseClassOf(type) is { } baseClass
+            var isInherited = type.BaseClass is { } baseClass
                 ? baseClass.IsOrImplements(member.ContainingType!) && FindRunning(baseClass, member) == running
-                : HasDotNetInterface(type, declaring);
+                : type.HasDotNetInterface(declaring);
             if (isInherited && !isNew)
                 continue;
 
-            foreach (var (method, implementation) in MethodsToMatch(member, running).Where(pair => pair.Member.CalledThrough.IsEmpty && CanUse(type, pair.Member.ContainingType)))
+            foreach (var (method, implementation) in MethodsToMatch(member, running).Where(pair => pair.Member.CalledThrough.IsEmpty && CanUseOwnerOf(type, pair.Member)))
             {
                 var isMatched = own.Matched.Contains(method)
-                    || HasDotNetInterface(type, member.ContainingType)
+                    || type.HasDotNetInterface(member.ContainingType)
                     || MethodsOf(leftOut.Member).Concat(leftOut.Earlier).Any(slot => MemberSignatures.HaveSameSlot(slot, method));
                 if (isMatched && (running != own.Running || own.Apart.Contains(method) || leftOut.RunsInLibrary))
                 {
@@ -534,7 +534,7 @@ internal sealed partial class Binder
                     .. alike.SelectMany(member => MethodsToMatch(member, target))
                         .SelectMany(static pair => pair.Member.CalledThrough.DefaultIfEmpty(pair.Member).Select(slot => (Member: slot, pair.Implementation)))
                         .Distinct()
-                        .Where(pair => CanUse(type, pair.Member.ContainingType) && (known?.Apart.Contains(pair.Member) is true || !IsReached(pair.Member, pair.Implementation))),
+                        .Where(pair => CanUseOwnerOf(type, pair.Member) && (known?.Apart.Contains(pair.Member) is true || !IsReached(pair.Member, pair.Implementation))),
                 ];
                 bridges.AddRange(needed);
                 return needed.ConvertAll(static pair => pair.Member);
@@ -633,7 +633,7 @@ internal sealed partial class Binder
         }
 
         overridden = main is FunctionSymbol called
-            ? InheritedMethodsOf(type, main.Name).FirstOrDefault(method => MemberSignatures.AreSame(method, called, LevelsOf(type)))
+            ? InheritedMethodsOf(type, main.Name).FirstOrDefault(method => MemberSignatures.AreSame(method, called, LookupLevels.Of(type)))
             : InheritedPropertiesOf(type, main.Name).FirstOrDefault();
         if (overridden is not null ? !CanOverride(overridden) : FindMemberHiddenBy(type, main) is { Declaring.IsInterface: false })
             return false;
@@ -681,7 +681,7 @@ internal sealed partial class Binder
     /// </summary>
     private bool IsClosestLike(ClassSymbol type, FunctionSymbol own, FunctionSymbol method)
     {
-        for (var current = BaseClassOf(type); current is not null; current = BaseClassOf(current))
+        for (var current = type.BaseClass; current is not null; current = current.BaseClass)
         {
             if (current.LeftOutMembers.SelectMany(MethodsOf).Concat(FunctionsNamed(current, own.Name).Where(static other => other.IsVirtual)).FirstOrDefault(IsMatched) is { } closest)
                 return closest == method;
