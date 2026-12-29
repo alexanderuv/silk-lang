@@ -232,7 +232,7 @@ struct Point(let X: Int, let Y: Int) {
 }
 ```
 
-A type that overrides `Equals` must also override `GetHashCode` (rules [4.4.6](04-declarations.md#generated-members) and [4.9.6](04-declarations.md#overriding-members)). [Section 5.3](05-expressions.md#53-operators) says which operands `==` accepts and how it treats numbers, collections and .NET types.
+A type that overrides `Equals` must also override `GetHashCode` (rules [4.4.6](04-declarations.md#generated-members) and [4.9.6](04a-inheritance.md#overriding-members)). [Section 5.3](05-expressions.md#53-operators) says which operands `==` accepts and how it treats numbers, collections and .NET types.
 
 > **Rule 9.8:** `==` calls `Equals`, handling null correctly. For collections that are not `null`, `==` compares contents instead ([rule 5.5.5.1](05-expressions.md)).
 

@@ -44,14 +44,14 @@ These members have these signatures on every type, whatever annotation a .NET ty
 
 #### Runtime Representation
 
-At runtime, `Any` maps to `System.Object`. Its static methods `Equals(objA: Any?, objB: Any?): Bool` and `ReferenceEquals(objA: Any?, objB: Any?): Bool` are used through `Any` or a type derived from it ([rule 5.5.11](05-expressions.md#member-access-precedence-16)), as in `Any.ReferenceEquals(a, b)`, and, inside a type, by name alone ([rule 4.17.7](04-declarations.md#members-and-base-classes)). To compare references, prefer `===`. The following `System.Object` members are intentionally excluded from `Any`:
+At runtime, `Any` maps to `System.Object`. Its static methods `Equals(objA: Any?, objB: Any?): Bool` and `ReferenceEquals(objA: Any?, objB: Any?): Bool` are used through `Any` or a type derived from it ([rule 5.5.11](05-expressions.md#member-access-precedence-16)), as in `Any.ReferenceEquals(a, b)`, and, inside a type, by name alone ([rule 4.17.7](04b-functions.md#members-and-base-classes)). To compare references, prefer `===`. The following `System.Object` members are intentionally excluded from `Any`:
 
 | Excluded Member | Reason |
 |-----------------|--------|
 | `MemberwiseClone()` | Protected; shallow copy rarely needed |
 | `Finalize()` | Protected; discouraged in modern .NET |
 
-A class or struct still inherits these two, so it cannot declare a member that hides one ([rule 4.9.4](04-declarations.md#overriding-members)).
+A class or struct still inherits these two, so it cannot declare a member that hides one ([rule 4.9.4](04a-inheritance.md#overriding-members)).
 
 #### Boxing of Value Types
 
@@ -473,14 +473,14 @@ func IsOdd(n: Int) = n != 0 && IsEven(n - 1)     // Error: add a return type ann
 
 Each error has a note at the function's first call, in source order, to a function in the same cycle: here, `IsOdd(n - 1)` in `IsEven` and `IsEven(n - 1)` in `IsOdd`. When that call is in a default value, the error says that a default value depends on the return type.
 
-A function can also depend on its own type without such a call, and the error then has no note. That happens where the type of an interface member decides which members a class has ([rule 4.10.3](04-declarations.md#interface-members)):
+A function can also depend on its own type without such a call, and the error then has no note. That happens where the type of an interface member decides which members a class has ([rule 4.10.3](04a-inheritance.md#interface-implementation)):
 
 - Members of its .NET base class hide each other, and the one that hides the others is not a `public` instance member, or the interface member has default values.
 - An abstract class of another Silk assembly leaves a member of the same name to its subclasses, for an interface that the program cannot use.
 
 A default interface member then needs an annotation if its body uses a member of that name on a value of the class, directly or through other functions, and no class of the program declares or overrides that member.
 
-While the type of a function is being inferred, the compiler may not know yet whether another method has the default values of an interface method ([rule 4.9.3](04-declarations.md#overriding-members)). That depends on their types, and on those of the methods that they override, where a type implements the interface method explicitly, on `super`, and in an abstract class. A call that leaves out an argument is then chosen as if the method had the default values:
+While the type of a function is being inferred, the compiler may not know yet whether another method has the default values of an interface method ([rule 4.9.3](04a-inheritance.md#overriding-members)). That depends on their types, and on those of the methods that they override, where a type implements the interface method explicitly, on `super`, and in an abstract class. A call that leaves out an argument is then chosen as if the method had the default values:
 
 ```silk
 interface Named { func Id(n: Int = 1): String; func Name(n: Int = 1): String }

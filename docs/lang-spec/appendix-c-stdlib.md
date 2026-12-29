@@ -168,7 +168,7 @@ func T.Use<T : IDisposable>(block: (T) -> Unit): Unit
 
 ### ToArray
 
-Copies the elements of a list into a new array, for example to spread them into a `vararg` parameter ([rule 4.18.3](04-declarations.md#vararg-parameters)).
+Copies the elements of a list into a new array, for example to spread them into a `vararg` parameter ([rule 4.18.3](04b-functions.md#vararg-parameters)).
 
 ```silk
 func List<T>.ToArray<T>(): Array<T>

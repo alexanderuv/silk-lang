@@ -64,7 +64,7 @@ var result: Int          // Uninitialized
 >     - `a?.F(x) ?? c` as a condition: where it is true, either the value was not null or `c` was true. So it was not null where `a?.F(x) ?? false` is true, or `a?.F(x) ?? true` false.
 > - In each of these, `!=` and `!is` say the opposite of `==` and `is`, and `===` and `!==` the same as `==` and `!=`, each in either order. The value may also be that of `a?.F(x) as T?`, `a?.F(x) as? T`, `a?.F(x) ?? b` or a conditional. After `(a?.F(x) ?? b)!!`, the value was that of `a?.F(x)` or of `b`, so what `x` assigns is assigned if `b` assigns it too. Anything else does not count, such as storing the value in a variable and testing that, or `(a?.F(x) ?? 0) == 1`, where the compiler would have to compare the values.
 > - A safe call on a receiver that is never null always runs, whether that is known by the type of the receiver or by a smart cast. What its arguments assign is assigned after it, also where the value of the call is not tested. If its member is of a value type without `?`, the value is never null either, so the right operand of `there?.Count ?? n` is not reached.
-> - A call assigns every local passed to an `out` parameter ([rule 4.19.2](04-declarations.md#the-ref-parameter-modifier)).
+> - A call assigns every local passed to an `out` parameter ([rule 4.19.2](04b-functions.md#the-ref-parameter-modifier)).
 > - Assigning a property or field of a local, or calling a method on it, needs the local to be assigned first. Assigning its properties or fields does not assign it.
 > - A path that ends in an expression of type `Nothing`, such as `return`, `break`, `continue` or `throw`, does not reach later code, so it need not assign.
 
@@ -521,7 +521,7 @@ func Example() {
 }
 ```
 
-> **Rule 6.26.1:** Types and values are named in separate namespaces. A type position, such as an annotation, names a type; an expression names a value: a variable, parameter, property, function or constructor, and before a dot also a type or a namespace (rule 6.26.3). A name can mean a type and a value at once, so a function named `Int` is not a duplicate of the type `Int`, and a variable, parameter or property can have the name of a type, also of its own type. A value hides a type of its name only before a dot (rule 6.26.3), never in a type position. Within the value namespace, a call looks at each level for a candidate it can call, and passes over a variable or parameter that cannot be called ([Levelled Lookup](04-declarations.md#levelled-lookup)).
+> **Rule 6.26.1:** Types and values are named in separate namespaces. A type position, such as an annotation, names a type; an expression names a value: a variable, parameter, property, function or constructor, and before a dot also a type or a namespace (rule 6.26.3). A name can mean a type and a value at once, so a function named `Int` is not a duplicate of the type `Int`, and a variable, parameter or property can have the name of a type, also of its own type. A value hides a type of its name only before a dot (rule 6.26.3), never in a type position. Within the value namespace, a call looks at each level for a candidate it can call, and passes over a variable or parameter that cannot be called ([Levelled Lookup](04b-functions.md#levelled-lookup)).
 
 ```silk
 func Int(tens: Int, ones: Int): Int = tens * 10 + ones   // a function beside the type Int
@@ -536,7 +536,7 @@ func Main() {
 }
 ```
 
-> **Rule 6.26.2:** In a call `Name(...)`, the constructors of the type `Name` are candidates together with the functions of that name ([rule 4.17.5](04-declarations.md#levelled-lookup)). The constructors sit at the level where rule 4.3.3 finds the type; the program's top-level functions sit at its level 1 and the built-in functions at its level 3. A type declared in the program is therefore at the level of its top-level functions, so a function with the parameter types of a constructor is a duplicate (rule 4.17.1).
+> **Rule 6.26.2:** In a call `Name(...)`, the constructors of the type `Name` are candidates together with the functions of that name ([rule 4.17.5](04b-functions.md#levelled-lookup)). The constructors sit at the level where rule 4.3.3 finds the type; the program's top-level functions sit at its level 1 and the built-in functions at its level 3. A type declared in the program is therefore at the level of its top-level functions, so a function with the parameter types of a constructor is a duplicate (rule 4.17.1).
 
 > **Rule 6.26.3:** Before a dot, a name can mean a variable, parameter or property, a type, or a namespace. A value and a type are found as in C#: the closest declaration of the name wins. A type or namespace name used anywhere else in an expression is an error, because it is not a value.
 >

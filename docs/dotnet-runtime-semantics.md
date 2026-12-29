@@ -342,14 +342,14 @@ Most C# features are compiler-only, and Silk can implement its equivalents on an
 |---------|-----------|----------|:-------------------------------:|------------------|
 | `Span<T>`, `Memory<T>`, `IsByRefLike`, `IsReadOnly` | C# 7.2 / .NET Core 2.1 | BCL and runtime | Yes | `local struct`, `stackalloc`, `readonly` |
 | `unmanaged` constraint | C# 7.3 | Compiler (`modreq(UnmanagedType)`) | Yes | `stackalloc` of a generic `T` |
-| Default interface methods | C# 8 / .NET Core 3.0 | Runtime | Yes | Interface default implementations (spec 4.4) |
+| Default interface methods | C# 8 / .NET Core 3.0 | Runtime | Yes | Interface default implementations (spec 4a.2) |
 | `IAsyncEnumerable<T>`, `Index`, `Range` | C# 8 / .NET Core 3.0 | BCL | Yes | Async streams, `^1` indexes |
 | Covariant return types | C# 9 / .NET 5 | Runtime | No | Overrides that narrow the return type |
 | Static abstract interface members (generic math) | C# 11 / .NET 7 | Runtime | No | `Numeric` constraints (11.9) |
 | `ref` fields in ref structs, `scoped` | C# 11 / .NET 7 | Runtime | No | `local struct` with a pointer-like field (11.2) |
 | `[InlineArray]` | C# 12 / .NET 8 | Runtime | No | Fixed-size buffers |
 | `allows ref struct`, ref structs implementing interfaces | C# 13 / .NET 9 | Runtime | No | Generics over `local struct` |
-| Extension members (`extension` blocks) | C# 14 / .NET 10 | Compiler only | Yes (as classic extension methods) | Silk extensions (spec 4.7) |
+| Extension members (`extension` blocks) | C# 14 / .NET 10 | Compiler only | Yes (as classic extension methods) | Silk extensions (spec 4b.5) |
 
 **Interop note on C# 14 extension blocks.** C# 14 still emits extension *methods* declared in `extension` blocks as classic `[Extension]` static methods, so every .NET language can call them. Silk extension functions should compile to the same shape so that C#, F#, and VB can consume them.
 
@@ -946,7 +946,7 @@ func Sum<T : Numeric>(values: List<T>): T {
 
 ### 11.10 Classes for Heap Allocation
 
-**Status: Specified** (spec 4.3, 4.10).
+**Status: Specified** (spec 4.3, 4a.1).
 
 ```silk
 class Node<T>(let Value: T, var Next: Node<T>?)   // recursive, so it must be a reference type

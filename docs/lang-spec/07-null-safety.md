@@ -24,7 +24,7 @@ let nickname: String? = null   // Can be null
 In a few cases a value of a non-nullable type can still be `null` at run time:
 
 - a property of a struct that .NET creates with every field zero ([rule 4.4.12](04-declarations.md#recursion-zero-values-and-readonly))
-- a property that is read before its initializer has run ([rule 4.7.4](04-declarations.md#calling-the-base-constructor) and [rule 4.22.7](04-declarations.md#top-level-properties))
+- a property that is read before its initializer has run ([rule 4.7.4](04a-inheritance.md#calling-the-base-constructor) and [rule 4.22.7](04-declarations.md#top-level-properties))
 - a value of a .NET member that returns null although its annotations say that it does not
 - a value that a .NET method says is not null after a call ([rule 10.1.1](10-interoperability.md#reading-net-nullability-annotations)), where an override in Silk runs that does not keep that promise
 - a property in Silk that overrides or implements a .NET property with `[AllowNull]`, when null is assigned through the .NET type ([rule 10.1.1](10-interoperability.md#reading-net-nullability-annotations))
@@ -294,7 +294,7 @@ class Example {
 
 > **Rule 7.12.2:** Several tests add up: the value converts to every type proved for it and has the members of all of them. Where two of the types offer the same member, the type tested last with `is` is used, then the declared type, and then those that only `x as T` proves, so an `as` changes no member that `x` had before, unless `T` derives from the type that `x` had. Where several paths meet, a test on only one of them does not count as the last. The inferred type of the value, as in `let y = x`, is the first type in this order that none of the others derives from, and its members come before those of the other types. With `v: Any`, `let y = v` is a `Named` after `v is Shape && v is Named`, and a `Square` after `v is Square && v is Shape` if `Square` derives from `Shape`.
 >
-> - A method that does not take the arguments gives way to one of the next type that does. An overload that takes the value as one of its types is chosen in the same order ([rule 4.17.2](04-declarations.md#overload-resolution)).
+> - A method that does not take the arguments gives way to one of the next type that does. An overload that takes the value as one of its types is chosen in the same order ([rule 4.17.2](04b-functions.md#overload-resolution)).
 > - `==` and `===` also take what they would take for another of the types, but not for one that the inferred type derives from: a value declared as an `Animal` that is known to be a `Dog` cannot be compared with a `Cat`.
 > - A test proves nothing more for a struct in a variable of its own type, which would have to be boxed.
 > - A test never changes which object a value is. With `c: Counted` and a struct `Counter`, after `c is Counter` a conversion of `c` to `Counted`, another interface or `Any` gives the object that `c` holds, also in a branch of a conditional or an operand of `??`, and that object gives the text form of `c`. `===` and `!==` compare that object, wherever they can without the test.

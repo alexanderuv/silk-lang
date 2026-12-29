@@ -10,7 +10,9 @@ The specification gives direction: it says what was decided about the language, 
 | [01](01-lexical-structure.md) | Lexical Structure | Tokens, keywords, literals, comments |
 | [02](02-grammar.md) | Grammar | Formal EBNF grammar |
 | [03](03-types.md) | Types | Type system, primitives, type inference |
-| [04](04-declarations.md) | Declarations | Classes, functions, properties, interfaces |
+| [04](04-declarations.md) | Declarations | Files, structs, classes, properties |
+| [04a](04a-inheritance.md) | Inheritance and Interfaces | Base classes, overriding, interfaces, sealed classes |
+| [04b](04b-functions.md) | Functions | Parameters, overloads, lookup, extensions |
 | [05](05-expressions.md) | Expressions | All expression forms |
 | [06](06-statements.md) | Statements | Control flow, assignments, blocks |
 | [07](07-null-safety.md) | Null Safety | Nullable types, safe calls, smart casts |
