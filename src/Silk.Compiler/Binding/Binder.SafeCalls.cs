@@ -44,6 +44,19 @@ internal sealed partial class Binder
     }
 
     /// <summary>
+    /// Binds the value before the <c>?[</c> of <paramref name="syntax"/>, as <see cref="ResolveSafeTarget"/> does. If it is not known,
+    /// the arguments are bound too.
+    /// </summary>
+    private ValueMeaning? ResolveTargetOfSafeSubscript(IndexExpression syntax, BindingContext context)
+    {
+        var count = _diagnostics.Count;
+        var target = ResolveSafeTarget(syntax.Target, syntax.OpenBracket, context);
+        if (target is null)
+            BindArgumentsOfUnknown(count, syntax.Arguments, AfterReceiver(syntax, context));
+        return target;
+    }
+
+    /// <summary>
     /// Replaces the error, after the first <paramref name="count"/> diagnostics, that the name <paramref name="target"/>
     /// before <paramref name="operator"/> is that of a type or namespace with one that says what the operator needs.
     /// </summary>
@@ -85,7 +98,7 @@ internal sealed partial class Binder
     /// </summary>
     private BoundExpression BindSafeSubscript(IndexExpression syntax, BindingContext context)
     {
-        if (ResolveSafeTarget(syntax.Target, syntax.OpenBracket, context) is not { Value: var receiver })
+        if (ResolveTargetOfSafeSubscript(syntax, context) is not { Value: var receiver })
             return new BoundErrorExpression(syntax);
 
         var present = PresentOf(receiver, syntax.Target);
@@ -104,18 +117,14 @@ internal sealed partial class Binder
     }
 
     /// <summary>
-    /// Binds the target of an assignment that is a safe call of the value <paramref name="target"/>, before
-    /// <paramref name="operator"/>.
+    /// Binds the target of an assignment that is a safe call of the value <paramref name="target"/>, found as <paramref name="value"/>.
     /// </summary>
     /// <param name="target">The value before the <c>?</c>.</param>
-    /// <param name="operator">The <c>?.</c> or <c>?[</c>.</param>
-    /// <param name="context">The context of the assignment.</param>
-    /// <param name="memberName">The member after a <c>?.</c>, or <see langword="null"/> for an element.</param>
+    /// <param name="value">What it was found to be, a result of <see cref="ResolveSafeTarget"/>.</param>
     /// <param name="bindAccess">Binds the member or element of the value that is not null, or reports why it cannot be assigned.</param>
-    private AssignmentTarget? BindSafeTarget(
-        Expression target, Token @operator, BindingContext context, string? memberName, Func<BoundExpression, AssignmentTarget?> bindAccess)
+    private AssignmentTarget? BindSafeTarget(Expression target, ValueMeaning? value, Func<BoundExpression, AssignmentTarget?> bindAccess)
     {
-        if (ResolveSafeTarget(target, @operator, context, memberName) is not { Value: var receiver })
+        if (value is not { Value: var receiver })
             return null;
 
         var present = PresentOf(receiver, target);

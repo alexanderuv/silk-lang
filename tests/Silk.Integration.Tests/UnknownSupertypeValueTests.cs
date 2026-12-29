@@ -5,8 +5,8 @@ namespace Silk.Integration.Tests;
 
 /// <summary>
 /// Uses of a member on a value whose type has an error in its header. A supertype that is not known may have a member of the
-/// name, so nothing is reported if what is known about the name does not fit the use. The uses of a name alone are in
-/// <see cref="UnknownSupertypeNameTests"/>.
+/// name, whatever a known one has, so what the name means is not known and nothing is reported about its uses. The uses of a name
+/// alone are in <see cref="UnknownSupertypeNameTests"/>.
 /// </summary>
 public sealed class UnknownSupertypeValueTests
 {
@@ -46,6 +46,12 @@ public sealed class UnknownSupertypeValueTests
     [InlineData("v.At.Move()")]
     [InlineData("Int.TryParse(\"1\", &v.Size)")]
     [InlineData("Int.TryParse(\"1\", &v.Get)")]
+    [InlineData("v.Size.Other")]
+    [InlineData("v.At.Other = 1")]
+    [InlineData("v.Place.Fixed.X = 1")]
+    [InlineData("v.Place.Next().X = 1")]
+    [InlineData("v.At.Next().X = 1")]
+    [InlineData("Int.TryParse(\"1\", &v.At.X)")]
     public void MemberThatAnUnknownSupertypeMayHave_IsNotReported(string statement)
         => AssertDiagnostics(
             $$"""
@@ -212,27 +218,178 @@ public sealed class UnknownSupertypeValueTests
             "SILK2014 4:11: The type 'Missing' could not be found",
             error);
 
-    /// <summary>What a known declaration accepts has a known type, whose errors are reported.</summary>
-    [Theory]
-    [InlineData("v.Size.Other", "SILK2065 6:8: The type 'Int' has no member named 'Other'")]
-    [InlineData("v.At.Other = 1", "SILK2065 6:6: The type 'Point' has no member named 'Other'")]
-    [InlineData("v.Place.Fixed.X = 1", "SILK2087 6:15: Cannot change 'X' because 'Fixed' is declared with 'let'; declare it with 'var' to allow changes")]
-    [InlineData("v.Place.Next().X = 1", "SILK2087 6:16: Cannot change 'X' because it belongs to a copy returned by a call")]
-    [InlineData("v.At.Next().X = 1", "SILK2087 6:13: Cannot change 'X' because it belongs to a copy returned by a call")]
-    [InlineData("v.Get().Other", "SILK2065 6:9: The type 'Int' has no member named 'Other'")]
-    [InlineData("Int.TryParse(\"1\", &v.At.X)", "SILK2093 6:20: '&' needs a variable, and a property is not one")]
-    public void ErrorAfterAKnownUse_IsReported(string statement, string error)
+    /// <summary>What a known method returns has a known type, whose errors are reported.</summary>
+    [Fact]
+    public void ErrorAfterAKnownCall_IsReported()
         => AssertDiagnostics(
             $$"""
             {{Declarations}}
             class C : Missing, Known
+            func Use(v: C) { v.Get().Other }
+            func Main() { }
+            """,
+            "SILK2014 4:11: The type 'Missing' could not be found",
+            "SILK2065 5:26: The type 'Int' has no member named 'Other'");
+
+    /// <summary>
+    /// The first base class that declares the member decides what it is, also with an <c>override</c>. The unknown type is behind it.
+    /// </summary>
+    [Theory]
+    [InlineData("open class A { open let P: Any? = null }; open class B : A(), Missing { override let P: Any? = null }")]
+    [InlineData("interface A { let P: Any? }; open class B : Missing, A { override let P: Any? = null }")]
+    [InlineData("open class B : Missing { let P: Any? = null }")]
+    public void MemberThatABaseClassDeclaresBeforeTheUnknownType_IsReported(string declarations)
+        => AssertDiagnostics(
+            $$"""
+            {{declarations}}
+            class C : B() { func F(): Int = P + 1 }
+            func G(c: C): Int = c.P + 1
+            func Main() { }
+            """,
+            $"SILK2014 1:{declarations.IndexOf("Missing", StringComparison.Ordinal) + 1}: The type 'Missing' could not be found",
+            "SILK2020 2:35: Operator '+' cannot be applied to operands of type 'Any?' and 'Int'",
+            "SILK2020 3:25: Operator '+' cannot be applied to operands of type 'Any?' and 'Int'");
+
+    /// <summary>A method is a member that a base class declares, too.</summary>
+    [Fact]
+    public void MethodThatABaseClassDeclaresBeforeTheUnknownType_IsReportedIfUsedAsAValue()
+        => AssertDiagnostics(
+            """
+            open class A : Missing { func M() { } }
+            class C : A()
+            func G(c: C) { c.M }
+            func Main() { }
+            """,
+            "SILK2014 1:16: The type 'Missing' could not be found",
+            "SILK2084 3:18: 'A.M' is a method and must be called");
+
+    /// <summary>
+    /// What a class lists beside its base class does not change what that has, whether the base class declares or inherits it. It
+    /// may only have what the base class does not.
+    /// </summary>
+    [Theory]
+    [InlineData("class C : A(), Missing")]
+    [InlineData("open class B : A(); class C : B(), Missing")]
+    public void MemberOnSuper_IsReportedIfTheBaseClassIsKnown(string header)
+        => AssertDiagnostics(
+            $$"""
+            open class A { let P: Any? = null }
+            {{header}} {
+            func F(): Int = super.P + 1
+            func G(): Int = super.Other + 1
+            }
+            func Main() { }
+            """,
+            $"SILK2014 2:{header.IndexOf("Missing", StringComparison.Ordinal) + 1}: The type 'Missing' could not be found",
+            "SILK2020 3:25: Operator '+' cannot be applied to operands of type 'Any?' and 'Int'");
+
+    /// <summary>A member that the code cannot use is not the one that it means, and does not hide one that is not known.</summary>
+    [Fact]
+    public void MemberBehindAPrivateOneOfABaseClass_IsNotReported()
+        => AssertDiagnostics(
+            """
+            interface I { let P: Any?; func M(): Int }
+            abstract class B : Missing { private let P: Any? = null; private func M() { } }
+            abstract class C : B(), I { func F() { P + 1; self.P + 1; M; M + 1 } }
+            func G(c: C) { c.P + 1; c.P.Foo; c.M; c.M = 1 }
+            func Main() { }
+            """,
+            "SILK2014 2:20: The type 'Missing' could not be found");
+
+    /// <summary>The arguments come after the value before the bracket, which may prove something about them.</summary>
+    [Theory]
+    [InlineData("c.Text(a as String).List[a.Length]")]
+    [InlineData("c.Text(a as String).Maybe?[a.Length]")]
+    [InlineData("c.Text(a as String).List[a.Length] = 1")]
+    [InlineData("c.Text(a as String).Maybe?[a.Length] = 1")]
+    [InlineData("c.Text(a as String).List.Add(a.Length)")]
+    [InlineData("c.Text(a as String).Maybe?.Add(a.Length)")]
+    public void ArgumentThatTheUnknownValueProves_IsNotReported(string statement)
+        => AssertDiagnostics(
+            $$"""
+            interface Lists { let List: System.Collections.ArrayList; let Maybe: System.Collections.ArrayList? }
+            class C : Missing, Lists { func Text(s: String): C = self }
+            func Use(c: C, a: Any) { {{statement}} }
+            func Main() { }
+            """,
+            "SILK2014 2:11: The type 'Missing' could not be found");
+
+    [Theory]
+    [InlineData("c.List.Add(V())", 29)]
+    [InlineData("c.List[V()]", 25)]
+    public void ArgumentWithoutAValueAfterAnUnknownMember_IsReported(string statement, int column)
+        => AssertDiagnostics(
+            $$"""
+            interface Lists { let List: System.Collections.ArrayList }
+            class C : Missing, Lists
+            func V() { }
+            func Use(c: C) { {{statement}} }
+            func Main() { }
+            """,
+            "SILK2014 2:11: The type 'Missing' could not be found",
+            $"SILK2016 4:{column}: An expression of type 'Unit' does not produce a value");
+
+    /// <summary>What the arguments mean does not depend on the value before the dot or the bracket.</summary>
+    [Theory]
+    [InlineData("v.List.Add(1 + \"\")", 14)]
+    [InlineData("v.List[1 + \"\"]", 10)]
+    [InlineData("v.List[1 + \"\"] = 1", 10)]
+    [InlineData("v.Maybe?.Add(1 + \"\")", 16)]
+    [InlineData("v.Maybe?[1 + \"\"]", 12)]
+    [InlineData("v.Maybe?[1 + \"\"] = 1", 12)]
+    [InlineData("v.Other.Add(1 + \"\")", 15)]
+    public void ErrorInAnArgumentAfterAnUnknownMember_IsReported(string statement, int column)
+        => AssertDiagnostics(
+            $$"""
+            interface Lists { let List: System.Collections.ArrayList; let Maybe: System.Collections.ArrayList? }
+            class C : Missing, Lists
             func Use(v: C) {
             {{statement}}
             }
             func Main() { }
             """,
-            "SILK2014 4:11: The type 'Missing' could not be found",
-            error);
+            "SILK2014 2:11: The type 'Missing' could not be found",
+            $"SILK2020 4:{column}: Operator '+' cannot be applied to operands of type 'Int' and 'String'");
+
+    /// <summary>
+    /// An interface with a syntax error may declare the same member with a closer type, so what the complete one says about it
+    /// is not known to be what the member is.
+    /// </summary>
+    [Theory]
+    [InlineData("interface K : I, J", "k.P + 1")]
+    [InlineData("interface K : J, I", "k.P + 1")]
+    [InlineData("interface K : I, J", "k.P.Length")]
+    [InlineData("interface K : I, J { func H(): Int = P + 1 }", "1")]
+    [InlineData("interface K : I, J { func H(): Int = self.P + 1 }", "1")]
+    [InlineData("abstract class K : I, J", "k.P + 1")]
+    [InlineData("interface L : J; interface K : I, L", "k.P + 1")]
+    public void MemberThatAnIncompleteInterfaceMayDeclareCloser_IsNotReported(string declaration, string value)
+        => AssertDiagnostics(
+            $$"""
+            interface I { let P: Any? }
+            interface J {
+            letx P: Int
+            }
+            {{declaration}}
+            func G(k: K): Int = {{value}}
+            func Main() { }
+            """,
+            "SILK1014 3:1: Expected member declaration, got 'letx'");
+
+    /// <summary>What the type itself declares comes before what the incomplete interface may declare.</summary>
+    [Fact]
+    public void MemberDeclaredBesideAnIncompleteInterface_IsReported()
+        => AssertDiagnostics(
+            """
+            interface J {
+            letx P: Int
+            }
+            interface K : J { let Own: Any? }
+            func G(k: K): Int = k.Own + 1
+            func Main() { }
+            """,
+            "SILK1014 2:1: Expected member declaration, got 'letx'",
+            "SILK2020 5:27: Operator '+' cannot be applied to operands of type 'Any?' and 'Int'");
 
     /// <summary>A value whose own header has no error is not affected by the header of the type that it is used in.</summary>
     [Fact]

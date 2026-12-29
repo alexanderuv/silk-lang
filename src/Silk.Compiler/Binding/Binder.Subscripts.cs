@@ -55,20 +55,33 @@ internal sealed partial class Binder
     /// </returns>
     private AssignmentTarget? ResolveSubscript(IndexExpression syntax, BindingContext context)
     {
+        var count = _diagnostics.Count;
         var receiver = BindExpression(syntax.Target, context);
-        if (receiver.Type == TypeSymbol.Error || !CheckHasOwnType(receiver))
+        if (receiver.Type == TypeSymbol.Error)
+        {
+            BindArgumentsOfUnknown(count, syntax.Arguments, AfterReceiver(syntax, context));
+            return null;
+        }
+
+        if (!CheckHasOwnType(receiver))
             return null;
 
         if (receiver.Type is not NullableTypeSymbol)
             return ResolveSubscriptOf(receiver, syntax, context);
 
-        var count = _diagnostics.Count;
+        count = _diagnostics.Count;
         if (!ReportUseThatNoCheckAllows(syntax, syntax.Target, receiver, present => CheckCanIndex(present, syntax, context)))
             _diagnostics.ReportAboutNull(DiagnosticDescriptors.Binder.SubscriptOfNullable, syntax.Target.Span, NotesOnUnannotated(receiver), receiver.Type.Name, WaysToUse(receiver, "?[", syntax, context));
 
         NoteUnusedTestOfIndexed(count, receiver, syntax, context);
         return null;
     }
+
+    /// <summary>
+    /// Gets the context of the arguments of <paramref name="syntax"/>, which are evaluated after the value before the bracket.
+    /// </summary>
+    private BindingContext AfterReceiver(IndexExpression syntax, BindingContext context)
+        => syntax.IsSafeNavigation ? AfterPresent(syntax.Target, context) : After(syntax.Target, context);
 
     /// <summary>
     /// Reports why <paramref name="present"/>, a value that is not null, has no elements, or why they cannot be used as
@@ -160,7 +173,7 @@ internal sealed partial class Binder
     private AssignmentTarget? ResolveSubscriptOfCore(BoundExpression receiver, IndexExpression syntax, BindingContext context)
     {
         var list = ArgumentList.Of(syntax);
-        context = syntax.IsSafeNavigation ? AfterPresent(syntax.Target, context) : After(syntax.Target, context);
+        context = AfterReceiver(syntax, context);
         if (receiver.Type is ArrayTypeSymbol array)
         {
             return BindArguments(list, SplitCandidates([[new ArraySubscript(array)]]), context) is { Arguments: [var index] }

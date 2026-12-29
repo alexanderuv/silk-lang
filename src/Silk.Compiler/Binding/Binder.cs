@@ -1437,13 +1437,7 @@ internal sealed partial class Binder
     /// Binds a name alone as a value, or reports why it is none.
     /// </summary>
     private BoundExpression BindName(IdentifierExpression syntax, BindingContext context)
-    {
-        var count = _diagnostics.Count;
-        var value = BindIdentifierExpression(syntax, context);
-        if (value.Type == TypeSymbol.Error)
-            ForgetErrorsOfUnknownMember(syntax, receiver: null, count, context);
-        return value;
-    }
+        => UseName(syntax, receiver: null, context, () => BindIdentifierExpression(syntax, context));
 
     private BoundExpression BindIdentifierExpression(IdentifierExpression syntax, BindingContext context)
     {
@@ -1611,9 +1605,21 @@ internal sealed partial class Binder
         return new BoundErrorExpression(syntax);
     }
 
-    private void BindArgumentsOfFailed(SeparatedList<Argument> arguments, BindingContext context)
+    /// <summary>
+    /// Binds the <paramref name="arguments"/> of a call of something whose declaration has been reported. An argument without a value is
+    /// not reported, because a parameter that failed may be why: one of type <c>Unit</c> is an error in the declaration.
+    /// </summary>
+    private List<BoundExpression> BindArgumentsOfFailed(SeparatedList<Argument> arguments, BindingContext context)
+        => BindInOrder(arguments, context, (argument, _, afterOthers) => BindArgument(argument, ExpressionUse.Misplaced with { AllowsMixedBranches = true }, afterOthers));
+
+    /// <summary>
+    /// Binds the <paramref name="arguments"/> of a call or subscript of something that is not known, unless an error after the first
+    /// <paramref name="count"/> diagnostics says why. Whatever it is, their own errors stay, and each needs a value.
+    /// </summary>
+    private void BindArgumentsOfUnknown(int count, SeparatedList<Argument> arguments, BindingContext context)
     {
-        _ = BindInOrder(arguments, context, (argument, _, afterOthers) => BindArgument(argument, ExpressionUse.Misplaced with { AllowsMixedBranches = true }, afterOthers));
+        if (!_diagnostics.HasErrorsAfter(count))
+            CheckHaveValues(BindArgumentsOfFailed(arguments, context));
     }
 
     /// <summary>
@@ -1758,7 +1764,7 @@ internal sealed partial class Binder
 
         if (MayReferToUnknownFunction(resolution, candidates))
         {
-            CheckArgumentsHaveValues();
+            CheckHaveValues(boundArguments);
             return null;
         }
 
@@ -1770,7 +1776,7 @@ internal sealed partial class Binder
             // An argument without a value fits no overload, and says why better than the
             // call's own error, which is reported only when something else fails too.
             if (resolution.Best.IsEmpty)
-                CheckArgumentsHaveValues();
+                CheckHaveValues(boundArguments);
 
             if (resolution.Unusable is { Obstacle: { } obstacle } blocked)
                 ReportObstacle(name, blocked.ContainingType!, blocked.MemberName, obstacle);
@@ -1846,15 +1852,17 @@ internal sealed partial class Binder
             : OnChosenType(new(function, boundArguments, mapping.ParameterForArgument) { InheritedDefaults = defaults as MethodSymbol });
 
         ChosenCall? OnChosenType(ChosenCall? chosen) => resolution.On is var (receiver, _) && chosen is not null ? chosen with { Receiver = receiver } : chosen;
+    }
 
-        // One without a value fits no function, known or not.
-        void CheckArgumentsHaveValues()
+    /// <summary>
+    /// Reports each of <paramref name="arguments"/> that has no value. It fits no function, known or not.
+    /// </summary>
+    private void CheckHaveValues(List<BoundExpression> arguments)
+    {
+        foreach (var argument in arguments)
         {
-            foreach (var argument in boundArguments)
-            {
-                if (argument.Type == TypeSymbol.Unit)
-                    CheckHasValue(argument);
-            }
+            if (argument.Type == TypeSymbol.Unit)
+                CheckHasValue(argument);
         }
     }
 

@@ -39,19 +39,13 @@ internal sealed partial class Binder
     /// </summary>
     private BoundExpression ReadMemberAfterDot(MemberAccessExpression syntax, Meaning member, BindingContext context)
     {
-        var count = _diagnostics.Count;
-        var value = BindMemberRead(syntax, syntax.MemberName.Span, member, context);
-        if (value.Type != TypeSymbol.Error)
-            return value;
-
         var receiver = member switch
         {
             ValueMemberMeaning read => read.Receiver,
             MethodMeaning method => method.Receiver,
             _ => null,
         };
-        ForgetErrorsOfUnknownMember(syntax, receiver, count, context);
-        return value;
+        return UseName(syntax, receiver, context, () => BindMemberRead(syntax, syntax.MemberName.Span, member, context));
     }
 
     /// <summary>
@@ -152,11 +146,7 @@ internal sealed partial class Binder
         if (isStatic && ReportTypeKeyword(syntax))
             return null;
 
-        var count = _diagnostics.Count;
-        var member = FindMemberOfType(syntax, type, receiver, context);
-        if (member is null && _diagnostics.Count > count && MayUseUnknownMember(type, syntax.Name, isStatic, context.Scope))
-            _diagnostics.RemoveIn(syntax.Span, count);
-        return member;
+        return MayUseUnknownMember(type, syntax.Name, isStatic, context.Scope) ? null : FindMemberOfType(syntax, type, receiver, context);
     }
 
     /// <summary>
@@ -265,6 +255,7 @@ internal sealed partial class Binder
     {
         _body.Forget(callee, context);
         var inCallee = context with { Use = new(syntax, UseKind.Call) };
+        var count = _diagnostics.Count;
         var target = callee.IsSafeNavigation ? ResolveSafeTarget(callee.Target, callee.OperatorToken, inCallee, callee.Name, isCall: true) : ResolveTarget(callee, inCallee);
         RecordEnd(callee, target is null ? TypeSymbol.Error : TypeSymbol.Unit, context);
         context = callee.IsSafeNavigation ? AfterPresent(callee.Target, context) : After(callee.Target, context);
@@ -286,12 +277,8 @@ internal sealed partial class Binder
         switch (target)
         {
             case NamespaceMeaning @namespace:
-                var count = _diagnostics.Count;
-                switch (ResolveInNamespace(@namespace, callee, memberName: null, context))
+                switch (UseName(callee, receiver: null, context, () => ResolveInNamespace(@namespace, callee, memberName: null, context)))
                 {
-                    case null:
-                        ForgetErrorsOfUnknownMember(callee, receiver: null, count, context);
-                        break;
                     case NamedType type:
                         return BindConstructorCall(syntax, callee.MemberName.Span, type, context, StartsWithUnknownName(callee, context));
                     case { } meaning:
@@ -308,10 +295,9 @@ internal sealed partial class Binder
                 return BindMethodCall(syntax, callee, type, receiver: null, context, mayMeanUnknown: mayMeanUnknown);
             case ValueMeaning { Value: var nullable } when callee.IsSafeNavigation:
                 return BindSafeMethodCall(syntax, callee, nullable, context);
-            // The name of a type that has been reported, or of a variable whose type is not known because of an error.
-            case null when callee.Target is IdentifierExpression identifier
-                && (LookUpValue(identifier, context) is VariableSymbol { Type: ErrorTypeSymbol } || LookUpType(identifier.Name, context.Scope) is { IsErroneous: true }):
-                return BindCallOfFailed(syntax, context);
+            case null:
+                BindArgumentsOfUnknown(count, syntax.Arguments, context);
+                break;
             case ValueMeaning { Value: var receiver } value:
                 value = value with { Value = WithMember(receiver, callee.Name, context.Scope, isCall: true) };
                 return BindMethodCallOnValue(syntax, callee, TypeOfMembers(value), receiver, value.Value, context);
