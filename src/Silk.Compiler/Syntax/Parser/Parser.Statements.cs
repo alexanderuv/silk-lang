@@ -1,6 +1,5 @@
 using System.Collections.Immutable;
 using System.Diagnostics;
-using System.Runtime.InteropServices;
 using Silk.Compiler.Diagnostics;
 using Silk.Compiler.Lexer;
 using Silk.Compiler.Syntax.Nodes.Declarations;
@@ -123,16 +122,6 @@ internal sealed partial class Parser
     /// </summary>
     private bool IsAtTopLevelDeclarationStart()
         => IsAtDeclarationStart() || (IsAtStartOfLine() && IsDeclarationKeyword(PeekPastModifiers()));
-
-    /// <summary>
-    /// Whether the current token starts a declaration that has modifiers but no keyword, as in
-    /// <c>public Count: Int = 5</c>, <c>public Int Count = 5</c> or <c>static public Int Count = 5</c>, at the
-    /// start of a line or after a <c>;</c> or <c>}</c>. It is an error, but one of its own.
-    /// </summary>
-    private bool IsAtDeclarationWithoutKeyword()
-        => (IsModifier(Current.Kind) || IsIdentifier(Current.Kind))
-            && (IsAtStartOfLine() || Peek(-1).Kind is TokenKind.Semicolon or TokenKind.CloseBrace)
-            && AbandonedDeclaration.StartsWithoutKeyword(CollectionsMarshal.AsSpan(_tokens), _position);
 
     /// <summary>
     /// Whether the current <c>infix</c> has a declaration after it on its line, so that it is
