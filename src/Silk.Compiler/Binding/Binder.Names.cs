@@ -287,7 +287,11 @@ internal sealed partial class Binder
             return new NamespaceMeaning(fullName);
 
         var reportUndefined = @namespace.ReportUndefined ?? (() => _diagnostics.Report(
-            DiagnosticDescriptors.Binder.UndefinedTypeInNamespace, syntax.MemberName.Span, @namespace.Name, syntax.Name));
+            DiagnosticDescriptors.Binder.UndefinedTypeInNamespace,
+            syntax.MemberName.Span,
+            NotesOnSimilarIn(@namespace.Name, syntax.MemberName.Span, syntax.Name),
+            @namespace.Name,
+            syntax.Name));
         if (_core.References.HasInternalType(@namespace.Name, syntax.Name))
             ReportInternalType(syntax.MemberName.Span, syntax.Name);
         else if (memberName is not null && syntax.TypeArguments is null && _core.References.HasInternalNamespace(fullName))
@@ -323,8 +327,49 @@ internal sealed partial class Binder
         if (IsInternalType(name))
             ReportInternalType(span, name);
         else
-            _diagnostics.Report(undefined, span, name);
+            _diagnostics.Report(undefined, span, NotesOnSimilarName(name, span, context), name);
     }
+
+    /// <summary>
+    /// Gets the note of an error about <paramref name="written"/>, a name at <paramref name="span"/> that means nothing: which similar one of
+    /// <paramref name="names"/> may be meant. It is one that <paramref name="isFound"/>, the lookup that did not find the written one, finds or
+    /// answers with unknown. There is none if two are equally close, and none where nobody can read it.
+    /// </summary>
+    private ImmutableArray<DiagnosticNote> NotesOnSimilar(TextSpan span, string written, IEnumerable<string> names, Func<string, bool>? isFound = null)
+        => !_body.AreErrorsLost && SimilarName.Find(written, names, isFound ?? (static _ => true)) is { } similar
+            ? [new(span, $"Did you mean '{TokenSpelling.InCode(similar)}'?")]
+            : [];
+
+    private ImmutableArray<DiagnosticNote> NotesOnSimilarName(string written, TextSpan span, BindingContext context)
+        => NotesOnSimilar(
+            span,
+            written,
+            context.Scope.NamesOfValues.Concat(context.EnclosingType is { } type ? _members.NamesOf(NamedTypeOf(type)) : []).Concat(NamesOfTypesIn(context.Scope)),
+            name => LookUpName(name, context) is not MemberLookup.Missing || FindTypeOrNamespace(name, context.Scope) is not null);
+
+    private ImmutableArray<DiagnosticNote> NotesOnSimilarType(TypeNameLookup.Missing missing, IReadOnlyList<SimpleTypeSyntax> names, Scope scope)
+    {
+        if (missing.Types is [.., var outer])
+            return NotesOnSimilarIn(outer, names[missing.Next].Span, names[missing.Next].Text, scope);
+        if (missing.IsFirstMissing)
+            return NotesOnSimilar(names[0].Span, names[0].Text, NamesOfTypesIn(scope), name => FindTypeOrNamespace(name, scope) is not null);
+
+        // The names start with those of a namespace.
+        var @namespace = names[0].Text;
+        var next = 1;
+        while (next < names.Count && _types.HasNamespace($"{@namespace}.{names[next].Text}"))
+            @namespace = $"{@namespace}.{names[next++].Text}";
+        return next < names.Count ? NotesOnSimilarIn(@namespace, names[next].Span, names[next].Text) : [];
+    }
+
+    private ImmutableArray<DiagnosticNote> NotesOnSimilarIn(string @namespace, TextSpan span, string written)
+        => NotesOnSimilar(span, written, _types.NamesIn(@namespace), name => _types.FindType(@namespace, name) is not null || _types.HasNamespace($"{@namespace}.{name}"));
+
+    private ImmutableArray<DiagnosticNote> NotesOnSimilarIn(NamedType outer, TextSpan span, string written, Scope scope)
+        => NotesOnSimilar(span, written, _members.NamesOf(outer), name => _types.FindNestedType(outer, name, scope) is not null);
+
+    private IEnumerable<string> NamesOfTypesIn(Scope scope)
+        => _types.NamesOfTypes(scope).Concat(scope.TypesWithNestedAround.SelectMany(around => _members.NamesOf(NamedTypeOf(around))));
 
     /// <summary>
     /// Gets whether nothing has the name <paramref name="syntax"/> at <paramref name="context"/>, neither what can be used
@@ -556,7 +601,7 @@ internal sealed partial class Binder
         else if ((isFirstMissing && IsInternalType(parts[0]) ? 0 : FindInternalType(parts)) is { } index)
             ReportInternalType(names[index].Name.Span, parts[index]);
         else
-            _diagnostics.Report(DiagnosticDescriptors.Binder.UndefinedType, syntax.Span, string.Join('.', parts));
+            _diagnostics.Report(DiagnosticDescriptors.Binder.UndefinedType, syntax.Span, NotesOnSimilarType(missing, names, scope), string.Join('.', parts));
     }
 
     /// <summary>

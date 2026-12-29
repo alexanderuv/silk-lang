@@ -262,9 +262,9 @@ public sealed class BinderNamedArgumentTests
     /// The type of the parameter that the argument is meant for is not known, so its branches need no common type.
     /// </summary>
     [Theory]
-    [InlineData("Draw(shpe: c ? Rect() : Circle(), n: 1)", "SILK2047 7:6: 'Draw' has no parameter named 'shpe'")]
+    [InlineData("Draw(shpe: c ? Rect() : Circle(), n: 1)", "SILK2047 7:6: 'Draw' has no parameter named 'shpe'\n7:6: Did you mean 'shape'?")]
     [InlineData("Draw(Rect(), 1, if c { Rect() } else { Circle() })", "SILK2006 7:17: Too many arguments for 'Draw': it takes 2")]
-    [InlineData("Page(Mian: c ? Rect() : Circle())", "SILK2047 7:6: 'Page' has no parameter named 'Mian'")]
+    [InlineData("Page(Mian: c ? Rect() : Circle())", "SILK2047 7:6: 'Page' has no parameter named 'Mian'\n7:6: Did you mean 'Main'?")]
     public void ConditionalArgumentWithoutAParameter_NeedsNoCommonType(string call, string error)
         => BinderTestHelper.AssertErrors(
             $$"""

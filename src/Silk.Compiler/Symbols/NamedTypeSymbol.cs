@@ -95,6 +95,12 @@ internal abstract class NamedTypeSymbol : TypeSymbol
     public abstract IEnumerable<ValueSymbol> InstanceMembers { get; }
 
     /// <summary>
+    /// Gets the names of the properties, fields, methods and nested types that the type itself declares, in any order, also of those that
+    /// failed. The code may not be able to use all of them.
+    /// </summary>
+    public abstract IEnumerable<string> NamesOfMembers { get; }
+
+    /// <summary>
     /// Gets the methods and properties of the type that implement those of an interface explicitly, the methods first. They
     /// are no members of the type: only a call through the interface runs them. No program can name those of another language.
     /// </summary>

@@ -99,7 +99,7 @@ internal sealed partial class Binder
             return false;
         }
 
-        _diagnostics.Report(DiagnosticDescriptors.Binder.UnknownTypeLabel, span, name);
+        _diagnostics.Report(DiagnosticDescriptors.Binder.UnknownTypeLabel, span, NotesOnSimilar(span, name, [type.Name]), name);
         return false;
     }
 

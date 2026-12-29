@@ -96,6 +96,11 @@ internal sealed partial class Binder
         public bool IsTrial => _trial is not null;
 
         /// <summary>
+        /// Gets whether nobody can read what is reported now, because it is about a trial whose errors are not reported.
+        /// </summary>
+        public bool AreErrorsLost => _trial is { AreErrorsLost: true };
+
+        /// <summary>
         /// Gets how many statements and expressions enclose the binding in progress, those outside the body included.
         /// </summary>
         public int NestingDepth { get; private set; } = nestingDepth;
@@ -118,8 +123,9 @@ internal sealed partial class Binder
         /// <summary>
         /// Runs <paramref name="bind"/> to see what it finds. Nothing is reported, and what it records about code in this state is taken back.
         /// What it records about the program stays, such as where code is not known: that only keeps errors from being reported.
+        /// If <paramref name="mayReport"/>, the caller may report an error of the trial itself.
         /// </summary>
-        public Trial<T> Try<T>(Func<T> bind) => facts.RunAndUndo(() => Run(bind));
+        public Trial<T> Try<T>(Func<T> bind, bool mayReport = false) => facts.RunAndUndo(() => Run(bind, mayReport));
 
         /// <summary>
         /// Runs <paramref name="bind"/>, which binds <paramref name="argument"/> as <paramref name="use"/> says, where <paramref name="assumed"/>
@@ -426,10 +432,10 @@ internal sealed partial class Binder
             return _foundChanges.Positions;
         }
 
-        private Trial<T> Run<T>(Func<T> bind)
+        private Trial<T> Run<T>(Func<T> bind, bool mayReport = false)
         {
             var around = _trial;
-            var trial = _trial = new OpenTrial();
+            var trial = _trial = new OpenTrial(AreErrorsLost || !mayReport);
             var value = bind();
             _trial = around;
             return new(value, trial.Diagnostics, trial.HasErrorsInArguments);
@@ -445,8 +451,11 @@ internal sealed partial class Binder
         /// <summary>
         /// A trial that is being bound.
         /// </summary>
-        private sealed class OpenTrial
+        private sealed class OpenTrial(bool areErrorsLost)
         {
+            /// <summary>Gets whether its errors, or those of a trial around it, are not reported.</summary>
+            public bool AreErrorsLost { get; } = areErrorsLost;
+
             /// <summary>Gets where its errors are reported.</summary>
             public DiagnosticBag Diagnostics { get; } = new();
 

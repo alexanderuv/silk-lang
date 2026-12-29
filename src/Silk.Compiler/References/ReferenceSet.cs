@@ -117,6 +117,22 @@ internal sealed class ReferenceSet
     }
 
     /// <summary>
+    /// Gets the names, without arity, of the public types in <paramref name="namespace"/>, and of the namespaces in it that have one.
+    /// Nothing is kept, because only an error asks.
+    /// </summary>
+    public IEnumerable<string> NamesIn(string @namespace) => _assemblies.SelectMany(assembly => assembly.NamesIn(@namespace));
+
+    /// <summary>
+    /// Gets the name that the namespace <paramref name="inner"/>, or the one around it, has in <paramref name="namespace"/>, or
+    /// <see langword="null"/> if it is not inside it.
+    /// </summary>
+    public static string? FindNameIn(string @namespace, string inner)
+    {
+        var prefix = @namespace.Length == 0 ? "" : $"{@namespace}.";
+        return inner.Length > prefix.Length && inner.StartsWith(prefix, StringComparison.Ordinal) ? inner[prefix.Length..].Split('.')[0] : null;
+    }
+
+    /// <summary>
     /// Gets whether any assembly of the set declares a type <paramref name="name"/>, written
     /// without its arity, in <paramref name="namespace"/> that is not public.
     /// </summary>

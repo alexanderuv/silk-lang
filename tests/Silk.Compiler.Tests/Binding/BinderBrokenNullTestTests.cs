@@ -49,6 +49,8 @@ public sealed class BinderBrokenNullTestTests
 
     private static string Missing(int column, string member, string type = "Int") => $"SILK2065 @{column}: The type '{type}' has no member named '{member}'";
 
+    private static string MisspelledLength(int column) => $"{Missing(column, "Lenght", "String")}\n@{column}: Did you mean 'Length'?";
+
     private static string Static(int column, string member) => $"SILK2072 @{column}: 'String.{member}' is static; use it through the type 'String'";
 
     private static string NoFunction(int column, string name) => $"SILK2002 @{column}: The function '{name}' does not exist";
@@ -207,8 +209,8 @@ public sealed class BinderBrokenNullTestTests
     [Fact]
     public void RightOperandWithAnErrorOutsideACondition_IsTheOnlyError()
     {
-        AssertMarkedErrors("let l = x && x.Lenght", Missing(16, "Lenght", "String"));
-        AssertMarkedErrors("let l = x || x.Lenght", Missing(16, "Lenght", "String"));
+        AssertMarkedErrors("let l = x && x.Lenght", MisspelledLength(16));
+        AssertMarkedErrors("let l = x || x.Lenght", MisspelledLength(16));
         AssertMarkedErrors("let l = q && q.Id.^Length");
         AssertMarkedErrors("Print(\"Id: ${q && q.Id.^Length}\")");
         AssertMarkedErrors("Print(q && q.Id.^Length)");
@@ -216,7 +218,7 @@ public sealed class BinderBrokenNullTestTests
         AssertMarkedErrors("let l = q && \"${q.T(wrong)}\"", Unknown(21, "wrong"));
         AssertMarkedErrors("let l = q && (if q.T(wrong) == c { 1 } else { 2 })", Unknown(22, "wrong"));
         AssertMarkedErrors("let l = b && b.Foo", Missing(16, "Foo", "Bool"));
-        AssertMarkedErrors("let l = q && (x && x.Lenght)", Missing(22, "Lenght", "String"));
+        AssertMarkedErrors("let l = q && (x && x.Lenght)", MisspelledLength(22));
         AssertMarkedErrors("let l = q && q.Lenght && q.Id", Missing(16, "Lenght", "P"));
         AssertMarkedErrors("let l = q && q.Id.^Length; x.^Length; q.Id", NoMember(39, "Id", "P?"));
         AssertMarkedErrors("let l = 5 && x.^Length");
@@ -320,10 +322,10 @@ public sealed class BinderBrokenNullTestTests
     [Fact]
     public void OtherMistakeAfterATestOfAMissingName_IsReported()
     {
-        AssertAfterTest("x.Lenght", Missing(3, "Lenght", "String"));
-        AssertAfterTest("x.Lenght()", Missing(3, "Lenght", "String"));
-        AssertAfterTest("x?.Lenght", Missing(4, "Lenght", "String"));
-        AssertAfterTest("p.Id.Lenght; p.Di", Missing(6, "Lenght", "String"), Missing(16, "Di", "P"));
+        AssertAfterTest("x.Lenght", MisspelledLength(3));
+        AssertAfterTest("x.Lenght()", MisspelledLength(3));
+        AssertAfterTest("x?.Lenght", MisspelledLength(4));
+        AssertAfterTest("p.Id.Lenght; p.Di", MisspelledLength(6), Missing(16, "Di", "P"));
         AssertAfterTest("S(x); S(y)", "SILK2007 @9: Argument for parameter 's' of 'S': cannot convert type 'Int?' to 'String'");
         AssertAfterTest("let l: Int = x", "SILK2009 @14: Cannot convert type 'String?' to 'Int'");
         AssertAfterTest("if x { }", NotABool(4, "String?", "x != null"));
@@ -331,20 +333,20 @@ public sealed class BinderBrokenNullTestTests
         AssertAfterTest("let l = when b { true -> 1; null -> 2 }", "SILK2042 @9: 'when' must have an 'else' branch when its value is used, unless its entries cover every value");
 
         // What is made of the value has the same mistakes.
-        AssertAfterTest("let l = x; l.Lenght", Missing(14, "Lenght", "String"));
-        AssertAfterTest("var l = x; l = 3; l.Lenght", "SILK2009 @16: Cannot convert type 'Int' to 'String?'\n@16: use a template to convert it, as in '\"${3}\"'", Missing(21, "Lenght", "String"));
-        AssertMarkedErrors("let l = wrong == null ? \"\" : x; l.Lenght", Unknown(9, "wrong"), Missing(35, "Lenght", "String"));
-        AssertMarkedErrors("if x == null && wrong { return 1 }; x.Lenght", Unknown(17, "wrong"), Missing(39, "Lenght", "String"));
-        AssertAfterTest("let l = x!!; l.Lenght", Missing(16, "Lenght", "String"));
-        AssertAfterTest("let l = x ?? \"a\"; l.Lenght", Missing(21, "Lenght", "String"));
-        AssertAfterTest("let l = x ?? return 1; l.Lenght", Missing(26, "Lenght", "String"));
-        AssertAfterTest("if x == null { return 1 }; x.Lenght", Missing(30, "Lenght", "String"));
-        AssertAfterTest("if String.IsNullOrEmpty(x) { return 1 }; x.Lenght", Missing(44, "Lenght", "String"));
-        AssertAfterTest("if x != null { c }; x.Lenght", Missing(23, "Lenght", "String"));
-        AssertAfterTest("if x == null && c { return 1 }; x.Lenght", Missing(35, "Lenght", "String"));
+        AssertAfterTest("let l = x; l.Lenght", MisspelledLength(14));
+        AssertAfterTest("var l = x; l = 3; l.Lenght", "SILK2009 @16: Cannot convert type 'Int' to 'String?'\n@16: use a template to convert it, as in '\"${3}\"'", MisspelledLength(21));
+        AssertMarkedErrors("let l = wrong == null ? \"\" : x; l.Lenght", Unknown(9, "wrong"), MisspelledLength(35));
+        AssertMarkedErrors("if x == null && wrong { return 1 }; x.Lenght", Unknown(17, "wrong"), MisspelledLength(39));
+        AssertAfterTest("let l = x!!; l.Lenght", MisspelledLength(16));
+        AssertAfterTest("let l = x ?? \"a\"; l.Lenght", MisspelledLength(21));
+        AssertAfterTest("let l = x ?? return 1; l.Lenght", MisspelledLength(26));
+        AssertAfterTest("if x == null { return 1 }; x.Lenght", MisspelledLength(30));
+        AssertAfterTest("if String.IsNullOrEmpty(x) { return 1 }; x.Lenght", MisspelledLength(44));
+        AssertAfterTest("if x != null { c }; x.Lenght", MisspelledLength(23));
+        AssertAfterTest("if x == null && c { return 1 }; x.Lenght", MisspelledLength(35));
         AssertAfterTest("if a is String { c }; a.Lenght", Missing(25, "Lenght", "Any"));
-        AssertAfterTest("if x != null { c }; when x { null -> return 1; else -> x.Lenght }", Missing(58, "Lenght", "String"));
-        AssertMarkedErrors("if x == null { return 1 }; if wrong == null { return 1 }; x.Lenght", Unknown(31, "wrong"), Missing(61, "Lenght", "String"));
+        AssertAfterTest("if x != null { c }; when x { null -> return 1; else -> x.Lenght }", MisspelledLength(58));
+        AssertMarkedErrors("if x == null { return 1 }; if wrong == null { return 1 }; x.Lenght", Unknown(31, "wrong"), MisspelledLength(61));
 
         // The errors are written with their columns after the test.
         static void AssertAfterTest(string statements, params string[] errors)
@@ -369,7 +371,7 @@ public sealed class BinderBrokenNullTestTests
         AssertMarkedErrors(Test + "when a { is String -> a.Length; else -> 0 }", Unknown(4, "wrong"));
         AssertMarkedErrors(Test + "a as String; a.Length", Unknown(4, "wrong"));
         AssertMarkedErrors("if a !is String? { return 1 }; if wrong == null { return 1 }; a.Length", Unknown(35, "wrong"));
-        AssertMarkedErrors("if a !is String? { return 1 }; if wrong == null { return 1 }; a.Lenght", Unknown(35, "wrong"), Missing(65, "Lenght", "String"));
+        AssertMarkedErrors("if a !is String? { return 1 }; if wrong == null { return 1 }; a.Lenght", Unknown(35, "wrong"), MisspelledLength(65));
     }
 
     /// <summary>

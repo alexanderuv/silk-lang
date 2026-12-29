@@ -250,6 +250,22 @@ internal sealed class MetadataTypeSymbol : NamedTypeSymbol
     public override IEnumerable<ValueSymbol> InstanceMembers
         => Methods.Where(static method => method is { IsStatic: false, IsSpecialName: false }).Concat<ValueSymbol>(Properties);
 
+    /// <inheritdoc/>
+    public override IEnumerable<string> NamesOfMembers => Overrides.Properties.Select(static property => property.Name).Concat(Assembly.Read(reader =>
+    {
+        var definition = reader.GetTypeDefinition(_handle);
+        return (string[])
+        [
+            .. definition.GetProperties().Select(handle => reader.GetString(reader.GetPropertyDefinition(handle).Name)),
+            .. definition.GetFields().Select(handle => reader.GetString(reader.GetFieldDefinition(handle).Name)),
+            .. definition.GetMethods()
+                .Select(reader.GetMethodDefinition)
+                .Where(static method => !method.Attributes.HasFlag(MethodAttributes.SpecialName))
+                .Select(method => reader.GetString(method.Name)),
+            .. definition.GetNestedTypes().Select(handle => WithoutArity(reader.GetString(reader.GetTypeDefinition(handle).Name))),
+        ];
+    }));
+
     /// <summary>
     /// Gets the methods and constructors of the type that only the subclasses in another assembly can call:
     /// the <c>protected</c> ones, in metadata order.

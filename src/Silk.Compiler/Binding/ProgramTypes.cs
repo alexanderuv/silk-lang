@@ -766,6 +766,24 @@ internal sealed class ProgramTypes(TypeDeclarations declarations, TopLevelScope 
             || (Namespace.StartsWith(@namespace, StringComparison.Ordinal) && Namespace[@namespace.Length] == '.');
 
     /// <summary>
+    /// Gets the names of the types and namespaces in <paramref name="namespace"/>, in any order.
+    /// </summary>
+    public IEnumerable<string> NamesIn(string @namespace)
+    {
+        var own = @namespace == Namespace
+            ? InOrder.Where(static type => type.DeclaringType is null).Select(static type => type.Name)
+            : new[] { ReferenceSet.FindNameIn(@namespace, Namespace) }.OfType<string>();
+        return own.Concat(core.References.NamesIn(@namespace));
+    }
+
+    /// <summary>
+    /// Gets the names that may mean a type or namespace alone in <paramref name="scope"/>, in any order, without those that the types around
+    /// it inherit.
+    /// </summary>
+    public IEnumerable<string> NamesOfTypes(Scope scope)
+        => scope.NamesOfTypes.Append(TypeSymbol.Nothing.Name).Concat(_importedTypes.Keys).Concat(OpenNamespaces.Append("").SelectMany(NamesIn));
+
+    /// <summary>
     /// Finds the type <paramref name="name"/> of <paramref name="namespace"/>, whatever number of
     /// type parameters it has: one that the program declares, or else a public one of the
     /// references. It is erroneous if its declaration in the program failed.
