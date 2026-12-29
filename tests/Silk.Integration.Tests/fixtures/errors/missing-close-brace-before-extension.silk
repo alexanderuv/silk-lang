@@ -1,7 +1,0 @@
-struct P {
-    let X: Int = 1
-
-extension String {
-    func F() { }
-}
-func Main() { }

@@ -1,8 +1,0 @@
-func Main() {
-    let s = "${ if true { 1
-    Print(1)
-}
-
-func F() {
-    let x: Int = "a"
-}

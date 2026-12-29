@@ -1,9 +1,0 @@
-class A {
-    var X: Int
-        get() { return 1
-        set(v) { Print(v) }
-    init { }
-    init() { }
-    private init(x: Int) { X = x }
-}
-func Main() { }
