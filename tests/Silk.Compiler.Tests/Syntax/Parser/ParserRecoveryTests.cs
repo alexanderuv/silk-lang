@@ -142,14 +142,35 @@ public sealed class ParserRecoveryTests
     }
 
     /// <summary>
-    /// The lexer has reported these, so the parser adds nothing at the same place.
+    /// The lexer has reported these, and what the parser misses after them follows from that.
     /// </summary>
     [Theory]
+    [InlineData("func Main() {\nPrint(\"hello)\n}")]
+    [InlineData("func Main() {\nG(\"a\", \"b)\nH()\n}")]
+    [InlineData("func Main() {\nG('b)\nH()\n}")]
+    [InlineData("func Main() {\nG(\"${ H(\")\nH()\n}")]
+    [InlineData("func F(a: String = \"a) { }\nfunc Main() { }")]
+    [InlineData("class C {\nlet X: String = F(\"a)\nfunc F() { }\n}")]
     [InlineData("func Main() {\nlet x = #\n}")]
     [InlineData("func Main() {\nlet s = \"a\n}")]
     [InlineData("class C {\n#\nfunc F() { }\n}")]
+    [InlineData("class C {\nlet `my var: Int = 1\n}")]
+    [InlineData("import System.`Te xt")]
     public void MistakeThatTheLexerReported_IsOneError(string source)
         => Assert.StartsWith("SILK0", Assert.Single(Parse(source).Diagnostics).Descriptor.Id, StringComparison.Ordinal);
+
+    /// <summary>
+    /// The lexer reports both quotes, and what is between them follows from that.
+    /// </summary>
+    [Theory]
+    [InlineData("func Main() {\nlet c: Char = 'don't'\n}")]
+    [InlineData("func F(): Char = 'it's'")]
+    public void TextAfterAnErrorOfTheLexer_IsNoOtherError(string source)
+        => Assert.All(Parse(source).Diagnostics, static error => Assert.StartsWith("SILK0", error.Descriptor.Id, StringComparison.Ordinal));
+
+    [Fact]
+    public void MistakeOnTheLineAfterAnErrorOfTheLexer_IsReported()
+        => Assert.Equal(["SILK0009", "SILK1006"], Parse("func Main() {\nlet `a = 1\nG() H()\n}").Diagnostics.Select(static error => error.Descriptor.Id));
 
     [Theory]
     [InlineData("G(1 2)\n", "func Main() {\n", "}")]

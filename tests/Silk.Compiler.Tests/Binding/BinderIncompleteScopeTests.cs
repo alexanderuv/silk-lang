@@ -27,6 +27,9 @@ public sealed class BinderIncompleteScopeTests
     [InlineData("func F() = if true { 1 1 } else { 2 }\nfunc Main() { let x: Int = F() }")]
     [InlineData("class C {\ninit {\nmissing()\nlet x = = 1\n}\n}\nfunc Main() { }")]
     [InlineData("class C {\ninit(n: Int) {\nmissing()\nlet x = = 1\n}\n}\nfunc Main() { }")]
+    [InlineData("func Main() { F() }\n/* helper\nfunc F() { }")]
+    [InlineData("/* start\nfunc Main() { }")]
+    [InlineData("let X: Int = 1 /* x\nfunc Main() { Print(X) }")]
     public void NothingIsMissingInAFileWithASyntaxError(string source) => AssertSyntaxErrors(1, source);
 
     [Theory]

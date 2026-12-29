@@ -69,13 +69,20 @@ public sealed class LexerErrorTests
         Assert.Contains(diagnostics, d => d.Message.Contains("Unterminated string"));
     }
 
-    [Fact]
-    public void UnterminatedBlockComment_ProducesDiagnostic()
+    [Theory]
+    [InlineData("/* comment")]
+    [InlineData("func F() { } /* x\nfunc G() { }")]
+    [InlineData("a\n/* x /* y */")]
+    [InlineData("\"\"\"${a /* x\n}\"\"\"")]
+    public void UnterminatedBlockComment_IsAnInvalidTokenOverTheRestOfTheFile(string source)
     {
-        var (tokens, diagnostics) = TokenizeWithDiagnostics("/* comment");
+        var (tokens, diagnostics) = TokenizeWithDiagnostics(source);
 
-        Assert.True(diagnostics.HasErrors);
-        Assert.Contains(diagnostics, d => d.Message.Contains("Unterminated block comment"));
+        var comment = TextSpan.FromBounds(source.IndexOf("/*", StringComparison.Ordinal), source.Length);
+        Assert.Equal(comment, Assert.Single(tokens, static t => t.Kind == TokenKind.Invalid).Span);
+        Assert.Equal(comment, Assert.Single(diagnostics, static d => d.Message == "Unterminated block comment").Span);
+        Assert.DoesNotContain(
+            tokens.SelectMany(static t => t.LeadingTrivia.Concat(t.TrailingTrivia)), static t => t.Kind == SyntaxTriviaKind.MultiLineComment);
     }
 
     [Fact]

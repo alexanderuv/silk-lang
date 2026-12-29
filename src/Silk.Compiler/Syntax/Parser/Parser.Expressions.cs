@@ -29,6 +29,7 @@ internal sealed partial class Parser
         catch (AbandonedSyntaxException abandoned)
         {
             _nesting = nesting;
+            Report(abandoned.Error, _tokens[start].Span.Start);
             return new ErrorExpression(SpanFrom(start), abandoned.Message, TokensFrom(start));
         }
     }
