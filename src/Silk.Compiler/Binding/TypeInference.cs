@@ -99,8 +99,9 @@ internal sealed class TypeInference
     }
 
     /// <summary>
-    /// Completes the types of <paramref name="component"/>, or if some of them can break the cycle, only those: first the ones that the
-    /// bodies show although the others are unknown. The rest is then to be inferred anew.
+    /// Completes the types of <paramref name="component"/>, or if some of them can break the cycle, only those. If bodies show another type
+    /// than the <see cref="InferredType.TypeOnCycle"/> although the rest is unknown, only the types that are shown are completed, because
+    /// the others can depend on them. The rest is then to be inferred anew.
     /// </summary>
     private void Complete(IReadOnlyList<Inference> component)
     {
@@ -123,7 +124,7 @@ internal sealed class TypeInference
         }
 
         var shown = breaking.FindAll(static member => member.Found is not null);
-        foreach (var member in shown.Count > 0 ? shown : breaking)
+        foreach (var member in shown.Exists(static member => member.Found != member.Type.TypeOnCycle) ? shown : breaking)
             member.Type.Complete(member.Found ?? member.Type.TypeOnCycle!);
         foreach (var member in component)
         {

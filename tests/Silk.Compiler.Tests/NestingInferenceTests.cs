@@ -71,6 +71,23 @@ public sealed class NestingInferenceTests
                 .Replace("#C()#", $"{new string('(', depth)}C(){new string(')', depth)}", StringComparison.Ordinal);
     }
 
+    /// <summary>
+    /// Functions on one cycle that return nothing are bound only once more when that is known, and not once for each of them. That would
+    /// take about a minute here.
+    /// </summary>
+    [Fact]
+    public void Compile_LongCycleOfFunctionsThatReturnNothing_TakesLinearTime()
+    {
+        const int Count = 1_000;
+        var functions = Enumerable.Range(0, Count)
+            .Select(static i => string.Create(CultureInfo.InvariantCulture, $"func F{i}(n: Int) {{ if (n > 1) {{ F0(n - 1) }}; return F{i + 1}(n) }}\n"));
+        var source = string.Create(CultureInfo.InvariantCulture, $"{string.Concat(functions)}func F{Count}(n: Int) {{ if (n > 1) {{ F0(n - 1) }}; return Print(n) }}\nfunc Main() {{ F0(0) }}\n");
+        var time = System.Diagnostics.Stopwatch.StartNew();
+
+        Assert.Empty(Compile(source));
+        Assert.InRange(time.Elapsed, TimeSpan.Zero, TimeSpan.FromSeconds(20));
+    }
+
     private static string ChainOfInferredProperties(int count, int depth)
     {
         var (open, close) = (new string('(', depth), new string(')', depth));
