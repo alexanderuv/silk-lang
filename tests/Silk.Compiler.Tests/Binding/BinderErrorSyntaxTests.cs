@@ -1119,8 +1119,7 @@ public sealed class BinderErrorSyntaxTests
     [InlineData("(")]
     public void MemberThatIsNoConstructor_LeavesCreationsToBeChecked(string declaration)
     {
-        // Right after 'N', text without a name of its own might be an accessor of it.
-        var (_, diagnostics) = AnalyzeWithSyntaxErrors($"class B {{\nlet N: Int\nfunc F() {{ }}\n{declaration}\n}}\nfunc Main() {{ B(1) }}");
+        var (_, diagnostics) = AnalyzeWithSyntaxErrors($"class B {{\n{declaration}\n}}\nfunc Main() {{ B(1) }}");
 
         Assert.Equal("SILK2006", Assert.Single(diagnostics).Descriptor.Id);
     }
@@ -2012,7 +2011,7 @@ public sealed class BinderErrorSyntaxTests
     [InlineData("func F( = 1")]
     [InlineData("func String.F( = 1")]
     [InlineData("class { }", false)]
-    public void BrokenLineAfterAProperty_ThatDeclaresAName_IsADeclarationOfItsOwn(string line, bool declaresName = true)
+    public void BrokenLineAfterAProperty_HoldsBackItsErrorInATypeButAtTheTopLevelOnlyWithoutAName(string line, bool declaresName = true)
     {
         var member = AnalyzeWithSyntaxErrors($"class A {{\nvar X: Int\n{line}\n}}\nfunc Main() {{ }}").Diagnostics;
         var topLevel = AnalyzeWithSyntaxErrors($"var X: Int\n{line}\nfunc Main() {{ }}").Diagnostics;

@@ -11,7 +11,8 @@ namespace Silk.Compiler.Analysis;
 /// <summary>
 /// The code that <see cref="FlowAnalysis"/> leaves out, because it has a syntax or binding error in it or uses something whose type is
 /// unknown because of an error elsewhere (rule 6.29). Each function, method, accessor, default value and initializer at the top level
-/// counts by itself. So does the code that creates the objects of a type, with the header of the type and the declarations of its properties.
+/// counts by itself. So does the code that creates the objects of a type, with the header of the type, the declarations of its properties
+/// and its broken members.
 /// </summary>
 /// <remarks>
 /// The code that an error is in is found by its position. The binder could not record it more simply: it also binds a body while it binds

@@ -301,7 +301,7 @@ public sealed class CodeWithErrorsTests
             """, "SILK1014 5:5", "SILK2010 15:6");
 
     /// <summary>
-    /// A broken declaration that has a name is no text of the code around it, also when the error is found at the declaration after it.
+    /// The functions around a broken declaration that has a name are still checked, also when the error is found at the one after it.
     /// </summary>
     [Theory]
     [InlineData("let A: Int =\nfunc F(): Int {\n}", "SILK2010 2:6")]
@@ -310,7 +310,7 @@ public sealed class CodeWithErrorsTests
     [InlineData("class C {\nlet A: Int =\nfunc F(): Int {\n}\n}", "SILK2010 3:6")]
     [InlineData("class C {\nlet P: Int\nfunc F(): Int {\n}\nlet A: Int =\n}", "SILK2010 3:6")]
     [InlineData("class C {\nlet P: Int\nfunc F(): Int {\n}\ninit( {\n}\n}", "SILK2010 3:6")]
-    public void BrokenDeclaration_IsOneOfItsOwn(string code, params string[] others)
+    public void BrokenDeclaration_LeavesTheFunctionsAroundItChecked(string code, params string[] others)
     {
         var errors = Reported($"{code}{(code.EndsWith('{') ? "" : Main)}").ToList();
 
