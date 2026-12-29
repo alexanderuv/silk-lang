@@ -70,7 +70,7 @@ for (key, value) in map { Print("$key -> $value") }
 
 An assignment is a statement and has no value, as in Kotlin. `a = b = c` is an error, and so is an assignment inside a condition.
 
-A parameter can't be assigned, so copy it into a `var` to change it. A [`ref` parameter](04-declarations.md#the-ref-parameter-modifier) can be, but is not built yet ([V18](https://github.com/alexanderuv/silk-lang/issues/19)).
+A parameter can't be assigned, so copy it into a `var` to change it. A [`ref` parameter](04b-functions.md#the-ref-parameter-modifier) can be, but is not built yet ([V18](https://github.com/alexanderuv/silk-lang/issues/19)).
 
 An assignment through `?.` or `?[` happens only if there is an object. Otherwise the value isn't even computed:
 
@@ -219,7 +219,7 @@ Random.Shared.Next()          // ERROR: 'Random' is an Int here
 System.Random.Shared.Next()   // the full name still works
 ```
 
-[Levelled lookup](04-declarations.md#levelled-lookup) says how a call chooses between functions of one name.
+[Levelled lookup](04b-functions.md#levelled-lookup) says how a call chooses between functions of one name.
 
 ### Unreachable Code
 

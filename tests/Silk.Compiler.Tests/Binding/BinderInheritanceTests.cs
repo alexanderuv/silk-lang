@@ -190,6 +190,7 @@ public sealed class BinderInheritanceTests
     [InlineData("class X : A()\nopen class A : B()\nopen class B : A()", "2:16 A", "3:16 B")]
     [InlineData("class A : A.In() { open class In }", "1:11 A")]
     [InlineData("open class A : B.In()\nclass B : A() { open class In }", "1:16 A", "2:11 B")]
+    [InlineData("class A : B.X() { open class Y }\nclass B : A.Y() { open class X }", "1:11 A", "2:11 B")]
     [InlineData("open class A : B()\nopen class B : A(), B.Nope", "1:16 A", "2:21 B")]
     [InlineData("open class B : A(), B.Nope\nopen class A : B()", "1:21 B", "2:16 A")]
     public void CycleOfBaseClasses_IsReportedAtEachTypeInIt(string types, params string[] errors)
@@ -375,6 +376,12 @@ public sealed class BinderInheritanceTests
     public void ArgumentsOfTheBaseConstructor_UseTheParametersAndTheTopLevel()
         => AssertNoDiagnostics(
             "open class A(let N: Int, let M: Int = 1)\nlet Top = 4\nfunc F(n: Int): Int = n\nclass B(n: Int, let P: Int) : A(F(n) + P, Top)\nclass C(N: Int) : A(N)\nfunc Main() { }");
+
+    [Fact]
+    public void ConstructorOfTheBaseClass_IsNotInherited()
+        => AssertErrors(
+            "open class A { init(n: Int) { } }\nclass B : A { init() : super(1) { } }\nfunc Main() { B(1) }",
+            "SILK2006 3:17: Too many arguments for 'B': it takes 0");
 
     /// <summary>
     /// Every type that a class can use is known before any class is checked, so the order of the declarations is free.
