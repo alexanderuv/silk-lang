@@ -936,7 +936,7 @@ internal sealed partial class Binder
                 .SelectMany(PublicMembersOf)
                 .Where(member => member.Name == name)
                 .OrderByDescending(member => member is FunctionSymbol == isCall)
-                .Select(member => FindExplicitInLibrary(type, member) is { } implementation ? OfExplicit(implementation, member, type, OwnerOf(implementation).Name, [])
+                .Select(member => FindExplicitInLibrary(type, member) is { } implementation ? OfExplicit(implementation, member, type)
                     : FindBodyBesideAnother(type, member) is { } settling ? OfSettled(settling, member)
                     : null)
                 .OfType<MemberOfInterface>(),
@@ -951,42 +951,23 @@ internal sealed partial class Binder
     private MemberOfInterface? FindOnlyInInterface(NamedTypeSymbol type, ValueSymbol member, bool includesOwn)
     {
         if (FindExplicitImplementation(type, member, includesOwn) is { } implementation)
-            return OfExplicit(implementation, member, type, OwnerNameOf(implementation, type), NotesAt(implementation, type));
+            return OfExplicit(implementation, member, type);
+
+        // The implementation in a class of .NET is for what the member overrides, if it overrides one.
         if (FindDotNetClassWithExplicit(type, member, includesOwn) is { } implementing)
-        {
-            // The implementation is for what the member overrides, if it does.
-            var @interface = SlotsOf(member).First().ContainingType!;
-            var names = new TypeNames([type, implementing.SilkType, @interface]);
-            return new(member, @interface, names.Of(implementing.SilkType), $"{names.Of(@interface)}.{member.Name}", names.Of(@interface)) { IsInDotNetClass = true };
-        }
+            return new(member, SlotsOf(member).First().ContainingType!, implementing);
 
         return FindSettlingInterface(type, member, includesOwn) is { } settling ? OfSettled(settling, member) : null;
     }
 
-    private static MemberOfInterface OfExplicit(
-        ValueSymbol implementation, ValueSymbol member, NamedTypeSymbol type, string owner, ImmutableArray<DiagnosticNote> notes)
-    {
-        var name = implementation.ExplicitName!;
-        return new(member, type.AllInterfaces.First(@interface => @interface.FullName == name.FullInterface), owner, implementation.Name, name.Interface)
+    private static MemberOfInterface OfExplicit(ValueSymbol implementation, ValueSymbol member, NamedTypeSymbol type)
+        => new(member, type.AllInterfaces.First(@interface => @interface.FullName == implementation.ExplicitName!.FullInterface), implementation.ContainingType!)
         {
-            Notes = notes,
             Implementation = implementation,
-            DefaultIn = implementation.ContainingType is { IsInterface: true } declaring ? declaring : null,
         };
-    }
 
     private static MemberOfInterface OfSettled(NamedTypeSymbol settling, ValueSymbol member)
-    {
-        var names = new TypeNames([settling, OwnerOf(member)]);
-        var @interface = names.Of(OwnerOf(member));
-        return new(
-            member, member.ContainingType!, names.Of(settling), $"{@interface}.{member.MemberName}", @interface)
-        {
-            Notes = NotesAt(DeclaredAtOf(member), @interface, member.Name),
-            IsSettled = true,
-            DefaultIn = settling,
-        };
-    }
+        => new(member, member.ContainingType!, settling);
 
     /// <summary>
     /// Gets whether the use of <paramref name="member"/> at <paramref name="span"/> in <paramref name="context"/>, on a value of
@@ -1055,18 +1036,35 @@ internal sealed partial class Binder
         var advice = isSuper && receiver is { Type: DeclaredTypeSymbol self } && !meant.TrueForAll(other => IsRunThrough(self, other))
             ? ", so 'super' cannot reach it"
             : AdviceToUseThrough(usable, receiver, meant.Exists(other => ChangesStruct(type, other, span, context)), context);
+        var described = meant.ConvertAll(other => Describe(other, type));
+        var (owner, member, @interface, _) = described[0];
         var names = new TypeNames(meant.Select(static other => other.Interface));
         return new(
-            DiagnosticDescriptors.Binder.ExplicitMemberUsedOnType, span, [.. meant.SelectMany(static other => other.Notes)],
-            meant.TrueForAll(other => other.Owner == first.Owner) ? first.Owner : type.Name,
-            meant.Count == 1 ? first.Name : name,
-            meant.Count == 1 ? $"'{first.InterfaceName}'" : ListOf([.. meant.Select(other => $"'{names.Of(other.Interface)}'")], "and"),
+            DiagnosticDescriptors.Binder.ExplicitMemberUsedOnType, span, [.. described.SelectMany(static other => other.Notes)],
+            described.TrueForAll(other => other.Owner == owner) ? owner : type.Name,
+            meant.Count == 1 ? member : name,
+            meant.Count == 1 ? $"'{@interface}'" : ListOf([.. meant.Select(other => $"'{names.Of(other.Interface)}'")], "and"),
             advice);
 
         // One without a setter does not help where the code changes the property. The one that adds the setter does.
         NamedTypeSymbol? FindUsable(MemberOfInterface other)
             => !ChangesProperty(other.Member, span, context.Use) || PublicMembersOf(other.Interface).Any(own => own.Name == other.Member.Name && HasSetter(own)) ? other.Interface
                 : HasSetter(other.Member) ? other.Member.ContainingType : null;
+    }
+
+    /// <summary>
+    /// Gets what an error about a value of <paramref name="type"/> says of <paramref name="member"/>: the type that implements it, the member
+    /// with the interface, the interface, and the notes at what implements it. An explicit implementation gives them as it writes them.
+    /// </summary>
+    private static (string Owner, string Member, string Interface, ImmutableArray<DiagnosticNote> Notes) Describe(MemberOfInterface member, NamedTypeSymbol type)
+    {
+        if (member.Implementation is { ExplicitName: { } name } implementation)
+            return (OwnerNameOf(implementation, type), implementation.Name, name.Interface, NotesAt(implementation, type));
+
+        var (used, owner) = (member.Interface, member.ImplementedIn.SilkType);
+        var names = new TypeNames(member.IsSettled ? [owner, used] : [type, owner, used]);
+        return (names.Of(owner), $"{names.Of(used)}.{member.Member.MemberName}", names.Of(used),
+            member.IsSettled ? NotesAt(DeclaredAtOf(member.Member), names.Of(used), member.Member.Name) : []);
     }
 
     /// <summary>

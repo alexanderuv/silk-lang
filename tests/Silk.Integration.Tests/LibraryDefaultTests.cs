@@ -240,6 +240,21 @@ public sealed class LibraryDefaultTests
         """);
 
     /// <summary>
+    /// An interface of the library that inherits an explicit implementation from one with the same name is told apart from it, as in one
+    /// program.
+    /// </summary>
+    [Fact]
+    public void ExplicitImplementationInALibraryInterfaceOfTheSameName_IsNamedInFull()
+    {
+        const string Library = """
+            public interface A { func F(): Int }
+            public open class Outer { public interface K : A { override func A.F() = 1 } }
+            public interface K : Outer.K
+            """;
+        AssertDiagnosticsAsInOneProgram(Library, "func Use(k: K) { k.F() }", "SILK2315 1:20: 'Outer.K' implements 'A.F' only for 'A'; use it on '(k as A)'");
+    }
+
+    /// <summary>
     /// A wrong use of what a type of the library has from its interfaces is reported as in one program.
     /// </summary>
     [Theory]
