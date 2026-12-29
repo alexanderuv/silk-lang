@@ -443,7 +443,7 @@ public sealed class FlowAnalysisTests
         """, "unfinished\nno name\ninitialized\nsquare 1\n");
 
     /// <summary>
-    /// Unreachable code is reported only where the function has no other error, whichever phase finds that (rule 6.28).
+    /// Unreachable code is reported only where the function has no other error, whichever phase finds that.
     /// </summary>
     [Fact]
     public void UnreachableCode_IsReportedOnlyInAFunctionWithoutAnotherError() => AssertDiagnostics("""

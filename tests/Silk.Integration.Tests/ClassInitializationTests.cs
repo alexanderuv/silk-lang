@@ -326,7 +326,7 @@ public sealed class ClassInitializationTests
     }
 
     /// <summary>
-    /// The example of the language specification. The initializers run only in the constructor that does not delegate.
+    /// The example of additional constructors in the language specification. The initializers run only in the constructor that does not delegate.
     /// </summary>
     [Fact]
     public Task Delegation_RunsTheInitializersOnce_AndThenTheBody() => AssertRunsAsync("""

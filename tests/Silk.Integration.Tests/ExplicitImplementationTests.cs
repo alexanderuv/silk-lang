@@ -1149,7 +1149,7 @@ public sealed class ExplicitImplementationTests
         "SILK2315 37:19: 'C' implements 'ILabeled.Name' only for 'ILabeled'; use it on '(C() as ILabeled)'",
         "SILK2285 37:53: Calling the default 'IGreeter.Greeting' would change a copy of 'M', because its 'ICountedGreeter.Count' is 'mutating'; convert it to 'IGreeter' first and use that value, as in 'let i: IGreeter = M(1)'");
 
-    // The example of the language specification.
+    // The example of explicit implementation in the language specification.
     private const string Example = """
         interface Reader {
             func Next(): String
