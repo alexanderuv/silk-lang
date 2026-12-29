@@ -305,6 +305,30 @@ public sealed class BinderDefaultMemberTests
             "SILK2028 6:25: The return type of 'D.T' cannot be inferred because its body depends on it; add a return type annotation\n6:41: 'D.T' calls 'V.G' here");
 
     /// <summary>
+    /// A known limit: the type of <c>Base.Id</c> is inferred from the call of <c>Name</c>, before the type of <c>Base.Name</c> is
+    /// known. That method then counts as one that implements <c>Named.Name</c> and has its default value. With a written type, the
+    /// call means <c>Plain.Name</c>.
+    /// </summary>
+    [Theory]
+    [InlineData("", "SILK2050 8:52: No argument for parameter 'n' of 'Base.Name'")]
+    [InlineData(": Any")]
+    public void CallWithoutAnArgument_WhileTheTypeOfTheMethodIsUnknown_UsesTheDefaultValue(string type, params string[] errors)
+        => AssertErrors(
+            $$"""
+            interface Named { func Id(n: Int = 1): String; func Name(n: Int = 1): String }
+            interface Fixed : Named { override func Named.Id(n: Int) = "fixed"; override func Named.Name(n: Int) = "fixed" }
+            open class Plain { func Name() = "plain" }
+            open class Base : Plain() {
+                func Id(n: Int) = Tag().Label()
+                func Name(n: Int){{type}} = Boxed(n)
+            }
+            class Tag : Base(), Fixed { func Label() = "${Name()}" }
+            func Boxed(n: Int): Any = n
+            func Main() { }
+            """,
+            errors);
+
+    /// <summary>
     /// A chain of interfaces that override one method is checked in a time that does not double with each of them.
     /// </summary>
     [Fact]
