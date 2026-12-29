@@ -19,6 +19,11 @@ internal sealed record ValueMeaning(BoundExpression Value) : Meaning
     /// <see langword="null"/> if there is none.
     /// </summary>
     public HiddenMeaning? Hidden { get; init; }
+
+    /// <summary>
+    /// Gets whether the name of the value also means its type, which has no member of the name after the dot.
+    /// </summary>
+    public bool HasNameOfType { get; init; }
 }
 
 /// <summary>
@@ -106,6 +111,11 @@ internal sealed record NamedType(TypeSymbol Type, MetadataTypeSymbol? Definition
     /// <see langword="null"/> if it hides nothing with the member.
     /// </summary>
     public HiddenMeaning? HiddenByValue { get; init; }
+
+    /// <summary>
+    /// Gets whether the members of the type itself were looked for too (see <see cref="ValueMeaning.HasNameOfType"/>).
+    /// </summary>
+    public bool IsAlsoNamed { get; init; }
 
     /// <summary>
     /// Gets the value whose members are used, or <see langword="null"/> if the type is not that of a value.

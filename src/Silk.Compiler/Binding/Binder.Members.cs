@@ -713,11 +713,15 @@ internal sealed partial class Binder
         if (type.HiddenByValue is var (hiddenName, kind))
             return new(DiagnosticDescriptors.Binder.UnknownMemberOfHidingValue, span, notes: [], type.Name == hiddenName ? type.FullName : type.Name, name, hiddenName, kind);
 
+        // A smart cast has the members of several types.
+        NamedType[] types = [type, .. type.Receiver is { } receiver ? AsEachType(receiver).Skip(1).Select(typed => NamedTypeOf(typed.Type.NonNullable)) : []];
         var notes = NotesOnSimilar(
             span,
             name,
-            _members.NamesOf(type),
-            other => _members.LookUpMemberOfType(type, other, isStatic, context.Scope) is not MemberLookup.Missing || isStatic && _types.FindNestedType(type, other, context.Scope) is not null);
+            types.SelectMany(_members.NamesOf),
+            other => types.Any(each => _members.LookUpMemberOfType(each, other, isStatic, context.Scope) is not MemberLookup.Missing)
+                || isStatic && _types.FindNestedType(type, other, context.Scope) is not null
+                || type.IsAlsoNamed && IsUsedThroughType(type, other, context.Scope));
         return new(DiagnosticDescriptors.Binder.UnknownMember, span, notes, type.Name, name);
     }
 

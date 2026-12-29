@@ -30,6 +30,20 @@ public sealed class BinderSimilarNameTests
         }
         """;
 
+    private const string SmartCast = """
+        interface ISized {
+            let Volume: Int
+            func Resize()
+        }
+        interface INamed {
+            let Label: String
+            let Vilume: Int
+        }
+        func F(a: ISized) {
+            if a is INamed { $CODE }
+        }
+        """;
+
     /// <summary>
     /// Each <paramref name="name"/> is the misspelled one in <paramref name="statement"/>, where the note is.
     /// </summary>
@@ -108,6 +122,26 @@ public sealed class BinderSimilarNameTests
         => AssertNote("func F(text: String?) { text.$CODE }", "$CODE", member, "Lenght", "Length");
 
     [Theory]
+    [InlineData("Print(a.Voluem)", "Voluem", "Volume")]
+    [InlineData("a.Resiez()", "Resiez", "Resize")]
+    [InlineData("Print(a.Lable)", "Lable", "Label")]
+    public void MemberOfAnyTypeOfASmartCast_IsNoted(string statement, string name, string similar)
+        => AssertNote(SmartCast, "$CODE", statement, name, similar);
+
+    [Fact]
+    public void MembersOfTwoTypesOfASmartCast_AreEquallyClose() => AssertNoNote(SmartCast.Replace("$CODE", "Print(a.Valume)"));
+
+    [Theory]
+    [InlineData("Print(DayOfWeek.Mondya)", "Mondya", "Monday")]
+    [InlineData("Print(DayOfWeek.ComparTo(DayOfWeek))", "ComparTo", "CompareTo")]
+    public void MemberOfAValueWithTheNameOfItsType_IsNoted(string statement, string name, string similar)
+        => AssertNote("func F(DayOfWeek: DayOfWeek) { $CODE }", "$CODE", statement, name, similar);
+
+    [Fact]
+    public void TypeBesideANamespace_IsNoted()
+        => AssertNote("func F(a: System.$CODE) { }", "$CODE", "Bufferr", "Bufferr", "Buffer");
+
+    [Theory]
     // Nothing is close, or the name is too short.
     [InlineData("Print(price)")]
     [InlineData("let sum = 1; Print(sun)")]
@@ -127,6 +161,9 @@ public sealed class BinderSimilarNameTests
     [InlineData("order.Lien()")]
     [InlineData("Print(Int.ToSrting())")]
     [InlineData("let a: Exception.Lien? = null")]
+    // A namespace is no type.
+    [InlineData("let a: Systme? = null")]
+    [InlineData("let a: System.Colections? = null")]
     public void NameWithoutASimilarOne_HasNoNote(string statement)
         => AssertNoNote(Declarations.Replace("$TEST", "").Replace("$CODE", statement));
 

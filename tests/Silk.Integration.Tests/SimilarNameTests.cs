@@ -24,6 +24,7 @@ public sealed class SimilarNameTests
     [InlineData("func Main() { Print(Math.Flor(1.5)) }", "Flor", "1\n")]
     [InlineData("import System.Text.StringBuidler\nfunc Main() { Print(1) }", "StringBuidler", "1\n")]
     [InlineData("func Main() { Print(DayOfWeek.Firday) }", "Firday", "Friday\n")]
+    [InlineData("namespace App\nimport Shefl\nfunc Main() { Print(1) }", "Shefl", "1\n")]
     // What is internal to the library is no suggestion, although it is as close or closer.
     [InlineData("func Main() { Print(Shelf(3).Capacit) }", "Capacit", "3\n")]
     [InlineData("func Main() { Print(Shefl(3).Describe()) }", "Shefl", "holds 3\n")]

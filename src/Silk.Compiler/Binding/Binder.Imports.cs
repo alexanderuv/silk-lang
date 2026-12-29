@@ -101,9 +101,7 @@ internal sealed partial class Binder
         }
 
         var (span, name) = (parts[known].Span, names[known]);
-        var notes = type is not null ? []
-            : known > 0 ? NotesOnSimilarIn(string.Join('.', names[..known]), span, name)
-            : NotesOnSimilar(span, name, _types.NamesIn(""), name => FindTypeOrNamespace(name, _topLevelScope) is not null);
+        var notes = type is null ? NotesOnSimilarIn(string.Join('.', names[..known]), span, name) : [];
         _diagnostics.Report(DiagnosticDescriptors.Binder.ImportNotFound, span, notes, import.Name.FullName, string.Join('.', names[..(known + 1)]));
     }
 

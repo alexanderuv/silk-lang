@@ -166,7 +166,7 @@ internal sealed partial class Binder
     private Meaning? ChooseByMember(ValueOrTypeMeaning meaning, string memberName, BindingContext context)
         => IsUsedThroughType(meaning.Type, memberName, context.Scope)
             ? UseType(meaning.Type, meaning.Syntax.Span)
-            : ReadValue(meaning.Syntax, context);
+            : ReadValue(meaning.Syntax, context) is { } read ? read with { HasNameOfType = true } : null;
 
     /// <summary>
     /// Gets whether <paramref name="name"/> after <paramref name="type"/> and a dot means something that no value of the
@@ -347,26 +347,35 @@ internal sealed partial class Binder
             context.Scope.NamesOfValues.Concat(context.EnclosingType is { } type ? _members.NamesOf(NamedTypeOf(type)) : []).Concat(NamesOfTypesIn(context.Scope)),
             name => LookUpName(name, context) is not MemberLookup.Missing || FindTypeOrNamespace(name, context.Scope) is not null);
 
-    private ImmutableArray<DiagnosticNote> NotesOnSimilarType(TypeNameLookup.Missing missing, IReadOnlyList<SimpleTypeSyntax> names, Scope scope)
+    private ImmutableArray<DiagnosticNote> NotesOnSimilarType(TypeNameLookup.Missing missing, IReadOnlyList<SimpleTypeSyntax> syntax, Scope scope)
     {
-        if (missing.Types is [.., var outer])
-            return NotesOnSimilarIn(outer, names[missing.Next].Span, names[missing.Next].Text, scope);
-        if (missing.IsFirstMissing)
-            return NotesOnSimilar(names[0].Span, names[0].Text, NamesOfTypesIn(scope), name => FindTypeOrNamespace(name, scope) is not null);
+        // Without a type, the names may start with those of a namespace.
+        string[] parts = [.. syntax.Select(static name => name.Text)];
+        var at = missing.Next;
+        while (missing.Types.IsEmpty && at < parts.Length - 1 && _types.HasNamespace(string.Join('.', parts[..(at + 1)])))
+            at++;
 
-        // The names start with those of a namespace.
-        var @namespace = names[0].Text;
-        var next = 1;
-        while (next < names.Count && _types.HasNamespace($"{@namespace}.{names[next].Text}"))
-            @namespace = $"{@namespace}.{names[next++].Text}";
-        return next < names.Count ? NotesOnSimilarIn(@namespace, names[next].Span, names[next].Text) : [];
+        var names = missing.Types is [.., var outer] ? _members.NamesOf(outer)
+            : at == 0 ? NamesOfTypesIn(scope)
+            : _types.NamesIn(string.Join('.', parts[..at]));
+        return NotesOnSimilar(syntax[at].Span, parts[at], names, LeadsFurther);
+
+        bool LeadsFurther(string name)
+        {
+            string[] others = [.. parts[..at], name, .. parts[(at + 1)..]];
+            var first = _types.LookUpType(others[0], scope);
+            return at == 0 && first is not null
+                || _types.FindTypeByName(others, first, scope).Next > at
+                || at < parts.Length - 1 && _types.HasNamespace(string.Join('.', others[..(at + 1)]));
+        }
     }
 
     private ImmutableArray<DiagnosticNote> NotesOnSimilarIn(string @namespace, TextSpan span, string written)
-        => NotesOnSimilar(span, written, _types.NamesIn(@namespace), name => _types.FindType(@namespace, name) is not null || _types.HasNamespace($"{@namespace}.{name}"));
-
-    private ImmutableArray<DiagnosticNote> NotesOnSimilarIn(NamedType outer, TextSpan span, string written, Scope scope)
-        => NotesOnSimilar(span, written, _members.NamesOf(outer), name => _types.FindNestedType(outer, name, scope) is not null);
+        => NotesOnSimilar(
+            span,
+            written,
+            _types.NamesIn(@namespace),
+            name => _types.FindType(@namespace, name) is not null || _types.HasNamespace(@namespace.Length == 0 ? name : $"{@namespace}.{name}"));
 
     private IEnumerable<string> NamesOfTypesIn(Scope scope)
         => _types.NamesOfTypes(scope).Concat(scope.TypesWithNestedAround.SelectMany(around => _members.NamesOf(NamedTypeOf(around))));
