@@ -1,10 +1,10 @@
 using System.Collections.Immutable;
-using System.Diagnostics;
 using Silk.Compiler.Diagnostics;
 using Silk.Compiler.References;
 using Silk.Compiler.Symbols;
 using Silk.Compiler.Syntax;
 using Silk.Compiler.Text;
+using static Silk.Compiler.Binding.VisibilityRules;
 
 namespace Silk.Compiler.Binding;
 
@@ -61,15 +61,6 @@ internal sealed partial class Binder
         => IsVisible(member, site)
             ? member
             : ImplementedBy(member).Where(overridden => IsVisible(overridden, site)).Aggregate((most, other) => HasMoreAccessorsOrMoreSpecificType(other, most) ? other : most);
-
-    private static bool IsVisible(ValueSymbol member, UseSite site) => member switch
-    {
-        MethodSymbol method => IsVisible(method, site),
-        PropertySymbol property => IsVisible(property, site),
-        // Those of .NET interfaces are all public, but a class can list a 'protected' one that is nested in it.
-        { ContainingType: MetadataTypeSymbol library } => IsVisible(library, site.Scope),
-        _ => throw new UnreachableException($"'{member.Name}' is a member of an interface."),
-    };
 
     /// <summary>
     /// Gets those of <paramref name="members"/>, which are members of interfaces, that no other one of them overrides, or

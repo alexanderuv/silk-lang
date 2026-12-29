@@ -27,6 +27,21 @@ internal abstract class Scope(Scope? parent = null)
     public Scope? Parent { get; } = parent;
 
     /// <summary>
+    /// Gets the types whose bodies are around code in this scope, innermost first.
+    /// </summary>
+    public IEnumerable<DeclaredTypeSymbol> TypesAround
+    {
+        get
+        {
+            for (var scope = this; scope is not null; scope = scope.Parent)
+            {
+                if (scope is TypeBodyScope { Type: var type })
+                    yield return type;
+            }
+        }
+    }
+
+    /// <summary>
     /// Gets the scope where a value that this one does not declare is looked up next, which can be
     /// further out than <see cref="Parent"/>.
     /// </summary>

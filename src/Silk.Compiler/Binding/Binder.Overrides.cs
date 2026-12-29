@@ -444,7 +444,7 @@ internal sealed partial class Binder
         if (HierarchyOf(NamedTypeOf(type)).Skip(1).SelectMany(declaring => FindHiddenMembers(declaring, name, site)).Concat(FindHiddenInInterfaces(type, name, site))
             .MinBy(hidden => hidden.Member is FunctionSymbol method && member is FunctionSymbol overriding && MemberSignatures.AreSame(method, overriding) ? 0 : 1) is { } inaccessible)
         {
-            var notes = NotesAt(inaccessible.DeclaredAt, TypeNames.Of(type, inaccessible.Declaring).Second, name);
+            var notes = NotesAt(DeclaredAtOf(inaccessible.Member), TypeNames.Of(type, inaccessible.Declaring).Second, name);
             HeldErrorsOf(member).Report(DiagnosticDescriptors.Binder.InaccessibleMember, span, notes, name, inaccessible.Visibility);
         }
         else if (InterfacesOfDotNetBase(type)
@@ -867,7 +867,16 @@ internal sealed partial class Binder
             .Where(static member => VisibilityOf(member) != Visibility.Private && IsAbstract(member))
             .OrderBy(static member => DeclaredAtOf(member)?.Start);
 
-    private static TextSpan? DeclaredAtOf(ValueSymbol member) => member is PropertySymbol property ? property.DeclaredAt : (member as FunctionSymbol)?.DeclaredAt;
+    /// <summary>
+    /// Gets where the program declares <paramref name="member"/>, or <see langword="null"/> if it does not.
+    /// </summary>
+    private static TextSpan? DeclaredAtOf(Symbol? member) => member switch
+    {
+        DeclaredTypeSymbol type => type.Declaration.Name.Span,
+        PropertySymbol property => property.DeclaredAt,
+        FunctionSymbol function => function.DeclaredAt,
+        _ => null,
+    };
 
     /// <summary>
     /// Gets a note at the declaration of <paramref name="member"/>, a method or property that <paramref name="type"/>

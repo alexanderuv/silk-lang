@@ -7,6 +7,7 @@ using Silk.Compiler.Syntax.Nodes.Expressions;
 using Silk.Compiler.Syntax.Nodes.Other;
 using Silk.Compiler.Syntax.Nodes.Types;
 using Silk.Compiler.Text;
+using static Silk.Compiler.Binding.VisibilityRules;
 
 namespace Silk.Compiler.Binding;
 
@@ -666,7 +667,7 @@ internal sealed partial class Binder
     /// inherits and that is not known, because one of its supertypes, or the type of that name, has been reported. A class inherits
     /// none from its interfaces, but an unknown type that it lists beside its base class may be a class.
     /// </summary>
-    private bool MayInheritUnknownType(string name, Scope scope) => TypesAround(scope).Any(type
+    private bool MayInheritUnknownType(string name, Scope scope) => scope.TypesAround.Any(type
         => MayMeanTypeInInterface(type, name) || type switch
         {
             ClassSymbol => HierarchyOf(NamedTypeOf(type)).Any(static extended => extended.Type is ClassSymbol { HasUnknownBaseClass: true } or ClassSymbol { ListsUnknownTypes: true }),
