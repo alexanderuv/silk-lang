@@ -5,8 +5,8 @@ using Silk.Compiler.Symbols;
 namespace Silk.Compiler.Binding;
 
 /// <summary>
-/// The members of interfaces for which .NET would run the abstract member that a class has for another one which it leaves out
-/// (runtime semantics 10.13). The two have the same .NET name and signature, but only one is an accessor (rule 4.10.7), or only
+/// The members of interfaces for which .NET would run the abstract member that a class has for another one which it leaves out.
+/// The two have the same .NET name and signature, but only one is an accessor, or only
 /// one has a default or an explicit implementation.
 /// </summary>
 internal sealed partial class Binder
@@ -59,7 +59,7 @@ internal sealed partial class Binder
 
     /// <summary>
     /// Reports the members of interfaces whose body no bridge can call, if .NET would run a member instead that the .NET base
-    /// class of <paramref name="type"/> has for one which it leaves out: those of the other kind (rule 4.10.7), and those that
+    /// class of <paramref name="type"/> has for one which it leaves out: those of the other kind, and those that
     /// no program can name. Those of the base class have been reported there, and see <see cref="FindMissingLikeLeftOut"/> for
     /// the rest.
     /// </summary>

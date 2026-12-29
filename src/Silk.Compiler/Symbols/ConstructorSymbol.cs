@@ -28,18 +28,18 @@ internal sealed class ConstructorSymbol(
 
     /// <summary>
     /// Gets, for each parameter, the property that it gives a value, or <see langword="null"/> for
-    /// a parameter that is not a member (rule 4.4.9).
+    /// a parameter that is not a member.
     /// </summary>
     public ImmutableArray<PropertySymbol?> Properties { get; } = properties;
 
     /// <summary>
-    /// Gets the <c>init(...)</c> that declares an additional constructor (rule 4.6.1), or
+    /// Gets the <c>init(...)</c> that declares an additional constructor, or
     /// <see langword="null"/> for any other one.
     /// </summary>
     public ConstructorDeclaration? Syntax { get; } = syntax;
 
     /// <inheritdoc/>
-    /// <remarks>The primary constructor is always <c>public</c> (rule 4.6.5).</remarks>
+    /// <remarks>The primary constructor is always <c>public</c>.</remarks>
     public override Visibility Visibility { get; } = syntax is null ? Visibility.Public : Visibility.Of(syntax.Modifiers, declaringType);
 
     /// <inheritdoc/>

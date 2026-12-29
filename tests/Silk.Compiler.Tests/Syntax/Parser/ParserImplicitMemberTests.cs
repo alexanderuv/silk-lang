@@ -5,8 +5,8 @@ using static Silk.Compiler.Tests.Helpers.ParserTestHelper;
 namespace Silk.Compiler.Tests.Syntax.Parser;
 
 /// <summary>
-/// Members of the expected type, written with a leading dot (rule 5.5.13): where one starts, and
-/// which line of a <c>when</c> that starts with a dot is an entry of its own (rule 5.10.4).
+/// Members of the expected type, written with a leading dot: where one starts, and
+/// which line of a <c>when</c> that starts with a dot is an entry of its own.
 /// </summary>
 public sealed class ParserImplicitMemberTests
 {

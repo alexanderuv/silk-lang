@@ -10,8 +10,8 @@ using Silk.Compiler.Text;
 namespace Silk.Compiler.Binding;
 
 /// <summary>
-/// The members that a type inherits, used on <c>super</c> without dispatching to an override (rule 5.5.9), and the
-/// labels of <c>self@T</c> and <c>super@T</c> (rule 5.5.10).
+/// The members that a type inherits, used on <c>super</c> without dispatching to an override, and the
+/// labels of <c>self@T</c> and <c>super@T</c>.
 /// </summary>
 internal sealed partial class Binder
 {
@@ -83,7 +83,7 @@ internal sealed partial class Binder
     /// <summary>
     /// Checks that <paramref name="label"/>, the <c>T</c> of <c>self@T</c> or <c>super@T</c>, if there is one, names
     /// <paramref name="type"/>, whose member the code is in, or reports why it cannot be used. No object of another type
-    /// around the code is available there, because a nested class holds none (rule 4.6.6).
+    /// around the code is available there, because a nested class holds none.
     /// </summary>
     private bool CheckTypeLabel(Token? label, DeclaredTypeSymbol type)
     {
@@ -115,7 +115,7 @@ internal sealed partial class Binder
     /// <summary>
     /// Gets the type whose interfaces the members of <paramref name="type"/> come from: the type itself, if it is one of the
     /// program or a class or struct of a Silk assembly that has any, or for a <c>super</c> without a type the one that the code
-    /// is in. What that inherits from an interface comes after the members of all its base classes (rule 5.5.9).
+    /// is in. What that inherits from an interface comes after the members of all its base classes.
     /// </summary>
     private static NamedTypeSymbol? InheritingTypeOf(NamedType type)
         => type.PlainSuperOf
@@ -147,7 +147,7 @@ internal sealed partial class Binder
 
     /// <summary>
     /// Finds the base type that the header of <paramref name="type"/> lists and that <c>super&lt;T&gt;</c> can name to mean
-    /// <paramref name="default"/> and no other default (rule 5.5.9): its interface, or else the first type that has it from there.
+    /// <paramref name="default"/> and no other default: its interface, or else the first type that has it from there.
     /// </summary>
     /// <returns>The type, or <see langword="null"/> if there is none.</returns>
     private NamedTypeSymbol? FindListedWith(DeclaredTypeSymbol type, ValueSymbol @default, UseSite site)
@@ -192,7 +192,7 @@ internal sealed partial class Binder
                 return false;
             case MetadataMethod { DeclaringType.IsInterface: true, IsAbstract: false }:
                 return true;
-            // The members of 'Any' that a struct or an interface has are no defaults of an interface (rule 5.5.9).
+            // The members of 'Any' that a struct or an interface has are no defaults of an interface.
             case { ContainingType.IsInterface: not true } when receiver.Type is not ClassSymbol:
                 _diagnostics.Report(
                     DiagnosticDescriptors.Binder.SuperOutsideClassReachesOnlyDefaults, name, DescribeKind((DeclaredTypeSymbol)receiver.Type), function.Name);

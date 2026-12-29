@@ -8,7 +8,7 @@ namespace Silk.Compiler.Tests.Emit;
 
 /// <summary>
 /// The type that a class of the program becomes, and the instructions that create its objects and
-/// use their members (runtime semantics, appendix A).
+/// use their members.
 /// </summary>
 public sealed class EmitterClassTests
 {
@@ -104,7 +104,7 @@ public sealed class EmitterClassTests
 
     /// <summary>
     /// What fills in the defaults of a constructor follows it. .NET sees a constructor without
-    /// parameters only beside a primary one (rule 10.5.3), or when a class has no other constructor.
+    /// parameters only beside a primary one, or when a class has no other constructor.
     /// </summary>
     [Theory]
     [InlineData("Span", ".ctor(high)", ".ctor(low, high)", "init$default(low, high, $mask0)", ".ctor(text)", "init$default(text, $mask0)")]
@@ -153,8 +153,7 @@ public sealed class EmitterClassTests
             InstructionsOf("class C(let A: Int, unused: Int, var B: Int)\nfunc Main() { }", "C", ".ctor", "A, unused, B"));
 
     /// <summary>
-    /// The base constructor is called on the object once the properties are stored, and before the initializers run
-    /// (rule 4.7.3).
+    /// The base constructor is called on the object once the properties are stored, and before the initializers run.
     /// </summary>
     [Theory]
     [InlineData("A", "ldarg.0", "ldarg.1", "call .ctor(N)")]
@@ -175,7 +174,7 @@ public sealed class EmitterClassTests
 
     /// <summary>
     /// In a class without a primary constructor, each constructor that does not delegate calls the base constructor
-    /// first, also where <c>super(...)</c> is left out, then runs the initializers, and then its own code (rule 4.7.3).
+    /// first, also where <c>super(...)</c> is left out, then runs the initializers, and then its own code.
     /// </summary>
     [Theory]
     [InlineData("init(n: Int) : super(n) { B = n }", "ldarg.0", "ldarg.1", "call .ctor(N)")]
@@ -194,8 +193,7 @@ public sealed class EmitterClassTests
                 "n"));
 
     /// <summary>
-    /// What a class extends is in its TypeDef row, also when the base class comes after it, with the modifiers as flags
-    /// (runtime semantics 10.13).
+    /// What a class extends is in its TypeDef row, also when the base class comes after it, with the modifiers as flags.
     /// </summary>
     [Fact]
     public void ClassWithABaseClass_ExtendsIt() => Inspect(
@@ -251,7 +249,7 @@ public sealed class EmitterClassTests
         => Assert.Equal(expected, InstructionsOf(Delegating, "C", ".ctor", parameters));
 
     /// <summary>
-    /// .NET sees no constructor without parameters beside the one that the class declares (rule 10.5.3).
+    /// .NET sees no constructor without parameters beside the one that the class declares.
     /// </summary>
     [Fact]
     public void ConstructorWithoutParameters_TakesThePlaceOfTheGeneratedOne() => Inspect(Delegating, static reader =>
@@ -369,7 +367,7 @@ public sealed class EmitterClassTests
         => Assert.Equal(expected, ILReader.Instructions(Members, method));
 
     /// <summary>
-    /// A use of <c>super</c> runs the member that it names, so it is no virtual call (runtime semantics 10.3). The
+    /// A use of <c>super</c> runs the member that it names, so it is no virtual call. The
     /// defaults of a method that can be overridden are computed by its <c>F$default</c>, and those of another one by its stub.
     /// </summary>
     [Theory]
@@ -400,7 +398,7 @@ public sealed class EmitterClassTests
 
     /// <summary>
     /// The object, and the value of an increment that is used, are held in locals, so nothing is
-    /// evaluated or read twice (rule 6.9.5).
+    /// evaluated or read twice.
     /// </summary>
     [Theory]
     [InlineData("Assign", "call Get", "ldarg.0", "callvirt set_A", "ret")]
@@ -426,7 +424,7 @@ public sealed class EmitterClassTests
 
     /// <summary>
     /// A struct in a property is changed in a copy, which the setter stores once. An increment that is
-    /// used yields its value after that (rules 4.4.2 and 6.9.5).
+    /// used yields its value after that.
     /// </summary>
     [Theory]
     [InlineData("Assign", "ldc.i4.5", "call set_N", "ldarg.0", "ldloc.0", "callvirt set_P", "ret")]
@@ -471,7 +469,7 @@ public sealed class EmitterClassTests
 
     /// <summary>
     /// A .NET setter that is marked <c>readonly</c> does not change its struct, so the property that
-    /// holds the struct needs no setter (rule 4.4).
+    /// holds the struct needs no setter.
     /// </summary>
     [Theory]
     [InlineData("Place")]
@@ -510,7 +508,7 @@ public sealed class EmitterClassTests
         => Assert.Equal(["ldarg.0", "ldarg.1", "callvirt Pad", "ret"], InstructionsOf(Members, "C", "Pad$default", "by, $mask0").TakeLast(4));
 
     /// <summary>
-    /// Which slot a method has, and who can override it (runtime semantics 10.13).
+    /// Which slot a method has, and who can override it.
     /// </summary>
     [Fact]
     public void MethodOfAClass_IsVirtualOnlyWhereItIsOpenOrAnOverride()
@@ -568,8 +566,7 @@ public sealed class EmitterClassTests
     }
 
     /// <summary>
-    /// The accessors have the flags of the property, except for a setter that an override adds, which overrides nothing
-    /// (runtime semantics 10.13).
+    /// The accessors have the flags of the property, except for a setter that an override adds, which overrides nothing.
     /// </summary>
     [Fact]
     public void AccessorOfAClass_IsVirtualOnlyWhereItsPropertyIsOpenOrAnOverride()
@@ -643,7 +640,7 @@ public sealed class EmitterClassTests
     }
 
     /// <summary>
-    /// The first assignment in the constructor of a class that can be extended runs no override (rule 4.22.4).
+    /// The first assignment in the constructor of a class that can be extended runs no override.
     /// </summary>
     [Fact]
     public void FirstAssignmentOfAnOpenProperty_StoresInTheField()
@@ -652,8 +649,7 @@ public sealed class EmitterClassTests
             ILReader.Instructions("open class A { open var X: Int\ninit { X = 1; X = 2 } }\nfunc Main() { }", ".ctor"));
 
     /// <summary>
-    /// An override with a more specific return type has a slot of its own, connected to the method that it overrides
-    /// (runtime semantics 10.13).
+    /// An override with a more specific return type has a slot of its own, connected to the method that it overrides.
     /// </summary>
     [Fact]
     public void OverrideWithAMoreSpecificReturnType_ImplementsTheOverriddenMethod()
@@ -712,7 +708,7 @@ public sealed class EmitterClassTests
 
     /// <summary>
     /// The defaults of a method that can be overridden are computed by a static method, and an override has none, but
-    /// the same optional parameters in .NET (runtime semantics 10.10).
+    /// the same optional parameters in .NET.
     /// </summary>
     [Fact]
     public void DefaultsOfAMethodThatCanBeOverridden_AreComputedByAStaticMethodBesideItsFirstDeclaration()
@@ -745,7 +741,7 @@ public sealed class EmitterClassTests
     /// <summary>
     /// An override of a .NET method repeats its optional parameters, except for a default that is no constant in the metadata.
     /// A method that overrides one in an interface is not for C#. Neither has a static method, since the caller passes the
-    /// constants itself (runtime semantics 10.10).
+    /// constants itself.
     /// </summary>
     [Fact]
     public void DefaultsOfAnOverriddenDotNetMethod_AreRepeated()

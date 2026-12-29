@@ -6,7 +6,7 @@ namespace Silk.Integration.Tests;
 
 /// <summary>
 /// Classes that the program declares: their objects are created with the primary constructor and
-/// shared by every variable that holds them, and a class is a type like any other (section 4.3).
+/// shared by every variable that holds them, and a class is a type like any other.
 /// </summary>
 public sealed class ClassTests
 {
@@ -327,7 +327,7 @@ public sealed class ClassTests
     });
 
     /// <summary>
-    /// C# passes arguments by the declared names and may omit those with a literal default (rule 10.5.1).
+    /// C# passes arguments by the declared names and may omit those with a literal default.
     /// It names the parameter of every setter <c>value</c>.
     /// </summary>
     [Fact]

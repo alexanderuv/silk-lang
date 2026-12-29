@@ -46,7 +46,7 @@ internal sealed partial class Binder
 
     /// <summary>
     /// Finds what <paramref name="syntax"/> refers to: an element of an array, or an indexer of the
-    /// type of the value, chosen by the arguments as an overload of a method is (rule 4.17.6).
+    /// type of the value, chosen by the arguments as an overload of a method is.
     /// </summary>
     /// <returns>
     /// The element or indexer, or <see langword="null"/> after reporting that there is none. Whether
@@ -176,7 +176,7 @@ internal sealed partial class Binder
 
         var (type, site, candidates) = IndexersOf(receiver, context.Scope);
 
-        // A smart-cast value has the indexers of all of its types (rule 7.12.2).
+        // A smart-cast value has the indexers of all of its types.
         var usable = AsEachType(receiver)
             .Select(value => (Receiver: value, Candidates: WithOneForSeveralInterfaces(value == receiver ? candidates : IndexersOf(value, context.Scope).Candidates)))
             .Where(static indexers => !indexers.Candidates.Levels.IsEmpty)
@@ -225,7 +225,7 @@ internal sealed partial class Binder
 
     /// <summary>
     /// Finds the indexer of <paramref name="type"/>, which has none that the code at <paramref name="site"/> can use, for an
-    /// error (rule 4.5.7), or returns <see langword="null"/> if there is none.
+    /// error, or returns <see langword="null"/> if there is none.
     /// </summary>
     private static HiddenMember? FindHiddenIndexer(NamedType type, UseSite site)
         => ClosestToUsable(

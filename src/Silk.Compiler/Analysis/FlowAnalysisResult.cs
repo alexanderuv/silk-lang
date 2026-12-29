@@ -10,7 +10,7 @@ namespace Silk.Compiler.Analysis;
 /// <param name="Diagnostics">What it reports.</param>
 /// <param name="FirstAssignments">
 /// The calls of generated setters in construction code that assign a property which a subclass can override, where it is
-/// not yet assigned on every path. They store in the backing field instead of running the override (rule 4.22.4).
+/// not yet assigned on every path. They store in the backing field instead of running the override.
 /// </param>
 /// <param name="UnassignedProperties">
 /// The properties that it reports as not assigned where they are read or where a constructor ends, and those of which it does not know

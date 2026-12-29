@@ -4,7 +4,7 @@ namespace Silk.Compiler.Tests.Binding;
 
 /// <summary>
 /// The members of a class or struct that .NET would match with an interface member although one is a method and the other the
-/// accessor of a property (rule 4.10.7).
+/// accessor of a property.
 /// </summary>
 public sealed class BinderAccessorNameTests
 {

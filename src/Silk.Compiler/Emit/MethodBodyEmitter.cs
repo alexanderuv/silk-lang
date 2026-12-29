@@ -64,7 +64,7 @@ internal sealed partial class MethodBodyEmitter : LoweredTreeVisitor
     /// <summary>
     /// Emits a body with code of the program. If its end can't be reached, it is emitted again without the code that never runs:
     /// after the <c>throw</c> of a method that always throws, that would hide from the JIT that the method never returns. The JIT
-    /// could then inline the method, and stack traces would not show it (runtime semantics 10.8).
+    /// could then inline the method, and stack traces would not show it.
     /// </summary>
     /// <remarks>
     /// A body whose end can be reached is emitted once, with all its code. That can include a <c>ret</c> after its end for a
@@ -152,7 +152,7 @@ internal sealed partial class MethodBodyEmitter : LoweredTreeVisitor
 
     /// <summary>
     /// Emits the body of a constructor without parameters that calls <paramref name="constructor"/>
-    /// with the default of every parameter (rule 10.5.3).
+    /// with the default of every parameter.
     /// </summary>
     /// <param name="context">What the method bodies share.</param>
     /// <param name="constructor">The primary constructor, whose parameters all have defaults.</param>
@@ -187,7 +187,7 @@ internal sealed partial class MethodBodyEmitter : LoweredTreeVisitor
             _il.Branch(ILOpCode.Brfalse, given);
             if (IsReference(parameters[i]))
             {
-                // The value may branch, so the address is pushed after it (runtime semantics 11.5).
+                // The value may branch, so the address is pushed after it.
                 var slot = _locals.Count;
                 _locals.Add((parameters[i].Type, IsReference: false));
                 Visit(value);
@@ -215,7 +215,7 @@ internal sealed partial class MethodBodyEmitter : LoweredTreeVisitor
 
     /// <summary>
     /// Emits the body of <paramref name="constructor"/>, which gives each property that it declares its
-    /// argument. That of a class then calls the constructor of its base class (rule 4.7.3). The initializers
+    /// argument. That of a class then calls the constructor of its base class. The initializers
     /// of the type run next, and then the constructor's own code. One that delegates only calls the constructor that
     /// does the rest before its own code.
     /// </summary>
@@ -488,7 +488,7 @@ internal sealed partial class MethodBodyEmitter : LoweredTreeVisitor
 
     /// <summary>
     /// Emits instructions that never run, for branches to land on and so that no path falls through a call of a function
-    /// that returns <c>Nothing</c> (runtime semantics 10.5). The encoder may leave them out where no path or branch goes.
+    /// that returns <c>Nothing</c>. The encoder may leave them out where no path or branch goes.
     /// </summary>
     private void EmitUnreachable()
     {
@@ -808,7 +808,7 @@ internal sealed partial class MethodBodyEmitter : LoweredTreeVisitor
     /// Emits <c>return</c>. The values enclosing expressions left on the stack are
     /// dropped first, since <c>ret</c> requires a stack holding only the return value.
     /// In a <c>try</c> or <c>catch</c> block, the value is stored in a local, and the method returns
-    /// after the block has been left (runtime semantics 10.1).
+    /// after the block has been left.
     /// </summary>
     protected internal override void VisitReturnExpression(BoundReturnExpression node)
     {
@@ -937,7 +937,7 @@ internal sealed partial class MethodBodyEmitter : LoweredTreeVisitor
 
     /// <summary>
     /// Emits <c>throw</c>, or <c>rethrow</c> for one without an exception. That throws the exception of the innermost handler and keeps
-    /// its stack trace, which <c>throw</c> replaces (runtime semantics 10.8).
+    /// its stack trace, which <c>throw</c> replaces.
     /// </summary>
     protected internal override void VisitThrowExpression(BoundThrowExpression node)
     {
@@ -1016,7 +1016,7 @@ internal sealed partial class MethodBodyEmitter : LoweredTreeVisitor
 
     /// <summary>
     /// Converts the value of type <paramref name="from"/> on top of the stack to
-    /// numeric type <paramref name="to"/> (rule 3.8.3). An integer keeps its low bits. A
+    /// numeric type <paramref name="to"/>. An integer keeps its low bits. A
     /// floating-point number becomes the nearest value of an integer type after its fraction is
     /// dropped, and NaN becomes 0. A conversion that changes nothing on the stack, where integers
     /// of up to 32 bits (and <c>Char</c>) are all an int32, needs no code.
@@ -1331,7 +1331,7 @@ internal sealed partial class MethodBodyEmitter : LoweredTreeVisitor
             {
                 // The object is needed twice: to compute the defaults, and for the call. A verifiable call on 'super' needs
                 // the 'this' of the method, not a copy of it. The address of a struct that never changes is taken where it is
-                // needed (runtime semantics 11.5).
+                // needed.
                 var isStruct = receiver.Type.IsValueType;
                 Action loadReceiver = () => EmitReceiver(call);
                 int slot;

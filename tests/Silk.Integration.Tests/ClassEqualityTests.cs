@@ -3,8 +3,8 @@ using static Silk.Testing.ProgramRunner;
 namespace Silk.Integration.Tests;
 
 /// <summary>
-/// Class objects compared with <c>===</c> and <c>==</c> (rules 5.5.4 and 5.5.6), as text
-/// (section 3.8) and converted to <c>Any</c> (rule 3.5).
+/// Class objects compared with <c>===</c> and <c>==</c>, as text
+/// and converted to <c>Any</c>.
 /// </summary>
 public sealed class ClassEqualityTests
 {

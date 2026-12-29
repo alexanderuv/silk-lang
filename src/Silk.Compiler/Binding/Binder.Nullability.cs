@@ -11,7 +11,7 @@ using Silk.Compiler.Text;
 namespace Silk.Compiler.Binding;
 
 /// <summary>
-/// Nullable types and <c>null</c> (chapter 7), and what cannot be done with a value that may be null.
+/// Nullable types and <c>null</c>, and what cannot be done with a value that may be null.
 /// </summary>
 internal sealed partial class Binder
 {
@@ -35,7 +35,7 @@ internal sealed partial class Binder
     private readonly HashSet<Expression> _statementsWithoutBraces = [];
 
     /// <summary>
-    /// Binds <c>T?</c>, which is <c>T</c> if that is nullable already (rule 3.7.2).
+    /// Binds <c>T?</c>, which is <c>T</c> if that is nullable already.
     /// </summary>
     private TypeSymbol BindNullableType(NullableTypeSyntax syntax, Scope scope)
     {
@@ -44,7 +44,7 @@ internal sealed partial class Binder
     }
 
     /// <summary>
-    /// Binds the <c>T</c> of <c>T?</c>, or reports that it cannot be made nullable, as <c>Unit</c> and <c>Nothing</c> (rule 3.7.1).
+    /// Binds the <c>T</c> of <c>T?</c>, or reports that it cannot be made nullable, as <c>Unit</c> and <c>Nothing</c>.
     /// </summary>
     private TypeSymbol BindElementType(NullableTypeSyntax syntax, Scope scope)
     {
@@ -166,7 +166,7 @@ internal sealed partial class Binder
         => type.IsNumeric ? "0" : type == TypeSymbol.Bool ? "false" : type == TypeSymbol.String ? "\"\"" : null;
 
     /// <summary>
-    /// Gets whether a test has ruled null out for <paramref name="value"/>, but smart casts do not apply to it (rule 7.15.2).
+    /// Gets whether a test has ruled null out for <paramref name="value"/>, but smart casts do not apply to it.
     /// </summary>
     private bool IsTestedWithoutEffect(BoundExpression value)
         => FindUnusedTests(value) is { Tests: var tests } && tests.Any(static test => test.Proved.Type is not NullableTypeSymbol);
@@ -453,7 +453,7 @@ internal sealed partial class Binder
 
     /// <summary>
     /// Gets a note for each of the <see cref="ResultsOf"/> <paramref name="value"/> that names the .NET member that the result comes from,
-    /// directly or through a <c>let</c>, if it may be null only because the member says nothing about that (rule 7.16).
+    /// directly or through a <c>let</c>, if it may be null only because the member says nothing about that.
     /// </summary>
     private ImmutableArray<DiagnosticNote> NotesOnUnannotated(BoundExpression value)
         => [.. ResultsOf(value).Select(NoteOnUnannotated).OfType<DiagnosticNote>().Distinct()];
@@ -512,7 +512,7 @@ internal sealed partial class Binder
 
     /// <summary>
     /// Gives <paramref name="null"/>, which has the type <c>Nothing?</c>, the type <paramref name="targetType"/>, or reports
-    /// that only a nullable type can hold it (rule 5.5), unless the type has no nullable one (rule 3.7.1).
+    /// that only a nullable type can hold it, unless the type has no nullable one.
     /// </summary>
     private BoundExpression BindNullConversion(BoundExpression @null, TypeSymbol targetType)
     {
@@ -527,7 +527,7 @@ internal sealed partial class Binder
     }
 
     /// <summary>
-    /// Binds <c>a!!</c>, which has the type of <c>a</c> without its <c>?</c> (rule 7.8), or reports that <c>a</c> has no value or type.
+    /// Binds <c>a!!</c>, which has the type of <c>a</c> without its <c>?</c>, or reports that <c>a</c> has no value or type.
     /// </summary>
     private BoundExpression BindNotNull(UnaryExpression syntax, BindingContext context)
     {
@@ -545,7 +545,7 @@ internal sealed partial class Binder
 
     /// <summary>
     /// Warns at <paramref name="span"/> that <paramref name="operator"/>, one of those for null, is not needed for a value of
-    /// <paramref name="type"/> if that is never null (rule 7.11.1).
+    /// <paramref name="type"/> if that is never null.
     /// </summary>
     private void CheckNullOperator(TypeSymbol type, string @operator, TextSpan span)
     {
@@ -555,21 +555,22 @@ internal sealed partial class Binder
 
     /// <summary>
     /// Gets whether <paramref name="value"/> needs no check for null: it is <c>self</c> or of a value type, or a test has ruled null
-    /// out. Any other value whose type is not nullable can still be null in a few cases (section 7.1).
+    /// out. Any other value whose type is not nullable can still be null in a few cases, such as when .NET code
+    /// gives null against its annotations or a property is read before its initializer has run.
     /// </summary>
     private static bool IsCertainlyNotNull(BoundExpression value)
         => value.Type is not NullableTypeSymbol && (value.Type.IsValueType || value is BoundSelfExpression or BoundCastExpression { Kind: CastKind.Known });
 
     /// <summary>
     /// Converts <paramref name="value"/> to a nullable type if it has none, so that the operators for null take it and keep
-    /// their meaning (rule 7.11.1).
+    /// their meaning.
     /// </summary>
     private static BoundExpression AsNullable(BoundExpression value)
         => value.Type is NullableTypeSymbol ? value : new BoundConversionExpression(value, MadeNullable(value.Type));
 
     /// <summary>
     /// Returns <paramref name="value"/>, which the operator <paramref name="kind"/> compares with <c>null</c>, as one of a nullable type,
-    /// and warns that the result is always the same if it has none (rule 7.11.1). A value that the operator cannot compare, or
+    /// and warns that the result is always the same if it has none. A value that the operator cannot compare, or
     /// that has an error, is left as it is.
     /// </summary>
     private BoundExpression ComparedWithNull(BinaryOperatorKind kind, TextSpan comparison, BoundExpression value)
@@ -587,7 +588,7 @@ internal sealed partial class Binder
 
     /// <summary>
     /// Checks that <paramref name="value"/> has a value and a type of its own, or reports that it has none. Nothing gives
-    /// <c>null</c> a type where this is asked (rule 5.5).
+    /// <c>null</c> a type where this is asked.
     /// </summary>
     private bool CheckHasOwnType(BoundExpression value)
     {
@@ -600,7 +601,7 @@ internal sealed partial class Binder
 
     /// <summary>
     /// Binds <paramref name="syntax"/>, a statement or a branch of one, whose value is discarded, and reports a <c>null</c>, which
-    /// nothing gives a type there (rule 6.1), unless the statement has another error.
+    /// nothing gives a type there, unless the statement has another error.
     /// </summary>
     private BoundExpression BindDiscarded(Expression syntax, BindingContext context)
     {
@@ -613,7 +614,7 @@ internal sealed partial class Binder
 
     /// <summary>
     /// Checks that a type can be inferred from <paramref name="value"/>, which gives <paramref name="name"/> its type, or
-    /// reports to <paramref name="diagnostics"/> that <c>null</c> says nothing about it (rule 5.5).
+    /// reports to <paramref name="diagnostics"/> that <c>null</c> says nothing about it.
     /// </summary>
     private static bool CheckCanInferFrom(BoundExpression value, string name, DiagnosticBag diagnostics)
     {
@@ -626,7 +627,7 @@ internal sealed partial class Binder
 
     /// <summary>
     /// Checks that <paramref name="syntax"/>, a member of <paramref name="receiver"/>, can be used, or reports that the receiver has no value
-    /// or may be null (rule 7.3.1).
+    /// or may be null.
     /// </summary>
     private bool CheckCanUseMember(BoundExpression receiver, MemberAccessExpression syntax, BindingContext context)
     {
@@ -644,8 +645,8 @@ internal sealed partial class Binder
 
     /// <summary>
     /// Reports the error that <paramref name="use"/>, a member or element of <paramref name="receiver"/>, would have on a value that is not
-    /// null, if the receiver may be null and the member itself is the reason (rule 7.3.1), or a struct in the receiver that the use would
-    /// change in place (rule 4.4). Neither <c>?</c> nor <c>!!</c> nor a check for null helps then.
+    /// null, if the receiver may be null and the member itself is the reason, or a struct in the receiver that the use would
+    /// change in place. Neither <c>?</c> nor <c>!!</c> nor a check for null helps then.
     /// </summary>
     /// <param name="use">The member or element with what is before it, but without the arguments of a call.</param>
     /// <param name="target">What is before the member or element, which is bound to the receiver.</param>
@@ -677,7 +678,7 @@ internal sealed partial class Binder
     /// <summary>
     /// Checks that a binary operator may be applied to its operands as far as null is concerned, or reports that it is not
     /// supported yet for a value that may be null, or that nothing gives <c>null</c> a type. Most operators take no nullable
-    /// operand (rule 5.5.3.2), which is left to the operator table.
+    /// operand, which is left to the operator table.
     /// </summary>
     private bool CheckNullableOperands(BinaryOperatorKind kind, TextSpan operatorSpan, BoundExpression left, BoundExpression right)
     {
@@ -692,7 +693,7 @@ internal sealed partial class Binder
 
     /// <summary>
     /// Gets whether <paramref name="type"/> is a subtype of <paramref name="supertype"/>, where <c>T</c> is one of <c>T?</c> if
-    /// it is a reference type (rule 4.9.1).
+    /// it is a reference type.
     /// </summary>
     private bool IsSubtypeWithNull(TypeSymbol type, TypeSymbol supertype)
         => (type is not NullableTypeSymbol || supertype is NullableTypeSymbol)
@@ -714,7 +715,7 @@ internal sealed partial class Binder
 
     /// <summary>
     /// Gets the types that .NET has for those of <paramref name="member"/> and of <paramref name="implemented"/>, one of an interface.
-    /// <c>Nothing</c> counts only as itself (rule 3.4.2), except where a .NET class has the interface already: for .NET, it is only
+    /// <c>Nothing</c> counts only as itself, except where a .NET class has the interface already: for .NET, it is only
     /// an attribute on <c>void</c>.
     /// </summary>
     private static (TypeSymbol Actual, TypeSymbol Expected) DotNetTypesOf(ValueSymbol member, ValueSymbol implemented)
@@ -759,8 +760,8 @@ internal sealed partial class Binder
 
     /// <summary>
     /// Finds the method that <see cref="FindRunningFor"/> does for <paramref name="inherited"/>, if it takes null in other parameters
-    /// than <paramref name="member"/>, a method or accessor of an interface, so that neither implements that (rule 4.9.1). Where both
-    /// are from another language, <paramref name="inherited"/> implements it all the same (rule 4.10.3). But if a member of Silk
+    /// than <paramref name="member"/>, a method or accessor of an interface, so that neither implements that. Where both
+    /// are from another language, <paramref name="inherited"/> implements it all the same. But if a member of Silk
     /// overrides one of the two, null must not reach a method that takes none.
     /// </summary>
     /// <returns>The method, or <see langword="null"/> if it fits.</returns>
@@ -806,7 +807,7 @@ internal sealed partial class Binder
     /// <summary>
     /// Reports each member of <paramref name="type"/> that is the first of Silk to override one with which a class of another
     /// language implements a member of its own interface, and that takes no null where that member does, or may return null where it
-    /// never does: null would come through the interface (rule 4.10.3). An explicit implementation prevents that. So does an override
+    /// never does: null would come through the interface. An explicit implementation prevents that. So does an override
     /// of the member in an interface of Silk that the type has, which is either its default or missing.
     /// </summary>
     private void CheckOverridesUnlikeInterfaces(DeclaredTypeSymbol type)
@@ -890,7 +891,7 @@ internal sealed partial class Binder
     /// <summary>
     /// Gets whether <paramref name="dotNet"/>, a class that <paramref name="type"/> extends, runs a public method for
     /// <paramref name="slot"/> that takes no null where that does, and an interface of Silk that the type has overrides that. The member
-    /// of Silk is then left to its default or to the type (rule 4.10.3).
+    /// of Silk is then left to its default or to the type.
     /// </summary>
     private static bool IsReplacedInSilk(DeclaredTypeSymbol type, MetadataTypeSymbol dotNet, MetadataMethod slot)
         => IsOverriddenInSilk(type, slot) && dotNet.FindPublicRunFor(slot) is { } run && RefusesNull(run, slot);
@@ -898,7 +899,7 @@ internal sealed partial class Binder
     /// <summary>
     /// Gets whether <paramref name="dotNet"/>, a class of another language that <paramref name="type"/> extends, implements
     /// <paramref name="member"/>, one of its own interface, with one that may be null although <paramref name="member"/> never is, and an
-    /// interface of Silk overrides that, so that the type must implement it (rule 4.10.3). A method that takes no null is left to the
+    /// interface of Silk overrides that, so that the type must implement it. A method that takes no null is left to the
     /// default instead, and an override of Silk that may be null is reported itself.
     /// </summary>
     private bool MayBeNullBesideExplicitOverride(DeclaredTypeSymbol type, MetadataTypeSymbol dotNet, ValueSymbol member)
@@ -927,7 +928,7 @@ internal sealed partial class Binder
 
     /// <summary>
     /// Finds the defaults that <paramref name="type"/> has beside a method of a class that .NET would take for an implementation of
-    /// them, although a reference type is nullable in only one of the two (rule 4.9.1). A bridge keeps the default.
+    /// them, although a reference type is nullable in only one of the two. A bridge keeps the default.
     /// </summary>
     private IEnumerable<(FunctionSymbol Member, FunctionSymbol Implementation)> BridgesPastMethodsLikeDefaults(
         DeclaredTypeSymbol type, Dictionary<FunctionSymbol, MethodSymbol> forwarders)

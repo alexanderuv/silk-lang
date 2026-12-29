@@ -8,7 +8,7 @@ using static Silk.Compiler.Tests.Helpers.ParserTestHelper;
 namespace Silk.Compiler.Tests.Syntax.Parser;
 
 /// <summary>
-/// Type arguments in expressions, and the comparisons that look like them (rule 5.5.12).
+/// Type arguments in expressions, and the comparisons that look like them.
 /// </summary>
 public sealed class ParserTypeArgumentTests
 {
@@ -110,7 +110,7 @@ public sealed class ParserTypeArgumentTests
     [Fact]
     public void DotAfterASpace_StartsAMemberOfTheExpectedType()
     {
-        // Rule 5.5.12: a '>' that no '.' touches ends no type arguments, so it compares.
+        // A '>' that no '.' touches ends no type arguments, so it compares.
         var comparison = Assert.IsType<BinaryExpression>(ParseExpression("List<Int> .Foo()", out var diagnostics));
 
         Assert.Empty(diagnostics);

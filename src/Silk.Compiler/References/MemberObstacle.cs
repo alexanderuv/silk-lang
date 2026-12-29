@@ -2,7 +2,7 @@ namespace Silk.Compiler.References;
 
 /// <summary>
 /// Why a program cannot use a .NET member: it needs a feature the compiler does not have yet,
-/// its signature has something Silk has no form for (rule 10.4.3), or it has a type that the
+/// its signature has something Silk has no form for, or it has a type that the
 /// references do not have. Such a member is never a candidate in a call.
 /// </summary>
 /// <param name="Kind">What kind of obstacle it is, and so which error reports it.</param>
@@ -17,7 +17,7 @@ namespace Silk.Compiler.References;
 /// <param name="Assembly">The assembly of the missing type, or <see langword="null"/>.</param>
 internal sealed record MemberObstacle(MemberObstacleKind Kind, int Rank, string Text, string? Assembly = null)
 {
-    /// <summary>A C# <c>params</c> parameter, a <c>vararg</c> one in Silk (rule 10.4.1).</summary>
+    /// <summary>A C# <c>params</c> parameter, a <c>vararg</c> one in Silk.</summary>
     public static MemberObstacle SeparateParamsArguments { get; } = Needs(0, "separate arguments for 'params'");
 
     /// <summary>A delegate type, for which a program would pass a function.</summary>

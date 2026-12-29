@@ -61,7 +61,7 @@ internal sealed class MethodSymbol(
     public override DeclaredTypeSymbol EnclosingType => DeclaringType;
 
     /// <summary>
-    /// Gets the name of a method that the program declares to implement one of an interface explicitly (rule 4.10.6), or
+    /// Gets the name of a method that the program declares to implement one of an interface explicitly, or
     /// <see langword="null"/> for any other.
     /// </summary>
     public ExplicitName? ExplicitName { get; } = explicitName;
@@ -73,8 +73,8 @@ internal sealed class MethodSymbol(
 
     /// <inheritdoc/>
     /// <remarks>
-    /// An override has the visibility of the method that it overrides or implements, and any other modifier is an error
-    /// (rule 4.9.2). Only a <c>public</c> one implements another, unless it does so explicitly: no code can name that one.
+    /// An override has the visibility of the method that it overrides or implements, and any other modifier is an error.
+    /// Only a <c>public</c> one implements another, unless it does so explicitly: no code can name that one.
     /// </remarks>
     public override Visibility Visibility => ExplicitName is not null ? Visibility.Private : Implemented.IsEmpty ? Overridden?.Visibility ?? _declaredVisibility : Visibility.Public;
 
@@ -83,19 +83,18 @@ internal sealed class MethodSymbol(
 
     /// <summary>
     /// Gets whether the method overrides one of a base type or implements one of an interface: it is declared
-    /// <c>override</c>, or generated in place of one that is (rule 4.4.6).
+    /// <c>override</c>, or generated in place of one that is.
     /// </summary>
     public bool IsOverride { get; init; } = HasModifier(declaration, ModifierKind.Override);
 
     /// <summary>
-    /// Gets whether the method is <c>open</c>, so that a subclass can override it (rule 4.8).
+    /// Gets whether the method is <c>open</c>, so that a subclass can override it.
     /// </summary>
     public bool IsOpen { get; } = declaringType is ClassSymbol && explicitName is null && HasModifier(declaration, ModifierKind.Open);
 
     /// <inheritdoc/>
     /// <remarks>
-    /// The subclasses that can be created must override it (rule 4.24). A method of an interface is one when it has no body
-    /// (rule 4.8.1).
+    /// The subclasses that can be created must override it. A method of an interface is one when it has no body.
     /// </remarks>
     public override bool IsAbstract { get; } = declaringType switch
     {
@@ -107,13 +106,13 @@ internal sealed class MethodSymbol(
     };
 
     /// <summary>
-    /// Gets whether the method is <c>final</c>, which only makes a difference for an override (rule 4.8). Beside
+    /// Gets whether the method is <c>final</c>, which only makes a difference for an override. Beside
     /// <c>open</c> or <c>abstract</c> it is an error and does not count.
     /// </summary>
     public bool IsFinal => HasModifier(Declaration, ModifierKind.Final) && !IsOpen && !IsAbstract;
 
     /// <summary>
-    /// Gets whether a subclass can override the method (rule 4.8), or a class implement it if it is one of an interface.
+    /// Gets whether a subclass can override the method, or a class implement it if it is one of an interface.
     /// One that overrides or implements another counts as an <c>override</c> even where that modifier is missing, which is
     /// an error.
     /// </summary>
@@ -129,7 +128,7 @@ internal sealed class MethodSymbol(
             || IsOverride
             || IsPublicInInterface;
 
-    // Only the interface itself uses a 'private' one (rule 4.10.2).
+    // Only the interface itself uses a 'private' one.
     private bool IsPublicInInterface => DeclaringType is InterfaceSymbol && Visibility != Visibility.Private && !IsForwarder;
 
     // One of the forwarders of the type runs the same method on every object.
@@ -257,7 +256,7 @@ internal sealed class MethodSymbol(
 
     /// <summary>
     /// Gets the method that declares the default values of this one: one that it overrides or implements, directly or not,
-    /// or itself if none of those has any (rule 4.9.3). Those of a <see cref="References.MetadataMethod"/> are the constants
+    /// or itself if none of those has any. Those of a <see cref="References.MetadataMethod"/> are the constants
     /// in its metadata.
     /// </summary>
     public FunctionSymbol DefaultsDeclaration => DefaultsDeclarations.FirstOrDefault(this);

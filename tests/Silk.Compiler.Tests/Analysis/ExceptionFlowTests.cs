@@ -4,7 +4,7 @@ using static Silk.Compiler.Tests.Binding.BinderTestHelper;
 namespace Silk.Compiler.Tests.Analysis;
 
 /// <summary>
-/// Reachability and definite assignment around <c>try</c>, <c>catch</c>, <c>finally</c> and <c>throw</c> (rules 3.11.1, 6.7.2, 6.22.5 and 6.28).
+/// Reachability and definite assignment around <c>try</c>, <c>catch</c>, <c>finally</c> and <c>throw</c>.
 /// </summary>
 public sealed class ExceptionFlowTests
 {
@@ -58,8 +58,8 @@ public sealed class ExceptionFlowTests
     }
 
     /// <summary>
-    /// The first statement that cannot be reached is reported once per block, in the same way after each expression that never completes
-    /// (rule 6.28). A <c>catch</c> can always run, and so can a <c>finally</c> after blocks that jump (rule 6.22.5).
+    /// The first statement that cannot be reached is reported once per block, in the same way after each expression that never completes.
+    /// A <c>catch</c> can always run, and so can a <c>finally</c> after blocks that jump.
     /// </summary>
     [Theory]
     [InlineData("{leave}\nPrint(1)\nPrint(2)", "3:1")]
@@ -87,7 +87,7 @@ public sealed class ExceptionFlowTests
     }
 
     /// <summary>
-    /// A loop without an end needs no <c>return</c> after it unless a <c>break</c>, also one in a <c>try</c>, leaves it (rule 3.11.1).
+    /// A loop without an end needs no <c>return</c> after it unless a <c>break</c>, also one in a <c>try</c>, leaves it.
     /// </summary>
     [Theory]
     [InlineData("while true { if c { {leave} }; if !c { return 1 } }")]
@@ -183,7 +183,7 @@ public sealed class ExceptionFlowTests
     [InlineData("let x: Int; while true { try { x = 1 } catch { break }; return x }; x = 2; return x", 69)]
     [InlineData("let x: Int; try { Print(1) } finally { Int.TryParse(\"\", &x) }; x = 2; return x", 64)]
     [InlineData("let x: Int; try { try { x = 1; throw FormatException() } finally { Print(1) } } catch { x = 2 }; return x", 89)]
-    // Rule 6.7.2 counts this one too, although no path assigns twice.
+    // What a 'catch' assigns counts after the 'try' even if the block returns, so this is an error although no path assigns twice.
     [InlineData("let x: Int; try { Print(1) } catch { x = 1; return x }; x = 2; return x", 57)]
     public void Let_IsAssignedOnceInAllBlocks(string statements, int column) => AssertIn(statements, AlreadyAssigned(column));
 
@@ -288,7 +288,7 @@ public sealed class ExceptionFlowTests
 
     /// <summary>
     /// A call of a function or member that does not exist may be meant to never return, so the errors about the end of the function and
-    /// about what is assigned wait for it, as for any other error (rule 6.29).
+    /// about what is assigned wait for it, as for any other error.
     /// </summary>
     [Theory]
     [InlineData("if c { return 1 }; Fial(1)", "2:20")]

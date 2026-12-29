@@ -639,7 +639,7 @@ public sealed class ParserControlFlowTests
     }
 
     /// <summary>
-    /// The value of a jump ends at the '{' of the body too (rule 5.5.12), but not at one in parentheses.
+    /// The value of a jump ends at the '{' of the body too, but not at one in parentheses.
     /// </summary>
     [Theory]
     [InlineData("if a ?? throw E(1) { b }", "throw E(1)")]
@@ -679,7 +679,7 @@ public sealed class ParserControlFlowTests
     }
 
     /// <summary>
-    /// <c>return</c> and <c>throw</c> end without a value in the same places (rule 6.27).
+    /// <c>return</c> and <c>throw</c> end without a value in the same places.
     /// </summary>
     [Theory]
     [InlineData("{jump}\nA()", false)]
@@ -795,7 +795,7 @@ public sealed class ParserControlFlowTests
     }
 
     /// <summary>
-    /// What follows the last block applies to the whole <c>try</c> (rule 5.20.1).
+    /// What follows the last block applies to the whole <c>try</c>.
     /// </summary>
     [Theory]
     [InlineData("try { a } catch { b }.Length", typeof(MemberAccessExpression))]

@@ -7,7 +7,7 @@ namespace Silk.Compiler.Binding;
 
 /// <summary>
 /// The default values of interface methods that a call on a struct uses. They are computed on a copy of the struct, so one
-/// that changes it loses the change (rule 4.4.1.2).
+/// that changes it loses the change.
 /// </summary>
 internal sealed partial class Binder
 {

@@ -9,7 +9,7 @@ namespace Silk.Compiler.Binding;
 
 /// <summary>
 /// The values that a call passes for the optional parameters of a .NET function that it leaves
-/// out (rule 10.4.4).
+/// out.
 /// </summary>
 internal sealed partial class Binder
 {
@@ -20,7 +20,7 @@ internal sealed partial class Binder
     /// <param name="list">The arguments that the program writes.</param>
     /// <param name="function">The function.</param>
     /// <param name="declaration">
-    /// The .NET function that declares its default values: itself, or one that it overrides or implements (rule 4.9.3).
+    /// The .NET function that declares its default values: itself, or one that it overrides or implements.
     /// </param>
     /// <param name="arguments">The bound arguments.</param>
     /// <param name="mapping">Which parameter each of them fills.</param>

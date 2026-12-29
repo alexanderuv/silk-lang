@@ -220,7 +220,7 @@ internal sealed partial class Binder
 
     /// <summary>
     /// Reports that the member <paramref name="name"/> of <paramref name="type"/> is static but used through
-    /// a value, or the other way around (rule 5.5.11). An unknown modifier of the type may have meant that its members
+    /// a value, or the other way around. An unknown modifier of the type may have meant that its members
     /// are static, as in <c>static class A</c>.
     /// </summary>
     private void ReportWrongKind(string name, TextSpan span, NamedType type, bool isStatic, BindingContext context)
@@ -246,7 +246,7 @@ internal sealed partial class Binder
 
     /// <summary>
     /// Reports <c>Type.self</c>, the type's <c>System.Type</c> object, and <c>Type.init</c>, its
-    /// constructor (rule 5.5.8), which are not members of the type and not yet supported.
+    /// constructor, which are not members of the type and not yet supported.
     /// </summary>
     /// <returns>Whether <paramref name="syntax"/>, a member of a type, is one of them.</returns>
     private bool ReportTypeKeyword(MemberExpression syntax)
@@ -379,8 +379,8 @@ internal sealed partial class Binder
     /// <summary>
     /// Binds a call of the method that <paramref name="callee"/> names, of
     /// <paramref name="receiver"/> or of the type itself. The candidates are the methods of the
-    /// name in the lookup levels of the type, without those of the wrong kind (rules 4.17.6 and
-    /// 5.5.11), and, if the call has type arguments, without those that have no type parameters.
+    /// name in the lookup levels of the type, without those of the wrong kind, and, if the call has type arguments,
+    /// without those that have no type parameters.
     /// </summary>
     /// <param name="syntax">The call.</param>
     /// <param name="callee">The method and what is before its dot.</param>
@@ -411,11 +411,11 @@ internal sealed partial class Binder
 
         var site = UseSite.Of(type, isStatic, context.Scope);
 
-        // Where the name before the dot is also a value, an instance method may be meant (rule 6.26.3).
+        // Where the name before the dot is also a value, an instance method may be meant.
         mayMeanUnknown |= InheritingTypeOf(type) is DeclaredTypeSymbol inheriting
             && MayCallUnknownMethod(inheriting, callee.Name, isStatic && typeOrValue is null);
 
-        // On a value, 'init' may be a member of that name (rule 5.5.8), also one that the class inherits from a type that is
+        // On a value, 'init' may be a member of that name, also one that the class inherits from a type that is
         // not known.
         if (callee.MemberName.Kind == TokenKind.InitKeyword
             && type.Type is DeclaredTypeSymbol created
@@ -480,7 +480,7 @@ internal sealed partial class Binder
     /// <summary>
     /// Gets the methods that a call of <paramref name="callee"/> on <paramref name="receiver"/>, a smart-cast value, can mean if
     /// none of <paramref name="methods"/>, those of the type it is used as, accepts the arguments: those of each other type
-    /// that it has (rule 7.12.2). One of these that has an error <paramref name="mayMeanUnknown"/>.
+    /// that it has. One of these that has an error <paramref name="mayMeanUnknown"/>.
     /// </summary>
     private List<(BoundExpression Receiver, Candidates Candidates)> MethodsOnOtherTypes(
         BoundExpression receiver, MemberExpression callee, List<ImmutableArray<FunctionSymbol>> methods, Scope scope, ref bool mayMeanUnknown)
@@ -540,7 +540,7 @@ internal sealed partial class Binder
     /// <summary>
     /// Gets the candidates of a call of a name that both <paramref name="functions"/> and
     /// <paramref name="types"/> have: the functions, and the constructors at the level where the
-    /// type is found that are visible in <paramref name="scope"/> (rule 6.26.2).
+    /// type is found that are visible in <paramref name="scope"/>.
     /// </summary>
     private static Candidates CandidatesOf(IEnumerable<FunctionLevel> functions, TypeLookup types, Scope scope)
         => SplitCandidates(functions
@@ -561,7 +561,7 @@ internal sealed partial class Binder
     /// <summary>
     /// Gets the constructors of <paramref name="type"/>, visible or not. Those of a .NET type are its
     /// public ones, also those that no program can use, or none if the type cannot be created. A .NET
-    /// struct that declares none without parameters has one that gives its zero value (rule 10.12.1),
+    /// struct that declares none without parameters has one that gives its zero value,
     /// unless it is one of Silk.
     /// </summary>
     private static IEnumerable<FunctionSymbol> ConstructorsOf(NamedType type)
@@ -750,8 +750,8 @@ internal sealed partial class Binder
 
     /// <summary>
     /// Reports that <paramref name="type"/> has no member <paramref name="name"/> for the code at <paramref name="span"/>, and,
-    /// where the type or namespace that has it is hidden by the value before the dot, that the name there means the value (rule
-    /// 6.26.3). A type that shares its simple name with the value has its full name in that message.
+    /// where the type or namespace that has it is hidden by the value before the dot, that the name there means the value.
+    /// A type that shares its simple name with the value has its full name in that message.
     /// </summary>
     private void ReportUnknownMember(NamedType type, string name, TextSpan span)
     {
