@@ -63,8 +63,9 @@ try
 
     var report = new Report();
     // Both builds compile the same input at the same time.
-    await Worker.ForEach(inputs, builds, (input, workers) =>
+    await Worker.ForEach([.. inputs.Index()], builds, (item, workers) =>
     {
+        var (i, input) = item;
         var (before, after) = Compile(input);
         var differences = Differences.Between(input, before, after);
         // Much in the tests of the compiler has no 'Main', and would never be emitted without one.
@@ -75,7 +76,7 @@ try
             differences = Differences.Between(input, before, after);
         }
 
-        report.Add(input, after, differences);
+        report.Add(i, input, after, differences);
 
         (Outcome Old, Outcome New) Compile(Input input)
         {
@@ -330,9 +331,9 @@ internal static partial class Libraries
                 var outcome = workers[0].Compile(request);
                 if (outcome.LacksOnlyMain)
                     outcome = workers[0].Compile(request with { Text = Sources.WithMain(text) });
-                // Without the program, the mistakes are others too, so nobody should miss this.
+                // Without the program, the mistakes would be others too, and the run no longer like any other.
                 if (outcome.Failure is { } failure)
-                    Console.Error.WriteLine($"\nLeft out {draft.Name}, because the old build fails for its library: {failure}");
+                    throw new InvalidOperationException($"The old build fails for the library of {draft.Name}: {failure}");
                 if (outcome.Image is not { } image)
                     return;
 
@@ -398,7 +399,7 @@ internal static partial class Libraries
     [GeneratedRegex("^(public|internal|private|protected|open|abstract|final|sealed|override|const|operator|infix|mutating|local)$")]
     private static partial Regex Modifier { get; }
 
-    [GeneratedRegex(@"^((public|sealed) )*interface |^(public )?(open|abstract|sealed) class ")]
+    [GeneratedRegex(@"^(public )?(interface|(open|abstract) class) ")]
     private static partial Regex IsForLibrary { get; }
 
     [GeneratedRegex(@"^((public|internal|private) )?")]
@@ -410,8 +411,8 @@ internal static partial class Libraries
 
 /// <summary>
 /// Finds the programs that the tests compile with a Silk library. Reads the C# code instead of running the tests, so it knows only texts that
-/// are written in place, in a constant or variable, or in the data of a theory. A library that a test makes look like one of another language
-/// stays one of Silk here.
+/// are written in place, in a constant or variable, or in the data of a theory. It doesn't see what a helper adds to its texts, and a library that a
+/// test makes look like one of another language stays one of Silk here.
 /// </summary>
 internal static class TestLibraries
 {
@@ -431,7 +432,12 @@ internal static class TestLibraries
             foreach (var call in method.DescendantNodes().OfType<InvocationExpressionSyntax>())
             {
                 ExpressionSyntax[] arguments = [.. call.ArgumentList.Arguments.Select(argument => argument.Expression)];
-                foreach (var (_, libraries, programs) in helpers[(call.Expression is MemberAccessExpressionSyntax access ? access.Name : call.Expression).ToString()])
+                if (All(arguments.Select(argument => LibrariesOf(argument, data))) is not { } referenced)
+                    continue;
+
+                referenced = [.. referenced.Distinct()];
+                var name = (call.Expression is MemberAccessExpressionSyntax access ? access.Name : call.Expression).ToString();
+                foreach (var (_, libraries, programs) in helpers[name])
                 {
                     if (arguments.Length <= Math.Max(libraries[^1], programs[^1]) || All(libraries.Select(i => Texts(arguments[i], data))) is not { } sources
                         || !sources.All(Sources.LooksLikeSilk))
@@ -440,18 +446,18 @@ internal static class TestLibraries
                     }
 
                     foreach (var program in Programs(arguments[programs[0]], data).Where(Sources.LooksLikeSilk))
-                        yield return new Draft(Sources.Place(call), [.. sources.Select(WithImport)], WithImport(program));
+                        yield return new Draft(Sources.Place(call), [.. referenced, .. sources.Select(WithImport)], WithImport(program));
                 }
 
-                if (All(arguments.Select(argument => LibrariesOf(argument, data))) is not { Length: > 0 } referenced)
+                if (referenced.Length == 0 || helpers.Contains(name))
                     continue;
                 foreach (var program in arguments.Select(argument => Text(argument, data)).OfType<string>().Where(Sources.LooksLikeSilk))
-                    yield return new Draft(Sources.Place(call), [.. referenced.Distinct()], program);
+                    yield return new Draft(Sources.Place(call), referenced, program);
             }
         }
     }
 
-    // As the helpers do it.
+    // Some helpers do it, and it does no harm for the others.
     private static string WithImport(string text) => $"import System\n{text}";
 
     private static int[] IndicesOf(MethodDeclarationSyntax method, params string[] names)
@@ -485,6 +491,7 @@ internal static class TestLibraries
         ObjectCreationExpressionSyntax { Type: IdentifierNameSyntax { Identifier.Text: "SilkLibrary" }, ArgumentList: { } arguments } => Library(arguments, data),
         InvocationExpressionSyntax { Expression: MemberAccessExpressionSyntax { Name.Identifier.Text: "OfAnotherLanguage" }, ArgumentList: var arguments } => Library(arguments, data),
         ConditionalExpressionSyntax choice when Text(choice.Condition, data) is { } condition => LibrariesOf(condition == "true" ? choice.WhenTrue : choice.WhenFalse, data),
+        IdentifierNameSyntax name when IsAssigned(name) => null,
         IdentifierNameSyntax name => ValueOf(name) is { } value ? LibrariesOf(value, data) : [],
         LambdaExpressionSyntax => [],
         _ => All(code.ChildNodes().Select(part => LibrariesOf(part, data))),
@@ -521,12 +528,18 @@ internal static class TestLibraries
             "false" => Text(choice.WhenFalse, data),
             _ => null,
         },
+        IdentifierNameSyntax name when IsAssigned(name) => null,
         IdentifierNameSyntax name when data.TryGetValue(name.Identifier.Text, out var value) => value,
         IdentifierNameSyntax name => ValueOf(name) is { } value ? Text(value, data) : null,
         _ => null,
     };
 
     private static string? Join(IEnumerable<string?> parts) => parts.ToList() is var known && known.Contains(null) ? null : string.Concat(known);
+
+    /// <summary>Says whether the method assigns to the variable or parameter that is called <paramref name="name"/>, so that its first value may not be the one used.</summary>
+    private static bool IsAssigned(IdentifierNameSyntax name)
+        => name.Ancestors().OfType<MethodDeclarationSyntax>().SelectMany(method => method.DescendantNodes()).OfType<AssignmentExpressionSyntax>()
+            .Any(assignment => assignment is { Left: IdentifierNameSyntax left, Parent: not InitializerExpressionSyntax } && left.Identifier.Text == name.Identifier.Text);
 
     /// <summary>Returns the first value of the variable, constant or field that is called <paramref name="name"/>, if there is one.</summary>
     private static ExpressionSyntax? ValueOf(IdentifierNameSyntax name)
@@ -665,17 +678,17 @@ internal sealed class Report
     private const int MaxGroups = 25;
     private const int MaxPlaces = 3;
     private const int MaxLines = 20;
-    private readonly ConcurrentDictionary<string, ConcurrentBag<(Input Input, Difference Difference)>> _groups = new();
+    private readonly ConcurrentDictionary<string, ConcurrentBag<(int Index, Input Input, Difference Difference)>> _groups = new();
     private int _sources, _programs, _mistakes, _compiled, _rejected, _different;
 
-    public void Add(Input input, Outcome @new, List<Difference> differences)
+    public void Add(int index, Input input, Outcome @new, List<Difference> differences)
     {
         Interlocked.Increment(ref input.Mistake is not null ? ref _mistakes : ref input.Libraries.Length > 0 ? ref _programs : ref _sources);
         Interlocked.Increment(ref @new.Image is null ? ref _rejected : ref _compiled);
         if (differences.Count > 0)
             Interlocked.Increment(ref _different);
         foreach (var difference in differences)
-            _groups.GetOrAdd(difference.Group, _ => []).Add((input, difference));
+            _groups.GetOrAdd(difference.Group, _ => []).Add((index, input, difference));
     }
 
     public void Print(TextWriter output)
@@ -685,9 +698,9 @@ internal sealed class Report
         var groups = _groups.OrderByDescending(group => group.Value.Count).ThenBy(group => group.Key, StringComparer.Ordinal).ToList();
         foreach (var (group, members) in groups.Take(MaxGroups))
         {
-            var ordered = members.OrderBy(member => member.Input.Text.Length).ThenBy(member => member.Input.Text, StringComparer.Ordinal).ToList();
+            var ordered = members.OrderBy(member => member.Input.Text.Length).ThenBy(member => member.Input.Text, StringComparer.Ordinal).ThenBy(member => member.Index).ToList();
             output.WriteLine($"\n**{members.Count} × {group}**");
-            foreach (var (input, difference) in ordered.Take(MaxPlaces))
+            foreach (var (_, input, difference) in ordered.Take(MaxPlaces))
                 output.WriteLine(string.Join(' ', new[] { "-", input.Name, input.Mistake, difference.Methods }.Where(part => !string.IsNullOrEmpty(part))));
             foreach (var library in ordered[0].Input.Libraries)
                 output.WriteLine($"Library:\n```\n{Shorten(library.Text)}\n```");
