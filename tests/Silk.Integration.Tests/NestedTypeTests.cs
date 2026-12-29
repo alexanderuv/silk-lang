@@ -3,8 +3,7 @@ using static Silk.Testing.ProgramRunner;
 namespace Silk.Integration.Tests;
 
 /// <summary>
-/// Classes and structs declared in the body of a class, and what the names in that body mean
-/// (rules 4.6.6 and 4.17.7).
+/// Classes and structs declared in the body of a class, and what the names in that body mean.
 /// </summary>
 public sealed class NestedTypeTests
 {

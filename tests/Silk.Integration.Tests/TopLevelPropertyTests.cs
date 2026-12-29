@@ -5,7 +5,7 @@ using static Silk.Testing.ProgramRunner;
 namespace Silk.Integration.Tests;
 
 /// <summary>
-/// Properties at the top level (rule 4.22.7): when their initializers run, what their accessors do and
+/// Properties at the top level: when their initializers run, what their accessors do and
 /// what other assemblies see of them.
 /// </summary>
 public sealed class TopLevelPropertyTests

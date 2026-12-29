@@ -1,4 +1,4 @@
-// Where a test proves nothing about a variable, it keeps its type (rules 7.12 to 7.13).
+// Where a test proves nothing about a variable, it keeps its type.
 struct Counter(var N: Int) { mutating func Up() { N += 1 } }
 interface Shape { func Area(): Int }
 interface Named { func Tag(): String }

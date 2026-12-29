@@ -5,7 +5,7 @@ using static Silk.Testing.ProgramRunner;
 namespace Silk.Integration.Tests;
 
 /// <summary>
-/// Properties that a subclass overrides, and which accessors a use runs (rules 4.8 to 4.9.5 and 4.22.4).
+/// Properties that a subclass overrides, and which accessors a use runs.
 /// </summary>
 public sealed class PropertyOverrideTests
 {
@@ -99,7 +99,7 @@ public sealed class PropertyOverrideTests
 
     /// <summary>
     /// An assignment of an <c>open</c> property that is not yet assigned on every path stores in the field of the class, and
-    /// every other one runs the setter of the override (rule 4.22.4), also where a branch or a loop decides.
+    /// every other one runs the setter of the override, also where a branch or a loop decides.
     /// </summary>
     [Fact]
     public Task FirstAssignmentDuringConstruction_RunsNoOverride()
@@ -144,7 +144,7 @@ public sealed class PropertyOverrideTests
             "3 31 6\nX 2\nY 30\nY 31\nZ 6\nX 3\n100 7 9\n5 9\n");
 
     /// <summary>
-    /// A condition decides on which paths a property is assigned (rule 6.7.1), and a literal one has one value. The override runs
+    /// A condition decides on which paths a property is assigned, and a literal one has one value. The override runs
     /// for the second assignment only where the first has run on every path.
     /// </summary>
     [Theory]
@@ -616,7 +616,7 @@ public sealed class PropertyOverrideTests
 
     /// <summary>
     /// Properties of the primary constructor are assigned before the base constructor runs, so its code already reads
-    /// that of the subclass, and not one of the body (rule 4.7.4).
+    /// that of the subclass, and not one of the body.
     /// </summary>
     [Fact]
     public Task PropertyOfThePrimaryConstructor_OverridesBeforeTheBaseConstructorRuns()

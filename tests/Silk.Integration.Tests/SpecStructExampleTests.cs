@@ -3,8 +3,8 @@ using static Silk.Testing.ProgramRunner;
 namespace Silk.Integration.Tests;
 
 /// <summary>
-/// The examples <c>Point</c>, <c>Counter</c>, <c>Money</c>, <c>Pair</c>, <c>Range</c> and <c>Steps</c> in section 4.2
-/// of the language specification, and <c>Temperature</c> in section 4.8, with calls that show what their
+/// The examples <c>Point</c>, <c>Counter</c>, <c>Money</c>, <c>Pair</c>, <c>Range</c> and <c>Steps</c>
+/// of the language specification, and <c>Temperature</c>, with calls that show what their
 /// comments say. The lines marked <c>ERROR</c> are in tests of their own. The other examples there need
 /// features that come later.
 /// </summary>

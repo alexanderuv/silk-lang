@@ -6,7 +6,7 @@ using static Silk.Testing.ProgramRunner;
 namespace Silk.Integration.Tests;
 
 /// <summary>
-/// <c>ToInt()</c> and the other members that convert a number explicitly (rule 3.8.3).
+/// <c>ToInt()</c> and the other members that convert a number explicitly.
 /// </summary>
 public sealed class NumericConversionTests
 {

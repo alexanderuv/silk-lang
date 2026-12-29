@@ -12,7 +12,7 @@ If any of these files don't exist, **proceed silently**. Don't flag their absenc
 
 ## No ADRs before v1.0
 
-Don't write ADRs until Silk reaches v1.0. Record language decisions, with their reasons, in `docs/lang-spec/` and `docs/dotnet-runtime-semantics.md`.
+Don't write ADRs until Silk reaches v1.0. Record language decisions, with their reasons, in `docs/lang-spec/` and `docs/dotnet-runtime-semantics.md`, as short as [specs.md](specs.md) asks.
 
 ## File structure
 

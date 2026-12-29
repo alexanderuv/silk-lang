@@ -5,7 +5,7 @@ namespace Silk.Integration.Tests;
 
 /// <summary>
 /// Structs that the program declares: they are created with their primary constructor, used as
-/// types, and their properties are read (section 4.2).
+/// types, and their properties are read.
 /// </summary>
 public sealed class StructDeclarationTests
 {

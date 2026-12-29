@@ -1,6 +1,6 @@
 # Silk Language Specification
 
-This document serves as the canonical reference for Silk's syntax and semantics. It defines what the language *is*, complementing the implementation roadmap which describes how to build it.
+The specification gives direction: it says what was decided about the language, and why. What Silk does in every detail is in the compiler and its tests, and what may go into these chapters is in [specs.md](../agents/specs.md).
 
 ## Document Structure
 
@@ -33,7 +33,6 @@ This document serves as the canonical reference for Silk's syntax and semantics.
 This specification uses the following conventions:
 
 - **EBNF notation** for grammar rules (see [Chapter 2](02-grammar.md))
-- **Numbered prose rules** for semantic specifications
 - **Code examples** in Silk syntax with comments
 - `monospace` for code, keywords, and identifiers
 - *italics* for technical terms on first use
@@ -47,4 +46,4 @@ This specification describes Silk 1.0.
 
 - [Authoritative Grammar](../../grammar/silk.ebnf) - The EBNF grammar the parser implements
 - [.NET Runtime Semantics](../dotnet-runtime-semantics.md) - How Silk constructs map onto the CLR
-- [Implementation Roadmap](../../plan/) - Current implementation state and vertical roadmap
+- [Implementation Roadmap](../../plan/) - The verticals, and which of them are built
