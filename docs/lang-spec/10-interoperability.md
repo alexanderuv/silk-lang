@@ -1,6 +1,6 @@
 # Chapter 10: .NET Interoperability
 
-Silk uses .NET libraries directly, and C# can use what is written in Silk. Neither side needs wrappers. Most of it works as in C#, so this chapter is about what looks different in Silk, or is stricter. Which .NET construct stands for each Silk construct is in the document on [runtime semantics](../dotnet-runtime-semantics.md#5-null).
+Silk uses .NET libraries directly, and C# can use what is written in Silk. Neither side needs wrappers. Most of it works as in C#, so this chapter is about what looks different in Silk, or is stricter. Which .NET construct stands for each Silk construct is in the document on [runtime semantics](../dotnet-runtime-semantics.md).
 
 ## 10.1 Overview
 
