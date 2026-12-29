@@ -480,7 +480,7 @@ class Page(let Title: String) {
 }
 ```
 
-> **Rule 4.6.4:** An initializer block and a property initializer, also at the top level, cannot `return`, and neither can the arguments of a constructor call in a header: `self(...)` or `super(...)` in that of a constructor, or the base constructor in that of a class. A constructor may `return` without a value, where every property is assigned once the `finally` blocks around the `return` have run ([rule 6.7.2](06-statements.md#var-declarations-mutable-binding)).
+> **Rule 4.6.4:** An initializer block and a property initializer, also at the top level, cannot `return`, and neither can the arguments of a constructor call in a header: `self(...)` or `super(...)` in that of a constructor, or the base constructor in that of a class. A constructor may `return` without a value, where every property is assigned once the `finally` blocks around the `return` have run ([rule 6.7.2](06-statements.md#assigned-before-use)).
 
 > **Rule 4.6.5:** The primary constructor is `public`. To hide construction, declare `private init(...)` in the body of a class without a primary constructor.
 
@@ -1501,7 +1501,7 @@ struct Temperature(var Celsius: Double) {
 | `var D: Int` with `get() = A` and `set(v) { A = v }` | no | custom |
 | `let E: Int = 1` with `get() = field + 1` | yes | none |
 
-> **Rule 4.22.4:** A property's initializer stores its value directly in the backing field. So does an assignment in construction code to a property with a generated setter that is not yet assigned on every path, also when the property is `open`. Every other assignment runs the setter, in initializer blocks and constructors too. A property with a backing field and a custom `set` must therefore have an initializer. [Rule 6.7.1](06-statements.md#var-declarations-mutable-binding) says on which paths it is assigned:
+> **Rule 4.22.4:** A property's initializer stores its value directly in the backing field. So does an assignment in construction code to a property with a generated setter that is not yet assigned on every path, also when the property is `open`. Every other assignment runs the setter, in initializer blocks and constructors too. A property with a backing field and a custom `set` must therefore have an initializer. [Rule 6.7.1](06-statements.md#assigned-before-use) says on which paths it is assigned:
 
 ```silk
 open class Gauge(a: Bool, b: Bool) {
