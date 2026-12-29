@@ -276,6 +276,12 @@ public sealed class EmitterInterfaceTests
         abstract class LeavesOut : Setter(), TooSpecific
         interface NeverNull : IUnmarkedPlayer { override func Play(): String }
         abstract class MayBeNull : WornTape(), NeverNull
+        interface Nullable { func Play(): String? }
+        interface Never : Nullable { override func Play(): String }
+        open class Silent { func Play(): String? = null }
+        open class OpenSilent { open func Play(): String? = null }
+        abstract class MayBeNullInSilk : Silent(), Never
+        abstract class CanBeOverridden : OpenSilent(), Never
         func Main() { }
         """,
         static reader =>
@@ -284,6 +290,8 @@ public sealed class EmitterInterfaceTests
             Assert.Equal(["P.get_Origin$bridge"], BridgesOf("Fits"));
             Assert.Empty(BridgesOf("LeavesOut"));
             Assert.Equal(["System.IUnmarkedPlayer.Play$bridge"], BridgesOf("MayBeNull"));
+            Assert.Equal(["Nullable.Play$bridge"], BridgesOf("MayBeNullInSilk"));
+            Assert.Empty(BridgesOf("CanBeOverridden"));
 
             IEnumerable<string> BridgesOf(string type) => MetadataTestHelper.FindType(reader, type).GetMethods()
                 .Select(method => reader.GetString(reader.GetMethodDefinition(method).Name))

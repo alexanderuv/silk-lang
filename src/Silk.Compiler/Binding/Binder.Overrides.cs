@@ -310,11 +310,7 @@ internal sealed partial class Binder
     private static bool TakesSameNulls(FunctionSymbol first, FunctionSymbol second)
         => IsOfOtherLanguage(first) && IsOfOtherLanguage(second) || !TakesMoreNulls(first, second) && !TakesMoreNulls(second, first);
 
-    /// <summary>
-    /// Gets whether <paramref name="member"/> is one of .NET that no Silk compiler emitted, so that its nulls only mean what its own language checks.
-    /// </summary>
-    private static bool IsOfOtherLanguage(ValueSymbol member)
-        => member is MetadataFunction { DeclaringType.Assembly.IsSilk: false } or MetadataValueMember { DeclaringType.Assembly.IsSilk: false };
+    private static bool IsOfOtherLanguage(ValueSymbol member) => InterfaceMembers.IsOfOtherLanguage(member);
 
     /// <summary>
     /// Gets whether <paramref name="method"/> takes null for a parameter for which <paramref name="other"/>, a method with as many, does not.
@@ -611,15 +607,7 @@ internal sealed partial class Binder
                 || CheckOverrideType(member, type, overridden, _programDiagnostics))
             && (!_inferredImplementations.Contains(member) || FitsImplemented(member, type, _programDiagnostics));
 
-    /// <summary>
-    /// Gets the return type of a method, or the type of a property.
-    /// </summary>
-    private static TypeSymbol TypeOf(ValueSymbol member) => member switch
-    {
-        FunctionSymbol function => function.ReturnType,
-        ValueMemberSymbol property => property.Type,
-        _ => throw new UnreachableException($"'{member.Name}' is neither a method nor a property."),
-    };
+    private static TypeSymbol TypeOf(ValueSymbol member) => InterfaceMembers.TypeOf(member);
 
     /// <summary>
     /// Gets the type that declares <paramref name="member"/>, a method or a property.
@@ -655,16 +643,9 @@ internal sealed partial class Binder
         if (DeclaringTypeOfMember(member) is not { } type)
             throw new UnreachableException($"'{member.Name}' overrides nothing.");
 
-        var expected = TypeOf(overridden);
-        var property = member as PropertySymbol;
-        var hasSetter = property is { HasSetter: true } || HasSetter(overridden);
-        if (actual == expected
-            || actual == TypeSymbol.Error
-            || expected == TypeSymbol.Error
-            || !hasSetter && IsSubtypeForOverride(actual, expected))
-        {
+        // A setter that is missing or not visible enough is an error of its own.
+        if ((MemberFit.Find(member, actual, overridden, IsSubtypeForOverride) & Misfits.AnyType) == Misfits.None)
             return true;
-        }
 
         // Until all members are declared, the other checks of the type go on (see BindOverrides).
         var isUnchecked = IsUnchecked(type, NameOf(member));
@@ -684,14 +665,15 @@ internal sealed partial class Binder
         if (withoutReturnType is not null)
             _overridesWithoutReturnType.Add(withoutReturnType);
 
+        var property = member as PropertySymbol;
         var syntax = member is FunctionSymbol function ? function.Declaration?.ReturnType : property?.TypeSyntax;
         if ((syntax?.Span ?? DeclaredAtOf(member)) is not { } span)
             throw new UnreachableException($"'{member.Name}' overrides nothing.");
 
-        var owner = NamedOwnerOf(overridden);
+        var (expected, owner) = (TypeOf(overridden), NamedOwnerOf(overridden));
         var names = new TypeNames([actual, expected, owner]);
         var notes = NotesAt(DeclaredAtOf(overridden), names.Of(owner), overridden.Name);
-        if (hasSetter)
+        if (HasSetter(member) || HasSetter(overridden))
         {
             diagnostics.Report(DiagnosticDescriptors.Binder.OverridePropertyTypeMismatch, span, notes, overridden.Name, InCode(expected, _bodyScopes[type]), names.Of(owner));
             return false;
@@ -928,7 +910,7 @@ internal sealed partial class Binder
             return null;
         }
 
-        var (actual, expected) = (TypeOf(found), TypeOf(missing));
+        var actual = TypeOf(found);
         var names = new TypeNames([OwnerOf(found), actual, .. found is FunctionSymbol { Parameters: var own } ? own.Select(static parameter => parameter.Type) : []]);
         List<string> differences = [];
         if (found is FunctionSymbol { Parameters: var parameters })
@@ -940,7 +922,7 @@ internal sealed partial class Binder
                 differences.Add($"takes {string.Join(" and ", taken)}");
         }
 
-        if (actual != expected && (HasSetter(missing) || !IsSubtypeForOverride(actual, expected)))
+        if ((MisfitsOf(found, missing) & Misfits.AnyType) != Misfits.None)
             differences.Add($"{(method is null ? "is of type" : "returns")} '{names.Of(actual)}'");
         return differences is [] ? null : new(span, $"'{names.Of(OwnerOf(found))}.{found.Name}' {string.Join(" and ", differences)}");
 

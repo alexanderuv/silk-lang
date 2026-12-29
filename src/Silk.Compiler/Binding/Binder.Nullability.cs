@@ -700,34 +700,6 @@ internal sealed partial class Binder
             && (type.DotNetType == supertype.DotNetType || _core.IsSubtype(type.DotNetType, supertype.DotNetType));
 
     /// <summary>
-    /// Gets the types of <paramref name="member"/> and of <paramref name="implemented"/>, one of an interface that it may
-    /// implement, to compare them by. What a .NET member says about null is left out: <see cref="CanImplement(ValueSymbol, ValueSymbol)"/>
-    /// checks whether it may give null where none is allowed. So is what a member of Silk and a .NET interface member say, unless
-    /// only the first may be null. With a setter, one that says less could be assigned null.
-    /// </summary>
-    private static (TypeSymbol Actual, TypeSymbol Expected) TypesToFit(ValueSymbol member, ValueSymbol implemented)
-    {
-        var (actual, expected) = (TypeOf(member), TypeOf(implemented));
-        var leavesOutNull = IsDotNet(member) ? IsDotNet(implemented) || !HasSetter(implemented)
-            : IsDotNet(implemented) && !HasSetter(implemented) && (actual is not NullableTypeSymbol || expected is NullableTypeSymbol);
-        return leavesOutNull ? DotNetTypesOf(member, implemented) : (actual, expected);
-    }
-
-    /// <summary>
-    /// Gets the types that .NET has for those of <paramref name="member"/> and of <paramref name="implemented"/>, one of an interface.
-    /// <c>Nothing</c> counts only as itself, except where a .NET class has the interface already: for .NET, it is only
-    /// an attribute on <c>void</c>.
-    /// </summary>
-    private static (TypeSymbol Actual, TypeSymbol Expected) DotNetTypesOf(ValueSymbol member, ValueSymbol implemented)
-    {
-        var (actual, expected) = (TypeOf(member), TypeOf(implemented));
-        return (actual == TypeSymbol.Nothing || expected == TypeSymbol.Nothing)
-                && !(member.ContainingType is MetadataTypeSymbol type && implemented.ContainingType is MetadataTypeSymbol @interface && type.Supertypes.Types.Contains(@interface))
-            ? (actual, expected)
-            : (actual.DotNetType, expected.DotNetType);
-    }
-
-    /// <summary>
     /// Finds the method that .NET runs for a call with the signature of <paramref name="inherited"/> on an object of
     /// <paramref name="type"/>, which has that from its .NET base class. What this one says about null decides whether
     /// <paramref name="inherited"/> can implement a member of an interface: the closest method of Silk with the .NET parameters, or
