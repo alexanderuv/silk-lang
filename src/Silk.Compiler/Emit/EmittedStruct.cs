@@ -34,7 +34,7 @@ internal sealed class EmittedStruct : EmittedDeclaredType
     /// <param name="symbol">The struct.</param>
     /// <param name="type">The struct with its constructors.</param>
     /// <param name="methods">
-    /// The methods that the program declares, the <see cref="Lowering.GeneratedMethods"/>, and their
+    /// The methods that the program declares, the <see cref="GeneratedMethods"/>, and their
     /// stubs, whose bodies are emitted with those of the functions.
     /// </param>
     /// <param name="valueType"><c>System.ValueType</c>.</param>

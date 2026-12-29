@@ -217,6 +217,13 @@ internal sealed class CoreTypes
     };
 
     /// <summary>
+    /// Finds the <c>ToString</c> that gives the text of a value of <paramref name="type"/> if that is known here: the one of a struct
+    /// that the program declares, unless <c>IFormattable</c> gives its text.
+    /// </summary>
+    public MethodSymbol? FindTextMethod(TypeSymbol type)
+        => type is StructSymbol declared && !IsSubtype(declared, Formattable) ? declared.ToStringMethod : null;
+
+    /// <summary>
     /// Finds the .NET type that says which other .NET types are supertypes of <paramref name="type"/>: the one that
     /// has its members, or for a type of the program the innermost one that it derives from.
     /// </summary>

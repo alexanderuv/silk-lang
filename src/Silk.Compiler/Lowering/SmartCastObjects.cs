@@ -8,9 +8,6 @@ namespace Silk.Compiler.Lowering;
 /// Rewrites a lowered program so that a smart-cast value of a value type stays the object that it was taken out of where it is
 /// converted to a reference type, instead of being boxed again: a test never changes which object a value is.
 /// </summary>
-/// <remarks>
-/// It runs after flow analysis, which follows the values as the program writes them.
-/// </remarks>
 internal sealed class SmartCastObjects : BoundTreeRewriter
 {
     // The locals read so far, among them those that hold an object that is needed.

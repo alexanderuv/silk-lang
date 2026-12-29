@@ -1,8 +1,7 @@
-using Silk.Compiler.Binding;
 using Silk.Compiler.Symbols;
 using Silk.Compiler.Syntax;
 
-namespace Silk.Compiler.Lowering;
+namespace Silk.Compiler.Binding;
 
 /// <summary>
 /// The bodies of the generated methods that Silk code could express: the text form and <c>Copy</c> of a struct,
@@ -12,9 +11,15 @@ namespace Silk.Compiler.Lowering;
 internal static class GeneratedMethods
 {
     /// <summary>
+    /// Creates the generated methods of <paramref name="types"/>, those of the structs first.
+    /// </summary>
+    public static IReadOnlyList<BoundFunction> Create(IReadOnlyList<BoundDeclaredType> types)
+        => [.. types.Select(static type => type.Symbol).OfType<StructSymbol>().SelectMany(Of), .. types.SelectMany(static type => Bridges(type.Symbol))];
+
+    /// <summary>
     /// Creates the methods of <paramref name="type"/>, without <c>ToString</c> if the program declares it.
     /// </summary>
-    public static IEnumerable<BoundFunction> Of(StructSymbol type)
+    private static IEnumerable<BoundFunction> Of(StructSymbol type)
     {
         if (type.ToStringMethod.IsGenerated)
             yield return CreateToString(type);
@@ -74,7 +79,7 @@ internal static class GeneratedMethods
     /// <see cref="ClassSymbol.LeftOutMembers"/> of a class, and the methods for its <see cref="ClassSymbol.LeftOutBridges"/>
     /// and <see cref="ClassSymbol.SlotBridges"/>.
     /// </summary>
-    public static IEnumerable<BoundFunction> Bridges(DeclaredTypeSymbol type)
+    private static IEnumerable<BoundFunction> Bridges(DeclaredTypeSymbol type)
     {
         var isInterface = type is InterfaceSymbol;
         foreach (var (method, implementation) in type.Forwarders)

@@ -1,9 +1,8 @@
 namespace Silk.Compiler.Binding;
 
 /// <summary>
-/// A bound node of a kind the lowerer leaves in place or makes, which flow analysis
-/// handles. The emitter handles every one but an error, since a program with errors is
-/// not emitted. The kinds the lowerer rewrites do not implement it.
+/// A bound node of a kind the lowerer leaves in place or makes, which the emitter handles. The kinds the lowerer
+/// rewrites do not implement it, and neither does an error, since a program with errors is not lowered.
 /// <para>
 /// Some nodes of these kinds never survive lowering either: a <c>String + value</c>,
 /// a call of an intrinsic, and a call whose arguments are out of parameter order. The

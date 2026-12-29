@@ -23,7 +23,7 @@ internal sealed class TextConversion(CoreTypes core)
 
     /// <summary>
     /// Returns the text of <paramref name="value"/>, which is already lowered, as a <c>String</c>
-    /// that is not null. An expression without a value, such as a <c>return</c> or an error, is
+    /// that is not null. An expression without a value, such as a <c>return</c>, is
     /// returned as it is, and so is a <c>String</c> that cannot be null.
     /// </summary>
     /// <param name="value">The value.</param>
@@ -39,7 +39,7 @@ internal sealed class TextConversion(CoreTypes core)
                 return Literal("null", syntax);
 
             // The text does not depend on the type that the value has been converted to, so it is
-            // found without the conversion, which would box a number.
+            // found without the conversion, which would box a number. EarlyReads.Code.AddTextOf finds the same values.
             case BoundConversionExpression { Type.IsValueType: false } conversion:
                 return ToText(conversion.Operand, syntax);
             case BoundIfExpression { Else: { } @else } conditional when EndsInObjectConversion(conditional):
@@ -60,8 +60,8 @@ internal sealed class TextConversion(CoreTypes core)
         if (value.Type is NullableTypeSymbol { IsValueType: true, UnderlyingType: var underlying })
             return TextOfNullable(value, underlying, syntax);
 
-        if (value.Type is StructSymbol type && !_core.IsSubtype(type, _core.Formattable))
-            return TextOfDeclaredStruct(value, type, syntax);
+        if (_core.FindTextMethod(value.Type) is { } toString)
+            return TextOfDeclaredStruct(value, toString, syntax);
 
         return value.Type.ToStringConversion switch
         {
@@ -131,26 +131,22 @@ internal sealed class TextConversion(CoreTypes core)
     }
 
     /// <summary>
-    /// Returns the text of <paramref name="value"/>, of the struct <paramref name="type"/> that the
-    /// program declares and that is not formattable: what its <c>ToString</c> returns, or nothing if
-    /// that is null. The method changes nothing, so it needs no copy of a struct that has an address.
+    /// Returns the text of <paramref name="value"/>, a struct that the program declares and that is not
+    /// formattable: what <paramref name="toString"/>, its <c>ToString</c>, returns, or nothing if that is null.
+    /// The method changes nothing, so it needs no copy of a struct that has an address.
     /// </summary>
-    private BoundExpression TextOfDeclaredStruct(BoundExpression value, StructSymbol type, SyntaxNode syntax)
+    private BoundExpression TextOfDeclaredStruct(BoundExpression value, MethodSymbol toString, SyntaxNode syntax)
     {
-        // The return type of the override is erroneous, which has been reported, so the text does not matter.
-        if (type.ToStringMethod.ReturnType == TypeSymbol.Error)
-            return new BoundBlockExpression(syntax, [new BoundExpressionStatement(syntax, value)], Literal("", syntax));
-
         if (value.IsPlace)
             return Call(value);
 
-        var variable = new VariableSymbol("<value>", type);
+        var variable = new VariableSymbol("<value>", value.Type);
         return new BoundBlockExpression(
             syntax, [new BoundVariableDeclaration(syntax, variable, value)], Call(new BoundVariableExpression(syntax, variable)));
 
         BoundExpression Call(BoundExpression receiver)
         {
-            var text = new BoundCallExpression(syntax, type.ToStringMethod, [], receiver: receiver);
+            var text = new BoundCallExpression(syntax, toString, [], receiver: receiver);
             return MayBeNull(text) ? new BoundCoalesceExpression(syntax, text, Literal("", syntax)) : text;
         }
     }

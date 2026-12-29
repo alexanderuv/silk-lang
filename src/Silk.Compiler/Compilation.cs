@@ -105,23 +105,23 @@ public sealed class Compilation
             // only the names they declared, typed Error.
             var boundProgram = binder.Bind(compilationUnit);
 
-            // Phase 3: Lowering, even after errors, so that flow analysis still runs
-            var loweredProgram = Lowerer.Lower(boundProgram);
-
-            // Phase 4: Flow analysis, reported with the binder's diagnostics
-            var flow = FlowAnalysis.Analyze(loweredProgram, CodeWithErrors.Find(compilationUnit, parser.Diagnostics, boundProgram));
+            // Phase 3: Flow analysis, even after errors, of the code that has none. It is reported with the binder's diagnostics.
+            var flow = FlowAnalysis.Analyze(boundProgram, CodeWithErrors.Find(compilationUnit, parser.Diagnostics, boundProgram));
             semanticDiagnostics = flow.DiagnosticsWith(boundProgram);
 
             var diagnostics = DiagnosticBag.MergeInSourceOrder(parser.Diagnostics, semanticDiagnostics);
             if (diagnostics.HasErrors)
                 return (diagnostics, default);
 
+            // Phase 4: Lowering, of a program without errors
+            var loweredProgram = Lowerer.Lower(boundProgram, flow.FirstAssignments);
+
             // Phase 5: Emission, to memory
-            return (diagnostics, _emit(FirstAssignmentRewriter.Rewrite(loweredProgram, flow.FirstAssignments), core));
+            return (diagnostics, _emit(loweredProgram, core));
         }
         catch (UnreadableReferenceException exception)
         {
-            // The members of a type are read when they are first used, in binding, lowering or
+            // The members of a type are read when they are first used, in binding, flow analysis, lowering or
             // emission, so corrupt ones are found only here, and reported with everything found until then.
             exception.ReportTo(referenceDiagnostics);
             return (DiagnosticBag.MergeInSourceOrder(referenceDiagnostics, DiagnosticBag.MergeInSourceOrder(parser.Diagnostics, semanticDiagnostics)), default);

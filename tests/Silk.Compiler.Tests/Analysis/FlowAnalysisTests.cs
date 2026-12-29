@@ -2,42 +2,17 @@ using Silk.Compiler.Analysis;
 using Silk.Compiler.Binding;
 using Silk.Compiler.Diagnostics;
 using Silk.Compiler.Syntax;
-using Silk.Compiler.Tests.Lowering;
 using Silk.Compiler.Text;
 using static Silk.Compiler.Tests.Binding.BinderTestHelper;
 
 namespace Silk.Compiler.Tests.Analysis;
 
 /// <summary>
-/// Flow analysis of the lowered program: reachability (missing returns and
+/// Flow analysis of the bound program: reachability (missing returns and
 /// unreachable code), definite assignment, and single assignment of <c>let</c>.
 /// </summary>
 public sealed class FlowAnalysisTests
 {
-    // ---- Lowered nodes ----
-
-    [Fact]
-    public void RightOperandOfACoalesce_MayNotRun()
-    {
-        var (bound, text) = Bind("""
-            func Main() {
-                var x: Int
-                var y: Int
-                let s = if Environment.HasShutdownStarted { "a" } else { x = y; "b" }
-                Print(x)
-            }
-            """);
-        Assert.Empty(bound.Diagnostics);
-        var program = NodeReplacer.Lower(bound, forIf: static conditional => new BoundCoalesceExpression(
-            conditional.Syntax, conditional.Then, conditional.Else ?? throw new InvalidOperationException("The conditional has two branches.")));
-
-        var diagnostics = FlowAnalysis.Analyze(program, CodeWithErrors.None).Diagnostics.ToList();
-
-        // y is read in the operand, and what the operand assigns to x is not certain after it.
-        Assert.All(diagnostics, static diagnostic => Assert.Equal(DiagnosticDescriptors.Binder.UnassignedVariable.Id, diagnostic.Descriptor.Id));
-        Assert.Equal([(4, 66), (5, 11)], diagnostics.Select(diagnostic => text.GetLineAndColumn(diagnostic.Span.Start)));
-    }
-
     // ---- Construction ----
 
     /// <summary>
@@ -155,6 +130,76 @@ public sealed class FlowAnalysisTests
             func Take(c: C) { }
             func Main() { }
             """, errors);
+
+    /// <summary>
+    /// The arguments run before the struct that a call changes is read from its property, so they can assign the variable that has the
+    /// property. The variable that a method is called on itself is read first, whatever the arguments and the kind of the method.
+    /// </summary>
+    [Theory]
+    [InlineData("p.A.Add(if c { p = P(S(1)); 1 } else { p = P(S(3)); 2 })")]
+    [InlineData("q.B.A.Add(if c { q = Q(P(S(1))); 1 } else { q = Q(P(S(3))); 2 })")]
+    [InlineData("p.A.Add(if c { p = P(S(1)); 1 } else { 2 })", "SILK2030 6:1: Variable 'p' must be assigned before it is used")]
+    [InlineData("s.Add(if c { s = S(1); 1 } else { s = S(2); 2 })", "SILK2030 6:1: Variable 's' must be assigned before it is used")]
+    [InlineData("s.Two(b: if c { s = S(1); 1 } else { s = S(2); 2 }, a: One())", "SILK2030 6:1: Variable 's' must be assigned before it is used")]
+    [InlineData("s.Default(if c { s = S(1); 1 } else { s = S(2); 2 }, One())", "SILK2030 6:1: Variable 's' must be assigned before it is used")]
+    public void ReceiverThatAnArgumentAssigns_IsReadAfterItOnlyIfAPropertyHoldsIt(string call, params string[] errors)
+        => AssertErrors($$"""
+            interface I { func Default(a: Int, b: Int): Int = a }
+            struct S(var N: Int) : I { mutating func Add(n: Int) { N += n }; mutating func Two(a: Int, b: Int) { N += b } }
+            struct P(var A: S)
+            struct Q(var B: P)
+            func F(c: Bool) { var s: S; var p: P; var q: Q
+            {{call}} }
+            func One(): Int = 1
+            func Main() { }
+            """, errors);
+
+    /// <summary>
+    /// What a .NET method says about an argument after its result holds also where the call changes a struct in a property, which is
+    /// stored back before the result is used.
+    /// </summary>
+    [Theory]
+    [InlineData("if Int.TryParse(ARGUMENT, &c.T.dwLowDateTime) { Print(n) }")]
+    [InlineData("if !Int.TryParse(ARGUMENT, &c.T.dwLowDateTime) { return }; Print(n)")]
+    [InlineData("if Int.TryParse(ARGUMENT, &c.T.dwLowDateTime) && n > 0 { return }")]
+    [InlineData("if !Int.TryParse(ARGUMENT, &c.T.dwLowDateTime) { Print(n) }", "SILK2030 4:102: Variable 'n' must be assigned before it is used")]
+    public void ArgumentThatIsNotNullAfterACallOnACopy_HasRun(string statements, params string[] errors)
+        => AssertErrors($$"""
+            import System.Runtime.InteropServices.ComTypes.FILETIME
+            class C { var T: FILETIME = FILETIME() }
+            func F(s: String?, c: C) { let n: Int
+            {{statements.Replace("ARGUMENT", "s?.PadLeft(if s == \"a\" { n = 1; 1 } else { n = 2; 2 })", StringComparison.Ordinal)}} }
+            func Main() { }
+            """, errors);
+
+    /// <summary>
+    /// Two fields of a struct in one property are changed in one copy, so the property is used once.
+    /// </summary>
+    [Fact]
+    public void TwoReferencesIntoOneProperty_AreOneUse()
+        => AssertErrors("""
+            import System.Runtime.InteropServices.ComTypes.FILETIME
+            import System.Threading.ThreadPool
+            class C {
+            var T: FILETIME = FILETIME() set(v) { field = v }
+            let Z: Int
+            init {
+            ThreadPool.GetMaxThreads(&T.dwLowDateTime, &T.dwHighDateTime)
+            Z = 1 } }
+            func Main() { }
+            """, "SILK2144 7:27: 'T' cannot be used until property 'Z' is assigned");
+
+    /// <summary>
+    /// The body of the only entry of an exhaustive <c>when</c> runs right after the subject.
+    /// </summary>
+    [Theory]
+    [InlineData("when B(return 1) { true, false -> Print(1) }", 35)]
+    [InlineData("return when B(return 1) { true, false -> 1 }", 42)]
+    [InlineData("when B(return 1) { else -> Print(1) }", 28)]
+    [InlineData("when B(return 1) { true, false -> when B(1) { true -> Print(1); false -> Print(2) } }", 35)]
+    [InlineData("when B(return 1) { true -> Print(1); false -> Print(2) }", 28)]
+    public void EntryAfterASubjectThatNeverCompletes_IsReported(string statement, int column)
+        => AssertErrors($"func B(n: Int): Bool = true\nfunc F(): Int {{\n{statement} }}\nfunc Main() {{ }}", $"SILK2032 3:{column}: Unreachable code");
 
     /// <summary>
     /// A change of a struct in a property calls the getter and the setter, and is one use.

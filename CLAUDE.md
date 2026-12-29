@@ -5,7 +5,7 @@ Silk is a statically typed language that compiles to .NET IL. This repo holds th
 ## Project Structure
 
 ```text
-src/Silk.Compiler/      Lexer, Parser (Syntax/), Binder (Binding/, Symbols/), Lowerer (Lowering/), Flow analysis (Analysis/), Emitter (Emit/)
+src/Silk.Compiler/      Lexer, Parser (Syntax/), Binder (Binding/, Symbols/), Flow analysis (Analysis/), Lowerer (Lowering/), Emitter (Emit/)
 src/Silk.Cli/           `silk <file.silk> [-o out.dll]` command-line driver
 tests/Silk.Cli.Tests/           CLI driver tests
 tests/Silk.Compiler.Tests/      Unit tests per compiler phase

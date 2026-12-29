@@ -59,14 +59,12 @@ public sealed class BranchHoisterTests
     [InlineData("let x = (try { 2 } catch { 3 }) + n")]
     [InlineData("let x = n == 1 && try { true } catch { false }")]
     [InlineData("let x = n == 1 ? try { 1 } catch { 2 } : 3")]
-    public void BodyThatNeedsNoLocals_StaysTheSame(string statements)
+    public void BodyThatNeedsNoLocals_GetsNone(string statements)
     {
-        var lowered = Lower(Before + statements);
+        var declarations = LoweredTree.Nodes(Rewrite(Before + statements)).OfType<BoundVariableDeclaration>();
 
-        Assert.Same(lowered.MainFunction!.Body, BranchHoister.Rewrite(lowered).MainFunction!.Body);
+        Assert.DoesNotContain(declarations, static declaration => declaration.Variable.Name == "<value>");
     }
 
-    private static LoweredProgram Rewrite(string statements) => BranchHoister.Rewrite(Lower(statements));
-
-    private static LoweredProgram Lower(string statements) => Lowerer.Lower(AssertNoDiagnostics($"func Main() {{ {statements} }}"));
+    private static LoweredProgram Rewrite(string statements) => Lowerer.Lower(AssertNoDiagnostics($"func Main() {{ {statements} }}"), []);
 }
