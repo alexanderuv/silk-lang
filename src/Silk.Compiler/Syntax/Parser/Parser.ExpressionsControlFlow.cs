@@ -275,10 +275,10 @@ internal sealed partial class Parser
         || (ctx.IsTrailingLambdaSuppressed && Check(TokenKind.OpenBrace));
 
     /// <summary>
-    /// Parses the value of a <c>return</c> or <c>throw</c>, or returns <see langword="null"/> if there is none (rule 6.27). A newline
-    /// ends the jump, like any other statement, and so does what <see cref="IsAtEndOfJump"/> finds, but not an <c>else</c> that was
-    /// reported as the name of a value. An assignment has no value (rule 6.9.1), so in <c>return x = 2</c> the <c>=</c> is unexpected,
-    /// and the jump is not the target of an assignment.
+    /// Parses the value of a <c>return</c> or <c>throw</c>, or returns <see langword="null"/> if there is none (rule 6.27). The jump ends
+    /// at a newline, like any other statement, where <see cref="IsAtEndOfJump"/> says so, and at an <c>else</c>, <c>catch</c> or
+    /// <c>finally</c> that was not reported as the name of a value. An assignment has no value (rule 6.9.1), so in <c>return x = 2</c>
+    /// the <c>=</c> is unexpected, and the jump is not the target of an assignment.
     /// </summary>
     private Expression? ParseJumpValue(in ExpressionContext ctx)
     {

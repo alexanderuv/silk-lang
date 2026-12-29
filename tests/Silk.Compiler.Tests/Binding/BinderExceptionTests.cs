@@ -40,7 +40,7 @@ public sealed class BinderExceptionTests
 
         var thrown = Assert.IsType<BoundThrowExpression>(Assert.IsType<BoundExpressionStatement>(Assert.IsType<BoundBlockExpression>(attempt.Body).Statements[0]).Expression);
         Assert.Equal(TypeSymbol.Nothing, thrown.Type);
-        Assert.Equal("Exception", thrown.Exception.Type.Name);
+        Assert.Equal("Exception", thrown.Exception?.Type.Name);
     }
 
     [Fact]

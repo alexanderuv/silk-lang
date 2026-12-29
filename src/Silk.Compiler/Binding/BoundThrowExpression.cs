@@ -23,8 +23,8 @@ internal sealed class BoundThrowExpression(SyntaxNode syntax, BoundExpression? e
     public BoundExpression? Exception { get; } = exception;
 
     /// <summary>
-    /// Gets <c>Nothing</c>, or the error type if there is no exception to throw: outside a <c>catch</c>, an operand is missing, and one that
-    /// is another <c>throw</c> or of type <c>Nothing</c> has no value. That has been reported, so nothing more is reported about the value.
+    /// Gets <c>Nothing</c>, or the error type if there is no exception to throw: the operand is missing outside a <c>catch</c> (an error
+    /// without syntax), is another <c>throw</c>, or has type <c>Nothing</c>. That has been reported, so nothing more is reported about the value.
     /// The jump still counts.
     /// </summary>
     public override TypeSymbol Type

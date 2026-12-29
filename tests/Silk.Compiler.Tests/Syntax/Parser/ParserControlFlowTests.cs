@@ -660,7 +660,7 @@ public sealed class ParserControlFlowTests
     }
 
     /// <summary>
-    /// The operand extends as far as it can, and starts on the line of the <c>throw</c>.
+    /// The operand extends as far as it can.
     /// </summary>
     [Theory]
     [InlineData("throw a ?? b", "throw a ?? b")]
