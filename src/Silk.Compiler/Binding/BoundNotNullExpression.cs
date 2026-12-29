@@ -4,9 +4,9 @@ using Silk.Compiler.Syntax;
 namespace Silk.Compiler.Binding;
 
 /// <summary>
-/// The value of <see cref="Operand"/>, which throws <c>System.NullReferenceException</c> if that is null: <c>a!!</c>
-/// (rules 7.8 and 7.9), or <c>x as T</c> of a value that may be null, whose operand is the cast to <c>T?</c> (rule 3.15.1).
-/// After lowering, also a call of <c>ToString()</c>, which has the type <c>String</c> although an override may return null (section 3.1).
+/// The value of <see cref="Operand"/>, which throws <c>System.NullReferenceException</c> if that is null: <c>a!!</c>,
+/// or <c>x as T</c> of a value that may be null, whose operand is the cast to <c>T?</c>.
+/// After lowering, also a call of <c>ToString()</c>, which has the type <c>String</c> although an override may return null.
 /// The operand is evaluated once. After lowering, one of a nullable value type is a local or parameter.
 /// </summary>
 /// <param name="syntax">The syntax of the expression that needs the value.</param>

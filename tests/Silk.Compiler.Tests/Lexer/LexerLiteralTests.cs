@@ -117,7 +117,7 @@ public sealed class LexerLiteralTests
     [Fact]
     public void UnsuffixedIntegerAboveIntRange_IsIntegerLiteralWithLongValue()
     {
-        // The binder types it as Long (rule 5.1); the token records that it had no suffix.
+        // The binder types it as Long; the token records that it had no suffix.
         var tokens = Tokenize("3000000000");
 
         Assert.Equal(2, tokens.Count);

@@ -6,7 +6,7 @@ using static Silk.Testing.ProgramRunner;
 namespace Silk.Integration.Tests;
 
 /// <summary>
-/// Explicit implementations in an interface beside a member of a base class with the same name and parameters (rule 4.11). Unlike
+/// Explicit implementations in an interface beside a member of a base class with the same name and parameters. Unlike
 /// a plain default, they are no members of the class, so a member that does not fit the interface member is unrelated.
 /// </summary>
 public sealed class ExplicitDefaultTests
@@ -136,7 +136,7 @@ public sealed class ExplicitDefaultTests
         "J 1 D D\nJ 2 J E\n");
 
     /// <summary>
-    /// An override implements the interface member again if no written type says that it is unrelated (rule 4.10.6). A type
+    /// An override implements the interface member again if no written type says that it is unrelated. A type
     /// of the override or of the overridden member settles it.
     /// </summary>
     [Theory]
@@ -325,7 +325,7 @@ public sealed class ExplicitDefaultTests
         "J set\nJ 1 5 6\n");
 
     /// <summary>
-    /// A property with a setter needs exactly the type of each member that it implements (rule 4.9.1). One that fits only the
+    /// A property with a setter needs exactly the type of each member that it implements. One that fits only the
     /// override is unrelated too, but still an error beside a plain default.
     /// </summary>
     [Theory]
@@ -348,7 +348,7 @@ public sealed class ExplicitDefaultTests
         "J J x\n");
 
     /// <summary>
-    /// What a C# class runs for an interface of its own comes before the explicit default (rule 4.11), although a class of Silk
+    /// What a C# class runs for an interface of its own comes before the explicit default, although a class of Silk
     /// between them has an unrelated member. A member of that class that fits implements the interface member instead.
     /// </summary>
     [Theory]
@@ -432,7 +432,7 @@ public sealed class ExplicitDefaultTests
 
     /// <summary>
     /// On <c>super</c>, the member of the base class has the default values of the interface only if it would implement that
-    /// without the override (rules 4.9.3 and 4.10.6). It does not where the base class implements the interface explicitly, so
+    /// without the override. It does not where the base class implements the interface explicitly, so
     /// the call takes the overload that needs no argument.
     /// </summary>
     [Fact]
@@ -655,7 +655,7 @@ public sealed class ExplicitDefaultTests
         TestReferences.WithLibrary);
 
     /// <summary>
-    /// A property of a C# class that has the type but lacks the setter is an error (rule 4.10.3), wherever the two come together.
+    /// A property of a C# class that has the type but lacks the setter is an error, wherever the two come together.
     /// </summary>
     [Theory]
     [InlineData("open let", "class D : X(), J")]

@@ -5,8 +5,7 @@ using static Silk.Compiler.Tests.Binding.BinderTestHelper;
 namespace Silk.Compiler.Tests.Binding;
 
 /// <summary>
-/// The properties of a class that override one of a base class, and the <c>open</c> and <c>abstract</c> ones that allow it
-/// (rules 4.8 to 4.9.5, 4.10.1, 4.22.4 and 4.24).
+/// The properties of a class that override one of a base class, and the <c>open</c> and <c>abstract</c> ones that allow it.
 /// </summary>
 public sealed class BinderPropertyOverrideTests
 {
@@ -141,7 +140,7 @@ public sealed class BinderPropertyOverrideTests
             "SILK2212 3:1: 'open' property 'P' cannot have a 'private' setter");
 
     /// <summary>
-    /// An abstract property has no backing field that construction code could assign (rule 4.10.1).
+    /// An abstract property has no backing field that construction code could assign.
     /// </summary>
     [Theory]
     [InlineData("abstract class A {\nabstract let P: Int; init {\nP = 1 } }", 1)]
@@ -225,7 +224,7 @@ public sealed class BinderPropertyOverrideTests
             "SILK2196 5:30: Cannot override 'B.P' because it is marked 'final'\n3:41: 'B.P' is declared here");
 
     /// <summary>
-    /// A setter that an override adds belongs to the subclass (rule 4.9.5), and one that is overridden keeps its visibility.
+    /// A setter that an override adds belongs to the subclass, and one that is overridden keeps its visibility.
     /// </summary>
     [Fact]
     public void Setter_CanBeUsedOnlyWhereItIsDeclaredAndVisible()
@@ -482,7 +481,7 @@ public sealed class BinderPropertyOverrideTests
         => AssertErrors($"class C : System.ComponentModel.Component() {{\n{property} }}{Main}", error);
 
     /// <summary>
-    /// The assignments that store in the field are those where the property is not assigned on every path (rule 4.22.4).
+    /// The assignments that store in the field are those where the property is not assigned on every path.
     /// </summary>
     [Theory]
     [InlineData("open var P: Int", "P = 1; P = 2", 1)]
@@ -501,7 +500,7 @@ public sealed class BinderPropertyOverrideTests
         var (program, _) = Bind($"open class A(let C: Bool) {{\n{property}\ninit {{ {statements} }}\nfunc F() {{ self.G() }}\nfunc G() {{ }} }}{Main}");
         Assert.Empty(program.Diagnostics);
 
-        // Each of the other assignments runs the override of a subclass, which is a warning (rule 4.7.4).
+        // Each of the other assignments runs the override of a subclass, which is a warning.
         var flow = FlowAnalysis.Analyze(Lowerer.Lower(program), CodeWithErrors.None);
         Assert.All(flow.Diagnostics, static diagnostic => Assert.Equal("SILK2245", diagnostic.Descriptor.Id));
         Assert.Equal(expected, flow.FirstAssignments.Count);

@@ -4,7 +4,7 @@ using Silk.Compiler.Syntax.Nodes.Other;
 namespace Silk.Compiler.Symbols;
 
 /// <summary>
-/// Where the program can use a declaration (section 4.3).
+/// Where the program can use a declaration.
 /// </summary>
 internal enum Visibility
 {
@@ -22,7 +22,7 @@ internal enum Visibility
 }
 
 /// <summary>
-/// The visibility that modifiers give a declaration, and the comparison of two (rules 4.5.1 to 4.5.5).
+/// The visibility that modifiers give a declaration, and the comparison of two.
 /// </summary>
 internal static class VisibilityExtensions
 {
@@ -39,8 +39,8 @@ internal static class VisibilityExtensions
         };
 
         /// <summary>
-        /// Gets whether a setter with it is less visible than its property with <paramref name="other"/>
-        /// (rule 4.22.6). Neither of <c>internal</c> and <c>protected</c> is less visible than the other.
+        /// Gets whether a setter with it is less visible than its property with <paramref name="other"/>.
+        /// Neither of <c>internal</c> and <c>protected</c> is less visible than the other.
         /// </summary>
         public bool IsLessThan(Visibility other) => other switch
         {

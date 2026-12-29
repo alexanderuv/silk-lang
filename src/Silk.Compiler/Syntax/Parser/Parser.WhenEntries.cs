@@ -3,7 +3,7 @@ using Silk.Compiler.Lexer;
 namespace Silk.Compiler.Syntax;
 
 /// <summary>
-/// Where an entry of a <c>when</c> that starts with a <c>.</c> begins (rule 5.10.4).
+/// Where an entry of a <c>when</c> that starts with a <c>.</c> begins.
 /// </summary>
 internal sealed partial class Parser
 {

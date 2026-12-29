@@ -6,7 +6,7 @@ using static Silk.Compiler.Tests.Binding.BinderTestHelper;
 namespace Silk.Compiler.Tests.Binding;
 
 /// <summary>
-/// What a name before a dot is bound to where it is that of a value and of a type or namespace (rule 6.26.3).
+/// What a name before a dot is bound to where it is that of a value and of a type or namespace.
 /// </summary>
 public sealed class BinderSharedNameTests
 {

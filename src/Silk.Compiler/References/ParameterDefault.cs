@@ -4,7 +4,7 @@ using Silk.Compiler.Binding;
 namespace Silk.Compiler.References;
 
 /// <summary>
-/// What a call passes for an optional .NET parameter that it leaves out (rule 10.4.4).
+/// What a call passes for an optional .NET parameter that it leaves out.
 /// </summary>
 /// <param name="CallerInfo">What the parameter is told about the call instead, if anything.</param>
 /// <param name="ArgumentName">

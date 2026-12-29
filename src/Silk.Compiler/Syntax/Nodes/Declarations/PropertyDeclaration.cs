@@ -104,7 +104,7 @@ internal sealed class PropertyAccessors(
 
 /// <summary>
 /// Represents a single property accessor (get or set). One without parentheses and a body is the
-/// generated accessor (rule 4.22.5).
+/// generated accessor.
 /// </summary>
 internal sealed class PropertyAccessor(
     ImmutableArray<Modifier> modifiers,

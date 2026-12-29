@@ -146,7 +146,7 @@ public sealed class BinderNullableValueTests
 
     /// <summary>
     /// The notes of a conditional or a <c>??</c> are at each value that it may give and that may be null, first those about null and then
-    /// those about tests (rule 7.15.2). No operator helps at a literal <c>null</c>, so its note asks for another value.
+    /// those about tests. No operator helps at a literal <c>null</c>, so its note asks for another value.
     /// </summary>
     [Theory]
     [InlineData("(p.A != null ? p.A : 0) + 1", "SILK2020 5:25: Operator '+' cannot be applied to operands of type 'Int?' and 'Int'", "16 tested", "2 test")]

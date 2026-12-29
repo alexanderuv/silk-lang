@@ -1,7 +1,7 @@
 namespace Silk.Compiler.Tests.Emit;
 
 /// <summary>
-/// The instructions of a read of a smart-cast variable (runtime semantics 10.13).
+/// The instructions of a read of a smart-cast variable.
 /// </summary>
 public sealed class EmitterSmartCastTests
 {

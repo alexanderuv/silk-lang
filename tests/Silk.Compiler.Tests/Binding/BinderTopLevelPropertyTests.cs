@@ -5,7 +5,7 @@ using static Silk.Compiler.Tests.Binding.BinderTestHelper;
 namespace Silk.Compiler.Tests.Binding;
 
 /// <summary>
-/// The properties that the top level declares (rule 4.22.7): their symbols, what their initializers
+/// The properties that the top level declares: their symbols, what their initializers
 /// can name, and the errors about them.
 /// </summary>
 public sealed class BinderTopLevelPropertyTests

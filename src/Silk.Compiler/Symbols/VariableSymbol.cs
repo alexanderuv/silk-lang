@@ -23,7 +23,7 @@ internal sealed class VariableSymbol(
 
     /// <summary>
     /// Gets the note that says why this <c>let</c>, whose type is inferred, may be null: a .NET member that its value comes from
-    /// says nothing about that (rule 7.16). It is <see langword="null"/> for any other variable.
+    /// says nothing about that. It is <see langword="null"/> for any other variable.
     /// </summary>
     public DiagnosticNote? NoteOnNull { get; init; }
 
@@ -39,7 +39,7 @@ internal sealed class VariableSymbol(
 
     /// <summary>
     /// Gets whether the variable is given a value where it is declared. A <c>let</c>
-    /// declared without one may be assigned once later, on each path (rule 6.2).
+    /// declared without one may be assigned once later, on each path.
     /// </summary>
     public bool HasInitializer { get; } = hasInitializer;
 

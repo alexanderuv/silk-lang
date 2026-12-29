@@ -4,7 +4,7 @@ using static Silk.Testing.ProgramRunner;
 namespace Silk.Integration.Tests;
 
 /// <summary>
-/// The interface members that an abstract class of a Silk library leaves to its subclasses (rules 4.10 and 4.10.3). A class of
+/// The interface members that an abstract class of a Silk library leaves to its subclasses. A class of
 /// another assembly extends it as one of the same program does.
 /// </summary>
 public sealed class LeftOutMemberTests
@@ -493,7 +493,7 @@ public sealed class LeftOutMemberTests
         """);
 
     /// <summary>
-    /// A call finds the members of interfaces after those of the class and its base classes (rule 4.10.3).
+    /// A call finds the members of interfaces after those of the class and its base classes.
     /// </summary>
     [Fact]
     public Task MemberOfTheClass_ComesBeforeTheOneLeftOut() => AssertRunsWithLibraryAsync(
@@ -575,7 +575,7 @@ public sealed class LeftOutMemberTests
         """);
 
     /// <summary>
-    /// A member of the other kind does not implement one that the library implements either (rule 4.10.7).
+    /// A member of the other kind does not implement one that the library implements either.
     /// </summary>
     [Fact]
     public Task MemberNamedLikeAnAccessorOfAKeptOne_IsApart() => AssertRunsWithLibraryAsync(
@@ -662,7 +662,7 @@ public sealed class LeftOutMemberTests
         """);
 
     /// <summary>
-    /// .NET does not tell the method that the class leaves out from the getter of a property (rule 4.10.7), which keeps its
+    /// .NET does not tell the method that the class leaves out from the getter of a property, which keeps its
     /// default, or the reverse. It makes no difference which class gets the interface with the default, or another default.
     /// </summary>
     [Fact]
@@ -1110,7 +1110,7 @@ public sealed class LeftOutMemberTests
 
     /// <summary>
     /// The library has a bridge to the default of the C# interface because of the member that it leaves out. The accessor of the
-    /// subclass is an error all the same, as in one program (rule 4.10.7).
+    /// subclass is an error all the same, as in one program.
     /// </summary>
     [Fact]
     public void AccessorBelowABridgedCSharpDefault_IsReportedAsInOneProgram()
@@ -1325,7 +1325,7 @@ public sealed class LeftOutMemberTests
 
     /// <summary>
     /// A member of an interface that the program cannot use is one of the library's class. <c>super</c> runs the override of the
-    /// closest base class in the program all the same (rule 5.5.9).
+    /// closest base class in the program all the same.
     /// </summary>
     [Fact]
     public Task MethodOfAHiddenInterface_OnSuper_RunsTheClosestOverride() => AssertRunsWithLibraryAsync(
@@ -1390,8 +1390,8 @@ public sealed class LeftOutMemberTests
         """);
 
     /// <summary>
-    /// The override counts as declared by its own class (rule 4.10.3), so a call takes it before an overload of the library's class
-    /// that fits too (rule 4.17.6).
+    /// The override counts as declared by its own class, so a call takes it before an overload of the library's class
+    /// that fits too.
     /// </summary>
     [Theory]
     [InlineData("func F(x: Any)")]
@@ -1516,7 +1516,7 @@ public sealed class LeftOutMemberTests
     }
 
     /// <summary>
-    /// A class replaces an explicit implementation of the library only with another one, as in one program (rule 4.10.6).
+    /// A class replaces an explicit implementation of the library only with another one, as in one program.
     /// </summary>
     [Theory]
     [InlineData("class C : A() { override func G() = 1; override func F() = 2 }", "SILK2319 1:54: 'F' overrides nothing; 'A' implements 'I.F' explicitly")]
@@ -1546,7 +1546,7 @@ public sealed class LeftOutMemberTests
         """;
 
     /// <summary>
-    /// A member like one that the library implements explicitly is unrelated to it (rule 4.10.6), also if the class implements
+    /// A member like one that the library implements explicitly is unrelated to it, also if the class implements
     /// another member of the interface.
     /// </summary>
     [Fact]

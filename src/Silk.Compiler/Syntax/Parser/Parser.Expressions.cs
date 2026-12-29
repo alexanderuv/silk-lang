@@ -463,7 +463,7 @@ internal sealed partial class Parser
 
     /// <summary>
     /// Parses <c>is T</c> or <c>!is T</c> after <paramref name="expression"/>. What follows is no operand of an
-    /// operator that binds tighter, as in <c>a is T + b</c>, so such an operator is an error (rule 3.15.3).
+    /// operator that binds tighter, as in <c>a is T + b</c>, so such an operator is an error.
     /// </summary>
     private Expression ParseIsExpression(Expression expression, bool negated, in ExpressionContext ctx)
     {

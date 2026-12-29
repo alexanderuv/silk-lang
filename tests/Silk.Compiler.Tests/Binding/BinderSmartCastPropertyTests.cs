@@ -4,7 +4,7 @@ using static Silk.Compiler.Tests.Binding.BinderTestHelper;
 namespace Silk.Compiler.Tests.Binding;
 
 /// <summary>
-/// Smart casts of <c>self</c> and of stored <c>let</c> properties (rule 7.12): which of them are smart-cast, and through which values.
+/// Smart casts of <c>self</c> and of stored <c>let</c> properties: which of them are smart-cast, and through which values.
 /// </summary>
 public sealed class BinderSmartCastPropertyTests
 {
@@ -57,7 +57,7 @@ public sealed class BinderSmartCastPropertyTests
     public void StoredLetProperty_IsSmartCast(string statements) => AssertErrorsIn(statements);
 
     /// <summary>
-    /// What may change, or give another value for each read, keeps its type (rules 7.13 to 7.15). A note says why, and a copy works.
+    /// What may change, or give another value for each read, keeps its type. A note says why, and a copy works.
     /// </summary>
     [Theory]
     [InlineData("p.Name", "'Name' is declared with 'var'")]
@@ -99,7 +99,7 @@ public sealed class BinderSmartCastPropertyTests
     }
 
     /// <summary>
-    /// What <c>maybe!!</c> and <c>p as Guest</c> give is the variable itself, which they narrow (rule 7.12.1).
+    /// What <c>maybe!!</c> and <c>p as Guest</c> give is the variable itself, which they narrow.
     /// </summary>
     [Theory]
     [InlineData("if maybe!!.Nick != null { maybe.Nick.Length }")]
@@ -170,7 +170,7 @@ public sealed class BinderSmartCastPropertyTests
         """;
 
     /// <summary>
-    /// A member that implements one of an interface can replace a struct in an object, with its <c>let</c> properties (rule 7.12). The
+    /// A member that implements one of an interface can replace a struct in an object, with its <c>let</c> properties. The
     /// declaration of the struct decides that, not what the member does.
     /// </summary>
     [Theory]
@@ -250,7 +250,7 @@ public sealed class BinderSmartCastPropertyTests
 
     /// <summary>
     /// What an initializer proves about a constructor parameter holds only in itself, so the next one needs its own <c>!!</c>, which
-    /// is no warning. What the header call of an <c>init</c> proves holds in its body (rule 7.12.1).
+    /// is no warning. What the header call of an <c>init</c> proves holds in its body.
     /// </summary>
     [Fact]
     public void Initializer_KeepsWhatItProvesToItself()

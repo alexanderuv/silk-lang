@@ -5,7 +5,7 @@ using Silk.Testing;
 namespace Silk.Compiler.Tests.References;
 
 /// <summary>
-/// Reading the interface members that the abstract classes of a Silk assembly leave out (runtime semantics 10.13).
+/// Reading the interface members that the abstract classes of a Silk assembly leave out.
 /// </summary>
 public sealed class LeftOutMembersTests : IDisposable
 {

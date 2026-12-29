@@ -149,6 +149,12 @@ public sealed class StaticCallTests
         "Library.Mixed(Environment.GetCommandLineArgs())",
         "SILK2068 2:9: 'Library.Mixed' needs separate arguments for 'params', which is not yet supported by the compiler");
 
+    /// <summary>C# would take the array for the whole list of arguments and format only its first element.</summary>
+    [Fact]
+    public Task WholeArray_IsOneArgumentBesideParams() => AssertBodyRunsAsync(
+        "Print(String.Format(\"{0}\", \"a b\".Split(' ')))",
+        "System.String[]\n");
+
     [Theory]
     [InlineData("Shape.Name()", "SILK2067 2:7: 'Shape.Name' is not static; use it through a value of type 'Shape'")]
     [InlineData("Shape.Secret()", "SILK2066 2:7: 'Secret' is protected and cannot be used here")]

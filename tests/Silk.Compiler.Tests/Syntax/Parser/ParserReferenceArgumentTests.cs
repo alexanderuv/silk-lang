@@ -7,7 +7,7 @@ using Silk.Testing;
 namespace Silk.Compiler.Tests.Syntax.Parser;
 
 /// <summary>
-/// Arguments marked with <c>&amp;</c>, which pass a variable (rule 4.19.1).
+/// Arguments marked with <c>&amp;</c>, which pass a variable.
 /// </summary>
 public sealed class ParserReferenceArgumentTests
 {

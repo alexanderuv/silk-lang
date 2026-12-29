@@ -9,7 +9,7 @@ using Silk.Testing;
 namespace Silk.Compiler.Tests.Syntax.Parser;
 
 /// <summary>
-/// The interface before the name of a member that implements one of its members explicitly (rule 4.10.6).
+/// The interface before the name of a member that implements one of its members explicitly.
 /// </summary>
 public sealed class ParserExplicitInterfaceTests
 {

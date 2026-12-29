@@ -26,7 +26,7 @@ internal abstract class BoundExpression : BoundNode
     public virtual bool IsPlace => false;
 
     /// <summary>
-    /// Gets whether this is a place where a struct may change (rule 4.4): a <c>var</c>, an array
+    /// Gets whether this is a place where a struct may change: a <c>var</c>, an array
     /// element, or a field that can be assigned, of an object or of a struct that may change.
     /// </summary>
     public virtual bool IsMutablePlace => false;

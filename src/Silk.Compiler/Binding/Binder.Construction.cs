@@ -12,7 +12,7 @@ using Silk.Compiler.Text;
 namespace Silk.Compiler.Binding;
 
 /// <summary>
-/// The code that creates the objects of a class or struct (rules 4.6 to 4.6.4): its constructors, and
+/// The code that creates the objects of a class or struct: its constructors, and
 /// the property initializers and initializer blocks that run in them. Flow analysis checks that it
 /// assigns every property before it uses the object. The call of the base constructor is in
 /// <c>Binder.BaseConstructor.cs</c>.
@@ -25,7 +25,7 @@ internal sealed partial class Binder
 
     /// <summary>
     /// Declares the additional constructor <paramref name="syntax"/> of <paramref name="type"/>, or
-    /// reports that an earlier one, the primary one included, has the same parameter types (rule 4.17.1).
+    /// reports that an earlier one, the primary one included, has the same parameter types.
     /// </summary>
     private void BindConstructorDeclaration(ConstructorDeclaration syntax, DeclaredTypeSymbol type)
     {
@@ -44,7 +44,7 @@ internal sealed partial class Binder
 
     /// <summary>
     /// Reports that <paramref name="constructor"/> calls no other one in its header, <paramref name="syntax"/>, although its
-    /// type has a primary constructor (rule 4.6). A <c>super(...)</c> there is reported itself, and so is a call in the body,
+    /// type has a primary constructor. A <c>super(...)</c> there is reported itself, and so is a call in the body,
     /// which is bound already. Code that the parser abandoned there may have been one.
     /// </summary>
     private void CheckDelegates(ConstructorSymbol constructor, ConstructorDeclaration syntax)
@@ -152,7 +152,7 @@ internal sealed partial class Binder
     /// <summary>
     /// Gets the callee of <paramref name="syntax"/> if that is a call written <c>self.init(...)</c> or
     /// <c>super.init(...)</c>, for a <typeparamref name="TTarget"/> of <see cref="SelfExpression"/> or
-    /// <see cref="SuperExpression"/>. It always means a constructor (rule 4.6). With the name in backticks, it is a
+    /// <see cref="SuperExpression"/>. It always means a constructor. With the name in backticks, it is a
     /// call of a method, and without a call, a property.
     /// </summary>
     private MemberAccessExpression? FindConstructorOf<TTarget>(SyntaxNode syntax)
@@ -264,7 +264,7 @@ internal sealed partial class Binder
         var self = new BoundSelfExpression(list.Syntax, type, isMutable: type is StructSymbol);
         var call = new BoundCallExpression(list.Syntax, constructor, arguments, parameters, self) { ProvedParameters = FindProvedParameters(list.Syntax, context) };
 
-        // What the call proves holds in the body of the constructor (rule 7.12.1).
+        // What the call proves holds in the body of the constructor.
         if (_testedArguments.ContainsKey(list.Syntax))
             RecordEnd(list.Syntax, EndOfCall(list.Syntax, EndOfParts(list.Syntax, context), context), context);
 
@@ -277,7 +277,7 @@ internal sealed partial class Binder
 
     /// <summary>
     /// Reports each <c>self(...)</c> of <paramref name="constructors"/>, those of
-    /// <paramref name="type"/>, that leads back to its own constructor (rule 4.6).
+    /// <paramref name="type"/>, that leads back to its own constructor.
     /// </summary>
     private void ReportDelegationCycles(DeclaredTypeSymbol type, BoundConstructor[] constructors)
     {
@@ -303,7 +303,7 @@ internal sealed partial class Binder
     /// Binds what every constructor of <paramref name="type"/> runs that does not delegate, after the
     /// primary one has given the properties that it declares their values: it stores the initializer of
     /// each property of the body in its backing field and runs the initializer blocks, together in
-    /// source order (rules 4.6.2 and 4.22.4).
+    /// source order.
     /// </summary>
     private BoundBlockStatement BindInitializers(DeclaredTypeSymbol type)
     {
@@ -322,7 +322,7 @@ internal sealed partial class Binder
 
     /// <summary>
     /// Binds what runs before anything else at the top level: it stores the initializer of each property
-    /// there in its backing field, in source order (rule 4.22.7).
+    /// there in its backing field, in source order.
     /// </summary>
     private BoundTopLevelProperties BindTopLevelInitializers()
     {
@@ -355,7 +355,7 @@ internal sealed partial class Binder
     /// Creates the context of the initializer of <paramref name="property"/>, one of <paramref name="type"/>,
     /// or of an initializer block if it is <see langword="null"/>. A message names it <paramref name="place"/>.
     /// It sees the parameters of the primary constructor that are not properties, which hide the members of
-    /// their names (rule 4.4.9).
+    /// their names.
     /// </summary>
     private BindingContext CreateInitializerContext(DeclaredTypeSymbol type, string place, PropertySymbol? property)
     {
@@ -396,7 +396,7 @@ internal sealed partial class Binder
 
     /// <summary>
     /// Gets the constructors that <paramref name="type"/> has for certain. The one without parameters that a
-    /// type without any constructor has (rule 4.4.10) is not one of them when the type may declare another.
+    /// type without any constructor has is not one of them when the type may declare another.
     /// </summary>
     private static IReadOnlyList<ConstructorSymbol> KnownConstructorsOf(DeclaredTypeSymbol type)
         => type.Constructors is [{ Syntax: null }] && type.Declaration.PrimaryConstructor is null && MayHaveOtherConstructors(type)

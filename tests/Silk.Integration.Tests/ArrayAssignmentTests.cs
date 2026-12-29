@@ -5,7 +5,7 @@ using static Silk.Testing.TestReferences;
 namespace Silk.Integration.Tests;
 
 /// <summary>
-/// Arrays without nulls that are assigned to .NET properties, fields and indexers whose arrays may hold them (rule 10.1.4).
+/// Arrays without nulls that are assigned to .NET properties, fields and indexers whose arrays may hold them.
 /// </summary>
 public sealed class ArrayAssignmentTests
 {
@@ -36,7 +36,7 @@ public sealed class ArrayAssignmentTests
         Print("${Playlist.Genres[1]} ${Playlist.Labels[1]} ${Mixtape.Notes?.Length}")
         """, "b b 2\n");
 
-    /// <summary>The setter also takes null, although the getter gives none (rule 10.1.1).</summary>
+    /// <summary>The setter also takes null, although the getter gives none.</summary>
     [Fact]
     public Task PropertyThatAllowsNull() => AssertBodyRunsAsync("""
         let list = Playlist()
@@ -120,7 +120,7 @@ public sealed class ArrayAssignmentTests
         Print(person.Aliases[1])
         """, "true\nb\nb\nb\ntrue\ntrue\nb\nb\n");
 
-    /// <summary>The struct is changed in a copy, which is then stored back (rule 4.4.2).</summary>
+    /// <summary>The struct is changed in a copy, which is then stored back.</summary>
     [Fact]
     public Task MemberOfAStruct() => AssertBodyRunsAsync("""
         var sleeve = Sleeve()
