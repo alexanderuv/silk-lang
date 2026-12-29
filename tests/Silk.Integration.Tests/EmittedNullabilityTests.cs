@@ -141,6 +141,21 @@ public sealed class EmittedNullabilityTests
             MembersOf(program.Assembly.GetType("Leads")!)),
         WithLibrary);
 
+    /// <summary>A null that a .NET caller passes against the annotations gets in. Silk emits no check, as C# emits none.</summary>
+    [Fact]
+    public void NullFromADotNetCaller_IsNotChecked() => WithLoadedProgram(
+        """
+        class Named(let Name: String) { func Rename(name: String): String = name }
+        func Main() { }
+        """,
+        static program =>
+        {
+            var type = program.Assembly.GetType("Named", throwOnError: true)!;
+            var named = Activator.CreateInstance(type, [null]);
+            Assert.Null(type.GetProperty("Name")!.GetValue(named));
+            Assert.Null(type.GetMethod("Rename")!.Invoke(named, [null]));
+        });
+
     private static IEnumerable<string> MembersOf(Type type)
     {
         var context = new NullabilityInfoContext();

@@ -98,7 +98,7 @@ Primary constructor parameters with `let` or `var` become properties, as in a cl
 - a `let` parameter becomes a read-only property
 - a `var` parameter becomes a property that can be assigned when the struct may change (Rule 4.4)
 
-A parameter without either is not a member (Rule 4.4.9). In .NET each of these properties has a private backing field ([10.5](10-interoperability.md#properties-1)).
+A parameter without either is not a member (Rule 4.4.9). In .NET each of these properties has a private backing field ([10.5](10-interoperability.md#105-exposing-silk-to-net)).
 
 ### Struct Bodies
 
