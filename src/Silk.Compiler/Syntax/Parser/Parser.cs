@@ -29,7 +29,8 @@ internal sealed partial class Parser(Lexer.Lexer lexer)
     public CompilationUnit Parse()
     {
         EnsureTokensInitialized();
-        return ParseCompilationUnit();
+        var unit = ParseCompilationUnit();
+        return IsStructureUnknown ? new CompilationUnit(unit.Source, null, [], [], [WholeFile()], unit.EndOfFile) : unit;
     }
 
     /// <summary>

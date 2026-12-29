@@ -28,12 +28,7 @@ internal sealed partial class Parser
 
         while (!IsAtEnd)
         {
-            var start = _position;
-            _topLevelStart = start;
-            _takenCloseBraces.Clear();
-            _missingOpenBraces.Clear();
-            _body = new EnclosingBody(BodyKind.Members, null, start, start);
-            var keyword = Current.Span;
+            var (start, keyword) = (_position, Current.Span);
             SyntaxNode node;
             switch (Current.Kind)
             {
@@ -60,9 +55,8 @@ internal sealed partial class Parser
                         Report(DiagnosticDescriptors.Parser.NamespaceNotFirst, keyword);
                     namespaceDirective = directive;
                     break;
-                case NamespaceDirective second:
-                    declarations.Add(new ErrorNode(
-                        second.Span, Report(DiagnosticDescriptors.Parser.SecondNamespace, keyword), TokensFrom(start)));
+                case NamespaceDirective:
+                    declarations.Add(ErrorNodeFrom(start, Report(DiagnosticDescriptors.Parser.SecondNamespace, keyword)));
                     break;
                 case ImportDirective import:
                     if (hasDeclaration)
@@ -70,7 +64,7 @@ internal sealed partial class Parser
                     imports.Add(import);
                     break;
                 default:
-                    AddDeclaration(declarations, semicolons, node, start, RecoveryScope.TopLevel);
+                    declarations.Add(node);
                     EndDeclaration(semicolons, node, RecoveryScope.TopLevel);
                     continue;
             }
@@ -109,7 +103,7 @@ internal sealed partial class Parser
     {
         if (Check(TokenKind.Semicolon))
             semicolons.Add(Advance());
-        else if (node is not ErrorNode && !IsAtStartOfLine() && MayStartIn(scope, PeekPastModifiers(), owner))
+        else if (node is not ErrorNode && !IsAtStartOfLine() && IsKeywordIn(scope, PeekPastModifiers(), owner))
             Report(DiagnosticDescriptors.Parser.MissingSeparator, Current.Span, NounOf(scope));
     }
 
@@ -125,14 +119,6 @@ internal sealed partial class Parser
         TokenKind.ExtensionKeyword => owner is TokenKind.ClassKeyword or TokenKind.ObjectKeyword,
         _ => IsMemberKeyword(kind),
     };
-
-    /// <summary>
-    /// Whether a declaration whose keyword is <paramref name="kind"/> may start at the current token, in
-    /// <paramref name="scope"/>: the body can have it (<see cref="IsKeywordIn"/>), or may have ended before it,
-    /// because a <c>}</c> is missing (<see cref="IsInUnclosedDeclaration"/>).
-    /// </summary>
-    private bool MayStartIn(RecoveryScope scope, TokenKind kind, TokenKind? owner)
-        => IsKeywordIn(scope, kind, owner) || (IsDeclarationKeyword(kind) && IsInUnclosedDeclaration());
 
     /// <summary>
     /// What a missing separator is reported between in <paramref name="scope"/>.
@@ -286,7 +272,7 @@ internal sealed partial class Parser
         FunctionBody? body = null;
         if (Check(TokenKind.OpenBrace))
         {
-            body = ParseBlockFunctionBody(funcKeyword);
+            body = ParseBlockFunctionBody();
         }
         else if (Check(TokenKind.Equals))
         {
@@ -514,11 +500,7 @@ internal sealed partial class Parser
         return new TypeConstraint(typeParameter, colon, typeBounds.ToImmutable(), ampersands.ToImmutable(), null, null);
     }
 
-    private BlockFunctionBody ParseBlockFunctionBody(Token keyword)
-    {
-        var block = ParseBlock(keyword);
-        return new BlockFunctionBody(block);
-    }
+    private BlockFunctionBody ParseBlockFunctionBody() => new(ParseBlock());
 
     private ExpressionFunctionBody ParseExpressionFunctionBody()
     {

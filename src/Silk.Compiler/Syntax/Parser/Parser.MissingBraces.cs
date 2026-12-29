@@ -4,6 +4,10 @@ using Silk.Compiler.Syntax.Nodes.Expressions;
 using Silk.Compiler.Syntax.Nodes.Statements;
 using Silk.Compiler.Text;
 
+// Nothing calls this code any more. It is deleted from its callers down, so until then it has fields that nobody sets and comments
+// that name deleted methods.
+#pragma warning disable CS0169, CS0414, CS0419, CS0649, CS1574
+
 namespace Silk.Compiler.Syntax;
 
 /// <summary>

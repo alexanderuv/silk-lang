@@ -171,15 +171,11 @@ public sealed class ParserDirectiveTests
         => Parse(source, misplaced is null ? [expected] : [expected, $"SILK1018 import: {misplaced}"]);
 
     [Theory]
-    [InlineData("public import A\nimport B")]
-    [InlineData("public\nimport A\nimport B")]
-    [InlineData("public override import A; import B")]
-    public void ModifierBeforeAnImport_IsNoDeclaration(string source)
-        => Assert.Equal(["A", "B"], Parse(source, "SILK1013 import: Expected declaration after modifiers").Imports.Select(import => import.Name.FullName));
-
-    [Fact]
-    public void ModifierBeforeANamespace_KeepsTheNamespace()
-        => Assert.Equal("N", Parse("public namespace N", "SILK1013 namespace: Expected declaration after modifiers").NamespaceDirective?.Name.FullName);
+    [InlineData("public import A\nimport B", "B")]
+    [InlineData("public\nimport A\nimport B", "A", "B")]
+    [InlineData("public override import A; import B", "B")]
+    public void ModifierBeforeAnImport_IsNoDeclaration(string source, params string[] imports)
+        => Assert.Equal(imports, Parse(source, "SILK1013 import: Expected declaration after modifiers").Imports.Select(import => import.Name.FullName));
 
     [Fact]
     public void NamespaceWithoutAName_IsOneError()

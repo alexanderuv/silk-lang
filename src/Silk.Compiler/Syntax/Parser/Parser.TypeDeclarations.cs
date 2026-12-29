@@ -43,12 +43,8 @@ internal sealed partial class Parser
         if (Check(TokenKind.OpenBrace))
         {
             openBrace = Advance();
-            (members, semicolons) = ParseTypeMembers(classKeyword, name);
+            (members, semicolons) = ParseTypeMembers(classKeyword.Kind);
             closeBrace = ExpectCloseBrace();
-        }
-        else
-        {
-            EndTypeHeader();
         }
 
         return new ClassDeclaration(
@@ -87,12 +83,8 @@ internal sealed partial class Parser
         if (Check(TokenKind.OpenBrace))
         {
             openBrace = Advance();
-            (members, semicolons) = ParseTypeMembers(structKeyword, name);
+            (members, semicolons) = ParseTypeMembers(structKeyword.Kind);
             closeBrace = ExpectCloseBrace();
-        }
-        else
-        {
-            EndTypeHeader();
         }
 
         return new StructDeclaration(
@@ -131,12 +123,8 @@ internal sealed partial class Parser
         if (Check(TokenKind.OpenBrace))
         {
             openBrace = Advance();
-            (members, semicolons) = ParseTypeMembers(interfaceKeyword);
+            (members, semicolons) = ParseTypeMembers(interfaceKeyword.Kind);
             closeBrace = ExpectCloseBrace();
-        }
-        else
-        {
-            EndTypeHeader();
         }
 
         return new InterfaceDeclaration(
@@ -166,12 +154,8 @@ internal sealed partial class Parser
         if (Check(TokenKind.OpenBrace))
         {
             openBrace = Advance();
-            (members, semicolons) = ParseTypeMembers(objectKeyword);
+            (members, semicolons) = ParseTypeMembers(objectKeyword.Kind);
             closeBrace = ExpectCloseBrace();
-        }
-        else
-        {
-            EndTypeHeader();
         }
 
         return new ObjectDeclaration(
@@ -200,8 +184,8 @@ internal sealed partial class Parser
         var constraints = ParseTypeConstraints();
 
         // Body
-        var openBrace = ExpectTypeBody();
-        var (members, semicolons) = ParseTypeMembers(extensionKeyword);
+        var openBrace = Expect(TokenKind.OpenBrace);
+        var (members, semicolons) = ParseTypeMembers(extensionKeyword.Kind);
         var closeBrace = ExpectCloseBrace();
 
         return new ExtensionDeclaration(
@@ -224,7 +208,7 @@ internal sealed partial class Parser
         }
 
         // Body
-        var openBrace = ExpectTypeBody();
+        var openBrace = Expect(TokenKind.OpenBrace);
         var members = ParseEnumMembers();
         var closeBrace = ExpectCloseBrace();
 
@@ -380,7 +364,7 @@ internal sealed partial class Parser
         var openParen = Expect(TokenKind.OpenParen);
         var parameter = keyword.Kind == TokenKind.SetKeyword ? ParseSetterParameter() : null;
         var closeParen = Expect(TokenKind.CloseParen);
-        FunctionBody body = Check(TokenKind.Equals) ? ParseExpressionFunctionBody() : ParseBlockFunctionBody(keyword);
+        FunctionBody body = Check(TokenKind.Equals) ? ParseExpressionFunctionBody() : ParseBlockFunctionBody();
         return new PropertyAccessor(modifiers, keyword, openParen, parameter, closeParen, body);
     }
 
@@ -488,36 +472,25 @@ internal sealed partial class Parser
     /// Parses the members of a type body up to its end (<see cref="IsAtBodyEnd"/>). A run
     /// of tokens that starts no member is one error node with one diagnostic. Only the body
     /// of a class or object can have an extension block, and that of an interface or extension
-    /// block cannot have an <c>object</c>, unless the <c>}</c> of the body is missing (<see cref="MayStartIn"/>).
+    /// block cannot have an <c>object</c>.
     /// The binder reports one in a struct, as every other type there.
     /// The <c>;</c> written after the members are returned with them.
     /// </summary>
     /// <param name="keyword">The keyword of the declaration or expression that the body belongs to.</param>
-    /// <param name="name">The name of a class or struct. No other body can have constructors.</param>
-    private (ImmutableArray<SyntaxNode> Members, ImmutableArray<Token> Semicolons) ParseTypeMembers(Token keyword, Token? name = null)
+    private (ImmutableArray<SyntaxNode> Members, ImmutableArray<Token> Semicolons) ParseTypeMembers(TokenKind keyword)
     {
-        var outerName = _constructedTypeName;
-        _constructedTypeName = name?.Value as string;
         var members = ImmutableArray.CreateBuilder<SyntaxNode>();
         var semicolons = ImmutableArray.CreateBuilder<Token>();
-        var outerBody = _body;
-        _body = _body.Enter(BodyKind.Members, keyword, _position);
-        var indentation = IndentationOfOwner(_body);
 
         while (!IsAtBodyEnd)
         {
-            var start = _position;
-            _body = _body with { Construct = start };
-            var member = IsModifier(Current.Kind) || IsMemberKeyword(Current.Kind)
-                ? ParseDeclarationOrRecover(() => ParseTypeMember(keyword.Kind), RecoveryScope.TypeMember, keyword.Kind)
+            var member = IsModifier(Current.Kind) || IsAtMemberStart()
+                ? ParseDeclarationOrRecover(() => ParseTypeMember(keyword), RecoveryScope.TypeMember)
                 : SkipRun(RecoveryScope.TypeMember, DiagnosticDescriptors.Parser.ExpectedMemberDeclaration);
-            if (member is ErrorNode broken)
-                member = TakeCloseBraces(broken, start, indentation);
-            AddDeclaration(members, semicolons, member, start, RecoveryScope.TypeMember);
-            EndDeclaration(semicolons, member, RecoveryScope.TypeMember, keyword.Kind);
+            members.Add(member);
+            EndDeclaration(semicolons, member, RecoveryScope.TypeMember, keyword);
         }
 
-        (_constructedTypeName, _body) = (outerName, outerBody);
         return (members.ToImmutable(), semicolons.ToImmutable());
     }
 
@@ -531,7 +504,7 @@ internal sealed partial class Parser
 
         SyntaxNode member = Current.Kind switch
         {
-            var kind when !MayStartIn(RecoveryScope.TypeMember, kind, owner) => throw Error(DiagnosticDescriptors.Parser.ExpectedMemberDeclaration),
+            var kind when !IsKeywordIn(RecoveryScope.TypeMember, kind, owner) => throw Error(DiagnosticDescriptors.Parser.ExpectedMemberDeclaration),
             TokenKind.FuncKeyword => ParseFunctionDeclaration(modifiers, isMember: true),
             TokenKind.LetKeyword or TokenKind.VarKeyword => ParsePropertyDeclaration(modifiers, isMember: true),
             TokenKind.InitKeyword => ParseInitializer(modifiers),
@@ -555,7 +528,7 @@ internal sealed partial class Parser
     {
         var initKeyword = Advance(); // init
         if (Check(TokenKind.OpenBrace))
-            return new InitializerBlock(modifiers, initKeyword, ParseBlock(initKeyword));
+            return new InitializerBlock(modifiers, initKeyword, ParseBlock());
 
         var openParen = Expect(TokenKind.OpenParen);
         var parameters = ParseParameterList();
@@ -568,7 +541,7 @@ internal sealed partial class Parser
             call = ParseConstructorCall();
         }
 
-        return new ConstructorDeclaration(modifiers, initKeyword, openParen, parameters, closeParen, colon, call, ParseBlock(initKeyword));
+        return new ConstructorDeclaration(modifiers, initKeyword, openParen, parameters, closeParen, colon, call, ParseBlock());
     }
 
     /// <summary>

@@ -5,6 +5,10 @@ using Silk.Compiler.Syntax.Nodes.Expressions;
 using Silk.Compiler.Syntax.Nodes.Statements;
 using Silk.Compiler.Text;
 
+// Nothing calls this code any more. It is deleted from its callers down, so until then it has fields that nobody sets and comments
+// that name deleted methods.
+#pragma warning disable CS0169, CS0414, CS0419, CS0649, CS1574
+
 namespace Silk.Compiler.Syntax;
 
 /// <summary>
@@ -32,28 +36,6 @@ internal sealed partial class Parser
     private bool _isHeaderLineLeft;
 
     /// <summary>
-    /// Parses the condition, or the expression that a loop iterates over, and the body of the statement that has
-    /// <paramref name="owner"/>, its keyword. When text that is no body follows the expression, as in
-    /// <c>if a = 1</c>, that text may be the rest of it, so it is unknown.
-    /// </summary>
-    private (Expression Condition, Block Body) ParseConditionAndBody(Token owner)
-    {
-        var start = _position;
-        var condition = ParseConditionExpression();
-        var end = _position;
-        var body = ParseBody(owner);
-        if (body is { OpenBrace: null, Statements: [ExpressionStatement { Expression: ErrorExpression text }, ..] }
-            && text.Span.Start == _tokens[end].Span.Start
-            && !IsAtStartOfLine(end - _position))
-        {
-            var span = TextSpan.FromBounds(_tokens[start].Span.Start, _tokens[end - 1].Span.End);
-            condition = new ErrorExpression(span, text.Message, [.. _tokens.GetRange(start, end - start)]);
-        }
-
-        return (condition, body);
-    }
-
-    /// <summary>
     /// Parses the body of the statement or clause that has <paramref name="owner"/>, its keyword. Without a
     /// <c>{</c>, which is reported, it is the statement on the rest of the line, or else on the next one, with the
     /// lines after it that are indented deeper than the line of <paramref name="owner"/> (<see cref="IsInLinesOfBody"/>).
@@ -62,7 +44,7 @@ internal sealed partial class Parser
     private Block ParseBody(Token owner)
     {
         if (Check(TokenKind.OpenBrace))
-            return ParseBlock(owner);
+            return ParseBlock();
 
         var error = MissingBody();
         if (_body.UnbracedDepth == MaxUnbracedDepth)
@@ -428,8 +410,6 @@ internal sealed partial class Parser
     /// </summary>
     private bool IsAtNextEntry()
         => _entryBodyDepth is { } depth && depth == BracketDepth && !IsAtDeclarationStart() && LeadsToArrow(_position);
-
-    private bool CanStartStatement() => CanStartExpression() || IsAtDeclarationStart();
 
     private bool IsIndentedUnder(Token owner) => IndentationOf(Current) > IndentationOf(owner);
 }

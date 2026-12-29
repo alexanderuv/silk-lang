@@ -10,10 +10,15 @@ namespace Silk.Compiler.Syntax;
 
 internal sealed partial class Parser
 {
+    /// <summary>
+    /// Parses the condition of an <c>if</c> or a loop, or what a <c>for</c> iterates over, and the body after it.
+    /// </summary>
+    private (Expression Condition, Block Body) ParseConditionAndBody() => (ParseConditionExpression(), ParseBlock());
+
     private IfExpression ParseIfExpression()
     {
         var ifKeyword = Advance(); // if
-        var (condition, thenBranch) = ParseConditionAndBody(ifKeyword);
+        var (condition, thenBranch) = ParseConditionAndBody();
 
         Token? elseKeyword = null;
         SyntaxNode? elseBranch = null;
@@ -31,7 +36,7 @@ internal sealed partial class Parser
             }
             else
             {
-                elseBranch = ParseBody(elseKeyword.Value);
+                elseBranch = ParseBlock();
             }
         }
 
@@ -54,12 +59,10 @@ internal sealed partial class Parser
         var semicolons = ImmutableArray.CreateBuilder<Token>();
 
         // Each entry is lowered to an 'if' in the 'else' of the one before it.
-        var (outer, outerBody) = (_nesting, _body);
-        _body = _body.Enter(BodyKind.WhenEntries, openBrace, _position);
+        var outer = _nesting;
         while (!IsAtBodyEnd)
         {
             var previous = EnterNested("expression");
-            _body = _body with { Construct = _position };
             entries.Add(ParseWhenEntry());
             _nesting = _nesting with { Deepest = Math.Max(previous.Deepest, _nesting.Deepest) };
 
@@ -67,11 +70,10 @@ internal sealed partial class Parser
             if (Check(TokenKind.Semicolon))
                 semicolons.Add(Advance());
             else if (!IsAtBodyEnd && !IsAtStartOfLine())
-                throw new AbandonedSyntaxException(ReportMissingSeparator(_position, "'when' entries"));
+                throw Error(DiagnosticDescriptors.Parser.MissingSeparator, "'when' entries");
         }
 
         LeaveNested(outer);
-        _body = outerBody;
         var closeBrace = ExpectCloseBrace();
 
         return new WhenExpression(whenKeyword, subject, openBrace, entries.ToImmutable(), semicolons.ToImmutable(), closeBrace);
@@ -154,7 +156,7 @@ internal sealed partial class Parser
     private SyntaxNode ParseWhenBody()
     {
         if (Check(TokenKind.OpenBrace))
-            return ParseBlock(Current);
+            return ParseBlock();
 
         var statement = WithEntryBodyAt(BracketDepth, ParseStatement);
         return statement is ExpressionStatement expressionStatement ? expressionStatement.Expression : statement;
@@ -163,7 +165,7 @@ internal sealed partial class Parser
     private TryExpression ParseTryExpression()
     {
         var tryKeyword = Advance(); // try
-        var body = ParseBody(tryKeyword);
+        var body = ParseBlock();
 
         var catchClauses = ImmutableArray.CreateBuilder<CatchClause>();
         while (Check(TokenKind.CatchKeyword))
@@ -175,7 +177,7 @@ internal sealed partial class Parser
         if (Check(TokenKind.FinallyKeyword))
         {
             var finallyKeyword = Advance();
-            var finallyBody = ParseBody(finallyKeyword);
+            var finallyBody = ParseBlock();
             finallyClause = new FinallyClause(finallyKeyword, finallyBody);
 
             if (Check(TokenKind.CatchKeyword))
@@ -195,16 +197,15 @@ internal sealed partial class Parser
         Token? colon = null;
         TypeSyntax? exceptionType = null;
 
-        // Check for parameter: name: Type or just { for catch-all. Without the {, a name may start the body.
-        if (IsAtIdentifier()
-            && (Peek(1).Kind == TokenKind.Colon || !(IsAtStartOfLine() || Peek(1).Kind is TokenKind.OpenParen or TokenKind.Dot)))
+        // Check for parameter: name: Type or just { for catch-all
+        if (IsAtIdentifier())
         {
             name = Advance();
             colon = ExpectAfter(TokenKind.Colon, "'catch' parameter name");
             exceptionType = ParseFullTypeSyntax();
         }
 
-        var body = ParseBody(catchKeyword);
+        var body = ParseBlock();
 
         return new CatchClause(catchKeyword, name, colon, exceptionType, body);
     }
@@ -276,12 +277,8 @@ internal sealed partial class Parser
     /// </summary>
     private Expression? ParseJumpValue(in ExpressionContext ctx)
     {
-        if (IsAtEndOfJump(ctx) || CurrentIsSoftTerminator(ctx) ||
-            (Current.Kind is TokenKind.ElseKeyword or TokenKind.CatchKeyword or TokenKind.FinallyKeyword))
-        {
-            _bareJumpEnd = _position;
+        if (IsAtEndOfJump(ctx) || CurrentIsSoftTerminator(ctx) || Current.Kind is TokenKind.ElseKeyword or TokenKind.CatchKeyword or TokenKind.FinallyKeyword)
             return null;
-        }
 
         var value = ParseExpressionCore((int)Precedence.None, ctx);
         return NextInfixOperator(ctx)?.Assignment is { } assignment
@@ -337,7 +334,7 @@ internal sealed partial class Parser
 
         // Parse body
         var openBrace = ExpectAfter(TokenKind.OpenBrace, "'object' header");
-        var (members, semicolons) = ParseTypeMembers(objectKeyword);
+        var (members, semicolons) = ParseTypeMembers(objectKeyword.Kind);
         var closeBrace = ExpectCloseBrace("'object' body");
 
         return new ObjectLiteralExpression(objectKeyword, colon, baseTypes, openBrace, members, semicolons, closeBrace);
@@ -395,7 +392,7 @@ internal sealed partial class Parser
             ? ParseLambdaParameters()
             : (SeparatedList<LambdaParameter>.Empty, []);
 
-        var (statements, semicolons) = ParseStatementList(openBrace);
+        var (statements, semicolons) = ParseStatementList();
         var closeBrace = ExpectCloseBrace();
         return new LambdaExpression(openBrace, parameters, arrowTokens, statements, semicolons, closeBrace);
     }

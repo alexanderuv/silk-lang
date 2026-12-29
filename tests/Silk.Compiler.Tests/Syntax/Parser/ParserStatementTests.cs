@@ -297,7 +297,7 @@ public sealed class ParserStatementTests
     }
 
     // A loop body is a block (grammar/silk.ebnf): unlike a when entry's controlBody,
-    // a single statement without braces is not a loop body. The loop is still parsed with it.
+    // a single statement without braces is not a loop body.
     [Theory]
     [InlineData("while c F()", "'F'", 8)]
     [InlineData("while c x = 1", "'x'", 8)]
@@ -314,15 +314,7 @@ public sealed class ParserStatementTests
         Assert.Equal(DiagnosticDescriptors.Parser.ExpectedToken, only.Descriptor);
         Assert.Equal($"Expected '{{', got {found}", only.Message);
         Assert.Equal(block.OpenBrace?.Span.End + 1 + column, only.Span.Start);
-        var body = Assert.Single(block.Statements) switch
-        {
-            WhileStatement loop => loop.Body,
-            ForStatement loop => loop.Body,
-            var loop => Assert.IsType<DoWhileStatement>(loop).Body,
-        };
-        Assert.Null(body.OpenBrace);
-        Assert.Null(body.CloseBrace);
-        Assert.Equal(only.Span.Start, Assert.Single(body.Statements).Span.Start);
+        Assert.IsType<ErrorExpression>(Assert.IsType<ExpressionStatement>(Assert.Single(block.Statements)).Expression);
     }
 
     [Fact]
