@@ -24,8 +24,6 @@ internal sealed partial class Binder
     // known only after the imports, so each is bound when a header needs it, or else after the others.
     private readonly Dictionary<string, List<ImportDirective>> _postponedImports = new(StringComparer.Ordinal);
     private bool _areImportsBound;
-    // Whether the import that is being bound depends on what a class or interface inherits.
-    private bool _importNeedsBaseTypes;
 
     /// <summary>
     /// Reads the imports of <paramref name="unit"/>, which decide, with its namespace and the types
@@ -50,19 +48,11 @@ internal sealed partial class Binder
         if (!_areImportsBound || !_postponedImports.TryGetValue(name, out var imports))
             return true;
 
-        ImmutableArray<DeclaredTypeSymbol> askedBefore = [.. _askedInProgress];
         // A header that one of them needs may need the others.
         foreach (var import in imports.ToList())
         {
             if (imports.Contains(import) && BindImport(import))
                 imports.Remove(import);
-        }
-
-        // If one of them has failed, that is reported, and the header may mean what it should import.
-        if (_importedTypes.ContainsKey(name))
-        {
-            _askedInProgress.Clear();
-            _askedInProgress.UnionWith(askedBefore);
         }
 
         return imports.Count == 0;
@@ -82,18 +72,16 @@ internal sealed partial class Binder
         var nameToken = import.Alias ?? import.Name.Parts[^1];
         var name = nameToken.Value as string ?? "";
 
-        _importNeedsBaseTypes = false;
-        ImmutableArray<DeclaredTypeSymbol> askedBefore = [.. _askedInProgress];
-        _askedInProgress.Clear();
+        var pending = new PendingName(type: null);
+        _pendingNames.Push(pending);
         var imported = FindTypeToImport(names);
-        var needsHeaderInProgress = _askedInProgress.Count > 0;
-        _askedInProgress.UnionWith(askedBefore);
+        _pendingNames.Pop();
 
         // A header that it needs may have needed it too, and bound it.
         if (_areImportsBound && !_postponedImports[name].Contains(import))
             return true;
 
-        if (_importNeedsBaseTypes && !_areImportsBound)
+        if (pending.NeedsPendingHeader && !_areImportsBound)
         {
             if (!_postponedImports.TryGetValue(name, out var postponed))
                 _postponedImports.Add(name, postponed = []);
@@ -128,7 +116,7 @@ internal sealed partial class Binder
 
             _diagnostics.Report(DiagnosticDescriptors.Binder.NamespaceAlias, nameToken.Span, import.Name.FullName);
         }
-        else if (needsHeaderInProgress)
+        else if (pending.NeedsPendingHeader)
         {
             return false;
         }
@@ -318,10 +306,10 @@ internal sealed partial class Binder
         if (_importedTypes.TryGetValue(name, out var import) && (isGeneric ? import.Generic : import.Type) is { } imported)
             return new TypeLookup(name, new(LookupLevel.Import), [imported]);
 
-        // Only a header that needs itself uses the name of an import that waits for it, so it is reported (see 'BindListedType'),
+        // Only a header that needs itself uses the name of an import that waits for it, so that is an error (see 'FindListedType'),
         // unless another import has a generic type of the name.
         if (!areImportsBound && import is null)
-            return new TypeLookup(name, new(LookupLevel.Import), [new NamedType(TypeSymbol.Error, null)]);
+            return new TypeLookup(name, new(LookupLevel.Import), [new NamedType(TypeSymbol.Error, null)]) { IsWaiting = true };
 
         // The type `Nothing` is not in scope, because it can be written only as a return type, so it is found by its name.
         if (!isGeneric && (name == TypeSymbol.Nothing.Name ? TypeSymbol.Nothing : _topLevelScope.LookupType(name)) is { } builtIn)
@@ -428,13 +416,16 @@ internal sealed partial class Binder
         /// <summary>Gets whether the name can mean more than one type.</summary>
         public bool IsAmbiguous => Types.Length > 1;
 
-        /// <summary>Gets whether the name is that of an import or a declaration that failed and has been reported.</summary>
+        /// <summary>Gets whether the name is that of an import or a declaration that failed, or of an import that waits.</summary>
         public bool IsErroneous => Types[0].Type == TypeSymbol.Error;
+
+        /// <summary>Gets whether the name is that of an import which can be bound only after a header that is pending.</summary>
+        public bool IsWaiting { get; init; }
     }
 
     /// <summary>
-    /// What a type that is written as a name, or as several separated by dots, means in a scope. Each case but <see cref="Unknown"/> and
-    /// <see cref="Found"/> is an error, which has not been reported yet.
+    /// What a type that is written as a name, or as several separated by dots, means in a scope. Each case but <see cref="Found"/> and
+    /// <see cref="Unknown"/> is an error, which the lookup does not report.
     /// </summary>
     private abstract record TypeNameLookup
     {
@@ -446,8 +437,14 @@ internal sealed partial class Binder
         /// <param name="Types">The type itself, after those around it that are named before it.</param>
         public sealed record Found(ImmutableArray<NamedType> Types) : TypeNameLookup;
 
-        /// <summary>What the names mean depends on something that has been reported, or that is still to be found out.</summary>
+        /// <summary>What the names mean depends on something that is an error itself.</summary>
         public sealed record Unknown : TypeNameLookup;
+
+        /// <summary>
+        /// What the names mean depends on a header that is still being resolved. This happens only in a header that needs itself, so
+        /// the supertypes of its type lead back to it.
+        /// </summary>
+        public sealed record Pending : TypeNameLookup;
 
         /// <summary>The names have type arguments.</summary>
         public sealed record Generic : TypeNameLookup;
@@ -466,7 +463,13 @@ internal sealed partial class Binder
         /// <param name="Types">The types that the most names lead to, outermost first, if any.</param>
         /// <param name="Next">The index of the name after them, which means nothing.</param>
         /// <param name="IsFirstMissing">Whether the first name alone means neither a type nor a namespace. There are no types then.</param>
-        public sealed record Missing(ImmutableArray<NamedType> Types, int Next, bool IsFirstMissing) : TypeNameLookup;
+        /// <param name="Hidden">What has the name there, if the code cannot use it.</param>
+        /// <param name="IsGeneric">Whether a generic type has the name there, which no program can use yet.</param>
+        /// <remarks>
+        /// The last two are decided when the name is looked up. Once all headers are known, a class can use what its base class has, and a
+        /// type on a cycle has fewer supertypes, so they would not say what was wrong.
+        /// </remarks>
+        public sealed record Missing(ImmutableArray<NamedType> Types, int Next, bool IsFirstMissing, HiddenMember? Hidden, bool IsGeneric) : TypeNameLookup;
     }
 
     /// <summary>

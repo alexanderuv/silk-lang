@@ -419,6 +419,16 @@ public sealed class ProtectedMemberTests
     }
 
     /// <summary>
+    /// The header of a nested type can be read while the base class of the type around it is not known yet.
+    /// </summary>
+    [Theory]
+    [InlineData("O.N.Q", 52)]
+    [InlineData("O.N.P()", 54)]
+    public void ProtectedTypeInTheHeaderOfANestedType_IsNotVisibleYet(string needed, int column) => AssertDiagnostics(
+        $"open class Base {{ protected open class P }}\nopen class O : Base(), {needed} {{ open class N : Base.P() {{ }} }}\nfunc Main() {{ }}",
+        $"SILK2066 2:{column}: 'P' is protected and cannot be used here");
+
+    /// <summary>
     /// A subclass sees a type that is <c>protected</c> in its base class, and so may its own <c>protected</c> members show it,
     /// but no member that other code can use.
     /// </summary>
