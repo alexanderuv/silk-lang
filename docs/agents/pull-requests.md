@@ -2,7 +2,7 @@
 
 ## When to merge
 
-A pull request merges only after every review round is complete, the last round raised no observations (nits included), and CI is green. An approval that still carries observations is not ready to merge.
+A pull request merges only after every review round is complete, the last round raised no observations (nits included), and CI is green. An approval that still carries observations is not ready to merge. The review covers the design as `/system-design` describes it, and a design finding blocks the merge.
 
 When a related change reached the base branch after the last CI run, bring the pull request up to date with `gh pr update-branch`, and wait for CI on the new head. That tests the two together.
 

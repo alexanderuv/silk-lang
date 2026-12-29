@@ -60,4 +60,6 @@ Hunt again with a new hunter until a hunt confirms every criterion and adds no s
 
 Tick every criterion that a hunter confirmed. When all are ticked, close the vertical.
 
+Then have a fresh agent review the design of the code that the vertical changed most, as /system-design says under "Reviewing a whole codebase". Show the user its findings with the report; what they accept is done before the next vertical builds on it.
+
 Then report to the user: the programs that work now and how to try them, the bugs the hunts found, and anything that turned out different from the plan. If the next vertical is one they asked for, add its bugs and slices from steps 1 to 3, and wait for one approval of both, even if they approved that split before.
