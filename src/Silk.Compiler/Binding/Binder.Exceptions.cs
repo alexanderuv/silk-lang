@@ -144,11 +144,7 @@ internal sealed partial class Binder
         var scope = context.InCatch().WithBlockScope();
         if (syntax.Name is { } name)
         {
-            variable = new VariableSymbol(name.Value as string ?? "", type)
-            {
-                IsCatchVariable = true,
-                DeclarationEnd = syntax.Body.Span.Start,
-            };
+            variable = new VariableSymbol(name.Value as string ?? "", type) { IsCatchVariable = true };
             TryDeclareLocal(name, variable, scope);
         }
 

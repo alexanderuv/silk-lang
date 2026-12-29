@@ -590,8 +590,8 @@ public sealed class BinderBrokenNullTestTests
         AssertMarkedErrors("if x.Equals(null) { return 1 }; x.Length", NoEquals(6, "x == null", 4));
         AssertMarkedErrors("if !x.Equals((null)) { x.Length }", NoEquals(7, "x != null", 5));
         AssertMarkedErrors("if x.Equals(null) || x.Length > 0 { return 1 }; x.Length", NoEquals(6, "x == null", 4));
-        AssertMarkedErrors("if x.Equals(null) == false { x.Length }", NoEquals(6, "x != null", 4));
-        AssertMarkedErrors("if x.Equals(null) != false { return 1 }; x.Length", NoEquals(6, "x == null", 4));
+        AssertMarkedErrors("if x.Equals(null) == false { x.^Length }", NoEquals(6, "x != null", 4));
+        AssertMarkedErrors("if x.Equals(null) != false { return 1 }; x.^Length", NoEquals(6, "x == null", 4));
         AssertMarkedErrors("if y.Equals(null) { return 1 }; y + 1", NoEquals(6, "y == null", 4, "Int?"));
         AssertMarkedErrors("let none = p.Id.Equals(null)", NoEquals(17, "p.Id == null", 12));
         AssertMarkedErrors("if x.Equals(null) { x.^Length }", NoEquals(6, "x == null", 4));
