@@ -415,7 +415,7 @@ internal sealed partial class Binder
     private TypeSymbol TypeOf(PropertySymbol property, TextSpan use)
     {
         if (property.IsTypeInferred)
-            _inference.AddUse(use, property, _defaultsBeingBoundOf, isTrial: _trialDepth > 0);
+            AddUseOfInferred(use, property);
         var type = property.Type;
         if (property.IsTypeInferred && type == TypeSymbol.Error)
             _unknownUses.AddOfInferred(use.Start, NameSpanOf(property).Start);
@@ -426,10 +426,9 @@ internal sealed partial class Binder
     /// Infers the type of <paramref name="property"/> by binding its initializer. The symbol calls
     /// this on the first read of its type, which may come from inside another body being bound.
     /// </summary>
-    /// <returns>The type, as <see cref="TypeInference.Infer"/> returns it.</returns>
-    private TypeSymbol? InferPropertyType(PropertySymbol property)
+    private void InferPropertyType(PropertySymbol property, InferredType type)
     {
-        return _inference.Infer(property, Bind, TypeOfInitializer);
+        _inference.Infer(property, type, isTrial: _trialDepth > 0, Bind, TypeOfInitializer);
 
         (BoundExpression? Value, DiagnosticBag Diagnostics) Bind()
         {

@@ -179,14 +179,14 @@ internal class FunctionSymbol(
         string name,
         IReadOnlyList<ParameterSymbol> parameters,
         FunctionDeclaration declaration,
-        Func<FunctionSymbol, TypeSymbol?> inferReturnType,
+        Action<FunctionSymbol, InferredType> inferReturnType,
         DeclaredTypeSymbol? declaringType = null,
         ExplicitName? explicitName = null)
     {
         var function = declaringType is null
             ? new FunctionSymbol(name, parameters, TypeSymbol.Error, intrinsic: null, declaration)
             : new MethodSymbol(declaringType, name, parameters, TypeSymbol.Error, declaration, explicitName: explicitName);
-        function._inferredReturnType = new InferredType(() => inferReturnType(function));
+        function._inferredReturnType = new InferredType(type => inferReturnType(function, type));
         return function;
     }
 

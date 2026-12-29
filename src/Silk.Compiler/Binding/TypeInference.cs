@@ -27,56 +27,56 @@ internal sealed class TypeInference
     private Inference? _current;
 
     /// <summary>
-    /// Gets whether a type is being inferred.
+    /// Gets the function or property whose type is being inferred, the innermost one, or <see langword="null"/>.
     /// </summary>
-    public bool IsRunning => _current is not null;
+    public ValueSymbol? Current => _current?.Symbol;
 
     /// <summary>
-    /// Infers the type of <paramref name="symbol"/>, unless that has begun before.
+    /// Infers the type of <paramref name="symbol"/> for a read of it, and completes <paramref name="type"/>: with the error type on a cycle.
+    /// If the type depends on one that is still being inferred, all those that need each other are completed together, later.
     /// </summary>
     /// <param name="symbol">The function or property.</param>
+    /// <param name="type">Its type, which is not known yet.</param>
+    /// <param name="isTrial">
+    /// Whether the read is in a trial. The body that is bound now is bound again there, which alone decides whether it reads its own type. What
+    /// another body has read is final, whoever needed that body.
+    /// </param>
     /// <param name="bind">Binds the body or initializer that gives the type.</param>
     /// <param name="typeOf">Gets the type from what <paramref name="bind"/> returned, if that has not shown a cycle.</param>
-    /// <returns>
-    /// The type, which is <see cref="TypeSymbol.Error"/> on a cycle, or <see langword="null"/> if it is not known yet because it depends on
-    /// itself through what is being inferred.
-    /// </returns>
-    public TypeSymbol? Infer<T>(ValueSymbol symbol, Func<T> bind, Func<T, TypeSymbol> typeOf)
+    public void Infer<T>(ValueSymbol symbol, InferredType type, bool isTrial, Func<T> bind, Func<T, TypeSymbol> typeOf)
     {
-        if (_inferences.TryGetValue(symbol, out var known))
+        var around = _current;
+        if (_inferences.TryGetValue(symbol, out var open))
         {
-            if (!known.IsOpen)
-                return TypeSymbol.Error;
-
-            _current!.Reach(known);
-            return null;
+            if (open != around || !isTrial)
+                around!.Reach(open);
+            return;
         }
 
-        var inference = new Inference(symbol, _inferences.Count);
+        var inference = new Inference(symbol, type, _inferences.Count);
         _inferences.Add(symbol, inference);
         _open.Push(inference);
-        var around = _current;
         _current = inference;
         var bound = bind();
-        var type = IsOnCycle(inference) ? TypeSymbol.Error : typeOf(bound);
+        var found = IsOnCycle(inference) ? TypeSymbol.Error : typeOf(bound);
         _current = around;
 
         if (inference.ReachesBack)
         {
             around!.Reach(inference);
-            return null;
+            return;
         }
 
         var isOnCycle = IsOnCycle(inference);
-        while (inference.IsOpen)
+        Inference member;
+        do
         {
-            var member = _open.Pop();
-            member.IsOpen = false;
+            member = _open.Pop();
+            member.Type.Complete(isOnCycle ? TypeSymbol.Error : found);
             if (isOnCycle)
                 _onCycles.Add(member.Symbol);
         }
-
-        return isOnCycle ? TypeSymbol.Error : type;
+        while (member != inference);
     }
 
     private bool IsOnCycle(Inference inference) => inference.ReachesBack || inference.ReachesItself || _open.Peek() != inference;
@@ -87,17 +87,17 @@ internal sealed class TypeInference
     /// </summary>
     /// <param name="span">Where the call, or the name of the property, is.</param>
     /// <param name="used">The function that is called, or the property.</param>
-    /// <param name="defaultOf">The function whose default value the use is in, or <see langword="null"/>.</param>
+    /// <param name="isInDefault">Whether the use is in one of the default values of the function whose type is being inferred.</param>
     /// <param name="isTrial">
     /// Whether the use is bound again. That can choose another symbol, which then counts. It can also choose none, because the types that the
     /// trial inferred show an error. What the trial used still explains a cycle then.
     /// </param>
-    public void AddUse(TextSpan span, ValueSymbol used, FunctionSymbol? defaultOf, bool isTrial)
+    public void AddUse(TextSpan span, ValueSymbol used, bool isInDefault, bool isTrial)
     {
         if (_current is not { Symbol: var user })
             return;
 
-        var use = new InferenceUse(user, used, span, user == defaultOf);
+        var use = new InferenceUse(user, used, span, isInDefault);
         if (isTrial)
             _uses.TryAdd(span, use);
         else
@@ -145,9 +145,9 @@ internal sealed class TypeInference
     }
 
     /// <summary>
-    /// The inference of the type of <paramref name="symbol"/>, the one after <paramref name="index"/> others.
+    /// The inference of <paramref name="type"/>, that of <paramref name="symbol"/>, the one after <paramref name="index"/> others.
     /// </summary>
-    private sealed class Inference(ValueSymbol symbol, int index)
+    private sealed class Inference(ValueSymbol symbol, InferredType type, int index)
     {
         // The position of this one, and of the earliest open one that it needs, directly or through others.
         private readonly int _index = index;
@@ -155,14 +155,13 @@ internal sealed class TypeInference
 
         public ValueSymbol Symbol { get; } = symbol;
 
-        /// <summary>Gets or sets whether others may still turn out to be on a cycle with it.</summary>
-        public bool IsOpen { get; set; } = true;
+        public InferredType Type { get; } = type;
 
         public bool ReachesBack => _earliest < _index;
 
         public bool ReachesItself { get; private set; }
 
-        /// <summary>Records that this one needs <paramref name="other"/>, which is open.</summary>
+        /// <summary>Records that this one needs <paramref name="other"/>, whose component is not complete.</summary>
         public void Reach(Inference other)
         {
             ReachesItself |= other == this;

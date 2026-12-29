@@ -179,6 +179,66 @@ public sealed class BinderDeclarationOrderTests
             ],
             ["2:59 SILK2020", "3:12 SILK2001"]
         },
+        // The trials in the body of F are not those of the operand.
+        {
+            [
+                "func Main() { let b: Bool? = null; let r = b && Two(F(), b!!) }",
+                "func Two(a: String, c: Bool) = true",
+                "func F() = \"${Id(1 > 2 ? .Monday : .Friday)}\"",
+                "func Id(a: String): Int = 1",
+                "func Id(a: System.DayOfWeek): Int = 1",
+            ],
+            ["1:46 SILK2020, 1:44"]
+        },
+        // Only a trial infers the type of the first K. The binding that is kept uses the other one.
+        {
+            [
+                "func Main() { let n: Bool? = true; let b = n || K(n) }",
+                "func K(b: Bool) = nope ? true : false",
+                "func K(b: Bool?): Bool = true",
+            ],
+            ["1:46 SILK2020, 1:44", "2:19 SILK2001"]
+        },
+        // Only a trial of its own body reads the type of the first H, so it does not depend on itself.
+        {
+            [
+                "let V: Bool? = null",
+                "func H(b: Bool) = V || H(V)",
+                "func H(b: Bool?): Bool = true",
+                "func Main() { }",
+            ],
+            ["2:21 SILK2020, 2:19"]
+        },
+        {
+            [
+                "let V: Bool? = null",
+                "func H(b: Bool) = V || K(V)",
+                "func K(b: Bool) = H(b)",
+                "func K(b: Bool?): Bool = true",
+                "func Main() { }",
+            ],
+            ["2:6 SILK2028, 2:24", "3:6 SILK2028, 3:19"]
+        },
+        {
+            [
+                "func F() = Take(true ? F() : 1)",
+                "func Take(a: String) = 1",
+                "func Take(a: Bool) = 1",
+                "func Main() { F() }",
+            ],
+            ["1:6 SILK2028, 1:24"]
+        },
+        // The uses of an override whose type does not fit report nothing.
+        {
+            [
+                "open class A { open func F(): Int = 1 }",
+                "class B : A() { override func F() = \"x\"; func F(n: Int): Int = n }",
+                "class E { func U() { B().F(true) }; func V() = B().F(true) }",
+                "let P = B().F(true)",
+                "func Main() { }",
+            ],
+            ["2:31 SILK2126, 1:26"]
+        },
     };
 
     [Theory]

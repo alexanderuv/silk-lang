@@ -46,9 +46,9 @@ internal sealed partial class Binder
     // that a return type is being inferred for included.
     private int _nestingDepth;
     private readonly UnknownUses _unknownUses = new();
-    // The function whose parameter defaults are being bound, so a call in a default is
+    // The functions whose parameter defaults are being bound, so a call in a default is
     // told apart from one in the body.
-    private FunctionSymbol? _defaultsBeingBoundOf;
+    private readonly HashSet<FunctionSymbol> _defaultsBeingBound = [];
 
     // The .NET types the program can name.
     private readonly CoreTypes _core;
@@ -182,7 +182,10 @@ internal sealed partial class Binder
         }
 
         // Pass 3: Bind the constructors, the accessors and the function bodies, in declaration order.
-        // A body or an initializer may already have been bound to infer its type for an earlier use.
+        // A body or an initializer may already have been bound to infer its type for an earlier use. Those of overrides come first,
+        // because the uses of one whose type does not fit report nothing.
+        foreach (var member in _overrides.Keys.Concat(_inferredImplementations))
+            _ = TypeOf(member);
         var types = _typesInOrder.ConvertAll(BindConstruction);
         var properties = BindTopLevelInitializers();
         List<BoundFunction> boundFunctions =
@@ -493,12 +496,12 @@ internal sealed partial class Binder
     /// <returns>What is bound, and what was reported about it.</returns>
     private (T Bound, DiagnosticBag Diagnostics) BindBody<T>(SyntaxNode code, Func<T> bind)
     {
-        var (diagnostics, trialDepth, foundChanges, reads) = (_diagnostics, _trialDepth, _foundChanges, _unknownReads.Count);
+        var (diagnostics, trialDepth, trials, foundChanges, reads) = (_diagnostics, _trialDepth, _argumentTrials, _foundChanges, _unknownReads.Count);
         var own = new DiagnosticBag();
         _bodies.Add((code, own));
-        (_diagnostics, _trialDepth) = (own, 0);
+        (_diagnostics, _trialDepth, _argumentTrials) = (own, 0, []);
         var bound = bind();
-        (_diagnostics, _trialDepth, _foundChanges) = (diagnostics, trialDepth, foundChanges);
+        (_diagnostics, _trialDepth, _argumentTrials, _foundChanges) = (diagnostics, trialDepth, trials, foundChanges);
         _unknownReads.RemoveRange(reads, _unknownReads.Count - reads);
         return (bound, own);
     }
@@ -519,11 +522,10 @@ internal sealed partial class Binder
     /// without an annotation, by binding it. The symbol calls this on the first read of
     /// its return type, which may come from inside another body being bound.
     /// </summary>
-    /// <returns>The type, as <see cref="TypeInference.Infer"/> returns it.</returns>
-    private TypeSymbol? InferReturnType(FunctionSymbol symbol)
+    private void InferReturnType(FunctionSymbol symbol, InferredType returnType)
     {
         var declaration = DeclarationOf(symbol);
-        return _inference.Infer(symbol, Bind, TypeOfBody);
+        _inference.Infer(symbol, returnType, isTrial: _trialDepth > 0, Bind, TypeOfBody);
 
         (TypeSymbol? Type, DiagnosticBag Diagnostics) Bind()
         {
@@ -551,6 +553,12 @@ internal sealed partial class Binder
             return FitsOverridden(symbol, type, body.Diagnostics) ? type : TypeSymbol.Error;
         }
     }
+
+    /// <summary>
+    /// Records a use at <paramref name="span"/> of <paramref name="used"/>, a function or property whose type is inferred.
+    /// </summary>
+    private void AddUseOfInferred(TextSpan span, ValueSymbol used)
+        => _inference.AddUse(span, used, isInDefault: _inference.Current is FunctionSymbol user && _defaultsBeingBound.Contains(user), isTrial: _trialDepth > 0);
 
     /// <summary>
     /// Gets whether a declaration that nests <paramref name="depth"/> deep cannot be bound inside the code that is being bound now. The
@@ -685,8 +693,7 @@ internal sealed partial class Binder
     private BoundExpression?[] BindDefaultValues(FunctionSymbol symbol, ImmutableArray<Expression?> syntaxes)
     {
         var defaults = new BoundExpression?[symbol.Parameters.Count];
-        var around = _defaultsBeingBoundOf;
-        _defaultsBeingBoundOf = symbol;
+        _defaultsBeingBound.Add(symbol);
         for (var i = 0; i < defaults.Length; i++)
         {
             if (syntaxes[i] is not { } syntax)
@@ -704,7 +711,7 @@ internal sealed partial class Binder
             defaults[i] = value;
         }
 
-        _defaultsBeingBoundOf = around;
+        _defaultsBeingBound.Remove(symbol);
         return defaults;
     }
 
@@ -1853,7 +1860,7 @@ internal sealed partial class Binder
         // The call's type is the callee's return type, so a callee that depends on its
         // caller's inferred return type is a cycle even when the call fails below.
         if (list.Syntax is CallExpression call && function.IsReturnTypeInferred)
-            _inference.AddUse(call.Span, function, _defaultsBeingBoundOf, isTrial: _trialDepth > 0);
+            AddUseOfInferred(call.Span, function);
         if (function.ReturnType == TypeSymbol.Error && function.IsReturnTypeInferred)
             _unknownUses.AddOfInferred(list.Syntax.Span.Start, NameSpanOf(function).Start);
 
@@ -1898,7 +1905,7 @@ internal sealed partial class Binder
 
         // Whether the function implements the method with the default values can depend on a type that is not known yet.
         // The binding that keeps a trial's result chooses again, so a trial assumes nothing.
-        if (defaults is not null && _trialDepth == 0 && _inference.IsRunning && candidates.CalledOn is { } type && candidates.FindInheritedDefaults(function) == defaults)
+        if (defaults is not null && _trialDepth == 0 && _inference.Current is not null && candidates.CalledOn is { } type && candidates.FindInheritedDefaults(function) == defaults)
             _assumedDefaults.AddRange(function.Parameters.Where(parameter => mapping.ArgumentForParameter[parameter.Ordinal] < 0).Select(omitted => (list.Close.Span, function, omitted, defaults, type)));
 
         return (defaults ?? (function as MethodSymbol)?.DefaultsDeclaration ?? function) is MetadataFunction dotNet

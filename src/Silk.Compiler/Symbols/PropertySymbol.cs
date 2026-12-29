@@ -65,10 +65,10 @@ internal sealed class PropertySymbol : ValueMemberSymbol
         DeclaredTypeSymbol? declaringType,
         PropertyDeclaration declaration,
         PropertyShape shape,
-        Func<PropertySymbol, TypeSymbol?> inferType,
+        Action<PropertySymbol, InferredType> inferType,
         ExplicitName? explicitName = null)
         : this(declaringType, declaration, shape, explicitName)
-        => _inferredType = new InferredType(() => inferType(this));
+        => _inferredType = new InferredType(type => inferType(this, type));
 
     private PropertySymbol(DeclaredTypeSymbol? declaringType, PropertyDeclaration declaration, PropertyShape shape, ExplicitName? explicitName)
         : this(declaringType, declaration.Name, declaration.Modifiers, shape, explicitName)

@@ -379,7 +379,7 @@ public sealed class BinderBrokenImplementationTests
 
     /// <summary>
     /// A cycle of inference still says where it runs if only a trial binding could choose the call, before the types that it
-    /// inferred showed that the override is broken.
+    /// inferred showed that the override is broken. That is so while the type of <c>A</c> is inferred, which comes first.
     /// </summary>
     [Theory]
     [InlineData("func T() = Id(true ? self.G(1) : \"x\")", "SILK2028", "its body", "3:22")]
@@ -387,8 +387,8 @@ public sealed class BinderBrokenImplementationTests
     public void CycleThroughACallBesideABrokenOverride_IsReportedWhereItRuns(string method, string id, string part, string call)
         => AssertErrors(
             $$"""
-            open class P { open func G(s: String): String = "p" }
-            class D : P() {
+            open class P { open func G(s: String): String = "p"; open func A(): String = "a" }
+            class D : P() { override func A() = "${self.T()}"
             {{method}}
             func G(n: Int) = "${self.G("a")}${self.T()}"
             override func G(s: String) = 5

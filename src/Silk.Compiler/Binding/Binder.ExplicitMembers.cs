@@ -472,7 +472,7 @@ internal sealed partial class Binder
     /// Gets whether the types of <paramref name="members"/> are known or can be inferred now. While another type is being
     /// inferred, that could make a cycle.
     /// </summary>
-    private bool CanCompareTypes(IEnumerable<ValueSymbol> members) => _areAllDeclared && !_inference.IsRunning || members.All(IsTypeKnown);
+    private bool CanCompareTypes(IEnumerable<ValueSymbol> members) => _areAllDeclared && _inference.Current is null || members.All(IsTypeKnown);
 
     /// <summary>
     /// Gets whether <paramref name="type"/>, one of its base classes or one of its interfaces implements a member
