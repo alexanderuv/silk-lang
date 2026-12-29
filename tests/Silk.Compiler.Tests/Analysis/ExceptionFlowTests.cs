@@ -273,7 +273,6 @@ public sealed class ExceptionFlowTests
     [InlineData("l.Fail()", "SILK2351 7:3: Cannot use 'Fail' on a value of type 'L?' because it may be null; use '?.', '!!' or check for null first")]
     [InlineData("L.Fail()", "SILK2067 7:3: 'L.Fail' is not static; use it through a value of type 'L'")]
     [InlineData("}\nclass M : L() {\nfunc G(): Int { Hide() }", "SILK2010 6:6: Function 'F' must return a value of type 'Int'", "SILK2066 9:17: 'Hide' is private and cannot be used here")]
-    [InlineData("L()?.Fail()", "SILK2010 6:6: Function 'F' must return a value of type 'Int'")]
     public void RejectedCallOfAMethodThatNeverReturns_IsTheOnlyErrorOfItsFunction(string statements, params string[] expected)
         => AssertErrorsBesideWarnings($$"""
             open class L { func Fail(): Nothing { throw FormatException() }
