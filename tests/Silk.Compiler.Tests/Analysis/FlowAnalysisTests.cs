@@ -1,6 +1,7 @@
 using Silk.Compiler.Analysis;
 using Silk.Compiler.Binding;
 using Silk.Compiler.Diagnostics;
+using Silk.Compiler.Syntax;
 using Silk.Compiler.Tests.Lowering;
 using Silk.Compiler.Text;
 using static Silk.Compiler.Tests.Binding.BinderTestHelper;
@@ -819,6 +820,77 @@ public sealed class FlowAnalysisTests
         Assert.Equal(DiagnosticSeverity.Error, d.Severity);
         Assert.Equal("Unreachable code", d.Message);
         Assert.Equal((3, 5), text.GetLineAndColumn(d.Span.Start));
+    }
+
+    /// <summary>
+    /// Another error of the function may be the reason that the code can't be reached. The code is reported once that error is gone
+    /// (rule 6.28).
+    /// </summary>
+    [Theory]
+    [InlineData("break outer", "break@outer", "SILK1006")]
+    [InlineData("brek", "break", "SILK2001")]
+    [InlineData("Print(x)", "Print(1)", "SILK2030")]
+    public void UnreachableCodeBesideAnotherError_IsReportedOnceThatIsFixed(string mistake, string correction, string error)
+    {
+        Assert.Equal([error], Errors(mistake));
+        Assert.Equal(["SILK2032"], Errors(correction));
+
+        static IEnumerable<string> Errors(string statement)
+            => ErrorsOf($"func Main() {{\nlet x: Int\nouter@ while true {{\n{statement}\n}}\nreturn\nPrint(1)\n}}");
+    }
+
+    /// <summary>
+    /// The error counts only for the function, accessor, constructor or initializer that it is in. <c>@</c> stands for a name
+    /// that does not exist.
+    /// </summary>
+    [Theory]
+    [InlineData("func F() {\n@\n}\nfunc G() {\nreturn\nPrint(1)\n}", true)]
+    [InlineData("func F(n: Int = @) {\nreturn\nPrint(1)\n}", false)]
+    [InlineData("class C {\nvar P: Int\nget() {\nreturn 1\nPrint(1)\n}\nset(value) {\n@\n}\n}", true)]
+    [InlineData("class C {\nvar P: Int\nget() {\nreturn 1\n@\n}\nset(value) {\n}\n}", false)]
+    [InlineData("class C {\ninit() {\nreturn\nPrint(1)\n}\ninit(n: Int) {\n@\n}\n}", true)]
+    [InlineData("class C {\ninit() {\nreturn\n@\n}\n}", false)]
+    [InlineData("class C {\nlet A: Int = missing\ninit {\nwhile true {\n}\nPrint(1)\n}\n}", true)]
+    [InlineData("class C {\ninit {\nwhile true {\n}\n@\n}\n}", false)]
+    [InlineData("class C(let A: Int = if true {\nwhile true {\n}\n1\n} else {\n2\n}) {\nfunc F() {\n@\n}\n}", true)]
+    [InlineData("class C(let A: Int = if true {\nwhile true {\n}\n1\n} else {\n@\n}) {\n}", false)]
+    [InlineData("let A: Int = if true {\nwhile true {\n}\n1\n} else {\n2\n}\nfunc F() {\n@\n}", true)]
+    [InlineData("let A: Int = if true {\nwhile true {\n}\n1\n} else {\n@\n}", false)]
+    public void UnreachableCode_IsReportedUnlessItsOwnCodeHasAnotherError(string declarations, bool isReported)
+    {
+        var errors = ErrorsOf($"{declarations.Replace("@", "missing", StringComparison.Ordinal)}\nfunc Main() {{\n}}");
+
+        Assert.Contains("SILK2001", errors);
+        Assert.Equal(isReported, errors.Contains("SILK2032"));
+    }
+
+    /// <summary>
+    /// A function declared to return <c>Nothing</c> is taken at its word where it is called.
+    /// </summary>
+    [Fact]
+    public void CodeAfterACallOfANothingFunctionWithAnError_IsReported()
+        => AssertErrors("""
+            func Log(): Nothing {
+                Print("a")
+            }
+
+            func Main() {
+                Log()
+                Print("b")
+            }
+            """,
+            "SILK2373 1:6: Function 'Log' returns 'Nothing', so it must never complete",
+            "SILK2032 7:5: Unreachable code");
+
+    /// <summary>
+    /// Gets the ids of the errors in <paramref name="source"/>, those of the parser first.
+    /// </summary>
+    private static List<string> ErrorsOf(string source)
+    {
+        var parser = new Parser(new Silk.Compiler.Lexer.Lexer(SourceText.From(source)));
+        var unit = parser.Parse();
+        return [.. parser.Diagnostics.Concat(Analyze(unit, parser.Diagnostics).Diagnostics)
+            .Where(static diagnostic => diagnostic.Severity == DiagnosticSeverity.Error).Select(static error => error.Descriptor.Id)];
     }
 
     [Fact]
@@ -2456,62 +2528,6 @@ public sealed class FlowAnalysisTests
         => AssertOnlySyntaxErrors("class C {\ninit { while true { } }\ninit(n: Int) { ) } }\nfunc Main() { }");
 
     [Fact]
-    public void FirstStatementAfterTextThatStartsNone_IsReportedUnreachable_InAConstructorThatNeverRuns()
-    {
-        const string Source = "class C {\ninit { while true { } }\ninit(n: Int) { )\nPrint(1) } }\nfunc Main() { }";
-        var diagnostic = Assert.Single(AnalyzeWithSyntaxErrors(Source).Diagnostics);
-
-        Assert.Same(DiagnosticDescriptors.Binder.UnreachableCode, diagnostic.Descriptor);
-        Assert.Equal((4, 1), SourceText.From(Source).GetLineAndColumn(diagnostic.Span.Start));
-    }
-
-    [Theory]
-    [InlineData("return 1 )\nPrint(1)", 2, 1)]
-    [InlineData("return 1; let = 1", 1, 27)]
-    [InlineData("return 1; private let = 1", 1, 27)]
-    public void FirstStatementAfterAJump_IsReportedUnreachable(string body, int line, int column)
-    {
-        var source = $"func F(): Int {{ {body} }}\nfunc Main() {{ }}";
-        var diagnostic = Assert.Single(AnalyzeWithSyntaxErrors(source).Diagnostics);
-
-        Assert.Same(DiagnosticDescriptors.Binder.UnreachableCode, diagnostic.Descriptor);
-        Assert.Equal((line, column), SourceText.From(source).GetLineAndColumn(diagnostic.Span.Start));
-    }
-
-    /// <summary>
-    /// The text on the line of a jump, or of a call that never returns, may be meant as a condition for it, as in <c>return 1 if c</c>. The
-    /// code after it can then be reached. After a <c>break</c> it may also be the label of another loop.
-    /// </summary>
-    [Theory]
-    [InlineData("return 1 Print(1)")]
-    [InlineData("return 1 Print(1)\nPrint(2)")]
-    [InlineData("Environment.Exit(1) Print(1)")]
-    [InlineData("while c {\nbreak if c {\nPrint(1)\n}\n}\nreturn 1")]
-    [InlineData("while c {\ncontinue outer\n}\nreturn 1")]
-    [InlineData("outer@ while true {\nwhile true {\nbreak outer\n}\n}\nreturn 1")]
-    [InlineData("outer@ while true {\nwhile true {\nlet x = if c {\nbreak outer\n} else {\n1\n}\nPrint(x)\n}\n}\nreturn 1")]
-    [InlineData("let x = if c {\nreturn 1 Print(1)\n} else {\n1\n}\nreturn x")]
-    [InlineData("let x = when {\nc -> {\nreturn 1 Print(1)\n}\nelse -> 1\n}\nreturn x")]
-    [InlineData("let x = try {\nreturn 1 Print(1)\n} catch {\n1\n}\nreturn x")]
-    public void TextOnTheLineOfAJump_IsTheOnlyMistake(string body)
-        => Assert.Empty(AnalyzeWithSyntaxErrors($"func F(c: Bool): Int {{\n{body}\n}}\nfunc Main() {{\n}}").Diagnostics);
-
-    /// <summary>
-    /// Text on the line of a jump does not make a loop end that has no <c>break</c>, and that on a later line is not a part of the jump.
-    /// </summary>
-    [Theory]
-    [InlineData("while true {\nreturn 1 Print(1)\n}\n^return 1")]
-    [InlineData("return 1\n^Print(1) Print(2)\nPrint(3)")]
-    public void TextOnTheLineOfAJump_DoesNotHideOtherUnreachableCode(string body)
-    {
-        const string Start = "func F(c: Bool): Int {\n";
-        var mark = body.IndexOf('^', StringComparison.Ordinal);
-        var diagnostic = Assert.Single(AnalyzeWithSyntaxErrors($"{Start}{body.Remove(mark, 1)}\n}}\nfunc Main() {{\n}}").Diagnostics);
-
-        Assert.Equal((DiagnosticDescriptors.Binder.UnreachableCode, Start.Length + mark), (diagnostic.Descriptor, diagnostic.Span.Start));
-    }
-
-    [Fact]
     public void AbandonedAssignment_DoesNotReportAnUnassignedReadAfterIt()
     {
         AssertOnlySyntaxErrors("""
@@ -2532,35 +2548,6 @@ public sealed class FlowAnalysisTests
                 Print(2)
             }
             """);
-    }
-
-    /// <summary>
-    /// A body behind an abandoned statement may run, so it is not reported. The code after two branches that jump still is.
-    /// </summary>
-    [Fact]
-    public void CodeAfterABodyBehindAnAbandonedStatement_IsReportedUnreachable()
-    {
-        const string Source = """
-            func F(c: Bool) {
-                if c && (if c {
-                    let = 1
-                    true
-                } else {
-                    return
-                }) {
-                    return
-                } else {
-                    return
-                }
-                Print(1)
-            }
-            func Main() {
-            }
-            """;
-        var diagnostic = Assert.Single(AnalyzeWithSyntaxErrors(Source).Diagnostics);
-
-        Assert.Same(DiagnosticDescriptors.Binder.UnreachableCode, diagnostic.Descriptor);
-        Assert.Equal((12, 5), SourceText.From(Source).GetLineAndColumn(diagnostic.Span.Start));
     }
 
     [Fact]

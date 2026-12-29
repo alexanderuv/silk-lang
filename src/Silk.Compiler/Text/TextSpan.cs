@@ -19,6 +19,11 @@ public readonly record struct TextSpan(int Start, int Length)
     public static TextSpan FromBounds(int start, int end) => new(start, end - start);
 
     /// <summary>
+    /// Gets whether <paramref name="other"/> is in this span. An empty one may be at its end.
+    /// </summary>
+    internal bool Contains(TextSpan other) => other.Start >= Start && other.End <= End;
+
+    /// <summary>
     /// Formats the span as the half-open range <c>[start..end)</c>.
     /// </summary>
     public override string ToString() => $"[{Start}..{End})";

@@ -2360,7 +2360,6 @@ public sealed class CompilationTests
                 $"{Binder.ModifierDoesNotApply.Id} 27:5: 'open' does not apply to a constructor",
                 $"{Binder.UnassignedVariable.Id} 29:13: Variable 'parsed' must be assigned before it is used",
                 $"{Binder.LetAlreadyAssigned.Id} 31:9: Cannot assign to 'X' because it is declared with 'let' and may already have been assigned",
-                $"{Binder.UnreachableCode.Id} 33:9: Unreachable code",
                 $"{Binder.UsedBeforeObjectAssigned.Id} 38:22: 'self' cannot be used until property 'Self' is assigned",
                 $"{Binder.ConstructorMustDelegate.Id} 39:5: A constructor of 'Kept' must call another one with ': self(...)' because 'Kept' has a primary constructor",
             ]
@@ -3798,7 +3797,6 @@ public sealed class CompilationTests
                 $"{Binder.IncompatibleBranchTypes.Id} 3:17: The branches of 'try' have incompatible types 'Int' and 'String'",
                 $"{Binder.ExpressionHasNoValue.Id} 11:9: An expression of type 'Unit' does not produce a value",
                 $"{Binder.ExpressionHasNoValue.Id} 13:17: An expression of type 'Nothing' does not produce a value",
-                $"{Binder.UnreachableCode.Id} 18:5: Unreachable code",
                 $"{Binder.MemberOfNullable.Id} 19:11: Cannot use 'Length' on a value of type 'String?' because it may be null; use '?.', '!!' or check for null first",
                 $"{Binder.CaughtTypeMustBeException.Id} 20:16: The type of a 'catch' must be 'Exception' or a class derived from it, not 'Int'",
                 $"{Binder.UndefinedIdentifier.Id} 21:9: The name 'missing' does not exist in the current context",

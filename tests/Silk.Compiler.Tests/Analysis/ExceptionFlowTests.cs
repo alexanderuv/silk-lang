@@ -268,10 +268,12 @@ public sealed class ExceptionFlowTests
     public void JumpInRejectedCode_EndsThePath(string statements, int missing)
         => AssertIn(statements, $"SILK2001 2:{missing}: The name 'missing' does not exist in the current context");
 
+    /// <summary>
+    /// The function needs no <c>return</c> at its end, which no path gets to.
+    /// </summary>
     [Fact]
     public void RejectedCodeAfterAJump_KeepsTheCodeAfterItUnreachable()
-    {
-        var (_, diagnostics, _) = Analyze("""
+        => AssertErrors("""
             func F(c: Bool): Int {
                 if c {
                     return 1
@@ -283,9 +285,8 @@ public sealed class ExceptionFlowTests
             }
             func G(a: Int, b: Int): Int = a + b
             func Main() { }
-            """);
-        Assert.Equal(["SILK2001", "SILK2032", "SILK2032"], diagnostics.Select(static diagnostic => diagnostic.Descriptor.Id).Order());
-    }
+            """,
+            "SILK2001 4:11: The name 'missing' does not exist in the current context");
 
     /// <summary>
     /// A call that never returns ends its path as a <c>throw</c> does.
@@ -447,133 +448,15 @@ public sealed class ExceptionFlowTests
             """, expected);
 
     /// <summary>
-    /// The code after the call counts as reachable. Code after a jump is reported all the same.
+    /// Unreachable code is not reported beside another error in the function (rule 6.28).
     /// </summary>
     [Theory]
     [InlineData("Fial(1); Print(1); return 1", 1)]
-    [InlineData("Fial(1); return 1; Print(1)", 1, "SILK2032 2:20: Unreachable code")]
-    [InlineData("while true { Fial(1) }; return 1", 14, "SILK2032 2:25: Unreachable code")]
-    [InlineData("return 1; Fial(1)", 11, "SILK2032 2:11: Unreachable code")]
-    public void CallOfANonexistentFunction_DoesNotChangeWhatIsUnreachable(string statements, int call, params string[] unreachable)
-    {
-        var (_, diagnostics, text) = Analyze($"func F(): Int {{\n{statements}\n}}\nfunc Main() {{ }}");
-        Assert.Equal([$"SILK2002 2:{call}: The function 'Fial' does not exist", .. unreachable], diagnostics.Select(diagnostic =>
-        {
-            var (line, column) = text.GetLineAndColumn(diagnostic.Span.Start);
-            return $"{diagnostic.Descriptor.Id} {line}:{column}: {diagnostic.Message}";
-        }));
-    }
-
-    /// <summary>
-    /// A loop whose way out has a mistake may end, so the code after it is not reported (rule 6.28).
-    /// </summary>
-    [Theory]
-    [InlineData("while true {\nbrek\n}\nPrint(1)", "SILK2001 3:1: The name 'brek' does not exist in the current context")]
-    [InlineData("while true {\nif c {\nBreak\n}\n}\nPrint(1)", "SILK2001 4:1: The name 'Break' does not exist in the current context")]
-    [InlineData("while true {\nlet x = if c {\nbrek\n} else {\n1\n}\n}\nPrint(1)", "SILK2001 4:1: The name 'brek' does not exist in the current context")]
-    [InlineData("while true {\nc ? brek : Print(2)\n}\nPrint(1)", "SILK2001 3:5: The name 'brek' does not exist in the current context")]
-    [InlineData("while true {\nwhen {\nc -> brek\nelse -> Print(2)\n}\n}\nPrint(1)", "SILK2001 4:6: The name 'brek' does not exist in the current context")]
-    [InlineData("while true {\nlet x = n ?? brek\n}\nPrint(1)", "SILK2001 3:14: The name 'brek' does not exist in the current context")]
-    [InlineData("while true {\nlet x = n ?? (brek)\n}\nPrint(1)", "SILK2001 3:15: The name 'brek' does not exist in the current context")]
-    [InlineData("while true {\nif (b ?? brek) {\n}\n}\nPrint(1)", "SILK2001 3:10: The name 'brek' does not exist in the current context")]
-    [InlineData("while true {\nbreak@a\n}\nPrint(1)", "SILK2040 3:7: There is no enclosing loop labeled 'a'")]
-    [InlineData("while true {\nwhile true {\nbreak@a\n}\n}\nPrint(1)", "SILK2040 4:7: There is no enclosing loop labeled 'a'")]
-    [InlineData("a@ while true {\na@ while true {\nbreak@a\n}\n}\nPrint(1)", "SILK2041 3:1: The label 'a' is already used by an enclosing loop")]
-    [InlineData("while true {\nFial(c ? break : 1)\n}\nPrint(1)", "SILK2002 3:1: The function 'Fial' does not exist")]
-    [InlineData("while true {\nif Fial(break) {\n}\n}\nPrint(1)", "SILK2002 3:4: The function 'Fial' does not exist")]
-    [InlineData("while true {\nlet x = Fial(break) ?? 1\n}\nPrint(1)", "SILK2002 3:9: The function 'Fial' does not exist")]
-    [InlineData("a@ while true {\nfor i in \"ab\" {\nbreak@a\n}\n}\nPrint(1)", "SILK2015 3:10: A 'for' loop over anything but a range is not yet supported by the compiler")]
-    public void LoopWhoseWayOutHasAMistake_MayEnd(string statements, string error)
-        => AssertErrors($"func F(c: Bool, n: Int?, b: Bool?) {{\n{statements}\n}}\nfunc Main() {{\n}}", error);
-
-    /// <summary>
-    /// A mistake that can't be meant to leave the loop does not hide the code after it.
-    /// </summary>
-    [Theory]
-    [InlineData("while true {\nlet x = missing\n}\n^Print(1)")]
-    [InlineData("while true {\nPrint(missing)\n}\n^Print(1)")]
-    [InlineData("while true {\nreturn\n^missing\n}\n^Print(1)")]
-    [InlineData("while true {\nwhile true {\nmissing\n}\n}\n^Print(1)")]
-    [InlineData("while true {\nfor i in missing {\nbreak\n}\n}\n^Print(1)")]
-    [InlineData("while true {\nlet x = missing ?? n\n}\n^Print(1)")]
-    [InlineData("while true {\nwhile true {\ncontinue@a\n}\n}\n^Print(1)")]
-    [InlineData("while true {\nbrek\n}\nreturn\n^Print(1)")]
-    [InlineData("while true {\nbreak@a\n}\nreturn\n^Print(1)")]
-    public void LoopWithAnotherMistake_DoesNotEnd(string statements)
-    {
-        const string Start = "func F(n: Int) {\n";
-        List<int> expected = [];
-        while (statements.IndexOf('^', StringComparison.Ordinal) is var mark and >= 0)
-        {
-            statements = statements.Remove(mark, 1);
-            expected.Add(Start.Length + mark);
-        }
-
-        var (_, diagnostics, _) = Analyze($"{Start}{statements}\n}}\nfunc Main() {{\n}}");
-        Assert.Equal(expected, diagnostics.Where(static diagnostic => diagnostic.Descriptor == DiagnosticDescriptors.Binder.UnreachableCode).Select(static diagnostic => diagnostic.Span.Start).Order());
-    }
-
-    /// <summary>
-    /// The statement after a <c>return</c> without the value that it needs may be meant as that value.
-    /// </summary>
-    [Theory]
-    [InlineData("func F(n: Int): Int {\nreturn\nn + 1\n}", "SILK2010 2:1: Function 'F' must return a value of type 'Int'")]
-    [InlineData("var P: Int\nget() {\nreturn\n1\n}", "SILK2142 3:1: The getter of 'P' must return a value of type 'Int'")]
-    [InlineData("func F(): Itn {\nreturn\n5\n}", "SILK2014 1:11: The type 'Itn' could not be found")]
-    [InlineData("func F(c: Bool): Int {\nlet x: Int\nif c {\nx = 1\nreturn\n}\nx = 2\nreturn x\n}", "SILK2010 5:1: Function 'F' must return a value of type 'Int'")]
-    [InlineData("func F(): Nothing {\nreturn\nthrow FormatException()\n}", "SILK2373 2:1: Function 'F' returns 'Nothing', so it must never complete")]
-    public void CodeAfterAReturnThatLacksItsValue_IsNotReported(string declaration, string error)
-        => AssertErrors($"{declaration}\nfunc Main() {{\n}}", error);
-
-    /// <summary>
-    /// A function that returns <c>Nothing</c> but completes may be meant to return <c>Unit</c>, so nothing is reported after its calls.
-    /// </summary>
-    [Fact]
-    public void FunctionThatWronglyReturnsNothing_IsTheOnlyError()
-        => AssertErrors("""
-            func Log(text: String): Nothing {
-                Print(text)
-            }
-
-            class C {
-                func Log(): Nothing {
-                }
-
-                init {
-                    Log()
-                    Print("after the call")
-                }
-            }
-
-            func Main() {
-                Log("a")
-                Log("b")
-                Print("after the calls")
-            }
-            """,
-            "SILK2373 1:6: Function 'Log' returns 'Nothing', so it must never complete",
-            "SILK2373 6:10: Function 'C.Log' returns 'Nothing', so it must never complete");
-
-    /// <summary>
-    /// The same goes for one that completes in another way, or only through a call of another one.
-    /// </summary>
-    [Theory]
-    [InlineData("Print(1)\nreturn", "SILK2373 3:1: Function 'Log' returns 'Nothing', so it must never complete")]
-    [InlineData("if c {\nreturn\n}\nthrow FormatException()", "SILK2373 3:1: Function 'Log' returns 'Nothing', so it must never complete")]
-    [InlineData("return 1", "SILK2009 2:8: Cannot convert type 'Int' to 'Nothing'")]
-    [InlineData("return Print(1)", "SILK2016 2:8: An expression of type 'Unit' does not produce a value")]
-    public void CodeAfterAFunctionThatWronglyCompletes_IsNotReported(string body, string error)
-        => AssertErrors($"func Log(c: Bool): Nothing {{\n{body}\n}}\nfunc Both(): Nothing {{\nLog(true)\n}}\nfunc Main() {{\nLog(true)\nBoth()\nPrint(1)\n}}", error);
-
-    /// <summary>
-    /// A function that only returns through calls that never complete is right, and so is the error after its call.
-    /// </summary>
-    [Fact]
-    public void CodeAfterAFunctionThatReturnsAnotherThatNeverCompletes_IsReported()
-        => AssertErrors(
-            "func Fail(): Nothing {\nthrow FormatException()\n}\nfunc Both(): Nothing {\nreturn Fail()\n}\nfunc Log(): Nothing {\n}\nfunc Main() {\nLog()\nBoth()\nPrint(1)\n}",
-            "SILK2373 7:6: Function 'Log' returns 'Nothing', so it must never complete",
-            "SILK2032 12:1: Unreachable code");
+    [InlineData("Fial(1); return 1; Print(1)", 1)]
+    [InlineData("while true { Fial(1) }; return 1", 14)]
+    [InlineData("return 1; Fial(1)", 11)]
+    public void CallOfANonexistentFunction_IsTheOnlyError(string statements, int call)
+        => AssertErrors($"func F(): Int {{\n{statements}\n}}\nfunc Main() {{ }}", $"SILK2002 2:{call}: The function 'Fial' does not exist");
 
     /// <summary>
     /// A <c>throw</c> ends the path wherever it stands alone. Outside a <c>catch</c> it lacks its exception, which is the only error.

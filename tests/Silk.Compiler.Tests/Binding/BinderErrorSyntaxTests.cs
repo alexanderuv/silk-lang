@@ -2150,12 +2150,12 @@ public sealed class BinderErrorSyntaxTests
     [InlineData("var x = ERR\nx = 2\nPrint(x)")]
     public void ErrorExpression_AsOperandArgumentOrInitializer_AddsNoDiagnostic(string body)
     {
-        var program = new Binder(TestReferences.Core).Bind(WithErrorExpressions($$"""
+        var unit = WithErrorExpressions($$"""
             func Main() {
             {{body}}
             }
-            """));
-        Assert.Empty(FlowAnalysis.Analyze(Lowerer.Lower(program)).DiagnosticsWith(program));
+            """);
+        Assert.Empty(Analyze(unit, []).Diagnostics);
     }
 
     /// <summary>

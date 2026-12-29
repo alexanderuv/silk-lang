@@ -370,40 +370,47 @@ public sealed class FlowAnalysisTests
         "SILK2032 16:9: Unreachable code");
 
     /// <summary>
-    /// Where another mistake may be the reason that code can't be reached, only that one is reported (rule 6.28).
+    /// Unreachable code is reported only where the function has no other error, whichever phase finds that (rule 6.28).
     /// </summary>
     [Fact]
-    public void CodeThatAnotherMistakeMakesUnreachable_IsNotReported() => AssertDiagnostics("""
-        func Log(text: String): Nothing {
-            Print(text)
-        }
-
-        func Count(): Int {
-            return
-            1
-        }
-
-        func Main() {
+    public void UnreachableCode_IsReportedOnlyInAFunctionWithoutAnotherError() => AssertDiagnostics("""
+        func Syntax() {
             outer@ while true {
                 while true {
                     break outer
                 }
             }
+            Print("reached once the label has its '@'")
+        }
+
+        func Binding() {
             while true {
                 brek
             }
-            while true {
-                break@other
+            Print("reached once it is 'break'")
+        }
+
+        func Flow(stop: Bool): Int {
+            if stop {
+                return 1
+                Print("reported once the last 'return' is there")
             }
-            Log("a")
-            Print("b")
+        }
+
+        func Log(text: String): Nothing {
+            Print(text)
+        }
+
+        func Main() {
+            Log("taken at its word")
+            Print("never")
         }
         """,
-        "SILK2373 1:6: Function 'Log' returns 'Nothing', so it must never complete",
-        "SILK2010 6:5: Function 'Count' must return a value of type 'Int'",
-        "SILK1006 13:19: Consecutive statements on a line must be separated by ';' or a newline",
-        "SILK2001 17:9: The name 'brek' does not exist in the current context",
-        "SILK2040 20:15: There is no enclosing loop labeled 'other'");
+        "SILK1006 4:19: Consecutive statements on a line must be separated by ';' or a newline",
+        "SILK2001 12:9: The name 'brek' does not exist in the current context",
+        "SILK2010 17:6: Function 'Flow' must return a value of type 'Int'",
+        "SILK2373 24:6: Function 'Log' returns 'Nothing', so it must never complete",
+        "SILK2032 30:5: Unreachable code");
 
     [Fact]
     public void UseBeforeAssignment_ProducesNoAssembly()

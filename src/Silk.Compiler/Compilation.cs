@@ -110,7 +110,7 @@ public sealed class Compilation
 
             // Phase 4: Flow analysis, reported with the binder's diagnostics
             var flow = FlowAnalysis.Analyze(loweredProgram);
-            semanticDiagnostics = flow.DiagnosticsWith(boundProgram);
+            semanticDiagnostics = flow.DiagnosticsWith(boundProgram, compilationUnit, parser.Diagnostics);
 
             var diagnostics = DiagnosticBag.MergeInSourceOrder(parser.Diagnostics, semanticDiagnostics);
             if (diagnostics.HasErrors)

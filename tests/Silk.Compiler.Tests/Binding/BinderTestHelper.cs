@@ -4,6 +4,7 @@ using Silk.Compiler.Diagnostics;
 using Silk.Compiler.Lowering;
 using Silk.Compiler.References;
 using Silk.Compiler.Syntax;
+using Silk.Compiler.Syntax.Nodes.Other;
 using Silk.Compiler.Text;
 using Silk.Testing;
 
@@ -27,11 +28,16 @@ internal static class BinderTestHelper
     /// </summary>
     public static (BoundProgram Program, SourceText Source) Bind(string source, CoreTypes? core = null)
     {
-        var sourceText = SourceText.From(source);
-        var parser = new Parser(new Silk.Compiler.Lexer.Lexer(sourceText));
-        var compilationUnit = parser.Parse();
+        var unit = Parse(source);
+        return (new Binder(core ?? TestReferences.Core).Bind(unit), unit.Source);
+    }
+
+    private static CompilationUnit Parse(string source)
+    {
+        var parser = new Parser(new Silk.Compiler.Lexer.Lexer(SourceText.From(source)));
+        var unit = parser.Parse();
         Assert.Empty(parser.Diagnostics);
-        return (new Binder(core ?? TestReferences.Core).Bind(compilationUnit), sourceText);
+        return unit;
     }
 
     /// <summary>
@@ -40,8 +46,19 @@ internal static class BinderTestHelper
     /// </summary>
     public static (BoundProgram Program, IReadOnlyList<Diagnostic> Diagnostics, SourceText Source) Analyze(string source)
     {
-        var (program, text) = Bind(source);
-        return (program, [.. FlowAnalysis.Analyze(Lowerer.Lower(program)).DiagnosticsWith(program)], text);
+        var unit = Parse(source);
+        var (program, diagnostics) = Analyze(unit, []);
+        return (program, diagnostics, unit.Source);
+    }
+
+    /// <summary>
+    /// Binds <paramref name="unit"/>, for which the parser reported <paramref name="syntaxDiagnostics"/>, and analyzes it like
+    /// <see cref="Analyze(string)"/>.
+    /// </summary>
+    public static (BoundProgram Program, IReadOnlyList<Diagnostic> Diagnostics) Analyze(CompilationUnit unit, DiagnosticBag syntaxDiagnostics)
+    {
+        var program = new Binder(TestReferences.Core).Bind(unit);
+        return (program, [.. FlowAnalysis.Analyze(Lowerer.Lower(program)).DiagnosticsWith(program, unit, syntaxDiagnostics)]);
     }
 
     /// <summary>
@@ -54,9 +71,7 @@ internal static class BinderTestHelper
         var parser = new Parser(new Silk.Compiler.Lexer.Lexer(SourceText.From(source)));
         var unit = parser.Parse();
         Assert.True(parser.Diagnostics.HasErrors);
-
-        var program = new Binder(TestReferences.Core).Bind(unit);
-        return (program, [.. FlowAnalysis.Analyze(Lowerer.Lower(program)).DiagnosticsWith(program)]);
+        return Analyze(unit, parser.Diagnostics);
     }
 
     /// <summary>

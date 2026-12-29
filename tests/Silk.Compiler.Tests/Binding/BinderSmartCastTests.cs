@@ -627,14 +627,10 @@ public sealed class BinderSmartCastTests
     [InlineData("while !false { if s != null { brek } }; s.Length")]
     [InlineData("while c || true { if s != null { brek } }; s.Length")]
     [InlineData("do { if s != null { brek } } while true || c; s.Length")]
+    [InlineData("return; while true { if s != null { brek } }; s.Length")]
+    [InlineData("return; while true { if s != null { break@a } }; s.Length")]
     public void ErrorInTheOnlyWayOutOfALoop_IsTheOnlyOne(string statements)
         => Assert.Single(Analyze($"{Declarations}\n{statements} }}\nfunc Main() {{ }}").Diagnostics, static diagnostic => diagnostic.Severity == DiagnosticSeverity.Error);
-
-    [Theory]
-    [InlineData("return; while true { if s != null { brek } }; s.Length", "SILK2001 7:37: The name 'brek' does not exist in the current context")]
-    [InlineData("return; while true { if s != null { break@a } }; s.Length", "SILK2040 7:43: There is no enclosing loop labeled 'a'")]
-    public void ErrorInTheOnlyWayOutOfALoopInUnreachableCode_CausesNoOther(string statements, string error)
-        => AssertErrorsIn(statements, "SILK2032 7:9: Unreachable code", error);
 
     /// <summary>
     /// The end of each operand is found once. Twice for each level would never finish.

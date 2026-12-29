@@ -950,7 +950,7 @@ internal sealed partial class Binder
 
             if (LacksReturnType(function))
                 BindReturnWithoutType(null, function);
-            return new BoundReturnExpression(syntax, null) { LacksValue = function.ReturnType != TypeSymbol.Unit };
+            return new BoundReturnExpression(syntax, null);
         }
 
         var returnType = function.ReturnType;

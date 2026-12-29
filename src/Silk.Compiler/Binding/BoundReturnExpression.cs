@@ -23,11 +23,6 @@ internal sealed class BoundReturnExpression(SyntaxNode syntax, BoundExpression? 
     /// </summary>
     public BoundExpression? Value { get; } = value;
 
-    /// <summary>
-    /// Gets whether it has no value in a function that does not return <c>Unit</c>, which has been reported.
-    /// </summary>
-    public bool LacksValue { get; init; }
-
     /// <inheritdoc/>
     public override TypeSymbol Type => TypeSymbol.Nothing;
 }

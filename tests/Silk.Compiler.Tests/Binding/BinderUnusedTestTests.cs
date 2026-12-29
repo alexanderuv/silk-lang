@@ -263,7 +263,7 @@ public sealed class BinderUnusedTestTests
     [InlineData("if a !is Wrong { return 1 }; a.Bark(1)", "10", "32")]
     [InlineData("if a is Wrong? { } else { a.ToString() }", "9", "29")]
     [InlineData("when n { in 1...3 -> { }; else -> { let m: Int = n } }", "10", "50")]
-    [InlineData("while true { if x != null { One(x) } }; x.Length", "33 <- 17 " + XIsVar, "41", "43")]
+    [InlineData("while true { if x != null { One(x) } }; x.Length", "33 <- 17 " + XIsVar, "43")]
     [InlineData("when n { in 1...3 -> { }; else -> n + 1 }", "10", "37")]
     [InlineData("if x?.Length != null { x.Length }", "26")]
     [InlineData("let t = x != null; if t { x.Length }", "29")]

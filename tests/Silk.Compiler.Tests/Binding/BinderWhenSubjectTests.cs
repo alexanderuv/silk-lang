@@ -403,7 +403,7 @@ public sealed class BinderWhenSubjectTests
     }
 
     /// <summary>
-    /// The errors in the entries are still reported, and so is code that can't be reached for another reason.
+    /// The errors in the entries are still reported, and so is a subject that can't be reached.
     /// </summary>
     [Fact]
     public void SubjectThatNeverCompletes_HidesNoOtherMistake()
@@ -422,7 +422,7 @@ public sealed class BinderWhenSubjectTests
             }
             """);
 
-        Assert.Equal(["SILK2016 (2, 10)", "SILK2001 (3, 14)", "SILK2032 (8, 5)", "SILK2016 (8, 11)"],
+        Assert.Equal(["SILK2016 (2, 10)", "SILK2001 (3, 14)", "SILK2016 (8, 11)"],
             diagnostics.OrderBy(static diagnostic => diagnostic.Span.Start)
                 .Select(diagnostic => $"{diagnostic.Descriptor.Id} {text.GetLineAndColumn(diagnostic.Span.Start)}"));
     }
@@ -449,12 +449,13 @@ public sealed class BinderWhenSubjectTests
     public void SubjectOfAnUnknownType_LeavesNoLoop()
     {
         var (_, diagnostics, text) = Analyze("""
-            func F(b: Bol): Int {
+            func F(): Int {
                 while true {
-                    when b { 1 -> Print(1); 2 -> return 2 }
+                    when B() { 1 -> Print(1); 2 -> return 2 }
                 }
                 return 3
             }
+            func B(): Bol = throw Exception()
             func Main() { }
             """);
 
