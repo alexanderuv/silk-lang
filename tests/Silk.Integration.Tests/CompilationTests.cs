@@ -3759,11 +3759,11 @@ public sealed class CompilationTests
         {
             "errors/keyword-in-backticks.silk",
             [
-                $"{Parser.KeywordAsName.Id} 6:8: 'else' is a keyword; write '`else`' to use it as a name",
+                $"{Parser.ExpectedName.Id} 6:8: Expected parameter name",
                 $"{Parser.ExpectedName.Id} 9:9: Expected property name",
                 $"{Parser.UnexpectedToken.Id} 10:8: Unexpected '['",
                 $"{Parser.ExpectedType.Id} 11:23: Expected type, got '['",
-                $"{Parser.KeywordAsName.Id} 15:35: 'let' is a keyword; write '`let`' to use it as a name",
+                $"{Parser.UnexpectedToken.Id} 15:35: Unexpected 'let'",
                 $"{Parser.UnexpectedToken.Id} 20:8: Unexpected '='",
             ]
         },

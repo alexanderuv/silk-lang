@@ -237,14 +237,7 @@ internal static class DiagnosticDescriptors
             messageFormat: "The {0} is too long or nested too deeply to compile",
             severity: DiagnosticSeverity.Error);
 
-        /// <summary>
-        /// The accessors of a property in braces. Argument: the advice to remove them, or nothing where that is not enough.
-        /// </summary>
-        public static readonly DiagnosticDescriptor AccessorsInBraces = new(
-            id: "SILK1022",
-            title: "Accessors in braces",
-            messageFormat: "Property accessors are written without braces{0}",
-            severity: DiagnosticSeverity.Error);
+        // SILK1022 is retired and must not be reused.
 
         /// <summary>A second accessor of a kind. Argument: <c>get</c> or <c>set</c>.</summary>
         public static readonly DiagnosticDescriptor RepeatedAccessor = new(
@@ -253,12 +246,7 @@ internal static class DiagnosticDescriptors
             messageFormat: "A property can have only one '{0}'",
             severity: DiagnosticSeverity.Error);
 
-        /// <summary>A hard keyword is written where a name is due. Argument: the keyword.</summary>
-        public static readonly DiagnosticDescriptor KeywordAsName = new(
-            id: "SILK1024",
-            title: "Keyword as a name",
-            messageFormat: "'{0}' is a keyword; write '`{0}`' to use it as a name",
-            severity: DiagnosticSeverity.Error);
+        // SILK1024 is retired and must not be reused.
 
         /// <summary>A <c>catch</c> after the <c>finally</c> of its <c>try</c>.</summary>
         public static readonly DiagnosticDescriptor CatchAfterFinally = new(

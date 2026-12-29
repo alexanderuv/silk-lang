@@ -116,9 +116,6 @@ internal sealed partial class Parser
 
     private WhenCondition ParseWhenCondition()
     {
-        if (IsAtKeywordOfCondition())
-            UseKeyword();
-
         // is Type or !is Type
         var op = MatchInfixOperator();
         if (op is { Tokens: [.., TokenKind.IsKeyword] })
@@ -198,9 +195,6 @@ internal sealed partial class Parser
         Token? colon = null;
         TypeSyntax? exceptionType = null;
 
-        if (IsAtKeywordForName([TokenKind.Colon]))
-            DeclareKeyword();
-
         // Check for parameter: name: Type or just { for catch-all. Without the {, a name may start the body.
         if (IsAtIdentifier()
             && (Peek(1).Kind == TokenKind.Colon || !(IsAtStartOfLine() || Peek(1).Kind is TokenKind.OpenParen or TokenKind.Dot)))
@@ -224,7 +218,7 @@ internal sealed partial class Parser
         if (Check(TokenKind.At))
         {
             atToken = Advance();
-            label = ExpectLabelName();
+            label = ExpectIdentifier(DiagnosticDescriptors.Parser.ExpectedLabelName);
         }
 
         return new ReturnExpression(returnKeyword, atToken, label, ParseJumpValue(ctx));
@@ -241,7 +235,7 @@ internal sealed partial class Parser
         if (Check(TokenKind.At))
         {
             atToken = Advance();
-            label = ExpectLabelName();
+            label = ExpectIdentifier(DiagnosticDescriptors.Parser.ExpectedLabelName);
         }
 
         return new BreakExpression(breakKeyword, atToken, label);
@@ -258,7 +252,7 @@ internal sealed partial class Parser
         if (Check(TokenKind.At))
         {
             atToken = Advance();
-            label = ExpectLabelName();
+            label = ExpectIdentifier(DiagnosticDescriptors.Parser.ExpectedLabelName);
         }
 
         return new ContinueExpression(continueKeyword, atToken, label);
@@ -277,14 +271,13 @@ internal sealed partial class Parser
     /// <summary>
     /// Parses the value of a <c>return</c> or <c>throw</c>, or returns <see langword="null"/> if there is none. The jump ends
     /// at a newline, like any other statement, where <see cref="IsAtEndOfJump"/> says so, and at an <c>else</c>, <c>catch</c> or
-    /// <c>finally</c> that was not reported as the name of a value. An assignment has no value, so in <c>return x = 2</c>
+    /// <c>finally</c>. An assignment has no value, so in <c>return x = 2</c>
     /// the <c>=</c> is unexpected, and the jump is not the target of an assignment.
     /// </summary>
     private Expression? ParseJumpValue(in ExpressionContext ctx)
     {
         if (IsAtEndOfJump(ctx) || CurrentIsSoftTerminator(ctx) ||
-            (Current.Kind is TokenKind.ElseKeyword or TokenKind.CatchKeyword or TokenKind.FinallyKeyword &&
-                !(IsDeclaredKeyword(isType: false) && Peek(1).Kind != TokenKind.OpenBrace && IsAtKeywordOfValue())))
+            (Current.Kind is TokenKind.ElseKeyword or TokenKind.CatchKeyword or TokenKind.FinallyKeyword))
         {
             _bareJumpEnd = _position;
             return null;
@@ -327,7 +320,7 @@ internal sealed partial class Parser
     /// Parses the <c>@T</c> after <c>self</c> or <c>super</c>, if there is one.
     /// </summary>
     private (Token? AtToken, Token? Label) ParseTypeLabel()
-        => Check(TokenKind.At) ? (Advance(), ExpectLabelName()) : (null, null);
+        => Check(TokenKind.At) ? (Advance(), ExpectIdentifier(DiagnosticDescriptors.Parser.ExpectedLabelName)) : (null, null);
 
     private ObjectLiteralExpression ParseObjectLiteralExpression()
     {
@@ -409,10 +402,6 @@ internal sealed partial class Parser
 
     private bool IsLambdaStart()
     {
-        // The first parameter may be a keyword.
-        if (IsAtKeywordOfLambda())
-            DeclareKeyword();
-
         // Save position for lookahead
         var savedPos = _position;
 
@@ -507,7 +496,7 @@ internal sealed partial class Parser
 
     private LambdaParameter ParseLambdaParameter()
     {
-        var name = ExpectIdentifier([TokenKind.Comma, TokenKind.Colon, TokenKind.Minus], DiagnosticDescriptors.Parser.ExpectedName, "parameter");
+        var name = ExpectIdentifier(DiagnosticDescriptors.Parser.ExpectedName, "parameter");
 
         Token? colon = null;
         TypeSyntax? type = null;

@@ -169,14 +169,10 @@ internal sealed partial class Parser
         kind is >= TokenKind.AbstractKeyword and <= TokenKind.WhileKeyword;
 
     /// <summary>
-    /// Expects an identifier (see <see cref="IsAtIdentifier"/>). A hard keyword that is meant as the name, because one
-    /// of <paramref name="next"/> follows it (see <see cref="IsAtKeywordForName"/>), is reported and taken for it.
+    /// Expects an identifier (see <see cref="IsAtIdentifier"/>).
     /// </summary>
-    private Token ExpectIdentifier(ReadOnlySpan<TokenKind> next, DiagnosticDescriptor descriptor, params ReadOnlySpan<object> args)
+    private Token ExpectIdentifier(DiagnosticDescriptor descriptor, params ReadOnlySpan<object> args)
     {
-        if (IsAtKeywordForName(next))
-            DeclareKeyword();
-
         if (IsAtIdentifier())
             return Advance();
 

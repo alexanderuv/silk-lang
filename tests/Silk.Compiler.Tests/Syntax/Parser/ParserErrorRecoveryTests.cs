@@ -67,6 +67,24 @@ public sealed class ParserErrorRecoveryTests
         Assert.Equal(new TextSpan(source.IndexOf(text, StringComparison.Ordinal), text.Length), error.Span);
     }
 
+    /// <summary>
+    /// These look like a mistake at first, but fit the grammar.
+    /// </summary>
+    [Theory]
+    [InlineData("if (a) || b { }")]
+    [InlineData("while (a) || b { }")]
+    [InlineData("if .A == b { }")]
+    [InlineData("G(object : A, B { })")]
+    [InlineData("when a { !in (b) -> 1; else -> 2 }")]
+    [InlineData("var\nx\n= 1")]
+    [InlineData("func\nf\n(\n)\n{ }")]
+    public void CodeThatResemblesAMistake_HasNoError(string statement)
+    {
+        var parser = new Silk.Compiler.Syntax.Parser(new Silk.Compiler.Lexer.Lexer(SourceText.From($"func Main() {{\n{statement}\n}}")));
+        parser.Parse();
+        Assert.Empty(parser.Diagnostics);
+    }
+
     [Fact]
     public void MissingInitializer_BeforeTheBlocksBrace_LeavesTheBraceToTheBlock()
     {

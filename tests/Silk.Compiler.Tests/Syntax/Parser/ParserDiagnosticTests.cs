@@ -91,11 +91,8 @@ public sealed class ParserDiagnosticTests
     [InlineData("func F() { outer@ if }", "SILK1015", "Expected 'for', 'while', or 'do' after label, got 'if'")]
     // SILK1017 ExpectedTernaryBranch
     [InlineData("func F(c: Bool) = c ? 1 :", "SILK1017", "Expected an expression after ':' in a ternary")]
-    // SILK1022 AccessorsInBraces and SILK1023 RepeatedAccessor
-    [InlineData("class C { var A: Int { get() = 1 } }", "SILK1022", "Property accessors are written without braces; remove the '{' and '}' around them")]
+    // SILK1023 RepeatedAccessor
     [InlineData("class C { var A: Int get() = 1 get() = 2 }", "SILK1023", "A property can have only one 'get'")]
-    // SILK1024 KeywordAsName
-    [InlineData("let out = 1", "SILK1024", "'out' is a keyword; write '`out`' to use it as a name")]
     // SILK1001, SILK1002, SILK1003, SILK1007, SILK1010, SILK1011 and SILK1012 in further positions
     [InlineData("func F(a: 1) { }", "SILK1003", "Expected type, got '1'")]
     [InlineData("func F(a: Int b) { }", "SILK1001", "Expected ')', got 'b'")]
