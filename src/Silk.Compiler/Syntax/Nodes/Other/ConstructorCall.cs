@@ -29,6 +29,4 @@ internal sealed class ConstructorCall(
     public override TextSpan Span => TextSpan.FromBounds(Keyword.Span.Start, CloseParen.Span.End);
 
     public override string Description => "constructor call";
-
-    public override T? Accept<T>(SyntaxNodeVisitor<T> visitor) where T : default => visitor.VisitConstructorCall(this);
 }

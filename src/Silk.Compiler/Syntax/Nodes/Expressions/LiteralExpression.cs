@@ -16,6 +16,4 @@ internal sealed class LiteralExpression(Token token, LiteralKind kind, object? v
     public override TextSpan Span => Token.Span;
 
     public override string Description => "literal";
-
-    public override T? Accept<T>(SyntaxNodeVisitor<T> visitor) where T : default => visitor.VisitLiteralExpression(this);
 }

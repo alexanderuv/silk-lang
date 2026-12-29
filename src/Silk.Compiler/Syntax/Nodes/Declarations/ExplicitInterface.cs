@@ -16,6 +16,4 @@ internal sealed class ExplicitInterface(TypeSyntax type, Token dot) : SyntaxNode
     public override TextSpan Span => TextSpan.FromBounds(Type.Span.Start, Dot.Span.End);
 
     public override string Description => "explicit interface";
-
-    public override T? Accept<T>(SyntaxNodeVisitor<T> visitor) where T : default => visitor.VisitExplicitInterface(this);
 }

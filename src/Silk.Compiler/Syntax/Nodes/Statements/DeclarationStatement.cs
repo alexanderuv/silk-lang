@@ -14,6 +14,4 @@ internal sealed class DeclarationStatement(Declaration declaration) : Statement
     public override TextSpan Span => Declaration.Span;
 
     public override string Description => "declaration statement";
-
-    public override T? Accept<T>(SyntaxNodeVisitor<T> visitor) where T : default => visitor.VisitDeclarationStatement(this);
 }

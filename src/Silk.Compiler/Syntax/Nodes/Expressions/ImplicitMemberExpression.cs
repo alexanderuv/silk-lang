@@ -22,6 +22,4 @@ internal sealed class ImplicitMemberExpression(Token dot, Token memberName, Type
     public override TextSpan Span => TextSpan.FromBounds(Dot.Span.Start, TypeArguments?.Span.End ?? MemberName.Span.End);
 
     public override string Description => "member of the expected type";
-
-    public override T? Accept<T>(SyntaxNodeVisitor<T> visitor) where T : default => visitor.VisitImplicitMemberExpression(this);
 }

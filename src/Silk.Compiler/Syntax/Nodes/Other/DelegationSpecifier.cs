@@ -31,8 +31,6 @@ internal sealed class ConstructorDelegation(
     public override TextSpan Span => TextSpan.FromBounds(Type.Span.Start, CloseParen.Span.End);
 
     public override string Description => "constructor delegation";
-
-    public override T? Accept<T>(SyntaxNodeVisitor<T> visitor) where T : default => visitor.VisitConstructorDelegation(this);
 }
 
 /// <summary>
@@ -57,6 +55,4 @@ internal sealed class InterfaceDelegation(
     }
 
     public override string Description => "interface delegation";
-
-    public override T? Accept<T>(SyntaxNodeVisitor<T> visitor) where T : default => visitor.VisitInterfaceDelegation(this);
 }

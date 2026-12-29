@@ -18,6 +18,4 @@ internal sealed class IsExpression(Expression expression, Token? bangToken, Toke
     public override TextSpan Span => TextSpan.FromBounds(Expression.Span.Start, Type.Span.End);
 
     public override string Description => IsNegated ? "'!is' type test" : "'is' type test";
-
-    public override T? Accept<T>(SyntaxNodeVisitor<T> visitor) where T : default => visitor.VisitIsExpression(this);
 }

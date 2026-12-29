@@ -24,6 +24,4 @@ internal sealed class InterfaceDeclaration(
         modifiers, interfaceKeyword, name, typeParameters, primaryConstructor, colon, delegationSpecifiers, constraints, openBrace, members, semicolons, closeBrace)
 {
     public override string Description => "interface declaration";
-
-    public override T? Accept<T>(SyntaxNodeVisitor<T> visitor) where T : default => visitor.VisitInterfaceDeclaration(this);
 }

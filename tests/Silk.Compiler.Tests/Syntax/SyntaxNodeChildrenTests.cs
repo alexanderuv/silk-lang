@@ -225,8 +225,6 @@ public sealed class SyntaxNodeChildrenTests
         public override TextSpan Span => default;
 
         public override string Description => "test node";
-
-        public override T? Accept<T>(SyntaxNodeVisitor<T> visitor) where T : default => visitor.DefaultVisit(this);
     }
 
     /// <summary>
@@ -239,7 +237,5 @@ public sealed class SyntaxNodeChildrenTests
         public override TextSpan Span => default;
 
         public override string Description => "test node";
-
-        public override T? Accept<T>(SyntaxNodeVisitor<T> visitor) where T : default => visitor.DefaultVisit(this);
     }
 }

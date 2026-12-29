@@ -28,6 +28,4 @@ internal sealed class MemberAccessExpression(
     public override TextSpan Span => TextSpan.FromBounds(Target.Span.Start, TypeArguments?.Span.End ?? MemberName.Span.End);
 
     public override string Description => "member access";
-
-    public override T? Accept<T>(SyntaxNodeVisitor<T> visitor) where T : default => visitor.VisitMemberAccessExpression(this);
 }

@@ -31,8 +31,6 @@ internal sealed class WhenExpression(
     public override TextSpan Span => TextSpan.FromBounds(WhenKeyword.Span.Start, CloseBrace.Span.End);
 
     public override string Description => "'when' expression";
-
-    public override T? Accept<T>(SyntaxNodeVisitor<T> visitor) where T : default => visitor.VisitWhenExpression(this);
 }
 
 /// <summary>
@@ -75,6 +73,4 @@ internal sealed class WhenEntry(
     }
 
     public override string Description => "'when' entry";
-
-    public override T? Accept<T>(SyntaxNodeVisitor<T> visitor) where T : default => visitor.VisitWhenEntry(this);
 }

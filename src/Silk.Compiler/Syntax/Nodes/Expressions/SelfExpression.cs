@@ -15,6 +15,4 @@ internal sealed class SelfExpression(Token selfKeyword, Token? atToken, Token? l
     public override TextSpan Span => TextSpan.FromBounds(SelfKeyword.Span.Start, (Label ?? SelfKeyword).Span.End);
 
     public override string Description => "'self' expression";
-
-    public override T? Accept<T>(SyntaxNodeVisitor<T> visitor) where T : default => visitor.VisitSelfExpression(this);
 }

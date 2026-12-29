@@ -22,6 +22,4 @@ internal sealed class SuperExpression(
     public override TextSpan Span => TextSpan.FromBounds(SuperKeyword.Span.Start, (Label ?? GreaterThan ?? SuperKeyword).Span.End);
 
     public override string Description => "'super' expression";
-
-    public override T? Accept<T>(SyntaxNodeVisitor<T> visitor) where T : default => visitor.VisitSuperExpression(this);
 }

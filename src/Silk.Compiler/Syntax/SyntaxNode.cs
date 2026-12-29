@@ -30,9 +30,4 @@ internal abstract class SyntaxNode
     /// </summary>
     public string DescriptionWithArticle =>
         $"{(Description.AsSpan().TrimStart('\'')[0] is 'a' or 'e' or 'i' or 'o' ? "an" : "a")} {Description}";
-
-    /// <summary>
-    /// Accepts a visitor that returns a value.
-    /// </summary>
-    public abstract T? Accept<T>(SyntaxNodeVisitor<T> visitor);
 }

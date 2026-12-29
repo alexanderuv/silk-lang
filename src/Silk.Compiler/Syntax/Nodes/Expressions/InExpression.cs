@@ -21,6 +21,4 @@ internal sealed class InExpression(
     public override TextSpan Span => TextSpan.FromBounds(Element.Span.Start, Container.Span.End);
 
     public override string Description => IsNegated ? "'!in' test" : "'in' test";
-
-    public override T? Accept<T>(SyntaxNodeVisitor<T> visitor) where T : default => visitor.VisitInExpression(this);
 }

@@ -15,6 +15,4 @@ internal sealed class ParenthesizedExpression(Token openParen, Expression expres
     public override TextSpan Span => TextSpan.FromBounds(OpenParen.Span.Start, CloseParen.Span.End);
 
     public override string Description => "parenthesized expression";
-
-    public override T? Accept<T>(SyntaxNodeVisitor<T> visitor) where T : default => visitor.VisitParenthesizedExpression(this);
 }

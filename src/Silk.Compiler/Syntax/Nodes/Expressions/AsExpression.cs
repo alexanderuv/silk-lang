@@ -22,6 +22,4 @@ internal sealed class AsExpression(
     public override TextSpan Span => TextSpan.FromBounds(Expression.Span.Start, Type.Span.End);
 
     public override string Description => IsSafe ? "'as?' cast" : "'as' cast";
-
-    public override T? Accept<T>(SyntaxNodeVisitor<T> visitor) where T : default => visitor.VisitAsExpression(this);
 }

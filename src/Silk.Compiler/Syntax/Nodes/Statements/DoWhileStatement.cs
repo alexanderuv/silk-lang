@@ -32,6 +32,4 @@ internal sealed class DoWhileStatement(
     }
 
     public override string Description => "'do'-'while' loop";
-
-    public override T? Accept<T>(SyntaxNodeVisitor<T> visitor) where T : default => visitor.VisitDoWhileStatement(this);
 }

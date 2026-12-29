@@ -43,6 +43,4 @@ internal sealed class CompilationUnit(
         EndOfFile.Span.End);
 
     public override string Description => "source file";
-
-    public override T? Accept<T>(SyntaxNodeVisitor<T> visitor) where T : default => visitor.VisitCompilationUnit(this);
 }
