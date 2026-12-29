@@ -4,7 +4,7 @@ namespace Silk.Compiler.References;
 
 /// <summary>
 /// Why a member of the program cannot override or implement one of .NET that a call may well be able to use: Silk cannot
-/// declare such a member yet (rule 10.5.4). Each reason follows the word <c>because</c> in an error.
+/// declare such a member yet. Each reason follows the word <c>because</c> in an error.
 /// </summary>
 internal static class UndeclarableMember
 {

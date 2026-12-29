@@ -14,7 +14,7 @@ internal abstract class ValueMemberSymbol : ValueSymbol
 
     /// <summary>
     /// Gets the type of the values that can be assigned to the member. It is <see cref="Type"/>, except that an attribute of a
-    /// .NET member can say that only one of the two may be null (rule 10.1.1).
+    /// .NET member can say that only one of the two may be null.
     /// </summary>
     public virtual TypeSymbol AssignedType => Type;
 
@@ -37,7 +37,7 @@ internal abstract class ValueMemberSymbol : ValueSymbol
     public virtual FunctionSymbol? SetMethod => null;
 
     /// <summary>
-    /// Gets whether the member is a property with a setter, which an override needs too (rule 4.9.5).
+    /// Gets whether the member is a property with a setter, which an override needs too.
     /// </summary>
     public virtual bool HasSetter => SetMethod is not null;
 

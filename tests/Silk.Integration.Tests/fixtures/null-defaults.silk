@@ -1,4 +1,4 @@
-// Default values may be null, and may use '??', '?.', '!!' and smart casts of the parameters before them (rule 4.16.4). A
+// Default values may be null, and may use '??', '?.', '!!' and smart casts of the parameters before them. A
 // default runs only when a call leaves the argument out.
 struct Place(let X: Int? = null, let Name: String? = null, let Text: String = Name ?? X?.ToString() ?? "nowhere")
 

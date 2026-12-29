@@ -11,7 +11,7 @@ internal sealed class IdentifierExpression(Token identifier, TypeArgumentList? t
 {
     public Token Identifier { get; } = identifier;
 
-    /// <summary>Gets the type arguments written after the name (rule 5.5.12), if any.</summary>
+    /// <summary>Gets the type arguments written after the name, if any.</summary>
     public TypeArgumentList? TypeArguments { get; } = typeArguments;
     public string Name => Identifier.Value as string ?? string.Empty;
 

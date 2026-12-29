@@ -7,7 +7,7 @@ using static Silk.Testing.TestReferences;
 namespace Silk.Integration.Tests;
 
 /// <summary>
-/// Type tests and casts of values that may be null, and to nullable types (rules 3.15.1, 3.15.2, 7.10 and 7.11). The first
+/// Type tests and casts of values that may be null, and to nullable types. The first
 /// tests try every pair of kinds of types, each with and without <c>?</c> on both sides, beyond the fixture
 /// <c>nullable-type-tests.silk</c>.
 /// </summary>

@@ -110,7 +110,7 @@ internal sealed class MetadataLayout
     /// <param name="references">The module's references, to which the base types and the types in signatures are added.</param>
     /// <param name="interfaces">
     /// The interfaces that a type implements, each once and in the order of their rows, and whether the source lists
-    /// them. The row of another one is marked <c>[CompilerGenerated]</c> (runtime semantics 10.13). They can be constructed
+    /// them. The row of another one is marked <c>[CompilerGenerated]</c>. They can be constructed
     /// from the types of the layout, so they are known only once those have handles.
     /// </param>
     /// <param name="bodyOffset">The offset of a method's body in the IL stream, or -1 for a method without one.</param>

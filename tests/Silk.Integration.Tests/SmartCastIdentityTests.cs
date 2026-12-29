@@ -3,7 +3,7 @@ using static Silk.Testing.ProgramRunner;
 namespace Silk.Integration.Tests;
 
 /// <summary>
-/// Which object a smart-cast value of a struct is: a test never changes that (rules 6.4.1 and 7.12.2). Converted to a type that
+/// Which object a smart-cast value of a struct is: a test never changes that. Converted to a type that
 /// its object has as a reference type, the value is the object that was tested, and used as the struct it is a copy.
 /// </summary>
 public sealed class SmartCastIdentityTests
@@ -220,7 +220,7 @@ public sealed class SmartCastIdentityTests
             """, "4\n");
 
     /// <summary>
-    /// What is assigned only where a value is there, or only where it is null, is still followed (rule 6.7.1), and the object is kept.
+    /// What is assigned only where a value is there, or only where it is null, is still followed, and the object is kept.
     /// </summary>
     [Fact]
     public Task Assignment_IsFollowedByWhetherTheObjectIsNull()

@@ -163,7 +163,7 @@ internal sealed partial class Binder
 
     /// <summary>
     /// Gets a note at <paramref name="span"/> that says how <paramref name="type"/> can have <paramref name="members"/>, of interfaces, beside
-    /// what they are in conflict with, <paramref name="count"/> members in all, or none if the type cannot implement them explicitly (rule 4.10.6).
+    /// what they are in conflict with, <paramref name="count"/> members in all, or none if the type cannot implement them explicitly.
     /// </summary>
     private ImmutableArray<DiagnosticNote> NotesOnExplicitMembers(DeclaredTypeSymbol type, IReadOnlyList<ValueSymbol> members, int count, TextSpan span)
     {

@@ -9,7 +9,7 @@ namespace Silk.Compiler.Binding;
 
 /// <summary>
 /// The members to which a .NET interface gives a body that settles their conflict with others, as an explicit implementation in
-/// an interface of the program does (rules 4.10.6 and 10.5.4). No program can name such a body. A value of the .NET interface does
+/// an interface of the program does. No program can name such a body. A value of the .NET interface does
 /// not have these members either.
 /// </summary>
 internal sealed partial class Binder
@@ -40,7 +40,7 @@ internal sealed partial class Binder
         if (FindBodyBesideAnother(type, member) is not { } settling)
             return null;
 
-        // A class cannot hide what it inherits from its base class (rule 4.9.4), nor an override of that.
+        // A class cannot hide what it inherits from its base class, nor an override of that.
         var shared = FindSharedMembers(member, type);
         var baseClass = SilkBaseClassOf(type);
         if (baseClass is not null && shared.Any(other => baseClass.AllInterfaces.Contains(other.ContainingType) && !IsOnlyInInterface(baseClass, other)))
@@ -122,7 +122,7 @@ internal sealed partial class Binder
 
     /// <summary>
     /// Gets whether <paramref name="own"/>, a member of a class, has a method or accessor with the .NET name and signature of one
-    /// of <paramref name="member"/>, one of an interface. The runtime does not tell a method from an accessor (rule 4.10.7).
+    /// of <paramref name="member"/>, one of an interface. The runtime does not tell a method from an accessor.
     /// </summary>
     private bool HasRuntimeMatch(ValueSymbol own, ValueSymbol member)
         => MethodsOf(own).Any(method => MethodsOf(member).Any(slot => slot.Name == method.Name && HasRuntimeSignatureOf(method, slot)));
@@ -148,7 +148,7 @@ internal sealed partial class Binder
     /// Reports <paramref name="member"/>, one of the class or struct <paramref name="type"/>, if it does not implement one of
     /// <paramref name="again"/> (see <see cref="FindMembersToImplementAgain"/>), but the runtime would take a method or accessor
     /// of it for one with a body from a .NET interface, which no bridge can call. That one has the same type, but also a setter,
-    /// or Silk cannot declare it (rule 10.5.4). In an interface, the runtime takes nothing by its name.
+    /// or Silk cannot declare it. In an interface, the runtime takes nothing by its name.
     /// </summary>
     private void ReportTakenForSettled(ValueSymbol member, DeclaredTypeSymbol type, ImmutableArray<ImmutableArray<ValueSymbol>> again)
     {

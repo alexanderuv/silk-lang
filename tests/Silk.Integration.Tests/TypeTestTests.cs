@@ -7,7 +7,7 @@ using static Silk.Testing.TestReferences;
 namespace Silk.Integration.Tests;
 
 /// <summary>
-/// The results of type tests with <c>is</c> and casts with <c>as</c> at run time (rules 3.15 and 3.15.1). The fixtures
+/// The results of type tests with <c>is</c> and casts with <c>as</c> at run time. The fixtures
 /// <c>type-tests.silk</c> use them in a program.
 /// </summary>
 public sealed class TypeTestTests
@@ -87,7 +87,7 @@ public sealed class TypeTestTests
     }
 
     /// <summary>
-    /// Null from .NET code that says nothing about it is of no type, also of its own static type (rule 3.15.1).
+    /// Null from .NET code that says nothing about it is of no type, also of its own static type.
     /// </summary>
     [Theory]
     [InlineData("Upcasts.Missing() as String")]
@@ -134,7 +134,7 @@ public sealed class TypeTestTests
 
     /// <summary>
     /// The type of a .NET value that may be null does not answer a test, so there is no warning, and null takes the way of
-    /// no match (rules 3.15.1 and 3.15.2).
+    /// no match.
     /// </summary>
     [Fact]
     public async Task TestOfANetValueThatMayBeNull_FindsNull()
@@ -203,7 +203,7 @@ public sealed class TypeTestTests
         Print(boxed as Int == 40 ? animal as Animal === animal : false)
         """, "8 HOWL hound\n80\nflag\ntrue\n");
 
-    /// <summary>The <c>.</c> after a type in parentheses reads a member of the result (rule 5.9.7).</summary>
+    /// <summary>The <c>.</c> after a type in parentheses reads a member of the result.</summary>
     [Fact]
     public Task CastToATypeInParentheses_HasAMemberAfterIt() => AssertBodyRunsAsync("""
         let animal: Animal = Hound()

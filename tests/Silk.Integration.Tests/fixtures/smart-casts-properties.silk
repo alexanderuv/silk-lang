@@ -1,4 +1,4 @@
-// A stored 'let' property that is reached through a value that cannot change is smart-cast like a variable (rule 7.12).
+// A stored 'let' property that is reached through a value that cannot change is smart-cast like a variable.
 import System.Collections.ArrayList
 interface Shape { func Area(): Int }
 interface Named { func Tag(): String }

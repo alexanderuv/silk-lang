@@ -1,5 +1,5 @@
 // A struct that is changed in place keeps the changes made before an exception. A copy of one is stored back only when
-// nothing threw, so a property keeps its old value (rule 4.4.2.1).
+// nothing threw, so a property keeps its old value.
 struct Counter(var Count: Int) {
     init(count: Int, fails: Bool) : self(count) {
         Count += 100
@@ -44,7 +44,7 @@ struct Pair(var First: Counter, var Steps: Int) {
             field = value.Count < 0 ? throw FormatException("setter") : value
         }
 
-    // The body uses 'First' in place (rule 4.4.2.2).
+    // The body uses 'First' in place.
     mutating func Change() {
         Steps++
         First.Add(1, true)

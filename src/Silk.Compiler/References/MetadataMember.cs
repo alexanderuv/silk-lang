@@ -20,7 +20,7 @@ internal sealed record MetadataMember(string Name, MetadataMemberKind Kind, stri
 
     /// <summary>
     /// Gets the visibility of a method. <c>protected internal</c> means <c>protected</c> to
-    /// another assembly (rule 4.5.6).
+    /// another assembly.
     /// </summary>
     public static string VisibilityOf(MethodAttributes attributes) => (attributes & MethodAttributes.MemberAccessMask) switch
     {

@@ -4,7 +4,7 @@ using static Silk.Testing.TestReferences;
 namespace Silk.Integration.Tests;
 
 /// <summary>
-/// The generated <c>Copy</c> of a struct, which gives a copy with some properties replaced (rule 4.4.8).
+/// The generated <c>Copy</c> of a struct, which gives a copy with some properties replaced.
 /// </summary>
 public sealed class StructCopyTests
 {
@@ -131,7 +131,7 @@ public sealed class StructCopyTests
 
         """);
 
-    // Outside, the copy of the nested struct is read before the argument; inside there is none (rules 4.4.2.1 and 4.4.2.2).
+    // Outside, the copy of the nested struct is read before the argument; inside there is none.
     [Fact]
     public Task CopyWhoseArgumentChangesTheStruct_SeesTheChangeOnlyWhereItRunsInPlace() => AssertRunsAsync($$"""
         {{Nested}}
