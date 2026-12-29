@@ -433,6 +433,43 @@ internal sealed partial class Binder
     }
 
     /// <summary>
+    /// What a type that is written as a name, or as several separated by dots, means in a scope. Each case but <see cref="Unknown"/> and
+    /// <see cref="Found"/> is an error, which has not been reported yet.
+    /// </summary>
+    private abstract record TypeNameLookup
+    {
+        private TypeNameLookup()
+        {
+        }
+
+        /// <summary>The names lead to a type.</summary>
+        /// <param name="Types">The type itself, after those around it that are named before it.</param>
+        public sealed record Found(ImmutableArray<NamedType> Types) : TypeNameLookup;
+
+        /// <summary>What the names mean depends on something that has been reported, or that is still to be found out.</summary>
+        public sealed record Unknown : TypeNameLookup;
+
+        /// <summary>The names have type arguments.</summary>
+        public sealed record Generic : TypeNameLookup;
+
+        /// <summary>The first name means a type in more than one place.</summary>
+        /// <param name="First">What the first name means.</param>
+        public sealed record Ambiguous(TypeLookup First) : TypeNameLookup;
+
+        /// <summary>One of the names means nested types of two unrelated interfaces.</summary>
+        /// <param name="Index">The index of the name.</param>
+        /// <param name="Nested">One of the types.</param>
+        /// <param name="Other">The interface that has the other one.</param>
+        public sealed record AmbiguousNested(int Index, NamedType Nested, MetadataTypeSymbol Other) : TypeNameLookup;
+
+        /// <summary>One of the names means nothing where it is looked for.</summary>
+        /// <param name="Types">The types that the most names lead to, outermost first, if any.</param>
+        /// <param name="Next">The index of the name after them, which means nothing.</param>
+        /// <param name="IsFirstMissing">Whether the first name alone means neither a type nor a namespace. There are no types then.</param>
+        public sealed record Missing(ImmutableArray<NamedType> Types, int Next, bool IsFirstMissing) : TypeNameLookup;
+    }
+
+    /// <summary>
     /// What an import of a type makes available under one name: the types with that full name,
     /// for every number of type parameters it is declared with.
     /// </summary>
