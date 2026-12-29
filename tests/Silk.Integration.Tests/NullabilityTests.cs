@@ -972,4 +972,20 @@ public sealed class NullabilityTests
         Assert.IsType<NullReferenceException>(result.Exception);
         Assert.Equal("start\n", result.Output);
     }
+
+    /// <summary>
+    /// .NET code can put a null where the type says that there is none. Nothing checks that when the value is read.
+    /// </summary>
+    [Fact]
+    public Task NullThatDotNetPutsWhereTheTypeHasNone_IsRead() => AssertRunsAsync("""
+        class Named(let Name: String)
+        func Main() {
+            let words = "a b".Split(' ')
+            words.SetValue(null, 0)
+            (words as System.Collections.IList)[1] = null
+            Print("${words[0]} ${words[1]}")
+            let named = System.Runtime.CompilerServices.RuntimeHelpers.GetUninitializedObject(Named("a").GetType()) as Named
+            Print(named.Name)
+        }
+        """, "null null\nnull\n");
 }

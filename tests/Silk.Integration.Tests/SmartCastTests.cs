@@ -62,6 +62,60 @@ public sealed class SmartCastTests
             }
             """, "4 -1 -1\n5 -1 15\n3 -2 -1\n2 -1 -1\nb2 none\n2 -1 -2 -1\n5 0 0 3 0\n8 -1 73 84\n");
 
+    /// <summary>
+    /// A smart cast relies on types that say no null and on values that stay the same. In a few cases neither is so, and nothing checks
+    /// that when the value is used: a null in an array of .NET, a struct that is replaced in its object while its own member runs, and a
+    /// property that is read before its constructor assigns it.
+    /// </summary>
+    [Theory]
+    [InlineData("""
+        func Main() {
+            let words = "a b".Split(' ')
+            System.Array.Clear(words)
+            let text: String? = null
+            if text == words[0] { Print("equal"); Print(text.Length) }
+        }
+        """, "equal\n", typeof(NullReferenceException))]
+    [InlineData("""
+        func Main() {
+            let words = "a b".Split(' ')
+            System.Array.Clear(words)
+            let text: String? = null
+            words[0]?.CompareTo(text!!)
+            Print("not compared")
+            Print(text.Length)
+        }
+        """, "not compared\n", typeof(NullReferenceException))]
+    [InlineData("""
+        interface Owner { func Show(owner: Owner); func Clear() }
+        struct Item(let Name: String?) {
+            func Show(owner: Owner) { if Name != null { owner.Clear(); Print("cleared"); Print(Name.Length) } }
+        }
+        struct Slot(var Item: Item) : Owner {
+            override mutating func Show(owner: Owner) { Item.Show(owner) }
+            override mutating func Clear() { Item = Item(null) }
+        }
+        func Main() { let slot: Owner = Slot(Item("abc")); slot.Show(slot) }
+        """, "cleared\n", typeof(NullReferenceException))]
+    [InlineData("""
+        open class Base { var Kept: Base? = null; init { Kept = self } }
+        class Late : Base {
+            let Value: Any?
+            init(value: Any?) : super() {
+                let early = Kept
+                if early is Late && early.Value is Int? { Value = value; Print("assigned"); Print(early.Value ?? 0) } else { Value = value }
+            }
+        }
+        func Main() { Late("text") }
+        """, "assigned\n", typeof(InvalidCastException))]
+    public async Task ValueThatIsNotWhatASmartCastReliesOn_FailsWhereItIsUsed(string source, string output, Type exception)
+    {
+        var result = await RunAsync(source);
+
+        Assert.IsType(exception, result.Exception);
+        Assert.Equal(output, result.Output);
+    }
+
     [Fact]
     public void EveryPairOfTypes_KeepsTheValue()
     {
