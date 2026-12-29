@@ -718,10 +718,10 @@ internal sealed partial class Binder
         var notes = NotesOnSimilar(
             span,
             name,
-            types.SelectMany(_members.NamesOf),
+            types.Append(type.NamedByValue ?? type).SelectMany(_members.NamesOf),
             other => types.Any(each => _members.LookUpMemberOfType(each, other, isStatic, context.Scope) is not MemberLookup.Missing)
                 || isStatic && _types.FindNestedType(type, other, context.Scope) is not null
-                || type.IsAlsoNamed && IsUsedThroughType(type, other, context.Scope));
+                || type.NamedByValue is { } named && IsUsedThroughType(named, other, context.Scope));
         return new(DiagnosticDescriptors.Binder.UnknownMember, span, notes, type.Name, name);
     }
 

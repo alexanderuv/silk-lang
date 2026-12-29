@@ -21,9 +21,10 @@ internal sealed record ValueMeaning(BoundExpression Value) : Meaning
     public HiddenMeaning? Hidden { get; init; }
 
     /// <summary>
-    /// Gets whether the name of the value also means its type, which has no member of the name after the dot.
+    /// Gets the type that the name of the value also means, and that was not chosen for the member after the dot, or <see langword="null"/> if
+    /// there is none.
     /// </summary>
-    public bool HasNameOfType { get; init; }
+    public NamedType? OfSameName { get; init; }
 }
 
 /// <summary>
@@ -113,9 +114,10 @@ internal sealed record NamedType(TypeSymbol Type, MetadataTypeSymbol? Definition
     public HiddenMeaning? HiddenByValue { get; init; }
 
     /// <summary>
-    /// Gets whether the members of the type itself were looked for too (see <see cref="ValueMeaning.HasNameOfType"/>).
+    /// Gets the type that the member was looked for in before it was looked for in the value (see <see cref="ValueMeaning.OfSameName"/>), or
+    /// <see langword="null"/> if there is none.
     /// </summary>
-    public bool IsAlsoNamed { get; init; }
+    public NamedType? NamedByValue { get; init; }
 
     /// <summary>
     /// Gets the value whose members are used, or <see langword="null"/> if the type is not that of a value.

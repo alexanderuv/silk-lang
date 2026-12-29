@@ -802,14 +802,19 @@ internal sealed class ProgramTypes(TypeDeclarations declarations, TopLevelScope 
     /// <paramref name="scope"/>.
     /// </summary>
     public TypeNameLookup LookUpTypeName(TypeSyntax syntax, IReadOnlyList<SimpleTypeSyntax> names, Scope scope)
+        => LookUpTypeInPlaceOf(syntax, [.. names.Select(static name => name.Text)], names.Any(static name => name.TypeArguments is not null), scope);
+
+    /// <summary>
+    /// Finds what <paramref name="parts"/>, outermost first, would mean in place of <paramref name="syntax"/>.
+    /// </summary>
+    public TypeNameLookup LookUpTypeInPlaceOf(TypeSyntax syntax, string[] parts, bool hasTypeArguments, Scope scope)
     {
         // This can resolve an import or a header that was put off. What is wrong with that one is among the results for the checks.
-        string[] parts = [.. names.Select(static name => name.Text)];
         var first = LookUpType(parts[0], scope);
         var (types, next) = FindTypeByName(parts, first, scope);
         if (types is [.., { Type: var closest }] && closest == TypeSymbol.Error)
             return first is { IsWaiting: true } ? new TypeNameLookup.Pending() : new TypeNameLookup.Unknown();
-        if (names.Any(static name => name.TypeArguments is not null))
+        if (hasTypeArguments)
             return new TypeNameLookup.Generic();
 
         for (var i = 1; i < types.Length; i++)

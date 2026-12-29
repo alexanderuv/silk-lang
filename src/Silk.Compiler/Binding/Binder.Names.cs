@@ -166,7 +166,7 @@ internal sealed partial class Binder
     private Meaning? ChooseByMember(ValueOrTypeMeaning meaning, string memberName, BindingContext context)
         => IsUsedThroughType(meaning.Type, memberName, context.Scope)
             ? UseType(meaning.Type, meaning.Syntax.Span)
-            : ReadValue(meaning.Syntax, context) is { } read ? read with { HasNameOfType = true } : null;
+            : ReadValue(meaning.Syntax, context) is { } read ? read with { OfSameName = meaning.Type } : null;
 
     /// <summary>
     /// Gets whether <paramref name="name"/> after <paramref name="type"/> and a dot means something that no value of the
@@ -345,12 +345,12 @@ internal sealed partial class Binder
             span,
             written,
             context.Scope.NamesOfValues.Concat(context.EnclosingType is { } type ? _members.NamesOf(NamedTypeOf(type)) : []).Concat(NamesOfTypesIn(context.Scope)),
-            name => LookUpName(name, context) is not MemberLookup.Missing || FindTypeOrNamespace(name, context.Scope) is not null);
+            name => LookUpName(name, context) is not MemberLookup.Missing || _unknownMembers.MayInherit(name, context) || FindTypeOrNamespace(name, context.Scope) is not null);
 
-    private ImmutableArray<DiagnosticNote> NotesOnSimilarType(TypeNameLookup.Missing missing, IReadOnlyList<SimpleTypeSyntax> syntax, Scope scope)
+    private ImmutableArray<DiagnosticNote> NotesOnSimilarType(TypeNameLookup.Missing missing, TypeSyntax syntax, IReadOnlyList<SimpleTypeSyntax> written, Scope scope)
     {
         // Without a type, the names may start with those of a namespace.
-        string[] parts = [.. syntax.Select(static name => name.Text)];
+        string[] parts = [.. written.Select(static name => name.Text)];
         var at = missing.Next;
         while (missing.Types.IsEmpty && at < parts.Length - 1 && _types.HasNamespace(string.Join('.', parts[..(at + 1)])))
             at++;
@@ -358,14 +358,13 @@ internal sealed partial class Binder
         var names = missing.Types is [.., var outer] ? _members.NamesOf(outer)
             : at == 0 ? NamesOfTypesIn(scope)
             : _types.NamesIn(string.Join('.', parts[..at]));
-        return NotesOnSimilar(syntax[at].Span, parts[at], names, LeadsFurther);
+        return NotesOnSimilar(written[at].Span, parts[at], names, LeadsFurther);
 
         bool LeadsFurther(string name)
         {
             string[] others = [.. parts[..at], name, .. parts[(at + 1)..]];
-            var first = _types.LookUpType(others[0], scope);
-            return at == 0 && first is not null
-                || _types.FindTypeByName(others, first, scope).Next > at
+            return _types.LookUpTypeInPlaceOf(syntax, others, hasTypeArguments: false, scope) is not TypeNameLookup.Missing { Next: var next }
+                || next > at
                 || at < parts.Length - 1 && _types.HasNamespace(string.Join('.', others[..(at + 1)]));
         }
     }
@@ -610,7 +609,7 @@ internal sealed partial class Binder
         else if ((isFirstMissing && IsInternalType(parts[0]) ? 0 : FindInternalType(parts)) is { } index)
             ReportInternalType(names[index].Name.Span, parts[index]);
         else
-            _diagnostics.Report(DiagnosticDescriptors.Binder.UndefinedType, syntax.Span, NotesOnSimilarType(missing, names, scope), string.Join('.', parts));
+            _diagnostics.Report(DiagnosticDescriptors.Binder.UndefinedType, syntax.Span, NotesOnSimilarType(missing, syntax, names, scope), string.Join('.', parts));
     }
 
     /// <summary>

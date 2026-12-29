@@ -137,6 +137,38 @@ public sealed class BinderSimilarNameTests
     public void MemberOfAValueWithTheNameOfItsType_IsNoted(string statement, string name, string similar)
         => AssertNote("func F(DayOfWeek: DayOfWeek) { $CODE }", "$CODE", statement, name, similar);
 
+    /// <summary>
+    /// The name still means the declared type, and not the one that a test proves.
+    /// </summary>
+    [Fact]
+    public void MemberOfASmartCastValueWithTheNameOfItsType_IsNoted()
+    {
+        AssertNoNote("func F(IComparable: IComparable) { if IComparable is String { Print(IComparable.Emtpy) } }");
+        AssertNote(
+            "interface INamed { let Label: String }\nopen class Shape { class Corner { } }\nfunc F(Shape: Shape) { if Shape is INamed { let a = Shape.$CODE() } }",
+            "$CODE", "Cornre", "Cornre", "Corner");
+    }
+
+    /// <summary>
+    /// What an interface declares by mistake is not known where it is inherited, so it may be meant.
+    /// </summary>
+    [Theory]
+    [InlineData("func F(a: $NAME)")]
+    [InlineData("func F(a: IShape.$NAME)")]
+    [InlineData("func F() { Print($NAME) }")]
+    [InlineData("func F() { $NAME() }")]
+    public void NameOfATypeInAnInterface_Counts(string member)
+    {
+        Assert.Equal("Did you mean 'Eight'?", Assert.Single(NotesOn("Eigth")).Message);
+        if (!member.Contains("IShape", StringComparison.Ordinal))
+            Assert.Empty(NotesOn("Hight"));
+
+        IEnumerable<DiagnosticNote> NotesOn(string name)
+            => Assert.Single(
+                ErrorsIn($"interface IShape {{ class Eight {{ }} }}\nclass Light {{ }}\ninterface J : IShape {{ {member.Replace("$NAME", name)} }}"),
+                error => error.Message.Contains($"{name}'", StringComparison.Ordinal)).Notes;
+    }
+
     [Fact]
     public void TypeBesideANamespace_IsNoted()
         => AssertNote("func F(a: System.$CODE) { }", "$CODE", "Bufferr", "Bufferr", "Buffer");

@@ -110,7 +110,7 @@ internal sealed partial class Binder
     private NamedType TypeOfMembers(ValueMeaning receiver)
         => receiver.Value is BoundSelfExpression { SuperType: { } baseType }
             ? NamedTypeOf(baseType) with { IsSuper = true, Receiver = receiver.Value, PlainSuperOf = receiver.Value.Syntax is SuperExpression { BaseType: null } ? receiver.Value.Type as DeclaredTypeSymbol : null }
-            : NamedTypeOf(receiver.Value.Type) with { HiddenByValue = receiver.Hidden, IsAlsoNamed = receiver.HasNameOfType, Receiver = receiver.Value };
+            : NamedTypeOf(receiver.Value.Type) with { HiddenByValue = receiver.Hidden, NamedByValue = receiver.OfSameName, Receiver = receiver.Value };
 
     /// <summary>
     /// Gets the error of the use at <paramref name="span"/> of a member <paramref name="name"/> on <c>super</c>, which can mean each of
