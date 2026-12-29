@@ -390,7 +390,7 @@ let value = person.GetValue()  // String?
 > - `[MaybeNullWhen(b)]` on an `out` parameter narrows it the same way where the call returned the opposite of `b`, unless the type of the parameter may be null without the attribute: after a `[MaybeNullWhen(false)] out string?`, or a `string` without annotations, it may be null for either result.
 > - `[NotNull]` narrows it the same way after the call.
 >
-> Where the call says so about the value of a safe call, the arguments of that safe call have run ([rule 6.7.1](06-statements.md#var-declarations-mutable-binding)). A call that is itself a safe call, as in `m?.TryGet(...) ?? false`, says only what holds for any result.
+> Where the call says so about the value of a safe call, the arguments of that safe call have run ([rule 6.7.1](06-statements.md#assigned-before-use)). A call that is itself a safe call, as in `m?.TryGet(...) ?? false`, says only what holds for any result.
 >
 > The attributes of the member that is called count, also where an override runs. A member declared in Silk has none.
 >
