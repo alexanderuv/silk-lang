@@ -138,10 +138,17 @@ internal sealed partial class Binder
         if (!type.IsInterface)
             return false;
 
-        var found = type.AllInterfaces.SelectMany(IndexersOf)
-            .Select(indexer => FindBodyBesideAnother(type, indexer) is { } settling ? OfSettled(settling, indexer, type) : null)
-            .OfType<MemberOfInterface>();
-        return Report(OnlyInInterfacesError([.. found], type, MetadataIndexer.SilkName, isSuper: false, receiver, span, context));
+        ImmutableArray<MemberOfInterface> found =
+        [
+            .. type.AllInterfaces.SelectMany(IndexersOf)
+                .Select(indexer => FindBodyBesideAnother(type, indexer) is { } settling ? OfSettled(settling, indexer) : null)
+                .OfType<MemberOfInterface>(),
+        ];
+        if (found.IsEmpty)
+            return false;
+
+        _diagnostics.Add(OnlyInInterfacesError(found, type, MetadataIndexer.SilkName, isSuper: false, receiver, span, context));
+        return true;
     }
 
     /// <summary>

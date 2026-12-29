@@ -643,13 +643,15 @@ internal sealed partial class Binder
             }
 
             // An object of the class would not help with a private member of a base class, unless the class inherits another one.
-            if (!declaring.Any(declared => DeclaresMember(NamedTypeOf(declared), name, site))
-                && (MayInheritUnknownMember(outer, name, isStatic: false) || Report(HiddenMemberError(outer, name, span, site))))
+            MissingMember? hidden = null;
+            if (!declaring.Any(declared => DeclaresMember(NamedTypeOf(declared), name, site)))
             {
-                return true;
+                if (MayInheritUnknownMember(outer, name, isStatic: false))
+                    return true;
+                hidden = FindInaccessible(outer, name, site);
             }
 
-            _diagnostics.Add(WrongKindError(name, span, NamedTypeOf(outer), isStatic: true, context));
+            _diagnostics.Add(MissingMemberError(hidden ?? new MissingMember.OfOtherKind(IsStatic: false), new MemberUse(NamedTypeOf(outer), name, span, IsStatic: true, context)));
             return true;
         }
 
@@ -920,18 +922,17 @@ internal sealed partial class Binder
     }
 
     /// <summary>
-    /// Looks up the property <paramref name="name"/> of <paramref name="type"/>, which is used at
-    /// <paramref name="span"/> in <paramref name="context"/> and which <paramref name="owner"/> declares, if
-    /// the code at <paramref name="site"/> can use it. It is used through the type itself if <paramref name="isStatic"/>.
+    /// Looks up the property <paramref name="name"/> of <paramref name="type"/>, which <paramref name="owner"/> declares, if the code at
+    /// <paramref name="site"/> can use it. It is used through the type itself if <paramref name="isStatic"/>.
     /// On <c>super</c>, its own accessors run. A method may be meant if <paramref name="isCall"/>.
     /// </summary>
-    private MemberLookup LookUpProperty(NamedType type, DeclaredTypeSymbol owner, string name, TextSpan span, bool isStatic, UseSite site, bool isCall, BindingContext context)
+    private MemberLookup LookUpProperty(NamedType type, DeclaredTypeSymbol owner, string name, bool isStatic, UseSite site, bool isCall)
     {
         if (owner.FindProperty(name) is { } property && IsVisible(property, site))
         {
-            var found = type.IsSuper ? UnlessAmbiguousOnSuper(type, property, span, site)
+            var found = type.IsSuper ? UnlessAmbiguousOnSuper(type, property, site)
                 : isStatic ? new MemberLookup.Found(property)
-                : UnlessAmbiguous((DeclaredTypeSymbol)type.Type, property, span, site);
+                : UnlessAmbiguous((DeclaredTypeSymbol)type.Type, property, site);
             return found is MemberLookup.Found && !type.IsSuper ? new MemberLookup.Found(WithVisibleSetter(property, site)) : found;
         }
 
@@ -939,11 +940,11 @@ internal sealed partial class Binder
         if (MayInheritUnknownMember(declared, name, isStatic))
             return new MemberLookup.Unknown();
 
-        return (isStatic ? null : LookUpExplicitMember(declared, name, type.IsSuper, isCall, type.Receiver, span, site, context))
-            ?? new MemberLookup.Missing(HiddenMemberError(declared, name, span, site)
-                ?? UnusableInheritedMemberError(declared, name, span, site.Scope)
-                ?? InaccessibleMemberOfAnyError(name, span)
-                ?? UnknownMemberError(type, name, span));
+        return (isStatic ? null : LookUpExplicitMember(declared, name, type.IsSuper, isCall, site))
+            ?? new MemberLookup.Missing(FindInaccessible(declared, name, site)
+                ?? FindUnusable(declared, name, site.Scope)
+                ?? FindInaccessibleOfAny(name, site.Scope)
+                ?? new MissingMember.NotFound());
     }
 
     /// <summary>

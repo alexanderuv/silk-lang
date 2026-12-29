@@ -40,15 +40,11 @@ internal sealed partial class Binder
     }
 
     /// <summary>
-    /// Gets the error that <paramref name="name"/>, of which <paramref name="type"/> has no member that the code
-    /// at <paramref name="site"/> can use, is that of a member, its own or an inherited one, that is not
-    /// visible there, or <see langword="null"/> if there is none.
+    /// Finds the member <paramref name="name"/> of <paramref name="type"/>, its own or an inherited one, that is not visible to the code at
+    /// <paramref name="site"/>, which can use no other one of the name, or returns <see langword="null"/> if there is none.
     /// </summary>
-    private Diagnostic? HiddenMemberError(DeclaredTypeSymbol type, string name, TextSpan span, UseSite site)
-        => HiddenError(FindHiddenMember(type, name, site), name, span, site);
-
-    private Diagnostic? HiddenError(HiddenMember? hidden, string name, TextSpan span, UseSite site)
-        => hidden is null ? null : InaccessibleError(span, name, hidden, site);
+    private MissingMember.Inaccessible? FindInaccessible(DeclaredTypeSymbol type, string name, UseSite site)
+        => FindHiddenMember(type, name, site) is { } hidden ? new(hidden, site) : null;
 
     /// <inheritdoc/>
     public HiddenMember? FindHiddenMember(DeclaredTypeSymbol type, string name, UseSite site)

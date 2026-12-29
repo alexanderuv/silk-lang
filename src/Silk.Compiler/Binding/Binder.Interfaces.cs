@@ -482,12 +482,11 @@ internal sealed partial class Binder
     }
 
     /// <summary>
-    /// Finds <paramref name="property"/>, used at <paramref name="span"/> in <paramref name="type"/>, unless that inherits
-    /// it from an interface and another one from a second interface, and the use can mean each. It is unknown which is meant if the
+    /// Finds <paramref name="property"/>, used in <paramref name="type"/>, unless that inherits it from an interface and another one from a second interface, and the use can mean each. It is unknown which is meant if the
     /// two have been reported, as members that <paramref name="type"/> cannot inherit together, or if the type may inherit one that
     /// settles it (see <see cref="IsUnchecked"/>).
     /// </summary>
-    private MemberLookup UnlessAmbiguous(NamedTypeSymbol type, ValueMemberSymbol property, TextSpan span, UseSite site)
+    private MemberLookup UnlessAmbiguous(NamedTypeSymbol type, ValueMemberSymbol property, UseSite site)
     {
         if (IsInConflict(type, property))
             return new MemberLookup.Unknown();
@@ -496,7 +495,7 @@ internal sealed partial class Binder
 
         return type is DeclaredTypeSymbol declared && IsUnchecked(declared, property.Name)
             ? new MemberLookup.Unknown()
-            : new MemberLookup.Ambiguous(AmbiguousMemberError(property, other, span, site.Scope));
+            : new MemberLookup.Ambiguous([property, other]);
     }
 
     /// <summary>
