@@ -7,7 +7,7 @@ namespace Silk.Integration.Tests;
 
 /// <summary>
 /// Classes that extend another class, of the program or of .NET: the members they inherit, the call of the
-/// base constructor, and the conversion to the base class (rules 4.7 to 4.7.3 and 3.3).
+/// base constructor, and the conversion to the base class.
 /// </summary>
 public sealed class ClassInheritanceTests
 {
@@ -44,7 +44,7 @@ public sealed class ClassInheritanceTests
 
     /// <summary>
     /// A name means a local, then a member of the class, then an inherited one, then a top-level function, then a
-    /// built-in one, and a call skips the levels without a function that fits (rules 4.17.5 to 4.17.7).
+    /// built-in one, and a call skips the levels without a function that fits.
     /// </summary>
     [Fact]
     public Task NameInAClass_IsLookedUpInLevels()
@@ -91,7 +91,7 @@ public sealed class ClassInheritanceTests
 
     /// <summary>
     /// The arguments run first, then the parameters of the class are stored, then the base constructor and its
-    /// initializers run, and then those of the class (rule 4.7.3).
+    /// initializers run, and then those of the class.
     /// </summary>
     [Fact]
     public Task BaseConstructor_RunsAfterItsArgumentsAndBeforeTheInitializers()
@@ -151,7 +151,7 @@ public sealed class ClassInheritanceTests
             """);
 
     /// <summary>
-    /// An object converts to each class it extends wherever a value is converted, and stays the same object (rule 3.3).
+    /// An object converts to each class it extends wherever a value is converted, and stays the same object.
     /// </summary>
     [Fact]
     public Task Object_ConvertsToItsBaseClasses()
@@ -188,7 +188,7 @@ public sealed class ClassInheritanceTests
 
     /// <summary>
     /// Inherited properties can be read and changed like those of the class, also before those of the class have
-    /// their values, because the base constructor has run (rule 4.7.3).
+    /// their values, because the base constructor has run.
     /// </summary>
     [Fact]
     public Task InheritedProperty_CanBeUsedInInitializers()
@@ -214,7 +214,7 @@ public sealed class ClassInheritanceTests
             "set 16\n6 21 8 Point(X=3, Y=2)\nset 40\n20 Point(X=4, Y=2)\n");
 
     /// <summary>
-    /// The nested types that a class inherits are named as its own (rule 4.6.6), also in an import.
+    /// The nested types that a class inherits are named as its own, also in an import.
     /// </summary>
     [Fact]
     public Task InheritedNestedType_IsNamedAsAnOwnOne()
@@ -240,7 +240,7 @@ public sealed class ClassInheritanceTests
             "4 77 5\n6 8 true\n");
 
     /// <summary>
-    /// A nested type with the name of an inherited one is another type (rule 4.9.4). Each class means its own, and a class
+    /// A nested type with the name of an inherited one is another type. Each class means its own, and a class
     /// without one the inherited type.
     /// </summary>
     [Fact]
@@ -267,7 +267,7 @@ public sealed class ClassInheritanceTests
 
     /// <summary>
     /// A class of .NET can be extended with any constructor that a subclass can call, and its public members
-    /// belong to the class (rule 4.7.1).
+    /// belong to the class.
     /// </summary>
     [Fact]
     public Task DotNetClass_CanBeExtended()
@@ -357,8 +357,7 @@ public sealed class ClassInheritanceTests
     }
 
     /// <summary>
-    /// A class that is neither <c>open</c> nor <c>abstract</c> is sealed in .NET, so C# cannot extend it either
-    /// (runtime semantics 10.13).
+    /// A class that is neither <c>open</c> nor <c>abstract</c> is sealed in .NET, so C# cannot extend it either.
     /// </summary>
     [Fact]
     public void ModifiersOfAClass_AreThoseOfTheDotNetClass()
@@ -376,7 +375,7 @@ public sealed class ClassInheritanceTests
             });
 
     /// <summary>
-    /// A type that no class can extend is an error with the reason (rule 4.7.1).
+    /// A type that no class can extend is an error with the reason.
     /// </summary>
     [Theory]
     [InlineData("Unconstructible()", "Unconstructible", "it has no accessible constructor")]
@@ -391,7 +390,7 @@ public sealed class ClassInheritanceTests
 
     /// <summary>
     /// An abstract C# record requires a member that only another record can have, so no class can extend it. That is the only
-    /// error, also for an <c>abstract</c> class, for those below it and for other abstract members that are left out (rule 10.5.4).
+    /// error, also for an <c>abstract</c> class, for those below it and for other abstract members that are left out.
     /// </summary>
     [Theory]
     [InlineData("class C : Emblem(\"a\")", "1:11: Cannot extend 'Emblem'")]
@@ -438,7 +437,7 @@ public sealed class ClassInheritanceTests
             "SILK2198 3:7: 'E' does not implement 'Form.Corners: Int'");
 
     /// <summary>
-    /// A subclass can use the <c>protected</c> members of its base class on its own objects (rule 4.5.6). Any other code
+    /// A subclass can use the <c>protected</c> members of its base class on its own objects. Any other code
     /// cannot.
     /// </summary>
     [Fact]
@@ -459,7 +458,7 @@ public sealed class ClassInheritanceTests
 
     /// <summary>
     /// A <c>protected</c> member that hides a <c>public</c> one, or that fits a call better, is the one that a subclass
-    /// means (rule 4.17.6), so the <c>public</c> one is not used instead. Other code uses the <c>public</c> one.
+    /// means, so the <c>public</c> one is not used instead. Other code uses the <c>public</c> one.
     /// </summary>
     [Fact]
     public Task ProtectedMemberThatComesBeforeAPublicOne_IsNotSkipped()
@@ -498,7 +497,7 @@ public sealed class ClassInheritanceTests
 
     /// <summary>
     /// The <c>protected</c> indexers and accessors of a .NET base class are for its subclasses too. They are not skipped for a
-    /// <c>public</c> indexer that fits less well, and other code cannot use them (rule 4.5.6).
+    /// <c>public</c> indexer that fits less well, and other code cannot use them.
     /// </summary>
     [Fact]
     public void ProtectedIndexerOrAccessorOfADotNetBaseClass_IsUsedOnlyOnObjectsOfTheSubclass()
@@ -560,7 +559,7 @@ public sealed class ClassInheritanceTests
             "SILK2085 10:19: Cannot assign to 'Base.X' because its setter is protected");
 
     /// <summary>
-    /// A property hides no function of its name (rule 4.17.5), also when it is <c>protected</c>.
+    /// A property hides no function of its name, also when it is <c>protected</c>.
     /// </summary>
     [Fact]
     public Task ProtectedPropertyOfABaseClass_HidesNoFunction()
@@ -599,7 +598,7 @@ public sealed class ClassInheritanceTests
             "nested\ntype function 5\n");
 
     /// <summary>
-    /// A <c>protected</c> nested type of a base class hides the types of its name further out (rule 4.17.7), so none of
+    /// A <c>protected</c> nested type of a base class hides the types of its name further out, so none of
     /// those is used instead, although it has the members that the code names.
     /// </summary>
     [Fact]
@@ -705,7 +704,7 @@ public sealed class ClassInheritanceTests
             "SILK2067 3:95: 'A.Maybe' is not static; use it through a value of type 'A'");
 
     /// <summary>
-    /// The error names what the method needs (rule 10.4.3), whether or not its parameters take the arguments, and is the
+    /// The error names what the method needs, whether or not its parameters take the arguments, and is the
     /// same with and without a receiver.
     /// </summary>
     [Theory]
@@ -736,8 +735,7 @@ public sealed class ClassInheritanceTests
             "SILK2068 1:49: 'Abacus.Total' needs generic types, which is not yet supported by the compiler");
 
     /// <summary>
-    /// A type of the header that is not known may be an interface with a default of the name, which the call then means
-    /// (rule 4.10.3).
+    /// A type of the header that is not known may be an interface with a default of the name, which the call then means.
     /// </summary>
     [Theory]
     [InlineData("AddClaims()")]
@@ -749,7 +747,7 @@ public sealed class ClassInheritanceTests
             $"import System.Security.Claims.ClaimsIdentity\nclass C : ClaimsIdentity(), Missing {{ func F() {{ {call} }} }}\nfunc Main() {{ }}",
             "SILK2014 2:29: The type 'Missing' could not be found");
 
-    /// <summary>An interface gives a class no static method (rule 4.10.3), so its call means the one of the base class.</summary>
+    /// <summary>An interface gives a class no static method, so its call means the one of the base class.</summary>
     [Fact]
     public void StaticDotNetMethodThatAProgramCannotUse_OnAClassWithAnUnknownSupertype_IsReported()
         => AssertDiagnostics(
@@ -758,7 +756,7 @@ public sealed class ClassInheritanceTests
             "SILK2014 1:21: The type 'Missing' could not be found",
             "SILK2068 2:17: 'Abacus.Total' needs generic types, which is not yet supported by the compiler");
 
-    /// <summary>Where the name before the dot is also a value (rule 6.26.3), the call may mean a default that runs on it.</summary>
+    /// <summary>Where the name before the dot is also a value, the call may mean a default that runs on it.</summary>
     [Fact]
     public void StaticDotNetMethodThatAProgramCannotUse_OnANameThatIsAlsoAValue_IsNotReported()
         => AssertDiagnostics(
@@ -777,7 +775,7 @@ public sealed class ClassInheritanceTests
             "SILK2020 3:27: Operator '+' cannot be applied to operands of type 'Int' and 'Bool'",
             "SILK2020 3:49: Operator '+' cannot be applied to operands of type 'Int' and 'Bool'");
 
-    /// <summary>A default of the name runs, though the base class has a method of it that no program can use (rule 4.10.3).</summary>
+    /// <summary>A default of the name runs, though the base class has a method of it that no program can use.</summary>
     [Fact]
     public Task DefaultBesideADotNetMethodThatAProgramCannotUse_Runs()
         => AssertRunsAsync(
@@ -791,7 +789,7 @@ public sealed class ClassInheritanceTests
 
     /// <summary>
     /// What is known of the name cannot be called, but a type of the header that is not known may be an interface with a
-    /// default that can (rule 4.10.3): a call looks for a candidate at every level (rule 4.17.6).
+    /// default that can: a call looks for a candidate at every level.
     /// </summary>
     [Theory]
     [InlineData("NewLine()")]
@@ -863,7 +861,7 @@ public sealed class ClassInheritanceTests
             "NewLine\nNewLine\nNewLine\nNewLine\nSynchronized\nSynchronized\nSynchronized\nLevel\nLevel\nLevel\nPart\nPart\nargument\nhere\nBare\nShape\nMath\n");
 
     /// <summary>
-    /// A class does not inherit the static members of an interface (rule 4.10.3), and its base class is known, so the call
+    /// A class does not inherit the static members of an interface, and its base class is known, so the call
     /// gets the same error as without the type that is not known. In the class, <c>C</c> may be a member that is not known either.
     /// </summary>
     [Theory]
@@ -881,7 +879,7 @@ public sealed class ClassInheritanceTests
             "SILK2014 1:37: The type 'Missing' could not be found",
             error);
 
-    /// <summary>Code in a nested class has no object of the class around it (rule 4.6.6), so it calls none of its methods by name.</summary>
+    /// <summary>Code in a nested class has no object of the class around it, so it calls none of its methods by name.</summary>
     [Fact]
     public void CallInAClassNestedInOneWithAnUnknownInterface_IsReported()
         => AssertDiagnostics(
@@ -909,7 +907,7 @@ public sealed class ClassInheritanceTests
             "SILK2014 1:11: The type 'Missing' could not be found");
 
     /// <summary>
-    /// A method of the name of a property would be an error (rule 4.9.4) if the type of the property inherited it.
+    /// A method of the name of a property would be an error if the type of the property inherited it.
     /// </summary>
     [Theory]
     [InlineData("class", "Own()")]
@@ -1033,7 +1031,7 @@ public sealed class ClassInheritanceTests
             $"open class A : Missing {{ let Own: Int = 1 }}\nopen class B : A() {{ func Own(n: Int) {{ }} }}\nclass D : B() {{ func F() {{ {call} }} }}\nfunc Main() {{ }}",
             "SILK2014 1:16: The type 'Missing' could not be found");
 
-    /// <summary>An interface has the static members of the .NET interfaces that it extends (rule 5.5.11).</summary>
+    /// <summary>An interface has the static members of the .NET interfaces that it extends.</summary>
     [Fact]
     public void StaticMemberOfAnInterfaceThatExtendsAnUnknownOne_IsNotReported()
         => AssertDiagnostics(
@@ -1072,7 +1070,7 @@ public sealed class ClassInheritanceTests
             "SILK2015 4:16: A trailing lambda is not yet supported by the compiler",
             "SILK2015 5:12: A trailing lambda is not yet supported by the compiler");
 
-    /// <summary>A struct inherits the defaults of its interfaces too, whose method a call finds beside a property (rule 4.9.1).</summary>
+    /// <summary>A struct inherits the defaults of its interfaces too, whose method a call finds beside a property.</summary>
     [Theory]
     [InlineData("Size()")]
     [InlineData("self.Size()")]
@@ -1084,7 +1082,7 @@ public sealed class ClassInheritanceTests
             "SILK2014 2:19: The type 'Missing' could not be found");
 
     /// <summary>
-    /// A nested class has no object of the class around it (rule 4.6.6), whose .NET members it can use only through a value
+    /// A nested class has no object of the class around it, whose .NET members it can use only through a value
     /// or, when they are static, through the class.
     /// </summary>
     [Fact]
@@ -1134,8 +1132,8 @@ public sealed class ClassInheritanceTests
             "10\n19\n");
 
     /// <summary>
-    /// The parameter of the base constructor that an argument fills gives the type of a member with a leading dot
-    /// (rule 5.5.13), also where it decides between several constructors.
+    /// The parameter of the base constructor that an argument fills gives the type of a member with a leading dot,
+    /// also where it decides between several constructors.
     /// </summary>
     [Fact]
     public Task BaseConstructorArgument_CanBeAMemberOfTheExpectedType()

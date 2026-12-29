@@ -6,8 +6,7 @@ using static Silk.Testing.ProgramRunner;
 namespace Silk.Integration.Tests;
 
 /// <summary>
-/// Classes and structs of another Silk assembly that have interfaces, whose members they inherit as those of the program do
-/// (rule 4.10.3).
+/// Classes and structs of another Silk assembly that have interfaces, whose members they inherit as those of the program do.
 /// </summary>
 public sealed class LibraryDefaultTests
 {
@@ -86,7 +85,7 @@ public sealed class LibraryDefaultTests
         """);
 
     /// <summary>
-    /// Two interfaces of the library have a method and a property of one name (rule 4.9.1). A call through an interface, class or
+    /// Two interfaces of the library have a method and a property of one name. A call through an interface, class or
     /// struct that has both takes the method, and any other use the property, in every order of the interfaces.
     /// </summary>
     [Fact]
@@ -126,7 +125,7 @@ public sealed class LibraryDefaultTests
 
     /// <summary>
     /// An explicit implementation that a class of the library declares keeps running beside an unrelated member of a class of the
-    /// program, unless that one is an <c>override</c> in a class that lists the interface again (rule 4.10.6).
+    /// program, unless that one is an <c>override</c> in a class that lists the interface again.
     /// </summary>
     [Fact]
     public Task ExplicitImplementationInAClass_CountsAsOneOfTheProgram() => AssertRunsWithLibraryAsync(
@@ -291,7 +290,7 @@ public sealed class LibraryDefaultTests
 
     /// <summary>
     /// An abstract member of the library has nothing to run on <c>super</c>, whether the program reads or assigns it, and also if
-    /// it has no setter or the program uses it in a struct that changes itself (rule 5.5.9).
+    /// it has no setter or the program uses it in a struct that changes itself.
     /// </summary>
     [Theory]
     [InlineData(
@@ -331,7 +330,7 @@ public sealed class LibraryDefaultTests
             errors);
 
     /// <summary>
-    /// An override does not declare the default values that it has, so the error names the member that does (rule 4.9.3).
+    /// An override does not declare the default values that it has, so the error names the member that does.
     /// </summary>
     [Theory]
     [InlineData("class E : D(), B", "1:16", "A")]
@@ -386,7 +385,7 @@ public sealed class LibraryDefaultTests
 
     /// <summary>
     /// A class of the library that implements the interface explicitly does not repeat its default values, so those of a member of
-    /// the class are others, also where a class of the program is between them (rule 4.9.3).
+    /// the class are others, also where a class of the program is between them.
     /// </summary>
     [Theory]
     [InlineData("class E : D(), A { override func F(a: Int): Int = a }", "1:34", "D")]
@@ -444,7 +443,7 @@ public sealed class LibraryDefaultTests
 
     /// <summary>
     /// A class of the library that overrides a method of one interface does not implement again what its base class implements
-    /// explicitly for an interface that this one extends (rule 4.10.6). Neither does a class of the program below it.
+    /// explicitly for an interface that this one extends. Neither does a class of the program below it.
     /// </summary>
     [Fact]
     public Task ExplicitImplementationInALibrary_StaysBelowAnOverrideForAnotherInterface() => AssertRunsWithLibraryAsync(
@@ -457,7 +456,7 @@ public sealed class LibraryDefaultTests
 
     /// <summary>
     /// The default values of the two interfaces are not together in a class of the program below that library, so those of a
-    /// third one are reported (rule 4.9.3).
+    /// third one are reported.
     /// </summary>
     [Fact]
     public void DefaultValuesBelowAnExplicitImplementationOfALibrary_AreReportedWithThoseOfAnotherInterface()
@@ -511,7 +510,7 @@ public sealed class LibraryDefaultTests
 
     /// <summary>
     /// The default values of a C# class come before those of the interfaces that it has, not of one that only a class of the
-    /// library below it has (rule 4.9.3). Those of an interface never do.
+    /// library below it has. Those of an interface never do.
     /// </summary>
     [Fact]
     public void DefaultValuesOfALibraryBelowACSharpClassAndOfAnInterface_AreAnErrorUnlessThatClassHasIt()
@@ -551,7 +550,7 @@ public sealed class LibraryDefaultTests
 
     /// <summary>
     /// A property whose body only a hidden interface of the library has is not abstract on <c>super</c>, and one whose body such
-    /// an interface takes away is (rule 5.5.9).
+    /// an interface takes away is.
     /// </summary>
     [Fact]
     public void SetterlessPropertyOfAHiddenInterfaceOnSuper_IsReported()
@@ -607,7 +606,7 @@ public sealed class LibraryDefaultTests
     }
 
     /// <summary>
-    /// As in C#, a class or struct of C# does not inherit the defaults of its interfaces (rule 4.10.3): they are used through
+    /// As in C#, a class or struct of C# does not inherit the defaults of its interfaces: they are used through
     /// the interface. Neither does a class below it, also one of a Silk library, until one lists the interface.
     /// </summary>
     [Fact]
@@ -650,7 +649,7 @@ public sealed class LibraryDefaultTests
     }
 
     /// <summary>
-    /// The interfaces of a C# library can have a method and a property of one name, too (rule 4.9.1). A <c>new</c> method of C#
+    /// The interfaces of a C# library can have a method and a property of one name, too. A <c>new</c> method of C#
     /// hides the property instead.
     /// </summary>
     [Fact]
@@ -678,7 +677,7 @@ public sealed class LibraryDefaultTests
 
     /// <summary>
     /// One call changes fields of a property and of the interface property that a class of the library implements explicitly. The
-    /// two are not one (rule 4.10.6), so the changes stay apart. If an interface of the program joins the interface with
+    /// two are not one, so the changes stay apart. If an interface of the program joins the interface with
     /// another one, the types do not tell, and the call is rejected as in one program.
     /// </summary>
     [Fact]
@@ -741,7 +740,7 @@ public sealed class LibraryDefaultTests
 
     /// <summary>
     /// A class of the library extends one of C# that has the interface. Its bridge, which keeps the default running beside an
-    /// unrelated property, does not mean that it lists the interface. One that lists it inherits the default (rule 4.10.3).
+    /// unrelated property, does not mean that it lists the interface. One that lists it inherits the default.
     /// </summary>
     [Fact]
     public Task DefaultBelowAnAbstractClassOfCSharp_IsInheritedFromWhereTheInterfaceIsListed() => AssertRunsWithLibraryAsync(
@@ -805,7 +804,7 @@ public sealed class LibraryDefaultTests
 
     /// <summary>
     /// A class that implements one of two members again leaves the other to the interface which implements that explicitly, also
-    /// if the library class between lists both interfaces (rule 4.10.6).
+    /// if the library class between lists both interfaces.
     /// </summary>
     [Fact]
     public Task ExplicitImplementationInAnInterface_StaysBesideOneOfTheClass() => AssertRunsWithLibraryAsync(
@@ -867,7 +866,7 @@ public sealed class LibraryDefaultTests
 
     /// <summary>
     /// A class of the library has an interface that the program cannot use. What this overrides in others runs, and a class of
-    /// the program can override it again (rule 4.10.3).
+    /// the program can override it again.
     /// </summary>
     [Fact]
     public async Task HiddenInterface_OverridesMembersOfOthers()
@@ -972,7 +971,7 @@ public sealed class LibraryDefaultTests
 
     /// <summary>
     /// An interface that the program cannot use implements a member explicitly. That stays beside a member like it that an abstract
-    /// class leaves out and a subclass implements, publicly or explicitly (rule 4.10.6).
+    /// class leaves out and a subclass implements, publicly or explicitly.
     /// </summary>
     [Fact]
     public Task HiddenExplicitImplementation_StaysBesideAMemberThatALibraryLeavesOut() => AssertRunsWithLibraryAsync(
@@ -1010,7 +1009,7 @@ public sealed class LibraryDefaultTests
 
     /// <summary>
     /// Only an interface that the program cannot use adds the setter of a property. A subclass implements it with the property,
-    /// also explicitly and beside one of its own with the same name (rule 4.9.5).
+    /// also explicitly and beside one of its own with the same name.
     /// </summary>
     [Fact]
     public Task HiddenSetterThatALibraryLeavesOut_IsImplementedWithTheProperty() => AssertRunsWithLibraryAsync(
@@ -1076,7 +1075,7 @@ public sealed class LibraryDefaultTests
 
     /// <summary>
     /// A library class lists an interface again and leaves the member to the explicit implementation that it inherits. A member of a
-    /// subclass implements it again only if that subclass lists the interface, too (rule 4.10.6).
+    /// subclass implements it again only if that subclass lists the interface, too.
     /// </summary>
     [Fact]
     public Task InterfaceListedAgainInTheLibrary_IsImplementedAgainWhereASubclassListsIt() => AssertRunsWithLibraryAsync(
@@ -1125,7 +1124,7 @@ public sealed class LibraryDefaultTests
 
     /// <summary>
     /// An abstract class leaves out the override in an interface that the program cannot use. Its subclasses override that, also
-    /// below another abstract class that can be extended outside, and a use has the more specific type (rule 4.10.3).
+    /// below another abstract class that can be extended outside, and a use has the more specific type.
     /// </summary>
     [Fact]
     public Task HiddenOverrideThatALibraryLeavesOut_IsOverriddenAndUsed() => AssertRunsWithLibraryAsync(
@@ -1180,7 +1179,7 @@ public sealed class LibraryDefaultTests
         => AssertDiagnosticsAsInOneProgram(library, program, expected);
 
     /// <summary>
-    /// An interface of C# takes the body away from a member that a class of the library has only as a default (rule 10.5.4).
+    /// An interface of C# takes the body away from a member that a class of the library has only as a default.
     /// </summary>
     [Theory]
     [InlineData("public open class A : System.IGreeter { override let Target: String = \"a\" }", "class C : A(), System.ISilentGreeter")]

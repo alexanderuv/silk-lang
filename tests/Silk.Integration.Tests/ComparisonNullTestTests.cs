@@ -3,7 +3,7 @@ using static Silk.Testing.ProgramRunner;
 namespace Silk.Integration.Tests;
 
 /// <summary>
-/// A comparison with a value whose type has no <c>?</c> proves that the other one is not null where they are equal (rule 7.12.1).
+/// A comparison with a value whose type has no <c>?</c> proves that the other one is not null where they are equal.
 /// </summary>
 public sealed class ComparisonNullTestTests
 {
@@ -54,7 +54,7 @@ public sealed class ComparisonNullTestTests
         """);
 
     /// <summary>
-    /// Null equals only null, also where an <c>Equals</c> returns <c>true</c> for everything: it is not called for null (rule 5.5.4).
+    /// Null equals only null, also where an <c>Equals</c> returns <c>true</c> for everything: it is not called for null.
     /// </summary>
     [Theory]
     [InlineData("class")]

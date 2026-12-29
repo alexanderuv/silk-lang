@@ -428,7 +428,7 @@ public sealed class DefaultArgumentTests
 
     /// <summary>
     /// A parameter whose default is <c>null</c>, or a literal for a nullable primitive type, is optional for .NET callers in every
-    /// function, with the constant that C# writes (rule 10.5.1). One with any other default is not.
+    /// function, with the constant that C# writes. One with any other default is not.
     /// </summary>
     [Fact]
     public void NullAndLiteralsForNullablePrimitives_AreOptionalInMetadata() => WithLoadedProgram(
