@@ -363,9 +363,9 @@ internal sealed partial class Binder
                 return named;
 
             case MemberAccessExpression { IsSafeNavigation: false } member:
-                _nestingDepth++;
+                _body.Begin(member, context);
                 var meaning = ResolveMember(member, syntax.Name, context);
-                _nestingDepth--;
+                _body.End();
                 var value = meaning is null or NamedType or NamespaceMeaning ? null : ReadMemberAfterDot(member, meaning, context);
                 RecordEnd(member, meaning is null ? TypeSymbol.Error : value?.Type ?? TypeSymbol.Unit, context);
                 if (value is null)

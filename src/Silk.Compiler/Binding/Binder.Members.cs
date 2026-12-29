@@ -262,6 +262,7 @@ internal sealed partial class Binder
     /// </summary>
     private BoundExpression BindCallOfMember(CallExpression syntax, MemberAccessExpression callee, BindingContext context)
     {
+        _body.Forget(callee, context);
         var inCallee = context with { Use = new(syntax, UseKind.Call) };
         var target = callee.IsSafeNavigation ? ResolveSafeTarget(callee.Target, callee.OperatorToken, inCallee, callee.Name, isCall: true) : ResolveTarget(callee, inCallee);
         RecordEnd(callee, target is null ? TypeSymbol.Error : TypeSymbol.Unit, context);

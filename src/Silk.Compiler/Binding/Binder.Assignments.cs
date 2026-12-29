@@ -152,6 +152,7 @@ internal sealed partial class Binder
     /// <returns>The target, or <see langword="null"/> when an error says why it cannot be assigned.</returns>
     private AssignmentTarget? BindAssignmentTarget(Expression target, TextSpan @operator, BindingContext context, bool isRead)
     {
+        _body.Forget(target, context);
         var bound = BindAssignmentTargetCore(target, @operator, context with { Use = new(target, isRead ? UseKind.Update : UseKind.Assignment) }, isRead);
         RecordUnknown(target, bound?.Type ?? TypeSymbol.Error, context);
         RecordEnd(target, bound?.Type ?? TypeSymbol.Error, context);
@@ -565,7 +566,8 @@ internal sealed partial class Binder
     {
         while (true)
         {
-            var value = nullable.Value is BoundVariableExpression { Variable: { IsCopyOfNullable: true } present } ? _nullableReceivers[present] : nullable.Value;
+            var value = nullable.Value is BoundVariableExpression { Variable: { IsCopyOfNullable: true } present }
+                ? _body.FindNullableReceiver(present) ?? throw new UnreachableException("A safe call records its receiver.") : nullable.Value;
             var place = WithoutSmartCast(value) is BoundSafeCallExpression safe ? safe.Access : FindConvertedAccess(value) ?? WithoutSmartCast(value);
             var reason = FindReasonNotToChange(place, context);
             if (reason?.Nullable is not { } outer)
@@ -896,7 +898,7 @@ internal sealed partial class Binder
     /// <summary>A nullable value that holds a struct, which a safe call or <c>!!</c> uses.</summary>
     /// <param name="Syntax">The value, without parentheses.</param>
     /// <param name="Type">Its type.</param>
-    /// <param name="Value">What it is bound to, or the local of a safe call (see <see cref="_nullableReceivers"/>).</param>
+    /// <param name="Value">What it is bound to, or the local of a safe call (see <see cref="BodyState.FindNullableReceiver"/>).</param>
     private sealed record NullableValue(Expression Syntax, TypeSymbol Type, BoundExpression Value);
 
     /// <summary>

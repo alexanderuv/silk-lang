@@ -33,7 +33,7 @@ internal sealed partial class Binder
 
         // One whose type is not known has been tested before.
         bool IsOrBecomesBool(BoundExpression operand)
-            => IsUsedAsNullTest(operand) || _unknownReads.Contains(operand) || AsEachType(AsIfSmartCast(operand)).Any(static typed => typed.Type.NonNullable == TypeSymbol.Bool);
+            => IsUsedAsNullTest(operand) || _body.UnknownReads.Contains(operand) || AsEachType(AsIfSmartCast(operand)).Any(static typed => typed.Type.NonNullable == TypeSymbol.Bool);
     }
 
     /// <summary>
@@ -43,14 +43,14 @@ internal sealed partial class Binder
     /// </summary>
     private (BoundExpression Value, bool MayHaveErrors) BindWherePresent(Expression operand, Expression tested, BoundExpression value, ExpressionUse use, BindingContext context)
     {
-        var (diagnostics, trials, reads) = (_diagnostics, _argumentTrials, _unknownReads.Count);
+        var (diagnostics, trials, reads) = (_diagnostics, _argumentTrials, _body.UnknownReads.Count);
         (_diagnostics, _argumentTrials, _trialDepth) = (new DiagnosticBag(), [], _trialDepth + 1);
         var bound = BindExpression(operand, WherePresent(tested, value, context), use);
         // The errors of an argument are not among the diagnostics of a trial.
         var mayHaveErrors = _diagnostics.HasErrors || _argumentTrials.Values.Any(static trial => trial.Bound.Type == TypeSymbol.Error);
         (_diagnostics, _argumentTrials, _trialDepth) = (diagnostics, trials, _trialDepth - 1);
-        _unknownReads.RemoveRange(reads, _unknownReads.Count - reads);
-        ForgetBinding(operand);
+        _body.ForgetUnknownReadsAfter(reads);
+        ForgetBinding(operand, context);
         return (bound, mayHaveErrors);
     }
 
@@ -90,18 +90,14 @@ internal sealed partial class Binder
     }
 
     /// <summary>
-    /// Removes what binding <paramref name="code"/> has recorded about its parts.
+    /// Removes what binding <paramref name="code"/> in <paramref name="context"/> has recorded about its parts.
     /// </summary>
-    private void ForgetBinding(SyntaxNode code)
+    private void ForgetBinding(SyntaxNode code, BindingContext context)
     {
         Stack<SyntaxNode> rest = new([code]);
         while (rest.TryPop(out var part))
         {
-            _ends.Remove(part);
-            _valueEnds.Remove(part);
-            _conditionOutcomes.Remove(part);
-            _testedArguments.Remove(part);
-            _testedReads.Remove(part);
+            _body.Forget(part, context);
             foreach (var child in part.Children)
                 rest.Push(child);
         }

@@ -15,19 +15,6 @@ namespace Silk.Compiler.Binding;
 /// </summary>
 internal sealed partial class Binder
 {
-    // What holds after each condition bound so far that tests such a value or is a literal. It is kept by the syntax, so that a test still counts
-    // where another part of the condition has an error.
-    private readonly Dictionary<SyntaxNode, ConditionOutcomes> _conditionOutcomes = [];
-
-    // The arguments that each call bound so far proves something for, until it is recorded how the call ends.
-    private readonly Dictionary<SyntaxNode, List<TestedArgument>> _testedArguments = [];
-
-    // What the locals hold that the subjects of a 'when' are stored in, where that cannot change: a test of the one is a test of the other.
-    private readonly Dictionary<VariableSymbol, StableValue> _subjectValues = [];
-
-    // The reads bound so far of values whose types are not known, each with the declared type.
-    private readonly List<BoundExpression> _unknownReads = [];
-
     // The errors about a use of something that does not exist, or that is static but used on a value.
     private static readonly FrozenSet<DiagnosticDescriptor> ErrorsOfMissing =
     [
@@ -38,19 +25,13 @@ internal sealed partial class Binder
         DiagnosticDescriptors.Binder.StaticMemberOfHidingValue,
     ];
 
-    // The '||' whose right operand runs where another one, which is its left operand or a part of that, is false.
-    private readonly Dictionary<BinaryExpression, BinaryExpression> _followingOrs = [];
-
-    // How many types have been proved so far, which gives each its place among those of the value.
-    private int _provedTypes = ProvedType.TestedOnOnePath;
-
     /// <summary>
     /// Gets the context of code that runs only where <paramref name="condition"/>, bound in <paramref name="context"/>, was
     /// <paramref name="outcome"/>.
     /// </summary>
     private BindingContext After(SyntaxNode condition, bool outcome, BindingContext context)
-        => _conditionOutcomes.TryGetValue(condition is Expression expression ? WithoutParentheses(expression) : condition, out var outcomes)
-            ? context with { SmartCasts = outcome ? outcomes.WhenTrue : outcomes.WhenFalse }
+        => _body.FindOutcomes(condition is Expression expression ? WithoutParentheses(expression) : condition) is var (whenTrue, whenFalse)
+            ? context with { SmartCasts = outcome ? whenTrue : whenFalse }
             : After(condition, context);
 
     /// <summary>
@@ -60,7 +41,7 @@ internal sealed partial class Binder
     private void RecordLiteral(LiteralExpression literal, bool value, BindingContext context)
     {
         var (always, never) = (context.SmartCasts, context.SmartCasts.WithLiteralsAgainst(context.SmartCasts.LiteralsAgainst + 1));
-        _conditionOutcomes[literal] = value ? new(always, never) : new(never, always);
+        _body.RecordOutcomes(literal, value ? new(always, never) : new(never, always));
     }
 
     /// <summary>
@@ -68,8 +49,8 @@ internal sealed partial class Binder
     /// </summary>
     private void RecordNegation(UnaryExpression negation, Expression operand)
     {
-        if (_conditionOutcomes.TryGetValue(WithoutParentheses(operand), out var outcomes))
-            _conditionOutcomes[negation] = new(outcomes.WhenFalse, outcomes.WhenTrue);
+        if (_body.FindOutcomes(WithoutParentheses(operand)) is var (whenTrue, whenFalse))
+            _body.RecordOutcomes(negation, new(whenFalse, whenTrue));
     }
 
     /// <summary>
@@ -88,12 +69,12 @@ internal sealed partial class Binder
         var operandUse = use.IsCondition ? ExpressionUse.Condition
             : use.IsUnclear || IsLogical(syntax.Left) || IsLogical(syntax.Right) ? ExpressionUse.Unclear
             : isAnd ? ExpressionUse.Condition : ExpressionUse.Value;
-        var readsBefore = _unknownReads.Count;
+        var readsBefore = _body.UnknownReads.Count;
         var left = BindExpression(syntax.Left, context, operandUse);
         var isLeftTestForNull = IsTestForNull(syntax, left, isLeft: true);
         RecordRejectedCondition(syntax.Left, left, context, isLeftTestForNull);
         var afterLeft = After(syntax.Left, isAnd, context);
-        var readsInLeft = _unknownReads.Count;
+        var readsInLeft = _body.UnknownReads.Count;
         (BoundExpression Value, bool MayHaveErrors)? ofPresent = left.Type is NullableTypeSymbol && left.Type != TypeSymbol.Null && _trialDepth == 0
             ? BindWherePresent(syntax.Right, syntax.Left, left, operandUse, context)
             : null;
@@ -111,14 +92,14 @@ internal sealed partial class Binder
         // One result needs both operands, and either of them is enough for the other.
         var both = After(syntax.Right, isAnd, afterLeft).SmartCasts;
         var either = Join(After(syntax.Left, !isAnd, context).SmartCasts, After(syntax.Right, !isAnd, afterLeft).SmartCasts);
-        _conditionOutcomes[syntax] = isAnd ? new(both, either) : new(either, both);
+        _body.RecordOutcomes(syntax, isAnd ? new(both, either) : new(either, both));
 
         if (isRightRejected)
             return (left, new BoundErrorExpression(syntax.Right));
 
-        return (right.Type is NullableTypeSymbol && left.Type == TypeSymbol.Error && readsInLeft > readsBefore ? WithoutError(syntax.Left, _unknownReads[readsInLeft - 1]) : left,
-            left.Type is NullableTypeSymbol && right.Type == TypeSymbol.Error && _unknownReads.Count > readsInLeft
-                ? ofPresent is var (value, _) && value.Type != TypeSymbol.Error ? value : WithoutError(syntax.Right, _unknownReads[^1])
+        return (right.Type is NullableTypeSymbol && left.Type == TypeSymbol.Error && readsInLeft > readsBefore ? WithoutError(syntax.Left, _body.UnknownReads[readsInLeft - 1]) : left,
+            left.Type is NullableTypeSymbol && right.Type == TypeSymbol.Error && _body.UnknownReads.Count > readsInLeft
+                ? ofPresent is var (value, _) && value.Type != TypeSymbol.Error ? value : WithoutError(syntax.Right, _body.UnknownReads[^1])
                 : right);
 
         // The type of anything but the value itself is not known either, but is meant to be a 'Bool'.
@@ -133,9 +114,9 @@ internal sealed partial class Binder
     private void RecordFollowingOr(BinaryExpression syntax)
     {
         if (WithoutParentheses(syntax.Left) is BinaryExpression { Operator.Kind: BinaryOperatorKind.Or } left)
-            _followingOrs[left] = syntax;
-        if (WithoutParentheses(syntax.Right) is BinaryExpression { Operator.Kind: BinaryOperatorKind.Or } right && _followingOrs.TryGetValue(syntax, out var following))
-            _followingOrs[right] = following;
+            _body.RecordFollowingOr(left, syntax);
+        if (WithoutParentheses(syntax.Right) is BinaryExpression { Operator.Kind: BinaryOperatorKind.Or } right && _body.FindFollowingOr(syntax) is { } following)
+            _body.RecordFollowingOr(right, following);
     }
 
     /// <summary>
@@ -148,7 +129,7 @@ internal sealed partial class Binder
             return false;
 
         var value = WithoutParentheses(isLeft ? syntax.Left : syntax.Right);
-        for (var next = isLeft ? syntax : _followingOrs.GetValueOrDefault(syntax); next is not null; next = _followingOrs.GetValueOrDefault(next))
+        for (var next = isLeft ? syntax : _body.FindFollowingOr(syntax); next is not null; next = _body.FindFollowingOr(next))
         {
             if (Uses(next.Right, value))
                 return true;
@@ -211,8 +192,6 @@ internal sealed partial class Binder
     /// </summary>
     private void RecordComparison(BinaryExpression syntax, BoundExpression left, BoundExpression right, BindingContext context)
     {
-        // What a trial binding found may not hold in this one.
-        _conditionOutcomes.Remove(syntax);
         var isEqual = syntax.Operator.Kind is BinaryOperatorKind.Equals or BinaryOperatorKind.ReferenceEquals;
         var (first, second) = (EndsOf(syntax.Left, context), EndsOf(syntax.Right, After(syntax.Left, context)));
         if (left.Type != TypeSymbol.Null && right.Type != TypeSymbol.Null)
@@ -281,9 +260,7 @@ internal sealed partial class Binder
     private void RecordOutcomes(SyntaxNode syntax, PathEnd whenTrue, PathEnd whenFalse)
     {
         if (whenTrue.SmartCasts != whenFalse.SmartCasts)
-            _conditionOutcomes[syntax] = new(whenTrue.SmartCasts, whenFalse.SmartCasts);
-        else
-            _conditionOutcomes.Remove(syntax);
+            _body.RecordOutcomes(syntax, new(whenTrue.SmartCasts, whenFalse.SmartCasts));
     }
 
     /// <summary>
@@ -323,8 +300,8 @@ internal sealed partial class Binder
         var tested = present;
         if (value.Type is NullableTypeSymbol)
             tested = WithUnknownType(syntax, syntax, value, ends.WhenPresent, context).SmartCasts;
-        if ((ends.Differ || tested != present) && (value.Type is NullableTypeSymbol || value.Type == TypeSymbol.Error && !_conditionOutcomes.ContainsKey(syntax)))
-            _conditionOutcomes[syntax] = isTestForNull ? new(present, tested) : new(tested, present);
+        if ((ends.Differ || tested != present) && (value.Type is NullableTypeSymbol || value.Type == TypeSymbol.Error && _body.FindOutcomes(syntax) is null))
+            _body.RecordOutcomes(syntax, isTestForNull ? new(present, tested) : new(tested, present));
     }
 
     /// <summary>
@@ -343,11 +320,11 @@ internal sealed partial class Binder
     /// </summary>
     private bool WithoutReports(Func<bool> binds)
     {
-        var (diagnostics, reads) = (_diagnostics, _unknownReads.Count);
+        var (diagnostics, reads) = (_diagnostics, _body.UnknownReads.Count);
         (_diagnostics, _trialDepth) = (new DiagnosticBag(), _trialDepth + 1);
         var result = binds() && !_diagnostics.HasErrors;
         (_diagnostics, _trialDepth) = (diagnostics, _trialDepth - 1);
-        _unknownReads.RemoveRange(reads, _unknownReads.Count - reads);
+        _body.ForgetUnknownReadsAfter(reads);
         return result;
     }
 
@@ -404,7 +381,7 @@ internal sealed partial class Binder
             return;
         }
 
-        _conditionOutcomes[syntax] = new(Proved(ifTrue, whenTrue, isTested: whenTrue == named), Proved(ifFalse, whenFalse, isTested: whenFalse == named));
+        _body.RecordOutcomes(syntax, new(Proved(ifTrue, whenTrue, isTested: whenTrue == named), Proved(ifFalse, whenFalse, isTested: whenFalse == named)));
 
         TestedValue? Find(PathEnd end)
             => FindTested(syntax, tested, value, After(end, context)) is not { } found ? null
@@ -431,14 +408,14 @@ internal sealed partial class Binder
     /// </summary>
     private PathEnd EndOfCall(SyntaxNode syntax, PathEnd end, BindingContext context)
     {
-        if (!_testedArguments.Remove(syntax, out var arguments) || !ProvesArguments(syntax, context))
+        if (_body.TakeTestedArguments(syntax) is not { } arguments || !ProvesArguments(syntax, context))
             return end;
 
         var always = AfterResults(end, CallResults.Any);
 
         // The result of a safe call is no condition, because it may be null.
         if (PartsOfSafeCall(syntax) is null)
-            _conditionOutcomes[syntax] = new(AfterResults(always, CallResults.True).SmartCasts, AfterResults(always, CallResults.False).SmartCasts);
+            _body.RecordOutcomes(syntax, new(AfterResults(always, CallResults.True).SmartCasts, AfterResults(always, CallResults.False).SmartCasts));
         return always;
 
         PathEnd AfterResults(PathEnd before, CallResults results)
@@ -480,7 +457,7 @@ internal sealed partial class Binder
     /// <paramref name="context"/>, for the flow analysis.
     /// </summary>
     private Dictionary<int, CallResults>? FindProvedParameters(SyntaxNode call, BindingContext context)
-        => ProvesArguments(call, context) && _testedArguments.TryGetValue(call, out var arguments)
+        => ProvesArguments(call, context) && _body.FindTestedArguments(call) is { } arguments
             ? arguments.ToDictionary(static argument => argument.Parameter, static argument => argument.NotNullAfter) : null;
 
     /// <summary>
@@ -534,16 +511,16 @@ internal sealed partial class Binder
 
         // Where earlier tests give the value the type, the test proves only that there is a value.
         var ofTest = !isTested && type == value.Type ? types[0].Type.NonNullable : type;
-        return smartCasts.With(changeable, types[0].Type, test with { Proved = new(ofTest, isTested ? ++_provedTypes : -++_provedTypes) });
+        return smartCasts.With(changeable, types[0].Type, test with { Proved = new(ofTest, isTested ? _body.NextOrder() : -_body.NextOrder()) });
 
         SmartCasts WithProof(StableValue stable)
         {
             var known = types.FirstOrDefault(proved => proved.Type == type);
             if (known.Type is null)
-                return value.Before.With(stable, types.Add(new(type, isTested ? ++_provedTypes : -++_provedTypes)));
+                return value.Before.With(stable, types.Add(new(type, isTested ? _body.NextOrder() : -_body.NextOrder())));
 
             return isTested && known.Order < types.Max(static proved => proved.Order)
-                ? value.Before.With(stable, types.Replace(known, known with { Order = ++_provedTypes }))
+                ? value.Before.With(stable, types.Replace(known, known with { Order = _body.NextOrder() }))
                 : value.Before;
         }
     }
@@ -563,7 +540,7 @@ internal sealed partial class Binder
     /// </summary>
     private StableValue? FindStableValue(BoundExpression read, BindingContext context) => read switch
     {
-        BoundVariableExpression { Variable: { IsMutable: false } variable } => _subjectValues.GetValueOrDefault(variable) ?? new(variable),
+        BoundVariableExpression { Variable: { IsMutable: false } variable } => _body.FindStableSubject(variable) ?? new(variable),
         BoundParameterExpression { Parameter: { ReferenceKind: ReferenceKind.None } parameter } => new(parameter),
         // Nothing can replace a struct before the property that an initializer is for has its value.
         // In a member that is not 'mutating', 'self' is assumed to stay the same. Other code can still replace the struct while the member
@@ -709,7 +686,7 @@ internal sealed partial class Binder
         if (types[0] != TypeSymbol.Error || read.Type == TypeSymbol.Error)
             return AsOneOf(types, syntax, read);
 
-        _unknownReads.Add(read);
+        _body.RecordUnknownRead(read);
         _unknownUses.AddExplained(syntax);
         return new BoundErrorExpression(syntax);
     }

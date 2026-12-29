@@ -51,11 +51,10 @@ internal sealed partial class Binder
             context = After(syntax.Subject, context);
             subjectVariable = new VariableSymbol("<subject>", CheckHasOwnType(subjectValue) ? subjectValue.Type : TypeSymbol.Error);
             subject = new BoundVariableExpression(syntax.Subject, subjectVariable);
-            if (FindTestedValue(syntax.Subject, subjectValue, context) is { } stable)
-                _subjectValues.Add(subjectVariable, stable);
-            else
+            var stable = FindTestedValue(syntax.Subject, subjectValue, context);
+            if (stable is null)
                 context = context with { SmartCasts = context.SmartCasts.With(new(subjectVariable), [.. AsEachType(subjectValue).Select(static (typed, i) => new ProvedType(typed.Type, -i))]) };
-            _subjects.Add(subjectVariable, subjectValue);
+            _body.RecordSubject(subjectVariable, subjectValue, stable);
         }
 
         List<FlexibleWhenEntry> tests = [];
@@ -184,17 +183,17 @@ internal sealed partial class Binder
     /// </summary>
     private BoundExpression BindSubjectCondition(WhenCondition condition, BoundVariableExpression subjectRead, WhenCoverage covered, BindingContext context)
     {
+        _body.Forget(condition, context);
         var subject = ReadSubject(subjectRead, context);
 
         // What the subject proves was recorded before the condition, which may change what the subject has tested.
         var subjectSyntax = WithoutParentheses((Expression)subjectRead.Syntax);
-        if (_valueEnds.TryGetValue(subjectSyntax, out var ends))
-            _valueEnds[subjectSyntax] = ends.Select(end => end with { SmartCasts = WithoutTestsOfChangedIn(condition, end.SmartCasts, onlyUnbound: false) });
+        if (_body.FindValueEnds(subjectSyntax) is { } ends)
+            _body.RecordValueEnds(subjectSyntax, ends.Select(end => end with { SmartCasts = WithoutTestsOfChangedIn(condition, end.SmartCasts, onlyUnbound: false) }));
         switch (condition)
         {
             case ExpressionWhenCondition e:
                 var value = BindExpression(e.Expression, context, ExpressionUse.ComparedWith(subject.Type));
-                _conditionOutcomes.Remove(e);
                 if (value.Type == TypeSymbol.Null)
                     return BindNullCondition(e, subject, value, wasNullable: subjectRead.Type is NullableTypeSymbol, context);
 

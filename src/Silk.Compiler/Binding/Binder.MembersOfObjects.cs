@@ -110,7 +110,7 @@ internal sealed partial class Binder
         {
             BoundCastExpression { Kind: CastKind.Known, Operand: var operand, OtherTypes: var others }
                 => operand.Type.IsValueType ? TypesOfObject(operand) : [operand.Type.NonNullable, .. others.Where(static type => !type.IsValueType)],
-            BoundVariableExpression { Variable: var present } when _nullableReceivers.TryGetValue(present, out var receiver) => TypesOfObject(receiver),
+            BoundVariableExpression { Variable: var present } when _body.FindNullableReceiver(present) is { } receiver => TypesOfObject(receiver),
             BoundNotNullExpression { Operand: var operand } => TypesOfObject(operand),
             BoundConversionExpression { Operand: var operand, Type: NullableTypeSymbol { UnderlyingType: var underlying } } when operand.Type == underlying => TypesOfObject(operand),
             BoundNullCoalescingExpression { Left: var left, Right: var right } => TypesOfAll([left, right]),
