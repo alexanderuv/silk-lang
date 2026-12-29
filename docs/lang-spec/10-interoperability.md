@@ -451,7 +451,7 @@ string? Process(string name, string? nickname, int? count)
 
 > **Rule 10.1.2:** Silk does not check at run time that .NET callers respect these annotations. A library that needs the check writes it.
 
-See [.NET Runtime Semantics §10.4](../dotnet-runtime-semantics.md#104-nullability-metadata) for the encoding.
+See [.NET Runtime Semantics §5](../dotnet-runtime-semantics.md#5-null) for the reasons.
 
 ### Nullability of By-Reference Arguments
 
