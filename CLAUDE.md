@@ -12,10 +12,10 @@ tests/Silk.Compiler.Tests/      Unit tests per compiler phase
 tests/Silk.Integration.Tests/   End-to-end tests; each fixtures/**/*.silk runs or fails under test
 tests/Silk.Testing/             Shared harness: compile to memory, ILVerify, run in-process, assert
 docs/language-principles.md  Design principles, scope and non-goals
-docs/lang-spec/         Language specification (what the language is)
+docs/lang-spec/         Language specification (what was decided, and why)
 docs/dotnet-runtime-semantics.md  How Silk constructs map onto the CLR
 grammar/silk.ebnf       Authoritative grammar
-plan/README.md          Roadmap: current state + index of `vertical` GitHub issues
+plan/README.md          Roadmap: index of `vertical` GitHub issues
 CONTEXT.md              Glossary of parser-internal terms
 ```
 
@@ -67,9 +67,13 @@ See `plan/README.md`. Work is organized as vertical slices (lexer → parser →
 
 How work goes from a decision to a finished vertical, and where a vertical's acceptance criteria are. Read it before you work on a vertical or one of its sub-issues. See `docs/agents/workflow.md`.
 
+### Specs and other docs
+
+The code and its tests are the single source of truth for what Silk does. The docs hold decisions and their reasons, and never retell the code: a corner case is a test, not a sentence in the spec. Read this before you change a doc. See `docs/agents/specs.md`.
+
 ### Pull requests and merging
 
-A pull request changes at most 1,000 lines, tests included. Merge only when review has no observations left and CI is green (a proven move needs no review); big features ship as stacks managed with `gh stack`. See `docs/agents/pull-requests.md`.
+A pull request changes at most 1,000 lines, tests included, except the rewrite of an old doc. Merge only when review has no observations left and CI is green (a proven move needs no review); big features ship as stacks managed with `gh stack`. See `docs/agents/pull-requests.md`.
 
 ### Issue tracker
 

@@ -14,6 +14,16 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  docs:
+    name: Docs
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Check the size of the docs
+        run: python3 scripts/check-docs.py
+
   build-and-test:
     name: Build and test
     runs-on: ubuntu-latest

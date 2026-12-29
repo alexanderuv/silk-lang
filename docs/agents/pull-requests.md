@@ -14,7 +14,8 @@ Moving code and changing code never share a pull request. One that only moves me
 scripts/move-only.py origin/<the pull request's base branch>
 ```
 
-- **What may move:** whole methods, between files of the same class or struct that are in one project and have the same `using` lines. The file they go to may be new, with the class declared exactly as in another file and no comment on it, and the one they leave may go when nothing but such a declaration is left in it. A file without a partial type may also get another name or folder within its project. Nothing else may differ, comments included.
+- **What may move:** whole methods, between files of the same class or struct that are in one project and have the same `using` lines. Nothing else may differ, comments included.
+- **Files:** the file they go to may be new, with the class declared exactly as in another file and no comment on it, and the one they leave may go when nothing but such a declaration is left in it. A file without a partial type may also get another name or folder within its project.
 - **The proof** is the line `MOVE ONLY: ...` with the two commits. Put it in the pull request. Whoever merges runs the script again on the exact head, and CI has to be green as well.
 - **`NOT PROVEN`** means a review like any other. That also happens to some real moves, such as those of fields, whose order can matter.
 - **A method that goes to another class is a change,** since its callers and what it can use change. Do the plain moves first, in a pull request of their own, so that the reviewed one shows only the change.
@@ -23,7 +24,11 @@ scripts/move-only.py origin/<the pull request's base branch>
 
 A pull request changes at most 1,000 lines: added and deleted lines together, with tests and documentation. Estimate the size before you build. When the work will not fit in one pull request, build it as a stack.
 
-The limit holds through review as well. When fixing every finding would take the pull request over it, fix what the pull request breaks and what its own issue asks for, and move each other finding to an issue of its own, under the same parent if there is one. A finding that has moved counts as settled. A design finding never moves: its redesign merges first, in a pull request of its own. If the fixes that must stay do not fit, split the pull request into a stack.
+Only a pull request that rewrites one doc from the list in `scripts/check-docs.py` may be larger, so that the doc can be read as a whole. It has that doc and what the rewrite needs, such as missing tests ([specs.md](specs.md)).
+
+The limit holds through review as well. When fixing every finding would take the pull request over it, fix what the pull request breaks and what its own issue asks for, and move each other finding to an issue of its own, under the same parent if there is one. A finding that has moved counts as settled.
+
+A design finding never moves: its redesign merges first, in a pull request of its own. If the fixes that must stay do not fit, split the pull request into a stack.
 
 ## Big features are stacked
 

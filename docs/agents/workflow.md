@@ -4,7 +4,7 @@ How work goes from a decision to a finished vertical, and which document has the
 
 | Stage | What happens | Rules |
 |-------|--------------|-------|
-| Decide | The owner settles the language question, and the spec records the answer and its reason | [domain.md](domain.md) |
+| Decide | The owner settles the language question. The spec records the decision and its reason, and the vertical's issue the details | [specs.md](specs.md) |
 | Plan | The roadmap orders the verticals, one GitHub issue each | [plan/README.md](../../plan/README.md) |
 | Triage | Every other issue gets a category and a state | [triage-labels.md](triage-labels.md), `/triage` |
 | Split | A vertical becomes an epic, with one sub-issue per slice | [Verticals](#verticals) below |
@@ -17,7 +17,8 @@ How work goes from a decision to a finished vertical, and which document has the
 ## Verticals
 
 - **Acceptance criteria.** They are in one comment on the vertical's issue, headed "Acceptance criteria" and numbered `V4-01`, `V4-02` and so on. The comment also has the exact texts of the new diagnostics, and lists what belongs to other verticals. The issue's body links to it.
-- **Conflicts.** The spec wins over the criteria. When they disagree, correct the criteria, or ask the owner when the spec looks wrong.
+- **Source of truth.** For what is built, it is the code with its tests. For what isn't, it is the vertical's issue with its criteria. The spec only gives direction ([specs.md](specs.md)).
+- **Conflicts.** When the code or the criteria go against a decision in the spec, one of them is wrong. Ask the owner which, unless it is plainly a bug.
 - **Sub-issues.** A slice links to the criteria it delivers instead of copying them. Its pull request also delivers the rows of the diagnostics table that its criteria can cause, and the tests that the vertical asks of every part.
 - **Slices and bugs.** The label `slice` marks a planned part of a vertical. A sub-issue without it is a bug, or other work that the vertical needs done first.
 - **Waiting.** A vertical's sub-issues wait until that vertical is the one being built, even when they are labelled ready for an agent. To enforce this, the verticals it depends on block those that nothing else blocks. An issue without a parent waits only for what blocks it.
