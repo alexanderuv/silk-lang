@@ -14,11 +14,6 @@ internal sealed partial class Parser
     private int? _entryBodyDepth;
 
     /// <summary>
-    /// The number of brackets, braces, strings and interpolations open before each token.
-    /// </summary>
-    private int[]? _bracketDepths;
-
-    /// <summary>
     /// The tokens that <see cref="LeadsToArrow"/> last read, the <see cref="BracketDepth"/> of the first, and its answer.
     /// </summary>
     private (int Start, int End, int Depth, bool LeadsToArrow) _entryScan;
@@ -26,46 +21,7 @@ internal sealed partial class Parser
     /// <summary>
     /// The number of brackets, braces, strings and interpolations open before the current token.
     /// </summary>
-    private int BracketDepth => BracketDepthAt(_position);
-
-    private int BracketDepthAt(int position) => (_bracketDepths ??= CountOpenBrackets())[Math.Min(position, _tokens.Count - 1)];
-
-    /// <summary>
-    /// Counts <see cref="_bracketDepths"/>. In broken code, a closer also closes the unclosed openers inside
-    /// its own, and one without an opener closes nothing. Braces, strings and interpolations hold their
-    /// parentheses and brackets: one that is not closed in them ends with them, and none closes one outside.
-    /// </summary>
-    private int[] CountOpenBrackets()
-    {
-        var depths = new int[_tokens.Count];
-        var holders = new AwaitedClosers();
-        var brackets = new Stack<AwaitedClosers>([new AwaitedClosers()]);
-        var outerBrackets = 0;
-        foreach (var (i, token) in _tokens.Index())
-        {
-            depths[i] = holders.Count + outerBrackets + brackets.Peek().Count;
-            if ((CloserOf(token.Kind) ?? token.Kind) is TokenKind.CloseParen or TokenKind.CloseBracket)
-            {
-                brackets.Peek().Track(token.Kind);
-                continue;
-            }
-
-            holders.Track(token.Kind);
-            if (holders.Count == brackets.Count)
-            {
-                outerBrackets += brackets.Peek().Count;
-                brackets.Push(new AwaitedClosers());
-            }
-
-            while (holders.Count < brackets.Count - 1)
-            {
-                brackets.Pop();
-                outerBrackets -= brackets.Peek().Count;
-            }
-        }
-
-        return depths;
-    }
+    private int BracketDepth => Brackets.DepthAt(_position);
 
     private static bool IsCloser(TokenKind kind) => kind is TokenKind.CloseParen or TokenKind.CloseBracket
         or TokenKind.CloseBrace or TokenKind.StringEnd or TokenKind.InterpolationEnd;
@@ -103,7 +59,7 @@ internal sealed partial class Parser
     /// </summary>
     private bool LeadsToArrow(int start)
     {
-        var depth = BracketDepthAt(start);
+        var depth = Brackets.DepthAt(start);
         if (start < _entryScan.Start || start >= _entryScan.End || depth != _entryScan.Depth)
         {
             var end = FindEndOfConditions(start);
@@ -132,7 +88,7 @@ internal sealed partial class Parser
             }
 
             var kind = Peek(offset).Kind;
-            if (CloserOf(kind) is { } closer)
+            if (BracketPairs.CloserOf(kind) is { } closer)
                 open.Push(closer);
             else if (open.TryPeek(out var awaited) && awaited == kind)
                 open.Pop();

@@ -8,6 +8,8 @@ namespace Silk.Compiler.Syntax;
 
 internal sealed partial class Parser
 {
+    private BracketPairs? _brackets;
+
     private Token Current => Peek(0);
     private bool IsAtEnd => Current.Kind == TokenKind.EndOfFile;
 
@@ -30,6 +32,11 @@ internal sealed partial class Parser
     }
 
     private bool Check(TokenKind kind) => Current.Kind == kind;
+
+    /// <summary>
+    /// Gets which brackets of the file close which.
+    /// </summary>
+    private BracketPairs Brackets => _brackets ??= new BracketPairs(_tokens);
 
     /// <summary>
     /// True if there is a newline between the token <paramref name="offset"/> places after
