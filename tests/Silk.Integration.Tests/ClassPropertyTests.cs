@@ -437,6 +437,23 @@ public sealed class ClassPropertyTests
         "SILK2131 5:9: The type of 'Value' cannot be inferred because its initializer depends on it; add a type annotation",
         "SILK2028 8:6: The return type of 'F' cannot be inferred because its body depends on it; add a return type annotation");
 
+    /// <summary>A property that is not static means nothing after its type, so nothing depends on it there.</summary>
+    [Theory]
+    [InlineData("let Full = Config.Full + \"/\"", "SILK2067 2:19: 'Config.Full' is not static; use it through a value of type 'Config'")]
+    [InlineData(
+        "let A = Config.B; let B = Config.A",
+        "SILK2067 2:16: 'Config.B' is not static; use it through a value of type 'Config'",
+        "SILK2067 2:34: 'Config.A' is not static; use it through a value of type 'Config'")]
+    public void PropertyUsedThroughItsTypeInItsOwnInitializer_IsReportedOnce(string properties, params string[] errors)
+        => AssertDiagnostics(
+            $$"""
+            class Config {
+            {{properties}}
+            }
+            func Main() { }
+            """,
+            errors);
+
     [Fact]
     public void FieldDeclaredInAnAccessor_IsAnError_AndNothingFollowsFromIt() => AssertDiagnostics("""
         class A {

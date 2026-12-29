@@ -172,6 +172,7 @@ internal sealed partial class Binder
     {
         if (!Report(lookup) && lookup is MemberLookup.Found { Member: var member })
         {
+            // Only a use that means the property depends on its type, which may have to be inferred.
             if (member is PropertySymbol property)
                 _ = TypeOf(property, span, context);
             return member;
@@ -189,7 +190,7 @@ internal sealed partial class Binder
     /// Reports the error of <paramref name="lookup"/>, if it has one.
     /// </summary>
     /// <returns>Whether it has.</returns>
-    private bool Report(MemberLookup? lookup) => Report(lookup switch
+    private bool Report(MemberLookup lookup) => Report(lookup switch
     {
         MemberLookup.Missing { Error: var error } => error,
         MemberLookup.Ambiguous { Error: var error } => error,

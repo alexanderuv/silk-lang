@@ -1077,11 +1077,10 @@ internal sealed partial class Binder
     }
 
     /// <summary>
-    /// Reports the use at <paramref name="span"/> of a member <paramref name="name"/> on <paramref name="receiver"/>, a value of
-    /// <paramref name="type"/>, if there are any <paramref name="found"/>, the members of its interfaces that it can mean. The first
-    /// tells whether they are methods.
+    /// Gets the error of the use at <paramref name="span"/> of a member <paramref name="name"/> on <paramref name="receiver"/>, a value of
+    /// <paramref name="type"/>, that means one of <paramref name="found"/>, the members of its interfaces, or <see langword="null"/> if
+    /// there are none. The first tells whether they are methods.
     /// </summary>
-    /// <returns>Whether there are any.</returns>
     private Diagnostic? OnlyInInterfacesError(
         List<MemberOfInterface> found, NamedTypeSymbol type, string name, bool isSuper, BoundExpression? receiver, TextSpan span, BindingContext context)
     {
