@@ -8,7 +8,7 @@ The goals of the language, what is in scope and what isn't are in the [language 
 
 ## Reading the Examples
 
-A comment says what a line gives or prints. `ERROR` marks a line that the compiler rejects:
+Most examples leave out the `Main` function around them. A comment says what a line gives or prints, and `ERROR` marks a line that the compiler rejects:
 
 ```silk
 let count = 10
