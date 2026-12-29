@@ -807,27 +807,6 @@ internal sealed partial class Binder
             : new(DiagnosticDescriptors.Binder.UnknownMember, span, notes: [], type.Name, name);
 
     /// <summary>
-    /// Gets the property, field or constant <paramref name="name"/>, which <paramref name="declaring"/>
-    /// declares. An override that no program can use leaves the property it overrides, whose accessors
-    /// run the override, unless it is used on <c>super</c>.
-    /// </summary>
-    private static MetadataValueMember FindUsableMember(MetadataTypeSymbol declaring, string name, bool isSuper = false)
-    {
-        var member = declaring.FindValueMember(name)
-            ?? throw new UnreachableException($"'{declaring.FullName}' has a member '{name}'.");
-        if (member.Obstacle is null || isSuper)
-            return member;
-
-        for (var overridden = (member as MetadataProperty)?.Overridden; overridden is not null; overridden = overridden.Overridden)
-        {
-            if (overridden.Obstacle is null)
-                return overridden;
-        }
-
-        return member;
-    }
-
-    /// <summary>
     /// Reports that no program can use <paramref name="member"/> of <paramref name="type"/>.
     /// </summary>
     private void ReportObstacle(TextSpan name, NamedTypeSymbol type, string member, MemberObstacle obstacle)

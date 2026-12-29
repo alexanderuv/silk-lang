@@ -369,25 +369,6 @@ internal sealed partial class Binder
     }
 
     /// <summary>
-    /// Gets whether <paramref name="name"/>, which means nothing in the type around
-    /// <paramref name="context"/>, may still mean a member that is not known there: one that the type
-    /// inherits, or one of a class around it that has been reported itself.
-    /// </summary>
-    private bool MayMeanUnknownMember(string name, BindingContext context)
-    {
-        if (MayInheritUnknownMember(name, context))
-            return true;
-
-        for (var outer = context.EnclosingType?.DeclaringType; outer is not null; outer = outer.DeclaringType)
-        {
-            if (HasFailedMember(outer, name))
-                return true;
-        }
-
-        return false;
-    }
-
-    /// <summary>
     /// Declares <paramref name="value"/>, a local or the parameter of a setter, in the scope of
     /// <paramref name="context"/>. Reports the name <c>field</c> in an accessor, where nothing can have it,
     /// and declares it as a variable of the error type, so that its uses report nothing more.
