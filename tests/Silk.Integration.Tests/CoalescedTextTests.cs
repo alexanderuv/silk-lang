@@ -4,7 +4,7 @@ using static Silk.Testing.TestReferences;
 namespace Silk.Integration.Tests;
 
 /// <summary>
-/// A <c>??</c> between a string and a value of another type, which becomes text (rule 7.6.1).
+/// A <c>??</c> between a string and a value of another type, which becomes text.
 /// </summary>
 public sealed class CoalescedTextTests
 {

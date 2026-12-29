@@ -6,7 +6,7 @@ namespace Silk.Compiler.Tests.Binding;
 
 /// <summary>
 /// The methods of the structs that a program declares: their symbols, what the names in them mean,
-/// and the errors about them (rules 4.4.7, 4.4.9, 4.15.2, 4.17.6 and 4.17.7).
+/// and the errors about them.
 /// </summary>
 public sealed class BinderStructMethodTests
 {

@@ -4,7 +4,7 @@ namespace Silk.Compiler.Tests.Binding;
 
 /// <summary>
 /// The errors about members of a struct that stand in for the generated ones, have their names, or
-/// hide a member of <c>Any</c> (rules 4.4.6, 4.4.7 and 4.9.4).
+/// hide a member of <c>Any</c>.
 /// </summary>
 public sealed class BinderStructOverrideTests
 {

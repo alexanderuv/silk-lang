@@ -4,7 +4,7 @@ using static Silk.Compiler.Tests.Binding.BinderTestHelper;
 namespace Silk.Compiler.Tests.Binding;
 
 /// <summary>
-/// The members that implement one of an interface explicitly (rule 4.10.6): what they can be, which members the type then has,
+/// The members that implement one of an interface explicitly: what they can be, which members the type then has,
 /// and what they settle.
 /// </summary>
 public sealed class BinderExplicitMemberTests
@@ -87,7 +87,7 @@ public sealed class BinderExplicitMemberTests
             "SILK2313 6:81: 'A' has no member that 'A.Hidden' could implement");
 
     /// <summary>
-    /// The member of the interface says which type the value has (rule 4.10.6). Where it is not known, neither is the type.
+    /// The member of the interface says which type the value has. Where it is not known, neither is the type.
     /// </summary>
     [Theory]
     [InlineData("class C { override func A.H() = VALUE }", "SILK2311 2:25: 'C' does not list 'A', so it cannot implement 'A.H'")]
@@ -156,7 +156,7 @@ public sealed class BinderExplicitMemberTests
             ofProperty);
 
     /// <summary>
-    /// The object cannot be used until every property with a backing field is assigned (rule 4.6.3), an explicit one included.
+    /// The object cannot be used until every property with a backing field is assigned, an explicit one included.
     /// </summary>
     [Theory]
     [InlineData("override var A.Q: Int = 1", "")]
@@ -450,7 +450,7 @@ public sealed class BinderExplicitMemberTests
             "SILK2198 8:7: 'Same' does not implement 'Q.X(): Int'");
 
     /// <summary>
-    /// Two interfaces that both implement a member, one of them explicitly, leave the choice to the type (rule 4.11).
+    /// Two interfaces that both implement a member, one of them explicitly, leave the choice to the type.
     /// </summary>
     [Fact]
     public void ExplicitDefaultAndAnotherOne_NeedAnImplementation()
@@ -476,7 +476,7 @@ public sealed class BinderExplicitMemberTests
 
     /// <summary>
     /// A member of a base class that does not fit is unrelated to an explicit default, also for a call that needs the default
-    /// values of the interface. Beside a plain default it is a conflict (rule 4.11).
+    /// values of the interface. Beside a plain default it is a conflict.
     /// </summary>
     [Fact]
     public void UnrelatedMemberOfABaseClass_ConflictsOnlyWithAPlainDefault()
@@ -527,7 +527,7 @@ public sealed class BinderExplicitMemberTests
     }
 
     /// <summary>
-    /// A <c>mutating</c> implementation counts among those that a default on the struct may call (rule 4.4.1.2).
+    /// A <c>mutating</c> implementation counts among those that a default on the struct may call.
     /// </summary>
     [Fact]
     public void DefaultOnAStructWithAMutatingExplicitMember_IsAnError()

@@ -30,7 +30,7 @@ public sealed class BinderMemberTests
 
     /// <summary>
     /// A change of a struct in a .NET property is stored back, so the property must have a setter that
-    /// can be called (rule 4.4.2).
+    /// can be called.
     /// </summary>
     [Theory]
     [InlineData("FixedPlace", "property 'FixedPlace' has no setter")]
@@ -47,7 +47,7 @@ public sealed class BinderMemberTests
 
     /// <summary>
     /// The initializer blocks and the constructors of a class set the <c>init</c> properties of its own object that it inherits
-    /// from a .NET class, and no other code does (rule 4.7.3).
+    /// from a .NET class, and no other code does.
     /// </summary>
     [Theory]
     [InlineData("init { InitOnly = 1 }")]
@@ -69,7 +69,7 @@ public sealed class BinderMemberTests
 
     /// <summary>
     /// The default setter of a C# interface is never marked <c>readonly</c>, so the struct that it is used on says whether it
-    /// may change it (rule 4.4). A struct without a <c>mutating</c> member is <c>readonly</c> (rule 4.5).
+    /// may change it. A struct without a <c>mutating</c> member is <c>readonly</c>.
     /// </summary>
     [Theory]
     [InlineData("struct S(let N: Int) : System.IMixer")]
@@ -84,7 +84,7 @@ public sealed class BinderMemberTests
     }
 
     /// <summary>
-    /// A static member of a .NET interface that is used through an interface of the program needs no object (rule 5.5.11).
+    /// A static member of a .NET interface that is used through an interface of the program needs no object.
     /// </summary>
     [Theory]
     [InlineData("I.Name(1)", "Name")]
@@ -118,7 +118,7 @@ public sealed class BinderMemberTests
         Assert.True(constant.Field.IsConstant);
         Assert.Null(constant.ConstantValue);
 
-        // It is not one for a default value either, so C# cannot see it (rule 10.5.1).
+        // It is not one for a default value either, so C# cannot see it.
         var program = AssertNoDiagnostics("func F(a: Long = Int.MaxValue, b: Int = 1) { }\nfunc Main() { }");
         Assert.Equal([null, 1], program.Functions[0].DefaultConstants.Select(static constant => constant?.BoxedValue));
     }

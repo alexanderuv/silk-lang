@@ -586,7 +586,7 @@ public sealed class ReferenceSetTests : IDisposable
     [InlineData("Person", "Lines", nameof(ValueNullability.Nullable))]
     [InlineData("Person", "Parts", nameof(ValueNullability.NotNull))] // Only its elements may be null
     [InlineData("Person", "get_Age", nameof(ValueNullability.NotNull))]
-    [InlineData("Person", "ToString", nameof(ValueNullability.NotNull))] // Always String (section 3.1)
+    [InlineData("Person", "ToString", nameof(ValueNullability.NotNull))] // Always String
     [InlineData("Person", "GetType", nameof(ValueNullability.NotNull))]
     [InlineData("Object", "ToString", nameof(ValueNullability.NotNull))]
     [InlineData("Object", "GetHashCode", nameof(ValueNullability.NotNull))]
@@ -619,7 +619,7 @@ public sealed class ReferenceSetTests : IDisposable
         => Assert.Equal(expected, FindType(LoadLibrary(), "System", typeName).Methods.First(method => method.Name == name).Parameters[0].Type.Name);
 
     /// <summary>
-    /// The attributes on the last parameter say after which results of a call the argument is not null (rule 10.1.1).
+    /// The attributes on the last parameter say after which results of a call the argument is not null.
     /// </summary>
     [Theory]
     [InlineData("IsPresent", nameof(CallResults.True))]

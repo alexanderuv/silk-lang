@@ -20,12 +20,12 @@ internal sealed class ParameterSymbol(
     public TypeSymbol Type { get; } = type;
 
     /// <summary>
-    /// Gets whether this parameter of a .NET method may be null only because the method says nothing about that (rule 7.16).
+    /// Gets whether this parameter of a .NET method may be null only because the method says nothing about that.
     /// </summary>
     public bool IsUnannotated { get; init; }
 
     /// <summary>
-    /// Gets the results of a call after which an argument for this parameter of a .NET method is not null, as its attributes say (rule 10.1.1).
+    /// Gets the results of a call after which an argument for this parameter of a .NET method is not null, as its attributes say.
     /// </summary>
     public CallResults NotNullAfter { get; init; }
 
@@ -41,7 +41,7 @@ internal sealed class ParameterSymbol(
     public bool HasDefault { get; private set; } = hasDefault;
 
     /// <summary>
-    /// Gives this parameter, one of an override, the default value of the same one of the overridden method (rule 4.9.3).
+    /// Gives this parameter, one of an override, the default value of the same one of the overridden method.
     /// </summary>
     public void InheritDefault() => HasDefault = true;
 
@@ -63,19 +63,18 @@ internal sealed class ParameterSymbol(
 
     /// <summary>
     /// Gets whether this is an <c>out</c> parameter of a .NET method. A call assigns the variable
-    /// that is passed for it (rule 4.19.2).
+    /// that is passed for it.
     /// </summary>
     public bool IsOut => ReferenceKind == ReferenceKind.Out;
 
     /// <summary>
     /// Gets whether this is an <c>in</c> or <c>ref readonly</c> parameter of a .NET method. It
-    /// takes an ordinary argument, whose address the call passes (rule 10.4.2).
+    /// takes an ordinary argument, whose address the call passes.
     /// </summary>
     public bool IsIn => ReferenceKind == ReferenceKind.In;
 
     /// <summary>
-    /// Gets whether this parameter takes a variable, marked with <c>&amp;</c>, instead of a value
-    /// (rule 4.19.1).
+    /// Gets whether this parameter takes a variable, marked with <c>&amp;</c>, instead of a value.
     /// </summary>
     public bool TakesVariable => IsRef || IsOut;
 }

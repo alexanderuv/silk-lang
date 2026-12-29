@@ -5,7 +5,7 @@ namespace Silk.Compiler.Binding;
 
 /// <summary>
 /// Stores a value in a field. An assignment of a property is a call of its setter, or, in the body
-/// of the struct that declares it, one of its backing field (rule 4.4.2.2).
+/// of the struct that declares it, one of its backing field.
 /// </summary>
 /// <param name="syntax">The syntax of the assignment.</param>
 /// <param name="field">The field.</param>

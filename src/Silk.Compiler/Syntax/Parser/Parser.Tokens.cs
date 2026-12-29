@@ -185,7 +185,7 @@ internal sealed partial class Parser
 
     /// <summary>
     /// Expects a member name after <c>.</c> or <c>?.</c>: an identifier, or any keyword on the line of the
-    /// operator (rule 5.5.8). A keyword on a later line starts something else, which the unfinished line leaves
+    /// operator. A keyword on a later line starts something else, which the unfinished line leaves
     /// whole.
     /// </summary>
     private Token ExpectMemberName(DiagnosticDescriptor descriptor, params ReadOnlySpan<object> args)

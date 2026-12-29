@@ -5,8 +5,8 @@ namespace Silk.Compiler.References;
 
 /// <summary>
 /// The members of an interface of a Silk assembly that override members of the interfaces that it extends, or implement them
-/// explicitly (rules 4.10.4 and 4.10.6). To .NET they are no members of the interface, only other bodies for those that they
-/// override, so they are put together again from the methods that Silk emits for them (runtime semantics 10.13).
+/// explicitly. To .NET they are no members of the interface, only other bodies for those that they
+/// override, so they are put together again from the methods that Silk emits for them.
 /// </summary>
 /// <param name="Methods">The methods that override others.</param>
 /// <param name="Properties">The properties that override others.</param>

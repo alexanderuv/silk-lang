@@ -300,7 +300,7 @@ public sealed class ParserPrecedenceTests
 
     /// <summary>
     /// The grammar derives no operator that binds tighter after the type of <c>is</c>, so it is an error at that
-    /// operator (rule 3.15.3), wherever the test is.
+    /// operator, wherever the test is.
     /// </summary>
     [Theory]
     [InlineData("a is T in r", 7, "in")]

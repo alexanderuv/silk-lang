@@ -15,7 +15,7 @@ public sealed class ExceptionTests
 {
     /// <summary>
     /// The stack trace of an exception starts at the member that threw it, if that is all the member does: the JIT inlines no member
-    /// that it sees never returns (runtime semantics 10.8). With tiered compilation it would optimize only what has run often, so it is off.
+    /// that it sees never returns. With tiered compilation it would optimize only what has run often, so it is off.
     /// </summary>
     [Fact]
     public async Task StackTrace_StartsAtTheMemberThatThrew_WhenTheProcessOptimizesEverything()
@@ -472,7 +472,7 @@ public sealed class ExceptionTests
             """, "one\ntwo\nelse\n");
 
     /// <summary>
-    /// A .NET method that says that it never returns is one that returns <c>Nothing</c> (rule 10.8.1), but only if it returns no
+    /// A .NET method that says that it never returns is one that returns <c>Nothing</c>, but only if it returns no
     /// value. If it returns all the same, the code after it does not run.
     /// </summary>
     [Fact]
@@ -600,7 +600,7 @@ public sealed class ExceptionTests
             """, "0 closed\n1 closed\n2 closed\n", TestReferences.WithLibrary);
 
     /// <summary>
-    /// A method without the attribute implements one with it only where a .NET class has the interface already (rule 3.4.2).
+    /// A method without the attribute implements one with it only where a .NET class has the interface already.
     /// </summary>
     [Fact]
     public void DotNetMethodThatMayReturn_ImplementsNoneThatNeverReturns()
@@ -806,7 +806,7 @@ public sealed class ExceptionTests
             """, "innermost 50 50\n");
 
     /// <summary>
-    /// .NET code can throw an object that is no exception, which .NET wraps in one (runtime semantics 10.8).
+    /// .NET code can throw an object that is no exception, which .NET wraps in one.
     /// </summary>
     [Fact]
     public async Task ThrownObjectThatIsNoException_IsCaughtInAnException()

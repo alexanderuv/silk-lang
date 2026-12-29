@@ -9,7 +9,7 @@ namespace Silk.Compiler.Binding;
 
 /// <summary>
 /// The static members and nested types of .NET interfaces that an interface of the program has too, because it extends them. A
-/// class or struct does not have those of its interfaces (rules 4.6.6, 4.10.3 and 5.5.11).
+/// class or struct does not have those of its interfaces.
 /// </summary>
 internal sealed partial class Binder
 {
@@ -32,7 +32,7 @@ internal sealed partial class Binder
     /// <summary>
     /// Gets the static properties, fields and constants <paramref name="name"/> of <paramref name="interfaces"/> that the code
     /// in <paramref name="scope"/> can use, without those that a member of an interface which extends theirs hides. Those that
-    /// no program can use are there only if there is no other (rule 10.4.3).
+    /// no program can use are there only if there is no other.
     /// </summary>
     private List<MetadataValueMember> StaticValuesOf(IEnumerable<NamedTypeSymbol> interfaces, string name, Scope scope)
     {
@@ -65,7 +65,7 @@ internal sealed partial class Binder
 
     /// <summary>
     /// Gets the types <paramref name="name"/> that <paramref name="type"/>, an interface, has as nested types, without generic
-    /// ones: its own, if it is one of .NET, and those of the .NET interfaces that it extends (rule 4.6.6).
+    /// ones: its own, if it is one of .NET, and those of the .NET interfaces that it extends.
     /// </summary>
     private IEnumerable<NamedType> NestedTypesOfInterface(NamedType type, string name, Scope scope)
         => InterfacesWith(DotNetInterfacesOf(type, name), name, scope)
@@ -143,7 +143,7 @@ internal sealed partial class Binder
     /// <summary>
     /// Gets the static methods <paramref name="name"/> of the .NET interfaces that <paramref name="type"/> extends and that the
     /// code in <paramref name="scope"/> can use. One that another hides, also one that is not static, has that among its
-    /// <see cref="MetadataFunction.Hiders"/> (rule 4.17.6).
+    /// <see cref="MetadataFunction.Hiders"/>.
     /// </summary>
     private static IEnumerable<MetadataMethod> StaticMethodsOfInterfaces(InterfaceSymbol type, string name, Scope scope)
     {
@@ -167,7 +167,7 @@ internal sealed partial class Binder
     /// <summary>
     /// Gets whether <paramref name="type"/> is an interface that does not have <paramref name="member"/>, one of the interfaces
     /// that it extends, because a member of a .NET interface between the two hides it: a static one or a type, or a method or
-    /// event if it is a property (rule 4.10.3). A class or struct still has it, and <c>super</c> still runs it, since an explicit
+    /// event if it is a property. A class or struct still has it, and <c>super</c> still runs it, since an explicit
     /// override may need it.
     /// </summary>
     private bool IsHiddenInDotNet(NamedTypeSymbol type, ValueSymbol member)
@@ -184,7 +184,7 @@ internal sealed partial class Binder
 
     /// <summary>
     /// Finds the static member that <paramref name="type"/> inherits, if it is an interface, and that <paramref name="member"/>,
-    /// one that it declares, would hide (rule 4.9.4).
+    /// one that it declares, would hide.
     /// </summary>
     private ValueSymbol? FindStaticHiddenBy(DeclaredTypeSymbol type, Symbol member)
     {

@@ -3,8 +3,7 @@ using static Silk.Compiler.Tests.Binding.BinderTestHelper;
 namespace Silk.Compiler.Tests.Binding;
 
 /// <summary>
-/// The methods of a class that override one of a base class or of <c>Any</c>, and the modifiers that allow it
-/// (rules 4.8 to 4.9.6 and 4.24).
+/// The methods of a class that override one of a base class or of <c>Any</c>, and the modifiers that allow it.
 /// </summary>
 public sealed class BinderOverrideTests
 {
@@ -487,7 +486,7 @@ public sealed class BinderOverrideTests
 
     /// <summary>
     /// A method like one of <c>Any</c> that nobody can override is meant for the interface that has one too, which only an explicit
-    /// implementation can be for (rule 4.10.6). The type has the name that it has in the program.
+    /// implementation can be for. The type has the name that it has in the program.
     /// </summary>
     [Theory]
     [InlineData("import System.Collections", "class", "IEqualityComparer", "IEqualityComparer")]
@@ -571,7 +570,7 @@ public sealed class BinderOverrideTests
             error);
 
     /// <summary>
-    /// A <c>GetHashCode</c> that has been reported is there, so it is not reported as left out (rules 4.4.6 and 4.9.6).
+    /// A <c>GetHashCode</c> that has been reported is there, so it is not reported as left out.
     /// </summary>
     [Theory]
     [InlineData("override func GetHashCode(): Int = 1")]
@@ -601,7 +600,7 @@ public sealed class BinderOverrideTests
         => AssertErrors($"class C : {baseClass}() {{\n{method} }}{Main}", error);
 
     /// <summary>
-    /// What an override would override is not known when its class extends one that is not (rule 4.7.1).
+    /// What an override would override is not known when its class extends one that is not.
     /// </summary>
     [Fact]
     public void OverrideInAClassWithAnUnknownBaseClass_IsNotReported()

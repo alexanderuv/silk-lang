@@ -3,7 +3,7 @@ using static Silk.Testing.ProgramRunner;
 namespace Silk.Integration.Tests;
 
 /// <summary>
-/// The properties that the body of a class declares (section 4.8): what they store, and the accessors
+/// The properties that the body of a class declares: what they store, and the accessors
 /// that the program writes for them.
 /// </summary>
 public sealed class ClassPropertyTests

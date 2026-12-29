@@ -129,8 +129,8 @@ internal sealed class MetadataMethod : MetadataFunction
     public override string MetadataName => Body?.Name ?? Name;
 
     /// <summary>
-    /// Gets the name of a member that a type of a Silk assembly declares to implement one of an interface explicitly
-    /// (rule 4.10.6), or <see langword="null"/> for any other. An accessor has that of its property.
+    /// Gets the name of a member that a type of a Silk assembly declares to implement one of an interface explicitly,
+    /// or <see langword="null"/> for any other. An accessor has that of its property.
     /// </summary>
     public ExplicitName? ExplicitName { get; }
 
@@ -160,7 +160,7 @@ internal sealed class MetadataMethod : MetadataFunction
     public bool IsProtected { get; }
 
     /// <inheritdoc/>
-    /// <remarks>A <c>protected internal</c> one is <c>protected</c> to another assembly (rule 4.9.2).</remarks>
+    /// <remarks>A <c>protected internal</c> one is <c>protected</c> to another assembly.</remarks>
     public override Visibility Visibility => IsProtected ? Visibility.Protected : Visibility.Public;
 
     /// <summary>Gets whether the method is called without an instance.</summary>
@@ -182,7 +182,7 @@ internal sealed class MetadataMethod : MetadataFunction
 
     /// <summary>
     /// Gets whether this is a method or accessor that the compiler adds to an abstract class of a Silk assembly, for a member
-    /// of an interface that the class leaves to its subclasses (runtime semantics 10.13).
+    /// of an interface that the class leaves to its subclasses.
     /// </summary>
     public bool IsLeftOut => IsAbstract && DeclaringType is { Kind: MetadataTypeKind.AbstractClass } && IsGeneratedBySilk;
 
@@ -215,7 +215,7 @@ internal sealed class MetadataMethod : MetadataFunction
 
     /// <summary>
     /// Gets whether the method changes the struct it is called on. Only an assembly of Silk says so,
-    /// by not marking it (runtime semantics 11.4).
+    /// by not marking it.
     /// </summary>
     public override bool IsMutating
         => DeclaringType is { Kind: MetadataTypeKind.Struct, Assembly.IsSilk: true } && !IsReadOnly && !IsStatic && !IsConstructor;
@@ -226,17 +226,17 @@ internal sealed class MetadataMethod : MetadataFunction
     /// </summary>
     public bool IsConstructor => Name == ConstructorName;
 
-    /// <summary>Gets the name of the member in Silk, which is <c>init</c> for a constructor (rule 5.5.8).</summary>
+    /// <summary>Gets the name of the member in Silk, which is <c>init</c> for a constructor.</summary>
     public override string MemberName => IsConstructor ? "init" : Name;
 
     /// <summary>
     /// Gets what the method says about null for the value it returns. What <c>ToString()</c> and
     /// <c>GetType()</c> say does not count: on every type, they have the signatures of those of
-    /// <c>Any</c> (section 3.1).
+    /// <c>Any</c>.
     /// </summary>
     public ValueNullability ReturnNullability { get; }
 
-    /// <summary>Gets whether what the method returns may be null only because the method says nothing about that (rule 7.16).</summary>
+    /// <summary>Gets whether what the method returns may be null only because the method says nothing about that.</summary>
     public bool IsUnannotated => AnnotatedValueType.IsUnannotated;
 
     /// <summary>
@@ -272,10 +272,10 @@ internal sealed class MetadataMethod : MetadataFunction
 
     /// <summary>
     /// Gets whether the method does not implement <paramref name="member"/>, one of an interface with the same signature, because
-    /// of what the two say about null for a variable (rule 4.10.3). An <c>out</c> one that this method may set to null has to be
+    /// of what the two say about null for a variable. An <c>out</c> one that this method may set to null has to be
     /// one that may be null, and a <c>ref</c> one has the same type in both. A setter of a property that is never null does not
     /// implement one that takes null, which would come back from the property. A member that no program can call gives it no null.
-    /// If one of the two is from Silk, any other parameter of a reference type is nullable in both or in neither (rule 4.9.1).
+    /// If one of the two is from Silk, any other parameter of a reference type is nullable in both or in neither.
     /// </summary>
     /// <param name="member">The method or accessor of the interface.</param>
     /// <param name="typeArguments">What the type arguments of the declaring type say about null, or none if they are not known.</param>
@@ -437,7 +437,7 @@ internal sealed class MetadataMethod : MetadataFunction
                 : (row.Attributes & (ParameterAttributes.In | ParameterAttributes.Out)) == ParameterAttributes.Out ? ReferenceKind.Out
                 : ReferenceKind.Ref;
 
-            // Only an array or a ReadOnlySpan makes a vararg parameter, and an indexer has none (rule 10.4.1).
+            // Only an array or a ReadOnlySpan makes a vararg parameter, and an indexer has none.
             var isVararg = i == types.Length - 1 && !isAccessor && type.ElementType is not null && MetadataAttributes.HasParams(reader, attributes);
             if (isVararg)
                 obstacle = MemberObstacle.Worst(obstacle, MemberObstacle.SeparateParamsArguments);
@@ -457,12 +457,12 @@ internal sealed class MetadataMethod : MetadataFunction
                 isVararg ? CallResults.None : NullableAnnotations.FindResultsWithoutNull(reader, last, attributes, takesVariable)));
         }
 
-        // On every type, 'ToString()' and 'GetType()' have the signatures of those of 'Any' (section 3.1), whatever the annotations say.
+        // On every type, 'ToString()' and 'GetType()' have the signatures of those of 'Any', whatever the annotations say.
         var returned = NullableAnnotations.OfValueRead(reader, signature.ReturnType, returnAttributes, context);
         if (isConstructor || !definition.Attributes.HasFlag(MethodAttributes.Static) && types is [] && IsMemberOfAny(name, signature.ReturnType.Type))
             returned = returned with { Nullability = ValueNullability.NotNull };
 
-        // An accessor returns no value either, but only a call of a method can be the end of a path (rule 10.8.1).
+        // An accessor returns no value either, but only a call of a method can be the end of a path.
         var neverReturns = returned.Type == TypeSymbol.Unit && !isConstructor && !isAccessor && MetadataAttributes.HasDoesNotReturn(reader, definition.GetCustomAttributes());
 
         return new MetadataMethod(
@@ -582,7 +582,7 @@ internal sealed class MetadataMethod : MetadataFunction
 
     /// <summary>
     /// Gets the parameters of <paramref name="body"/>, optional where a method that <paramref name="implemented"/> has its
-    /// default values from says so: the override does not repeat them (rule 4.9.3).
+    /// default values from says so: the override does not repeat them.
     /// </summary>
     private static ImmutableArray<ParameterSymbol> ParametersWithDefaults(MetadataMethod body, ImmutableArray<FunctionSymbol> implemented)
     {

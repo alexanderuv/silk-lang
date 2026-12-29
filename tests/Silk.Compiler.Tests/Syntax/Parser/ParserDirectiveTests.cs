@@ -8,7 +8,7 @@ namespace Silk.Compiler.Tests.Syntax.Parser;
 
 /// <summary>
 /// The namespace directive and the imports: their aliases, what separates them, and where
-/// they belong (rules 4.1, 4.3.1 and 4.3.5).
+/// they belong.
 /// </summary>
 public sealed class ParserDirectiveTests
 {

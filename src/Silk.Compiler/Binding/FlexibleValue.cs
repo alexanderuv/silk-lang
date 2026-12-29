@@ -7,9 +7,8 @@ namespace Silk.Compiler.Binding;
 /// <summary>
 /// A value whose type may not be settled yet. The branches of a conditional, or operands of a <c>??</c>, are bound before
 /// the type they unify to is known, so the integer literals they end in stay flexible
-/// until unification, or the expected type, settles that type (rule 5.9.2). Settling
-/// builds the bound expression once, with each literal bound as the settled type; a
-/// literal nothing settles keeps its own type, <c>Int</c> if it fits.
+/// until unification, or the expected type, settles that type. Settling builds the bound expression once, with each
+/// literal bound as the settled type; a literal nothing settles keeps its own type, <c>Int</c> if it fits.
 /// </summary>
 internal abstract class FlexibleValue
 {
@@ -171,7 +170,7 @@ internal sealed class FlexibleTry(TryExpression syntax, FlexibleValue body, IRea
 
 /// <summary>
 /// A <c>??</c>. Its <see cref="Type"/> is the unification of its operands, the left one without its <c>?</c>, or that of
-/// <see cref="Text"/> (rules 7.6 and 7.6.1).
+/// <see cref="Text"/>.
 /// </summary>
 internal sealed class FlexibleCoalesce(BinaryExpression syntax, PresentValue left, FlexibleValue right, TypeSymbol type, TypeSymbol? text) : FlexibleValue
 {

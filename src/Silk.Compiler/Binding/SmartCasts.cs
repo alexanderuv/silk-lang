@@ -5,7 +5,7 @@ using Silk.Compiler.Syntax;
 namespace Silk.Compiler.Binding;
 
 /// <summary>
-/// What tests have proved, at one position in a function body, about the types of values that cannot change (section 7.3).
+/// What tests have proved, at one position in a function body, about the types of values that cannot change.
 /// It belongs to the values, not to their names, so a variable that hides another starts without any.
 /// </summary>
 internal sealed class SmartCasts
@@ -52,8 +52,8 @@ internal sealed class SmartCasts
     public int LiteralsAgainst { get; }
 
     /// <summary>
-    /// Gets the type that <paramref name="value"/> is declared with and then those proved for it. It has all of them
-    /// (rule 7.12.2). There are none if nothing is proved.
+    /// Gets the type that <paramref name="value"/> is declared with and then those proved for it. It has all of them.
+    /// There are none if nothing is proved.
     /// </summary>
     public ImmutableArray<ProvedType> TypesOf(StableValue value) => _types.GetValueOrDefault(value, []);
 
@@ -144,8 +144,8 @@ internal sealed record UnknownTests(int OfAny, ImmutableDictionary<StableValue, 
 /// </summary>
 /// <param name="Type">The type.</param>
 /// <param name="Order">
-/// The place of the type among those of the value. Where several offer the same member, that of the highest one is used
-/// (rule 7.12.2): a later test counts more than an earlier one, any test more than the declared type, at <see cref="Declared"/>, and
+/// The place of the type among those of the value. Where several offer the same member, that of the highest one is used:
+/// a later test counts more than an earlier one, any test more than the declared type, at <see cref="Declared"/>, and
 /// this more than an assertion such as <c>x as T</c>, of which the first counts most.
 /// </param>
 internal readonly record struct ProvedType(TypeSymbol Type, int Order)

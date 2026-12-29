@@ -11,7 +11,7 @@ namespace Silk.Compiler.Binding;
 
 /// <summary>
 /// The namespace of the file, its imports, and the types that a simple name refers to because
-/// of them (rules 4.2.1 and 4.3 to 4.3.3).
+/// of them.
 /// </summary>
 internal sealed partial class Binder
 {
@@ -72,7 +72,7 @@ internal sealed partial class Binder
 
     /// <summary>
     /// Makes what <paramref name="import"/> names available: a type or else a namespace, by its
-    /// full name (rule 4.3).
+    /// full name.
     /// </summary>
     /// <returns>
     /// Whether that is done, also after an error. It is not if what the name means depends on a header that is still to be
@@ -260,7 +260,7 @@ internal sealed partial class Binder
     }
 
     /// <summary>
-    /// Finds what the simple type name <paramref name="name"/> refers to (rule 4.3.3), or, if
+    /// Finds what the simple type name <paramref name="name"/> refers to, or, if
     /// there are only generic types of the name, which cannot be used yet, the first of them.
     /// </summary>
     /// <param name="name">The name.</param>
@@ -270,7 +270,7 @@ internal sealed partial class Binder
 
     /// <summary>
     /// Finds the innermost type <paramref name="name"/> that is not a top-level one: a type nested in a
-    /// class around <paramref name="scope"/> or that an interface around it inherits (rule 4.6.6), or an erroneous one that a
+    /// class around <paramref name="scope"/> or that an interface around it inherits, or an erroneous one that a
     /// function, or a type as a type parameter, declares.
     /// </summary>
     private TypeLookup? LookUpNestedType(string name, Scope scope)
@@ -377,24 +377,23 @@ internal sealed partial class Binder
             || (_namespace.StartsWith(@namespace, StringComparison.Ordinal) && _namespace[@namespace.Length] == '.');
 
     /// <summary>
-    /// The levels in which a type name, and the name of a call, are looked up, innermost first
-    /// (rules 4.3.3 and 6.26.2).
+    /// The levels in which a type name, and the name of a call, are looked up, innermost first.
     /// </summary>
     private enum LookupLevel
     {
         /// <summary>
-        /// The members of the type that the code is in, nested types included (rule 4.17.7), and
+        /// The members of the type that the code is in, nested types included, and
         /// the types declared in a function and type parameters, which are all erroneous.
         /// </summary>
         Member,
 
         /// <summary>
         /// What the type inherits from the classes that it extends and from its interfaces, and the methods of <c>Any</c>
-        /// that it inherits or overrides (rule 4.17.6).
+        /// that it inherits or overrides.
         /// </summary>
         Inherited,
 
-        /// <summary>The types nested in the classes around the class or struct that the code is in (rule 4.17.7).</summary>
+        /// <summary>The types nested in the classes around the class or struct that the code is in.</summary>
         EnclosingType,
 
         /// <summary>What the program declares, and the types of the file's own namespace.</summary>

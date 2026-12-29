@@ -104,7 +104,7 @@ internal sealed partial class Binder
     /// <summary>
     /// Checks that <paramref name="number"/>, which is converted explicitly, is not a literal
     /// whose value without its fraction does not fit <paramref name="target"/>, an integer type,
-    /// or reports it (rule 3.8.3). Any other number converts, whatever its value.
+    /// or reports it. Any other number converts, whatever its value.
     /// </summary>
     private bool CheckLiteralFits(BoundExpression number, TypeSymbol target)
     {
@@ -139,8 +139,8 @@ internal sealed partial class Binder
     /// <paramref name="to"/>: by a conversion between built-in types, or because
     /// <paramref name="to"/> is <c>Any</c>, a base class or an interface of <paramref name="from"/>.
     /// <paramref name="to"/> may also be a supertype that is not known (see <see cref="MayDeriveFrom"/>).
-    /// To a nullable type, what converts without the <c>?</c> of both converts too (rule 3.8.1), and a nullable type converts
-    /// to no other (rule 3.7).
+    /// To a nullable type, what converts without the <c>?</c> of both converts too, and a nullable type converts
+    /// to no other.
     /// </summary>
     private bool IsImplicitConversion(TypeSymbol from, TypeSymbol to)
         => to is NullableTypeSymbol { UnderlyingType: var underlying } ? IsImplicitConversion(from.NonNullable, underlying)
@@ -208,7 +208,7 @@ internal sealed partial class Binder
 
     /// <summary>
     /// Binds an integer literal written without a suffix: <c>Int</c> if the value fits,
-    /// otherwise <c>Long</c> (rule 5.1). Its type can still adapt to its context.
+    /// otherwise <c>Long</c>. Its type can still adapt to its context.
     /// </summary>
     private static BoundLiteralExpression UnsuffixedIntegerLiteral(SyntaxNode syntax, long value)
         => TypeSymbol.Int.CanRepresent(value)

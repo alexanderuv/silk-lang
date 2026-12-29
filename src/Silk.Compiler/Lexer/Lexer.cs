@@ -700,7 +700,7 @@ internal sealed class Lexer(SourceText source)
     /// <summary>
     /// Scans a numeric literal. An unsuffixed integer literal produces an
     /// <see cref="TokenKind.IntegerLiteral"/> whose value is an <see cref="int"/> when
-    /// it fits and a <see cref="long"/> otherwise (the binder types it, rule 5.1); an
+    /// it fits and a <see cref="long"/> otherwise (the binder types it); an
     /// <c>L</c> suffix produces a <see cref="TokenKind.LongLiteral"/>.
     /// </summary>
     private (TokenKind Kind, object? Value) ScanNumber()

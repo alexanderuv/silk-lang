@@ -5,7 +5,7 @@ using static Silk.Compiler.Tests.Binding.BinderTestHelper;
 namespace Silk.Compiler.Tests.Binding;
 
 /// <summary>
-/// Smart casts in the branches of a conditional and in the right operand of <c>&amp;&amp;</c> and <c>||</c> (section 7.3): which
+/// Smart casts in the branches of a conditional and in the right operand of <c>&amp;&amp;</c> and <c>||</c>: which
 /// type a tested variable has there, and what is reported about it.
 /// </summary>
 public sealed class BinderSmartCastTests
@@ -106,7 +106,7 @@ public sealed class BinderSmartCastTests
         => Assert.Equal((whenTrue, whenFalse), TypesAfter(condition, "s"));
 
     /// <summary>
-    /// Several paths prove only what each of them does, and no base type that no test names (rule 7.12.1).
+    /// Several paths prove only what each of them does, and no base type that no test names.
     /// </summary>
     [Theory]
     [InlineData("v is Square || v is Tile", "Any")]
@@ -122,7 +122,7 @@ public sealed class BinderSmartCastTests
     public void SeveralTests_ProveWhatTheyShare(string condition, string type) => Assert.Equal(type, TypesAfter(condition, "v").WhenTrue);
 
     /// <summary>
-    /// The inferred type is the one tested last of those that no other one derives from (rule 7.12.2).
+    /// The inferred type is the one tested last of those that no other one derives from.
     /// </summary>
     [Theory]
     [InlineData("solid is Named", "solid", "Named")]
@@ -169,7 +169,7 @@ public sealed class BinderSmartCastTests
     }
 
     /// <summary>
-    /// A test holds after a branch if the paths on which it fails leave (rule 7.12.1).
+    /// A test holds after a branch if the paths on which it fails leave.
     /// </summary>
     [Theory]
     [InlineData("if s == null { return }", "s", "String")]
@@ -209,7 +209,7 @@ public sealed class BinderSmartCastTests
 
     /// <summary>
     /// The literals <c>true</c> and <c>false</c> never have the other value, so a path that needs it proves nothing and takes nothing
-    /// away (rules 6.7.1 and 7.12.1).
+    /// away.
     /// </summary>
     [Theory]
     [InlineData("if s != null || false { } else { return }", "String")]
@@ -350,7 +350,7 @@ public sealed class BinderSmartCastTests
     public void ExitInAnExpression_Counts(string statements, string type) => Assert.Equal(type, TypeAfter(statements, "s"));
 
     /// <summary>
-    /// <c>x!!</c>, <c>x as T</c> and <c>x ?? return</c> prove a type once they complete (rule 7.12.1).
+    /// <c>x!!</c>, <c>x as T</c> and <c>x ?? return</c> prove a type once they complete.
     /// </summary>
     [Theory]
     [InlineData("s!!", "s", "String")]
@@ -456,7 +456,7 @@ public sealed class BinderSmartCastTests
     }
 
     /// <summary>
-    /// A loop keeps what was proved before it. After it holds what each way out proves (rule 7.12.1).
+    /// A loop keeps what was proved before it. After it holds what each way out proves.
     /// </summary>
     [Theory]
     [InlineData("while true { if s != null { break } }", "String")]
@@ -539,7 +539,7 @@ public sealed class BinderSmartCastTests
 
     /// <summary>
     /// After <c>x ?? e</c> with an <c>e</c> that leaves, <c>x</c> is not null, also in the right operand of another <c>??</c>, which never
-    /// runs (rule 7.12.1).
+    /// runs.
     /// </summary>
     [Theory]
     [InlineData("let x = (n ?? return) ?? n + 1")]
@@ -725,7 +725,7 @@ public sealed class BinderSmartCastTests
     public void Misuse_NamesTheProvedType(string statements, params string[] errors) => AssertErrorsIn(statements, errors);
 
     /// <summary>
-    /// A member that an object of the proved type has only for an interface is found through the declared type (rule 7.12.2).
+    /// A member that an object of the proved type has only for an interface is found through the declared type.
     /// </summary>
     [Fact]
     public void MemberOfTheDeclaredType_CanStillBeUsed()

@@ -10,7 +10,7 @@ namespace Silk.Compiler.Binding;
 /// <summary>
 /// Copies of the structs that properties hold, which one change is made in: <see cref="Reads"/>
 /// makes them, the code between uses <see cref="Targets"/>, and <see cref="Stores"/> stores them back
-/// through the setters (rule 4.4.2).
+/// through the setters.
 /// </summary>
 /// <remarks>
 /// <para>
@@ -315,7 +315,7 @@ internal sealed class PropertyCopies
     /// <summary>
     /// Gets whether the receiver of <paramref name="read"/> is of a class of the program that has the interface whose property
     /// <paramref name="ofInterface"/> reads, and <paramref name="read"/> reads the property which the class has for it. That is
-    /// the only public one of the name (rule 4.9.4), unless the interface property is implemented explicitly (rule 4.10.6). A
+    /// the only public one of the name, unless the interface property is implemented explicitly. A
     /// .NET base class that has the interface too can have another one for it, which no program can name.
     /// </summary>
     /// <returns>
