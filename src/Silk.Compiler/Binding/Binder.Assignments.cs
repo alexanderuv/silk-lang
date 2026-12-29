@@ -172,7 +172,7 @@ internal sealed partial class Binder
                     : null);
             case IndexExpression { IsSafeNavigation: true } safe:
                 return BindSafeTarget(safe.Target, safe.OpenBracket, context, memberName: null, present
-                    => BindSubscriptTarget(safe, ResolveSubscriptOf(present, safe, context), isRead, context));
+                    => BindSubscriptTarget(safe, ResolveSubscriptOf(present, safe, context), isRead, context), safe.Arguments);
             case MemberAccessExpression member:
                 return ResolveMember(member, memberName: null, context) is { } meaning ? BindMemberTarget(member, meaning, isRead, context) : null;
             case IndexExpression index:

@@ -522,8 +522,7 @@ internal sealed partial class Binder
     private bool MayInheritUnknownMember(DeclaredTypeSymbol type, string name, bool isStatic)
         => HasUnknownSupertypes(type) && (!isStatic || type is not StructSymbol || ListsClass(type))
             || MayMeanTypeInInterface(type, name)
-            || HierarchyOf(NamedTypeOf(type)).Skip(1).Any(inherited => inherited.Type is DeclaredTypeSymbol declared && HasFailedMember(declared, name))
-            || type.AllInterfaces.OfType<InterfaceSymbol>().Any(inherited => HasFailedMember(inherited, name));
+            || _failedMembers.Count > 0 && SelfAndSupertypesOf(type).Any(inherited => inherited != type && HasFailedMember(inherited, name));
 
     /// <summary>
     /// Gets whether <paramref name="type"/> is a struct whose header lists a type that is no interface, which has been
@@ -540,12 +539,19 @@ internal sealed partial class Binder
 
     /// <summary>
     /// Gets whether a call of <paramref name="name"/> on <paramref name="type"/>, or on a value of it, may mean a method that
-    /// <paramref name="type"/> inherits and that is not known, whatever else has the name. A class does not inherit the static
-    /// methods of an interface, so only a base class that is not known may have one for it.
+    /// <paramref name="type"/> inherits and that is not known, whatever else has the name.
     /// </summary>
     private bool MayCallUnknownMethod(DeclaredTypeSymbol type, string name, bool isStatic)
+        => MayInheritUnknownMember(type, name, isStatic, hiding => HidesInheritedMethods(hiding, name));
+
+    /// <summary>
+    /// Gets whether <paramref name="type"/> may inherit a member <paramref name="name"/> that is not known, and that no type which
+    /// <paramref name="hides"/> it has from there. A class does not inherit the static members of an interface, so only a base class
+    /// that is not known may have one for it.
+    /// </summary>
+    private bool MayInheritUnknownMember(DeclaredTypeSymbol type, string name, bool isStatic, Func<DeclaredTypeSymbol, bool> hides)
         => MayInheritUnknownMember(type, name, isStatic: false)
-            && MayInheritMethod(type, name, source => source is ClassSymbol @class
+            && MayInheritFrom(type, hides, source => source is ClassSymbol @class
                 ? @class.HasUnknownBaseClass || !isStatic && source.ListsUnknownTypes || source != type && HasFailedMember(source, name)
                 : (!isStatic || type is InterfaceSymbol) && (source.ListsUnknownTypes || source != type && HasFailedMember(source, name)));
 
@@ -557,13 +563,13 @@ internal sealed partial class Binder
         => InheritingTypeOf(type) is DeclaredTypeSymbol inheriting && MayCallUnknownMethod(inheriting, name, isStatic);
 
     /// <summary>
-    /// Gets whether <paramref name="type"/> may inherit a method <paramref name="name"/> from it or a supertype of the program
-    /// that <paramref name="mayGive"/> accepts, because no type that also has it from there hides it.
+    /// Gets whether <paramref name="type"/> may inherit a member from it or a supertype of the program that
+    /// <paramref name="mayGive"/> accepts, because no type that also has it from there <paramref name="hides"/> it.
     /// </summary>
-    private bool MayInheritMethod(DeclaredTypeSymbol type, string name, Func<DeclaredTypeSymbol, bool> mayGive)
+    private bool MayInheritFrom(DeclaredTypeSymbol type, Func<DeclaredTypeSymbol, bool> hides, Func<DeclaredTypeSymbol, bool> mayGive)
     {
         DeclaredTypeSymbol[] types = [.. SelfAndSupertypesOf(type)];
-        return types.Any(source => mayGive(source) && !types.Any(hiding => HidesInheritedMethods(hiding, name) && SelfAndSupertypesOf(hiding).Contains(source)));
+        return types.Any(source => mayGive(source) && !types.Any(hiding => hides(hiding) && SelfAndSupertypesOf(hiding).Contains(source)));
     }
 
     /// <summary>
@@ -575,55 +581,67 @@ internal sealed partial class Binder
         if (context.EnclosingType is { } type && MayCallUnknownMethod(type, name, isStatic: context.RunsBeforeObject))
             return true;
 
+        // The names of nested types take long to look up, and nearly every program knows all its base classes.
+        if (!TypesWithNestedAround(context.Scope).Any(around => HierarchyOf(NamedTypeOf(around)).Any(static declaring => ExtendsUnknownClass(declaring.Type))))
+            return false;
+
         foreach (var around in TypesWithNestedAround(context.Scope))
         {
             // A nested type that is known hides those of the name further out.
             if (HierarchyOf(NamedTypeOf(around)).Any(declaring => FindOwnNestedType(declaring, name, context.Scope) is not null))
                 return false;
-            if (MayInheritMethod(around, name, static source => source is ClassSymbol { HasUnknownBaseClass: true }))
+            if (MayInheritFrom(around, hiding => HidesInheritedMethods(hiding, name), ExtendsUnknownClass))
                 return true;
         }
 
         return false;
+
+        static bool ExtendsUnknownClass(TypeSymbol type) => type is ClassSymbol { HasUnknownBaseClass: true };
     }
 
     /// <summary>
-    /// Gets whether <paramref name="use"/> starts with a simple name that may mean a member that is not known, as in a call of it
-    /// (see <see cref="MayCallUnknownMethod(string, BindingContext)"/>). What is known about the name then says nothing about a use
-    /// that it does not fit. A local, a parameter and a member that the type itself declares are always meant.
+    /// Gets whether <paramref name="use"/> starts with a simple name for which nothing is found, or only something outside the types
+    /// around it, while one of these may inherit a member of the name that is not known. That one would hide what is found.
     /// </summary>
     private bool StartsWithUnknownName(Expression use, BindingContext context) => use switch
     {
         MemberAccessExpression member => StartsWithUnknownName(member.Target, context),
-        IdentifierExpression name => MayCallUnknownMethod(name.Name, context) && LookUpValue(name, context) switch
-        {
-            null => true,
-            VariableSymbol or ParameterSymbol or BackingFieldSymbol => false,
-            var member => member.ContainingType is not { } type || type != context.EnclosingType,
-        },
+        // Most names are those of locals, which nothing hides.
+        IdentifierExpression name => LookUpLocal(name.Name, context.Scope) is null
+            && MayCallUnknownMethod(name.Name, context)
+            && LookUpValue(name, context) is null or PropertySymbol { ContainingType: null } or FunctionSymbol { ContainingType: null },
         _ => false,
     };
 
     /// <summary>
-    /// Gets whether <paramref name="name"/>, used on <paramref name="type"/> or on a value of it, may mean a member that is not
-    /// known, as in a call of it. One that the type itself declares is always meant. On <c>super</c>, that is the base class.
+    /// Gets whether the member <paramref name="name"/>, used on <paramref name="type"/> or on a value of it and not called, may be one
+    /// that is not known. That is so if a supertype that is not known may have it, unless a type that has that supertype declares the
+    /// member itself. On <c>super</c>, what the code's own type lists beside the base class counts only if that has no such member.
     /// </summary>
     private bool MayUseUnknownMember(NamedType type, string name, bool isStatic, Scope scope)
-    {
-        var declared = type.Type as DeclaredTypeSymbol;
-        return (type.PlainSuperOf is { } user ? MayInheritUnknownMember(user, name, isStatic) : declared is not null && MayCallUnknownMethod(declared, name, isStatic))
-            && (declared is null || LookUpMember(declared, name, scope)?.ContainingType != declared);
-    }
+        => type.PlainSuperOf is { } user && !HasVisibleMember(type, name, UseSite.Of(type, isStatic, scope)) ? MayInheritUnknownMember(user, name, isStatic)
+            : type.Type is DeclaredTypeSymbol declared && MayInheritUnknownMember(declared, name, isStatic, hiding => Declares(hiding, name, isUsedOn: hiding == declared));
 
     /// <summary>
-    /// Gets whether <paramref name="use"/> names what has been found, but a member that is not known may hide it (see
-    /// <see cref="StartsWithUnknownName"/>). A member of a value, the <paramref name="receiver"/>, cannot be hidden: its type is known.
+    /// Gets whether <paramref name="type"/> itself declares a member <paramref name="name"/> that is meant instead of one that it
+    /// inherits. An <c>override</c> in an interface is that only if the member <paramref name="isUsedOn"/> the interface itself: a type
+    /// may have the member from another interface too.
+    /// </summary>
+    private bool Declares(DeclaredTypeSymbol type, string name, bool isUsedOn)
+        => !HasFailedMember(type, name)
+            && (_types.BodyOf(type).LookupLocalType(name) is DeclaredTypeSymbol
+                || _types.MembersOf(type).LookupLocalValueCandidates(name).Any(member => isUsedOn || type is not InterfaceSymbol || member is not (PropertySymbol { IsOverride: true } or MethodSymbol { IsOverride: true })));
+
+    /// <summary>
+    /// Gets whether <paramref name="use"/> may mean something else than what was found for it, if anything was, because a member that is
+    /// not known may hide that (see <see cref="StartsWithUnknownName"/>). A member of a value, the <paramref name="receiver"/>, cannot be
+    /// hidden: its type is known.
     /// </summary>
     private bool MayBeHidden(Expression use, BoundExpression? receiver, BindingContext context) => receiver is null && StartsWithUnknownName(use, context);
 
     /// <summary>
-    /// Runs <paramref name="bind"/>, which finds out what <paramref name="use"/> means there or can do. Nothing is reported if what is
-    /// found does not fit the use, but <see cref="MayBeHidden"/>: the hidden one says nothing about it.
+    /// Runs <paramref name="bind"/>, which binds <paramref name="use"/>. If what was found <see cref="MayBeHidden"/> and does not fit the
+    /// use, its errors are not reported.
     /// </summary>
     private T UseName<T>(Expression use, BoundExpression? receiver, BindingContext context, Func<T> bind)
         => MayBeHidden(use, receiver, context) && _body.Try(bind) is { Diagnostics.HasErrors: true } unfit ? unfit.Value : bind();

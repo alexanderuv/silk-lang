@@ -219,20 +219,91 @@ public sealed class UnknownSupertypeValueTests
             error);
 
     /// <summary>What a known method returns has a known type, whose errors are reported.</summary>
-    [Theory]
-    [InlineData("v.Get().Other", "SILK2065 6:9: The type 'Int' has no member named 'Other'")]
-    public void ErrorAfterAKnownCall_IsReported(string statement, string error)
+    [Fact]
+    public void ErrorAfterAKnownCall_IsReported()
         => AssertDiagnostics(
             $$"""
             {{Declarations}}
             class C : Missing, Known
+            func Use(v: C) { v.Get().Other }
+            func Main() { }
+            """,
+            "SILK2014 4:11: The type 'Missing' could not be found",
+            "SILK2065 5:26: The type 'Int' has no member named 'Other'");
+
+    /// <summary>
+    /// The first base class that declares the member decides what it is, also with an <c>override</c>. The unknown type is behind it.
+    /// </summary>
+    [Theory]
+    [InlineData("open class A { open let P: Any? = null }; open class B : A(), Missing { override let P: Any? = null }")]
+    [InlineData("interface A { let P: Any? }; open class B : Missing, A { override let P: Any? = null }")]
+    [InlineData("open class B : Missing { let P: Any? = null }")]
+    public void MemberThatABaseClassDeclaresBeforeTheUnknownType_IsReported(string declarations)
+        => AssertDiagnostics(
+            $$"""
+            {{declarations}}
+            class C : B() { func F(): Int = P + 1 }
+            func G(c: C): Int = c.P + 1
+            func Main() { }
+            """,
+            $"SILK2014 1:{declarations.IndexOf("Missing", StringComparison.Ordinal) + 1}: The type 'Missing' could not be found",
+            "SILK2020 2:35: Operator '+' cannot be applied to operands of type 'Any?' and 'Int'",
+            "SILK2020 3:25: Operator '+' cannot be applied to operands of type 'Any?' and 'Int'");
+
+    /// <summary>A method is a member that a base class declares, too.</summary>
+    [Fact]
+    public void MethodThatABaseClassDeclaresBeforeTheUnknownType_IsReportedIfUsedAsAValue()
+        => AssertDiagnostics(
+            """
+            open class A : Missing { func M() { } }
+            class C : A()
+            func G(c: C) { c.M }
+            func Main() { }
+            """,
+            "SILK2014 1:16: The type 'Missing' could not be found",
+            "SILK2084 3:18: 'A.M' is a method and must be called");
+
+    /// <summary>
+    /// What a class lists beside its base class does not change what that has, whether the base class declares or inherits it. It
+    /// may only have what the base class does not.
+    /// </summary>
+    [Theory]
+    [InlineData("class C : A(), Missing")]
+    [InlineData("open class B : A(); class C : B(), Missing")]
+    public void MemberOnSuper_IsReportedIfTheBaseClassIsKnown(string header)
+        => AssertDiagnostics(
+            $$"""
+            open class A { let P: Any? = null }
+            {{header}} {
+            func F(): Int = super.P + 1
+            func G(): Int = super.Other + 1
+            }
+            func Main() { }
+            """,
+            $"SILK2014 2:{header.IndexOf("Missing", StringComparison.Ordinal) + 1}: The type 'Missing' could not be found",
+            "SILK2020 3:25: Operator '+' cannot be applied to operands of type 'Any?' and 'Int'");
+
+    /// <summary>What the arguments mean does not depend on the value before the dot or the bracket.</summary>
+    [Theory]
+    [InlineData("v.List.Add(1 + \"\")", 14)]
+    [InlineData("v.List[1 + \"\"]", 10)]
+    [InlineData("v.List[1 + \"\"] = 1", 10)]
+    [InlineData("v.Maybe?.Add(1 + \"\")", 16)]
+    [InlineData("v.Maybe?[1 + \"\"]", 12)]
+    [InlineData("v.Maybe?[1 + \"\"] = 1", 12)]
+    [InlineData("v.Other.Add(1 + \"\")", 15)]
+    public void ErrorInAnArgumentAfterAnUnknownMember_IsReported(string statement, int column)
+        => AssertDiagnostics(
+            $$"""
+            interface Lists { let List: System.Collections.ArrayList; let Maybe: System.Collections.ArrayList? }
+            class C : Missing, Lists
             func Use(v: C) {
             {{statement}}
             }
             func Main() { }
             """,
-            "SILK2014 4:11: The type 'Missing' could not be found",
-            error);
+            "SILK2014 2:11: The type 'Missing' could not be found",
+            $"SILK2020 4:{column}: Operator '+' cannot be applied to operands of type 'Int' and 'String'");
 
     /// <summary>
     /// An interface with a syntax error may declare the same member with a closer type, so what the complete one says about it

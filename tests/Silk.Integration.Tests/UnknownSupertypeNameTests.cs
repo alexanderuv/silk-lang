@@ -4,8 +4,8 @@ using static Silk.Testing.TestReferences;
 namespace Silk.Integration.Tests;
 
 /// <summary>
-/// Uses of a name alone in a type whose header has an error. A supertype that is not known may have a member of the name, so
-/// nothing is reported if what is known about the name does not fit the use. The calls are in <see cref="ClassInheritanceTests"/>.
+/// Uses of a name alone in a type whose header has an error. A supertype that is not known may have a member of the name. Nothing is
+/// reported about a member that the type inherits then, nor if something further out does not fit the use. The calls are in <see cref="ClassInheritanceTests"/>.
 /// </summary>
 public sealed class UnknownSupertypeNameTests
 {
@@ -107,7 +107,7 @@ public sealed class UnknownSupertypeNameTests
             "SILK2014 2:11: The type 'Missing' could not be found",
             error);
 
-    /// <summary>What a known declaration accepts has a known type, whose errors are reported.</summary>
+    /// <summary>What is found further out and fits its use has a known type, whose errors are reported.</summary>
     [Theory]
     [InlineData("Math.PI.CompareTo = 1", "SILK2024 5:1: Only a variable, field, property, subscript or array element can be assigned, incremented or decremented")]
     [InlineData("Int.TryParse(\"1\", &System.Environment.NewLine.Length)", "SILK2093 5:20: '&' needs a variable, and a property is not one")]
@@ -150,6 +150,22 @@ public sealed class UnknownSupertypeNameTests
             "SILK2014 3:11: The type 'Missing' could not be found",
             "SILK2014 4:12: The type 'Missing' could not be found",
             "SILK2067 4:60: 'Color.Name' is not static; use it through a value of type 'Color'");
+
+    /// <summary>What the nested class inherits from a known class comes before what the class around it may have.</summary>
+    [Fact]
+    public void InheritedMemberInANestedClassWithAKnownBaseClass_IsReported()
+        => AssertDiagnostics(
+            """
+            open class B { let Size: Int = 1; func Get(): Int = 1 }
+            class A : Missing { class In : B() { func F() {
+            Size = 2
+            Get
+            } } }
+            func Main() { }
+            """,
+            "SILK2014 2:11: The type 'Missing' could not be found",
+            "SILK2022 3:1: Cannot assign to 'Size' because it is declared with 'let'; declare it with 'var' to allow changes",
+            "SILK2084 4:1: 'B.Get' is a method and must be called");
 
     /// <summary>The name <c>field</c> in an accessor is the backing field.</summary>
     [Fact]

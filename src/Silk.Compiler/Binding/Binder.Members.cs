@@ -255,6 +255,7 @@ internal sealed partial class Binder
     {
         _body.Forget(callee, context);
         var inCallee = context with { Use = new(syntax, UseKind.Call) };
+        var count = _diagnostics.Count;
         var target = callee.IsSafeNavigation ? ResolveSafeTarget(callee.Target, callee.OperatorToken, inCallee, callee.Name, isCall: true) : ResolveTarget(callee, inCallee);
         RecordEnd(callee, target is null ? TypeSymbol.Error : TypeSymbol.Unit, context);
         context = callee.IsSafeNavigation ? AfterPresent(callee.Target, context) : After(callee.Target, context);
@@ -294,9 +295,8 @@ internal sealed partial class Binder
                 return BindMethodCall(syntax, callee, type, receiver: null, context, mayMeanUnknown: mayMeanUnknown);
             case ValueMeaning { Value: var nullable } when callee.IsSafeNavigation:
                 return BindSafeMethodCall(syntax, callee, nullable, context);
-            // The name of a type that has been reported, or of a variable whose type is not known because of an error.
-            case null when callee.Target is IdentifierExpression identifier
-                && (LookUpValue(identifier, context) is VariableSymbol { Type: ErrorTypeSymbol } || LookUpType(identifier.Name, context.Scope) is { IsErroneous: true }):
+            // What is before the dot is not known, because of an error elsewhere.
+            case null when !_diagnostics.HasErrorsAfter(count):
                 return BindCallOfFailed(syntax, context);
             case ValueMeaning { Value: var receiver } value:
                 value = value with { Value = WithMember(receiver, callee.Name, context.Scope, isCall: true) };

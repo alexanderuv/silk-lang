@@ -15,18 +15,22 @@ internal sealed partial class Binder
 {
     /// <summary>
     /// Binds <paramref name="target"/>, the value before <paramref name="operator"/>, a <c>?.</c> or <c>?[</c>, or reports that
-    /// there is none. The member after a <c>?.</c> is <paramref name="memberName"/>, a method if it <paramref name="isCall"/>.
+    /// there is none. The member after a <c>?.</c> is <paramref name="memberName"/>, a method if it <paramref name="isCall"/>. Those
+    /// after a <c>?[</c> are <paramref name="arguments"/>.
     /// </summary>
     /// <returns>
     /// The value, or <see langword="null"/> after an error. If it is <see cref="IsCertainlyNotNull">certainly there</see>, the member
     /// is used as after a <c>.</c>.
     /// </returns>
-    private ValueMeaning? ResolveSafeTarget(Expression target, Token @operator, BindingContext context, string? memberName = null, bool isCall = false)
+    private ValueMeaning? ResolveSafeTarget(
+        Expression target, Token @operator, BindingContext context, string? memberName = null, bool isCall = false, SeparatedList<Argument>? arguments = null)
     {
         var count = _diagnostics.Count;
         var value = BindExpression(target, context);
         if (value.Type == TypeSymbol.Error)
         {
+            if (arguments is { } known)
+                BindArgumentsOfUnknown(count, known, context);
             ReportNameBeforeSafeCall(target, @operator, count);
             RecordReceiver(target, PathEndKind.Unknown, context);
             return null;
@@ -85,7 +89,7 @@ internal sealed partial class Binder
     /// </summary>
     private BoundExpression BindSafeSubscript(IndexExpression syntax, BindingContext context)
     {
-        if (ResolveSafeTarget(syntax.Target, syntax.OpenBracket, context) is not { Value: var receiver })
+        if (ResolveSafeTarget(syntax.Target, syntax.OpenBracket, context, arguments: syntax.Arguments) is not { Value: var receiver })
             return new BoundErrorExpression(syntax);
 
         var present = PresentOf(receiver, syntax.Target);
@@ -112,10 +116,11 @@ internal sealed partial class Binder
     /// <param name="context">The context of the assignment.</param>
     /// <param name="memberName">The member after a <c>?.</c>, or <see langword="null"/> for an element.</param>
     /// <param name="bindAccess">Binds the member or element of the value that is not null, or reports why it cannot be assigned.</param>
+    /// <param name="arguments">The arguments after a <c>?[</c>.</param>
     private AssignmentTarget? BindSafeTarget(
-        Expression target, Token @operator, BindingContext context, string? memberName, Func<BoundExpression, AssignmentTarget?> bindAccess)
+        Expression target, Token @operator, BindingContext context, string? memberName, Func<BoundExpression, AssignmentTarget?> bindAccess, SeparatedList<Argument>? arguments = null)
     {
-        if (ResolveSafeTarget(target, @operator, context, memberName) is not { Value: var receiver })
+        if (ResolveSafeTarget(target, @operator, context, memberName, arguments: arguments) is not { Value: var receiver })
             return null;
 
         var present = PresentOf(receiver, target);

@@ -1605,6 +1605,16 @@ internal sealed partial class Binder
         return new BoundErrorExpression(syntax);
     }
 
+    /// <summary>
+    /// Binds <paramref name="arguments"/> as <see cref="BindCallOfFailed"/> does, if what takes them is not known, and not because of an
+    /// error after the first <paramref name="count"/> diagnostics.
+    /// </summary>
+    private void BindArgumentsOfUnknown(int count, SeparatedList<Argument> arguments, BindingContext context)
+    {
+        if (!_diagnostics.HasErrorsAfter(count))
+            BindArgumentsOfFailed(arguments, context);
+    }
+
     private void BindArgumentsOfFailed(SeparatedList<Argument> arguments, BindingContext context)
     {
         _ = BindInOrder(arguments, context, (argument, _, afterOthers) => BindArgument(argument, ExpressionUse.Misplaced with { AllowsMixedBranches = true }, afterOthers));

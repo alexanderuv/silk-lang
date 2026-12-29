@@ -55,14 +55,21 @@ internal sealed partial class Binder
     /// </returns>
     private AssignmentTarget? ResolveSubscript(IndexExpression syntax, BindingContext context)
     {
+        var count = _diagnostics.Count;
         var receiver = BindExpression(syntax.Target, context);
-        if (receiver.Type == TypeSymbol.Error || !CheckHasOwnType(receiver))
+        if (receiver.Type == TypeSymbol.Error)
+        {
+            BindArgumentsOfUnknown(count, syntax.Arguments, context);
+            return null;
+        }
+
+        if (!CheckHasOwnType(receiver))
             return null;
 
         if (receiver.Type is not NullableTypeSymbol)
             return ResolveSubscriptOf(receiver, syntax, context);
 
-        var count = _diagnostics.Count;
+        count = _diagnostics.Count;
         if (!ReportUseThatNoCheckAllows(syntax, syntax.Target, receiver, present => CheckCanIndex(present, syntax, context)))
             _diagnostics.ReportAboutNull(DiagnosticDescriptors.Binder.SubscriptOfNullable, syntax.Target.Span, NotesOnUnannotated(receiver), receiver.Type.Name, WaysToUse(receiver, "?[", syntax, context));
 
