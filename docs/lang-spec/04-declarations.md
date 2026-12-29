@@ -1,6 +1,6 @@
 # Chapter 4: Declarations
 
-This chapter is about files, structs, classes and properties. [Chapter 4a](04a-inheritance.md) is about inheritance and interfaces, and [chapter 4b](04b-functions.md) about functions and extensions. Declarations have the syntax of Kotlin and mostly work as in C#. The chapters explain the differences.
+This chapter is about files, structs, classes and properties. [Chapter 4a](04a-inheritance.md) is about inheritance and interfaces, and [chapter 4b](04b-functions.md) about functions and extensions. Declarations mostly work as in C#, and the chapters explain the differences.
 
 ## 4.1 Namespaces and Imports
 

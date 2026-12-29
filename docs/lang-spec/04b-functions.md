@@ -1,6 +1,6 @@
 # Chapter 4b: Functions
 
-Functions have the syntax of Kotlin and are ordinary .NET methods. Methods and constructors follow the same rules.
+Functions are ordinary .NET methods. Methods and constructors follow the same rules.
 
 ## 4b.1 Function Declaration
 
