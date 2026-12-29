@@ -8,6 +8,7 @@ using Silk.Compiler.Syntax;
 using Silk.Compiler.Syntax.Nodes.Expressions;
 using Silk.Compiler.Text;
 using static Silk.Compiler.Binding.VisibilityRules;
+using static Silk.Compiler.Binding.WrittenNames;
 
 namespace Silk.Compiler.Binding;
 
@@ -227,7 +228,7 @@ internal sealed partial class Binder
     private Diagnostic AmbiguousError(ImmutableArray<ValueSymbol> members, MemberUse use)
         => use.Type.IsSuper ? AmbiguousSuperError(use.Type, use.Name, members, use.Span, UseSite.Of(use.Type, use.IsStatic, use.Context.Scope))
             : use.IsStatic ? AmbiguousStaticError(
-                use.Name, use.Span, members[0].ContainingType!, members[1].ContainingType!, declaring => FindNameIn(declaring.SilkType, use.Context.Scope, use.Context))
+                use.Name, use.Span, members[0].ContainingType!, members[1].ContainingType!, declaring => FindNameIn(_types, declaring.SilkType, use.Context.Scope, HiddenNamesAt(use.Context)))
             : AmbiguousMemberError(members[0], members[1], use.Span, use.Context.Scope);
 
     /// <summary>
@@ -257,7 +258,7 @@ internal sealed partial class Binder
     private Diagnostic WrongKindError(string name, TextSpan span, NamedType type, bool isStatic, BindingContext context)
     {
         // The type of a value is written where only a type can be meant.
-        var written = isStatic ? FindNameIn(type.Type, context.Scope) : FindNameBeforeDot(type, context);
+        var written = isStatic ? FindNameIn(_types, type.Type, context.Scope) : FindNameBeforeDot(type, context);
         if (!isStatic && type.HiddenByValue is var (hiddenName, kind))
         {
             return new(DiagnosticDescriptors.Binder.StaticMemberOfHidingValue, span, notes: [], written ?? type.FullName, name, hiddenName, kind);

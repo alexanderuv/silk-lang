@@ -205,7 +205,7 @@ internal sealed partial class Binder
         if (OperatorTable.CanBeOneObject(from, to, _core))
             return true;
 
-        if (MayBeOneObject(from, to))
+        if (_types.MayBeOneObject(from, to))
             return false;
 
         if ((_core.FindMissingSupertype(from, to) ?? _core.FindMissingSupertype(to, from)) is { } missing)

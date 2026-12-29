@@ -7,6 +7,7 @@ using Silk.Compiler.Syntax;
 using Silk.Compiler.Syntax.Nodes.Expressions;
 using Silk.Compiler.Text;
 using static Silk.Compiler.Binding.MemberNames;
+using static Silk.Compiler.Binding.WrittenNames;
 using static Silk.Compiler.Symbols.MemberQuestions;
 
 namespace Silk.Compiler.Binding;
@@ -126,7 +127,7 @@ internal sealed partial class Binder
             ? [.. defaults
                 .Select(member => FindListedWith(user, member, site))
                 .OfType<NamedTypeSymbol>()
-                .Select(listed => $"'super<{TokenSpelling.InCode(NameIn(listed, site.Scope))}>'")]
+                .Select(listed => $"'super<{TokenSpelling.InCode(NameIn(_types, listed, site.Scope))}>'")]
             : [];
         return new(
             DiagnosticDescriptors.Binder.AmbiguousSuperMember,

@@ -214,7 +214,7 @@ internal sealed class CoreTypes
     /// Gets whether every value of <paramref name="type"/> is also one of
     /// <paramref name="supertype"/>, boxed if it is not an object: <c>Any</c>, or a
     /// base class or interface. A type is a supertype of itself. A nullable type is related to no
-    /// other here: the binder adds the conversions to nullable types.
+    /// other here, although values convert to one (see <see cref="Binding.Conversions"/>).
     /// </summary>
     public bool IsSubtype(TypeSymbol type, TypeSymbol supertype) => supertype switch
     {
@@ -226,6 +226,14 @@ internal sealed class CoreTypes
         InterfaceSymbol target => type is DeclaredTypeSymbol implementing && implementing.IsOrImplements(target),
         _ => type == supertype,
     };
+
+    /// <summary>
+    /// Gets whether <paramref name="type"/> is a subtype of <paramref name="supertype"/>, where <c>T</c> is one of <c>T?</c> if
+    /// it is a reference type.
+    /// </summary>
+    public bool IsSubtypeWithNull(TypeSymbol type, TypeSymbol supertype)
+        => (type is not NullableTypeSymbol || supertype is NullableTypeSymbol)
+            && (type.DotNetType == supertype.DotNetType || IsSubtype(type.DotNetType, supertype.DotNetType));
 
     /// <summary>
     /// Finds the <c>ToString</c> that gives the text of a value of <paramref name="type"/> if that is known here: the one of a struct

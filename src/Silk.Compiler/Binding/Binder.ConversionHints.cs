@@ -5,6 +5,7 @@ using Silk.Compiler.Symbols;
 using Silk.Compiler.Syntax;
 using Silk.Compiler.Syntax.Nodes.Expressions;
 using Silk.Compiler.Syntax.Nodes.Statements;
+using static Silk.Compiler.Binding.WrittenNames;
 
 namespace Silk.Compiler.Binding;
 
@@ -112,10 +113,10 @@ internal sealed partial class Binder
             return AsCharacter(literal) is { } character ? $"write {character} with single quotes" : null;
 
         if (type.IsNumeric && wanted is MetadataTypeSymbol { Namespace: "System", MetadataName: "Decimal" })
-            return $"use '{InCode(wanted, TypeScopeAt(syntax.Span))}({ShortTextOf(syntax)})' to convert it";
+            return $"use '{InCode(_types, wanted, _types.TypeScopeAt(syntax.Span))}({ShortTextOf(syntax)})' to convert it";
 
         return type.NonNullable == TypeSymbol.Any && _core.IsSubtype(wanted, TypeSymbol.Any)
-            ? $"use '{(BindsAsTightAsCall(syntax) ? "" : $"({ShortTextOf(syntax)}) ")}as {InCode(target, TypeScopeAt(syntax.Span))}' to convert it"
+            ? $"use '{(BindsAsTightAsCall(syntax) ? "" : $"({ShortTextOf(syntax)}) ")}as {InCode(_types, target, _types.TypeScopeAt(syntax.Span))}' to convert it"
             : null;
     }
 
@@ -200,7 +201,7 @@ internal sealed partial class Binder
             && parameter.NumericKind == local.Type.NumericKind
             && IsImplicitConversion(parameter, local.Type)
             && (!local.HasInitializer || _body.FindInitialNumber(local) is { } initial && CanConvert(initial, parameter))
-                ? [new(variable.Syntax!.Span, $"declare '{local.Name}' as '{InCode(parameter, TypeScopeAt(variable.Syntax.Span))}'")]
+                ? [new(variable.Syntax!.Span, $"declare '{local.Name}' as '{InCode(_types, parameter, _types.TypeScopeAt(variable.Syntax.Span))}'")]
                 : [];
 
     /// <summary>

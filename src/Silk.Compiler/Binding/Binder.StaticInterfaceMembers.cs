@@ -1,9 +1,9 @@
-using System.Collections.Immutable;
 using Silk.Compiler.Diagnostics;
 using Silk.Compiler.References;
 using Silk.Compiler.Symbols;
 using Silk.Compiler.Syntax;
 using Silk.Compiler.Text;
+using static Silk.Compiler.Binding.WrittenNames;
 
 namespace Silk.Compiler.Binding;
 
@@ -34,7 +34,7 @@ internal sealed partial class Binder
     private void ReportAmbiguousNestedType(NamedType nested, MetadataTypeSymbol other, TextSpan span, Scope scope, BindingContext? expression = null, bool isImport = false)
         // An import takes only the full name.
         => _diagnostics.Add(AmbiguousStaticError(
-            nested.Definition!.Name, span, nested.Definition.DeclaringType!, other, type => isImport ? type.FullName : FindNameIn(type.SilkType, scope, expression)));
+            nested.Definition!.Name, span, nested.Definition.DeclaringType!, other, type => isImport ? type.FullName : FindNameIn(_types, type.SilkType, scope, HiddenNamesAt(expression))));
 
     /// <summary>
     /// Gets the error that <paramref name="name"/>, used at <paramref name="span"/>, can mean a member or type of <paramref name="first"/> or of

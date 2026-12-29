@@ -8,6 +8,7 @@ using Silk.Compiler.Syntax.Nodes.Expressions;
 using Silk.Compiler.Syntax.Nodes.Other;
 using Silk.Compiler.Syntax.Nodes.Statements;
 using Silk.Compiler.Text;
+using static Silk.Compiler.Binding.WrittenNames;
 
 namespace Silk.Compiler.Binding;
 
@@ -149,7 +150,7 @@ internal sealed partial class Binder
         }
 
         var name = explicitName?.Name ?? syntax.Name.Value as string ?? "";
-        var propertyType = BindType(syntax.Type, BodyScopeOf(type));
+        var propertyType = BindType(syntax.Type, _types.BodyScopeOf(type));
         if (syntax.Type is null)
         {
             _diagnostics.Report(DiagnosticDescriptors.Binder.MissingPropertyType, syntax.Name.Span, name);
@@ -528,11 +529,11 @@ internal sealed partial class Binder
         if (parameter.Type is null)
             return;
 
-        var type = BindType(parameter.Type, BodyScopeOf(property.DeclaringType));
+        var type = BindType(parameter.Type, _types.BodyScopeOf(property.DeclaringType));
         if (type == property.Type || type == TypeSymbol.Error || property.Type == TypeSymbol.Error)
             return;
 
-        _diagnostics.Report(DiagnosticDescriptors.Binder.SetterParameterType, parameter.Type.Span, InCode(property.Type, BodyScopeOf(property.DeclaringType)));
+        _diagnostics.Report(DiagnosticDescriptors.Binder.SetterParameterType, parameter.Type.Span, InCode(_types, property.Type, _types.BodyScopeOf(property.DeclaringType)));
     }
 
     /// <summary>

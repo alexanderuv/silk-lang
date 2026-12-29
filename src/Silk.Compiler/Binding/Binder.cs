@@ -330,7 +330,7 @@ internal sealed partial class Binder : IMembersFromInterfaces
                 _diagnostics.Report(DiagnosticDescriptors.Binder.MissingBody, declaration.Name.Span, name);
         }
 
-        var scope = BodyScopeOf(declaringType);
+        var scope = _types.BodyScopeOf(declaringType);
         var parameters = BindParameters(declaration.Parameters, scope);
 
         FunctionSymbol function;
@@ -626,12 +626,6 @@ internal sealed partial class Binder : IMembersFromInterfaces
     /// </summary>
     private Scope ScopeOf(FunctionSymbol function)
         => function.EnclosingType is { } type ? _types.MembersOf(type) : _topLevelScope;
-
-    /// <summary>
-    /// Gets the scope that the declarations in the body of <paramref name="type"/> are written in, or those
-    /// of the top level if it is <see langword="null"/>.
-    /// </summary>
-    private Scope BodyScopeOf(DeclaredTypeSymbol? type) => type is null ? _topLevelScope : _types.BodyOf(type);
 
     /// <summary>
     /// Gets the scope whose names the code of <paramref name="function"/> sees outside its own. The
@@ -1334,8 +1328,8 @@ internal sealed partial class Binder : IMembersFromInterfaces
             // Because of a header that has been reported, one may be a supertype of the other, which '==' needs, or one object
             // may have both types, which is enough for '==='.
             if (kind is BinaryOperatorKind.Equals or BinaryOperatorKind.NotEquals
-                ? MayDeriveFrom(leftType, rightType) || MayDeriveFrom(rightType, leftType)
-                : !leftType.IsValueType && !rightType.IsValueType && MayBeOneObject(leftType, rightType))
+                ? _types.MayDeriveFrom(leftType, rightType) || _types.MayDeriveFrom(rightType, leftType)
+                : !leftType.IsValueType && !rightType.IsValueType && _types.MayBeOneObject(leftType, rightType))
             {
                 return new BoundErrorExpression(syntax);
             }

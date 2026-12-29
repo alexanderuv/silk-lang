@@ -4,6 +4,7 @@ using Silk.Compiler.References;
 using Silk.Compiler.Symbols;
 using Silk.Compiler.Syntax.Nodes.Other;
 using Silk.Compiler.Syntax.Nodes.Types;
+using Silk.Compiler.Text;
 using static Silk.Compiler.Binding.VisibilityRules;
 
 namespace Silk.Compiler.Binding;
@@ -11,7 +12,8 @@ namespace Silk.Compiler.Binding;
 /// <summary>
 /// The types that a program declares, with their supertypes, and what a type name means in it. To find that can need an import or the
 /// header of another type first, which are resolved then, each once. Nothing here reports an error: what is wrong with an import
-/// or a header is kept for a check.
+/// or a header is kept for a check. What such an error leaves open, such as whether a type may derive from another one, is
+/// answered here too.
 /// </summary>
 /// <param name="declarations">The types by themselves.</param>
 /// <param name="topLevelScope">The scope of the program outside of its types.</param>
@@ -121,10 +123,10 @@ internal sealed class ProgramTypes(TypeDeclarations declarations, TopLevelScope 
     /// <summary>
     /// Gets the types that the header of <paramref name="type"/> lists although they cannot be supertypes of it, which are errors.
     /// </summary>
-    public IReadOnlyList<TypeSymbol> RejectedSupertypesOf(DeclaredTypeSymbol type) => _rejectedSupertypes.GetValueOrDefault(type) ?? [];
+    private IReadOnlyList<TypeSymbol> RejectedSupertypesOf(DeclaredTypeSymbol type) => _rejectedSupertypes.GetValueOrDefault(type) ?? [];
 
     /// <summary>Gets whether any header lists <paramref name="type"/> although it cannot.</summary>
-    public bool IsRejectedSupertype(TypeSymbol type) => _rejectedSupertypes.Values.Any(rejected => rejected.Contains(type));
+    private bool IsRejectedSupertype(TypeSymbol type) => _rejectedSupertypes.Values.Any(rejected => rejected.Contains(type));
 
     /// <summary>
     /// Takes <paramref name="supertype"/>, the base class or an interface of <paramref name="type"/>, out of its supertypes, because its
@@ -1104,6 +1106,49 @@ internal sealed class ProgramTypes(TypeDeclarations declarations, TopLevelScope 
     /// </summary>
     public bool MayMeanTypeInInterface(DeclaredTypeSymbol type, string name)
         => SelfAndSupertypesOf(type).Any(declaring => declaring is InterfaceSymbol && BodyOf(declaring).LookupLocalType(name) is not null);
+
+    /// <summary>
+    /// Gets the scope that the declarations in the body of <paramref name="type"/> are written in, or those
+    /// of the top level if it is <see langword="null"/>.
+    /// </summary>
+    public Scope BodyScopeOf(DeclaredTypeSymbol? type) => type is null ? topLevelScope : BodyOf(type);
+
+    /// <summary>
+    /// Gets the scope that a type at <paramref name="span"/> is looked up in: that of the body of the innermost type around it.
+    /// </summary>
+    public Scope TypeScopeAt(TextSpan span)
+        => BodyScopeOf(InOrder.LastOrDefault(type => type.Declaration.OpenBrace is { Span.End: var start } && start <= span.Start && span.End <= type.Declaration.Span.End));
+
+    /// <summary>
+    /// Gets whether <paramref name="type"/> is a subtype of <paramref name="supertype"/>, or may be one because of a header that has been
+    /// reported (see <see cref="MayDeriveFrom"/>).
+    /// </summary>
+    public bool IsOrMayBeSubtype(TypeSymbol type, TypeSymbol supertype) => core.IsSubtype(type, supertype) || MayDeriveFrom(type, supertype);
+
+    /// <summary>
+    /// Gets whether <paramref name="type"/> is a type of the program with supertypes that have been reported and
+    /// are not known, and <paramref name="supertype"/> may be one of them: an interface, for a class another
+    /// class, or a type that was listed although it cannot be a supertype.
+    /// </summary>
+    public bool MayDeriveFrom(TypeSymbol type, TypeSymbol supertype)
+        => supertype is NullableTypeSymbol { UnderlyingType: var underlying } ? MayDeriveFrom(type.NonNullable, underlying)
+            : type is DeclaredTypeSymbol { HasUnknownSupertypes: true } declared
+            && (supertype.IsInterface
+                || type is ClassSymbol && supertype is NamedTypeSymbol { IsValueType: false }
+                // It has 'Any' in any case.
+                || supertype != TypeSymbol.Any && SelfAndSupertypesOf(declared).Any(inheriting
+                    => RejectedSupertypesOf(inheriting).Any(rejected => core.IsSubtype(rejected, supertype))));
+
+    /// <summary>
+    /// Gets whether an object may have both of two types although <see cref="OperatorTable.CanBeOneObject"/> finds none that has,
+    /// because of a header that has been reported: one may be a supertype of the other (see <see cref="MayDeriveFrom"/>), or one
+    /// is an interface and the other is a type that a header lists although it cannot, such as a class that is not <c>open</c>.
+    /// </summary>
+    public bool MayBeOneObject(TypeSymbol left, TypeSymbol right)
+        => MayDeriveFrom(left, right)
+            || MayDeriveFrom(right, left)
+            || left.IsInterface && IsRejectedSupertype(right)
+            || right.IsInterface && IsRejectedSupertype(left);
 
     private NamedType NamedTypeOf(TypeSymbol type) => NamedType.Of(type, core);
 
