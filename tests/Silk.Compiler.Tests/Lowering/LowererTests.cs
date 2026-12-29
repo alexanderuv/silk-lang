@@ -34,7 +34,7 @@ public sealed class LowererTests
         var bound = AssertNoDiagnostics(InMain(body));
         Assert.NotEmpty(LoweredTree.HighLevelNodes(bound));
 
-        LoweredTree.AssertLowered(Lowerer.Lower(bound));
+        LoweredTree.AssertLowered(Lowerer.Lower(bound, []));
     }
 
     [Fact]
@@ -46,7 +46,7 @@ public sealed class LowererTests
             """);
         Assert.NotEmpty(LoweredTree.HighLevelNodes(bound));
 
-        LoweredTree.AssertLowered(Lowerer.Lower(bound));
+        LoweredTree.AssertLowered(Lowerer.Lower(bound, []));
     }
 
     [Fact]
@@ -58,7 +58,7 @@ public sealed class LowererTests
             """);
         Assert.NotEmpty(LoweredTree.HighLevelNodes(bound));
 
-        var lowered = Lowerer.Lower(bound);
+        var lowered = Lowerer.Lower(bound, []);
 
         LoweredTree.AssertLowered(lowered);
         var constructor = Assert.Single(Assert.Single(lowered.Types).Constructors);
@@ -73,7 +73,7 @@ public sealed class LowererTests
         var lowered = Lowerer.Lower(AssertNoDiagnostics(InMain("""
             for i in 1...3 { Print(when i { in 1...2 -> "low"; !in 0..<9 -> "far"; else -> "high" }) }
             for j in 1..<3 { }
-            """)));
+            """)), []);
 
         var nodes = LoweredTree.Nodes(lowered);
         Assert.Equal(nodes.Count, nodes.Distinct(ReferenceEqualityComparer.Instance).Count());
@@ -87,7 +87,7 @@ public sealed class LowererTests
             func Main() { }
             """);
 
-        var lowered = Lowerer.Lower(bound).Functions[0];
+        var lowered = Lowerer.Lower(bound, []).Functions[0];
 
         Assert.Equal("q", Assert.IsType<BoundLiteralExpression>(lowered.Defaults[0]).Value.BoxedValue);
         Assert.Equal("r", Assert.IsType<BoundLiteralExpression>(lowered.Defaults[2]).Value.BoxedValue);
@@ -101,7 +101,7 @@ public sealed class LowererTests
             func F(n: Int): Int = n
             func Main() { Print(F(1)) }
             """);
-        var lowered = Lowerer.Lower(bound);
+        var lowered = Lowerer.Lower(bound, []);
 
         Assert.Equal(bound.Functions.Select(f => f.Symbol), lowered.Functions.Select(f => f.Symbol));
         Assert.Equal(bound.Functions.Select(f => f.Parameters), lowered.Functions.Select(f => f.Parameters));
@@ -197,7 +197,7 @@ public sealed class LowererTests
         var bound = AssertNoDiagnostics(InMain($"for i in 1{range}3 {{ let x = i }}"));
         var loop = Assert.IsType<BoundForRangeStatement>(MainOf(bound).Statements[0]);
 
-        var block = Assert.IsType<BoundBlockStatement>(MainOf(Lowerer.Lower(bound)).Statements[0]);
+        var block = Assert.IsType<BoundBlockStatement>(MainOf(Lowerer.Lower(bound, [])).Statements[0]);
         var variable = Assert.IsType<BoundVariableDeclaration>(block.Statements[0]);
         var end = Assert.IsType<BoundVariableDeclaration>(block.Statements[1]);
         Assert.Same(loop.Variable, variable.Variable);
@@ -612,7 +612,7 @@ public sealed class LowererTests
         var (program, _) = Bind("func F(x: Thing) { Print(x) }\nfunc Main() { }", core);
 
         Assert.Empty(program.Diagnostics);
-        Assert.Equal(tests, LoweredTree.Nodes(Lowerer.Lower(program)).OfType<BoundTypeTestExpression>().Select(test => test.TestedType.Name));
+        Assert.Equal(tests, LoweredTree.Nodes(Lowerer.Lower(program, [])).OfType<BoundTypeTestExpression>().Select(test => test.TestedType.Name));
     }
 
     [Theory]
@@ -637,7 +637,7 @@ public sealed class LowererTests
         var (program, _) = Bind("func F(x: Thing) { Print(x) }\nfunc Main() { }", core);
 
         Assert.Empty(program.Diagnostics);
-        var nodes = LoweredTree.Nodes(Lowerer.Lower(program));
+        var nodes = LoweredTree.Nodes(Lowerer.Lower(program, []));
         Assert.Equal(tests, nodes.OfType<BoundTypeTestExpression>().Select(test => test.TestedType.Name));
         Assert.Equal(boxes, nodes.Count(node => node is BoundConversionExpression conversion && conversion.Type == TypeSymbol.Any));
     }
@@ -646,7 +646,7 @@ public sealed class LowererTests
     [InlineData("func Main() { Print(5) }\nfunc F() { Print(Convert.ToString(5)) }")]
     [InlineData("func F() { Print(Convert.ToString(5)) }\nfunc Main() { Print(5) }")]
     public void ConvertToStringOfANumber_IsNotTestedForNull_WhateverWasLoweredBefore(string source)
-        => Assert.DoesNotContain(LoweredTree.Nodes(Lowerer.Lower(AssertNoDiagnostics(source))), static node => node is BoundCoalesceExpression);
+        => Assert.DoesNotContain(LoweredTree.Nodes(Lowerer.Lower(AssertNoDiagnostics(source), [])), static node => node is BoundCoalesceExpression);
 
     [Theory]
     [InlineData("DayOfWeek", "IFormattable.ToString", 0)]
@@ -687,7 +687,7 @@ public sealed class LowererTests
     }
 
     private static IReadOnlyList<BoundNode> NodesOfF(string source)
-        => [.. LoweredTree.Nodes(Lowerer.Lower(AssertNoDiagnostics($"{source}\nfunc Main() {{ }}")))];
+        => [.. LoweredTree.Nodes(Lowerer.Lower(AssertNoDiagnostics($"{source}\nfunc Main() {{ }}"), []))];
 
     // ---- function ends ----
 
@@ -703,7 +703,7 @@ public sealed class LowererTests
     [Fact]
     public void EmptyUnitFunction_ReturnsAtOnce()
     {
-        var body = MainOf(Lowerer.Lower(AssertNoDiagnostics("func Main() { }"))).Statements;
+        var body = MainOf(Lowerer.Lower(AssertNoDiagnostics("func Main() { }"), [])).Statements;
         Assert.IsType<BoundReturnExpression>(Assert.IsType<BoundExpressionStatement>(Assert.Single(body)).Expression);
     }
 
@@ -716,7 +716,7 @@ public sealed class LowererTests
             }
             func Main() { }
             """);
-        Assert.Same(bound.Functions[0].Body, Lowerer.Lower(bound).Functions[0].Body);
+        Assert.Same(bound.Functions[0].Body, Lowerer.Lower(bound, []).Functions[0].Body);
     }
 
     [Fact]
@@ -727,7 +727,7 @@ public sealed class LowererTests
                 if n < 0 { return -1 } else { return 1 }
             }
             func Main() { }
-            """));
+            """), []);
         var body = lowered.Functions[0].Statements;
         Assert.Equal(2, body.Count);
         Assert.IsType<BoundUnreachableStatement>(body[1]);
@@ -884,7 +884,7 @@ public sealed class LowererTests
             """, TestReferences.LoadCore(TestReferences.WithLibrary));
         Assert.Empty(program.Diagnostics);
 
-        var statement = Assert.IsType<BoundExpressionStatement>(MainOf(Lowerer.Lower(program)).Statements[0]);
+        var statement = Assert.IsType<BoundExpressionStatement>(MainOf(Lowerer.Lower(program, [])).Statements[0]);
         var block = Assert.IsType<BoundBlockExpression>(statement.Expression);
         // The field is read before the arguments run, so that a null object fails first.
         Assert.Equal(["<receiver>", "Spot", "<second>"], block.Statements.Select(static s => s is BoundExpressionStatement { Expression: BoundFieldExpression read }
@@ -920,7 +920,7 @@ public sealed class LowererTests
             }
             """, TestReferences.LoadCore(TestReferences.WithLibrary));
         Assert.Empty(program.Diagnostics);
-        return Assert.IsType<BoundExpressionStatement>(MainOf(Lowerer.Lower(program)).Statements[4]).Expression;
+        return Assert.IsType<BoundExpressionStatement>(MainOf(Lowerer.Lower(program, [])).Statements[4]).Expression;
     }
 
     [Fact]
@@ -1023,7 +1023,7 @@ public sealed class LowererTests
             }
             """, TestReferences.LoadCore(TestReferences.WithLibrary));
         Assert.False(program.Diagnostics.HasErrors);
-        var lowered = Lowerer.Lower(program);
+        var lowered = Lowerer.Lower(program, []);
         LoweredTree.AssertLowered(lowered);
         return Assert.IsType<BoundBlockExpression>(Assert.IsType<BoundExpressionStatement>(MainOf(lowered).Statements[6]).Expression);
     }
@@ -1131,7 +1131,7 @@ public sealed class LowererTests
             """);
         Assert.Same(DiagnosticDescriptors.Binder.UnsupportedConstruct, Assert.Single(program.Diagnostics).Descriptor);
 
-        var statement = Assert.IsType<BoundExpressionStatement>(MainOf(Lowerer.Lower(program)).Statements[0]);
+        var statement = Assert.IsType<BoundExpressionStatement>(MainOf(Lowerer.Lower(program, [])).Statements[0]);
         var block = Assert.IsType<BoundBlockExpression>(statement.Expression);
 
         var spill = Assert.IsType<BoundVariableDeclaration>(Assert.Single(block.Statements));
@@ -1167,7 +1167,7 @@ public sealed class LowererTests
 
     private static BoundExpression LowerCallStatement(string source, string function = "Main")
     {
-        var lowered = Lowerer.Lower(AssertNoDiagnostics(source));
+        var lowered = Lowerer.Lower(AssertNoDiagnostics(source), []);
         var body = lowered.Functions.Single(f => f.Symbol.Name == function).Block;
         return Assert.IsType<BoundExpressionStatement>(body.Statements[0]).Expression;
     }
@@ -1183,7 +1183,7 @@ public sealed class LowererTests
         """;
 
     private static IReadOnlyList<BoundStatement> LowerMain(string body)
-        => MainOf(Lowerer.Lower(AssertNoDiagnostics(InMain(body)))).Statements;
+        => MainOf(Lowerer.Lower(AssertNoDiagnostics(InMain(body)), [])).Statements;
 
     /// <summary>
     /// Lowers <paramref name="body"/> as Main's body and returns the initializer of the
@@ -1277,7 +1277,7 @@ public sealed class LowererTests
             """);
         Assert.Single(diagnostics);
 
-        var lowered = Lowerer.Lower(bound);
+        var lowered = Lowerer.Lower(bound, []);
         Assert.Contains(LoweredTree.Nodes(lowered), node => node is BoundErrorExpression);
         Assert.DoesNotContain(LoweredTree.Nodes(lowered), node => node is BoundConcatenationExpression);
     }
@@ -1305,7 +1305,7 @@ public sealed class LowererTests
     }
 
     private static IReadOnlyList<BoundStatement> LoweredMainOf(BoundProgram bound)
-        => MainOf(Lowerer.Lower(bound)).Statements;
+        => MainOf(Lowerer.Lower(bound, [])).Statements;
 
     private static VariableSymbol VariableOf(BoundExpression? expression)
         => Assert.IsType<BoundVariableExpression>(expression).Variable;

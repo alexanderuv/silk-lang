@@ -297,5 +297,40 @@ internal sealed class EarlyReads
             if (property is not null && call.Function is AccessorSymbol { IsGenerated: true })
                 (call.Function == property.Getter ? Reads : Writes).Add(property);
         }
+
+        /// <summary>
+        /// Records what gives the text of <paramref name="value"/> for a string template, <c>String + value</c> or <c>Print</c>. That
+        /// does not depend on the type that a conversion gives the value, also in a branch, as in <see cref="Lowering.TextConversion"/>.
+        /// </summary>
+        public void AddTextOf(BoundExpression value, CoreTypes core)
+        {
+            switch (value)
+            {
+                case { Type.HasValue: false } or BoundTypedConstantExpression { Value: null }:
+                    return;
+                case BoundConversionExpression { Type.IsValueType: false, Operand: var converted }:
+                    AddTextOf(converted, core);
+                    return;
+                case BoundIfExpression { Then: var then, Else: { } @else }:
+                    AddTextOf(then, core);
+                    AddTextOf(@else, core);
+                    return;
+                case BoundBlockExpression { Value: { } last }:
+                    AddTextOf(last, core);
+                    return;
+                case BoundNullCoalescingExpression { Value: var left, Right: var right }:
+                    AddTextOf(left, core);
+                    AddTextOf(right, core);
+                    return;
+                case BoundWhenExpression choice:
+                    AddTextOf(choice.ToConditionals(), core);
+                    return;
+            }
+
+            if (core.FindTextMethod(value.Type.NonNullable) is { } toString)
+                Add(new BoundCallExpression(value.Syntax!, toString, [], receiver: value), isReachable: true);
+            else
+                MayRunOverridesOfDotNet |= value.Type.NonNullable.ToStringConversion is not (ToStringConversion.Identity or ToStringConversion.BoolKeyword);
+        }
     }
 }

@@ -1,3 +1,4 @@
+using System.Collections.Frozen;
 using System.Collections.Immutable;
 using System.Diagnostics;
 using Silk.Compiler.Binding;
@@ -10,8 +11,7 @@ namespace Silk.Compiler.Lowering;
 
 /// <summary>
 /// Rewrites a bound program, function bodies and parameter defaults alike, into the
-/// lowered node set that flow analysis and the emitter handle. It runs after binding
-/// and before flow analysis and emitting.
+/// lowered node set that the emitter handles. It runs after flow analysis and before emitting.
 /// </summary>
 /// <remarks>
 /// It rewrites:
@@ -35,6 +35,8 @@ namespace Silk.Compiler.Lowering;
 /// <item>a safe call, and <c>??</c>, into a test of its receiver or left operand, stored in a local, for null;</item>
 /// <item>the operand of <c>!!</c> of a nullable value type, unless it is a local or parameter, into a local;</item>
 /// <item><c>==</c> with a nullable value type or with <c>null</c> into tests for null and a comparison of the values;</item>
+/// <item>the first assignment of a property that a subclass can override, in the code that creates the object, into a store in the
+/// backing field, where a call of the setter would run the override before the subclass has its own properties;</item>
 /// <item>the end of each function body into an explicit <c>return</c>, or, for a
 /// function that returns a value, an unreachable end.</item>
 /// </list>
@@ -57,11 +59,15 @@ internal sealed class Lowerer : BoundTreeRewriter
     // Console.WriteLine(String), once a call of Print needs it
     private MetadataMethod? _writeLine;
 
+    // The calls of setters that run as stores in the backing field.
+    private readonly FrozenSet<BoundCallExpression> _firstAssignments;
+
     // The locals that replace those of a safe call or '??' whose value comes from an object, which only the lowered receiver shows.
     private readonly Dictionary<VariableSymbol, VariableSymbol> _valuesOfObjects = [];
 
-    private Lowerer(BoundProgram program)
+    private Lowerer(BoundProgram program, FrozenSet<BoundCallExpression> firstAssignments)
     {
+        _firstAssignments = firstAssignments;
         _core = program.Core;
         _text = new TextConversion(_core);
     }
@@ -69,12 +75,16 @@ internal sealed class Lowerer : BoundTreeRewriter
     /// <summary>
     /// Returns the types, top-level properties, functions and Main of <paramref name="program"/>, with every body,
     /// initializer and parameter default lowered, and the <see cref="GeneratedMethods"/> of its types. The
-    /// diagnostics and global scope of the program, which flow analysis and emitting do not use, are
-    /// not carried over.
+    /// diagnostics and global scope of the program, which emitting does not use, are not carried over.
     /// </summary>
-    public static LoweredProgram Lower(BoundProgram program)
+    /// <param name="program">The program.</param>
+    /// <param name="firstAssignments">
+    /// The calls of setters that flow analysis finds to be the first assignments of properties that a subclass can override. Any
+    /// other setter does the same as a store in the field, so its calls stay.
+    /// </param>
+    public static LoweredProgram Lower(BoundProgram program, FrozenSet<BoundCallExpression> firstAssignments)
     {
-        var lowerer = new Lowerer(program);
+        var lowerer = new Lowerer(program, firstAssignments);
         var functions = new List<BoundFunction>(program.Functions.Count);
         BoundFunction? main = null;
         foreach (var function in program.Functions)
@@ -106,7 +116,7 @@ internal sealed class Lowerer : BoundTreeRewriter
     /// <summary>
     /// Lowers <paramref name="body"/>, that of <paramref name="function"/>, and ends it explicitly unless it already ends in a
     /// <c>return</c>: a <c>Unit</c> function may fall off its end, so it returns there;
-    /// no other function may, so its end is marked unreachable, which flow analysis checks.
+    /// no other function may, which flow analysis has checked, so its end is marked unreachable.
     /// </summary>
     private BoundBlockStatement LowerBody(BoundBlockStatement body, FunctionSymbol function)
     {
@@ -121,6 +131,12 @@ internal sealed class Lowerer : BoundTreeRewriter
             : new BoundUnreachableStatement(syntax);
         return new BoundBlockStatement(body.Syntax, [.. body.Statements, end]);
     }
+
+    /// <inheritdoc/>
+    protected internal override BoundNode VisitExpressionStatement(BoundExpressionStatement node)
+        => node.Expression is BoundCallExpression { Function: AccessorSymbol { Property: var property } } call && _firstAssignments.Contains(call)
+            ? new BoundFieldAssignmentStatement(call.Syntax, property.BackingField, call.Receiver, RewriteExpression(call.Arguments[0]))
+            : base.VisitExpressionStatement(node);
 
     /// <summary>
     /// Lowers <c>when</c> to <c>{ let subject = s; if c1 || c2 { a } else if c3 { b } else { e } }</c> (see
@@ -594,6 +610,7 @@ internal sealed class Lowerer : BoundTreeRewriter
     /// </summary>
     protected internal override BoundNode VisitCallExpression(BoundCallExpression node)
     {
+        Debug.Assert(!_firstAssignments.Contains(node), "An assignment is a statement.");
         switch (node.Function.Intrinsic)
         {
             case null:

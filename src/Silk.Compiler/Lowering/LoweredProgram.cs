@@ -4,10 +4,10 @@ namespace Silk.Compiler.Lowering;
 
 /// <summary>
 /// A program the <see cref="Lowerer"/> rewrote into the lowered node set, which is
-/// what flow analysis and the emitter take. Only a program without errors is emitted.
+/// what the emitter takes.
 /// </summary>
 /// <remarks>
-/// Only <see cref="Lowerer.Lower"/>, <see cref="FirstAssignmentRewriter.Rewrite"/> and the passes that use <see cref="RewriteWith"/>
+/// Only <see cref="Lowerer.Lower"/> and the passes that use <see cref="RewriteWith"/>
 /// build one outside tests. The type does not check its nodes: a node of a kind the lowerer
 /// rewrites fails when a <see cref="LoweredTreeVisitor"/> visits it.
 /// </remarks>

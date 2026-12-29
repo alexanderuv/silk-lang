@@ -249,7 +249,7 @@ public sealed class BoundTreeVisitorTests
     private static IEnumerable<BoundFunction> BoundAndLoweredFunctions()
     {
         var program = AssertNoDiagnostics(EveryNodeProgram);
-        return program.Functions.Concat(Lowerer.Lower(program).Functions);
+        return program.Functions.Concat(Lowerer.Lower(program, []).Functions);
     }
 
     private static IEnumerable<Type> ConcreteNodeTypes()

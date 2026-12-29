@@ -39,7 +39,7 @@ internal sealed class TextConversion(CoreTypes core)
                 return Literal("null", syntax);
 
             // The text does not depend on the type that the value has been converted to, so it is
-            // found without the conversion, which would box a number.
+            // found without the conversion, which would box a number. EarlyReads.Code.AddTextOf finds the same values.
             case BoundConversionExpression { Type.IsValueType: false } conversion:
                 return ToText(conversion.Operand, syntax);
             case BoundIfExpression { Else: { } @else } conditional when EndsInObjectConversion(conditional):

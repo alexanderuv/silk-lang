@@ -68,5 +68,5 @@ public sealed class BranchHoisterTests
 
     private static LoweredProgram Rewrite(string statements) => BranchHoister.Rewrite(Lower(statements));
 
-    private static LoweredProgram Lower(string statements) => Lowerer.Lower(AssertNoDiagnostics($"func Main() {{ {statements} }}"));
+    private static LoweredProgram Lower(string statements) => Lowerer.Lower(AssertNoDiagnostics($"func Main() {{ {statements} }}"), []);
 }

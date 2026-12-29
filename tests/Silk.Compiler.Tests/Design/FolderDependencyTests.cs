@@ -36,9 +36,6 @@ public sealed class FolderDependencyTests
     /// </summary>
     private static readonly string[] Exceptions =
     [
-        // The errors about the flow of a program are found in its lowered code.
-        "Analysis/FlowAnalysis uses Lowering",
-
         // A constructor without syntax is one that the compiler adds.
         "Emit/EmittedDeclaredType uses Syntax",
 
