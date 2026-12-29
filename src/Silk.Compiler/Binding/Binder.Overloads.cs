@@ -53,7 +53,7 @@ internal sealed partial class Binder
     {
         _duplicates.UnionWith([overload, previous]);
         ImmutableArray<DiagnosticNote> notes = [NoteAtPrevious(previous, DeclarationSpan(previous))];
-        if (HaveSameSignature(overload, previous))
+        if (MemberSignatures.TakeSameNulls(overload, previous))
             _diagnostics.Report(DiagnosticDescriptors.Binder.DuplicateOverload, DeclarationSpan(overload), notes, SignatureWithTypes(overload), AdviceOnDuplicate(overload, previous));
         else
             _diagnostics.Report(DiagnosticDescriptors.Binder.OverloadsDifferOnlyInNull, DeclarationSpan(overload), notes, NameOf(previous, new TypeNames(TypesIn(previous))));
@@ -82,7 +82,7 @@ internal sealed partial class Binder
     /// has the same name and signature, the first in the source if there are several.
     /// </summary>
     private FunctionSymbol? FindDuplicate(FunctionSymbol function)
-        => OverloadsOf(function).Where(other => HaveSameDotNetSignature(other, function)).MinBy(static other => DeclarationSpan(other).Start);
+        => OverloadsOf(function).Where(other => MemberSignatures.HaveSameParameters(other, function)).MinBy(static other => DeclarationSpan(other).Start);
 
     /// <summary>
     /// Gets the functions declared so far under the name of <paramref name="function"/>, where it is
@@ -97,37 +97,6 @@ internal sealed partial class Binder
         return function is not MethodSymbol && _declaredTypes.GetValueOrDefault(function.Name) is DeclaredTypeSymbol type
             ? KnownConstructorsOf(type).Concat(declared)
             : declared;
-    }
-
-    /// <summary>
-    /// Gets whether two functions have the same CLR signature as far as overloading goes:
-    /// the same parameter types and modifiers in the same order. A parameter whose type
-    /// failed to bind has already been reported, so it never makes a duplicate.
-    /// </summary>
-    private static bool HaveSameSignature(FunctionSymbol first, FunctionSymbol second) => HaveSameSignature(first, second, static type => type);
-
-    /// <summary>
-    /// Gets whether two functions have the <see cref="HaveSameSignature(FunctionSymbol, FunctionSymbol)">same signature</see>
-    /// for .NET, where the <c>?</c> of a reference type does not count.
-    /// </summary>
-    private static bool HaveSameDotNetSignature(FunctionSymbol first, FunctionSymbol second) => HaveSameSignature(first, second, static type => type.DotNetType);
-
-    private static bool HaveSameSignature(FunctionSymbol first, FunctionSymbol second, Func<TypeSymbol, TypeSymbol> comparedType)
-    {
-        if (first.Parameters.Count != second.Parameters.Count)
-            return false;
-
-        for (var i = 0; i < first.Parameters.Count; i++)
-        {
-            var (parameter, other) = (first.Parameters[i], second.Parameters[i]);
-            if (parameter.Type == TypeSymbol.Error || comparedType(parameter.Type) != comparedType(other.Type))
-                return false;
-
-            if (parameter.IsVararg != other.IsVararg || parameter.ReferenceKind != other.ReferenceKind)
-                return false;
-        }
-
-        return true;
     }
 
     /// <summary>
@@ -602,7 +571,7 @@ internal sealed partial class Binder
                 return false;
 
             var parameter = fit.ParameterFor(argument);
-            return AsEachType(boundArguments[argument]).Select(static typed => WithoutNulls(typed.Type.NonNullable))
+            return AsEachType(boundArguments[argument]).Select(static typed => typed.Type.NonNullable.WithoutNulls)
                 .Any(type => parameter.TakesVariable ? IsExactType(type, parameter.Type) : IsImplicitConversion(type, ArgumentType(fit.Function, parameter)));
         }
     }
@@ -681,7 +650,7 @@ internal sealed partial class Binder
 
         List<FunctionSymbol> methods = function.Visibility == Visibility.Private || IsStatic(function) || function is MetadataFunction { Hiders.IsEmpty: false }
             ? []
-            : [.. candidates.InterfaceMembers.Where(member => AreOneMethod(member, function))];
+            : [.. candidates.InterfaceMembers.Where(member => MemberSignatures.AreSame(member, function))];
         if (candidates.IsSuper && methods.Exists(static member => !member.IsAbstract))
             methods.RemoveAll(static member => member.IsAbstract);
         return methods.Count > 0 ? methods : [function];
@@ -981,8 +950,7 @@ internal sealed partial class Binder
     {
         // Between two methods that .NET cannot tell apart, only what they say about null can choose. Between two of another language it
         // does not.
-        var comparesNulls = HaveSameDotNetSignature(first.Function, second.Function)
-            && !HaveSameSignature(first.Function, second.Function)
+        var comparesNulls = MemberSignatures.DifferOnlyInNull(first.Function, second.Function)
             && !(IsDeclaredInOtherLanguage(first.Function) && IsDeclaredInOtherLanguage(second.Function));
         var better = false;
         for (var i = 0; i < arguments.Count; i++)

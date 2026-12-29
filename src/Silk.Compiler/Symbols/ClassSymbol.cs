@@ -255,7 +255,7 @@ internal sealed class ClassSymbol(
         var accessors = Properties.Concat(LeftOutMembers.OfType<PropertySymbol>())
             .SelectMany(static property => new[] { property.Getter, property.Setter })
             .OfType<AccessorSymbol>();
-        return Methods.Concat(LeftOutMembers.OfType<MethodSymbol>()).Concat<FunctionSymbol>(accessors).Any(other => other.Name == function.Name && other.HasSameTypesAs(function) && other.IsVirtual);
+        return Methods.Concat(LeftOutMembers.OfType<MethodSymbol>()).Concat<FunctionSymbol>(accessors).Any(other => other.IsVirtual && MemberSignatures.HaveSameSlot(other, function));
     }
 
     /// <summary>

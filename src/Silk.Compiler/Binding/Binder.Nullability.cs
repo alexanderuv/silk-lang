@@ -77,7 +77,7 @@ internal sealed partial class Binder
     /// </summary>
     private ImmutableArray<DiagnosticNote> NotesOnNull(BoundExpression value, string type, TypeSymbol target)
         => ConvertsUnlessNull(value, target) ? NotesOnNull((value, type))
-            : IsImplicitConversion(WithoutNulls(value.Type), target) ? NotesOnUnannotated(value)
+            : IsImplicitConversion(value.Type.WithoutNulls, target) ? NotesOnUnannotated(value)
             : [];
 
     /// <summary>
@@ -463,12 +463,6 @@ internal sealed partial class Binder
         };
     }
 
-    /// <summary>
-    /// Gets the type that <paramref name="type"/>, one of a .NET member without annotations, would be if the member said that nothing
-    /// is null: a reference type without <c>?</c>, also for the elements of an array.
-    /// </summary>
-    private static TypeSymbol WithoutNulls(TypeSymbol type) => type.DotNetType is ArrayTypeSymbol array ? array.WithoutNullability : type.DotNetType;
-
     private static DiagnosticNote NoteOnUnannotated(SyntaxNode syntax, string member) => new(syntax.Span, $"the .NET member '{member}' says nothing about null");
 
     /// <summary>
@@ -704,7 +698,7 @@ internal sealed partial class Binder
             ?? inherited;
 
         bool IsLike(FunctionSymbol own)
-            => own.Visibility == Visibility.Public && IsAccessor(own) == IsAccessor(member) && HaveSameDotNetParameters(own, member, baseClass);
+            => own.Visibility == Visibility.Public && IsAccessor(own) == IsAccessor(member) && MemberSignatures.HaveSameParameters(own, member, baseClass.LookupLevels);
     }
 
     /// <summary>
@@ -717,7 +711,7 @@ internal sealed partial class Binder
     private FunctionSymbol? FindUnlikeFor(DeclaredTypeSymbol type, MetadataMethod inherited, FunctionSymbol member)
     {
         var running = FindRunningFor(type, inherited, member);
-        var fits = !IsOfOtherLanguage(member) || member is not MetadataMethod slot ? TakesSameNulls(running, member)
+        var fits = !IsOfOtherLanguage(member) || member is not MetadataMethod slot ? MemberSignatures.TakeSameNulls(running, member)
             : !RefusesNull(running, slot) || IsOfOtherLanguage(running) && !IsOverriddenInSilk(type, slot);
         return fits ? null : running;
     }
@@ -730,7 +724,7 @@ internal sealed partial class Binder
     {
         // No property of Silk can say that only its setter takes null, as [AllowNull] does.
         var isSetter = IsAccessor(implemented) && implemented.Parameters.Count > 0;
-        return (!isSetter || implemented.DeclaringType.FindPropertyWith(implemented) is { Type: NullableTypeSymbol }) && TakesMoreNulls(implemented, own);
+        return (!isSetter || implemented.DeclaringType.FindPropertyWith(implemented) is { Type: NullableTypeSymbol }) && MemberSignatures.TakesMoreNulls(implemented, own);
     }
 
     /// <summary>
@@ -747,7 +741,7 @@ internal sealed partial class Binder
     {
         var name = IsAccessor(own) ? $"{names.Of(own.ContainingType!)}.{own.Name[4..]}" : SignatureWithNames(own, names);
         string[] refused = [.. own.Parameters.Zip(implemented.Parameters)
-            .Where(static pair => pair.First.Type is not NullableTypeSymbol && pair.Second.Type is NullableTypeSymbol)
+            .Where(static pair => MemberSignatures.TakesMoreNulls(pair.Second, pair.First))
             .Select(static pair => $"'{pair.First.Name}'")];
         return refused is [] ? $"'{name}' may {(IsAccessor(own) ? "be" : "return")} null"
             : $"'{name}' takes no null{(IsAccessor(own) ? "" : $" for {string.Join(" and ", refused)}")}";
@@ -816,8 +810,7 @@ internal sealed partial class Binder
         bool IsMatchedAgain(FunctionSymbol own, MetadataMethod slot)
             => settling.Implements(slot)
                 && type.ReimplementedInterfaces.Contains(slot.DeclaringType)
-                && own.Name == slot.Name
-                && HasRuntimeSignatureOf(own, slot);
+                && MemberSignatures.HaveSameSlot(own, slot);
 
         static IEnumerable<FunctionSymbol> WithTypeInferred(ValueSymbol own)
         {
@@ -931,7 +924,7 @@ internal sealed partial class Binder
                 return dotNet.FindPublicRunFor(ofDotNet);
 
             return !IsAccessor(slot) && FunctionsLike(type, slot).FirstOrDefault(static own => own.IsVirtual) is { } own && !IsAccessor(own)
-                && (DifferOnlyInNull(own, slot, type) || own is MetadataMethod inherited && FindUnlikeFor(type, inherited, slot) is not null) ? own : null;
+                && (MemberSignatures.DifferOnlyInNull(own, slot, LevelsOf(type)) || own is MetadataMethod inherited && FindUnlikeFor(type, inherited, slot) is not null) ? own : null;
         }
     }
 }

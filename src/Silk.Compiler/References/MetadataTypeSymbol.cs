@@ -236,7 +236,7 @@ internal sealed class MetadataTypeSymbol : NamedTypeSymbol
         => !LeavingBridges.Contains(slot)
             && (ExplicitImplementations.Any(own => own.Overridden == slot)
                 || Assembly.Read(ResolveInterfaces).Any(listed => listed.Type == slot.DeclaringType)
-                    && Methods.Any(own => own is { IsVirtual: true, IsLeftOut: false } && own.HasSignatureOf(slot, LookupLevels.TypeArgumentsOf(this))));
+                    && Methods.Any(own => own is { IsVirtual: true, IsLeftOut: false } && MemberSignatures.HaveSameSlot(own, slot, LookupLevels)));
 
     /// <summary>
     /// Gets whether the metadata of this class or struct itself lists the interface of <paramref name="slot"/>, or one that extends it.
@@ -586,7 +586,7 @@ internal sealed class MetadataTypeSymbol : NamedTypeSymbol
             if (declaring.ExplicitImplementations.Any(own => own.Overridden == method))
                 return !isLeft && !DiffersInNull(method);
             if (isListed
-                && declaring.Methods.Any(own => own is { IsVirtual: true, IsLeftOut: false } && own.HasSignatureOf(method, LookupLevels.TypeArgumentsOf(declaring)))
+                && declaring.Methods.Any(own => own is { IsVirtual: true, IsLeftOut: false } && MemberSignatures.HaveSameSlot(own, method, LookupLevels))
                 && (declaring.Assembly.IsSilk || !HasSilkMemberFor(method)))
             {
                 return !IsTooGeneral(method, declaring) && !DiffersInNull(method);
@@ -618,7 +618,7 @@ internal sealed class MetadataTypeSymbol : NamedTypeSymbol
                         && (isVirtual ? RunTheSame(called, own) : called.DeclaringType == own.DeclaringType && called.Handle == own.Handle);
             }
 
-            if (isListed && declaring.Methods.FirstOrDefault(other => other.IsVirtual && other.HasSignatureOf(method, LookupLevels.TypeArgumentsOf(declaring))) is { } match)
+            if (isListed && declaring.Methods.FirstOrDefault(other => other.IsVirtual && MemberSignatures.HaveSameSlot(other, method, LookupLevels)) is { } match)
                 return RunTheSame(match, own);
         }
 
@@ -647,7 +647,7 @@ internal sealed class MetadataTypeSymbol : NamedTypeSymbol
             }
             else if ((declaring.HasInterfaceOf(method) ? classes.Skip(i).TakeWhile(type => type.FindBodyOf(method) is null) : run.Count == 0 && IsBelowAbstract(i) ? [declaring] : [])
                     .SelectMany(static type => type.Methods)
-                    .FirstOrDefault(own => own.IsVirtual && own.HasSignatureOf(method, LookupLevels.TypeArgumentsOf(own.DeclaringType))) is { } match)
+                    .FirstOrDefault(own => own.IsVirtual && MemberSignatures.HaveSameSlot(own, method, LookupLevels)) is { } match)
             {
                 run = [match];
             }
@@ -754,7 +754,7 @@ internal sealed class MetadataTypeSymbol : NamedTypeSymbol
             && LookupLevels.Missing is null
             && !OverridesLeftOut(method)
             && !LookupLevels.Types.SelectMany(static level => level).Any(declaring
-                => declaring.Methods.Any(own => own is { IsVirtual: true, IsLeftOut: false } && own.IsSpecialName == method.IsSpecialName && own.HasSignatureOf(method, []))
+                => declaring.Methods.Any(own => own is { IsVirtual: true, IsLeftOut: false } && own.IsSpecialName == method.IsSpecialName && MemberSignatures.HaveSameSlot(own, method))
                     && !IsTooGeneral(method, declaring)
                     && (declaring.Assembly.IsSilk || !HasSilkMemberFor(method))
                     && !DiffersInNull(method));
@@ -829,7 +829,7 @@ internal sealed class MetadataTypeSymbol : NamedTypeSymbol
             var lists = declaring.HasInterfaceOf(method);
             if (declaring.ExplicitImplementations.Any(own => own.Overridden == method))
                 return declaring.FindBodyOf(method) is { } body ? FindDiffering(body) : null;
-            if ((isListed || lists) && declaring.Methods.FirstOrDefault(own => own is { IsVirtual: true, IsLeftOut: false } && own.HasSignatureOf(method, LookupLevels.TypeArgumentsOf(declaring))) is { } match)
+            if ((isListed || lists) && declaring.Methods.FirstOrDefault(own => own is { IsVirtual: true, IsLeftOut: false } && MemberSignatures.HaveSameSlot(own, method, LookupLevels)) is { } match)
                 return FindClosest(match) is var closest && PublicDiffers(closest) ? closest : null;
 
             isListed |= lists && !(declaring.Assembly.IsSilk && classes.Skip(i + 1).Any(type => !type.Assembly.IsSilk && type.Implements(method)));
@@ -880,7 +880,7 @@ internal sealed class MetadataTypeSymbol : NamedTypeSymbol
         // An override with the same signature would have been taken itself. But one that returns a more derived type runs too.
         MetadataMethod FindDerivedOverride(MetadataMethod taken)
             => classes.SelectMany(static type => type.Methods)
-                .First(own => own == taken || !own.HasSignatureOf(method, LookupLevels.TypeArgumentsOf(own.DeclaringType)) && Overrides(own, taken));
+                .First(own => own == taken || !MemberSignatures.HaveSameSlot(own, method, LookupLevels) && Overrides(own, taken));
 
         // An abstract class that only inherits it from one of Silk may leave the member to its subclasses. Unlike for
         // 'IsCheckedOutsideSilk', one that lists it again counts.
@@ -1264,11 +1264,11 @@ internal sealed class MetadataTypeSymbol : NamedTypeSymbol
         foreach (var declaring in LookupLevels.Types.SelectMany(static level => level))
         {
             var typeArguments = LookupLevels.TypeArgumentsOf(declaring);
-            var matching = declaring.Methods.Where(own => !own.IsLeftOut && own.HasSignatureOf(method, typeArguments)).ToList();
+            var matching = declaring.Methods.Where(own => !own.IsLeftOut && MemberSignatures.HaveSameSlot(own, method, LookupLevels)).ToList();
             // The runtime does not tell 'ref' from 'out', but C# does.
             if (matching.Find(static own => own.IsVirtual) is { } match)
-                return FindTakenFor(method) is var (taken, first) && taken.IsSpecialName == method.IsSpecialName && first.HasReferenceKindsOf(method) ? match : null;
-            if (matching.Exists(own => own.IsSpecialName == method.IsSpecialName && own.HasReferenceKindsOf(method)) || property is not null && declaring.HidesOthersLike(property, typeArguments))
+                return FindTakenFor(method) is var (taken, first) && taken.IsSpecialName == method.IsSpecialName && MemberSignatures.HaveSameReferenceKinds(first, method) ? match : null;
+            if (matching.Exists(own => own.IsSpecialName == method.IsSpecialName && MemberSignatures.HaveSameReferenceKinds(own, method)) || property is not null && declaring.HidesOthersLike(property, typeArguments))
                 return null;
         }
 
@@ -1294,7 +1294,7 @@ internal sealed class MetadataTypeSymbol : NamedTypeSymbol
             {
                 // A class overrides a method of its base class that has the same signature before anything replaces its type parameters.
                 var place = own is { IsOverride: true, IsNewSlot: false }
-                    ? places.FindLastIndex(other => other.Taken.HasSignatureOf(own, declaring.LookupLevels.TypeArgumentsOf(other.Taken.DeclaringType)))
+                    ? places.FindLastIndex(other => MemberSignatures.HaveSameSlot(other.Taken, own, declaring.LookupLevels))
                     : -1;
                 if (place < 0)
                     places.Add((own, own));
@@ -1303,7 +1303,7 @@ internal sealed class MetadataTypeSymbol : NamedTypeSymbol
             }
         }
 
-        var last = places.FindLastIndex(own => own.Taken.HasSignatureOf(method, LookupLevels.TypeArgumentsOf(own.Taken.DeclaringType)));
+        var last = places.FindLastIndex(own => MemberSignatures.HaveSameSlot(own.Taken, method, LookupLevels));
         return last < 0 ? null : places[last];
     }
 
@@ -1325,8 +1325,8 @@ internal sealed class MetadataTypeSymbol : NamedTypeSymbol
         // or if the class that declares the method is below an abstract one that has the interface.
         ImmutableArray<MetadataTypeSymbol> classes = [.. LookupLevels.Types.SelectMany(static level => level)];
         return classes.Index().Any(level
-            => level.Item.Methods.Any(own => !own.IsLeftOut && own.HasSignatureOf(method, LookupLevels.TypeArgumentsOf(level.Item))
-                && (own.IsVirtual && (!hasInterface || IsBelowAbstract(level.Index)) || own.IsSpecialName == method.IsSpecialName && own.HasReferenceKindsOf(method))));
+            => level.Item.Methods.Any(own => !own.IsLeftOut && MemberSignatures.HaveSameSlot(own, method, LookupLevels)
+                && (own.IsVirtual && (!hasInterface || IsBelowAbstract(level.Index)) || own.IsSpecialName == method.IsSpecialName && MemberSignatures.HaveSameReferenceKinds(own, method))));
 
         bool IsBelowAbstract(int index)
             => index + 1 < classes.Length
@@ -1365,13 +1365,12 @@ internal sealed class MetadataTypeSymbol : NamedTypeSymbol
         // reference only tell them apart where .NET does not find it by its signature: F# can leave out that a parameter is 'out'.
         bool HasParametersOfCurrent(MetadataMethod other)
             => other.Name == current.Name
-                && other.Arity == current.Arity
-                && (!current.IsNewSlot || other.HasReferenceKindsOf(current))
-                && other.IdentifyParameters(current.DeclaringType.LookupLevels.TypeArgumentsOf(other.DeclaringType)).SequenceEqual(current.IdentifyParameters([]));
+                && MemberSignatures.HaveSameParameters(other, current, current.DeclaringType.LookupLevels)
+                && (!current.IsNewSlot || MemberSignatures.HaveSameReferenceKinds(other, current));
 
         // A public member can override one of a base class, but not the abstract one that a class between has for an interface.
         bool IsBeside(MetadataMethod other)
-            => other.IsLeftOut && !current.HasSignatureOf(other, []) && current.DeclaringType.FindBodyOf(other)?.Handle != current.Handle;
+            => other.IsLeftOut && !MemberSignatures.HaveSameSlot(current, other) && current.DeclaringType.FindBodyOf(other)?.Handle != current.Handle;
     }
 
     /// <summary>
@@ -1422,13 +1421,7 @@ internal sealed class MetadataTypeSymbol : NamedTypeSymbol
     /// implementation of an interface member.
     /// </summary>
     public bool HasOtherMethodLike(MetadataMethod method)
-    {
-        var typeArguments = LookupLevels.TypeArgumentsOf(method.DeclaringType);
-        return method.DeclaringType.Methods.Any(other => other != method
-            && other.IsVirtual
-            && HaveSameParameters(other, method)
-            && other.IdentifySignature(typeArguments).ReturnType == method.IdentifySignature(typeArguments).ReturnType);
-    }
+        => method.DeclaringType.Methods.Any(other => other != method && other.IsVirtual && MemberSignatures.HaveSameSlot(other, method, LookupLevels));
 
     /// <summary>
     /// Gets whether this class, or one between it and the one that declares <paramref name="method"/>, declares another virtual
@@ -1441,16 +1434,13 @@ internal sealed class MetadataTypeSymbol : NamedTypeSymbol
             .SelectMany(static level => level)
             .TakeWhile(declaring => declaring != method.DeclaringType)
             .SelectMany(static declaring => declaring.Methods.Concat(declaring.ProtectedMethods).Concat(declaring.InaccessibleMethods))
-            .Any(other => other.IsVirtual && other.HasSignatureOf(method, LookupLevels.TypeArgumentsOf(other.DeclaringType)));
+            .Any(other => other.IsVirtual && MemberSignatures.HaveSameSlot(other, method, LookupLevels));
 
     /// <summary>
     /// Gets whether two methods of this class or of those that it extends have the same name and parameters here.
     /// </summary>
     private bool HaveSameParameters(MetadataMethod first, MetadataMethod second)
-        => first.Name == second.Name
-            && first.Arity == second.Arity
-            && first.IdentifyParameters(LookupLevels.TypeArgumentsOf(first.DeclaringType))
-                .SequenceEqual(second.IdentifyParameters(LookupLevels.TypeArgumentsOf(second.DeclaringType)));
+        => first.Name == second.Name && MemberSignatures.HaveSameParameters(first, second, LookupLevels);
 
     /// <summary>
     /// Finds the indexer that one of this type's overrides, as <see cref="FindOverriddenProperty"/>
@@ -1621,13 +1611,12 @@ internal sealed class MetadataTypeSymbol : NamedTypeSymbol
     private ImmutableArray<AbstractMember> FindAbstractMembers()
     {
         var members = ImmutableArray.CreateBuilder<AbstractMember>();
-        // The signatures that a class further in overrides, and the methods that one of Silk does with another name.
-        HashSet<(string Name, bool IsAccessor, int Arity, string Parameters)> overridden = [];
+        // The overrides in the classes further in, and the methods that one of Silk overrides with another name.
+        List<MetadataMethod> overrides = [];
         HashSet<(MetadataTypeSymbol Type, MethodDefinitionHandle Method)> explicitlyOverridden = [];
         List<MetadataTypeSymbol> visited = [];
         foreach (var type in Kind == MetadataTypeKind.Interface ? [this] : LookupLevels.Types.SelectMany(static level => level))
         {
-            var typeArguments = LookupLevels.TypeArgumentsOf(type);
             type.Assembly.Read(reader =>
             {
                 List<MethodDefinitionHandle> remaining = [];
@@ -1638,24 +1627,18 @@ internal sealed class MetadataTypeSymbol : NamedTypeSymbol
                     : [.. reader.GetTypeDefinition(type._handle).GetMethodImplementations().Select(handle => reader.GetMethodImplementation(handle).MethodBody)];
                 foreach (var handle in reader.GetTypeDefinition(type._handle).GetMethods())
                 {
-                    if (explicitlyDeclared.Contains(handle))
+                    if (explicitlyDeclared.Contains(handle) || !reader.GetMethodDefinition(handle).Attributes.HasFlag(MethodAttributes.Virtual))
                         continue;
 
-                    var method = reader.GetMethodDefinition(handle);
-                    if (!method.Attributes.HasFlag(MethodAttributes.Virtual))
-                        continue;
-
-                    var name = reader.GetString(method.Name);
-                    var signature = method.DecodeSignature(type.IdentityProvider, typeArguments);
-                    var key = (name, method.Attributes.HasFlag(MethodAttributes.SpecialName), signature.GenericParameterCount, string.Join(',', signature.ParameterTypes));
-                    if (method.Attributes.HasFlag(MethodAttributes.Abstract) && !overridden.Contains(key) && !explicitlyOverridden.Contains((type, handle)))
+                    var method = type.FindMethod(handle);
+                    if (method.IsAbstract && !overrides.Exists(other => IsLike(other, method)) && !explicitlyOverridden.Contains((type, handle)))
                         remaining.Add(handle);
 
                     // A new method of the signature hides those further out, which the overrides of it leave alone.
-                    if (MetadataMethod.OverridesAnother(reader, method))
-                        overridden.Add(key);
+                    if (method.IsOverride)
+                        overrides.Add(method);
                     else
-                        overridden.Remove(key);
+                        overrides.RemoveAll(other => IsLike(other, method));
                 }
 
                 members.AddRange(type.DescribeAbstractMembers(reader, remaining));

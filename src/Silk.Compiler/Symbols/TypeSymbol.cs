@@ -205,6 +205,11 @@ internal abstract class TypeSymbol : Symbol, IEquatable<TypeSymbol>
     public TypeSymbol DotNetType => IsValueType ? this : this == Nothing ? Unit : NonNullable;
 
     /// <summary>
+    /// Gets the <see cref="DotNetType"/> without what an array says about null for its elements, which the runtime does not know either.
+    /// </summary>
+    public TypeSymbol WithoutNulls => DotNetType is ArrayTypeSymbol array ? array.WithoutNullability : DotNetType;
+
+    /// <summary>
     /// Gets whether this is a numeric type.
     /// </summary>
     public bool IsNumeric => NumericKind is not NumericKind.None;
