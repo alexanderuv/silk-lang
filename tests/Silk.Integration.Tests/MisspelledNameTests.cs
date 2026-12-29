@@ -14,15 +14,6 @@ namespace Silk.Integration.Tests;
 /// </summary>
 public sealed class MisspelledNameTests
 {
-    /// <summary>
-    /// The misspelled names that give more than the error about the name. Nothing may be added.
-    /// </summary>
-    private static readonly string[] Exceptions =
-    [
-        // The name is in a test for null. Without the test, what it would have proved is an error where it is used.
-        "smart-casts-assertions.silk: 'City' has errors: 2, at the name: 1",
-    ];
-
     [Fact]
     public void MisspelledName_GivesOneError()
     {
@@ -34,10 +25,7 @@ public sealed class MisspelledNameTests
             .Select(static misspelled => $"{misspelled.Fixture}: '{misspelled.Name}' has errors: {misspelled.Errors}, at the name: {misspelled.AtName}")
             .ToList();
 
-        var added = found.Except(Exceptions).ToList();
-        Assert.True(added.Count == 0, $"A misspelled name has to give one error, at the name, so report nothing that follows from it: {string.Join("; ", added)}.");
-        var gone = Exceptions.Except(found).ToList();
-        Assert.True(gone.Count == 0, $"These exceptions are no longer needed, so delete them from {nameof(Exceptions)}: {string.Join("; ", gone)}.");
+        Assert.True(found.Count == 0, $"A misspelled name has to give one error, at the name, so report nothing that follows from it: {string.Join("; ", found)}.");
     }
 
     /// <summary>

@@ -55,10 +55,7 @@ internal sealed partial class Binder
     // The uses, bound while inferring a type, of functions and properties whose types are
     // inferred, by where they are: the edges a cycle of inference runs along.
     private readonly Dictionary<TextSpan, InferenceUse> _inferenceUses = [];
-    // What BoundProgram.UnknownUses has.
-    private readonly HashSet<int> _unknownUses = [];
-    // How many expressions have been bound whose types are not known. One around another has the same reason.
-    private int _unknownParts;
+    private readonly UnknownUses _unknownUses = new();
     // The functions whose parameter defaults are being bound, so a call in a default is
     // told apart from one in the body.
     private readonly HashSet<FunctionSymbol> _defaultsBeingBound = [];
@@ -228,7 +225,7 @@ internal sealed partial class Binder
             mainFunction: mainFunction,
             overridesOfUnassigned: _overridesOfUnassigned,
             earlyUses: _earlyUses,
-            unknownUses: _unknownUses,
+            unknownUses: _unknownUses.Starts,
             diagnostics: _programDiagnostics,
             globalScope: _globalScope,
             @namespace: _namespace,
@@ -1135,7 +1132,7 @@ internal sealed partial class Binder
             _conditionOutcomes.Remove(syntax);
         }
 
-        var (count, unknownParts) = (_diagnostics.Count, _unknownParts);
+        var (count, unknown) = (_diagnostics.Count, _unknownUses.Unknown);
         var value = syntax switch
         {
             // What parentheses hold is a value, even in an expression statement.
@@ -1149,7 +1146,7 @@ internal sealed partial class Binder
         };
         if (mayBeMissing && value.Type == TypeSymbol.Error && IsReportedAsMissing(syntax, count))
             _mistakenNullTests.Add(syntax);
-        RecordUnknown(syntax, value.Type, count, unknownParts, context);
+        RecordUnknown(syntax, value.Type, count, unknown, context);
         RecordEnd(syntax, value.Type, context);
         if (value is SettledValue { Expression: var read })
             RecordRead(syntax, read, context);
@@ -1159,19 +1156,20 @@ internal sealed partial class Binder
 
     /// <summary>
     /// Records that <paramref name="syntax"/> uses a declaration elsewhere whose type is not known because of an error, if that is why its
-    /// own <paramref name="type"/> is not known: it has none of the errors after <paramref name="count"/> diagnostics, and all its parts,
-    /// bound after <paramref name="unknownParts"/> others of an unknown type, have one. That of a local in <paramref name="context"/> is only
-    /// unknown because of an error in the same code.
+    /// own <paramref name="type"/> is not known. Otherwise it has one of the errors after <paramref name="count"/> diagnostics, a part of it is
+    /// the reason, bound after <paramref name="unknown"/> others of an unknown type, or it is a local in <paramref name="context"/>, whose type
+    /// is only unknown because of an error in the same code.
     /// </summary>
-    private void RecordUnknown(SyntaxNode syntax, TypeSymbol type, int count, int unknownParts, BindingContext? context = null)
+    private void RecordUnknown(SyntaxNode syntax, TypeSymbol type, int count, int unknown, BindingContext? context = null)
     {
         if (type != TypeSymbol.Error)
             return;
 
         var isLocal = context is not null && syntax is IdentifierExpression name && LookUpValue(name, context) is VariableSymbol { IsOfFailedDeclaration: false };
-        if (_unknownParts == unknownParts && !isLocal && !_diagnostics.HasErrorsAfter(count, syntax.Span))
-            _unknownUses.Add(syntax.Span.Start);
-        _unknownParts++;
+        if (isLocal || _diagnostics.HasErrorsAfter(count, syntax.Span))
+            _unknownUses.Skip();
+        else
+            _unknownUses.Add(syntax, unknown);
     }
 
     /// <summary>
