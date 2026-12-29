@@ -906,8 +906,14 @@ public sealed class ParserErrorRecoveryTests
     [InlineData("func X(Int n) = 1")]
     [InlineData("func X(Int n) => 1")]
     [InlineData("func X(): Int = 1 foo")]
+    [InlineData("func X() foo = 1")]
+    [InlineData("func X(): Int foo => 1")]
     [InlineData("func X(Int n);")]
     [InlineData("func X(Int n)\nlet a = 1")]
+    [InlineData("while a b\n{\n    G()\n}")]
+    [InlineData("while a b {\n    G()\n}")]
+    [InlineData("catch e: E\n{\n    G()\n}")]
+    [InlineData("for (i in a) {\n    G()\n}")]
     public void BlockFurtherDownFromABrokenHeaderInABlock_IsAStatementOfItsOwn(string before)
     {
         const string block = "{ G() }";
@@ -916,6 +922,54 @@ public sealed class ParserErrorRecoveryTests
 
         Assert.IsType<LambdaExpression>(Assert.IsType<ExpressionStatement>(last).Expression);
         Assert.Equal(source.LastIndexOf(block, StringComparison.Ordinal), last.Span.Start);
+    }
+
+    /// <summary>
+    /// The error is at the last <paramref name="at"/> up to the <c>{</c>. The block belongs to the statement, as it does with its
+    /// <c>{</c> on the line of the header.
+    /// </summary>
+    [Theory]
+    [InlineData("try\n{\n    F()\n}\ncatch (e: E)", "Expected '{', got '('", "(")]
+    [InlineData("try\n{\n    F()\n}\ncatch (E e)", "Expected '{', got '('", "(")]
+    [InlineData("try\n{\n    F()\n}\ncatch (E)", "Expected '{', got '('", "(")]
+    [InlineData("try\n{\n    F()\n}\ncatch let e: E", "Expected '{', got 'let'", "let")]
+    [InlineData("try\n{\n    F()\n}\ncatch e: E | D", "Expected '{', got '|'", "|")]
+    [InlineData("try\n{\n    F()\n}\ncatch E", "Expected ':' after 'catch' parameter name", "{", "SILK1012")]
+    [InlineData("try\n{\n    F()\n}\nfinally e: E", "Expected '{', got 'e'", "e")]
+    [InlineData("try\n{\n    F()\n}\nfinally\n{\n    F()\n}\nfinally", "A 'try' can have only one 'finally' block", "finally", "SILK1026")]
+    [InlineData("try\n{\n    F()\n}\nfinally\n{\n    F()\n}\ncatch e: E", "'catch' must come before 'finally'", "catch", "SILK1025")]
+    [InlineData("catch e: E", "Unexpected 'catch'", "catch", "SILK1002")]
+    [InlineData("finally", "Unexpected 'finally'", "finally", "SILK1002")]
+    [InlineData("else", "Unexpected 'else'", "else", "SILK1002")]
+    [InlineData("while a 5", "Expected '{', got '5'", "5")]
+    [InlineData("while a do", "Expected '{', got 'do'", "do")]
+    [InlineData("if a b", "Expected '{', got 'b'", "b")]
+    [InlineData("if a)", "Expected '{', got ')'", ")")]
+    [InlineData("if a if b 5", "Expected '{', got 'if'", "if")]
+    [InlineData("let x = if a 5", "Expected '{', got '5'", "5")]
+    [InlineData("if a\n{\n    F()\n}\nelse 5", "Expected '{', got '5'", "5")]
+    [InlineData("for (i in a)", "Expected ')' after destructured names", "in", "SILK1012")]
+    [InlineData("when a 5", "Expected '{', got '5'", "5")]
+    public void BlockOnTheLineAfterABrokenHeader_BelongsToTheStatement(string header, string message, string at, string id = "SILK1001")
+    {
+        AssertTakesBlocks("{\n    F()\n}");
+
+        // So do the clauses after it.
+        AssertTakesBlocks("{\n    F()\n}\nfinally\n{\n    F()\n}");
+        AssertTakesBlocks("{\n    F()\n}\nelse\n{\n    F()\n}");
+
+        void AssertTakesBlocks(string blocks)
+        {
+            const string start = "func Main() {\n";
+            var source = $"{start}{header}\n{blocks}\nG()\n}}";
+            var error = start.Length + $"{header}\n{{".LastIndexOf(at, StringComparison.Ordinal);
+
+            var statements = BodyOf(Assert.Single(ParseWithOneError(source, id, message, at, error).Declarations)).Statements;
+
+            Assert.Equal(2, statements.Length);
+            AssertAbandoned(statements[0], source, $"{header}\n{blocks}");
+            Assert.IsType<CallExpression>(Assert.IsType<ExpressionStatement>(statements[1]).Expression);
+        }
     }
 
     /// <summary>
