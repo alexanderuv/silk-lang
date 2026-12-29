@@ -44,16 +44,16 @@ internal sealed partial class Binder
             // The class can list another interface with a member that says more. If it has those of the member, only one that says
             // more than all that it can use is needed, unless it implements them explicitly.
             ? leftOut.Where(member => HasInterfacesOf(inheriting, member)
-                ? !inheriting.AllInterfaces.Where(inheriting.CanUse).SelectMany(PublicMembersOf).Where(other => IsLike(other, member))
+                ? !inheriting.AllInterfaces.Where(inheriting.CanUse).SelectMany(PublicMembersOf).Where(other => MemberSignatures.AreLike(other, member))
                     // Another type may be being inferred from this use. It is not needed if one that is known says enough.
                     .OrderByDescending(IsTypeKnown)
                     .Any(other => SaysAtLeast(other, member) || SlotsOf(other).Intersect(SlotsFor(member)).Any() && IsOnlyInInterface(inheriting, other))
-                : !inheriting.AllInterfaces.SelectMany(PublicMembersOf).Any(other => IsLike(other, member)
+                : !inheriting.AllInterfaces.SelectMany(PublicMembersOf).Any(other => MemberSignatures.AreLike(other, member)
                     && SaysAtLeast(other, member)
                     && !SaysTheSame(other, member)
                     && !IsOnlyInInterface(inheriting, other)))
             : leftOut.Select(member => dotNet.LeftOutInterfaces.SelectMany(PublicMembersOf)
-                .FirstOrDefault(other => IsLike(other, member) && SaysTheSame(other, member) && IsLeftToSubclasses(dotNet, other) && !IsOnlyInInterface(dotNet, other)) ?? member);
+                .FirstOrDefault(other => MemberSignatures.AreLike(other, member) && SaysTheSame(other, member) && IsLeftToSubclasses(dotNet, other) && !IsOnlyInInterface(dotNet, other)) ?? member);
     }
 
     /// <summary>
@@ -62,12 +62,6 @@ internal sealed partial class Binder
     /// </summary>
     private static IEnumerable<ValueSymbol> AllLeftOutMembersOf(NamedType type, string name)
         => type.Definition is { } dotNet ? dotNet.LeftOutMembers.Where(member => member.Name == name && dotNet.StillLeavesOut(member)) : [];
-
-    /// <summary>
-    /// Gets whether <paramref name="type"/>, a .NET class, has neither an implementation nor a default for
-    /// <paramref name="member"/>, one of an interface.
-    /// </summary>
-    private static bool IsLeftToSubclasses(MetadataTypeSymbol type, ValueSymbol member) => SlotsOf(member).Any(type.LeavesToSubclasses);
 
     /// <summary>
     /// Gets whether <paramref name="type"/> has the interface of <paramref name="member"/> only because its .NET base class
@@ -173,7 +167,7 @@ internal sealed partial class Binder
         if (type is not ClassSymbol { DotNetBaseClass: { } baseClass })
             return false;
 
-        HashSet<FunctionSymbol> known = [.. type.AllInterfaces.SelectMany(PublicMembersOf).Where(member => IsLike(member, leftOut) && IsKnownTo(type, member)).SelectMany(SlotsOf)];
+        HashSet<FunctionSymbol> known = [.. type.AllInterfaces.SelectMany(PublicMembersOf).Where(member => MemberSignatures.AreLike(member, leftOut) && IsKnownTo(type, member)).SelectMany(SlotsOf)];
         List<MetadataMethod> slots = [.. SlotsFor(leftOut)];
         return slots.Where(baseClass.LeavesToSubclasses).All(known.Contains)
             && !(slots.TrueForAll(baseClass.Implements) && baseClass.StillLeavesOut(leftOut));
@@ -189,17 +183,11 @@ internal sealed partial class Binder
         return declaring.Supertypes.Types
             .Where(static supertype => supertype.IsInterface)
             .SelectMany(PublicMembersOf)
-            .Where(member => IsLike(member, leftOut))
+            .Where(member => MemberSignatures.AreLike(member, leftOut))
             .SelectMany(SlotsInLibraryOf)
             .Where(declaring.LeavesToSubclasses)
             .Distinct();
     }
-
-    /// <summary>
-    /// Gets whether <paramref name="member"/> and <paramref name="other"/> have the same name, and are two properties or two
-    /// methods with the same parameters.
-    /// </summary>
-    private bool IsLike(ValueSymbol member, ValueSymbol other) => member.Name == other.Name && MemberSignatures.AreSameMember(member, other);
 
     /// <summary>
     /// Gets whether <paramref name="type"/>, a class that can be created, must be reported for not overriding
@@ -216,7 +204,7 @@ internal sealed partial class Binder
             return true;
 
         return !HasInterfacesOf(type, member)
-            && !type.InterfacesOfDotNetBase.SelectMany(PublicMembersOf).Any(other => IsLike(other, member) && IsTakenOfOtherKind(type, other));
+            && !type.InterfacesOfDotNetBase.SelectMany(PublicMembersOf).Any(other => MemberSignatures.AreLike(other, member) && IsTakenOfOtherKind(type, other));
     }
 
     /// <summary>
@@ -324,7 +312,7 @@ internal sealed partial class Binder
     private MetadataMethod? FindHiddenRunWith(ClassSymbol type, ValueSymbol leftOut)
         => type.DotNetBaseClass is not { } dotNetBase ? null
             : type.AllInterfaces.SelectMany(PublicMembersOf)
-                .Where(member => IsLike(member, leftOut)
+                .Where(member => MemberSignatures.AreLike(member, leftOut)
                     && FindRunning(type, member) is { ContainingType: { IsInterface: true } declaring }
                     && !type.CanUse(declaring))
                 .SelectMany(MethodsOf)
@@ -359,7 +347,7 @@ internal sealed partial class Binder
         if (methods.IsEmpty || IsLeftOut(leftOut.Member) && !HasInterfacesOf(type, leftOut.Member))
             return result;
 
-        ImmutableArray<ValueSymbol> alike = [.. type.AllInterfaces.SelectMany(PublicMembersOf).Where(member => IsLike(member, leftOut.Member) && IsKnownTo(type, member))];
+        ImmutableArray<ValueSymbol> alike = [.. type.AllInterfaces.SelectMany(PublicMembersOf).Where(member => MemberSignatures.AreLike(member, leftOut.Member) && IsKnownTo(type, member))];
         ImmutableArray<ValueSymbol> represented = [.. alike.Where(member => SlotsOf(member).Any(leftOut.Slots.Contains))];
         // It runs what the member with its own type does.
         var main = represented.FirstOrDefault(member => SaysTheSame(member, leftOut.Member)) ?? represented.FirstOrDefault();
@@ -488,7 +476,7 @@ internal sealed partial class Binder
 
         while (remaining is [var first, ..])
         {
-            ImmutableArray<ValueSymbol> alike = [.. remaining.Where(member => IsLike(member, first))];
+            ImmutableArray<ValueSymbol> alike = [.. remaining.Where(member => MemberSignatures.AreLike(member, first))];
             remaining.RemoveAll(alike.Contains);
 
             // One member implements them all, so it is the one that says the most.
@@ -497,7 +485,7 @@ internal sealed partial class Binder
 
             // Another member stands for one that a base class implements only for its interface.
             ImmutableHashSet<FunctionSymbol> slots = [.. alike.SelectMany(SlotsOf)];
-            var known = members.Find(member => member.IsOpen && IsLike(member.Member, main) && member.Slots.Overlaps(slots));
+            var known = members.Find(member => member.IsOpen && MemberSignatures.AreLike(member.Member, main) && member.Slots.Overlaps(slots));
             ValueSymbol? overridden = null;
             if (known is not null && SaysTheSame(known.Member, main))
             {
@@ -653,13 +641,9 @@ internal sealed partial class Binder
 
         bool CanOverride(ValueSymbol inherited)
             => IsPublicInstanceMember(inherited)
-                && inherited switch
-                {
-                    { Obstacle: not null } => false,
-                    FunctionSymbol method => FindReasonNotToOverride(method) is null,
-                    ValueMemberSymbol property => CanProgramOverride(property) && (!property.HasSetter || property.SetterVisibility == Visibility.Public),
-                    _ => false,
-                }
+                && inherited.Obstacle is null
+                && FindReasonNotToOverride(inherited) is null
+                && inherited is not ValueMemberSymbol { HasSetter: true, SetterVisibility: not Visibility.Public }
                 && SaysAtLeast(main, inherited);
     }
 

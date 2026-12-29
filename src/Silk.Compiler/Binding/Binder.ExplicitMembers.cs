@@ -792,8 +792,7 @@ internal sealed partial class Binder
         [
             .. type.AllInterfaces
                 .SelectMany(PublicMembersOf)
-                .Where(other => other.Name == member.Name
-                    && MemberSignatures.AreSameMember(other, member)
+                .Where(other => MemberSignatures.AreLike(other, member)
                     && (FindExplicitImplementation(type, other) is { } known ? known.ContainingType != type : FindSettlingInterface(type, other) is not null)),
         ];
         if (hidden.Count == 0)

@@ -701,19 +701,8 @@ internal sealed partial class Binder
     {
         var running = FindRunningFor(type, inherited, member);
         var fits = !IsOfOtherLanguage(member) || member is not MetadataMethod slot ? MemberSignatures.TakeSameNulls(running, member)
-            : !RefusesNull(running, slot) || IsOfOtherLanguage(running) && !IsOverriddenInSilk(type, slot);
+            : !MemberSignatures.RefusesNull(running, slot) || IsOfOtherLanguage(running) && !IsOverriddenInSilk(type, slot);
         return fits ? null : running;
-    }
-
-    /// <summary>
-    /// Gets whether <paramref name="own"/> takes no null where <paramref name="implemented"/>, a method or accessor of an interface
-    /// with as many parameters, does.
-    /// </summary>
-    private static bool RefusesNull(FunctionSymbol own, MetadataMethod implemented)
-    {
-        // No property of Silk can say that only its setter takes null, as [AllowNull] does.
-        var isSetter = implemented.IsSpecialName && implemented.Parameters.Count > 0;
-        return (!isSetter || implemented.Property is { Type: NullableTypeSymbol }) && MemberSignatures.TakesMoreNulls(implemented, own);
     }
 
     /// <summary>
@@ -776,7 +765,7 @@ internal sealed partial class Binder
             {
                 var implements = own.Overridden is { } overridden && IsOfOtherLanguage(overridden) && settling.Runs(overridden, slot);
                 if (slot.Parameters.Count == own.Parameters.Count
-                    && (RefusesNull(own, slot) || MayReturnNullUnlike(own, slot))
+                    && (MemberSignatures.RefusesNull(own, slot) || MayReturnNullUnlike(own, slot))
                     && (implements || IsMatchedAgain(own, slot))
                     // The default of an interface of Silk comes before a public method of the C# class, but not before an explicit one.
                     && !IsReplacedInSilk(type, settling, slot)
@@ -825,7 +814,7 @@ internal sealed partial class Binder
     /// of Silk is then left to its default or to the type.
     /// </summary>
     private static bool IsReplacedInSilk(DeclaredTypeSymbol type, MetadataTypeSymbol dotNet, MetadataMethod slot)
-        => IsOverriddenInSilk(type, slot) && dotNet.FindPublicRunFor(slot) is { } run && RefusesNull(run, slot);
+        => IsOverriddenInSilk(type, slot) && dotNet.FindPublicRunFor(slot) is { } run && MemberSignatures.RefusesNull(run, slot);
 
     /// <summary>
     /// Gets whether <paramref name="dotNet"/>, a class of another language that <paramref name="type"/> extends, implements
@@ -841,21 +830,6 @@ internal sealed partial class Binder
                 && !IsReplacedInSilk(type, dotNet, slot))
             && MembersLike(type, member).FirstOrDefault()?.ContainingType != type
             && !IsReportedForNullInBaseClass(type, member);
-
-    /// <summary>
-    /// Gets whether an interface of Silk that <paramref name="type"/> has overrides <paramref name="slot"/>, a method or accessor of a
-    /// .NET one. What implements that is a member of Silk then.
-    /// </summary>
-    private static bool IsOverriddenInSilk(DeclaredTypeSymbol type, MetadataMethod slot) => FindOverridingInSilk(type, slot) is not null;
-
-    /// <summary>
-    /// Finds the first interface of Silk among those of <paramref name="type"/> that overrides <paramref name="slot"/>, a method or
-    /// accessor of a .NET one, or returns <see langword="null"/> if there is none.
-    /// </summary>
-    private static NamedTypeSymbol? FindOverridingInSilk(NamedTypeSymbol type, FunctionSymbol slot)
-        => type.AllInterfaces.FirstOrDefault(@interface => @interface is InterfaceSymbol declared
-            ? declared.Methods.Concat<ValueSymbol>(declared.Properties).Concat(declared.ExplicitMembers).SelectMany(MethodsOf).Any(own => own.CalledThrough.Contains(slot) || own.ExplicitlyImplemented.Contains(slot))
-            : @interface is MetadataTypeSymbol { Assembly.IsSilk: true } dotNet && dotNet.ExplicitImplementations.Any(own => own.Overridden == slot));
 
     /// <summary>
     /// Finds the defaults that <paramref name="type"/> has beside a method of a class that .NET would take for an implementation of

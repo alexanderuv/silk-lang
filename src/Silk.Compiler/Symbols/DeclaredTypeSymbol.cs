@@ -133,6 +133,36 @@ internal abstract class DeclaredTypeSymbol : NamedTypeSymbol
     /// </summary>
     public virtual ClassSymbol? BaseClass => null;
 
+    /// <summary>
+    /// Gets the closest base class in the program that can be created, or <see langword="null"/> if there is none. A member that it lacks is
+    /// an error of that class, not of this one.
+    /// </summary>
+    public ClassSymbol? CreatableBaseClass
+    {
+        get
+        {
+            var baseClass = BaseClass;
+            while (baseClass is { IsAbstract: true })
+                baseClass = baseClass.BaseClass;
+            return baseClass;
+        }
+    }
+
+    /// <summary>
+    /// Gets the closest base class from a library that can be created, and so has a member for each one of its interfaces, or
+    /// <see langword="null"/> if there is none.
+    /// </summary>
+    public MetadataTypeSymbol? CreatableLibraryClass
+    {
+        get
+        {
+            var baseClass = (this as ClassSymbol)?.DotNetBaseClass;
+            while (baseClass is { IsAbstract: true })
+                baseClass = baseClass.SilkBaseClass;
+            return baseClass;
+        }
+    }
+
     /// <inheritdoc/>
     public override NamedTypeSymbol? ExtendedClass => null;
 
@@ -351,6 +381,13 @@ internal abstract class DeclaredTypeSymbol : NamedTypeSymbol
     /// </summary>
     public IEnumerable<FunctionSymbol> FindMethods(string name)
         => _methods.Concat<FunctionSymbol>(CommonMethods).Concat(StaticMethodsOfAny).Where(method => method.Name == name);
+
+    /// <summary>
+    /// Gets the methods <paramref name="name"/> that the compiler generates for this type. Only a struct has
+    /// any.
+    /// </summary>
+    public IEnumerable<MethodSymbol> FindGeneratedMethods(string name)
+        => CommonMethods.OfType<MethodSymbol>().Where(method => method.Name == name);
 
     /// <summary>
     /// Gets whether <paramref name="method"/>, which the type has, is one of <c>Any</c>: inherited,

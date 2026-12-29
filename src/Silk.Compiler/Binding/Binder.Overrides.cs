@@ -85,7 +85,7 @@ internal sealed partial class Binder
     {
         const string HashCode = "GetHashCode";
         if (type.Methods.FirstOrDefault(IsEqualsOfAny) is not { } equals
-            || type.Methods.Any(method => method.Name == HashCode && HasSignatureOfAny(method))
+            || type.Methods.Any(method => method.Name == HashCode && _core.HasSignatureOfAny(method))
             || type.FindProperty(HashCode) is not null
             || _unknownMembers.HasFailed(type, HashCode)
             || type is ClassSymbol { IsAbstract: false }
@@ -125,7 +125,7 @@ internal sealed partial class Binder
         // One that inherits another visibility from its base class implements nothing.
         ImmutableArray<ValueSymbol> toImplement = overridden is null or { Visibility: Visibility.Public } ? FindMembersToImplement(method, type, overridden) : [];
         // An 'Equals(Any)' is no implementation, because every class has an 'Equals(Any?)'.
-        if (overridden is null && method.IsOverride && HasSignatureOfAny(method))
+        if (overridden is null && method.IsOverride && _core.HasSignatureOfAny(method))
             toImplement = [];
         // For another language, the inherited method implements the member of the interface, so the override is one of that.
         if (overridden is null && inherited is not null && IsOfOtherLanguage(inherited) && toImplement.All(IsOfOtherLanguage))
@@ -139,7 +139,7 @@ internal sealed partial class Binder
             CheckShownTypes(method, DeclarationOf(method));
 
         // Whether a call means this method or the one that every class has is not known.
-        if (!HidesMethodOfAny(method) && !HasSignatureOfAny(method) || isValid && !_unknownMembers.IsUnchecked(type, method.Name))
+        if (!_core.HidesMethodOfAny(method) && !_core.HasSignatureOfAny(method) || isValid && !_unknownMembers.IsUnchecked(type, method.Name))
             type.AddMethod(method, replaced: null);
         return isValid;
     }
@@ -165,17 +165,10 @@ internal sealed partial class Binder
         CheckDefaultValues(method);
 
         // Whether a call means this method or the one that every type of the kind has is not known.
-        if (!HidesMethodOfAny(method) && replaced is null || isValid && !_unknownMembers.IsUnchecked(type, method.Name))
+        if (!_core.HidesMethodOfAny(method) && replaced is null || isValid && !_unknownMembers.IsUnchecked(type, method.Name))
             type.AddMethod(method, replaced);
         return isValid;
     }
-
-    /// <summary>
-    /// Gets the methods <paramref name="name"/> that the compiler generates for <paramref name="type"/>. Only a struct has
-    /// any.
-    /// </summary>
-    private static IEnumerable<MethodSymbol> GeneratedMethodsOf(DeclaredTypeSymbol type, string name)
-        => type.CommonMethods.OfType<MethodSymbol>().Where(method => method.Name == name);
 
     /// <summary>
     /// Checks that <paramref name="method"/>, one of the class <paramref name="type"/>, is marked <c>override</c>
@@ -192,13 +185,13 @@ internal sealed partial class Binder
         var span = declaration.Name.Span;
         if (!method.IsOverride)
         {
-            if (HidesMethodOfAny(method))
+            if (_core.HidesMethodOfAny(method))
             {
                 _diagnostics.Report(DiagnosticDescriptors.Binder.HidesInheritedMember, span, method.Name, "method", TypeSymbol.Any.Name);
                 return false;
             }
 
-            if (overridden is null && HasSignatureOfAny(method))
+            if (overridden is null && _core.HasSignatureOfAny(method))
             {
                 // 'Equals(Any)', which .NET takes for 'Equals(Any?)', so it is no overload.
                 ReportOverrideOfNothing(method, span);
@@ -302,24 +295,6 @@ internal sealed partial class Binder
     }
 
     /// <summary>
-    /// Gets why no class can override <paramref name="inherited"/>, or <see langword="null"/>
-    /// if one can.
-    /// </summary>
-    private static string? FindReasonNotToOverride(FunctionSymbol inherited) => inherited switch
-    {
-        MethodSymbol { CanBeOverridden: true } => null,
-        MethodSymbol { IsFinal: true } => ModifierAdvice.MarkedFinal,
-        MethodSymbol => ModifierAdvice.NotOpen,
-        MetadataMethod { Name: "Finalize", Parameters: [], IsVirtual: true } => "Silk does not support finalizers",
-        MetadataMethod { IsVirtual: true, IsFinal: false } method => method.DeclarationObstacle,
-        // A Silk compiler marks only overrides as final in a class that can be extended, and .NET knows one that only implements
-        // a member of an interface as no override.
-        MetadataMethod { IsFinal: true } method when method.IsOverride || method.DeclaringType.Assembly.IsSilk => ModifierAdvice.MarkedFinal,
-        MetadataMethod { DeclaringType.Assembly.IsSilk: true } => ModifierAdvice.NotOpen,
-        _ => UndeclarableMember.NotVirtual,
-    };
-
-    /// <summary>
     /// Gets a note for the error that <paramref name="method"/>, an <c>override</c> named at <paramref name="span"/>, cannot override
     /// <paramref name="overridden"/>, if that is a method of <c>Any</c> and a listed interface has a member like it, which is meant then. Only
     /// an explicit implementation can be one of that.
@@ -339,12 +314,6 @@ internal sealed partial class Binder
         bool CanImplement(ValueSymbol other)
             => type.Interfaces.Any(listed => _core.IsSubtype(listed, OwnerOf(other))) && !type.ExplicitMembers.Any(own => ImplementedBy(own).Contains(other));
     }
-
-    /// <summary>
-    /// Gets whether <c>Any</c> has a public method with the name and parameters of <paramref name="method"/>.
-    /// </summary>
-    private bool HasSignatureOfAny(FunctionSymbol method)
-        => _core.MethodsOfAny.Any(ofAny => ofAny.Name == method.Name && MemberSignatures.HaveSameParameters(ofAny, method));
 
     /// <summary>
     /// Reports that <paramref name="method"/>, an <c>override</c> named at <paramref name="span"/>, overrides nothing,
@@ -690,7 +659,7 @@ internal sealed partial class Binder
             var ofDotNet = dotNet.AbstractMembers.Select(static member => member.Symbol).OfType<ValueSymbol>();
             // What overrides the member that a library's class adds for an interface also overrides the one that this replaces.
             missing.Push([.. ofDotNet.Where(member => !overridden.Contains(member) && !_unknownMembers.MayMeanFailed(type, member.Name) && LacksDotNetMember(type, member)
-                && (IsLeftOut(member) || !overridden.Any(other => IsLeftOut(other) && IsLike(other, member))))]);
+                && (IsLeftOut(member) || !overridden.Any(other => IsLeftOut(other) && MemberSignatures.AreLike(other, member))))]);
         }
 
         ValueSymbol[] symbols =
@@ -749,7 +718,7 @@ internal sealed partial class Binder
             foreach (var slot in member.ContainingType is { IsInterface: true } ? SlotsInLibraryOf(member) : [])
             {
                 if ((type as ClassSymbol)?.DotNetBaseClass?.FindMatchFor(slot) is not { } match
-                    || FindRunningFor(type, match, slot) is var running && !RefusesNull(running, slot) && !MayReturnNullUnlike(running, slot)
+                    || FindRunningFor(type, match, slot) is var running && !MemberSignatures.RefusesNull(running, slot) && !MayReturnNullUnlike(running, slot)
                     || AdviceToImplementExplicitly(type, member, "the member", ParametersOrTypeInCode(_types, member, type)) is not { } advice)
                 {
                     continue;

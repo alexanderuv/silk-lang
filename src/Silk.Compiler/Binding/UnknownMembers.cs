@@ -81,7 +81,7 @@ internal sealed class UnknownMembers(ProgramTypes types, CoreTypes core)
             && type is DeclaredTypeSymbol declared
             && member.ContainingType is { IsInterface: true }
             && types.SelfAndSupertypesOf(declared).Any(inherited
-                => _conflicting.GetValueOrDefault(inherited)?.Exists(other => other.Name == member.Name && MemberSignatures.AreSameMember(other, member)) is true);
+                => _conflicting.GetValueOrDefault(inherited)?.Exists(other => MemberSignatures.AreLike(other, member)) is true);
 
     /// <summary>
     /// Gets whether <paramref name="type"/> or one that it inherits from has been reported for <paramref name="unnamed"/>, a

@@ -368,7 +368,7 @@ internal sealed partial class Binder
         }
         else if (!method.IsOverride)
         {
-            if (HidesMethodOfAny(method))
+            if (_core.HidesMethodOfAny(method))
                 _diagnostics.Report(DiagnosticDescriptors.Binder.HidesInheritedMember, span, method.Name, "method", TypeSymbol.Any.Name);
             else if (method.Implemented is [var implemented, ..])
                 ReportMissingOverride(method, implemented, type);
@@ -413,16 +413,6 @@ internal sealed partial class Binder
 
         return false;
     }
-
-    /// <summary>
-    /// Gets whether <paramref name="method"/> has the name and parameters of a method that its type
-    /// inherits from <c>Any</c> and cannot override: one that is not
-    /// virtual, or a protected one, which is accessible in a type that inherits it. The
-    /// protected ones have no parameters.
-    /// </summary>
-    private bool HidesMethodOfAny(MethodSymbol method)
-        => _core.MethodsOfAny.Any(inherited => !inherited.IsVirtual && inherited.Name == method.Name && MemberSignatures.HaveSameParameters(inherited, method))
-            || method.Parameters.Count == 0 && _core.IsProtectedMethodOfAny(method.Name);
 
     /// <summary>
     /// Gets whether <paramref name="method"/> has the .NET name and parameters of the generated

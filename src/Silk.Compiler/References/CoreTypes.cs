@@ -132,9 +132,25 @@ internal sealed class CoreTypes
     public bool IsNameOfMethodOfAny(string name) => MethodsOfAny.Any(method => method.Name == name) || IsProtectedMethodOfAny(name);
 
     /// <summary>
+    /// Gets whether <c>Any</c> has a public method with the name and parameters of <paramref name="method"/>.
+    /// </summary>
+    public bool HasSignatureOfAny(FunctionSymbol method)
+        => MethodsOfAny.Any(ofAny => ofAny.Name == method.Name && MemberSignatures.HaveSameParameters(ofAny, method));
+
+    /// <summary>
+    /// Gets whether <paramref name="method"/> has the name and parameters of a method that its type
+    /// inherits from <c>Any</c> and cannot override: one that is not
+    /// virtual, or a protected one, which is accessible in a type that inherits it. The
+    /// protected ones have no parameters.
+    /// </summary>
+    public bool HidesMethodOfAny(MethodSymbol method)
+        => MethodsOfAny.Any(inherited => !inherited.IsVirtual && inherited.Name == method.Name && MemberSignatures.HaveSameParameters(inherited, method))
+            || method.Parameters.Count == 0 && IsProtectedMethodOfAny(method.Name);
+
+    /// <summary>
     /// Gets whether every type inherits a protected method <paramref name="name"/> from <c>Any</c>.
     /// </summary>
-    public bool IsProtectedMethodOfAny(string name)
+    private bool IsProtectedMethodOfAny(string name)
         => Object.FindOtherMember(name) is { Kind: MetadataMemberKind.Method, Visibility: "protected" };
 
     /// <summary>Gets the definition of <c>System.Collections.Generic.EqualityComparer&lt;T&gt;</c>.</summary>

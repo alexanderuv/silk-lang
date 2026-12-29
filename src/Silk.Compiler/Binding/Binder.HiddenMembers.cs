@@ -164,7 +164,7 @@ internal sealed partial class Binder
             {
                 if (declared.FindProperty(name) is { } property && IsInherited(property, type))
                 {
-                    return member is PropertySymbol && CanProgramOverride(property)
+                    return member is PropertySymbol && FindReasonNotToOverride(property) is null
                         ? null
                         : (declared, property, property.KindName);
                 }
@@ -188,7 +188,7 @@ internal sealed partial class Binder
                     case MetadataMemberKind.Event:
                         return (owner.SilkType, null, EventKindName);
                     case MetadataMemberKind.PropertyOrField when owner.FindValueMember(name) is { } value && IsInheritedIfLeftOut(declaring, value):
-                        return member is PropertySymbol && CanProgramOverride(value) ? null : (owner.SilkType, value, value.KindName);
+                        return member is PropertySymbol && FindReasonNotToOverride(value) is null ? null : (owner.SilkType, value, value.KindName);
                     case MetadataMemberKind.NestedType or MetadataMemberKind.GenericNestedType when member is not TypeSymbol:
                         return (owner.SilkType, null, Type);
                 }
