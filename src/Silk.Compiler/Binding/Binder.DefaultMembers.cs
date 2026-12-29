@@ -36,7 +36,7 @@ internal sealed partial class Binder
     /// <param name="site">The use. An override that the code there cannot use does not hide what it overrides.</param>
     private List<ValueSymbol> EffectiveMembersOf(NamedTypeSymbol type, string name, bool isSuper, UseSite site)
     {
-        var includesOwn = !(isSuper && type is DeclaredTypeSymbol declared && IsIn(declared, site.Scope));
+        var includesOwn = !(isSuper && type is DeclaredTypeSymbol declared && site.Scope.IsIn(declared));
         var members = InheritedFromInterfaces(type, name, includesOwn).Where(member => isSuper || !IsHiddenInDotNet(type, member));
         if (type is InterfaceSymbol self && includesOwn)
             members = PublicMembersOf(self).Where(own => own.Name == name && ImplementedBy(own).Any()).Concat(members);

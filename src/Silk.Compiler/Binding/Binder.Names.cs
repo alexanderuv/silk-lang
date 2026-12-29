@@ -64,7 +64,7 @@ internal sealed partial class Binder
     private NamedType? FindOwnNestedType(NamedType outer, string name, Scope scope)
         => outer.Type.IsInterface ? NestedTypesOfInterface(outer, name, scope).FirstOrDefault()
             : outer.Type is DeclaredTypeSymbol declared
-            ? _bodyScopes[declared].LookupLocalType(name) is { } own && IsVisible(own, scope) ? NamedTypeOf(own) : null
+            ? _bodyScopes[declared].LookupLocalType(name) is { } own && (own is not DeclaredTypeSymbol nested || IsVisible(nested, scope)) ? NamedTypeOf(own) : null
             : FindMember(outer, name, UseSite.Of(outer, isStatic: true, scope)) is { IsUsable: true, Declaring: var declaring, Member.Kind: MetadataMemberKind.NestedType }
             && declaring.FindNestedType(name) is { } type
                 ? NamedTypeOf(type)

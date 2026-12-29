@@ -546,7 +546,7 @@ internal sealed partial class Binder
     /// </summary>
     private NamedTypeSymbol? FindInterfaceWith(NamedTypeSymbol type, string name, bool isSuper, UseSite site)
     {
-        var includesOwn = !(isSuper && type is DeclaredTypeSymbol declared && IsIn(declared, site.Scope));
+        var includesOwn = !(isSuper && type is DeclaredTypeSymbol declared && site.Scope.IsIn(declared));
         NamedTypeSymbol? closest = null;
         List<ValueSymbol> members = [.. InheritedFromInterfaces(type, name, includesOwn).Where(member => isSuper || !IsHiddenInDotNet(type, member))];
         var properties = members.FindAll(static member => member is ValueMemberSymbol);

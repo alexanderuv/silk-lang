@@ -45,6 +45,18 @@ internal abstract class DeclaredTypeSymbol : NamedTypeSymbol
     /// <inheritdoc/>
     public override ClassSymbol? DeclaringType { get; }
 
+    /// <summary>
+    /// Gets the type and those that it is nested in, innermost first.
+    /// </summary>
+    public IEnumerable<DeclaredTypeSymbol> SelfAndTypesAround
+    {
+        get
+        {
+            for (DeclaredTypeSymbol? type = this; type is not null; type = type.DeclaringType)
+                yield return type;
+        }
+    }
+
     /// <inheritdoc/>
     public override string FullName => DeclaringType is { } outer ? $"{outer.FullName}.{Name}" : base.FullName;
 
@@ -164,23 +176,18 @@ internal abstract class DeclaredTypeSymbol : NamedTypeSymbol
 
         for (var nested = dotNet; nested is not null; nested = nested.DeclaringType)
         {
-            if (nested is { Visibility: Visibility.Protected, DeclaringType: { } outer } && !IsInSubclassOf(outer))
+            if (nested is { Visibility: Visibility.Protected, DeclaringType: { } outer } && !SubclassesAround(outer).Any())
                 return false;
         }
 
         return dotNet.CanBeNamed;
-
-        bool IsInSubclassOf(MetadataTypeSymbol outer)
-        {
-            for (var around = this; around is not null; around = around.DeclaringType)
-            {
-                if (around is ClassSymbol type && type.Extends(outer))
-                    return true;
-            }
-
-            return false;
-        }
     }
+
+    /// <summary>
+    /// Gets those of the type and the ones that it is nested in that extend <paramref name="baseClass"/>, innermost first.
+    /// </summary>
+    public IEnumerable<ClassSymbol> SubclassesAround(TypeSymbol baseClass)
+        => SelfAndTypesAround.OfType<ClassSymbol>().Where(around => around.Extends(baseClass));
 
     /// <summary>
     /// Gets whether the type is <paramref name="other"/> or has it among <see cref="AllInterfaces"/>.

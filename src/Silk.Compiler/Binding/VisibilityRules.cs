@@ -22,21 +22,7 @@ internal static class VisibilityRules
         // A class can list an interface that is less visible than itself, whose members are no more visible.
         if (declaringType is InterfaceSymbol && FindHiddenAround(declaringType, scope) is not null)
             return false;
-        return declaringType is null || visibility is Visibility.Public or Visibility.Internal || IsIn(declaringType, scope);
-    }
-
-    /// <summary>
-    /// Gets whether <paramref name="scope"/> is that of code in <paramref name="type"/>, or in a type nested in it.
-    /// </summary>
-    public static bool IsIn(DeclaredTypeSymbol type, Scope scope)
-    {
-        for (var current = scope; current is not null; current = current.Parent)
-        {
-            if (current is TypeScope { Type: var around } && around == type)
-                return true;
-        }
-
-        return false;
+        return declaringType is null || visibility is Visibility.Public or Visibility.Internal || scope.IsIn(declaringType);
     }
 
     /// <summary>
@@ -76,26 +62,18 @@ internal static class VisibilityRules
         => IsVisibleWithoutInheritance(constructor.Visibility, constructor.EnclosingType, scope);
 
     /// <summary>
-    /// Gets whether the code in <paramref name="scope"/> can use <paramref name="type"/>, if it can use
+    /// Gets whether the code in <paramref name="scope"/> can use <paramref name="type"/>, one of the program, if it can use
     /// the type that it is nested in.
     /// </summary>
-    public static bool IsVisible(TypeSymbol type, Scope scope)
-        => type is not DeclaredTypeSymbol declared || IsVisible(declared.Visibility, declared.DeclaringType, new UseSite(scope, Receiver: null));
+    public static bool IsVisible(DeclaredTypeSymbol type, Scope scope)
+        => IsVisible(type.Visibility, type.DeclaringType, new UseSite(scope, Receiver: null));
 
     /// <summary>
     /// Gets whether the code in <paramref name="scope"/> can use <paramref name="type"/>, one of .NET: it, and each type that it
     /// is nested in, is public, or <c>protected</c> and the code is in a subclass of the type around it.
     /// </summary>
     public static bool IsVisible(MetadataTypeSymbol type, Scope scope)
-    {
-        for (var around = type; around is not null; around = around.DeclaringType)
-        {
-            if (around is { Visibility: Visibility.Protected, DeclaringType: { } outer } && !SubclassesAround(outer, scope).Any())
-                return false;
-        }
-
-        return type.CanBeNamed;
-    }
+        => scope.EnclosingType is { } enclosing ? enclosing.CanUse(type) : type.IsPublicType;
 
     /// <summary>
     /// Gets whether the code at <paramref name="site"/> can use <paramref name="accessor"/> of a .NET property.
@@ -109,34 +87,15 @@ internal static class VisibilityRules
     /// of the subclass.
     /// </summary>
     public static bool IsUsableInSubclass(TypeSymbol declaring, UseSite site)
-        => SubclassesAround(declaring, site.Scope).Any(around => site.Receiver is null || site.Receiver is ClassSymbol receiver && receiver.IsOrExtends(around));
-
-    /// <summary>
-    /// Gets the classes around <paramref name="scope"/>, innermost first, that extend <paramref name="declaring"/>.
-    /// </summary>
-    private static IEnumerable<ClassSymbol> SubclassesAround(TypeSymbol declaring, Scope scope)
-    {
-        for (var current = scope; current is not null; current = current.Parent)
-        {
-            if (current is TypeScope { Type: ClassSymbol around } && around.Extends(declaring))
-                yield return around;
-        }
-    }
+        => site.Scope.EnclosingType?.SubclassesAround(declaring)
+            .Any(around => site.Receiver is null || site.Receiver is ClassSymbol receiver && receiver.IsOrExtends(around)) is true;
 
     /// <summary>
     /// Finds the closest of <paramref name="type"/> and the types that it is nested in that the code in
     /// <paramref name="scope"/> cannot use, or returns <see langword="null"/> if it can use all of them.
     /// </summary>
     public static DeclaredTypeSymbol? FindHiddenAround(DeclaredTypeSymbol type, Scope scope)
-    {
-        for (var around = type; around is not null; around = around.DeclaringType)
-        {
-            if (!IsVisible(around, scope))
-                return around;
-        }
-
-        return null;
-    }
+        => type.SelfAndTypesAround.FirstOrDefault(around => !IsVisible(around, scope));
 
     /// <summary>
     /// Finds the class that the receiver must be of for the code at <paramref name="site"/> to use
@@ -145,7 +104,7 @@ internal static class VisibilityRules
     /// </summary>
     public static ClassSymbol? FindClassOfReceiver(HiddenMember member, UseSite site)
         => member.Visibility == Visibility.Protected.Keyword && !IsUsableInSubclass(member.Declaring, site)
-            ? SubclassesAround(member.Declaring, site.Scope).FirstOrDefault()
+            ? site.Scope.EnclosingType?.SubclassesAround(member.Declaring).FirstOrDefault()
             : null;
 
     /// <summary>
@@ -185,8 +144,8 @@ internal static class VisibilityRules
                 (Visibility.Internal, Visibility.Internal or Visibility.Private) => true,
                 (Visibility.Protected, Visibility.Protected) => IsOrExtends(declaringType, outer),
                 // A top-level 'private' type is visible in the file that names it.
-                (Visibility.Private, Visibility.Private) => outer is null || TypesAround(declaringType).Contains(outer),
-                (Visibility.Protected, Visibility.Private) => TypesAround(declaringType).Any(around => IsOrExtends(around, outer)),
+                (Visibility.Private, Visibility.Private) => outer is null || declaringType?.SelfAndTypesAround.Contains(outer) is true,
+                (Visibility.Protected, Visibility.Private) => declaringType?.SelfAndTypesAround.Any(around => IsOrExtends(around, outer)) is true,
                 _ => false,
             };
             if (isCovered || declaringType is null)
@@ -196,14 +155,5 @@ internal static class VisibilityRules
         }
 
         static bool IsOrExtends(DeclaredTypeSymbol? type, NamedTypeSymbol? other) => type == other || other is not null && type is ClassSymbol @class && @class.Extends(other);
-    }
-
-    /// <summary>
-    /// Gets <paramref name="type"/> and the types that it is nested in, innermost first.
-    /// </summary>
-    public static IEnumerable<DeclaredTypeSymbol> TypesAround(DeclaredTypeSymbol? type)
-    {
-        for (var current = type; current is not null; current = current.DeclaringType)
-            yield return current;
     }
 }

@@ -27,7 +27,26 @@ internal abstract class Scope(Scope? parent = null)
     public Scope? Parent { get; } = parent;
 
     /// <summary>
-    /// Gets the types whose bodies are around code in this scope, innermost first.
+    /// Gets the innermost type whose declaration, the header included, code in this scope is in, or <see langword="null"/> at the
+    /// top level.
+    /// </summary>
+    public DeclaredTypeSymbol? EnclosingType
+    {
+        get
+        {
+            for (var scope = this; scope is not null; scope = scope.Parent)
+            {
+                if (scope is TypeScope { Type: var type })
+                    return type;
+            }
+
+            return null;
+        }
+    }
+
+    /// <summary>
+    /// Gets the types whose bodies are around code in this scope, innermost first. The header of a type is not in its body, and so
+    /// is in one less than <see cref="EnclosingType"/> says.
     /// </summary>
     public IEnumerable<DeclaredTypeSymbol> TypesAround
     {
@@ -40,6 +59,12 @@ internal abstract class Scope(Scope? parent = null)
             }
         }
     }
+
+    /// <summary>
+    /// Gets whether code in this scope is in the declaration of <paramref name="type"/>, the header included, or in a type nested
+    /// in it.
+    /// </summary>
+    public bool IsIn(DeclaredTypeSymbol type) => EnclosingType?.SelfAndTypesAround.Contains(type) is true;
 
     /// <summary>
     /// Gets the scope where a value that this one does not declare is looked up next, which can be

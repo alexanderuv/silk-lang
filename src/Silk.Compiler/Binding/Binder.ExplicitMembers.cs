@@ -920,7 +920,7 @@ internal sealed partial class Binder
     private bool ReportExplicitMember(
         NamedTypeSymbol type, string name, bool isSuper, bool isCall, BoundExpression? receiver, TextSpan span, UseSite site, BindingContext context)
     {
-        var includesOwn = !(isSuper && type is DeclaredTypeSymbol declared && IsIn(declared, site.Scope));
+        var includesOwn = !(isSuper && type is DeclaredTypeSymbol declared && site.Scope.IsIn(declared));
         var members = type.AllInterfaces
             .SelectMany(PublicMembersOf)
             .Where(member => member.Name == name && IsVisible(member, site))

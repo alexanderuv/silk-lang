@@ -620,7 +620,7 @@ internal sealed partial class Binder
     /// Gets whether a class of another assembly can extend <paramref name="type"/>, which is <c>abstract</c>.
     /// </summary>
     private static bool CanBeExtendedOutside(ClassSymbol type)
-        => TypesAround(type).All(static around => around.Visibility == Visibility.Public
+        => type.SelfAndTypesAround.All(static around => around.Visibility == Visibility.Public
             || around is { Visibility: Visibility.Protected, DeclaringType: ClassSymbol { CanBeExtended: true } });
 
     /// <summary>

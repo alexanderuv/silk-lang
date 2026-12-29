@@ -12,7 +12,7 @@ namespace Silk.Compiler.Binding;
 
 /// <summary>
 /// What is reported because of the <see cref="VisibilityRules"/>: the members that code cannot use, and the types that a declaration
-/// may not show.
+/// may not show. It also finds the types that the assembly must show although the program hides them.
 /// </summary>
 internal sealed partial class Binder
 {
@@ -27,7 +27,7 @@ internal sealed partial class Binder
         foreach (var type in _typesInOrder.Where(static type => type is not InterfaceSymbol))
         {
             var hidden = type.AllInterfaces.OfType<InterfaceSymbol>().SelectMany(static inherited => ShownByOverrides(inherited).Prepend(inherited));
-            foreach (var around in hidden.SelectMany(TypesAround))
+            foreach (var around in hidden.SelectMany(static shown => shown.SelfAndTypesAround))
                 around.IsNeededInAssembly |= !IsLimitedBy(around.Visibility, around.DeclaringType, type.Visibility, type.DeclaringType);
         }
 

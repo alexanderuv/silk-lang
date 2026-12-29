@@ -868,7 +868,7 @@ internal sealed partial class Binder
             .OrderBy(static member => DeclaredAtOf(member)?.Start);
 
     /// <summary>
-    /// Gets where the program declares <paramref name="member"/>, or <see langword="null"/> if it does not.
+    /// Gets where the program declares <paramref name="member"/>, a member of a type, or <see langword="null"/> if .NET declares it.
     /// </summary>
     private static TextSpan? DeclaredAtOf(Symbol? member) => member switch
     {
