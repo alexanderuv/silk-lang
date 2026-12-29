@@ -297,7 +297,7 @@ internal sealed partial class Parser
     /// </summary>
     private Expression ParsePropertyDelegate()
     {
-        var start = _position;
+        var start = _tokens.Position;
         var target = ParseExpressionCore((int)Precedence.None, ExpressionContext.Default);
         if (!Check(TokenKind.OpenBrace))
             return target;

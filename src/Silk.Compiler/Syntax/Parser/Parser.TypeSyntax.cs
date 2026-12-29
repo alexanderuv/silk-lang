@@ -23,7 +23,7 @@ internal sealed partial class Parser
     private TypeSyntax ParseFullTypeSyntax()
     {
         var outer = EnterNested("type");
-        var start = _position;
+        var start = _tokens.Position;
         var type = ParsePrimaryTypeSyntax();
 
         // Handle qualified types (A.B.C). A '.' after parentheses is no part of the type: 'x as (A).B' is '(x as (A)).B'.
@@ -57,16 +57,7 @@ internal sealed partial class Parser
     /// Whether the current token is a <c>.</c> that continues a type with the name after it, and does not start the
     /// next entry of a <c>when</c>.
     /// </summary>
-    private bool IsAtDotAndIdentifier()
-    {
-        if (!Check(TokenKind.Dot) || IsAtEntryWithLeadingDot())
-            return false;
-
-        _position++;
-        var isIdentifier = IsAtIdentifier();
-        _position--;
-        return isIdentifier;
-    }
+    private bool IsAtDotAndIdentifier() => Check(TokenKind.Dot) && !IsAtEntryWithLeadingDot() && IsAtIdentifier(1);
 
     /// <summary>
     /// Reports a <c>.</c> that ends the line of a type and has no name after it on a later one. On its own line,
@@ -130,10 +121,10 @@ internal sealed partial class Parser
         if (!IsAtStartOfLine(1))
             return true;
 
-        if (!_haveArrow.TryGetValue(_position + 1, out var hasArrow))
+        if (!_haveArrow.TryGetValue(_tokens.Position + 1, out var hasArrow))
         {
             LookPastParentheses(1);
-            hasArrow = _haveArrow[_position + 1];
+            hasArrow = _haveArrow[_tokens.Position + 1];
         }
 
         return hasArrow;
@@ -151,7 +142,7 @@ internal sealed partial class Parser
             var kind = Peek(offset).Kind;
             if (kind == TokenKind.OpenParen)
             {
-                open.Push(_position + offset);
+                open.Push(_tokens.Position + offset);
             }
             else if (kind == TokenKind.CloseParen)
             {
@@ -234,7 +225,7 @@ internal sealed partial class Parser
         return Peek(next).Kind switch
         {
             TokenKind.OpenParen => IsAttachedToPrevious(next),
-            TokenKind.Dot => IsAttachedToPrevious(next) && !CheckSequence([TokenKind.Dot, TokenKind.Dot], next),
+            TokenKind.Dot => IsAttachedToPrevious(next) && !_tokens.IsAtSequence([TokenKind.Dot, TokenKind.Dot], next),
             TokenKind.OpenBrace => !ctx.IsTrailingLambdaSuppressed,
             _ => false,
         };
@@ -246,7 +237,7 @@ internal sealed partial class Parser
     private TypeSyntax ParseTypeSyntax()
     {
         var outer = EnterNested("type");
-        var start = _position;
+        var start = _tokens.Position;
         TypeSyntax type = ParseSimpleTypeName();
         while (IsAtDotAndIdentifier())
         {

@@ -49,7 +49,7 @@ internal sealed partial class Parser
     private void NestParsed(string construct, int start)
     {
         if (_nesting.Deepest == Nesting.MaxDepth)
-            throw NestingTooDeep(construct, SpanFrom(start));
+            throw NestingTooDeep(construct, _tokens.SpanFrom(start));
 
         _nesting = _nesting with { Deepest = _nesting.Deepest + 1 };
     }

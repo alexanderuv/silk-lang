@@ -1,3 +1,4 @@
+using System.Collections.Immutable;
 using Silk.Compiler.Lexer;
 
 namespace Silk.Compiler.Syntax;
@@ -12,10 +13,10 @@ internal sealed class BracketPairs
     private readonly int?[] _closers;
     private readonly int[] _depths;
 
-    public BracketPairs(List<Token> tokens)
+    public BracketPairs(ImmutableArray<Token> tokens)
     {
-        _closers = new int?[tokens.Count];
-        _depths = new int[tokens.Count];
+        _closers = new int?[tokens.Length];
+        _depths = new int[tokens.Length];
         var open = new Stack<Opener>();
         Dictionary<TokenKind, int> holders = [];
         var brackets = default(OpenBrackets);
@@ -72,7 +73,7 @@ internal sealed class BracketPairs
     /// <summary>
     /// Gets the number of openers before the token at <paramref name="position"/> that are open there.
     /// </summary>
-    public int DepthAt(int position) => _depths[Math.Min(position, _depths.Length - 1)];
+    public int DepthAt(int position) => _depths[position];
 
     /// <summary>
     /// Gets the position after the token at <paramref name="position"/>, or after its closer if it is an opener that is closed.
@@ -91,6 +92,11 @@ internal sealed class BracketPairs
         TokenKind.InterpolationStart => TokenKind.InterpolationEnd,
         _ => null,
     };
+
+    /// <summary>
+    /// Gets whether <paramref name="kind"/> closes an opener.
+    /// </summary>
+    public static bool IsCloser(TokenKind kind) => kind is TokenKind.CloseParen or TokenKind.CloseBracket || IsHolderEnd(kind);
 
     private static bool IsHolderEnd(TokenKind kind) => kind is TokenKind.CloseBrace or TokenKind.StringEnd or TokenKind.InterpolationEnd;
 
