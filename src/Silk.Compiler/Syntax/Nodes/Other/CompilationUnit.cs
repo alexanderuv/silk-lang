@@ -29,6 +29,12 @@ internal sealed class CompilationUnit(
     public ImmutableArray<Token> Semicolons { get; } = semicolons;
 
     public ImmutableArray<SyntaxNode> Declarations { get; } = declarations;
+
+    /// <summary>
+    /// Gets whether the parser abandoned a declaration or directive, so that it is not known what else the file declares.
+    /// </summary>
+    public bool HasBrokenDeclaration => Declarations.Any(static declaration => declaration is ErrorNode);
+
     public Token EndOfFile { get; } = endOfFile;
 
     // A misplaced directive is kept with the others, so the first child may not be the first one written.

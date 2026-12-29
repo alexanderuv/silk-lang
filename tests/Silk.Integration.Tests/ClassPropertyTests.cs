@@ -363,7 +363,7 @@ public sealed class ClassPropertyTests
         "SILK2065 15:7: The type 'A' has no member named 'Missing'");
 
     [Fact]
-    public void MalformedAccessors_LeaveTheRestOfTheClass() => AssertDiagnostics("""
+    public void MalformedAccessors_AreReportedAlone() => AssertDiagnostics("""
         class C {
             var A: Int { get() = 1 }
             var B: Int get() = 1 get() = 2
@@ -382,11 +382,9 @@ public sealed class ClassPropertyTests
         "SILK1023 3:26: A property can have only one 'get'",
         "SILK1001 4:20: Expected '(', got '{'",
         "SILK1001 5:24: Expected '(', got '{'",
-        "SILK2009 6:18: Cannot convert type 'String' to 'Int'",
         "SILK1007 8:24: Expected parameter name",
         "SILK1023 9:31: A property can have only one 'set'",
-        "SILK1001 11:5: Expected '{', got 'var'",
-        "SILK2009 11:18: Cannot convert type 'String' to 'Int'");
+        "SILK1001 11:5: Expected '{', got 'var'");
 
     [Theory]
     [InlineData("{ get() = 2 }")]

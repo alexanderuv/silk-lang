@@ -60,10 +60,10 @@ public sealed class NestingErrorTests
     }
 
     [Fact]
-    public void Compile_TooDeep_StillReportsTheErrorsOfOtherDeclarations()
+    public void Compile_TooDeep_IsTheOnlyErrorOfTheFile()
     {
         var source = $"func F(): Int {{ return {new string('(', TooMany)} }}\nfunc Main() {{\n    let x: Int = \"text\"\n    let y: Int = F()\n}}\n";
 
-        Assert.Equal([TooDeep, "SILK2009"], IdsOf(Compile(source)));
+        Assert.Equal([TooDeep], IdsOf(Compile(source)));
     }
 }

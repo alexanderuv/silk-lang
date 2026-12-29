@@ -23,7 +23,9 @@ func Main() {
         .Tuesday -> .Someday
         else -> .Sunday
     }
+}
 
+func Range() {
     // Two dots are those of a range without its start.
     let g: Int = ..Monday
 }

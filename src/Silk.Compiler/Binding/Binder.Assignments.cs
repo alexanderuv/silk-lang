@@ -715,9 +715,8 @@ internal sealed partial class Binder
 
     /// <summary>
     /// Gets why the code at <paramref name="context"/> cannot change <c>self</c>, or
-    /// <see langword="null"/> if it creates the value, or is in the body of a member that is <c>mutating</c>, or may be
-    /// because it has an unknown modifier, or of any member of a class or an interface. One that overrides a method of <c>Any</c>
-    /// cannot be <c>mutating</c>.
+    /// <see langword="null"/> if it creates the value, or is in the body of a member that is <c>mutating</c>, or of any member of a
+    /// class or an interface. One that overrides a method of <c>Any</c> cannot be <c>mutating</c>.
     /// </summary>
     private Unchangeable? FindReasonNotToChangeSelf(BindingContext context) => context switch
     {

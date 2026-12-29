@@ -317,9 +317,8 @@ internal sealed class PropertySymbol : ValueMemberSymbol
     public bool HasBackingField => _backingField is not null;
 
     /// <summary>
-    /// Gets whether the property has a backing field only because an accessor may use it: in code that the
-    /// parser abandoned, which may be the accessor itself, or where the accessor declares the name <c>field</c>,
-    /// which has been reported. Nothing that depends on there being one is reported then.
+    /// Gets whether the property has a backing field only because an accessor may use it: one with a
+    /// syntax error, or one that declares the name <c>field</c>, which has been reported. Nothing that depends on there being one is reported then.
     /// </summary>
     public bool MayLackBackingField { get; }
 

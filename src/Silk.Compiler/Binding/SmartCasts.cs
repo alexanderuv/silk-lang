@@ -29,7 +29,7 @@ internal sealed class SmartCasts
     public IEnumerable<StableValue> Values => _types.Keys;
 
     /// <summary>
-    /// Gets the names of values that code may have tested which the parser skipped, so that their types are not known.
+    /// Gets the names of values that code with an error may have tested, so that their types are not known.
     /// </summary>
     public ImmutableHashSet<string> UnknownNames { get; }
 

@@ -88,8 +88,7 @@ internal sealed partial class Binder
             CheckSetterIsNotPrivate(property, overridable);
 
         // What a declared 'field' would have been meant for is not known, nor is whether a property that only
-        // such code or code that the parser abandoned may store needs a value. One with unknown accessors may
-        // have a setter that uses 'field'.
+        // such code or an accessor with a syntax error may store needs a value.
         if (fieldInGetter.IsDeclared || fieldInSetter.IsDeclared || mayBeStored || hasUnknownAccessors || !CheckInitializer(syntax, property))
             _propertiesWithUnknownValues.Add(property);
 
@@ -175,8 +174,7 @@ internal sealed partial class Binder
 
     /// <summary>
     /// Checks that a property may be a <c>let</c> if it is one: it has no <c>set</c> and it has a
-    /// backing field. A <c>let</c> whose <c>set</c> may be in broken text may have to
-    /// be a <c>var</c>.
+    /// backing field.
     /// </summary>
     /// <returns>Whether it is a <c>var</c>, or must be one, which is reported if it is known.</returns>
     private bool CheckKeyword(PropertyDeclaration syntax, bool hasBackingField)
@@ -263,16 +261,18 @@ internal sealed partial class Binder
 
     /// <summary>
     /// Finds out where the program first uses <c>field</c> in <paramref name="accessor"/>, whether it may do so,
-    /// and whether it declares a local or parameter of that name there, which is an error. In code that the
-    /// parser abandoned, and in an accessor that declares the name, it only may use it.
+    /// and whether it declares a local or parameter of that name there, which is an error. An accessor that declares the name
+    /// only may use it, and so does one with a syntax error, which may be in such a declaration.
     /// </summary>
-    private static FieldUse FindField(PropertyAccessor? accessor)
+    private FieldUse FindField(PropertyAccessor? accessor)
     {
         if (accessor?.Body is not { } body)
             return default;
 
+        if (_broken.Contains(body))
+            return FieldUse.Unknown;
+
         TextSpan? usedAt = null;
-        var mayBeUsed = false;
         var isDeclared = accessor.Parameter?.Name.Value is FieldName;
         Stack<SyntaxNode> pending = new([body]);
         while (pending.TryPop(out var node))
@@ -289,22 +289,13 @@ internal sealed partial class Binder
                 case ForStatement loop:
                     isDeclared |= loop.Variable.Value is FieldName;
                     break;
-                // What the parser abandoned has been reported. It may use it, or have a local or member of that name.
-                case ErrorExpression abandoned:
-                    mayBeUsed |= abandoned.SkippedTokens.Any(IsFieldKeyword);
-                    isDeclared |= abandoned.Declaration?.MayDeclare(FieldName) is true
-                        || abandoned.SkippedTokens is [{ Kind: TokenKind.ForKeyword }, { Value: FieldName }, ..];
-                    break;
-                case ErrorNode abandoned:
-                    mayBeUsed |= abandoned.SkippedTokens.Any(IsFieldKeyword);
-                    break;
             }
 
             foreach (var child in node.Children)
                 pending.Push(child);
         }
 
-        return new(isDeclared ? null : usedAt, mayBeUsed || usedAt is not null, isDeclared);
+        return new(isDeclared ? null : usedAt, usedAt is not null, isDeclared);
     }
 
     /// <summary>
@@ -312,9 +303,12 @@ internal sealed partial class Binder
     /// </summary>
     /// <param name="UsedAt">Where it first uses the backing field, or <see langword="null"/> if it does not.</param>
     /// <param name="MayBeUsed">Whether it may use it.</param>
-    /// <param name="IsDeclared">Whether it declares a local or parameter of that name, which is an error.</param>
+    /// <param name="IsDeclared">Whether it declares, or may declare, a local or parameter of that name, which is an error.</param>
     private readonly record struct FieldUse(TextSpan? UsedAt, bool MayBeUsed, bool IsDeclared)
     {
+        /// <summary>That of an accessor with a syntax error.</summary>
+        public static readonly FieldUse Unknown = new(UsedAt: null, MayBeUsed: true, IsDeclared: true);
+
         /// <summary>Gets whether the accessor uses the backing field.</summary>
         public bool IsUsed => UsedAt is not null;
     }

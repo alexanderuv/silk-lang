@@ -19,6 +19,9 @@ func Main() {
     } catch {
         Run()
     }
+}
+
+func Checked() {
     try {
         Run()
     } catch e: Exception? {

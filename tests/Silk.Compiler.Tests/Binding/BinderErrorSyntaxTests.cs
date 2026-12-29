@@ -1,21 +1,10 @@
-using Silk.Compiler.Analysis;
-using Silk.Compiler.Binding;
 using Silk.Compiler.Diagnostics;
-using Silk.Compiler.Lowering;
-using Silk.Compiler.Symbols;
-using Silk.Compiler.Syntax;
-using Silk.Compiler.Syntax.Nodes.Declarations;
-using Silk.Compiler.Syntax.Nodes.Expressions;
-using Silk.Compiler.Syntax.Nodes.Other;
-using Silk.Compiler.Syntax.Nodes.Statements;
-using Silk.Compiler.Text;
-using Silk.Testing;
 using static Silk.Compiler.Tests.Binding.BinderTestHelper;
 
 namespace Silk.Compiler.Tests.Binding;
 
 /// <summary>
-/// Binding after syntax errors in a body. The parser already reported them, so binding what is left reports nothing about it.
+/// Binding after syntax errors in a body. A body with one is not bound, so only the parser reports something about it.
 /// </summary>
 public sealed class BinderErrorSyntaxTests
 {
@@ -147,76 +136,4 @@ public sealed class BinderErrorSyntaxTests
 
         Assert.Same(DiagnosticDescriptors.Binder.TooManyArguments, Assert.Single(diagnostics).Descriptor);
     }
-
-    // ---- An error expression where a value is used ----
-    // The parser abandons the whole statement on an error, so these trees are built by
-    // hand: the identifier ERR in the source is replaced with an error expression.
-
-    [Theory]
-    [InlineData("Print(ERR + 1)")]
-    [InlineData("Print(1 + ERR)")]
-    [InlineData("Print(-ERR)")]
-    [InlineData("Print(!ERR)")]
-    [InlineData("Print(ERR)")]
-    [InlineData("Print(ERR == \"a\")")]
-    [InlineData("let x: Int = ERR")]
-    [InlineData("let x: String = ERR + 1")]
-    [InlineData("let x = ERR")]
-    [InlineData("let x = ERR\nPrint(x + 1)")]
-    [InlineData("var x = ERR\nx = 2\nPrint(x)")]
-    public void ErrorExpression_AsOperandArgumentOrInitializer_AddsNoDiagnostic(string body)
-    {
-        var unit = WithErrorExpressions($$"""
-            func Main() {
-            {{body}}
-            }
-            """);
-        DiagnosticBag syntaxDiagnostics = [];
-        syntaxDiagnostics.Report(DiagnosticDescriptors.Parser.UnexpectedToken, unit.Declarations[0].Span, "ERR");
-        Assert.Empty(Analyze(unit, syntaxDiagnostics).Diagnostics);
-    }
-
-    /// <summary>
-    /// Parses <paramref name="source"/>, which must have no syntax errors and one function,
-    /// and replaces each identifier <c>ERR</c> in its statements with an error expression.
-    /// </summary>
-    private static CompilationUnit WithErrorExpressions(string source)
-    {
-        var parser = new Parser(new Silk.Compiler.Lexer.Lexer(SourceText.From(source)));
-        var unit = parser.Parse();
-        Assert.Empty(parser.Diagnostics);
-
-        var function = Assert.IsType<FunctionDeclaration>(Assert.Single(unit.Declarations));
-        var block = Assert.IsType<BlockFunctionBody>(function.Body).Block;
-        var body = new BlockFunctionBody(new Block(block.OpenBrace, [.. block.Statements.Select(Splice)], block.Semicolons, block.CloseBrace));
-        var spliced = new FunctionDeclaration(
-            function.Modifiers, function.FuncKeyword, function.ExplicitInterface, function.Name, function.TypeParameters, function.OpenParen,
-            function.Parameters, function.CloseParen, function.Colon, function.ReturnType, function.Constraints, body);
-        return new CompilationUnit(unit.Source, unit.NamespaceDirective, unit.Imports, unit.Semicolons, [spliced], unit.EndOfFile);
-    }
-
-    private static Statement Splice(Statement statement) => statement switch
-    {
-        ExpressionStatement s => new ExpressionStatement(Splice(s.Expression), s.Semicolon),
-        LocalDeclarationStatement s => new LocalDeclarationStatement(
-            s.Modifiers, s.Keyword, s.Name, s.Colon, s.Type, s.EqualsToken,
-            s.Initializer is null ? null : Splice(s.Initializer), s.ByKeyword, s.DelegateTarget, s.Accessors),
-        _ => statement,
-    };
-
-    private static Expression Splice(Expression expression) => expression switch
-    {
-        IdentifierExpression { Name: "ERR" } e => new ErrorExpression(e.Span, "Expected expression", []),
-        BinaryExpression e => new BinaryExpression(Splice(e.Left), e.Operator, Splice(e.Right)),
-        UnaryExpression e => new UnaryExpression(e.Kind, Splice(e.Operand), e.OperatorTokens, e.IsPostfix),
-        CallExpression e => new CallExpression(
-            e.Callee,
-            e.OpenParen,
-            new SeparatedList<Argument>(
-                [.. e.Arguments.Select(a => new Argument(a.Name, a.Colon, a.Ampersand, Splice(a.Expression)))],
-                e.Arguments.Separators),
-            e.CloseParen,
-            e.TrailingLambda),
-        _ => expression,
-    };
 }
