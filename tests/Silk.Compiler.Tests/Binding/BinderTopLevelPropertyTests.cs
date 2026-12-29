@@ -186,6 +186,13 @@ public sealed class BinderTopLevelPropertyTests
             $"class O {{\nlet P: Nope = 1\nclass I {{\nfunc F() {{ {use} }}\n}}\n}}\n{further}\nfunc Main() {{ }}",
             [.. errors, "SILK2014 2:8: The type 'Nope' could not be found"]);
 
+    [Fact]
+    public void NameThatOnlyAnInheritedFailedMemberHas_IsUnknown()
+        => AssertErrors(
+            "open class B {\nlet P: Nope = 1\n}\nclass O : B() {\nclass I { func F() { P(Wrong) } }\n}\nfunc Main() { }",
+            "SILK2001 5:24: The name 'Wrong' does not exist in the current context",
+            "SILK2014 2:8: The type 'Nope' could not be found");
+
     /// <summary>
     /// A nested type cannot use the members of the type around it by their names alone, so a name passes over them, failed or not.
     /// </summary>
