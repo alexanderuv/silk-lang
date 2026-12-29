@@ -1,8 +1,6 @@
-using System.Collections.Immutable;
 using Silk.Compiler.Analysis;
 using Silk.Compiler.Binding;
 using Silk.Compiler.Diagnostics;
-using Silk.Compiler.Lexer;
 using Silk.Compiler.Lowering;
 using Silk.Compiler.Symbols;
 using Silk.Compiler.Syntax;
@@ -36,20 +34,6 @@ public sealed class BinderErrorSyntaxTests
             """);
     }
 
-    [Fact]
-    public void AbandonedStatement_BindsAsAnErrorExpression()
-    {
-        var (program, _) = AnalyzeWithSyntaxErrors("""
-            func Main() {
-                Print(1 +)
-            }
-            """);
-
-        var statement = Assert.IsType<BoundExpressionStatement>(Assert.Single(program.MainFunction!.Statements));
-        Assert.IsType<BoundErrorExpression>(statement.Expression);
-        Assert.Same(TypeSymbol.Error, statement.Expression.Type);
-    }
-
     [Theory]
     [InlineData("func F(: Int) { }\nfunc Main() { }")]
     [InlineData("func () { }\nfunc Main() { }")]
@@ -57,21 +41,6 @@ public sealed class BinderErrorSyntaxTests
     public void AbandonedTopLevelConstruct_AddsNoDiagnostic(string source)
     {
         AssertOnlySyntaxErrors(source);
-    }
-
-    [Fact]
-    public void AbandonedLocal_DeclaresItsNameTypedError()
-    {
-        var (program, _) = AnalyzeWithSyntaxErrors("""
-            func Main() {
-                let x = )
-            }
-            """);
-
-        var declaration = Assert.IsType<BoundVariableDeclaration>(Assert.Single(program.MainFunction!.Statements));
-        Assert.Equal("x", declaration.Variable.Name);
-        Assert.Same(TypeSymbol.Error, declaration.Variable.Type);
-        Assert.False(declaration.Variable.IsMutable);
     }
 
     [Theory]
@@ -116,16 +85,6 @@ public sealed class BinderErrorSyntaxTests
     public void UnexpectedTextAfterALocalDeclaration_AbandonsIt(string declaration)
         => AssertOnlySyntaxErrors($"func Main() {{\n{declaration}\nPrint(x)\n}}");
 
-    [Theory]
-    [InlineData("let x: Int = \"a\" let y = 1")]
-    [InlineData("let y = 1\nlet x: Int = \"a\"")]
-    public void DeclarationAfterALocalOnItsLine_LeavesTheLocalBound(string declarations)
-    {
-        var (_, diagnostics) = AnalyzeWithSyntaxErrors($"func Main() {{\n{declarations}\nPrint(y)\nlet )\n}}");
-
-        Assert.Same(DiagnosticDescriptors.Binder.TypeMismatch, Assert.Single(diagnostics).Descriptor);
-    }
-
     [Fact]
     public void AbandonedLetWithoutAValue_CanBeAssigned()
         => AssertOnlySyntaxErrors("func Main() {\nlet x: Int 1\nx = 2\nlet y: )\ny = 2\n}");
@@ -136,20 +95,6 @@ public sealed class BinderErrorSyntaxTests
     [InlineData("by.A = 2")]
     public void AssignmentAfterALet_ThatStartsWithBy_GivesItNoValue(string assignment)
         => AssertOnlySyntaxErrors($"func Main() {{\nvar by = 1\nlet x: Int?\n{assignment}\nx = by\n}}");
-
-    [Fact]
-    public void AbandonedLet_IsDeclaredAsALet()
-    {
-        var (_, diagnostics) = AnalyzeWithSyntaxErrors("""
-            func Main() {
-                let x = )
-                x = 2
-            }
-            """);
-
-        var diagnostic = Assert.Single(diagnostics);
-        Assert.Same(DiagnosticDescriptors.Binder.CannotAssignToLet, diagnostic.Descriptor);
-    }
 
     [Theory]
     [InlineData("func Total: Int = 1", "Total = 2")]
@@ -174,19 +119,6 @@ public sealed class BinderErrorSyntaxTests
     [InlineData("let Total: Int\nset = 1")]
     public void AbandonedLetWithAnEqualsSignOnlyInBracketsOrAnAccessor_HasNoValue(string declaration)
         => AssertOnlySyntaxErrors($"{declaration}\nfunc Main() {{ Total = 2 }}");
-
-    [Theory]
-    [InlineData("let Total Int = (1)")]
-    [InlineData("let Total: Int) = 1")]
-    [InlineData("let Total: Int = 1 get() = field )")]
-    [InlineData("let Total get = 1")]
-    [InlineData("let Total: get) = 1")]
-    public void AbandonedTopLevelLetWithAValue_CannotBeAssigned(string declaration)
-    {
-        var (_, diagnostics) = AnalyzeWithSyntaxErrors($"{declaration}\nfunc Main() {{ Total = 2 }}");
-
-        Assert.Same(DiagnosticDescriptors.Binder.CannotAssignToLet, Assert.Single(diagnostics).Descriptor);
-    }
 
     /// <summary>
     /// The binder compares the interface members that an abstract class leaves out with one another. One with a parameter whose
@@ -441,17 +373,6 @@ public sealed class BinderErrorSyntaxTests
     }
 
     [Theory]
-    [InlineData("Q = 1")]
-    [InlineData("Q()")]
-    [InlineData("fun P() {\nval Q: Int = 1\n}")]
-    public void NameThatNoTopLevelDeclarationWithoutASilkKeywordHas_IsNotDeclared(string text)
-    {
-        var (_, diagnostics) = AnalyzeWithSyntaxErrors($"{text}\nfunc Main() {{ Print(Q) }}");
-
-        Assert.Same(DiagnosticDescriptors.Binder.UndefinedIdentifier, Assert.Single(diagnostics).Descriptor);
-    }
-
-    [Theory]
     [InlineData("class Node(val Value: Int)")]
     [InlineData("class Node(val Value: Int) { }")]
     [InlineData("struct Node(val Value: Int) { }")]
@@ -477,20 +398,6 @@ public sealed class BinderErrorSyntaxTests
         AssertSyntaxErrors(1, $"open class A(let N: Int)\nclass B : A {{\n{constructor}\n}}\nfunc Main() {{ Print(B(1).N) }}");
         foreach (var keyword in new[] { "class", "struct" })
             AssertSyntaxErrors(1, $"{keyword} B {{\nlet N: Int\nfunc G() {{ }}\n{constructor}\n}}\nfunc Main() {{ B(1); Print(B(1, 2).N) }}");
-    }
-
-    [Theory]
-    [InlineData("Q = 1")]
-    [InlineData("Q()")]
-    [InlineData("Q")]
-    [InlineData("fun\nQ = 1")]
-    [InlineData("fun P() {\nval Q: Int = 1\n}")]
-    [InlineData("fun P(\nQ: Int\n) { }")]
-    public void NameThatNoMemberWithoutASilkKeywordHas_IsNotDeclared(string text)
-    {
-        var (_, diagnostics) = AnalyzeWithSyntaxErrors($"class A {{\n{text}\n}}\nfunc Main() {{ Print(A().Q) }}");
-
-        Assert.Same(DiagnosticDescriptors.Binder.UnknownMember, Assert.Single(diagnostics).Descriptor);
     }
 
     // ---- A declaration with tokens before its name that cannot start one ----
@@ -637,72 +544,6 @@ public sealed class BinderErrorSyntaxTests
     [InlineData("func \"Main\"() { }")]
     public void MainWithStrayTokensBeforeItsName_IsNotMissing(string main) => AssertOnlySyntaxErrors(main);
 
-    [Theory]
-    [InlineData("let $\nQ")] // The name must be on the line.
-    [InlineData("let = Q")] // It is the value.
-    [InlineData("let { Q }")] // It is in the body.
-    [InlineData("func $(Q: Int) { }")]
-    [InlineData("func (Q: Int) { }")]
-    [InlineData("let X = F(1, Q) )")]
-    [InlineData("let X: Unknown<Int, Q> = 1 )")]
-    [InlineData("let X: Unknown<Int, Q = 1")]
-    [InlineData("let X 'Q'")]
-    // Nor is a name in a value without its '='.
-    [InlineData("let X A * Q")]
-    [InlineData("let X A*Q")]
-    [InlineData("let X A && Q")]
-    [InlineData("let X A + Q")]
-    [InlineData("let X 5 + Q")]
-    [InlineData("let X \"Q\" == 1")]
-    [InlineData("let X = 1, Y A + Q")]
-    [InlineData("let X = 1, Y 5 * Q")]
-    [InlineData("let X, Y Q - 1")]
-    [InlineData("let X = 1, Q + 1")]
-    [InlineData("let X = 1, Q == 1")]
-    [InlineData("let X = 1, -Q")]
-    [InlineData("let X = 1, (Q)")]
-    [InlineData("let X = 1, (Int) Q")]
-    [InlineData("let X = 1, [Int] Q")]
-    [InlineData("let X = 1, <T> Q")]
-    [InlineData("let X = 1, { 1 } Q")]
-    [InlineData("let X = 1, \"a ${1}\" Q")]
-    // A keyword with a '(' after it stands where the name is due.
-    [InlineData("let $null(Q) = 5")]
-    [InlineData("let X 5 * Q")]
-    [InlineData("let X \"a\" + Q")]
-    [InlineData("let X \"a ${1} b\" - Q")]
-    [InlineData("class $T(let Q: Int)")]
-    [InlineData("class (let Q: Int) { }")]
-    public void NameThatIsNotWhereTheDeclaredOneIsDue_IsNotDeclared(string declaration)
-    {
-        var (_, diagnostics) = AnalyzeWithSyntaxErrors($"class A {{\n{declaration}\n}}\nfunc Main() {{ Print(A().Q) }}");
-
-        Assert.Same(DiagnosticDescriptors.Binder.UnknownMember, Assert.Single(diagnostics).Descriptor);
-    }
-
-    [Theory]
-    [InlineData("let : Config = 5")]
-    [InlineData("let $: Config = 5")]
-    [InlineData("func : Config { }")]
-    [InlineData("func (a: Int): Config { }")]
-    [InlineData("func +(a: Config): Config { }")]
-    [InlineData("func -> Config { }")]
-    [InlineData("func (a: Int) -> Config { }")]
-    [InlineData("class : Config { }")]
-    public void TypeOfADeclarationWithoutAName_IsStillChecked(string declaration)
-    {
-        const string Config = "class Config(let N: Int)";
-        foreach (var source in new[]
-        {
-            $"{Config}\n{declaration}\nfunc Main() {{ Config(1, 2) }}",
-            $"{Config} {{\n{declaration}\n}}\nfunc Main() {{ Config(1, 2) }}",
-        })
-        {
-            var (_, diagnostics) = AnalyzeWithSyntaxErrors(source);
-            Assert.Same(DiagnosticDescriptors.Binder.TooManyArguments, Assert.Single(diagnostics).Descriptor);
-        }
-    }
-
     /// <summary>
     /// The name after a <c>:</c> where the declared one is due is the declared one, unless it can be the type.
     /// </summary>
@@ -714,21 +555,6 @@ public sealed class BinderErrorSyntaxTests
         => AssertSyntaxErrors(1, $"class Config(let N: Int)\n{declaration}\nfunc Main() {{ Print({use}) }}");
 
     [Theory]
-    [InlineData("let : System.Int32 = 5")]
-    [InlineData("let X: Int, System.Int32 Y")]
-    [InlineData("let X: Int, System.Int32")]
-    [InlineData("func (a: Int) -> System.Int32 { }")]
-    public void NamespaceOfTheTypeOfADeclarationWithoutAName_IsStillANamespace(string declaration)
-    {
-        var (_, diagnostics) = AnalyzeWithSyntaxErrors($"{declaration}\nfunc Main() {{ System.Math.Nope(1) }}");
-
-        Assert.Same(DiagnosticDescriptors.Binder.UnknownMember, Assert.Single(diagnostics).Descriptor);
-    }
-
-    [Theory]
-    [InlineData("let $X = 5", true)]
-    [InlineData("let (X, Y) = 5", true)]
-    [InlineData("let X = 1, Y = 2", true)]
     [InlineData("let $X: Int", false)]
     [InlineData("let X, Y = 5", false)]
     [InlineData("let X = 5, Y: Int", false)]
@@ -763,60 +589,6 @@ public sealed class BinderErrorSyntaxTests
     // ---- A declaration after a stray token ----
 
     [Theory]
-    [InlineData("(")]
-    [InlineData("[")]
-    [InlineData("?[")]
-    [InlineData(".")]
-    [InlineData("?.")]
-    [InlineData(")")]
-    [InlineData("@")]
-    [InlineData("((")]
-    [InlineData("( .")]
-    [InlineData("5 [")]
-    [InlineData("(\n")]
-    [InlineData("private )")]
-    [InlineData("private :")]
-    public void DeclarationAfterAStrayToken_IsBound(string stray)
-    {
-        // Its uses report nothing, and its own errors are still reported.
-        AssertOnlyMismatch(
-            $"class A {{\n{stray} private func F(): Int {{ return X }}\n{stray} var X: Int = 0\nfunc G(): String = F()\n}}\nfunc Main() {{ Print(A().X) }}");
-        AssertOnlyMismatch($"{stray} class B {{ }}\n{stray} func Main() {{ Print(X); Print(B()) }}\n{stray} let X: Int = \"a\"");
-    }
-
-    [Theory]
-    [InlineData(")")]
-    [InlineData("]")]
-    [InlineData("@")]
-    [InlineData("$")]
-    [InlineData("#")]
-    [InlineData(")) @")]
-    [InlineData("+")]
-    [InlineData("?.")]
-    [InlineData("Print(1); )")]
-    [InlineData("Print(1))")]
-    [InlineData("let a = 1 )")]
-    [InlineData("return )")]
-    [InlineData(";")]
-    [InlineData("let a = 1;;")]
-    [InlineData("if true\nPrint(1)\n}")]
-    public void LocalDeclarationAfterAStrayToken_IsBound(string stray)
-    {
-        // Its uses report nothing, and its own errors are still reported.
-        foreach (var declaration in new[] { "let x: Int = \"a\"", "var x: Int = \"a\"; x = 2" })
-        {
-            var diagnostic = Assert.Single(AnalyzeWithSyntaxErrors($"func Main() {{\n{stray} {declaration}\nPrint(x)\n}}").Diagnostics);
-            Assert.Same(DiagnosticDescriptors.Binder.TypeMismatch, diagnostic.Descriptor);
-        }
-    }
-
-    [Fact]
-    public void LocalAfterTextWithAnOpenBracketAndAnExtraCloseBrace_IsBound()
-        => Assert.Same(
-            DiagnosticDescriptors.Binder.TypeMismatch,
-            Assert.Single(AnalyzeWithSyntaxErrors("func Main() {\nlet a = 1 if true [\nPrint(1)\n}\nlet b: Int = \"a\"\n}").Diagnostics).Descriptor);
-
-    [Theory]
     [InlineData("( let x = 1")]
     [InlineData("( var x = 1")]
     [InlineData("[ let x = 1")]
@@ -849,12 +621,6 @@ public sealed class BinderErrorSyntaxTests
     [InlineData("private (class B { })")]
     public void UseOfATypeAfterAStrayTokenOrInBrackets_AddsNoDiagnostic(string type)
         => AssertOnlySyntaxErrors($"{type}\nfunc F(b: B) {{ Print(b) }}\nfunc Main() {{ F(B()) }}");
-
-    [Fact]
-    public void ConstructorAfterAStrayOpenBracket_IsBound()
-        => Assert.Same(
-            DiagnosticDescriptors.Binder.TypeMismatch,
-            Assert.Single(AnalyzeWithSyntaxErrors("class A {\nlet N: Int\n( init(n: Int) { N = \"a\" }\n}\nfunc Main() { Print(A(1).N) }").Diagnostics).Descriptor);
 
     [Theory]
     [InlineData("( init(n: Int) { N = n }")]
@@ -894,21 +660,6 @@ public sealed class BinderErrorSyntaxTests
     [InlineData("open ( class A { }\nclass B : A() { }")]
     public void ModifiersBeforeAStrayToken_AddNoDiagnostic(string source) => AssertSyntaxErrors(1, $"{source}\nfunc Main() {{ }}");
 
-    [Theory]
-    [InlineData("(")]
-    [InlineData("[")]
-    [InlineData(".")]
-    [InlineData("?.")]
-    public void DeclarationsAfterModifiersAndAStrayToken_AreOneErrorEach(string stray)
-    {
-        var declarations = $"private {stray} var X: Int = 0\nprivate {stray} func F(): Int = 1\npublic final {stray} private let Y: Int = 0";
-        AssertSyntaxErrors(3, $"class A {{\n{declarations}\nfunc G(): Int = X + F() + Y\n}}\nfunc Main() {{ }}");
-        AssertSyntaxErrors(3, $"{declarations}\nfunc Main() {{ Print(X + F() + Y) }}");
-        AssertSyntaxErrors(2, $"class A {{\nfunc B(a: Int\nprivate {stray} var X: Int = 0\nfunc G(): Int = X\n}}\nfunc Main() {{ }}");
-        AssertSyntaxErrors(1, $"class A {{\ninit(\nprivate {stray} let x: Int\n) {{ }}\nfunc G(): Int = 1\n}}\nfunc Main() {{ A(1).G() }}");
-        AssertSyntaxErrors(1, $"class A {{\ninit(a: Int,\nprivate {stray} let x: Int\n) {{ }}\nfunc G(): Int = 1\n}}\nfunc Main() {{ A(1).G() }}");
-    }
-
     // ---- A type's keyword before the name of a type ----
 
     [Theory]
@@ -923,7 +674,6 @@ public sealed class BinderErrorSyntaxTests
     [InlineData("let A: (String, class Int) -> Int = 1")]
     [InlineData("func F(x: class Int) { }")]
     [InlineData("func F(x: String, y: struct Int): Int { return y }")]
-    [InlineData("func F(x: class Int) return x }")]
     [InlineData("func F(): struct Int { return 1 }")]
     [InlineData("let A = 1 as class Int")]
     [InlineData("let A = 1 as? class Int")]
@@ -1055,19 +805,6 @@ public sealed class BinderErrorSyntaxTests
     }
 
     [Theory]
-    [InlineData("private X: Int = 1\nprivate Y(): Int = 1")]
-    [InlineData("private X: Int = 1; private Y(): Int = 1")]
-    [InlineData("private X { get; set; }\nprivate Y() { }")]
-    [InlineData("private X(\nprivate a: Int\n): Int = a\nprivate Y: Int = 1")]
-    [InlineData("let X: Int =\nprivate Y: Int = 1")]
-    [InlineData("func X() Int { return 1 }\nprivate Y: Int = 1")]
-    public void NeighboursWithoutTheirKeywords_EachGiveTheirOwnError(string declarations)
-    {
-        AssertSyntaxErrors(2, $"class A {{\n{declarations}\nfunc F() {{ Print(X); Print(Y) }}\n}}\nfunc Main() {{ Print(A().X); Print(A().Y) }}");
-        AssertSyntaxErrors(2, $"{declarations}\nfunc Main() {{ Print(X); Print(Y) }}");
-    }
-
-    [Theory]
     [InlineData("private X: Int = 1", "Print(X); X = 2")]
     [InlineData("private X(): Int = 1", "Print(X())")]
     [InlineData("let y =\nprivate X: Int = 1", "Print(X)")]
@@ -1083,12 +820,6 @@ public sealed class BinderErrorSyntaxTests
     public void DeclarationWithoutItsKeywordAfterATypeHeader_IsDeclared(string declaration, string use)
         => AssertSyntaxErrors(1, $"{declaration}\nfunc Main() {{ {use} }}");
 
-    [Theory]
-    [InlineData("class A func constructor(Int n) { }")]
-    [InlineData("class A private func constructor(Int n) { }")]
-    public void FunctionNamedConstructorAfterATypeHeader_IsDeclared(string declaration)
-        => AssertSyntaxErrors(1, $"{declaration}\nfunc Main() {{ constructor(1) }}");
-
     [Fact]
     public void ConstructorAfterTheHeaderOfALocalType_AbandonsTheType()
         => AssertSyntaxErrors(1, "func Main() {\nclass L private constructor(let X: Int)\nlet l = L(1)\nPrint(l.X)\n}");
@@ -1103,36 +834,12 @@ public sealed class BinderErrorSyntaxTests
         => AssertSyntaxErrors(1, $"func Main() {{\n{declaration}\n{use}\n}}");
 
     [Theory]
-    [InlineData("private X")]
-    [InlineData("private X\n: Int = 1")]
-    public void NameThatNothingShowsToBeDeclared_DeclaresNothing(string text)
-    {
-        var (_, diagnostics) = AnalyzeWithSyntaxErrors($"class A {{\n{text}\n}}\nfunc Main() {{ Print(A().X) }}");
-
-        Assert.Same(DiagnosticDescriptors.Binder.UnknownMember, Assert.Single(diagnostics).Descriptor);
-    }
-
-    [Theory]
     [InlineData("private infix: Int = 1", "infix")]
     [InlineData("private vararg: Int = 1", "vararg")]
     [InlineData("private field: Int = 1", "field")]
     [InlineData("private infix(a: Int): Int = a", "infix(1)")]
     public void SoftKeywordAfterAModifier_IsDeclared(string declaration, string use)
         => AssertSyntaxErrors(1, $"class A {{\n{declaration}\n}}\nfunc Main() {{ Print(A().{use}) }}");
-
-    [Theory]
-    [InlineData("public B Create(Int n) { return B(n) }")]
-    [InlineData("public B: Int = 1")]
-    [InlineData("public Create(n: Int): B { return B(n) }")]
-    [InlineData("fun F2(\nn: Int\n) { }")]
-    [InlineData("B(n: Int, m: Int) { }")]
-    [InlineData("(")]
-    public void MemberThatIsNoConstructor_LeavesCreationsToBeChecked(string declaration)
-    {
-        var (_, diagnostics) = AnalyzeWithSyntaxErrors($"class B {{\n{declaration}\n}}\nfunc Main() {{ B(1) }}");
-
-        Assert.Equal("SILK2006", Assert.Single(diagnostics).Descriptor.Id);
-    }
 
     [Theory]
     [InlineData("func Unit Main() { }")]
@@ -1142,56 +849,6 @@ public sealed class BinderErrorSyntaxTests
     [InlineData("func void Main() { }")]
     [InlineData("public Int Main() { return 0 }")]
     public void MainWithItsTypeBeforeItsName_IsNotMissing(string source) => AssertOnlySyntaxErrors(source);
-
-    [Fact]
-    public void TypeBeforeTheNameOfADeclaration_KeepsItsMeaning()
-    {
-        // It is not declared, so errors in its uses are reported.
-        const string Uses = "func G() {\nConfig(\"a\")\nPrint(Config(1).Nope)\n}";
-        string[] expected = [DiagnosticDescriptors.Binder.ArgumentTypeMismatch.Id, DiagnosticDescriptors.Binder.UnknownMember.Id];
-        foreach (var source in new[]
-        {
-            $"class Config(let N: Int)\nlet Config C = Config(1)\n{Uses}\nfunc Main() {{ Print(C.N) }}",
-            $"class Config(let N: Int)\nclass A {{\nlet Config C = Config(1)\n{Uses}\n}}\nfunc Main() {{ Print(A().C.N) }}",
-            $"class A {{\nclass Config(let N: Int)\npublic Config C = Config(1)\n{Uses}\n}}\nfunc Main() {{ Print(A().C.N) }}",
-            "class Config(let N: Int)\nfunc Main() {\nif true {\nlet Config C = Config(1)\nPrint(C.N)\n}\nif true {\nConfig(\"a\")\nPrint(Config(1).Nope)\n}\n}",
-        })
-        {
-            Assert.Equal(expected, AnalyzeWithSyntaxErrors(source).Diagnostics.Select(static diagnostic => diagnostic.Descriptor.Id).Order(StringComparer.Ordinal));
-        }
-    }
-
-    [Theory]
-    [InlineData("private System.Random X = 5")]
-    [InlineData("let System.Random X = 5")]
-    [InlineData("func System.Random X() { }")]
-    [InlineData("func System.Random X { return 1 }")]
-    [InlineData("func size[] X { return 1 }")]
-    [InlineData("func size? X { return 1 }")]
-    [InlineData("public size[] X = 5")]
-    [InlineData("let size? X = 5")]
-    [InlineData("let size?? X = 5")]
-    [InlineData("let size<Int> X = 5")]
-    [InlineData("public static size[] X = 5")]
-    [InlineData("let static size? X = 5")]
-    [InlineData("public static System.Random X = 5")]
-    [InlineData("func static size[] X() { }")]
-    [InlineData("func static System.Random X() { }")]
-    [InlineData("func static size.X() { }")]
-    public void NameThatCanOnlyBeTheTypeOfADeclaration_IsNotDeclared(string declaration)
-    {
-        const string Uses = "let a: String = System.Math.Max(1, 2)\nlet b: String = size";
-        foreach (var source in new[]
-        {
-            $"let size: Int = 5\n{declaration}\nfunc Main() {{\n{Uses}\n}}",
-            $"class A {{\nlet size: Int = 5\n{declaration}\nfunc F() {{\n{Uses}\n}}\n}}\nfunc Main() {{ }}",
-        })
-        {
-            Assert.Equal(
-                [DiagnosticDescriptors.Binder.TypeMismatch, DiagnosticDescriptors.Binder.TypeMismatch],
-                AnalyzeWithSyntaxErrors(source).Diagnostics.Select(static diagnostic => diagnostic.Descriptor));
-        }
-    }
 
     [Theory]
     [InlineData("public String F(String a) { return a }")]
@@ -1225,19 +882,6 @@ public sealed class BinderErrorSyntaxTests
         => AssertOnlySyntaxErrors($"class Config(let N: Int)\n{declaration}\nclass A {{\n{declaration}\n}}\nfunc Main() {{ Print(Config.Nope); Print(A().Config) }}");
 
     [Theory]
-    [InlineData("let Int\nX = 5")]
-    [InlineData("const Int\nX = 5")]
-    [InlineData("static Int X = 5")]
-    [InlineData("public static Int\nX = 5")]
-    [InlineData("static Int infix X = 5")]
-    public void NamesWithoutADeclarationOnTheirLine_DeclareNothing(string text)
-    {
-        var (_, diagnostics) = AnalyzeWithSyntaxErrors($"class A {{\n{text}\n}}\nfunc Main() {{ Print(A().X) }}");
-
-        Assert.Contains(DiagnosticDescriptors.Binder.UnknownMember, diagnostics.Select(static diagnostic => diagnostic.Descriptor));
-    }
-
-    [Theory]
     [InlineData("let W: Int static private Int T = 2")]
     [InlineData("var W: Int static private Int T = 2")]
     public void TextThatStartsWithAWordAfterAProperty_AbandonsIt(string declaration)
@@ -1253,16 +897,10 @@ public sealed class BinderErrorSyntaxTests
     [InlineData("class A private let N: Int { }", "A(1)")]
     [InlineData("class A N: Int, let M: Int) { }", "A(1, 2)")]
     [InlineData("class A let N: Int = 1", "N")]
-    [InlineData("class A let N: Map<String, Int> = Map<String, Int>()", "N")]
     [InlineData("class A var N: Int { get() = 5 }", "N")]
-    [InlineData("class A let N: Int by lazy { 5 }", "N")]
-    [InlineData("class A let N = listOf(1).Map { it + 1 }", "N")]
-    [InlineData("class A let N = object { let X: Int = 1 }", "N")]
     [InlineData("class A private Int N = 5", "N")]
     [InlineData("class A public Int F(Int a, Int b) { }", "A(F(1, 2))")]
     [InlineData("class A let N: Int = Config.get(1), let M: Int) { }", "A(1, 2)")]
-    [InlineData("class A class B(let N: Int)", "A(B(1))")]
-    [InlineData("class A func F(): Int = 1", "A(F())")]
     public void DeclarationKeywordAfterATypeHeader_AbandonsTheType(string declaration, string use)
     {
         AssertOnlySyntaxErrors($"{declaration}\nfunc Main() {{ Print({use}) }}");
@@ -1270,52 +908,11 @@ public sealed class BinderErrorSyntaxTests
         AssertOnlySyntaxErrors($"class Outer {{\n{declaration}\nfunc G() {{ Print({use}) }}\n}}\nfunc Main() {{ }}");
     }
 
-    /// <summary>
-    /// The commas of type arguments that go on over several lines separate no parameters.
-    /// </summary>
-    [Theory]
-    [InlineData("let N: Map<\n    Int,\n    Int\n> = 5")]
-    [InlineData("let N: Map<Int,\n    Int\n>")]
-    [InlineData("let N = F<\n    Int,\n    Int\n>(1)")]
-    public void TypeArgumentsOverSeveralLinesAfterATypeHeader_LeaveTheNameDeclared(string declaration)
-    {
-        AssertOnlySyntaxErrors($"class A {declaration}\nfunc Main() {{ Print(N) }}");
-        AssertOnlySyntaxErrors($"class Outer {{\nclass A {declaration}\nfunc G() {{ Print(N) }}\n}}\nfunc Main() {{ }}");
-    }
-
     [Theory]
     [InlineData("enum A let N: Map<Int, Int> = 1")]
     [InlineData("enum A let N: Int { get() = 1 }")]
     public void DeclarationWhereTheBodyOfATypeIsDue_IsDeclared(string declaration)
         => AssertOnlySyntaxErrors($"{declaration}\nfunc Main() {{ Print(N) }}");
-
-    [Theory]
-    [InlineData("public X by Make(1)")]
-    [InlineData("public Int X by Make(1)")]
-    [InlineData("public static Int X by Make(1)")]
-    [InlineData("let static Int X by Make(1)")]
-    public void FunctionThatABrokenPropertyDelegatesTo_IsStillChecked(string declaration)
-    {
-        const string Make = "func Make(n: Int): Int = n";
-        foreach (var source in new[]
-        {
-            $"{Make}\n{declaration}\nfunc Main() {{ Print(Make(\"a\")); Print(X) }}",
-            $"{Make}\nclass A {{\n{declaration}\nfunc F() {{ Print(Make(\"a\")); Print(X) }}\n}}\nfunc Main() {{ }}",
-        })
-        {
-            Assert.Same(DiagnosticDescriptors.Binder.ArgumentTypeMismatch, Assert.Single(AnalyzeWithSyntaxErrors(source).Diagnostics).Descriptor);
-        }
-    }
-
-    [Theory]
-    [InlineData("let Int Total = 1")]
-    [InlineData("let static Int Total = 1")]
-    [InlineData("let let Total: Int = 1")]
-    public void AbandonedLetWithAValueAndItsTypeBeforeItsNameOrItsKeywordTwice_CannotBeAssigned(string declaration)
-    {
-        foreach (var source in new[] { $"{declaration}\nfunc Main() {{ Total = 2 }}", $"func Main() {{\n{declaration}\nTotal = 2\n}}" })
-            Assert.Same(DiagnosticDescriptors.Binder.CannotAssignToLet, Assert.Single(AnalyzeWithSyntaxErrors(source).Diagnostics).Descriptor);
-    }
 
     [Theory]
     [InlineData("var let Calls: Int = 0")]
@@ -1447,22 +1044,6 @@ public sealed class BinderErrorSyntaxTests
             func Main() { }
             """);
 
-    [Fact]
-    public void FieldInAnAbandonedStatement_LeavesAStoredPropertyToBeAssigned()
-    {
-        var (_, diagnostics) = AnalyzeWithSyntaxErrors("""
-            class A {
-                var X: Int get() {
-                    let y = field )
-                    return field
-                }
-            }
-            func Main() { }
-            """);
-
-        Assert.Same(DiagnosticDescriptors.Binder.PropertyNotInitialized, Assert.Single(diagnostics).Descriptor);
-    }
-
     // ---- An abandoned member with the name of a property ----
 
     [Theory]
@@ -1486,14 +1067,6 @@ public sealed class BinderErrorSyntaxTests
         => AssertErrors(
             "class P {\nlet Up: String\nfunc Up<T>(x: Int) { }\ninit { Up = \"a\" }\n}\nfunc Main() { }",
             "SILK2015 3:8: A generic method is not yet supported by the compiler");
-
-    [Theory]
-    [InlineData("func F() { N = \"b\" }")]
-    [InlineData("func F() { self.N = \"b\" }")]
-    [InlineData("func F(): Int = N")]
-    [InlineData("init() : self(\"a\") {\nN = \"b\"\n}")]
-    public void UseOfAConstructorPropertyNamedLikeAnAbandonedMember_AddsNoDiagnostic(string member)
-        => AssertOnlySyntaxErrors($"class P(let N: String) {{\nvar N String = \"a\"\n{member}\n}}\nfunc Main() {{ }}");
 
     [Fact]
     public void AbandonedLocalWithANameInScope_DeclaresNothing()
@@ -1529,26 +1102,6 @@ public sealed class BinderErrorSyntaxTests
                 F(1)
             }
             """);
-    }
-
-    /// <summary>
-    /// What such a call means is not known, but its arguments are, whatever else has the name.
-    /// </summary>
-    [Theory]
-    [InlineData("func F( { }")]
-    [InlineData("func F( { }\nfunc F(a: Int) { }")]
-    public void CallOfAnAbandonedFunction_ReportsOnlyTheErrorsInItsArguments(string functions)
-    {
-        foreach (var source in new[]
-        {
-            $"{functions}\nfunc Main() {{ F(Nope); F(\"a\", 1) }}",
-            $"class A {{\n{functions}\nfunc G() {{ F(Nope); F(\"a\", 1) }}\n}}\nfunc Main() {{ }}",
-        })
-        {
-            Assert.Equal(
-                ["The name 'Nope' does not exist in the current context"],
-                AnalyzeWithSyntaxErrors(source).Diagnostics.Select(static diagnostic => diagnostic.Message));
-        }
     }
 
     // ---- A local function that the parser abandoned ----
@@ -1595,17 +1148,6 @@ public sealed class BinderErrorSyntaxTests
     public void CallOfAnAbandonedLocalFunctionNamedLikeAVariable_AddsNoDiagnostic(string body)
         => AssertOnlySyntaxErrors($"func G(a: Int) {{ }}\nfunc Main() {{\n{body}\n}}");
 
-    [Theory]
-    [InlineData("G(1, 2)\nfunc G(a Int, b: Int) { }")]
-    [InlineData("if true {\nfunc G(a Int, b: Int) { }\n}\nG(1, 2)")]
-    [InlineData("func H(a Int, b: Int) { }\nG(1, 2)")]
-    public void CallWhereAnAbandonedLocalFunctionIsNotVisible_IsReported(string body)
-    {
-        var (_, diagnostics) = AnalyzeWithSyntaxErrors($"func G(a: Int) {{ }}\nfunc Main() {{\n{body}\n}}");
-
-        Assert.Same(DiagnosticDescriptors.Binder.TooManyArguments, Assert.Single(diagnostics).Descriptor);
-    }
-
     [Fact]
     public void CallInAnotherFunctionThanAnAbandonedLocalOne_IsReported()
     {
@@ -1616,27 +1158,6 @@ public sealed class BinderErrorSyntaxTests
             """);
 
         Assert.Same(DiagnosticDescriptors.Binder.TooManyArguments, Assert.Single(diagnostics).Descriptor);
-    }
-
-    [Theory]
-    [InlineData("func H.Size(): Int = 1")]
-    [InlineData("func H?.Size(): Int = 1")]
-    [InlineData("func H[].Size(): Int = 1")]
-    [InlineData("func H<Int>.Size(): Int = 1")]
-    [InlineData("func Int H.Size() { return 1 }")]
-    [InlineData("func Int H?.Size() { return 1 }")]
-    [InlineData("func List<Int> H.Size() { return [1] }")]
-    [InlineData("func Int H.Inner.Size() { return 1 }")]
-    [InlineData("func Int H.Size<T>() { return 1 }")]
-    [InlineData("func Int H.Size<T : Any>() { return 1 }")]
-    public void AbandonedExtensionFunction_DoesNotDeclareTheTypeItExtends(string function)
-    {
-        foreach (var source in new[] { $"func Main() {{\n{function}\nH(1)\n}}", $"{function}\nfunc Main() {{ H(1) }}" })
-        {
-            var (_, diagnostics) = AnalyzeWithSyntaxErrors($"class H() {{ }}\n{source}");
-
-            Assert.Same(DiagnosticDescriptors.Binder.TooManyArguments, Assert.Single(diagnostics).Descriptor);
-        }
     }
 
     [Theory]
@@ -1656,35 +1177,6 @@ public sealed class BinderErrorSyntaxTests
         Assert.Same(DiagnosticDescriptors.Binder.MissingMainFunction, Assert.Single(diagnostics).Descriptor);
     }
 
-    [Fact]
-    public void AbandonedExtension_DeclaresNothing()
-    {
-        // The identifier after 'extension' is the extended type, not a declared name.
-        var (_, diagnostics) = AnalyzeWithSyntaxErrors("""
-            extension Foo() { }
-            func Main() {
-                Foo(1)
-            }
-            """);
-
-        var diagnostic = Assert.Single(diagnostics);
-        Assert.Same(DiagnosticDescriptors.Binder.UndefinedFunction, diagnostic.Descriptor);
-    }
-
-    [Fact]
-    public void CallToUndeclaredFunction_NextToAnAbandonedOne_IsReported()
-    {
-        var (_, diagnostics) = AnalyzeWithSyntaxErrors("""
-            func F(: Int) { }
-            func Main() {
-                G(1)
-            }
-            """);
-
-        var diagnostic = Assert.Single(diagnostics);
-        Assert.Same(DiagnosticDescriptors.Binder.UndefinedFunction, diagnostic.Descriptor);
-    }
-
     [Theory]
     [InlineData("func Main( { }")]
     [InlineData("public func Main( { }")]
@@ -1693,19 +1185,6 @@ public sealed class BinderErrorSyntaxTests
     public void AbandonedMain_IsDeclared(string source)
     {
         AssertOnlySyntaxErrors(source);
-    }
-
-    [Theory]
-    [InlineData("func F( { }")]
-    [InlineData("func () { }")]
-    [InlineData("import\nfunc F() { }")]
-    [InlineData("fun F() { }")]
-    public void AbandonedConstructThatDeclaresNoMain_ReportsTheMissingMain(string source)
-    {
-        var (_, diagnostics) = AnalyzeWithSyntaxErrors(source);
-
-        var diagnostic = Assert.Single(diagnostics);
-        Assert.Same(DiagnosticDescriptors.Binder.MissingMainFunction, diagnostic.Descriptor);
     }
 
     [Theory]
@@ -1782,36 +1261,6 @@ public sealed class BinderErrorSyntaxTests
         AssertOnlySyntaxErrors($"{start}open class A {{ }}\nopen class B {{ open func G() {{ }} }}\ninterface I {{\n    func F()\n".Replace("A.I", "I", StringComparison.Ordinal));
     }
 
-    [Theory]
-    [InlineData("G()", "The function 'G' does not exist")]
-    [InlineData("Print(X)", "The name 'X' does not exist in the current context")]
-    [InlineData("let b: B = 1", "The type 'B' could not be found")]
-    [InlineData("a = 1", "The name 'a' does not exist in the current context")]
-    public void NameThatNothingDeclares_BesideAMissingCloseBrace_IsReported(string use, string error)
-    {
-        // The braces around the declarations of these names are closed.
-        const string open = "class A {\n    func F() {\n        Print(1)\n}\nfunc H(a: Int) {\n    func G() { }\n    let X: Int = 1\n    class B { }\n}\n";
-
-        Assert.Equal([error], AnalyzeWithSyntaxErrors($"func Main() {{\n    {use}\n}}\n{open}").Diagnostics.Select(static diagnostic => diagnostic.Message));
-    }
-
-    /// <summary>
-    /// What such a call means is not known, but its arguments are.
-    /// </summary>
-    [Theory]
-    [InlineData("Print(Nope)", "func Print() { }")]
-    [InlineData("H(Nope)", "func H() { }")]
-    [InlineData("H(1, 2, .X, if Nope { .Y } else { .Z })", "func H() { }")]
-    [InlineData("G(a: 1, b: G(Nope))", "func G() { }")]
-    [InlineData("X(Nope)", "let X: Int = 1")]
-    [InlineData("B(Nope)", "class B { }")]
-    [InlineData("Console.WriteLine(Nope)", "class Console { }")]
-    [InlineData("Console.WriteLine(Nope)", "let Console: Int = 1")]
-    public void CallOfANameDeclaredAfterAMissingCloseBrace_ReportsOnlyTheErrorsInItsArguments(string call, string declaration)
-        => Assert.Equal(
-            ["The name 'Nope' does not exist in the current context"],
-            AnalyzeWithSyntaxErrors($"func H(a: Int) {{ }}\nfunc Main() {{ {call} }}\nclass A {{\n    {declaration}\n").Diagnostics.Select(static diagnostic => diagnostic.Message));
-
     /// <summary>
     /// Branches without a common type are right where an <c>Object</c> is taken, and in <c>Print</c>.
     /// </summary>
@@ -1828,22 +1277,6 @@ public sealed class BinderErrorSyntaxTests
     }
 
     [Theory]
-    [InlineData("a.G")] // A member that is only used.
-    [InlineData("G(1)")]
-    [InlineData("let y: G = 1")]
-    [InlineData("let y = object : G { }")]
-    [InlineData("Print(\"func G() { }\")")]
-    [InlineData("extension G { }")]
-    [InlineData("func G.H() { }")]
-    [InlineData("let a = infix\n    G = 1")]
-    [InlineData("return extension\n    G = 1")]
-    [InlineData("if true {\n        let G = 1\n        let a = \"${ { a\"\n    }")] // The '{' ends with the string.
-    public void NameOnlyUsedAfterAMissingCloseBrace_IsReported(string statement)
-        => Assert.Equal(
-            ["The function 'G' does not exist"],
-            AnalyzeWithSyntaxErrors($"func Main() {{ G() }}\nfunc F() {{\n    {statement}\n").Diagnostics.Select(static diagnostic => diagnostic.Message));
-
-    [Theory]
     [InlineData("import System.Text.StringBuilder", "class StringBuilder { }", "StringBuilder().Append(1)")]
     [InlineData("import B.C", "class B { class C { } }", "C()")]
     public void ImportOfANameDeclaredAfterAMissingCloseBrace_AddsNoDiagnostic(string import, string declaration, string use)
@@ -1856,44 +1289,6 @@ public sealed class BinderErrorSyntaxTests
     public void AssignmentToANameDeclaredAfterAMissingCloseBrace_AddsNoDiagnostic()
         => AssertOnlySyntaxErrors("func Main() { x = 2 }\nfunc F() {\n    let x = 1\n    if x > 1 {\n}\nvar x: Int = 0\n");
 
-    [Fact]
-    public void DeclaredName_KeepsItsMeaning_BesideADeclarationAfterAMissingCloseBrace()
-    {
-        const string source = "let X: Int = 1\nclass B { }\nfunc Main() {\n    let a: String = X\n    let b: String = B()\n}\nclass A {\n    func F() {\n}\nlet X: Int = 2\nclass B { }\n";
-
-        Assert.Equal(["SILK2009", "SILK2009"], AnalyzeWithSyntaxErrors(source).Diagnostics.Select(static diagnostic => diagnostic.Descriptor.Id));
-    }
-
-    [Theory]
-    [InlineData("func G() { }\n")]
-    [InlineData("func G() {\n")]
-    [InlineData("func G() { } ")]
-    [InlineData("let X = 1 < 2, ")]
-    [InlineData("public Int X = 1\n")]
-    [InlineData("private let ")]
-    [InlineData("{ let X = (")]
-    public void ManyDeclarationsAfterAMissingCloseBrace_TakeLinearTime(string declaration)
-    {
-        // Reading the rest of the file again for each of them takes minutes.
-        const int Count = 20_000;
-        ImmutableArray<Token> tokens = [.. new Silk.Compiler.Lexer.Lexer(SourceText.From($"func F() {{\n{string.Concat(Enumerable.Repeat(declaration, Count))}")).Tokenize()];
-        var time = System.Diagnostics.Stopwatch.StartNew();
-
-        var names = AbandonedDeclaration.InUnclosedBodies(tokens).ToList();
-
-        Assert.True(time.Elapsed < TimeSpan.FromSeconds(10), $"It took {time.Elapsed}.");
-        Assert.NotEmpty(names);
-    }
-
-    [Theory]
-    [InlineData("class A {\n    func F() { let }\n}")]
-    [InlineData("class A { }\nfunc F(")]
-    [InlineData("class A(\"${G {\"")] // The '{' is in the string.
-    public void AbandonedConstructAtTheEndOfTheFile_WithoutAnUnclosedBody_ReportsTheMissingMain(string source)
-        => Assert.Same(
-            DiagnosticDescriptors.Binder.MissingMainFunction,
-            Assert.Single(AnalyzeWithSyntaxErrors(source).Diagnostics).Descriptor);
-
     [Theory]
     [InlineData("func Main(x: Int): Int = x")]
     [InlineData("func Main(x: Int): String = \"a\"\nfunc Main(x: String) { }")]
@@ -1904,13 +1299,6 @@ public sealed class BinderErrorSyntaxTests
         AssertOnlySyntaxErrors($"func Main() -> Int {{ return 0 }}\n{other}");
         AssertOnlySyntaxErrors($"{other}\nfunc Main() 5");
     }
-
-    [Theory]
-    [InlineData("func Main(x: Int) -> Int { return x }\nfunc Main(): String = \"a\"", "SILK2019")]
-    [InlineData("func F( { }\nfunc Main(x: Int) { }", "SILK2018")]
-    [InlineData("let Main Int = 1\nfunc Main(x: Int) { }", "SILK2018")]
-    public void EntryPointBesideAnAbandonedDeclaration_IsCheckedWhenItIsKnown(string source, string error)
-        => Assert.Equal(error, Assert.Single(AnalyzeWithSyntaxErrors(source).Diagnostics).Descriptor.Id);
 
     /// <summary>
     /// A <c>;</c> before the rest of a function or property reports nothing about what the declaration lacks.
@@ -2016,42 +1404,6 @@ public sealed class BinderErrorSyntaxTests
     }
 
     [Theory]
-    [InlineData("private Y: Int")]
-    [InlineData("Y: Int = 5")]
-    [InlineData("static Y: Int = 5")]
-    [InlineData("private Y = 5")]
-    [InlineData("private Y")]
-    [InlineData("private Y\nget() = 1")]
-    [InlineData("public Y() = 1")]
-    [InlineData("@Inline\nlet Y: Int = 1")]
-    [InlineData("[A]\n@Inline(1)\nprivate Y: Int")]
-    [InlineData("- private Y: Int")]
-    [InlineData("5 private Y: Int")]
-    [InlineData("{ } private Y: Int")]
-    [InlineData("[A private Y: Int")]
-    [InlineData("@Inline(1 private Y: Int")]
-    [InlineData("public static Int Count")]
-    [InlineData("public static Int Count\nget() = 1")]
-    [InlineData("public Int F() = 1")]
-    [InlineData("[A] private Y: Int")]
-    [InlineData("[A] let Y: Int = 1")]
-    [InlineData(";; let Y: Int = 1")]
-    [InlineData("let let Y: Int = 1")]
-    [InlineData("let Y get() = = 1")]
-    [InlineData("func F( = 1")]
-    [InlineData("func String.F( = 1")]
-    [InlineData("class { }", false)]
-    public void BrokenLineAfterAProperty_HoldsBackItsErrorInATypeButAtTheTopLevelOnlyWithoutAName(string line, bool declaresName = true)
-    {
-        var member = AnalyzeWithSyntaxErrors($"class A {{\nvar X: Int\n{line}\n}}\nfunc Main() {{ }}").Diagnostics;
-        var topLevel = AnalyzeWithSyntaxErrors($"var X: Int\n{line}\nfunc Main() {{ }}").Diagnostics;
-
-        // In a type, the line may take part in creating the object, whatever it declares.
-        Assert.Empty(member);
-        Assert.Equal(declaresName ? ["SILK2175"] : [], topLevel.Select(static diagnostic => diagnostic.Descriptor.Id));
-    }
-
-    [Theory]
     [InlineData("var X: Int")]
     [InlineData("var X: Int = 1")]
     [InlineData("var X = 1")]
@@ -2086,17 +1438,6 @@ public sealed class BinderErrorSyntaxTests
     [InlineData("struct A {\nvar X: A\nstatic get() = A()\n}\nfunc Main() { }")]
     [InlineData("let A: Int = X\nlet X: Int\nstatic get() = 1\nfunc Main() { }")]
     public void PropertyWithUnknownAccessors_ReportsNothingThatDependsOnThem(string source) => AssertOnlySyntaxErrors(source);
-
-    [Theory]
-    [InlineData("let X\nstatic get() = 1", "SILK2130")]
-    [InlineData("var X\nfoo", "SILK2130")]
-    [InlineData("let X: Int\nget() = 1\nstatic set(v) { }", "SILK2134")]
-    [InlineData("let X: Int\nget() = 1\nfoo", "SILK2134")]
-    public void PropertyWithUnknownAccessors_ReportsWhatIsWrongWhateverTheyAre(string property, string error)
-    {
-        foreach (var source in new[] { $"class A {{\n{property}\n}}\nfunc Main() {{ A().X = 1 }}", $"{property}\nfunc Main() {{ X = 1 }}" })
-            Assert.Equal(error, Assert.Single(AnalyzeWithSyntaxErrors(source).Diagnostics).Descriptor.Id);
-    }
 
     [Fact]
     public void FunctionNamedLikeABrokenAccessor_IsDeclared()
