@@ -245,7 +245,7 @@ internal sealed class EarlyReads
     private static (string Name, TextSpan Span)? FindUse(BoundCallExpression call)
     {
         var name = call.Function is AccessorSymbol { Property.Name: var property } ? property : call.Function.Name;
-        var (written, span) = FlowAnalysis.NameOf(call.Syntax);
+        var (written, span) = ObjectConstruction.NameOf(call.Syntax);
         return written == name || call is { Function: ConstructorSymbol, Syntax: CallExpression } ? (name, span) : null;
     }
 
