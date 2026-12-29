@@ -462,7 +462,7 @@ internal sealed partial class Binder
     {
         foreach (var (function, property) in _possibleSetterClashes)
         {
-            _ = property.Type;
+            _ = _inference.TypeOf(property);
             if (property.Setter is { } setter && MemberSignatures.HaveSameParameters(setter, function))
                 ReportAccessorClash(function, property);
         }

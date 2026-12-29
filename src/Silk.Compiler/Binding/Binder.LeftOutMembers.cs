@@ -598,9 +598,9 @@ internal sealed partial class Binder
     /// type and the accessors of the first.
     /// </summary>
     private bool SaysAtLeast(ValueSymbol member, ValueSymbol other)
-        => HasAccessorsOf(member, other) && (TypeOf(member) == TypeOf(other) || !HasSetter(member) && !HasSetter(other) && IsSubtypeForOverride(TypeOf(member), TypeOf(other)));
+        => HasAccessorsOf(member, other) && (_inference.TypeOf(member) == _inference.TypeOf(other) || !HasSetter(member) && !HasSetter(other) && IsSubtypeForOverride(_inference.TypeOf(member), _inference.TypeOf(other)));
 
-    private static bool SaysTheSame(ValueSymbol member, ValueSymbol other) => TypeOf(member) == TypeOf(other) && HasAccessorsOf(member, other) && HasAccessorsOf(other, member);
+    private bool SaysTheSame(ValueSymbol member, ValueSymbol other) => _inference.TypeOf(member) == _inference.TypeOf(other) && HasAccessorsOf(member, other) && HasAccessorsOf(other, member);
 
     /// <summary>
     /// Gets whether a class of another assembly can extend <paramref name="type"/>, which is <c>abstract</c>.
@@ -621,7 +621,7 @@ internal sealed partial class Binder
     private bool CanDeclareLeftOut(ClassSymbol type, ValueSymbol main, ImmutableArray<ValueSymbol> alike, out ValueSymbol? overridden)
     {
         overridden = null;
-        IEnumerable<TypeSymbol> shown = main is FunctionSymbol { Parameters: var parameters } ? parameters.Select(static parameter => parameter.Type).Append(TypeOf(main)) : [TypeOf(main)];
+        IEnumerable<TypeSymbol> shown = main is FunctionSymbol { Parameters: var parameters } ? parameters.Select(static parameter => parameter.Type).Append(_inference.TypeOf(main)) : [_inference.TypeOf(main)];
         if (main is not FunctionSymbol && _core.IsNameOfMethodOfAny(main.Name)
             || shown.Any(shown => WithoutArrays(shown) is NamedTypeSymbol named && FindLessVisible(named, Visibility.Public, type) is not null)
             || type.FindProperty(main.Name) is not null

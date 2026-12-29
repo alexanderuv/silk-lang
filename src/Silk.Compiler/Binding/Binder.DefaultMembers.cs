@@ -280,7 +280,7 @@ internal sealed partial class Binder
     /// </summary>
     private bool IsReportedOverride(ValueSymbol member)
         => OverriddenBy(member) is { } overridden
-            && CanCompareTypes([member, overridden])
+            && _inference.CanCompare([member, overridden])
             && (MisfitsOf(member, overridden) & (Misfits.AnyType | Misfits.Unknown)) != Misfits.None;
 
     /// <summary>
@@ -291,7 +291,7 @@ internal sealed partial class Binder
     private bool? FitsShared(ValueSymbol member, FunctionSymbol method, NamedTypeSymbol type)
     {
         var shared = FindSharedMembers(method, type);
-        return CanCompareTypes(shared.Append(member)) ? shared.All(other => CanImplement(member, other)) : null;
+        return _inference.CanCompare(shared.Append(member)) ? shared.All(other => CanImplement(member, other)) : null;
     }
 
     /// <summary>
@@ -317,7 +317,7 @@ internal sealed partial class Binder
         => type is not ClassSymbol { IsAbstract: true }
             && member.DeclarationObstacle is null
             && MembersLike(type, member).FirstOrDefault() is { } closest
-            && (FindMemberLikeThatIsNotPublic(type, member) is not null || CanCompareTypes([closest, member]) && FindFittingMember(type, member) is null)
+            && (FindMemberLikeThatIsNotPublic(type, member) is not null || _inference.CanCompare([closest, member]) && FindFittingMember(type, member) is null)
             && CheckedLibraryClassOf(type)?.AllInterfaces.Contains(member.ContainingType) is not true
             && (CheckedBaseClassOf(type) is not { } checkedBase
                 || !checkedBase.AllInterfaces.Contains(member.ContainingType)
@@ -727,7 +727,7 @@ internal sealed partial class Binder
             {
                 // An override comes after what it overrides (see 'InferOverriddenTypes').
                 foreach (var member in MembersLike(type, method).Reverse().Concat(FindSharedMembers(method, type)))
-                    _ = TypeOf(member);
+                    _ = _inference.TypeOf(member);
             }
         }
     }

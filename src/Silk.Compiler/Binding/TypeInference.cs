@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using Silk.Compiler.Symbols;
 using Silk.Compiler.Text;
 
@@ -26,9 +27,31 @@ internal sealed class TypeInference
     private Inference? _current;
 
     /// <summary>
+    /// Gets whether every declaration of the program is known, so that types can be inferred.
+    /// </summary>
+    public bool CanInfer { get; private set; }
+
+    /// <summary>
     /// Gets the function or property whose type is being inferred, the innermost one, or <see langword="null"/>.
     /// </summary>
     public ValueSymbol? Current => _current?.Symbol;
+
+    /// <summary>
+    /// Lets types be inferred from now on, because every declaration of the program is known.
+    /// </summary>
+    public void Allow() => CanInfer = true;
+
+    /// <summary>
+    /// Gets the type of <paramref name="member"/>, a method or property, for an answer that depends on it. If the type is not
+    /// written, this infers it, which binds the body. That also happens when the question is only which member a name means.
+    /// </summary>
+    public TypeSymbol TypeOf(ValueSymbol member) => InterfaceMembers.TypeOf(member);
+
+    /// <summary>
+    /// Gets whether the types of <paramref name="members"/> are known or can be inferred now. While another type is being
+    /// inferred, that could make a cycle.
+    /// </summary>
+    public bool CanCompare(IEnumerable<ValueSymbol> members) => CanInfer && Current is null || members.All(InterfaceMembers.IsTypeKnown);
 
     /// <summary>
     /// Infers the type of <paramref name="symbol"/> for a read of it, and completes <paramref name="type"/>: with the error type on a cycle.
@@ -54,6 +77,7 @@ internal sealed class TypeInference
             return;
         }
 
+        Debug.Assert(CanInfer, "A body can use what is not declared yet.");
         var inference = new Inference(symbol, type);
         _inferences.Add(symbol, inference);
         _components.Enter(inference);

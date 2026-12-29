@@ -532,12 +532,12 @@ internal sealed partial class Binder
             throw new UnreachableException($"'{member.Name}' overrides nothing.");
 
         // A setter that is missing or not visible enough is an error of its own.
-        if ((MemberFit.Find(member, actual, overridden, IsSubtypeForOverride) & Misfits.AnyType) == Misfits.None)
+        if ((MemberFit.Find(member, actual, overridden, TypeOf(overridden), IsSubtypeForOverride) & Misfits.AnyType) == Misfits.None)
             return true;
 
         // Until all members are declared, the other checks of the type go on (see BindOverrides).
         var isUnchecked = _unknownMembers.IsUnchecked(type, member.SimpleName);
-        if (_areAllDeclared)
+        if (_inference.CanInfer)
             _unknownMembers.Add(type, member.SimpleName);
         if (isUnchecked)
             return false;
@@ -597,10 +597,10 @@ internal sealed partial class Binder
         foreach (var (member, overridden) in _overridesOfInferred)
         {
             if (overridden is not null)
-                _ = TypeOf(overridden);
+                _ = _inference.TypeOf(overridden);
             foreach (var implemented in ImplementedBy(member))
-                _ = TypeOf(implemented);
-            _ = TypeOf(member);
+                _ = _inference.TypeOf(implemented);
+            _ = _inference.TypeOf(member);
             TryCheckOverridesUpTo(member);
         }
     }
@@ -613,7 +613,7 @@ internal sealed partial class Binder
     private void InferOverridesOfWritten()
     {
         foreach (var member in _overrides.Keys.Concat(_inferredImplementations))
-            _ = TypeOf(member);
+            _ = _inference.TypeOf(member);
     }
 
     /// <summary>

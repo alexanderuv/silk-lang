@@ -180,6 +180,25 @@ public sealed class BinderDefaultMemberTests
             $"interface A {{ func F() = 1 }}\n{declarations}{Main}",
             [.. errors.Select(static error => $"SILK2126 {error}, but 'A.F' returns 'Int'; an override returns the same type or a reference type that is a subtype of it\n1:20: 'A.F' is declared here")]);
 
+    /// <summary>
+    /// Which member a call means can depend on a type that is inferred from the call itself. The errors name no call as
+    /// the reason, because the lookup needs the type and no call does.
+    /// </summary>
+    [Fact]
+    public void DefaultWhoseTypeDependsOnACallThatMayMeanIt_NeedsAType()
+        => AssertErrors(
+            """
+            interface I { func F(): Int = 1 }
+            interface J { func F() = Use() }
+            interface K : I, J { }
+            func Use() = Make().F()
+            func Make(): K = Make()
+            func Main() { }
+            """,
+            "SILK2028 2:20: The return type of 'J.F' cannot be inferred because its body depends on it; add a return type annotation",
+            "SILK2267 3:18: 'K' inherits 'F' from both 'I' and 'J'; override it to choose one\n1:20: 'I.F' is declared here\n2:20: 'J.F' is declared here",
+            "SILK2028 4:6: The return type of 'Use' cannot be inferred because its body depends on it; add a return type annotation");
+
     [Fact]
     public void DefaultsThatCallEachOther_NeedAType()
         => AssertErrors(

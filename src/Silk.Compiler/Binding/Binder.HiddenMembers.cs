@@ -53,7 +53,7 @@ internal sealed partial class Binder
     {
         if (FindMemberHiddenBy(type, member) is not var (declaring, hidden, kind))
         {
-            if (!_areAllDeclared && InterfaceMembersOf(type, member.Name).Any(inherited => !IsTypeKnown(inherited) && IsHiddenInInterface(inherited, member) && IsApartInDotNet(type, inherited)))
+            if (!_inference.CanInfer && InterfaceMembersOf(type, member.Name).Any(inherited => !IsTypeKnown(inherited) && IsHiddenInInterface(inherited, member) && IsApartInDotNet(type, inherited)))
                 _membersBesideInferred.TryAdd(member, (type, span));
             return false;
         }

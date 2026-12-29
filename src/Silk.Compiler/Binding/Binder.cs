@@ -33,8 +33,6 @@ internal sealed partial class Binder : IMembersFromInterfaces
     // The bodies bound to infer return types, kept for pass 3.
     private readonly Dictionary<FunctionSymbol, BoundFunction> _boundFunctions = new();
     private readonly TypeInference _inference = new();
-    // Whether every declaration is known, so that types can be inferred.
-    private bool _areAllDeclared;
     // The state of the body that is being bound. Outside one, it has the diagnostics about declarations and says that nothing encloses the
     // next body, and nothing is recorded in it.
     private BodyState _body;
@@ -158,7 +156,7 @@ internal sealed partial class Binder : IMembersFromInterfaces
             DeclareGenericFunction(generic);
 
         // These infer the types of methods and properties, which may use any declaration.
-        _areAllDeclared = true;
+        _inference.Allow();
         CheckMembersBesideInferred();
         InferMembersBesideExplicit();
         CheckInheritedDefaults();
@@ -516,7 +514,7 @@ internal sealed partial class Binder : IMembersFromInterfaces
     {
         // Inferring the return type, if no caller has yet, binds the body, unless that nested too deeply.
         if (symbol.IsReturnTypeInferred)
-            _ = symbol.ReturnType;
+            _ = _inference.TypeOf(symbol);
         return _boundFunctions.GetValueOrDefault(symbol) ?? BindBody(DeclarationOf(symbol), () => BindFunction(symbol, out _)).Bound;
     }
 

@@ -423,7 +423,7 @@ internal sealed partial class Binder
             return InheritsMemberLike(declaring, member) ? InheritsImplementation(type, declaring, member, shared) : IsImplementedByDotNet(declaring, member);
         }
 
-        if (libraryClass!.Assembly.IsSilk && CanCompareTypes(shared) && FindMemberLike(libraryClass, member) is not null)
+        if (libraryClass!.Assembly.IsSilk && _inference.CanCompare(shared) && FindMemberLike(libraryClass, member) is not null)
             return InheritsImplementation(type, libraryClass, member, shared);
 
         return methods.SelectMany(static method => method.CalledThrough.DefaultIfEmpty(method))
@@ -443,8 +443,8 @@ internal sealed partial class Binder
     /// <param name="shared">The interface members.</param>
     private bool InheritsImplementation(NamedTypeSymbol type, NamedTypeSymbol first, ValueSymbol member, ImmutableArray<ValueSymbol> shared)
     {
-        if (!CanCompareTypes(first is DeclaredTypeSymbol declaring ? shared.Concat(MembersLike(declaring, member)) : shared))
-            return _areAllDeclared;
+        if (!_inference.CanCompare(first is DeclaredTypeSymbol declaring ? shared.Concat(MembersLike(declaring, member)) : shared))
+            return _inference.CanInfer;
 
         if (!FindClassImplementations(type, shared, includesOwn: false, includesInherited: true).IsEmpty)
             return true;
@@ -463,12 +463,6 @@ internal sealed partial class Binder
             ? declared.HasDotNetInterface(other.ContainingType) && IsImplementedByDotNet(declared, other)
             : dotNetBase.ClosestOutsideSilk is { } dotNet && SlotsOf(other).Any(dotNet.Implements);
     }
-
-    /// <summary>
-    /// Gets whether the types of <paramref name="members"/> are known or can be inferred now. While another type is being
-    /// inferred, that could make a cycle.
-    /// </summary>
-    private bool CanCompareTypes(IEnumerable<ValueSymbol> members) => _areAllDeclared && _inference.Current is null || members.All(IsTypeKnown);
 
     /// <summary>
     /// Gets whether <paramref name="type"/>, one of its base classes or one of its interfaces implements a member
@@ -605,7 +599,7 @@ internal sealed partial class Binder
             return false;
 
         // One with an error is reported itself, and what implements it is not known.
-        if (shared.Any(static other => TypeOf(other) == TypeSymbol.Error))
+        if (shared.Any(other => _inference.TypeOf(other) == TypeSymbol.Error))
             return false;
 
         // 'FindClassImplementations' passes over what the type inherits from the .NET class if the type is the first to list the
@@ -644,7 +638,7 @@ internal sealed partial class Binder
             .. MethodsOf(member)
                 .SelectMany(method => method.CalledThrough.OfType<MetadataMethod>()
                     .Where(slot => dotNet.HasSupertype(slot.DeclaringType) && dotNet.Implements(slot))
-                    .Select(slot => (Slot: slot, HasOtherType: slot.ReturnType.DotNetType != method.ReturnType.DotNetType, DiffersInNull: DiffersInNull(type, slot, member.ContainingType!, method.IsNeverNull))))
+                    .Select(slot => (Slot: slot, HasOtherType: _inference.TypeOf(slot).DotNetType != _inference.TypeOf(method).DotNetType, DiffersInNull: DiffersInNull(type, slot, member.ContainingType!, method.IsNeverNull))))
                 .Where(static slot => slot.HasOtherType || slot.DiffersInNull)
                 .Select(static slot => (slot.Slot, slot.DiffersInNull)),
         ];
@@ -655,7 +649,7 @@ internal sealed partial class Binder
 
         // One with an error is reported itself, and what implements it is not known.
         var shared = FindSharedMembers(member, type);
-        if (shared.Any(static other => TypeOf(other) == TypeSymbol.Error)
+        if (shared.Any(other => _inference.TypeOf(other) == TypeSymbol.Error)
             || FindClassImplementations(type, shared, includesInherited: true).Any(own => IsBelowDotNet(type, own)))
         {
             return false;
@@ -841,10 +835,10 @@ internal sealed partial class Binder
     private bool WillBeReportedWithoutOverride(FunctionSymbol method)
         => !IsMarkedOverride(method)
             && method.ContainingType is DeclaredTypeSymbol type
-            && FindMembersToImplementAgain(method, type).Any(shared => CanCompareTypes([method, .. shared]) && TypeOf(method) != TypeSymbol.Error && FitsAllOf(method, shared));
+            && FindMembersToImplementAgain(method, type).Any(shared => _inference.CanCompare([method, .. shared]) && _inference.TypeOf(method) != TypeSymbol.Error && FitsAllOf(method, shared));
 
     private bool FitsAllOf(ValueSymbol member, ImmutableArray<ValueSymbol> shared)
-        => shared.All(other => other.DeclarationObstacle is null && TypeOf(other) != TypeSymbol.Error && FitsAsDeclared(member, other));
+        => shared.All(other => other.DeclarationObstacle is null && _inference.TypeOf(other) != TypeSymbol.Error && FitsAsDeclared(member, other));
 
     /// <summary>
     /// Gets whether <paramref name="member"/> has the type and the setter that <paramref name="implemented"/> needs. One that is
@@ -1003,11 +997,11 @@ internal sealed partial class Binder
             var part = ValueBefore(written);
             var (name, target) = PlaceOf(part);
             if (name == span)
-                return TypeOf(member) as NamedTypeSymbol;
+                return _inference.TypeOf(member) as NamedTypeSymbol;
             if (target is null || TypeOfPart(target) is not { IsValueType: true } holder)
                 return null;
             var inner = part is MemberAccessExpression access ? MembersOf(holder).FirstOrDefault(own => own.Name == access.Name && own is ValueMemberSymbol) : null;
-            return inner is not null && IsTypeKnown(inner) ? TypeOf(inner) as NamedTypeSymbol : holder;
+            return inner is not null && IsTypeKnown(inner) ? _inference.TypeOf(inner) as NamedTypeSymbol : holder;
         }
 
         static (TextSpan Name, Expression? Target) PlaceOf(Expression part) => part switch

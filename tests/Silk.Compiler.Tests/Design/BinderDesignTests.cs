@@ -24,7 +24,7 @@ public sealed class BinderDesignTests
     private const int PlacesThatRemoveErrors = 6;
     private const int PlacesThatSwapCollectedErrors = 0;
     private const int PlacesThatAskForMetadata = 163;
-    private const int FieldsOfBinder = 43;
+    private const int FieldsOfBinder = 42;
 
     /// <summary>
     /// The methods that take errors out of the list, or leave them out when they copy it.

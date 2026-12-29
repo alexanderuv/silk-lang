@@ -237,7 +237,7 @@ internal sealed partial class Binder
     /// Gets the methods and accessors that <paramref name="type"/> declares under <paramref name="name"/>, their name in .NET. The
     /// type of a property is inferred if it is needed.
     /// </summary>
-    private static IEnumerable<FunctionSymbol> FunctionsNamed(DeclaredTypeSymbol type, string name)
+    private IEnumerable<FunctionSymbol> FunctionsNamed(DeclaredTypeSymbol type, string name)
     {
         foreach (var method in type.Methods.Where(method => method.Name == name))
             yield return method;
@@ -246,7 +246,7 @@ internal sealed partial class Binder
             yield break;
 
         // The accessors need the type.
-        _ = property.Type;
+        _ = _inference.TypeOf(property);
         if (name[0] == 'g')
             yield return property.Getter;
         else if (property.Setter is { } setter)
