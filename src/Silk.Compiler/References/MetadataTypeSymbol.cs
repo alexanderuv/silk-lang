@@ -571,9 +571,10 @@ internal sealed class MetadataTypeSymbol : NamedTypeSymbol
 
     /// <summary>
     /// Gets whether this class, or one that it extends, implements <paramref name="slot"/>, a method or accessor of an
-    /// interface, itself. It has no interface of the program. A public method that says something else about null does not implement it, unless the class that has
-    /// the interface is not from Silk (see <see cref="DiffersInNull(MetadataMethod)"/>). This class may also leave one with a body
-    /// to the interface, and an abstract class one without to its subclasses (see <see cref="LeavesOut"/>).
+    /// interface, itself. A public method that says something else about null does not implement it, unless the class that has the
+    /// interface is not from Silk (see <see cref="DiffersInNull(MetadataMethod)"/>). This class may also leave one with a body to
+    /// the interface, and an abstract class one without to its subclasses (see <see cref="LeavesOut"/>). No class of a library has
+    /// an interface of the program, so the answer for a method of one is always <see langword="false"/>.
     /// </summary>
     public bool Implements(FunctionSymbol slot)
     {
@@ -1741,7 +1742,8 @@ internal sealed class MetadataTypeSymbol : NamedTypeSymbol
 
     /// <summary>
     /// Gets whether this class has neither an implementation nor a default for <paramref name="slot"/>, a method or accessor
-    /// of one of its interfaces, so that a subclass must implement it. It has no interface of the program.
+    /// of one of its interfaces, so that a subclass must implement it. No class of a library has an interface of the program, so
+    /// the answer for a method of one is always <see langword="false"/>.
     /// </summary>
     public bool LeavesToSubclasses(FunctionSymbol slot)
     {
@@ -1880,7 +1882,7 @@ internal sealed class MetadataTypeSymbol : NamedTypeSymbol
 
     /// <summary>
     /// Finds the method of this type that a <c>MethodImpl</c> row names for <paramref name="method"/>, one of an interface
-    /// or of a base class, and never of the program. In Visual Basic it can be a public one, of any name.
+    /// or of a base class. In Visual Basic it can be a public one, of any name. There is none for a method of the program.
     /// </summary>
     public MetadataMethod? FindBodyOf(FunctionSymbol method) => Assembly.Read(reader => reader.GetTypeDefinition(_handle).GetMethodImplementations()
         .Select(reader.GetMethodImplementation)
