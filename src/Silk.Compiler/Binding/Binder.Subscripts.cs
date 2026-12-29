@@ -59,7 +59,7 @@ internal sealed partial class Binder
         var receiver = BindExpression(syntax.Target, context);
         if (receiver.Type == TypeSymbol.Error)
         {
-            BindArgumentsOfUnknown(count, syntax.Arguments, AfterTarget(syntax, context));
+            BindArgumentsOfUnknown(count, syntax.Arguments, AfterReceiver(syntax, context));
             return null;
         }
 
@@ -80,7 +80,7 @@ internal sealed partial class Binder
     /// <summary>
     /// Gets the context of the arguments of <paramref name="syntax"/>, which are evaluated after the value before the bracket.
     /// </summary>
-    private BindingContext AfterTarget(IndexExpression syntax, BindingContext context)
+    private BindingContext AfterReceiver(IndexExpression syntax, BindingContext context)
         => syntax.IsSafeNavigation ? AfterPresent(syntax.Target, context) : After(syntax.Target, context);
 
     /// <summary>
@@ -173,7 +173,7 @@ internal sealed partial class Binder
     private AssignmentTarget? ResolveSubscriptOfCore(BoundExpression receiver, IndexExpression syntax, BindingContext context)
     {
         var list = ArgumentList.Of(syntax);
-        context = AfterTarget(syntax, context);
+        context = AfterReceiver(syntax, context);
         if (receiver.Type is ArrayTypeSymbol array)
         {
             return BindArguments(list, SplitCandidates([[new ArraySubscript(array)]]), context) is { Arguments: [var index] }

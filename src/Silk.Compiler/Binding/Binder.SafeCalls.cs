@@ -52,7 +52,7 @@ internal sealed partial class Binder
         var count = _diagnostics.Count;
         var target = ResolveSafeTarget(syntax.Target, syntax.OpenBracket, context);
         if (target is null)
-            BindArgumentsOfUnknown(count, syntax.Arguments, AfterTarget(syntax, context));
+            BindArgumentsOfUnknown(count, syntax.Arguments, AfterReceiver(syntax, context));
         return target;
     }
 

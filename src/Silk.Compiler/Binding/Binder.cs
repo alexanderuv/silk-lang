@@ -1605,10 +1605,12 @@ internal sealed partial class Binder
         return new BoundErrorExpression(syntax);
     }
 
+    /// <summary>
+    /// Binds the <paramref name="arguments"/> of a call of something whose declaration has been reported. An argument without a value is
+    /// not reported, because a parameter that failed may be why: one of type <c>Unit</c> is an error in the declaration.
+    /// </summary>
     private List<BoundExpression> BindArgumentsOfFailed(SeparatedList<Argument> arguments, BindingContext context)
-    {
-        return BindInOrder(arguments, context, (argument, _, afterOthers) => BindArgument(argument, ExpressionUse.Misplaced with { AllowsMixedBranches = true }, afterOthers));
-    }
+        => BindInOrder(arguments, context, (argument, _, afterOthers) => BindArgument(argument, ExpressionUse.Misplaced with { AllowsMixedBranches = true }, afterOthers));
 
     /// <summary>
     /// Binds the <paramref name="arguments"/> of a call or subscript of something that is not known, unless an error after the first
