@@ -112,6 +112,22 @@ public sealed class NestingTests
             => string.Concat(Enumerable.Range(0, Count).Select(i => $"{start} {{\nn += G{i}()\n")) + Repeat($"}} {last} {{ n += 1 }}\n", Count);
     }
 
+    /// <summary>
+    /// The statement after the last <c>throw</c> is bound again as what it is, but not once more for each <c>throw</c> before it, which takes
+    /// minutes here.
+    /// </summary>
+    [Fact]
+    public void ThrowsInARowInTheValueOfALocal_TakeLinearTime()
+    {
+        var source = $"func F(s: String?) {{\nlet x = s ?? throw\n{Repeat("throw\n", 2_000)}Print(x)\n}}\nfunc Main() {{ }}\n";
+        var time = System.Diagnostics.Stopwatch.StartNew();
+
+        var (_, diagnostics, _) = Nesting.RunWithEnoughStack(() => BinderTestHelper.Analyze(source));
+
+        Assert.Equal("'throw' needs an exception", Assert.Single(diagnostics).Message);
+        Assert.InRange(time.Elapsed, TimeSpan.Zero, TimeSpan.FromSeconds(20));
+    }
+
     private static string Repeat(string text, int count) => string.Concat(Enumerable.Repeat(text, count));
 
     /// <summary>

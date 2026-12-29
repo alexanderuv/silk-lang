@@ -984,12 +984,13 @@ internal sealed partial class Binder
 
         BoundExpression? boundInitializer = null;
         BoundExpression? initialNumber = null;
+        VariableSymbol? local = null;
         TypeSymbol type;
 
         if (syntax.Initializer is not null)
         {
             var use = declaredType is null ? ExpressionUse.Value with { IsInitializer = IsLogical(syntax.Initializer) } : ExpressionUse.Expecting(declaredType);
-            var local = new VariableSymbol(name, declaredType ?? TypeSymbol.Error, isMutable, hasInitializer: true) { DeclarationEnd = syntax.Span.End };
+            local = new VariableSymbol(name, declaredType ?? TypeSymbol.Error, isMutable, hasInitializer: true) { DeclarationEnd = syntax.Span.End };
             boundInitializer = BindExpression(syntax.Initializer, context with { Initialized = (local, syntax.Initializer.Span.End) }, use);
             initialNumber = isMutable && boundInitializer.Type.IsNumeric ? boundInitializer : null;
 
@@ -1022,7 +1023,9 @@ internal sealed partial class Binder
         // The accessors would give the variable its value, so its uses are not of an unassigned one.
         if (syntax.Accessors is not null)
             boundInitializer ??= new BoundErrorExpression(syntax);
-        var variable = new VariableSymbol(
+
+        // Where its type is declared, it is the variable that a statement read as part of its value has used.
+        var variable = declaredType is not null && local is not null ? local : new VariableSymbol(
             name,
             type,
             isMutable,
@@ -1798,6 +1801,8 @@ internal sealed partial class Binder
         if (BindArguments(list, candidates, context) is not { } call)
         {
             RecordFailure(syntax, candidates);
+            if (_isInOperandAsStatement)
+                _rejectedInOperand[syntax] = candidates;
             return new BoundErrorExpression(syntax);
         }
 

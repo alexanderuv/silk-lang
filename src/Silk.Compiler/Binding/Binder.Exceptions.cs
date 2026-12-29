@@ -22,6 +22,9 @@ internal sealed partial class Binder
     // Whether an operand of a 'throw' is being bound as the statement that it may be meant as.
     private bool _isInOperandAsStatement;
 
+    // What each rejected call in such an operand may mean.
+    private readonly Dictionary<CallExpression, Candidates> _rejectedInOperand = [];
+
     // Each 'throw' found to have the next statement as its operand, which may be bound again as part of another one.
     private readonly HashSet<ThrowExpression> _throwsWithoutException = [];
 
@@ -208,7 +211,7 @@ internal sealed partial class Binder
     private BoundThrowExpression BindThrow(ThrowExpression syntax, BindingContext context)
     {
         var thrown = BindThrowOrStatement(syntax, context);
-        _hasLostStatement |= thrown.LosesJump;
+        _hasLostStatement |= thrown.LosesJump || (thrown.LacksException && EndOf(syntax.Expression, context).Kind == PathEndKind.Leaves);
         return thrown;
     }
 
@@ -218,30 +221,21 @@ internal sealed partial class Binder
     private BoundThrowExpression BindThrowOrStatement(ThrowExpression syntax, BindingContext context)
     {
         var operand = syntax.Expression;
-
-        // The statement after a local is in its scope, and the value of the local is not.
-        var afterThrow = context;
-        if (syntax.IsOperandOnLaterLine && context.Initialized is var (local, end) && end == syntax.Span.End
-            && Contains(operand, node => node is IdentifierExpression { Name: var name } && name == local.Name))
-        {
-            afterThrow = context.WithBlockScope();
-            afterThrow.Scope.TryDeclareValue(local);
-        }
-
         if (_throwsWithoutException.Contains(syntax))
         {
             _diagnostics.Report(DiagnosticDescriptors.Parser.ThrowWithoutException, syntax.ThrowKeyword.Span);
-            return new BoundThrowExpression(syntax, BindExpression(operand, afterThrow, ExpressionUse.Discarded), lacksException: true);
+            return new BoundThrowExpression(syntax, BindExpression(operand, AfterLocal(), ExpressionUse.Discarded), lacksException: true);
         }
 
         var count = _diagnostics.Count;
         var value = BindExpression(operand, context, ExpressionUse.Expecting(_core.Exception));
         var thrown = Throw(syntax, value);
 
-        // A trial only asks whether there are errors.
-        var usesLocal = afterThrow != context;
-        if (!syntax.IsOperandOnLaterLine || (thrown.Type == TypeSymbol.Error && !usesLocal) || _trialDepth > 0 || _isInOperandAsStatement
-            || !_diagnostics.HasErrorsAfter(count, operand.Span) || BindAsStatement(operand, value, afterThrow, usesLocal, count) is not var (statement, found))
+        // A trial only asks whether there are errors. Where the operand is another 'throw' without an exception, that is the mistake.
+        if (!syntax.IsOperandOnLaterLine || value is BoundThrowExpression { Type: ErrorTypeSymbol } || _trialDepth > 0 || _isInOperandAsStatement
+            || !_diagnostics.HasErrorsAfter(count, operand.Span)
+            || UsesLocal() is var usesLocal && thrown.Type == TypeSymbol.Error && !usesLocal
+            || BindAsStatement(operand, value, AfterLocal(), usesLocal, count) is not var (statement, found))
         {
             return thrown;
         }
@@ -251,6 +245,19 @@ internal sealed partial class Binder
         _diagnostics.Report(DiagnosticDescriptors.Parser.ThrowWithoutException, syntax.ThrowKeyword.Span);
         _diagnostics.AddRange(found);
         return new BoundThrowExpression(syntax, statement, lacksException: true);
+
+        bool UsesLocal() => context.Initialized is var (local, end) && end == syntax.Span.End
+            && Contains(operand, node => node is IdentifierExpression { Name: var name } && name == local.Name);
+
+        // The statement after a local is in its scope, and the value of the local is not.
+        BindingContext AfterLocal()
+        {
+            if (context.Initialized is not var (local, end) || end != syntax.Span.End)
+                return context;
+            var after = context.WithBlockScope();
+            after.Scope.TryDeclareValue(local);
+            return after;
+        }
     }
 
     /// <summary>
@@ -280,12 +287,18 @@ internal sealed partial class Binder
                 .Select(static error => (error.Descriptor, error.Span)),
         ];
 
-        // The type of the local may be unknown, and then so is that of a call that takes it.
         bool MayBeThrown(BoundExpression result) => usesLocal && result.Type == TypeSymbol.Error
-            ? result.Syntax is CallExpression { Callee: IdentifierExpression { Name: var name } }
-                && (LookUpType(name, context.Scope) is { } types && types.Types.Any(type => MayBeException(type.Type))
-                    || LookupFunctionLevels(name, context).Exists(level => level.Functions.Any(function => function.IsReturnTypeKnown && MayBeException(function.ReturnType))))
+            ? MayGiveException(result.Syntax as Expression)
             : MayBeException(result.Type.NonNullable);
+
+        // The type of the local may be unknown, and then a call that takes it is rejected, but not what it may mean.
+        bool MayGiveException(Expression? rejected) => rejected switch
+        {
+            UnaryExpression { IsPostfix: true, Operand: var asserted } => MayGiveException(asserted),
+            CallExpression call when _rejectedInOperand.TryGetValue(call, out var candidates)
+                => candidates.Levels.Any(level => level.Any(function => function.IsReturnTypeKnown && MayBeException(function.ReturnType.NonNullable))),
+            _ => false,
+        };
 
         bool MayBeException(TypeSymbol type) => type.HasValue
             && (IsImplicitConversion(type, _core.Exception) || IsImplicitConversion(_core.Exception, type) || _core.FindMissingSupertype(type, _core.Exception) is not null);
