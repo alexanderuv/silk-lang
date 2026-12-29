@@ -66,7 +66,7 @@ See `plan/README.md`. Work is organized as vertical slices (lexer → parser →
 
 ### Workflow
 
-How work goes from a decision to a finished vertical, and where a vertical's acceptance criteria are. Read it before you work on a vertical or one of its sub-issues. See `docs/agents/workflow.md`.
+Where a vertical's acceptance criteria are, what counts as the source of truth, and when a vertical is done. Read it before you work on a vertical or one of its sub-issues. See `docs/agents/workflow.md`.
 
 ### Specs and other docs
 

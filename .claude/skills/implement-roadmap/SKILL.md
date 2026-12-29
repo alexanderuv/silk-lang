@@ -12,7 +12,7 @@ Build the verticals the user asks for, with the ones they depend on, or only the
 
 ## 1. Pick the vertical
 
-Take the first of these that is open and whose dependencies in the table are all closed; its other blockers are for step 2. When it is not ready to start, tell the user what has to be settled, and stop.
+Take the first of these that is open and whose dependencies in the table are all closed; its other blockers are for step 2. It is ready to start when it has its acceptance criteria and no decision is left open. Otherwise, tell the user what has to be settled, and stop.
 
 Work only on this vertical's sub-issues until it is closed. Those of later verticals wait, even when they are labelled ready.
 
@@ -36,7 +36,7 @@ Give each criterion to the slice that completes it. Where two slices each comple
 
 A vertical may be split long before it is built. Compare such a split with the code as it is now, change what no longer fits, and add what is missing.
 
-Show the user the bugs from step 2 and the slices: title, criteria, what each waits for, and which can run side by side. Wait for their approval, unless they already approved exactly this split. Then make the bugs and the slices sub-issues of the vertical, with blocking edges. Every bug that no slice closes blocks the slices that wait for nothing else, so the bugs come first. Label the slices and the vertical as /triage says: the slices as enhancements ready for an agent, the vertical as an epic. Each slice also gets the label `slice`.
+Show the user the bugs from step 2 and the slices: title, criteria, what each waits for, and which can run side by side. Wait for their approval, unless they already approved exactly this split. Then make the bugs and the slices sub-issues of the vertical, with blocking edges. Every bug that no slice closes blocks the slices that wait for nothing else, so the bugs come first. When the vertical is split before its turn, the verticals it depends on block those that nothing else blocks. Label the slices and the vertical as /triage says: the slices as enhancements ready for an agent, the vertical as an epic. Each slice also gets the label `slice`.
 
 **Done when** a script confirms that no criterion of the vertical is missing from the slices, and that every bug and slice is a sub-issue with its blocking edges.
 
