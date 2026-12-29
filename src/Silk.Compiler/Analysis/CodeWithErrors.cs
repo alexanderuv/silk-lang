@@ -133,8 +133,9 @@ internal sealed class CodeWithErrors
                 }
             }
 
-            // A type where another type is due belongs to the declaration before it.
-            while (index > 0 && member is ErrorNode { IsAtType: true } abandoned && abandoned.IsDeclaration(inType: type is not null))
+            // A type where another type is due belongs to the declaration before it, unless a constructor may follow in the same text.
+            while (index > 0 && member is ErrorNode { IsAtType: true } abandoned
+                && abandoned.IsDeclaration(inType: type is not null) && !MayDeclareConstructor(abandoned, type))
                 member = members[--index];
 
             // Annotations and a word that is no modifier belong to the declaration after them.

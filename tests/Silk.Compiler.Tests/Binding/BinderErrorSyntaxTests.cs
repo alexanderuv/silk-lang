@@ -1122,7 +1122,7 @@ public sealed class BinderErrorSyntaxTests
         // Right after 'N', text without a name of its own might be an accessor of it.
         var (_, diagnostics) = AnalyzeWithSyntaxErrors($"class B {{\nlet N: Int\nfunc F() {{ }}\n{declaration}\n}}\nfunc Main() {{ B(1) }}");
 
-        // A property, and text that declares nothing, may belong to the code that assigns 'N' (rule 6.29).
+        // A property, and text that declares nothing, may belong to the code that assigns 'N'.
         Assert.Equal(
             isBesideTheCreation ? ["SILK2006", "SILK2138"] : ["SILK2006"],
             diagnostics.Select(static diagnostic => diagnostic.Descriptor.Id).Order(StringComparer.Ordinal));

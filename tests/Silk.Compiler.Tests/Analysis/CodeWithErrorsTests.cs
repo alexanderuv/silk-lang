@@ -341,6 +341,7 @@ public sealed class CodeWithErrorsTests
     [InlineData("let A Int = 1")]
     [InlineData("let A Int")]
     [InlineData("var A Int\nget() = 1")]
+    [InlineData("let A: Int by get(1 +* 2)")]
     [InlineData("let A get = 1")]
     [InlineData("let A set Int = 1")]
     [InlineData("let A: = 1")]
@@ -355,6 +356,9 @@ public sealed class CodeWithErrorsTests
     [InlineData("var A: Int\nget( {\n}\nconstructor(n: Int) {\nP = n\n}")]
     [InlineData("var A: Int\nget() = 1 +* 2\n(n: Int) {\nP = n\n}")]
     [InlineData("var A: Int\nget( init(n: Int) {\nP = n\n}")]
+    [InlineData("var A: Int\nset(v: class Int) {\n}\nconstructor(n: Int) {\nP = n\n}")]
+    [InlineData("func G(x: class Int) {\n}\nconstructor(n: Int) {\nP = n\n}")]
+    [InlineData("func G(): class Int\n(n: Int) {\nP = n\n}")]
     public void BrokenProperty_CountsForTheCodeThatCreatesAnObject(string property)
     {
         foreach (var type in (ReadOnlySpan<string>)["class", "struct"])
@@ -374,6 +378,7 @@ public sealed class CodeWithErrorsTests
     [InlineData("func F( {\n}")]
     [InlineData("func F(\nn: Int\n{\n}")]
     [InlineData("func F(\nm: Int = (1),\nn: Int\n{\n}")]
+    [InlineData("func F(\nm: Int = if true {\n1\n} else {\n2\n},\nn: Int\n{\n}")]
     [InlineData("func F(): Int = 1 +* 2")]
     [InlineData("[A] public F( {\n}")]
     [InlineData("func F(x: class Int) {\n}")]

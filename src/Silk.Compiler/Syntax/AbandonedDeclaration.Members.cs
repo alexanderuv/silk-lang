@@ -30,8 +30,10 @@ internal readonly partial record struct AbandonedDeclaration
         var isInParameters = false;
         for (var i = 0; i < tokens.Length; i = ends[i] ?? i + 1)
         {
+            // The braces of a default value, as in 'a: Int = if b { 1 } else { 2 },', do not end the parameters.
             if (tokens[i].Kind == TokenKind.OpenBrace)
-                isInParameters = false;
+                isInParameters &= ends[i] is { } end && end < tokens.Length
+                    && tokens[end].Kind is TokenKind.Comma or TokenKind.ElseKeyword or TokenKind.CatchKeyword or TokenKind.FinallyKeyword;
             else if (tokens[i].Kind == TokenKind.OpenParen && ends[i] is null)
                 isInParameters = true;
 

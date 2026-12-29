@@ -46,7 +46,8 @@ internal readonly partial record struct AbandonedDeclaration(
     public bool IsExplicit { get; private init; }
 
     /// <summary>
-    /// Gets where the first accessor of a <c>let</c> or <c>var</c> starts, or <see langword="null"/> if it has none.
+    /// Gets where the first accessor of a <c>let</c> or <c>var</c> starts, or <see langword="null"/> if it has none or the declaration
+    /// has neither keyword, as <c>public static Int Count</c>. The error is then before any accessor.
     /// </summary>
     public int? AccessorsStart { get; private init; }
 
@@ -660,7 +661,8 @@ internal readonly partial record struct AbandonedDeclaration(
     /// belongs to an accessor or a parameter. After a <c>by</c> that starts a line, the <c>=</c> assigns to a variable of that
     /// name.</item>
     /// <item>Where its first accessor starts, if it has one: a <c>get</c> or <c>set</c> outside any brackets. Without a <c>(</c>, it is
-    /// none where the type is due, as in <c>let X get = 1</c>. In a value, it is a name unless an expression may end before it.</item>
+    /// none where the type is due, as in <c>let X get = 1</c>. In a value, it is a name unless an expression may end before it, and
+    /// after a <c>by</c> it always is.</item>
     /// </list>
     /// </summary>
     private static (bool HasValue, int? AccessorsStart) ReadAfterName(ImmutableArray<Token> tokens, int name)
@@ -671,6 +673,10 @@ internal readonly partial record struct AbandonedDeclaration(
         {
             switch (tokens[i].Kind)
             {
+                // What the property delegates to, as in 'let X: Int by get(1)'.
+                case TokenKind.GetKeyword or TokenKind.SetKeyword when depth == 0 && i > name + 1 && tokens[i - 1].Kind == TokenKind.ByKeyword:
+                    hasValue ??= false;
+                    break;
                 case TokenKind.GetKeyword or TokenKind.SetKeyword
                     when depth == 0
                         && (hasValue is true
