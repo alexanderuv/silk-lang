@@ -366,9 +366,9 @@ internal sealed partial class Binder
 
     /// <summary>
     /// Gets whether a call on <paramref name="type"/>, or on a value of it, may mean a method that is not known instead of
-    /// <paramref name="chosen"/>, because an unknown supertype may have one that fits better or returns a closer type. A constructor or
-    /// function that the type does not have was found further out, and is known. On <c>super</c>, what the code's own type lists beside the
-    /// base class counts only if that does not have the method.
+    /// <paramref name="chosen"/>, because an unknown supertype may have one that fits better or returns a closer type. A constructor is not
+    /// inherited, and a method that the type does not have was found further out if the call is one of a name alone, so these are known. On
+    /// <c>super</c>, what the code's own type lists beside the base class counts only if that does not have the method.
     /// </summary>
     private bool MayCallUnknownInsteadOf(FunctionSymbol chosen, NamedType type)
     {
@@ -378,7 +378,7 @@ internal sealed partial class Binder
         var declaring = NamedTypeOf(chosen.ContainingType!).Type;
         var calledOn = type.PlainSuperOf is { } user && !_core.IsSubtype(type.Type, declaring) ? user : type.Type as DeclaredTypeSymbol;
         return calledOn is not null
-            && _core.IsSubtype(calledOn, declaring)
+            && (type.Receiver is not null || _core.IsSubtype(calledOn, declaring))
             && MayInheritUnknownMember(calledOn, chosen.Name, chosen.IsStatic, hiding => hiding == declaring);
     }
 

@@ -1679,11 +1679,8 @@ internal sealed partial class Binder : IMembersOfTypes
             return new BoundErrorExpression(syntax);
 
         // The one that is meant, and so the type of the call, is not known.
-        if ((receiver?.Type ?? context.EnclosingType) is DeclaredTypeSymbol user && IsInConflict(user, call.Function)
-            || candidates.CalledOn is { } type && MayCallUnknownInsteadOf(call.Function, type))
-        {
+        if ((receiver?.Type ?? context.EnclosingType) is DeclaredTypeSymbol user && IsInConflict(user, call.Function))
             return new BoundErrorExpression(syntax);
-        }
 
         if (IsInstanceMethod(call.Function))
         {
@@ -1760,6 +1757,7 @@ internal sealed partial class Binder : IMembersOfTypes
         }
 
         var (boundArguments, resolution) = BindArgumentsAndResolveOverload(list.Arguments, candidates, context);
+        var calledOnType = candidates.CalledOn;
         candidates = resolution.On?.Candidates ?? candidates;
         if (candidates.UnresolvedType is { } types && RefersToAType(resolution, types))
         {
@@ -1767,7 +1765,9 @@ internal sealed partial class Binder : IMembersOfTypes
             return null;
         }
 
-        if (MayReferToUnknownFunction(resolution, candidates))
+        // An unknown supertype of the type that the call is made on comes before the other types of the value. This is asked before the
+        // return type of the one that is known is inferred, because the call does not depend on it then.
+        if (MayReferToUnknownFunction(resolution, candidates) || resolution.Function is { } known && calledOnType is { } user && MayCallUnknownInsteadOf(known, user))
         {
             CheckHaveValues(boundArguments);
             return null;

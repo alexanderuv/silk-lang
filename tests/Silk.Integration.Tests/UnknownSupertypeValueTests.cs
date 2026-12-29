@@ -286,6 +286,29 @@ public sealed class UnknownSupertypeValueTests
             """,
             "SILK2014 1:11: The type 'Missing' could not be found");
 
+    /// <summary>What a method that is known returns is not inferred for a call that may mean another one, so nothing depends on itself.</summary>
+    [Fact]
+    public void CallThatMayMeanAnUnknownMethod_IsNoCycle()
+        => AssertDiagnostics(
+            """
+            interface J { func H() = D().H() }
+            class D : Missing, J
+            func Main() { }
+            """,
+            "SILK2014 2:11: The type 'Missing' could not be found");
+
+    /// <summary>The type that was tested last comes first, and an unknown supertype of it comes with it.</summary>
+    [Fact]
+    public void ErrorAfterACallOnAValueWithSeveralTypes_IsNotReported()
+        => AssertDiagnostics(
+            """
+            interface I { func F(): Int }
+            interface M : Missing
+            func Use(a: I) { if a is M { let s: String = a.F() } }
+            func Main() { }
+            """,
+            "SILK2014 2:15: The type 'Missing' could not be found");
+
     /// <summary>What the class itself lists beside its base class is before that class only for a member that this does not have.</summary>
     [Theory]
     [InlineData("open class B")]
