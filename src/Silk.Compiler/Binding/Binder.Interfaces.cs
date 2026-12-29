@@ -1974,7 +1974,8 @@ internal sealed partial class Binder
 
     /// <summary>
     /// Gets whether <paramref name="member"/> could override <paramref name="inherited"/> as far as their types tell.
-    /// One that is not known yet may fit, and so may one that differs only in whether it can be null.
+    /// One that is not known yet may fit, and so may one that differs only in whether it can be null, or whose setter is missing or
+    /// not visible enough: those are mistakes in an override, and no reason to give the member another name.
     /// </summary>
     private bool MayHaveTypeOf(ValueSymbol member, ValueSymbol inherited)
         => !IsTypeKnown(member) || !IsTypeKnown(inherited) || (MisfitsOf(member, inherited) & (Misfits.Type | Misfits.SetterType)) == Misfits.None;

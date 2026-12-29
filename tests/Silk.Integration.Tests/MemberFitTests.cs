@@ -87,14 +87,34 @@ public sealed class MemberFitTests
         Assert.Contains(Assert.Single(CompileWithErrors(source, options).Diagnostics).Notes, static note => note.Message == "'A.P' is of type 'String'");
     });
 
-    /// <summary>Only an attribute of the setter differs, so a note on the type would say what the error says already.</summary>
-    [Fact]
-    public void SetterThatTakesNoNull_HasNoNoteOnTheSameType()
+    /// <summary>
+    /// The error for an inherited property says what its type is instead, also where an accessor is what is missing. Where only an
+    /// attribute of the setter differs, that would say what the error says already.
+    /// </summary>
+    [Theory]
+    [InlineData("class C : StrictSink(), I\ninterface I { let Slot: String }", "'C' does not implement 'I.Slot: String'", "'StrictSink.Slot' is of type 'String?'")]
+    [InlineData("class C : UnusableText(), I\ninterface I { var Name: String? }", "'C' does not implement 'I.Name: String?'", "'UnusableText.Name' is of type 'String'")]
+    [InlineData("class C : FullSlot(), ILenientTextSlot", "'C' does not implement 'ILenientTextSlot.Slot: String'")]
+    public void InheritedPropertyThatDoesNotFit_IsNamedWithAnotherType(string declarations, string error, params string[] notes)
     {
-        var diagnostic = Assert.Single(CompileWithErrors("import System\nclass C : FullSlot(), ILenientTextSlot\nfunc Main() { }", TestReferences.WithLibrary).Diagnostics);
-        Assert.Equal("'C' does not implement 'ILenientTextSlot.Slot: String'", diagnostic.Message);
-        Assert.Empty(diagnostic.Notes);
+        var diagnostic = Assert.Single(CompileWithErrors($"import System\n{declarations}\nfunc Main() {{ }}", TestReferences.WithLibrary).Diagnostics);
+        Assert.Equal(error, diagnostic.Message);
+        Assert.Equal(notes, diagnostic.Notes.Select(static note => note.Message));
     }
+
+    /// <summary>
+    /// The value of a C# property may be null where its interface says nothing about that, whether a class declares the property
+    /// that should implement it or inherits it.
+    /// </summary>
+    [Theory]
+    [InlineData("class D : A(), IUnmarkedPlayer", "SILK2225 2:16: 'D' cannot inherit both 'A.Track' and 'IUnmarkedPlayer.Track' because no return type fits both")]
+    [InlineData(
+        "class D : IUnmarkedPlayer { override var Track: String = \"d\"; override func Play() = \"d\" }",
+        "SILK2210 2:49: Property 'Track' must have type 'String?' like 'IUnmarkedPlayer.Track', because it has a setter")]
+    public void Var_DoesNotImplementAPropertyThatSaysNothingAboutNull(string declaration, string error) => AssertDiagnostics(
+        TestReferences.WithLibrary,
+        $$"""{{"import System\n"}}{{declaration}}{{"\n"}}open class A { var Track: String = "a"; func Play() = "a" }{{"\n"}}func Main() { }""",
+        error);
 
     /// <summary>
     /// A property in C# whose setter takes no null implements a nullable one in C#. An override in Silk does so only where the C# class

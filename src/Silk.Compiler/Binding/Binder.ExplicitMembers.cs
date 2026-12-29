@@ -893,7 +893,7 @@ internal sealed partial class Binder
         var misfits = MisfitsOf(member, implemented) & ~(ignored | Misfits.Unknown);
         // What another language lets a property of its own implement is not undone by an override in Silk.
         return misfits == Misfits.None
-            || misfits == Misfits.SetterNull && !HasSetter(implemented) && IsOfOtherLanguage(implemented) && IsRunOutsideSilk(member.ContainingType!, implemented);
+            || misfits == Misfits.SetterNull && IsOfOtherLanguage(implemented) && IsRunOutsideSilk(member.ContainingType!, implemented);
     }
 
     /// <summary>

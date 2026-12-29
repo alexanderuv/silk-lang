@@ -328,6 +328,10 @@ public sealed class BinderBrokenDeclarationTests
     [InlineData("interface Source { func Get(): Animal; let Q: Animal }\nclass D : Source { override func Get(): Dog = Dog(); override let Q: Dog = Dog() }", "")]
     [InlineData("interface Source { func Get(): Animal }\nclass D : Source { override func Get() = Dog() }", "")]
     [InlineData("open class Source { open func Get(): Animal = Animal() }\nclass D : Source() { override func Get(): Dog = Dog() }", "")]
+    [InlineData("open class Source { open func Get(): Animal? = null }\nclass D : Source() { override func Get(): Dog? = null }", "")]
+    [InlineData("interface Source { func Get(): Animal?; let Q: Animal? }\nclass D : Source { override func Get(): Dog? = null; override let Q: Dog? = null }", "")]
+    [InlineData("interface Source { func Get(): Animal? }\nopen class B { func Get(): Dog? = null }\nclass D : B(), Source", "")]
+    [InlineData("interface Source { func Get(): Animal? }\ninterface D : Source { override func Get(): Dog? }", "")]
     public void UseOfAStructThatListsAClass_IsNotReported(string use, string body)
         => AssertErrors(
             $"open class Animal {{ class Tag(let N: Int) }}\nstruct Dog : Animal{body}\n{use}{Main}",

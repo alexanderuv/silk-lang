@@ -88,6 +88,19 @@ public sealed class MemberFitTests
         Assert.Equal(expected, MemberFit.Find(member, TypeSymbol.Error, MemberOf(TypeIn(program, "I")), IsSubtype).ToString());
     }
 
+    /// <summary>So is a type that Silk does not have, whichever of the two members has it.</summary>
+    [Fact]
+    public void TypeThatSilkDoesNotHave_IsUnknown()
+    {
+        var library = TestReferences.LoadCore(TestReferences.WithLibrary).References.FindType("System", "UnusableText") ?? throw new InvalidOperationException("The library has no 'UnusableText'.");
+        var done = library.Properties.Single(static property => property.Name == "Done");
+        var name = library.Properties.Single(static property => property.Name == "Name");
+
+        Assert.Equal(SignatureType.Unrepresentable, done.Type);
+        Assert.True(Find(done, name).HasFlag(Misfits.Unknown));
+        Assert.True(Find(name, done).HasFlag(Misfits.Unknown));
+    }
+
     private static Misfits Find(ValueSymbol member, ValueSymbol other)
         => MemberFit.Find(member, InterfaceMembers.TypeOf(member), other, IsSubtype);
 

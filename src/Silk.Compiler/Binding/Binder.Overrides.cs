@@ -922,7 +922,7 @@ internal sealed partial class Binder
                 differences.Add($"takes {string.Join(" and ", taken)}");
         }
 
-        if (actual != TypeOf(missing) && (MisfitsOf(found, missing) & Misfits.AnyType) != Misfits.None)
+        if (actual != TypeOf(missing) && MisfitsOf(found, missing) != Misfits.None)
             differences.Add($"{(method is null ? "is of type" : "returns")} '{names.Of(actual)}'");
         return differences is [] ? null : new(span, $"'{names.Of(OwnerOf(found))}.{found.Name}' {string.Join(" and ", differences)}");
 

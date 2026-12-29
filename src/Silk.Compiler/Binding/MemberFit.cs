@@ -111,14 +111,21 @@ internal static class MemberFit
         var (actual, expected) = DotNetTypesOf(member, type, other);
         if (actual == expected)
             return Misfits.None;
-        if (actual == TypeSymbol.Error || expected == TypeSymbol.Error || actual == SignatureType.Unrepresentable)
+        if (IsUnknown(actual) || IsUnknown(expected))
             return Misfits.Unknown;
-        if (isSubtype(actual, expected))
-            return InterfaceMembers.HasSetter(member) || InterfaceMembers.HasSetter(other) ? Misfits.SetterType : Misfits.None;
+        if (!isSubtype(actual, expected))
+        {
+            // For .NET, a value type with '?' is a type of its own.
+            (actual, expected) = (actual.NonNullable, expected.NonNullable);
+            if (actual != expected && !isSubtype(actual, expected))
+                return Misfits.Type;
+            if ((type is NullableTypeSymbol) != (InterfaceMembers.TypeOf(other) is NullableTypeSymbol))
+                return Misfits.Null;
+        }
 
-        // For .NET, a value type with '?' is a type of its own.
-        (actual, expected) = (actual.NonNullable, expected.NonNullable);
-        return actual == expected || isSubtype(actual, expected) ? Misfits.Null : Misfits.Type;
+        return InterfaceMembers.HasSetter(member) || InterfaceMembers.HasSetter(other) ? Misfits.SetterType : Misfits.None;
+
+        static bool IsUnknown(TypeSymbol compared) => compared == TypeSymbol.Error || compared == SignatureType.Unrepresentable;
     }
 
     private static Misfits FindInNulls(ValueSymbol member, TypeSymbol type, ValueSymbol other)
