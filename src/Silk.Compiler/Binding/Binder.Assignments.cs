@@ -231,7 +231,7 @@ internal sealed partial class Binder
         }
 
         var type = NamedTypeOf(receiver.Type);
-        IEnumerable<ValueSymbol> declarations = InheritingTypeOf(type) is { } inheriting ? EffectiveMembersOf(inheriting, member.Name, isSuper: false, UseSite.Of(receiver, context.Scope))
+        IEnumerable<ValueSymbol> declarations = type.InheritingType is { } inheriting ? EffectiveMembersOf(inheriting, member.Name, isSuper: false, UseSite.Of(receiver, context.Scope))
             : type.Definition is { IsInterface: true } dotNet ? FindPropertiesInInterfaces(dotNet, member.Name)
             : [];
         return declarations.Any(static declaration => declaration is ValueMemberSymbol { HasSetter: true, AssignedType: not NullableTypeSymbol })
@@ -403,7 +403,7 @@ internal sealed partial class Binder
                     ? new MemberTarget(field, holder)
                     : null;
             case null when ReportNameOfNoMember(identifier.Name, identifier.Span, context):
-            case FunctionSymbol function when !IsMethod(function) && ReportNameOfNoMember(identifier.Name, identifier.Span, context):
+            case FunctionSymbol function when !function.IsMethod && ReportNameOfNoMember(identifier.Name, identifier.Span, context):
                 return null;
             case null when FindTypeOrNamespace(identifier.Name, context.Scope) is { } meaning:
                 ReportNotAValue(meaning, identifier, context);

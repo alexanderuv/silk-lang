@@ -54,7 +54,7 @@ internal sealed partial class Binder
             return new ExplicitTarget(new ExplicitName(written, @interface.FullName, member), @interface);
 
         // The member may be meant to be one of the type. That is not always reported here.
-        DeclareFailedMember(type, member);
+        _unknownMembers.Add(type, member);
         if (!isOverride)
         {
             if (named != TypeSymbol.Error)
@@ -134,7 +134,7 @@ internal sealed partial class Binder
         }
 
         foreach (var name in failed)
-            DeclareFailedMember(type, name);
+            _unknownMembers.Add(type, name);
     }
 
     /// <summary>
@@ -838,7 +838,7 @@ internal sealed partial class Binder
     /// </summary>
     private void CheckMembersBesideExplicit()
     {
-        foreach (var (member, type) in _membersBesideExplicit.Where(beside => TypeOf(beside.Member) != TypeSymbol.Error && !IsUnchecked(beside.Type, beside.Member.Name)))
+        foreach (var (member, type) in _membersBesideExplicit.Where(beside => TypeOf(beside.Member) != TypeSymbol.Error && !_unknownMembers.IsUnchecked(beside.Type, beside.Member.Name)))
         {
             var again = FindMembersToImplementAgain(member, type);
             if (!IsMarkedOverride(member) && again.FirstOrDefault(shared => FitsAllOf(member, shared)) is { IsDefault: false } fitting)
@@ -1218,7 +1218,7 @@ internal sealed partial class Binder
             && MembersLike(type, missing).FirstOrDefault() is { } own
             && own.ContainingType == type
             // An override of nothing has failed only because of the interface.
-            && (_overridesOfNothing.ContainsKey(own) || !MayMeanFailedMember(type, own.Name))
+            && (_overridesOfNothing.ContainsKey(own) || !_unknownMembers.MayMeanFailed(type, own.Name))
             && VisibilityOf(own) == Visibility.Public
             && shared.All(other => CanImplement(own, other))
                 ? own

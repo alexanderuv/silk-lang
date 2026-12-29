@@ -151,7 +151,8 @@ internal sealed partial class Binder
             return null;
 
         var name = syntax.MemberName.Span;
-        switch (UseMember(LookUpMemberOfType(type, syntax.Name, name, isStatic, context.Scope), new MemberUse(type, syntax.Name, name, isStatic, context)))
+        _unknownMembers.AddUseOnSuper(type, syntax.Name, name);
+        switch (UseMember(LookUpMemberOfType(type, syntax.Name, isStatic, context.Scope), new MemberUse(type, syntax.Name, name, isStatic, context)))
         {
             case FunctionSymbol method:
                 return new MethodMeaning(method, receiver);
@@ -220,7 +221,7 @@ internal sealed partial class Binder
         MissingMember.Inaccessible { Member: var member, Site: var site } => InaccessibleError(use.Span, use.Name, member, site),
         MissingMember.Unusable { Declaring: var declaring, Name: var name, Obstacle: var obstacle } => ObstacleError(use.Span, declaring, name, obstacle),
         MissingMember.OnlyInInterfaces { Members: var members } => OnlyInInterfacesError(
-            members, InheritingTypeOf(use.Type) ?? use.Type.Definition!, use.Name, use.Type.IsSuper, use.Type.Receiver, use.Span, use.Context),
+            members, use.Type.InheritingType ?? use.Type.Definition!, use.Name, use.Type.IsSuper, use.Type.Receiver, use.Span, use.Context),
         _ => throw new UnreachableException($"Unexpected reason '{reason}'."),
     };
 
@@ -386,11 +387,11 @@ internal sealed partial class Binder
             return;
 
         var type = TypeOfMembers(new ValueMeaning(WithMember(present, callee.Name, context.Scope, isCall: true)) { Hidden = hidden });
-        if (!MayMeanFailedMember(type, callee.Name))
+        if (!_unknownMembers.MayMeanFailed(type, callee.Name))
         {
             _ = CheckCandidates(
                 syntax, callee, type, isStatic: false, context, static method => !IsHiddenFromCalls(method), isTypeOrValue: false,
-                MayCallUnknownMethod(type, callee.Name, isStatic: false));
+                _unknownMembers.MayCall(type, callee.Name, isStatic: false));
         }
     }
 
@@ -431,11 +432,12 @@ internal sealed partial class Binder
         var isStatic = receiver is null;
         if (isStatic && !mayMeanUnknown && ReportTypeKeyword(callee))
             return new BoundErrorExpression(syntax);
-        if (MayMeanFailedMember(type, callee.Name, syntax.Span))
+        _unknownMembers.AddUseOnSuper(type, callee.Name, syntax.Span);
+        if (_unknownMembers.MayMeanFailedOrUndecided(type, callee.Name))
             return BindCallOfFailed(syntax, context);
 
         // Where the name before the dot is also a value, an instance method may be meant.
-        mayMeanUnknown |= MayCallUnknownMethod(type, callee.Name, isStatic && typeOrValue is null);
+        mayMeanUnknown |= _unknownMembers.MayCall(type, callee.Name, isStatic && typeOrValue is null);
         if (CheckCandidates(syntax, callee, type, isStatic, context, isCandidate, isTypeOrValue: typeOrValue is not null, mayMeanUnknown) is not var (candidates, methods))
             return new BoundErrorExpression(syntax);
 
@@ -512,7 +514,7 @@ internal sealed partial class Binder
     /// </summary>
     private Candidates CandidatesOn(NamedType type, Candidates candidates, string name, bool isStatic, UseSite site)
     {
-        candidates = InheritingTypeOf(type) is { } inheritor
+        candidates = type.InheritingType is { } inheritor
             ? candidates with { InterfaceMembers = [.. EffectiveMembersOf(inheritor, name, type.IsSuper, site).OfType<FunctionSymbol>()] }
             : type.IsSuper ? candidates : WithOneForSeveralInterfaces(candidates);
         return candidates with
@@ -538,7 +540,7 @@ internal sealed partial class Binder
             var type = NamedTypeOf(other.Type);
             var ofObjects = MethodsOf(type, callee.Name, isStatic: false, scope)
                 .ConvertAll(level => level.Where(method => !method.IsStatic && (callee.TypeArguments is null || method.Arity > 0)));
-            mayMeanUnknown |= MayMeanFailedMember(type, callee.Name) || MayUseUnknownMember(type, callee.Name, isStatic: false, scope) || ofObjects.Exists(level => level.Any(HasErrorInDeclaration));
+            mayMeanUnknown |= _unknownMembers.MayMeanFailed(type, callee.Name) || MayUseUnknownMember(type, callee.Name, isStatic: false, scope) || ofObjects.Exists(level => level.Any(HasErrorInDeclaration));
             var candidates = SplitCandidates(ofObjects);
             if (candidates.Levels.Any(level => level.Any(method => !methods.Exists(known => known.Contains(method)))))
                 others.Add((other, CandidatesOn(type, candidates, callee.Name, isStatic: false, UseSite.Of(type, isStatic: false, scope))));
@@ -748,13 +750,7 @@ internal sealed partial class Binder
             missing.Assembly ?? "");
 
     /// <summary>
-    /// Gets whether <paramref name="function"/> belongs to a type and creates no object. It is asked of what a name means, which
-    /// is never an accessor.
-    /// </summary>
-    private static bool IsMethod(FunctionSymbol function) => function is { ContainingType: not null, IsConstructor: false };
-
-    /// <summary>
     /// Gets whether <paramref name="function"/> is a method that is called on a value.
     /// </summary>
-    private static bool IsInstanceMethod(FunctionSymbol function) => IsMethod(function) && !function.IsStatic;
+    private static bool IsInstanceMethod(FunctionSymbol function) => function.IsMethod && !function.IsStatic;
 }

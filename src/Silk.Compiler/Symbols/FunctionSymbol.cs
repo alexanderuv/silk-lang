@@ -106,6 +106,11 @@ internal class FunctionSymbol(
     public virtual bool IsConstructor => false;
 
     /// <summary>
+    /// Gets whether the function belongs to a type and creates no object. That is so for an accessor too, but no name means one.
+    /// </summary>
+    public bool IsMethod => ContainingType is not null && !IsConstructor;
+
+    /// <summary>
     /// Gets whether .NET marks the function as one that is not called by its name: a constructor, an operator, or an accessor
     /// of a property or event.
     /// </summary>

@@ -112,6 +112,16 @@ internal sealed record NamedType(TypeSymbol Type, MetadataTypeSymbol? Definition
     /// </summary>
     public BoundExpression? Receiver { get; init; }
 
+    /// <summary>
+    /// Gets the type whose interfaces the members come from, or <see langword="null"/> if they come from none: the type itself, if it is one
+    /// of the program or a class or struct of a Silk assembly that has any, or for a <c>super</c> without a type the one that the code
+    /// is in. What that inherits from an interface comes after the members of all its base classes.
+    /// </summary>
+    public NamedTypeSymbol? InheritingType
+        => PlainSuperOf
+            ?? Type as DeclaredTypeSymbol
+            ?? (Definition is { IsInterface: false } dotNet && dotNet.AllInterfaces.Any() ? dotNet : (NamedTypeSymbol?)null);
+
     /// <summary>Gets the lookup levels of the members of the type, innermost first.</summary>
     public ImmutableArray<ImmutableArray<MetadataTypeSymbol>> Levels => Definition?.LookupLevels.Types ?? [];
 

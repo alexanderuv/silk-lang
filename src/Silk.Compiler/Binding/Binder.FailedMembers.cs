@@ -16,57 +16,30 @@ using static Silk.Compiler.Binding.VisibilityRules;
 namespace Silk.Compiler.Binding;
 
 /// <summary>
-/// The members that have been reported, by their names. The checks that compare the members of a type with those that it
-/// inherits work by name, so they stop by name: whether they would find an error once the member is corrected is not known.
+/// The declarations and checks of members that fail, so that the uses of the names report nothing more (see <see cref="UnknownMembers"/>).
 /// </summary>
 internal sealed partial class Binder
 {
-    // The names of the members of each type that have an error in their declarations, or that have been reported for what they
-    // override, implement or hide. Of a member that is not supported, only the name is known. An error in a default
-    // value does not count, because those are bound only with the bodies.
-    private readonly HashSet<(DeclaredTypeSymbol Type, string Name)> _failedMembers = [];
-
-    // The names of the members that each type has been reported for because it leaves them out, or because it inherits several
-    // and must choose. What it declares once that is corrected is what 'super' means in its subtypes.
-    private readonly HashSet<(DeclaredTypeSymbol Type, string Name)> _undecidedMembers = [];
-
-    // The members used on 'super' so far, with where the errors about each use are, or null once '_undecidedMembers' is complete.
-    // A body that is bound to infer a type can come before.
-    private List<(NamedType Type, string Name, TextSpan Span)>? _earlyUsesOnSuper = [];
-
     /// <summary>
     /// Runs <paramref name="declare"/>, which declares the member <paramref name="name"/> of <paramref name="type"/>, and
-    /// calls <see cref="DeclareFailedMember"/> if that reports an error.
+    /// calls <see cref="UnknownMembers.Add"/> if that reports an error.
     /// </summary>
     private void DeclareMember(DeclaredTypeSymbol type, Token name, Action declare)
     {
         var reported = _diagnostics.Count;
         declare();
         if (_diagnostics.HasErrorsAfter(reported))
-            DeclareFailedMember(type, name.Value as string ?? "");
+            _unknownMembers.Add(type, name.Value as string ?? "");
     }
 
     /// <summary>
-    /// Calls <see cref="DeclareFailedMember"/> if <paramref name="member"/> has a parameter or a written type that is not known.
+    /// Calls <see cref="UnknownMembers.Add"/> if <paramref name="member"/> has a parameter or a written type that is not known.
     /// That may have been reported somewhere else, such as at a type with a broken member.
     /// </summary>
     private void DeclareIfTypeUnknown(ValueSymbol member)
     {
         if (DeclaringTypeOfMember(member) is { } type && (HasFailedParameterType(member) || !IsTypeInferred(member) && TypeOf(member) == TypeSymbol.Error))
-            DeclareFailedMember(type, NameOf(member));
-    }
-
-    /// <summary>
-    /// Declares that a member <paramref name="name"/> of <paramref name="type"/> has been reported, here or by the parser, so
-    /// that the uses of the name report nothing more, and neither do the checks of the type and its subtypes (see
-    /// <see cref="IsUnchecked"/>).
-    /// </summary>
-    private void DeclareFailedMember(DeclaredTypeSymbol type, string name) => AddFailedMember(type, name, _types.MembersOf(type));
-
-    private void AddFailedMember(DeclaredTypeSymbol type, string name, TypeScope members)
-    {
-        if (_failedMembers.Add((type, name)))
-            members.AddValueCandidate(VariableSymbol.OfFailedDeclaration(name));
+            _unknownMembers.Add(type, NameOf(member));
     }
 
     /// <summary>
@@ -76,28 +49,26 @@ internal sealed partial class Binder
 
     /// <summary>
     /// Takes back what has been reported about the uses on <c>super</c> that were bound before every type was checked, if they
-    /// turn out to be undecided (see <see cref="IsUndecidedOnSuper"/>).
+    /// turn out to be undecided (see <see cref="UnknownMembers.DecideUsesOnSuper"/>).
     /// </summary>
     private void ForgetErrorsOfUndecidedMembers()
     {
         DiagnosticBag[] reported = [_programDiagnostics, .. _bodies.Select(static body => body.Diagnostics)];
-        foreach (var (_, _, span) in (_earlyUsesOnSuper ?? []).Where(use => IsUndecidedOnSuper(use.Type, use.Name)))
+        foreach (var span in _unknownMembers.DecideUsesOnSuper())
         {
             foreach (var diagnostics in reported)
                 diagnostics.RemoveIn(span, count: 0);
         }
-
-        _earlyUsesOnSuper = null;
     }
 
     /// <summary>
     /// Runs <paramref name="check"/>, which links <paramref name="member"/> of <paramref name="type"/> to what it overrides or
-    /// implements and reports what is wrong with that. Where the name <see cref="IsUnchecked"/>, nothing is reported.
+    /// implements and reports what is wrong with that. Where the name <see cref="UnknownMembers.IsUnchecked"/>, nothing is reported.
     /// </summary>
-    /// <returns>Whether nothing is wrong. If something is, the caller calls <see cref="DeclareFailedMember"/>.</returns>
+    /// <returns>Whether nothing is wrong. If something is, the caller calls <see cref="UnknownMembers.Add"/>.</returns>
     private bool CheckAgainstInherited(DeclaredTypeSymbol type, ValueSymbol member, Func<bool> check)
     {
-        if (IsUnchecked(type, NameOf(member)))
+        if (_unknownMembers.IsUnchecked(type, NameOf(member)))
         {
             // What seems to override nothing may override a member that is not known.
             var isValid = _body.Try(check) is { Value: true, Diagnostics.HasErrors: false };

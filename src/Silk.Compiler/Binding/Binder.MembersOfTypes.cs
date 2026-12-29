@@ -191,7 +191,7 @@ internal sealed partial class Binder
             ];
         }
 
-        var ofInterfaces = InheritingTypeOf(type) is { } inheriting ? InterfaceMethodsOf(inheriting, name, type.IsSuper, site) : [];
+        var ofInterfaces = type.InheritingType is { } inheriting ? InterfaceMethodsOf(inheriting, name, type.IsSuper, site) : [];
         // An abstract method that a library class has for interfaces which the code cannot use can say more than the others.
         if (!site.IsThroughType)
             ofInterfaces = [.. ofInterfaces.Where(method => !leftOut.Any(other => AreSameMember(method, other) && !SaysAtLeast(method, other)))];
@@ -199,7 +199,7 @@ internal sealed partial class Binder
         if (type.Type is InterfaceSymbol extending)
             ofInterfaces = [.. ofInterfaces, .. StaticMethodsOfInterfaces(extending, name, scope)];
         // The last level of a .NET class is that of `Any`.
-        if (!ofInterfaces.IsEmpty || InheritingTypeOf(type) is not null)
+        if (!ofInterfaces.IsEmpty || type.InheritingType is not null)
             levels.Insert(isDotNet ? levels.Count - 1 : levels.Count, ofInterfaces);
         levels.Add(ofAny);
         return levels;
@@ -314,14 +314,14 @@ internal sealed partial class Binder
         var withStatic = FindInterfaceWithStatic(type, name, site);
         var owner = site.IsThroughType && withStatic is not null
             ? withStatic
-            : InheritingTypeOf(type) is { } inheriting ? FindInterfaceWith(inheriting, name, type.IsSuper, site) ?? withStatic : null;
+            : type.InheritingType is { } inheriting ? FindInterfaceWith(inheriting, name, type.IsSuper, site) ?? withStatic : null;
         return owner is null ? type : NamedTypeOf(owner);
     }
 
     /// <inheritdoc/>
     public bool DeclaresMember(NamedType type, string name, UseSite site)
         => type.Type is DeclaredTypeSymbol declared
-            ? HasFailedMember(declared, name)
+            ? _unknownMembers.HasFailed(declared, name)
                 || declared.FindProperty(name) is { } property && IsVisible(property.Visibility, declared, site)
                 || declared.FindMethods(name).Any(method => !declared.IsMethodOfAny(method) && IsVisible(method, site))
                 || declared is not InterfaceSymbol && _types.FindOwnNestedType(type, name, site.Scope) is not null
@@ -342,7 +342,7 @@ internal sealed partial class Binder
     /// </summary>
     private bool HasVisibleMember(NamedType type, string name, UseSite site)
         => _types.HierarchyOf(type).Any(declaring => DeclaresMember(declaring, name, site))
-            || InheritingTypeOf(type) is { } inheriting && FindInterfaceWith(inheriting, name, type.IsSuper, site) is not null
+            || type.InheritingType is { } inheriting && FindInterfaceWith(inheriting, name, type.IsSuper, site) is not null
             || FindInterfaceWithStatic(type, name, site) is not null
             || type.Type is InterfaceSymbol && _types.FindOwnNestedType(type, name, site.Scope) is not null
             || type.Type is DeclaredTypeSymbol declared && declared.FindMethods(name).Any(method => IsVisible(method, site));
@@ -453,12 +453,12 @@ internal sealed partial class Binder
 
     /// <summary>
     /// Looks up the member <paramref name="name"/> of <paramref name="type"/>, which is not called: a property, field or constant, or the
-    /// methods of the name. It is used at <paramref name="span"/> in <paramref name="scope"/>, through the type itself if
-    /// <paramref name="isStatic"/>. A type nested in <paramref name="type"/> is not looked for.
+    /// methods of the name. It is used in <paramref name="scope"/>, through the type itself if <paramref name="isStatic"/>. A type
+    /// nested in <paramref name="type"/> is not looked for.
     /// </summary>
-    private MemberLookup LookUpMemberOfType(NamedType type, string name, TextSpan span, bool isStatic, Scope scope)
+    private MemberLookup LookUpMemberOfType(NamedType type, string name, bool isStatic, Scope scope)
     {
-        if (MayUseUnknownMember(type, name, isStatic, scope) || MayMeanFailedMember(type, name, span))
+        if (MayUseUnknownMember(type, name, isStatic, scope) || _unknownMembers.MayMeanFailedOrUndecided(type, name))
             return new MemberLookup.Unknown();
 
         var site = UseSite.Of(type, isStatic, scope);
@@ -491,7 +491,7 @@ internal sealed partial class Binder
 
         // The class may also inherit it from another type that its header lists, which has been reported.
         if (type.PlainSuperOf is { } user
-            && MayInheritUnknownMember(user, memberName, isStatic)
+            && _unknownMembers.MayInherit(user, memberName, isStatic)
             && !HasVisibleMember(type, memberName, site))
         {
             return new MemberLookup.Unknown();
@@ -528,7 +528,7 @@ internal sealed partial class Binder
             return !declaring.IsInterface || isStatic && !member.IsStatic ? new MemberLookup.Found(member)
                 : isStatic ? UnlessAmbiguousStatic((NamedTypeSymbol)type.Type, member, scope)
                 : type.IsSuper ? UnlessAmbiguousOnSuper(type, member, site)
-                : InheritingTypeOf(type) is { } inheriting ? UnlessAmbiguous(inheriting, member, site)
+                : type.InheritingType is { } inheriting ? UnlessAmbiguous(inheriting, member, site)
                 : type.Definition is { IsInterface: true } dotNet ? UnlessAmbiguousInLibrary(dotNet, member)
                 : new MemberLookup.Found(member);
         }
@@ -539,7 +539,7 @@ internal sealed partial class Binder
 
         // An interface of another assembly may have it only through one that it extends.
         return (isStatic || type.Definition is not { } library ? null : LookUpExplicitInLibrary(library, memberName, isCall))
-            ?? (isStatic || InheritingTypeOf(type) is not { } inheritor ? null : LookUpExplicitMember(inheritor, memberName, type.IsSuper, isCall, site))
+            ?? (isStatic || type.InheritingType is not { } inheritor ? null : LookUpExplicitMember(inheritor, memberName, type.IsSuper, isCall, site))
             ?? new MemberLookup.Missing((type.PlainSuperOf is { } around ? FindInaccessible(around, memberName, site) : null) ?? (MissingMember)new MissingMember.NotFound());
     }
 
@@ -558,8 +558,8 @@ internal sealed partial class Binder
             return found is MemberLookup.Found && !type.IsSuper ? new MemberLookup.Found(WithVisibleSetter(property, site)) : found;
         }
 
-        var declared = InheritingTypeOf(type) as DeclaredTypeSymbol ?? throw new UnreachableException($"'{type.Name}' is a type of the program.");
-        if (MayInheritUnknownMember(declared, name, isStatic))
+        var declared = type.InheritingType as DeclaredTypeSymbol ?? throw new UnreachableException($"'{type.Name}' is a type of the program.");
+        if (_unknownMembers.MayInherit(declared, name, isStatic))
             return new MemberLookup.Unknown();
 
         return (isStatic ? null : LookUpExplicitMember(declared, name, type.IsSuper, isCall, site))
@@ -651,8 +651,8 @@ internal sealed partial class Binder
     private bool MayUseUnknownMember(NamedType type, string name, bool isStatic, Scope scope)
     {
         var site = UseSite.Of(type, isStatic, scope);
-        return type.PlainSuperOf is { } user && !HasVisibleMember(type with { PlainSuperOf = null }, name, site) ? MayInheritUnknownMember(user, name, isStatic)
-            : type.Type is DeclaredTypeSymbol declared && MayInheritUnknownMember(declared, name, isStatic, hiding => Declares(hiding, name, isUsedOn: hiding == declared, site));
+        return type.PlainSuperOf is { } user && !HasVisibleMember(type with { PlainSuperOf = null }, name, site) ? _unknownMembers.MayInherit(user, name, isStatic)
+            : type.Type is DeclaredTypeSymbol declared && _unknownMembers.MayInherit(declared, name, isStatic, hiding => Declares(hiding, name, isUsedOn: hiding == declared, site));
     }
 
     /// <summary>
@@ -661,7 +661,7 @@ internal sealed partial class Binder
     /// elsewhere too if the code at <paramref name="site"/> cannot use the member, or if it is an <c>override</c> in an interface.
     /// </summary>
     private bool Declares(DeclaredTypeSymbol type, string name, bool isUsedOn, UseSite site)
-        => !HasFailedMember(type, name)
+        => !_unknownMembers.HasFailed(type, name)
             && (_types.BodyOf(type).LookupLocalType(name) is DeclaredTypeSymbol nested && (isUsedOn || IsVisible(nested, site.Scope))
                 || _types.MembersOf(type).LookupLocalValueCandidates(name).Any(member => isUsedOn
                     || IsVisible(member, site) && !(type is InterfaceSymbol && member is PropertySymbol { IsOverride: true } or MethodSymbol { IsOverride: true })));

@@ -145,7 +145,7 @@ internal sealed partial class Binder
     private static bool HasUnknownVisibility(PropertySymbol property)
         => Visibility.IsUnknown(property.Modifiers, property.DeclaringType);
 
-    private bool IsUncheckedOverride(ValueSymbol member) => DeclaringTypeOfMember(member) is { } type && IsUnchecked(type, NameOf(member));
+    private bool IsUncheckedOverride(ValueSymbol member) => DeclaringTypeOfMember(member) is { } type && _unknownMembers.IsUnchecked(type, NameOf(member));
 
     /// <summary>
     /// Checks that <paramref name="shown"/>, a type that a declaration shows, is visible everywhere the

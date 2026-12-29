@@ -333,7 +333,7 @@ internal sealed partial class Binder
         var value = LookUpName(syntax.Name, context);
         var isUnknown = value switch
         {
-            PropertySymbol { DeclaringType: null } => MayMeanUnknownMember(syntax.Name, context),
+            PropertySymbol { DeclaringType: null } => _unknownMembers.MayMean(syntax.Name, context),
             ValueMemberSymbol or FunctionSymbol { ContainingType: not null } => MayMeanFailed(context.EnclosingType)
                 || MayMeanFailed(DeclaringTypeOfMember(value))
                 || context.EnclosingType is { } user && MayUseUnknownMember(NamedTypeOf(user), syntax.Name, isStatic: context.RunsBeforeObject, context.Scope),
@@ -341,7 +341,7 @@ internal sealed partial class Binder
         };
         return isUnknown ? VariableSymbol.OfFailedDeclaration(syntax.Name) : value;
 
-        bool MayMeanFailed(DeclaredTypeSymbol? type) => type is not null && MayMeanFailedMember(type, syntax.Name);
+        bool MayMeanFailed(DeclaredTypeSymbol? type) => type is not null && _unknownMembers.MayMeanFailed(type, syntax.Name);
     }
 
     /// <summary>

@@ -314,7 +314,7 @@ internal sealed partial class Binder
     /// <param name="context">The context of the expression.</param>
     private void ReportUndefinedName(DiagnosticDescriptor undefined, Expression syntax, TextSpan span, string name, BindingContext context)
     {
-        if (MayInheritUnknownMember(name, context))
+        if (_unknownMembers.MayInherit(name, context))
             return;
 
         if (context.EnclosingType is { } type
@@ -342,7 +342,7 @@ internal sealed partial class Binder
         // What is reported of a name without a value says why.
         var reasons = _body.Try(() => BindIdentifierExpression(syntax, context)).Diagnostics;
         return reasons.Count == 0
-            ? MayInheritUnknownMember(syntax.Name, context)
+            ? _unknownMembers.MayInherit(syntax.Name, context)
             : reasons.Any(static diagnostic => diagnostic.Descriptor == DiagnosticDescriptors.Binder.UndefinedIdentifier);
     }
 

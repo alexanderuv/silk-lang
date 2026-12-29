@@ -69,7 +69,7 @@ internal sealed partial class Binder
     /// Gets whether the declaration of <paramref name="function"/> has been reported for its parameters or because it has the
     /// signature of another one, or will be for its missing <c>override</c>. Which calls it is meant to accept is then not known.
     /// A .NET function is not declared in the program, so it has no such error. A method that has failed already is no candidate
-    /// (see <see cref="MayMeanFailedMember(DeclaredTypeSymbol, string)"/>).
+    /// (see <see cref="UnknownMembers.MayMeanFailed(DeclaredTypeSymbol, string)"/>).
     /// </summary>
     private bool HasErrorInDeclaration(FunctionSymbol function)
         => function is not MetadataFunction

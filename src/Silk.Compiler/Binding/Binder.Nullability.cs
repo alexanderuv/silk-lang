@@ -786,7 +786,7 @@ internal sealed partial class Binder
                     // The default of an interface of Silk comes before a public method of the C# class, but not before an explicit one.
                     && !IsReplacedInSilk(type, settling, slot)
                     && FindNamedMember(slot.DeclaringType, slot) is { } member
-                    && !MayMeanFailedMember(type, member.Name)
+                    && !_unknownMembers.MayMeanFailed(type, member.Name)
                     && !IsImplementedExplicitly(slot)
                     && !IsReportedForNullInBaseClass(type, member)
                     && AdviceToImplementExplicitly(type, member, "the member", ParametersOrTypeInCode(member, type)) is { } advice

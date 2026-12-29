@@ -35,7 +35,7 @@ internal sealed partial class Binder
             // A nested type with the name of the class or of a method of 'Any' has been reported.
             if (member.Name != type.Name
                 && !_core.IsNameOfMethodOfAny(member.Name)
-                && (IsUnchecked(type, member.Name) ? FindMemberHiddenBy(type, member) is not null : ReportHidingMember(type, member, span)))
+                && (_unknownMembers.IsUnchecked(type, member.Name) ? FindMemberHiddenBy(type, member) is not null : ReportHidingMember(type, member, span)))
             {
                 failed.Add(member.Name);
             }
@@ -45,7 +45,7 @@ internal sealed partial class Binder
     /// <summary>
     /// Reports that <paramref name="member"/>, a method, property or nested type of <paramref name="type"/> that is
     /// named at <paramref name="span"/>, would hide an inherited member. Which of the two a use of the name means is
-    /// not known then, so the name has failed (see <see cref="DeclareFailedMember"/>).
+    /// not known then, so the name has failed (see <see cref="UnknownMembers.Add"/>).
     /// </summary>
     /// <returns>Whether that is so; otherwise nothing is reported.</returns>
     private bool ReportHidingMember(DeclaredTypeSymbol type, Symbol member, TextSpan span)
@@ -129,10 +129,10 @@ internal sealed partial class Binder
         {
             // An override of nothing has failed for that only, and is no longer one if it hides the inherited member.
             var isOverrideOfNothing = member is ValueSymbol value && _overridesOfNothing.ContainsKey(value);
-            if (!isOverrideOfNothing && IsUnchecked(type, member.Name) || !ReportHidingMember(type, member, span))
+            if (!isOverrideOfNothing && _unknownMembers.IsUnchecked(type, member.Name) || !ReportHidingMember(type, member, span))
                 continue;
 
-            DeclareFailedMember(type, member.Name);
+            _unknownMembers.Add(type, member.Name);
             if (isOverrideOfNothing)
                 _overridesOfNothing.Remove((ValueSymbol)member);
         }

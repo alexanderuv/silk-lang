@@ -50,12 +50,12 @@ internal sealed partial class Binder
     /// <summary>
     /// Declares the members that have the name of a type nested beside them as failed, because what such a name means is not known.
     /// </summary>
-    private void DeclareMembersNamedLikeTypes(TypeDeclarations declarations)
+    private void DeclareMembersNamedLikeTypes()
     {
-        foreach (var type in declarations.InOrder.OfType<ClassSymbol>())
+        foreach (var type in _types.InOrder.OfType<ClassSymbol>())
         {
             foreach (var name in type.Declaration.NamesOfMembers.Intersect(type.NestedTypes.Select(static nested => nested.Name)))
-                AddFailedMember(type, name, declarations.MembersOf(type));
+                _unknownMembers.Add(type, name);
         }
     }
 
@@ -143,7 +143,7 @@ internal sealed partial class Binder
         {
             ReportNotInInterface(primaryConstructor.Span, "a primary constructor");
             foreach (var parameter in primaryConstructor.Parameters.Where(static parameter => parameter.IsProperty))
-                DeclareFailedMember(type, parameter.Name.Value as string ?? "");
+                _unknownMembers.Add(type, parameter.Name.Value as string ?? "");
         }
 
         foreach (var syntax in type is InterfaceSymbol ? [] : declaration.PrimaryConstructor?.Parameters ?? [])
@@ -166,7 +166,7 @@ internal sealed partial class Binder
 
             // One with a modifier is meant to be a property too.
             if ((syntax.IsProperty || syntax.Modifiers.Any()) && (parameter.Type == TypeSymbol.Error || _diagnostics.HasErrorsAfter(reported)))
-                DeclareFailedMember(type, syntax.Name.Value as string ?? "");
+                _unknownMembers.Add(type, syntax.Name.Value as string ?? "");
         }
 
         // Without any constructor, a type has one without parameters.
@@ -178,7 +178,7 @@ internal sealed partial class Binder
 
         (type as StructSymbol)?.DefineCopy();
         foreach (var method in type.CommonMethods.Where(HasFailedParameters))
-            DeclareFailedMember(type, method.Name);
+            _unknownMembers.Add(type, method.Name);
 
         // Those of a generic type belong to what has been reported.
         foreach (var constraint in declaration.TypeParameters is null ? declaration.Constraints : [])
@@ -219,7 +219,7 @@ internal sealed partial class Binder
                 _ => null,
             };
             if (name?.Value is string failed)
-                DeclareFailedMember(type, failed);
+                _unknownMembers.Add(type, failed);
         }
 
         foreach (var property in declaration.Members.Where(IsSupported).OfType<PropertyDeclaration>())
@@ -630,11 +630,11 @@ internal sealed partial class Binder
         }
 
         // A name that a type may inherit does not mean a member of a class further out.
-        for (var inner = type; inner.DeclaringType is { } outer && !MayInheritUnknownMember(inner, name, isStatic: false); inner = outer)
+        for (var inner = type; inner.DeclaringType is { } outer && !_unknownMembers.MayInherit(inner, name, isStatic: false); inner = outer)
         {
             var site = new UseSite(context.Scope, outer);
             DeclaredTypeSymbol[] declaring = [.. _types.SelfAndSupertypesOf(outer)];
-            if (declaring.Any(declared => HasFailedMember(declared, name)))
+            if (declaring.Any(declared => _unknownMembers.HasFailed(declared, name)))
                 return true;
 
             if (!declaring.Any(declared => declared.FindProperty(name) is not null || declared.Methods.Any(method => method.Name == name)))
@@ -648,7 +648,7 @@ internal sealed partial class Binder
             MissingMember? hidden = null;
             if (!declaring.Any(declared => DeclaresMember(NamedTypeOf(declared), name, site)))
             {
-                if (MayInheritUnknownMember(outer, name, isStatic: false))
+                if (_unknownMembers.MayInherit(outer, name, isStatic: false))
                     return true;
                 hidden = FindInaccessible(outer, name, site);
             }
@@ -674,7 +674,7 @@ internal sealed partial class Binder
 
         if (!found.IsUsable)
         {
-            if (!MayInheritUnknownMember(outer, name, isStatic: false))
+            if (!_unknownMembers.MayInherit(outer, name, isStatic: false))
                 _diagnostics.Add(InaccessibleError(span, name, found.AsHidden(), site));
             return true;
         }
