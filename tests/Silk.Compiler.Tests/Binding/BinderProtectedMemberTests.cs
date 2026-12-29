@@ -3,8 +3,8 @@ using static Silk.Compiler.Tests.Binding.BinderTestHelper;
 namespace Silk.Compiler.Tests.Binding;
 
 /// <summary>
-/// Which code can use a <c>protected</c> member, and on which receiver (rule 4.5.6), and which declarations can show a
-/// <c>protected</c> type (rule 4.5.3).
+/// Which code can use a <c>protected</c> member, and on which receiver, and which declarations can show a
+/// <c>protected</c> type.
 /// </summary>
 public sealed class BinderProtectedMemberTests
 {

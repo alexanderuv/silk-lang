@@ -33,7 +33,7 @@ dotnet run --project src/Silk.Cli -- hello.silk -o out/hello.dll && dotnet out/h
 
 ## Language Principles
 
-Every design decision must align with readability first, .NET interoperability, scoped Kotlin parity, and explicit over implicit, within the language's scope and non-goals. See `docs/language-principles.md`.
+Every design decision must align with readability first, .NET interoperability, the semantics of .NET and C# (Kotlin is a reference for syntax only), and explicit over implicit, within the language's scope and non-goals. See `docs/language-principles.md`.
 
 ## Testing
 
@@ -74,11 +74,11 @@ The code and its tests are the single source of truth for what Silk does. The do
 
 ### Pull requests and merging
 
-A pull request changes at most 1,000 lines, tests included, except the rewrite of an old doc. Merge only when review has no observations left and CI is green (a proven move needs no review); big features ship as stacks managed with `gh stack`. See `docs/agents/pull-requests.md`.
+A pull request changes at most 1,000 lines, tests included, except the rewrite of an old doc. Merge only when review has no observations left and CI is green (a proven move needs no review). A change to the language specification or the grammar also needs the owner's own approval of that pull request, never only an agent's. Big features ship as stacks managed with `gh stack`. See `docs/agents/pull-requests.md`.
 
 ### Issue tracker
 
-Issues are tracked in GitHub Issues for `alexanderuv/silk-lang`, via the `gh` CLI. See `docs/agents/issue-tracker.md`.
+Issues are GitHub issues of `alexanderuv/silk-lang`. See `docs/agents/issue-tracker.md`.
 
 ### Triage labels
 
@@ -90,7 +90,8 @@ Before you write or review production code, load the `system-design` skill. It i
 
 - Looking up a name, type or member returns found, missing, ambiguous or unknown, and never reports. Only a check reports, and nothing that was reported is taken back.
 - Broken code is never interpreted. The parser contains the mistake, and later phases stay silent about what is unknown.
-- When a design is in question, check how the Kotlin and C# compilers solve it.
+- When the meaning of the language is in question, do what .NET does, and what C# does where .NET leaves it open.
+- When the design of the compiler is in question, check how the C# compiler solves it, and for parsing also the Kotlin compiler.
 
 ### C# code
 

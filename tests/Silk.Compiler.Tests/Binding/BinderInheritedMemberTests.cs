@@ -4,8 +4,8 @@ using static Silk.Compiler.Tests.Binding.BinderTestHelper;
 namespace Silk.Compiler.Tests.Binding;
 
 /// <summary>
-/// The levels in which a class finds its own members, the inherited ones and what is outside it (rules 4.17.5 and 4.17.6),
-/// and where the defaults of its interfaces come among them (rule 4.10.3).
+/// The levels in which a class finds its own members, the inherited ones and what is outside it,
+/// and where the defaults of its interfaces come among them.
 /// </summary>
 public sealed class BinderInheritedMemberTests
 {
@@ -76,7 +76,7 @@ public sealed class BinderInheritedMemberTests
 
     /// <summary>
     /// The overloads of the subclass come first, also where one of the base class fits better. An override counts where the
-    /// member was first declared, so it changes nothing (rule 4.17.6).
+    /// member was first declared, so it changes nothing.
     /// </summary>
     [Theory]
     [InlineData("C().F(1)", "C.F(Long)")]
@@ -99,7 +99,7 @@ public sealed class BinderInheritedMemberTests
 
     /// <summary>
     /// A member of the base class wins over a default with the same parameter types, so the class implements the interface
-    /// without one of its own (rule 4.11).
+    /// without one of its own.
     /// </summary>
     [Theory]
     [InlineData("C().F()", "A.F()")]
@@ -115,8 +115,7 @@ public sealed class BinderInheritedMemberTests
             call));
 
     /// <summary>
-    /// A default is a candidate only where no member of the class and its base classes fits, also where the default fits better
-    /// (rule 4.10.3).
+    /// A default is a candidate only where no member of the class and its base classes fits, also where the default fits better.
     /// </summary>
     [Theory]
     [InlineData("C().F(1)", "A.F(Long)")]

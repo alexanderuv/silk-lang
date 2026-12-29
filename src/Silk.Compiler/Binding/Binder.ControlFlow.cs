@@ -123,7 +123,7 @@ internal sealed partial class Binder
 
     /// <summary>
     /// Binds a nested block (a branch or a loop body) in a new scope, so its locals are
-    /// not visible after it and may shadow outer ones (rules 6.24–6.26). Where its value
+    /// not visible after it and may shadow outer ones. Where its value
     /// is used and it ends in an expression statement, that expression is its value;
     /// otherwise it has none.
     /// </summary>
@@ -235,10 +235,9 @@ internal sealed partial class Binder
 
     /// <summary>
     /// Finds the type of one of <paramref name="values"/> that every other settles on,
-    /// preferring a value that does not end in unsuffixed literals (rule 5.9.2), so a
-    /// literal adapts to the other values when it fits, and otherwise keeps its own type,
-    /// which the other values convert to. When one may be null, the types are compared without their <c>?</c>, and the common
-    /// type has one.
+    /// preferring a value that does not end in unsuffixed literals, so a literal adapts to the other values when it fits, and
+    /// otherwise keeps its own type, which the other values convert to. When one may be null, the types are compared without
+    /// their <c>?</c>, and the common type has one.
     /// The branches of a conditional, the operands of a <c>??</c> and the bounds of a range unify this way.
     /// </summary>
     /// <returns>The common type, or <see langword="null"/> when there is none.</returns>
@@ -255,7 +254,7 @@ internal sealed partial class Binder
 
     /// <summary>
     /// Finds the type that all <paramref name="values"/>, which have no <see cref="CommonType"/>, settle on among the other types
-    /// that the smart-cast ones have, the declared ones included: one that derives from the others, or else the first (rule 5.9.2).
+    /// that the smart-cast ones have, the declared ones included: one that derives from the others, or else the first.
     /// </summary>
     private TypeSymbol? CommonOtherType(IReadOnlyList<FlexibleValue> values)
     {
@@ -552,8 +551,8 @@ internal sealed partial class Binder
 
     /// <summary>
     /// Finds the loop a jump targets: the innermost enclosing loop, or the enclosing
-    /// loop with the jump's label (rules 6.17–6.20). The path to the jump is added to <paramref name="jumpsOf"/> the loop.
-    /// A loop around a <c>finally</c> block that the jump is in cannot be its target (rule 6.22.3).
+    /// loop with the jump's label. The path to the jump is added to <paramref name="jumpsOf"/> the loop.
+    /// A loop around a <c>finally</c> block that the jump is in cannot be its target.
     /// </summary>
     private LoopTarget? ResolveJump(Expression syntax, string keyword, Token? label, Func<LoopJumps, Dictionary<SyntaxNode, PathEnd>> jumpsOf, BindingContext context)
     {

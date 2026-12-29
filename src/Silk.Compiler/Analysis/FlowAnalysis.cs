@@ -18,14 +18,14 @@ namespace Silk.Compiler.Analysis;
 /// reachable and which locals are assigned at each point, and through the code that creates an
 /// object which of its properties are. It reports:
 /// <list type="bullet">
-/// <item>reading a local, or passing it to a <c>ref</c> parameter, where it is not assigned on every path (rules 6.3, 6.7);</item>
-/// <item>assigning a <c>let</c>, or passing it to an <c>out</c> parameter, where it may already have been assigned (rule 6.2);</item>
+/// <item>reading a local, or passing it to a <c>ref</c> parameter, where it is not assigned on every path;</item>
+/// <item>assigning a <c>let</c>, or passing it to an <c>out</c> parameter, where it may already have been assigned;</item>
 /// <item>reading a property of an object that is being created, or using the object in any other way,
-/// before the property, or every one, is assigned, and constructors that leave one unassigned (rule 4.6.3);</item>
-/// <item>using a member of such an object that a subclass can override, as a warning (rule 4.7.4);</item>
+/// before the property, or every one, is assigned, and constructors that leave one unassigned;</item>
+/// <item>using a member of such an object that a subclass can override, as a warning;</item>
 /// <item>using a function in an initializer at the top level that reads the property being
-/// initialized or a later one, as a warning (rule 4.22.7, see <see cref="EarlyReads"/>);</item>
-/// <item>unreachable statements (rule 6.28);</item>
+/// initialized or a later one, as a warning (see <see cref="EarlyReads"/>);</item>
+/// <item>unreachable statements;</item>
 /// <item>a function that returns a value whose end is reachable.</item>
 /// </list>
 /// </summary>
@@ -143,7 +143,7 @@ internal sealed class FlowAnalysis : LoweredTreeVisitor
     /// <summary>
     /// Analyzes the parameter defaults and the body of every constructor and function of
     /// <paramref name="program"/>, and the initializers of its types and of its top-level properties.
-    /// The code that has one of the <paramref name="errors"/> of the parser and the binder is left out (rule 6.29).
+    /// The code that has one of the <paramref name="errors"/> of the parser and the binder is left out.
     /// </summary>
     public static FlowAnalysisResult Analyze(LoweredProgram program, CodeWithErrors errors)
     {
@@ -168,7 +168,7 @@ internal sealed class FlowAnalysis : LoweredTreeVisitor
             AddFound(found);
         }
 
-        // An initializer that names a top-level property too early is reported by the binder (rule 4.22.7). After one that never ends, the
+        // An initializer that names a top-level property too early is reported by the binder. After one that never ends, the
         // next one can't be reached. One of a property whose type is unknown is no assignment. The first one that
         // can't be reached may be one that is left out; the ones after it are then not reported.
         FlowAnalysis? before = null;
@@ -235,7 +235,7 @@ internal sealed class FlowAnalysis : LoweredTreeVisitor
         earlyReads?.Report(diagnostics);
         return new FlowAnalysisResult(diagnostics, firstAssignments, unassigned, earlyReads);
 
-        // Unreachable code is left out beside another error, which may be the reason that no path gets there (rule 6.28).
+        // Unreachable code is left out beside another error, which may be the reason that no path gets there.
         void AddFound(DiagnosticBag found)
         {
             var isAlone = found.All(static diagnostic => diagnostic.Severity != DiagnosticSeverity.Error || IsUnreachableCode(diagnostic));
@@ -317,17 +317,20 @@ internal sealed class FlowAnalysis : LoweredTreeVisitor
             }
 
             analysis.VisitOptional(constructor.Call);
-            baseCalls.Add(constructor, (analysis._state, analysis._mayReportUnreachable));
+            baseCalls.Add(constructor, (analysis._state, !analysis.IsReportedUnreachable(analysis._state)));
         }
 
         // An interface has no constructors.
         analysis._state = baseCalls.Count == 0 ? start : baseCalls.Values.Select(static call => call.End).Aggregate(State.Join);
 
-        // If no base call ends, that is reported in the constructors.
-        analysis._mayReportUnreachable = analysis._state.IsReachable;
+        // The initializers run right after the base call. So if none ends, the first of them is the first code that can't be reached,
+        // unless a statement in the header of each constructor has been reported for that.
+        var areInitializersReached = analysis._state.IsReachable;
+        analysis._mayReportUnreachable = baseCalls.Values.Any(static call => call.MayReportUnreachable);
         analysis._code = earlyReads?.CodeOf(type.Symbol);
-        var isReported = analysis.VisitSequence(type.Initializers.Statements, type.Initializers.Syntax);
-        var initialized = analysis._state;
+        analysis.ReportIfUnreachable(type.Initializers.Statements.FirstOrDefault()?.Syntax, isInSource: true);
+        analysis.VisitSequence(type.Initializers.Statements, type.Initializers.Syntax);
+        var (initialized, mayReportAfterInitializers) = (analysis._state, analysis._mayReportUnreachable);
         foreach (var constructor in type.Constructors)
         {
             if (!baseCalls.TryGetValue(constructor, out var called))
@@ -338,13 +341,14 @@ internal sealed class FlowAnalysis : LoweredTreeVisitor
                 continue;
             }
 
-            // The initializers only run in this constructor if its own call of the base constructor ends.
             analysis._constructor = constructor.Symbol;
             analysis._code = earlyReads?.CodeOf(constructor.Symbol);
-            // If the initializers never end, that is reported in the body of each constructor, unless the one that does not end has
-            // a statement that is reported for it (rule 6.28).
-            analysis._state = called.End.IsReachable ? initialized.Clone() : called.End;
-            analysis._mayReportUnreachable = called.End.IsReachable ? !isReported : called.MayReportUnreachable;
+            // The body comes after the initializers, and is not reported again if the first code after the end of the path was one of
+            // them. A statement in an 'init' block that could be entered is not that code, see LeaveBlock. Initializers that only
+            // other constructors reach say nothing about the body of one whose own base call never ends.
+            var followsInitializers = called.End.IsReachable || !areInitializersReached;
+            analysis._state = followsInitializers ? initialized.Clone() : called.End;
+            analysis._mayReportUnreachable = called.MayReportUnreachable && (!followsInitializers || mayReportAfterInitializers);
             analysis.Visit(constructor.Body);
             analysis.CheckEveryPropertyIsAssigned(end: null);
         }
@@ -359,18 +363,12 @@ internal sealed class FlowAnalysis : LoweredTreeVisitor
     /// that can't be reached is reported once, if the source wrote it, and so is the value of <paramref name="block"/>, the
     /// block expression that they are in, if any. The caller visits the value, and then calls <see cref="LeaveBlock"/>.
     /// </summary>
-    /// <returns>
-    /// Whether the first of the statements that never ends has a statement in it that is reported for that, as an <c>if</c> whose
-    /// condition never ends may have.
-    /// </returns>
-    private bool VisitSequence(IReadOnlyList<BoundStatement> statements, SyntaxNode? syntax, BoundBlockExpression? block = null)
+    private void VisitSequence(IReadOnlyList<BoundStatement> statements, SyntaxNode? syntax, BoundBlockExpression? block = null)
     {
-        var isEndReported = false;
         var previous = (syntax as Block)?.OpenBrace?.Span;
         foreach (var statement in statements)
         {
             ReportIfUnreachable(statement.Syntax, StartsAfter(statement.Syntax, previous));
-            var isReached = _state.IsReachable;
 
             // A local that the lowerer stores an operand in has the syntax of the construct that the block stands for. The
             // block of a 'when' only stores its subject.
@@ -381,22 +379,19 @@ internal sealed class FlowAnalysis : LoweredTreeVisitor
             else
                 Visit(statement);
 
-            // A safe call on a receiver whose type is not nullable always runs (rule 6.7.1).
+            // A safe call on a receiver whose type is not nullable always runs.
             if (statement is BoundVariableDeclaration { Variable: { IsCopyOfNullable: true } receiver, Initializer: { } value } && !MayBeNull(value))
                 _storedOutcomes[receiver] = (State.Impossible(_state), _state.Clone());
-            if (isReached)
-                isEndReported = IsReportedUnreachable(_state);
             previous = statement.Syntax?.Span ?? previous;
         }
 
         // The value of a block is its last statement, and that of a 'when' may be the body of its last entry.
         if (block?.Value is not { } result)
-            return isEndReported;
+            return;
         if (syntax is Block { Statements: [.., var last] })
             ReportIfUnreachable(last, isInSource: true);
         else
             ReportBranchIfUnreachable(result.Syntax, syntax is WhenEntry || StartsAfter(result.Syntax, previous));
-        return isEndReported;
 
         // Code that the lowerer adds for a construct has the construct's span, so code it adds before or after the code it
         // keeps does not start after the code before it. Statements the source wrote do.
@@ -405,14 +400,15 @@ internal sealed class FlowAnalysis : LoweredTreeVisitor
 
     /// <summary>
     /// Leaves the block with <paramref name="syntax"/>. After one that could be entered, the first statement that can't be reached
-    /// is reported even if one in the block has been (rule 6.28).
+    /// is reported even if one in the block has been.
     /// </summary>
     private void LeaveBlock(SyntaxNode? syntax, bool wasEntered)
         => _mayReportUnreachable |= wasEntered && syntax is Block;
 
     /// <summary>
     /// Reports the statement <paramref name="syntax"/> if it is the first one that can't be reached. Code that the lowerer adds,
-    /// which is not <paramref name="isInSource"/>, is not reported.
+    /// which is not <paramref name="isInSource"/>, is not reported. Of a block, as that of an <c>init</c>, the first statement is
+    /// reported when it is visited.
     /// </summary>
     private void ReportIfUnreachable(SyntaxNode? syntax, bool isInSource)
     {
@@ -423,7 +419,7 @@ internal sealed class FlowAnalysis : LoweredTreeVisitor
         }
 
         // The walks of a loop that do not report leave the statement to the one that does.
-        if (_mayReportUnreachable && _reporting && isInSource && syntax is not null)
+        if (_mayReportUnreachable && _reporting && isInSource && syntax is not (null or Block))
         {
             Report(DiagnosticDescriptors.Binder.UnreachableCode, syntax.Span);
             _mayReportUnreachable = false;
@@ -432,12 +428,11 @@ internal sealed class FlowAnalysis : LoweredTreeVisitor
 
     /// <summary>
     /// Reports <paramref name="syntax"/>, the body of an entry of a <c>when</c> or the <c>if</c> after an <c>else</c>, like
-    /// <see cref="ReportIfUnreachable"/>. The statements of a block are reported when it is visited, and so are the bodies of the
-    /// entries that a <c>when</c> goes on with.
+    /// <see cref="ReportIfUnreachable"/>. The bodies of the entries that a <c>when</c> goes on with are reported when it is visited.
     /// </summary>
     private void ReportBranchIfUnreachable(SyntaxNode? syntax, bool isInSource)
     {
-        if (syntax is not (Block or WhenEntry))
+        if (syntax is not WhenEntry)
             ReportIfUnreachable(syntax, isInSource);
     }
 
@@ -702,7 +697,7 @@ internal sealed class FlowAnalysis : LoweredTreeVisitor
     /// <summary>
     /// Follows <paramref name="node"/> and returns the states where it gives <c>true</c> and where it gives <c>false</c>, or
     /// <see langword="null"/> if they do not differ. <see cref="_state"/> is the state after either. Where a .NET method says that an
-    /// argument is not null (rule 10.1.1), the arguments of a safe call in it have run.
+    /// argument is not null, the arguments of a safe call in it have run.
     /// </summary>
     private (State WhenTrue, State WhenFalse)? VisitCall(BoundCallExpression node)
     {
@@ -713,7 +708,7 @@ internal sealed class FlowAnalysis : LoweredTreeVisitor
 
         // Of a local passed to a `ref` or `out` parameter, an argument takes only the address. The
         // call itself, which runs after every argument, reads the first kind and overwrites the
-        // second (rule 4.19.2). Of a field or an element, what holds it is read in its turn.
+        // second. Of a field or an element, what holds it is read in its turn.
         List<(BoundVariableExpression Local, bool IsRead)>? references = null;
         List<(VariableSymbol Argument, State WhenNull, State WhenPresent, CallResults NotNullAfter)>? tested = null;
         for (var i = 0; i < node.Arguments.Count; i++)
@@ -743,7 +738,7 @@ internal sealed class FlowAnalysis : LoweredTreeVisitor
                 WarnIfOverridable(node);
         }
 
-        // As after a 'throw', no code runs after it (rule 6.28).
+        // As after a 'throw', no code runs after it.
         if (node.NeverReturns)
         {
             EndPath();
@@ -763,7 +758,7 @@ internal sealed class FlowAnalysis : LoweredTreeVisitor
 
     /// <summary>
     /// Reports <paramref name="call"/>, on the object that the code creates, if it runs the override of a subclass,
-    /// whose own properties are not assigned yet (rule 4.7.4). A use that is an error is not reported again.
+    /// whose own properties are not assigned yet. A use that is an error is not reported again.
     /// </summary>
     private void WarnIfOverridable(BoundCallExpression call)
     {
@@ -813,7 +808,7 @@ internal sealed class FlowAnalysis : LoweredTreeVisitor
     /// <summary>
     /// Gets whether <paramref name="call"/>, on <c>self</c> of <paramref name="type"/>, reads a property of a
     /// base class. The base constructor has run, so it can be read before the properties of the type are
-    /// assigned (rule 4.7.3). A default property of an interface has no value of its own, and may read those of the type.
+    /// assigned. A default property of an interface has no value of its own, and may read those of the type.
     /// </summary>
     private static bool ReadsInheritedProperty(BoundCallExpression call, TypeSymbol type)
         => call.Property is { DeclaringType.IsInterface: false }
@@ -822,7 +817,7 @@ internal sealed class FlowAnalysis : LoweredTreeVisitor
     /// <summary>
     /// Follows <paramref name="call"/>, a call on <c>self</c>.
     /// A generated setter only assigns its property, and a getter only reads it unless the program
-    /// writes one of the accessors. Any other member may use the whole object (rule 4.6.3).
+    /// writes one of the accessors. Any other member may use the whole object.
     /// </summary>
     /// <returns>Whether the call is one of <see cref="FlowAnalysisResult.FirstAssignments"/>.</returns>
     private bool CallMemberOfObject(BoundCallExpression call)
@@ -906,7 +901,7 @@ internal sealed class FlowAnalysis : LoweredTreeVisitor
     }
 
     /// <summary>
-    /// Follows a <c>try</c> (rule 6.7.2). An exception may come before or after each assignment in its block. So in a <c>catch</c>, what
+    /// Follows a <c>try</c>. An exception may come before or after each assignment in its block. So in a <c>catch</c>, what
     /// was not assigned before the <c>try</c> may be unassigned, and what the block assigns anywhere may be assigned. The same holds in
     /// <c>finally</c>, which comes after all blocks, and which every path out of them goes through, also one that jumps out of a loop.
     /// </summary>
@@ -1185,7 +1180,7 @@ internal sealed class FlowAnalysis : LoweredTreeVisitor
     }
 
     /// <summary>
-    /// Gets whether <paramref name="operand"/> of an equality rules null out for the other one (rule 6.7.1). One that the program casts to a
+    /// Gets whether <paramref name="operand"/> of an equality rules null out for the other one. One that the program casts to a
     /// type that may be null, or to a reference type, does not. The conversion of an operand for the operator has the syntax of the operand.
     /// </summary>
     private static bool ExcludesNull(BoundExpression operand)
@@ -1413,7 +1408,7 @@ internal sealed class FlowAnalysis : LoweredTreeVisitor
     }
 
     /// <summary>
-    /// Records that <c>self(...)</c> has run, which leaves every property assigned (rule 4.6.3).
+    /// Records that <c>self(...)</c> has run, which leaves every property assigned.
     /// </summary>
     private void AssignEveryProperty()
     {
@@ -1520,7 +1515,7 @@ internal sealed class FlowAnalysis : LoweredTreeVisitor
         /// <summary>
         /// The state where a constant condition has the other value than it always has after <paramref name="state"/>. No path gets
         /// there, so everything is assigned on each, and nothing on any. The code there still counts as reachable: only
-        /// loops tell constant conditions apart (rule 6.28).
+        /// loops tell constant conditions apart.
         /// </summary>
         public static State Impossible(State state) => new(state.IsReachable, [], [], state._assignedInOneOutcome);
 

@@ -193,7 +193,7 @@ internal sealed class Emitter(LoweredProgram program, string moduleName, CoreTyp
             return defined.DrainToImmutable();
         }
 
-        // Another Silk assembly reads the order of the source from the rows (runtime semantics 10.13).
+        // Another Silk assembly reads the order of the source from the rows.
         IEnumerable<(EntityHandle Type, bool IsListed)> InterfacesOf(DeclaredTypeSymbol type)
         {
             // A constructed .NET interface, whose members a program does not implement, comes with the one that extends it.
@@ -212,8 +212,8 @@ internal sealed class Emitter(LoweredProgram program, string moduleName, CoreTyp
     }
 
     /// <summary>
-    /// Adds the Assembly row, with the mark that says that Silk emitted it (runtime semantics 11.4) and
-    /// the attribute that lets a <c>catch</c> get thrown objects that are no exceptions (10.8), and the
+    /// Adds the Assembly row, with the mark that says that Silk emitted it and
+    /// the attribute that lets a <c>catch</c> get thrown objects that are no exceptions, and the
     /// Module row, and reserves the module version ID.
     /// </summary>
     private ReservedBlob<GuidHandle> DefineAssemblyAndModule(MetadataBuilder metadata, MetadataReferences references)

@@ -24,7 +24,7 @@ internal sealed partial class Binder
     /// Declares <paramref name="function"/> at the top level or as a member of its type, beside
     /// earlier overloads of its name when their parameter types or modifiers differ. When an earlier
     /// overload has the same ones, reports the function and returns false. For a top-level function that
-    /// may be the constructor of a type (rule 6.26.2), which is reported itself when its type is declared
+    /// may be the constructor of a type, which is reported itself when its type is declared
     /// after the function. A built-in function's name is free, since the built-in sits at an outer lookup level.
     /// </summary>
     private bool TryDeclareFunction(FunctionSymbol function, FunctionDeclaration declaration)
@@ -86,7 +86,7 @@ internal sealed partial class Binder
 
     /// <summary>
     /// Gets the functions declared so far under the name of <paramref name="function"/>, where it is
-    /// declared. Those of a top-level function include the constructors of a type (rule 6.26.2).
+    /// declared. Those of a top-level function include the constructors of a type.
     /// </summary>
     private IEnumerable<FunctionSymbol> OverloadsOf(FunctionSymbol function)
     {
@@ -108,7 +108,7 @@ internal sealed partial class Binder
 
     /// <summary>
     /// Gets whether two functions have the <see cref="HaveSameSignature(FunctionSymbol, FunctionSymbol)">same signature</see>
-    /// for .NET, where the <c>?</c> of a reference type does not count (rule 4.17.1).
+    /// for .NET, where the <c>?</c> of a reference type does not count.
     /// </summary>
     private static bool HaveSameDotNetSignature(FunctionSymbol first, FunctionSymbol second) => HaveSameSignature(first, second, static type => type.DotNetType);
 
@@ -183,7 +183,7 @@ internal sealed partial class Binder
     /// <param name="arguments">The arguments.</param>
     /// <param name="candidates">
     /// The candidates. The .NET methods that no program can use only explain why no candidate
-    /// accepts the arguments (rule 10.4.3).
+    /// accepts the arguments.
     /// </param>
     /// <param name="context">The context at the call.</param>
     private (List<BoundExpression> Arguments, OverloadResolution Resolution) BindArgumentsAndResolveOverload(
@@ -258,7 +258,7 @@ internal sealed partial class Binder
 
     /// <summary>
     /// Binds each of <paramref name="arguments"/>, whose first one is in <paramref name="context"/>, with <paramref name="bind"/>,
-    /// which gets its position and its context: what the arguments before it prove holds in it (rule 7.12.1).
+    /// which gets its position and its context: what the arguments before it prove holds in it.
     /// </summary>
     private List<T> BindInOrder<T>(SeparatedList<Argument> arguments, BindingContext context, Func<Argument, int, BindingContext, T> bind)
     {
@@ -274,7 +274,7 @@ internal sealed partial class Binder
 
     /// <summary>
     /// Chooses among <paramref name="candidates"/> by trial bindings of the arguments. An operand of a <c>??</c> becomes text only
-    /// if no candidate accepts the arguments otherwise (rule 7.6.1): <c>n ?? "x"</c> is for <c>F(Any)</c> rather than <c>F(String)</c>.
+    /// if no candidate accepts the arguments otherwise: <c>n ?? "x"</c> is for <c>F(Any)</c> rather than <c>F(String)</c>.
     /// </summary>
     private OverloadResolution ResolveOverloadByTrials(SeparatedList<Argument> arguments, Candidates candidates, BindingContext context)
     {
@@ -347,7 +347,7 @@ internal sealed partial class Binder
     /// <summary>
     /// Gets the type that an argument for <paramref name="parameter"/> of <paramref name="function"/>
     /// converts to: that of the parameter, but a .NET one of an array that may hold nulls also takes
-    /// one that does not (rule 10.1.4). <c>Print</c> takes every value, also null.
+    /// one that does not. <c>Print</c> takes every value, also null.
     /// </summary>
     private static TypeSymbol ArgumentType(FunctionSymbol function, ParameterSymbol parameter)
         => function.Intrinsic == Intrinsic.Print ? new NullableTypeSymbol(parameter.Type)
@@ -356,7 +356,7 @@ internal sealed partial class Binder
 
     /// <summary>
     /// Gets the type that a value converts to when a member of <paramref name="declaring"/> takes it as one of type
-    /// <paramref name="type"/>, in an argument or an assignment. In a Silk library, that is <paramref name="type"/> itself (rule 10.1.4).
+    /// <paramref name="type"/>, in an argument or an assignment. In a Silk library, that is <paramref name="type"/> itself.
     /// </summary>
     private static TypeSymbol TypeTakenBy(MetadataTypeSymbol declaring, TypeSymbol type) => type switch
     {
@@ -449,11 +449,10 @@ internal sealed partial class Binder
     /// Chooses the overload a call refers to. Levels are tried innermost first, and the
     /// call takes the first that has an applicable candidate: one whose parameters the
     /// arguments fill, by arity and argument names, and whose parameter types each
-    /// argument converts to implicitly, or, if it is marked with <c>&amp;</c>, matches exactly
-    /// (rule 4.19.3). An erroneous argument fits a parameter of any type. Its <c>&amp;</c>, or
-    /// the absence of it, must fit too, unless that leaves no level with an applicable
-    /// candidate. Among that level's applicable candidates, the call refers to the one
-    /// more specific than every other (see <see cref="IsMoreSpecific"/>). Those of an interface come
+    /// argument converts to implicitly, or, if it is marked with <c>&amp;</c>, matches exactly.
+    /// An erroneous argument fits a parameter of any type. Its <c>&amp;</c>, or the absence of it, must fit too, unless
+    /// that leaves no level with an applicable candidate. Among that level's applicable candidates, the call refers to the
+    /// one more specific than every other (see <see cref="IsMoreSpecific"/>). Those of an interface come
     /// after those of the interfaces that extend it (see <see cref="WithoutExtended"/>).
     /// When several are equally specific, those that fill no parameter from a default are
     /// preferred, and then those that take arguments by value and not through an <c>in</c> or
@@ -521,7 +520,7 @@ internal sealed partial class Binder
                 .ToList()),
         ];
 
-        // A .NET member that another hides is left out where that one fits (rule 4.17.6). They
+        // A .NET member that another hides is left out where that one fits. They
         // have the same parameter types, so the arguments are tried against those of the hidden
         // one as the names and defaults of the other place them.
         FunctionSymbol? FittingHider(Fit fit) => fit.Function is MetadataFunction { Hiders: var hiders }
@@ -617,7 +616,7 @@ internal sealed partial class Binder
 
     /// <summary>
     /// Gets the candidates on <c>super</c> that accept the arguments, by level, without the abstract methods of interfaces if
-    /// a default is among them at any level (rule 5.5.9). On <c>super&lt;T&gt;</c>, the methods that the interface <c>T</c>
+    /// a default is among them at any level. On <c>super&lt;T&gt;</c>, the methods that the interface <c>T</c>
     /// declares are at another level than those that it inherits.
     /// </summary>
     private IEnumerable<List<Fit>> WithoutAbstractBesideDefault(List<List<Fit>> applicableByLevel, Candidates candidates)
@@ -633,8 +632,8 @@ internal sealed partial class Binder
     /// Gets those of <paramref name="applicable"/>, the candidates of one level that accept the arguments, that the call
     /// chooses among. A method of an interface is left out where one of an interface that extends it is there too, as a method
     /// of a base class is where one of a derived class fits. One that several interfaces declare with the same parameters is
-    /// left out only where that is so for each of them (rule 4.17.6). Where the call can mean both kinds, a static method is also
-    /// left out if one of an unrelated interface that is not static is there (rule 5.5.11).
+    /// left out only where that is so for each of them. Where the call can mean both kinds, a static method is also
+    /// left out if one of an unrelated interface that is not static is there.
     /// </summary>
     private List<Fit> WithoutExtended(List<Fit> applicable, Candidates candidates)
     {
@@ -731,14 +730,14 @@ internal sealed partial class Binder
         if (unbeaten.Exists(static fit => !fit.FillsFromADefault))
             best = best.FindAll(static fit => !fit.FillsFromADefault);
 
-        // Of those left, one that takes a value wins over one that takes a reference to a variable (rule 10.4.2).
+        // Of those left, one that takes a value wins over one that takes a reference to a variable.
         best = best.FindAll(fit => !best.Exists(other => unbeaten.Contains(other) && TakesMoreByValue(other, fit, boundArguments.Count)));
 
         if (best.Count == 1)
             return OverloadResolution.Of(best[0]);
 
         // Declarations of one method are separate candidates where the type of none fits all the others. The names can leave
-        // some whose types do fit, unless those of one put the arguments in other places than those of another (rule 4.17.6).
+        // some whose types do fit, unless those of one put the arguments in other places than those of another.
         if (!best[0].FillsFromADefault
             && best.TrueForAll(fit => fit.HasSamePlacesAs(best[0]))
             && FindOneForAll([.. best.Select(static fit => fit.Function)], candidates.IsSuper) is { } one)
@@ -808,7 +807,7 @@ internal sealed partial class Binder
     /// Gets the ways in which arguments named <paramref name="names"/> fill the parameters of the method that
     /// <paramref name="function"/>, one of <paramref name="candidates"/>, declares, by arity and names alone. Where several
     /// interfaces declare it (see <see cref="SameMethodDeclarations"/>), this is where the declaration that the call is one of is
-    /// chosen, so the result is the same for each candidate among them (rule 4.17.6). It is the first of those whose type fits
+    /// chosen, so the result is the same for each candidate among them. It is the first of those whose type fits
     /// all the others that accepts the call with its own names and default values. If there is none, another declaration gives
     /// the names or the default values. There are several ways only where the declarations have the same names in different
     /// places, or different default values that the call uses.
@@ -873,7 +872,7 @@ internal sealed partial class Binder
     /// <summary>
     /// Gets the declarations that several interfaces have for the method that <paramref name="function"/>, one of
     /// <paramref name="candidates"/>, declares, in the order in which the interfaces are listed, or only the function itself if
-    /// there are no others (rule 4.17.6). A call on <c>super</c> uses only the function, and so does one of declarations that
+    /// there are no others. A call on <c>super</c> uses only the function, and so does one of declarations that
     /// are separate candidates because the type of none fits all: the names can then say which one is meant. A member that hides
     /// a method and is no candidate, because it is static or no program can use it, is not one of the declarations.
     /// </summary>
@@ -899,7 +898,7 @@ internal sealed partial class Binder
 
     /// <summary>
     /// Gets whether <paramref name="expression"/> is the whole array of a C# <c>params</c>
-    /// parameter, which takes its elements instead (rule 10.4.1).
+    /// parameter, which takes its elements instead.
     /// </summary>
     private static bool IsArrayForParams(Fit fit, int argument, BoundExpression expression)
         => fit.Function is MetadataMethod method
@@ -967,9 +966,8 @@ internal sealed partial class Binder
 
     /// <summary>
     /// Gets whether <paramref name="first"/> is more specific than <paramref name="second"/>
-    /// for these arguments, parameter by parameter (rule 4.17.2). No argument may fit its
-    /// parameter in <paramref name="second"/> better than in <paramref name="first"/>, and at
-    /// least one must fit better in <paramref name="first"/>.
+    /// for these arguments, parameter by parameter. No argument may fit its parameter in <paramref name="second"/> better than in
+    /// <paramref name="first"/>, and at least one must fit better in <paramref name="first"/>.
     /// </summary>
     /// <param name="first">The candidate that may be more specific.</param>
     /// <param name="second">The candidate it is compared with.</param>
@@ -1045,7 +1043,7 @@ internal sealed partial class Binder
             _ => 0,
         };
 
-        // What .NET says about the elements of an array does not choose the overload (rule 10.1.4).
+        // What .NET says about the elements of an array does not choose the overload.
         static TypeSymbol WithoutElementNullability(TypeSymbol type) => type switch
         {
             ArrayTypeSymbol array => array.WithoutNullability,
@@ -1054,7 +1052,7 @@ internal sealed partial class Binder
         };
 
         // Neither does what it says about a reference type, as in C#: each takes null here, and matches its type exactly with
-        // or without '?', so that 'int?' is more specific than 'object' (rule 4.17.2).
+        // or without '?', so that 'int?' is more specific than 'object'.
         TypeSymbol TypeToCompare(Fit fit, int argument, TypeSymbol? argumentType)
         {
             var type = WithoutElementNullability(fit.ParameterTypeFor(argument));
@@ -1078,8 +1076,7 @@ internal sealed partial class Binder
 
     /// <summary>
     /// Gets whether <paramref name="first"/> takes by value some of the <paramref name="argumentCount"/> arguments that
-    /// <paramref name="second"/> takes through an <c>in</c> or <c>ref readonly</c> parameter, and the reverse is so for none
-    /// (rule 10.4.2).
+    /// <paramref name="second"/> takes through an <c>in</c> or <c>ref readonly</c> parameter, and the reverse is so for none.
     /// </summary>
     private static bool TakesMoreByValue(Fit first, Fit second, int argumentCount)
     {
@@ -1285,7 +1282,7 @@ internal sealed partial class Binder
 
         /// <summary>
         /// Gets those that have the default values of an interface method, which they implement only in the class that the call
-        /// is made on, each with that method (rule 4.9.3). It is <see langword="null"/> if there are none.
+        /// is made on, each with that method. It is <see langword="null"/> if there are none.
         /// </summary>
         public IReadOnlyDictionary<FunctionSymbol, FunctionSymbol>? InheritedDefaults { get; init; }
 
@@ -1310,7 +1307,7 @@ internal sealed partial class Binder
 
         /// <summary>
         /// Gets the candidates that a smart-cast value has through each other type, which count where those before them do not
-        /// accept the arguments (rule 7.12.2), with the value as one of that type.
+        /// accept the arguments, with the value as one of that type.
         /// </summary>
         public IReadOnlyList<(BoundExpression Receiver, Candidates Candidates)> OnOtherTypes { get; init; } = [];
     }
@@ -1350,7 +1347,7 @@ internal sealed partial class Binder
     /// </param>
     /// <param name="NamedBy">
     /// The declaration whose parameter names the arguments use, or <see langword="null"/> if it is <paramref name="Function"/>.
-    /// It is another one where several interfaces declare the method (rule 4.17.6).
+    /// It is another one where several interfaces declare the method.
     /// </param>
     /// <param name="Defaults"><inheritdoc cref="Fit" path="/param[@name='Defaults']"/></param>
     private readonly record struct OverloadResolution(
@@ -1394,7 +1391,7 @@ internal sealed partial class Binder
     /// <param name="NamedBy">The declaration whose parameter names the arguments use (see <see cref="SameMethodDeclarations"/>).</param>
     /// <param name="Defaults">
     /// The declaration whose default values omitted arguments have, or <see langword="null"/> if they are those that
-    /// <paramref name="Function"/> has itself (rule 4.9.3).
+    /// <paramref name="Function"/> has itself.
     /// </param>
     private readonly record struct Fit(FunctionSymbol Function, ArgumentMapping Mapping, FunctionSymbol NamedBy, FunctionSymbol? Defaults)
     {

@@ -7,13 +7,13 @@ namespace Silk.Compiler.Binding;
 
 /// <summary>
 /// The methods that are named like the accessors of a property, such as <c>get_X</c>. .NET matches an interface member with a
-/// method by its name and signature alone, but an accessor cannot implement a method, nor a method an accessor (rule 4.10.7).
+/// method by its name and signature alone, but an accessor cannot implement a method, nor a method an accessor.
 /// </summary>
 internal sealed partial class Binder
 {
     /// <summary>
     /// Reports the interface members that <paramref name="type"/>, a class or struct, does not implement, but that .NET could
-    /// match with a member of the other kind which the type declares or inherits (rule 4.10.7). Those of its base class have
+    /// match with a member of the other kind which the type declares or inherits. Those of its base class have
     /// been reported there.
     /// </summary>
     private void CheckMembersOfOtherKind(DeclaredTypeSymbol type)

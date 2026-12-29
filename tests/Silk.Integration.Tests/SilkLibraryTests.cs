@@ -6,7 +6,7 @@ namespace Silk.Integration.Tests;
 
 /// <summary>
 /// Structs and classes of another Silk assembly. Its metadata says which members of a struct are
-/// <c>mutating</c> (rule 4.4 and runtime semantics 11.4), unlike that of any other .NET assembly (rule 4.4.3).
+/// <c>mutating</c>, unlike that of any other .NET assembly.
 /// </summary>
 public sealed class SilkLibraryTests : IDisposable
 {
@@ -59,7 +59,7 @@ public sealed class SilkLibraryTests : IDisposable
         """, _shapes.Options);
 
     /// <summary>
-    /// A method that several interfaces of a library declare is one method, as in the program itself (rule 4.17.6).
+    /// A method that several interfaces of a library declare is one method, as in the program itself.
     /// </summary>
     [Fact]
     public async Task MethodOfSeveralInterfaces_IsOneMethod()
@@ -87,7 +87,7 @@ public sealed class SilkLibraryTests : IDisposable
 
     /// <summary>
     /// A member that an interface of a library implements explicitly is none of that interface, so a call is one of the other
-    /// declaration, and the parameter names of overrides are those of the library (rules 4.10.6 and 4.17.6).
+    /// declaration, and the parameter names of overrides are those of the library.
     /// </summary>
     [Fact]
     public async Task ExplicitImplementationInAnInterface_LeavesTheOtherDeclaration()
@@ -203,7 +203,7 @@ public sealed class SilkLibraryTests : IDisposable
     }
 
     /// <summary>
-    /// The attributes, base types, members and interface maps of the library that C# sees (runtime semantics 10.13).
+    /// The attributes, base types, members and interface maps of the library that C# sees.
     /// </summary>
     [Fact]
     public void ClassesAndInterfacesOfALibrary_AreThoseOfDotNet() => WithLoadedProgram(Drawing, static program =>
@@ -253,7 +253,7 @@ public sealed class SilkLibraryTests : IDisposable
             c.Clear()
             Print(c)
 
-            // The copy is stored back, and read only after the arguments ran (rules 4.4.2 and 4.4.2.1).
+            // The copy is stored back, and read only after the arguments ran.
             var h = Holder(Counter(1, "h"))
             Print("${h.Held.Add(1)} ${h.Up()} ${h.Held.Add(h.Bump())}")
             h.Held.Count++
@@ -429,7 +429,7 @@ public sealed class SilkLibraryTests : IDisposable
         """);
 
     /// <summary>
-    /// The metadata of a setter says whether it changes the struct, and that of <c>Copy</c> that it is hidden (rule 4.4.8).
+    /// The metadata of a setter says whether it changes the struct, and that of <c>Copy</c> that it is hidden.
     /// </summary>
     [Fact]
     public Task SetterThatIsNotMutating_CanBeUsedOnAnyStruct() => AssertRunsAsync("""
@@ -451,7 +451,7 @@ public sealed class SilkLibraryTests : IDisposable
 
     /// <summary>
     /// A default setter of an interface is not <c>mutating</c>, so it can be used on any struct, <c>readonly</c> or not, and
-    /// no copy of the struct is stored back (rule 4.4).
+    /// no copy of the struct is stored back.
     /// </summary>
     [Fact]
     public async Task DefaultSetterOfAnInterface_CanBeUsedOnAnyStruct()

@@ -8,7 +8,7 @@ using Silk.Testing;
 namespace Silk.Compiler.Tests.Syntax.Parser;
 
 /// <summary>
-/// Members of a type and top-level declarations end at a newline or a <c>;</c> (rule 4.3.7).
+/// Members of a type and top-level declarations end at a newline or a <c>;</c>.
 /// </summary>
 public sealed class ParserSeparatorTests
 {

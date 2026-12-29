@@ -1,5 +1,5 @@
 // In a class that has only 'init(...)' constructors, each of them calls the base constructor or another one of the class.
-// Every part prints its name, in the order of rule 4.7.3.
+// Every part prints its name, which shows the order in which an object is constructed.
 func Trace(name: String, value: Int = 0): Int { Print(name); return value }
 
 open class First(let A: Int, let B: Int = Trace("First: default", 2)) {

@@ -3,8 +3,8 @@ using static Silk.Testing.ProgramRunner;
 namespace Silk.Integration.Tests;
 
 /// <summary>
-/// The examples of sections 4.2, 4.3 and 4.8 of the language specification that show classes, their
-/// construction, visibility and properties, with calls that show what their comments say. The lines
+/// The examples of the language specification that show classes, their construction, visibility
+/// and properties, with calls that show what their comments say. The lines
 /// marked <c>ERROR</c> are in tests of their own. Other tests run <c>Person</c> with two constructors,
 /// <c>Temperature</c> and the top-level <c>Version</c>. The examples that are missing need features that
 /// come later.

@@ -4,7 +4,7 @@ using static Silk.Testing.TestReferences;
 namespace Silk.Integration.Tests;
 
 /// <summary>
-/// <c>a!!</c> (rules 7.8 and 7.9): what it gives, and what it throws for null.
+/// <c>a!!</c>: what it gives, and what it throws for null.
 /// </summary>
 public sealed class NotNullTests
 {
@@ -132,7 +132,7 @@ public sealed class NotNullTests
         """);
 
     /// <summary>
-    /// The result of <c>as?</c> may be null, both for null and for another type (rule 7.11).
+    /// The result of <c>as?</c> may be null, both for null and for another type.
     /// </summary>
     [Fact]
     public Task SafeCasts_CanBeAssertedAndLeft() => AssertRunsAsync("""

@@ -41,8 +41,8 @@ public sealed class FlowAnalysisTests
     // ---- Construction ----
 
     /// <summary>
-    /// The base constructor has run, so inherited properties can be used before those of the class have their values
-    /// (rule 4.7.3). What can use the whole object cannot.
+    /// The base constructor has run, so inherited properties can be used before those of the class have their values.
+    /// What can use the whole object cannot.
     /// </summary>
     [Theory]
     [InlineData("Print(Read + self.Read + Written); Written = 2; self.Written += 1; Written++; Print(Computed + self.Computed)")]
@@ -282,14 +282,17 @@ public sealed class FlowAnalysisTests
     }
 
     /// <summary>
-    /// The initializers run before the body of each constructor that does not delegate (rule 4.6.2), so
-    /// when they never end, no body can be reached (rule 6.28).
+    /// The initializers run before the body of each constructor that does not delegate, so
+    /// when they never end, no body can be reached. The first code after the end is reported, which is in a body only if no
+    /// initializer comes after it.
     /// </summary>
     [Theory]
     [InlineData("init { while true { } }\ninit(n: Int) { Print(1); Print(2) }", "3:16")]
     [InlineData("init(n: Int) { Print(1) }\ninit { while true { } }", "2:16")]
     [InlineData("init { while true { } }\ninit(n: Int) { Print(1) }\ninit(b: Bool) { if b { return; Print(2) } }", "3:16", "4:17")]
-    [InlineData("init { while true { } }\ninit { Print(1) }\ninit(n: Int) { Print(2) }", "3:6", "4:16")]
+    [InlineData("init { while true { } }\ninit { Print(1) }\ninit(n: Int) { Print(2) }", "3:8")]
+    [InlineData("init { while true { } }\ninit { }\ninit(n: Int) { Print(1) }", "4:16")]
+    [InlineData("init { while true { } }\nlet A: Int = 1\ninit(n: Int) { Print(A) }", "3:14")]
     [InlineData("let A: Int = if true { while true { }; 1 } else { while true { }; 2 }\ninit(n: Int) { Print(A) }", "2:40", "2:67", "3:16")]
     [InlineData("let A: Int\ninit { while true { } }\ninit(n: Int) { }")]
     [InlineData("init { while true { } }\ninit(n: Int) { Print(1) }\ninit(b: Bool) : self(1) { Print(2) }", "3:16")]
@@ -307,7 +310,7 @@ public sealed class FlowAnalysisTests
 
     /// <summary>
     /// The body of a constructor is not reported again after a statement in the initializer that never ends, but it is where there is
-    /// none (rule 6.28).
+    /// none.
     /// </summary>
     [Theory]
     [InlineData("""
@@ -336,6 +339,180 @@ public sealed class FlowAnalysisTests
                 }
             }
             """);
+
+    /// <summary>
+    /// The initializers run right after the call of the base constructor, so when none of these calls ends, the first of them is
+    /// reported, once, and the bodies of the constructors are not. An empty block has no statement to report.
+    /// </summary>
+    [Theory]
+    [InlineData("""
+        class C : Base(Fail()) {
+            let P: Int = ^1
+            init {
+                Print(P)
+            }
+        }
+        """)]
+    [InlineData("""
+        class C : Base(Fail()) {
+            let P: Int = ^if Same(true) {
+                1
+            } else {
+                2
+            }
+        }
+        """)]
+    [InlineData("""
+        class C : Base(Fail()) {
+            init {
+            }
+            init {
+                ^Print("first")
+                Print("second")
+            }
+            let P: Int = 1
+        }
+        """)]
+    [InlineData("""
+        class C : Base(Fail()) {
+            let P: Int = ^Fail()
+            let Q: Int = 1
+        }
+        """)]
+    [InlineData("""
+        class C : Base(if Fail() {
+            ^1
+        } else {
+            2
+        }) {
+            let P: Int = 1
+        }
+        """)]
+    [InlineData("""
+        class C : Base(Fail()) {
+            init {
+            }
+        }
+        """)]
+    [InlineData("""
+        class C : Base(Fail()) {
+        }
+        """)]
+    [InlineData("""
+        class C : Base {
+            init() : super(Fail()) {
+            }
+            let P: Int = ^1
+        }
+        """)]
+    [InlineData("""
+        class C : Base {
+            init() : super(Fail()) {
+                Print("body")
+            }
+            init(n: Int) : super(Fail()) {
+                Print("other body")
+            }
+            let P: Int = ^1
+        }
+        """)]
+    [InlineData("""
+        class C : Base {
+            init() : super(Fail()) {
+                ^Print("body")
+            }
+            init(n: Int) : super(Fail()) {
+                ^Print("other body")
+            }
+        }
+        """)]
+    [InlineData("""
+        class C : Base {
+            init() : super(Fail()) {
+                ^Print("body")
+            }
+            init(n: Int) : super(n) {
+                Print("other body")
+            }
+            let P: Int = 1
+        }
+        """)]
+    [InlineData("""
+        class C : Base {
+            init() : super(Fail()) {
+                ^Print("body")
+            }
+            init(n: Int) : super(n) {
+                ^Print("other body")
+            }
+            let P: Int = Fail()
+        }
+        """)]
+    [InlineData("""
+        class C : Base {
+            let P: Int = ^1
+            init() : super(Fail()) {
+            }
+            init(n: Int) : self() {
+                Print("body")
+            }
+            init(s: String) : self(Int.Parse(Fail())) {
+                ^Print("other body")
+            }
+        }
+        """)]
+    public void CodeAfterABaseCallThatNeverEnds_IsReportedOnceWhereItStarts(string declaration)
+        => AssertMarkedUnreachable("", $"open class Base(n: Int) {{\n}}\n{declaration}");
+
+    /// <summary>
+    /// An <c>init</c> block that can be entered has a first unreachable statement of its own, so the first code after the block is
+    /// reported as well: the next initializer, or else the body of the constructor.
+    /// </summary>
+    [Theory]
+    [InlineData("""
+        class C {
+            init {
+                Fail()
+                ^Print("own block")
+            }
+            let P: Int = ^1
+            init() {
+                Print("body")
+            }
+        }
+        """)]
+    [InlineData("""
+        class C {
+            init {
+                if Fail() {
+                    ^Print("own block")
+                }
+            }
+            init() {
+                ^Print("body")
+            }
+        }
+        """)]
+    public void CodeAfterAnInitBlockWithAnUnreachableStatement_IsReportedToo(string declaration)
+        => AssertMarkedUnreachable("", declaration);
+
+    /// <summary>
+    /// The code that creates an object is checked as one, so another error in it is reported alone.
+    /// </summary>
+    [Fact]
+    public void InitializerAfterABaseCallThatNeverEnds_IsNotReportedBesideAnotherError()
+        => AssertErrors("""
+            open class Base(n: Int) {
+            }
+            class C : Base(throw Exception("x")) {
+                let P: Int = 1
+                init {
+                    Missing()
+                }
+            }
+            func Main() {
+            }
+            """, "SILK2002 6:9: The function 'Missing' does not exist");
 
     /// <summary>
     /// Nothing else is reported about a property with an error, or that is assigned with one.
@@ -534,7 +711,7 @@ public sealed class FlowAnalysisTests
             func Main() { }
             """);
 
-    // The arguments of a safe call run only if there is a receiver (rule 7.5).
+    // The arguments of a safe call run only if there is a receiver.
     [Theory]
     [InlineData("s?.PadLeft(return)")]
     [InlineData("s?.PadLeft(if true { return } else { return })")]
@@ -543,7 +720,7 @@ public sealed class FlowAnalysisTests
     public void ArgumentOfASafeCallThatJumps_LeavesTheCodeAfterItReachable(string call)
         => AssertNoDiagnostics($"func F(s: String?) {{\nlet x = {call}\nPrint(1) }}\nfunc Main() {{ }}");
 
-    // The index and the value of a safe assignment run only if there is a receiver (rule 6.9.3.1).
+    // The index and the value of a safe assignment run only if there is a receiver.
     [Theory]
     [InlineData("b?.Count = if true { return } else { return }")]
     [InlineData("b?.Count += n ?? return")]
@@ -565,7 +742,7 @@ public sealed class FlowAnalysisTests
             $"class Box(var Count: Int, var Next: Box?)\nfunc F(b: Box?, s: System.Text.StringBuilder?) {{\nlet n: Int\n{statement}\nPrint(n) }}\nfunc Main() {{ }}",
             "SILK2030 5:7: Variable 'n' must be assigned before it is used");
 
-    // The right operand of '??' runs only for null (rule 7.7).
+    // The right operand of '??' runs only for null.
     [Fact]
     public void ValueForNull_MayNotBeEvaluated()
         => AssertErrors(
@@ -719,8 +896,7 @@ public sealed class FlowAnalysisTests
     }
 
     /// <summary>
-    /// Another error of the function may be the reason that the code can't be reached. The code is reported once that error is gone
-    /// (rule 6.28).
+    /// Another error of the function may be the reason that the code can't be reached. The code is reported once that error is gone.
     /// </summary>
     [Theory]
     [InlineData("break outer", "break@outer", "SILK1006")]
@@ -737,7 +913,7 @@ public sealed class FlowAnalysisTests
 
     /// <summary>
     /// The error counts only for the function, accessor or default value that it is in, or for all the code that creates the objects of a
-    /// type (rule 6.29). <c>@</c> stands for a name that does not exist.
+    /// type. <c>@</c> stands for a name that does not exist.
     /// </summary>
     [Theory]
     [InlineData("func F() {\n@\n}\nfunc G() {\nreturn\nPrint(1)\n}", true)]
@@ -820,7 +996,7 @@ public sealed class FlowAnalysisTests
 
     /// <summary>
     /// A body that only runs after a condition that never ends can't be reached, and is reported at its first statement, which <c>^</c> marks.
-    /// The code after the conditional or loop is not reported again (rule 6.28).
+    /// The code after the conditional or loop is not reported again.
     /// </summary>
     [Theory]
     [InlineData("""
@@ -936,7 +1112,7 @@ public sealed class FlowAnalysisTests
     public void BodyBehindAConditionThatNeverEnds_IsUnreachable(string statements) => AssertMarkedUnreachable(statements);
 
     /// <summary>
-    /// The body of an entry is reported, not its conditions, also where the subject never ends (rule 6.28).
+    /// The body of an entry is reported, not its conditions, also where the subject never ends.
     /// </summary>
     [Theory]
     [InlineData("""
@@ -1497,7 +1673,7 @@ public sealed class FlowAnalysisTests
     // ---- Conditions ----
 
     /// <summary>
-    /// A branch runs with what is assigned on the paths where the condition has the value that leads to it (rule 6.7.1).
+    /// A branch runs with what is assigned on the paths where the condition has the value that leads to it.
     /// </summary>
     [Theory]
     [InlineData("if c && Try(&n) { return n }")]
@@ -1682,7 +1858,7 @@ public sealed class FlowAnalysisTests
     public void SafeCall_AssignsWhereItsValueIsNotNull(string statement) => AssertMarkedErrors(statement);
 
     /// <summary>
-    /// A .NET method can say that its argument is not null, and so that the arguments of a safe call in it have run (rule 10.1.1).
+    /// A .NET method can say that its argument is not null, and so that the arguments of a safe call in it have run.
     /// </summary>
     [Theory]
     [InlineData("if !String.IsNullOrEmpty(b?.W(Try(&n) ? 1 : 2)) { return n }")]

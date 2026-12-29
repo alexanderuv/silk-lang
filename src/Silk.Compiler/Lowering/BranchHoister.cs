@@ -6,11 +6,10 @@ namespace Silk.Compiler.Lowering;
 
 /// <summary>
 /// Rewrites a lowered program so that no code branches while the address of a variable, a field or
-/// an element is on the evaluation stack, which the JIT of .NET 10 can compile wrongly (runtime
-/// semantics 11.5). A value or an argument that branches is stored in a local first, together with
-/// what is evaluated before it: <c>s.N = c ? 1 : 2</c> becomes <c>{ let v = c ? 1 : 2; s.N = v }</c>.
-/// A <c>try</c> can start only while nothing at all is on the stack, so any operand with one is stored in the same way, with those
-/// before it (runtime semantics 10.14): <c>a + try { b } catch { c }</c> becomes
+/// an element is on the evaluation stack, which the JIT of .NET 10 can compile so that a change made there is lost.
+/// A value or an argument that branches is stored in a local first, together with what is evaluated before it:
+/// <c>s.N = c ? 1 : 2</c> becomes <c>{ let v = c ? 1 : 2; s.N = v }</c>. A <c>try</c> can start only while nothing at all is on
+/// the stack, so any operand with one is stored in the same way, with those before it: <c>a + try { b } catch { c }</c> becomes
 /// <c>{ let l = a; let r = try { b } catch { c }; l + r }</c>.
 /// </summary>
 /// <remarks>

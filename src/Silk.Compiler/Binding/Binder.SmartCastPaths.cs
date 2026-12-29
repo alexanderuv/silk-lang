@@ -10,7 +10,7 @@ using Silk.Compiler.Syntax.Nodes.Types;
 namespace Silk.Compiler.Binding;
 
 /// <summary>
-/// The paths through a body, as far as smart casts need them (rule 7.12.1): what is proved after a statement, where only the
+/// The paths through a body, as far as smart casts need them: what is proved after a statement, where only the
 /// paths that do not leave it with a jump arrive.
 /// </summary>
 internal sealed partial class Binder
@@ -144,7 +144,7 @@ internal sealed partial class Binder
 
     /// <summary>
     /// Gets how <paramref name="syntax"/>, bound in <paramref name="context"/>, ends if it is a safe call or an assignment to one, or
-    /// returns <see langword="null"/>. Where its value is not null, the receiver is not null either, and the arguments have run (rule 6.7.1).
+    /// returns <see langword="null"/>. Where its value is not null, the receiver is not null either, and the arguments have run.
     /// </summary>
     private ValueEnds? EndsOfSafeCall(SyntaxNode syntax, BindingContext context)
     {
@@ -197,7 +197,7 @@ internal sealed partial class Binder
 
     /// <summary>
     /// Records that the path on which <paramref name="target"/>, the receiver of a safe call bound in <paramref name="context"/>, is null
-    /// is one of <paramref name="kind"/>: it leaves if the receiver is never null, because the call then always runs (rule 6.7.1).
+    /// is one of <paramref name="kind"/>: it leaves if the receiver is never null, because the call then always runs.
     /// </summary>
     private void RecordReceiver(Expression target, PathEndKind kind, BindingContext context)
     {
@@ -360,7 +360,7 @@ internal sealed partial class Binder
 
     /// <summary>
     /// Records what <paramref name="syntax"/>, a <c>??</c> in <paramref name="context"/>, proves: its <paramref name="left"/> value
-    /// is not null after it if the <paramref name="right"/> one leaves (rule 7.12.1).
+    /// is not null after it if the <paramref name="right"/> one leaves.
     /// </summary>
     private void RecordCoalesce(BinaryExpression syntax, FlexibleValue left, FlexibleValue right, BindingContext context)
     {
@@ -594,7 +594,7 @@ internal sealed partial class Binder
 
     /// <summary>
     /// Gets whether <paramref name="call"/>, one in <paramref name="context"/> with an error or in code that is not bound, may be
-    /// meant to call a .NET method or constructor, which can prove something for its arguments (rule 10.1.1).
+    /// meant to call a .NET method or constructor, which can prove something for its arguments.
     /// </summary>
     private bool MayMeanDotNetCall(CallExpression call, BindingContext context) => !_knownCalls.Contains(call) && call.Callee switch
     {

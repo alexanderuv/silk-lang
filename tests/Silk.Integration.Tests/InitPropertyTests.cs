@@ -5,8 +5,7 @@ using static Silk.Testing.TestReferences;
 namespace Silk.Integration.Tests;
 
 /// <summary>
-/// The C# <c>init</c> properties that a class inherits from a .NET class, which the code that creates its object can set
-/// (rule 4.7.3).
+/// The C# <c>init</c> properties that a class inherits from a .NET class, which the code that creates its object can set.
 /// </summary>
 public sealed class InitPropertyTests
 {

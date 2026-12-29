@@ -4,7 +4,7 @@ using static Silk.Testing.TestReferences;
 namespace Silk.Integration.Tests;
 
 /// <summary>
-/// Static members of the expected type, written with a leading dot (rule 5.5.13). The fixtures
+/// Static members of the expected type, written with a leading dot. The fixtures
 /// <c>implicit-members.silk</c> and <c>errors/implicit-members.silk</c> have the usual uses and errors.
 /// </summary>
 public sealed class ImplicitMemberTests

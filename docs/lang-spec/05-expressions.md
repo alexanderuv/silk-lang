@@ -242,7 +242,7 @@ let text = value as String      // Throws if value is not a String
 let maybe = value as? String    // Null if value is not a String
 ```
 
-Neither operator converts a number to another numeric type ([rule 3.15](03-types.md#rules-for-type-tests-and-casts)). Use a conversion such as `n.ToLong()` ([rule 3.8.3](03-types.md#explicit-numeric-conversions)).
+Neither operator converts a number to another numeric type ([rule 3.15](03-types.md#37-type-checking-and-casting)). Use a conversion such as `n.ToLong()` ([rule 3.8.3](03-types.md#explicit-numeric-conversions)).
 
 ### Multiplicative Operators (Precedence 12)
 

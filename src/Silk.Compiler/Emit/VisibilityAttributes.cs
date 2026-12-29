@@ -6,7 +6,7 @@ namespace Silk.Compiler.Emit;
 
 /// <summary>
 /// The visibility of declarations in .NET, which has none for a file, so a <c>private</c> top-level
-/// declaration is one of the assembly (rule 10.5.2).
+/// declaration is one of the assembly.
 /// </summary>
 internal static class VisibilityAttributes
 {

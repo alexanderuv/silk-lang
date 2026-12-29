@@ -17,8 +17,8 @@ internal sealed partial class Parser
 
     /// <summary>
     /// Parses a type (<c>type</c> in <c>silk.ebnf</c>). A <c>?</c> written against it makes it nullable. After
-    /// <c>is</c> or <c>as</c>, one with whitespace before it is left to start a ternary (rule 5.9.7), and a
-    /// <c>&lt;</c> starts type arguments and is no comparison (rule 5.5.12).
+    /// <c>is</c> or <c>as</c>, one with whitespace before it is left to start a ternary, and a
+    /// <c>&lt;</c> starts type arguments and is no comparison.
     /// </summary>
     private TypeSyntax ParseFullTypeSyntax()
     {
@@ -227,7 +227,7 @@ internal sealed partial class Parser
 
     /// <summary>
     /// Whether the current token starts the type arguments of the name before it, in an
-    /// expression (rule 5.5.12): a <c>&lt;</c> that touches the name, with a complete list of
+    /// expression: a <c>&lt;</c> that touches the name, with a complete list of
     /// types after it, whose <c>&gt;</c> is touched by <c>(</c> or the <c>.</c> of a member
     /// access, or is followed by a trailing lambda. Any other <c>&lt;</c> is a comparison.
     /// </summary>

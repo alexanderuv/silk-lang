@@ -5,7 +5,7 @@ using static Silk.Testing.TestReferences;
 namespace Silk.Integration.Tests;
 
 /// <summary>
-/// The nested types of .NET interfaces, used through an interface that extends theirs (rule 4.6.6).
+/// The nested types of .NET interfaces, used through an interface that extends theirs.
 /// </summary>
 public sealed class InterfaceNestedTypeTests
 {
@@ -79,7 +79,7 @@ public sealed class InterfaceNestedTypeTests
 
     /// <summary>
     /// A member of an unrelated interface comes before the type where it can be meant: a method in a call, and also a property on
-    /// a value with the name of its type (rules 5.5.11 and 6.26.3).
+    /// a value with the name of its type.
     /// </summary>
     [Fact]
     public Task MemberBesideANestedType_ComesFirst() => AssertRunsAsync(
@@ -101,7 +101,7 @@ public sealed class InterfaceNestedTypeTests
         WithLibrary);
 
     /// <summary>
-    /// It does so whichever of the two a C# interface lists first (rule 5.5.11).
+    /// It does so whichever of the two a C# interface lists first.
     /// </summary>
     [Fact]
     public Task MemberBesideANestedTypeInACSharpInterface_ComesFirst() => AssertRunsAsync(
@@ -227,7 +227,7 @@ public sealed class InterfaceNestedTypeTests
         "SILK2067 6:42: 'J.Drawer' is not static; use it through a value of type 'J'");
 
     /// <summary>
-    /// An interface inherits the types, so it cannot declare a member of the name (rule 4.9.4). A class does not.
+    /// An interface inherits the types, so it cannot declare a member of the name. A class does not.
     /// </summary>
     [Fact]
     public void MemberOfAnInterfaceThatHidesAType_IsReported() => AssertDiagnostics(

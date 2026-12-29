@@ -10,8 +10,8 @@ namespace Silk.Compiler.Binding;
 
 /// <summary>
 /// Arguments marked with <c>&amp;</c>, which pass a variable to a <c>ref</c> or <c>out</c>
-/// parameter (rules 4.19.1 to 4.19.3). A field of a struct that a property holds is one of a copy,
-/// which the lowerer stores back after the call (rule 4.4.2).
+/// parameter. A field of a struct that a property holds is one of a copy,
+/// which the lowerer stores back after the call.
 /// </summary>
 internal sealed partial class Binder
 {
@@ -134,7 +134,7 @@ internal sealed partial class Binder
 
     /// <summary>
     /// Checks that a call may change <paramref name="variable"/>, whose type is that of
-    /// <paramref name="parameter"/>, or reports why not (rules 4.19.1 and 4.19.2).
+    /// <paramref name="parameter"/>, or reports why not.
     /// </summary>
     private bool CheckCanReference(Expression operand, BoundExpression variable, ParameterSymbol parameter, BindingContext context) => (operand, variable) switch
     {
@@ -204,7 +204,7 @@ internal sealed partial class Binder
     /// Finds the type of <paramref name="variable"/> that keeps it from being passed for <paramref name="parameter"/>, a
     /// <c>ref</c> or <c>out</c> one, or returns <see langword="null"/> if it can be. It is the only type that the variable has,
     /// unless it is a .NET field of which only what is read or only what is assigned may be null. One of the two then has to be
-    /// that of the parameter, and no null may get where the other has none (rule 10.1.3).
+    /// that of the parameter, and no null may get where the other has none.
     /// </summary>
     private static TypeSymbol? FindMismatch(BoundExpression variable, ParameterSymbol parameter)
     {
@@ -222,7 +222,7 @@ internal sealed partial class Binder
 
     /// <summary>
     /// Gets whether a variable of type <paramref name="variable"/> can be passed for a <c>ref</c> or
-    /// <c>out</c> parameter of type <paramref name="parameter"/>: no conversion applies (rule 10.1.3).
+    /// <c>out</c> parameter of type <paramref name="parameter"/>: no conversion applies.
     /// A type that failed to bind matches every type.
     /// </summary>
     private static bool IsExactType(TypeSymbol variable, TypeSymbol parameter)

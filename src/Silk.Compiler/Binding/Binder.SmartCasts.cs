@@ -10,7 +10,7 @@ using Silk.Compiler.Text;
 namespace Silk.Compiler.Binding;
 
 /// <summary>
-/// Smart casts (section 7.3): a value that cannot change is read as one of the type that tests have proved for it. What
+/// Smart casts: a value that cannot change is read as one of the type that tests have proved for it. What
 /// is proved at a position is in its <see cref="BindingContext.SmartCasts"/>.
 /// </summary>
 internal sealed partial class Binder
@@ -66,7 +66,7 @@ internal sealed partial class Binder
 
     /// <summary>
     /// Records that <paramref name="literal"/>, a <c>true</c> or <c>false</c> in <paramref name="context"/>, never has another value than
-    /// <paramref name="value"/> (rule 6.7.1).
+    /// <paramref name="value"/>.
     /// </summary>
     private void RecordLiteral(LiteralExpression literal, bool value, BindingContext context)
     {
@@ -257,8 +257,8 @@ internal sealed partial class Binder
 
     /// <summary>
     /// Records what <paramref name="syntax"/>, an equality or a value condition of a <c>when</c>, proves for its operands, neither of which
-    /// is the literal <c>null</c>. Null equals only null, whatever <c>Equals</c> does (rule 5.5.4), so where they are equal, one that may be
-    /// null is not if the type of the other one has no <c>?</c> (rule 7.12.1). They end in <paramref name="whenEqual"/> there, and in
+    /// is the literal <c>null</c>. Null equals only null, whatever <c>Equals</c> does, so where they are equal, one that may be
+    /// null is not if the type of the other one has no <c>?</c>. They end in <paramref name="whenEqual"/> there, and in
     /// <paramref name="otherwise"/> where they are not. The subject of a <c>when</c> is on the left, without a syntax. The condition is true
     /// where the operands are equal if it <paramref name="isEqual"/>.
     /// </summary>
@@ -291,7 +291,7 @@ internal sealed partial class Binder
 
     /// <summary>
     /// Gets whether <paramref name="value"/> is a literal or of a value type without <c>?</c>, which not even .NET code can make null, so
-    /// that the arguments of a safe call that equals it have run (rule 6.7.1). One with an error may have been meant to be either.
+    /// that the arguments of a safe call that equals it have run. One with an error may have been meant to be either.
     /// </summary>
     private static bool ExcludesNull(BoundExpression value)
         => value is BoundLiteralExpression || value.Type == TypeSymbol.Error || value.Type is { IsValueType: true } and not NullableTypeSymbol;
@@ -559,8 +559,8 @@ internal sealed partial class Binder
     /// <summary>
     /// Records that <paramref name="syntax"/>, a test of <paramref name="value"/>, which <paramref name="tested"/> is bound to
     /// unless it is the subject of a <c>when</c>, proves one type for the value if it is true and another if it is false, or
-    /// nothing where the type is <see langword="null"/>. Only a value that cannot change keeps what is proved for it (rules 7.12
-    /// to 7.15). For any other, the test is kept as an <see cref="UnusedTest"/>. The operands have run, and what they prove
+    /// nothing where the type is <see langword="null"/>. Only a value that cannot change keeps what is proved for it.
+    /// For any other, the test is kept as an <see cref="UnusedTest"/>. The operands have run, and what they prove
     /// holds as well: that of <paramref name="endIfTrue"/> or <paramref name="endIfFalse"/>. The type that the test is for is
     /// <paramref name="named"/>, if it is one with <c>is</c>. If <paramref name="runsAfterRead"/>, code that runs after the value is
     /// read, changes it, the test says nothing about the value that it has then.
@@ -588,7 +588,7 @@ internal sealed partial class Binder
 
     /// <summary>
     /// Records that <paramref name="syntax"/>, an <c>x!!</c> or <c>x as T</c>, proves <paramref name="type"/> for
-    /// <paramref name="value"/>, which <paramref name="asserted"/> is bound to, once it completes (rule 7.12.1).
+    /// <paramref name="value"/>, which <paramref name="asserted"/> is bound to, once it completes.
     /// </summary>
     private void RecordAssertion(Expression syntax, Expression asserted, BoundExpression value, TypeSymbol type, BindingContext context)
     {
@@ -598,7 +598,7 @@ internal sealed partial class Binder
 
     /// <summary>
     /// Gets how <paramref name="syntax"/>, a call bound in <paramref name="context"/>, ends where it has run, after its parts, which end
-    /// in <paramref name="end"/>, and records what it proves for its arguments if it is a condition (rule 10.1.1).
+    /// in <paramref name="end"/>, and records what it proves for its arguments if it is a condition.
     /// </summary>
     private PathEnd EndOfCall(SyntaxNode syntax, PathEnd end, BindingContext context)
     {
@@ -625,7 +625,7 @@ internal sealed partial class Binder
     /// <summary>
     /// Gets how <paramref name="syntax"/>, a call or a condition of a <c>when</c> bound in <paramref name="context"/>, ends where
     /// <paramref name="operand"/>, an argument of the call or the value of the condition, was not null, so that the arguments of a safe
-    /// call in it have run (rule 6.7.1). Whatever the operand is, it ends in <paramref name="end"/>.
+    /// call in it have run. Whatever the operand is, it ends in <paramref name="end"/>.
     /// </summary>
     private PathEnd AfterPresent(SyntaxNode syntax, Expression operand, PathEnd end, BindingContext context)
     {
@@ -723,20 +723,22 @@ internal sealed partial class Binder
 
     /// <summary>
     /// Finds the value that a test of <paramref name="value"/>, which <paramref name="tested"/> is bound to, says something about, or
-    /// returns <see langword="null"/> if it is none that keeps what is proved for it. A test of <c>x!!</c> is none of <c>x</c> (rule 7.12.1).
+    /// returns <see langword="null"/> if it is none that keeps what is proved for it. A test of <c>x!!</c> is none of <c>x</c>.
     /// </summary>
     private StableValue? FindTestedValue(Expression? tested, BoundExpression value, BindingContext context)
         => IsNotNullAssertion(tested) ? null : FindStableValue(WithoutSmartCast(value), context);
 
     /// <summary>
     /// Finds the value that <paramref name="read"/> reads, or returns <see langword="null"/> if another read may give another
-    /// one (rule 7.12).
+    /// one.
     /// </summary>
     private StableValue? FindStableValue(BoundExpression read, BindingContext context) => read switch
     {
         BoundVariableExpression { Variable: { IsMutable: false } variable } => _subjectValues.GetValueOrDefault(variable) ?? new(variable),
         BoundParameterExpression { Parameter: { ReferenceKind: ReferenceKind.None } parameter } => new(parameter),
         // Nothing can replace a struct before the property that an initializer is for has its value.
+        // In a member that is not 'mutating', 'self' is assumed to stay the same. Other code can still replace the struct while the member
+        // runs, for example through the object that holds it, and what is proved about a property is then no longer true.
         BoundSelfExpression => context is { EnclosingType: StructSymbol } and ({ Function.IsMutating: true } or { IsConstruction: true, InitializerOf: null }) ? null : StableValue.Self,
         BoundCallExpression { Function: AccessorSymbol { Property: var property }, Receiver: var owner } => FindStableProperty(property, owner, context),
         BoundFieldExpression { Field: BackingFieldSymbol { Property: var property }, Receiver: var owner } => FindStableProperty(property, owner, context),
@@ -757,7 +759,7 @@ internal sealed partial class Binder
 
     /// <summary>
     /// Finds the struct that <paramref name="property"/> belongs to if <paramref name="owner"/> is an object that holds it, a value of
-    /// a reference type that a test narrows to the struct, and a member can replace it there (rule 7.12). Otherwise, returns
+    /// a reference type that a test narrows to the struct, and a member can replace it there. Otherwise, returns
     /// <see langword="null"/>: nothing replaces a struct in a variable or property that cannot change.
     /// </summary>
     private static StructSymbol? FindReplaceableStruct(ValueSymbol property, BoundExpression owner)
@@ -779,7 +781,8 @@ internal sealed partial class Binder
     };
 
     /// <summary>
-    /// Gets whether <paramref name="property"/> always has the same value in one object or struct.
+    /// Gets whether <paramref name="property"/> always has the same value in one object or struct. That it has none before the constructor
+    /// assigns it is ignored: code sees that only through an object that is still being created.
     /// </summary>
     private static bool IsStable(PropertySymbol property)
         => property is { IsMutable: false, HasBackingField: true, HasCustomAccessor: false, IsOverride: false, CanBeOverridden: false, DeclaringType: not InterfaceSymbol };
@@ -803,7 +806,7 @@ internal sealed partial class Binder
 
     /// <summary>
     /// Gets what is proved where the code that proved <paramref name="left"/> or the code that proved <paramref name="right"/>
-    /// ran: the types that a test on one path names, or that the value has if it is not null, as far as both prove them (rule 7.12.1).
+    /// ran: the types that a test on one path names, or that the value has if it is not null, as far as both prove them.
     /// If the type is not known on one of the paths, it is not known after them, unless nothing is proved for the value on the other.
     /// A test for a type on one of the paths does not make it the one tested last. A path that a literal rules out never arrives.
     /// </summary>
@@ -922,7 +925,7 @@ internal sealed partial class Binder
 
     /// <summary>
     /// Gets the types that <paramref name="value"/>, declared with <paramref name="declared"/>, has at <paramref name="context"/>,
-    /// in their <see cref="ProvedType.Order"/>, but first the first one that no other derives from (rule 7.12.2). They have no
+    /// in their <see cref="ProvedType.Order"/>, but first the first one that no other derives from. They have no
     /// <c>?</c> if one of them has none. The only one is the error type if code with an error may have tested the value.
     /// </summary>
     private ImmutableArray<TypeSymbol> SmartCastTypes(StableValue value, TypeSymbol declared, BindingContext context)
@@ -966,8 +969,8 @@ internal sealed partial class Binder
 
     /// <summary>
     /// Gets <paramref name="value"/>, and if it is a smart cast, or an <c>!!</c> of one, also the value that is cast as one of each
-    /// other type that it has. It has the members of all of them (rule 7.12.2), and one that its class has only for an
-    /// interface (rule 4.10.6) can be used only through that.
+    /// other type that it has. It has the members of all of them, and one that its class has only for an
+    /// interface can be used only through that.
     /// </summary>
     private static IEnumerable<BoundExpression> AsEachType(BoundExpression value) => value switch
     {

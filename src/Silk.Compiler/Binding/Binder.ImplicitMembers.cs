@@ -10,7 +10,7 @@ namespace Silk.Compiler.Binding;
 
 /// <summary>
 /// Members written with a leading dot, <c>.Monday</c> or <c>.Parse("1.2")</c>: static members of the
-/// type that the place expects, whose type is that type (rule 5.5.13).
+/// type that the place expects, whose type is that type.
 /// </summary>
 internal sealed partial class Binder
 {
@@ -47,7 +47,7 @@ internal sealed partial class Binder
             return error;
         }
 
-        // Neither the constructor 'Type.init' nor the type object 'Type.self' is a member of the type (rule 5.5.8).
+        // Neither the constructor 'Type.init' nor the type object 'Type.self' is a member of the type.
         var type = NamedTypeOf(expected);
         if (IsTypeKeyword(syntax.Name))
         {
@@ -96,7 +96,7 @@ internal sealed partial class Binder
     /// <summary>
     /// Gets the end of the error that nothing says which type <paramref name="syntax"/>, a member that <paramref name="call"/> calls, if
     /// any, belongs to: to write the type. <c>.init(...)</c> creates an object, which takes only the type, and nothing can take the place of
-    /// <c>.init</c> or <c>.self</c> alone (rule 5.5.8).
+    /// <c>.init</c> or <c>.self</c> alone.
     /// </summary>
     private string AdviceOnUnknownType(ImplicitMemberExpression syntax, CallExpression? call)
     {

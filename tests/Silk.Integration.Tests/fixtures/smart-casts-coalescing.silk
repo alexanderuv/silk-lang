@@ -1,4 +1,4 @@
-// 'x ?? return' proves that 'x' is not null for everything after it, also for the right operand of another '??' (rule 7.12.1).
+// 'x ?? return' proves that 'x' is not null for everything after it, also for the right operand of another '??'.
 func Twice(count: Int?): Int {
     return (count ?? return -1) ?? count + 1
 }

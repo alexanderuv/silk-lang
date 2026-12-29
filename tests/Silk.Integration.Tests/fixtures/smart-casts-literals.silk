@@ -1,4 +1,4 @@
-// The literals 'true' and 'false' never have the other value, so no path needs a test for it (rules 6.7.1 and 7.12.1).
+// The literals 'true' and 'false' never have the other value, so no path needs a test for it.
 func WithOr(text: String?): Int {
     if text != null || false {
         return text.Length

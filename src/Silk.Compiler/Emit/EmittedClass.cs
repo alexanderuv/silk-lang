@@ -20,7 +20,6 @@ internal sealed class EmittedClass : EmittedDeclaredType
     public EmittedClass(ClassSymbol symbol, BoundDeclaredType type, ImmutableArray<EmittedMethod> methods)
         : base(type)
     {
-        // Runtime semantics 10.13.
         var extensibility = symbol.IsAbstract ? TypeAttributes.Abstract : symbol.CanBeExtended ? default : TypeAttributes.Sealed;
         Type = DefineType(
             TypeAttributes.AutoLayout | TypeAttributes.AnsiClass | TypeAttributes.BeforeFieldInit | extensibility,

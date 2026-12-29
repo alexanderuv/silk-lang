@@ -1,5 +1,5 @@
-// A jump on the right of '??' leaves the function or a loop when the value is null, and the result is not null (rules 7.6
-// and 7.7). It may be anywhere in an expression, whose finished part is then dropped.
+// A jump on the right of '??' leaves the function or a loop when the value is null, and the result is not null.
+// It may be anywhere in an expression, whose finished part is then dropped.
 interface Shape { func Area(): Int }
 struct Tile(let Side: Int) : Shape { override func Area(): Int = Side * Side }
 class Room(let Size: Int) : Shape { override func Area(): Int = Size }
@@ -98,7 +98,7 @@ func Main() {
     Loops()
     Print("${Reader("ab", 1).Value} ${Reader(null, 1).Half} ${Reader(8).Half}")
 
-    // 'Print' needs no common type, and prints the selected value as its own (rule 3.12.3).
+    // 'Print' needs no common type, and prints the selected value as its own.
     let age: Int? = 5
     let none: Int? = null
     let float: Float? = 0.5f
