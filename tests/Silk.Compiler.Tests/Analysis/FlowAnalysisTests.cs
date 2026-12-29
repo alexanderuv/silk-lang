@@ -284,7 +284,7 @@ public sealed class FlowAnalysisTests
     /// <summary>
     /// The initializers run before the body of each constructor that does not delegate (rule 4.6.2), so
     /// when they never end, no body can be reached. The first code after the end is reported, which is in a body only if no
-    /// initializer comes after it (rule 6.28).
+    /// initializer comes after it.
     /// </summary>
     [Theory]
     [InlineData("init { while true { } }\ninit(n: Int) { Print(1); Print(2) }", "3:16")]
@@ -342,7 +342,7 @@ public sealed class FlowAnalysisTests
 
     /// <summary>
     /// The initializers run right after the call of the base constructor, so when none of these calls ends, the first of them is
-    /// reported, once, and the bodies of the constructors are not. An empty block has no statement to report (rule 6.28).
+    /// reported, once, and the bodies of the constructors are not. An empty block has no statement to report.
     /// </summary>
     [Theory]
     [InlineData("""
@@ -466,7 +466,7 @@ public sealed class FlowAnalysisTests
 
     /// <summary>
     /// An <c>init</c> block that can be entered has a first unreachable statement of its own, so the first code after the block is
-    /// reported as well: the next initializer, or else the body of the constructor (rule 6.28).
+    /// reported as well: the next initializer, or else the body of the constructor.
     /// </summary>
     [Theory]
     [InlineData("""
@@ -497,7 +497,7 @@ public sealed class FlowAnalysisTests
         => AssertMarkedUnreachable("", declaration);
 
     /// <summary>
-    /// The code that creates an object is checked as one, so another error in it is reported alone (rule 6.29).
+    /// The code that creates an object is checked as one, so another error in it is reported alone.
     /// </summary>
     [Fact]
     public void InitializerAfterABaseCallThatNeverEnds_IsNotReportedBesideAnotherError()

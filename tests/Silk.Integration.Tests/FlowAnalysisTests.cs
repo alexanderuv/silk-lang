@@ -371,7 +371,7 @@ public sealed class FlowAnalysisTests
 
     /// <summary>
     /// The initializers run right after the base call, so when it never ends, the first of them is reported, also in a class without
-    /// the body of a constructor (rule 6.28).
+    /// the body of a constructor.
     /// </summary>
     [Fact]
     public void InitializerAfterABaseCallThatNeverEnds_ProducesNoAssembly() => AssertDiagnostics("""

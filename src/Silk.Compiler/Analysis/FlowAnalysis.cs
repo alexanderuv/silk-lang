@@ -324,7 +324,7 @@ internal sealed class FlowAnalysis : LoweredTreeVisitor
         analysis._state = baseCalls.Count == 0 ? start : baseCalls.Values.Select(static call => call.End).Aggregate(State.Join);
 
         // The initializers run right after the base call. So if none ends, the first of them is the first code that can't be reached,
-        // unless a statement in the header of each constructor has been reported for that (rule 6.28).
+        // unless a statement in the header of each constructor has been reported for that.
         var areInitializersReached = analysis._state.IsReachable;
         analysis._mayReportUnreachable = baseCalls.Values.Any(static call => call.MayReportUnreachable);
         analysis._code = earlyReads?.CodeOf(type.Symbol);

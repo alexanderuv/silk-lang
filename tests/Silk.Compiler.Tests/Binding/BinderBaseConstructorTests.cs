@@ -240,7 +240,7 @@ public sealed class BinderBaseConstructorTests
 
     /// <summary>
     /// The body of a constructor is not reported again after a statement in its header that can't be reached for the same reason. The
-    /// initializers are reported if the base call of another constructor never ends either and has no such statement (rule 6.28).
+    /// initializers are reported if the base call of another constructor never ends either and has no such statement.
     /// </summary>
     [Theory]
     [InlineData("super")]
