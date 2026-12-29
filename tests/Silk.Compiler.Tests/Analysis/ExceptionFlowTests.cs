@@ -447,14 +447,14 @@ public sealed class ExceptionFlowTests
             """, expected);
 
     /// <summary>
-    /// The code after the call counts as reachable, and code that can't be reached if the call returns can't be if it does not either.
+    /// The code after the call counts as reachable. Code after a jump is reported all the same.
     /// </summary>
     [Theory]
     [InlineData("Fial(1); Print(1); return 1", 1)]
     [InlineData("Fial(1); return 1; Print(1)", 1, "SILK2032 2:20: Unreachable code")]
     [InlineData("while true { Fial(1) }; return 1", 14, "SILK2032 2:25: Unreachable code")]
     [InlineData("return 1; Fial(1)", 11, "SILK2032 2:11: Unreachable code")]
-    public void CallOfANonexistentFunction_ChangesNotWhatIsUnreachable(string statements, int call, params string[] unreachable)
+    public void CallOfANonexistentFunction_DoesNotChangeWhatIsUnreachable(string statements, int call, params string[] unreachable)
     {
         var (_, diagnostics, text) = Analyze($"func F(): Int {{\n{statements}\n}}\nfunc Main() {{ }}");
         Assert.Equal([$"SILK2002 2:{call}: The function 'Fial' does not exist", .. unreachable], diagnostics.Select(diagnostic =>
@@ -474,6 +474,7 @@ public sealed class ExceptionFlowTests
     [InlineData("while true {\nc ? brek : Print(2)\n}\nPrint(1)", "SILK2001 3:5: The name 'brek' does not exist in the current context")]
     [InlineData("while true {\nwhen {\nc -> brek\nelse -> Print(2)\n}\n}\nPrint(1)", "SILK2001 4:6: The name 'brek' does not exist in the current context")]
     [InlineData("while true {\nlet x = n ?? brek\n}\nPrint(1)", "SILK2001 3:14: The name 'brek' does not exist in the current context")]
+    [InlineData("while true {\nlet x = n ?? (brek)\n}\nPrint(1)", "SILK2001 3:15: The name 'brek' does not exist in the current context")]
     [InlineData("while true {\nif (b ?? brek) {\n}\n}\nPrint(1)", "SILK2001 3:10: The name 'brek' does not exist in the current context")]
     [InlineData("while true {\nbreak@a\n}\nPrint(1)", "SILK2040 3:7: There is no enclosing loop labeled 'a'")]
     [InlineData("while true {\nwhile true {\nbreak@a\n}\n}\nPrint(1)", "SILK2040 4:7: There is no enclosing loop labeled 'a'")]
@@ -495,6 +496,9 @@ public sealed class ExceptionFlowTests
     [InlineData("while true {\nwhile true {\nmissing\n}\n}\n^Print(1)")]
     [InlineData("while true {\nfor i in missing {\nbreak\n}\n}\n^Print(1)")]
     [InlineData("while true {\nlet x = missing ?? n\n}\n^Print(1)")]
+    [InlineData("while true {\nwhile true {\ncontinue@a\n}\n}\n^Print(1)")]
+    [InlineData("while true {\nbrek\n}\nreturn\n^Print(1)")]
+    [InlineData("while true {\nbreak@a\n}\nreturn\n^Print(1)")]
     public void LoopWithAnotherMistake_DoesNotEnd(string statements)
     {
         const string Start = "func F(n: Int) {\n";
@@ -515,6 +519,8 @@ public sealed class ExceptionFlowTests
     [Theory]
     [InlineData("func F(n: Int): Int {\nreturn\nn + 1\n}", "SILK2010 2:1: Function 'F' must return a value of type 'Int'")]
     [InlineData("var P: Int\nget() {\nreturn\n1\n}", "SILK2142 3:1: The getter of 'P' must return a value of type 'Int'")]
+    [InlineData("func F(): Itn {\nreturn\n5\n}", "SILK2014 1:11: The type 'Itn' could not be found")]
+    [InlineData("func F(c: Bool): Int {\nlet x: Int\nif c {\nx = 1\nreturn\n}\nx = 2\nreturn x\n}", "SILK2010 5:1: Function 'F' must return a value of type 'Int'")]
     [InlineData("func F(): Nothing {\nreturn\nthrow FormatException()\n}", "SILK2373 2:1: Function 'F' returns 'Nothing', so it must never complete")]
     public void CodeAfterAReturnThatLacksItsValue_IsNotReported(string declaration, string error)
         => AssertErrors($"{declaration}\nfunc Main() {{\n}}", error);
@@ -547,6 +553,37 @@ public sealed class ExceptionFlowTests
             """,
             "SILK2373 1:6: Function 'Log' returns 'Nothing', so it must never complete",
             "SILK2373 6:10: Function 'C.Log' returns 'Nothing', so it must never complete");
+
+    /// <summary>
+    /// The same goes for one that completes in another way, or only through a call of another one.
+    /// </summary>
+    [Theory]
+    [InlineData("Print(1)\nreturn", "SILK2373 3:1: Function 'Log' returns 'Nothing', so it must never complete")]
+    [InlineData("if c {\nreturn\n}\nthrow FormatException()", "SILK2373 3:1: Function 'Log' returns 'Nothing', so it must never complete")]
+    [InlineData("return 1", "SILK2009 2:8: Cannot convert type 'Int' to 'Nothing'")]
+    [InlineData("return Print(1)", "SILK2016 2:8: An expression of type 'Unit' does not produce a value")]
+    public void CodeAfterAFunctionThatWronglyCompletes_IsNotReported(string body, string error)
+        => AssertErrors($"func Log(c: Bool): Nothing {{\n{body}\n}}\nfunc Both(): Nothing {{\nLog(true)\n}}\nfunc Main() {{\nLog(true)\nBoth()\nPrint(1)\n}}", error);
+
+    /// <summary>
+    /// A function that only returns through calls that never complete is right, and so is the error after its call.
+    /// </summary>
+    [Fact]
+    public void CodeAfterAFunctionThatReturnsAnotherThatNeverCompletes_IsReported()
+        => AssertErrors(
+            "func Fail(): Nothing {\nthrow FormatException()\n}\nfunc Both(): Nothing {\nreturn Fail()\n}\nfunc Log(): Nothing {\n}\nfunc Main() {\nLog()\nBoth()\nPrint(1)\n}",
+            "SILK2373 7:6: Function 'Log' returns 'Nothing', so it must never complete",
+            "SILK2032 12:1: Unreachable code");
+
+    /// <summary>
+    /// A <c>throw</c> ends the path wherever it stands alone. Outside a <c>catch</c> it lacks its exception, which is the only error.
+    /// </summary>
+    [Theory]
+    [InlineData("try {\nPrint(1)\n} catch {\nthrow\nPrint(2)\n}", "SILK2032 6:1: Unreachable code")]
+    [InlineData("try {\nPrint(1)\n} catch {\nthrow\nFormatException()\n}", "SILK2032 6:1: Unreachable code")]
+    [InlineData("throw\nPrint(1)", "SILK2375 2:1: 'throw' needs an exception")]
+    public void CodeAfterAThrowWithoutAnOperand_IsReportedOnlyInACatch(string statements, string error)
+        => AssertErrors($"func F() {{\n{statements}\n}}\nfunc Main() {{\n}}", error);
 
     /// <summary>
     /// The errors that a getter, a function that returns <c>Nothing</c> and a constructor have at their end depend on the path too.

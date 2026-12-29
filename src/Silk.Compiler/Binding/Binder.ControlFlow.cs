@@ -552,12 +552,11 @@ internal sealed partial class Binder
     }
 
     /// <summary>
-    /// Stands for a jump that has been reported. One out of a <c>finally</c> block or with a label that no loop has may be meant to end the
-    /// path and to leave any loop, so the code after either is not reported as code that cannot run, nor the end of the function as one
-    /// without a value.
+    /// Stands for a jump that has been reported. One out of a <c>finally</c> block may be meant to end the path, so the code after it is
+    /// not reported as code that cannot run, nor the end of the function as one without a value.
     /// </summary>
     private static BoundErrorExpression RejectedJump(Expression syntax, BindingContext context)
-        => new(syntax, context.LoopsAroundFinally is null && context.Loops.IsEmpty ? BoundErrorKind.Rejected : BoundErrorKind.AbandonedStatement);
+        => new(syntax, context.LoopsAroundFinally is null ? BoundErrorKind.Rejected : BoundErrorKind.AbandonedStatement);
 
     /// <summary>
     /// Finds the loop a jump targets: the innermost enclosing loop, or the enclosing

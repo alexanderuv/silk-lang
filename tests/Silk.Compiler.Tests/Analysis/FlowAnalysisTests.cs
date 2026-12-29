@@ -2479,8 +2479,8 @@ public sealed class FlowAnalysisTests
     }
 
     /// <summary>
-    /// The text after a jump on its line may be meant as a part of the jump, and a <c>break</c> then as one out of another loop. The code
-    /// after a statement on the next line is still reported.
+    /// The text on the line of a jump, or of a call that never returns, may be meant as a condition for it, as in <c>return 1 if c</c>. The
+    /// code after it can then be reached. After a <c>break</c> it may also be the label of another loop.
     /// </summary>
     [Theory]
     [InlineData("return 1 Print(1)")]
@@ -2489,14 +2489,26 @@ public sealed class FlowAnalysisTests
     [InlineData("while c {\nbreak if c {\nPrint(1)\n}\n}\nreturn 1")]
     [InlineData("while c {\ncontinue outer\n}\nreturn 1")]
     [InlineData("outer@ while true {\nwhile true {\nbreak outer\n}\n}\nreturn 1")]
+    [InlineData("outer@ while true {\nwhile true {\nlet x = if c {\nbreak outer\n} else {\n1\n}\nPrint(x)\n}\n}\nreturn 1")]
+    [InlineData("let x = if c {\nreturn 1 Print(1)\n} else {\n1\n}\nreturn x")]
+    [InlineData("let x = when {\nc -> {\nreturn 1 Print(1)\n}\nelse -> 1\n}\nreturn x")]
+    [InlineData("let x = try {\nreturn 1 Print(1)\n} catch {\n1\n}\nreturn x")]
+    public void TextOnTheLineOfAJump_IsTheOnlyMistake(string body)
+        => Assert.Empty(AnalyzeWithSyntaxErrors($"func F(c: Bool): Int {{\n{body}\n}}\nfunc Main() {{\n}}").Diagnostics);
+
+    /// <summary>
+    /// Text on the line of a jump does not make a loop end that has no <c>break</c>, and that on a later line is not a part of the jump.
+    /// </summary>
+    [Theory]
     [InlineData("while true {\nreturn 1 Print(1)\n}\n^return 1")]
     [InlineData("return 1\n^Print(1) Print(2)\nPrint(3)")]
-    public void TextAfterAJumpOnItsLine_IsNotReportedUnreachable(string body)
+    public void TextOnTheLineOfAJump_DoesNotHideOtherUnreachableCode(string body)
     {
+        const string Start = "func F(c: Bool): Int {\n";
         var mark = body.IndexOf('^', StringComparison.Ordinal);
-        var (diagnostics, start) = (AnalyzeWithSyntaxErrors($"func F(c: Bool): Int {{\n{body.Replace("^", "", StringComparison.Ordinal)}\n}}\nfunc Main() {{\n}}").Diagnostics, "func F(c: Bool): Int {\n".Length);
+        var diagnostic = Assert.Single(AnalyzeWithSyntaxErrors($"{Start}{body.Remove(mark, 1)}\n}}\nfunc Main() {{\n}}").Diagnostics);
 
-        Assert.Equal(mark < 0 ? [] : [(DiagnosticDescriptors.Binder.UnreachableCode, start + mark)], diagnostics.Select(static diagnostic => (diagnostic.Descriptor, diagnostic.Span.Start)));
+        Assert.Equal((DiagnosticDescriptors.Binder.UnreachableCode, Start.Length + mark), (diagnostic.Descriptor, diagnostic.Span.Start));
     }
 
     [Fact]

@@ -216,7 +216,7 @@ public sealed class EarlyReadTests
     [Fact]
     public void PropertyThatIsOnlyNamed_WhereNothingRuns_LeavesTheAdviceOut()
     {
-        var warnings = Warnings("""
+        var diagnostics = Describe("""
             let First: Int = F()
             let Late: Int = if B() { while true { }; First } else { 3 }
             func B(): Bool = false
@@ -224,7 +224,7 @@ public sealed class EarlyReadTests
             func Main() { }
             """);
 
-        Assert.Equal(["2:42: Unreachable code", "1:18: 'F' reads 'Late' before it is initialized"], warnings);
+        Assert.Equal(["2:42: Unreachable code", "1:18: 'F' reads 'Late' before it is initialized"], diagnostics);
     }
 
     [Fact]
@@ -277,13 +277,13 @@ public sealed class EarlyReadTests
     [InlineData("let First: Int = F()\nconst let Late = 5\nfunc F(): Int = Late", "2:1: The modifier 'const' is not yet supported by the compiler")]
     [InlineData("let First = 1\nlet Wrong = F() + x\nlet Late = 5\nfunc F(): Int = Late", "2:19: The name 'x' does not exist in the current context")]
     public void Error_IsNotReportedAgain(string declarations, string error)
-        => Assert.Equal([error], Warnings($"{declarations}\nfunc Main() {{ }}"));
+        => Assert.Equal([error], Describe($"{declarations}\nfunc Main() {{ }}"));
 
     [Fact]
     public void ErrorInTheLaterInitializer_LeavesTheAdviceOut()
         => Assert.Equal(
             ["2:19: The name 'x' does not exist in the current context", "1:18: 'F' reads 'Late' before it is initialized"],
-            Warnings("let First: Int = F()\nlet Late: Int = G(x)\nfunc F(): Int = Late\nfunc G(n: Int): Int = n\nfunc Main() { }"));
+            Describe("let First: Int = F()\nlet Late: Int = G(x)\nfunc F(): Int = Late\nfunc G(n: Int): Int = n\nfunc Main() { }"));
 
     [Fact]
     public void ManyInitializersThatShareALongChain_AreAllReported()
@@ -297,7 +297,7 @@ public sealed class EarlyReadTests
         // Each of the later properties is reported once at the first initializer, and one of them at each of the others.
         Assert.Equal(
             Count + Count,
-            Warnings($$"""
+            Describe($$"""
                 let First: Int = ReadAll()
                 {{early}}
                 {{late}}
@@ -321,13 +321,13 @@ public sealed class EarlyReadTests
     {
         var (_, diagnostics, _) = Analyze(source);
         Assert.All(diagnostics, static diagnostic => Assert.Equal(("SILK2364", DiagnosticSeverity.Warning), (diagnostic.Descriptor.Id, diagnostic.Severity)));
-        Assert.Equal(expected, Warnings(source));
+        Assert.Equal(expected, Describe(source));
     }
 
     /// <summary>
     /// Gets each diagnostic of <paramref name="source"/> as <c>line:column: message</c>.
     /// </summary>
-    private static List<string> Warnings(string source)
+    private static List<string> Describe(string source)
     {
         var (_, diagnostics, text) = Analyze(source);
         return [.. diagnostics.Select(diagnostic =>
