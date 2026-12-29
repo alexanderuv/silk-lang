@@ -162,8 +162,7 @@ public sealed class BinderTopLevelPropertyTests
         => AssertErrors($"let A = B\n{later}\nfunc Main() {{ }}", error);
 
     /// <summary>
-    /// In a type that may inherit a member of the name, or beside one that failed to parse, the name may
-    /// not mean the property at the top level, so its uses report nothing more.
+    /// Beside a member that failed to parse, the name does not mean the property at the top level, so its uses report nothing more.
     /// </summary>
     [Theory]
     [InlineData("func F(): String = P")]
@@ -172,13 +171,26 @@ public sealed class BinderTopLevelPropertyTests
     [InlineData("func F() { P() }")]
     [InlineData("func F() { Int.TryParse(\"1\", &P) }")]
     [InlineData("let N: String = P")]
-    public void NameThatMayMeanAnUnknownMember_IsNotReportedAsTheProperty(string member)
-    {
-        AssertErrors(
-            $"class C : D {{\n{member}\n}}\nlet P = 4\nfunc Main() {{ }}",
-            "SILK2014 1:11: The type 'D' could not be found");
-        AssertOnlySyntaxErrors($"class O {{\nlet P = )\nclass I {{\n{member}\n}}\n}}\nlet P = 4\nfunc Main() {{ }}");
-    }
+    public void NameOfAFailedMember_IsNotReportedAsTheProperty(string member)
+        => AssertOnlySyntaxErrors($"class O {{\nlet P = )\nclass I {{\n{member}\n}}\n}}\nlet P = 4\nfunc Main() {{ }}");
+
+    /// <summary>
+    /// In a type that may inherit a member of the name, a use of the name that does not fit the property at the top level reports nothing
+    /// more. What is done with its value is checked, as for the result of a function at the top level.
+    /// </summary>
+    [Theory]
+    [InlineData("func F() { P = \"x\" }")]
+    [InlineData("func F() { P() }")]
+    [InlineData("func F() { Int.TryParse(\"1\", &P) }")]
+    [InlineData("func F(): String = P", "SILK2009 2:20: Cannot convert type 'Int' to 'String'\n2:20: use a template to convert it, as in '\"${P}\"'")]
+    [InlineData("func F(): String = Q()", "SILK2009 2:20: Cannot convert type 'Int' to 'String'\n2:20: use a template to convert it, as in '\"${Q()}\"'")]
+    [InlineData("let N: String = P", "SILK2009 2:17: Cannot convert type 'Int' to 'String'\n2:17: use a template to convert it, as in '\"${P}\"'")]
+    [InlineData("func F() { P.Foo() }", "SILK2065 2:14: The type 'Int' has no member named 'Foo'")]
+    [InlineData("func F() { Q().Foo() }", "SILK2065 2:16: The type 'Int' has no member named 'Foo'")]
+    public void NameThatMayMeanAnInheritedMember_IsTheProperty(string member, params string[] errors)
+        => AssertErrors(
+            $"class C : D {{\n{member}\n}}\nlet P = 4\nfunc Q(): Int = 4\nfunc Main() {{ }}",
+            ["SILK2014 1:11: The type 'D' could not be found", .. errors]);
 
     [Fact]
     public void InferredTypesThatDependOnEachOther_AreReportedAtEach()
