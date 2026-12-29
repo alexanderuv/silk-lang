@@ -195,7 +195,7 @@ internal sealed partial class Binder
         return StaticValuesOf(type.AllInterfaces, member.Name, scope) is [var value, ..]
             ? value
             : StaticMethodsOfInterfaces(extending, member.Name, scope)
-                .FirstOrDefault(hidden => hidden.Hiders.IsEmpty && (member is not FunctionSymbol method || HasParametersOf(hidden, method, type)));
+                .FirstOrDefault(hidden => hidden.Hiders.IsEmpty && (member is not FunctionSymbol method || MemberSignatures.AreSame(hidden, method, LevelsOf(type))));
     }
 
     /// <summary>

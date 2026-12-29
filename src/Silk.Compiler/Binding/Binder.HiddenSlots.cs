@@ -154,7 +154,7 @@ internal sealed partial class Binder
             return WithOverrides(type, slot);
 
         return type.LeftOutMembers.SelectMany(MethodsOf).Concat(FunctionsNamed(type, slot.Method.Name))
-            .FirstOrDefault(own => own is { IsVirtual: true, Visibility: Visibility.Public } && own.Name == slot.Method.Name && HasRuntimeSignatureOf(own, slot.Method)) is { } match
+            .FirstOrDefault(own => own is { IsVirtual: true, Visibility: Visibility.Public } && MemberSignatures.HaveSameSlot(own, slot.Method)) is { } match
                 ? slot with { Run = [match] }
                 : slot;
     }

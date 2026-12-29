@@ -68,6 +68,48 @@ public sealed class ReferenceKindTests
         => AssertDiagnostics(WithLibrary, $"{declarations}\nfunc Main() {{ }}", expected);
 
     /// <summary>
+    /// The members of two interfaces that differ in the kind of reference are two members, each with a body of its own, wherever the
+    /// type that has both is declared.
+    /// </summary>
+    [Fact]
+    public async Task MembersOfTwoInterfacesWithAnotherKindOfReference_AreTwo()
+    {
+        const string types = """
+            public interface Both : IDefaultOutProbe, IDefaultRefProbe
+            public open class Class : IDefaultRefProbe, IDefaultOutProbe
+            public struct Struct : IDefaultOutProbe, IDefaultRefProbe
+            """;
+        const string program = """
+            class C : Both
+            class D : Class(), IDefaultOutProbe
+            func Main() {
+                Print(Probes.Run(C() as IDefaultOutProbe))
+                Print(Probes.Run(C() as IDefaultRefProbe))
+                Print(Probes.Run(D() as IDefaultOutProbe))
+                Print(Probes.Run(D() as IDefaultRefProbe))
+                Print(Probes.Run(Struct() as IDefaultRefProbe))
+            }
+            """;
+        const string expected = "IDefaultOutProbe\nIDefaultRefProbe\nIDefaultOutProbe\nIDefaultRefProbe\nIDefaultRefProbe\n";
+
+        await AssertRunsAsync($"import System\n{types}\n{program}", expected, WithLibrary);
+
+        using var ofSilk = new SilkLibrary("Lib", $"import System\n{types}\nfunc Main() {{ }}", WithLibrary);
+        await AssertRunsAsync($"import System\n{program}", expected, ofSilk.Options);
+
+        using var ofAnother = SilkLibrary.OfAnotherLanguage("Lib", $"import System\n{types}\nfunc Main() {{ }}", WithLibrary);
+        await AssertRunsAsync($"import System\n{program}", expected, ofAnother.Options);
+    }
+
+    /// <summary>
+    /// A method that takes the variable as <c>in</c> does not hide the abstract one that takes it as <c>ref</c>, so an override of that
+    /// one further in leaves nothing to implement.
+    /// </summary>
+    [Fact]
+    public Task AbstractMethodBehindOneWithAnotherKindOfReference_IsOverridden()
+        => AssertRunsAsync("import System\nclass C : RefOverInProbe()\nfunc Main() { var x = \"\"; Print(C().Probe(&x)) }", "ref\n", WithLibrary);
+
+    /// <summary>
     /// One that passes the variable in the same way does implement the member, and <c>in</c> and <c>ref readonly</c> are the same.
     /// The body of an interface stays where .NET does not replace it, and a C# class keeps what it has for its own interfaces.
     /// </summary>

@@ -213,7 +213,7 @@ internal sealed partial class Binder
         return ofInterface is null ? null : (OwnerOf(ofInterface), ofInterface, ofInterface is FunctionSymbol ? Method : "property", DeclaredAtOf(ofInterface));
 
         bool Hides(FunctionSymbol inherited)
-            => member is not FunctionSymbol method || HaveSameDotNetParameters(inherited, method, (type as ClassSymbol)?.DotNetBaseClass);
+            => member is not FunctionSymbol method || MemberSignatures.HaveSameParameters(inherited, method, LevelsOf(type));
 
         // A class or struct that lacks an implementation of an abstract one is reported for that.
         bool IsLikeButForNull(ValueSymbol inherited)
@@ -228,7 +228,7 @@ internal sealed partial class Binder
     /// <paramref name="method"/>, one of that type with its name, although a reference type is nullable in only one of them.
     /// </summary>
     private bool DifferOnlyInNull(FunctionSymbol inherited, FunctionSymbol method, DeclaredTypeSymbol type)
-        => HaveSameDotNetParameters(inherited, method, (type as ClassSymbol)?.DotNetBaseClass) && !HasParametersOf(inherited, method, type);
+        => MemberSignatures.HaveSameParameters(inherited, method, LevelsOf(type)) && !MemberSignatures.TakeSameNulls(inherited, method);
 
     /// <summary>
     /// Gets whether <paramref name="member"/> of a type would hide <paramref name="inherited"/>, one of an interface with its

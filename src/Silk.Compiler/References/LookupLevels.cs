@@ -57,12 +57,11 @@ internal sealed record LookupLevels(
         {
             var declared = members[level]
                 .Where(member => !overriddenInInterfaces.Contains(member))
-                .Select(member => new Entry<TMember>(
-                    member.Implemented.IsEmpty ? level : ExtendedInterfaces, member, member, member.IdentifyParameters(TypeArgumentsOf(member.DeclaringType))));
+                .Select(member => new Entry<TMember>(member.Implemented.IsEmpty ? level : ExtendedInterfaces, member, member));
             foreach (var entry in declared)
             {
                 // The innermost one, since a member that another hides stays before it.
-                var overridden = entry.Member.IsOverride ? found.FindLastIndex(other => HaveSameSignature(other, entry)) : -1;
+                var overridden = entry.Member.IsOverride ? found.FindLastIndex(other => HaveSameParameters(other, entry)) : -1;
                 if (overridden < 0)
                 {
                     // Also an override, if what it overrides is not public or not in the references.
@@ -86,14 +85,13 @@ internal sealed record LookupLevels(
         var levels = found
             .Select((entry, i) => (entry.Level, Member: found
                 .Select((other, j) => (Other: other, Member: named[j]))
-                .Where(hiding => HaveSameSignature(hiding.Other, entry) && IsMoreDerived(hiding.Other, entry))
+                .Where(hiding => IsMoreDerived(hiding.Other, entry) && HaveSameParameters(hiding.Other, entry))
                 .Select(static hiding => (FunctionSymbol)hiding.Member)
                 .ToImmutableArray() is { IsEmpty: false } hiders ? (TMember)named[i].HiddenBy(hiders) : named[i]))
             .ToLookup(static entry => entry.Level, static entry => entry.Member);
         return [.. Enumerable.Range(0, Types.Length).Select(level => levels[level].ToImmutableArray())];
 
-        static bool HaveSameSignature(Entry<TMember> first, Entry<TMember> second)
-            => first.Member.Arity == second.Member.Arity && first.Parameters.SequenceEqual(second.Parameters);
+        bool HaveSameParameters(Entry<TMember> first, Entry<TMember> second) => MemberSignatures.HaveSameParameters(first.Member, second.Member, this);
 
         static bool IsMoreDerived(Entry<TMember> member, Entry<TMember> other)
             => member.Level < other.Level || (member.Level == other.Level && member.Member.IsInMoreDerivedTypeThan(other.Member));
@@ -105,7 +103,6 @@ internal sealed record LookupLevels(
     /// <param name="Level">The level, which for an override is that of the first declaration.</param>
     /// <param name="Member">The member that a call names.</param>
     /// <param name="Declaration">The most derived declaration, which names the parameters.</param>
-    /// <param name="Parameters">The parameters of <paramref name="Member"/>, as <see cref="MetadataFunction.IdentifyParameters"/> gives them.</param>
-    private readonly record struct Entry<TMember>(int Level, TMember Member, TMember Declaration, ImmutableArray<string> Parameters)
+    private readonly record struct Entry<TMember>(int Level, TMember Member, TMember Declaration)
         where TMember : MetadataFunction;
 }

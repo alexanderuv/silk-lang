@@ -188,7 +188,7 @@ internal sealed partial class Binder
             var target = new IndexerTarget(indexer, OnObject(indexer, used), [.. arguments]);
             return target.Type is NullableTypeSymbol { IsValueType: false, UnderlyingType: var withoutNull }
                 && usable.Find(indexers => indexers.Receiver == used).Candidates.InterfaceMembers
-                    .Any(other => other is MetadataIndexer { Property: { HasSetter: true, AssignedType: not NullableTypeSymbol } } && AreOneMethod(other, indexer))
+                    .Any(other => other is MetadataIndexer { Property: { HasSetter: true, AssignedType: not NullableTypeSymbol } } && MemberSignatures.AreSame(other, indexer))
                     ? target with { Type = withoutNull }
                     : target;
         }

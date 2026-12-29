@@ -1,4 +1,3 @@
-using System.Reflection.Metadata;
 using Silk.Compiler.Diagnostics;
 using Silk.Compiler.References;
 using Silk.Compiler.Symbols;
@@ -206,7 +205,7 @@ internal sealed partial class Binder
             return null;
 
         // A type of the program cannot have both, which has been reported.
-        return running.EnclosingType is { } declaring && FunctionsNamed(declaring, slot.Name).Any(own => IsAccessor(own) == IsAccessor(slot) && HasRuntimeSignatureOf(own, slot))
+        return running.EnclosingType is { } declaring && FunctionsNamed(declaring, slot.Name).Any(own => IsAccessor(own) == IsAccessor(slot) && MemberSignatures.HaveSameSlot(own, slot))
             ? null
             : running;
     }
@@ -229,7 +228,7 @@ internal sealed partial class Binder
     {
         for (var current = type; current is not null; current = BaseClassOf(current))
         {
-            foreach (var own in FunctionsNamed(current, slot.Name).Where(own => own.Visibility == Visibility.Public && HasRuntimeSignatureOf(own, slot)))
+            foreach (var own in FunctionsNamed(current, slot.Name).Where(own => own.Visibility == Visibility.Public && MemberSignatures.HaveSameSlot(own, slot)))
                 yield return own;
         }
 
@@ -238,7 +237,7 @@ internal sealed partial class Binder
 
         foreach (var own in dotNet.LookupLevels.Types.SelectMany(static level => level).SelectMany(static declaring => declaring.Methods))
         {
-            if (own.Name == slot.Name && own is { IsStatic: false, IsLeftOut: false } && HasRuntimeSignatureOf(own, slot, dotNet))
+            if (own is { IsStatic: false, IsLeftOut: false } && MemberSignatures.HaveSameSlot(own, slot, dotNet.LookupLevels))
                 yield return own;
         }
     }
@@ -261,37 +260,6 @@ internal sealed partial class Binder
             yield return property.Getter;
         else if (property is { IsSetterUnknown: false, Setter: { } setter })
             yield return setter;
-    }
-
-    /// <summary>
-    /// Gets whether <paramref name="own"/>, a method or accessor of a class or struct, has the signature that .NET needs to match
-    /// it with <paramref name="slot"/>, one of an interface with the same name. What may be null does not count there.
-    /// </summary>
-    /// <param name="own">The method or accessor.</param>
-    /// <param name="slot">The one of the interface.</param>
-    /// <param name="extended">
-    /// The .NET class whose type arguments for its base classes are those of <paramref name="own"/>, if that is one of .NET.
-    /// </param>
-    private bool HasRuntimeSignatureOf(FunctionSymbol own, FunctionSymbol slot, MetadataTypeSymbol? extended = null)
-    {
-        switch (own, slot)
-        {
-            case (MetadataMethod ofClass, MetadataMethod ofInterface):
-                return ofClass.HasSignatureOf(ofInterface, extended?.LookupLevels.TypeArgumentsOf(ofClass.DeclaringType) ?? []);
-            case (MetadataMethod, _) or (_, MetadataMethod):
-                return own is not MetadataMethod { IsInitOnly: true }
-                    && slot is not MetadataMethod { IsInitOnly: true }
-                    && HaveSameDotNetParameters(own, slot, extended)
-                    && ReturnIdentityOf(own) is { } identity
-                    && identity == ReturnIdentityOf(slot);
-            default:
-                return own.HasSameTypesAs(slot);
-        }
-
-        string? ReturnIdentityOf(FunctionSymbol function)
-            => function is MetadataMethod dotNet ? dotNet.IdentifySignature(extended?.LookupLevels.TypeArgumentsOf(dotNet.DeclaringType) ?? []).ReturnType
-                : function.ReturnType.DotNetType == TypeSymbol.Unit ? nameof(PrimitiveTypeCode.Void)
-                : IdentityOf(function.ReturnType);
     }
 
     /// <summary>

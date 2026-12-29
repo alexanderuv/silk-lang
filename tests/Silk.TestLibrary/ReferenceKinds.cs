@@ -275,6 +275,27 @@ public class ListedOutProbe : IDefaultOutProbe
     public virtual string Probe(ref string x) => x = "ListedOutProbe";
 }
 
+/// <summary>Leaves the method to its subclasses.</summary>
+public abstract class AbstractRefProbe
+{
+    /// <inheritdoc cref="IRefProbe.Probe"/>
+    public abstract string Probe(ref string x);
+}
+
+/// <summary>Adds a method that does not hide the one of the base class.</summary>
+public abstract class InOverAbstractRefProbe : AbstractRefProbe
+{
+    /// <inheritdoc cref="IInProbe.Probe"/>
+    public virtual string Probe(in string x) => "in";
+}
+
+/// <summary>Overrides the method of the base class of its base class.</summary>
+public abstract class RefOverInProbe : InOverAbstractRefProbe
+{
+    /// <inheritdoc/>
+    public override string Probe(ref string x) => x = "ref";
+}
+
 /// <summary>Calls the members of the interfaces.</summary>
 public static class Probes
 {
@@ -290,6 +311,13 @@ public static class Probes
 
     /// <inheritdoc cref="Run(IOutProbe)"/>
     public static string Run(IDefaultOutProbe probe) => probe.Probe(out _);
+
+    /// <inheritdoc cref="Run(IOutProbe)"/>
+    public static string Run(IDefaultRefProbe probe)
+    {
+        var x = "";
+        return probe.Probe(ref x);
+    }
 
     /// <inheritdoc cref="Run(IOutProbe)"/>
     public static string Run(IRefProbe probe)

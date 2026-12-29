@@ -99,7 +99,7 @@ internal sealed partial class Binder
             var overriding = leftOutMember is FunctionSymbol method
                 ? type.Methods.Where(own => own.Name == method.Name)
                     .Concat(InheritedMethodsOf(type, method.Name))
-                    .FirstOrDefault(own => !IsLeftOut(own) && HasParametersOf(own, method, type))
+                    .FirstOrDefault(own => !IsLeftOut(own) && MemberSignatures.AreSame(own, method, LevelsOf(type)))
                 : (ValueSymbol?)type.FindProperty(leftOutMember.Name) ?? PropertiesToInheritOf(type, leftOutMember.Name).FirstOrDefault();
             return overriding is null ? abstractMethod
                 : MethodsToMatch(leftOutMember, overriding).FirstOrDefault(pair => pair.Member == abstractMethod).Implementation ?? abstractMethod;
@@ -171,7 +171,7 @@ internal sealed partial class Binder
     /// Gets whether .NET matches <paramref name="slot"/>, a method or accessor of an interface, with <paramref name="own"/>, one of
     /// <paramref name="type"/>, by their names and signatures.
     /// </summary>
-    private bool IsMatched(ClassSymbol type, FunctionSymbol own, FunctionSymbol slot) => own.Name == slot.Name && HasRuntimeSignatureOf(own, slot, type.DotNetBaseClass);
+    private bool IsMatched(ClassSymbol type, FunctionSymbol own, FunctionSymbol slot) => MemberSignatures.HaveSameSlot(own, slot, type.DotNetBaseClass?.LookupLevels);
 
     /// <summary>
     /// Gets what <see cref="IsMatched"/> does, if only one of the two is an accessor.

@@ -1,4 +1,5 @@
 using System.Collections.Immutable;
+using System.Diagnostics;
 using System.Globalization;
 using System.Reflection.Metadata;
 using System.Reflection.Metadata.Ecma335;
@@ -111,6 +112,22 @@ internal sealed class TypeIdentityProvider(ReferenceSet references, ReferenceAss
 
     /// <inheritdoc/>
     public string GetPinnedType(string elementType) => throw new BadImageFormatException("Only a local is pinned.");
+
+    /// <summary>
+    /// Gets the text for <paramref name="type"/>, a type in Silk code, or <see langword="null"/> if the program declares it, since it is
+    /// not the type of a .NET member then, or if it has an error.
+    /// </summary>
+    public string? Identify(TypeSymbol type) => type.DotNetType switch
+    {
+        NullableTypeSymbol { UnderlyingType: var underlying } => Identify(underlying) is { } value ? GetGenericInstantiation(IdentityOf(Nullable), [value]) : null,
+        ArrayTypeSymbol array => Identify(array.ElementType) is { } element ? GetSZArrayType(element) : null,
+        PrimitiveTypeSymbol { HasValue: true } primitive => CoreTypes.GetMetadataName(primitive).Name,
+        PrimitiveTypeSymbol => nameof(PrimitiveTypeCode.Void),
+        MetadataTypeSymbol dotNet => IdentityOf(dotNet),
+        _ => null,
+    };
+
+    private MetadataTypeSymbol Nullable => _references.FindType("System", "Nullable`1") ?? throw new UnreachableException("Every target has 'Nullable'.");
 
     /// <summary>
     /// Gets the text for <paramref name="type"/>, the same as for its short form in a signature if it has one, which is
