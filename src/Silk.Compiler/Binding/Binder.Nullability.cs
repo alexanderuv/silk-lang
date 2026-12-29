@@ -182,7 +182,7 @@ internal sealed partial class Binder
     /// </summary>
     private Expression? OperatorAround(Expression value)
     {
-        _tightOperands ??= FindTightOperands(_unit!);
+        _tightOperands ??= FindTightOperands(_unit);
         return _tightOperands.GetValueOrDefault(value);
 
         static Dictionary<Expression, Expression> FindTightOperands(SyntaxNode root)
@@ -285,7 +285,7 @@ internal sealed partial class Binder
     /// name in <paramref name="scope"/>, so that one of .NET's <c>Nullable&lt;T&gt;</c> may be meant.
     /// </summary>
     private bool IsMissingInValueType(MemberAccessExpression syntax, BoundExpression receiver, Scope scope)
-        => receiver.Type is NullableTypeSymbol { IsValueType: true, UnderlyingType: var type } && !HasMemberOfObject(NamedTypeOf(type), syntax.Name, scope);
+        => receiver.Type is NullableTypeSymbol { IsValueType: true, UnderlyingType: var type } && !_members.HasMemberOfObject(NamedTypeOf(type), syntax.Name, scope);
 
     /// <summary>
     /// Adds a note to the first error after <paramref name="count"/> diagnostics if <paramref name="syntax"/>, a member of

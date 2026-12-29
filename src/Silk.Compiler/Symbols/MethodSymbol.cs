@@ -146,6 +146,11 @@ internal sealed class MethodSymbol(
     /// <remarks>Each is a <see cref="MethodSymbol"/> or a <see cref="References.MetadataMethod"/>.</remarks>
     public override ImmutableArray<FunctionSymbol> Implemented => _implemented;
 
+    /// <summary>
+    /// Gets whether this is a method of an interface that overrides one of an extended interface. A call finds it at the level of that one.
+    /// </summary>
+    public bool IsOverrideInInterface => DeclaringType is InterfaceSymbol && !Implemented.IsEmpty;
+
     /// <inheritdoc/>
     public override ImmutableArray<FunctionSymbol> CalledThrough
         => DeclaringType is InterfaceSymbol && ExplicitName is null ? FindImplementedSlots() : [];

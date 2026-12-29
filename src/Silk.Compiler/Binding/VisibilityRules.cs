@@ -108,6 +108,13 @@ internal static class VisibilityRules
             : null;
 
     /// <summary>
+    /// Gets the first of <paramref name="hidden"/>, members that the code at <paramref name="site"/> cannot use, that it
+    /// could use on another object, which says more than one that it cannot use at all. If there is none, it is the first.
+    /// </summary>
+    public static HiddenMember? ClosestToUsable(IEnumerable<HiddenMember> hidden, UseSite site)
+        => hidden.OrderByDescending(member => FindClassOfReceiver(member, site) is not null).FirstOrDefault();
+
+    /// <summary>
     /// Finds <paramref name="shown"/>, or the type around it, that is not visible everywhere a declaration
     /// that shows it can be used. A nested type is visible only where the types around it are too. A .NET type that is neither
     /// public nor <c>protected</c> is never shown, because no program can name it.

@@ -152,7 +152,7 @@ internal sealed partial class Binder
 
         var name = syntax.MemberName.Span;
         _unknownMembers.AddUseOnSuper(type, syntax.Name, name);
-        switch (UseMember(LookUpMemberOfType(type, syntax.Name, isStatic, context.Scope), new MemberUse(type, syntax.Name, name, isStatic, context)))
+        switch (UseMember(_members.LookUpMemberOfType(type, syntax.Name, isStatic, context.Scope), new MemberUse(type, syntax.Name, name, isStatic, context)))
         {
             case FunctionSymbol method:
                 return new MethodMeaning(method, receiver);
@@ -308,7 +308,7 @@ internal sealed partial class Binder
         {
             // Of an interface, a method comes before the constructor of a nested type.
             var methods = both.Type.Type.IsInterface || _types.FindNestedType(both.Type, callee.Name, context.Scope) is null
-                ? MethodsOf(both.Type, callee.Name, isStatic: null, context.Scope).SelectMany(static level => level).ToList()
+                ? _members.MethodsOf(both.Type, callee.Name, isStatic: null, context.Scope).SelectMany(static level => level).ToList()
                 : [];
             if (methods.Exists(static method => method.IsStatic))
                 return BindMethodCall(syntax, callee, both.Type, receiver: null, context, typeOrValue: both);
@@ -332,7 +332,7 @@ internal sealed partial class Binder
                 }
 
                 break;
-            case NamedType type when _types.FindNestedType(type, callee.Name, context.Scope) is { } nested && !(type.Type.IsInterface && HasStaticMethod(type, callee.Name, context.Scope)):
+            case NamedType type when _types.FindNestedType(type, callee.Name, context.Scope) is { } nested && !(type.Type.IsInterface && _members.HasStaticMethod(type, callee.Name, context.Scope)):
                 if (nested.Type != TypeSymbol.Error && CheckTypeIsNotGeneric(callee) && !ReportAmbiguousNestedType(type, nested, callee.MemberName.Span, context.Scope, context))
                     return BindConstructorCall(syntax, callee.MemberName.Span, nested, context, mayMeanUnknown);
                 break;
@@ -475,14 +475,14 @@ internal sealed partial class Binder
         if (callee.MemberName.Kind == TokenKind.InitKeyword
             && type.Type is DeclaredTypeSymbol created
             && !mayMeanUnknown
-            && !HasVisibleMember(type, callee.Name, site)
-            && !FindHiddenMembers(type, callee.Name, site).Any())
+            && !_members.HasVisibleMember(type, callee.Name, site)
+            && !_members.FindHiddenMembers(type, callee.Name, site).Any())
         {
             _diagnostics.Report(DiagnosticDescriptors.Binder.ConstructorCalledOutsideHeader, callee.MemberName.Span, AdviceToCreate(created, context));
             return null;
         }
 
-        var methods = MethodsOf(type, callee.Name, isTypeOrValue ? null : isStatic, context.Scope);
+        var methods = _members.MethodsOf(type, callee.Name, isTypeOrValue ? null : isStatic, context.Scope);
         var ofKind = methods.ConvertAll(level => level.Where(method => (isTypeOrValue || method.IsStatic == isStatic) && isCandidate?.Invoke(method) != false));
         var candidates = SplitCandidates(callee.TypeArguments is null ? ofKind : ofKind.Select(static level => level.Where(static method => method.Arity > 0)));
         if (candidates is { Levels.IsEmpty: true, Unusable.IsEmpty: true } && ofKind.Exists(static level => level.Any()))
@@ -499,7 +499,7 @@ internal sealed partial class Binder
         else if (methods.Exists(static level => !level.IsEmpty))
             _diagnostics.Add(WrongKindError(callee.Name, callee.MemberName.Span, type, isStatic, context));
         else if (UseMember(
-            LookUpValueMember(type, FindOwner(type, callee.Name, site), callee.Name, isStatic, context.Scope, isCall: true),
+            _members.LookUpValueMember(type, _members.FindOwner(type, callee.Name, site), callee.Name, isStatic, context.Scope, isCall: true),
             new MemberUse(type, callee.Name, callee.MemberName.Span, isStatic, context)) is ValueMemberSymbol member && member.Type != TypeSymbol.Error)
         {
             _diagnostics.Report(DiagnosticDescriptors.Binder.NotCallable, callee.MemberName.Span, member.Name, member.KindName, member.Type.Name);
@@ -538,9 +538,9 @@ internal sealed partial class Binder
         foreach (var other in AsEachType(receiver).Skip(1))
         {
             var type = NamedTypeOf(other.Type);
-            var ofObjects = MethodsOf(type, callee.Name, isStatic: false, scope)
+            var ofObjects = _members.MethodsOf(type, callee.Name, isStatic: false, scope)
                 .ConvertAll(level => level.Where(method => !method.IsStatic && (callee.TypeArguments is null || method.Arity > 0)));
-            mayMeanUnknown |= _unknownMembers.MayMeanFailed(type, callee.Name) || MayUseUnknownMember(type, callee.Name, isStatic: false, scope) || ofObjects.Exists(level => level.Any(HasErrorInDeclaration));
+            mayMeanUnknown |= _unknownMembers.MayMeanFailed(type, callee.Name) || _members.MayUseUnknownMember(type, callee.Name, isStatic: false, scope) || ofObjects.Exists(level => level.Any(HasErrorInDeclaration));
             var candidates = SplitCandidates(ofObjects);
             if (candidates.Levels.Any(level => level.Any(method => !methods.Exists(known => known.Contains(method)))))
                 others.Add((other, CandidatesOn(type, candidates, callee.Name, isStatic: false, UseSite.Of(type, isStatic: false, scope))));

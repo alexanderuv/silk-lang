@@ -19,12 +19,6 @@ internal sealed partial class Binder
     private readonly List<(TextSpan Close, FunctionSymbol Function, ParameterSymbol Omitted, FunctionSymbol Defaults, NamedType Type)> _assumedDefaults = [];
 
     /// <summary>
-    /// Gets whether <paramref name="method"/> is one of an interface that overrides one of an extended interface. A call finds
-    /// it at the level of that one.
-    /// </summary>
-    private static bool IsOverrideInInterface(FunctionSymbol method) => method is MethodSymbol { DeclaringType: InterfaceSymbol, Implemented.IsEmpty: false };
-
-    /// <summary>
     /// Gets the members <paramref name="name"/> that <paramref name="type"/> inherits from its interfaces, without those that
     /// another interface among them overrides, whatever path they come through. The overrides that an interface
     /// declares itself take the place of what they override too, except on a <c>super</c> in its own code, which means only
@@ -74,7 +68,7 @@ internal sealed partial class Binder
 
         var dotNet = all.Where(static member => member.ContainingType is MetadataTypeSymbol).ToLookup(static member => member.Name);
         all.RemoveAll(member => member.ContainingType is MetadataTypeSymbol hidden && dotNet[member.Name].Any(other
-            => ((MetadataTypeSymbol)other.ContainingType!).ExtendedInterfaces.Contains(hidden) && AreSameMember(other, member)));
+            => ((MetadataTypeSymbol)other.ContainingType!).ExtendedInterfaces.Contains(hidden) && MemberSignatures.AreSameMember(other, member)));
         return all;
     }
 
@@ -794,7 +788,7 @@ internal sealed partial class Binder
             List<ValueSymbol> remaining = [.. named];
             while (remaining is [var first, ..])
             {
-                var same = remaining.FindAll(other => AreSameMember(first, other));
+                var same = remaining.FindAll(other => MemberSignatures.AreSameMember(first, other));
                 remaining.RemoveAll(same.Contains);
 
                 // The members of the base class come first, so the last one is new if any is.

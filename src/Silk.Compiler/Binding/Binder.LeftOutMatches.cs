@@ -99,7 +99,7 @@ internal sealed partial class Binder
             var overriding = leftOutMember is FunctionSymbol method
                 ? type.Methods.Where(own => own.Name == method.Name)
                     .Concat(InheritedMethodsOf(type, method.Name))
-                    .FirstOrDefault(own => !IsLeftOut(own) && MemberSignatures.AreSame(own, method, LevelsOf(type)))
+                    .FirstOrDefault(own => !InterfaceMembers.IsLeftOut(own) && MemberSignatures.AreSame(own, method, LevelsOf(type)))
                 : (ValueSymbol?)type.FindProperty(leftOutMember.Name) ?? PropertiesToInheritOf(type, leftOutMember.Name).FirstOrDefault();
             return overriding is null ? abstractMethod
                 : MethodsToMatch(leftOutMember, overriding).FirstOrDefault(pair => pair.Member == abstractMethod).Implementation ?? abstractMethod;

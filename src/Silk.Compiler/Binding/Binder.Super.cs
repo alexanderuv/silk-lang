@@ -153,7 +153,7 @@ internal sealed partial class Binder
             if (inheriting.IsInterface)
                 members = WithoutOverridden(members.Union(PublicMembersOf(inheriting).Where(own => own.Name == @default.Name)));
             return members
-                .Where(member => !IsAbstract(member) && AreSameMember(member, @default))
+                .Where(member => !IsAbstract(member) && MemberSignatures.AreSameMember(member, @default))
                 .Select(member => NamedOnSuper(member, site))
                 .Distinct()
                 .ToArray() is [var only] && only == @default;

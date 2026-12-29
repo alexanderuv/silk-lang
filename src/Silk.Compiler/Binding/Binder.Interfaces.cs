@@ -423,7 +423,7 @@ internal sealed partial class Binder
             : closest;
 
         bool CanHaveIt(NamedTypeSymbol inherited)
-            => ((inherited is MetadataTypeSymbol dotNet ? DeclaresInstanceMember(dotNet, name) && IsVisible(dotNet, site.Scope) : DeclaresMember(NamedTypeOf(inherited), name, site))
+            => ((inherited is MetadataTypeSymbol dotNet ? DeclaresInstanceMember(dotNet, name) && IsVisible(dotNet, site.Scope) : _members.DeclaresMember(NamedTypeOf(inherited), name, site))
                     || isSuper && inherited.FindProperty(name) is { } property && IsNamedOnSuper(property, site))
                 && (!PublicMembersOf(inherited).Any(member => member.Name == name)
                     || members.Exists(member => OwnerOf(member) == inherited));
@@ -450,7 +450,7 @@ internal sealed partial class Binder
 
     /// <summary>
     /// Gets whether <paramref name="type"/>, a .NET interface, itself declares a public member <paramref name="name"/> that is
-    /// used on an object, also one that no program can use. For the static ones, see <see cref="FindInterfaceWithStatic"/>.
+    /// used on an object, also one that no program can use. For the static ones, see <see cref="MembersOfTypes.FindInterfaceWithStatic"/>.
     /// </summary>
     private static bool DeclaresInstanceMember(MetadataTypeSymbol type, string name)
         => type.Methods.Any(method => method.IsNamed(name) && !method.IsStatic)
@@ -597,16 +597,7 @@ internal sealed partial class Binder
     /// interface overrides.
     /// </summary>
     private IEnumerable<ValueSymbol> InterfaceMembersLike(ValueSymbol member, NamedTypeSymbol type)
-        => InterfaceMembersOf(type, member.Name).Where(inherited => AreSameMember(inherited, member));
-
-    /// <summary>
-    /// Gets whether <paramref name="first"/> and <paramref name="second"/>, which have the same name or are both indexers, are
-    /// two properties, or two methods or indexers with the same parameters. A member is always the same as itself, also a method
-    /// that <see cref="MemberSignatures.AreSame"/> says is like no other: one with a parameter of unknown type, or a generic one of .NET.
-    /// </summary>
-    private static bool AreSameMember(ValueSymbol first, ValueSymbol second)
-        => first == second
-            || (first is FunctionSymbol method ? second is FunctionSymbol other && MemberSignatures.AreSame(method, other) : second is not FunctionSymbol);
+        => InterfaceMembersOf(type, member.Name).Where(inherited => MemberSignatures.AreSameMember(inherited, member));
 
     /// <summary>
     /// Finds what <see cref="FindMemberLike(DeclaredTypeSymbol, ValueSymbol, ImmutableArray{ValueSymbol}?, bool)"/> does, also for a
@@ -623,7 +614,7 @@ internal sealed partial class Binder
                 .SelectMany(static declaring => declaring.Methods.Concat(declaring.ProtectedMethods))
                 .Where(own => own.IsNamed(method.Name) && MemberSignatures.AreSameButForReferenceKinds(own, method, dotNet.LookupLevels))
             : dotNet.FindProperties(member.Name);
-        ImmutableArray<ValueSymbol> all = [.. named.Where(static own => !IsLeftOut(own))];
+        ImmutableArray<ValueSymbol> all = [.. named.Where(static own => !InterfaceMembers.IsLeftOut(own))];
         // One of a class of Silk comes first, also if it is not public and so implements nothing.
         if (all is [var closest, ..] && IsBelowDotNet(dotNet, closest) && !IsPublicInstanceMember(closest))
             return null;
@@ -716,7 +707,7 @@ internal sealed partial class Binder
     /// does not fit (see <see cref="MetadataTypeSymbol.HasUnmatchedMethodFor"/>), and not as missing.
     /// </summary>
     private bool CanBeLike(FunctionSymbol inherited, FunctionSymbol method, DeclaredTypeSymbol type)
-        => !IsLeftOut(inherited)
+        => !InterfaceMembers.IsLeftOut(inherited)
             && MemberSignatures.AreSameButForReferenceKinds(inherited, method, LevelsOf(type))
             && (inherited is not MetadataMethod dotNet || FindUnlikeFor(type, dotNet, method) is null);
 
@@ -1259,7 +1250,7 @@ internal sealed partial class Binder
                 if (!IsNotComparable(member))
                 {
                     conflicts.AddRange(inherited
-                        .Where(other => !IsNotComparable(other) && other.Name == member.Name && AreSameMember(other, member) && !CanHaveOneImplementation(other, member) && !AreOfDotNetBase(type, other, member))
+                        .Where(other => !IsNotComparable(other) && other.Name == member.Name && MemberSignatures.AreSameMember(other, member) && !CanHaveOneImplementation(other, member) && !AreOfDotNetBase(type, other, member))
                         .Select(other => (other, member, listed)));
                 }
 
@@ -1349,7 +1340,7 @@ internal sealed partial class Binder
         {
             // The first may have an implementation in a base class, and the type itself one of either, which it keeps. One that fits neither,
             // or whose type is not known yet, is meant for something else.
-            var own = _types.MembersOf(type).LookupLocalValueCandidates(first.Name).FirstOrDefault(member => AreSameMember(member, first));
+            var own = _types.MembersOf(type).LookupLocalValueCandidates(first.Name).FirstOrDefault(member => MemberSignatures.AreSameMember(member, first));
             ValueSymbol[] toImplement = InterfacesOfBaseClass(type).Contains(first.ContainingType) ? [second]
                 : own is null ? [first, second]
                 : IsTypeInferred(own) ? []
@@ -1374,7 +1365,7 @@ internal sealed partial class Binder
         => _conflictingMembers.Count > 0
             && type is DeclaredTypeSymbol declared
             && member.ContainingType is { IsInterface: true }
-            && _types.SelfAndSupertypesOf(declared).Any(inherited => _conflictingMembers.GetValueOrDefault(inherited)?.Exists(other => other.Name == member.Name && AreSameMember(other, member)) is true);
+            && _types.SelfAndSupertypesOf(declared).Any(inherited => _conflictingMembers.GetValueOrDefault(inherited)?.Exists(other => other.Name == member.Name && MemberSignatures.AreSameMember(other, member)) is true);
 
     /// <summary>
     /// Gets whether there is a type that a member can have which implements or overrides both <paramref name="first"/> and
@@ -1514,7 +1505,7 @@ internal sealed partial class Binder
                 || IsReportedForNullInBaseClass(type, member)
                 // Once the base class implements what the member overrides, that may be all that is left to do.
                 || ImplementedBy(member).Any(overridden => IsReportedInBaseClass(type, overridden))
-                || reported.Exists(other => other.Name == member.Name && AreSameMember(other, member)))
+                || reported.Exists(other => other.Name == member.Name && MemberSignatures.AreSameMember(other, member)))
             {
                 continue;
             }

@@ -116,11 +116,11 @@ internal sealed partial class Binder
         if (context.EnclosingType is { } type)
         {
             var own = FunctionsOf(_types.MembersOf(type)).ToLookup(type.IsMethodOfAny);
-            levels.Add(new(new(LookupLevel.Member), own[false].Where(static method => !IsAtLevelOfOverridden(method))));
+            levels.Add(new(new(LookupLevel.Member), own[false].Where(static method => !MembersOfTypes.IsAtLevelOfOverridden(method))));
 
             // The first level is that of the type itself, and the last that of `Any`, whose methods are those
             // that the scope has, unless a .NET class has them already.
-            var inherited = MethodsOf(NamedTypeOf(type), name, isStatic: false, context.Scope);
+            var inherited = _members.MethodsOf(NamedTypeOf(type), name, isStatic: false, context.Scope);
             for (var i = 1; i < inherited.Count - 1; i++)
                 levels.Add(new(new(LookupLevel.Inherited, i), inherited[i]));
             if (type is not ClassSymbol { DotNetBaseClass: not null })

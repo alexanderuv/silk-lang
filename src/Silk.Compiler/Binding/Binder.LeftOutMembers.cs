@@ -20,7 +20,7 @@ internal sealed partial class Binder
     /// class only while it is abstract. A class that has the interfaces implements the members of these instead.
     /// </summary>
     private bool IsInheritedIfLeftOut(NamedType type, ValueSymbol member)
-        => !IsLeftOut(member)
+        => !InterfaceMembers.IsLeftOut(member)
             || type.Definition!.StillLeavesOut(member)
                 && !((type.InheritedBy ?? type.PlainSuperOf) is { } inheriting && HasInterfacesOf(inheriting, member));
 
@@ -32,11 +32,12 @@ internal sealed partial class Binder
     /// <param name="type">The .NET class.</param>
     /// <param name="name">The name.</param>
     /// <param name="isOverridden">Gets whether the class of the program overrides a member, which is then left out of the result.</param>
-    private IEnumerable<ValueSymbol> LeftOutMembersOf(NamedType type, string name, Func<ValueSymbol, bool>? isOverridden = null)
+    private IEnumerable<ValueSymbol> LeftOutMembersOf(NamedType type, string name, Func<ValueSymbol, bool>? isOverridden)
     {
         if (type.Definition is not { } dotNet)
             return [];
 
+        // The types of those that are overridden may be being inferred from this use, so they go before any types are compared.
         var leftOut = AllLeftOutMembersOf(type, name).Where(member => isOverridden?.Invoke(member) is not true);
         return (type.InheritedBy ?? type.PlainSuperOf) is { } inheriting
             // The class can list another interface with a member that says more. If it has those of the member, only one that says
@@ -66,8 +67,6 @@ internal sealed partial class Binder
     /// <paramref name="member"/>, one of an interface.
     /// </summary>
     private static bool IsLeftToSubclasses(MetadataTypeSymbol type, ValueSymbol member) => SlotsOf(member).Any(type.LeavesToSubclasses);
-
-    private static bool IsLeftOut(ValueSymbol? member) => member is MetadataMethod { IsLeftOut: true } or MetadataProperty { IsLeftOut: true };
 
     /// <summary>
     /// Gets whether <paramref name="type"/> has the interface of <paramref name="member"/> only because its .NET base class
@@ -201,7 +200,7 @@ internal sealed partial class Binder
     /// Gets whether <paramref name="member"/> and <paramref name="other"/> have the same name, and are two properties or two
     /// methods with the same parameters.
     /// </summary>
-    private bool IsLike(ValueSymbol member, ValueSymbol other) => member.Name == other.Name && AreSameMember(member, other);
+    private bool IsLike(ValueSymbol member, ValueSymbol other) => member.Name == other.Name && MemberSignatures.AreSameMember(member, other);
 
     /// <summary>
     /// Gets the methods that .NET matches for <paramref name="member"/>, one of an interface: it or its accessors, or for an
@@ -220,7 +219,7 @@ internal sealed partial class Binder
     /// </summary>
     private bool LacksDotNetMember(DeclaredTypeSymbol type, ValueSymbol member)
     {
-        if (!IsLeftOut(member))
+        if (!InterfaceMembers.IsLeftOut(member))
             return true;
 
         return !HasInterfacesOf(type, member)
@@ -364,7 +363,7 @@ internal sealed partial class Binder
         var result = leftOut with { Methods = methods };
 
         // One of another assembly is a member of a class that lacks the interfaces, which overrides it like any other.
-        if (methods.IsEmpty || IsLeftOut(leftOut.Member) && !HasInterfacesOf(type, leftOut.Member))
+        if (methods.IsEmpty || InterfaceMembers.IsLeftOut(leftOut.Member) && !HasInterfacesOf(type, leftOut.Member))
             return result;
 
         ImmutableArray<ValueSymbol> alike = [.. type.AllInterfaces.SelectMany(PublicMembersOf).Where(member => IsLike(member, leftOut.Member) && IsKnownTo(type, member))];
@@ -639,9 +638,9 @@ internal sealed partial class Binder
         if (main is not FunctionSymbol && _core.IsNameOfMethodOfAny(main.Name)
             || shown.Any(shown => WithoutArrays(shown) is NamedTypeSymbol named && FindLessVisible(named, Visibility.Public, type) is not null)
             || type.FindProperty(main.Name) is not null
-            || type.Methods.Any(method => method.Name == main.Name && (main is not FunctionSymbol || AreSameMember(method, main)))
+            || type.Methods.Any(method => method.Name == main.Name && (main is not FunctionSymbol || MemberSignatures.AreSameMember(method, main)))
             || type.FindNestedType(main.Name) is not null
-            || type.LeftOutMembers.Any(other => other.Name == main.Name && !AreSameMember(other, main) && (main is not FunctionSymbol || other is not FunctionSymbol)))
+            || type.LeftOutMembers.Any(other => other.Name == main.Name && !MemberSignatures.AreSameMember(other, main) && (main is not FunctionSymbol || other is not FunctionSymbol)))
         {
             return false;
         }

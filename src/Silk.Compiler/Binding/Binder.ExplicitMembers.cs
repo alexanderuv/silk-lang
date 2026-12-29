@@ -147,7 +147,7 @@ internal sealed partial class Binder
         var name = member.ExplicitName!;
         var span = DeclaredAtOf(member)!.Value;
         ValueSymbol[] named = [.. PublicMembersOf(@interface).Where(other => other.Name == name.Member)];
-        if (Array.Find(named, other => AreSameMember(other, member)) is not { } target)
+        if (Array.Find(named, other => MemberSignatures.AreSameMember(other, member)) is not { } target)
         {
             if (@interface is MetadataTypeSymbol dotNet && FindUndeclarableLike(dotNet, name.Member, member) is { } reason)
             {
@@ -521,7 +521,7 @@ internal sealed partial class Binder
     /// explicitly, or has a property of the name that says more: it has more accessors, or a more specific type.
     /// One that a program can use comes before any other.
     /// </summary>
-    private bool IsReplacedInInterfaces(MetadataTypeSymbol type, MetadataValueMember? property)
+    private bool IsReplacedInInterfaces(MetadataTypeSymbol type, ValueMemberSymbol property)
         => type.IsInterface
             && property is MetadataProperty used
             && used.DeclaringType.FindProperty(used.Name) == used
@@ -551,7 +551,7 @@ internal sealed partial class Binder
         [
             .. WithoutOverridden(type.ExtendedInterfaces.Prepend(type).Select(other => other.FindProperty(name)).OfType<ValueSymbol>())
                 .Where(member => !IsOnlyInInterfaceOfLibrary(type, member)
-                    && !type.ExtendedInterfaces.Prepend(type).Any(other => other.ExtendedInterfaces.Contains(member.ContainingType) && HasMethodInLibrary(type, other, name)))
+                    && !type.ExtendedInterfaces.Prepend(type).Any(other => other.ExtendedInterfaces.Contains(member.ContainingType) && _members.HasMethodInLibrary(type, other, name)))
                 .Cast<ValueMemberSymbol>(),
         ];
 
@@ -748,7 +748,7 @@ internal sealed partial class Binder
     /// </summary>
     private IEnumerable<ValueSymbol> ImplementedIn(NamedTypeSymbol type, ValueSymbol member)
         => type is MetadataTypeSymbol && !IsExplicit(member)
-            ? InterfaceMembersToRun(type, member.Name).Where(inherited => AreSameMember(inherited, member))
+            ? InterfaceMembersToRun(type, member.Name).Where(inherited => MemberSignatures.AreSameMember(inherited, member))
             : ImplementedBy(member);
 
     private static bool IsExplicit(ValueSymbol member) => member.ExplicitName is not null;
@@ -811,7 +811,7 @@ internal sealed partial class Binder
             .. type.AllInterfaces
                 .SelectMany(PublicMembersOf)
                 .Where(other => other.Name == member.Name
-                    && AreSameMember(other, member)
+                    && MemberSignatures.AreSameMember(other, member)
                     && (FindExplicitImplementation(type, other) is { } known ? DeclaringTypeOfMember(known) != type : FindSettlingInterface(type, other) is not null)),
         ];
         if (hidden.Count == 0)
@@ -1140,7 +1140,7 @@ internal sealed partial class Binder
 
         bool IsTaken() => declared.Contains(name)
             || !context.Scope.LookupValueCandidates(name).IsEmpty
-            || context.EnclosingType is { } enclosing && HasVisibleMember(NamedTypeOf(enclosing), name, new UseSite(context.Scope, enclosing));
+            || context.EnclosingType is { } enclosing && _members.HasVisibleMember(NamedTypeOf(enclosing), name, new UseSite(context.Scope, enclosing));
     }
 
     /// <summary>
