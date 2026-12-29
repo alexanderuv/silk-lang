@@ -45,54 +45,6 @@ internal sealed partial class Binder
     }
 
     /// <summary>
-    /// Finds the member <paramref name="name"/> of <paramref name="type"/>, its own or an inherited one, that is not visible to the code at
-    /// <paramref name="site"/>, which can use no other one of the name, or returns <see langword="null"/> if there is none.
-    /// </summary>
-    private MissingMember.Inaccessible? FindInaccessible(DeclaredTypeSymbol type, string name, UseSite site)
-        => FindHiddenMember(type, name, site) is { } hidden ? new(hidden, site) : null;
-
-    /// <inheritdoc/>
-    public HiddenMember? FindHiddenMember(DeclaredTypeSymbol type, string name, UseSite site)
-    {
-        var hidden = _types.HierarchyOf(NamedTypeOf(type)).SelectMany(declaring => FindHiddenMembers(declaring, name, site));
-        return ClosestToUsable(hidden.Concat(FindHiddenInInterfaces(type, name, site)), site);
-    }
-
-    /// <summary>
-    /// Finds the property, methods or nested type <paramref name="name"/> that <paramref name="type"/> itself has and that
-    /// the code at <paramref name="site"/> cannot use. In an interface that the code cannot use, that is every one, and its
-    /// visibility is the one of the interface. A .NET type also has those that it inherits, and gives only one of them.
-    /// </summary>
-    private IEnumerable<HiddenMember> FindHiddenMembers(NamedType type, string name, UseSite site)
-    {
-        if (type.Type is not DeclaredTypeSymbol declared)
-            return FindMember(type, name, site) is { IsUsable: false } found ? [found.AsHidden()] : [];
-
-        var (property, methods) = (declared.FindProperty(name), declared.FindMethods(name));
-        if (declared is InterfaceSymbol && FindHiddenAround(declared, site.Scope) is { } around)
-        {
-            return (property is null ? methods : methods.Prepend<ValueSymbol>(property))
-                .Select(member => new HiddenMember(declared, around.Visibility.Keyword, member));
-        }
-
-        if (_types.BodyOf(declared).LookupLocalType(name) is DeclaredTypeSymbol nested && !IsVisible(nested, site.Scope))
-            return [new HiddenMember(declared, nested.Visibility.Keyword, nested)];
-        if (property is not null && !IsVisible(property, site))
-            return [new HiddenMember(declared, property.Visibility.Keyword, property)];
-
-        return methods.Where(method => !IsVisible(method, site)).Select(method => new HiddenMember(declared, method.Visibility.Keyword, method));
-    }
-
-    /// <summary>
-    /// Finds the members <paramref name="name"/> of the interfaces that <paramref name="type"/> has, as
-    /// <see cref="FindHiddenMembers"/> does. Only an interface inherits those that are static or types.
-    /// </summary>
-    private IEnumerable<HiddenMember> FindHiddenInInterfaces(DeclaredTypeSymbol type, string name, UseSite site)
-        => type.AllInterfaces.Select(NamedTypeOf)
-            .Where(inherited => type is InterfaceSymbol || inherited.Type is DeclaredTypeSymbol || FindMember(inherited, name, site) is { Member.IsStatic: false })
-            .SelectMany(inherited => FindHiddenMembers(inherited, name, site));
-
-    /// <summary>
     /// Gets the first of <paramref name="hidden"/>, members that the code at <paramref name="site"/> cannot use, that it
     /// could use on another object, which says more than one that it cannot use at all. If there is none, it is the first.
     /// </summary>

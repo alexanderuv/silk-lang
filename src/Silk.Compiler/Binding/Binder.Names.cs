@@ -28,69 +28,6 @@ internal sealed partial class Binder
         => _types.LookUpType(name, scope)?.Types[0] ?? (_types.HasNamespace(name) ? new NamespaceMeaning(name) : (Meaning?)null);
 
     /// <summary>
-    /// Finds the member <paramref name="name"/> of <c>Any</c> if it is not public, so that the code in <paramref name="scope"/> cannot use it
-    /// on a type of the program that has no other one of the name, or returns <see langword="null"/>. Another receiver would not help.
-    /// </summary>
-    private MissingMember? FindInaccessibleOfAny(string name, Scope scope)
-        => FindMember(NamedTypeOf(_core.Object), name) is { IsUsable: false } found ? new MissingMember.Inaccessible(found.AsHidden(), new UseSite(scope, Receiver: null)) : null;
-
-    /// <summary>
-    /// Gets whether the innermost member <paramref name="name"/> of <paramref name="owner"/>, a result of
-    /// <see cref="FindOwner"/>, that the code at <paramref name="site"/> can use is a method.
-    /// </summary>
-    private bool HasMethod(NamedType owner, string name, UseSite site)
-        => owner.Type is DeclaredTypeSymbol declared
-            ? declared.FindProperty(name) is null && declared.FindMethods(name).Any(method => IsVisible(method, site))
-            : FindMember(owner, name, site) is { Member: null };
-
-    /// <summary>
-    /// Gets whether <paramref name="type"/> has a member <paramref name="name"/> that the code at
-    /// <paramref name="site"/> can use.
-    /// </summary>
-    private bool HasVisibleMember(NamedType type, string name, UseSite site)
-        => _types.HierarchyOf(type).Any(declaring => DeclaresMember(declaring, name, site))
-            || InheritingTypeOf(type) is { } inheriting && FindInterfaceWith(inheriting, name, type.IsSuper, site) is not null
-            || FindInterfaceWithStatic(type, name, site) is not null
-            || type.Type is InterfaceSymbol && _types.FindOwnNestedType(type, name, site.Scope) is not null
-            || type.Type is DeclaredTypeSymbol declared && declared.FindMethods(name).Any(method => IsVisible(method, site));
-
-    /// <summary>
-    /// Gets whether an object of <paramref name="type"/> has a property, field or method <paramref name="name"/> that the
-    /// code in <paramref name="scope"/> can use through it, and not only a static one.
-    /// </summary>
-    private bool HasMemberOfObject(NamedType type, string name, Scope scope)
-    {
-        var site = UseSite.Of(type, isStatic: false, scope);
-        var owner = FindOwner(type, name, site);
-        if (owner.Type is DeclaredTypeSymbol declared)
-        {
-            // The methods of a type of the program include the static one that it inherits from 'Any'.
-            if (!declared.FindMethods(name).Any())
-                return HasVisibleMember(type, name, site);
-        }
-        else if (FindMember(owner, name, site) is { Member: { IsStatic: false } member } found)
-        {
-            return found.IsUsable && member.Kind == MetadataMemberKind.PropertyOrField;
-        }
-
-        return MethodsOf(type, name, isStatic: false, scope).Exists(static level => level.Any(static method => !method.IsStatic));
-    }
-
-    /// <summary>
-    /// Gets whether a use of <paramref name="name"/>, a <see cref="HasMemberOfObject">member of an object</see> of
-    /// <paramref name="type"/>, means its methods, and not a property or field that hides them.
-    /// </summary>
-    private bool HasMethodOfObject(NamedType type, string name, Scope scope)
-    {
-        var site = UseSite.Of(type, isStatic: false, scope);
-        var owner = FindOwner(type, name, site);
-        var hasValue = owner.Type is DeclaredTypeSymbol declared
-            ? declared.FindProperty(name) is not null
-            : FindMember(owner, name, site) is { Member.Kind: MetadataMemberKind.PropertyOrField };
-        return !hasValue && MethodsOf(type, name, isStatic: false, scope).Exists(static level => level.Any(static method => !method.IsStatic));
-    }
-
-    /// <summary>
     /// Gets <paramref name="type"/> as a named type (see <see cref="NamedType.Of"/>).
     /// </summary>
     private NamedType NamedTypeOf(TypeSymbol type) => NamedType.Of(type, _core);
@@ -261,12 +198,6 @@ internal sealed partial class Binder
     }
 
     /// <summary>
-    /// Gets whether a call of <paramref name="name"/> after <paramref name="type"/> and a dot can mean a static method.
-    /// </summary>
-    private bool HasStaticMethod(NamedType type, string name, Scope scope)
-        => MethodsOf(type, name, isStatic: null, scope).Exists(static level => level.Any(static method => method.IsStatic));
-
-    /// <summary>
     /// Reports that what <paramref name="syntax"/> names, a type or a function with type
     /// arguments, is not yet supported. A type is meant before a function, which has no type parameters,
     /// since a call that may mean a generic function reports nothing about it (<see cref="Scope.MayMeanFailedFunction"/>).
@@ -400,17 +331,6 @@ internal sealed partial class Binder
     }
 
     /// <summary>
-    /// Looks up the member or nested type that <paramref name="name"/> alone means in <paramref name="type"/>, whose code is in
-    /// <paramref name="scope"/>, but that this code cannot use so, or returns <see langword="null"/> if there is none.
-    /// </summary>
-    private MemberLookup? LookUpUnusableName(DeclaredTypeSymbol type, string name, bool isCall, Scope scope)
-        => LookUpExplicitMember(type, name, isSuper: false, isCall, new UseSite(scope, type))
-            ?? MemberLookup.MissingIf(FindInaccessible(type, name, new UseSite(scope, type))
-                ?? (_types.FindHiddenInheritedType(name, scope) is { } hidden ? new MissingMember.Inaccessible(hidden, new UseSite(scope, Receiver: null)) : null)
-                ?? scope.TypesWithNestedAround.Prepend(type).Select(around => FindUnusable(around, name, scope)).FirstOrDefault(static reason => reason is not null)
-                ?? FindInaccessibleOfAny(name, scope));
-
-    /// <summary>
     /// Gets whether nothing has the name <paramref name="syntax"/> at <paramref name="context"/>, neither what can be used
     /// there nor what an error says more about. A member that the type around it may inherit, but that is not known, may have it.
     /// </summary>
@@ -425,13 +345,6 @@ internal sealed partial class Binder
             ? MayInheritUnknownMember(syntax.Name, context)
             : reasons.Any(static diagnostic => diagnostic.Descriptor == DiagnosticDescriptors.Binder.UndefinedIdentifier);
     }
-
-    /// <summary>
-    /// Finds the .NET member <paramref name="name"/> that <paramref name="type"/> inherits and that no program can use yet (see
-    /// <see cref="ProgramTypes.FindUnusableInheritedMember"/>), or returns <see langword="null"/> if there is none.
-    /// </summary>
-    private MissingMember? FindUnusable(DeclaredTypeSymbol type, string name, Scope scope)
-        => _types.FindUnusableInheritedMember(type, name, scope) is var (declaring, obstacle) ? new MissingMember.Unusable(declaring, name, obstacle) : null;
 
     private void ReportInternalType(TextSpan span, string name)
         => _diagnostics.Report(DiagnosticDescriptors.Binder.InaccessibleMember, span, name, "internal");

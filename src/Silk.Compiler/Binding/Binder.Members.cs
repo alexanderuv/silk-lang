@@ -254,30 +254,6 @@ internal sealed partial class Binder
     }
 
     /// <summary>
-    /// Looks up the member <paramref name="name"/> of <paramref name="type"/>, which is not called: a property, field or constant, or the
-    /// methods of the name. It is used at <paramref name="span"/> in <paramref name="scope"/>, through the type itself if
-    /// <paramref name="isStatic"/>. A type nested in <paramref name="type"/> is not looked for.
-    /// </summary>
-    private MemberLookup LookUpMemberOfType(NamedType type, string name, TextSpan span, bool isStatic, Scope scope)
-    {
-        if (MayUseUnknownMember(type, name, isStatic, scope) || MayMeanFailedMember(type, name, span))
-            return new MemberLookup.Unknown();
-
-        var site = UseSite.Of(type, isStatic, scope);
-        var owner = FindOwner(type, name, site);
-        if (!HasMethod(owner, name, site))
-        {
-            var found = LookUpValueMember(type, owner, name, isStatic, scope);
-            return found is MemberLookup.Found { Member: ValueMemberSymbol member } && member.IsStatic != isStatic
-                ? new MemberLookup.Missing(new MissingMember.OfOtherKind(member.IsStatic))
-                : found;
-        }
-
-        var method = MethodsOf(type, name, isStatic, scope).SelectMany(static level => level).FirstOrDefault(method => method.IsStatic == isStatic);
-        return method is not null ? new MemberLookup.Found(method) : new MemberLookup.Missing(new MissingMember.OfOtherKind(!isStatic));
-    }
-
-    /// <summary>
     /// Gets the error that the member <paramref name="name"/> of <paramref name="type"/> is static but used through
     /// a value, or the other way around.
     /// </summary>
@@ -726,74 +702,6 @@ internal sealed partial class Binder
         var fitting = FittingByArityAndNames(unusable, ArgumentNames(list.Arguments));
         var blocked = LeastBlocked(fitting.Count > 0 ? fitting.Select(static fit => fit.Function) : unusable);
         ReportObstacle(list.Name, blocked.ContainingType!, blocked.MemberName, blocked.Obstacle!);
-    }
-
-    /// <summary>
-    /// Looks up the property, field or constant <paramref name="memberName"/> of <paramref name="type"/>, which
-    /// has no visible method of the name.
-    /// </summary>
-    /// <param name="type">The type of the value, or the type itself, that the member is used through.</param>
-    /// <param name="owner">Which of it and the classes that it extends has the name, a result of <see cref="FindOwner"/>.</param>
-    /// <param name="memberName">The name.</param>
-    /// <param name="isStatic">Whether it is used through the type itself.</param>
-    /// <param name="scope">The scope of the use.</param>
-    /// <param name="isCall">Whether the program calls it, so that a method may be meant.</param>
-    private MemberLookup LookUpValueMember(NamedType type, NamedType owner, string memberName, bool isStatic, Scope scope, bool isCall = false)
-    {
-        var site = UseSite.Of(type, isStatic, scope);
-
-        // The class may also inherit it from another type that its header lists, which has been reported.
-        if (type.PlainSuperOf is { } user
-            && MayInheritUnknownMember(user, memberName, isStatic)
-            && !HasVisibleMember(type, memberName, site))
-        {
-            return new MemberLookup.Unknown();
-        }
-
-        if (owner.Type is DeclaredTypeSymbol declaringType)
-        {
-            // An interface can have a property of its own beside a type of an unrelated one.
-            if (declaringType.FindProperty(memberName) is { } own && IsVisible(own, site) || _types.FindOwnNestedType(owner, memberName, scope) is not { } nested)
-                return LookUpProperty(type, declaringType, memberName, isStatic, site, isCall);
-
-            // One that failed has been reported.
-            return nested.Type == TypeSymbol.Error ? new MemberLookup.Unknown() : new MemberLookup.Missing(new MissingMember.OfOtherKind(IsStatic: true));
-        }
-
-        if (FindMember(owner, memberName, site) is { Declaring: var declaring, Member: { } found } usage)
-        {
-            MissingMember? reason = found.Kind switch
-            {
-                _ when !usage.IsUsable => new MissingMember.Inaccessible(usage.AsHidden(), site),
-                MetadataMemberKind.Event => new MissingMember.Unusable(declaring, found.Name, MemberObstacle.Events),
-                MetadataMemberKind.GenericNestedType => new MissingMember.Unusable(declaring, found.Name, MemberObstacle.GenericTypes),
-                MetadataMemberKind.NestedType => new MissingMember.OfOtherKind(IsStatic: true),
-                _ => null,
-            };
-            if (reason is not null)
-                return new MemberLookup.Missing(reason);
-
-            var member = FindUsableMember(declaring, found.Name, type.IsSuper);
-            if (member.Obstacle is { } obstacle)
-                return new MemberLookup.Missing(new MissingMember.Unusable(declaring, member.Name, obstacle));
-
-            // A type of the program, or an interface, may have the property from several interfaces.
-            return !declaring.IsInterface || isStatic && !member.IsStatic ? new MemberLookup.Found(member)
-                : isStatic ? UnlessAmbiguousStatic((NamedTypeSymbol)type.Type, member, scope)
-                : type.IsSuper ? UnlessAmbiguousOnSuper(type, member, site)
-                : InheritingTypeOf(type) is { } inheriting ? UnlessAmbiguous(inheriting, member, site)
-                : type.Definition is { IsInterface: true } dotNet ? UnlessAmbiguousInLibrary(dotNet, member)
-                : new MemberLookup.Found(member);
-        }
-
-        // The member may be one of a base type that the references do not have.
-        if (type.Definition is { LookupLevels.Missing: { } missing } definition)
-            return new MemberLookup.Missing(new MissingMember.Unusable(definition, memberName, missing));
-
-        // An interface of another assembly may have it only through one that it extends.
-        return (isStatic || type.Definition is not { } library ? null : LookUpExplicitInLibrary(library, memberName, isCall))
-            ?? (isStatic || InheritingTypeOf(type) is not { } inheritor ? null : LookUpExplicitMember(inheritor, memberName, type.IsSuper, isCall, site))
-            ?? new MemberLookup.Missing((type.PlainSuperOf is { } around ? FindInaccessible(around, memberName, site) : null) ?? (MissingMember)new MissingMember.NotFound());
     }
 
     /// <summary>

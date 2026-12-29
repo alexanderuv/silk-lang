@@ -226,4 +226,443 @@ internal sealed partial class Binder
     /// </summary>
     private static bool IsAtLevelOfOverridden(FunctionSymbol method)
         => method is MethodSymbol { Overridden: { } overridden } && !IsLeftOut(overridden) || IsOverrideInInterface(method);
+
+    /// <summary>
+    /// Finds which of the .NET interfaces that <paramref name="type"/> extends the static member <paramref name="name"/> is
+    /// one of, for an interface of the program that does not declare the name itself. Where one has a method and another a
+    /// property, it is the property, because a call finds the method itself (see <see cref="StaticMethodsOfInterfaces"/>).
+    /// </summary>
+    /// <returns>The interface, or <see langword="null"/> if there is none or if <paramref name="type"/> is any other type.</returns>
+    private MetadataTypeSymbol? FindInterfaceWithStatic(NamedType type, string name, UseSite site)
+    {
+        if (type.Type is not InterfaceSymbol extending)
+            return null;
+
+        return StaticValuesOf(extending.AllInterfaces, name, site.Scope) is [var value, ..]
+            ? value.DeclaringType
+            : StaticMethodsOfInterfaces(extending, name, site.Scope).FirstOrDefault()?.DeclaringType;
+    }
+
+    /// <summary>
+    /// Gets the static properties, fields and constants <paramref name="name"/> of <paramref name="interfaces"/> that the code
+    /// in <paramref name="scope"/> can use, without those that a member of an interface which extends theirs hides. Those that
+    /// no program can use are there only if there is no other.
+    /// </summary>
+    private List<MetadataValueMember> StaticValuesOf(IEnumerable<NamedTypeSymbol> interfaces, string name, Scope scope)
+    {
+        List<MetadataValueMember> values =
+        [
+            .. ProgramTypes.InterfacesWith(interfaces, name, scope)
+                .Where(type => type.FindOtherMember(name) is { IsPublic: true, Kind: MetadataMemberKind.PropertyOrField })
+                .Select(type => type.FindValueMember(name))
+                .OfType<MetadataValueMember>()
+                .Where(static value => value.IsStatic),
+        ];
+        return values.FindAll(static value => value.Obstacle is null) is { Count: > 0 } usable ? usable : values;
+    }
+
+    /// <summary>
+    /// Gets the static methods <paramref name="name"/> of the .NET interfaces that <paramref name="type"/> extends and that the
+    /// code in <paramref name="scope"/> can use. One that another hides, also one that is not static, has that among its
+    /// <see cref="MetadataFunction.Hiders"/>.
+    /// </summary>
+    private static IEnumerable<MetadataMethod> StaticMethodsOfInterfaces(InterfaceSymbol type, string name, Scope scope)
+    {
+        ImmutableArray<MetadataTypeSymbol> extended = [.. type.AllInterfaces.OfType<MetadataTypeSymbol>().Where(inherited => IsVisible(inherited, scope))];
+        return new LookupLevels([[], extended], TypeArguments: [], Missing: null)
+            .FindMembers(declaring => declaring.Methods.Where(method => method.IsNamed(name)))[LookupLevels.ExtendedInterfaces]
+            .Where(static method => method.IsStatic);
+    }
+
+    /// <summary>
+    /// Gets whether a use of <paramref name="value"/>, one that <paramref name="type"/> declares or inherits, does not mean it
+    /// because it is static and the type is an interface of another assembly: another one of its interfaces hides it, or no
+    /// program can use it and another one has a static member of the name that can be used (see <see cref="StaticValuesOf"/>).
+    /// </summary>
+    private bool IsPassedOverStatic(MetadataTypeSymbol type, MetadataValueMember? value, Scope scope)
+        => type.IsInterface
+            && value is { IsStatic: true }
+            && value.DeclaringType != type
+            && !StaticValuesOf(type.AllInterfaces.Prepend(type), value.Name, scope).Contains(value);
+
+    /// <summary>
+    /// Finds <paramref name="member"/>, a static property, field or constant that <paramref name="type"/> has from an interface, unless
+    /// it also has another one from an unrelated interface.
+    /// </summary>
+    private MemberLookup UnlessAmbiguousStatic(NamedTypeSymbol type, MetadataValueMember member, Scope scope)
+        => FindAmbiguousStaticMember(type, member, scope) is { } other ? new MemberLookup.Ambiguous([member, other]) : new MemberLookup.Found(member);
+
+    /// <summary>
+    /// Finds the static member that a use of <paramref name="member"/> in <paramref name="type"/> can mean as well (see
+    /// <see cref="UnlessAmbiguousStatic"/>), or returns <see langword="null"/> if there is none.
+    /// </summary>
+    private MetadataValueMember? FindAmbiguousStaticMember(NamedTypeSymbol type, MetadataValueMember member, Scope scope)
+        => type.IsInterface ? StaticValuesOf(type.AllInterfaces.Prepend(type), member.Name, scope).Find(value => value != member) : null;
+
+    /// <summary>
+    /// Finds which of <paramref name="type"/>, the classes that it extends and the interfaces that it has the member
+    /// <paramref name="name"/> is one of: the innermost that has one that the code at
+    /// <paramref name="site"/> can use, or one that failed.
+    /// </summary>
+    /// <returns>The type, or <paramref name="type"/> if none has it, whose only member of the name can then be one of <c>Any</c>.</returns>
+    private NamedType FindOwner(NamedType type, string name, UseSite site)
+    {
+        if (_types.HierarchyOf(type).FirstOrDefault(declaring => DeclaresMember(declaring, name, site)) is { } own)
+            return own;
+
+        // A static member and one that is not can come from two interfaces.
+        var withStatic = FindInterfaceWithStatic(type, name, site);
+        var owner = site.IsThroughType && withStatic is not null
+            ? withStatic
+            : InheritingTypeOf(type) is { } inheriting ? FindInterfaceWith(inheriting, name, type.IsSuper, site) ?? withStatic : null;
+        return owner is null ? type : NamedTypeOf(owner);
+    }
+
+    /// <inheritdoc/>
+    public bool DeclaresMember(NamedType type, string name, UseSite site)
+        => type.Type is DeclaredTypeSymbol declared
+            ? HasFailedMember(declared, name)
+                || declared.FindProperty(name) is { } property && IsVisible(property.Visibility, declared, site)
+                || declared.FindMethods(name).Any(method => !declared.IsMethodOfAny(method) && IsVisible(method, site))
+                || declared is not InterfaceSymbol && _types.FindOwnNestedType(type, name, site.Scope) is not null
+            : FindMember(type, name, site) is { IsUsable: true };
+
+    /// <summary>
+    /// Gets whether the innermost member <paramref name="name"/> of <paramref name="owner"/>, a result of
+    /// <see cref="FindOwner"/>, that the code at <paramref name="site"/> can use is a method.
+    /// </summary>
+    private bool HasMethod(NamedType owner, string name, UseSite site)
+        => owner.Type is DeclaredTypeSymbol declared
+            ? declared.FindProperty(name) is null && declared.FindMethods(name).Any(method => IsVisible(method, site))
+            : FindMember(owner, name, site) is { Member: null };
+
+    /// <summary>
+    /// Gets whether <paramref name="type"/> has a member <paramref name="name"/> that the code at
+    /// <paramref name="site"/> can use.
+    /// </summary>
+    private bool HasVisibleMember(NamedType type, string name, UseSite site)
+        => _types.HierarchyOf(type).Any(declaring => DeclaresMember(declaring, name, site))
+            || InheritingTypeOf(type) is { } inheriting && FindInterfaceWith(inheriting, name, type.IsSuper, site) is not null
+            || FindInterfaceWithStatic(type, name, site) is not null
+            || type.Type is InterfaceSymbol && _types.FindOwnNestedType(type, name, site.Scope) is not null
+            || type.Type is DeclaredTypeSymbol declared && declared.FindMethods(name).Any(method => IsVisible(method, site));
+
+    /// <summary>
+    /// Gets whether an object of <paramref name="type"/> has a property, field or method <paramref name="name"/> that the
+    /// code in <paramref name="scope"/> can use through it, and not only a static one.
+    /// </summary>
+    private bool HasMemberOfObject(NamedType type, string name, Scope scope)
+    {
+        var site = UseSite.Of(type, isStatic: false, scope);
+        var owner = FindOwner(type, name, site);
+        if (owner.Type is DeclaredTypeSymbol declared)
+        {
+            // The methods of a type of the program include the static one that it inherits from 'Any'.
+            if (!declared.FindMethods(name).Any())
+                return HasVisibleMember(type, name, site);
+        }
+        else if (FindMember(owner, name, site) is { Member: { IsStatic: false } member } found)
+        {
+            return found.IsUsable && member.Kind == MetadataMemberKind.PropertyOrField;
+        }
+
+        return MethodsOf(type, name, isStatic: false, scope).Exists(static level => level.Any(static method => !method.IsStatic));
+    }
+
+    /// <summary>
+    /// Gets whether a use of <paramref name="name"/>, a <see cref="HasMemberOfObject">member of an object</see> of
+    /// <paramref name="type"/>, means its methods, and not a property or field that hides them.
+    /// </summary>
+    private bool HasMethodOfObject(NamedType type, string name, Scope scope)
+    {
+        var site = UseSite.Of(type, isStatic: false, scope);
+        var owner = FindOwner(type, name, site);
+        var hasValue = owner.Type is DeclaredTypeSymbol declared
+            ? declared.FindProperty(name) is not null
+            : FindMember(owner, name, site) is { Member.Kind: MetadataMemberKind.PropertyOrField };
+        return !hasValue && MethodsOf(type, name, isStatic: false, scope).Exists(static level => level.Any(static method => !method.IsStatic));
+    }
+
+    /// <summary>
+    /// Gets whether a call of <paramref name="name"/> after <paramref name="type"/> and a dot can mean a static method.
+    /// </summary>
+    private bool HasStaticMethod(NamedType type, string name, Scope scope)
+        => MethodsOf(type, name, isStatic: null, scope).Exists(static level => level.Any(static method => method.IsStatic));
+
+    /// <summary>
+    /// Finds the member <paramref name="name"/> of <paramref name="type"/>, its own or an inherited one, that is not visible to the code at
+    /// <paramref name="site"/>, which can use no other one of the name, or returns <see langword="null"/> if there is none.
+    /// </summary>
+    private MissingMember.Inaccessible? FindInaccessible(DeclaredTypeSymbol type, string name, UseSite site)
+        => FindHiddenMember(type, name, site) is { } hidden ? new(hidden, site) : null;
+
+    /// <inheritdoc/>
+    public HiddenMember? FindHiddenMember(DeclaredTypeSymbol type, string name, UseSite site)
+    {
+        var hidden = _types.HierarchyOf(NamedTypeOf(type)).SelectMany(declaring => FindHiddenMembers(declaring, name, site));
+        return ClosestToUsable(hidden.Concat(FindHiddenInInterfaces(type, name, site)), site);
+    }
+
+    /// <summary>
+    /// Finds the property, methods or nested type <paramref name="name"/> that <paramref name="type"/> itself has and that
+    /// the code at <paramref name="site"/> cannot use. In an interface that the code cannot use, that is every one, and its
+    /// visibility is the one of the interface. A .NET type also has those that it inherits, and gives only one of them.
+    /// </summary>
+    private IEnumerable<HiddenMember> FindHiddenMembers(NamedType type, string name, UseSite site)
+    {
+        if (type.Type is not DeclaredTypeSymbol declared)
+            return FindMember(type, name, site) is { IsUsable: false } found ? [found.AsHidden()] : [];
+
+        var (property, methods) = (declared.FindProperty(name), declared.FindMethods(name));
+        if (declared is InterfaceSymbol && FindHiddenAround(declared, site.Scope) is { } around)
+        {
+            return (property is null ? methods : methods.Prepend<ValueSymbol>(property))
+                .Select(member => new HiddenMember(declared, around.Visibility.Keyword, member));
+        }
+
+        if (_types.BodyOf(declared).LookupLocalType(name) is DeclaredTypeSymbol nested && !IsVisible(nested, site.Scope))
+            return [new HiddenMember(declared, nested.Visibility.Keyword, nested)];
+        if (property is not null && !IsVisible(property, site))
+            return [new HiddenMember(declared, property.Visibility.Keyword, property)];
+
+        return methods.Where(method => !IsVisible(method, site)).Select(method => new HiddenMember(declared, method.Visibility.Keyword, method));
+    }
+
+    /// <summary>
+    /// Finds the members <paramref name="name"/> of the interfaces that <paramref name="type"/> has, as
+    /// <see cref="FindHiddenMembers"/> does. Only an interface inherits those that are static or types.
+    /// </summary>
+    private IEnumerable<HiddenMember> FindHiddenInInterfaces(DeclaredTypeSymbol type, string name, UseSite site)
+        => type.AllInterfaces.Select(NamedTypeOf)
+            .Where(inherited => type is InterfaceSymbol || inherited.Type is DeclaredTypeSymbol || FindMember(inherited, name, site) is { Member.IsStatic: false })
+            .SelectMany(inherited => FindHiddenMembers(inherited, name, site));
+
+    /// <summary>
+    /// Finds the member <paramref name="name"/> of <c>Any</c> if it is not public, so that the code in <paramref name="scope"/> cannot use it
+    /// on a type of the program that has no other one of the name, or returns <see langword="null"/>. Another receiver would not help.
+    /// </summary>
+    private MissingMember? FindInaccessibleOfAny(string name, Scope scope)
+        => FindMember(NamedTypeOf(_core.Object), name) is { IsUsable: false } found ? new MissingMember.Inaccessible(found.AsHidden(), new UseSite(scope, Receiver: null)) : null;
+
+    /// <summary>
+    /// Finds the .NET member <paramref name="name"/> that <paramref name="type"/> inherits and that no program can use yet (see
+    /// <see cref="ProgramTypes.FindUnusableInheritedMember"/>), or returns <see langword="null"/> if there is none.
+    /// </summary>
+    private MissingMember? FindUnusable(DeclaredTypeSymbol type, string name, Scope scope)
+        => _types.FindUnusableInheritedMember(type, name, scope) is var (declaring, obstacle) ? new MissingMember.Unusable(declaring, name, obstacle) : null;
+
+    /// <summary>
+    /// Looks up the member <paramref name="name"/> of <paramref name="type"/>, which is not called: a property, field or constant, or the
+    /// methods of the name. It is used at <paramref name="span"/> in <paramref name="scope"/>, through the type itself if
+    /// <paramref name="isStatic"/>. A type nested in <paramref name="type"/> is not looked for.
+    /// </summary>
+    private MemberLookup LookUpMemberOfType(NamedType type, string name, TextSpan span, bool isStatic, Scope scope)
+    {
+        if (MayUseUnknownMember(type, name, isStatic, scope) || MayMeanFailedMember(type, name, span))
+            return new MemberLookup.Unknown();
+
+        var site = UseSite.Of(type, isStatic, scope);
+        var owner = FindOwner(type, name, site);
+        if (!HasMethod(owner, name, site))
+        {
+            var found = LookUpValueMember(type, owner, name, isStatic, scope);
+            return found is MemberLookup.Found { Member: ValueMemberSymbol member } && member.IsStatic != isStatic
+                ? new MemberLookup.Missing(new MissingMember.OfOtherKind(member.IsStatic))
+                : found;
+        }
+
+        var method = MethodsOf(type, name, isStatic, scope).SelectMany(static level => level).FirstOrDefault(method => method.IsStatic == isStatic);
+        return method is not null ? new MemberLookup.Found(method) : new MemberLookup.Missing(new MissingMember.OfOtherKind(!isStatic));
+    }
+
+    /// <summary>
+    /// Looks up the property, field or constant <paramref name="memberName"/> of <paramref name="type"/>, which
+    /// has no visible method of the name.
+    /// </summary>
+    /// <param name="type">The type of the value, or the type itself, that the member is used through.</param>
+    /// <param name="owner">Which of it and the classes that it extends has the name, a result of <see cref="FindOwner"/>.</param>
+    /// <param name="memberName">The name.</param>
+    /// <param name="isStatic">Whether it is used through the type itself.</param>
+    /// <param name="scope">The scope of the use.</param>
+    /// <param name="isCall">Whether the program calls it, so that a method may be meant.</param>
+    private MemberLookup LookUpValueMember(NamedType type, NamedType owner, string memberName, bool isStatic, Scope scope, bool isCall = false)
+    {
+        var site = UseSite.Of(type, isStatic, scope);
+
+        // The class may also inherit it from another type that its header lists, which has been reported.
+        if (type.PlainSuperOf is { } user
+            && MayInheritUnknownMember(user, memberName, isStatic)
+            && !HasVisibleMember(type, memberName, site))
+        {
+            return new MemberLookup.Unknown();
+        }
+
+        if (owner.Type is DeclaredTypeSymbol declaringType)
+        {
+            // An interface can have a property of its own beside a type of an unrelated one.
+            if (declaringType.FindProperty(memberName) is { } own && IsVisible(own, site) || _types.FindOwnNestedType(owner, memberName, scope) is not { } nested)
+                return LookUpProperty(type, declaringType, memberName, isStatic, site, isCall);
+
+            // One that failed has been reported.
+            return nested.Type == TypeSymbol.Error ? new MemberLookup.Unknown() : new MemberLookup.Missing(new MissingMember.OfOtherKind(IsStatic: true));
+        }
+
+        if (FindMember(owner, memberName, site) is { Declaring: var declaring, Member: { } found } usage)
+        {
+            MissingMember? reason = found.Kind switch
+            {
+                _ when !usage.IsUsable => new MissingMember.Inaccessible(usage.AsHidden(), site),
+                MetadataMemberKind.Event => new MissingMember.Unusable(declaring, found.Name, MemberObstacle.Events),
+                MetadataMemberKind.GenericNestedType => new MissingMember.Unusable(declaring, found.Name, MemberObstacle.GenericTypes),
+                MetadataMemberKind.NestedType => new MissingMember.OfOtherKind(IsStatic: true),
+                _ => null,
+            };
+            if (reason is not null)
+                return new MemberLookup.Missing(reason);
+
+            var member = FindUsableMember(declaring, found.Name, type.IsSuper);
+            if (member.Obstacle is { } obstacle)
+                return new MemberLookup.Missing(new MissingMember.Unusable(declaring, member.Name, obstacle));
+
+            // A type of the program, or an interface, may have the property from several interfaces.
+            return !declaring.IsInterface || isStatic && !member.IsStatic ? new MemberLookup.Found(member)
+                : isStatic ? UnlessAmbiguousStatic((NamedTypeSymbol)type.Type, member, scope)
+                : type.IsSuper ? UnlessAmbiguousOnSuper(type, member, site)
+                : InheritingTypeOf(type) is { } inheriting ? UnlessAmbiguous(inheriting, member, site)
+                : type.Definition is { IsInterface: true } dotNet ? UnlessAmbiguousInLibrary(dotNet, member)
+                : new MemberLookup.Found(member);
+        }
+
+        // The member may be one of a base type that the references do not have.
+        if (type.Definition is { LookupLevels.Missing: { } missing } definition)
+            return new MemberLookup.Missing(new MissingMember.Unusable(definition, memberName, missing));
+
+        // An interface of another assembly may have it only through one that it extends.
+        return (isStatic || type.Definition is not { } library ? null : LookUpExplicitInLibrary(library, memberName, isCall))
+            ?? (isStatic || InheritingTypeOf(type) is not { } inheritor ? null : LookUpExplicitMember(inheritor, memberName, type.IsSuper, isCall, site))
+            ?? new MemberLookup.Missing((type.PlainSuperOf is { } around ? FindInaccessible(around, memberName, site) : null) ?? (MissingMember)new MissingMember.NotFound());
+    }
+
+    /// <summary>
+    /// Looks up the property <paramref name="name"/> of <paramref name="type"/>, which <paramref name="owner"/> declares, if the code at
+    /// <paramref name="site"/> can use it. It is used through the type itself if <paramref name="isStatic"/>.
+    /// On <c>super</c>, its own accessors run. A method may be meant if <paramref name="isCall"/>.
+    /// </summary>
+    private MemberLookup LookUpProperty(NamedType type, DeclaredTypeSymbol owner, string name, bool isStatic, UseSite site, bool isCall)
+    {
+        if (owner.FindProperty(name) is { } property && IsVisible(property, site))
+        {
+            var found = type.IsSuper ? UnlessAmbiguousOnSuper(type, property, site)
+                : isStatic ? new MemberLookup.Found(property)
+                : UnlessAmbiguous((DeclaredTypeSymbol)type.Type, property, site);
+            return found is MemberLookup.Found && !type.IsSuper ? new MemberLookup.Found(WithVisibleSetter(property, site)) : found;
+        }
+
+        var declared = InheritingTypeOf(type) as DeclaredTypeSymbol ?? throw new UnreachableException($"'{type.Name}' is a type of the program.");
+        if (MayInheritUnknownMember(declared, name, isStatic))
+            return new MemberLookup.Unknown();
+
+        return (isStatic ? null : LookUpExplicitMember(declared, name, type.IsSuper, isCall, site))
+            ?? new MemberLookup.Missing(FindInaccessible(declared, name, site)
+                ?? FindUnusable(declared, name, site.Scope)
+                ?? FindInaccessibleOfAny(name, site.Scope)
+                ?? new MissingMember.NotFound());
+    }
+
+    /// <summary>
+    /// Gets the declaration of <paramref name="property"/>, or of what it overrides, whose setter the code at
+    /// <paramref name="site"/> can use, or the property itself if there is none. The code in a base class can use the
+    /// <c>protected</c> setter that it declares, but not the one that overrides it. Properties with a setter have the
+    /// same type as what they override.
+    /// </summary>
+    private static PropertySymbol WithVisibleSetter(PropertySymbol property, UseSite site)
+    {
+        for (var declared = property; declared is { HasSetter: true }; declared = declared.Overridden as PropertySymbol)
+        {
+            if (IsVisible(declared.SetterVisibility, declared.DeclaringType, site))
+                return declared;
+        }
+
+        return property;
+    }
+
+    /// <summary>
+    /// Finds the member of <paramref name="type"/> that the name <paramref name="name"/> alone means in
+    /// its code, its own or an inherited one. One that failed is a variable of the error type.
+    /// </summary>
+    private ValueSymbol? LookUpMember(DeclaredTypeSymbol type, string name, Scope scope)
+    {
+        var site = new UseSite(scope, type);
+        var own = _types.MembersOf(type).LookupLocalValueCandidates(name);
+        return own.FirstOrDefault(member => member is not FunctionSymbol method || !type.IsMethodOfAny(method))
+            ?? _types.HierarchyOf(NamedTypeOf(type)).Skip(1).Select(FindValue).FirstOrDefault(static member => member is not null)
+            ?? FindValueOfInterfaces()
+            ?? own.FirstOrDefault();
+
+        // A property comes before a method, and then one that is not static before one that is.
+        ValueSymbol? FindValueOfInterfaces()
+        {
+            var ofObject = FindInterfaceWith(type, name, isSuper: false, site) is { } inherited ? FindValue(NamedTypeOf(inherited)) : null;
+            if (ofObject is not (null or FunctionSymbol))
+                return ofObject;
+
+            var ofType = FindInterfaceWithStatic(NamedTypeOf(type), name, site) is { } withStatic ? FindValue(NamedTypeOf(withStatic)) : null;
+            return ofType is null or FunctionSymbol ? ofObject ?? ofType : ofType;
+        }
+
+        ValueSymbol? FindValue(NamedType declaring)
+        {
+            if (declaring.Type is DeclaredTypeSymbol declared)
+            {
+                return _types.MembersOf(declared).LookupLocalValueCandidates(name).FirstOrDefault(member => member switch
+                {
+                    FunctionSymbol method => !declared.IsMethodOfAny(method) && IsVisible(method, site),
+                    PropertySymbol property => IsVisible(property.Visibility, declared, site),
+                    _ => true,
+                });
+            }
+
+            return FindMember(declaring, name, site) switch
+            {
+                // They are used on 'self', which is an object of the class, as 'super' is.
+                { Member: null } => MethodsOf(declaring with { IsSuper = true }, name, isStatic: false, scope).SelectMany(static level => level).FirstOrDefault(),
+                { IsUsable: true, Declaring: var dotNet, Member.Kind: MetadataMemberKind.PropertyOrField } => FindUsableMember(dotNet, name),
+                _ => null,
+            };
+        }
+    }
+
+    /// <summary>
+    /// Looks up the member or nested type that <paramref name="name"/> alone means in <paramref name="type"/>, whose code is in
+    /// <paramref name="scope"/>, but that this code cannot use so, or returns <see langword="null"/> if there is none.
+    /// </summary>
+    private MemberLookup? LookUpUnusableName(DeclaredTypeSymbol type, string name, bool isCall, Scope scope)
+        => LookUpExplicitMember(type, name, isSuper: false, isCall, new UseSite(scope, type))
+            ?? MemberLookup.MissingIf(FindInaccessible(type, name, new UseSite(scope, type))
+                ?? (_types.FindHiddenInheritedType(name, scope) is { } hidden ? new MissingMember.Inaccessible(hidden, new UseSite(scope, Receiver: null)) : null)
+                ?? scope.TypesWithNestedAround.Prepend(type).Select(around => FindUnusable(around, name, scope)).FirstOrDefault(static reason => reason is not null)
+                ?? FindInaccessibleOfAny(name, scope));
+
+    /// <summary>
+    /// Gets whether the member <paramref name="name"/>, used on <paramref name="type"/> or on a value of it and not called, may be one
+    /// that is not known. That is so if a supertype that is not known may have it, unless a type that has that supertype declares the
+    /// member itself. On <c>super</c>, what the code's own type lists beside the base class counts only if that has no such member.
+    /// </summary>
+    private bool MayUseUnknownMember(NamedType type, string name, bool isStatic, Scope scope)
+    {
+        var site = UseSite.Of(type, isStatic, scope);
+        return type.PlainSuperOf is { } user && !HasVisibleMember(type with { PlainSuperOf = null }, name, site) ? MayInheritUnknownMember(user, name, isStatic)
+            : type.Type is DeclaredTypeSymbol declared && MayInheritUnknownMember(declared, name, isStatic, hiding => Declares(hiding, name, isUsedOn: hiding == declared, site));
+    }
+
+    /// <summary>
+    /// Gets whether <paramref name="type"/> itself declares a member <paramref name="name"/> that is meant instead of one that it
+    /// inherits. If the member <paramref name="isUsedOn"/> the type itself, any one is. A type that inherits it may have the name from
+    /// elsewhere too if the code at <paramref name="site"/> cannot use the member, or if it is an <c>override</c> in an interface.
+    /// </summary>
+    private bool Declares(DeclaredTypeSymbol type, string name, bool isUsedOn, UseSite site)
+        => !HasFailedMember(type, name)
+            && (_types.BodyOf(type).LookupLocalType(name) is DeclaredTypeSymbol nested && (isUsedOn || IsVisible(nested, site.Scope))
+                || _types.MembersOf(type).LookupLocalValueCandidates(name).Any(member => isUsedOn
+                    || IsVisible(member, site) && !(type is InterfaceSymbol && member is PropertySymbol { IsOverride: true } or MethodSymbol { IsOverride: true })));
 }

@@ -922,47 +922,4 @@ internal sealed partial class Binder
         /// <summary>A subscript.</summary>
         Subscript,
     }
-
-    /// <summary>
-    /// Looks up the property <paramref name="name"/> of <paramref name="type"/>, which <paramref name="owner"/> declares, if the code at
-    /// <paramref name="site"/> can use it. It is used through the type itself if <paramref name="isStatic"/>.
-    /// On <c>super</c>, its own accessors run. A method may be meant if <paramref name="isCall"/>.
-    /// </summary>
-    private MemberLookup LookUpProperty(NamedType type, DeclaredTypeSymbol owner, string name, bool isStatic, UseSite site, bool isCall)
-    {
-        if (owner.FindProperty(name) is { } property && IsVisible(property, site))
-        {
-            var found = type.IsSuper ? UnlessAmbiguousOnSuper(type, property, site)
-                : isStatic ? new MemberLookup.Found(property)
-                : UnlessAmbiguous((DeclaredTypeSymbol)type.Type, property, site);
-            return found is MemberLookup.Found && !type.IsSuper ? new MemberLookup.Found(WithVisibleSetter(property, site)) : found;
-        }
-
-        var declared = InheritingTypeOf(type) as DeclaredTypeSymbol ?? throw new UnreachableException($"'{type.Name}' is a type of the program.");
-        if (MayInheritUnknownMember(declared, name, isStatic))
-            return new MemberLookup.Unknown();
-
-        return (isStatic ? null : LookUpExplicitMember(declared, name, type.IsSuper, isCall, site))
-            ?? new MemberLookup.Missing(FindInaccessible(declared, name, site)
-                ?? FindUnusable(declared, name, site.Scope)
-                ?? FindInaccessibleOfAny(name, site.Scope)
-                ?? new MissingMember.NotFound());
-    }
-
-    /// <summary>
-    /// Gets the declaration of <paramref name="property"/>, or of what it overrides, whose setter the code at
-    /// <paramref name="site"/> can use, or the property itself if there is none. The code in a base class can use the
-    /// <c>protected</c> setter that it declares, but not the one that overrides it. Properties with a setter have the
-    /// same type as what they override.
-    /// </summary>
-    private static PropertySymbol WithVisibleSetter(PropertySymbol property, UseSite site)
-    {
-        for (var declared = property; declared is { HasSetter: true }; declared = declared.Overridden as PropertySymbol)
-        {
-            if (IsVisible(declared.SetterVisibility, declared.DeclaringType, site))
-                return declared;
-        }
-
-        return property;
-    }
 }
