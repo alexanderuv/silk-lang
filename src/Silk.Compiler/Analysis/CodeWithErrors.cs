@@ -70,7 +70,10 @@ internal sealed class CodeWithErrors
             && diagnostic.Descriptor != DiagnosticDescriptors.Binder.MissingMainFunction && !undecided.Contains(diagnostic)).ToLookup(static error => error.IsAboutNull);
         found.AddCodeAt([.. errors[false].Select(static error => error.Span.Start), .. program.UnknownUses]);
         found.AddUsersOf(program.UsesOfInferred);
-        found._waitingErrors.UnionWith(errors[true].Where(error => found.HasErrorAround(error.Span.Start)));
+
+        // An error only waits if another one is reported, so that a program with errors never looks correct.
+        if (syntaxDiagnostics.HasErrors || errors[false].Any())
+            found._waitingErrors.UnionWith(errors[true].Where(error => found.HasErrorAround(error.Span.Start)));
         found.AddCodeAt(errors[true].Select(static error => error.Span.Start));
         return found;
     }

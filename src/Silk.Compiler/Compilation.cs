@@ -105,8 +105,7 @@ public sealed class Compilation
             // only the names they declared, typed Error.
             var boundProgram = binder.Bind(compilationUnit);
 
-            // Phase 3: Flow analysis, even after errors, of the code that has none. It is reported with the binder's diagnostics, except those
-            // that wait for an error in the same code.
+            // Phase 3: Flow analysis, even after errors, of the code that has none. It is reported with the binder's diagnostics.
             var errors = CodeWithErrors.Find(compilationUnit, parser.Diagnostics, boundProgram);
             var flow = FlowAnalysis.Analyze(boundProgram, errors);
             semanticDiagnostics = flow.DiagnosticsWith(boundProgram, errors);
