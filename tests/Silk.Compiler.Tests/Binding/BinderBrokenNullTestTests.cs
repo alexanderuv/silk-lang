@@ -586,9 +586,6 @@ public sealed class BinderBrokenNullTestTests
         AssertAfterTest("let l: Int = x", "SILK2009 @14: Cannot convert type 'String?' to 'Int'");
         AssertAfterTest("if x { }", NotABool(4, "String?", "x != null"));
         AssertAfterTest("-x", "SILK2021 @1: Operator '-' cannot be applied to an operand of type 'String?'");
-        AssertAfterTest("let l: String?; Print(l)", "SILK2030 @23: Variable 'l' must be assigned before it is used");
-
-        AssertAfterTest("var u: Int; when b { true -> u = 1; false -> u = 2 }; Print(u)", "SILK2030 @61: Variable 'u' must be assigned before it is used");
         AssertAfterTest("let l = when b { true -> 1; false -> 2 }", "SILK2042 @9: 'when' must have an 'else' branch when its value is used, unless its entries cover every value");
         AssertAfterTest("(c ? x : null).Length", "SILK2351 @16: Cannot use 'Length' on a value of type 'String?' because it may be null; use '?.', '!!' or copy it into a 'let' local and check the copy");
         AssertAfterTest("S(c ? x : p.Name)", "SILK2009 @11: Cannot convert type 'String?' to 'String'\n@11: 'String?' may be null; use '??', '!!' or check for null first");

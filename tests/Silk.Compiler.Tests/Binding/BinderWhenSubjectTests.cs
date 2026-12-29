@@ -446,35 +446,14 @@ public sealed class BinderWhenSubjectTests
             Analyze($"{function}\nfunc Main() {{ }}").Diagnostics.Select(static diagnostic => diagnostic.Descriptor.Id));
 
     [Fact]
-    public void SubjectOfAnUnknownType_LeavesNoLoop()
-    {
-        var (_, diagnostics, text) = Analyze("""
-            func F(): Int {
-                while true {
-                    when B() { 1 -> Print(1); 2 -> return 2 }
-                }
-                return 3
-            }
-            func B(): Bol = throw Exception()
-            func Main() { }
-            """);
-
-        Assert.Equal([DiagnosticDescriptors.Binder.UndefinedType, DiagnosticDescriptors.Binder.UnreachableCode], diagnostics.Select(static diagnostic => diagnostic.Descriptor));
-        Assert.Equal((5, 5), text.GetLineAndColumn(diagnostics[1].Span.Start));
-    }
-
-    [Fact]
     public void SubjectOfAnUnknownType_LeavesTheBodiesChecked()
         => AssertErrors("""
             class A {
                 let B: Bol = true
                 func F(): Int = when B { true -> 1; false -> "a" }
-                func G() { let x: Int; when B { true -> x = 1; false -> Print(x) }; x = 2 }
             }
             func Main() { }
             """,
             "SILK2014 2:12: The type 'Bol' could not be found",
-            "SILK2009 3:50: Cannot convert type 'String' to 'Int'",
-            "SILK2030 4:67: Variable 'x' must be assigned before it is used",
-            "SILK2031 4:73: Cannot assign to 'x' because it is declared with 'let' and may already have been assigned");
+            "SILK2009 3:50: Cannot convert type 'String' to 'Int'");
 }

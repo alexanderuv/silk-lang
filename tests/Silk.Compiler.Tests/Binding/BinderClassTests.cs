@@ -480,7 +480,6 @@ public sealed class BinderClassTests
 
     [Theory]
     [InlineData("func F(init: Int) { }")]
-    [InlineData("let init = 1")]
     [InlineData("func F( { self.init(1) }")]
     [InlineData("let B Int = 1 { init(a: Int) { } }")]
     public void InitThatDeclaresNoConstructor_LeavesTheUnassignedPropertyReported(string member)

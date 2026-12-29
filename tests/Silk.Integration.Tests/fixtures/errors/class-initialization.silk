@@ -5,7 +5,6 @@ class Person(let Name: String, age: Int) {
         Greet()
         if age > 0 { Age = age }
         Print(Email)
-        return
     }
     let Label: String = Suffix
     let Suffix: String = "!"
@@ -20,11 +19,8 @@ class Point {
         if y < 0 { return }
         Y = y
         Print(self.X)
-        return Y
     }
-    init(y: Int) { X = 0; Y = y }
-    private init { }
-    open init(text: String) {
+    init(text: String) {
         let parsed: Int
         X = parsed
         Y = 1
@@ -33,13 +29,32 @@ class Point {
         Print(Y)
     }
 }
-func Keep(p: Point) { }
 class Kept(let P: Int) {
     let Self: Kept = self
+}
+
+// The code that creates an object has errors of its own here, so what it assigns is not checked (rule 6.29).
+class Place {
+    let X: Int
+    let Y: Int
+    init {
+        return
+    }
+    init(x: Int) { X = x }
+    init(x: Int, y: Int) {
+        X = x
+        return Y
+    }
+    init(y: Int) { X = 0; Y = y }
+    private init { }
+    open init(text: String) { Y = 1 }
+}
+func Keep(p: Place) { }
+class Rest(let P: Int) {
     init(text: String) { }
 }
 
 func Main() {
-    Point()
+    Place()
     Person("Ann", 3).Greet()
 }

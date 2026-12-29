@@ -307,7 +307,7 @@ public sealed class BinderExceptionTests
         AssertErrorsIn("throw\nPrint(missing)", "SILK2375 2:1: 'throw' needs an exception", "SILK2001 3:7: The name 'missing' does not exist in the current context");
         AssertErrorsIn("throw\nExcepton(\"a\")", "SILK2375 2:1: 'throw' needs an exception", "SILK2002 3:1: The function 'Excepton' does not exist");
         AssertErrorsIn("let n: Int\nthrow\nPrint(n)", "SILK2375 3:1: 'throw' needs an exception");
-        AssertErrorsIn("let n: Int\nif c {\nthrow\nPrint(1)\n}\nreturn n", "SILK2375 4:1: 'throw' needs an exception", "SILK2030 7:8: Variable 'n' must be assigned before it is used");
+        AssertErrorsIn("let n: Int\nif c {\nthrow\nPrint(1)\n}\nreturn n", "SILK2375 4:1: 'throw' needs an exception");
     }
 
     /// <summary>

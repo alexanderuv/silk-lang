@@ -2151,8 +2151,6 @@ public sealed class CompilationTests
             [
                 $"{Binder.CannotAssignToLet.Id} 10:9: Cannot assign to 'Name' because it is declared with 'let'; declare it with 'var' to allow changes",
                 $"{Binder.CannotAssignToLet.Id} 11:14: Cannot assign to 'Name' because it is declared with 'let'; declare it with 'var' to allow changes",
-                $"{Binder.UsedBeforeObjectAssigned.Id} 12:9: 'Speak' cannot be used until property 'Own' is assigned",
-                $"{Binder.UsedBeforeObjectAssigned.Id} 13:14: 'Rename' cannot be used until property 'Own' is assigned",
                 $"{Binder.InaccessibleMember.Id} 17:15: 'Secret' is private and cannot be used here",
                 $"{Binder.InaccessibleMember.Id} 18:20: 'Secret' is private and cannot be used here",
                 $"{Binder.ProtectedMemberOfOtherReceiver.Id} 20:21: 'Animal.Shared' is protected; in 'Dog' it needs a receiver of type 'Dog'",
@@ -2350,21 +2348,21 @@ public sealed class CompilationTests
                 $"{Binder.PropertyNotInitialized.Id} 2:9: Property 'Age' must be assigned by an initializer or an 'init' block",
                 $"{Binder.UsedBeforeObjectAssigned.Id} 5:9: 'Greet' cannot be used until property 'Age' is assigned",
                 $"{Binder.PropertyUsedBeforeAssigned.Id} 7:15: Property 'Email' must be assigned before it is used",
-                $"{Binder.ReturnNotAllowed.Id} 8:9: 'return' is not allowed in an 'init' block",
-                $"{Binder.PropertyUsedBeforeAssigned.Id} 10:25: Property 'Suffix' must be assigned before it is used",
-                $"{Binder.ConstructorLeavesPropertyUnassigned.Id} 17:5: This constructor must assign property 'Y' on every path",
-                $"{Binder.ConstructorLeavesPropertyUnassigned.Id} 20:20: This constructor must assign property 'Y' on every path",
-                $"{Binder.ConstructorReturnsValue.Id} 23:16: A constructor cannot return a value",
-                $"{Binder.DuplicateOverload.Id} 25:5: Function 'Point(Int)' is already declared; overloads must differ in parameter types",
-                $"{Binder.ModifierDoesNotApply.Id} 26:5: 'private' does not apply to an 'init' block",
-                $"{Binder.ModifierDoesNotApply.Id} 27:5: 'open' does not apply to a constructor",
-                $"{Binder.UnassignedVariable.Id} 29:13: Variable 'parsed' must be assigned before it is used",
-                $"{Binder.LetAlreadyAssigned.Id} 31:9: Cannot assign to 'X' because it is declared with 'let' and may already have been assigned",
-                $"{Binder.UsedBeforeObjectAssigned.Id} 38:22: 'self' cannot be used until property 'Self' is assigned",
-                $"{Binder.ConstructorMustDelegate.Id} 39:5: A constructor of 'Kept' must call another one with ': self(...)' because 'Kept' has a primary constructor",
+                $"{Binder.PropertyUsedBeforeAssigned.Id} 9:25: Property 'Suffix' must be assigned before it is used",
+                $"{Binder.ConstructorLeavesPropertyUnassigned.Id} 16:5: This constructor must assign property 'Y' on every path",
+                $"{Binder.ConstructorLeavesPropertyUnassigned.Id} 19:20: This constructor must assign property 'Y' on every path",
+                $"{Binder.UnassignedVariable.Id} 25:13: Variable 'parsed' must be assigned before it is used",
+                $"{Binder.LetAlreadyAssigned.Id} 27:9: Cannot assign to 'X' because it is declared with 'let' and may already have been assigned",
+                $"{Binder.UsedBeforeObjectAssigned.Id} 33:22: 'self' cannot be used until property 'Self' is assigned",
+                $"{Binder.ReturnNotAllowed.Id} 41:9: 'return' is not allowed in an 'init' block",
+                $"{Binder.ConstructorReturnsValue.Id} 46:16: A constructor cannot return a value",
+                $"{Binder.DuplicateOverload.Id} 48:5: Function 'Place(Int)' is already declared; overloads must differ in parameter types",
+                $"{Binder.ModifierDoesNotApply.Id} 49:5: 'private' does not apply to an 'init' block",
+                $"{Binder.ModifierDoesNotApply.Id} 50:5: 'open' does not apply to a constructor",
+                $"{Binder.ConstructorMustDelegate.Id} 54:5: A constructor of 'Rest' must call another one with ': self(...)' because 'Rest' has a primary constructor",
             ]
         },
-        // The branches of a conditional are followed although it has no value.
+        // What the branches of a conditional without a value do causes no second error.
         {
             "errors/conditional-without-value.silk",
             [
@@ -2373,7 +2371,6 @@ public sealed class CompilationTests
                 $"{Binder.ExpressionHasNoValue.Id} 15:18: An expression of type 'Unit' does not produce a value",
                 $"{Binder.ExpressionHasNoValue.Id} 17:14: An expression of type 'Unit' does not produce a value",
                 $"{Binder.ExpressionHasNoValue.Id} 19:9: An expression of type 'Unit' does not produce a value",
-                $"{Binder.UnassignedVariable.Id} 22:11: Variable 'z' must be assigned before it is used",
             ]
         },
         {
@@ -2397,7 +2394,6 @@ public sealed class CompilationTests
                 $"{Binder.DelegationCycle.Id} 30:23: The constructors of 'Loop' delegate to each other in a cycle",
                 $"{Binder.DelegationCycle.Id} 31:21: The constructors of 'Loop' delegate to each other in a cycle",
                 $"{Binder.DelegationCycle.Id} 32:21: The constructors of 'Loop' delegate to each other in a cycle",
-                $"{Binder.LetAlreadyAssigned.Id} 36:9: Cannot assign to 'Kind' because it is declared with 'let' and may already have been assigned; declare it with 'var' to allow changes",
                 $"{Binder.ConstructorCalledOutsideHeader.Id} 43:14: A constructor is called in the header of another one: 'init(...) : self(...)'",
                 $"{Binder.UndefinedIdentifier.Id} 47:20: The name 'this' does not exist in the current context",
                 $"{Binder.UndefinedFunction.Id} 48:14: The function 'this' does not exist",
@@ -3297,8 +3293,6 @@ public sealed class CompilationTests
                 $"{Binder.SetterMissingMutating.Id} 7:9: The setter of 'Double' changes the struct; mark it 'mutating'",
                 $"{Binder.ModifierDoesNotApply.Id} 12:9: 'mutating' does not apply to a getter",
                 $"{Binder.UnsupportedConstruct.Id} 13:9: An array property in a struct body is not yet supported by the compiler",
-                $"{Binder.PropertyNotInitialized.Id} 14:9: Property 'Late' must be assigned by an initializer or an 'init' block",
-                $"{Binder.UsedBeforeObjectAssigned.Id} 16:9: 'Report' cannot be used until property 'Late' is assigned",
                 $"{Binder.CannotAssignToSelfInConstruction.Id} 17:9: Cannot assign to 'self' during construction",
                 $"{Binder.ConstructorMustDelegate.Id} 19:5: A constructor of 'Meter' must call another one with ': self(...)' because 'Meter' has a primary constructor",
                 $"{Binder.CannotChangeMember.Id} 21:20: Cannot change 'Half' because 'Meter.Reset' is not 'mutating'; mark it 'mutating' to allow changes",
@@ -3431,7 +3425,6 @@ public sealed class CompilationTests
                 $"{Binder.MethodClashesWithAccessor.Id} 6:10: Method 'get_Count' has the same signature as an accessor of property 'Count'",
                 $"{Binder.MissingBody.Id} 7:10: 'Reset' must have a body",
                 $"{Binder.DuplicateOverload.Id} 9:10: Function 'Counter.Add(Int)' is already declared; overloads must differ in parameter types",
-                $"{Binder.MissingReturnValue.Id} 10:10: Function 'Counter.Next' must return a value of type 'Int'",
                 $"{Binder.UnsupportedConstruct.Id} 11:18: A 'ref' parameter is not yet supported by the compiler",
                 $"{Binder.UnsupportedConstruct.Id} 11:27: A 'vararg' parameter is not yet supported by the compiler",
                 $"{Binder.MissingBody.Id} 14:6: 'Forgotten' must have a body",
@@ -3631,7 +3624,6 @@ public sealed class CompilationTests
         {
             "errors/smart-casts.silk",
             [
-                $"{Binder.UnassignedVariable.Id} 11:8: Variable 's' must be assigned before it is used",
                 $"{Binder.MemberOfNullable.Id} 11:28: Cannot use 'Length' on a value of type 'String?' because it may be null; use '?.' or '!!'",
                 $"{Binder.MemberOfNullable.Id} 20:42: Cannot use 'Length' on a value of type 'String?' because it may be null; use '?.' or '!!'",
                 $"{Binder.MemberOfNullable.Id} 21:43: Cannot use 'Length' on a value of type 'String?' because it may be null; use '?.', '!!' or check for null first",
@@ -3692,7 +3684,6 @@ public sealed class CompilationTests
         {
             "errors/when-null.silk",
             [
-                $"{Binder.MissingReturnValue.Id} 2:6: Function 'Covers' must return a value of type 'Int'",
                 $"{Binder.WhenExpressionMissingElse.Id} 3:17: 'when' must have an 'else' branch when its value is used, unless its entries cover every value",
                 $"{Binder.DuplicateWhenValue.Id} 8:27: 'null' is already covered by an earlier 'when' entry",
                 $"{Binder.UndefinedBinaryOperator.Id} 8:45: Operator '==' cannot be applied to operands of type 'String' and 'Int'",
@@ -3712,10 +3703,8 @@ public sealed class CompilationTests
             [
                 $"{Binder.OnlyExceptionsCanBeThrown.Id} 6:19: Only an exception can be thrown; type 'String' does not convert to 'Exception'",
                 $"{Binder.CaughtTypeMustBeException.Id} 9:16: The type of a 'catch' must be 'Exception' or a class derived from it, not 'Int'",
-                $"{Binder.LetAlreadyAssigned.Id} 10:9: Cannot assign to 'n' because it is declared with 'let' and may already have been assigned",
                 $"{Binder.CannotAssignToCatchVariable.Id} 12:9: Cannot assign to catch variable 'e'; catch variables are immutable",
                 $"{Binder.MemberOfNullable.Id} 13:20: Cannot use 'Length' on a value of type 'String?' because it may be null; use '?.', '!!' or check for null first",
-                $"{Binder.UnassignedVariable.Id} 15:12: Variable 'n' must be assigned before it is used",
                 $"{Binder.TryWithoutHandler.Id} 24:5: 'try' must be followed by a 'catch' or 'finally' block",
                 $"{Binder.ThrowWithoutException.Id} 34:9: 'throw' needs an exception",
                 $"{Binder.OnlyExceptionsCanBeThrown.Id} 39:11: Only an exception can be thrown; type 'Nothing?' does not convert to 'Exception'",
@@ -3979,7 +3968,6 @@ public sealed class CompilationTests
             [
                 $"{Parser.ExpectedName.Id} 3:14: Expected function name",
                 $"{Parser.ExpectedMemberDeclaration.Id} 6:9: Expected member declaration",
-                $"{Binder.PropertyNotInitialized.Id} 7:9: Property 'Named' must be assigned by an initializer or an 'init' block",
                 $"{Parser.ExpectedMemberDeclaration.Id} 8:13: Expected member declaration",
                 $"{Binder.TypeMismatch.Id} 9:22: Cannot convert type 'String' to 'Int'",
                 $"{Parser.ExpectedMemberDeclaration.Id} 10:9: Expected member declaration",
@@ -4066,7 +4054,6 @@ public sealed class CompilationTests
                 $"{Parser.KeywordAsName.Id} 10:9: 'class' is a keyword; write '`class`' to use it as a name",
                 $"{Binder.TypeMismatch.Id} 12:18: Cannot convert type 'String' to 'Int'",
                 $"{Parser.KeywordAsName.Id} 15:9: 'init' is a keyword; write '`init`' to use it as a name",
-                $"{Binder.ConstructorLeavesPropertyUnassigned.Id} 17:5: This constructor must assign property 'A' on every path",
                 $"{Parser.KeywordAsName.Id} 19:6: 'let' is a keyword; write '`let`' to use it as a name",
                 $"{Parser.ExpectedName.Id} 20:5: Expected property name",
                 $"{Parser.KeywordAsName.Id} 21:8: 'class' is a keyword; write '`class`' to use it as a name",

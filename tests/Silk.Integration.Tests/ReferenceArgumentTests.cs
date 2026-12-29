@@ -441,8 +441,6 @@ public sealed class ReferenceArgumentTests
     [InlineData("Print(Arrays.Numbers()[ByReference.Get(&n)]); Print(n)", "SILK2007 3:24: Argument for parameter 'index' of 'Array<Int>.subscript': cannot convert type 'Bool' to 'Int'")]
     [InlineData("Print(Math.Max(Math.DivRem(7, 2, &n), \"a\")); Print(n)", "SILK2055 3:12: No overload of 'Math.Max' accepts these arguments")]
     [InlineData("ByReference.Marshalled(&ByReference.Nope(&n)); Print(n)", "SILK2065 3:37: The type 'ByReference' has no member named 'Nope'")]
-    // Only later uses may be of an assigned variable.
-    [InlineData("Print(n); Nope(&n)", "SILK2030 3:7: Variable 'n' must be assigned before it is used", "SILK2002 3:11: The function 'Nope' does not exist")]
     public void CallThatFailsToBind_MayHaveAssignedTheVariable(string statements, params string[] expected)
         => AssertErrors($"var n: Int\n{statements}", expected);
 }

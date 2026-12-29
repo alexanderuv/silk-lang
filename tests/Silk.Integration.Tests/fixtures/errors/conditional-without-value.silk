@@ -1,7 +1,7 @@
 func B(): Bool = true
 func F(n: Int): Int = n
 
-// Both branches assign, so nothing is unassigned after a conditional without a value.
+// A conditional without a value is the only error, whatever its branches assign.
 class C {
     let X: Int
     let Y: Int = if true { X = 5 } else { X = 6 }
@@ -18,6 +18,4 @@ func Main() {
     var a: Int
     a = when B() { true -> { let b = 1; a = b }; false -> a = 2 }
     Print(x + y + a)
-    // A ternary assigns z on one path only.
-    Print(z)
 }

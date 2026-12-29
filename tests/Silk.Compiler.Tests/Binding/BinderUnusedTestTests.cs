@@ -86,7 +86,7 @@ public sealed class BinderUnusedTestTests
     [InlineData("when \"a\" { x -> x.Length }", "19 <- 12 " + XIsVar)]
     [InlineData("if x == 5 { x.Length }", "6", "15")]
     [InlineData("when x { 5 -> x.Length }", "10", "17")]
-    [InlineData("var v: System.Version?; if v == (System.Version.TryParse(\"1\", &v) ? System.Version() : System.Version()) { v.Major }", "28", "110")]
+    [InlineData("var v: System.Version?; if v == (System.Version.TryParse(\"1\", &v) ? System.Version() : System.Version()) { v.Major }", "110")]
     [InlineData("let k: System.Version? = null; var v: System.Version?; if k == (System.Version.TryParse(\"1\", &v) ? v!! : v!!) { v.Major }", "115 <- 106 v: 'v' is declared with 'var'")]
     [InlineData("let k: System.Version? = null; var v: System.Version?; when k { (System.Version.TryParse(\"1\", &v) ? v!! : v!!) -> v.Major }", "117 <- 107 v: 'v' is declared with 'var'")]
     [InlineData("while true { if x != null { break } }; x.Length", "42 <- 17 " + XIsVar)]
@@ -99,7 +99,7 @@ public sealed class BinderUnusedTestTests
     [InlineData("System.ArgumentNullException.ThrowIfNull(n); sum += n", "50 <- 1 " + NIsVar)]
     [InlineData("System.ArgumentNullException.ThrowIfNull(x); x = null; x.Length", "58")]
     [InlineData("var v: System.Version?; while !System.Version.TryParse(\"1\", &v) { }; v.Major", "72 <- 32 v: 'v' is declared with 'var'")]
-    [InlineData("var v: System.Version?; if v != null && System.Version.TryParse(\"1\", &v) { }; v.Major", "28", "81")]
+    [InlineData("var v: System.Version?; if v != null && System.Version.TryParse(\"1\", &v) { }; v.Major", "81")]
     public void EveryFormOfTest_IsNoted(string statements, params string[] expected) => AssertNotes(statements, expected);
 
     [Theory]

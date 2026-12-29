@@ -1312,9 +1312,7 @@ public sealed class ClassInheritanceTests
             func Main() { Car(1).Missing; Car(1).Kind(); Car.Speed }
             """,
             "SILK2085 3:12: Cannot assign to 'Vehicle.Name' because it has no setter",
-            "SILK2144 3:24: 'Speed' cannot be used until property 'First' is assigned",
             "SILK2009 3:32: Cannot convert type 'String' to 'Int'",
-            "SILK2144 3:37: 'Describe' cannot be used until property 'First' is assigned",
             "SILK2086 3:60: Cannot read 'Vehicle.Target' because it has no getter",
             "SILK2058 3:68: 'Wheels' is a field of type 'Int' and cannot be called",
             "SILK2001 3:78: The name 'Missing' does not exist in the current context",

@@ -325,7 +325,6 @@ public sealed class ClassPropertyTests
         "SILK2135 7:21: A 'let' property cannot have a setter; declare 'A6' with 'var'",
         "SILK2136 8:19: Property 'A7' cannot have an initializer because it has no backing field",
         "SILK2137 9:9: Property 'A8' must have an initializer because it has a backing field and a custom setter",
-        "SILK2138 10:9: Property 'A9' must be assigned by an initializer or an 'init' block",
         "SILK2012 11:20: Integer literal '300' is out of range for type 'UInt8'",
         "SILK2009 12:19: Cannot convert type 'String' to 'Int'",
         "SILK2139 13:28: The setter's parameter must have the property's type 'Int'",

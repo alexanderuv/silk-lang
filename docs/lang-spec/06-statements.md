@@ -581,7 +581,21 @@ func Check() {
 }
 ```
 
-> **Rule 6.28:** A statement that no path can reach, because every path before it ends in an expression of type `Nothing` (`return`, `break`, `continue`, `throw`, or a call of a function that returns `Nothing`) or in a loop that never exits, is an error. Only the first unreachable statement of a block is reported. It is reported only in a function, accessor, constructor or initializer that has no other error, because another mistake, such as a misspelled `break`, may be the reason that no path reaches it. A function declared to return `Nothing` is taken at its word where it is called, also if its own body has an error. A block that only runs after a condition, subject or range that never ends, such as the body of `if Fail() { }`, counts as part of the block around it: its first statement is reported, and what follows for the same reason is not. Smart casts ([rule 7.12.1](07-null-safety.md#smart-cast-rules)) work in unreachable code as in any other, starting with what is proved before the jump or loop that makes it unreachable.
+> **Rule 6.28:** A statement that no path can reach, because every path before it ends in an expression of type `Nothing` (`return`, `break`, `continue`, `throw`, or a call of a function that returns `Nothing`) or in a loop that never exits, is an error. Only the first unreachable statement of a block is reported. It is reported only in code that has no other error of these checks either ([rule 6.29](#code-with-errors)). A function declared to return `Nothing` is taken at its word where it is called, also if its own body has an error. A block that only runs after a condition, subject or range that never ends, such as the body of `if Fail() { }`, counts as part of the block around it: its first statement is reported, and what follows for the same reason is not. Smart casts ([rule 7.12.1](07-null-safety.md#smart-cast-rules)) work in unreachable code as in any other, starting with what is proved before the jump or loop that makes it unreachable.
+
+### Code with Errors
+
+Some errors are about the paths through the code: a missing `return` value, a variable or property that is not assigned or is assigned twice, a use of `self` before the object is complete, and unreachable code.
+
+```silk
+func Size(text: String): Int {
+    let n: Int
+    Prnt(text)     // ERROR: The function 'Prnt' does not exist
+    return n       // 'n' is not assigned, which is reported once 'Prnt' is corrected
+}
+```
+
+> **Rule 6.29:** The paths through code are checked only when the compiler understands all of that code: it has no other error, and it uses nothing whose type is unknown because of an error elsewhere. A function that calls `func Fail(message: Strng): Nothing` waits until that declaration is corrected. This holds for each function, method, accessor, default value and initializer by itself, so an error in one does not silence the checks in another. The code that creates an object, which is its property initializers, `init` blocks and constructors, counts as one. Broken text that belongs to no declaration, such as a `}` too many after a function, counts for all the code around it: in a type for the code of that type, and otherwise for the whole file.
 
 ## 6.7 Statement Termination
 
