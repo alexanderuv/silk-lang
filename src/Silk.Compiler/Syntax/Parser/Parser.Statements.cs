@@ -141,12 +141,12 @@ internal sealed partial class Parser
     private int? ExtendedTypeOffset(int offset = 0)
     {
         var next = offset + 1;
-        var typeOffset = Peek(next).Kind == TokenKind.LessThan ? PeekPastTypeParameters(next) : next;
-        return typeOffset is { } type
+        var end = Peek(next).Kind == TokenKind.LessThan ? PeekPastTypeParameters(next) : next;
+        return end is { } typeOffset
             && !IsAtStartOfLine(next)
-            && !IsAtStartOfLine(type)
-            && IsIdentifier(Peek(type).Kind)
-                ? type
+            && !IsAtStartOfLine(typeOffset)
+            && IsIdentifier(Peek(typeOffset).Kind)
+                ? typeOffset
                 : null;
     }
 

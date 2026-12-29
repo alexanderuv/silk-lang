@@ -45,6 +45,44 @@ public sealed class TokenCursorTests
         Assert.Equal(expected, cursor.Position);
     }
 
+    [Theory]
+    [InlineData("a->b", 1, true)]
+    [InlineData("a - > b", 1, false)]
+    [InlineData("a-> b", 0, false)]
+    [InlineData("a -", 1, false)]
+    public void IsAtSequence_NeedsTokensThatTouch(string source, int offset, bool expected)
+        => Assert.Equal(expected, CursorOver(source).IsAtSequence([TokenKind.Minus, TokenKind.GreaterThan], offset));
+
+    [Fact]
+    public void Tokens_KnowWhatIsBetweenThemAndTheOneBefore()
+    {
+        var cursor = CursorOver("ab(c /**/ d\ne");
+
+        Assert.Equal([false, true, true, false, false], Enumerable.Range(0, 5).Select(cursor.IsAttachedToPrevious));
+        Assert.Equal([false, false, false, false, true], Enumerable.Range(0, 5).Select(cursor.IsAtStartOfLine));
+    }
+
+    [Fact]
+    public void BracketDepth_IsThatOfTheCurrentToken()
+    {
+        var cursor = CursorOver("(a [b])");
+        List<int> depths = [cursor.BracketDepth];
+        while (!cursor.IsAtEnd)
+        {
+            cursor.Advance();
+            depths.Add(cursor.BracketDepth);
+        }
+
+        Assert.Equal([0, 1, 1, 2, 2, 1, 0], depths);
+    }
+
+    [Theory]
+    [InlineData("{ ( }", false)]
+    [InlineData("{ { }", true)]
+    [InlineData("{ } }", true)]
+    public void HasUnmatchedBrace_IgnoresOtherBrackets(string source, bool expected)
+        => Assert.Equal(expected, CursorOver(source).HasUnmatchedBrace);
+
     [Fact]
     public void ReturnTo_GoesBackOnly()
     {
