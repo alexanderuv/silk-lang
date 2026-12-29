@@ -43,7 +43,7 @@ Three pieces of syntax are undecided, because the parser and `grammar/silk.ebnf`
 
 ## Current State
 
-V1 to V8 are built. V9 works too, but its issue is still open. This is what you can write now:
+V1 to V9 are built. This is what you can write now:
 
 - **V1, core:** functions, `let` and `var`, numbers, strings with templates such as `"$name"`, and operators.
 - **V2, control flow:** `if` and `when`, also as values, `while`, `do-while`, `for` over a range of integers, and `break` and `continue` with labels.
@@ -55,7 +55,7 @@ V1 to V8 are built. V9 works too, but its issue is still open. This is what you 
 - **V8, null safety:** `String?` and `Int?`, `?.`, `??`, `!!`, `as?`, and smart casts after a test.
 - **V9, error handling:** `try`, `catch` and `finally`, also as a value, `throw`, and functions that return `Nothing`.
 
-Being worked on: the last bugs of [V9](https://github.com/alexanderuv/silk-lang/issues/10), and the [architecture review](https://github.com/alexanderuv/silk-lang/issues/932), which has to be done before V10 starts.
+Being worked on: the [architecture review](https://github.com/alexanderuv/silk-lang/issues/932), which has to be done before V10 starts.
 
 What you will miss first:
 
