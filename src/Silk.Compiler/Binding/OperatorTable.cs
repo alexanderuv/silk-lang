@@ -1,4 +1,5 @@
 using System.Collections.Frozen;
+using System.Diagnostics;
 using System.Reflection.Metadata;
 using Silk.Compiler.References;
 using Silk.Compiler.Symbols;
@@ -254,6 +255,13 @@ internal static class OperatorTable
             ? new BoundUnaryExpression(syntax, op, ConvertTo(operand, op.OperandType))
             : null;
     }
+
+    /// <summary>
+    /// Joins two conditions with <c>&amp;&amp;</c> or <c>||</c>. Either may be of type <c>Nothing</c>, because it never completes, or
+    /// <c>Error</c>, so they are taken as <c>Bool</c>s, unconverted.
+    /// </summary>
+    public static BoundBinaryExpression JoinConditions(SyntaxNode syntax, BinaryOperatorKind kind, BoundExpression left, BoundExpression right)
+        => new(syntax, left, LookupBinary(kind, TypeSymbol.Bool, TypeSymbol.Bool) ?? throw new UnreachableException($"No operator '{kind}' for 'Bool'."), right);
 
     /// <summary>
     /// Finds binary operator <paramref name="kind"/> for operands of the given types, or

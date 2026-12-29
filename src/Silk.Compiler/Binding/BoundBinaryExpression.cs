@@ -37,4 +37,23 @@ internal sealed class BoundBinaryExpression(
 
     /// <inheritdoc/>
     public override TypeSymbol Type => Operator.ResultType;
+
+    /// <summary>
+    /// Gets the operands of a chain of <c>String + value</c> that this is the last <c>+</c> of, in source order: of
+    /// <c>a + b + c</c>, which is <c>(a + b) + c</c>, all three. Each is converted to text. The chain can be too long to recurse into.
+    /// </summary>
+    public IReadOnlyList<BoundExpression> GetConcatenated()
+    {
+        List<BoundExpression> operands = [];
+        BoundExpression first = this;
+        while (first is BoundBinaryExpression { Operator.Kind: BoundBinaryOperatorKind.StringConcatenation } binary)
+        {
+            operands.Add(binary.Right);
+            first = binary.Left;
+        }
+
+        operands.Add(first);
+        operands.Reverse();
+        return operands;
+    }
 }

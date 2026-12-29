@@ -85,8 +85,7 @@ internal sealed class Lowerer : BoundTreeRewriter
                 main = lowered;
         }
 
-        functions.AddRange(program.Structs.SelectMany(GeneratedMethods.Of).Select(lowerer.LowerFunction));
-        functions.AddRange(program.Types.SelectMany(static type => GeneratedMethods.Bridges(type.Symbol)).Select(lowerer.LowerFunction));
+        functions.AddRange(program.GeneratedMethods.Select(lowerer.LowerFunction));
         return new LoweredProgram(
             [.. program.Types.Select(type => type.Rewrite(lowerer.RewriteBlock, lowerer.LowerDefaults))],
             program.Properties with { Initializers = lowerer.RewriteBlock(program.Properties.Initializers) },
@@ -124,46 +123,19 @@ internal sealed class Lowerer : BoundTreeRewriter
     }
 
     /// <summary>
-    /// Lowers <c>when</c> to <c>{ let subject = s; if c1 || c2 { a } else if c3 { b } else { e } }</c>.
-    /// The last entry of an exhaustive <c>when</c> becomes the final <c>else</c>. Its conditions are only evaluated if they are
-    /// more than comparisons with literals.
+    /// Lowers <c>when</c> to <c>{ let subject = s; if c1 || c2 { a } else if c3 { b } else { e } }</c> (see
+    /// <see cref="BoundWhenExpression.ToConditionals"/>).
     /// </summary>
     protected internal override BoundNode VisitWhenExpression(BoundWhenExpression node)
     {
         var subject = RewriteOptional(node.Subject);
-        var entries = RewriteList(node.Entries);
-        var @else = RewriteOptional(node.Else);
-
-        var tested = node.IsExhaustive ? entries.Count - 1 : entries.Count;
-        var chain = @else;
-        if (node.IsExhaustive)
-        {
-            var last = entries[^1];
-            chain = node.Entries[^1].Conditions.All(IsComparisonWithLiteral)
-                ? last.Body
-                : new BoundBlockExpression(last.Syntax, [new BoundExpressionStatement(last.Syntax, ConditionOf(last))], last.Body);
-        }
-
-        for (var i = tested - 1; i >= 0; i--)
-        {
-            var entry = entries[i];
-            chain = new BoundIfExpression(entry.Syntax, ConditionOf(entry), entry.Body, chain, node.Type);
-        }
-
-        chain ??= new BoundBlockExpression(node.Syntax, [], value: null);
+        var conditionals = RewriteExpression(node.ToConditionals());
         if (subject is null)
-            return chain;
+            return conditionals;
 
         var variable = node.SubjectVariable
             ?? throw new UnreachableException("A 'when' with a subject has a subject variable.");
-        var declaration = new BoundVariableDeclaration(subject.Syntax ?? node.Syntax, variable, subject);
-        return new BoundBlockExpression(node.Syntax, [declaration], chain);
-
-        static BoundExpression ConditionOf(BoundWhenEntry entry)
-            => entry.Conditions.Aggregate((left, right) => Binary(entry.Syntax, BinaryOperatorKind.Or, left, right));
-
-        static bool IsComparisonWithLiteral(BoundExpression condition)
-            => condition is BoundBinaryExpression { Right: BoundLiteralExpression or BoundTypedConstantExpression };
+        return new BoundBlockExpression(node.Syntax, [new BoundVariableDeclaration(subject.Syntax ?? node.Syntax, variable, subject)], conditionals);
     }
 
     /// <summary>
@@ -249,8 +221,7 @@ internal sealed class Lowerer : BoundTreeRewriter
     /// <summary>
     /// Lowers <c>String + value</c> to the concatenation of both operands' text. A chain
     /// <c>a + b + c</c>, which is <c>(a + b) + c</c>, becomes one flat
-    /// <c>Concat(a, text(b), text(c))</c>: its left spine is walked in a loop, so a long
-    /// chain is neither recursed into nor copied once per <c>+</c>.
+    /// <c>Concat(a, text(b), text(c))</c>, so a long chain is not copied once per <c>+</c>.
     /// </summary>
     protected internal override BoundNode VisitBinaryExpression(BoundBinaryExpression node)
     {
@@ -259,18 +230,7 @@ internal sealed class Lowerer : BoundTreeRewriter
         if (node.Operator.Kind != BoundBinaryOperatorKind.StringConcatenation)
             return base.VisitBinaryExpression(node);
 
-        var rights = new Stack<BoundExpression>();
-        BoundExpression first = node;
-        while (first is BoundBinaryExpression { Operator.Kind: BoundBinaryOperatorKind.StringConcatenation } binary)
-        {
-            rights.Push(binary.Right);
-            first = binary.Left;
-        }
-
-        var parts = new List<BoundExpression>(rights.Count + 1) { RewriteExpression(first) };
-        while (rights.TryPop(out var right))
-            parts.Add(RewriteExpression(right));
-        return Concatenate(node.Syntax, parts);
+        return Concatenate(node.Syntax, [.. node.GetConcatenated().Select(RewriteExpression)]);
     }
 
     /// <summary>
@@ -646,8 +606,8 @@ internal sealed class Lowerer : BoundTreeRewriter
                 throw new UnreachableException($"Unexpected intrinsic '{node.Function.Intrinsic}'.");
         }
 
-        if (Places.ChangesCopyOfReceiver(node) || node.Arguments.Where((_, i) => Places.PassesFieldOfCopy(node, i)).Any())
-            return Visit(CallOnCopies(node));
+        if (node.ToCallOnCopies() is { } onCopies)
+            return Visit(onCopies);
 
         var call = (BoundCallExpression)base.VisitCallExpression(node);
         var declarations = new List<BoundStatement>();
@@ -673,74 +633,6 @@ internal sealed class Lowerer : BoundTreeRewriter
             && type == TypeSymbol.String
             && function is not MethodSymbol { IsGenerated: true }
             && (receiver is not (PrimitiveTypeSymbol or MetadataTypeSymbol { Kind: MetadataTypeKind.Enum }) || receiver == TypeSymbol.Any);
-
-    /// <summary>
-    /// Returns a block that calls the function of <paramref name="node"/>, not lowered yet, with
-    /// copies of the structs that it changes and that one property or more hold, and stores
-    /// the copies back: <c>p.A.F(x())</c> becomes
-    /// <c>{ let n = x(); var copy = p.A; let value = copy.F(n); p.A = copy; value }</c>, and
-    /// <c>F(&amp;p.A.X)</c> becomes <c>{ var copy = p.A; let value = F(&amp;copy.X); p.A = copy; value }</c>.
-    /// The arguments run before a copy is read.
-    /// </summary>
-    private static BoundBlockExpression CallOnCopies(BoundCallExpression node)
-    {
-        var syntax = node.Syntax;
-        List<BoundStatement> statements = [];
-        var receiver = node.Receiver is not { } owner ? null
-            : Places.ChangesCopyOfReceiver(node) ? Places.StoreOwner(syntax, owner, statements)
-            : Places.StoreReceiver(syntax, owner, statements);
-
-        var stored = CountToStore(node.Arguments);
-        var arguments = new (int Parameter, BoundExpression Value)[node.Arguments.Count];
-        List<int> changed = [];
-        for (var i = 0; i < arguments.Length; i++)
-        {
-            var argument = node.Arguments[i];
-            var parameter = node.ParameterOf(i);
-            if (Places.PassesFieldOfCopy(node, i))
-            {
-                changed.Add(i);
-                argument = Places.StoreOwner(syntax, argument, statements);
-            }
-            else if (parameter.TakesVariable || parameter.IsIn && Places.HasAddress(argument))
-            {
-                argument = Places.StoreReference(syntax, argument, statements);
-            }
-            else if (i < stored)
-            {
-                argument = Places.StoreArgument(syntax, argument, parameter.Type, statements);
-            }
-
-            arguments[i] = (node.ParameterForArgument?[i] ?? i, argument);
-        }
-
-        List<BoundExpression> paths = [.. changed.Select(i => arguments[i].Value)];
-        if (Places.ChangesCopyOfReceiver(node) && receiver is not null)
-            paths.Insert(0, receiver);
-        var copies = new PropertyCopies(syntax, paths);
-        statements.AddRange(copies.Reads);
-        if (Places.ChangesCopyOfReceiver(node))
-            receiver = copies.Targets[0];
-        for (var i = 0; i < changed.Count; i++)
-            arguments[changed[i]].Value = copies.Targets[^(changed.Count - i)];
-
-        // The sort is stable, so the arguments of a vararg parameter keep their order.
-        (int Parameter, BoundExpression Value)[] ordered = [.. arguments.OrderBy(static argument => argument.Parameter)];
-        var call = node.With(
-            [.. ordered.Select(static argument => argument.Value)],
-            [.. ordered.Select(static argument => argument.Parameter)],
-            receiver);
-        if (call.Type == TypeSymbol.Unit)
-            return new BoundBlockExpression(syntax, [.. statements, new BoundExpressionStatement(syntax, call), .. copies.Stores], value: null);
-
-        // Nothing is stored back after a call that never returns.
-        if (call.NeverReturns)
-            return new BoundBlockExpression(syntax, statements, call);
-
-        var value = new VariableSymbol("<value>", call.Type);
-        return new BoundBlockExpression(
-            syntax, [.. statements, new BoundVariableDeclaration(syntax, value, call), .. copies.Stores], new BoundVariableExpression(syntax, value));
-    }
 
     /// <summary>
     /// Returns <paramref name="call"/> with its receiver read from a local, whose declaration is
@@ -844,7 +736,7 @@ internal sealed class Lowerer : BoundTreeRewriter
     /// </summary>
     private static BoundCallExpression StoreArguments(BoundCallExpression call, List<BoundStatement> declarations)
     {
-        var stored = CountToStore(call.Arguments);
+        var stored = Places.CountToStore(call.Arguments);
         if (stored == 0)
             return call;
 
@@ -853,18 +745,6 @@ internal sealed class Lowerer : BoundTreeRewriter
             [.. call.Arguments.Select((argument, i) => i < stored ? Places.StoreArgument(call.Syntax, argument, call.ParameterOf(i).Type, declarations) : argument)],
             call.ParameterForArgument,
             receiver);
-    }
-
-    /// <summary>
-    /// Gets how many of <paramref name="arguments"/> are stored in locals when nothing that they change may be read before
-    /// they have run: a variable stays in place if no argument that could change it runs after it.
-    /// </summary>
-    private static int CountToStore(IReadOnlyList<BoundExpression> arguments)
-    {
-        var stored = arguments.Count;
-        while (stored > 0 && arguments[stored - 1] is BoundLiteralExpression or BoundTypedConstantExpression or BoundVariableExpression or BoundParameterExpression)
-            stored--;
-        return stored;
     }
 
     /// <summary>
@@ -914,20 +794,13 @@ internal sealed class Lowerer : BoundTreeRewriter
     /// <summary>
     /// Builds a binary operator through the operator table, which converts the operands
     /// as the binder's operators do (narrow integers are compared as <c>Int</c>).
-    /// <c>&amp;&amp;</c> and <c>||</c> join conditions, which may be of type <c>Nothing</c>
-    /// (a condition that never completes) or <c>Error</c>, so they take their operands
-    /// as <c>Bool</c>s, unconverted. Any other operator with an operand of type
-    /// <c>Error</c> is an error.
+    /// <c>&amp;&amp;</c> and <c>||</c> join conditions (see <see cref="OperatorTable.JoinConditions"/>). Any other operator with an
+    /// operand of type <c>Error</c> is an error.
     /// </summary>
     private static BoundExpression Binary(SyntaxNode syntax, BinaryOperatorKind kind, BoundExpression left, BoundExpression right)
     {
         if (kind is BinaryOperatorKind.And or BinaryOperatorKind.Or)
-        {
-            var logical = OperatorTable.LookupBinary(kind, TypeSymbol.Bool, TypeSymbol.Bool)
-                ?? throw new UnreachableException($"No operator '{kind}' for 'Bool'.");
-            return new BoundBinaryExpression(syntax, left, logical, right);
-        }
-
+            return OperatorTable.JoinConditions(syntax, kind, left, right);
         if (left.Type == TypeSymbol.Error || right.Type == TypeSymbol.Error)
             return new BoundErrorExpression(syntax: null);
 

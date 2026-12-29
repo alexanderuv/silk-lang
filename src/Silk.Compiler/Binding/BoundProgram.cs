@@ -45,9 +45,14 @@ internal sealed class BoundProgram(
     public BoundTopLevelProperties Properties { get; } = properties;
 
     /// <summary>
-    /// Gets all bound functions.
+    /// Gets the functions that the program declares, in source order, without the <see cref="GeneratedMethods"/>.
     /// </summary>
     public IReadOnlyList<BoundFunction> Functions { get; } = functions;
+
+    /// <summary>
+    /// Gets the methods that the compiler adds to the types of the program.
+    /// </summary>
+    public IReadOnlyList<BoundFunction> GeneratedMethods { get; } = Binding.GeneratedMethods.Create(types);
 
     /// <summary>
     /// Gets the Main function, if found.

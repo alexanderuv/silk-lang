@@ -31,6 +31,8 @@ internal sealed class BoundCallExpression(
     IReadOnlyList<int>? parameterForArgument = null,
     BoundExpression? receiver = null) : BoundExpression, ILoweredNode
 {
+    private BoundBlockExpression? _callOnCopies;
+
     public override SyntaxNode Syntax { get; } = syntax;
 
     /// <inheritdoc/>
@@ -138,6 +140,12 @@ internal sealed class BoundCallExpression(
             HiddenOverride = HiddenOverride,
             ProvedParameters = ProvedParameters,
         };
+
+    /// <summary>
+    /// Gets what the call runs as if it changes structs that properties hold (see <see cref="CallOnCopies"/>), or
+    /// <see langword="null"/> if it changes none. It is always the same object, and takes the place of the call and its operands.
+    /// </summary>
+    public BoundBlockExpression? ToCallOnCopies() => _callOnCopies ??= CallOnCopies.Create(this);
 
     /// <summary>
     /// Gets the parameter that the argument at <paramref name="index"/> fills.
