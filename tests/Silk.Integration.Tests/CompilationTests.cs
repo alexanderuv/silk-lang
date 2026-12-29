@@ -2069,12 +2069,12 @@ public sealed class CompilationTests
         {
             "errors/abandoned-statements.silk",
             [
-                $"{Parser.UnexpectedToken.Id} 1:13: Unexpected ')'",
-                $"{Parser.UnexpectedToken.Id} 5:1: Unexpected '}}'",
-                $"{Parser.UnexpectedToken.Id} 9:9: Unexpected ')'",
-                $"{Parser.UnexpectedToken.Id} 11:13: Unexpected ')'",
-                $"{Parser.UnexpectedToken.Id} 14:17: Unexpected ')'",
-                $"{Parser.UnexpectedToken.Id} 20:13: Unexpected ')'",
+                $"{Parser.ExpectedToken.Id} 1:13: Expected expression, got ')'",
+                $"{Parser.ExpectedToken.Id} 5:1: Expected expression, got '}}'",
+                $"{Parser.ExpectedToken.Id} 9:9: Expected expression, got ')'",
+                $"{Parser.ExpectedToken.Id} 11:13: Expected expression, got ')'",
+                $"{Parser.ExpectedToken.Id} 14:17: Expected expression, got ')'",
+                $"{Parser.ExpectedToken.Id} 20:13: Expected expression, got ')'",
             ]
         },
         // A backslash does not continue a string onto the next line, so both errors stay on that line.
@@ -2654,7 +2654,7 @@ public sealed class CompilationTests
                 $"{Binder.UndefinedIdentifier.Id} 20:5: The name 'missing' does not exist in the current context",
                 $"{Binder.UndefinedIdentifier.Id} 21:29: The name 'missing' does not exist in the current context",
                 $"{Binder.UnknownMember.Id} 23:22: The type 'DayOfWeek' has no member named 'Someday'",
-                $"{Parser.UnexpectedToken.Id} 30:18: Unexpected '.'",
+                $"{Parser.ExpectedToken.Id} 30:18: Expected expression, got '.'",
             ]
         },
         {
@@ -2663,7 +2663,7 @@ public sealed class CompilationTests
                 $"{Binder.ImportNotFound.Id} 1:15: Cannot import 'System.Txt.Json': 'System.Txt' does not exist",
                 $"{Binder.ImportOfMember.Id} 2:20: Cannot import 'System.Math.Max': it is a member of the type 'Math', and only types and namespaces can be imported",
                 $"{Binder.NamespaceAlias.Id} 3:23: The namespace 'System.Text' cannot have an alias; 'as' is only for types",
-                $"{Parser.MissingSeparator.Id} 4:23: Consecutive directives on a line must be separated by ';' or a newline",
+                $"{Parser.MissingSeparator.Id} 4:23: Expected ';' or a newline, got 'import'",
                 $"{Binder.UndefinedIdentifier.Id} 10:5: The name 'Text' does not exist in the current context",
                 $"{Parser.ImportAfterDeclaration.Id} 13:1: An import must come before every other declaration",
                 $"{Parser.NamespaceNotFirst.Id} 14:1: 'namespace' must come before every import and declaration",
@@ -2794,7 +2794,7 @@ public sealed class CompilationTests
                 $"{Lexer.InvalidCharacter.Id} 6:14: Invalid character '#'",
                 $"{Lexer.InvalidNumericLiteral.Id} 7:13: Invalid numeric literal '0x'",
                 $"{Lexer.InvalidCharacter.Id} 8:13: Invalid character '😀'",
-                $"{Parser.UnexpectedToken.Id} 9:13: Unexpected ')'",
+                $"{Parser.ExpectedToken.Id} 9:13: Expected expression, got ')'",
             ]
         },
         // A line starting with '?.' continues the expression, and one starting with '...' or an
@@ -2803,30 +2803,30 @@ public sealed class CompilationTests
             "errors/line-continuation.silk",
             [
                 $"{Binder.TypeMismatch.Id} 3:24: Cannot convert type 'Int' to 'Bool'",
-                $"{Parser.UnexpectedToken.Id} 10:5: Unexpected '.'",
-                $"{Parser.UnexpectedToken.Id} 14:5: Unexpected '='",
-                $"{Parser.UnexpectedToken.Id} 16:6: Unexpected '='",
+                $"{Parser.ExpectedToken.Id} 10:5: Expected expression, got '.'",
+                $"{Parser.ExpectedToken.Id} 14:5: Expected expression, got '='",
+                $"{Parser.ExpectedToken.Id} 16:6: Expected expression, got '='",
             ]
         },
         // The text after a jump is not code.
         {
             "errors/jump-before-junk.silk",
             [
-                $"{Parser.MissingSeparator.Id} 1:24: Consecutive statements on a line must be separated by ';' or a newline",
-                $"{Parser.MissingSeparator.Id} 3:26: Consecutive statements on a line must be separated by ';' or a newline",
+                $"{Parser.MissingSeparator.Id} 1:24: Expected ';' or a newline, got ')'",
+                $"{Parser.MissingSeparator.Id} 3:26: Expected ';' or a newline, got ')'",
                 $"{Binder.MissingReturnValue.Id} 5:17: Function 'H' must return a value of type 'Int'",
-                $"{Parser.MissingSeparator.Id} 8:24: Consecutive statements on a line must be separated by ';' or a newline",
-                $"{Parser.MissingSeparator.Id} 9:27: Consecutive statements on a line must be separated by ';' or a newline",
+                $"{Parser.MissingSeparator.Id} 8:24: Expected ';' or a newline, got ')'",
+                $"{Parser.MissingSeparator.Id} 9:27: Expected ';' or a newline, got ')'",
             ]
         },
         // An assignment has no value, so it cannot be the value of a jump.
         {
             "errors/jump-with-assignment.silk",
             [
-                $"{Parser.UnexpectedToken.Id} 3:14: Unexpected '='",
-                $"{Parser.UnexpectedToken.Id} 8:14: Unexpected '+='",
-                $"{Parser.UnexpectedToken.Id} 12:13: Unexpected '='",
-                $"{Parser.UnexpectedToken.Id} 17:22: Unexpected '='",
+                $"{Parser.ExpectedToken.Id} 3:14: Expected end of expression, got '='",
+                $"{Parser.ExpectedToken.Id} 8:14: Expected end of expression, got '+='",
+                $"{Parser.ExpectedToken.Id} 12:13: Expected end of expression, got '='",
+                $"{Parser.ExpectedToken.Id} 17:22: Expected end of expression, got '='",
             ]
         },
         {
@@ -2847,7 +2847,7 @@ public sealed class CompilationTests
         { "errors/local-type-mismatch.silk", [$"{Binder.TypeMismatch.Id} 2:18: Cannot convert type 'String' to 'Int'"] },
         { "errors/member-call.silk", [$"{Binder.UndefinedIdentifier.Id} 2:5: The name 'Nope' does not exist in the current context"] },
         // The abandoned 'let' leaves the '}' to its block: one error, no second one at the end of the file.
-        { "errors/missing-initializer.silk", [$"{Parser.UnexpectedToken.Id} 3:1: Unexpected '}}'"] },
+        { "errors/missing-initializer.silk", [$"{Parser.ExpectedToken.Id} 3:1: Expected expression, got '}}'"] },
         // 'Main' may be in what the missing '}' takes in, so it is not reported as missing.
         { "errors/missing-close-brace.silk", [$"{Parser.ExpectedToken.Id} 6:1: Expected '}}', got end of file"] },
         {
@@ -3395,7 +3395,7 @@ public sealed class CompilationTests
             "errors/syntax-and-type-error.silk",
             [
                 $"{Binder.TypeMismatch.Id} 2:18: Cannot convert type 'String' to 'Int'",
-                $"{Parser.UnexpectedToken.Id} 7:1: Unexpected '}}'",
+                $"{Parser.ExpectedToken.Id} 7:1: Expected expression, got '}}'",
             ]
         },
         {
@@ -3568,18 +3568,18 @@ public sealed class CompilationTests
         {
             "errors/one-mistake-in-exceptions.silk",
             [
-                $"{Parser.MissingSeparator.Id} 9:19: Consecutive statements on a line must be separated by ';' or a newline",
-                $"{Parser.MissingSeparator.Id} 13:32: Consecutive statements on a line must be separated by ';' or a newline",
-                $"{Parser.MissingSeparator.Id} 18:20: Consecutive statements on a line must be separated by ';' or a newline",
-                $"{Parser.MissingSeparator.Id} 25:7: Consecutive statements on a line must be separated by ';' or a newline",
-                $"{Parser.MissingSeparator.Id} 31:12: Consecutive statements on a line must be separated by ';' or a newline",
+                $"{Parser.MissingSeparator.Id} 9:19: Expected ';' or a newline, got 'Exception'",
+                $"{Parser.MissingSeparator.Id} 13:32: Expected ';' or a newline, got 'Exception'",
+                $"{Parser.MissingSeparator.Id} 18:20: Expected ';' or a newline, got 'Exception'",
+                $"{Parser.MissingSeparator.Id} 25:7: Expected ';' or a newline, got 'cacth'",
+                $"{Parser.MissingSeparator.Id} 31:12: Expected ';' or a newline, got '{{'",
                 $"{Binder.ThrowWithoutException.Id} 39:16: 'throw' needs an exception",
                 $"{Binder.ThrowWithoutException.Id} 43:25: 'throw' needs an exception",
                 $"{Binder.ThrowWithoutException.Id} 45:9: 'throw' needs an exception",
                 $"{Binder.UndefinedFunction.Id} 46:9: The function 'Excepton' does not exist",
                 $"{Binder.ThrowWithoutException.Id} 54:13: 'throw' needs an exception",
-                $"{Parser.UnexpectedToken.Id} 63:8: Unexpected 'catch'",
-                $"{Parser.UnexpectedToken.Id} 70:5: Unexpected 'finally'",
+                $"{Parser.ExpectedToken.Id} 63:8: Expected expression, got 'catch'",
+                $"{Parser.ExpectedToken.Id} 70:5: Expected expression, got 'finally'",
                 $"{Binder.ExpressionHasNoValue.Id} 76:10: An expression of type 'Nothing' does not produce a value",
                 $"{Binder.UndefinedIdentifier.Id} 80:11: The name 'missing' does not exist in the current context",
             ]
@@ -3739,12 +3739,12 @@ public sealed class CompilationTests
         {
             "errors/missing-separators.silk",
             [
-                $"{Parser.MissingSeparator.Id} 1:29: Consecutive members on a line must be separated by ';' or a newline",
-                $"{Parser.MissingSeparator.Id} 2:30: Consecutive members on a line must be separated by ';' or a newline",
+                $"{Parser.MissingSeparator.Id} 1:29: Expected ';' or a newline, got 'let'",
+                $"{Parser.MissingSeparator.Id} 2:30: Expected ';' or a newline, got 'func'",
                 $"{Binder.TypeMismatch.Id} 2:56: Cannot convert type 'Int' to 'String'",
-                $"{Parser.MissingSeparator.Id} 4:21: Consecutive declarations on a line must be separated by ';' or a newline",
-                $"{Parser.MissingSeparator.Id} 5:31: Consecutive members on a line must be separated by ';' or a newline",
-                $"{Parser.MissingSeparator.Id} 6:12: Consecutive declarations on a line must be separated by ';' or a newline",
+                $"{Parser.MissingSeparator.Id} 4:21: Expected ';' or a newline, got 'func'",
+                $"{Parser.MissingSeparator.Id} 5:31: Expected ';' or a newline, got 'struct'",
+                $"{Parser.MissingSeparator.Id} 6:12: Expected ';' or a newline, got 'class'",
                 $"{Binder.TooManyArguments.Id} 12:10: Too many arguments for 'Bare': it takes 0",
             ]
         },
@@ -3754,21 +3754,21 @@ public sealed class CompilationTests
             [
                 $"{Parser.ExpectedName.Id} 6:8: Expected parameter name",
                 $"{Parser.ExpectedName.Id} 9:9: Expected property name",
-                $"{Parser.UnexpectedToken.Id} 10:8: Unexpected '['",
+                $"{Parser.ExpectedToken.Id} 10:8: Expected expression, got '['",
                 $"{Parser.ExpectedType.Id} 11:23: Expected type, got '['",
-                $"{Parser.UnexpectedToken.Id} 15:35: Unexpected 'let'",
-                $"{Parser.UnexpectedToken.Id} 20:8: Unexpected '='",
+                $"{Parser.ExpectedToken.Id} 15:35: Expected expression, got 'let'",
+                $"{Parser.ExpectedToken.Id} 20:8: Expected expression, got '='",
             ]
         },
         // They leave open what else the file declares, so nothing but the syntax errors is reported.
         {
             "errors/declarations-without-silk-keyword.silk",
             [
-                $"{Parser.UnexpectedToken.Id} 1:1: Unexpected 'fun'",
-                $"{Parser.MissingSeparator.Id} 6:9: Consecutive statements on a line must be separated by ';' or a newline",
-                $"{Parser.MissingSeparator.Id} 7:9: Consecutive statements on a line must be separated by ';' or a newline",
-                $"{Parser.MissingSeparator.Id} 8:12: Consecutive statements on a line must be separated by ';' or a newline",
-                $"{Parser.UnexpectedToken.Id} 12:1: Unexpected 'fun'",
+                $"{Parser.ExpectedToken.Id} 1:1: Expected declaration, got 'fun'",
+                $"{Parser.MissingSeparator.Id} 6:9: Expected ';' or a newline, got 'start'",
+                $"{Parser.MissingSeparator.Id} 7:9: Expected ';' or a newline, got 'next'",
+                $"{Parser.MissingSeparator.Id} 8:12: Expected ';' or a newline, got 'let'",
+                $"{Parser.ExpectedToken.Id} 12:1: Expected declaration, got 'fun'",
             ]
         },
         // The keyword of a type where a type is due.

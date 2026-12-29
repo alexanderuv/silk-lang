@@ -342,7 +342,7 @@ public sealed class ParserSoftKeywordTests
         AssertName("by", Assert.IsType<AssignmentStatement>(escaped.Statements[1]).Target);
 
         var delegating = ParseBlock($"{declaration}\nby = 2\nfoo()", out diagnostics);
-        Assert.Equal("Unexpected '='", Assert.Single(diagnostics).Message);
+        Assert.Equal("Expected expression, got '='", Assert.Single(diagnostics).Message);
         Assert.Equal(2, delegating.Statements.Length);
     }
 
@@ -396,7 +396,7 @@ public sealed class ParserSoftKeywordTests
     [Theory]
     [InlineData("import System.", "Expected identifier after '.'")]
     [InlineData("import", "Expected identifier")]
-    [InlineData("let x =", "Unexpected '{0}'")]
+    [InlineData("let x =", "Expected expression, got '{0}'")]
     [InlineData("let x = c ?", "Expected an expression after '?' in a ternary")]
     [InlineData("let x = c ? 1 :", "Expected an expression after ':' in a ternary")]
     [InlineData("let x:", "Expected type, got '{0}'")]
@@ -513,8 +513,8 @@ public sealed class ParserSoftKeywordTests
     [InlineData("func F(vararg get: Int) { }", "Expected parameter name")]
     [InlineData("class C(infix in: Int)", "Expected parameter name")]
     [InlineData("func F() { let in = 1 }", "Expected property name")]
-    [InlineData("func F() { x = in }", "Unexpected 'in'")]
-    [InlineData("func F() { G(in: 1) }", "Unexpected 'in'")]
+    [InlineData("func F() { x = in }", "Expected expression, got 'in'")]
+    [InlineData("func F() { G(in: 1) }", "Expected expression, got 'in'")]
     [InlineData("func F() { break@in }", "Expected label name after '@'")]
     [InlineData("func F(x: in) { }", "Expected type, got 'in'")]
     [InlineData("import in", "Expected identifier")]

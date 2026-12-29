@@ -118,7 +118,7 @@ public sealed class ParserRecoveryTests
         var statement = Assert.IsType<ErrorExpression>(Assert.IsType<ExpressionStatement>(Assert.Single(body.Statements)).Expression);
         Assert.Equal((5, "Expected ')', got '2'"), (statement.SkippedTokens.Length, statement.Message));
         var declaration = Assert.IsType<ErrorNode>(unit.Declarations[1]);
-        Assert.Equal((6, "Unexpected 'fun'"), (declaration.SkippedTokens.Length, declaration.Message));
+        Assert.Equal((6, "Expected declaration, got 'fun'"), (declaration.SkippedTokens.Length, declaration.Message));
     }
 
     /// <summary>

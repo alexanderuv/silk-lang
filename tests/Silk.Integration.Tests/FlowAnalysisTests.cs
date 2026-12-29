@@ -542,7 +542,7 @@ public sealed class FlowAnalysisTests
             Print("never")
         }
         """,
-        "SILK1006 4:19: Consecutive statements on a line must be separated by ';' or a newline",
+        "SILK1006 4:19: Expected ';' or a newline, got 'outer'",
         "SILK2001 12:9: The name 'brek' does not exist in the current context",
         "SILK2010 17:6: Function 'Flow' must return a value of type 'Int'",
         "SILK2373 24:6: Function 'Log' returns 'Nothing', so it must never complete",

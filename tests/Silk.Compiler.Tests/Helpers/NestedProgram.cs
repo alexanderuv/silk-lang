@@ -76,7 +76,7 @@ internal sealed record NestedProgram(string Before, string Open, string Middle, 
         ["comparisons like type arguments"] = InMain("let s = a", "<a", "", "", 1, "SILK2020"),
 
         // Bodies without an end
-        ["open parentheses"] = InMain("let s = ", "(", "", "", 1, "SILK1002"),
+        ["open parentheses"] = InMain("let s = ", "(", "", "", 1, "SILK1001"),
         ["open lambdas"] = InMain("", "{\n", "", "", 2, "SILK1001") with { After = "" },
         ["open classes"] = new("func Main() { }\n", "class A {\n", "", "", "", 1, "SILK1001"),
     }.ToFrozenDictionary();

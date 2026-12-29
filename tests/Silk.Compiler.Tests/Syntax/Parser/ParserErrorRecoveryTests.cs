@@ -89,7 +89,7 @@ public sealed class ParserErrorRecoveryTests
     {
         const string source = "func Main() {\n    let x =\n}\n";
 
-        var unit = ParseWithOneError(source, "SILK1002", "Unexpected '}'", "}");
+        var unit = ParseWithOneError(source, "SILK1001", "Expected expression, got '}'", "}");
 
         var block = BodyOf(Assert.Single(unit.Declarations));
         AssertAbandoned(Assert.Single(block.Statements), source, "let x =");
@@ -118,7 +118,7 @@ public sealed class ParserErrorRecoveryTests
         // token there is kept in the abandoned statement, so no statement fails at it again.
         var source = $"func Main() {{\n    let x = 1 +\n    {next}\n    G()\n}}\n";
 
-        var unit = ParseWithOneError(source, "SILK1002", $"Unexpected '{next[0]}'", next[..1],
+        var unit = ParseWithOneError(source, "SILK1001", $"Expected expression, got '{next[0]}'", next[..1],
             source.IndexOf($"\n    {next}", StringComparison.Ordinal) + "\n    ".Length);
 
         var block = BodyOf(Assert.Single(unit.Declarations));
@@ -175,17 +175,17 @@ public sealed class ParserErrorRecoveryTests
     [InlineData("try { F() } catch e: X when e.Code == 5 {\n    F()\n}", 24, "SILK1001", "Expected '{', got 'when'")]
     [InlineData("try { F() } catch e: X | Y { F() }", 24, "SILK1001", "Expected '{', got '|'")]
     [InlineData("try F() catch { }", 5, "SILK1001", "Expected '{', got 'F'")]
-    [InlineData("catch { F() }", 1, "SILK1002", "Unexpected 'catch'")]
-    [InlineData("catch e: X { F() }\nfinally { F() }", 1, "SILK1002", "Unexpected 'catch'")]
-    [InlineData("finally { F() }", 1, "SILK1002", "Unexpected 'finally'")]
+    [InlineData("catch { F() }", 1, "SILK1001", "Expected expression, got 'catch'")]
+    [InlineData("catch e: X { F() }\nfinally { F() }", 1, "SILK1001", "Expected expression, got 'catch'")]
+    [InlineData("finally { F() }", 1, "SILK1001", "Expected expression, got 'finally'")]
     [InlineData("try { } finally { } catch { }", 21, "SILK1025", "'catch' must come before 'finally'")]
     [InlineData("try { } catch { } finally { }  catch e: X { F() } finally { }", 32, "SILK1025", "'catch' must come before 'finally'")]
     [InlineData("let x = try { 1 } finally { } catch { 2 }", 31, "SILK1025", "'catch' must come before 'finally'")]
     [InlineData("try { } finally { } finally { }", 21, "SILK1026", "A 'try' can have only one 'finally' block")]
-    [InlineData("throw )", 7, "SILK1006", "Consecutive statements on a line must be separated by ';' or a newline")]
-    [InlineData("throw while c { F() }", 7, "SILK1002", "Unexpected 'while'")]
-    [InlineData("throw x = 5", 9, "SILK1002", "Unexpected '='")]
-    [InlineData("try { F() }; catch { F() }", 14, "SILK1002", "Unexpected 'catch'")]
+    [InlineData("throw )", 7, "SILK1006", "Expected ';' or a newline, got ')'")]
+    [InlineData("throw while c { F() }", 7, "SILK1001", "Expected expression, got 'while'")]
+    [InlineData("throw x = 5", 9, "SILK1001", "Expected end of expression, got '='")]
+    [InlineData("try { F() }; catch { F() }", 14, "SILK1001", "Expected expression, got 'catch'")]
     public void BrokenPartOfTryOrThrow_IsOneError(string statement, int column, string id, string message)
     {
         var source = $"func Main() {{\n{statement}\nlet next = ;\n}}\nfunc G() {{ }}\n";
@@ -215,8 +215,8 @@ public sealed class ParserErrorRecoveryTests
         var unit = parser.Parse();
 
         var only = Assert.Single(parser.Diagnostics);
-        Assert.Equal("SILK1002", only.Descriptor.Id);
-        Assert.Equal("Unexpected ';'", only.Message);
+        Assert.Equal("SILK1001", only.Descriptor.Id);
+        Assert.Equal("Expected expression, got ';'", only.Message);
         Assert.Equal(new TextSpan(source.IndexOf(';', StringComparison.Ordinal), 1), only.Span);
         var block = BodyOf(Assert.Single(unit.Declarations));
         Assert.Equal(2, block.Statements.Length);
@@ -229,7 +229,7 @@ public sealed class ParserErrorRecoveryTests
     {
         const string source = "func Main() {\n    let x =\n    let y = 2\n}\n";
 
-        var unit = ParseWithOneError(source, "SILK1002", "Unexpected 'let'", "let",
+        var unit = ParseWithOneError(source, "SILK1001", "Expected expression, got 'let'", "let",
             source.IndexOf("let y", StringComparison.Ordinal));
 
         var block = BodyOf(Assert.Single(unit.Declarations));
@@ -250,19 +250,19 @@ public sealed class ParserErrorRecoveryTests
 
     [Fact]
     public void NullCoalescingAssignment_DoesNotExist()
-        => ParseWithOneError("func F() {\n    a ??= b\n}\n", "SILK1002", "Unexpected '='", "=");
+        => ParseWithOneError("func F() {\n    a ??= b\n}\n", "SILK1001", "Expected expression, got '='", "=");
 
     // It is not among the lines that continue an expression.
     [Fact]
     public void LineStartingWithASafeSubscript_ContinuesNothing()
-        => ParseWithOneError("func F() {\n    a\n    ?[0]\n}\n", "SILK1002", "Unexpected '?['", "?[");
+        => ParseWithOneError("func F() {\n    a\n    ?[0]\n}\n", "SILK1001", "Expected expression, got '?['", "?[");
 
     [Fact]
     public void TopLevelOperators_AreOneErrorOverTheRun()
     {
         const string source = "func Foo() { }\n!!!\nfunc Bar() { }\n";
 
-        var unit = ParseWithOneError(source, "SILK1002", "Unexpected '!'", "!!!");
+        var unit = ParseWithOneError(source, "SILK1001", "Expected declaration, got '!'", "!!!");
 
         Assert.Collection(unit.Declarations,
             declaration => Assert.IsType<FunctionDeclaration>(declaration),
@@ -275,7 +275,7 @@ public sealed class ParserErrorRecoveryTests
     {
         const string source = "func Foo() = + + +";
 
-        var unit = ParseWithOneError(source, "SILK1002", "Unexpected end of file", "");
+        var unit = ParseWithOneError(source, "SILK1001", "Expected expression, got end of file", "");
 
         Assert.Equal(new TextSpan(0, source.Length), Assert.IsType<ErrorNode>(Assert.Single(unit.Declarations)).Span);
     }
@@ -343,7 +343,7 @@ public sealed class ParserErrorRecoveryTests
     {
         const string source = "func Main() {\n    let x = * 3\n    G()\n}\n";
 
-        var unit = ParseWithOneError(source, "SILK1002", "Unexpected '*'", "*");
+        var unit = ParseWithOneError(source, "SILK1001", "Expected expression, got '*'", "*");
 
         var block = BodyOf(Assert.Single(unit.Declarations));
         Assert.Equal(2, block.Statements.Length);
@@ -357,7 +357,7 @@ public sealed class ParserErrorRecoveryTests
         const string source = "func Main() {\n    G() H(1 2)\n    K()\n}\n";
 
         var unit = ParseWithOneError(source, "SILK1006",
-            "Consecutive statements on a line must be separated by ';' or a newline", "H(1 2)");
+            "Expected ';' or a newline, got 'H'", "H(1 2)");
 
         var block = BodyOf(Assert.Single(unit.Declarations));
         Assert.Equal(3, block.Statements.Length);
@@ -378,8 +378,8 @@ public sealed class ParserErrorRecoveryTests
     [Theory]
     [InlineData("let s = \"${ { 1 2 } }\"", "2", "SILK1006")]
     [InlineData("let s = \"${ 1 2 }\"", "2", "SILK1001")]
-    [InlineData("G(\"${ ) }\")", ") }", "SILK1002")]
-    [InlineData("let s = \"${ ] ( { ) } }\"", "]", "SILK1002")]
+    [InlineData("G(\"${ ) }\")", ") }", "SILK1001")]
+    [InlineData("let s = \"${ ] ( { ) } }\"", "]", "SILK1001")]
     public void ErrorInsideAClosedInterpolation_LeavesTheRestOfTheString(string line, string at, string id)
     {
         // Only the interpolation the error is in ends there, never the block around the string.
@@ -486,7 +486,7 @@ public sealed class ParserErrorRecoveryTests
     {
         const string source = "123 456\nfunc G() { }\n";
 
-        var unit = ParseWithOneError(source, "SILK1002", "Unexpected '123'", "123 456");
+        var unit = ParseWithOneError(source, "SILK1001", "Expected declaration, got '123'", "123 456");
 
         Assert.Equal(2, unit.Declarations.Length);
         Assert.Equal(2, Assert.IsType<ErrorNode>(unit.Declarations[0]).SkippedTokens.Length);
@@ -569,9 +569,9 @@ public sealed class ParserErrorRecoveryTests
     [InlineData("try\n{\n    F()\n}\nfinally e: E", "Expected '{', got 'e'", "e")]
     [InlineData("try\n{\n    F()\n}\nfinally\n{\n    F()\n}\nfinally", "A 'try' can have only one 'finally' block", "finally", "SILK1026")]
     [InlineData("try\n{\n    F()\n}\nfinally\n{\n    F()\n}\ncatch e: E", "'catch' must come before 'finally'", "catch", "SILK1025")]
-    [InlineData("catch e: E", "Unexpected 'catch'", "catch", "SILK1002")]
-    [InlineData("finally", "Unexpected 'finally'", "finally", "SILK1002")]
-    [InlineData("else", "Unexpected 'else'", "else", "SILK1002")]
+    [InlineData("catch e: E", "Expected expression, got 'catch'", "catch", "SILK1001")]
+    [InlineData("finally", "Expected expression, got 'finally'", "finally", "SILK1001")]
+    [InlineData("else", "Expected expression, got 'else'", "else", "SILK1001")]
     [InlineData("while a 5", "Expected '{', got '5'", "5")]
     [InlineData("while a do", "Expected '{', got 'do'", "do")]
     [InlineData("if a b", "Expected '{', got 'b'", "b")]
@@ -709,7 +709,7 @@ public sealed class ParserErrorRecoveryTests
     /// </summary>
     [Fact]
     public void DelegationOfAnInterface_IsASyntaxError()
-        => ParseWithOneError("interface I : A by b { }\nfunc G() { }", "SILK1002", "Unexpected 'by'", "by b { }", 16);
+        => ParseWithOneError("interface I : A by b { }\nfunc G() { }", "SILK1001", "Expected declaration, got 'by'", "by b { }", 16);
 
     [Theory]
     [InlineData("struct A(let X: Int, let Y Int, let Z: Int)", "SILK1012", "Expected ':' after parameter name", "Int", 27)]
@@ -788,7 +788,7 @@ public sealed class ParserErrorRecoveryTests
     }
 
     [Theory]
-    [InlineData("foo(", "SILK1002", "Unexpected 'foo'", "foo(")]
+    [InlineData("foo(", "SILK1001", "Expected declaration, got 'foo'", "foo(")]
     [InlineData("func ( { }", "SILK1007", "Expected function name", "(")]
     [InlineData("let [ : Int", "SILK1007", "Expected property name", "[")]
     public void BracketThatNeverCloses_InAFailedDeclaration_LeavesTheDeclarationsAfterIt(string declaration, string id, string message, string at)

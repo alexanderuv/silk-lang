@@ -39,7 +39,7 @@ public sealed class ParserKeywordNameTests
     [InlineData("import A as\nfunc F() { }", "Expected alias name")]
     [InlineData("import A.\nfunc F() { }", "Expected identifier after '.'")]
     [InlineData("func F() { for in a { } }", "Expected variable name")]
-    [InlineData("func F() { Print(out) }", "Unexpected 'out'")]
+    [InlineData("func F() { Print(out) }", "Expected expression, got 'out'")]
     [InlineData("func F(a: out) { }", "Expected type, got 'out'")]
     [InlineData("func F(): Int = a.\nout", "Expected member name")]
     [InlineData("func F() { G(object: I<Int> { func G() { } }) }", "Expected '{' after 'object' header")]

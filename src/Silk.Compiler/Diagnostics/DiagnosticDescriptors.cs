@@ -95,19 +95,14 @@ internal static class DiagnosticDescriptors
     /// </summary>
     public static class Parser
     {
-        /// <summary>A required token is missing. Arguments: spelling of the expected token, description of the token found.</summary>
+        /// <summary>What is due is missing. Arguments: spelling of the expected token or what it starts, description of the token found.</summary>
         public static readonly DiagnosticDescriptor ExpectedToken = new(
             id: "SILK1001",
             title: "Expected token",
             messageFormat: "Expected {0}, got {1}",
             severity: DiagnosticSeverity.Error);
 
-        /// <summary>A token cannot start a declaration or expression here. Argument: description of the token found.</summary>
-        public static readonly DiagnosticDescriptor UnexpectedToken = new(
-            id: "SILK1002",
-            title: "Unexpected token",
-            messageFormat: "Unexpected {0}",
-            severity: DiagnosticSeverity.Error);
+        // SILK1002 is retired and must not be reused.
 
         /// <summary>A type is required. Argument: description of the token found.</summary>
         public static readonly DiagnosticDescriptor ExpectedType = new(
@@ -130,11 +125,11 @@ internal static class DiagnosticDescriptors
             messageFormat: "Expected '->'",
             severity: DiagnosticSeverity.Error);
 
-        /// <summary>Two items share a line without a separator. Argument: what the items are.</summary>
+        /// <summary>Two items share a line without a separator. Argument: description of the first token of the second.</summary>
         public static readonly DiagnosticDescriptor MissingSeparator = new(
             id: "SILK1006",
             title: "Missing separator",
-            messageFormat: "Consecutive {0} on a line must be separated by ';' or a newline",
+            messageFormat: "Expected ';' or a newline, got {0}",
             severity: DiagnosticSeverity.Error);
 
         /// <summary>A declaration or reference is missing its name. Argument: what is being named.</summary>

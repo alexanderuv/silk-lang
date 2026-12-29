@@ -381,8 +381,8 @@ public sealed class ParserStatementTests
 
         // The statement is abandoned at the loop keyword, so the mistake is reported once there.
         var only = Assert.Single(diagnostics);
-        Assert.Equal(DiagnosticDescriptors.Parser.UnexpectedToken, only.Descriptor);
-        Assert.Equal($"Unexpected {token}", only.Message);
+        Assert.Equal(DiagnosticDescriptors.Parser.ExpectedToken, only.Descriptor);
+        Assert.Equal($"Expected expression, got {token}", only.Message);
         Assert.Equal(block.OpenBrace?.Span.End + 1 + "let x = ".Length, only.Span.Start);
         AssertAbandoned(block, source);
     }
@@ -397,8 +397,8 @@ public sealed class ParserStatementTests
 
         // The statement is abandoned at the loop keyword, so the mistake is reported once there.
         var only = Assert.Single(diagnostics);
-        Assert.Equal(DiagnosticDescriptors.Parser.UnexpectedToken, only.Descriptor);
-        Assert.Equal($"Unexpected {token}", only.Message);
+        Assert.Equal(DiagnosticDescriptors.Parser.ExpectedToken, only.Descriptor);
+        Assert.Equal($"Expected expression, got {token}", only.Message);
         Assert.Equal(block.OpenBrace?.Span.End + 1 + "let x = outer@ ".Length, only.Span.Start);
         AssertAbandoned(block, source);
     }
@@ -432,8 +432,8 @@ public sealed class ParserStatementTests
         var block = ParseBlock(source, out var diagnostics);
 
         var only = Assert.Single(diagnostics);
-        Assert.Equal(DiagnosticDescriptors.Parser.UnexpectedToken, only.Descriptor);
-        Assert.Equal($"Unexpected {token}", only.Message);
+        Assert.Equal(DiagnosticDescriptors.Parser.ExpectedToken, only.Descriptor);
+        Assert.Equal($"Expected end of expression, got {token}", only.Message);
         Assert.Equal(block.OpenBrace?.Span.End + 1 + column, only.Span.Start);
         AssertAbandoned(block, source);
     }
@@ -452,8 +452,8 @@ public sealed class ParserStatementTests
         var block = ParseBlock(source, out var diagnostics);
 
         var only = Assert.Single(diagnostics);
-        Assert.Equal(DiagnosticDescriptors.Parser.UnexpectedToken, only.Descriptor);
-        Assert.Equal($"Unexpected {token}", only.Message);
+        Assert.Equal(DiagnosticDescriptors.Parser.ExpectedToken, only.Descriptor);
+        Assert.Equal($"Expected expression, got {token}", only.Message);
         Assert.Equal(block.OpenBrace?.Span.End + 1 + column, only.Span.Start);
         AssertAbandoned(block, source);
     }
@@ -578,7 +578,7 @@ public sealed class ParserStatementTests
 
         var only = Assert.Single(diagnostics);
         Assert.Equal(DiagnosticDescriptors.Parser.MissingSeparator, only.Descriptor);
-        Assert.Equal("Consecutive statements on a line must be separated by ';' or a newline", only.Message);
+        Assert.Equal("Expected ';' or a newline, got 'b'", only.Message);
     }
 
     /// <summary>

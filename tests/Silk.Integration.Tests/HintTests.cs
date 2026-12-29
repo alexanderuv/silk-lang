@@ -37,7 +37,7 @@ public sealed class HintTests
     private static readonly DiagnosticDescriptor[] WithoutAdvice =
     [
         Lexer.InvalidCharacter, Lexer.UnterminatedString, Lexer.UnterminatedBlockComment, Lexer.NumericOverflow, Lexer.InvalidEscapeSequence,
-        Lexer.InvalidCharacterLiteral, Lexer.InvalidNumericLiteral, Parser.UnexpectedToken, Parser.SecondNamespace, Parser.NestingTooDeep,
+        Lexer.InvalidCharacterLiteral, Lexer.InvalidNumericLiteral, Parser.SecondNamespace, Parser.NestingTooDeep,
         Parser.RepeatedAccessor, UndefinedIdentifier, UndefinedFunction, DuplicateSymbol, UnsupportedExpression, TooManyArguments,
         ExpressionHasNoValue, IntegerLiteralOutOfRange, UndefinedType, UnsupportedConstruct, InvalidAssignmentTarget,
         UnreachableCode, IncompatibleBranchTypes, LoopVariableKeyword, CannotAssignToLoopVariable, IncompatibleRangeBounds, JumpOutsideLoop,

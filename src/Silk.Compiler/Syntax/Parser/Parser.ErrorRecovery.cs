@@ -117,9 +117,9 @@ internal sealed partial class Parser
     /// </summary>
     private ExpressionStatement SkipRestOfLine()
     {
-        var start = _position;
+        var (start, found) = (_position, DescribeCurrent());
         SkipToRecoveryPoint(start, RecoveryScope.Statement);
-        return AbandonedStatement(start, Report(DiagnosticDescriptors.Parser.MissingSeparator, SpanFrom(start), NounOf(RecoveryScope.Statement)));
+        return AbandonedStatement(start, Report(DiagnosticDescriptors.Parser.MissingSeparator, SpanFrom(start), found));
     }
 
     private ExpressionStatement AbandonedStatement(int start, string message)
