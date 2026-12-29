@@ -200,18 +200,14 @@ internal sealed partial class Binder
         switch (meaning)
         {
             case ValueMemberMeaning { Member: PropertySymbol property, Receiver: { } owner }:
-                var count = _diagnostics.Count;
-                var assignable = BindPropertyTarget(syntax.MemberName.Span, syntax, property, owner, isRead, context);
-                if (assignable is null)
-                    ForgetErrorsOfUnknownMember(syntax, owner, count, context);
-                return assignable;
+                return BindPropertyTarget(syntax.MemberName.Span, syntax, property, owner, isRead, context);
             case ValueMemberMeaning { Member: MetadataValueMember assigned, Receiver: var receiver }:
                 receiver = OnObjectToSet(assigned, receiver, isRead);
                 return CheckCanAssign(syntax, assigned, receiver, isRead, context) ? TargetOf(assigned, receiver, context) : null;
             case NamedType or NamespaceMeaning:
                 ReportNotAValue(meaning, syntax, context);
                 return null;
-            case MethodMeaning { Receiver: var called } when MayUseUnknownMember(syntax, called, context):
+            case MethodMeaning { Receiver: var called } when MayBeHidden(syntax, called, context):
                 return null;
             default:
                 _diagnostics.Report(DiagnosticDescriptors.Binder.InvalidAssignmentTarget, syntax.Span);
@@ -361,13 +357,7 @@ internal sealed partial class Binder
     /// so already.
     /// </summary>
     private AssignmentTarget? BindNameTarget(IdentifierExpression identifier, BindingContext context, bool isRead)
-    {
-        var count = _diagnostics.Count;
-        var target = FindNameTarget(identifier, context, isRead);
-        if (target is null)
-            ForgetErrorsOfUnknownMember(identifier, receiver: null, count, context);
-        return target;
-    }
+        => UseName(identifier, receiver: null, context, () => FindNameTarget(identifier, context, isRead));
 
     private AssignmentTarget? FindNameTarget(IdentifierExpression identifier, BindingContext context, bool isRead)
     {
@@ -429,17 +419,10 @@ internal sealed partial class Binder
 
     /// <summary>
     /// Checks what the other <c>CheckCanAssign</c> does for <paramref name="member"/>, which <paramref name="syntax"/> names
-    /// after a dot. Nothing is reported if a member that is not known may be meant.
+    /// after a dot.
     /// </summary>
     private bool CheckCanAssign(MemberAccessExpression syntax, MetadataValueMember member, BoundExpression? receiver, bool isRead, BindingContext context)
-    {
-        var count = _diagnostics.Count;
-        if (CheckCanAssign(syntax.MemberName.Span, syntax, member, receiver, isRead, context))
-            return true;
-
-        ForgetErrorsOfUnknownMember(syntax, receiver, count, context);
-        return false;
-    }
+        => UseName(syntax, receiver, context, () => CheckCanAssign(syntax.MemberName.Span, syntax, member, receiver, isRead, context));
 
     /// <summary>
     /// Checks that <paramref name="member"/> of <paramref name="receiver"/> can be assigned, and
@@ -600,7 +583,7 @@ internal sealed partial class Binder
                 BoundCallExpression call when call.Function is AccessorSymbol || call.Property is not null => call.Receiver,
                 _ => null,
             };
-            if (MayUseUnknownMember(use, receiver, context))
+            if (MayBeHidden(use, receiver, context))
                 return true;
             value = MustChange(receiver, setter: null) ? receiver : null;
         }

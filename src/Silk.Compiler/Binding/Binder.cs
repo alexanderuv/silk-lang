@@ -1437,13 +1437,7 @@ internal sealed partial class Binder
     /// Binds a name alone as a value, or reports why it is none.
     /// </summary>
     private BoundExpression BindName(IdentifierExpression syntax, BindingContext context)
-    {
-        var count = _diagnostics.Count;
-        var value = BindIdentifierExpression(syntax, context);
-        if (value.Type == TypeSymbol.Error)
-            ForgetErrorsOfUnknownMember(syntax, receiver: null, count, context);
-        return value;
-    }
+        => UseName(syntax, receiver: null, context, () => BindIdentifierExpression(syntax, context));
 
     private BoundExpression BindIdentifierExpression(IdentifierExpression syntax, BindingContext context)
     {

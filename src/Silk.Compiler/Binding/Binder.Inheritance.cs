@@ -616,24 +616,17 @@ internal sealed partial class Binder
     }
 
     /// <summary>
-    /// Gets whether <paramref name="use"/>, a name alone or a member of <paramref name="receiver"/>, may mean a member that is not
-    /// known. Without a receiver, that is so if it <see cref="StartsWithUnknownName"/>.
+    /// Gets whether <paramref name="use"/> names what has been found, but a member that is not known may hide it (see
+    /// <see cref="StartsWithUnknownName"/>). A member of a value, the <paramref name="receiver"/>, cannot be hidden: its type is known.
     /// </summary>
-    private bool MayUseUnknownMember(Expression use, BoundExpression? receiver, BindingContext context)
-        => use is MemberAccessExpression member && receiver is not null
-            ? MayUseUnknownMember(TypeOfMembers(new ValueMeaning(receiver)), member.Name, isStatic: false, context.Scope)
-            : StartsWithUnknownName(use, context);
+    private bool MayBeHidden(Expression use, BoundExpression? receiver, BindingContext context) => receiver is null && StartsWithUnknownName(use, context);
 
     /// <summary>
-    /// Takes back what has been reported in <paramref name="use"/>, which nothing known fits, after the first
-    /// <paramref name="count"/> diagnostics if it may mean a member that is not known (see
-    /// <see cref="MayUseUnknownMember(Expression, BoundExpression, BindingContext)"/>).
+    /// Runs <paramref name="bind"/>, which finds out what <paramref name="use"/> means there or can do. Nothing is reported if what is
+    /// found does not fit the use, but <see cref="MayBeHidden"/>: the hidden one says nothing about it.
     /// </summary>
-    private void ForgetErrorsOfUnknownMember(Expression use, BoundExpression? receiver, int count, BindingContext context)
-    {
-        if (_diagnostics.Count > count && MayUseUnknownMember(use, receiver, context))
-            _diagnostics.RemoveIn(use.Span, count);
-    }
+    private T UseName<T>(Expression use, BoundExpression? receiver, BindingContext context, Func<T> bind)
+        => MayBeHidden(use, receiver, context) && _body.Try(bind) is { Diagnostics.HasErrors: true } unfit ? unfit.Value : bind();
 
     /// <summary>
     /// Gets whether <paramref name="type"/> itself declares a property or a nested type <paramref name="name"/>, with which it

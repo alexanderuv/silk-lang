@@ -332,7 +332,9 @@ internal sealed partial class Binder
         var isUnknown = value switch
         {
             PropertySymbol { DeclaringType: null } => MayMeanUnknownMember(syntax.Name, context),
-            ValueMemberSymbol or FunctionSymbol { ContainingType: not null } => MayMeanFailed(context.EnclosingType) || MayMeanFailed(DeclaringTypeOfMember(value)),
+            ValueMemberSymbol or FunctionSymbol { ContainingType: not null } => MayMeanFailed(context.EnclosingType)
+                || MayMeanFailed(DeclaringTypeOfMember(value))
+                || context.EnclosingType is { } user && value.ContainingType != user && MayCallUnknownMethod(user, syntax.Name, isStatic: context.RunsBeforeObject),
             _ => false,
         };
         return isUnknown ? VariableSymbol.OfFailedDeclaration(syntax.Name) : value;

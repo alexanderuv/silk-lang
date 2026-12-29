@@ -357,11 +357,7 @@ internal sealed partial class Binder
         switch (syntax.Target)
         {
             case IdentifierExpression identifier:
-                var count = _diagnostics.Count;
-                var named = ResolveIdentifier(identifier, syntax.Name, context);
-                if (named is null)
-                    ForgetErrorsOfUnknownMember(identifier, receiver: null, count, context);
-                return named;
+                return UseName(identifier, receiver: null, context, () => ResolveIdentifier(identifier, syntax.Name, context));
 
             case MemberAccessExpression { IsSafeNavigation: false } member:
                 _body.Begin(member, context);
@@ -562,11 +558,11 @@ internal sealed partial class Binder
     private Meaning? ResolveMember(MemberAccessExpression syntax, string? memberName, BindingContext context)
     {
         var target = ResolveTarget(syntax, context);
-        var count = _diagnostics.Count;
-        var found = ResolveMemberOf(target is ValueOrTypeMeaning both ? ChooseByMember(both, syntax.Name, context) : target, syntax, memberName, context);
-        if (found is null && target is NamedType or NamespaceMeaning)
-            ForgetErrorsOfUnknownMember(syntax, receiver: null, count, context);
-        return found;
+        if (target is ValueOrTypeMeaning both)
+            target = ChooseByMember(both, syntax.Name, context);
+        return target is NamedType or NamespaceMeaning
+            ? UseName(syntax, receiver: null, context, () => ResolveMemberOf(target, syntax, memberName, context))
+            : ResolveMemberOf(target, syntax, memberName, context);
     }
 
     /// <summary>
@@ -668,13 +664,10 @@ internal sealed partial class Binder
             return false;
 
         // What is reported of a name without a value says why.
-        var count = _diagnostics.Count;
-        _ = BindIdentifierExpression(syntax, context);
-        var isUndefined = _diagnostics.Count == count
+        var reasons = _body.Try(() => BindIdentifierExpression(syntax, context)).Diagnostics;
+        return reasons.Count == 0
             ? MayInheritUnknownMember(syntax.Name, context)
-            : _diagnostics.Skip(count).Any(static diagnostic => diagnostic.Descriptor == DiagnosticDescriptors.Binder.UndefinedIdentifier);
-        _diagnostics.Truncate(count);
-        return isUndefined;
+            : reasons.Any(static diagnostic => diagnostic.Descriptor == DiagnosticDescriptors.Binder.UndefinedIdentifier);
     }
 
     /// <summary>

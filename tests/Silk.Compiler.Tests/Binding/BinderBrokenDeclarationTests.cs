@@ -49,6 +49,31 @@ public sealed class BinderBrokenDeclarationTests
         => AssertErrors($"{types}\n{use}{Main}", $"SILK2014 {position}: The type 'Nope' could not be found");
 
     /// <summary>
+    /// An interface that is not known may declare the member with a closer type than the known one does.
+    /// </summary>
+    [Theory]
+    [InlineData("interface K : I, Nope", "k.P + 1", "2:18")]
+    [InlineData("interface K : Nope, I", "k.P + 1", "2:15")]
+    [InlineData("interface K : I, Nope", "k.P.Length", "2:18")]
+    [InlineData("interface K : I, Nope { func G() { P + 1; self.P + 1 } }", "k.P = 1", "2:18")]
+    [InlineData("abstract class K : I, Nope", "k.P + 1", "2:23")]
+    [InlineData("interface J : Nope\ninterface K : I, J", "k.P + 1", "2:15")]
+    public void PropertyBesideAnUnknownInterface_HasAnUnknownType(string types, string use, string position)
+        => AssertErrors($"interface I {{ let P: Any? }}\n{types}\nfunc T(k: K) {{ {use} }}{Main}", $"SILK2014 {position}: The type 'Nope' could not be found");
+
+    /// <summary>
+    /// What a class declares hides what it may inherit, also for its subclasses.
+    /// </summary>
+    [Theory]
+    [InlineData("class K : Nope { let P: Any? = null }", "1:11")]
+    [InlineData("open class B : Nope { let P: Any? = null }; class K : B()", "1:16")]
+    public void PropertyThatHidesAnUnknownOne_IsChecked(string types, string position)
+        => AssertErrors(
+            $"{types}\nfunc T(k: K): Int = k.P + 1{Main}",
+            $"SILK2014 {position}: The type 'Nope' could not be found",
+            "SILK2020 2:25: Operator '+' cannot be applied to operands of type 'Any?' and 'Int'");
+
+    /// <summary>
     /// Whether an override fits an inferred type is known only later, but still before the subclasses are checked and the uses.
     /// </summary>
     [Theory]

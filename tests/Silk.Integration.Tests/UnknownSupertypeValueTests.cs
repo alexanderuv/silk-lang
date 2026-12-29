@@ -5,8 +5,8 @@ namespace Silk.Integration.Tests;
 
 /// <summary>
 /// Uses of a member on a value whose type has an error in its header. A supertype that is not known may have a member of the
-/// name, so nothing is reported if what is known about the name does not fit the use. The uses of a name alone are in
-/// <see cref="UnknownSupertypeNameTests"/>.
+/// name, whatever a known one has, so what the name means is not known and nothing is reported about its uses. The uses of a name
+/// alone are in <see cref="UnknownSupertypeNameTests"/>.
 /// </summary>
 public sealed class UnknownSupertypeValueTests
 {
@@ -46,6 +46,12 @@ public sealed class UnknownSupertypeValueTests
     [InlineData("v.At.Move()")]
     [InlineData("Int.TryParse(\"1\", &v.Size)")]
     [InlineData("Int.TryParse(\"1\", &v.Get)")]
+    [InlineData("v.Size.Other")]
+    [InlineData("v.At.Other = 1")]
+    [InlineData("v.Place.Fixed.X = 1")]
+    [InlineData("v.Place.Next().X = 1")]
+    [InlineData("v.At.Next().X = 1")]
+    [InlineData("Int.TryParse(\"1\", &v.At.X)")]
     public void MemberThatAnUnknownSupertypeMayHave_IsNotReported(string statement)
         => AssertDiagnostics(
             $$"""
@@ -212,16 +218,10 @@ public sealed class UnknownSupertypeValueTests
             "SILK2014 4:11: The type 'Missing' could not be found",
             error);
 
-    /// <summary>What a known declaration accepts has a known type, whose errors are reported.</summary>
+    /// <summary>What a known method returns has a known type, whose errors are reported.</summary>
     [Theory]
-    [InlineData("v.Size.Other", "SILK2065 6:8: The type 'Int' has no member named 'Other'")]
-    [InlineData("v.At.Other = 1", "SILK2065 6:6: The type 'Point' has no member named 'Other'")]
-    [InlineData("v.Place.Fixed.X = 1", "SILK2087 6:15: Cannot change 'X' because 'Fixed' is declared with 'let'; declare it with 'var' to allow changes")]
-    [InlineData("v.Place.Next().X = 1", "SILK2087 6:16: Cannot change 'X' because it belongs to a copy returned by a call")]
-    [InlineData("v.At.Next().X = 1", "SILK2087 6:13: Cannot change 'X' because it belongs to a copy returned by a call")]
     [InlineData("v.Get().Other", "SILK2065 6:9: The type 'Int' has no member named 'Other'")]
-    [InlineData("Int.TryParse(\"1\", &v.At.X)", "SILK2093 6:20: '&' needs a variable, and a property is not one")]
-    public void ErrorAfterAKnownUse_IsReported(string statement, string error)
+    public void ErrorAfterAKnownCall_IsReported(string statement, string error)
         => AssertDiagnostics(
             $$"""
             {{Declarations}}
@@ -233,6 +233,46 @@ public sealed class UnknownSupertypeValueTests
             """,
             "SILK2014 4:11: The type 'Missing' could not be found",
             error);
+
+    /// <summary>
+    /// An interface with a syntax error may declare the same member with a closer type, so what the complete one says about it
+    /// is not known to be what the member is.
+    /// </summary>
+    [Theory]
+    [InlineData("interface K : I, J", "k.P + 1")]
+    [InlineData("interface K : J, I", "k.P + 1")]
+    [InlineData("interface K : I, J", "k.P.Length")]
+    [InlineData("interface K : I, J { func H(): Int = P + 1 }", "1")]
+    [InlineData("interface K : I, J { func H(): Int = self.P + 1 }", "1")]
+    [InlineData("abstract class K : I, J", "k.P + 1")]
+    [InlineData("interface L : J; interface K : I, L", "k.P + 1")]
+    public void MemberThatAnIncompleteInterfaceMayDeclareCloser_IsNotReported(string declaration, string value)
+        => AssertDiagnostics(
+            $$"""
+            interface I { let P: Any? }
+            interface J {
+            letx P: Int
+            }
+            {{declaration}}
+            func G(k: K): Int = {{value}}
+            func Main() { }
+            """,
+            "SILK1014 3:1: Expected member declaration, got 'letx'");
+
+    /// <summary>What the type itself declares comes before what the incomplete interface may declare.</summary>
+    [Fact]
+    public void MemberDeclaredBesideAnIncompleteInterface_IsReported()
+        => AssertDiagnostics(
+            """
+            interface J {
+            letx P: Int
+            }
+            interface K : J { let Own: Any? }
+            func G(k: K): Int = k.Own + 1
+            func Main() { }
+            """,
+            "SILK1014 2:1: Expected member declaration, got 'letx'",
+            "SILK2020 5:27: Operator '+' cannot be applied to operands of type 'Any?' and 'Int'");
 
     /// <summary>A value whose own header has no error is not affected by the header of the type that it is used in.</summary>
     [Fact]

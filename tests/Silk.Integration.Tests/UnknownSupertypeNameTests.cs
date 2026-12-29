@@ -67,6 +67,7 @@ public sealed class UnknownSupertypeNameTests
     [InlineData("Int.TryParse(\"1\", &Color.Name)")]
     [InlineData("Size = 1")]
     [InlineData("Size += 1")]
+    [InlineData("Size.Other")]
     public void NameThatAnUnknownSupertypeMayHave_IsNotReported(string statement)
     {
         AssertDiagnostics(
@@ -112,7 +113,6 @@ public sealed class UnknownSupertypeNameTests
     [InlineData("Int.TryParse(\"1\", &System.Environment.NewLine.Length)", "SILK2093 5:20: '&' needs a variable, and a property is not one")]
     [InlineData("Math.PI.Other", "SILK2065 5:9: The type 'Double' has no member named 'Other'")]
     [InlineData("Math.Max(1, 2).Other", "SILK2065 5:16: The type 'Int' has no member named 'Other'")]
-    [InlineData("Size.Other", "SILK2065 5:6: The type 'Int' has no member named 'Other'")]
     [InlineData("Math.Other(Main())", "SILK2016 5:12: An expression of type 'Unit' does not produce a value")]
     [InlineData("Color(Main())", "SILK2016 5:7: An expression of type 'Unit' does not produce a value")]
     public void ErrorAfterAKnownUse_IsReported(string statement, string error)
