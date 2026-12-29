@@ -1535,6 +1535,21 @@ public sealed class ParserErrorRecoveryTests
             MembersOf(Assert.Single(unit.Declarations)).Select(static member => member.GetType()));
     }
 
+    /// <summary>
+    /// Text after the <c>}</c> on its line belongs to the broken member, with what follows it up to the next member.
+    /// </summary>
+    [Theory]
+    [InlineData("func F() Print(1) } foo")]
+    [InlineData("func F() Print(1) } foo\n    bar")]
+    public void TextOnTheLineOfTheCloseBraceOfABrokenMember_BelongsToIt(string member)
+    {
+        var unit = ParseWithOneError($"class C {{\n    {member}\n    func G() {{ }}\n}}", "SILK1014", "Expected member declaration", "Print(1)");
+
+        Assert.Collection(MembersOf(Assert.Single(unit.Declarations)),
+            abandoned => Assert.Equal(member.Length, Assert.IsType<ErrorNode>(abandoned).Span.Length),
+            next => Assert.IsType<FunctionDeclaration>(next));
+    }
+
     [Fact]
     public void TextOnTheLineAfterTheCloseBraceOfABrokenMember_IsAnErrorOfItsOwn()
     {
@@ -1622,6 +1637,7 @@ public sealed class ParserErrorRecoveryTests
     [InlineData("class C {\n    func F() Print(1)\n}")]
     [InlineData("class C { func F() Print(1) }")]
     [InlineData("class C {\n    let X: Int = }")]
+    [InlineData("class C {\n    let X: Int = };\n}")]
     [InlineData("class C {\n    class D {\n        let X: Int =\n    }\n}")]
     [InlineData("class C {\n    class D { let X: Int = }\n}")]
     [InlineData("class C(\n    let A: Int,\n    var B: Int) {\n    let X: Int =\n}")] // The '{' is on a deeper line than the type.
@@ -2475,6 +2491,7 @@ public sealed class ParserErrorRecoveryTests
     [Theory]
     [InlineData("let ", "var X: Int = 1", "SILK1007", "Expected property name")]
     [InlineData("let ", "private var X: Int = 1", "SILK1007", "Expected property name")]
+    [InlineData("let ", "let X = object { }", "SILK1007", "Expected property name")]
     [InlineData("func foo ", "func X() { let y = }", "SILK1001", "Expected '(', got 'func'")]
     [InlineData("let A: ", "class X { func F( }", "SILK1003", "Expected type, got 'class'")]
     [InlineData("func F(", "func X() { }", "SILK1007", "Expected parameter name")]
@@ -2496,6 +2513,25 @@ public sealed class ParserErrorRecoveryTests
                     Assert.Equal("X", error.Declaration?.Name?.Value);
                 },
                 next => Assert.IsType<PropertyDeclaration>(next));
+        }
+    }
+
+    /// <summary>
+    /// A keyword right after that of the declaration is meant as the name, unless a name follows it.
+    /// </summary>
+    [Theory]
+    [InlineData("let let class: Int = 1", "let let class: Int = 1")]
+    [InlineData("let let init: Int = 1", "let let init: Int = 1")]
+    [InlineData("let let class X { }", "let", "let class X { }")]
+    public void KeywordAfterAKeywordWrittenTwice_StartsADeclarationOnlyBeforeAName(string declaration, params string[] errors)
+    {
+        var topLevel = ParseWithOneError($"{declaration}\nvar P: Int = 1", "SILK1007", "Expected property name", "let", 4);
+        var member = ParseWithOneError($"class C {{\n{declaration}\nvar P: Int = 1\n}}", "SILK1007", "Expected property name", "let", 14);
+
+        foreach (var nodes in new[] { topLevel.Declarations, Assert.IsType<ClassDeclaration>(Assert.Single(member.Declarations)).Members })
+        {
+            Assert.Equal(errors.Select(static error => error.Length), nodes[..^1].Select(static node => Assert.IsType<ErrorNode>(node).Span.Length));
+            Assert.IsType<PropertyDeclaration>(nodes[^1]);
         }
     }
 

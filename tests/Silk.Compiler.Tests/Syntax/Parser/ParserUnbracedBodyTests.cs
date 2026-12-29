@@ -1,6 +1,7 @@
 using Silk.Compiler.Syntax;
 using Silk.Compiler.Syntax.Nodes.Declarations;
 using Silk.Compiler.Syntax.Nodes.Expressions;
+using Silk.Compiler.Syntax.Nodes.Other;
 using Silk.Compiler.Syntax.Nodes.Statements;
 using Silk.Compiler.Text;
 using Silk.Testing;
@@ -120,12 +121,14 @@ public sealed class ParserUnbracedBodyTests
     [InlineData("while a do F()\nwhile b { H() }\nG()", "<while a do F()> | while { H() } | G()", "do")]
     [InlineData("for i in a do F()\nwhile b\n    H()\nG()", "<for i in a do F()> | while { H() } | G()", "do", "H")]
     [InlineData("if a F() { H() }\nG()", "<if a F() { H() }> | G()", "F")]
+    [InlineData("if a F() { }\n    H()\nG()", "<if a F() { }> | H() | G()", "F")]
     [InlineData("if a self.F() { H() }\nG()", "<if a self.F() { H() }> | G()", "self")]
     [InlineData("if a super.F() { H() }\nG()", "<if a super.F() { H() }> | G()", "super")]
     [InlineData("if a F({ if b\nH(1 +)\n}) x y\nG()", "<if a F({ if b\nH(1 +)\n}) x y> | G()", "F")]
     [InlineData("if a F({ if b if c\nH(1 +)\n}) x y\nG()", "<if a F({ if b if c\nH(1 +)\n}) x y> | G()", "F")]
     [InlineData("if a then (b)\nG()", "<if a then (b)> | G()", "then")]
     [InlineData("if a then [1]\nG()", "<if a then [1]> | G()", "then")]
+    [InlineData("if a then -1\nG()", "<if a then -1> | G()", "then")]
     [InlineData("if a F(\n    1) H()\nG()", "<if a F(\n    1) H()> | G()", "F")]
     [InlineData("F(if a b c)\n    H()\nG()", "<F(if a b c)> | H() | G()", "b")]
     [InlineData("if a b\n    { F() }\nG()", "<if a b\n    { F() }> | G()", "b")]
@@ -245,6 +248,25 @@ public sealed class ParserUnbracedBodyTests
         var value = Assert.IsType<IfExpression>(Assert.IsType<PropertyDeclaration>(Assert.Single(type.Members)).Initializer);
         Assert.Equal(2, Assert.IsType<Block>(value.ThenBranch).Statements.Length);
         Assert.NotNull(value.ElseBranch);
+    }
+
+    /// <summary>
+    /// An error in a body without braces abandons the member that it is in, unless braces around the statement contain it.
+    /// </summary>
+    [Theory]
+    [InlineData("let A: Int = if a 1 + else 2", "1", true)]
+    [InlineData("func A(): Int = if a F(1 +) else 2", "F", true)]
+    [InlineData("let A: Int = F({ if a F(1 +) })", "F", false)]
+    public void ErrorInABodyInAnInitializer_AbandonsTheMember(string member, string missingBefore, bool isAbandoned)
+    {
+        var parser = new Silk.Compiler.Syntax.Parser(new Silk.Compiler.Lexer.Lexer(SourceText.From($"class K {{\n{member}\nlet B: Int = 1\n}}")));
+
+        var members = Assert.IsType<ClassDeclaration>(Assert.Single(parser.Parse().Declarations)).Members;
+
+        Assert.Equal($"Expected '{{', got '{missingBefore}'", Assert.Single(parser.Diagnostics).Message);
+        Assert.Equal(2, members.Length);
+        Assert.Equal(isAbandoned, members[0] is ErrorNode);
+        Assert.IsType<PropertyDeclaration>(members[1]);
     }
 
     /// <summary>
@@ -399,6 +421,22 @@ public sealed class ParserUnbracedBodyTests
         var block = Parse(source, "if", "F");
 
         Assert.Equal("for { <if b\n        F(i)\n    }> | H(i) } | G()", Describe(block, source));
+    }
+
+    /// <summary>
+    /// Only so many statements without braces are parsed in each other. One more is abandoned.
+    /// </summary>
+    [Theory]
+    [InlineData(32, false)]
+    [InlineData(33, true)]
+    public void StatementsWithoutBraces_InEachOther_HaveALimit(int count, bool isAbandoned)
+    {
+        var source = $"{string.Concat(Enumerable.Repeat("if a\n", count))}F()\nG()";
+
+        var statements = Describe(Parse(source, out _), source);
+
+        Assert.Equal(isAbandoned, statements.Contains("<if a>", StringComparison.Ordinal));
+        Assert.EndsWith(isAbandoned ? " } | F() | G()" : "{ F() }" + string.Concat(Enumerable.Repeat(" }", count - 1)) + " | G()", statements, StringComparison.Ordinal);
     }
 
     /// <summary>
