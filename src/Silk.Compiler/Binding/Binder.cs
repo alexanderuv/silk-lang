@@ -1163,6 +1163,8 @@ internal sealed partial class Binder
         };
         if (mayBeMissing && value.Type == TypeSymbol.Error && IsReportedAsMissing(syntax, count))
             _mistakenNullTests.Add(syntax);
+        if (_isInOperandAsStatement && value.Type != TypeSymbol.Error)
+            _typesInOperand[syntax] = [value.Type];
         RecordEnd(syntax, value.Type, context);
         if (value is SettledValue { Expression: var read })
             RecordRead(syntax, read, context);
@@ -1797,12 +1799,12 @@ internal sealed partial class Binder
             return new BoundErrorExpression(syntax);
         }
 
-        if (_isInOperandAsStatement)
-            _typesInOperand[syntax] = candidates.Levels.SelectMany(static level => level).Where(static function => function.IsReturnTypeKnown).Select(static function => function.ReturnType);
         var list = ArgumentList.Of(syntax, name);
         if (BindArguments(list, candidates, context) is not { } call)
         {
             RecordFailure(syntax, candidates);
+            if (_isInOperandAsStatement)
+                _typesInOperand[syntax] = candidates.Levels.SelectMany(static level => level).Where(static function => function.IsReturnTypeKnown).Select(static function => function.ReturnType);
             return new BoundErrorExpression(syntax);
         }
 

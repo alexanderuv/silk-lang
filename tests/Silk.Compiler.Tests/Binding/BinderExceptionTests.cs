@@ -349,6 +349,22 @@ public sealed class BinderExceptionTests
         => AssertErrorsInMethod(statements, [.. positions.Select(static position => $"SILK1027 {position}: 'throw' needs an exception")]);
 
     /// <summary>
+    /// It is not known whether the next statement completes, because it calls a function that may never return, tests a value of an unknown
+    /// type or has another such <c>throw</c>. So nothing is reported about what a path after it needs.
+    /// </summary>
+    [Theory]
+    [InlineData("let x = s ?? throw\nif c {\nFail(x)\n} else {\nreturn 1\n}", "2:14")]
+    [InlineData("let x = s ?? throw\nif c {\nself.Fail(x)\n} else {\nreturn 1\n}", "2:14")]
+    [InlineData("let x = s ?? throw\nif x.Length == 1 {\nFail(x)\n} else {\nFail(\"a\")\n}", "2:14")]
+    [InlineData("let x = s ?? throw\nwhen x {\n\"a\" -> return 1\nelse -> Fail(x)\n}", "2:14")]
+    [InlineData("let x = c ? true : throw\nwhen x {\ntrue -> return 1\nfalse -> return 2\n}", "2:20")]
+    [InlineData("let x = s ?? throw\ntry {\nreturn x.Length\n} catch e: Exception {\nFail(x)\n}", "2:14")]
+    [InlineData("let x = s ?? throw\nif c {\nlet y = s ?? throw\nreturn y.Length\n} else {\nreturn x.Length\n}", "2:14", "4:14")]
+    [InlineData("if s == null {\nlet x = s ?? throw\nif c {\nFail(x)\n} else {\nreturn 1\n}\n}\nreturn s.Length", "3:14")]
+    public void StatementAfterAThrow_ThatMayComplete_NeedsNothingElse(string statements, params string[] positions)
+        => AssertErrorsInMethod(statements, [.. positions.Select(static position => $"SILK1027 {position}: 'throw' needs an exception")]);
+
+    /// <summary>
     /// The next statement completes on some path, so a missing <c>return</c> or value after it is a mistake of its own.
     /// </summary>
     [Theory]
@@ -358,6 +374,8 @@ public sealed class BinderExceptionTests
     [InlineData("c || throw\nPrint(1)", "2:6")]
     [InlineData("let x = s ?? throw\nif c {\nreturn x.Length\n}", "2:14")]
     [InlineData("s ?? throw\nif c {\nreturn 1\n}", "2:6")]
+    [InlineData("let x = s ?? throw\nself.Same(x)", "2:14")]
+    [InlineData("let x = s ?? throw\nif c {\nFail(x)\n}", "2:14")]
     public void StatementAfterAThrow_ThatCompletes_NeedsAReturn(string statements, string position)
         => AssertErrorsInMethod(statements, $"SILK1027 {position}: 'throw' needs an exception", "SILK2010 1:42: Function 'C.F' must return a value of type 'Int'");
 
@@ -387,6 +405,7 @@ public sealed class BinderExceptionTests
     [InlineData("let x = s ?? throw\nMake(x)!!\nreturn 1", "SILK2001 3:6: The name 'x' does not exist in the current context")]
     [InlineData("let x = s ?? throw\nFind(x) ?? Exception()\nreturn 1", "SILK2001 3:6: The name 'x' does not exist in the current context")]
     [InlineData("let x = s ?? throw\nx ?? Exception()\nreturn 1", "SILK2001 3:1: The name 'x' does not exist in the current context")]
+    [InlineData("let e = Exception()\nlet x = s ?? throw\nx ?? e\nreturn 1", "SILK2001 4:1: The name 'x' does not exist in the current context")]
     [InlineData("let x = s ?? throw\nMake(x) as Exception\nreturn 1", "SILK2001 3:6: The name 'x' does not exist in the current context")]
     [InlineData("let x = s ?? throw\nx as Exception\nreturn 1", "SILK2001 3:1: The name 'x' does not exist in the current context")]
     [InlineData("let x = s ?? throw\nx as String\nreturn 1", "SILK1027 2:14: 'throw' needs an exception")]

@@ -22,7 +22,7 @@ internal sealed partial class Binder
     // Whether an operand of a 'throw' is being bound as the statement that it may be meant as.
     private bool _isInOperandAsStatement;
 
-    // The types that each call and cast in such an operand may have, also one that is rejected because of what it takes.
+    // The type of each expression in such an operand, or those that a call or cast may have that is rejected because of what it takes.
     private readonly Dictionary<Expression, IEnumerable<TypeSymbol>> _typesInOperand = [];
 
     // Each 'throw' found to have the next statement as its operand, which may be bound again as part of another one.

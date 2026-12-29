@@ -132,6 +132,10 @@ internal sealed class FlowAnalysis : LoweredTreeVisitor
     // Whether the statement being walked has a 'throw' that took the jump after it as its operand (rule 6.23).
     private bool _hasLostStatement;
 
+    // Whether the operand of a 'throw' without an exception is walked, which is on a later line and was meant as the next statement. The
+    // 'throw' has been reported, so nothing in the operand is reported as unreachable.
+    private bool _isInStatementAfterThrow;
+
     // The states at the jumps to each loop's exit and to its continue point.
     private readonly Dictionary<LoopTarget, List<State>> _breaks = new();
     private readonly Dictionary<LoopTarget, List<State>> _continues = new();
@@ -435,7 +439,7 @@ internal sealed class FlowAnalysis : LoweredTreeVisitor
         }
 
         // The walks of a loop that do not report leave the statement to the one that does.
-        if (!_mayReportUnreachable || !_reporting || !IsCode(syntax))
+        if (!_mayReportUnreachable || !_reporting || _isInStatementAfterThrow || !IsCode(syntax))
             return;
 
         // Past an abandoned statement or an unmatched 'when', whether the code runs is unknown.
@@ -1069,12 +1073,15 @@ internal sealed class FlowAnalysis : LoweredTreeVisitor
     protected internal override void VisitThrowExpression(BoundThrowExpression node)
     {
         // Where the exception is missing, that has been reported, and the code after it is not reported as well. That is also the operand
-        // on a later line, which was meant as the next statement.
+        // on a later line, which was meant as the next statement: it can't be reached, so it may use any variable. It is followed as if it
+        // could be, so that its end shows whether it completes.
         var lacksException = node.Type == TypeSymbol.Error && _state.IsReachable;
+        var around = _isInStatementAfterThrow;
         if (lacksException && node.Syntax is ThrowExpression { IsOperandOnLaterLine: true })
-            LosePath();
+            (_isInStatementAfterThrow, _state) = (true, State.Impossible(_state));
         Visit(node.Exception);
-        _hasLostStatement |= node.LosesJump || (node.LacksException && _state is { IsReachable: false, IsUnknown: false });
+        _isInStatementAfterThrow = around;
+        _hasLostStatement |= node.LosesJump || (node.LacksException && !_state.IsReachable);
         if (lacksException)
             LosePath();
         else
