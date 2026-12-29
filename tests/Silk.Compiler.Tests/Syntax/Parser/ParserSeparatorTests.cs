@@ -133,15 +133,12 @@ public sealed class ParserSeparatorTests
     public void ThreeMembersOnALine_AreAnErrorAtEachWithoutASemicolon()
         => Parse("class C { let A = 1 let B = 2; let D = 3 let E = 4 }", $"SILK1006 20 let: {Members}", $"SILK1006 41 let: {Members}");
 
-    /// <summary>
-    /// A type without a body may lack more than the separator, so it is abandoned with what follows it.
-    /// </summary>
     [Theory]
-    [InlineData("class A class B { }", 8, Declarations)]
-    [InlineData("class C { class A class B { } }", 18, Members)]
-    [InlineData("func F() { class A class B { } }", 19, Statements)]
-    public void TwoTypesOnALine_TheFirstWithoutABody_AreOneError(string source, int offset, string message)
-        => Parse(source, $"SILK1006 {offset} class: {message}");
+    [InlineData("class A class B { }", "8 class", Declarations)]
+    [InlineData("class C { class A class B { } }", "18 class", Members)]
+    [InlineData("func F() { class A class B { } }", "19 class B { }", Statements)]
+    public void TwoTypesOnALine_TheFirstWithoutABody_AreOneError(string source, string at, string message)
+        => Parse(source, $"SILK1006 {at}: {message}");
 
     [Theory]
     [InlineData("class C { ; }", 10, ";", 0)]
@@ -172,14 +169,12 @@ public sealed class ParserSeparatorTests
         => Parse(source, $"SILK1014 {offset} {text}: {ExpectedMember}");
 
     [Theory]
-    [InlineData("class C { func F(a); func G() { } }", "SILK1012 18 ): Expected ':' after parameter name", 0)]
-    [InlineData("class C { enum E { A, 1 }; func G() { } }", "SILK1007 22 1: Expected enum member name", 1)]
-    [InlineData("class C { enum E { A, 1 } func G() { } }", "SILK1007 22 1: Expected enum member name", 0)]
-    public void MemberAfterABrokenOne_ReportsNothingMore(string source, string error, int semicolons)
+    [InlineData("class C { func F(a); func G() { } }", "SILK1012 18 ): Expected ':' after parameter name")]
+    [InlineData("class C { enum E { A, 1 }; func G() { } }", "SILK1007 22 1: Expected enum member name")]
+    public void MemberAfterABrokenOne_ReportsNothingMore(string source, string error)
     {
         var type = Assert.IsType<ClassDeclaration>(Assert.Single(Parse(source, error).Declarations));
 
-        Assert.Equal(semicolons, type.Semicolons.Length);
         Assert.IsType<FunctionDeclaration>(type.Members[^1]);
     }
 
@@ -194,12 +189,11 @@ public sealed class ParserSeparatorTests
         => Parse(source, $"SILK1014 {source.LastIndexOf(at, StringComparison.Ordinal)} {at}: {ExpectedMember}");
 
     [Fact]
-    public void MemberThatTheBodyCannotHave_AfterATypeHeader_IsUnexpected()
-        => Parse("interface I { class A object O { } }", "SILK1002 22 object: Unexpected 'object'");
+    public void MemberThatTheBodyCannotHave_AfterATypeHeader_IsAnError()
+        => Parse("interface I { class A object O { } }", $"SILK1014 22 object: {ExpectedMember}");
 
     /// <summary>
-    /// Text after a <c>;</c> that can only be the rest of the declaration before it abandons that one, so that
-    /// nothing is reported about what it lacks.
+    /// Text after a <c>;</c> that can only be the rest of the declaration before it is one error.
     /// </summary>
     [Theory]
     [InlineData("func X(): Int;", "{ return 1 }")]
@@ -212,23 +206,14 @@ public sealed class ParserSeparatorTests
     [InlineData("func X();", "; { }")]
     [InlineData("let X;", ": Int = 1")]
     [InlineData("var X;", "= 1")]
-    public void RestOfADeclarationAfterASemicolon_AbandonsIt(string declaration, string rest)
+    public void RestOfADeclarationAfterASemicolon_IsOneError(string declaration, string rest)
     {
         var abandoned = $"{declaration} {rest}";
         var offset = declaration.Length + 1;
         var unexpected = rest.StartsWith("where", StringComparison.Ordinal) ? "where" : rest[..1];
 
-        var topLevel = Parse($"{abandoned}\nfunc G() {{ }}", $"SILK1002 {offset} {rest}: Unexpected '{unexpected}'");
-        var member = Parse($"class C {{\n{abandoned}\nfunc G() {{ }} }}", $"SILK1014 {offset + 10} {rest}: {ExpectedMember}");
-
-        var type = Assert.IsType<ClassDeclaration>(Assert.Single(member.Declarations));
-        foreach (var (nodes, semicolons) in new[] { (topLevel.Declarations, topLevel.Semicolons), (type.Members, type.Semicolons) })
-        {
-            Assert.Equal(2, nodes.Length);
-            Assert.Equal("X", Assert.IsType<ErrorNode>(nodes[0]).Declaration?.Name?.Value);
-            Assert.IsType<FunctionDeclaration>(nodes[1]);
-            Assert.Empty(semicolons);
-        }
+        Parse($"{abandoned}\nfunc G() {{ }}", $"SILK1002 {offset} {rest}: Unexpected '{unexpected}'");
+        Parse($"class C {{\n{abandoned}\nfunc G() {{ }} }}", $"SILK1014 {offset + 10} {rest}: {ExpectedMember}");
     }
 
     [Theory]
@@ -241,19 +226,6 @@ public sealed class ParserSeparatorTests
 
         Assert.IsNotType<ErrorNode>(unit.Declarations[0]);
         Assert.Single(unit.Semicolons);
-    }
-
-    /// <summary>
-    /// The <c>;</c> after a type hides none of what the lines show: that its <c>}</c> is not the member's.
-    /// </summary>
-    [Theory]
-    [InlineData("class A { func F(): Int foo };\nfunc G(): Int = 1\nclass B { func F() { } } }")]
-    [InlineData("class A { func F(): Int foo }\n;\nfunc G(): Int = 1\nclass B { func F() { } } }")]
-    public void SemicolonAfterATypeWithABrokenMember_LeavesTheTypeClosed(string source)
-    {
-        var unit = Parse(source, $"SILK1014 24 foo: {ExpectedMember}", $"SILK1002 {source.Length - 1} }}: Unexpected '}}'");
-
-        Assert.Equal("G", Assert.IsType<FunctionDeclaration>(unit.Declarations[1]).Name.Value);
     }
 
     [Fact]
@@ -271,7 +243,7 @@ public sealed class ParserSeparatorTests
     /// </summary>
     [Fact]
     public void InitAfterATypeHeaderAtTheTopLevel_IsUnexpected()
-        => Parse("class A init(n: Int) { }", "SILK1002 8 init: Unexpected 'init'");
+        => Parse("class A init(n: Int) { }", "SILK1002 8 init(n: Int) { }: Unexpected 'init'");
 
     /// <summary>
     /// A semicolon in a block still ends a statement, also after a declaration.

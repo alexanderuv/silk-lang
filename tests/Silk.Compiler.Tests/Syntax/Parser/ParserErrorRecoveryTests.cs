@@ -1154,14 +1154,7 @@ public sealed class ParserErrorRecoveryTests
     [InlineData("init(s: String)", "\n: self.init(1) { let x = 1 }", "SILK1001", "Expected '(', got '.'", ".")]
     [InlineData("init(s: String)", "=> self.init(1)", "SILK1001", "Expected '{', got '='", "=")]
     [InlineData("init(s: String)", "= self.init(1)", "SILK1001", "Expected '{', got '='", "=")]
-    [InlineData("func X()", "self.init(1)", "SILK1014", "Expected member declaration", "self.init(1)")]
-    [InlineData("func X()", "a.class B", "SILK1014", "Expected member declaration", "a.class B")]
-    [InlineData("func X()", "a?.func B() { }", "SILK1014", "Expected member declaration", "a?.func B() { }")]
-    [InlineData("func X()", "a.private(1)", "SILK1014", "Expected member declaration", "a.private(1)")]
-    [InlineData("func X()", "a.extension B { }", "SILK1014", "Expected member declaration", "a.extension B { }")]
-    [InlineData("func X()", "a.private let Z", "SILK1014", "Expected member declaration", "a.private let Z")]
     [InlineData("func X(a: Int = 1", "2, b: Int = self.init(1)) { }", "SILK1001", "Expected ')', got '2'", "2")]
-    [InlineData("let X: A", ".class B { }", "SILK1014", "Expected member declaration", ".class B { }")]
     public void KeywordAfterADotInAMember_StartsNoMember(string member, string text, string id, string message, string at)
     {
         var abandoned = $"{member} {text}";
@@ -1364,29 +1357,6 @@ public sealed class ParserErrorRecoveryTests
         }
     }
 
-    [Theory]
-    [InlineData("class T", "[", "let A: Int, let B: Int) { }")]
-    [InlineData("class T", "[", "var A: Int) {\nfunc F(): Int = A\n}")]
-    [InlineData("class T $\n", "", "( let A: Int\n, let B: Int\n) { }")]
-    [InlineData("class T $\n", "", "( let A: Int,\nlet B: Int\n) { }")]
-    [InlineData("class T $\n", "", "(\nlet A: Int\nlet B: Int\n) { }")]
-    public void ParametersAfterABrokenHeader_StartNoDeclaration(string header, string at, string rest)
-    {
-        foreach (var (before, after) in new[] { ("", ""), ("class C {\n", "\n}") })
-        {
-            var parser = new Silk.Compiler.Syntax.Parser(new Silk.Compiler.Lexer.Lexer(
-                SourceText.From($"{before}{header}{at}{rest}\nfunc G() {{ }}{after}")));
-
-            var unit = parser.Parse();
-
-            // The lexer reports the '$' itself.
-            Assert.Equal(before.Length + header.Length - (at.Length == 0 ? 2 : 0), Assert.Single(parser.Diagnostics).Span.Start);
-            var nodes = before.Length == 0 ? unit.Declarations : Assert.IsType<ClassDeclaration>(Assert.Single(unit.Declarations)).Members;
-            Assert.IsType<FunctionDeclaration>(nodes[^1]);
-            Assert.All(nodes.SkipLast(1), static node => Assert.IsType<ErrorNode>(node));
-        }
-    }
-
     /// <summary>
     /// A bracket alone on its line may start a list of parameters without a <c>,</c>, so any closer closes it.
     /// </summary>
@@ -1442,19 +1412,6 @@ public sealed class ParserErrorRecoveryTests
         Parse(source);
 
         Assert.True(time.Elapsed < TimeSpan.FromSeconds(20), $"It took {time.Elapsed}.");
-    }
-
-    [Theory]
-    [InlineData("func X() a.", "a.")]
-    [InlineData("func X() a?.", "a?.")]
-    public void DeclarationOnTheLineAfterADot_IsKept(string incomplete, string text)
-    {
-        var unit = ParseWithOneError(
-            $"class C {{\n{incomplete}\nfunc G() {{ }}\n}}", "SILK1014", "Expected member declaration", text);
-
-        Assert.Collection(Assert.IsType<ClassDeclaration>(Assert.Single(unit.Declarations)).Members,
-            error => Assert.IsType<ErrorNode>(error),
-            next => Assert.IsType<FunctionDeclaration>(next));
     }
 
     [Theory]

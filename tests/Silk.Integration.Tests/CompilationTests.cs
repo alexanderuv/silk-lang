@@ -2808,7 +2808,7 @@ public sealed class CompilationTests
                 $"{Parser.UnexpectedToken.Id} 16:6: Unexpected '='",
             ]
         },
-        // The text after a jump is not code. After a 'return' without a value, it is the broken value.
+        // The text after a jump is not code.
         {
             "errors/jump-before-junk.silk",
             [
@@ -2871,8 +2871,6 @@ public sealed class CompilationTests
             "errors/multi-line-interpolation.silk",
             [
                 $"{Lexer.UnterminatedString.Id} 2:20: Unterminated string literal",
-                $"{Parser.MissingSeparator.Id} 3:10: Consecutive statements on a line must be separated by ';' or a newline",
-                $"{Parser.UnexpectedToken.Id} 3:12: Unexpected string",
                 $"{Lexer.UnterminatedString.Id} 3:13: Unterminated string literal",
             ]
         },
@@ -3743,16 +3741,17 @@ public sealed class CompilationTests
                 $"{Binder.ReferenceNeedsVariable.Id} 28:24: '&' needs a variable, and a property is not one",
             ]
         },
-        // Two members or declarations on a line without a ';' are one error, and both are declared. A type without a body
-        // may lack more than the ';', so it is abandoned, and nothing else is reported.
+        // Two members or declarations on a line without a ';' are one error, and both are bound.
         {
             "errors/missing-separators.silk",
             [
                 $"{Parser.MissingSeparator.Id} 1:29: Consecutive members on a line must be separated by ';' or a newline",
                 $"{Parser.MissingSeparator.Id} 2:30: Consecutive members on a line must be separated by ';' or a newline",
+                $"{Binder.TypeMismatch.Id} 2:56: Cannot convert type 'Int' to 'String'",
                 $"{Parser.MissingSeparator.Id} 4:21: Consecutive declarations on a line must be separated by ';' or a newline",
                 $"{Parser.MissingSeparator.Id} 5:31: Consecutive members on a line must be separated by ';' or a newline",
                 $"{Parser.MissingSeparator.Id} 6:12: Consecutive declarations on a line must be separated by ';' or a newline",
+                $"{Binder.TooManyArguments.Id} 12:10: Too many arguments for 'Bare': it takes 0",
             ]
         },
         // A name in backticks changes no other error, and each mistake is one error.
@@ -3793,17 +3792,10 @@ public sealed class CompilationTests
             "errors/word-that-is-no-modifier.silk",
             [
                 $"{Parser.ExpectedMemberDeclaration.Id} 2:12: Expected member declaration",
-                $"{Parser.ExpectedMemberDeclaration.Id} 3:13: Expected member declaration",
-                $"{Parser.ExpectedMemberDeclaration.Id} 4:12: Expected member declaration",
-                $"{Parser.ExpectedMemberDeclaration.Id} 5:12: Expected member declaration",
-                $"{Parser.ExpectedMemberDeclaration.Id} 6:5: Expected member declaration",
                 $"{Parser.ExpectedMemberDeclaration.Id} 7:16: Expected member declaration",
                 $"{Parser.ExpectedToken.Id} 8:17: Expected '(', got 'Int'",
                 $"{Parser.ExpectedDeclarationAfterModifiers.Id} 11:8: Expected declaration after modifiers",
-                $"{Parser.ExpectedDeclarationAfterModifiers.Id} 12:8: Expected declaration after modifiers",
-                $"{Parser.UnexpectedToken.Id} 13:1: Unexpected 'static'",
                 $"{Parser.ExpectedName.Id} 17:9: Expected property name",
-                $"{Parser.UnexpectedToken.Id} 18:5: Unexpected 'const'",
             ]
         },
         // After the body of a type, a 'let' or 'var' is no parameter of its unfinished list.

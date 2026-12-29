@@ -8,6 +8,10 @@ using Silk.Compiler.Syntax.Nodes.Other;
 using Silk.Compiler.Syntax.Nodes.Statements;
 using Silk.Compiler.Text;
 
+// Nothing calls this code any more. It is deleted from its callers down, so until then it has fields that nobody sets and comments
+// that name deleted methods.
+#pragma warning disable CS0169, CS0414, CS0419, CS0649, CS1574
+
 namespace Silk.Compiler.Syntax;
 
 /// <summary>
@@ -22,42 +26,6 @@ namespace Silk.Compiler.Syntax;
 /// </summary>
 internal sealed partial class Parser
 {
-    /// <summary>
-    /// Where the parser recovers, which decides where skipping stops.
-    /// </summary>
-    private enum RecoveryScope
-    {
-        /// <summary>A statement in a block: up to a <c>;</c> or a new line that does not continue it, or the block's <c>}</c>.</summary>
-        Statement,
-
-        /// <summary>A member in a type body: up to the next member, or the body's <c>}</c>.</summary>
-        TypeMember,
-
-        /// <summary>A declaration, namespace directive or import: up to the next one of them.</summary>
-        TopLevel,
-    }
-
-    /// <summary>
-    /// Abandons the construct being parsed, after its one error is reported, up to the recovery
-    /// point that takes it (<see cref="RecoversFrom"/>).
-    /// </summary>
-    private class AbandonedSyntaxException(string message) : Exception(message);
-
-    /// <summary>
-    /// The start of the last error the parser reported, or left to the lexer's own error
-    /// (<see cref="_lexerErrorStarts"/>, <see cref="ExpectCloseBrace"/>), so that a construct abandoned
-    /// where an inner one already failed (an unclosed block at the end of the file
-    /// inside another) reports nothing more there. The recovery points also read it, to keep the
-    /// token an error was reported at in the construct that failed.
-    /// </summary>
-    private int _lastErrorStart = -1;
-
-    /// <summary>
-    /// Where the errors of the lexer start. The parser recovers from its own errors there as from any other,
-    /// but does not report them.
-    /// </summary>
-    private readonly HashSet<int> _lexerErrorStarts = [];
-
     /// <summary>
     /// The position of the last keyword, or modifier before one, that an error was reported at where it does
     /// not belong, as in <c>let var X</c>, and that has a name after it. After the header of a type, as in
@@ -122,27 +90,6 @@ internal sealed partial class Parser
     private BraceBalance? _braceBalance;
 
     /// <summary>
-    /// Reports <paramref name="descriptor"/> at the current token and returns the exception
-    /// that abandons the statement or declaration around it. Call sites throw it.
-    /// </summary>
-    private AbandonedSyntaxException Error(DiagnosticDescriptor descriptor, params ReadOnlySpan<object> args)
-        => new(Report(descriptor, Current.Span, args));
-
-    /// <summary>
-    /// Reports a parser diagnostic at <paramref name="span"/>, unless the parser or the lexer already
-    /// reported one at its start, and returns its formatted message.
-    /// </summary>
-    private string Report(DiagnosticDescriptor descriptor, TextSpan span, params ReadOnlySpan<object> args)
-    {
-        var isReported = span.Start == _lastErrorStart || _lexerErrorStarts.Contains(span.Start);
-        _lastErrorStart = span.Start;
-        if (isReported)
-            return new Diagnostic(descriptor, span, [], args).Message;
-
-        return _diagnostics.Report(descriptor, span, args).Message;
-    }
-
-    /// <summary>
     /// Reports the text from token <paramref name="start"/> up to the current one, or that token alone, which follows one of the
     /// <paramref name="items"/> on its line. No separator helps before a <c>catch</c> or <c>finally</c> without a <c>try</c>, so that is
     /// what is unexpected.
@@ -154,90 +101,6 @@ internal sealed partial class Parser
         return first.Kind is TokenKind.CatchKeyword or TokenKind.FinallyKeyword
             ? Report(DiagnosticDescriptors.Parser.UnexpectedToken, first.Span, TokenSpelling.Of(first.Kind))
             : Report(DiagnosticDescriptors.Parser.MissingSeparator, start == _position ? first.Span : SpanFrom(start), items);
-    }
-
-    /// <summary>
-    /// Parses a statement, or abandons it on its first error and skips to its end. A type that is abandoned
-    /// because of the declaration after it (<see cref="IsAtDeclarationAfterHeader"/>) ends before that one.
-    /// </summary>
-    private Statement ParseStatementOrRecover()
-    {
-        var (start, nesting, body) = (_position, _nesting, _body);
-        try
-        {
-            var statement = ParseStatement();
-            if (!(statement is DeclarationStatement { Declaration: var type } && IsAtDeclarationAfterHeader(type)))
-                return statement;
-
-            _nesting = nesting;
-            MissOpenBrace(_position);
-            var message = ReportDeclarationAfterHeader(RecoveryScope.Statement);
-            return new ExpressionStatement(new ErrorExpression(SpanFrom(start), message, TokensFrom(start)), null);
-        }
-        catch (AbandonedSyntaxException abandoned) when (RecoversFrom(abandoned, RecoveryScope.Statement))
-        {
-            (_nesting, _body) = (nesting, body);
-            SkipAbandoned(start, RecoveryScope.Statement);
-            return new ExpressionStatement(
-                new ErrorExpression(SpanFrom(start), abandoned.Message, TokensFrom(start)), null);
-        }
-    }
-
-    /// <summary>
-    /// Parses a declaration or type member with <paramref name="parse"/>, or abandons it on
-    /// its first error and skips to the next one. One that starts at a misplaced keyword
-    /// (<see cref="_misplacedKeyword"/>) belongs to that error, and is abandoned at once: it only
-    /// declares its name. So does one after the header of a type, on its line, which abandons the type
-    /// (<see cref="IsAtDeclarationAfterHeader"/>).
-    /// </summary>
-    private SyntaxNode ParseDeclarationOrRecover(Func<SyntaxNode> parse, RecoveryScope scope, TokenKind? owner = null)
-    {
-        var (start, nesting, body) = (_position, _nesting, _body);
-        string message;
-        if (start == _misplacedKeyword)
-        {
-            message = Report(DiagnosticDescriptors.Parser.UnexpectedToken, Current.Span, DescribeCurrent());
-            var (isAfterVar, isAtType) = (Peek(-1).Kind == TokenKind.VarKeyword, IsAfterStartOfType());
-            _position += OffsetPastModifiers() + 1;
-
-            // Any other keyword before the name, as in 'var let let X', belongs to the same error.
-            while (!IsAtStartOfLine() && (IsModifier(Current.Kind) || IsDeclarationKeyword(Current.Kind)))
-                Advance();
-            SkipAbandoned(start, scope);
-
-            // So does the keyword before another type, as in 'func F(x: class Int): class Int { }'.
-            if (isAtType && IsAfterStartOfType()
-                && PeekPastModifiers() is TokenKind.ClassKeyword or TokenKind.StructKeyword or TokenKind.InterfaceKeyword or TokenKind.ObjectKeyword or TokenKind.EnumKeyword)
-                (_misplacedKeyword, _lastErrorStart) = (_position, Current.Span.Start);
-
-            return new ErrorNode(SpanFrom(start), message, TokensFrom(start), isAfterVar, isAtType);
-        }
-
-        var isDeclarationNext = false;
-        try
-        {
-            var declaration = parse();
-            if (!IsAtDeclarationAfterHeader(declaration))
-                return declaration;
-
-            message = ReportDeclarationAfterHeader(scope, owner);
-            var keyword = OffsetPastModifiers();
-            isDeclarationNext = IsOnLineUpTo(keyword)
-                && (IsKeywordAsDeclaredName(keyword + 1)
-                    || AbandonedDeclaration.StartsWithoutKeyword(CollectionsMarshal.AsSpan(_tokens), _position));
-        }
-        catch (AbandonedSyntaxException abandoned) when (RecoversFrom(abandoned, scope))
-        {
-            message = abandoned.Message;
-        }
-
-        // On the line of other code, skipping does not stop at a declaration without a keyword or with one as its name.
-        (_nesting, _body) = (nesting, body);
-        if (!isDeclarationNext)
-            SkipAbandoned(start, scope);
-        if (Current.Span.Start == _lastErrorStart && !IsAtStartOfLine() && Current.Kind is not (TokenKind.NamespaceKeyword or TokenKind.ImportKeyword))
-            _misplacedKeyword = _position;
-        return new ErrorNode(SpanFrom(start), message, TokensFrom(start));
     }
 
     /// <summary>
@@ -264,38 +127,12 @@ internal sealed partial class Parser
             && (IsModifier(Current.Kind) || IsMemberKeyword(Current.Kind));
 
     /// <summary>
-    /// Reports the current token, which abandons the type before it (<see cref="IsAtDeclarationAfterHeader"/>):
-    /// the separator is missing when a declaration that may be there has its keyword on that line
-    /// (<see cref="MayStartIn"/>), and the token is unexpected otherwise, as in <c>class A private Int X</c>.
-    /// </summary>
-    /// <returns>The formatted message.</returns>
-    private string ReportDeclarationAfterHeader(RecoveryScope scope, TokenKind? owner = null)
-    {
-        var keyword = OffsetPastModifiers();
-        return MayStartIn(scope, Peek(keyword).Kind, owner) && IsOnLineUpTo(keyword)
-            ? Report(DiagnosticDescriptors.Parser.MissingSeparator, Current.Span, NounOf(scope))
-            : Report(DiagnosticDescriptors.Parser.UnexpectedToken, Current.Span, DescribeCurrent());
-    }
-
-    /// <summary>
     /// Whether the recovery point of a construct in <paramref name="scope"/> takes
     /// <paramref name="abandoned"/>. A statement or member leaves an error at the end of the file
     /// to the top-level declaration, because the body it is in has no <c>}</c> either.
     /// </summary>
     private bool RecoversFrom(AbandonedSyntaxException abandoned, RecoveryScope scope)
         => scope == RecoveryScope.TopLevel || (!IsAtEnd && abandoned is not NestingTooDeepException);
-
-    /// <summary>
-    /// Skips a run of tokens that starts no declaration or member, as one error node with
-    /// one diagnostic over the run.
-    /// </summary>
-    private ErrorNode SkipRun(RecoveryScope scope, DiagnosticDescriptor descriptor, params ReadOnlySpan<object> args)
-    {
-        var start = _position;
-        SkipAbandoned(start, scope);
-        var span = SpanFrom(start);
-        return new ErrorNode(span, Report(descriptor, span, args), TokensFrom(start));
-    }
 
     /// <summary>
     /// Ends the header of a type that has no body. Parameters without their <c>(</c> on its line
@@ -1635,14 +1472,4 @@ internal sealed partial class Parser
         public bool NeverCloses(int position, int topLevelStart)
             => _lowest[position] is not int.MaxValue and var lowest && lowest > _open[topLevelStart];
     }
-
-    /// <summary>
-    /// The span of the tokens from token <paramref name="start"/> to the current one, or an
-    /// empty span at the current token when there are none.
-    /// </summary>
-    private TextSpan SpanFrom(int start) => _position > start
-        ? TextSpan.FromBounds(_tokens[start].Span.Start, _tokens[_position - 1].Span.End)
-        : new TextSpan(Current.Span.Start, 0);
-
-    private ImmutableArray<Token> TokensFrom(int start) => [.. _tokens.GetRange(start, _position - start)];
 }
