@@ -906,6 +906,8 @@ public sealed class ParserErrorRecoveryTests
     [InlineData("func X(Int n) = 1")]
     [InlineData("func X(Int n) => 1")]
     [InlineData("func X(): Int = 1 foo")]
+    [InlineData("func X() foo = 1")]
+    [InlineData("func X(): Int foo => 1")]
     [InlineData("func X(Int n);")]
     [InlineData("func X(Int n)\nlet a = 1")]
     [InlineData("while a b\n{\n    G()\n}")]

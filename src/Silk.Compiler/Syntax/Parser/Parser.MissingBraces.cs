@@ -388,7 +388,7 @@ internal sealed partial class Parser
 
         /// <summary>
         /// Gets whether a <c>{</c> that starts a line here opens a body of the statement: one is due, also where an error
-        /// found its <c>{</c> missing, if no braces came after that error.
+        /// found its <c>{</c> missing, if no braces, and no <c>=</c> of a function, came after that error.
         /// </summary>
         public bool IsBodyNext => _scopes.Peek() is { Due: > 0 } or { IsMissedBodyNext: true };
 
@@ -411,8 +411,9 @@ internal sealed partial class Parser
         }
 
         /// <summary>
-        /// Keeps that an error found a <c>{</c> missing at token <paramref name="position"/>. No braces from there
-        /// on open the body that is due.
+        /// Keeps that an error found a <c>{</c> missing at token <paramref name="position"/>. The body that is due stays
+        /// missing whatever braces follow, so a <c>}</c> may be taken for it. The first <c>{</c> from there on is still
+        /// read as that of the body when it starts a line (<see cref="IsBodyNext"/>).
         /// </summary>
         public void Miss(int position)
         {
@@ -455,12 +456,12 @@ internal sealed partial class Parser
         public void Track(int position, TokenKind kind)
         {
             var scope = _scopes.Peek();
-            if (scope.Due > 0
-                && (kind == TokenKind.OpenBrace
-                    || (kind == TokenKind.Equals && scope.LastKeyword == TokenKind.FuncKeyword)))
-                scope.Due--;
-            if (kind == TokenKind.OpenBrace)
+            if (kind == TokenKind.OpenBrace || (kind == TokenKind.Equals && scope.LastKeyword == TokenKind.FuncKeyword))
+            {
                 scope.IsMissedBodyNext = false;
+                if (scope.Due > 0)
+                    scope.Due--;
+            }
 
             _awaited.Track(kind);
             if (_awaited.Count == _scopes.Count)
@@ -515,7 +516,10 @@ internal sealed partial class Parser
             /// <summary>Gets or sets the number of bodies whose <c>{</c> is missing.</summary>
             public int Missing { get; set; }
 
-            /// <summary>Gets or sets whether a body is among <see cref="Missing"/> and no <c>{</c> came after the error.</summary>
+            /// <summary>
+            /// Gets or sets whether a body is among <see cref="Missing"/> and neither its <c>{</c> nor the <c>=</c> of a
+            /// function came after the error.
+            /// </summary>
             public bool IsMissedBodyNext { get; set; }
 
             /// <summary>Gets or sets the number of <c>do</c> that have no <c>while</c> yet.</summary>
