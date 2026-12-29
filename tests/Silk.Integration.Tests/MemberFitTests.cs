@@ -87,6 +87,15 @@ public sealed class MemberFitTests
         Assert.Contains(Assert.Single(CompileWithErrors(source, options).Diagnostics).Notes, static note => note.Message == "'A.P' is of type 'String'");
     });
 
+    /// <summary>Only an attribute of the setter differs, so a note on the type would say what the error says already.</summary>
+    [Fact]
+    public void SetterThatTakesNoNull_HasNoNoteOnTheSameType()
+    {
+        var diagnostic = Assert.Single(CompileWithErrors("import System\nclass C : FullSlot(), ILenientTextSlot\nfunc Main() { }", TestReferences.WithLibrary).Diagnostics);
+        Assert.Equal("'C' does not implement 'ILenientTextSlot.Slot: String'", diagnostic.Message);
+        Assert.Empty(diagnostic.Notes);
+    }
+
     /// <summary>
     /// A property in C# whose setter takes no null implements a nullable one in C#. An override in Silk does so only where the C# class
     /// has the interface, because it then overrides what implements that.
