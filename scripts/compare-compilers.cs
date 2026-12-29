@@ -336,8 +336,9 @@ internal static class Differences
         var gone = old.Where((_, i) => !partners.Contains(i)).ToList();
         var added = @new.Where((_, i) => partners[i] < 0).ToList();
         var changed = @new.Zip(partners).Where(pair => pair.Second >= 0 && old[pair.Second] != pair.First).Select(pair => (Old: old[pair.Second], New: pair.First)).ToList();
-        var kept = partners.Where(partner => partner >= 0).ToList();
-        var isReordered = !kept.SequenceEqual(kept.Order());
+        // Findings come in the order of their positions, so one that moved says nothing about the order.
+        var unmoved = @new.Zip(partners).Where(pair => pair.Second >= 0 && old[pair.Second].Position == pair.First.Position).Select(pair => pair.Second).ToList();
+        var isReordered = !unmoved.SequenceEqual(unmoved.Order());
 
         var changes = new SortedSet<string>(StringComparer.Ordinal);
         changes.UnionWith(gone.Select(finding => $"{finding.Id} is gone"));
@@ -437,7 +438,7 @@ internal static class Images
             string[] names = [.. before.Keys.Union(after.Keys).Where(name => !before.GetValueOrDefault(name, []).SequenceEqual(after.GetValueOrDefault(name, [])))
                 .Order(StringComparer.Ordinal)];
             if (names.Length == 0)
-                return new Difference($"the same methods, but other metadata: {CompareMetadata(old, @new)}", "");
+                return new Difference(CompareMetadata(old, @new) is { } metadata ? $"the same methods, but other metadata: {metadata}" : "the same methods and metadata, but other bytes", "");
 
             var details = new StringBuilder();
             var changes = new SortedSet<string>(StringComparer.Ordinal);
@@ -446,16 +447,18 @@ internal static class Images
                 var (left, right) = (before.GetValueOrDefault(name, []), after.GetValueOrDefault(name, []));
                 var same = left.Zip(right).TakeWhile(pair => pair.First == pair.Second).Count();
                 var (gone, added) = (left.ElementAtOrDefault(same), right.ElementAtOrDefault(same));
+                var (comesLater, cameLater) = (right.ElementAtOrDefault(same + 1) == gone, left.ElementAtOrDefault(same + 1) == added);
                 details.Append($"  {name}\n  {left.ElementAtOrDefault(same - 1)}\n- {gone}\n+ {added}\n");
                 changes.Add(left.Length == 0 ? "a new method"
                     : right.Length == 0 ? "a method is gone"
-                    : right.ElementAtOrDefault(same + 1) == gone ? $"'{Subject(added)}' is new"
-                    : left.ElementAtOrDefault(same + 1) == added ? $"'{Subject(gone)}' is gone"
+                    : comesLater && cameLater ? $"'{Subject(gone)}' and '{Subject(added)}' are swapped"
+                    : comesLater ? $"'{Subject(added)}' is new"
+                    : cameLater ? $"'{Subject(gone)}' is gone"
                     : Subject(gone) == Subject(added) ? $"another '{Subject(gone)}'"
                     : $"'{Subject(gone)}' is now '{Subject(added)}'");
             }
 
-            details.Append($"  metadata: {CompareMetadata(old, @new)}");
+            details.Append($"  metadata: {CompareMetadata(old, @new) ?? "the same"}");
             var places = $"in {string.Join(" and ", names.Take(MaxNames))}{(names.Length > MaxNames ? $" and {names.Length - MaxNames} more" : "")}";
             return new Difference($"other code: {string.Join(", ", changes)}", details.ToString(), places);
         }
@@ -470,8 +473,8 @@ internal static class Images
     private static string Subject(string? line) => line?.Split(' ')[0] ?? "nothing";
 
     /// <summary>
-    /// Returns the parts of each method. The instructions come before what often changes with them, so that the first difference shows the cause. What they refer to is written by name, because the
-    /// numbers in the bytes change with every type or member that is added before.
+    /// Returns the parts of each method. The instructions come before what often changes with them, so that the first difference shows the cause.
+    /// What the instructions refer to is written by name, because the numbers in the bytes change with every type or member that is added before.
     /// </summary>
     private static Dictionary<string, string[]> Methods(byte[] image)
     {
@@ -532,7 +535,7 @@ internal static class Images
         }
 
         yield return "(end)";
-        yield return $"locals {string.Join(", ", body.LocalVariables)}";
+        yield return $"locals {(body.InitLocals ? "init " : "")}{string.Join(", ", body.LocalVariables)}";
         yield return $"targets {string.Join(' ', targets)}";
         foreach (var clause in body.ExceptionHandlingClauses)
             yield return $"handler {clause}";
@@ -540,7 +543,8 @@ internal static class Images
     }
 
     /// <summary>Says how many rows each table has more or less, or, if there is no such table, which tables and heaps have other content.</summary>
-    private static string CompareMetadata(byte[] old, byte[] @new)
+    /// <returns><see langword="null"/> if nothing differs.</returns>
+    private static string? CompareMetadata(byte[] old, byte[] @new)
     {
         using var before = new PEReader(ImmutableArray.Create(old));
         using var after = new PEReader(ImmutableArray.Create(@new));
@@ -556,7 +560,7 @@ internal static class Images
         var contents = tables.Where(table => !Table(left, oldBytes, table).SequenceEqual(Table(right, newBytes, table))).Select(table => table.ToString())
             .Concat(new[] { HeapIndex.String, HeapIndex.Blob, HeapIndex.UserString }
                 .Where(heap => !Heap(left, oldBytes, heap).SequenceEqual(Heap(right, newBytes, heap))).Select(heap => $"the {heap} heap"));
-        return string.Join(", ", contents) is { Length: > 0 } names ? $"other content in {names}" : "none";
+        return string.Join(", ", contents) is { Length: > 0 } names ? $"other content in {names}" : null;
 
         static ReadOnlySpan<byte> Table(MetadataReader reader, ImmutableArray<byte> bytes, TableIndex table)
             => bytes.AsSpan().Slice(reader.GetTableMetadataOffset(table), reader.GetTableRowSize(table) * reader.GetTableRowCount(table));
