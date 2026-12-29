@@ -703,6 +703,16 @@ public sealed class BinderErrorSyntaxTests
         }
     }
 
+    /// <summary>
+    /// The name after a <c>:</c> where the declared one is due is the declared one, unless it can be the type.
+    /// </summary>
+    [Theory]
+    [InlineData("let : Config: Int = 1", "Config")]
+    [InlineData("func : Config() { }", "Config(1, 2)")]
+    [InlineData("let : Total = 1", "Total")]
+    public void NameAfterAColonThatIsNotTheType_IsDeclared(string declaration, string use)
+        => AssertSyntaxErrors(1, $"class Config(let N: Int)\n{declaration}\nfunc Main() {{ Print({use}) }}");
+
     [Theory]
     [InlineData("let : System.Int32 = 5")]
     [InlineData("let X: Int, System.Int32 Y")]
@@ -1536,6 +1546,26 @@ public sealed class BinderErrorSyntaxTests
                 F(1)
             }
             """);
+    }
+
+    /// <summary>
+    /// What such a call means is not known, but its arguments are, whatever else has the name.
+    /// </summary>
+    [Theory]
+    [InlineData("func F( { }")]
+    [InlineData("func F( { }\nfunc F(a: Int) { }")]
+    public void CallOfAnAbandonedFunction_ReportsOnlyTheErrorsInItsArguments(string functions)
+    {
+        foreach (var source in new[]
+        {
+            $"{functions}\nfunc Main() {{ F(Nope); F(\"a\", 1) }}",
+            $"class A {{\n{functions}\nfunc G() {{ F(Nope); F(\"a\", 1) }}\n}}\nfunc Main() {{ }}",
+        })
+        {
+            Assert.Equal(
+                ["The name 'Nope' does not exist in the current context"],
+                AnalyzeWithSyntaxErrors(source).Diagnostics.Select(static diagnostic => diagnostic.Message));
+        }
     }
 
     // ---- A local function that the parser abandoned ----
