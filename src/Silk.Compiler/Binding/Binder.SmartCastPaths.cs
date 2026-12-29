@@ -23,10 +23,6 @@ internal sealed partial class Binder
     // null than where it is not.
     private readonly Dictionary<SyntaxNode, ValueEnds> _valueEnds = [];
 
-    // The calls that prove nothing else than what is recorded: those bound without an error, and those with one of a function
-    // that only the program can declare or that never proves anything.
-    private readonly HashSet<SyntaxNode> _knownCalls = [];
-
     // The jumps out of, and to the condition of, each loop bound so far.
     private readonly Dictionary<LoopTarget, LoopJumps> _loopJumps = [];
 
@@ -76,9 +72,7 @@ internal sealed partial class Binder
                 if (right.Kind == PathEndKind.Continues && right.SmartCasts == beforeRight.SmartCasts)
                     return left;
 
-                return WithoutTestsIn([logical.Left], context, Join(
-                    left with { SmartCasts = After(logical.Left, !isAnd, context).SmartCasts },
-                    right with { Kind = Last(left.Kind, right.Kind) }));
+                return Join(left with { SmartCasts = After(logical.Left, !isAnd, context).SmartCasts }, right with { Kind = Last(left.Kind, right.Kind) });
             case UnaryExpression { Kind: UnaryOperatorKind.NotNull, Operand: var asserted }:
                 return EndsOf(asserted, context).WhenPresent;
             case AsExpression { IsSafe: false, Expression: var cast, Type: var type } when !TakesNull(type):
@@ -268,16 +262,12 @@ internal sealed partial class Binder
                 ends = ValueEnds.Same(EndOfCall(syntax, ends.End, context));
             if (type == TypeSymbol.Nothing)
                 ends = ends.After(PathEndKind.Leaves);
-            if (type != TypeSymbol.Error)
-                _knownCalls.Add(syntax);
         }
 
         if (type == TypeSymbol.Error)
         {
             var names = NamesAssertedIn(syntax, context).ToList();
             ends = ends.Select(end => end with { SmartCasts = WithoutTestsOfChangedIn(syntax, end.SmartCasts.WithUnknown(names)) });
-            if (syntax is CallExpression failed && MayMeanDotNetCall(failed, context))
-                ends = ends.Select(end => end with { SmartCasts = WithUnknownProofs(failed.Arguments, end.SmartCasts, context) });
 
             // It may call a function that never returns. In a trial, a member of the expected type is an error only because that type is
             // not known.
@@ -377,9 +367,6 @@ internal sealed partial class Binder
         }
 
         var present = ofLeft.WhenPresent;
-        var mayLeave = other.End.Kind == PathEndKind.Leaves || !HasOnlyErrorsAboutNull(syntax.Right, []);
-        if (left.Type == TypeSymbol.Error && mayLeave && TestsMissingName(syntax.Left, context))
-            present = WithUnknownTest(present, syntax.Left);
         if (left is SettledValue { Expression: { Type: NullableTypeSymbol } value } && FindTested(syntax, syntax.Left, value, After(present, context)) is { } tested)
             present = present with { SmartCasts = Proved(tested, value.Type.NonNullable, isTested: false) };
         RecordEnds(syntax, new(Join(present, other.End), other.WhenNull, Join(present, other.WhenPresent)), context);
@@ -402,60 +389,8 @@ internal sealed partial class Binder
     /// </summary>
     private void RecordConditional(Expression syntax, BindingContext context, PathEndKind start, params IEnumerable<ValueEnds> branches)
     {
-        List<ValueEnds> all = [.. branches];
-        var ends = all.Aggregate(Join);
-
-        // Where every branch arrives, it makes no difference what the conditions test.
-        var conditions = ConditionsOf(syntax);
-        if (start == PathEndKind.Continues && !conditions.Exists(IsBrokenOff)
-            && (all.TrueForAll(static branch => branch.End.Kind == PathEndKind.Continues)
-                || all.TrueForAll(static branch => branch.End.Kind != PathEndKind.Leaves) && HasOnlyErrorsAboutNull(syntax, conditions)))
-        {
-            ends = ends.Select(end => WithoutTestsIn(conditions, context, end));
-        }
-
+        var ends = branches.Aggregate(Join);
         RecordEnds(syntax, start == PathEndKind.Continues ? ends : ends.Select(end => end with { Kind = start }), context);
-    }
-
-    /// <summary>
-    /// Gets the conditions of the conditional <paramref name="syntax"/>, and the subject that they test.
-    /// </summary>
-    private static List<SyntaxNode> ConditionsOf(Expression syntax) => syntax switch
-    {
-        IfExpression conditional => [conditional.Condition],
-        TernaryExpression ternary => [ternary.Condition],
-        WhenExpression { Subject: { } subject, Entries: var entries } => [subject, .. entries.SelectMany(static entry => entry.Conditions)],
-        WhenExpression { Entries: var entries } => [.. entries.SelectMany(static entry => entry.Conditions)],
-        _ => [],
-    };
-
-    /// <summary>
-    /// Gets whether the errors in <paramref name="syntax"/>, but not in its <paramref name="conditions"/>, are all caused by null. A call with such
-    /// an error calls a function that is known, so it does not count as one that may leave.
-    /// </summary>
-    private bool HasOnlyErrorsAboutNull(Expression syntax, List<SyntaxNode> conditions)
-        => _diagnostics.Where(error => error.Severity == DiagnosticSeverity.Error && Contains(syntax, error) && !conditions.Exists(condition => Contains(condition, error)))
-            .ToList() is { Count: > 0 } errors && errors.TrueForAll(static error => error.IsCausedByNull);
-
-    private static bool Contains(SyntaxNode code, Diagnostic error) => code.Span.Start <= error.Span.Start && error.Span.End <= code.Span.End;
-
-    /// <summary>
-    /// Returns <paramref name="end"/> with what <see cref="SmartCasts.WithUnknownTest"/> adds.
-    /// </summary>
-    private static PathEnd WithUnknownTest(PathEnd end, SyntaxNode test, StableValue? value = null)
-        => end with { SmartCasts = end.SmartCasts.WithUnknownTest(test, value) };
-
-    /// <summary>
-    /// Returns <paramref name="end"/> without the <see cref="SmartCasts.UnknownTests"/> in <paramref name="code"/>, the first of which is bound in
-    /// <paramref name="context"/>.
-    /// </summary>
-    private static PathEnd WithoutTestsIn(List<SyntaxNode> code, BindingContext context, PathEnd end)
-    {
-        var (ofAny, ofOne) = end.SmartCasts.UnknownTests;
-        UnknownTests others = new(IsInCode(ofAny) ? 0 : ofAny, ofOne.RemoveRange(ofOne.Where(test => IsInCode(test.Value)).Select(static test => test.Key)));
-        return end with { SmartCasts = end.SmartCasts.WithUnknownTests(others.With(context.SmartCasts.UnknownTests)) };
-
-        bool IsInCode(int test) => code.Exists(part => part.Span.Start <= test && test < part.Span.End);
     }
 
     /// <summary>
@@ -529,33 +464,25 @@ internal sealed partial class Binder
     private static SmartCasts Uncertain(SmartCasts proved, SmartCasts shared)
         => proved.Values
             .Where(value => proved.TypesOf(value).Any(known => !Contains(shared.TypesOf(value), known.Type)))
-            .Aggregate(shared, (casts, value) => casts.With(value, proved.TypesOf(value).Add(new(TypeSymbol.Error, ProvedType.Declared))))
-            .WithUnknownTests(shared.UnknownTests.With(proved.UnknownTests));
+            .Aggregate(shared, (casts, value) => casts.With(value, proved.TypesOf(value).Add(new(TypeSymbol.Error, ProvedType.Declared))));
 
     /// <summary>
-    /// Gets how <paramref name="error"/>, code in <paramref name="context"/> that the parser skipped, ends. What a condition in it tests is not known.
+    /// Gets how <paramref name="error"/>, code in <paramref name="context"/> that the parser skipped, ends.
     /// </summary>
     private static PathEnd EndOfSkipped(ErrorExpression error, BindingContext context)
-    {
-        PathEnd end = new(context.SmartCasts.WithUnknown(NamesSkippedIn(error)), PathEndKind.Unknown);
-        return error.SkippedTokens.Any(static token => token.Kind is TokenKind.IfKeyword or TokenKind.WhileKeyword or TokenKind.WhenKeyword)
-            ? WithUnknownTest(end, error)
-            : end;
-    }
+        => new(context.SmartCasts.WithUnknown(NamesSkippedIn(error)), PathEndKind.Unknown);
 
     /// <summary>
-    /// Gets the names in <paramref name="error"/>, code that the parser skipped, if it may test one, as in
-    /// <c>if x == null return</c> or <c>if String.IsNullOrEmpty(x) return</c>.
+    /// Gets the names in <paramref name="error"/>, code that the parser skipped, if it may test the type of one, as in <c>if x !is Dog return</c>.
     /// </summary>
     private static IEnumerable<string> NamesSkippedIn(ErrorExpression error)
-        => error.SkippedTokens.Any(static token => token.Kind is TokenKind.NullKeyword or TokenKind.IsKeyword or TokenKind.AsKeyword or TokenKind.Bang or TokenKind.QuestionQuestion)
-            || error.SkippedTokens.Zip(error.SkippedTokens.Skip(1)).Any(static tokens => tokens is ({ Kind: TokenKind.Identifier }, { Kind: TokenKind.OpenParen }))
+        => error.SkippedTokens.Any(static token => token.Kind is TokenKind.IsKeyword or TokenKind.AsKeyword)
             ? error.SkippedTokens.Where(static token => token.Kind == TokenKind.Identifier).Select(static token => token.Value).OfType<string>()
             : [];
 
     /// <summary>
     /// Gets the names of the variables and properties about which <paramref name="code"/> proves something once it completes, without
-    /// the parts that are bound and have recorded what they prove. A call of a .NET method may prove something.
+    /// the parts that are bound and have recorded what they prove.
     /// </summary>
     private IEnumerable<string> NamesAssertedIn(SyntaxNode code, BindingContext context)
     {
@@ -566,6 +493,8 @@ internal sealed partial class Binder
             if (_ends.ContainsKey(part))
                 continue;
 
+            // What is asserted not to be null counts too: the error that kept this code from being bound may be about null itself, and then the
+            // ones after it don't wait.
             var tested = part switch
             {
                 UnaryExpression { Kind: UnaryOperatorKind.NotNull, Operand: var value } => value,
@@ -583,72 +512,12 @@ internal sealed partial class Binder
                 names.Add(name);
             if (part is ErrorExpression error)
                 names.AddRange(NamesSkippedIn(error));
-            if (part is CallExpression call && MayMeanDotNetCall(call, context))
-                names.AddRange(NamesPassedIn(call.Arguments, context));
             foreach (var child in part.Children)
                 rest.Push(child);
         }
 
         return names;
     }
-
-    /// <summary>
-    /// Gets whether <paramref name="call"/>, one in <paramref name="context"/> with an error or in code that is not bound, may be
-    /// meant to call a .NET method or constructor, which can prove something for its arguments.
-    /// </summary>
-    private bool MayMeanDotNetCall(CallExpression call, BindingContext context) => !_knownCalls.Contains(call) && call.Callee switch
-    {
-        MemberAccessExpression => true,
-        ImplicitMemberExpression => !context.IsInArgument,
-        IdentifierExpression { Name: var name } => LookupFunctionLevels(name, context) is { Count: > 0 } levels
-            ? levels.Exists(static level => level.Functions.Any(static function => function is MetadataFunction))
-            : context.EnclosingType is { } type && MayHaveDotNetMembers(type)
-                || LookUpType(name, context.Scope) is { } types && types.Types.Any(static type => type.Type is MetadataTypeSymbol),
-        _ => false,
-    };
-
-    /// <summary>
-    /// Records that <paramref name="call"/>, which none of <paramref name="candidates"/> accepts, proves nothing if none of them
-    /// ever does and no other function can be meant.
-    /// </summary>
-    private void RecordFailure(SyntaxNode call, Candidates candidates)
-    {
-        if (candidates is { Levels.IsEmpty: false, UnresolvedType: null, MayMissInherited: false, MayMissConstructors: false }
-            && candidates.OnOtherTypes.Select(static other => other.Candidates).Prepend(candidates).SelectMany(static all => all.Levels)
-                .All(static level => level.All(static function => function.Parameters.All(static parameter => parameter.NotNullAfter == CallResults.None))))
-        {
-            _knownCalls.Add(call);
-        }
-    }
-
-    /// <summary>
-    /// Gets whether <paramref name="type"/> may have members of a .NET type: it is one, extends or implements one, or has a
-    /// supertype that is not known.
-    /// </summary>
-    private static bool MayHaveDotNetMembers(TypeSymbol type)
-        => type is not DeclaredTypeSymbol declared
-            || declared.HasUnknownSupertypes
-            || DotNetPartOf(declared) is not null
-            || declared.AllInterfaces.Any(static @interface => @interface is MetadataTypeSymbol);
-
-    /// <summary>
-    /// Gets the names of those of <paramref name="arguments"/> that may be null.
-    /// </summary>
-    private IEnumerable<string> NamesPassedIn(SeparatedList<Argument> arguments, BindingContext context)
-        => arguments.Select(argument => WithoutParentheses(argument.Expression) switch
-        {
-            IdentifierExpression name when LookUpValue(name, context) is not (VariableSymbol { Type: not NullableTypeSymbol } or ParameterSymbol { Type: not NullableTypeSymbol }) => name.Name,
-            MemberAccessExpression member => member.Name,
-            _ => null,
-        }).OfType<string>();
-
-    /// <summary>
-    /// Returns <paramref name="smartCasts"/>, what is proved after a call in <paramref name="context"/> with an error, which may be meant
-    /// to prove that <paramref name="arguments"/> are not null: what only holds then may hold too.
-    /// </summary>
-    private SmartCasts WithUnknownProofs(SeparatedList<Argument> arguments, SmartCasts smartCasts, BindingContext context)
-        => arguments.Select(argument => EndsOf(argument.Expression, context)).Where(static ends => ends.Differ)
-            .Aggregate(smartCasts, static (known, ends) => Both(known, Uncertain(ends.WhenPresent.SmartCasts, ends.End.SmartCasts), ends.End.SmartCasts));
 
     /// <summary>
     /// How code ends.

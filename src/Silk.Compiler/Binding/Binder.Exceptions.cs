@@ -144,11 +144,7 @@ internal sealed partial class Binder
         var scope = context.InCatch().WithBlockScope();
         if (syntax.Name is { } name)
         {
-            variable = new VariableSymbol(name.Value as string ?? "", type)
-            {
-                IsCatchVariable = true,
-                DeclarationEnd = syntax.Body.Span.Start,
-            };
+            variable = new VariableSymbol(name.Value as string ?? "", type) { IsCatchVariable = true };
             TryDeclareLocal(name, variable, scope);
         }
 
@@ -224,10 +220,8 @@ internal sealed partial class Binder
         void ReportNotThrowable()
         {
             var (actual, needed) = TypeNames.Of(operand.Type, _core.Exception);
-            var count = _diagnostics.Count;
             _diagnostics.Report(
                 DiagnosticDescriptors.Binder.OnlyExceptionsCanBeThrown, exception.Span, NotesOnMismatch(operand, actual, _core.Exception), actual, needed);
-            MarkCausedByNull(count, operand, _core.Exception);
         }
     }
 }

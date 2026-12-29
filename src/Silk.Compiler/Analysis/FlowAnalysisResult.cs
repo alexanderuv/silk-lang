@@ -23,12 +23,17 @@ internal sealed record FlowAnalysisResult(
 {
     /// <summary>
     /// Gets the diagnostics of <paramref name="program"/>, the one that was analyzed, followed by <see cref="Diagnostics"/>.
-    /// The errors in <see cref="BoundProgram.OverridesOfUnassigned"/> for one of <see cref="UnassignedProperties"/> are left
-    /// out, since that one may be meant to be <c>abstract</c>, and those in <see cref="BoundProgram.EarlyUses"/> say what to declare first.
+    /// Those that wait in <paramref name="errors"/>, the ones of that program, are left out. So are the errors in
+    /// <see cref="BoundProgram.OverridesOfUnassigned"/> for one of <see cref="UnassignedProperties"/>, since that one may be meant to be
+    /// <c>abstract</c>. Those in <see cref="BoundProgram.EarlyUses"/> say what to declare first.
     /// </summary>
-    public DiagnosticBag DiagnosticsWith(BoundProgram program)
+    public DiagnosticBag DiagnosticsWith(BoundProgram program, CodeWithErrors errors)
     {
-        var following = program.OverridesOfUnassigned.Where(entry => UnassignedProperties.Contains(entry.Property)).Select(static entry => entry.Error).ToHashSet();
+        HashSet<Diagnostic> following =
+        [
+            .. errors.WaitingErrors,
+            .. program.OverridesOfUnassigned.Where(entry => UnassignedProperties.Contains(entry.Property)).Select(static entry => entry.Error),
+        ];
         DiagnosticBag diagnostics = [];
         diagnostics.AddRangeExcept(program.Diagnostics, following);
         foreach (var (used, initialized, error) in program.EarlyUses)

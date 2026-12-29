@@ -344,7 +344,7 @@ internal sealed partial class Binder
             PropertySymbol or MethodSymbol or MetadataValueMember or MetadataMethod => MayMeanFailed(context.EnclosingType) || MayMeanFailed(DeclaringTypeOfMember(value)),
             _ => false,
         };
-        return isUnknown ? new VariableSymbol(syntax.Name, TypeSymbol.Error, isMutable: true) : value;
+        return isUnknown ? VariableSymbol.OfFailedDeclaration(syntax.Name) : value;
 
         bool MayMeanFailed(DeclaredTypeSymbol? type) => type is not null && MayMeanFailedMember(type, syntax.Name);
     }
@@ -404,7 +404,7 @@ internal sealed partial class Binder
             return context.Scope.TryDeclareValue(value);
 
         _diagnostics.Report(DiagnosticDescriptors.Binder.FieldDeclared, name.Span);
-        context.Scope.TryDeclareValue(new VariableSymbol(FieldName, TypeSymbol.Error, isMutable: true));
+        context.Scope.TryDeclareValue(VariableSymbol.OfFailedDeclaration(FieldName));
         return true;
     }
 
@@ -417,6 +417,8 @@ internal sealed partial class Binder
         if (property.IsTypeInferred)
             RecordInferenceUse(use, property);
         var type = property.Type;
+        if (property.IsTypeInferred && type == TypeSymbol.Error)
+            _unknownUses.AddOfInferred(use.Start, NameSpanOf(property).Start);
         ReportHeldInferenceDiagnostics(property);
         return type;
     }

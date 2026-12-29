@@ -376,7 +376,7 @@ public sealed class TestMethodTests
         => AssertDiagnostics(WithLibrary, $"func Main() {{\n{statement}\n}}", MayBeNull("Length", column, ways: Copy));
 
     /// <summary>
-    /// A method that is not known because of an error may say anything about its arguments.
+    /// What the method would have said about its arguments is not known, and the errors about null wait.
     /// </summary>
     [Theory]
     [InlineData("if String.IsNullOrEmty(s) { return }; Print(s.Length)", "SILK2065 2:11: The type 'String' has no member named 'IsNullOrEmty'")]
@@ -384,11 +384,10 @@ public sealed class TestMethodTests
     [InlineData("ArgumentNulException.ThrowIfNull(s); Print(s.Length)", "SILK2001 2:1: The name 'ArgumentNulException' does not exist in the current context")]
     [InlineData("if Check.IsPresent(p.Friend) && Check.Has(p.Friend.Name) { Print(p.Friend.Name.Length) }", "SILK2065 2:39: The type 'Check' has no member named 'Has'")]
     [InlineData("let v: Version?; if Version.TryPrse(\"1\", &v) { Print(v.Major) }", "SILK2065 2:29: The type 'Version' has no member named 'TryPrse'")]
-    // A function of the program proves nothing, but as a condition, one that does not exist is meant to.
     [InlineData("if Has(s) { Print(s.Length) }", "SILK2002 2:4: The function 'Has' does not exist")]
-    [InlineData("Has(s); Print(s.Length)", "SILK2002 2:1: The function 'Has' does not exist", "SILK2351 2:17: Cannot use 'Length' on a value of type 'String?' because it may be null; use '?.', '!!' or check for null first")]
+    [InlineData("Has(s); Print(s.Length)", "SILK2002 2:1: The function 'Has' does not exist")]
     [InlineData("let v: Version? = null; if v != null && Version.TryParse(\"1\", &v) { Print(v.Major) }", "SILK2031 2:64: Cannot assign to 'v' because it is declared with 'let' and may already have been assigned")]
-    // The same goes for constructors and inherited methods, and for calls in code that is not bound.
+    // Constructors and inherited methods, and calls in code that is not bound.
     [InlineData("Check(s, 1); Print(s.Length)", "SILK2006 2:10: Too many arguments for 'Check': it takes 1")]
     [InlineData("zz(Check.Present(s)); Print(s.Length)", "SILK2002 2:1: The function 'zz' does not exist")]
     [InlineData("for i in Check.Present(s) { }; Print(s.Length)", "SILK2015 2:10: A 'for' loop over anything but a range is not yet supported by the compiler")]
@@ -400,15 +399,14 @@ public sealed class TestMethodTests
     [InlineData("}\nclass Own : Check { init(p: Person, i: Int?) : super(p.Friend?.Same(\"${i!!}\"), 1) { Print(i + 1) }", "SILK2006 3:80: Too many arguments for 'Check': it takes 1")]
     [InlineData("let c: Check = .Create(s, 1); Print(s.Length)", "SILK2006 2:27: Too many arguments for 'Check.Create': it takes 1")]
     [InlineData("let c: Check = .Creat(s); Print(s.Length)", "SILK2065 2:17: The type 'Check' has no member named 'Creat'")]
-    // So do the members of each interface and of each type that is proved for a value.
+    // The members of each interface and of each type that is proved for a value.
     [InlineData("if t.Tests(s, 1) { Print(s.Length) }", "SILK2006 2:15: Too many arguments for 'ICheck.Tests': it takes 1")]
     [InlineData("if t.Test(s) { Print(s.Length) }", "SILK2065 2:6: The type 'Tester' has no member named 'Test'")]
     [InlineData("if x is ICheck && x is Person && x.Tests(s, 1) { Print(s.Length) }", "SILK2006 2:45: Too many arguments for 'ICheck.Tests': it takes 1")]
     [InlineData("if x is ICheck && x is Person && x.Test(s) { Print(s.Length) }", "SILK2065 2:36: The type 'Person' has no member named 'Test'")]
-    // A .NET method without such an attribute proves nothing either.
-    [InlineData("Version(s, 1); Print(s.Length)", "SILK2007 2:9: Argument for parameter 'major' of 'Version': cannot convert type 'String?' to 'Int'", "SILK2351 2:24: Cannot use 'Length' on a value of type 'String?' because it may be null; use '?.', '!!' or check for null first")]
-    // One of the program proves nothing here either.
-    [InlineData("p.Has(s); p.Same(s, 1); Print(s.Length)", "SILK2065 2:3: The type 'Person' has no member named 'Has'", "SILK2006 2:21: Too many arguments for 'Person.Same': it takes 1", "SILK2351 2:33: Cannot use 'Length' on a value of type 'String?' because it may be null; use '?.', '!!' or check for null first")]
+    // Calls that would prove nothing.
+    [InlineData("Version(s, 1); Print(s.Length)", "SILK2007 2:9: Argument for parameter 'major' of 'Version': cannot convert type 'String?' to 'Int'")]
+    [InlineData("p.Has(s); p.Same(s, 1); Print(s.Length)", "SILK2065 2:3: The type 'Person' has no member named 'Has'", "SILK2006 2:21: Too many arguments for 'Person.Same': it takes 1")]
     public void CallWithAnError_CausesNoOther(string statements, params string[] expected)
         => AssertDiagnostics(WithLibrary, $"func F(s: String?, p: Person, t: Tester, x: Any) {{\n{statements}\n}}\nclass Tester : ICheck {{ }}\nopen class Person(let Name: String?, let Friend: Person?) {{ func Same(s: String?): String? = s }}\nfunc Main() {{ }}", expected);
 }

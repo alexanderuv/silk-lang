@@ -475,6 +475,7 @@ internal sealed partial class Binder
     private ValueMeaning? ReadValue(IdentifierExpression syntax, BindingContext context)
     {
         var value = BindName(syntax, context);
+        RecordUnknown(syntax, value.Type, context);
         RecordRead(syntax, value, context);
         return AsMeaning(value);
     }
@@ -793,7 +794,11 @@ internal sealed partial class Binder
     /// <param name="names">The names, outermost first.</param>
     /// <param name="scope">The scope that the type is written in.</param>
     private TypeSymbol BindTypeName(TypeSyntax syntax, IReadOnlyList<SimpleTypeSyntax> names, Scope scope)
-        => UseNamedType(syntax, names, FindNamedTypes(syntax, names, scope));
+    {
+        var type = UseNamedType(syntax, names, FindNamedTypes(syntax, names, scope));
+        RecordUnknown(syntax, type);
+        return type;
+    }
 
     /// <summary>
     /// Gets the type that <paramref name="syntax"/> names, the last of <paramref name="types"/>, a result of

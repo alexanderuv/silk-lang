@@ -131,12 +131,7 @@ internal sealed partial class Binder
             var baseCall => BindBaseCall(type, syntax, baseCall, context),
         };
         if (syntax.Call is { } header)
-        {
-            // A constructor of .NET may be meant that proves something for the arguments.
             context = After(header, context);
-            if (call is null && !_knownCalls.Contains(header))
-                context = context with { SmartCasts = WithUnknownProofs(header.Arguments, context.SmartCasts.WithUnknown(NamesPassedIn(header.Arguments, context)), context) };
-        }
 
         DeclareTypesOf(syntax.Body, context);
         var body = BindStatements(syntax.Body.Statements, context).Statements;
@@ -256,10 +251,7 @@ internal sealed partial class Binder
     private BoundBlockStatement? BindConstructorCallOnSelf(DeclaredTypeSymbol type, ArgumentList list, Candidates constructors, BindingContext context)
     {
         if (BindArguments(list, constructors, context) is not { Function: var constructor, Arguments: var arguments, ParameterForArgument: var parameters })
-        {
-            RecordFailure(list.Syntax, constructors);
             return null;
-        }
 
         var self = new BoundSelfExpression(list.Syntax, type, isMutable: type is StructSymbol);
         var call = new BoundCallExpression(list.Syntax, constructor, arguments, parameters, self) { ProvedParameters = FindProvedParameters(list.Syntax, context) };

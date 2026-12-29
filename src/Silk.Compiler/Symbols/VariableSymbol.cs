@@ -28,11 +28,6 @@ internal sealed class VariableSymbol(
     public DiagnosticNote? NoteOnNull { get; init; }
 
     /// <summary>
-    /// Gets where the declaration of this local ends in the source, or a place after all code for a variable that no test names.
-    /// </summary>
-    public int DeclarationEnd { get; init; } = int.MaxValue;
-
-    /// <summary>
     /// Gets whether this variable is mutable (var vs let).
     /// </summary>
     public bool IsMutable { get; } = isMutable;
@@ -47,6 +42,17 @@ internal sealed class VariableSymbol(
     /// Gets whether this is the (immutable) variable of a <c>for</c> loop.
     /// </summary>
     public bool IsLoopVariable { get; } = isLoopVariable;
+
+    /// <summary>
+    /// Gets whether this takes the place of a declaration that failed, of which only the name is known.
+    /// </summary>
+    public bool IsOfFailedDeclaration { get; private init; }
+
+    /// <summary>
+    /// Creates the variable that takes the place of a declaration of <paramref name="name"/> that failed, so that its uses report nothing.
+    /// </summary>
+    public static VariableSymbol OfFailedDeclaration(string name, bool isMutable = true)
+        => new(name, TypeSymbol.Error, isMutable) { IsOfFailedDeclaration = true };
 
     /// <summary>
     /// Gets whether this is the (immutable) variable of a <c>catch</c>.

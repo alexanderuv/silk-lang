@@ -337,10 +337,7 @@ internal sealed partial class Binder
         if (call.Type == TypeSymbol.Error)
         {
             if (receiver.Type is NullableTypeSymbol && receiver.Type != TypeSymbol.Null && callee.Name == "Equals" && syntax.Arguments is [{ Expression: var other }] && IsNullLiteral(other))
-            {
                 RecordMistakenTest(count, syntax, callee.Target, receiver, isTestForNull: true, context);
-                _mistakenNullTests.Add(syntax);
-            }
 
             NoteDefaultOfNullable(count, syntax, callee, receiver, context);
 
@@ -365,8 +362,6 @@ internal sealed partial class Binder
         // Without a method to choose, the arguments are bound only if the call may mean one that is not known.
         var value = WithMember(present, callee.Name, context.Scope, isCall: true);
         BindMethodCall(syntax, callee, TypeOfMembers(new ValueMeaning(value) { Hidden = hidden }), value, context, static method => !IsHiddenFromCalls(method));
-        if (!_diagnostics.HasErrorsAfter(count, callee.Span))
-            _knownCalls.Remove(syntax);
     }
 
     /// <summary>
@@ -428,9 +423,6 @@ internal sealed partial class Binder
         }
 
         var methods = MethodsOf(type, callee.Name, typeOrValue is null ? isStatic : null, context.Scope);
-        if (!MayHaveDotNetMembers(type.Type) && (receiver is null || !AsEachType(receiver).Any(static typed => MayHaveDotNetMembers(typed.Type.NonNullable))))
-            _knownCalls.Add(syntax);
-
         var ofKind = methods.ConvertAll(level => level.Where(method => (typeOrValue is not null || IsStatic(method) == isStatic) && isCandidate?.Invoke(method) != false));
         var candidates = SplitCandidates(callee.TypeArguments is null ? ofKind : ofKind.Select(static level => level.Where(IsGeneric)));
         if (candidates is { Levels.IsEmpty: true, Unusable.IsEmpty: true } && ofKind.Exists(static level => level.Any()))

@@ -9,10 +9,10 @@ using Silk.Compiler.Syntax.Nodes.Other;
 namespace Silk.Compiler.Analysis;
 
 /// <summary>
-/// The code that <see cref="FlowAnalysis"/> leaves out, because it has a syntax or binding error in it or uses something whose type is
-/// unknown because of an error elsewhere. Each function, method, accessor, default value and initializer at the top level
-/// counts by itself. So does the code that creates the objects of a type, with the header of the type, the declarations of its properties
-/// and its broken members.
+/// The code that has a syntax or binding error in it, or uses something whose type is unknown because of an error elsewhere. Other mistakes
+/// may only follow from that one, so <see cref="FlowAnalysis"/> leaves the code out, and its errors about null wait. Each function, method,
+/// accessor, default value and initializer at the top level counts by itself. So does the code that creates the objects of a type, with the
+/// header of the type, the declarations of its properties and its broken members.
 /// </summary>
 /// <remarks>
 /// The code that an error is in is found by its position. The binder could not record it more simply: it also binds a body while it binds
@@ -29,7 +29,14 @@ internal sealed class CodeWithErrors
     // The types that have broken text in their body which may belong to any code in it, and the file if it has such text outside them.
     private readonly HashSet<SyntaxNode> _bodies = [];
 
+    private readonly HashSet<Diagnostic> _waitingErrors = [];
+
     private CodeWithErrors(CompilationUnit? unit) => _unit = unit;
+
+    /// <summary>
+    /// Gets the errors about null that are not reported yet, because their code has another error.
+    /// </summary>
+    public IReadOnlySet<Diagnostic> WaitingErrors => _waitingErrors;
 
     /// <summary>
     /// Gets what there is in a program without errors.
@@ -59,15 +66,37 @@ internal sealed class CodeWithErrors
         // A missing 'Main' is in no code. Whether an override of a property without a value is an error is known only after this, so
         // that one counts for no code, even when it stays.
         var undecided = program.OverridesOfUnassigned.Select(static entry => entry.Error).ToHashSet();
-        foreach (var error in program.Diagnostics.Where(diagnostic => diagnostic.Severity == DiagnosticSeverity.Error
-            && diagnostic.Descriptor != DiagnosticDescriptors.Binder.MissingMainFunction && !undecided.Contains(diagnostic)))
-        {
-            if (found.CodeAt(error.Span.Start).Code is { } code)
-                found._code.Add(code);
-        }
+        var errors = program.Diagnostics.Where(diagnostic => diagnostic.Severity == DiagnosticSeverity.Error
+            && diagnostic.Descriptor != DiagnosticDescriptors.Binder.MissingMainFunction && !undecided.Contains(diagnostic)).ToLookup(static error => error.IsAboutNull);
+        found.AddCodeAt([.. errors[false].Select(static error => error.Span.Start), .. program.UnknownUses]);
+        found.AddUsersOf(program.UsesOfInferred);
 
+        // An error only waits if another one is reported, so that a program with errors never looks correct.
+        if (syntaxDiagnostics.HasErrors || errors[false].Any())
+            found._waitingErrors.UnionWith(errors[true].Where(error => found.HasErrorAround(error.Span.Start)));
+        found.AddCodeAt(errors[true].Select(static error => error.Span.Start));
         return found;
     }
+
+    private void AddCodeAt(IEnumerable<int> positions) => _code.UnionWith(positions.Select(position => CodeAt(position).Code).OfType<SyntaxNode>());
+
+    /// <summary>
+    /// Adds the code with one of <paramref name="uses"/> whose declaration is in code that has an error, or uses such a declaration itself.
+    /// </summary>
+    private void AddUsersOf(IReadOnlySet<(int Use, int Declaration)> uses)
+    {
+        AddCodeAt(uses.Where(use => HasErrorAround(use.Declaration)).Select(static use => use.Use));
+        var usersOf = uses.ToLookup(use => CodeAt(use.Declaration).Code, use => CodeAt(use.Use).Code);
+        Stack<SyntaxNode> rest = new(_code);
+        while (rest.TryPop(out var code))
+        {
+            foreach (var user in usersOf[code].OfType<SyntaxNode>().Where(_code.Add))
+                rest.Push(user);
+        }
+    }
+
+    private bool HasErrorAround(int position)
+        => CodeAt(position) is var (code, bodies) && (code is not null && _code.Contains(code) || bodies.Exists(_bodies.Contains));
 
     /// <summary>
     /// Gets whether <paramref name="code"/>, a default value or an initializer at the top level, is to be left out.
@@ -95,7 +124,7 @@ internal sealed class CodeWithErrors
         if (_unit is null)
             return false;
 
-        if (syntax is not null && CodeAt(syntax.Span.Start) is var (code, bodies) && (code is not null && _code.Contains(code) || bodies.Exists(_bodies.Contains)))
+        if (syntax is not null && HasErrorAround(syntax.Span.Start))
             return true;
 
         foreach (var part in parts)

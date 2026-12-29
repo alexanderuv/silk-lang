@@ -87,31 +87,6 @@ internal sealed partial class Binder
         => AsEachType(value).Any(typed => typed.Type is NullableTypeSymbol { UnderlyingType: var underlying } && IsImplicitConversion(underlying, target));
 
     /// <summary>
-    /// Gets whether <paramref name="values"/> may be null only because an error hides what a test before them tests: each of their
-    /// <see cref="ResultsOf"/> that may be null is one of the <see cref="_untestedReads"/>.
-    /// </summary>
-    private bool IsNullOnlyIfUntested(params IEnumerable<BoundExpression> values)
-        => values.SelectMany(ResultsOf).Where(static result => result.Type is NullableTypeSymbol).ToList() is { Count: > 0 } nullable
-            && nullable.TrueForAll(result => _untestedReads.Contains(WithoutSmartCast(result)));
-
-    /// <summary>
-    /// Marks the first error after <paramref name="count"/> diagnostics as one that only null among <paramref name="values"/> causes. It is left out
-    /// of the result if there may be none: another error hides what a test before them tests.
-    /// </summary>
-    private void MarkCausedByNull(int count, params IEnumerable<BoundExpression> values)
-        => _diagnostics.MarkCausedByNullAfter(count, mayFollowFromAnother: IsNullOnlyIfUntested(values));
-
-    /// <summary>
-    /// Does what <see cref="MarkCausedByNull(int, IEnumerable{BoundExpression})"/> does for the error that <paramref name="value"/> does not
-    /// convert to <paramref name="target"/>, if only null causes it.
-    /// </summary>
-    private void MarkCausedByNull(int count, BoundExpression value, TypeSymbol target)
-    {
-        if (ConvertsUnlessNull(value, target))
-            MarkCausedByNull(count, value);
-    }
-
-    /// <summary>
     /// Gets a note at each of the <see cref="ResultsOf"/> each of <paramref name="values"/> that may be null, for an error that only null
     /// causes. Each value comes with the name that the error has for its type.
     /// </summary>
@@ -137,7 +112,7 @@ internal sealed partial class Binder
     {
         var syntax = value.Syntax!;
         if (IsNull(value))
-            return new(syntax.Span, $"'null' makes the type '{type}'; write a value here instead");
+            return new(syntax.Span, $"'null' makes the type '{type}'; write a value here instead") { IsAboutNull = true };
 
         var (coalesced, present) = ("'??'", "'!!'");
         if (syntax is Expression operand && OperatorAround(operand) is { } around)
@@ -148,7 +123,7 @@ internal sealed partial class Binder
         }
 
         // A test that is there already has no effect, which another note explains.
-        return new(syntax.Span, $"'{type}' may be null; use {(IsTestedWithoutEffect(value) ? $"{coalesced} or {present}" : $"{coalesced}, {present} or check for null first")}");
+        return new(syntax.Span, $"'{type}' may be null; use {(IsTestedWithoutEffect(value) ? $"{coalesced} or {present}" : $"{coalesced}, {present} or check for null first")}") { IsAboutNull = true };
 
         // Zero would be a wrong example for a divisor, also for one with a sign.
         bool IsDivisor(Expression number, Expression? around)
@@ -265,7 +240,7 @@ internal sealed partial class Binder
     /// Where the value of that is used, only an assignment before or after it can replace it.
     /// </summary>
     private DiagnosticNote NoteOnNullTarget(UnaryExpression syntax, TypeSymbol type, ExpressionUse use, BindingContext context)
-        => use.IsValueUsed && !context.CanDeclareLocal ? new(syntax.Operand.Span, $"'{type.Name}' may be null")
+        => use.IsValueUsed && !context.CanDeclareLocal ? new(syntax.Operand.Span, $"'{type.Name}' may be null") { IsAboutNull = true }
             : NoteOnNullTarget(syntax.Operand, type.Name, type.NonNullable.IsNarrowInteger ? null : $"{OperatorOfIncrement(syntax)} 1",
                 use.IsValueUsed ? "in a statement of its own" : "instead");
 
@@ -277,7 +252,7 @@ internal sealed partial class Binder
     {
         var text = TextOf(target);
         var example = operation is null || !CanRepeat(target) ? "" : $", as in '{text} = {text}!! {operation}'";
-        return new(target.Span, $"'{type}' may be null; use '=' with '??' or '!!' {place}{example}");
+        return new(target.Span, $"'{type}' may be null; use '=' with '??' or '!!' {place}{example}") { IsAboutNull = true };
     }
 
     private bool IsOnSeveralLines(Expression syntax) => _source.GetText(syntax.Span).AsSpan().ContainsAny('\r', '\n');
@@ -521,8 +496,11 @@ internal sealed partial class Binder
                 ? new BoundTypedConstantExpression(literal.Syntax, value: null, targetType)
                 : new BoundConversionExpression(@null, targetType);
 
-        _diagnostics.Report(DiagnosticDescriptors.Binder.NullToNonNullable, @null.Syntax!.Span, targetType.Name,
-            targetType.HasValue ? "; only a nullable type can hold it" : "");
+        // A type without a value takes nothing else either.
+        if (targetType.HasValue)
+            _diagnostics.ReportAboutNull(DiagnosticDescriptors.Binder.NullToNonNullable, @null.Syntax!.Span, notes: [], targetType.Name, "; only a nullable type can hold it");
+        else
+            _diagnostics.Report(DiagnosticDescriptors.Binder.NullToNonNullable, @null.Syntax!.Span, targetType.Name, "");
         return new BoundErrorExpression(@null.Syntax);
     }
 
@@ -595,7 +573,7 @@ internal sealed partial class Binder
         if (value.Type != TypeSymbol.Null)
             return CheckHasValue(value);
 
-        _diagnostics.Report(DiagnosticDescriptors.Binder.NullWithoutType, value.Syntax!.Span);
+        _diagnostics.ReportAboutNull(DiagnosticDescriptors.Binder.NullWithoutType, value.Syntax!.Span, notes: []);
         return false;
     }
 
@@ -621,7 +599,7 @@ internal sealed partial class Binder
         if (value.Type != TypeSymbol.Null)
             return true;
 
-        diagnostics.Report(DiagnosticDescriptors.Binder.TypeInferredFromNull, value.Syntax!.Span, name);
+        diagnostics.ReportAboutNull(DiagnosticDescriptors.Binder.TypeInferredFromNull, value.Syntax!.Span, notes: [], name);
         return false;
     }
 
@@ -636,10 +614,8 @@ internal sealed partial class Binder
         if (receiver.Type is not NullableTypeSymbol)
             return true;
 
-        var count = _diagnostics.Count;
-        _diagnostics.Report(DiagnosticDescriptors.Binder.MemberOfNullable, syntax.MemberName.Span, NotesOnUnannotated(receiver), syntax.Name, receiver.Type.Name,
+        _diagnostics.ReportAboutNull(DiagnosticDescriptors.Binder.MemberOfNullable, syntax.MemberName.Span, NotesOnUnannotated(receiver), syntax.Name, receiver.Type.Name,
             WaysToUse(receiver, "?.", syntax, context));
-        MarkCausedByNull(count, receiver);
         return false;
     }
 

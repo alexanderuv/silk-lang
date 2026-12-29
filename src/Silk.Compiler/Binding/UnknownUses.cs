@@ -1,0 +1,50 @@
+using Silk.Compiler.Syntax;
+
+namespace Silk.Compiler.Binding;
+
+/// <summary>
+/// Collects where code uses a declaration whose type is not known because of an error elsewhere.
+/// </summary>
+internal sealed class UnknownUses
+{
+    // Where all code without a known type starts, whatever the reason is.
+    private readonly SortedSet<int> _unknown = [];
+    private readonly HashSet<int> _starts = [];
+    private readonly HashSet<(int Use, int Declaration)> _ofInferred = [];
+
+    /// <summary>
+    /// Gets where the uses start that only an error can explain which is not about null: one in the type or name that a declaration states.
+    /// </summary>
+    public IReadOnlySet<int> Starts => _starts;
+
+    /// <summary>
+    /// Gets where the uses of functions and properties without a type annotation start, and where those are declared. Their own code has the error,
+    /// or a use of the declaration that has it.
+    /// </summary>
+    public IReadOnlySet<(int Use, int Declaration)> OfInferred => _ofInferred;
+
+    /// <summary>
+    /// Adds <paramref name="code"/>, whose type is not known, unless that is so because of a part of it, which was added before.
+    /// </summary>
+    public void Add(SyntaxNode code)
+    {
+        var (start, end) = (code.Span.Start, code.Span.End);
+        if (!_unknown.GetViewBetween(start, Math.Max(start, end - 1)).Any())
+            _starts.Add(start);
+        _unknown.Add(start);
+    }
+
+    /// <summary>
+    /// Adds the use at <paramref name="use"/> of what is declared at <paramref name="declaration"/>, whose type cannot be inferred.
+    /// </summary>
+    public void AddOfInferred(int use, int declaration)
+    {
+        _ofInferred.Add((use, declaration));
+        _unknown.Add(use);
+    }
+
+    /// <summary>
+    /// Adds <paramref name="code"/>, whose type is not known because of an error in the code around it, so that it explains what it is a part of.
+    /// </summary>
+    public void AddExplained(SyntaxNode code) => _unknown.Add(code.Span.Start);
+}

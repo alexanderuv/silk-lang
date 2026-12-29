@@ -18,10 +18,10 @@ namespace Silk.Compiler.Tests.Design;
 /// </remarks>
 public sealed class BinderDesignTests
 {
-    private const int PlacesThatRemoveErrors = 12;
+    private const int PlacesThatRemoveErrors = 11;
     private const int PlacesThatSwapCollectedErrors = 16;
-    private const int PlacesThatAskForMetadata = 325;
-    private const int FieldsOfBinder = 97;
+    private const int PlacesThatAskForMetadata = 322;
+    private const int FieldsOfBinder = 95;
 
     /// <summary>
     /// The methods that take errors out of the list, or leave them out when they copy it.
