@@ -78,7 +78,7 @@ internal sealed partial class Parser
             return;
 
         Advance(); // .
-        throw Error(DiagnosticDescriptors.Parser.ExpectedIdentifierAfterDot);
+        throw Expected(DiagnosticDescriptors.Parser.ExpectedIdentifierAfterDot);
     }
 
     private TypeSyntax ParsePrimaryTypeSyntax()
@@ -115,7 +115,7 @@ internal sealed partial class Parser
             return simpleType;
         }
 
-        throw Error(DiagnosticDescriptors.Parser.ExpectedType, DescribeCurrent());
+        throw Expected(DiagnosticDescriptors.Parser.ExpectedType);
     }
 
     /// <summary>
@@ -199,7 +199,7 @@ internal sealed partial class Parser
             {
                 return new ParenthesizedTypeSyntax(openParen, paramTypes[0], closeParen);
             }
-            throw Error(DiagnosticDescriptors.Parser.ExpectedFunctionTypeArrow);
+            throw Expected(DiagnosticDescriptors.Parser.ExpectedFunctionTypeArrow);
         }
 
         var arrowTokens = ExpectArrow();
@@ -263,7 +263,7 @@ internal sealed partial class Parser
     {
         return IsAtIdentifier()
             ? new SimpleTypeSyntax(Advance(), null)
-            : throw Error(DiagnosticDescriptors.Parser.ExpectedType, DescribeCurrent());
+            : throw Expected(DiagnosticDescriptors.Parser.ExpectedType);
     }
 
     private SeparatedList<TypeSyntax> ParseSeparatedTypeList()

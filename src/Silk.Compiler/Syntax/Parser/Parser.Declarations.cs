@@ -44,7 +44,7 @@ internal sealed partial class Parser
                     node = ParseDeclarationOrRecover(ParseDeclaration, RecoveryScope.TopLevel);
                     break;
                 default:
-                    node = SkipRun(RecoveryScope.TopLevel, DiagnosticDescriptors.Parser.ExpectedToken, "declaration", DescribeCurrent());
+                    node = SkipRun(RecoveryScope.TopLevel, DiagnosticDescriptors.Parser.ExpectedToken, "declaration");
                     break;
             }
 
@@ -88,7 +88,7 @@ internal sealed partial class Parser
         if (Current.Kind is TokenKind.NamespaceKeyword or TokenKind.ImportKeyword || IsAtTopLevelDeclarationStart())
             Report(DiagnosticDescriptors.Parser.MissingSeparator, Current.Span, DescribeCurrent());
         else
-            declarations.Add(SkipRun(RecoveryScope.TopLevel, DiagnosticDescriptors.Parser.MissingSeparator, DescribeCurrent()));
+            declarations.Add(SkipRun(RecoveryScope.TopLevel, DiagnosticDescriptors.Parser.MissingSeparator));
     }
 
     /// <summary>
@@ -173,7 +173,7 @@ internal sealed partial class Parser
             TokenKind.ExtensionKeyword => ParseExtensionDeclaration(modifiers),
             TokenKind.EnumKeyword => ParseEnumDeclaration(modifiers),
             TokenKind.LetKeyword or TokenKind.VarKeyword => ParsePropertyDeclaration(modifiers),
-            _ => throw Error(DiagnosticDescriptors.Parser.ExpectedDeclarationAfterModifiers),
+            _ => throw Expected(DiagnosticDescriptors.Parser.ExpectedDeclarationAfterModifiers),
         };
     }
 
@@ -410,7 +410,7 @@ internal sealed partial class Parser
 
     private Token ExpectParameterName()
         => IsAtVarargModifier()
-            ? throw Error(DiagnosticDescriptors.Parser.ExpectedName, "parameter")
+            ? throw Expected(DiagnosticDescriptors.Parser.ExpectedName, "parameter")
             : ExpectIdentifier(DiagnosticDescriptors.Parser.ExpectedName, "parameter");
 
     /// <summary>
@@ -420,7 +420,7 @@ internal sealed partial class Parser
     private TypeSyntax ParseParameterType()
         => Check(TokenKind.VarargKeyword)
             && (IsIdentifier(Peek(1).Kind) || Peek(1).Kind is TokenKind.RefKeyword or TokenKind.OpenParen)
-            ? throw Error(DiagnosticDescriptors.Parser.ExpectedType, DescribeCurrent())
+            ? throw Expected(DiagnosticDescriptors.Parser.ExpectedType)
             : ParseFullTypeSyntax();
 
     private ImmutableArray<TypeConstraintClause> ParseTypeConstraints()

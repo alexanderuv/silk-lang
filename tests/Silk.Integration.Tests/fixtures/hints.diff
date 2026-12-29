@@ -48,13 +48,13 @@ SILK1003 1:11: Expected type, got ')'
   func Main() { F(3) }
 > 3
 === a function type without its result, which is not supported yet
-SILK1004 1:21: Expected '->' for function type
+SILK1004 1:21: Expected '->' for function type, got ')'
 - func F(f: (Int, Int)) { }
 + func F(f: (Int, Int) -> Int) { }
   func Main() { }
 SILK2015 1:11: A function type is not yet supported by the compiler
 === an entry of 'when'
-SILK1005 1:29: Expected '->'
+SILK1005 1:29: Expected '->', got 'Print'
 - func F(n: Int) { when n { 1 Print(2); else -> Print(3) } }
 + func F(n: Int) { when n { 1 -> Print(2); else -> Print(3) } }
   func Main() { F(1) }
@@ -83,49 +83,49 @@ SILK1006 1:25: Expected ';' or a newline, got 'Print'
 + func Main() { let a = 3; Print(a) }
 > 3
 === a parameter after the last comma
-SILK1007 1:15: Expected parameter name
+SILK1007 1:15: Expected parameter name, got ')'
 - func F(n: Int,) { Print(n) }
 + func F(n: Int, m: Int) { Print(n) }
   func Main() { F(3, 4) }
 > 3
 === 'self' of an outer type
-SILK1008 1:49: Expected label name after '@'
+SILK1008 1:49: Expected label name after '@', got '.'
 - class C { let N: Int = 3; func F() { Print(self@.N) } }
 + class C { let N: Int = 3; func F() { Print(self@C.N) } }
   func Main() { C().F() }
 > 3
 === a key path, which is not supported yet
-SILK1009 2:27: Expected member name after '.' in key path
+SILK1009 2:27: Expected member name after '.' in key path, got '}'
   class C { let N: Int = 3 }
 - func Main() { let k = \C. }
 + func Main() { let k = \C.N }
 SILK2005 2:23: A key path is not yet supported by the compiler
 === an import without a name
-SILK1010 1:8: Expected identifier
+SILK1010 1:8: Expected identifier, got '1'
 - import 1
 + import System.Text.StringBuilder as S
   func Main() { Print(S("a")) }
 > a
 === an import with a number
-SILK1011 1:20: Expected identifier after '.'
+SILK1011 1:20: Expected identifier after '.', got '3'
 - import System.Text.3
 + import System.Text.StringBuilder as S
   func Main() { Print(S("a")) }
 > a
 === a parameter without a colon
-SILK1012 1:15: Expected ':' after parameter name
+SILK1012 1:15: Expected ':' after parameter name, got 'Int'
 - class A(let N Int)
 + class A(let N: Int)
   func Main() { Print(A(3).N) }
 > 3
 === a modifier without a declaration
-SILK1013 1:8: Expected declaration after modifiers
+SILK1013 1:8: Expected declaration after modifiers, got '3'
 - public 3
 + public func F() = 3
   func Main() { Print(F()) }
 > 3
 === a statement in a class
-SILK1014 1:11: Expected member declaration
+SILK1014 1:11: Expected member declaration, got '3'
 - class A { 3; let N: Int = 4 }
 + class A { let M: Int = 3; let N: Int = 4 }
   func Main() { Print(A().N) }
@@ -136,7 +136,7 @@ SILK1015 1:18: Expected 'for', 'while', or 'do' after label, got '{'
 + func Main() { a@ while true { Print(3); break@a } }
 > 3
 === an unfinished ternary
-SILK1017 1:27: Expected an expression after ':' in a ternary
+SILK1017 1:27: Expected an expression after ':' in a ternary, got ';'
 - func F(b: Bool) = b ? 3 : ;
 + func F(b: Bool) = b ? 3 : 4;
   func Main() { Print(F(false)) }

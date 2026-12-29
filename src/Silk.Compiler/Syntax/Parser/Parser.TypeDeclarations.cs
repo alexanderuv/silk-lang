@@ -504,7 +504,7 @@ internal sealed partial class Parser
 
         SyntaxNode member = Current.Kind switch
         {
-            var kind when !IsKeywordIn(RecoveryScope.TypeMember, kind, owner) => throw Error(DiagnosticDescriptors.Parser.ExpectedMemberDeclaration),
+            var kind when !IsKeywordIn(RecoveryScope.TypeMember, kind, owner) => throw Expected(DiagnosticDescriptors.Parser.ExpectedMemberDeclaration),
             TokenKind.FuncKeyword => ParseFunctionDeclaration(modifiers, isMember: true),
             TokenKind.LetKeyword or TokenKind.VarKeyword => ParsePropertyDeclaration(modifiers, isMember: true),
             TokenKind.InitKeyword => ParseInitializer(modifiers),
@@ -551,7 +551,7 @@ internal sealed partial class Parser
     private ConstructorCall ParseConstructorCall()
     {
         if (Current.Kind is not (TokenKind.SelfKeyword or TokenKind.SuperKeyword))
-            throw Error(DiagnosticDescriptors.Parser.ExpectedToken, "'self' or 'super'", DescribeCurrent());
+            throw Expected(DiagnosticDescriptors.Parser.ExpectedToken, "'self' or 'super'");
 
         var keyword = Advance();
         var openParen = Expect(TokenKind.OpenParen);

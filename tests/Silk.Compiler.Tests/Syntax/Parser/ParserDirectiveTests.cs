@@ -53,13 +53,13 @@ public sealed class ParserDirectiveTests
         => Assert.Equal("object", Assert.Single(Parse("import A.B as `object`").Imports).Alias?.Value);
 
     [Theory]
-    [InlineData("import A.B as", "")]
-    [InlineData("import A.B as;", ";")]
-    [InlineData("import A.B as 1", "1")]
-    [InlineData("import A.B as\nimport C", "import")]
-    [InlineData("import A.B as\nfunc F() { }", "func")]
-    public void AsWithoutAName_IsOneError(string source, string at)
-        => Parse(source, $"SILK1007 {at}: Expected alias name");
+    [InlineData("import A.B as", "", "end of file")]
+    [InlineData("import A.B as;", ";", "';'")]
+    [InlineData("import A.B as 1", "1", "'1'")]
+    [InlineData("import A.B as\nimport C", "import", "'import'")]
+    [InlineData("import A.B as\nfunc F() { }", "func", "'func'")]
+    public void AsWithoutAName_IsOneError(string source, string at, string found)
+        => Parse(source, $"SILK1007 {at}: Expected alias name, got {found}");
 
     [Theory]
     [InlineData("namespace N; import A; import B as C; func F() { }")]
@@ -111,7 +111,7 @@ public sealed class ParserDirectiveTests
         => Assert.Equal(["A", "C"], ImportsOf(Parse(source, expected)));
 
     [Fact]
-    public void ImportOfEveryName_IsASyntaxError() => Parse("import System.Text.*", "SILK1011 *: Expected identifier after '.'");
+    public void ImportOfEveryName_IsASyntaxError() => Parse("import System.Text.*", "SILK1011 *: Expected identifier after '.', got '*'");
 
     [Fact]
     public void ImportAfterADeclaration_IsOneError_AndIsKept()
@@ -129,7 +129,7 @@ public sealed class ParserDirectiveTests
 
     [Fact]
     public void MisplacedImport_ThatFailsToParse_IsOneError()
-        => Parse("func F() { }\nimport 1", "SILK1010 1: Expected identifier");
+        => Parse("func F() { }\nimport 1", "SILK1010 1: Expected identifier, got '1'");
 
     [Fact]
     public void ImportAfterTokensThatStartNoDeclaration_IsInItsPlace()
@@ -148,7 +148,7 @@ public sealed class ParserDirectiveTests
     [Theory]
     [InlineData("func F() { }\nnamespace N", "N")]
     [InlineData("import A; namespace N; func F() { }", "N")]
-    [InlineData("import .\nnamespace N", "N", "SILK1010 .: Expected identifier")]
+    [InlineData("import .\nnamespace N", "N", "SILK1010 .: Expected identifier, got '.'")]
     public void MisplacedNamespace_IsAnError(string source, string kept, params string[] earlier)
         => Assert.Equal(kept, Parse(source, [.. earlier, $"SILK1019 namespace: {NamespaceFirst}"]).NamespaceDirective?.Name.FullName);
 
@@ -159,11 +159,11 @@ public sealed class ParserDirectiveTests
         => Assert.Equal("N", Parse(source, "SILK1020 namespace: A file can have only one 'namespace'").NamespaceDirective?.Name.FullName);
 
     [Theory]
-    [InlineData("func F(import: Int) { }\nimport A", "SILK1007 import: Expected parameter name", ImportFirst)]
-    [InlineData("class C(public import: Int) { }", "SILK1007 import: Expected parameter name")]
-    [InlineData("let namespace = 3", "SILK1007 namespace: Expected property name")]
-    [InlineData("namespace My.namespace.X", "SILK1011 namespace: Expected identifier after '.'")]
-    [InlineData("import System.import.Foo\nimport A", "SILK1011 import: Expected identifier after '.'")]
+    [InlineData("func F(import: Int) { }\nimport A", "SILK1007 import: Expected parameter name, got 'import'", ImportFirst)]
+    [InlineData("class C(public import: Int) { }", "SILK1007 import: Expected parameter name, got 'import'")]
+    [InlineData("let namespace = 3", "SILK1007 namespace: Expected property name, got 'namespace'")]
+    [InlineData("namespace My.namespace.X", "SILK1011 namespace: Expected identifier after '.', got 'namespace'")]
+    [InlineData("import System.import.Foo\nimport A", "SILK1011 import: Expected identifier after '.', got 'import'")]
     [InlineData("func F(a: ) = a.import\nfunc G() { }", "SILK1003 ): Expected type, got ')'")]
     public void DirectiveKeywordInsideAConstruct_IsPartOfItsError(string source, string expected, string? misplaced = null)
         => Parse(source, misplaced is null ? [expected] : [expected, $"SILK1018 import: {misplaced}"]);
@@ -173,9 +173,9 @@ public sealed class ParserDirectiveTests
     [InlineData("public\nimport A\nimport B", "A", "B")]
     [InlineData("public override import A; import B", "B")]
     public void ModifierBeforeAnImport_IsNoDeclaration(string source, params string[] imports)
-        => Assert.Equal(imports, Parse(source, "SILK1013 import: Expected declaration after modifiers").Imports.Select(import => import.Name.FullName));
+        => Assert.Equal(imports, Parse(source, "SILK1013 import: Expected declaration after modifiers, got 'import'").Imports.Select(import => import.Name.FullName));
 
     [Fact]
     public void NamespaceWithoutAName_IsOneError()
-        => Assert.Equal(["A"], ImportsOf(Parse("namespace\nimport A", "SILK1010 import: Expected identifier")));
+        => Assert.Equal(["A"], ImportsOf(Parse("namespace\nimport A", "SILK1010 import: Expected identifier, got 'import'")));
 }

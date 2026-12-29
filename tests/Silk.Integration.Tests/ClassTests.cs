@@ -257,7 +257,7 @@ public sealed class ClassTests
     [InlineData("class A(let X: Int)\nstruct A", "SILK2003 2:8: A symbol named 'A' is already defined in this scope")]
     [InlineData("struct A\nclass A(let X: Int)", "SILK2003 2:7: A symbol named 'A' is already defined in this scope")]
     [InlineData("class A\nclass A(let X: Int)", "SILK2003 2:7: A symbol named 'A' is already defined in this scope")]
-    [InlineData("class A(let X Int)", "SILK1012 1:15: Expected ':' after parameter name")]
+    [InlineData("class A(let X Int)", "SILK1012 1:15: Expected ':' after parameter name, got 'Int'")]
     public void ClassThatFailed_StillDeclaresItsName(string declarations, string error) => AssertDiagnostics($$"""
         {{declarations}}
         func Use(a: A): Int = a.X

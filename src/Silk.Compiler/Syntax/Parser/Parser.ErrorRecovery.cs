@@ -63,6 +63,13 @@ internal sealed partial class Parser
         => new(new Diagnostic(descriptor, Current.Span, [], args));
 
     /// <summary>
+    /// Returns the exception that abandons the statement or declaration around the current token, because something else is due there.
+    /// <paramref name="descriptor"/> takes what was found as its last argument, after <paramref name="args"/>.
+    /// </summary>
+    private AbandonedSyntaxException Expected(DiagnosticDescriptor descriptor, params ReadOnlySpan<object> args)
+        => Error(descriptor, [.. args, DescribeCurrent()]);
+
+    /// <summary>
     /// Reports an error at <paramref name="span"/>, which is all of the text that is broken, and returns its formatted message.
     /// </summary>
     private string Report(DiagnosticDescriptor descriptor, TextSpan span, params ReadOnlySpan<object> args)
@@ -152,13 +159,13 @@ internal sealed partial class Parser
 
     /// <summary>
     /// Skips a run of tokens that starts no declaration or member, as one error node with
-    /// one diagnostic over the run.
+    /// one diagnostic over the run, which takes its first token as the last argument, after <paramref name="args"/>.
     /// </summary>
     private ErrorNode SkipRun(RecoveryScope scope, DiagnosticDescriptor descriptor, params ReadOnlySpan<object> args)
     {
-        var start = _position;
+        var (start, found) = (_position, DescribeCurrent());
         SkipToRecoveryPoint(start, scope);
-        return ErrorNodeFrom(start, Report(descriptor, SpanFrom(start), args));
+        return ErrorNodeFrom(start, Report(descriptor, SpanFrom(start), [.. args, found]));
     }
 
     private ErrorNode WholeFile()

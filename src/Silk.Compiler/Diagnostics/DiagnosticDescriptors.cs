@@ -111,18 +111,18 @@ internal static class DiagnosticDescriptors
             messageFormat: "Expected type, got {0}",
             severity: DiagnosticSeverity.Error);
 
-        /// <summary>A parenthesized list of several types is not followed by <c>-&gt;</c>.</summary>
+        /// <summary>A parenthesized list of several types is not followed by <c>-&gt;</c>. Argument: description of the token found.</summary>
         public static readonly DiagnosticDescriptor ExpectedFunctionTypeArrow = new(
             id: "SILK1004",
             title: "Expected '->' for function type",
-            messageFormat: "Expected '->' for function type",
+            messageFormat: "Expected '->' for function type, got {0}",
             severity: DiagnosticSeverity.Error);
 
-        /// <summary>A <c>when</c> entry or lambda is missing its <c>-&gt;</c>.</summary>
+        /// <summary>A <c>when</c> entry or lambda is missing its <c>-&gt;</c>. Argument: description of the token found.</summary>
         public static readonly DiagnosticDescriptor ExpectedArrow = new(
             id: "SILK1005",
             title: "Expected '->'",
-            messageFormat: "Expected '->'",
+            messageFormat: "Expected '->', got {0}",
             severity: DiagnosticSeverity.Error);
 
         /// <summary>Two items share a line without a separator. Argument: description of the first token of the second.</summary>
@@ -132,60 +132,63 @@ internal static class DiagnosticDescriptors
             messageFormat: "Expected ';' or a newline, got {0}",
             severity: DiagnosticSeverity.Error);
 
-        /// <summary>A declaration or reference is missing its name. Argument: what is being named.</summary>
+        /// <summary>A declaration or reference is missing its name. Arguments: what is being named, description of the token found.</summary>
         public static readonly DiagnosticDescriptor ExpectedName = new(
             id: "SILK1007",
             title: "Expected name",
-            messageFormat: "Expected {0} name",
+            messageFormat: "Expected {0} name, got {1}",
             severity: DiagnosticSeverity.Error);
 
-        /// <summary><c>@</c> is not followed by a label name.</summary>
+        /// <summary><c>@</c> is not followed by a label name. Argument: description of the token found.</summary>
         public static readonly DiagnosticDescriptor ExpectedLabelName = new(
             id: "SILK1008",
             title: "Expected label name",
-            messageFormat: "Expected label name after '@'",
+            messageFormat: "Expected label name after '@', got {0}",
             severity: DiagnosticSeverity.Error);
 
-        /// <summary>A <c>.</c> in a key path is not followed by a member name.</summary>
+        /// <summary>A <c>.</c> in a key path is not followed by a member name. Argument: description of the token found.</summary>
         public static readonly DiagnosticDescriptor ExpectedKeyPathMember = new(
             id: "SILK1009",
             title: "Expected key path member",
-            messageFormat: "Expected member name after '.' in key path",
+            messageFormat: "Expected member name after '.' in key path, got {0}",
             severity: DiagnosticSeverity.Error);
 
-        /// <summary>A qualified name does not start with an identifier.</summary>
+        /// <summary>A qualified name does not start with an identifier. Argument: description of the token found.</summary>
         public static readonly DiagnosticDescriptor ExpectedIdentifier = new(
             id: "SILK1010",
             title: "Expected identifier",
-            messageFormat: "Expected identifier",
+            messageFormat: "Expected identifier, got {0}",
             severity: DiagnosticSeverity.Error);
 
-        /// <summary>A <c>.</c> in a qualified name is not followed by an identifier.</summary>
+        /// <summary>A <c>.</c> in a qualified name is not followed by an identifier. Argument: description of the token found.</summary>
         public static readonly DiagnosticDescriptor ExpectedIdentifierAfterDot = new(
             id: "SILK1011",
             title: "Expected identifier after '.'",
-            messageFormat: "Expected identifier after '.'",
+            messageFormat: "Expected identifier after '.', got {0}",
             severity: DiagnosticSeverity.Error);
 
-        /// <summary>A construct is not followed by the token that completes it. Arguments: spelling of the expected token, preceding construct.</summary>
+        /// <summary>
+        /// A construct is not followed by the token that completes it. Arguments: spelling of the expected token, preceding construct,
+        /// description of the token found.
+        /// </summary>
         public static readonly DiagnosticDescriptor ExpectedTokenAfter = new(
             id: "SILK1012",
             title: "Expected token after construct",
-            messageFormat: "Expected {0} after {1}",
+            messageFormat: "Expected {0} after {1}, got {2}",
             severity: DiagnosticSeverity.Error);
 
-        /// <summary>Top-level modifiers are not followed by a declaration.</summary>
+        /// <summary>Top-level modifiers are not followed by a declaration. Argument: description of the token found.</summary>
         public static readonly DiagnosticDescriptor ExpectedDeclarationAfterModifiers = new(
             id: "SILK1013",
             title: "Expected declaration",
-            messageFormat: "Expected declaration after modifiers",
+            messageFormat: "Expected declaration after modifiers, got {0}",
             severity: DiagnosticSeverity.Error);
 
-        /// <summary>Member modifiers inside a type body are not followed by a member declaration.</summary>
+        /// <summary>Member modifiers inside a type body are not followed by a member declaration. Argument: description of the token found.</summary>
         public static readonly DiagnosticDescriptor ExpectedMemberDeclaration = new(
             id: "SILK1014",
             title: "Expected member declaration",
-            messageFormat: "Expected member declaration",
+            messageFormat: "Expected member declaration, got {0}",
             severity: DiagnosticSeverity.Error);
 
         /// <summary>A label is not followed by a loop. Argument: description of the token found.</summary>
@@ -197,11 +200,11 @@ internal static class DiagnosticDescriptors
 
         // SILK1016 is retired and must not be reused.
 
-        /// <summary>A branch of a ternary is missing. Argument: spelling of the token the branch follows.</summary>
+        /// <summary>A branch of a ternary is missing. Arguments: spelling of the token the branch follows, description of the token found.</summary>
         public static readonly DiagnosticDescriptor ExpectedTernaryBranch = new(
             id: "SILK1017",
             title: "Expected ternary branch",
-            messageFormat: "Expected an expression after {0} in a ternary",
+            messageFormat: "Expected an expression after {0} in a ternary, got {1}",
             severity: DiagnosticSeverity.Error);
 
         /// <summary>An import after a declaration.</summary>

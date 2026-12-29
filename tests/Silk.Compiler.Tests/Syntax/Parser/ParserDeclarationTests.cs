@@ -148,7 +148,7 @@ public sealed class ParserDeclarationTests
 
         var diagnostic = Assert.Single(parser.Diagnostics);
         Assert.Equal(DiagnosticDescriptors.Parser.ExpectedTokenAfter, diagnostic.Descriptor);
-        Assert.Equal("Expected ':' after parameter name", diagnostic.Message);
+        Assert.Equal("Expected ':' after parameter name, got 'x'", diagnostic.Message);
         Assert.Equal(new TextSpan(source.IndexOf(" x:", StringComparison.Ordinal) + 1, 1), diagnostic.Span);
     }
 

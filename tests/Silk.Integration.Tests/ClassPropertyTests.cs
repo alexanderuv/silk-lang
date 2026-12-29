@@ -378,11 +378,11 @@ public sealed class ClassPropertyTests
         }
         func Main() { C().A = 2 }
         """,
-        "SILK1014 2:16: Expected member declaration",
+        "SILK1014 2:16: Expected member declaration, got '{'",
         "SILK1023 3:26: A property can have only one 'get'",
         "SILK1001 4:20: Expected '(', got '{'",
         "SILK1001 5:24: Expected '(', got '{'",
-        "SILK1007 8:24: Expected parameter name",
+        "SILK1007 8:24: Expected parameter name, got ')'",
         "SILK1023 9:31: A property can have only one 'set'",
         "SILK1001 11:5: Expected '{', got 'var'");
 

@@ -77,7 +77,7 @@ public sealed class ParserReferenceArgumentTests
     [InlineData("F(&!a)", 18, "Expected expression, got '!'")]
     [InlineData("F(&)", 18, "Expected expression, got ')'")]
     [InlineData("F(&n: a)", 19, "Expected ')', got ':'")]
-    [InlineData("F(c ? &a : &b)", 21, "Expected an expression after '?' in a ternary")]
+    [InlineData("F(c ? &a : &b)", 21, "Expected an expression after '?' in a ternary, got '&'")]
     public void Marker_BelongsOnlyBeforeAVariableThatIsAWholeArgument(string statement, int column, string message)
     {
         var source = SourceText.From($"func Main() {{ {statement} }}");

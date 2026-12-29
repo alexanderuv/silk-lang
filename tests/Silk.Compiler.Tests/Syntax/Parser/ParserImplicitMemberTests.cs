@@ -83,8 +83,8 @@ public sealed class ParserImplicitMemberTests
     }
 
     [Theory]
-    [InlineData("let x = . 5", "Expected member name")]
-    [InlineData("let x = .", "Expected member name")]
+    [InlineData("let x = . 5", "Expected member name, got '5'")]
+    [InlineData("let x = .", "Expected member name, got '}'")]
     [InlineData("let x = ...5", "Expected expression, got '.'")]
     [InlineData("let x = ..A", "Expected expression, got '.'")]
     public void DotWithoutAName_IsASyntaxError(string statement, string message)
