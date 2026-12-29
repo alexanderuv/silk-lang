@@ -32,5 +32,9 @@ internal abstract class ValueSymbol : Symbol
     /// Gets why no member of the program can override or implement this one, or <see langword="null"/> if one can as far as the
     /// kind and the signature of the member are concerned.
     /// </summary>
+    /// <remarks>
+    /// Only a method or property is asked for it. Whether .NET lets a subclass override that one at all is another question
+    /// (see <see cref="FunctionSymbol.CanBeOverridden"/>).
+    /// </remarks>
     public virtual string? DeclarationObstacle => null;
 }

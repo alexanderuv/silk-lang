@@ -68,6 +68,10 @@ internal class FunctionSymbol(
     /// Gets the function of the closest base class that this one, a method or an accessor of a class, overrides, or
     /// <see langword="null"/> if there is none.
     /// </summary>
+    /// <remarks>
+    /// It is also <see langword="null"/> for a function of a library, which only says that it overrides one (see
+    /// <see cref="References.MetadataFunction.IsOverride"/>). Its property does say which one that overrides.
+    /// </remarks>
     public virtual FunctionSymbol? Overridden => null;
 
     /// <summary>
@@ -155,7 +159,8 @@ internal class FunctionSymbol(
 
     /// <summary>
     /// Gets whether .NET lets a subclass override the function, or a class implement it if it is one of an interface. A program
-    /// may still have no way to declare a function like it, such as one with type parameters.
+    /// may still have no way to declare a function like it, such as one with type parameters (see
+    /// <see cref="ValueSymbol.DeclarationObstacle"/>).
     /// </summary>
     public virtual bool CanBeOverridden => false;
 
