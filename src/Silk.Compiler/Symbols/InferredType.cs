@@ -1,3 +1,5 @@
+using System.Diagnostics;
+
 namespace Silk.Compiler.Symbols;
 
 /// <summary>
@@ -28,5 +30,9 @@ internal sealed class InferredType(Action<InferredType> infer)
     /// <summary>
     /// Sets the type, which does not change any more.
     /// </summary>
-    public void Complete(TypeSymbol type) => _type = type;
+    public void Complete(TypeSymbol type)
+    {
+        Debug.Assert(_type is null, "The type is known already.");
+        _type = type;
+    }
 }

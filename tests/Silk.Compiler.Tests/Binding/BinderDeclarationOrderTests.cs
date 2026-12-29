@@ -239,6 +239,15 @@ public sealed class BinderDeclarationOrderTests
             ],
             ["2:31 SILK2126, 1:26"]
         },
+        {
+            [
+                "open class A { open func F(): Int = 1 }",
+                "class B : A() { override func F() = \"x\"; func F(n: Int): Int = n }",
+                "class C { var P = B().F(true); func set_P(v: Int) { } }",
+                "func Main() { }",
+            ],
+            ["2:31 SILK2126, 1:26"]
+        },
     };
 
     [Theory]

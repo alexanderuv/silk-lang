@@ -38,8 +38,8 @@ internal sealed class TypeInference
     /// <param name="symbol">The function or property.</param>
     /// <param name="type">Its type, which is not known yet.</param>
     /// <param name="isTrial">
-    /// Whether the read is in a trial. The body that is bound now is bound again there, which alone decides whether it reads its own type. What
-    /// another body has read is final, whoever needed that body.
+    /// Whether the read is in a trial. The binding that is kept reads the type again if it needs it, so a read of the body's own type counts
+    /// only there. What another body has read is final.
     /// </param>
     /// <param name="bind">Binds the body or initializer that gives the type.</param>
     /// <param name="typeOf">Gets the type from what <paramref name="bind"/> returned, if that has not shown a cycle.</param>

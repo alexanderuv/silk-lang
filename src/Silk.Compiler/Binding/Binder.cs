@@ -182,10 +182,7 @@ internal sealed partial class Binder
         }
 
         // Pass 3: Bind the constructors, the accessors and the function bodies, in declaration order.
-        // A body or an initializer may already have been bound to infer its type for an earlier use. Those of overrides come first,
-        // because the uses of one whose type does not fit report nothing.
-        foreach (var member in _overrides.Keys.Concat(_inferredImplementations))
-            _ = TypeOf(member);
+        // A body or an initializer may already have been bound to infer its type for an earlier use.
         var types = _typesInOrder.ConvertAll(BindConstruction);
         var properties = BindTopLevelInitializers();
         List<BoundFunction> boundFunctions =
