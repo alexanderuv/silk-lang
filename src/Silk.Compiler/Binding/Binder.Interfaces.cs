@@ -833,4 +833,38 @@ internal sealed partial class Binder
             && member.DeclarationObstacle is null
             && SlotsInLibraryOf(member)
                 .Any(method => IsAbstractIn(type, method) ? !IsImplementedByDotNet(type, method) : ((ClassSymbol)type).DotNetBaseClass!.DiffersInNull(method));
+
+    /// <summary>
+    /// Gets whether <paramref name="type"/> is an interface that does not have <paramref name="member"/>, one of the interfaces
+    /// that it extends, because a member of a .NET interface between the two hides it: a static one or a type, or a method or
+    /// event if it is a property. A class or struct still has it, and <c>super</c> still runs it, since an explicit
+    /// override may need it.
+    /// </summary>
+    private bool IsHiddenInDotNet(NamedTypeSymbol type, ValueSymbol member)
+    {
+        return type.IsInterface
+            && member.ContainingType is MetadataTypeSymbol { IsInterface: true } declaring
+            && type.AllInterfaces.Prepend(type).OfType<MetadataTypeSymbol>().Any(other => other.AllInterfaces.Contains(declaring) && type.CanUse(other) && Hides(other));
+
+        bool Hides(MetadataTypeSymbol hiding) => member is FunctionSymbol
+            ? hiding.Methods.Any(method => method.IsNamed(member.Name) && method.IsStatic && MemberSignatures.AreSameMember(method, member))
+            : hiding.Methods.Any(method => method.IsNamed(member.Name) && method.Implemented.IsEmpty)
+                || hiding.FindOtherMember(member.Name) is { IsPublic: true } and ({ IsStatic: true } or { Kind: MetadataMemberKind.Event });
+    }
+
+    /// <summary>
+    /// Finds the static member that <paramref name="type"/> inherits, if it is an interface, and that <paramref name="member"/>,
+    /// one that it declares, would hide.
+    /// </summary>
+    private ValueSymbol? FindStaticHiddenBy(DeclaredTypeSymbol type, Symbol member)
+    {
+        if (type is not InterfaceSymbol extending)
+            return null;
+
+        var scope = _types.MembersOf(type);
+        return MembersOfTypes.StaticValuesOf(type.AllInterfaces, member.Name, scope) is [var value, ..]
+            ? value
+            : MembersOfTypes.StaticMethodsOfInterfaces(extending, member.Name, scope)
+                .FirstOrDefault(hidden => hidden.Hiders.IsEmpty && (member is not FunctionSymbol method || MemberSignatures.AreSame(hidden, method, LookupLevels.Of(type))));
+    }
 }

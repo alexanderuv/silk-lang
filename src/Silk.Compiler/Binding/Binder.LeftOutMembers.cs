@@ -27,99 +27,6 @@ namespace Silk.Compiler.Binding;
 internal sealed partial class Binder
 {
     /// <summary>
-    /// Gets whether <paramref name="type"/>, a class of the program or the .NET class that it extends, can override
-    /// <paramref name="member"/>, a .NET method or property, where a Silk compiler added that for an interface member (see
-    /// <see cref="MetadataMethod.IsLeftOut"/>). Any other can be overridden as far as this is concerned. The member is one of the
-    /// class only while it is abstract. A class that has the interfaces implements the members of these instead.
-    /// </summary>
-    private bool IsInheritedIfLeftOut(NamedType type, ValueSymbol member)
-        => !IsLeftOut(member)
-            || type.Definition!.StillLeavesOut(member)
-                && !((type.InheritedBy ?? type.PlainSuperOf) is { } inheriting && HasInterfacesOf(inheriting, member));
-
-    /// <summary>
-    /// Gets the members <paramref name="name"/> that <paramref name="type"/>, a .NET class, leaves out and that are used through
-    /// it, or that a class of the program inherits from it. For a value of the class itself they are those of the interface, as in
-    /// the assembly of the class, unless the program cannot name that or the class implements them explicitly.
-    /// </summary>
-    /// <param name="type">The .NET class.</param>
-    /// <param name="name">The name.</param>
-    /// <param name="isOverridden">Gets whether the class of the program overrides a member, which is then left out of the result.</param>
-    private IEnumerable<ValueSymbol> LeftOutMembersOf(NamedType type, string name, Func<ValueSymbol, bool>? isOverridden)
-    {
-        if (type.Definition is not { } dotNet)
-            return [];
-
-        // The types of those that are overridden may be being inferred from this use, so they go before any types are compared.
-        var leftOut = AllLeftOutMembersOf(type, name).Where(member => isOverridden?.Invoke(member) is not true);
-        return (type.InheritedBy ?? type.PlainSuperOf) is { } inheriting
-            // The class can list another interface with a member that says more. If it has those of the member, only one that says
-            // more than all that it can use is needed, unless it implements them explicitly.
-            ? leftOut.Where(member => HasInterfacesOf(inheriting, member)
-                ? !inheriting.AllInterfaces.Where(inheriting.CanUse).SelectMany(PublicMembersOf).Where(other => MemberSignatures.AreLike(other, member))
-                    // Another type may be being inferred from this use. It is not needed if one that is known says enough.
-                    .OrderByDescending(IsTypeKnown)
-                    .Any(other => SaysAtLeast(other, member) || SlotsOf(other).Intersect(SlotsFor(member)).Any() && IsOnlyInInterface(inheriting, other))
-                : !inheriting.AllInterfaces.SelectMany(PublicMembersOf).Any(other => MemberSignatures.AreLike(other, member)
-                    && SaysAtLeast(other, member)
-                    && !SaysTheSame(other, member)
-                    && !IsOnlyInInterface(inheriting, other)))
-            : leftOut.Select(member => dotNet.LeftOutInterfaces.SelectMany(PublicMembersOf)
-                .FirstOrDefault(other => MemberSignatures.AreLike(other, member) && SaysTheSame(other, member) && IsLeftToSubclasses(dotNet, other) && !IsOnlyInInterface(dotNet, other)) ?? member);
-    }
-
-    /// <summary>
-    /// Gets the members <paramref name="name"/> that <paramref name="type"/>, a .NET class, leaves out, also those that are not
-    /// used through it because an interface has one that says more (see <see cref="LeftOutMembersOf"/>).
-    /// </summary>
-    private static IEnumerable<ValueSymbol> AllLeftOutMembersOf(NamedType type, string name)
-        => type.Definition is { } dotNet ? dotNet.LeftOutMembers.Where(member => member.Name == name && dotNet.StillLeavesOut(member)) : [];
-
-    /// <summary>
-    /// Gets whether <paramref name="type"/> has the interface of <paramref name="member"/> only because its .NET base class
-    /// leaves out others of its members (see <see cref="MetadataTypeSymbol.LeftOutInterfaces"/>), and implements this one. As
-    /// long as the program does not list the interface again, that implementation stays, and the type may have another member
-    /// like it. That is only so below a class that is not from Silk, because a type inherits all interfaces of one that is.
-    /// </summary>
-    private static bool IsKeptFromLibrary(NamedTypeSymbol type, ValueSymbol member)
-    {
-        if (type is not ClassSymbol { DotNetBaseClass: { LeftOutInterfaces.IsEmpty: false } baseClass }
-            || baseClass.AllInterfaces.Contains(member.ContainingType)
-            || !SlotsOf(member).All(baseClass.Implements))
-        {
-            return false;
-        }
-
-        HashSet<NamedTypeSymbol> own = [.. SlotsOf(member).Select(static slot => slot.ContainingType).OfType<NamedTypeSymbol>(), member.ContainingType!];
-        for (var current = type as DeclaredTypeSymbol; current is not null; current = current.BaseClass)
-        {
-            if (current.Interfaces.Any(listed => own.Contains(listed) || own.Overlaps(listed.AllInterfaces)))
-                return false;
-        }
-
-        return true;
-    }
-
-    /// <summary>
-    /// Gets the methods and accessors of interfaces that <paramref name="type"/> keeps from its .NET base class (see
-    /// <see cref="IsKeptFromLibrary"/>), but for which .NET would take a method of the type if that listed the interface.
-    /// </summary>
-    private IEnumerable<MetadataMethod> KeptWithMethodLike(ClassSymbol type)
-        => type.DotNetBaseClass is not { LeftOutInterfaces.IsEmpty: false } ? [] : type.AllInterfaces
-            .SelectMany(PublicMembersOf)
-            .Where(member => IsKeptFromLibrary(type, member))
-            .SelectMany(SlotsInLibraryOf)
-            .Where(slot => FindMethodLike(type, slot) is not null)
-            .Distinct();
-
-    /// <summary>
-    /// Finds the method or accessor that <paramref name="type"/> or a base class in the program declares and that .NET would
-    /// match with <paramref name="slot"/>, one of an interface.
-    /// </summary>
-    private FunctionSymbol? FindMethodLike(ClassSymbol type, MetadataMethod slot)
-        => FunctionsLike(type, slot).FirstOrDefault(static own => own is { IsVirtual: true, EnclosingType: not null });
-
-    /// <summary>
     /// Finds the <see cref="ClassSymbol.InterfacesLeftToLibrary"/> of <paramref name="type"/>.
     /// </summary>
     private ImmutableArray<NamedTypeSymbol> FindInterfacesLeftToLibrary(ClassSymbol type)
@@ -127,82 +34,6 @@ internal sealed partial class Binder
         HashSet<NamedTypeSymbol> declaring = [.. KeptWithMethodLike(type).Select(static slot => slot.DeclaringType)];
         return declaring.Count == 0 ? [] : [.. type.AllInterfaces.Where(inherited => declaring.Contains(inherited) || declaring.Overlaps(inherited.AllInterfaces))];
     }
-
-    /// <summary>
-    /// Gets whether <paramref name="type"/>, a class of the program, knows every interface member that its .NET base class leaves
-    /// to <paramref name="leftOut"/> (see <see cref="IsKnownTo"/>), so that it implements these like a class in the assembly of the
-    /// base class. A class of C# can implement them all explicitly and still leave the abstract member, which a subclass must then
-    /// override itself.
-    /// </summary>
-    private bool HasInterfacesOf(DeclaredTypeSymbol type, ValueSymbol leftOut)
-    {
-        if (type is not ClassSymbol { DotNetBaseClass: { } baseClass })
-            return false;
-
-        HashSet<FunctionSymbol> known = [.. type.AllInterfaces.SelectMany(PublicMembersOf).Where(member => MemberSignatures.AreLike(member, leftOut) && IsKnownTo(type, member)).SelectMany(SlotsOf)];
-        List<MetadataMethod> slots = [.. SlotsFor(leftOut)];
-        return slots.Where(baseClass.LeavesToSubclasses).All(known.Contains)
-            && !(slots.TrueForAll(baseClass.Implements) && baseClass.StillLeavesOut(leftOut));
-    }
-
-    /// <summary>
-    /// Gets the methods and accessors of interfaces that <paramref name="leftOut"/> stands for, a member that a Silk compiler
-    /// added to a class of another assembly: those that this class leaves out.
-    /// </summary>
-    private IEnumerable<MetadataMethod> SlotsFor(ValueSymbol leftOut)
-    {
-        var declaring = MethodsOf(leftOut).OfType<MetadataMethod>().First().DeclaringType;
-        return declaring.Supertypes.Types
-            .Where(static supertype => supertype.IsInterface)
-            .SelectMany(PublicMembersOf)
-            .Where(member => MemberSignatures.AreLike(member, leftOut))
-            .SelectMany(SlotsInLibraryOf)
-            .Where(declaring.LeavesToSubclasses)
-            .Distinct();
-    }
-
-    /// <summary>
-    /// Gets whether <paramref name="type"/>, a class that can be created, must be reported for not overriding
-    /// <paramref name="member"/>, an abstract one of its .NET base class. That is so for every member that a Silk compiler did not
-    /// add for one of an interface. For the others it depends on whether the type has the interfaces:
-    /// <list type="bullet">
-    /// <item>If it does, it is reported for the members of these instead (see also <see cref="FindMissingLikeLeftOut"/>).</item>
-    /// <item>If it does not, it is, unless it has been for a member of the other kind that .NET would match.</item>
-    /// </list>
-    /// </summary>
-    private bool LacksDotNetMember(DeclaredTypeSymbol type, ValueSymbol member)
-    {
-        if (!IsLeftOut(member))
-            return true;
-
-        return !HasInterfacesOf(type, member)
-            && !type.InterfacesOfDotNetBase.SelectMany(PublicMembersOf).Any(other => MemberSignatures.AreLike(other, member) && IsTakenOfOtherKind(type, other));
-    }
-
-    /// <summary>
-    /// Gets whether <paramref name="member"/>, an abstract one of an interface that <paramref name="type"/> has, runs a body in
-    /// an interface of C# that no program can name.
-    /// </summary>
-    private bool HasOnlyUnnamedBody(DeclaredTypeSymbol type, ValueSymbol member)
-        => IsAbstract(member) && !IsAbstractIn(type, member) && FindRunning(type, member) is null;
-
-    /// <summary>
-    /// Gets whether .NET runs <paramref name="leftOut"/>, a member that a Silk compiler added to a class of another assembly, for
-    /// <paramref name="member"/>, one of an interface, unless a class overrides it: it was added for that, or it has the same
-    /// signature.
-    /// </summary>
-    private bool StandsInDotNetFor(ValueSymbol leftOut, ValueSymbol member)
-        => HasRuntimeMatch(leftOut, member) || MethodsOf(member).Intersect(SlotsFor(leftOut)).Any();
-
-    /// <summary>
-    /// Finds what runs for <paramref name="member"/>, one of an interface that <paramref name="type"/> has, on the objects of
-    /// that class: a member of it or a base class, or else a default.
-    /// </summary>
-    /// <returns>The member, which can be abstract if it is one of a class, or <see langword="null"/> if the class leaves it out.</returns>
-    private ValueSymbol? FindRunning(DeclaredTypeSymbol type, ValueSymbol member)
-        => FindExplicitImplementation(type, member)
-            ?? FindImplementation(type, member)
-            ?? FindDefaultAmong([.. type.AllInterfaces], member);
 
     /// <summary>
     /// Adds the <see cref="ClassSymbol.LeftOutMembers"/> to every abstract class of the program that one of another assembly can
@@ -552,15 +383,6 @@ internal sealed partial class Binder
         Implement(method, type, alike, compared: null);
         return method;
     }
-
-    /// <summary>
-    /// Gets whether a class can implement both <paramref name="member"/> and <paramref name="other"/> with a member that has the
-    /// type and the accessors of the first.
-    /// </summary>
-    private bool SaysAtLeast(ValueSymbol member, ValueSymbol other)
-        => HasAccessorsOf(member, other) && (_inference.TypeOf(member) == _inference.TypeOf(other) || !HasSetter(member) && !HasSetter(other) && IsSubtypeForOverride(_inference.TypeOf(member), _inference.TypeOf(other)));
-
-    private bool SaysTheSame(ValueSymbol member, ValueSymbol other) => _inference.TypeOf(member) == _inference.TypeOf(other) && HasAccessorsOf(member, other) && HasAccessorsOf(other, member);
 
     /// <summary>
     /// Gets whether a class of another assembly can extend <paramref name="type"/>, which is <c>abstract</c>.

@@ -151,13 +151,6 @@ internal sealed partial class Binder
     }
 
     /// <summary>
-    /// Finds the closest method that <paramref name="type"/> inherits from a base class and that .NET cannot tell from
-    /// <paramref name="method"/>, one of that type: their parameters differ at most in what may be null.
-    /// </summary>
-    private FunctionSymbol? FindInheritedInDotNet(MethodSymbol method, DeclaredTypeSymbol type)
-        => InheritedMethodsOf(type, method.Name).FirstOrDefault(inherited => MemberSignatures.HaveSameParameters(inherited, method, LookupLevels.Of(type)));
-
-    /// <summary>
     /// Finds what <paramref name="method"/> implements or replaces, and adds it to <paramref name="type"/>, its struct.
     /// </summary>
     /// <returns><inheritdoc cref="BindOverride" path="/returns"/></returns>
@@ -277,27 +270,6 @@ internal sealed partial class Binder
         }
 
         return hasDefaults;
-    }
-
-    /// <summary>
-    /// Gets the methods <paramref name="name"/> that <paramref name="type"/> inherits, from the closest base class out,
-    /// without those that it cannot use (see <see cref="IsInherited(MethodSymbol, DeclaredTypeSymbol)"/>). The .NET ones that a subclass in another
-    /// assembly cannot use are not among them either.
-    /// </summary>
-    private IEnumerable<FunctionSymbol> InheritedMethodsOf(DeclaredTypeSymbol type, string name)
-    {
-        var bases = _types.HierarchyOf(NamedTypeOf(type)).Skip(1);
-        // A .NET class is there with those that it extends itself.
-        if (type is not ClassSymbol { DotNetBaseClass: not null })
-            bases = bases.Append(NamedTypeOf(TypeSymbol.Any));
-
-        return bases.SelectMany(declaring => declaring.Type is DeclaredTypeSymbol declared
-            ? declared.Methods.Where(method => method.Name == name && IsInherited(method, type))
-            : declaring.Levels
-                .SelectMany(static level => level)
-                .SelectMany(static owner => owner.Methods.Concat(owner.ProtectedMethods))
-                .Where(method => method.IsNamed(name) && IsInheritedIfLeftOut(declaring, method))
-                .AsEnumerable<FunctionSymbol>());
     }
 
     /// <summary>
@@ -556,14 +528,6 @@ internal sealed partial class Binder
             DiagnosticDescriptors.Binder.OverrideReturnTypeMismatch, span, notes, overridden.Name, names.Of(actual), names.Of(owner), names.Of(expected));
         return false;
     }
-
-    /// <summary>
-    /// Gets whether a member of type <paramref name="actual"/> can override one of the supertype <paramref name="expected"/>:
-    /// a value of it is already one of the other, without boxing or a <c>Nullable</c>. A struct that
-    /// <see cref="ProgramTypes.ListsClass"/> may be meant to be a class.
-    /// </summary>
-    private bool IsSubtypeForOverride(TypeSymbol actual, TypeSymbol expected)
-        => actual.HasValue && (!actual.IsValueType || _types.ListsClass(actual.NonNullable)) && (_core.IsSubtypeWithNull(actual, expected) || _types.MayDeriveFrom(actual, expected));
 
     /// <summary>
     /// Infers the types of the overridden and implemented members before those that override or implement them, and compares
