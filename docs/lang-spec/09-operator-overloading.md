@@ -2,7 +2,7 @@
 
 Not built yet ([V15](https://github.com/alexanderuv/silk-lang/issues/16)), except for [`==`](#equality-operators). The operators that .NET types define, such as the `+` of `TimeSpan`, can't be used until then either.
 
-Operators will mean what they mean in C#. The chapter only has what is settled. The issue lists the open questions, such as how a type declares `<`, and whether a range, a call or `in` can be an operator of a type at all.
+A type's operators will be those of .NET ([9.9](#99-net-interoperability)). The chapter only has what is settled. The issue lists the open questions, such as how a type declares `<`, and whether a range, a call or `in` can be an operator of a type at all.
 
 ## 9.1 Operator Modifier
 
@@ -43,13 +43,13 @@ c++                  // c is Counter(1)
 
 ## 9.5 Invoke Operator
 
-To be settled. C# has no operator for calling an object like a function.
+To be settled. .NET has no operator for calling an object like a function.
 
 ## 9.6 Comparison Operators
 
 ### Comparison via IComparable
 
-To be settled. In C#, a type declares `<` and `>` itself, and `IComparable<T>` gives it neither.
+To be settled. In .NET, `<` is an operator that a type declares, and `IComparable<T>` doesn't give it one.
 
 A class `Version` that implements `IComparable<Version>` declares `CompareTo(other: Version?)`, because .NET gives the parameter the type `T?`. For a struct, that is the type itself, without a `?`.
 
@@ -66,7 +66,7 @@ struct Tag(let Name: String) {
 Tag("a") == Tag("A")     // true
 ```
 
-For classes and the types of .NET, `==` calls `Equals` today, even if they declare a `==` of their own. This will change to what C# does: `==` is the operator that the type declares, and a class without one compares references.
+For classes and the types of .NET, `==` calls `Equals` today, even if they declare a `==` of their own. This will [change](https://github.com/alexanderuv/silk-lang/issues/975) to what .NET does: `==` is the operator of the type if it has one, and otherwise objects are compared by reference.
 
 `===` always compares references and can't be overloaded. [Section 5.3](05-expressions.md#53-operators) says which operands both take.
 
