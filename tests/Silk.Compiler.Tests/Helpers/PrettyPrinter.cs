@@ -13,9 +13,9 @@ namespace Silk.Compiler.Tests.Helpers;
 /// <summary>
 /// Pretty-prints AST nodes back to valid Silk source code.
 /// Produces minimal parentheses based on operator precedence. Each visit writes its node
-/// to the output and returns nothing.
+/// to the output.
 /// </summary>
-internal sealed class PrettyPrinter : SyntaxNodeVisitor<object>
+internal sealed class PrettyPrinter
 {
     private readonly StringBuilder _output = new();
     private int _indentLevel;
@@ -27,7 +27,7 @@ internal sealed class PrettyPrinter : SyntaxNodeVisitor<object>
     public static string Print(SyntaxNode node)
     {
         var printer = new PrettyPrinter();
-        node.Accept(printer);
+        printer.Visit(node);
         return printer._output.ToString();
     }
 
@@ -49,9 +49,109 @@ internal sealed class PrettyPrinter : SyntaxNodeVisitor<object>
     private void Indent() => _indentLevel++;
     private void Dedent() => _indentLevel--;
 
+    /// <summary>
+    /// Writes <paramref name="node"/>, or nothing if it is an optional child that is not there.
+    /// </summary>
+    private void Visit(SyntaxNode? node)
+    {
+        switch (node)
+        {
+            case null: break;
+            case LiteralExpression each: VisitLiteralExpression(each); break;
+            case IdentifierExpression each: VisitIdentifierExpression(each); break;
+            case BinaryExpression each: VisitBinaryExpression(each); break;
+            case TernaryExpression each: VisitTernaryExpression(each); break;
+            case UnaryExpression each: VisitUnaryExpression(each); break;
+            case ParenthesizedExpression each: VisitParenthesizedExpression(each); break;
+            case AssignmentStatement each: VisitAssignmentStatement(each); break;
+            case MemberAccessExpression each: VisitMemberAccessExpression(each); break;
+            case ImplicitMemberExpression each: VisitImplicitMemberExpression(each); break;
+            case CallExpression each: VisitCallExpression(each); break;
+            case Argument each: VisitArgument(each); break;
+            case IndexExpression each: VisitIndexExpression(each); break;
+            case RangeExpression each: VisitRangeExpression(each); break;
+            case AsExpression each: VisitAsExpression(each); break;
+            case IsExpression each: VisitIsExpression(each); break;
+            case InExpression each: VisitInExpression(each); break;
+            case IfExpression each: VisitIfExpression(each); break;
+            case WhenExpression each: VisitWhenExpression(each); break;
+            case WhenEntry each: VisitWhenEntry(each); break;
+            case ExpressionWhenCondition each: VisitExpressionWhenCondition(each); break;
+            case InWhenCondition each: VisitInWhenCondition(each); break;
+            case IsWhenCondition each: VisitIsWhenCondition(each); break;
+            case TryExpression each: VisitTryExpression(each); break;
+            case CatchClause each: VisitCatchClause(each); break;
+            case FinallyClause each: VisitFinallyClause(each); break;
+            case LambdaExpression each: VisitLambdaExpression(each); break;
+            case LambdaParameter each: VisitLambdaParameter(each); break;
+            case ReturnExpression each: VisitReturnExpression(each); break;
+            case BreakExpression each: VisitBreakExpression(each); break;
+            case ContinueExpression each: VisitContinueExpression(each); break;
+            case ThrowExpression each: VisitThrowExpression(each); break;
+            case SelfExpression each: VisitSelfExpression(each); break;
+            case SuperExpression each: VisitSuperExpression(each); break;
+            case ObjectLiteralExpression each: VisitObjectLiteralExpression(each); break;
+            case StackallocExpression each: VisitStackallocExpression(each); break;
+            case InterpolatedStringExpression each: VisitInterpolatedStringExpression(each); break;
+            case InterpolatedStringText each: VisitInterpolatedStringText(each); break;
+            case InterpolatedStringInterpolation each: VisitInterpolatedStringInterpolation(each); break;
+            case KeyPathExpression each: VisitKeyPathExpression(each); break;
+            case KeyPathComponent each: VisitKeyPathComponent(each); break;
+            case ExpressionStatement each: VisitExpressionStatement(each); break;
+            case LocalDeclarationStatement each: VisitLocalDeclarationStatement(each); break;
+            case DeclarationStatement each: VisitDeclarationStatement(each); break;
+            case Block each: VisitBlock(each); break;
+            case ForStatement each: VisitForStatement(each); break;
+            case WhileStatement each: VisitWhileStatement(each); break;
+            case DoWhileStatement each: VisitDoWhileStatement(each); break;
+            case FunctionDeclaration each: VisitFunctionDeclaration(each); break;
+            case BlockFunctionBody each: VisitBlockFunctionBody(each); break;
+            case ExpressionFunctionBody each: VisitExpressionFunctionBody(each); break;
+            case PropertyDeclaration each: VisitPropertyDeclaration(each); break;
+            case ExplicitInterface each: VisitExplicitInterface(each); break;
+            case PropertyAccessors each: VisitPropertyAccessors(each); break;
+            case PropertyAccessor each: VisitPropertyAccessor(each); break;
+            case SetterParameter each: VisitSetterParameter(each); break;
+            case ClassDeclaration each: VisitClassDeclaration(each); break;
+            case StructDeclaration each: VisitStructDeclaration(each); break;
+            case InterfaceDeclaration each: VisitInterfaceDeclaration(each); break;
+            case ObjectDeclaration each: VisitObjectDeclaration(each); break;
+            case ExtensionDeclaration each: VisitExtensionDeclaration(each); break;
+            case EnumDeclaration each: VisitEnumDeclaration(each); break;
+            case EnumMember each: VisitEnumMember(each); break;
+            case InitializerBlock each: VisitInitializerBlock(each); break;
+            case ConstructorDeclaration each: VisitConstructorDeclaration(each); break;
+            case SubscriptDeclaration each: VisitSubscriptDeclaration(each); break;
+            case SimpleTypeSyntax each: VisitSimpleTypeSyntax(each); break;
+            case QualifiedTypeSyntax each: VisitQualifiedTypeSyntax(each); break;
+            case NullableTypeSyntax each: VisitNullableTypeSyntax(each); break;
+            case FunctionTypeSyntax each: VisitFunctionTypeSyntax(each); break;
+            case ParenthesizedTypeSyntax each: VisitParenthesizedTypeSyntax(each); break;
+            case CompilationUnit each: VisitCompilationUnit(each); break;
+            case NamespaceDirective each: VisitNamespaceDirective(each); break;
+            case ImportDirective each: VisitImportDirective(each); break;
+            case QualifiedName each: VisitQualifiedName(each); break;
+            case Parameter each: VisitParameter(each); break;
+            case TypeParameter each: VisitTypeParameter(each); break;
+            case TypeParameterList each: VisitTypeParameterList(each); break;
+            case TypeArgumentList each: VisitTypeArgumentList(each); break;
+            case TypeConstraintClause each: VisitTypeConstraintClause(each); break;
+            case TypeConstraint each: VisitTypeConstraint(each); break;
+            case Modifier each: VisitModifier(each); break;
+            case PrimaryConstructor each: VisitPrimaryConstructor(each); break;
+            case PrimaryConstructorParameter each: VisitPrimaryConstructorParameter(each); break;
+            case ConstructorCall each: VisitConstructorCall(each); break;
+            case ConstructorDelegation each: VisitConstructorDelegation(each); break;
+            case InterfaceDelegation each: VisitInterfaceDelegation(each); break;
+            case ErrorNode each: VisitErrorNode(each); break;
+            case ErrorExpression each: VisitErrorExpression(each); break;
+            default: throw new UnreachableException($"{node.GetType().Name} has no case.");
+        }
+    }
+
     // ========== Expressions ==========
 
-    public override object? VisitLiteralExpression(LiteralExpression node)
+    private void VisitLiteralExpression(LiteralExpression node)
     {
         Append((node.Kind, node.Value) switch
         {
@@ -64,8 +164,6 @@ internal sealed class PrettyPrinter : SyntaxNodeVisitor<object>
             (LiteralKind.Null, _) => "null",
             _ => throw new UnreachableException($"Literal of kind {node.Kind} has value '{node.Value}'."),
         });
-
-        return null;
     }
 
     private static string EscapeChar(char c) => c switch
@@ -96,15 +194,13 @@ internal sealed class PrettyPrinter : SyntaxNodeVisitor<object>
         return sb.ToString();
     }
 
-    public override object? VisitIdentifierExpression(IdentifierExpression node)
+    private void VisitIdentifierExpression(IdentifierExpression node)
     {
         Append(node.Name);
-        node.TypeArguments?.Accept(this);
-
-        return null;
+        Visit(node.TypeArguments);
     }
 
-    public override object? VisitBinaryExpression(BinaryExpression node)
+    private void VisitBinaryExpression(BinaryExpression node)
     {
         var info = BinaryOperatorTable.ByKind[node.Operator.Kind];
 
@@ -118,31 +214,27 @@ internal sealed class PrettyPrinter : SyntaxNodeVisitor<object>
 
         // Print right operand
         PrintWithParensIfNeeded(node.Right, info.Precedence, isLeftChild: false, node.Operator.Kind);
-
-        return null;
     }
 
-    public override object? VisitTernaryExpression(TernaryExpression node)
+    private void VisitTernaryExpression(TernaryExpression node)
     {
         // The ternary binds looser than every binary operator and is right-associative,
         // so only a ternary in condition position needs parentheses.
         if (node.Condition is TernaryExpression)
         {
             Append("(");
-            node.Condition.Accept(this);
+            Visit(node.Condition);
             Append(")");
         }
         else
         {
-            node.Condition.Accept(this);
+            Visit(node.Condition);
         }
 
         Append(" ? ");
-        node.WhenTrue.Accept(this);
+        Visit(node.WhenTrue);
         Append(" : ");
-        node.WhenFalse.Accept(this);
-
-        return null;
+        Visit(node.WhenFalse);
     }
 
     private void PrintWithParensIfNeeded(Expression expr, Precedence parentPrecedence, bool isLeftChild, BinaryOperatorKind parentOp)
@@ -191,29 +283,27 @@ internal sealed class PrettyPrinter : SyntaxNodeVisitor<object>
         if (needsParens)
         {
             Append("(");
-            expr.Accept(this);
+            Visit(expr);
             Append(")");
         }
         else
         {
-            expr.Accept(this);
+            Visit(expr);
         }
     }
 
-    public override object? VisitUnaryExpression(UnaryExpression node)
+    private void VisitUnaryExpression(UnaryExpression node)
     {
         if (node.IsPrefix)
         {
             Append(GetUnaryOperatorText(node.Kind));
-            node.Operand.Accept(this);
+            Visit(node.Operand);
         }
         else
         {
-            node.Operand.Accept(this);
+            Visit(node.Operand);
             Append(GetUnaryOperatorText(node.Kind));
         }
-
-        return null;
     }
 
     private static string GetUnaryOperatorText(UnaryOperatorKind kind) => kind switch
@@ -229,24 +319,20 @@ internal sealed class PrettyPrinter : SyntaxNodeVisitor<object>
         _ => "?"
     };
 
-    public override object? VisitParenthesizedExpression(ParenthesizedExpression node)
+    private void VisitParenthesizedExpression(ParenthesizedExpression node)
     {
         Append("(");
-        node.Expression.Accept(this);
+        Visit(node.Expression);
         Append(")");
-
-        return null;
     }
 
-    public override object? VisitAssignmentStatement(AssignmentStatement node)
+    private void VisitAssignmentStatement(AssignmentStatement node)
     {
-        node.Target.Accept(this);
+        Visit(node.Target);
         Append(" ");
         Append(GetAssignmentOperatorText(node.Kind));
         Append(" ");
-        node.Value.Accept(this);
-
-        return null;
+        Visit(node.Value);
     }
 
     private static string GetAssignmentOperatorText(AssignmentOperatorKind kind) => kind switch
@@ -260,41 +346,35 @@ internal sealed class PrettyPrinter : SyntaxNodeVisitor<object>
         _ => "="
     };
 
-    public override object? VisitMemberAccessExpression(MemberAccessExpression node)
+    private void VisitMemberAccessExpression(MemberAccessExpression node)
     {
-        node.Target.Accept(this);
+        Visit(node.Target);
         Append(node.IsSafeNavigation ? "?." : ".");
         Append(node.Name);
-        node.TypeArguments?.Accept(this);
-
-        return null;
+        Visit(node.TypeArguments);
     }
 
-    public override object? VisitImplicitMemberExpression(ImplicitMemberExpression node)
+    private void VisitImplicitMemberExpression(ImplicitMemberExpression node)
     {
         Append(".");
         Append(node.Name);
-        node.TypeArguments?.Accept(this);
-
-        return null;
+        Visit(node.TypeArguments);
     }
 
-    public override object? VisitCallExpression(CallExpression node)
+    private void VisitCallExpression(CallExpression node)
     {
-        node.Callee.Accept(this);
+        Visit(node.Callee);
         Append("(");
         PrintSeparatedList(node.Arguments, ", ");
         Append(")");
         if (node.TrailingLambda is not null)
         {
             Append(" ");
-            node.TrailingLambda.Accept(this);
+            Visit(node.TrailingLambda);
         }
-
-        return null;
     }
 
-    public override object? VisitArgument(Argument node)
+    private void VisitArgument(Argument node)
     {
         if (node.Name.HasValue)
         {
@@ -303,94 +383,78 @@ internal sealed class PrettyPrinter : SyntaxNodeVisitor<object>
         }
         if (node.Ampersand.HasValue)
             Append("&");
-        node.Expression.Accept(this);
-
-        return null;
+        Visit(node.Expression);
     }
 
-    public override object? VisitIndexExpression(IndexExpression node)
+    private void VisitIndexExpression(IndexExpression node)
     {
-        node.Target.Accept(this);
+        Visit(node.Target);
         if (node.IsSafeNavigation)
             Append("?");
         Append("[");
         PrintSeparatedList(node.Arguments, ", ");
         Append("]");
-
-        return null;
     }
 
-    public override object? VisitRangeExpression(RangeExpression node)
+    private void VisitRangeExpression(RangeExpression node)
     {
-        node.Start.Accept(this);
+        Visit(node.Start);
         Append(node.IsExclusive ? " ..< " : " ... ");
-        node.End.Accept(this);
-
-        return null;
+        Visit(node.End);
     }
 
-    public override object? VisitAsExpression(AsExpression node)
+    private void VisitAsExpression(AsExpression node)
     {
-        node.Expression.Accept(this);
+        Visit(node.Expression);
         Append(node.IsSafe ? " as? " : " as ");
-        node.Type.Accept(this);
-
-        return null;
+        Visit(node.Type);
     }
 
-    public override object? VisitIsExpression(IsExpression node)
+    private void VisitIsExpression(IsExpression node)
     {
-        node.Expression.Accept(this);
+        Visit(node.Expression);
         Append(node.IsNegated ? " !is " : " is ");
-        node.Type.Accept(this);
-
-        return null;
+        Visit(node.Type);
     }
 
-    public override object? VisitInExpression(InExpression node)
+    private void VisitInExpression(InExpression node)
     {
-        node.Element.Accept(this);
+        Visit(node.Element);
         Append(node.IsNegated ? " !in " : " in ");
-        node.Container.Accept(this);
-
-        return null;
+        Visit(node.Container);
     }
 
-    public override object? VisitIfExpression(IfExpression node)
+    private void VisitIfExpression(IfExpression node)
     {
         Append("if ");
-        node.Condition.Accept(this);
+        Visit(node.Condition);
         Append(" ");
-        node.ThenBranch.Accept(this);
+        Visit(node.ThenBranch);
         if (node.ElseBranch is not null)
         {
             Append(" else ");
-            node.ElseBranch.Accept(this);
+            Visit(node.ElseBranch);
         }
-
-        return null;
     }
 
-    public override object? VisitWhenExpression(WhenExpression node)
+    private void VisitWhenExpression(WhenExpression node)
     {
         Append("when");
         if (node.Subject is not null)
         {
             Append(" ");
-            node.Subject.Accept(this);
+            Visit(node.Subject);
         }
         Append(" { ");
         for (int i = 0; i < node.Entries.Length; i++)
         {
             if (i > 0) Append("; ");
-            node.Entries[i].Accept(this);
+            Visit(node.Entries[i]);
         }
         Append(" }");
-
-        return null;
     }
 
-    public override object? VisitWhenEntry(WhenEntry node)
+    private void VisitWhenEntry(WhenEntry node)
     {
         if (node.IsElse)
         {
@@ -401,53 +465,43 @@ internal sealed class PrettyPrinter : SyntaxNodeVisitor<object>
             PrintSeparatedList(node.Conditions, ", ");
         }
         Append(" -> ");
-        node.Body.Accept(this);
-
-        return null;
+        Visit(node.Body);
     }
 
-    public override object? VisitExpressionWhenCondition(ExpressionWhenCondition node)
+    private void VisitExpressionWhenCondition(ExpressionWhenCondition node)
     {
-        node.Expression.Accept(this);
-
-        return null;
+        Visit(node.Expression);
     }
 
-    public override object? VisitInWhenCondition(InWhenCondition node)
+    private void VisitInWhenCondition(InWhenCondition node)
     {
         Append(node.IsNegated ? "!in " : "in ");
-        node.Range.Accept(this);
-
-        return null;
+        Visit(node.Range);
     }
 
-    public override object? VisitIsWhenCondition(IsWhenCondition node)
+    private void VisitIsWhenCondition(IsWhenCondition node)
     {
         Append(node.IsNegated ? "!is " : "is ");
-        node.Type.Accept(this);
-
-        return null;
+        Visit(node.Type);
     }
 
-    public override object? VisitTryExpression(TryExpression node)
+    private void VisitTryExpression(TryExpression node)
     {
         Append("try ");
-        node.Body.Accept(this);
+        Visit(node.Body);
         foreach (var catchClause in node.CatchClauses)
         {
             Append(" ");
-            catchClause.Accept(this);
+            Visit(catchClause);
         }
         if (node.FinallyClause is not null)
         {
             Append(" ");
-            node.FinallyClause.Accept(this);
+            Visit(node.FinallyClause);
         }
-
-        return null;
     }
 
-    public override object? VisitCatchClause(CatchClause node)
+    private void VisitCatchClause(CatchClause node)
     {
         Append("catch");
         if (node.Name.HasValue)
@@ -457,24 +511,20 @@ internal sealed class PrettyPrinter : SyntaxNodeVisitor<object>
             if (node.ExceptionType is not null)
             {
                 Append(": ");
-                node.ExceptionType.Accept(this);
+                Visit(node.ExceptionType);
             }
         }
         Append(" ");
-        node.Body.Accept(this);
-
-        return null;
+        Visit(node.Body);
     }
 
-    public override object? VisitFinallyClause(FinallyClause node)
+    private void VisitFinallyClause(FinallyClause node)
     {
         Append("finally ");
-        node.Body.Accept(this);
-
-        return null;
+        Visit(node.Body);
     }
 
-    public override object? VisitLambdaExpression(LambdaExpression node)
+    private void VisitLambdaExpression(LambdaExpression node)
     {
         Append("{ ");
         if (node.Parameters.Count > 0)
@@ -484,23 +534,19 @@ internal sealed class PrettyPrinter : SyntaxNodeVisitor<object>
         }
         PrintSeparatedList(node.Statements, "; ");
         Append(" }");
-
-        return null;
     }
 
-    public override object? VisitLambdaParameter(LambdaParameter node)
+    private void VisitLambdaParameter(LambdaParameter node)
     {
         Append(node.Name.Value?.ToString() ?? "");
         if (node.Type is not null)
         {
             Append(": ");
-            node.Type.Accept(this);
+            Visit(node.Type);
         }
-
-        return null;
     }
 
-    public override object? VisitReturnExpression(ReturnExpression node)
+    private void VisitReturnExpression(ReturnExpression node)
     {
         Append("return");
         if (node.Label.HasValue)
@@ -511,13 +557,11 @@ internal sealed class PrettyPrinter : SyntaxNodeVisitor<object>
         if (node.Value is not null)
         {
             Append(" ");
-            node.Value.Accept(this);
+            Visit(node.Value);
         }
-
-        return null;
     }
 
-    public override object? VisitBreakExpression(BreakExpression node)
+    private void VisitBreakExpression(BreakExpression node)
     {
         Append("break");
         if (node.Label.HasValue)
@@ -525,11 +569,9 @@ internal sealed class PrettyPrinter : SyntaxNodeVisitor<object>
             Append("@");
             Append(node.Label.Value.Value?.ToString() ?? "");
         }
-
-        return null;
     }
 
-    public override object? VisitContinueExpression(ContinueExpression node)
+    private void VisitContinueExpression(ContinueExpression node)
     {
         Append("continue");
         if (node.Label.HasValue)
@@ -537,23 +579,19 @@ internal sealed class PrettyPrinter : SyntaxNodeVisitor<object>
             Append("@");
             Append(node.Label.Value.Value?.ToString() ?? "");
         }
-
-        return null;
     }
 
-    public override object? VisitThrowExpression(ThrowExpression node)
+    private void VisitThrowExpression(ThrowExpression node)
     {
         Append("throw");
         if (node.Expression is not null)
         {
             Append(" ");
-            node.Expression.Accept(this);
+            Visit(node.Expression);
         }
-
-        return null;
     }
 
-    public override object? VisitSelfExpression(SelfExpression node)
+    private void VisitSelfExpression(SelfExpression node)
     {
         Append("self");
         if (node.Label.HasValue)
@@ -561,17 +599,15 @@ internal sealed class PrettyPrinter : SyntaxNodeVisitor<object>
             Append("@");
             Append(node.Label.Value.Value?.ToString() ?? "");
         }
-
-        return null;
     }
 
-    public override object? VisitSuperExpression(SuperExpression node)
+    private void VisitSuperExpression(SuperExpression node)
     {
         Append("super");
         if (node.BaseType is { } baseType)
         {
             Append("<");
-            baseType.Accept(this);
+            Visit(baseType);
             Append(">");
         }
 
@@ -580,11 +616,9 @@ internal sealed class PrettyPrinter : SyntaxNodeVisitor<object>
             Append("@");
             Append(node.Label.Value.Value?.ToString() ?? "");
         }
-
-        return null;
     }
 
-    public override object? VisitObjectLiteralExpression(ObjectLiteralExpression node)
+    private void VisitObjectLiteralExpression(ObjectLiteralExpression node)
     {
         Append("object");
         if (node.BaseTypes.Count > 0)
@@ -596,44 +630,36 @@ internal sealed class PrettyPrinter : SyntaxNodeVisitor<object>
         for (int i = 0; i < node.Members.Length; i++)
         {
             if (i > 0) Append("; ");
-            node.Members[i].Accept(this);
+            Visit(node.Members[i]);
         }
         Append(" }");
-
-        return null;
     }
 
-    public override object? VisitStackallocExpression(StackallocExpression node)
+    private void VisitStackallocExpression(StackallocExpression node)
     {
         Append("stackalloc ");
-        node.Type.Accept(this);
+        Visit(node.Type);
         Append("[");
-        node.Size.Accept(this);
+        Visit(node.Size);
         Append("]");
-
-        return null;
     }
 
-    public override object? VisitInterpolatedStringExpression(InterpolatedStringExpression node)
+    private void VisitInterpolatedStringExpression(InterpolatedStringExpression node)
     {
         Append("\"");
         foreach (var part in node.Parts)
         {
-            part.Accept(this);
+            Visit(part);
         }
         Append("\"");
-
-        return null;
     }
 
-    public override object? VisitInterpolatedStringText(InterpolatedStringText node)
+    private void VisitInterpolatedStringText(InterpolatedStringText node)
     {
         Append(EscapeString(node.Text));
-
-        return null;
     }
 
-    public override object? VisitInterpolatedStringInterpolation(InterpolatedStringInterpolation node)
+    private void VisitInterpolatedStringInterpolation(InterpolatedStringInterpolation node)
     {
         if (node.Expression is IdentifierExpression ident)
         {
@@ -643,46 +669,38 @@ internal sealed class PrettyPrinter : SyntaxNodeVisitor<object>
         else
         {
             Append("${");
-            node.Expression.Accept(this);
+            Visit(node.Expression);
             Append("}");
         }
-
-        return null;
     }
 
-    public override object? VisitKeyPathExpression(KeyPathExpression node)
+    private void VisitKeyPathExpression(KeyPathExpression node)
     {
         Append("\\");
         if (node.Type is not null)
         {
-            node.Type.Accept(this);
+            Visit(node.Type);
         }
         foreach (var component in node.Components)
         {
-            component.Accept(this);
+            Visit(component);
         }
-
-        return null;
     }
 
-    public override object? VisitKeyPathComponent(KeyPathComponent node)
+    private void VisitKeyPathComponent(KeyPathComponent node)
     {
         Append(".");
         Append(node.Member.Value?.ToString() ?? "");
-
-        return null;
     }
 
     // ========== Statements ==========
 
-    public override object? VisitExpressionStatement(ExpressionStatement node)
+    private void VisitExpressionStatement(ExpressionStatement node)
     {
-        node.Expression.Accept(this);
-
-        return null;
+        Visit(node.Expression);
     }
 
-    public override object? VisitLocalDeclarationStatement(LocalDeclarationStatement node)
+    private void VisitLocalDeclarationStatement(LocalDeclarationStatement node)
     {
         PrintModifiers(node.Modifiers);
         Append(node.IsLet ? "let " : "var ");
@@ -690,54 +708,48 @@ internal sealed class PrettyPrinter : SyntaxNodeVisitor<object>
         if (node.Type is not null)
         {
             Append(": ");
-            node.Type.Accept(this);
+            Visit(node.Type);
         }
         if (node.Initializer is not null)
         {
             Append(" = ");
-            node.Initializer.Accept(this);
+            Visit(node.Initializer);
         }
         if (node.DelegateTarget is not null)
         {
             Append(" by ");
-            node.DelegateTarget.Accept(this);
+            Visit(node.DelegateTarget);
         }
         if (node.Accessors is not null)
         {
             Append(" ");
-            node.Accessors.Accept(this);
+            Visit(node.Accessors);
         }
-
-        return null;
     }
 
-    public override object? VisitDeclarationStatement(DeclarationStatement node)
+    private void VisitDeclarationStatement(DeclarationStatement node)
     {
-        node.Declaration.Accept(this);
-
-        return null;
+        Visit(node.Declaration);
     }
 
-    public override object? VisitBlock(Block node)
+    private void VisitBlock(Block node)
     {
         if (node.Statements.IsEmpty)
         {
             Append("{ }");
-            return null;
+            return;
         }
 
         Append("{ ");
         for (int i = 0; i < node.Statements.Length; i++)
         {
             if (i > 0) Append("; ");
-            node.Statements[i].Accept(this);
+            Visit(node.Statements[i]);
         }
         Append(" }");
-
-        return null;
     }
 
-    public override object? VisitForStatement(ForStatement node)
+    private void VisitForStatement(ForStatement node)
     {
         if (node.Label.HasValue)
         {
@@ -754,17 +766,15 @@ internal sealed class PrettyPrinter : SyntaxNodeVisitor<object>
         if (node.VariableType is not null)
         {
             Append(": ");
-            node.VariableType.Accept(this);
+            Visit(node.VariableType);
         }
         Append(" in ");
-        node.Iterable.Accept(this);
+        Visit(node.Iterable);
         Append(" ");
-        node.Body.Accept(this);
-
-        return null;
+        Visit(node.Body);
     }
 
-    public override object? VisitWhileStatement(WhileStatement node)
+    private void VisitWhileStatement(WhileStatement node)
     {
         if (node.Label.HasValue)
         {
@@ -772,14 +782,12 @@ internal sealed class PrettyPrinter : SyntaxNodeVisitor<object>
             Append("@ ");
         }
         Append("while ");
-        node.Condition.Accept(this);
+        Visit(node.Condition);
         Append(" ");
-        node.Body.Accept(this);
-
-        return null;
+        Visit(node.Body);
     }
 
-    public override object? VisitDoWhileStatement(DoWhileStatement node)
+    private void VisitDoWhileStatement(DoWhileStatement node)
     {
         if (node.Label.HasValue)
         {
@@ -787,24 +795,22 @@ internal sealed class PrettyPrinter : SyntaxNodeVisitor<object>
             Append("@ ");
         }
         Append("do ");
-        node.Body.Accept(this);
+        Visit(node.Body);
         Append(" while ");
-        node.Condition.Accept(this);
-
-        return null;
+        Visit(node.Condition);
     }
 
     // ========== Declarations ==========
 
-    public override object? VisitFunctionDeclaration(FunctionDeclaration node)
+    private void VisitFunctionDeclaration(FunctionDeclaration node)
     {
         PrintModifiers(node.Modifiers);
         Append("func ");
-        node.ExplicitInterface?.Accept(this);
+        Visit(node.ExplicitInterface);
         Append(node.Name.Value?.ToString() ?? "");
         if (node.TypeParameters is not null)
         {
-            node.TypeParameters.Accept(this);
+            Visit(node.TypeParameters);
         }
         Append("(");
         PrintSeparatedList(node.Parameters, ", ");
@@ -812,130 +818,115 @@ internal sealed class PrettyPrinter : SyntaxNodeVisitor<object>
         if (node.ReturnType is not null)
         {
             Append(": ");
-            node.ReturnType.Accept(this);
+            Visit(node.ReturnType);
         }
         foreach (var constraint in node.Constraints)
         {
             Append(" ");
-            constraint.Accept(this);
+            Visit(constraint);
         }
         if (node.Body is not null)
         {
             Append(" ");
-            node.Body.Accept(this);
+            Visit(node.Body);
         }
-
-        return null;
     }
 
-    public override object? VisitBlockFunctionBody(BlockFunctionBody node)
+    private void VisitBlockFunctionBody(BlockFunctionBody node)
     {
-        node.Block.Accept(this);
-
-        return null;
+        Visit(node.Block);
     }
 
-    public override object? VisitExpressionFunctionBody(ExpressionFunctionBody node)
+    private void VisitExpressionFunctionBody(ExpressionFunctionBody node)
     {
         Append("= ");
-        node.Expression.Accept(this);
-
-        return null;
+        Visit(node.Expression);
     }
 
-    public override object? VisitPropertyDeclaration(PropertyDeclaration node)
+    private void VisitPropertyDeclaration(PropertyDeclaration node)
     {
         PrintModifiers(node.Modifiers);
         Append(node.IsLet ? "let " : "var ");
-        node.ExplicitInterface?.Accept(this);
+        Visit(node.ExplicitInterface);
         Append(node.Name.Value?.ToString() ?? "");
         if (node.Type is not null)
         {
             Append(": ");
-            node.Type.Accept(this);
+            Visit(node.Type);
         }
         if (node.Initializer is not null)
         {
             Append(" = ");
-            node.Initializer.Accept(this);
+            Visit(node.Initializer);
         }
         if (node.DelegateTarget is not null)
         {
             Append(" by ");
-            node.DelegateTarget.Accept(this);
+            Visit(node.DelegateTarget);
         }
         if (node.Accessors is not null)
         {
             Append(" ");
-            node.Accessors.Accept(this);
+            Visit(node.Accessors);
         }
-
-        return null;
     }
 
-    public override object? VisitExplicitInterface(ExplicitInterface node)
+    private void VisitExplicitInterface(ExplicitInterface node)
     {
-        node.Type.Accept(this);
+        Visit(node.Type);
         Append(".");
-        return null;
     }
 
-    public override object? VisitPropertyAccessors(PropertyAccessors node)
+    private void VisitPropertyAccessors(PropertyAccessors node)
     {
         if (node.OpenBrace is not null) Append("{ ");
         for (var i = 0; i < node.Accessors.Length; i++)
         {
             if (i > 0) Append(" ");
-            node.Accessors[i].Accept(this);
+            Visit(node.Accessors[i]);
         }
         if (node.CloseBrace is not null) Append(" }");
-
-        return null;
     }
 
-    public override object? VisitPropertyAccessor(PropertyAccessor node)
+    private void VisitPropertyAccessor(PropertyAccessor node)
     {
         PrintModifiers(node.Modifiers);
         Append(node.IsGetter ? "get" : "set");
         if (node.OpenParen is not null)
         {
             Append("(");
-            node.Parameter?.Accept(this);
+            Visit(node.Parameter);
             Append(")");
         }
         if (node.Body is not null)
         {
             Append(" ");
-            node.Body.Accept(this);
+            Visit(node.Body);
         }
-
-        return null;
     }
 
-    public override object? VisitSetterParameter(SetterParameter node)
+    private void VisitSetterParameter(SetterParameter node)
     {
         Append(node.Name.Value?.ToString() ?? "");
         if (node.Type is not null)
         {
             Append(": ");
-            node.Type.Accept(this);
+            Visit(node.Type);
         }
-
-        return null;
     }
 
-    public override object? VisitClassDeclaration(ClassDeclaration node)
+    private void VisitClassDeclaration(ClassDeclaration node)
     {
         PrintModifiers(node.Modifiers);
         Append("class ");
         Append(node.Name.Value?.ToString() ?? "");
         if (node.TypeParameters is not null)
         {
-            node.TypeParameters.Accept(this);
+            Visit(node.TypeParameters);
         }
         if (node.PrimaryConstructor is not null)
         {
-            node.PrimaryConstructor.Accept(this);
+            Visit(node.PrimaryConstructor);
         }
         if (node.DelegationSpecifiers.Count > 0)
         {
@@ -945,7 +936,7 @@ internal sealed class PrettyPrinter : SyntaxNodeVisitor<object>
         foreach (var constraint in node.Constraints)
         {
             Append(" ");
-            constraint.Accept(this);
+            Visit(constraint);
         }
         if (node.OpenBrace.HasValue)
         {
@@ -953,26 +944,24 @@ internal sealed class PrettyPrinter : SyntaxNodeVisitor<object>
             for (int i = 0; i < node.Members.Length; i++)
             {
                 if (i > 0) Append("; ");
-                node.Members[i].Accept(this);
+                Visit(node.Members[i]);
             }
             Append(" }");
         }
-
-        return null;
     }
 
-    public override object? VisitStructDeclaration(StructDeclaration node)
+    private void VisitStructDeclaration(StructDeclaration node)
     {
         PrintModifiers(node.Modifiers);
         Append("struct ");
         Append(node.Name.Value?.ToString() ?? "");
         if (node.TypeParameters is not null)
         {
-            node.TypeParameters.Accept(this);
+            Visit(node.TypeParameters);
         }
         if (node.PrimaryConstructor is not null)
         {
-            node.PrimaryConstructor.Accept(this);
+            Visit(node.PrimaryConstructor);
         }
         if (node.DelegationSpecifiers.Count > 0)
         {
@@ -982,7 +971,7 @@ internal sealed class PrettyPrinter : SyntaxNodeVisitor<object>
         foreach (var constraint in node.Constraints)
         {
             Append(" ");
-            constraint.Accept(this);
+            Visit(constraint);
         }
         if (node.OpenBrace.HasValue)
         {
@@ -990,26 +979,24 @@ internal sealed class PrettyPrinter : SyntaxNodeVisitor<object>
             for (int i = 0; i < node.Members.Length; i++)
             {
                 if (i > 0) Append("; ");
-                node.Members[i].Accept(this);
+                Visit(node.Members[i]);
             }
             Append(" }");
         }
-
-        return null;
     }
 
-    public override object? VisitInterfaceDeclaration(InterfaceDeclaration node)
+    private void VisitInterfaceDeclaration(InterfaceDeclaration node)
     {
         PrintModifiers(node.Modifiers);
         Append("interface ");
         Append(node.Name.Value?.ToString() ?? "");
         if (node.TypeParameters is not null)
         {
-            node.TypeParameters.Accept(this);
+            Visit(node.TypeParameters);
         }
         if (node.PrimaryConstructor is not null)
         {
-            node.PrimaryConstructor.Accept(this);
+            Visit(node.PrimaryConstructor);
         }
         if (node.DelegationSpecifiers.Count > 0)
         {
@@ -1019,7 +1006,7 @@ internal sealed class PrettyPrinter : SyntaxNodeVisitor<object>
         foreach (var constraint in node.Constraints)
         {
             Append(" ");
-            constraint.Accept(this);
+            Visit(constraint);
         }
         if (node.OpenBrace.HasValue)
         {
@@ -1027,15 +1014,13 @@ internal sealed class PrettyPrinter : SyntaxNodeVisitor<object>
             for (int i = 0; i < node.Members.Length; i++)
             {
                 if (i > 0) Append("; ");
-                node.Members[i].Accept(this);
+                Visit(node.Members[i]);
             }
             Append(" }");
         }
-
-        return null;
     }
 
-    public override object? VisitObjectDeclaration(ObjectDeclaration node)
+    private void VisitObjectDeclaration(ObjectDeclaration node)
     {
         PrintModifiers(node.Modifiers);
         Append("object ");
@@ -1051,19 +1036,17 @@ internal sealed class PrettyPrinter : SyntaxNodeVisitor<object>
             for (int i = 0; i < node.Members.Length; i++)
             {
                 if (i > 0) Append("; ");
-                node.Members[i].Accept(this);
+                Visit(node.Members[i]);
             }
             Append(" }");
         }
-
-        return null;
     }
 
-    public override object? VisitExtensionDeclaration(ExtensionDeclaration node)
+    private void VisitExtensionDeclaration(ExtensionDeclaration node)
     {
         PrintModifiers(node.Modifiers);
         Append("extension ");
-        node.ExtendedType.Accept(this);
+        Visit(node.ExtendedType);
         if (node.Conformances.Count > 0)
         {
             Append(": ");
@@ -1072,20 +1055,18 @@ internal sealed class PrettyPrinter : SyntaxNodeVisitor<object>
         foreach (var constraint in node.Constraints)
         {
             Append(" ");
-            constraint.Accept(this);
+            Visit(constraint);
         }
         Append(" { ");
         for (int i = 0; i < node.Members.Length; i++)
         {
             if (i > 0) Append("; ");
-            node.Members[i].Accept(this);
+            Visit(node.Members[i]);
         }
         Append(" }");
-
-        return null;
     }
 
-    public override object? VisitEnumDeclaration(EnumDeclaration node)
+    private void VisitEnumDeclaration(EnumDeclaration node)
     {
         PrintModifiers(node.Modifiers);
         Append("enum ");
@@ -1093,37 +1074,31 @@ internal sealed class PrettyPrinter : SyntaxNodeVisitor<object>
         if (node.UnderlyingType is not null)
         {
             Append(": ");
-            node.UnderlyingType.Accept(this);
+            Visit(node.UnderlyingType);
         }
         Append(" { ");
         PrintSeparatedList(node.Members, ", ");
         Append(" }");
-
-        return null;
     }
 
-    public override object? VisitEnumMember(EnumMember node)
+    private void VisitEnumMember(EnumMember node)
     {
         Append(node.Name.Value?.ToString() ?? "");
         if (node.Value is not null)
         {
             Append(" = ");
-            node.Value.Accept(this);
+            Visit(node.Value);
         }
-
-        return null;
     }
 
-    public override object? VisitInitializerBlock(InitializerBlock node)
+    private void VisitInitializerBlock(InitializerBlock node)
     {
         PrintModifiers(node.Modifiers);
         Append("init ");
-        node.Body.Accept(this);
-
-        return null;
+        Visit(node.Body);
     }
 
-    public override object? VisitConstructorDeclaration(ConstructorDeclaration node)
+    private void VisitConstructorDeclaration(ConstructorDeclaration node)
     {
         PrintModifiers(node.Modifiers);
         Append("init(");
@@ -1132,189 +1107,157 @@ internal sealed class PrettyPrinter : SyntaxNodeVisitor<object>
         if (node.Call is not null)
         {
             Append(" : ");
-            node.Call.Accept(this);
+            Visit(node.Call);
         }
 
         Append(" ");
-        node.Body.Accept(this);
-
-        return null;
+        Visit(node.Body);
     }
 
-    public override object? VisitSubscriptDeclaration(SubscriptDeclaration node)
+    private void VisitSubscriptDeclaration(SubscriptDeclaration node)
     {
         PrintModifiers(node.Modifiers);
         Append("subscript(");
         PrintSeparatedList(node.Parameters, ", ");
         Append("): ");
-        node.ReturnType.Accept(this);
+        Visit(node.ReturnType);
         if (node.Accessors is not null)
         {
             Append(" ");
-            node.Accessors.Accept(this);
+            Visit(node.Accessors);
         }
-
-        return null;
     }
 
     // ========== Types ==========
 
-    public override object? VisitSimpleTypeSyntax(SimpleTypeSyntax node)
+    private void VisitSimpleTypeSyntax(SimpleTypeSyntax node)
     {
         Append(node.Name.Value?.ToString() ?? "");
         if (node.TypeArguments is not null)
         {
-            node.TypeArguments.Accept(this);
+            Visit(node.TypeArguments);
         }
-
-        return null;
     }
 
-    public override object? VisitQualifiedTypeSyntax(QualifiedTypeSyntax node)
+    private void VisitQualifiedTypeSyntax(QualifiedTypeSyntax node)
     {
-        node.Left.Accept(this);
+        Visit(node.Left);
         Append(".");
-        node.Right.Accept(this);
-
-        return null;
+        Visit(node.Right);
     }
 
-    public override object? VisitNullableTypeSyntax(NullableTypeSyntax node)
+    private void VisitNullableTypeSyntax(NullableTypeSyntax node)
     {
-        node.ElementType.Accept(this);
+        Visit(node.ElementType);
         Append("?");
-
-        return null;
     }
 
-    public override object? VisitFunctionTypeSyntax(FunctionTypeSyntax node)
+    private void VisitFunctionTypeSyntax(FunctionTypeSyntax node)
     {
         if (node.ReceiverType is not null)
         {
-            node.ReceiverType.Accept(this);
+            Visit(node.ReceiverType);
             Append(".");
         }
         Append("(");
         PrintSeparatedList(node.ParameterTypes, ", ");
         Append(") -> ");
-        node.ReturnType.Accept(this);
-
-        return null;
+        Visit(node.ReturnType);
     }
 
-    public override object? VisitParenthesizedTypeSyntax(ParenthesizedTypeSyntax node)
+    private void VisitParenthesizedTypeSyntax(ParenthesizedTypeSyntax node)
     {
         Append("(");
-        node.InnerType.Accept(this);
+        Visit(node.InnerType);
         Append(")");
-
-        return null;
     }
 
     // ========== Other ==========
 
-    public override object? VisitCompilationUnit(CompilationUnit node)
+    private void VisitCompilationUnit(CompilationUnit node)
     {
         if (node.NamespaceDirective is not null)
         {
-            node.NamespaceDirective.Accept(this);
+            Visit(node.NamespaceDirective);
             AppendLine();
         }
         foreach (var import in node.Imports)
         {
-            import.Accept(this);
+            Visit(import);
             AppendLine();
         }
         for (int i = 0; i < node.Declarations.Length; i++)
         {
             if (i > 0 || node.Imports.Length > 0 || node.NamespaceDirective is not null) AppendLine();
-            node.Declarations[i].Accept(this);
+            Visit(node.Declarations[i]);
         }
-
-        return null;
     }
 
-    public override object? VisitNamespaceDirective(NamespaceDirective node)
+    private void VisitNamespaceDirective(NamespaceDirective node)
     {
         Append("namespace ");
-        node.Name.Accept(this);
-
-        return null;
+        Visit(node.Name);
     }
 
-    public override object? VisitImportDirective(ImportDirective node)
+    private void VisitImportDirective(ImportDirective node)
     {
         Append("import ");
-        node.Name.Accept(this);
+        Visit(node.Name);
         if (node.Alias is { } alias)
             Append($" as {alias.Value}");
-
-        return null;
     }
 
-    public override object? VisitQualifiedName(QualifiedName node)
+    private void VisitQualifiedName(QualifiedName node)
     {
         for (int i = 0; i < node.Parts.Length; i++)
         {
             if (i > 0) Append(".");
             Append(node.Parts[i].Value?.ToString() ?? "");
         }
-
-        return null;
     }
 
-    public override object? VisitParameter(Parameter node)
+    private void VisitParameter(Parameter node)
     {
         PrintModifier(node.VarargModifier);
         Append(node.Name.Value?.ToString() ?? "");
         Append(": ");
         PrintModifier(node.RefModifier);
-        node.Type.Accept(this);
+        Visit(node.Type);
         if (node.DefaultValue is not null)
         {
             Append(" = ");
-            node.DefaultValue.Accept(this);
+            Visit(node.DefaultValue);
         }
-
-        return null;
     }
 
-    public override object? VisitTypeParameter(TypeParameter node)
+    private void VisitTypeParameter(TypeParameter node)
     {
         if (node.IsContravariant) Append("in ");
         if (node.IsCovariant) Append("out ");
         Append(node.Name.Value?.ToString() ?? "");
-
-        return null;
     }
 
-    public override object? VisitTypeParameterList(TypeParameterList node)
+    private void VisitTypeParameterList(TypeParameterList node)
     {
         Append("<");
         PrintSeparatedList(node.Parameters, ", ");
         Append(">");
-
-        return null;
     }
 
-    public override object? VisitTypeArgumentList(TypeArgumentList node)
+    private void VisitTypeArgumentList(TypeArgumentList node)
     {
         Append("<");
         PrintSeparatedList(node.Arguments, ", ");
         Append(">");
-
-        return null;
     }
 
-    public override object? VisitTypeConstraintClause(TypeConstraintClause node)
+    private void VisitTypeConstraintClause(TypeConstraintClause node)
     {
         Append("where ");
         PrintSeparatedList(node.Constraints, ", ");
-
-        return null;
     }
 
-    public override object? VisitTypeConstraint(TypeConstraint node)
+    private void VisitTypeConstraint(TypeConstraint node)
     {
         Append(node.TypeParameter.Value?.ToString() ?? "");
         Append(": ");
@@ -1333,18 +1276,14 @@ internal sealed class PrettyPrinter : SyntaxNodeVisitor<object>
             {
                 if (i > 0)
                     Append(" & ");
-                node.TypeBounds[i].Accept(this);
+                Visit(node.TypeBounds[i]);
             }
         }
-
-        return null;
     }
 
-    public override object? VisitModifier(Modifier node)
+    private void VisitModifier(Modifier node)
     {
         Append(GetModifierText(node.Kind));
-
-        return null;
     }
 
     private static string GetModifierText(ModifierKind kind) => kind switch
@@ -1368,16 +1307,14 @@ internal sealed class PrettyPrinter : SyntaxNodeVisitor<object>
         _ => ""
     };
 
-    public override object? VisitPrimaryConstructor(PrimaryConstructor node)
+    private void VisitPrimaryConstructor(PrimaryConstructor node)
     {
         Append("(");
         PrintSeparatedList(node.Parameters, ", ");
         Append(")");
-
-        return null;
     }
 
-    public override object? VisitPrimaryConstructorParameter(PrimaryConstructorParameter node)
+    private void VisitPrimaryConstructorParameter(PrimaryConstructorParameter node)
     {
         PrintModifiers(node.Modifiers);
         PrintModifier(node.VarargModifier);
@@ -1385,62 +1322,50 @@ internal sealed class PrettyPrinter : SyntaxNodeVisitor<object>
         {
             Append(node.IsLet ? "let " : "var ");
         }
-        node.ExplicitInterface?.Accept(this);
+        Visit(node.ExplicitInterface);
         Append(node.Name.Value?.ToString() ?? "");
         Append(": ");
-        node.Type.Accept(this);
+        Visit(node.Type);
         if (node.DefaultValue is not null)
         {
             Append(" = ");
-            node.DefaultValue.Accept(this);
+            Visit(node.DefaultValue);
         }
-
-        return null;
     }
 
-    public override object? VisitConstructorCall(ConstructorCall node)
+    private void VisitConstructorCall(ConstructorCall node)
     {
         Append(node.IsDelegation ? "self(" : "super(");
         PrintSeparatedList(node.Arguments, ", ");
         Append(")");
-
-        return null;
     }
 
-    public override object? VisitConstructorDelegation(ConstructorDelegation node)
+    private void VisitConstructorDelegation(ConstructorDelegation node)
     {
-        node.Type.Accept(this);
+        Visit(node.Type);
         Append("(");
         PrintSeparatedList(node.Arguments, ", ");
         Append(")");
-
-        return null;
     }
 
-    public override object? VisitInterfaceDelegation(InterfaceDelegation node)
+    private void VisitInterfaceDelegation(InterfaceDelegation node)
     {
-        node.Type.Accept(this);
+        Visit(node.Type);
         if (node.DelegateTarget is not null)
         {
             Append(" by ");
-            node.DelegateTarget.Accept(this);
+            Visit(node.DelegateTarget);
         }
-
-        return null;
     }
 
-    public override object? VisitErrorNode(ErrorNode node)
+    private void VisitErrorNode(ErrorNode node)
     {
         Append("/* error */");
-
-        return null;
     }
 
-    public override object? VisitErrorExpression(ErrorExpression node)
+    private void VisitErrorExpression(ErrorExpression node)
     {
         Append("/* error */");
-
-        return null;
     }
 
     // ========== Helpers ==========
@@ -1456,7 +1381,7 @@ internal sealed class PrettyPrinter : SyntaxNodeVisitor<object>
         if (modifier is null)
             return;
 
-        modifier.Accept(this);
+        Visit(modifier);
         Append(" ");
     }
 
@@ -1465,7 +1390,7 @@ internal sealed class PrettyPrinter : SyntaxNodeVisitor<object>
         for (int i = 0; i < list.Count; i++)
         {
             if (i > 0) Append(separator);
-            list[i].Accept(this);
+            Visit(list[i]);
         }
     }
 
@@ -1476,7 +1401,7 @@ internal sealed class PrettyPrinter : SyntaxNodeVisitor<object>
         {
             if (!first) Append(separator);
             first = false;
-            item.Accept(this);
+            Visit(item);
         }
     }
 }
