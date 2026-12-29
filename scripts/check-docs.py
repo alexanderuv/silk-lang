@@ -8,7 +8,8 @@ import sys
 from pathlib import Path
 
 MAX_LINES = 300
-MAX_WORDS = 80
+MAX_WORDS = 3000
+MAX_WORDS_IN_BLOCK = 80
 """The most words in a paragraph, a list item or a table row."""
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -35,21 +36,27 @@ NOT_REWRITTEN = {
 """The docs from before the limits, with the most words each may have. A rewrite takes its doc off this list."""
 
 STARTS_BLOCK = re.compile(r"\s*(?:[-*+] |\d+[.)] |\||#)")
-RULE_NUMBER = re.compile(r"\brules? \[?\d+\.\d+", re.I)
+FENCE = re.compile(r"\s*(`{3,}|~{3,})([^`]*)$")
+RULE_NUMBER = re.compile(r"\brules? [\[*]*\d|^\s*\*\*\d+\.\d", re.I)
 
 
 def blocks(lines):
     """Yields the first line number and the text of each paragraph, list item, table row and heading outside code."""
-    start, text, in_code = 0, [], False
+    start, text, code = 0, [], None
     for number, line in enumerate(lines, 1):
         line = re.sub(r"^\s*(?:> ?)+", "", line)
-        fence = line.lstrip().startswith("```")
+        fence = FENCE.match(line)
+        if code:
+            # Only a fence of the same kind, at least as long and with nothing after it, ends the code.
+            if fence and fence[1].startswith(code) and not fence[2].strip():
+                code = None
+            continue
         if text and (fence or not line.strip() or STARTS_BLOCK.match(line)):
             yield start, " ".join(text)
             text = []
         if fence:
-            in_code = not in_code
-        elif not in_code and line.strip():
+            code = fence[1]
+        elif line.strip():
             start = start if text else number
             text.append(line)
     if text:
@@ -57,17 +64,19 @@ def blocks(lines):
 
 
 def problems(name, content):
+    words = len(content.split())
     if name in NOT_REWRITTEN:
-        words = len(content.split())
         if words > NOT_REWRITTEN[name]:
             yield f"{name}: grew from {NOT_REWRITTEN[name]} to {words} words, and waits to be rewritten shorter"
         return
+    if words > MAX_WORDS:
+        yield f"{name}: {words} words, at most {MAX_WORDS}"
     lines = content.splitlines()
     if len(lines) > MAX_LINES:
         yield f"{name}: {len(lines)} lines, at most {MAX_LINES}"
     for number, text in blocks(lines):
-        if len(text.split()) > MAX_WORDS:
-            yield f"{name}:{number}: a paragraph of {len(text.split())} words, at most {MAX_WORDS}"
+        if len(text.split()) > MAX_WORDS_IN_BLOCK:
+            yield f"{name}:{number}: a paragraph of {len(text.split())} words, at most {MAX_WORDS_IN_BLOCK}"
         if RULE_NUMBER.search(text):
             yield f"{name}:{number}: a rule number"
 

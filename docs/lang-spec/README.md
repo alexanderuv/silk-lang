@@ -46,4 +46,4 @@ This specification describes Silk 1.0.
 
 - [Authoritative Grammar](../../grammar/silk.ebnf) - The EBNF grammar the parser implements
 - [.NET Runtime Semantics](../dotnet-runtime-semantics.md) - How Silk constructs map onto the CLR
-- [Implementation Roadmap](../../plan/) - Current implementation state and vertical roadmap
+- [Implementation Roadmap](../../plan/) - The verticals, and which of them are built

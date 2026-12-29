@@ -17,7 +17,7 @@ How work goes from a decision to a finished vertical, and which document has the
 ## Verticals
 
 - **Acceptance criteria.** They are in one comment on the vertical's issue, headed "Acceptance criteria" and numbered `V4-01`, `V4-02` and so on. The comment also has the exact texts of the new diagnostics, and lists what belongs to other verticals. The issue's body links to it.
-- **Source of truth.** For what is built, it is the code with its tests. For what isn't, it is the vertical's issue with its criteria. The spec only gives direction ([specs.md](specs.md)).
+- **Source of truth.** For what is built, it is the code with its tests. For what isn't, it is the vertical's issue with its criteria. The spec only gives direction ([specs.md](specs.md)). Until a doc on the list in `scripts/check-docs.py` is rewritten, what it says about unbuilt features counts too.
 - **Conflicts.** When the code or the criteria go against a decision in the spec, one of them is wrong. Ask the owner which, unless it is plainly a bug.
 - **Sub-issues.** A slice links to the criteria it delivers instead of copying them. Its pull request also delivers the rows of the diagnostics table that its criteria can cause, and the tests that the vertical asks of every part.
 - **Slices and bugs.** The label `slice` marks a planned part of a vertical. A sub-issue without it is a bug, or other work that the vertical needs done first.
