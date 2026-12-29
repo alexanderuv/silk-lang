@@ -133,8 +133,6 @@ internal sealed partial class Binder
 
         var count = valueSyntax is null ? syntaxStatements.Length : syntaxStatements.Length - 1;
         DeclareTypesOf(block, scope);
-        if (block is { OpenBrace: null, Statements: [ExpressionStatement { Expression: var reported }, ..] })
-            _statementsWithoutBraces.Add(reported);
         (var statements, scope, var end) = BindStatements(syntaxStatements, scope, count);
         var value = valueSyntax is null ? null : BindFlexible(valueSyntax, scope, use);
         var ends = valueSyntax is null ? ValueEnds.Same(new(scope.SmartCasts, end)) : EndsOf(valueSyntax, scope).After(end);

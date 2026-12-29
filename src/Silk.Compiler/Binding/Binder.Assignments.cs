@@ -721,7 +721,7 @@ internal sealed partial class Binder
     private Unchangeable? FindReasonNotToChangeSelf(BindingContext context) => context switch
     {
         { DefaultOf: not null } => "a default value cannot change 'self'",
-        { Function.IsMutating: true } or { Function.Declaration.HasUnknownModifier: true } or { IsConstruction: true } or { EnclosingType: ClassSymbol or InterfaceSymbol } => null,
+        { Function.IsMutating: true } or { IsConstruction: true } or { EnclosingType: ClassSymbol or InterfaceSymbol } => null,
         { Function: AccessorSymbol accessor } => new Unchangeable(accessor),
         { Function: MethodSymbol { ExplicitName: null } method } when HasSignatureOfAny(method)
             => $"'{method.DisplayName}' must not change the struct; to change a copy, copy 'self' into a 'var' first",

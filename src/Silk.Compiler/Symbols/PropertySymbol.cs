@@ -270,12 +270,10 @@ internal sealed class PropertySymbol : ValueMemberSymbol
 
     /// <summary>
     /// Gets whether the property has a setter that changes the struct it belongs to: a generated one,
-    /// or one that is marked <c>mutating</c>. No setter of a class is one, and one that is not
-    /// known (<see cref="IsSetterUnknown"/>) may be none.
+    /// or one that is marked <c>mutating</c>. No setter of a class is one.
     /// </summary>
     public bool HasMutatingSetter
         => HasSetter
-            && !IsSetterUnknown
             && DeclaringType is StructSymbol
             && (Declaration?.Accessors?.Setter is not { Body: not null } setter || setter.Modifiers.Any(static modifier => modifier.Kind == ModifierKind.Mutating));
 
@@ -283,17 +281,6 @@ internal sealed class PropertySymbol : ValueMemberSymbol
     /// Gets whether the program writes the body of an accessor, which may do more than use the backing field.
     /// </summary>
     public bool HasCustomAccessor => Declaration?.Accessors is { Getter.Body: not null } or { Setter.Body: not null };
-
-    /// <summary>
-    /// Gets whether broken text after the property may be an accessor of it. Nothing that depends on which
-    /// ones it has is reported then.
-    /// </summary>
-    public bool HasUnknownAccessors => Declaration is { HasUnknownAccessors: true };
-
-    /// <summary>
-    /// Gets whether the setter, if there is one, may be in broken text (<see cref="HasUnknownAccessors"/>).
-    /// </summary>
-    public bool IsSetterUnknown => HasUnknownAccessors && Declaration?.Accessors?.Setter is null;
 
     /// <summary>
     /// Gets the method that reads the property. It returns the property's type, which is known

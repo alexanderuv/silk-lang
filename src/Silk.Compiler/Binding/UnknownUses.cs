@@ -3,7 +3,8 @@ using Silk.Compiler.Syntax;
 namespace Silk.Compiler.Binding;
 
 /// <summary>
-/// Collects where code uses a declaration whose type is not known because of an error elsewhere.
+/// Collects where code is not known because of an error that is not reported for it here: a syntax error in it, or an error in a
+/// declaration elsewhere that it uses.
 /// </summary>
 internal sealed class UnknownUses
 {
@@ -13,7 +14,8 @@ internal sealed class UnknownUses
     private readonly HashSet<(int Use, int Declaration)> _ofInferred = [];
 
     /// <summary>
-    /// Gets where the uses start that only an error can explain which is not about null: one in the type or name that a declaration states.
+    /// Gets where the code starts that only an error can explain which is not about null: a syntax error, or one in the type or name that a
+    /// declaration states.
     /// </summary>
     public IReadOnlySet<int> Starts => _starts;
 
