@@ -32,7 +32,7 @@ Stop and change the design, or hand back with the question, when:
 - the same change is needed in more than two places;
 - you save, change and restore a field, or need calls to happen in an order that nothing enforces.
 
-Say what is wrong with the design, what it should be, what it costs, and how established projects of the same kind solve it. Never patch around it, and never leave it for later without saying so.
+Say what is wrong with the design, what it should be, what it costs, and how established projects of the same kind solve it. Never patch around it or leave it for later.
 
 ## Principles
 
@@ -49,7 +49,7 @@ Say what is wrong with the design, what it should be, what it costs, and how est
 - **Interface segregation.** A caller sees only what it needs.
 - **Explicit dependencies.** What a module needs is in its constructor or parameters.
 - **Law of Demeter; tell, don't ask.** Don't reach through one object into another. Ask the object to act instead of deciding on its state from outside.
-- **Command-query separation.** A method changes something or answers a question. A question never reports an error.
+- **Command-query separation.** A method changes something or answers a question, not both.
 
 ### Dependencies
 - **Acyclic and stable.** Dependencies point one way, toward what changes less.
@@ -59,8 +59,8 @@ Say what is wrong with the design, what it should be, what it costs, and how est
 - **Temporal coupling.** If B must run after A, let B need a result that only A can produce.
 
 ### Types and state
-- **Liskov substitution.** A caller doesn't ask which subtype it has. Type tests on a base type mean that a fact is missing on the base type.
-- **Composition over inheritance.**
+- **Liskov substitution.** A subtype keeps every promise of its base type, so callers need no special case for it. A switch over a closed set of cases is fine when a missing case is pointed out.
+- **Composition over inheritance.** Reuse code by holding an object. Derive only where the subtype is used as its base type.
 - **Open to extension** where a second variation exists. Before that, it is over-engineering.
 - **Illegal states can't be represented.** No flag beside a value that says whether it is valid, and no field that is valid only at certain times.
 - **Parse, don't validate.** A check returns a type that proves it was done, so nobody checks again.
@@ -83,12 +83,14 @@ Say what is wrong with the design, what it should be, what it costs, and how est
 - **Length alone is no fault,** and splitting a module only to make it shorter helps nobody. Length together with several reasons to change is the fault.
 - **Splitting over files separates nothing** while the parts share their state. A new responsibility gets a module of its own with its own state.
 - **Code that breaks these rules is no example.** Don't add to it and don't copy its style. Where your change touches it, improve what you touch if that stays small, and name the rest in the pull request.
+- Before a large refactoring, record what the code does now, so that you can compare it after every step.
+- Split a class that does too much in steps: give a responsibility its own class with its own state, move the callers, delete the old code. A split that must pass half of the old class along is worse than none.
 
 ## Reviewing
 
 Review the design before the details, and against the whole module, not only the diff: a pull request can look fine and still add to a module that does too much.
 
-1. Read the **Design** section and check it against the code. If it is missing or wrong, that is a finding.
+1. Read the **Design** section and check it against the code. If it is wrong, or missing where one is needed, that is a finding.
 2. Go through "Change the design first". A change that meets one of its points is a finding, unless the pull request changes the design.
 3. Search for the rule that the change implements. If it already exists elsewhere, that is a finding.
 4. Name the principle, show the lines, say what it costs, and say what the design should be. Without a cost or a better design, leave it out.
@@ -99,5 +101,3 @@ A design finding blocks the merge like a bug does. "It works", "it is only a sma
 
 - Start where the code is both complex and often changed: `git log` shows how often, and which files change together.
 - Trace a real coming change through the code and count the places it touches.
-- Before a large refactoring, record what the code does now, so that you can compare it after every step.
-- Split a class that does too much in steps: give a responsibility its own class with its own state, move the callers, delete the old code. A split that must pass half of the old class along is worse than none.
