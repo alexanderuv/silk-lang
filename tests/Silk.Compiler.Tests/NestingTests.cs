@@ -64,6 +64,40 @@ public sealed class NestingTests
     }
 
     /// <summary>
+    /// The look for the <c>-></c> of an entry goes past the brackets on its way, and happens once for a line that the parser asks about many
+    /// times. Each source has a <c>|</c> where a line starts with a <c>.</c>, and takes about as long with something else there, which
+    /// needs no look.
+    /// </summary>
+    [Theory]
+    [InlineData("in the conditions of each other")]
+    [InlineData("after nested operators")]
+    [InlineData("in comparisons like type arguments")]
+    [InlineData("in a 'when' on the line of another")]
+    public void LooksForTheArrowOfAnEntry_TakeLinearTime(string arrangement)
+    {
+        const int Count = 4_000;
+        var (entries, other) = arrangement switch
+        {
+            "in the conditions of each other" => ($"{Repeat("1 -> 2|A(when d {\n", Count)}else -> 3{Repeat("\n}) -> 4", Count)}", "\nT."),
+            "after nested operators" => ($"1 -> {Repeat("a ?? ", Count)}a|B{Repeat(", .B", Count)} -> 2", "\nT."),
+            "in comparisons like type arguments" => ($"1 -> x{Repeat("<B|C> y", Count)}", " ."),
+            _ => ($"1 -> x{Repeat("<B\n.C> F({ when e { 1 -> y|D -> 2 } })", Count)}", "\nT."),
+        };
+
+        AssertTakesAboutAsLong(() => TimeWith("\n."), () => TimeWith(other));
+
+        double TimeWith(string start)
+        {
+            var source = $"let x = when d {{\n{entries.Replace("|", start, StringComparison.Ordinal)}\n}}";
+            var parser = new Silk.Compiler.Syntax.Parser(new Silk.Compiler.Lexer.Lexer(SourceText.From(source)));
+            var time = System.Diagnostics.Stopwatch.StartNew();
+            parser.Parse();
+            Assert.Empty(parser.Diagnostics);
+            return time.Elapsed.TotalSeconds;
+        }
+    }
+
+    /// <summary>
     /// Jumps through <c>finally</c> blocks take about as long to follow as those of the same program with a <c>catch</c> instead, which no
     /// jump goes through. Work for each pair of a jump and a <c>try</c>, or of a jump and a statement of the block, takes about
     /// ten times as long here, or more.
@@ -116,22 +150,11 @@ public sealed class NestingTests
 
     /// <summary>
     /// Asserts that the phases before the emitter take about as long for a loop with <paramref name="statements"/> as for one with
-    /// <paramref name="others"/>, both in a program that also has <paramref name="functions"/>. Each time depends on the computer, so they are
-    /// compared, and again if something has disturbed them.
+    /// <paramref name="others"/>, both in a program that also has <paramref name="functions"/>.
     /// </summary>
     private static void AssertTakesAboutAsLong(string statements, string others, string functions = "")
     {
-        var ratio = Nesting.RunWithEnoughStack(() =>
-        {
-            // The first one in a thread also reads the .NET types.
-            TimeOf(others);
-            var ratio = double.PositiveInfinity;
-            for (var attempt = 0; attempt < 5 && ratio > 5; attempt++)
-                ratio = TimeOf(statements) / TimeOf(others);
-            return ratio;
-        });
-
-        Assert.InRange(ratio, 0, 5);
+        AssertTakesAboutAsLong(() => TimeOf(statements), () => TimeOf(others));
 
         // The test of 't' proves nothing for a 'var', and is remembered for the note of an error.
         double TimeOf(string statements)
@@ -141,5 +164,24 @@ public sealed class NestingTests
             BinderTestHelper.AssertNoDiagnostics(source);
             return time.Elapsed.TotalSeconds;
         }
+    }
+
+    /// <summary>
+    /// Asserts that <paramref name="time"/> is about as long as <paramref name="other"/>. Each time depends on the computer, so they are
+    /// compared, and again if something has disturbed them.
+    /// </summary>
+    private static void AssertTakesAboutAsLong(Func<double> time, Func<double> other)
+    {
+        var ratio = Nesting.RunWithEnoughStack(() =>
+        {
+            // The first one also compiles the methods, and reads the .NET types if it needs them.
+            other();
+            var ratio = double.PositiveInfinity;
+            for (var attempt = 0; attempt < 5 && ratio > 5; attempt++)
+                ratio = time() / other();
+            return ratio;
+        });
+
+        Assert.InRange(ratio, 0, 5);
     }
 }

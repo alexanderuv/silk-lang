@@ -158,7 +158,7 @@ internal sealed partial class Parser
         if (Check(TokenKind.OpenBrace))
             return ParseBlock();
 
-        var statement = WithEntryBodyAt(_tokens.BracketDepth, ParseStatement);
+        var statement = WithEntryBody(new EntryBody(_tokens.BracketDepth), ParseStatement);
         return statement is ExpressionStatement expressionStatement ? expressionStatement.Expression : statement;
     }
 
@@ -305,7 +305,7 @@ internal sealed partial class Parser
         if (Check(TokenKind.LessThan) && (IsAttachedToPrevious() || PeekPastTypeArguments() is not null))
         {
             lessThan = Advance();
-            baseType = WithEntryBodyAt(null, ParseFullTypeSyntax);
+            baseType = WithEntryBody(null, ParseFullTypeSyntax);
             greaterThan = Expect(TokenKind.GreaterThan);
         }
 
