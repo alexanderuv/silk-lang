@@ -14,7 +14,11 @@ internal abstract record MissingMember
     }
 
     /// <summary>No type that was searched has a member of the name.</summary>
-    public sealed record NotFound : MissingMember;
+    /// <param name="Searched">
+    /// These types: the one that the name is used on or in, the classes that it extends, the innermost first, and the interfaces that it has
+    /// members from. A .NET type stands also for those that it inherits from. There are none for a name outside of any type.
+    /// </param>
+    public sealed record NotFound(ImmutableArray<NamedType> Searched) : MissingMember;
 
     /// <summary>The member is static but used through a value, or the other way around.</summary>
     /// <param name="IsStatic">Whether it is static. A nested type is used through its type, like a static member.</param>

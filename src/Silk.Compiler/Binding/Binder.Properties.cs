@@ -337,12 +337,16 @@ internal sealed partial class Binder
     {
         if (LookUpLocal(name, context.Scope) is { } local)
             return ValueOf(local);
-        if (context.EnclosingType is { } type && _members.LookUpMember(type, name, isStatic: context.RunsBeforeObject, context.Scope) is not MemberLookup.Missing and var member)
+
+        MemberLookup member = context.EnclosingType is { } type
+            ? _members.LookUpMember(type, name, isStatic: context.RunsBeforeObject, context.Scope)
+            : new MemberLookup.Missing(new MissingMember.NotFound(Searched: []));
+        if (member is not MemberLookup.Missing)
             return member;
         if (_unknownMembers.HasFailedAround(context.EnclosingType, name))
             return new MemberLookup.Unknown();
 
-        return (_topLevelScope.LookupValue(name) is { } outside ? ValueOf(outside) : new MemberLookup.Missing(new MissingMember.NotFound()))
+        return (_topLevelScope.LookupValue(name) is { } outside ? ValueOf(outside) : member)
             with { MayBeHidden = _unknownMembers.MayHide(name, context) };
 
         static MemberLookup ValueOf(ValueSymbol value)

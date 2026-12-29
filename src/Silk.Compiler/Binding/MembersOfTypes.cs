@@ -529,8 +529,18 @@ internal sealed class MembersOfTypes(ProgramTypes types, UnknownMembers unknown,
 
         // An interface of another assembly may have it only through one that it extends.
         return (isStatic ? null : inherited.LookUpExplicit(type, memberName, isCall, site))
-            ?? new MemberLookup.Missing((type.PlainSuperOf is { } around ? FindInaccessible(around, memberName, site) : null) ?? (MissingMember)new MissingMember.NotFound());
+            ?? new MemberLookup.Missing((type.PlainSuperOf is { } around ? FindInaccessible(around, memberName, site) : null) ?? NotFoundIn(type, isStatic));
     }
+
+    /// <summary>
+    /// Says that neither <paramref name="type"/> nor what it inherits from has a member of the name. A use through the type itself, as
+    /// <paramref name="isStatic"/> says, means one of an interface only if the type is one.
+    /// </summary>
+    private MissingMember NotFoundIn(NamedType type, bool isStatic) => new MissingMember.NotFound(
+    [
+        .. types.HierarchyOf(type),
+        .. (type.InheritingType is { } inheriting && (!isStatic || inheriting.IsInterface) ? inheriting.AllInterfaces : []).Select(NamedTypeOf),
+    ]);
 
     /// <summary>
     /// Looks up the property <paramref name="name"/> of <paramref name="type"/>, which <paramref name="owner"/> declares, if the code at
@@ -553,7 +563,7 @@ internal sealed class MembersOfTypes(ProgramTypes types, UnknownMembers unknown,
             ?? new MemberLookup.Missing(FindInaccessible(declared, name, site)
                 ?? FindUnusable(declared, name, site.Scope)
                 ?? FindInaccessibleOfAny(name, site.Scope)
-                ?? new MissingMember.NotFound());
+                ?? NotFoundIn(type, isStatic));
     }
 
     /// <summary>
@@ -581,7 +591,7 @@ internal sealed class MembersOfTypes(ProgramTypes types, UnknownMembers unknown,
     public MemberLookup LookUpMember(DeclaredTypeSymbol type, string name, bool isStatic, Scope scope)
         => FindNamedMember(type, name, scope) switch
         {
-            null => new MemberLookup.Missing(new MissingMember.NotFound()),
+            null => new MemberLookup.Missing(NotFoundIn(NamedTypeOf(type), isStatic: false)),
             VariableSymbol { IsOfFailedDeclaration: true } => new MemberLookup.Unknown(),
             var member when unknown.MayMeanFailed(type, name)
                 || member.ContainingType is DeclaredTypeSymbol declaring && unknown.MayMeanFailed(declaring, name)
