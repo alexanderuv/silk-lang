@@ -61,7 +61,7 @@ public sealed class BinderExceptionTests
     }
 
     /// <summary>
-    /// No jump leaves a <c>finally</c> block. It may be meant to end the path, so nothing else is reported about the code after it.
+    /// A jump cannot leave a <c>finally</c> block. It may be meant to end the path, so nothing else is reported about the code after it.
     /// </summary>
     [Theory]
     [InlineData("return", "return")]

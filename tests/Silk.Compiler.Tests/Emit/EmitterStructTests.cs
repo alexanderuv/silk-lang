@@ -476,7 +476,8 @@ public sealed class EmitterStructTests
         func Main() { }
         """;
 
-    // Without the mark, C# copies a struct that may not change before the call, and another Silk program takes the member for a 'mutating' one.
+    // Without '[IsReadOnly]', C# calls the member on a copy where the struct may not change, and another Silk program
+    // takes it for a 'mutating' one.
     [Fact]
     public void InstanceMembersThatDoNotChangeTheStruct_AreMarkedReadOnly() => Inspect(ReadOnlyMarks, static reader =>
     {
