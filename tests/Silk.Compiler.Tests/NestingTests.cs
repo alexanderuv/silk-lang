@@ -64,19 +64,31 @@ public sealed class NestingTests
     }
 
     /// <summary>
-    /// The look for the <c>-></c> of an entry that starts with a <c>.</c> goes past the brackets on its way, and not through all the entries
-    /// in them. No look is needed after a <c>T</c>.
+    /// The look for the <c>-></c> of an entry goes past the brackets on its way, and happens once for a line that the parser asks about many
+    /// times. Each source has a <c>|</c> where a line starts with a <c>.</c>, and takes about as long with something else there, which
+    /// needs no look.
     /// </summary>
-    [Fact]
-    public void Parse_EntriesInTheConditionsOfEachOther_TakeLinearTime()
+    [Theory]
+    [InlineData("in the conditions of each other")]
+    [InlineData("after nested operators")]
+    [InlineData("in comparisons like type arguments")]
+    [InlineData("in a 'when' on the line of another")]
+    public void LooksForTheArrowOfAnEntry_TakeLinearTime(string arrangement)
     {
-        const int Depth = 2_000;
-
-        AssertTakesAboutAsLong(() => TimeOf(".A"), () => TimeOf("T.A"));
-
-        static double TimeOf(string member)
+        const int Count = 4_000;
+        var (entries, other) = arrangement switch
         {
-            var source = $"let x = when d {{\n{Repeat($"1 -> 2\n{member}(when d {{\n", Depth)}else -> 3\n{Repeat("}) -> 4\n", Depth)}}}";
+            "in the conditions of each other" => ($"{Repeat("1 -> 2|A(when d {\n", Count)}else -> 3{Repeat("\n}) -> 4", Count)}", "\nT."),
+            "after nested operators" => ($"1 -> {Repeat("a ?? ", Count)}a|B{Repeat(", .B", Count)} -> 2", "\nT."),
+            "in comparisons like type arguments" => ($"1 -> x{Repeat("<B|C> y", Count)}", " ."),
+            _ => ($"1 -> x{Repeat("<B\n.C> F({ when e { 1 -> y|D -> 2 } })", Count)}", "\nT."),
+        };
+
+        AssertTakesAboutAsLong(() => TimeWith("\n."), () => TimeWith(other));
+
+        double TimeWith(string start)
+        {
+            var source = $"let x = when d {{\n{entries.Replace("|", start, StringComparison.Ordinal)}\n}}";
             var parser = new Silk.Compiler.Syntax.Parser(new Silk.Compiler.Lexer.Lexer(SourceText.From(source)));
             var time = System.Diagnostics.Stopwatch.StartNew();
             parser.Parse();
@@ -162,7 +174,7 @@ public sealed class NestingTests
     {
         var ratio = Nesting.RunWithEnoughStack(() =>
         {
-            // The first one in a thread also reads the .NET types.
+            // The first one also compiles the methods, and reads the .NET types if it needs them.
             other();
             var ratio = double.PositiveInfinity;
             for (var attempt = 0; attempt < 5 && ratio > 5; attempt++)

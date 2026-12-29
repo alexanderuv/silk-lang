@@ -8,57 +8,68 @@ namespace Silk.Compiler.Syntax;
 internal sealed partial class Parser
 {
     /// <summary>
-    /// The <see cref="TokenCursor.BracketDepth"/> of the entry body being parsed, where the next line may start another
-    /// entry, or <see langword="null"/> in no body. In any brackets of the body, the depth is another.
+    /// The entry body being parsed, where the next line may start another entry, or <see langword="null"/> in no body.
     /// </summary>
-    private int? _entryBodyDepth;
+    private EntryBody? _entryBody;
 
     /// <summary>
-    /// The tokens that <see cref="LeadsToArrow"/> last read, the <see cref="TokenCursor.BracketDepth"/> of the first, and its answer.
+    /// A body of an entry that is no block.
     /// </summary>
-    private (int Start, int End, int Depth, bool LeadsToArrow) _entryScan;
-
-    /// <summary>
-    /// Parses with <paramref name="parse"/> where <see cref="_entryBodyDepth"/> is <paramref name="depth"/>.
-    /// </summary>
-    private T WithEntryBodyAt<T>(int? depth, Func<T> parse)
+    /// <param name="depth">Its <see cref="TokenCursor.BracketDepth"/>. In any brackets of the body, the depth is another.</param>
+    private sealed class EntryBody(int depth)
     {
-        var outer = _entryBodyDepth;
-        _entryBodyDepth = depth;
+        public int Depth { get; } = depth;
+
+        /// <summary>
+        /// The tokens that <see cref="LeadsToArrow"/> last read, and its answer.
+        /// </summary>
+        public (int Start, int End, bool LeadsToArrow) LastScan { get; set; }
+    }
+
+    /// <summary>
+    /// Parses with <paramref name="parse"/> where <see cref="_entryBody"/> is <paramref name="body"/>.
+    /// </summary>
+    private T WithEntryBody<T>(EntryBody? body, Func<T> parse)
+    {
+        var outer = _entryBody;
+        _entryBody = body;
         try
         {
             return parse();
         }
         finally
         {
-            _entryBodyDepth = outer;
+            _entryBody = outer;
         }
     }
 
     /// <summary>
     /// Whether the current token is the <c>.</c> of a member that starts the next <c>when</c> entry, as in
     /// <c>.Monday -> 1</c>: it starts a line after the body of an entry, and that line leads to a <c>-></c>
-    /// outside any brackets and type arguments. A line that ends in a <c>,</c> goes on, and so does one whose
-    /// <c>-></c> starts the next.
+    /// (<see cref="LeadsToArrow"/>).
     /// </summary>
     private bool IsAtEntryWithLeadingDot()
-        => Check(TokenKind.Dot) && _entryBodyDepth is { } depth && depth == _tokens.BracketDepth && IsAtStartOfLine() && LeadsToArrow();
+        => Check(TokenKind.Dot) && _entryBody is { } body && body.Depth == _tokens.BracketDepth && IsAtStartOfLine() && LeadsToArrow(body);
 
     /// <summary>
-    /// Whether the line of the current token leads from it to a <c>-></c> outside any brackets
-    /// and type arguments. It goes on after a <c>,</c> at its end, and to a <c>-></c> that starts the next line.
-    /// Tokens that were already read from an earlier one have the same answer (<see cref="_entryScan"/>).
+    /// Whether the line of the current token, which is in <paramref name="body"/> and not in brackets of it, leads to a
+    /// <c>-></c> outside any type arguments and closed brackets. A bracket that nothing closes hides no <c>-></c>. The line goes
+    /// on after a <c>,</c> at its end, and to a <c>-></c> that starts the next one.
     /// </summary>
-    private bool LeadsToArrow()
+    /// <remarks>
+    /// Tokens that were already read from an earlier one have the same answer. Every operator that may end at a <c>.</c>
+    /// asks about it, and so does every <c>.</c> in a <c>&lt;…&gt;</c> that is read past as type arguments but parsed as comparisons.
+    /// </remarks>
+    private bool LeadsToArrow(EntryBody body)
     {
-        var (start, depth) = (_tokens.Position, _tokens.BracketDepth);
-        if (start < _entryScan.Start || start >= _entryScan.End || depth != _entryScan.Depth)
+        var start = _tokens.Position;
+        if (start < body.LastScan.Start || start >= body.LastScan.End)
         {
             var end = PeekPastConditions();
-            _entryScan = (start, start + end, depth, IsArrowNext(end));
+            body.LastScan = (start, start + end, IsArrowNext(end));
         }
 
-        return _entryScan.LeadsToArrow;
+        return body.LastScan.LeadsToArrow;
     }
 
     /// <summary>
