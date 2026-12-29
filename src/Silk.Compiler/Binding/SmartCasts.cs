@@ -1,6 +1,5 @@
 using System.Collections.Immutable;
 using Silk.Compiler.Symbols;
-using Silk.Compiler.Syntax;
 
 namespace Silk.Compiler.Binding;
 
@@ -13,17 +12,16 @@ internal sealed class SmartCasts
     /// <summary>
     /// Where nothing has been tested.
     /// </summary>
-    public static readonly SmartCasts None = new(ImmutableDictionary<StableValue, ImmutableArray<ProvedType>>.Empty, [], UnknownTests.None, ImmutableDictionary<ChangeableValue, UnusedTests>.Empty, literalsAgainst: 0);
+    public static readonly SmartCasts None = new(ImmutableDictionary<StableValue, ImmutableArray<ProvedType>>.Empty, [], ImmutableDictionary<ChangeableValue, UnusedTests>.Empty, literalsAgainst: 0);
 
     private readonly ImmutableDictionary<StableValue, ImmutableArray<ProvedType>> _types;
 
     private SmartCasts(
         ImmutableDictionary<StableValue, ImmutableArray<ProvedType>> types,
         ImmutableHashSet<string> unknownNames,
-        UnknownTests unknownTests,
         ImmutableDictionary<ChangeableValue, UnusedTests> unusedTests,
         int literalsAgainst)
-        => (_types, UnknownNames, UnknownTests, UnusedTests, LiteralsAgainst) = (types, unknownNames, unknownTests, unusedTests, literalsAgainst);
+        => (_types, UnknownNames, UnusedTests, LiteralsAgainst) = (types, unknownNames, unusedTests, literalsAgainst);
 
     /// <summary>
     /// Gets the values about which something is proved.
@@ -34,11 +32,6 @@ internal sealed class SmartCasts
     /// Gets the names of values that code may have tested which the parser skipped, so that their types are not known.
     /// </summary>
     public ImmutableHashSet<string> UnknownNames { get; }
-
-    /// <summary>
-    /// Gets the tests that lead here of which an error hides what they test. They prove nothing, but may be the reason that a value is not null.
-    /// </summary>
-    public UnknownTests UnknownTests { get; }
 
     /// <summary>
     /// Gets the tests of values to which smart casts do not apply. They prove nothing, but an error can say so.
@@ -62,7 +55,7 @@ internal sealed class SmartCasts
     /// is proved for it if there are no others.
     /// </summary>
     public SmartCasts With(StableValue value, ImmutableArray<ProvedType> types)
-        => new(types.Length > 1 ? _types.SetItem(value, types) : _types.Remove(value), UnknownNames, UnknownTests, UnusedTests, LiteralsAgainst);
+        => new(types.Length > 1 ? _types.SetItem(value, types) : _types.Remove(value), UnknownNames, UnusedTests, LiteralsAgainst);
 
     /// <summary>
     /// Returns these smart casts without what is proved for <paramref name="value"/>.
@@ -73,21 +66,7 @@ internal sealed class SmartCasts
     /// Returns these smart casts with <paramref name="names"/> among the <see cref="UnknownNames"/>.
     /// </summary>
     public SmartCasts WithUnknown(IEnumerable<string> names)
-        => UnknownNames.Union(names) is var all && all == UnknownNames ? this : new(_types, all, UnknownTests, UnusedTests, LiteralsAgainst);
-
-    /// <summary>
-    /// Returns these smart casts with <paramref name="tests"/> as the <see cref="UnknownTests"/>.
-    /// </summary>
-    public SmartCasts WithUnknownTests(UnknownTests tests)
-        => tests == UnknownTests ? this : new(_types, UnknownNames, tests, UnusedTests, LiteralsAgainst);
-
-    /// <summary>
-    /// Returns these smart casts with <paramref name="test"/> among the <see cref="UnknownTests"/>: one of <paramref name="value"/>, or, without
-    /// that, of any that is declared before it.
-    /// </summary>
-    public SmartCasts WithUnknownTest(SyntaxNode test, StableValue? value = null)
-        => WithUnknownTests(value is null ? UnknownTests with { OfAny = test.Span.Start }
-            : UnknownTests with { OfOne = UnknownTests.OfOne.SetItem(value, test.Span.Start) });
+        => UnknownNames.Union(names) is var all && all == UnknownNames ? this : new(_types, all, UnusedTests, LiteralsAgainst);
 
     /// <summary>
     /// Returns these smart casts with <paramref name="test"/> of <paramref name="value"/>, which is declared with <paramref name="declared"/>.
@@ -99,44 +78,12 @@ internal sealed class SmartCasts
     /// Returns these smart casts with <paramref name="tests"/> as the <see cref="UnusedTests"/>.
     /// </summary>
     public SmartCasts WithUnusedTests(ImmutableDictionary<ChangeableValue, UnusedTests> tests)
-        => tests == UnusedTests ? this : new(_types, UnknownNames, UnknownTests, tests, LiteralsAgainst);
+        => tests == UnusedTests ? this : new(_types, UnknownNames, tests, LiteralsAgainst);
 
     /// <summary>
     /// Returns these smart casts with <paramref name="count"/> as the <see cref="LiteralsAgainst"/>.
     /// </summary>
-    public SmartCasts WithLiteralsAgainst(int count) => count == LiteralsAgainst ? this : new(_types, UnknownNames, UnknownTests, UnusedTests, count);
-}
-
-/// <summary>
-/// The tests that lead to one position in a function body and of which an error hides what they test. Of those that may have tested a value, only
-/// the start of the last one is kept, so there are never more of them than values.
-/// </summary>
-/// <param name="OfAny">The start of the last test that may be one of any value that is declared before it, or 0 if there is none.</param>
-/// <param name="OfOne">The start of the last test of each value that is the only one which a test may be of.</param>
-internal sealed record UnknownTests(int OfAny, ImmutableDictionary<StableValue, int> OfOne)
-{
-    /// <summary>
-    /// Where there is no such test.
-    /// </summary>
-    public static readonly UnknownTests None = new(0, ImmutableDictionary<StableValue, int>.Empty);
-
-    /// <summary>
-    /// Gets the start of the last test that may be one of <paramref name="value"/>, or 0 if there is none.
-    /// </summary>
-    public int LastOf(StableValue value)
-    {
-        var first = value;
-        while (first.Owner is { } owner)
-            first = owner;
-        var isDeclaredBefore = first.Symbol is not VariableSymbol { DeclarationEnd: var end } || end <= OfAny;
-        return Math.Max(isDeclaredBefore ? OfAny : 0, OfOne.GetValueOrDefault(value));
-    }
-
-    /// <summary>
-    /// Returns these tests and <paramref name="others"/>.
-    /// </summary>
-    public UnknownTests With(UnknownTests others)
-        => new(Math.Max(OfAny, others.OfAny), others.OfOne.Aggregate(OfOne, static (all, test) => all.SetItem(test.Key, Math.Max(test.Value, all.GetValueOrDefault(test.Key)))));
+    public SmartCasts WithLiteralsAgainst(int count) => count == LiteralsAgainst ? this : new(_types, UnknownNames, UnusedTests, count);
 }
 
 /// <summary>

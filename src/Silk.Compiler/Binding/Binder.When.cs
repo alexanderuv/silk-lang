@@ -49,8 +49,6 @@ internal sealed partial class Binder
             subjectValue = BindExpression(syntax.Subject, context);
             subjectEnd = EndOf(syntax.Subject, context).Kind;
             context = After(syntax.Subject, context);
-            if (subjectValue.Type == TypeSymbol.Error && TestsMissingName(syntax.Subject, context))
-                context = context with { SmartCasts = context.SmartCasts.WithUnknownTest(syntax.Subject) };
             subjectVariable = new VariableSymbol("<subject>", CheckHasOwnType(subjectValue) ? subjectValue.Type : TypeSymbol.Error);
             subject = new BoundVariableExpression(syntax.Subject, subjectVariable);
             if (FindTestedValue(syntax.Subject, subjectValue, context) is { } stable)
@@ -216,15 +214,6 @@ internal sealed partial class Binder
                 {
                     ForgetUnusedTest(e, context);
                     covered.UnknownValues++;
-                }
-
-                // A missing name may be meant to be null, or to be the tested value itself if the subject is declared as never null.
-                if (value.Type == TypeSymbol.Error && TestsMissingName(e.Expression, context))
-                {
-                    var declared = WithoutSmartCast(_subjects[subjectRead.Variable]).Type;
-                    var tested = declared is NullableTypeSymbol ? FindStableValue(subjectRead, context) : null;
-                    if (tested is not null || declared is not NullableTypeSymbol && declared != TypeSymbol.Error)
-                        AddUnknownTest(e, tested, context);
                 }
 
                 return comparison;

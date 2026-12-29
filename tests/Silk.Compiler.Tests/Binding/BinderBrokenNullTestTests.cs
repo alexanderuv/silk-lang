@@ -290,6 +290,23 @@ public sealed class BinderBrokenNullTestTests
     }
 
     /// <summary>
+    /// Code that is not bound because of an error about null, which waits for no other, may still assert that a value is not null.
+    /// </summary>
+    [Fact]
+    public void AssertionInAnArgumentThatIsNotBound_Counts()
+    {
+        AssertMarkedErrors("q.T(x!!); x.Length", NoMember(3, "T", "P?"));
+        AssertMarkedErrors("q.T(x ?? return 1); x.Length", NoMember(3, "T", "P?"));
+    }
+
+    /// <summary>
+    /// The value may still be null, so the entries do not cover all of it, which is an error about null.
+    /// </summary>
+    [Fact]
+    public void WhenAfterATestOfAMissingName_NeedsNoEntryForNull()
+        => AssertMarkedErrors("if b == nil { return 1 }; let l = when b { true -> 1; false -> 2 }", Unknown(9));
+
+    /// <summary>
     /// It is not known which value of the subject an entry with an error is meant to cover.
     /// </summary>
     [Fact]
@@ -590,8 +607,8 @@ public sealed class BinderBrokenNullTestTests
         AssertMarkedErrors("if x.Equals(null) { return 1 }; x.Length", NoEquals(6, "x == null", 4));
         AssertMarkedErrors("if !x.Equals((null)) { x.Length }", NoEquals(7, "x != null", 5));
         AssertMarkedErrors("if x.Equals(null) || x.Length > 0 { return 1 }; x.Length", NoEquals(6, "x == null", 4));
-        AssertMarkedErrors("if x.Equals(null) == false { x.Length }", NoEquals(6, "x != null", 4));
-        AssertMarkedErrors("if x.Equals(null) != false { return 1 }; x.Length", NoEquals(6, "x == null", 4));
+        AssertMarkedErrors("if x.Equals(null) == false { x.^Length }", NoEquals(6, "x != null", 4));
+        AssertMarkedErrors("if x.Equals(null) != false { return 1 }; x.^Length", NoEquals(6, "x == null", 4));
         AssertMarkedErrors("if y.Equals(null) { return 1 }; y + 1", NoEquals(6, "y == null", 4, "Int?"));
         AssertMarkedErrors("let none = p.Id.Equals(null)", NoEquals(17, "p.Id == null", 12));
         AssertMarkedErrors("if x.Equals(null) { x.^Length }", NoEquals(6, "x == null", 4));

@@ -1023,7 +1023,6 @@ internal sealed partial class Binder
             isMutable,
             hasInitializer: boundInitializer is not null)
         {
-            DeclarationEnd = syntax.Span.End,
             NoteOnNull = !isMutable && declaredType is null && boundInitializer is not null ? NotesOnUnannotated(boundInitializer).FirstOrDefault() : null,
         };
 
@@ -1128,15 +1127,9 @@ internal sealed partial class Binder
         _nestingDepth++;
 
         // In a trial, the call or member may have been one of another type.
-        var mayBeMissing = syntax is CallExpression or MemberAccessExpression;
-        if (mayBeMissing)
-        {
-            _knownCalls.Remove(syntax);
-            _mistakenNullTests.Remove(syntax);
+        if (syntax is CallExpression or MemberAccessExpression)
             _conditionOutcomes.Remove(syntax);
-        }
 
-        var count = _diagnostics.Count;
         var value = syntax switch
         {
             // What parentheses hold is a value, even in an expression statement.
@@ -1148,8 +1141,6 @@ internal sealed partial class Binder
             BinaryExpression { Operator.Kind: BinaryOperatorKind.NullCoalescing } coalesce => BindCoalesce(coalesce, context, use),
             _ => new SettledValue(BindSettledExpression(syntax, context, use)),
         };
-        if (mayBeMissing && value.Type == TypeSymbol.Error && IsReportedAsMissing(syntax, count))
-            _mistakenNullTests.Add(syntax);
         RecordUnknown(syntax, value.Type, context);
         RecordEnd(syntax, value.Type, context);
         if (value is SettledValue { Expression: var read })
@@ -1344,7 +1335,7 @@ internal sealed partial class Binder
         _negated = around;
         if (IsEquality(kind))
         {
-            RecordComparison(syntax, left, right, count, context);
+            RecordComparison(syntax, left, right, context);
             if (left.Type == TypeSymbol.Null)
                 right = ComparedWithNull(kind, syntax.Span, right);
             else if (right.Type == TypeSymbol.Null)
@@ -1783,10 +1774,7 @@ internal sealed partial class Binder
 
         var list = ArgumentList.Of(syntax, name);
         if (BindArguments(list, candidates, context) is not { } call)
-        {
-            RecordFailure(syntax, candidates);
             return new BoundErrorExpression(syntax);
-        }
 
         receiver = call.Receiver ?? receiver;
         // To choose may have inferred a type that is not known.
