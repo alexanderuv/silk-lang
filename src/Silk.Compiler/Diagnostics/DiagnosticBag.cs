@@ -30,7 +30,7 @@ public sealed class DiagnosticBag : IEnumerable<Diagnostic>
     /// Gets whether any diagnostic after the first <paramref name="count"/> is an error in <paramref name="span"/>.
     /// </summary>
     internal bool HasErrorsAfter(int count, TextSpan span)
-        => _diagnostics.Skip(count).Any(d => d.Severity == DiagnosticSeverity.Error && d.Span.Start >= span.Start && d.Span.End <= span.End);
+        => _diagnostics.Skip(count).Any(d => d.Severity == DiagnosticSeverity.Error && span.Contains(d.Span));
 
     /// <summary>
     /// Reports a diagnostic and returns it.
@@ -126,7 +126,7 @@ public sealed class DiagnosticBag : IEnumerable<Diagnostic>
     {
         for (var i = _diagnostics.Count - 1; i >= count; i--)
         {
-            if (_diagnostics[i].Span.Start >= span.Start && _diagnostics[i].Span.End <= span.End)
+            if (span.Contains(_diagnostics[i].Span))
                 _diagnostics.RemoveAt(i);
         }
     }

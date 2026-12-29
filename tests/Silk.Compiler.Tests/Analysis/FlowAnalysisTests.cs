@@ -2504,7 +2504,7 @@ public sealed class FlowAnalysisTests
         => AssertOnlySyntaxErrors($"func F(c: Bool, e: System.Exception): Int {{ var x = 1\n{body} }}\nfunc Main() {{ }}");
 
     /// <summary>
-    /// Text that cannot start a statement is no code, so it is not reported unreachable.
+    /// Text that cannot start a statement is a syntax error, so nothing in the function is reported unreachable, the text included.
     /// </summary>
     [Theory]
     [InlineData("return 1 )")]
