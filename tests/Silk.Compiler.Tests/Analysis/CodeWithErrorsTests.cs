@@ -348,6 +348,15 @@ public sealed class CodeWithErrorsTests
     }
 
     /// <summary>
+    /// The body that is not checked may assign the property that may be null, or be where the other one gets its value.
+    /// </summary>
+    [Theory]
+    [InlineData("class C {\nlet A: String? = null\nlet B: Int = A.Length\ninit {\nG(1 2)\n}\n}", "SILK1001 5:5")]
+    [InlineData("class C {\nlet P: Int\ninit {\nP = = 1\n}\n}", "SILK1002 4:5")]
+    [InlineData("class C {\nlet P: Int\nlet Q: Int = if true { 1 1 } else { 2 }\n}", "SILK1006 3:26")]
+    public void BodyWithASyntaxError_CountsForTheCodeAroundIt(string code, params string[] errors) => AssertReported(code, errors);
+
+    /// <summary>
     /// The declarations beside a missing separator are complete.
     /// </summary>
     [Theory]

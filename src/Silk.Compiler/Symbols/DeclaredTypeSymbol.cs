@@ -37,7 +37,7 @@ internal abstract class DeclaredTypeSymbol : NamedTypeSymbol
         DeclaringType = declaringType;
         Declaration = declaration;
         Visibility = Visibility.Of(declaration.Modifiers, declaringType);
-        IsVisibilityKnown = !declaration.HasUnknownModifier && !Visibility.IsUnknown(declaration.Modifiers, declaringType) && declaringType is not { IsVisibilityKnown: false };
+        IsVisibilityKnown = !Visibility.IsUnknown(declaration.Modifiers, declaringType) && declaringType is not { IsVisibilityKnown: false };
         CommonMethods = [.. inheritedMethods.Where(static method => !method.IsStatic)];
         StaticMethodsOfAny = [.. inheritedMethods.Where(static method => method.IsStatic)];
     }

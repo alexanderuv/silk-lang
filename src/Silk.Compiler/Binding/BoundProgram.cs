@@ -75,7 +75,7 @@ internal sealed class BoundProgram(
     public IReadOnlyList<(PropertySymbol Used, PropertySymbol Initialized, Diagnostic Error)> EarlyUses { get; } = earlyUses;
 
     /// <summary>
-    /// Gets where code uses a declaration whose type is not known because of an error elsewhere (see <see cref="UnknownUses.Starts"/>).
+    /// Gets where code is not known because of a syntax error or an error elsewhere (see <see cref="UnknownUses.Starts"/>).
     /// </summary>
     public IReadOnlySet<int> UnknownUses { get; } = unknownUses;
 

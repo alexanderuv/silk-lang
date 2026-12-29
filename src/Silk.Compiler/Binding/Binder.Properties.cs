@@ -66,15 +66,13 @@ internal sealed partial class Binder
             : type is ClassSymbol && explicitTarget is null && syntax.Modifiers.Any(static modifier => modifier.Kind == ModifierKind.Abstract);
         var fieldInGetter = isAbstract ? default : FindField(getter);
         var fieldInSetter = isAbstract ? default : FindField(setter);
-        var hasUnknownAccessors = syntax.HasUnknownAccessors;
-        var isGetterGenerated = getter is null ? !hasUnknownAccessors : getter.Body is null;
+        var isGetterGenerated = getter?.Body is null;
         var isStored = !isAbstract && !isInInterface && (isGetterGenerated || fieldInGetter.IsUsed || fieldInSetter.IsUsed || setter is { Body: null });
-        var mayBeStored = !isAbstract && !isStored && (hasUnknownAccessors || fieldInGetter.MayBeUsed || fieldInSetter.MayBeUsed);
+        var mayBeStored = !isAbstract && !isStored && (fieldInGetter.MayBeUsed || fieldInSetter.MayBeUsed);
 
-        // An unknown setter cannot give a backing field to a 'let' with a getter, because a 'let' has no setter.
-        var mayBeLet = isAbstract || isStored || fieldInGetter.MayBeUsed || fieldInSetter.MayBeUsed || (hasUnknownAccessors && getter is null);
+        var mayBeLet = isAbstract || isStored || fieldInGetter.MayBeUsed || fieldInSetter.MayBeUsed;
         var isMutable = CheckKeyword(syntax, mayBeLet);
-        var hasSetter = setter is not null || isMutable && (hasUnknownAccessors || isGetterGenerated || fieldInGetter.MayBeUsed);
+        var hasSetter = setter is not null || isMutable && (isGetterGenerated || fieldInGetter.MayBeUsed);
         var shape = new PropertyShape(isMutable, hasSetter, HasBackingField: isStored || mayBeStored, MayLackBackingField: mayBeStored);
         var property = CreateProperty(syntax, type, shape, explicitTarget?.Name);
         // In a struct or at the top level, the modifiers have been reported.
@@ -89,7 +87,7 @@ internal sealed partial class Binder
 
         // What a declared 'field' would have been meant for is not known, nor is whether a property that only
         // such code or an accessor with a syntax error may store needs a value.
-        if (fieldInGetter.IsDeclared || fieldInSetter.IsDeclared || mayBeStored || hasUnknownAccessors || !CheckInitializer(syntax, property))
+        if (fieldInGetter.IsDeclared || fieldInSetter.IsDeclared || mayBeStored || !CheckInitializer(syntax, property))
             _propertiesWithUnknownValues.Add(property);
 
         BodyPropertiesOf(type).Add(property);
@@ -188,7 +186,7 @@ internal sealed partial class Binder
         else if (!hasBackingField)
             _diagnostics.Report(DiagnosticDescriptors.Binder.ComputedLet, syntax.Keyword.Span, name);
         else
-            return syntax.HasUnknownAccessors;
+            return false;
 
         return true;
     }
@@ -219,7 +217,6 @@ internal sealed partial class Binder
         // Each of these has been reported.
         if (syntax.Type is null
             || syntax.ByKeyword is not null
-            || syntax.HasUnknownModifier
             || syntax.Modifiers.Any(static modifier => modifier.Kind == ModifierKind.Abstract))
         {
             return false;

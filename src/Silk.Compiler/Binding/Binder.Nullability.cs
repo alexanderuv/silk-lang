@@ -31,9 +31,6 @@ internal sealed partial class Binder
     // Those of variables that are assigned a value that may be null.
     private readonly HashSet<ImmutableArray<TextSpan>> _operatorsMeantForNull = [];
 
-    // The first expression of each body without its braces, for which the parser has reported an error.
-    private readonly HashSet<Expression> _statementsWithoutBraces = [];
-
     /// <summary>
     /// Binds <c>T?</c>, which is <c>T</c> if that is nullable already.
     /// </summary>
@@ -580,7 +577,7 @@ internal sealed partial class Binder
     {
         var count = _diagnostics.Count;
         var value = BindExpression(syntax, context, ExpressionUse.Discarded);
-        if (value.Type == TypeSymbol.Null && !_diagnostics.HasErrorsAfter(count) && !_statementsWithoutBraces.Contains(syntax))
+        if (value.Type == TypeSymbol.Null && !_diagnostics.HasErrorsAfter(count))
             _ = CheckHasOwnType(value);
         return value;
     }

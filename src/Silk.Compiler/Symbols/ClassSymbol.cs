@@ -36,11 +36,10 @@ internal sealed class ClassSymbol(
     public bool CanBeExtended { get; } = Has(declaration, ModifierKind.Open) || Has(declaration, ModifierKind.Abstract) || Has(declaration, ModifierKind.Sealed);
 
     /// <summary>
-    /// Gets whether the class is <c>abstract</c>, or may be meant to be: it has an unknown modifier
-    /// (<see cref="Declaration.HasUnknownModifier"/>) or an <c>abstract</c> member, which has been reported. It may then leave
-    /// out members.
+    /// Gets whether the class is <c>abstract</c>, or may be meant to be: it has an
+    /// <c>abstract</c> member, which has been reported. It may then leave out members.
     /// </summary>
-    public bool MayBeAbstract { get; } = Has(declaration, ModifierKind.Abstract) || declaration.HasUnknownModifier || declaration.Members.Any(static member
+    public bool MayBeAbstract { get; } = Has(declaration, ModifierKind.Abstract) || declaration.Members.Any(static member
         => member is FunctionDeclaration { ExplicitInterface: null, Modifiers: var ofMethod } && Has(ofMethod, ModifierKind.Abstract)
             || member is PropertyDeclaration { ExplicitInterface: null, Modifiers: var ofProperty } && Has(ofProperty, ModifierKind.Abstract));
 

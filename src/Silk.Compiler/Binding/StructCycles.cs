@@ -48,7 +48,6 @@ internal static class StructCycles
         return
         [
             .. type.StoredProperties
-                .Where(static property => property.Declaration is not { HasUnknownModifier: true })
                 .Except(arrays.OfType<PropertySymbol>())
                 .DistinctBy(static property => property.Name),
         ];

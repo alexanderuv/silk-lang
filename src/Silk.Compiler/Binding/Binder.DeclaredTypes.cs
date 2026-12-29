@@ -317,19 +317,10 @@ internal sealed partial class Binder
         }
 
         foreach (var property in declaration.Members.Where(IsSupported).OfType<PropertyDeclaration>())
-        {
             DeclareMember(type, property.Name, () => BindPropertyDeclaration(property, type));
-            // The parser has reported an accessor or a modifier.
-            if (property.HasUnknownAccessors || property.HasUnknownModifier)
-                DeclareFailedMember(type, property.Name.Value as string ?? "");
-        }
 
         foreach (var method in declaration.Members.Where(IsSupported).OfType<FunctionDeclaration>())
-        {
             DeclareMember(type, method.Name, () => BindMethodDeclaration(method, type));
-            if (method.HasUnknownModifier)
-                DeclareFailedMember(type, method.Name.Value as string ?? "");
-        }
 
         foreach (var constructor in declaration.Members.Where(IsSupported).OfType<ConstructorDeclaration>())
         {
@@ -560,7 +551,7 @@ internal sealed partial class Binder
             return null;
         if (function.Name[0] == 'g')
             return function.Parameters.Count == 0 ? property : null;
-        if (!property.HasSetter || property.IsSetterUnknown)
+        if (!property.HasSetter)
             return null;
         if (property.IsTypeKnown)
             return property.Setter is { } setter && MemberSignatures.HaveSameParameters(setter, function) ? property : null;
@@ -664,7 +655,7 @@ internal sealed partial class Binder
     /// assigning a field or taking the address of one.
     /// </remarks>
     private static ValueMemberSymbol StorageOf(PropertySymbol property, BoundExpression? receiver, BindingContext context)
-        => property is { DeclaringType: StructSymbol type, HasCustomAccessor: false, HasUnknownAccessors: false }
+        => property is { DeclaringType: StructSymbol type, HasCustomAccessor: false }
             && context.EnclosingType == type
             && receiver is not BoundCastExpression { Kind: CastKind.InPlace }
                 ? property.BackingField : property;
@@ -764,9 +755,7 @@ internal sealed partial class Binder
                 return true;
             }
 
-            // An unknown modifier may be the 'static' of the outer class, or an 'inner' that gives the nested one an object of it.
-            if (!inner.Declaration.HasUnknownModifier)
-                ReportWrongKind(name, span, NamedTypeOf(outer), isStatic: true, context);
+            ReportWrongKind(name, span, NamedTypeOf(outer), isStatic: true, context);
             return true;
         }
 
@@ -816,7 +805,7 @@ internal sealed partial class Binder
                 || SelfAndSupertypesOf(declared)
                     .SelectMany(static declaring => declaring.Declaration.Members)
                     .OfType<FunctionDeclaration>()
-                    .Any(static method => method.HasUnknownModifier || method.Modifiers.Any(static modifier => modifier.Kind == ModifierKind.Operator)));
+                    .Any(static method => method.Modifiers.Any(static modifier => modifier.Kind == ModifierKind.Operator)));
 
     /// <summary>
     /// Describes a member in the body of <paramref name="type"/> that is not supported yet, what its
@@ -990,7 +979,7 @@ internal sealed partial class Binder
 
         // A property of the primary constructor is never 'abstract', whatever the class is.
         if (target != ModifierTarget.PropertyParameter && valid.Find(static modifier => modifier.Kind == ModifierKind.Abstract) is { } @abstract
-            && type is { IsAbstract: false, Declaration.HasUnknownModifier: false })
+            && !type.IsAbstract)
         {
             _diagnostics.Report(
                 DiagnosticDescriptors.Binder.AbstractMemberOfConcreteClass, @abstract.Span, member, type.Name, ModifierAdvice.InsteadOnClass(type, ModifierKind.Abstract));

@@ -300,7 +300,7 @@ internal sealed partial class Binder
     {
         var name = explicitName?.Name ?? declaration.Name.Value as string ?? "";
         var isAbstractMethod = declaringType is not null && declaration.Modifiers.Any(static modifier => modifier.Kind == ModifierKind.Abstract);
-        if (declaration is { Body: null, HasUnknownModifier: false } && !isAbstractMethod && (declaringType is not InterfaceSymbol || explicitName is not null))
+        if (declaration.Body is null && !isAbstractMethod && (declaringType is not InterfaceSymbol || explicitName is not null))
         {
             if (declaringType is ClassSymbol && explicitName is null)
                 _diagnostics.Report(DiagnosticDescriptors.Binder.MethodMissingBody, declaration.Name.Span, name, ModifierAdvice.ToMarkAbstract(declaringType, declaration.Modifiers) is { } advice ? $" or {advice}" : "");
@@ -974,10 +974,13 @@ internal sealed partial class Binder
     /// Gets what stands for <paramref name="body"/>, a body with a syntax error in it, which is not checked: only the parser knows
     /// where the statements in it end.
     /// </summary>
-    private static BoundBlockStatement NotChecked(SyntaxNode body)
-        => new(
+    private BoundBlockStatement NotChecked(SyntaxNode body)
+    {
+        _unknownUses.Add(body);
+        return new(
             body as Block ?? (body as BlockFunctionBody)?.Block,
             [new BoundExpressionStatement(body, new BoundReturnExpression(body, new BoundErrorExpression(body)))]);
+    }
 
     /// <summary>
     /// Binds an expression whose value is used and takes its own type.
@@ -1001,7 +1004,10 @@ internal sealed partial class Binder
     {
         // It is an initial or default value or an argument in a header: a body with a syntax error is not bound at all.
         if (_broken.Contains(syntax))
+        {
+            _unknownUses.Add(syntax);
             return new SettledValue(new BoundErrorExpression(syntax));
+        }
 
         _nestingDepth++;
 
@@ -1071,8 +1077,6 @@ internal sealed partial class Binder
         IsExpression test => BindIsExpression(test, context),
         AsExpression cast => BindAsExpression(cast, context),
         SuperExpression super => BindSuperExpression(super, context, isMemberUsed: false),
-        // The parser already reported the error.
-        ErrorExpression => new BoundErrorExpression(syntax),
         _ => BindUnsupportedExpression(syntax)
     };
 

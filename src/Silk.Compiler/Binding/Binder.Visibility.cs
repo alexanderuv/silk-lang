@@ -298,8 +298,7 @@ internal sealed partial class Binder
     /// not known.
     /// </summary>
     private Visibility? KnownVisibilityOf(FunctionSymbol function, IReadOnlyList<Modifier> modifiers)
-        => ((Declaration?)function.Declaration ?? (function as ConstructorSymbol)?.Syntax) is { HasUnknownModifier: true }
-            || Visibility.IsUnknown(modifiers, function.EnclosingType)
+        => Visibility.IsUnknown(modifiers, function.EnclosingType)
             || function is MethodSymbol { IsOverride: true } && IsUncheckedOverride(function)
                 ? null
                 : function.Visibility;
@@ -316,7 +315,7 @@ internal sealed partial class Binder
     /// they have been reported.
     /// </summary>
     private static bool HasUnknownVisibility(PropertySymbol property)
-        => property.Declaration is { HasUnknownModifier: true } || Visibility.IsUnknown(property.Modifiers, property.DeclaringType);
+        => Visibility.IsUnknown(property.Modifiers, property.DeclaringType);
 
     private bool IsUncheckedOverride(ValueSymbol member) => DeclaringTypeOfMember(member) is { } type && IsUnchecked(type, NameOf(member));
 
