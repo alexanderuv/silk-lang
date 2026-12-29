@@ -591,7 +591,7 @@ finallyBlock = "finally" block ;
 jumpExpression = "return" [ "@" IDENTIFIER ] [ expression ]
                | "break" [ "@" IDENTIFIER ]
                | "continue" [ "@" IDENTIFIER ]
-               | "throw" expression ;
+               | "throw" [ expression ] ;
 ```
 
 ### Lambda Literals

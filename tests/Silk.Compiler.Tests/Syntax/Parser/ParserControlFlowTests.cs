@@ -660,7 +660,7 @@ public sealed class ParserControlFlowTests
     }
 
     /// <summary>
-    /// The operand extends as far as it can, also onto the next line.
+    /// The operand extends as far as it can.
     /// </summary>
     [Theory]
     [InlineData("throw a ?? b", "throw a ?? b")]
@@ -670,13 +670,44 @@ public sealed class ParserControlFlowTests
     [InlineData("c ? 1 : throw a ?? b", "throw a ?? b")]
     [InlineData("F(throw a ?? b, 1)", "throw a ?? b")]
     [InlineData("(throw a) ?? b", "throw a")]
-    [InlineData("throw\nA()", "throw\nA()")]
     [InlineData("F(throw a\n- b)", "throw a\n- b")]
     public void OperandOfThrow_ExtendsAsFarAsPossible(string source, string thrown)
     {
         var expression = ParseExpression(source);
         var found = Descendants(expression).Prepend(expression).OfType<ThrowExpression>().Single();
         Assert.Equal(thrown, source.Substring(found.Span.Start, found.Span.Length));
+    }
+
+    /// <summary>
+    /// <c>return</c> and <c>throw</c> end without a value in the same places (rule 6.27).
+    /// </summary>
+    [Theory]
+    [InlineData("{jump}\nA()", false)]
+    [InlineData("{jump}; A()", false)]
+    [InlineData("{jump}\nx = 5", false)]
+    [InlineData("{jump}\nwhile c { }", false)]
+    [InlineData("let x = a ?? {jump}\nA()", false)]
+    [InlineData("when c { 1 -> {jump}\n2 -> A() }", false)]
+    [InlineData("if c { {jump} } else { A() }", false)]
+    [InlineData("let x = c ? {jump} : 1", false)]
+    [InlineData("F({jump}, 1)", false)]
+    [InlineData("a[{jump}]", false)]
+    [InlineData("if a ?? {jump} { b }", false)]
+    [InlineData("{jump} A()", true)]
+    [InlineData("F({jump}\nA())", true)]
+    public void Jump_EndsWhereItHasNoValue(string statement, bool hasValue)
+    {
+        foreach (var jump in (string[])["return", "throw"])
+        {
+            var value = Descendants(ParseStatement($"if c {{\n{statement.Replace("{jump}", jump, StringComparison.Ordinal)}\n}}")).Select(static node => node switch
+            {
+                ReturnExpression found => (IsJump: true, Value: found.Value),
+                ThrowExpression found => (IsJump: true, Value: found.Expression),
+                _ => (IsJump: false, Value: null),
+            }).Single(static found => found.IsJump).Value;
+            Assert.Equal(hasValue, value is CallExpression);
+            Assert.Equal(hasValue, value is not null);
+        }
     }
 
     #endregion

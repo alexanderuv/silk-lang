@@ -1,13 +1,12 @@
 using Silk.Compiler.Symbols;
 using Silk.Compiler.Syntax;
-using Silk.Compiler.Syntax.Nodes.Expressions;
 
 namespace Silk.Compiler.Binding;
 
 /// <summary>
-/// <c>throw exception</c>. It never completes normally, so its type is <c>Nothing</c> (rule 5.14).
+/// <c>throw exception</c>, or <c>throw</c> alone. It never completes normally, so its type is <c>Nothing</c> (rule 5.14).
 /// </summary>
-internal sealed class BoundThrowExpression(SyntaxNode syntax, BoundExpression exception, bool lacksException = false) : BoundExpression, ILoweredNode
+internal sealed class BoundThrowExpression(SyntaxNode syntax, BoundExpression? exception) : BoundExpression, ILoweredNode
 {
     public override SyntaxNode Syntax { get; } = syntax;
 
@@ -18,28 +17,18 @@ internal sealed class BoundThrowExpression(SyntaxNode syntax, BoundExpression ex
     void ILoweredNode.Accept(LoweredTreeVisitor visitor) => visitor.VisitThrowExpression(this);
 
     /// <summary>
-    /// Gets the thrown object, already converted to <c>Exception</c> unless it is the <see cref="CaughtVariable"/>.
+    /// Gets the thrown object, already converted to <c>Exception</c>, or <see langword="null"/> if this throws the exception of the
+    /// innermost <c>catch</c> around it again, with its original stack trace (rule 6.23.1).
     /// </summary>
-    public BoundExpression Exception { get; } = exception;
+    public BoundExpression? Exception { get; } = exception;
 
     /// <summary>
-    /// Gets the variable of an enclosing <c>catch</c> whose exception is thrown again, with its original stack trace (rule 6.23.1), or
-    /// <see langword="null"/> if this throws something else.
-    /// </summary>
-    public VariableSymbol? CaughtVariable => Exception is BoundVariableExpression { Variable: { IsCatchVariable: true } variable } ? variable : null;
-
-    /// <summary>
-    /// Gets whether the operand is a statement or a value that is no exception, written on a later line, and so was not meant to be thrown.
-    /// </summary>
-    public bool LacksException { get; } = lacksException;
-
-    /// <summary>
-    /// Gets <c>Nothing</c>, or the error type if the operand is missing or can be no exception, because it is another <c>throw</c>, of
-    /// type <c>Nothing</c> or not meant as one (<see cref="LacksException"/>). That has been reported, so nothing more is reported about the
-    /// value. The jump still counts.
+    /// Gets <c>Nothing</c>, or the error type if there is no exception to throw: the operand is missing outside a <c>catch</c> (an error
+    /// without syntax), is another <c>throw</c>, or has type <c>Nothing</c>. That has been reported, so nothing more is reported about the value.
+    /// The jump still counts.
     /// </summary>
     public override TypeSymbol Type
-        => LacksException || Syntax is ThrowExpression { Expression: ErrorExpression } || Exception is BoundThrowExpression || Exception.Type == TypeSymbol.Nothing
+        => Exception is BoundErrorExpression { Syntax: null } or BoundThrowExpression || Exception?.Type == TypeSymbol.Nothing
             ? TypeSymbol.Error
             : TypeSymbol.Nothing;
 }

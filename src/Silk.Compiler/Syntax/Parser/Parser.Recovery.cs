@@ -72,10 +72,10 @@ internal sealed partial class Parser
     private (int Start, int Last) _keywordRun = (-1, -1);
 
     /// <summary>
-    /// The position after the last <c>return</c> without a value. Unexpected text there, on the line of
-    /// the <c>return</c>, is its broken value.
+    /// The position after the last <c>return</c> or <c>throw</c> without a value. Unexpected text there, on the line of
+    /// the jump, is its broken value.
     /// </summary>
-    private int _bareReturnEnd = -1;
+    private int _bareJumpEnd = -1;
 
     /// <summary>
     /// The position of the last token that an error was reported at because a <c>{</c> was due there, or that
@@ -863,8 +863,8 @@ internal sealed partial class Parser
     /// Skips what follows the last of <paramref name="statements"/>, which started at token
     /// <paramref name="start"/>, on its line, as one error statement with one diagnostic over the skipped
     /// tokens. When they start no declaration and may be the rest of the one before them
-    /// (<see cref="MayContinue"/>), are the broken value of a <c>return</c>
-    /// (<see cref="_bareReturnEnd"/>), or are a declaration together with the word before them, as in <c>val x = 1</c>
+    /// (<see cref="MayContinue"/>), are the broken value of a <c>return</c> or <c>throw</c>
+    /// (<see cref="_bareJumpEnd"/>), or are a declaration together with the word before them, as in <c>val x = 1</c>
     /// (<see cref="AbandonedDeclaration.FromStatement"/>), or start another expression after a statement that ends in a name
     /// (<see cref="IsNameBeforeExpression"/>), the error statement holds the statement before them too. A body on the
     /// next line belongs to it when either statement is the broken header of the body (<see cref="IsAtBody"/>).
@@ -879,7 +879,7 @@ internal sealed partial class Parser
         var text = TokensFrom(textStart);
         var isDeclarationAfterWord = statements[^1] is ExpressionStatement { Expression: not ErrorExpression }
             && AbandonedDeclaration.FromStatement(TokensFrom(start)) is not null;
-        var isRest = textStart == _bareReturnEnd
+        var isRest = textStart == _bareJumpEnd
             || isDeclarationAfterWord
             || IsNameBeforeExpression(statements[^1], text[0].Kind)
             || (StartsNoDeclaration(text, RecoveryScope.Statement) && MayContinue(statements[^1], text[0].Kind));

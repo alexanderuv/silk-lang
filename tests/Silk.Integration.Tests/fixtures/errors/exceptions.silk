@@ -26,13 +26,12 @@ func Clean() {
     }
 }
 
-// The 'return' is the operand of 'throw', so the exception would be lost.
+// The 'return' is the operand of 'throw', and gives no exception.
 func Retry(): Int {
     try {
         return 1
     } catch e: Exception {
-        throw
-        return 5
+        throw return 5
     }
 }
 

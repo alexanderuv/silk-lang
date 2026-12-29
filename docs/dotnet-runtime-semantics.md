@@ -431,7 +431,7 @@ C# and VB recognize an indexer only when the declaring type has `[DefaultMember(
 
 - The CLR allows throwing objects that do not derive from `Exception`. Emit `[assembly: RuntimeCompatibility(WrapNonExceptionThrows = true)]`, as C# does, so that `catch e: Exception` also catches them, wrapped in `RuntimeWrappedException`.
 - IL also supports `filter` and `fault` handlers. Nothing in Silk needs them, so the compiler emits neither.
-- `throw e` on a catch variable (rule 6.23.1) compiles to `rethrow` when `e` belongs to the innermost handler around it. A `try` block is no handler, so that includes a `try` nested in the `catch`. Inside a nested `catch` or `finally`, where `rethrow` would refer to another exception or is not allowed, it compiles to a call of `ExceptionDispatchInfo.Throw(e)`, followed by `ldnull; throw`. A plain `throw` instruction would reset the stack trace.
+- A `throw` without an operand (rule 6.23.1) compiles to `rethrow`, which throws the exception of the innermost handler and keeps its stack trace. A `try` block is no handler, so it can be in one nested in the `catch`. In a `finally` block nested in the `catch`, `rethrow` is not allowed, and Silk reports an error there. `throw e` with a catch variable compiles to `throw`, which starts a new stack trace.
 - The stack trace of an exception has no frame for a method that the JIT inlined. The JIT never inlines a method that it sees does not return, which is one whose IL is a single block that ends in `throw`. A `ret` after the `throw` would be a second block, so such a method is emitted without the code that never runs (10.1). The JIT may inline any other method that throws, as it does for C#.
 
 ### 10.9 Deterministic Output

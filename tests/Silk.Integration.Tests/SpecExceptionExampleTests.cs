@@ -118,7 +118,7 @@ public sealed class SpecExceptionExampleTests
                 Save(code)
             } catch e: IOException {
                 if !CanRetry(e) {
-                    throw e
+                    throw
                 }
                 Print("Retry")
             }
